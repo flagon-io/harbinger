@@ -1,0 +1,88 @@
+---
+title: Alert Dialog
+description: A question that has to be answered before going on, with no way around it.
+kind: reference
+owner: "@syntaqx"
+reviewed: 2026-12-08
+---
+
+<ComponentPreview name="alert-dialog/demo" />
+
+An alert dialog interrupts with a question and two answers: discard changes or keep editing, switch workspace or stay.
+Unlike a [Dialog](/design-system/components/dialog), a click outside doesn't close it; one of its buttons has to be
+pressed (or Escape, which is Cancel).
+
+**Not for:** confirming something destructive (revoke, remove, delete); that's
+[ConfirmButton](/design-system/components/confirm-button), which wraps this one and adds the busy state and the error.
+A message that needs no answer is an Alert on the page or a
+toast.
+
+```tsx
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogMedia,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@harbinger/ui/components/ui/alert-dialog";
+```
+
+## Sizes
+
+<VariantsGrid>
+  <ComponentPreview name="alert-dialog/default-size" title="Default" />
+  <ComponentPreview name="alert-dialog/small" title="Small" />
+</VariantsGrid>
+
+## Examples
+
+### With an icon
+
+<ComponentPreview name="alert-dialog/with-media" />
+
+### Opened from code
+
+Without a trigger, controlled by `open`: asked only when there's something to lose.
+
+<ComponentPreview name="alert-dialog/controlled" />
+
+## Props
+
+<PropsTable
+  of="AlertDialogContent"
+  props={[{ name: "size", type: '"default" | "sm"', default: '"default"', description: "Its width and layout." }]}
+/>
+
+<PropsTable
+  of="AlertDialogAction, AlertDialogCancel"
+  props={[
+    {
+      name: "variant",
+      type: "Button's variant",
+      default: 'Action "default", Cancel "outline"',
+      description: "The button's look.",
+    },
+    { name: "size", type: "Button's size", default: '"default"', description: "The button's size." },
+  ]}
+/>
+
+`AlertDialog` takes `open`, `defaultOpen` and `onOpenChange`, as a Dialog does. Base UI's
+[Alert Dialog](https://base-ui.com/react/components/alert-dialog) has the rest.
+
+## Accessibility
+
+- `role="alertdialog"`: focus moves in as it opens, stays there, and returns to the trigger as it closes. Escape
+  cancels; a click outside does nothing.
+- The title is the question, and names the dialog; the description says what each answer means.
+- The buttons say what they do ("Discard changes"), never "OK" and "Yes".
+
+## House rules
+
+- Something destructive goes through [ConfirmButton](/design-system/components/confirm-button), never an alert
+  dialog put together by hand.
+- The safe answer is Cancel, on the left; the action is on the right.

@@ -24,6 +24,17 @@
     "switch",
     "slider",
     "label",
-    "calendar"
+    "calendar",
+    "---Overlays---",
+    "dialog",
+    "alert-dialog",
+    "sheet",
+    "drawer",
+    "popover",
+    "hover-card",
+    "tooltip",
+    "dropdown-menu",
+    "context-menu",
+    "command"
   ]
 }

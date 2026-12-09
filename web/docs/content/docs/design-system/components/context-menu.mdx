@@ -1,0 +1,74 @@
+---
+title: Context Menu
+description: Actions on right-click or long-press, as a shortcut to ones that are also on the page.
+kind: reference
+owner: "@syntaqx"
+reviewed: 2026-12-08
+---
+
+<ComponentPreview name="context-menu/demo" />
+
+A context menu opens where someone right-clicks (or long-presses) an area: a record's card, a row, a file. It's a
+shortcut for people who expect one.
+
+**Not for:** the only way to an action. Right-click is invisible, so every item here is also in a
+[Dropdown Menu](/design-system/components/dropdown-menu) or a button on the page.
+
+```tsx
+import {
+  ContextMenu,
+  ContextMenuCheckboxItem,
+  ContextMenuContent,
+  ContextMenuGroup,
+  ContextMenuItem,
+  ContextMenuLabel,
+  ContextMenuRadioGroup,
+  ContextMenuRadioItem,
+  ContextMenuSeparator,
+  ContextMenuShortcut,
+  ContextMenuSub,
+  ContextMenuSubContent,
+  ContextMenuSubTrigger,
+  ContextMenuTrigger,
+} from "@harbinger/ui/components/ui/context-menu";
+```
+
+## Examples
+
+### Everything a menu holds
+
+<ComponentPreview name="context-menu/rich" />
+
+## Props
+
+<PropsTable
+  of="ContextMenuItem"
+  props={[
+    {
+      name: "variant",
+      type: '"default" | "destructive"',
+      default: '"default"',
+      description: "Destructive colors it red.",
+    },
+    {
+      name: "inset",
+      type: "boolean",
+      default: "false",
+      description: "Indents it to line up with items that have an icon.",
+    },
+    { name: "disabled", type: "boolean", default: "false", description: "Shown, but can't be chosen." },
+  ]}
+/>
+
+`ContextMenuTrigger` is the area that opens it; its items are the same as a Dropdown Menu's. Base UI's
+[Context Menu](https://base-ui.com/react/components/context-menu) has the rest.
+
+## Accessibility
+
+- It opens on right-click, long-press, or Shift+F10 and the context-menu key on a focused trigger. Inside, it behaves
+  as a menu: arrows, type-ahead, Escape.
+- Since it's hidden until asked for, nothing in it may be found nowhere else.
+
+## House rules
+
+- A context menu repeats actions that are on the page; it never has its own.

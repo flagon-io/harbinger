@@ -1,0 +1,86 @@
+---
+title: Drawer
+description: A panel that slides from an edge and is swiped away, made for touch.
+kind: reference
+owner: "@syntaqx"
+reviewed: 2026-12-08
+---
+
+<ComponentPreview name="drawer/demo" />
+
+A drawer slides up from the bottom (or in from a side) and closes with a swipe, the way phones show a few choices or a
+short form. It can stop part of the way open, at a snap point, and be dragged further.
+
+**Not for:** desktop-first panels, which are a [Sheet](/design-system/components/sheet), or a short task in the middle
+of the screen, which is a [Dialog](/design-system/components/dialog). A list of actions on a desktop is a
+[Dropdown Menu](/design-system/components/dropdown-menu).
+
+```tsx
+import {
+  Drawer,
+  DrawerClose,
+  DrawerContent,
+  DrawerDescription,
+  DrawerFooter,
+  DrawerHeader,
+  DrawerTitle,
+  DrawerTrigger,
+} from "@harbinger/ui/components/ui/drawer";
+```
+
+## Directions
+
+<VariantsGrid>
+  <ComponentPreview name="drawer/direction-down" title="Bottom (swipe down)" />
+  <ComponentPreview name="drawer/direction-up" title="Top (swipe up)" />
+  <ComponentPreview name="drawer/direction-right" title="Right (swipe right)" />
+  <ComponentPreview name="drawer/direction-left" title="Left (swipe left)" />
+</VariantsGrid>
+
+`swipeDirection` is the way it's swiped to close, so it opens from that edge.
+
+## Examples
+
+### Snap points
+
+<ComponentPreview name="drawer/snap-points" />
+
+## Props
+
+<PropsTable
+  of="Drawer"
+  props={[
+    {
+      name: "swipeDirection",
+      type: '"down" | "up" | "left" | "right"',
+      default: '"down"',
+      description: "The way it's swiped to close, and so the edge it comes from.",
+    },
+    { name: "showSwipeHandle", type: "boolean", default: "false", description: "The grab bar at its edge." },
+    {
+      name: "snapPoints",
+      type: "(number | string)[]",
+      description: "Where it can rest open: fractions of the screen (0.5) or lengths.",
+    },
+    {
+      name: "modal",
+      type: "boolean",
+      default: "true",
+      description: "Whether the page behind is dimmed and out of reach.",
+    },
+    { name: "open / onOpenChange", type: "boolean / (open) => void", description: "To control it." },
+  ]}
+/>
+
+Base UI's [Drawer](https://base-ui.com/react/components/drawer) has the rest.
+
+## Accessibility
+
+- A dialog: focus moves in and returns to the trigger. Escape closes it, as does a click on the dimmed page, so
+  nobody has to swipe.
+- `DrawerTitle` names it. The swipe handle is decoration, hidden from screen readers.
+- Every way of closing by swipe also has a button: a Cancel or Close in the footer.
+
+## House rules
+
+- Use it where touch comes first. On a wide screen, the same content is usually a Sheet or a Dialog.

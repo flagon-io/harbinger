@@ -1,0 +1,95 @@
+---
+title: Dialog
+description: A window over the page for a short task that needs its full attention.
+kind: reference
+owner: "@syntaqx"
+reviewed: 2026-12-08
+---
+
+<ComponentPreview name="dialog/demo" />
+
+A dialog opens over the page and holds focus until it's done: a short form (rename, invite), a choice that needs a
+few words of context, something to read before going on. The page behind it is dimmed and out of reach.
+
+**Not for:** asking "are you sure?" before something destructive; that's a
+[ConfirmButton](/design-system/components/confirm-button), and any other question that must be answered is an
+[Alert Dialog](/design-system/components/alert-dialog). Editing a record beside its list is a
+[Sheet](/design-system/components/sheet); on a phone, a [Drawer](/design-system/components/drawer). Anything long, or
+anything people link to, is a page of its own.
+
+```tsx
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@harbinger/ui/components/ui/dialog";
+```
+
+## Variants
+
+<VariantsGrid>
+  <ComponentPreview name="dialog/close-button" title="Close button in the corner" />
+  <ComponentPreview name="dialog/footer-close" title="Close button in the footer" />
+</VariantsGrid>
+
+`DialogContent` has its close button in the corner unless `showCloseButton={false}`; `DialogFooter showCloseButton`
+puts a Close button at the end of the footer instead.
+
+## Examples
+
+### A form
+
+The lead example: the dialog is controlled, so it closes once the save has worked rather than as the button is
+pressed. Fields are [FormField](/design-system/components/form-field)s in a `FieldGroup`; the main action is the only
+submit.
+
+### Long content
+
+<ComponentPreview name="dialog/scrolling" />
+
+## Props
+
+<PropsTable
+  of="Dialog"
+  props={[
+    { name: "open", type: "boolean", description: "Whether it's open, when you control it." },
+    { name: "defaultOpen", type: "boolean", default: "false", description: "Whether it starts open." },
+    {
+      name: "onOpenChange",
+      type: "(open: boolean) => void",
+      description: "Called as it opens or closes, by its trigger, Escape, a click outside or a Close.",
+    },
+    { name: "modal", type: "boolean", default: "true", description: "Whether the page behind is out of reach." },
+  ]}
+/>
+
+<PropsTable
+  of="DialogContent"
+  props={[
+    { name: "showCloseButton", type: "boolean", default: "true", description: "The close button in the corner." },
+    { name: "className", type: "string", description: "Its width (sm:max-w-md) or height, above the defaults." },
+  ]}
+/>
+
+`DialogTrigger` and `DialogClose` take Base UI's `render` prop: `render={<Button variant="outline" />}`. Base UI's
+[Dialog](https://base-ui.com/react/components/dialog) has the rest.
+
+## Accessibility
+
+- Focus moves into the dialog as it opens and stays there: Tab cycles inside it. Escape closes it, and focus goes back
+  to the trigger.
+- Every dialog has a `DialogTitle`, which names it; `DialogDescription` is read with it. A title that isn't shown still
+  goes in, with `sr-only`.
+- When the trigger is gone after it closes (the row it was on), move focus somewhere that's still there.
+- The close button in the corner is named "Close" for a screen reader.
+
+## House rules
+
+- One task per dialog, and never a dialog from a dialog.
+- Forms in a dialog use [FormField](/design-system/components/form-field), and close only once the save has worked.
+- Actions go at the bottom right: Cancel, then the main action.
