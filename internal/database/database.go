@@ -26,9 +26,45 @@ const StatementTimeout = 5 * time.Second
 // transactions run their queries back to back: anything idle this long is stuck.
 const IdleInTransactionTimeout = 15 * time.Second
 
+// WarmConns is how many connections a serving pool (OpenWarm) keeps open however quiet it gets. Opening one costs a
+// TLS handshake, SCRAM authentication and a new Postgres backend, on small shared CPUs at both ends: on staging it's
+// what turned a 30ms request into a 190ms one. Three is what one page of www asks the API for at once (the user, their
+// workspaces, and the page's own), each request holding one connection at a time. Holding a connection also keeps a
+// Developer-plan Managed Postgres cluster awake: it pauses after 15 minutes with none, and the next connection waits
+// 15 to 25 seconds for it to wake. Three of the plan's 20 connections, well within budget
+// (docs/engineering/deployment.md).
+const WarmConns = 3
+
+// SpareConns is how many idle connections a serving pool tops itself up to at each health check, on top of WarmConns'
+// floor: while the warm ones are busy, the next request still finds one open. The pool never passes its maximum.
+const SpareConns = 1
+
+// ConnLifetime is how long a connection lives before it's closed and replaced, so a server-side change (a failover, a
+// new setting) reaches every connection within the hour. ConnLifetimeJitter spreads the closings over a further ten
+// minutes, so the warm connections opened together at startup don't all close, and leave the pool cold, at once.
+const (
+	ConnLifetime       = time.Hour
+	ConnLifetimeJitter = 10 * time.Minute
+)
+
+// HealthCheckPeriod is how often a pool closes connections past their lifetime and opens what's missing below
+// WarmConns and SpareConns. A connection that breaks is replaced sooner: the pool checks half a second after.
+const HealthCheckPeriod = 30 * time.Second
+
 // Open connects to url as the app role and checks that it is one: a superuser or BYPASSRLS role would see every
-// tenant's rows, so Open refuses it.
+// tenant's rows, so Open refuses it. Its pool keeps no connection open while idle: it's for a command that does its
+// work and exits. A server uses OpenWarm.
 func Open(ctx context.Context, url string) (*pgxpool.Pool, error) {
+	return open(ctx, url, false)
+}
+
+// OpenWarm is Open for a server: its pool keeps WarmConns open while idle, opened in the background from the start,
+// and SpareConns idle beside whatever is in use, so a request after a quiet spell never waits for a connection to open.
+func OpenWarm(ctx context.Context, url string) (*pgxpool.Pool, error) {
+	return open(ctx, url, true)
+}
+
+func open(ctx context.Context, url string, warm bool) (*pgxpool.Pool, error) {
 	cfg, err := pgxpool.ParseConfig(url)
 	if err != nil {
 		// pgx's message can quote the URL, password and all: say only that it didn't parse.
@@ -36,6 +72,13 @@ func Open(ctx context.Context, url string) (*pgxpool.Pool, error) {
 	}
 	cfg.ConnConfig.RuntimeParams["statement_timeout"] = fmt.Sprint(StatementTimeout.Milliseconds())
 	cfg.ConnConfig.RuntimeParams["idle_in_transaction_session_timeout"] = fmt.Sprint(IdleInTransactionTimeout.Milliseconds())
+	cfg.MaxConnLifetime = ConnLifetime
+	cfg.MaxConnLifetimeJitter = ConnLifetimeJitter
+	cfg.HealthCheckPeriod = HealthCheckPeriod
+	if warm {
+		cfg.MinConns = min(WarmConns, cfg.MaxConns)
+		cfg.MinIdleConns = min(SpareConns, cfg.MaxConns)
+	}
 	pool, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
 		return nil, err
