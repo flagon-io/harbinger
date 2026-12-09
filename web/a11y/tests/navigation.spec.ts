@@ -45,6 +45,22 @@ test("the sidebar holds its place from page to page in a section", async ({ page
   expect(await view.evaluate((el) => [el.dataset.kept, el.scrollTop])).toEqual(["yes", before]);
 });
 
+// The API's list streams in its reference's pages after the page shows: once it has, going from group to group keeps
+// it, never swapping it back for the list without them.
+test("the API's sidebar holds its place from group to group in the reference", async ({ page }) => {
+  await page.goto(`${origins.docs}/api/reference`);
+  const view = sidebar(page);
+  const members = page.locator(near("/api/reference/members"));
+  await expect(members).toBeVisible();
+  await view.evaluate((el) => (el.dataset.kept = "yes"));
+  for (const group of ["members", "invitations", "workspaces"]) {
+    await page.locator(near(`/api/reference/${group}`)).click();
+    await expect(page).toHaveURL(new RegExp(`/api/reference/${group}$`));
+    await expect(page.locator(near(`/api/reference/${group}`))).toHaveAttribute("aria-current", "page");
+    expect(await view.evaluate((el) => el.dataset.kept), `the same sidebar on ${group}`).toBe("yes");
+  }
+});
+
 test("a page loaded afresh shows its own link, moving only the sidebar", async ({ page }) => {
   await page.goto(`${components}/theme-toggle`);
   const view = sidebar(page);
