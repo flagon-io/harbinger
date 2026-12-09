@@ -61,7 +61,11 @@ function Emails({ emails, cursor, next }: { emails: Email[]; cursor?: string; ne
                   <span id={titleId} className="min-w-0 break-all">
                     {email.email}
                   </span>
-                  {state === "primary" && <Badge>Primary</Badge>}
+                  {state === "primary" && (
+                    <Badge variant="outline" className="border-brand/40 text-brand">
+                      Primary
+                    </Badge>
+                  )}
                   {state === "unverified" && (
                     <Badge variant="outline" className="text-muted-foreground">
                       Unverified
