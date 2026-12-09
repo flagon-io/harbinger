@@ -6,15 +6,19 @@ import { cn } from "@harbinger/ui/lib/utils";
 // right from xl up. Both side columns keep their width when they have nothing to show (a page without headings, the
 // reference, the home page), so the middle column sits in exactly the same place, at the same width, on every page.
 // A page with no sidebar at all (`rail` left out) reserves its left column only where the right one shows too, so its
-// middle stays centered on a tablet instead of sitting beside an empty column.
+// middle stays centered on a tablet instead of sitting beside an empty column. A full page (`full`) has no right
+// column: its middle takes the room, for what needs it, such as the email gallery's list beside its preview.
 export function Columns({
   rail,
   toc,
+  full = false,
   className,
   children,
 }: {
   rail?: ReactNode;
   toc?: ReactNode;
+  /** leave out the right column, for a page that needs its room */
+  full?: boolean;
   /** the middle column's own spacing */
   className?: string;
   children: ReactNode;
@@ -32,9 +36,11 @@ export function Columns({
       <main id="content" className={cn("min-w-0 flex-1", className)}>
         {children}
       </main>
-      <aside className="sticky top-[calc(var(--header-row)+var(--tabs-row))] hidden h-fit w-toc shrink-0 py-8 xl:block">
-        {toc}
-      </aside>
+      {!full && (
+        <aside className="sticky top-[calc(var(--header-row)+var(--tabs-row))] hidden h-fit w-toc shrink-0 py-8 xl:block">
+          {toc}
+        </aside>
+      )}
     </div>
   );
 }
