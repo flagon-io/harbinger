@@ -46,6 +46,11 @@
   },
   {
     "page": "docs /design-system/components/not-found",
+    "rule": "one-h1",
+    "reason": "NotFound's title is its page's h1, shown here twice as previews under the docs page's own h1. Wherever it's used for real, it's the only one."
+  },
+  {
+    "page": "docs /design-system/components/not-found",
     "rule": "one-main",
     "reason": "NotFound is a whole page, in a main landmark of its own, shown here as a preview inside the docs page's own main. Wherever it's used for real, it's the only one."
   },

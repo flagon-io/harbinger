@@ -28,6 +28,8 @@ export type Page = {
   heading?: RegExp;
   /** A button to press once the page is in, whose dialog is then scanned with the page under it. */
   open?: string;
+  /** The status it answers with, when it isn't a success: a 404's. */
+  status?: number;
 };
 
 /** The seeded workspace the member owns (internal/seed). */
@@ -112,6 +114,22 @@ export const productRoutes: Record<string, Say> = {
   "/settings/workspaces": visit("/settings/workspaces", "member"),
 };
 
+/**
+ * The 404s no route names: an address that matches no page at all. www's is the one it has (any other path is the
+ * app's), in the site's header and footer, answered with a 404.
+ */
+export const notFoundPages: Page[] = [
+  {
+    app: "www",
+    route: "404",
+    path: "/pricing/no-such-page",
+    as: "visitor",
+    state: "an address under a page",
+    status: 404,
+    heading: /^This page isn't here\.$/,
+  },
+];
+
 /** The docs' routes: each is scanned through the pages below, or says why not. */
 export const docsRoutes: Record<string, Say> = {
   // And with search open, as every page has it.
@@ -149,6 +167,7 @@ export function pages(): Page[] {
   for (const path of docsSitePages) {
     out.push({ app: "docs", route: path, path, as: "visitor" });
   }
+  out.push(...notFoundPages);
   return out;
 }
 

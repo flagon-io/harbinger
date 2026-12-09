@@ -75,7 +75,8 @@ for (const page of pages()) {
       if (excused) used.add(f.rule);
       return !excused;
     });
-    const stale = allowed.filter((e) => !used.has(e.rule)).map((e) => e.rule);
+    // unique-title is judged across every page, once they're all in (titles-reporter.ts), never by one page's scan.
+    const stale = allowed.filter((e) => e.rule !== "unique-title" && !used.has(e.rule)).map((e) => e.rule);
     if (report.length > 0 || unexcused.length > 0) {
       // Beside the test's other results (test-results/), and in the HTML report.
       const file = testInfo.outputPath("axe.json");
@@ -109,7 +110,11 @@ async function open(tab: Tab, page: Page) {
     path = (await link())!;
   }
   const res = await tab.goto(origins[page.app] + path);
-  expect(res?.status(), `${path} answered ${res?.status()}`).toBeLessThan(400);
+  if (page.status) {
+    expect(res?.status(), `${path} answered ${res?.status()}`).toBe(page.status);
+  } else {
+    expect(res?.status(), `${path} answered ${res?.status()}`).toBeLessThan(400);
+  }
   // Where it was asked for, not sent on: a member signed out lands on sign-in, which isn't the page to scan.
   expect(new URL(tab.url()).pathname, `${path} sent the browser elsewhere`).toBe(path.split("?")[0]);
   await tab.waitForLoadState("networkidle");

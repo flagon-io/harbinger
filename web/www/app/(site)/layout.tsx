@@ -16,7 +16,7 @@ import { mainLinks } from "@/lib/marketing";
 
 // The pages around the product: what Harbinger is, and the fine print. The product itself, signing up and in
 // included, is the app's (web/app), on a host of its own.
-export default function SiteLayout({ children }: LayoutProps<"/">) {
+export default function SiteLayout({ children }: { children: ReactNode }) {
   return (
     <>
       <header className="border-b">

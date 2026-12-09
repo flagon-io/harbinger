@@ -1,16 +1,18 @@
 ---
 title: NotFound
-description: Every app's 404 page, in the design system's own tokens.
+description: Every app's 404 page, in the design system's own tokens, with the address asked for and the ways on.
 kind: reference
 owner: "@syntaqx"
-reviewed: 2026-12-08
+reviewed: 2026-12-09
 ---
 
 <ComponentPreview name="not-found/demo" align="start" />
 
 Ours. NotFound is the page for an address that leads nowhere, or to something the person can't see: the same words for
-both, so it never tells anyone that something they can't open exists. It's a whole page, its own `<main id="content">`.
-Without it, Next.js serves its built-in page, painted from the system's color scheme rather than the theme.
+both, so it never tells anyone that something they can't open exists. It says so plainly ("This page isn't here"),
+shows the address that was asked for (RequestedPath: in the code face, escaped, cut short when long), and offers the
+ways on: a button or two, and a list of places with a line each. Its title is the page's one h1. Without it, Next.js
+serves its built-in page, painted from the system's color scheme rather than the theme.
 
 **Not for:** an empty list, which is [Empty](/design-system/components/empty). A page that failed is
 [ErrorState](/design-system/components/error-state).
@@ -19,25 +21,55 @@ Without it, Next.js serves its built-in page, painted from the system's color sc
 import { NotFound } from "@harbinger/ui/components/not-found";
 ```
 
-Every app's `app/not-found.tsx` is this:
+## Where a 404 is drawn
 
-```tsx
-import { NotFound } from "@harbinger/ui/components/not-found";
+A 404 keeps the frame the person was in, so they can carry on from it:
 
-export default NotFound;
-```
+- **The site** (www): inside its header and footer, in the site's own opening (the display face, the streak), with
+  the address asked for and the ways on. The root's `not-found.tsx` draws the site's layout around it, so an address
+  that matches no page answers 404 with the site around it; any other path is the app's, and goes there.
 
-A page that finds nothing to show calls Next.js's `notFound()`, which renders it.
+Inside a frame with a `<main>` of its own, `landmark={false}` leaves NotFound's out. Next.js marks every 404 `noindex`.
+
+## Examples
+
+### Inside a frame
+
+<ComponentPreview name="not-found/in-a-frame" align="start" />
 
 ## Props
 
-<PropsTable props={[{ name: "home", type: "string", default: '"/"', description: "Where Go home leads." }]} />
+<PropsTable
+  props={[
+    { name: "title", type: "string", default: '"This page isn\'t here"', description: "What happened: the page's h1." },
+    { name: "description", type: "ReactNode", description: "What it may mean, in plain words." },
+    { name: "home", type: "string", default: '"/"', description: "Where Go home leads, when no actions are given." },
+    { name: "actions", type: "ReactNode", description: "The buttons under the words, in place of Go home." },
+    { name: "links", type: "NotFoundLink[]", description: "More places to go: href, label, and a line about each." },
+    {
+      name: "linksLabel",
+      type: "string",
+      default: '"Elsewhere"',
+      description: "The list's name, for assistive technology.",
+    },
+    { name: "showPath", type: "boolean", default: "true", description: "Shows the address that was asked for." },
+    { name: "display", type: "boolean", default: "false", description: "The title in the display face, for the site." },
+    {
+      name: "landmark",
+      type: "boolean",
+      default: "true",
+      description: "Its own main; false inside a frame that has one.",
+    },
+  ]}
+/>
 
 ## Accessibility
 
-- It's the page's `<main id="content">`, which the skip link leads to.
-- Its title is the page's text; the app's metadata gives the document a title of its own.
+- Its title is the page's one h1; on its own, it's the page's `<main id="content">`, which the skip link leads to.
+- The places to go are a `nav` named by `linksLabel`.
+- The address is text, never a link, and never decoded, so nothing in it can pose as the page's words.
 
 ## House rules
 
 - Another workspace's resource is a 404 too, never a 403: the same page whether it doesn't exist or isn't yours.
+- Signed out, a 404 never says whether a workspace or a record exists.
