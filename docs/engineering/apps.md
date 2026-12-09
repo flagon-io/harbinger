@@ -16,7 +16,7 @@ all in the API's one binary:
   and installation.
 - **One OAuth 2.1 authorization server.** It issues opaque, checksummed tokens, each bound to one resource, the REST
   API or the MCP server. The edge proves them the way it proves a personal access token.
-- **One MCP server**, at `api.useharbinger.com/mcp`. Its tools are the documented Huma operations, and each tool call
+- **One MCP server**, at `mcp.useharbinger.com`: the API's binary, on a host of its own. Its tools are the documented Huma operations, and each tool call
   runs through the same edge as an API request.
 
 Apps come in two kinds, in one registry:
@@ -52,7 +52,7 @@ questions, each with what would reopen it, are in [Decided, and when to revisit]
    ([client registration](#client-registration)). The MCP spec says the first **SHOULD** be supported, and deprecates
    the last. Documents are fetched through one guarded fetcher; a client's logo never is.
 6. **One resource per token** ([audience](#audience)). The REST API and the MCP server are separate audiences, and the
-   edge refuses a token at the other. Sessions and personal access tokens aren't taken at `/mcp`.
+   edge refuses a token at the other. Sessions and personal access tokens aren't taken by the MCP server.
 7. **Grants narrow, membership decides** ([the edge](#the-edge)). The edge requires the membership **and** the grant;
    either missing is 404. Write scopes and "all workspaces" ask for a recent sign-in.
 8. **One vocabulary** ([scopes and permissions](#scopes-and-permissions)). An installable app's permissions are the
@@ -77,7 +77,7 @@ What they cost:
 - An MCP client and a REST client of the same app need a token each, one per resource.
 - Two refreshes racing with the same refresh token look like theft and revoke the family, so clients serialize
   refreshes.
-- `/oauth/*` and `/mcp` aren't in the OpenAPI document: they're documented in their metadata and in prose.
+- `/oauth/*` and the MCP server's host aren't in the OpenAPI document: they're documented in their metadata and in prose.
 - Every cross-workspace list filters by the grant (`Principal.InWorkspace`), and its tests prove it with two
   workspaces.
 
@@ -272,16 +272,17 @@ token. It never verifies one itself.
 
 The issuer is the API: `https://api.useharbinger.com` (`.dev` on staging), built from `PUBLIC_URL`, never from a
 request's `Host`. Consent needs the person's session, and only www holds it, so the authorization endpoint is a www
-page. Its other endpoints are the API's:
+page. Its other endpoints are the API's, but for the MCP server's resource metadata, which is on the MCP server's
+host (RFC 9728 puts it beside the resource):
 
-| Endpoint                                        | Where | Spec             | Does                                                                               |
-| ----------------------------------------------- | ----- | ---------------- | ---------------------------------------------------------------------------------- |
-| `GET /.well-known/oauth-authorization-server`   | API   | RFC 8414         | The server's metadata.                                                             |
-| `GET /.well-known/oauth-protected-resource`     | API   | RFC 9728         | The REST API's resource metadata.                                                  |
-| `GET /.well-known/oauth-protected-resource/mcp` | API   | RFC 9728         | The MCP server's resource metadata.                                                |
-| `GET /oauth/authorize`                          | www   | OAuth 2.1 §4.1.1 | Validates the request through the API, signs the person in, and asks consent.      |
-| `POST /oauth/token`                             | API   | OAuth 2.1 §3.2   | Exchanges a code or refresh token. Later: client credentials for installable apps. |
-| `POST /oauth/revoke`                            | API   | RFC 7009         | Revokes an access or refresh token.                                                |
+| Endpoint                                      | Where | Spec             | Does                                                                               |
+| --------------------------------------------- | ----- | ---------------- | ---------------------------------------------------------------------------------- |
+| `GET /.well-known/oauth-authorization-server` | API   | RFC 8414         | The server's metadata.                                                             |
+| `GET /.well-known/oauth-protected-resource`   | API   | RFC 9728         | The REST API's resource metadata.                                                  |
+| `GET /.well-known/oauth-protected-resource`   | MCP   | RFC 9728         | The MCP server's resource metadata, on its own host.                               |
+| `GET /oauth/authorize`                        | www   | OAuth 2.1 §4.1.1 | Validates the request through the API, signs the person in, and asks consent.      |
+| `POST /oauth/token`                           | API   | OAuth 2.1 §3.2   | Exchanges a code or refresh token. Later: client credentials for installable apps. |
+| `POST /oauth/revoke`                          | API   | RFC 7009         | Revokes an access or refresh token.                                                |
 
 These endpoints speak OAuth's wire format: form-encoded requests, and errors as `{"error": "invalid_grant", ...}`. So
 they're plain handlers on the API's router, outside Huma and the house rules (plural paths, the one error shape), the
@@ -347,12 +348,12 @@ client has no logo in phase 1: we don't fetch `logo_uri`, and consent shows the 
 
 ### The flow
 
-1. An MCP client calls `POST /mcp` with no token and gets 401 with `WWW-Authenticate: Bearer realm="harbinger",
-resource_metadata="https://api.useharbinger.com/.well-known/oauth-protected-resource/mcp", scope="user:read
-workspaces:read"`.
+1. An MCP client calls `POST https://mcp.useharbinger.com` with no token and gets 401 with `WWW-Authenticate: Bearer
+realm="harbinger", resource_metadata="https://mcp.useharbinger.com/.well-known/oauth-protected-resource",
+scope="user:read workspaces:read"`.
 2. It reads the resource metadata, then the authorization server's.
 3. It sends the browser to `https://useharbinger.com/oauth/authorize` with `response_type=code`, `client_id`,
-   `redirect_uri`, `scope`, `state`, `code_challenge` (S256) and `resource=https://api.useharbinger.com/mcp`.
+   `redirect_uri`, `scope`, `state`, `code_challenge` (S256) and `resource=https://mcp.useharbinger.com`.
 4. www passes the parameters to `POST /authorization-requests`. Until the client and redirect URI check out, an error
    is shown on www, and the browser is never sent to an unverified `redirect_uri`. After that, errors go back to the
    client by redirect, with `state` and `iss`.
@@ -418,14 +419,14 @@ Consent is a www page, with its frame-ancestors `'none'`, like every other.
 
 Every token is bound to **one** resource, named with RFC 8707's `resource` parameter:
 
-| Resource                           | Accepted at                                                                    |
-| ---------------------------------- | ------------------------------------------------------------------------------ |
-| `https://api.useharbinger.com`     | The REST API: every route except `/mcp`.                                       |
-| `https://api.useharbinger.com/mcp` | The MCP endpoint, and the operations its tools dispatch to, but only as tools. |
+| Resource                       | Accepted at                                                                    |
+| ------------------------------ | ------------------------------------------------------------------------------ |
+| `https://api.useharbinger.com` | The REST API: every route on the API's host.                                   |
+| `https://mcp.useharbinger.com` | The MCP endpoint, and the operations its tools dispatch to, but only as tools. |
 
 A request with no `resource` gets the REST API's. More than one, or one we don't serve, is `invalid_target`. The
 MCP spec requires clients to send `resource`, and requires the server to accept only tokens issued for it. So an MCP
-token can't be used as a general API key, and an API token is refused at `/mcp`. A token sent to the wrong resource
+token can't be used as a general API key, and an API token is refused by the MCP server. A token sent to the wrong resource
 is 401, `error="invalid_token"`.
 
 ## Scopes and permissions
@@ -471,7 +472,7 @@ What changes:
 | ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Who        | `auth.Credentials` becomes a router in `cmd/harbinger`, by prefix: `hbs_` and `hbp_` to identity, `hba_` (later `hbi_`) to apps' client, which proves it over HTTP and returns the principal, its grant included, so the edge's later checks ask nothing more. Services still never import each other. Any checksummed prefix that proves no one is 401, the way `hbp_` is today.                          |
 | Principal  | `auth.Principal` gains `App`, `Authorization`, `Resource` and the grant's workspaces, and later `Installation`. Its new `InWorkspace(id)` is true for a session or personal access token, the grant's answer for an OAuth token, and false for a kind it doesn't know, so it fails closed. `PrincipalFrom` stops requiring a user once installation tokens arrive, and `UserFrom` keeps requiring one.     |
-| Resource   | A token's resource must be the route's: `/mcp` and tool dispatches take the MCP resource, everything else the API's. A mismatch is 401 `invalid_token`.                                                                                                                                                                                                                                                    |
+| Resource   | A token's resource must be the route's: the MCP server and tool dispatches take the MCP resource, everything else the API's. A mismatch is 401 `invalid_token`.                                                                                                                                                                                                                                            |
 | What       | `auth.User(scopes...)` declares a third alternative, `{oauth_access_token: scopes}`, so every operation a personal access token can call, an OAuth token can too, with the same scopes. The OpenAPI document gets an `oauth2` security scheme (authorization code flow, the catalog's scopes), so the reference documents it. A 403 for a missing scope keeps its challenge, and adds `resource_metadata`. |
 | Where      | `inWorkspaceAs` asks for the membership, as today, **and** `p.InWorkspace(id)`. Either missing is the same 404. The tenant is still the membership's workspace, set by `tenancy.WithTenant`, and all work still runs in `database.InTenant`. Lists across workspaces (`GET /workspaces`) filter by `InWorkspace`, and the two-workspace test proves it.                                                    |
 | Challenges | Every 401 adds `resource_metadata` pointing at its resource's metadata (RFC 9728 §5.1), so an MCP client finds the authorization server, and a REST client can too.                                                                                                                                                                                                                                        |
@@ -482,9 +483,33 @@ don't. Tenancy is decided by Postgres-backed membership, every time.
 
 ## The MCP server
 
-**In the same binary.** The MCP server is a handler on the API, at `https://api.useharbinger.com/mcp`. It's a
-modular monolith: the tools are the services' operations, the edge is already here, and in-process dispatch costs
-no network hop and no second token. Like any service, it can be split out later for a concrete reason.
+**In the same binary, on a host of its own.** The MCP server is a handler on the API, at `https://mcp.useharbinger.com`
+(`https://mcp.useharbinger.dev` on staging). It's a modular monolith: the tools are the services' operations, the
+edge is already here, and in-process dispatch costs no network hop and no second token. Like any service, it can be
+split out later for a concrete reason.
+
+**The host.** `MCP_PUBLIC_URL` is the MCP server's address and its resource identifier, the one source for its
+routes, its metadata, its challenges and the tokens issued for it. It's required outside local. A request reaches the
+MCP server only when its `Host` is that URL's host (in any case, with or without the default port), so a caller can
+match the configured host but never name another. Any other host is the API's, Fly's checks and Flycast included. On
+the MCP server's host:
+
+| Route                                       | Serves                                                                                             |
+| ------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| `POST /`                                    | The MCP endpoint.                                                                                  |
+| `GET /`                                     | The landing page, for a person who opens the address in a browser.                                 |
+| `GET /.well-known/oauth-protected-resource` | The resource metadata (RFC 9728): the resource, the API as its authorization server, its scopes.   |
+| Anything else                               | 404, the API's probes included, so the REST API can't be reached through it. Coming soon, all 404. |
+
+The REST API's host has no MCP routes, so the MCP server has one address. Locally, `MCP_PUBLIC_URL` defaults to the
+API's origin with the endpoint at `/mcp` (`http://localhost:8080/mcp`), so no name has to resolve: there, its routes
+join the API's, at `/mcp` and `/.well-known/oauth-protected-resource/mcp`. On the API's host it must have a path.
+
+**The landing page** is the API's own: one embedded template (`internal/mcp/landing.gohtml`), with no framework. It
+says what the server is, gives the address to copy, the two steps to connect a client, and the tools, rendered as the
+API starts from the same list `tools/list` serves, so it can't drift. Its one inline style and one script are allowed
+by their SHA-256 under a Content-Security-Policy that otherwise allows nothing, and its one animation stops under
+`prefers-reduced-motion`.
 
 **Streamable HTTP, stateless.** The current revision, 2026-07-28, has no protocol-level sessions and no GET stream:
 each JSON-RPC request is one POST carrying its version, identity and capabilities in its `_meta`, and there's no
@@ -495,12 +520,12 @@ library: the surface is a handful of methods. Every answer is JSON, never an SSE
 
 | Concern        | Behavior                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Methods        | POST only. GET and DELETE are 405. An `Mcp-Session-Id` is ignored, never minted. `Last-Event-ID` is ignored. A body is one JSON-RPC message, at most 1 MiB: a batch isn't one. A notification is 202, with no body.                                                                                                                                                                                                                                                       |
+| Methods        | POST is the endpoint. GET is the landing page (below), except one asking only for `text/event-stream`, which is 405, as 2025-11-25 expects of a server without a stream. Anything else is 405. An `Mcp-Session-Id` is ignored, never minted. `Last-Event-ID` is ignored. A body is one JSON-RPC message, at most 1 MiB: a batch isn't one. A notification is 202, with no body.                                                                                           |
 | Versions       | `2026-07-28` and `2025-11-25`, from `MCP-Protocol-Version`. Another is 400 with `UnsupportedProtocolVersion` (-32022), its `data` listing ours. A request without the header is 400 `HeaderMismatch`, except 2025-11-25's `initialize`, which comes before any header. 2026-07-28's `initialize` is an unknown method.                                                                                                                                                    |
 | Headers        | `MCP-Protocol-Version` must match the body's `_meta` version, `Mcp-Method` its method and, on `tools/call`, `Mcp-Name` its tool's name (decoded first, when it's `=?base64?…?=`), or it's 400 with `HeaderMismatch` (-32020). 2025-11-25 has no `Mcp-Method` or `Mcp-Name`, so they're checked there only when sent. A 2026-07-28 request without `_meta`'s version and client capabilities is 400, -32602.                                                               |
 | Methods served | `server/discover` (our versions, capabilities and identity), `ping`, `tools/list` and `tools/call`; 2025-11-25's `initialize`. Another is 404 with -32601, as the spec says. Every 2026-07-28 result has `resultType` and our `serverInfo` in `_meta`.                                                                                                                                                                                                                    |
 | Origin         | A request carrying an `Origin` not on our list is 403, which the spec requires against DNS rebinding. The list starts empty, since our clients are servers and native apps.                                                                                                                                                                                                                                                                                               |
-| Auth           | Only an `hba_` whose resource is the MCP server. No token is 401 with `WWW-Authenticate: Bearer realm="harbinger", resource_metadata="<PUBLIC_URL>/.well-known/oauth-protected-resource/mcp", scope="user:read workspaces:read"`: the scopes basic use needs. Any other token, sessions' and personal access tokens' included, is the same 401 with `error="invalid_token"`. Personal access tokens aren't accepted in phase 1 ([decided](#decided-and-when-to-revisit)). |
+| Auth           | Only an `hba_` whose resource is the MCP server. No token is 401 with `WWW-Authenticate: Bearer realm="harbinger", resource_metadata="<MCP_PUBLIC_URL>/.well-known/oauth-protected-resource", scope="user:read workspaces:read"`: the scopes basic use needs. Any other token, sessions' and personal access tokens' included, is the same 401 with `error="invalid_token"`. Personal access tokens aren't accepted in phase 1 ([decided](#decided-and-when-to-revisit)). |
 | Refusals       | A refusal at the HTTP level (401, 403, 429, 503) has a JSON-RPC error as its body, its code the status: an application-defined code, outside the ranges JSON-RPC and MCP reserve.                                                                                                                                                                                                                                                                                         |
 | How much       | Each MCP request counts once against the person's rate limit, the same as an API request, whatever it asks: a tool call included.                                                                                                                                                                                                                                                                                                                                         |
 | Capabilities   | Tools first. Resources, prompts and `subscriptions/listen` come when something needs them.                                                                                                                                                                                                                                                                                                                                                                                |
@@ -722,7 +747,7 @@ a tenant.
 6. `feat(apps)`: the guarded fetcher and Client ID Metadata Documents, with their cache. Tests: blocked addresses,
    redirects, size and time limits, cache rules, a changed document as a new version.
 7. `feat(apps)`: the metadata endpoints (RFC 8414, RFC 9728), and `resource_metadata` on every 401. Tests: documents
-   built from `PUBLIC_URL`, never `Host`.
+   built from `PUBLIC_URL` and `MCP_PUBLIC_URL`, never `Host`.
 8. `feat(securitylog)`: the platform package, its schema and its two tables. Tests: row-level security across two
    workspaces.
 9. `feat(apps)`: authorization requests and decisions, codes, consent's step-up, the email and log entries. Tests:
@@ -736,7 +761,7 @@ a tenant.
     to live tokens; an admin of one workspace sees nothing of another's.
 13. `feat(www)`: the `/oauth/authorize` consent page, and its return through sign-in.
 14. `feat(www)`: Settings › Applications and Workspace settings › Apps with access.
-15. `feat(mcp)`: the `/mcp` endpoint: versions, header validation, `Origin`, 405s, 401 discovery, an empty
+15. `feat(mcp)`: the MCP endpoint: versions, header validation, `Origin`, 405s, 401 discovery, an empty
     `tools/list`. Tests: each refusal.
 16. `feat(mcp)`: tools from operations (`httpapi.Tool()`), and in-process dispatch through the edge. Tests: scope 403
     with its challenge, another workspace as a tool error, the rate limit counting tool calls, the access log line.
@@ -767,7 +792,7 @@ happens, change the answer here.
 | Question                                                                      | Decision                                                                        | Revisit when                                                                                                                                         |
 | ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Support Dynamic Client Registration?                                          | No. It's deprecated, and it fills the registry with clients nobody vouches for. | A client we need supports neither metadata documents nor pre-registration, or the MCP spec drops the deprecation.                                    |
-| Accept personal access tokens at `/mcp`?                                      | Not in phase 1.                                                                 | People ask to configure an MCP client with a header, or a client we need can't do OAuth. Then only a token made with the MCP server as its resource. |
+| Accept personal access tokens for MCP?                                        | Not in phase 1.                                                                 | People ask to configure an MCP client with a header, or a client we need can't do OAuth. Then only a token made with the MCP server as its resource. |
 | Let a person untick single scopes at consent?                                 | No: all or nothing. Narrowing afterwards is in Settings.                        | People decline consent because an app asks for too much, or the clients we support handle a partial grant.                                           |
 | Offer "all my workspaces, including future ones"?                             | Yes, never preselected, behind a recent sign-in.                                | Workspace admins ask to forbid it: the control arrives with phase 2's admin approval.                                                                |
 | Ask for a recent sign-in for write scopes as well as "all workspaces"?        | Both.                                                                           | The security log shows many consents abandoned at the sign-in step, or passkeys make the step cheap enough to ask more often.                        |

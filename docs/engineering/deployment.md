@@ -32,14 +32,14 @@ a workflow to create and destroy them per pull request.
 
 ## What runs where
 
-| App                         | What                   | Address                                             |
-| --------------------------- | ---------------------- | --------------------------------------------------- |
-| `harbinger-staging-api`     | The API                | `https://api.useharbinger.dev`, and Flycast for www |
-| `harbinger-staging-www`     | The product            | `https://useharbinger.dev` (and `www.`)             |
-| `harbinger-staging-docs`    | The documentation site | `https://docs.useharbinger.dev`                     |
-| `harbinger-production-api`  | The API                | `https://api.useharbinger.com`, and Flycast for www |
-| `harbinger-production-www`  | The product            | `https://useharbinger.com` (and `www.`)             |
-| `harbinger-production-docs` | The documentation site | `https://docs.useharbinger.com`                     |
+| App                         | What                        | Address                                                                                |
+| --------------------------- | --------------------------- | -------------------------------------------------------------------------------------- |
+| `harbinger-staging-api`     | The API, and its MCP server | `https://api.useharbinger.dev` and `https://mcp.useharbinger.dev`, and Flycast for www |
+| `harbinger-staging-www`     | The product                 | `https://useharbinger.dev` (and `www.`)                                                |
+| `harbinger-staging-docs`    | The documentation site      | `https://docs.useharbinger.dev`                                                        |
+| `harbinger-production-api`  | The API, and its MCP server | `https://api.useharbinger.com` and `https://mcp.useharbinger.com`, and Flycast for www |
+| `harbinger-production-www`  | The product                 | `https://useharbinger.com` (and `www.`)                                                |
+| `harbinger-production-docs` | The documentation site      | `https://docs.useharbinger.com`                                                        |
 
 Each app's config is `.deploy/fly/<environment>/<app>.fly.toml`.
 
@@ -149,9 +149,11 @@ workspace stops there, saying which; the other workspace is never taken from its
 the API's probes, `www.` redirecting to the bare domain, and `noindex` everywhere but production. Then, by whether the
 environment's fly.toml says it's coming soon:
 
-- **Open** (staging): the API's root and OpenAPI document, www reaching the API over Flycast ("The API is up."), the
+- **Open** (staging): the API's root and OpenAPI document; the MCP server's host, with its landing page, its 401
+  challenge, its resource metadata and none of the API's routes; www reaching the API over Flycast ("The API is up."), the
   docs' pages and `llms.txt`, and, on staging, the team's own docs.
-- **Coming soon** (production, until launch): the API answers 404 "Harbinger isn't open yet." past its probes, and www
+- **Coming soon** (production, until launch): the API answers 404 "Harbinger isn't open yet." past its probes, and so does the MCP
+  server's host, everywhere; www
   and the docs show the coming-soon page at `/` and redirect everything else there, the docs' search, markdown and
   `llms.txt` included.
 
@@ -346,6 +348,7 @@ fly certs add useharbinger.dev --app harbinger-staging-www
 fly certs add www.useharbinger.dev --app harbinger-staging-www
 fly certs add docs.useharbinger.dev --app harbinger-staging-docs
 fly certs add api.useharbinger.dev --app harbinger-staging-api
+fly certs add mcp.useharbinger.dev --app harbinger-staging-api
 ```
 
 and the same for `useharbinger.com` on the production apps. Each command prints the records to create, which go in
@@ -357,13 +360,19 @@ Cloudflare as DNS only (grey cloud), never proxied:
 | `www.useharbinger.dev`  | `A`, `AAAA` | `66.241.124.25`, `2a09:8280:1::244:7971:0`  |
 | `docs.useharbinger.dev` | `A`, `AAAA` | `66.241.124.59`, `2a09:8280:1::244:7974:0`  |
 | `api.useharbinger.dev`  | `A`, `AAAA` | `66.241.125.207`, `2a09:8280:1::244:7960:0` |
+| `mcp.useharbinger.dev`  | `A`, `AAAA` | `66.241.125.207`, `2a09:8280:1::244:7960:0` |
 | `useharbinger.com`      | `A`, `AAAA` | `66.241.125.5`, `2a09:8280:1::244:a127:0`   |
 | `www.useharbinger.com`  | `A`, `AAAA` | `66.241.125.5`, `2a09:8280:1::244:a127:0`   |
 | `docs.useharbinger.com` | `A`, `AAAA` | `66.241.124.164`, `2a09:8280:1::244:a129:0` |
 | `api.useharbinger.com`  | `A`, `AAAA` | `66.241.124.99`, `2a09:8280:1::244:a108:0`  |
+| `mcp.useharbinger.com`  | `A`, `AAAA` | `66.241.124.99`, `2a09:8280:1::244:a108:0`  |
 
 The IPv4 addresses are Fly's shared ones, the IPv6 each app's own (`fly ips list --app <app>`). `fly certs check
 <hostname> --app <app>` says whether a certificate is issued.
+
+`mcp.` is the API app's second host, so its records are the API's: the app tells the MCP server's requests from the
+API's by `Host`, against `MCP_PUBLIC_URL` in its fly.toml ([the MCP server](apps.md#the-mcp-server)). The smoke test
+checks it, so its certificate and records must be in place before the change that sets `MCP_PUBLIC_URL` deploys.
 
 The bare domain is the address: `www.` is served by the same app, which redirects it permanently (308) to the bare
 domain, keeping the path and query (`web/www/proxy.ts`). Each page has one address.
