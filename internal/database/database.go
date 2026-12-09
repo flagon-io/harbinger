@@ -14,6 +14,8 @@ import (
 	"uuid"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgconn/ctxwatch"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -51,6 +53,13 @@ const (
 // WarmConns and SpareConns. A connection that breaks is replaced sooner: the pool checks half a second after.
 const HealthCheckPeriod = 30 * time.Second
 
+// CancelGrace is how long a query whose context ends has to stop, once Postgres is asked to cancel it, before its
+// connection is dropped. pgx's default drops the connection at once, which leaves the query running on the server
+// (holding its locks, up to StatementTimeout) and the pool a connection short: on staging, one caller's timeout became
+// a burst of requests each waiting for a new connection. Cancelling keeps the connection; it's dropped only when the
+// server doesn't answer the cancel in time.
+const CancelGrace = 500 * time.Millisecond
+
 // Open connects to url as the app role and checks that it is one: a superuser or BYPASSRLS role would see every
 // tenant's rows, so Open refuses it. Its pool keeps no connection open while idle: it's for a command that does its
 // work and exits. A server uses OpenWarm.
@@ -72,6 +81,9 @@ func open(ctx context.Context, url string, warm bool) (*pgxpool.Pool, error) {
 	}
 	cfg.ConnConfig.RuntimeParams["statement_timeout"] = fmt.Sprint(StatementTimeout.Milliseconds())
 	cfg.ConnConfig.RuntimeParams["idle_in_transaction_session_timeout"] = fmt.Sprint(IdleInTransactionTimeout.Milliseconds())
+	cfg.ConnConfig.BuildContextWatcherHandler = func(conn *pgconn.PgConn) ctxwatch.Handler {
+		return &pgconn.CancelRequestContextWatcherHandler{Conn: conn, DeadlineDelay: CancelGrace}
+	}
 	cfg.MaxConnLifetime = ConnLifetime
 	cfg.MaxConnLifetimeJitter = ConnLifetimeJitter
 	cfg.HealthCheckPeriod = HealthCheckPeriod
