@@ -13,6 +13,7 @@ import { publicPage } from "@/lib/metadata";
 import {
   defaultSpendCapUsd,
   freeAllowance,
+  freeMemberCap,
   markupLabel,
   markups,
   meters,
@@ -26,7 +27,7 @@ import {
 
 export const metadata: Metadata = publicPage({
   title: "Pricing",
-  description: `Free every month, or pay as you go: $${monthlyMinimumUsd} a month, all of it usage credit, at cost plus a markup we print. Every feature on every plan, unlimited members, no per-seat pricing.`,
+  description: `Free every month, or pay as you go: $${monthlyMinimumUsd} a month, all of it usage credit, at cost plus a markup we print. Every feature on every plan, and never a per-seat price.`,
   path: "/pricing",
 });
 
@@ -44,7 +45,11 @@ const shortMarkup = {
 } as const;
 
 const perSeat = [
-  { moment: "You add a person", seats: "Another seat, every month", ours: "Nothing. Members are unlimited." },
+  {
+    moment: "You add a person",
+    seats: "Another seat, every month",
+    ours: "Nothing, on pay as you go. Members are unlimited.",
+  },
   {
     moment: "Someone signs in once a quarter",
     seats: "A full seat, all year",
@@ -70,7 +75,7 @@ const promises = [
   },
   {
     title: "Nothing deleted, nothing locked",
-    body: "At Free's ceiling or your cap, reading, editing and exporting keep working. Export is free on every plan, always.",
+    body: "At Free's ceiling or your cap, reading, editing and exporting keep working. Moving to Free removes no one. Export is free on every plan, always.",
   },
   {
     title: "Every feature, every plan",
@@ -131,8 +136,8 @@ const questions = [
     a: `No. Free never bills. Pay as you go starts with a $${defaultSpendCapUsd} spend cap; you're told at 80% and again at 100%, and at the cap only the metered extras pause. Raise it, lower it or lift it whenever you like.`,
   },
   {
-    q: "Do you charge per seat?",
-    a: "No, and we never will. Every workspace has unlimited members. Invite the whole business; you pay for what the business uses, not for who uses it.",
+    q: "How many people can be in a workspace?",
+    a: `On Free, up to ${freeMemberCap}: the owner and two more, pending invitations included. Apps and MCP connections aren't people, so they don't count. On pay as you go, as many as you like, never priced per seat: you pay for what the business uses, not for who uses it. Moving to Free removes no one; a workspace over ${freeMemberCap} just can't add or invite anyone until it's under the cap or back on pay as you go.`,
   },
   {
     q: "Why only a little AI for free?",
@@ -207,7 +212,7 @@ export default function Pricing() {
       <PageHero
         eyebrow="Pricing"
         title="Free to start. Fair as you grow."
-        lede={`Every workspace gets a free allowance every month, with every feature and everyone on your team. When you outgrow it, pay as you go: $${monthlyMinimumUsd} a month, all of it usage credit, at our cost plus a markup we print.`}
+        lede={`Every workspace gets a free allowance every month, with every feature, for up to ${freeMemberCap} people. When you outgrow it, pay as you go: $${monthlyMinimumUsd} a month, all of it usage credit, at our cost plus a markup we print.`}
         aside={
           <div className="relative pt-14 lg:pt-20">
             <Streak className="pointer-events-none absolute inset-x-0 top-0 h-16 lg:-left-16 lg:h-24" />
@@ -227,7 +232,7 @@ export default function Pricing() {
                   </li>
                 ))}
               </ul>
-              <p className="text-sm font-medium">Every feature. Unlimited members.</p>
+              <p className="text-sm font-medium">Every feature. Up to {freeMemberCap} members.</p>
             </div>
           </div>
         }
@@ -362,7 +367,7 @@ export default function Pricing() {
       <Section
         id="per-seat"
         eyebrow="No seats to count"
-        title="Invite everyone. The bill doesn't notice."
+        title="Invite everyone on pay as you go. The bill doesn't notice."
         lede="Per-seat pricing charges for who might use the tools. Harbinger charges for what the business does with them."
       >
         <div className="max-w-4xl overflow-x-auto rounded-xl border bg-background">
@@ -506,7 +511,7 @@ export default function Pricing() {
       </Section>
       <Closer
         title="Make your workspace. It's free."
-        body={`Every feature and everyone on your team, on Free every month. When you outgrow it, add a card: $${monthlyMinimumUsd} a month, all of it usage credit, with a cap you set.`}
+        body={`Every feature, for up to ${freeMemberCap} people, on Free every month. When you outgrow it, add a card: $${monthlyMinimumUsd} a month, all of it usage credit, with a cap you set, and invite everyone.`}
       >
         <Link href={signup} className={buttonVariants({ size: "lg" })}>
           Make a workspace

@@ -22,6 +22,13 @@ export const freeAllowance: readonly { name: string; amount: string }[] = [
  */
 export const monthlyMinimumUsd = 25;
 
+/**
+ * The most members a Free workspace can have, its owner included. Pending invitations count; apps and MCP connections
+ * aren't people, so they don't. Pay as you go has no cap, and never prices per seat. Moving to Free removes no one: a
+ * workspace over the cap keeps everyone, and can't add or invite anyone until it's under the cap again.
+ */
+export const freeMemberCap = 3;
+
 /** The spend cap a new pay-as-you-go workspace starts with, so a mistake can't run up a surprise bill. */
 export const defaultSpendCapUsd = 100;
 
@@ -40,6 +47,8 @@ export type Plan = {
   needsCard: boolean;
   /** What happens to metered usage past the free allowance. */
   pastAllowance: "pauses" | "billed";
+  /** The most members a workspace on it can have, pending invitations included; null when there's no cap. */
+  members: number | null;
   points: readonly string[];
   /** What starting on it takes, under its call to action. */
   note: string;
@@ -55,9 +64,10 @@ export const plans: readonly Plan[] = [
     minimumUsd: 0,
     needsCard: false,
     pastAllowance: "pauses",
+    members: freeMemberCap,
     points: [
       "The free allowance, every month",
-      "Every feature, unlimited members",
+      `Every feature, for up to ${freeMemberCap} members`,
       "At the ceiling, metered usage pauses until next month. Nothing is deleted.",
     ],
     note: "No card.",
@@ -71,8 +81,10 @@ export const plans: readonly Plan[] = [
     minimumUsd: monthlyMinimumUsd,
     needsCard: true,
     pastAllowance: "billed",
+    members: null,
     points: [
       "The free allowance, every month, then usage at the printed rates",
+      "Unlimited members, never priced per seat",
       `A month costs $${monthlyMinimumUsd} or your usage, whichever is more, never both`,
       `A spend cap from the start: $${defaultSpendCapUsd}, until you change it`,
     ],
@@ -82,6 +94,7 @@ export const plans: readonly Plan[] = [
 
 /** Where the two plans differ: capacity and care, never features. The page and the doc print the same table. */
 export const planDifferences: readonly { name: string; free: string; payg: string }[] = [
+  { name: "Members", free: `Up to ${freeMemberCap}`, payg: "Unlimited, never per seat" },
   { name: "Past the allowance", free: "Usage pauses at the ceiling", payg: "Keeps running, billed, within your cap" },
   { name: "Audit log history", free: "90 days", payg: "90 days included, longer metered" },
   { name: "API and MCP rate limit", free: "10 requests a second", payg: "100 a second, more on request" },
