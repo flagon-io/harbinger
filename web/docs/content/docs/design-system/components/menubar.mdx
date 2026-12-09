@@ -1,0 +1,103 @@
+---
+title: Menubar
+description: An application's menus in a bar, each a menu of commands.
+kind: reference
+owner: "@syntaqx"
+reviewed: 2026-12-08
+---
+
+<ComponentPreview name="menubar/demo" />
+
+A menubar is a row of menus of commands, as a desktop application has: Record, Edit, View. It suits a dense tool with
+many commands: an editor, a builder.
+
+**Not for:** a page's few actions, which are [Buttons](/design-system/components/button) and one
+[Dropdown Menu](/design-system/components/dropdown-menu). Navigation is the [Sidebar](/design-system/components/sidebar)
+or a [Navigation Menu](/design-system/components/navigation-menu). A command palette, searched by name, is a
+[Command](/design-system/components/command).
+
+```tsx
+import {
+  Menubar,
+  MenubarCheckboxItem,
+  MenubarContent,
+  MenubarItem,
+  MenubarLabel,
+  MenubarMenu,
+  MenubarRadioGroup,
+  MenubarRadioItem,
+  MenubarSeparator,
+  MenubarShortcut,
+  MenubarSub,
+  MenubarSubContent,
+  MenubarSubTrigger,
+  MenubarTrigger,
+} from "@harbinger/ui/components/ui/menubar";
+```
+
+## Examples
+
+### Checkable items
+
+A view menu: a setting that stays checked (`MenubarCheckboxItem`), and a choice of one (`MenubarRadioGroup`).
+
+<ComponentPreview name="menubar/checkable" />
+
+## Props
+
+Each menu's parts are the [Dropdown Menu](/design-system/components/dropdown-menu)'s, renamed.
+
+<PropsTable
+  of="Menubar"
+  props={[
+    {
+      name: "orientation",
+      type: '"horizontal" | "vertical"',
+      default: '"horizontal"',
+      description: "Which way the bar runs.",
+    },
+    {
+      name: "loopFocus",
+      type: "boolean",
+      default: "true",
+      description: "Whether the arrow keys wrap from the last menu to the first.",
+    },
+    { name: "modal", type: "boolean", default: "true", description: "Whether an open menu blocks the page behind it." },
+    { name: "disabled", type: "boolean", default: "false", description: "Disables every menu." },
+  ]}
+/>
+
+<PropsTable
+  of="MenubarItem"
+  props={[
+    {
+      name: "variant",
+      type: '"default" | "destructive"',
+      default: '"default"',
+      description: "Destructive for a command that destroys.",
+    },
+    {
+      name: "inset",
+      type: "boolean",
+      default: "false",
+      description: "Lines it up with items that have an icon or a check.",
+    },
+    { name: "onClick", type: "(event) => void", description: "Runs the command." },
+    { name: "disabled", type: "boolean", default: "false", description: "Shown, but can't be chosen." },
+  ]}
+/>
+
+Base UI's [Menubar](https://base-ui.com/react/components/menubar) and [Menu](https://base-ui.com/react/components/menu)
+have the rest.
+
+## Accessibility
+
+- One tab stop for the bar; the left and right arrows move between menus, the down arrow opens one, and typing a letter
+  jumps to an item.
+- `MenubarShortcut` only shows a shortcut; the shortcut itself must be wired up elsewhere, and never clash with the
+  browser's.
+
+## House rules
+
+- A destructive command in a menu still asks first, through the dialog a
+  [ConfirmButton](/design-system/components/confirm-button) would show.

@@ -35,6 +35,13 @@
     "tooltip",
     "dropdown-menu",
     "context-menu",
-    "command"
+    "command",
+    "---Navigation---",
+    "breadcrumb",
+    "navigation-menu",
+    "menubar",
+    "pagination",
+    "tabs",
+    "sidebar"
   ]
 }

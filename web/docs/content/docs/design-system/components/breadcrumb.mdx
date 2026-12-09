@@ -1,0 +1,77 @@
+---
+title: Breadcrumb
+description: Where a page sits, as a trail of the pages above it.
+kind: reference
+owner: "@syntaqx"
+reviewed: 2026-12-08
+---
+
+<ComponentPreview name="breadcrumb/demo" />
+
+A breadcrumb shows the way down to the current page, each level a link back up: Workspaces, then Acme Supply, then its
+settings. It goes in a page's header, above or beside its title, where the hierarchy is more than one level deep.
+
+**Not for:** the steps of a process (that's a progress or a step list), or the main way around a workspace, which is
+the [Sidebar](/design-system/components/sidebar). Pages one level deep need none.
+
+```tsx
+import {
+  Breadcrumb,
+  BreadcrumbEllipsis,
+  BreadcrumbItem,
+  BreadcrumbLink,
+  BreadcrumbList,
+  BreadcrumbPage,
+  BreadcrumbSeparator,
+} from "@harbinger/ui/components/ui/breadcrumb";
+```
+
+## Examples
+
+### With Next.js's Link
+
+`BreadcrumbLink` renders an `<a>`; pass `render={<Link href="…" />}` to move without a reload.
+
+<ComponentPreview name="breadcrumb/with-link" />
+
+### A separator of its own
+
+<ComponentPreview name="breadcrumb/separator" />
+
+### Collapsed
+
+A deep trail keeps its first and last levels and folds the rest into a
+[Dropdown Menu](/design-system/components/dropdown-menu) behind `BreadcrumbEllipsis`.
+
+<ComponentPreview name="breadcrumb/collapsed" />
+
+## Props
+
+<PropsTable
+  of="BreadcrumbLink"
+  props={[
+    { name: "href", type: "string", description: "Where the level is." },
+    {
+      name: "render",
+      type: "ReactElement",
+      description: "Renders it as another element, such as Next.js's Link (Base UI).",
+    },
+  ]}
+/>
+
+`BreadcrumbPage` is the current page, as text; `BreadcrumbSeparator` takes another icon as its child. The rest are a
+`<nav>`, an `<ol>` and `<li>`s. shadcn's [Breadcrumb](https://ui.shadcn.com/docs/components/base/breadcrumb) has the
+rest.
+
+## Accessibility
+
+- A `<nav aria-label="breadcrumb">` around an ordered list: a screen reader announces the landmark and how many levels
+  there are.
+- The current page is `BreadcrumbPage`, with `aria-current="page"`, never a link to itself.
+- Separators and the ellipsis are hidden from screen readers; the ellipsis's menu trigger needs its own name ("Show the
+  hidden levels").
+
+## House rules
+
+- The last item is the page you're on, and matches its title.
+- Workspace pages start from the workspace, not from Harbinger: the sidebar already says where you are.
