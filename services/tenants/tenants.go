@@ -172,7 +172,7 @@ var reserved = []string{
 	"about", "account", "admin", "api", "app", "assets", "auth", "billing", "blog", "dashboard", "dev", "docs",
 	"help", "home", "login", "logout", "mail", "new", "oauth", "settings", "sign-in", "sign-out", "sign-up", "signin",
 	"signup",
-	"staging", "static", "status", "support", "www", "send", "rsend", "workspaces",
+	"staging", "static", "status", "support", "www", "send", "rsend", "workspaces", "invitations",
 	"terms", "privacy", "security", "legal", "cookies", "pricing", "contact", "careers", "press", "changelog",
 }
 

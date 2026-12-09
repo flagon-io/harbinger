@@ -29,8 +29,9 @@ function pagesUnder(dir: string): string[] {
 }
 
 test("the sitemap lists every page of the site and of signing up and in, and nothing that isn't a page", () => {
+  // A page per thing ("/invitations/[invitationId]") is no one address to list, and each is someone's alone.
   const pages = [...pagesUnder(join(app, "(site)")), ...pagesUnder(join(app, "(auth)"))].filter(
-    (path) => !signedIn.has(path),
+    (path) => !signedIn.has(path) && !path.includes("["),
   );
   assert.deepEqual([...pages].sort(), [...publicPaths].sort());
   assert.equal(new Set(publicPaths).size, publicPaths.length, "no page is listed twice");
