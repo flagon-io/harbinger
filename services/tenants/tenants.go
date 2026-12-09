@@ -27,6 +27,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/httpapi"
 	"github.com/flagon-io/harbinger/internal/idempotency"
 	"github.com/flagon-io/harbinger/internal/scope"
+	"github.com/flagon-io/harbinger/services/identity/client"
 	"github.com/flagon-io/harbinger/services/tenants/internal/store"
 )
 
@@ -40,6 +41,10 @@ var migrations embed.FS
 type Service struct {
 	pool *pgxpool.Pool
 	keys *idempotency.Keys
+	// people is identity's client: who members are, and the addresses a person has verified.
+	people *client.Client
+	// log is the security log, or nil, recording nothing.
+	log SecurityLog
 }
 
 // New returns the service, querying through pool as the app role.
@@ -105,6 +110,9 @@ func (s *Service) Register(api huma.API) {
 		Description: "A workspace the caller belongs to, by its ID. Any other is 404, whether or not it exists. " +
 			"To find one by its slug, filter the list: `GET /workspaces?slug=acme`.",
 	}, s.getWorkspace)
+	api.OpenAPI().Tags = append(api.OpenAPI().Tags, &huma.Tag{Name: "Members",
+		Description: "Who's in a workspace, with what role: owners run it, admins manage its people, members work in it."})
+	s.registerMembers(api, []string{"Members"})
 }
 
 // Workspace is a workspace as the API shows it, with the caller's role in it.

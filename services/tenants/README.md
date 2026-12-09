@@ -10,7 +10,12 @@ tenant-owned: a workspace is the thing the others are owned by, and its ID is th
 - **The edge's question** (`auth.Workspaces`): whether a user may act in a workspace, by its ID. No such workspace and
   someone else's are one answer, so nobody learns which workspaces exist.
 - **Its operations**: create a workspace (its creator is its owner), list yours (filtered by slug, to find one by its
-  address), get one by its ID.
+  address), get one by its ID; list its members, change their roles and remove them, or leave (`members.go`), each as
+  the caller's role allows (`permissions.go`). How it all works for a team: [Workspaces and their
+  members](../../docs/engineering/workspaces.md).
+- **Who people are** it asks identity, through identity's client (`services/identity/client`), over HTTP: never its
+  tables or its Go package.
+- **What changes** it records to the security log (`securitylog.go`, `SecurityLog`), once one is wired in.
 
 The API addresses a workspace by its ID: `/workspaces/{workspaceId}`, and every service's routes under it. Its slug is
 a field, its address for people: `/<slug>` in www, and one day `<slug>.useharbinger.com`, so it's a DNS label, 3 to 40

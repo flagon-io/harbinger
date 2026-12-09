@@ -77,8 +77,14 @@ func newPlatform(pool *pgxpool.Pool, sender mail.Sender, pwned identity.PwnedPas
 	p.appsClient = appsclient.New(rpc.InProcess(p.apps.Internal()))
 	p.tenantsClient = tenantsclient.New(rpc.InProcess(p.tenants.Internal()))
 	p.identityClient = identityclient.New(rpc.InProcess(p.identity.Internal()))
-	p.apps.WithPeople(p.tenantsClient, teller{p.identityClient})
+	p.wire()
 	return p
+}
+
+// wire hands each service the clients of those it calls.
+func (p platform) wire() {
+	p.apps.WithPeople(p.tenantsClient, teller{p.identityClient})
+	p.tenants.WithPeople(p.identityClient)
 }
 
 func (p platform) services() []service.Service {
@@ -122,7 +128,7 @@ func (p *platform) connect(in config.Internal) {
 	if u := in.URLs["identity"]; u != "" {
 		p.identityClient = identityclient.New(rpc.Remote(u, in.Token))
 	}
-	p.apps.WithPeople(p.tenantsClient, teller{p.identityClient})
+	p.wire()
 }
 
 // internal is each service's internal handler, by name: what the internal listener serves (rpc.Serve).
