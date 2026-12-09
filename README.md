@@ -9,6 +9,9 @@ Open source under the [MIT License](LICENSE).
 | staging     | <https://useharbinger.dev>, <https://docs.useharbinger.dev> and <https://api.useharbinger.dev>, on Fly.io |
 | production  | <https://useharbinger.com>, coming soon until launch                                                      |
 
+To use Harbinger rather than build it, Harbinger Cloud is at <https://useharbinger.com>, run by Flagon. Questions and
+support, for Cloud and self-hosting alike, are on [Discord](https://discord.gg/dtYQs6rPXN).
+
 ## Run it
 
 You need Go 1.27, Node 26 (`.nvmrc`), pnpm 12 and Docker.
