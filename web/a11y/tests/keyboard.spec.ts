@@ -5,7 +5,8 @@ import { workspace } from "../lib/pages.ts";
 import { memberState, origins } from "../lib/servers.ts";
 
 // The paths someone takes without a mouse, on a desktop's width: the skip link, the site's header signed out and in,
-// signing in, a dialog and a workspace's sidebar. Every step checks that what focus left showed it had it.
+// a docs page's actions and credits, search, signing in, dialogs and a workspace's sidebar. Every step checks that
+// what focus left showed it had it.
 test.use({ viewport: { width: 1280, height: 800 }, reducedMotion: "reduce" });
 
 const named = (name: string | RegExp) => (f: { name: string }) =>
@@ -45,6 +46,67 @@ test.describe("signed out", () => {
     const theme = await keys.press("Tab");
     expect(theme?.name).toMatch(/theme/i);
     await keys.checkCurrent();
+  });
+
+  test("a docs page's actions: Edit, Copy page, and the menu of more, which gives focus back", async ({ page }) => {
+    // A team page: it has Edit, which the site's own pages don't.
+    await page.goto(`${origins.docs}/engineering/accessibility`);
+    const keys = new Keyboard(page);
+    const seen = await keys.tabTo(named("More ways to use this page"), 80);
+    const names = seen.map((f) => f.name);
+    expect(names.slice(-3)).toEqual(["Edit", "Copy page", "More ways to use this page"]);
+    await keys.checkCurrent();
+    await page.keyboard.press("Enter");
+    const menu = page.getByRole("menu");
+    await expect(menu).toBeVisible();
+    await expect.poll(async () => (await focused(page))?.role).toBe("menuitem");
+    const first = await focused(page);
+    const next = await keys.press("ArrowDown");
+    expect(next?.role).toBe("menuitem");
+    expect(next?.name).not.toBe(first?.name);
+    await page.keyboard.press("Escape");
+    await expect(menu).toBeHidden();
+    expect((await focused(page))?.name).toBe("More ways to use this page");
+  });
+
+  test("a docs page's credits: the date's tooltip shows on focus and Escape hides it", async ({ page }) => {
+    await page.goto(`${origins.docs}/engineering/accessibility`);
+    const trigger = page.locator("main [data-slot=tooltip-trigger]").first();
+    // The date links to its commit, with the commit's subject in a tooltip, when the build had the page's history.
+    test.skip((await trigger.count()) === 0, "built without the page's history: the date has no tooltip");
+    const date = (await trigger.textContent())?.trim() ?? "";
+    const keys = new Keyboard(page);
+    await keys.tabTo(named(date), 120);
+    const tooltip = page.locator("[data-slot=tooltip-content]");
+    await expect(tooltip).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(tooltip).toBeHidden();
+    expect((await focused(page))?.name, "focus stays on the date").toBe(date);
+    await keys.checkCurrent();
+  });
+
+  test("search: its dialog takes focus, keeps it, closes on Escape and gives it back", async ({ page }) => {
+    await page.goto(`${origins.docs}/get-started`);
+    const keys = new Keyboard(page);
+    await keys.tabTo(named(/^Search the docs…/));
+    await keys.checkCurrent();
+    await page.keyboard.press("Enter");
+    const dialog = page.locator("[data-slot=dialog-content][data-open]");
+    await expect(dialog).toBeVisible();
+    await expect.poll(async () => focused(page)).toMatchObject({ inDialog: true, name: "Search the docs" });
+    await page.keyboard.type("workspace");
+    for (const key of ["Tab", "Tab", "Tab", "Shift+Tab", "Shift+Tab", "Shift+Tab"]) {
+      const f = await keys.press(key);
+      expect(f?.inDialog, `${key} kept focus in the dialog`).toBe(true);
+    }
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    await expect.poll(async () => (await focused(page))?.name).toMatch(/^Search the docs…/);
+    // And its shortcut, from anywhere on the page.
+    await page.keyboard.press("Control+K");
+    await expect(dialog).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
   });
 
   test("signing in, by keyboard alone", async ({ page }) => {
@@ -90,23 +152,40 @@ test.describe("signed in", () => {
     expect((await focused(page))?.name).toMatch(/^Account/);
   });
 
-  test("a dialog takes focus, keeps it, closes on Escape and gives it back", async ({ page }) => {
-    await page.goto(`${origins.www}/settings/emails`);
-    const keys = new Keyboard(page);
-    await keys.tabTo(named("Add an address"));
-    await page.keyboard.press("Enter");
-    const dialog = page.getByRole("dialog");
-    await expect(dialog).toBeVisible();
-    // Into its first field.
-    await expect.poll(async () => focused(page)).toMatchObject({ inDialog: true, name: "Email" });
-    for (const key of ["Tab", "Tab", "Tab", "Tab", "Tab", "Tab", "Shift+Tab", "Shift+Tab", "Shift+Tab", "Shift+Tab"]) {
-      const f = await keys.press(key);
-      expect(f?.inDialog, `${key} kept focus in the dialog`).toBe(true);
-    }
-    await page.keyboard.press("Escape");
-    await expect(dialog).toBeHidden();
-    await expect.poll(async () => (await focused(page))?.name).toBe("Add an address");
-  });
+  // Each dialog's field takes focus by autoFocus, before the dialog notes where focus came from: each names its opener.
+  for (const [path, opener] of [
+    ["/settings/emails", "Add an address"],
+    [`/${workspace}/settings/invitations`, "Invite someone"],
+  ]) {
+    test(`a dialog (${opener}) takes focus, keeps it, closes on Escape and gives it back`, async ({ page }) => {
+      await page.goto(origins.www + path);
+      const keys = new Keyboard(page);
+      await keys.tabTo(named(opener));
+      await page.keyboard.press("Enter");
+      const dialog = page.getByRole("dialog", { name: opener });
+      await expect(dialog).toBeVisible();
+      // Into its first field.
+      await expect.poll(async () => focused(page)).toMatchObject({ inDialog: true, name: "Email" });
+      for (const key of [
+        "Tab",
+        "Tab",
+        "Tab",
+        "Tab",
+        "Tab",
+        "Tab",
+        "Shift+Tab",
+        "Shift+Tab",
+        "Shift+Tab",
+        "Shift+Tab",
+      ]) {
+        const f = await keys.press(key);
+        expect(f?.inDialog, `${key} kept focus in the dialog`).toBe(true);
+      }
+      await page.keyboard.press("Escape");
+      await expect(dialog).toBeHidden();
+      await expect.poll(async () => (await focused(page))?.name).toBe(opener);
+    });
+  }
 
   test("a workspace's sidebar, collapsed and expanded, by keyboard", async ({ page }) => {
     await page.goto(`${origins.www}/${workspace}`);
