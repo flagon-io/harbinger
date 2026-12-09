@@ -82,7 +82,11 @@ test.describe("signed out", () => {
     const row = footer.getByRole("list").filter({ has: page.getByRole("img", { name: /coming soon$/ }) });
     const links = row.getByRole("link");
     const soon = row.getByRole("img", { name: /^Harbinger on .+, coming soon$/ });
-    const on = ["Harbinger on Discord (opens in a new tab)", "Flagon on LinkedIn (opens in a new tab)"];
+    const on = [
+      "Harbinger on Discord (opens in a new tab)",
+      "Harbinger on GitHub (opens in a new tab)",
+      "Flagon on LinkedIn (opens in a new tab)",
+    ];
     await expect(links).toHaveCount(on.length);
     for (const [i, name] of on.entries()) await expect(links.nth(i)).toHaveAccessibleName(name);
     expect(await soon.count()).toBeGreaterThan(0);
@@ -90,12 +94,13 @@ test.describe("signed out", () => {
       expect(await span.evaluate((el) => el.tagName)).toBe("SPAN");
       expect(await span.evaluate((el) => (el as HTMLElement).tabIndex)).toBe(-1);
     }
-    // Through the page to the chat's logo, then LinkedIn's, then straight on to the footer's first column: none of
+    // Through the page to the chat's logo, then the repository's and LinkedIn's, then straight on to the footer's first column: none of
     // the coming-soon logos between.
     const keys = new Keyboard(page);
     const seen = await keys.tabTo(named(on[0]), 200);
     expect(seen.filter((f) => f.name.startsWith("Harbinger on")).length).toBe(1);
     expect((await keys.press("Tab"))?.name).toBe(on[1]);
+    expect((await keys.press("Tab"))?.name).toBe(on[2]);
     expect((await keys.press("Tab"))?.name).toBe("Modules");
   });
 

@@ -16,6 +16,7 @@ import {
   mainLinks,
   privacyEmail,
   publicPaths,
+  repoUrl,
   securityEmail,
   socialLinks,
 } from "./marketing.ts";
@@ -167,8 +168,7 @@ test("every social link that's on has an https address and a logo, and the chat'
   }
   assert.equal(socialLinks.find((link) => link.network === "discord")?.href, discordUrl);
   assert.equal(new Set(socialLinks.map((link) => link.network)).size, socialLinks.length, "no network twice");
-  // The repository stays off until it's agreed it belongs beside the chat.
-  assert.equal(socialLinks.find((link) => link.network === "github")?.enabled, false);
+  assert.equal(socialLinks.find((link) => link.network === "github")?.href, repoUrl);
 });
 
 // Every network has its logo, so each shows, dimmed, until its account is there. LinkedIn is Flagon's company page.

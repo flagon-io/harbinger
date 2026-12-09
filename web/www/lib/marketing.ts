@@ -44,13 +44,12 @@ export const linkedinUrl = "https://www.linkedin.com/company/flagon-io";
 
 /**
  * Harbinger's social links, in the footer's order: where the community talks and the code is, then short posts, the
- * professional one, and video. The community chat and LinkedIn, Flagon's company page, are
- * on. The repository is public, but stays off until it's agreed it should sit beside the chat; the others wait for
- * their accounts.
+ * professional one, and video. The community chat, the repository and LinkedIn, Flagon's company page, are on; the
+ * others wait for their accounts.
  */
 export const socialLinks: readonly SocialLink[] = [
   { network: "discord", label: "Discord", href: discordUrl, enabled: true },
-  { network: "github", label: "GitHub", enabled: false },
+  { network: "github", label: "GitHub", href: repoUrl, enabled: true },
   { network: "x", label: "X", enabled: false },
   { network: "linkedin", label: "LinkedIn", owner: "Flagon", href: linkedinUrl, enabled: true },
   { network: "youtube", label: "YouTube", enabled: false },
