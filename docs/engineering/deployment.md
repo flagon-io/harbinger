@@ -66,7 +66,8 @@ beside them, not after, one image job per app ([`.github/actions/image`](../../.
 app's image is **built** from the commit (`VERSION` is the commit's SHA, every log line's `version`), with the
 build cache GitHub Actions keeps; **scanned** with Trivy (a critical vulnerability with a fix available fails it: take
 the fix, then ship); and only then **pushed** to the staging app's own repository in Fly's registry
-(`registry.fly.io/<app>`), which deploys nothing. On a pull request the images are built and scanned, never pushed.
+(`registry.fly.io/<app>`), which deploys nothing. On a pull request the images are built and scanned, never pushed, and only those its changes can affect
+([Landing changes](landing-changes.md#each-pull-request-passes-on-its-own)).
 
 Once every test and every image has passed, CI calls [`deploy.yml`](../../.github/workflows/deploy.yml) with the
 images' digests, which takes the commit through both environments. Nothing is built there:

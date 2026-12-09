@@ -24,6 +24,12 @@ So a change that tightens a check lands with the fixes it needs:
 
 If the fixes make it too big, land them first, then the rule.
 
+A pull request runs only the CI jobs its changes can affect: [`scripts/ci-changes.sh`](../../scripts/ci-changes.sh)
+reads the paths it changes and says which, erring toward running. A change to the team's docs builds and checks the
+docs site and its image, not Go's tests or the API's image; a skipped job counts as passed. Web always runs, and `main`
+runs every job before it deploys. Code that starts reading across folders (a Go test reading a web app's files, an app
+importing another's) adds the path to the script, with a case in its test, in the same pull request.
+
 ## The Go checks
 
 `make lint-go` runs them, locally and in CI alike, and changes nothing; `make fmt` makes the changes the first two ask
