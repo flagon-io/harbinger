@@ -195,29 +195,29 @@ so manifests written later don't need a new version for these sections. A manife
 Each table belongs to one service and lives in its schema. Tables with a `tenant_id` have it leading their indexes,
 with row-level security forced and a policy, as every tenant-owned table does.
 
-| Table                            | Service    | Holds                                                                                                                                                          | Tenant-owned | Phase |
-| -------------------------------- | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------ | ----- |
-| `apps.apps`                      | `apps`     | An app: slug, name, owner, `source` (`first_party`, `metadata_document`, `registered`), verified, status, and its current version: what a new grant accepts.   | No           | 1     |
-| `apps.app_versions`              | `apps`     | A version: `manifest` (jsonb), `manifest_version`, its SHA-256 (of jsonb's canonical text), state (`draft`, `published`, `retired`), a trigger holding it.     | No           | 1     |
-| `apps.clients`                   | `apps`     | An OAuth client of an app: `client_id` (generated, or the metadata document's URL), public or confidential, auth method, the document's fetch and cache times. | No           | 1     |
-| `apps.redirect_uris`             | `apps`     | A registered client's exact redirect URIs. A metadata-document client's come from its document.                                                                | No           | 1     |
-| `apps.authorizations`            | `apps`     | A person's grant to a client, one per person and client: scopes, `workspace_mode` (`all` or `selected`), the app version accepted, last used, revoked.         | No, by user  | 1     |
-| `apps.authorization_workspaces`  | `apps`     | The workspaces a `selected` grant reaches, with `user_id` and `client_id` repeated, so a workspace's admins and the person can each see their side.            | Yes          | 1     |
-| `apps.authorization_requests`    | `apps`     | A pending consent: client, redirect URI, PKCE challenge, scopes, resource, state, for 10 minutes.                                                              | No, by user  | 1     |
-| `apps.authorization_codes`       | `apps`     | A code's hash, bound to its client, redirect URI, challenge, scopes and resource; 60 seconds, used once.                                                       | No           | 1     |
-| `apps.token_families`            | `apps`     | One chain of refresh tokens, started by one code exchange: what reuse detection revokes.                                                                       | No           | 1     |
-| `apps.access_tokens`             | `apps`     | An access token's hash and hint, its family, scopes, resource and expiry; later its installation.                                                              | No           | 1     |
-| `apps.refresh_tokens`            | `apps`     | A refresh token's hash, its family and parent, when it was used.                                                                                               | No           | 1     |
-| `apps.client_secrets`            | `apps`     | A confidential client's secrets, hashed, two at a time for rotation.                                                                                           | No           | 2     |
-| `apps.app_keys`                  | `apps`     | An app's public keys (JWK), by `kid`, for its JWTs and `private_key_jwt`.                                                                                      | No           | 2     |
-| `apps.installations`             | `apps`     | An app on a workspace: the app version accepted, scopes, status (`active`, `suspended`), who installed it.                                                     | Yes          | 2     |
-| `apps.installation_requests`     | `apps`     | A newer version's request for more, waiting for an owner or admin; also a member's request to install.                                                         | Yes          | 2     |
-| `apps.installation_tokens`       | `apps`     | An installation token's hash, its installation, scopes and expiry.                                                                                             | Yes          | 2     |
-| `webhooks.endpoints`             | `webhooks` | Where events go: a tenant's own endpoint, or an app's `webhook_url`, with its signing secrets.                                                                 | Yes          | 2     |
-| `webhooks.subscriptions`         | `webhooks` | Which event types an endpoint receives in a workspace, and for which installation.                                                                             | Yes          | 2     |
-| `webhooks.outbox`, `.deliveries` | `webhooks` | Events recorded in a change's transaction; each delivery attempt and its outcome.                                                                              | Yes          | 2     |
-| `securitylog.user_events`        | platform   | What happened to a person's account: [the security log](#the-security-log).                                                                                    | No, by user  | 1     |
-| `securitylog.workspace_events`   | platform   | What happened in a workspace.                                                                                                                                  | Yes          | 1     |
+| Table                            | Service    | Holds                                                                                                                                                                                                 | Tenant-owned | Phase |
+| -------------------------------- | ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------ | ----- |
+| `apps.apps`                      | `apps`     | An app: slug, name, owner, `source` (`first_party`, `metadata_document`, `registered`), verified, status, and its current version: what a new grant accepts.                                          | No           | 1     |
+| `apps.app_versions`              | `apps`     | A version: `manifest` (jsonb), `manifest_version`, its SHA-256 (of jsonb's canonical text), state (`draft`, `published`, `retired`), a trigger holding it.                                            | No           | 1     |
+| `apps.clients`                   | `apps`     | An OAuth client of an app: `client_id` (generated, or the metadata document's URL), public or confidential, auth method, the document's fetch and cache times, and its last refresh its host refused. | No           | 1     |
+| `apps.redirect_uris`             | `apps`     | A registered client's exact redirect URIs. A metadata-document client's come from its document.                                                                                                       | No           | 1     |
+| `apps.authorizations`            | `apps`     | A person's grant to a client, one per person and client: scopes, `workspace_mode` (`all` or `selected`), the app version accepted, last used, revoked.                                                | No, by user  | 1     |
+| `apps.authorization_workspaces`  | `apps`     | The workspaces a `selected` grant reaches, with `user_id` and `client_id` repeated, so a workspace's admins and the person can each see their side.                                                   | Yes          | 1     |
+| `apps.authorization_requests`    | `apps`     | A pending consent: client, redirect URI, PKCE challenge, scopes, resource, state, for 10 minutes.                                                                                                     | No, by user  | 1     |
+| `apps.authorization_codes`       | `apps`     | A code's hash, bound to its client, redirect URI, challenge, scopes and resource; 60 seconds, used once.                                                                                              | No           | 1     |
+| `apps.token_families`            | `apps`     | One chain of refresh tokens, started by one code exchange: what reuse detection revokes.                                                                                                              | No           | 1     |
+| `apps.access_tokens`             | `apps`     | An access token's hash and hint, its family, scopes, resource and expiry; later its installation.                                                                                                     | No           | 1     |
+| `apps.refresh_tokens`            | `apps`     | A refresh token's hash, its family and parent, when it was used.                                                                                                                                      | No           | 1     |
+| `apps.client_secrets`            | `apps`     | A confidential client's secrets, hashed, two at a time for rotation.                                                                                                                                  | No           | 2     |
+| `apps.app_keys`                  | `apps`     | An app's public keys (JWK), by `kid`, for its JWTs and `private_key_jwt`.                                                                                                                             | No           | 2     |
+| `apps.installations`             | `apps`     | An app on a workspace: the app version accepted, scopes, status (`active`, `suspended`), who installed it.                                                                                            | Yes          | 2     |
+| `apps.installation_requests`     | `apps`     | A newer version's request for more, waiting for an owner or admin; also a member's request to install.                                                                                                | Yes          | 2     |
+| `apps.installation_tokens`       | `apps`     | An installation token's hash, its installation, scopes and expiry.                                                                                                                                    | Yes          | 2     |
+| `webhooks.endpoints`             | `webhooks` | Where events go: a tenant's own endpoint, or an app's `webhook_url`, with its signing secrets.                                                                                                        | Yes          | 2     |
+| `webhooks.subscriptions`         | `webhooks` | Which event types an endpoint receives in a workspace, and for which installation.                                                                                                                    | Yes          | 2     |
+| `webhooks.outbox`, `.deliveries` | `webhooks` | Events recorded in a change's transaction; each delivery attempt and its outcome.                                                                                                                     | Yes          | 2     |
+| `securitylog.user_events`        | platform   | What happened to a person's account: [the security log](#the-security-log).                                                                                                                           | No, by user  | 1     |
+| `securitylog.workspace_events`   | platform   | What happened in a workspace.                                                                                                                                                                         | Yes          | 1     |
 
 `apps` is a new service, and owns everything above in its schema. It never reads identity's or tenants' tables. It
 learns who's calling from the principal (`internal/auth`). Services talk only over HTTP, against each other's
@@ -345,10 +345,32 @@ A client that publishes no document, such as an agent on a person's computer, us
 `http://[::1]/callback`, any port. Anything on the device can claim it, so it's unverified, consent shows the loopback
 warning, and nothing is skipped for it.
 
+#### Fetching a document
+
 It caches documents per their `Cache-Control` `max-age`, for at least 5 minutes and at most 24 hours (`no-store`,
-`no-cache` or none at all keep it 5 minutes). It never caches an
-error or an invalid document, and fetches a URL at most once a minute whatever the headers say. A metadata-document
-client has no logo in phase 1: we don't fetch `logo_uri`, and consent shows the client's initials and its hostname.
+`no-cache` or none at all keep it 5 minutes). It never caches an error or an invalid document, and fetches a URL at
+most once a minute whatever the headers say. A metadata-document client has no logo in phase 1: we don't fetch
+`logo_uri`, and consent shows the client's initials and its hostname.
+
+A failed fetch says one of two things, and the API tells them apart:
+
+- **The client can't be fetched now.** Its host refused us or didn't answer: a `401`, `403`, `408`, `429` or `5xx`, a
+  timeout, a network error. That's about our request, not the client: a client whose host sits behind bot protection
+  that challenges cloud providers' addresses, ours among them, answers `403` to every fetch from our servers while
+  answering a person's browser fine. So a refresh that fails this way leaves the last good copy standing in
+  (stale-if-error), for up to **7 days** past its fetch (`StaleFor`, beside `MinCache` and `MaxCache` in
+  `services/apps/clients.go`), and asks the host again at most once a minute meanwhile
+  (`apps.clients.metadata_attempted_at`). A week rides out a weekend's outage, or a rule nobody notices until Monday,
+  and still bounds a copy we can't check to seven times the longest we'd cache it. Past it, or on first contact with
+  no copy at all, the authorization request is `503`, and consent says the app can't be reached right now, to try
+  again. Each such fetch is logged at warn level with the `client_id`, the status (0 for no answer), whether the
+  answer carried a bot challenge's header, and whether a copy stood in.
+- **The client is unknown.** A `404`, `410` or any other status, an address the guarded fetcher refuses, a body past
+  5 KB, or a document that fails a check. That ends the copy kept: it never stands in again, whatever the host says
+  next, until a fetch succeeds. The request is `422`, as for a `client_id` that names no one, and the refusal is
+  logged at info level.
+
+A copy never stands in for a client whose app isn't active: a suspended app's client is unknown, and never fetched.
 
 ### The flow
 
@@ -728,6 +750,7 @@ Tokens minted and tool calls aren't logged here: they're routine, counted in "la
 | Cross-tenant access                        | The tenant is only ever the membership's workspace, narrowed by the grant (or the installation's row), resolved at the edge, and enforced by row-level security in `database.InTenant`. Another workspace is 404. Every test uses two workspaces and an OAuth token granted one of them.                                                                                                                               |
 | Scope escalation                           | A refresh can't widen. Re-consent shows only what's new. A registered app can't ask beyond its manifest. A new version's extra scopes wait for acceptance. Account management is session-only. User-to-server tokens are the intersection.                                                                                                                                                                             |
 | SSRF fetching metadata documents           | One guarded fetcher, used for metadata documents and later webhooks and JWKS: `https` on port 443 only. It resolves the name itself and refuses special-use addresses (RFC 6890), IPv4-mapped IPv6 and Fly's private `fdaa::/16`, then connects to the address it checked. No redirects, 5 KB, 5 seconds, `Accept: application/json`, no cookies. Fetches are cached and rate-limited per host. No `logo_uri` fetched. |
+| A changed document we can't fetch          | A document's host that refuses us keeps its last good copy standing in, so a redirect URI it has since dropped still works for up to 7 days past that copy's fetch, never longer; a `404`, `410` or invalid document ends the copy at once, and suspending the app ends it outright. Every refusal is logged with its status and whether it was a bot challenge, so a host refusing us for days is seen.               |
 | Webhook forgery and replay                 | HMAC-SHA256 over id, timestamp and body, per endpoint secret, two during rotation. Receivers are told to reject timestamps over 5 minutes off and dedupe by `webhook-id`. Delivery uses the guarded fetcher, so a webhook URL can't reach our network.                                                                                                                                                                 |
 | An app's private key leaks                 | Several keys at a time, so one can be revoked without downtime. JWTs last at most 10 minutes, and each `jti` works once. Installation tokens last an hour.                                                                                                                                                                                                                                                             |
 | Abuse and floods                           | Per client network and per client ID limits on `/oauth/authorize` and `/oauth/token`, by the generic cell rate algorithm, in Postgres. Per host limits on metadata fetches. The general limit per person covers every credential. Apps can be suspended in the registry, killing their tokens at once.                                                                                                                 |

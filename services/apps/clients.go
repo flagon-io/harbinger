@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -34,6 +35,12 @@ const (
 	MinCache   = 5 * time.Minute
 	MaxCache   = 24 * time.Hour
 	MinRefetch = time.Minute
+	// StaleFor is how long past its fetch a document stands in while its host refuses us or doesn't answer (a 401,
+	// 403, 408, 429 or 5xx, a timeout, a network error), its host asked again at most once a MinRefetch meanwhile.
+	// Such an answer says our request was turned away, often by bot protection that challenges cloud addresses, not
+	// that the client is gone. A week rides out a weekend's outage, or a rule nobody notices until Monday, and still
+	// bounds a copy we can't check to seven times the longest MaxCache would keep it.
+	StaleFor = 7 * 24 * time.Hour
 )
 
 // Getter fetches a URL: the guarded fetcher (internal/fetch) deployed, a fixture in tests.
@@ -56,11 +63,38 @@ type client struct {
 	Scopes []string
 }
 
-// errUnknownClient is a client_id that names no client we know or can fetch: shown on www, never sent anywhere.
-var errUnknownClient = errors.New("unknown client")
+var (
+	// errUnknownClient is a client_id that names no client we know, or a document that's gone or doesn't check out:
+	// shown on www, never sent anywhere.
+	errUnknownClient = errors.New("unknown client")
+	// errClientUnreachable is a metadata-document client whose document can't be fetched now, its host refusing us
+	// or not answering, with no copy of ours to stand in: try again later.
+	errClientUnreachable = errors.New("client's metadata document can't be fetched now")
+)
+
+// challengeHeader is the header a bot-protection proxy sets on the challenge it answers in place of the page: logged,
+// to tell a challenge from an ordinary refusal.
+const challengeHeader = "Cf-Mitigated"
+
+// unreachable is a fetch turned away or unanswered: status is its HTTP status, or 0 when none came back.
+type unreachable struct {
+	status     int
+	challenged bool
+	err        error
+}
+
+func (u *unreachable) Error() string {
+	if u.status == 0 {
+		return "its document's host didn't answer: " + u.err.Error()
+	}
+	return fmt.Sprintf("its document's host answered %d", u.status)
+}
+
+func (u *unreachable) Is(target error) bool { return target == errClientUnreachable }
 
 // resolveClient finds the client a client_id names: one registered, or seeded, or, for an https URL, the client its
-// metadata document describes, fetched when it isn't fresh, and recorded as an app with a version.
+// metadata document describes, fetched when it isn't fresh, and recorded as an app with a version. A refresh its host
+// refuses, or doesn't answer, leaves the last good copy standing in, for StaleFor past its fetch.
 func (s *Service) resolveClient(ctx context.Context, clientID string) (client, error) {
 	q := store.New(s.pool)
 	row, err := q.ClientByClientID(ctx, clientID)
@@ -70,7 +104,7 @@ func (s *Service) resolveClient(ctx context.Context, clientID string) (client, e
 	found := err == nil
 	metadata := metadataURL(clientID)
 	if found && row.Status != "active" {
-		return client{}, errUnknownClient
+		return client{}, errUnknownClient // never extended, never fetched
 	}
 	if found && (!metadata || fresh(row)) {
 		return s.toClient(ctx, row)
@@ -78,8 +112,36 @@ func (s *Service) resolveClient(ctx context.Context, clientID string) (client, e
 	if !metadata {
 		return client{}, errUnknownClient
 	}
-	if err := s.fetchDocument(ctx, clientID); err != nil {
-		return client{}, fmt.Errorf("%w: %w", errUnknownClient, err)
+	now := time.Now()
+	stale := found && row.MetadataFetchedAt != nil && now.Sub(*row.MetadataFetchedAt) < StaleFor
+	if stale && row.MetadataAttemptedAt != nil && now.Sub(*row.MetadataAttemptedAt) < MinRefetch {
+		return s.toClient(ctx, row) // its host turned us away under a minute ago: not asked again yet
+	}
+	err = s.fetchDocument(ctx, clientID)
+	var turnedAway *unreachable
+	switch {
+	case err == nil:
+	case errors.As(err, &turnedAway):
+		slog.WarnContext(ctx, "a client's metadata document can't be fetched", "client_id", clientID,
+			"status", turnedAway.status, "challenged", turnedAway.challenged, "stale_copy", stale,
+			"error", err.Error())
+		if !stale {
+			return client{}, err
+		}
+		if err := q.MarkMetadataAttempt(ctx, clientID); err != nil {
+			return client{}, err
+		}
+		return s.toClient(ctx, row)
+	case errors.Is(err, errUnknownClient):
+		slog.InfoContext(ctx, "a client's metadata document is refused", "client_id", clientID, "error", err.Error())
+		if found {
+			if err := q.ForgetMetadata(ctx, clientID); err != nil {
+				return client{}, err
+			}
+		}
+		return client{}, err
+	default:
+		return client{}, err
 	}
 	row, err = q.ClientByClientID(ctx, clientID)
 	if err != nil {
@@ -94,6 +156,16 @@ func fresh(row store.ClientByClientIDRow) bool {
 	now := time.Now()
 	return (row.MetadataExpiresAt != nil && now.Before(*row.MetadataExpiresAt)) ||
 		(row.MetadataFetchedAt != nil && now.Sub(*row.MetadataFetchedAt) < MinRefetch)
+}
+
+// transient reports whether an HTTP status turns our request away, or fails it, rather than saying anything about the
+// document: asked again later, it may well be there.
+func transient(status int) bool {
+	switch status {
+	case http.StatusUnauthorized, http.StatusForbidden, http.StatusRequestTimeout, http.StatusTooManyRequests:
+		return true
+	}
+	return status >= http.StatusInternalServerError
 }
 
 func (s *Service) toClient(ctx context.Context, row store.ClientByClientIDRow) (client, error) {
@@ -136,33 +208,24 @@ type document struct {
 // client_id, so every client_id has its own), the version its document is (a changed document is a new one), the
 // client and its redirect URIs. A document that fails any check is recorded nowhere, so the next request fetches
 // again.
+//
+// Its errors say whose they are: *unreachable (errClientUnreachable) when the host turned us away or didn't answer,
+// errUnknownClient when the document is gone or doesn't check out, and any other is ours.
 func (s *Service) fetchDocument(ctx context.Context, clientID string) error {
 	res, err := s.fetch.Get(ctx, clientID)
-	if err != nil {
-		return err
-	}
-	if res.Status != http.StatusOK {
-		return fmt.Errorf("its document answered %d", res.Status)
-	}
-	var doc document
-	if err := json.Unmarshal(res.Body, &doc); err != nil {
-		return errors.New("its document isn't a JSON object")
-	}
 	switch {
-	case doc.ClientID != clientID:
-		return errors.New("its document's client_id isn't its URL")
-	case strings.TrimSpace(doc.ClientName) == "" || len(doc.RedirectURIs) == 0:
-		return errors.New("its document needs a client_name and redirect_uris")
-	case doc.TokenEndpointAuthMethod != "" && doc.TokenEndpointAuthMethod != "none":
-		// A shared secret is forbidden in a document; private_key_jwt arrives with installable apps.
-		return errors.New("its document's token_endpoint_auth_method isn't none")
+	case errors.Is(err, fetch.ErrRefused) || errors.Is(err, fetch.ErrTooLarge):
+		return fmt.Errorf("%w: %w", errUnknownClient, err)
+	case err != nil:
+		return &unreachable{err: err}
+	case transient(res.Status):
+		return &unreachable{status: res.Status, challenged: res.Header.Get(challengeHeader) != ""}
+	case res.Status != http.StatusOK:
+		return fmt.Errorf("%w: its document answered %d", errUnknownClient, res.Status)
 	}
-	sum := sha256.Sum256(res.Body)
-	m := manifest.Manifest{ManifestVersion: manifest.Version, Slug: metadataSlug(clientID), Name: doc.ClientName,
-		Version: hex.EncodeToString(sum[:8]),
-		OAuth:   &manifest.OAuth{RedirectURIs: doc.RedirectURIs, TokenEndpointAuthMethod: "none"}}
-	if err := m.Validate(manifest.Default()); err != nil {
-		return err
+	doc, m, err := checkDocument(clientID, res.Body)
+	if err != nil {
+		return fmt.Errorf("%w: %w", errUnknownClient, err)
 	}
 	raw, err := json.Marshal(m)
 	if err != nil {
@@ -194,6 +257,30 @@ func (s *Service) fetchDocument(ctx context.Context, clientID string) error {
 		}
 		return nil
 	})
+}
+
+// checkDocument checks a client's metadata document, as its client_id's URL served it, and returns it with the
+// manifest it makes: a version named by a hash of the document, so a changed document is a new version.
+func checkDocument(clientID string, body []byte) (document, manifest.Manifest, error) {
+	var doc document
+	if err := json.Unmarshal(body, &doc); err != nil {
+		return doc, manifest.Manifest{}, errors.New("its document isn't a JSON object")
+	}
+	switch {
+	case doc.ClientID != clientID:
+		return doc, manifest.Manifest{}, errors.New("its document's client_id isn't its URL")
+	case strings.TrimSpace(doc.ClientName) == "" || len(doc.RedirectURIs) == 0:
+		return doc, manifest.Manifest{}, errors.New("its document needs a client_name and redirect_uris")
+	case doc.TokenEndpointAuthMethod != "" && doc.TokenEndpointAuthMethod != "none":
+		// A shared secret is forbidden in a document; private_key_jwt arrives with installable apps.
+		return doc, manifest.Manifest{}, errors.New("its document's token_endpoint_auth_method isn't none")
+	}
+	sum := sha256.Sum256(body)
+	m := manifest.Manifest{ManifestVersion: manifest.Version, Slug: metadataSlug(clientID), Name: doc.ClientName,
+		Version: hex.EncodeToString(sum[:8]),
+		OAuth:   &manifest.OAuth{RedirectURIs: doc.RedirectURIs, TokenEndpointAuthMethod: "none"}}
+	err := m.Validate(manifest.Default())
+	return doc, m, err
 }
 
 var notSlug = regexp.MustCompile(`[^a-z0-9]+`)

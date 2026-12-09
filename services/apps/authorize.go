@@ -51,7 +51,9 @@ func (s *Service) registerConsent(api huma.API) {
 		Description: "Checks an OAuth authorization request's parameters, as the client sent them to the " +
 			"authorization page, and keeps it for 10 minutes while the person decides: 201, with what consent " +
 			"shows. An unknown client, or a redirect URI that isn't one of the client's, is 422, to show: the " +
-			"browser is never sent to a redirect URI that didn't check out. Once both check out, any other " +
+			"browser is never sent to a redirect URI that didn't check out. A client known by its metadata " +
+			"document whose host refuses us, or doesn't answer, with no copy of ours to stand in, is 503: try " +
+			"again later. Once both check out, any other " +
 			"error is the client's to hear: 200, with `redirect_to`, its redirect URI with the error, `state` " +
 			"and `iss`, and nothing else.",
 	}, s.createAuthorizationRequest)
@@ -131,9 +133,13 @@ func (s *Service) createAuthorizationRequest(ctx context.Context, in *createAuth
 	p, _ := auth.PrincipalFrom(ctx)
 	b := in.Body
 	c, err := s.resolveClient(ctx, b.ClientID)
-	if errors.Is(err, errUnknownClient) {
+	switch {
+	case errors.Is(err, errUnknownClient):
 		return nil, invalid("body.client_id", "isn't a client we know")
-	} else if err != nil {
+	case errors.Is(err, errClientUnreachable):
+		return nil, httpapi.Unavailable("The app's metadata document can't be fetched from its host right now. " +
+			"Try again in a few minutes.")
+	case err != nil:
 		return nil, err
 	}
 	if !redirectMatches(c.RedirectURIs, b.RedirectURI) {

@@ -1,6 +1,6 @@
 -- name: ClientByClientID :one
 -- A client by the client_id it sends, with its app and the app's current version.
-SELECT c.id, c.client_id, c.client_type, c.metadata_fetched_at, c.metadata_expires_at,
+SELECT c.id, c.client_id, c.client_type, c.metadata_fetched_at, c.metadata_expires_at, c.metadata_attempted_at,
        a.id AS app_id, a.name, a.source, a.verified, a.status, v.id AS version_id, v.manifest
 FROM apps.clients c
 JOIN apps.apps a ON a.id = c.app_id
@@ -37,8 +37,18 @@ INSERT INTO apps.clients (app_id, client_id, client_type, token_endpoint_auth_me
                           metadata_expires_at)
 VALUES (@app_id, @client_id, 'public', 'none', now(), @expires_at)
 ON CONFLICT (client_id) DO UPDATE SET metadata_fetched_at = now(), metadata_expires_at = excluded.metadata_expires_at,
-                                      updated_at = now()
+                                      metadata_attempted_at = NULL, updated_at = now()
 RETURNING id;
+
+-- name: MarkMetadataAttempt :exec
+-- A refresh that failed for a reason saying nothing about the client: its host refused us or didn't answer.
+UPDATE apps.clients SET metadata_attempted_at = now(), updated_at = now() WHERE client_id = @client_id;
+
+-- name: ForgetMetadata :exec
+-- A document gone (404, 410) or no longer valid: the copy kept never stands in again, whatever its host says next.
+UPDATE apps.clients
+SET metadata_fetched_at = NULL, metadata_expires_at = NULL, metadata_attempted_at = NULL, updated_at = now()
+WHERE client_id = @client_id;
 
 -- name: DeleteRedirectURIs :exec
 DELETE FROM apps.redirect_uris WHERE client_id = @client_id;

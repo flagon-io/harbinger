@@ -37,24 +37,39 @@ var fixtures = map[string]string{
 }
 
 // documents serves client metadata documents from a test server, by URL: what it serves, with which Cache-Control,
-// and how many times each was asked for.
+// and how many times each was asked for. A URL refused is answered with its status instead, as a host refusing us
+// would, with a bot challenge's header or without; a status of 0 is no answer at all.
 type documents struct {
-	srv   *httptest.Server
-	mu    sync.Mutex
-	body  map[string]string
-	cache map[string]string
-	hits  map[string]int
+	srv     *httptest.Server
+	mu      sync.Mutex
+	body    map[string]string
+	cache   map[string]string
+	hits    map[string]int
+	refused map[string]refusal
+}
+
+type refusal struct {
+	status     int
+	challenged bool
 }
 
 func newDocuments(t *testing.T) *documents {
 	t.Helper()
-	d := &documents{body: map[string]string{}, cache: map[string]string{}, hits: map[string]int{}}
+	d := &documents{body: map[string]string{}, cache: map[string]string{}, hits: map[string]int{},
+		refused: map[string]refusal{}}
 	maps.Copy(d.body, fixtures)
 	d.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		d.mu.Lock()
 		defer d.mu.Unlock()
 		u := r.URL.Query().Get("u")
 		d.hits[u]++
+		if no, ok := d.refused[u]; ok {
+			if no.challenged {
+				w.Header().Set("Cf-Mitigated", "challenge")
+			}
+			w.WriteHeader(no.status)
+			return
+		}
 		body, ok := d.body[u]
 		if !ok {
 			http.NotFound(w, r)
@@ -69,6 +84,14 @@ func newDocuments(t *testing.T) *documents {
 
 // Get implements Getter, through the test server.
 func (d *documents) Get(ctx context.Context, rawURL string) (*fetch.Response, error) {
+	d.mu.Lock()
+	no, ok := d.refused[rawURL]
+	if ok && no.status == 0 {
+		d.hits[rawURL]++
+		d.mu.Unlock()
+		return nil, context.DeadlineExceeded
+	}
+	d.mu.Unlock()
 	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, d.srv.URL+"/?u="+url.QueryEscape(rawURL), nil)
 	res, err := http.DefaultClient.Do(req)
 	if err != nil {
@@ -83,6 +106,19 @@ func (d *documents) set(u, body, cache string) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	d.body[u], d.cache[u] = body, cache
+}
+
+// refuse has the URL's host answer status from now on, with a bot challenge's header if challenged; serve undoes it.
+func (d *documents) refuse(u string, status int, challenged bool) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.refused[u] = refusal{status, challenged}
+}
+
+func (d *documents) serve(u string) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	delete(d.refused, u)
 }
 
 func (d *documents) count(u string) int {
