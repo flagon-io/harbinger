@@ -212,6 +212,18 @@ test("brand/'s files and the sites' favicons draw the mark as brand.ts does", ()
     assert.ok(lockupFile.includes(palette[color]), `harbinger-lockup-${color}'s color`);
   }
   assert.ok(read("brand/harbinger-app-icon.svg").includes(`d="${mark.d}"`), "the app icon's mark");
+  // The lead lockup's, in the face's outline units (a 1600-unit cap height): the mark 1.3 cap heights tall, and the
+  // word, its H dropped, moved so the A's foot (at 1103 in the lockup's word) stands leadLockup.space past the stem.
+  const cap = 1600;
+  const scale = (leadLockup.markHeight * cap) / mark.height;
+  const shift = markStemRight * scale + leadLockup.space * cap - 1103;
+  for (const color of ["void", "bone"] as const) {
+    const file = read(`brand/harbinger-lead-lockup-${color}.svg`);
+    const name = `harbinger-lead-lockup-${color}`;
+    assert.ok(file.includes(`scale(${+scale.toFixed(3)})" d="${mark.d}"`), `${name}'s mark`);
+    assert.ok(file.includes(`translate(${+shift.toFixed(3)} 0)" d="M1103 0 `), `${name}'s word, from its A`);
+    assert.ok(file.includes(palette[color]) && file.includes('aria-label="Harbinger"'), `${name}'s color and name`);
+  }
   for (const file of ["brand/harbinger-favicon.svg", "web/www/app/icon.svg", "web/docs/app/icon.svg"]) {
     assert.ok(read(file).includes(`d="${iconSmall.d}"`), `${file}'s mark`);
   }

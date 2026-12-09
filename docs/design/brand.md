@@ -3,7 +3,7 @@ title: Brand decisions
 description: Why the mark is Reaper beside the name, why the brand is Flare with Acid, and what was ruled out.
 kind: explanation
 owner: "@syntaqx"
-reviewed: 2026-12-08
+reviewed: 2026-12-09
 ---
 
 The public [Brand](../../web/docs/content/docs/brand/index.mdx) section says how to use the mark, the colors and the
@@ -19,8 +19,16 @@ further than the letter's frame is the omen a harbinger brings.
 An earlier drawing started the blade low on the left stem, and it read as a diagonal, a mirrored N, rather than an H
 with its crossbar raised; keep the heel at the crossbar's height.
 
-It stands beside the name as a **lockup**: the mark, then "HARBINGER" set as a word. The mark is never part of the word,
-and never stands in for its H.
+It stands beside the name as a **lockup**: the mark, then "HARBINGER" set as a word. That's the name wherever it's
+read at ordinary sizes: the headers, the footer, the sign-in pages, the emails, a product's lockup, and anything set
+under 32 pixels.
+
+At display sizes it may also be the name's H, in the **lead lockup**: the mark as a lead letter, 1.3 cap heights tall
+on the name's baseline, then "ARBINGER", the A tucked under the blade. It's for the biggest moments only: the social
+cards, a hero, slides and print, never with a cap height under 24 pixels (about 30-pixel type), where the blade closes
+up and the H stops reading as a letter. `Wordmark`'s `lead` sets it, and `brand/` has it as files. In the page the
+name is still the one word "Harbinger": the H is there, transparent, with the mark drawn over it, so it's read, copied,
+found and indexed as the word, never as "arbinger".
 
 ## What we dropped
 
@@ -36,6 +44,21 @@ letters that followed. It didn't work:
 
 Set apart, the mark can be as bold as it needs to be, the name reads as a name, and either can change without the
 other. That's what let the face change, below, without touching the mark.
+
+### Why the lead lockup works where that didn't
+
+The lead lockup brings the mark back into the word, at display sizes, and avoids each failure:
+
+- **The blade clears the next letter.** At 1.3 cap heights, the blade's underside leaves the right stem at the cap
+  height itself and only rises from there, so the A stands under it, at the face's own spacing after an H, never against
+  it. Tests check the gap, in the geometry and on the rendered card.
+- **It's the mark as drawn.** Nothing is redrawn to sit among the letters: the mark is larger than the capitals, as a
+  lead letter is, so its weight and width read as intended rather than as a letter from another face.
+- **It's for display sizes only.** Small, the blade blurs into the stem and the word reads as a blob and "ARBINGER";
+  the lockup, with the name written in full, holds down to 18 pixels.
+
+Only the A's position depends on the face (its side bearing and the H's advance, measured in `brand.ts`), and a new
+face means measuring those again, not redrawing the mark.
 
 ## The system: Flare with Acid
 
