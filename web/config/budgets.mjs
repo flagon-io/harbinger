@@ -3,7 +3,7 @@
 //
 //   node web/config/budgets.mjs web/www web/docs
 //
-// Next.js 16 no longer prints sizes after a build. Turbopack writes each route's first-load chunks to
+// Next.js 16 doesn't print sizes after a build. Turbopack writes each route's first-load chunks to
 // .next/diagnostics/route-bundle-stats.json instead; this reads that, gzips each chunk as the server sends it, and
 // adds them up. A route over its budget fails, and so does a route without one, or a budget for a route that's gone,
 // so the file always says what every route may ship. Dependency-free, so it runs wherever Node does.

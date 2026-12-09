@@ -38,10 +38,10 @@ func TestEmailPaletteContrast(t *testing.T) {
 			t.Errorf("%s: %s on %s is %.2f:1, under 4.5:1", p.what, p.fg, p.bg, r)
 		}
 	}
-	// The retired accents, blood and ember, are gone.
+	// No accent outside the palette: neither blood nor ember.
 	for _, c := range []string{"#c42b1f", "#e8a27a", "#d9d2c6"} {
 		if strings.Contains(string(tmpl), c) {
-			t.Errorf("the template still has %s", c)
+			t.Errorf("the template has %s, outside the palette", c)
 		}
 	}
 }

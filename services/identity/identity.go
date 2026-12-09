@@ -549,8 +549,8 @@ func (s *Service) createSession(ctx context.Context, in *createSessionInput) (*s
 // passwordSession starts a session from an address and its password. Whether the address has an account, a password,
 // or neither, a wrong answer reads the same and takes as long, and the tries are limited by address alike.
 //
-// The per-account lock this replaces kept its count in identity.passwords (failures, locked_until): nothing reads or
-// writes them now, and a later migration drops them.
+// identity.passwords' failures and locked_until are unused: nothing reads or writes them, and a later migration drops
+// them (expand, then contract).
 func (s *Service) passwordSession(ctx context.Context, email, password string) (*sessionOutput, error) {
 	if err := s.admitAddress(ctx, passwordsByAddress, email); err != nil {
 		return nil, err

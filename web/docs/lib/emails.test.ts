@@ -14,7 +14,7 @@ import {
   emailRecords,
   galleryPath,
   htmlDocument,
-  legacyEmailRedirect,
+  emailPathRedirect,
   plainTextDocument,
   plainTextHeight,
   selectedEmail,
@@ -114,13 +114,13 @@ const { prepareDestination } = require("next/dist/shared/lib/router/utils/prepar
   }) => { parsedDestination: { pathname: string; query: Record<string, string> } };
 };
 
-test("an email's old page redirects to the gallery, showing it", () => {
-  const match = getPathMatch(legacyEmailRedirect.source);
+test("an email's own path redirects to the gallery, showing it", () => {
+  const match = getPathMatch(emailPathRedirect.source);
   for (const email of gallery.emails) {
     const params = match(`${galleryPath}/${email.service}/${email.id}`);
     assert.ok(params, `${galleryPath}/${emailKey(email)} isn't redirected`);
     const { parsedDestination } = prepareDestination({
-      destination: legacyEmailRedirect.destination,
+      destination: emailPathRedirect.destination,
       params,
       query: {},
       appendParamsToQuery: false,
@@ -128,7 +128,7 @@ test("an email's old page redirects to the gallery, showing it", () => {
     assert.equal(parsedDestination.pathname, galleryPath);
     assert.equal(parsedDestination.query[emailParam], emailKey(email));
   }
-  assert.equal(legacyEmailRedirect.permanent, true);
+  assert.equal(emailPathRedirect.permanent, true);
   assert.equal(match(galleryPath), false, "the gallery itself isn't redirected");
   assert.equal(match(`${galleryPath}/identity/sign-in-code.md`), false, "an old page's markdown isn't an email");
 });
