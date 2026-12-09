@@ -124,3 +124,25 @@ FROM apps.access_tokens t
 JOIN apps.token_families f ON f.id = t.family_id
 JOIN apps.clients c ON c.id = f.client_id
 WHERE t.token_hash = @token_hash AND t.expires_at > now() AND f.revoked_at IS NULL;
+
+-- name: LockRefreshToken :one
+-- A refresh token by its hash, whoever's it is, with its family, both held until the transaction ends.
+SELECT r.id, r.scopes, r.expires_at, r.used_at, f.id AS family_id, f.authorization_id, f.user_id, f.client_id,
+       f.resource, f.revoked_at
+FROM apps.refresh_tokens r
+JOIN apps.token_families f ON f.id = r.family_id
+WHERE r.token_hash = @token_hash
+FOR UPDATE OF r, f;
+
+-- name: UseRefreshToken :exec
+UPDATE apps.refresh_tokens SET used_at = now() WHERE id = @id;
+
+-- name: AccessTokenFamily :one
+-- An access token by its hash, live or not, with whose it is.
+SELECT t.id, f.id AS family_id, f.user_id, f.client_id
+FROM apps.access_tokens t
+JOIN apps.token_families f ON f.id = t.family_id
+WHERE t.token_hash = @token_hash;
+
+-- name: ExpireAccessToken :execrows
+UPDATE apps.access_tokens SET expires_at = now() WHERE id = @id AND expires_at > now();

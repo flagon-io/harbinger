@@ -424,6 +424,10 @@ Consent is a www page, with its frame-ancestors `'none'`, like every other.
 | Revocation (RFC 7009) | `/oauth/revoke` takes an `hba_` or an `hbr_`. Revoking a refresh token revokes its family. An unknown token is still 200. Revoking a grant in Settings revokes every family under it.            |
 | No grace window       | Two refreshes racing with the same token count as reuse. Clients serialize refreshes. No grace was [decided](#decided-and-when-to-revisit), with when to revisit it.                             |
 
+A reused refresh token and a revocation are written to the person's security log in the transaction that revokes. The
+reuse email waits for apps' identity client, like the new-grant email. `/oauth/revoke` answers 200 to a token another
+client holds, and leaves it alone: a client revokes only its own. Revoking an access token ends it alone.
+
 ### Audience
 
 Every token is bound to **one** resource, named with RFC 8707's `resource` parameter:
