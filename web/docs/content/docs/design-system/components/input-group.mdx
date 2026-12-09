@@ -1,0 +1,91 @@
+---
+title: Input Group
+description: An input or textarea with text, icons or buttons inside its border.
+kind: reference
+owner: "@syntaqx"
+reviewed: 2026-12-08
+---
+
+<ComponentPreview name="input-group/demo" />
+
+An input group puts addons inside a control's border: a search icon, a prefix like `https://`, a button that shows the
+password, a shortcut, a count and a post button under a textarea. The addons are part of the box; clicking one focuses
+the input.
+
+**Not for:** a button beside an input, outside its border; that's a
+[Button Group](/design-system/components/button-group). A plain field is an [Input](/design-system/components/input).
+
+```tsx
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupButton,
+  InputGroupInput,
+  InputGroupText,
+  InputGroupTextarea,
+} from "@harbinger/ui/components/ui/input-group";
+```
+
+## Examples
+
+### Text before and after
+
+<ComponentPreview name="input-group/inline-addons" />
+
+### A button inside
+
+<ComponentPreview name="input-group/button" />
+
+### Under a textarea
+
+`align="block-end"` puts an addon under the control, full width; `block-start` above it.
+
+<ComponentPreview name="input-group/block-addons" />
+
+### With a shortcut
+
+<ComponentPreview name="input-group/with-kbd" />
+
+## Props
+
+<PropsTable
+  of="InputGroupAddon"
+  props={[
+    {
+      name: "align",
+      type: '"inline-start" | "inline-end" | "block-start" | "block-end"',
+      default: '"inline-start"',
+      description: "Before or after the value on its line, or above or below the control.",
+    },
+  ]}
+/>
+
+<PropsTable
+  of="InputGroupButton"
+  props={[
+    { name: "size", type: '"xs" | "sm" | "icon-xs" | "icon-sm"', default: '"xs"', description: "Sized to fit inside." },
+    { name: "variant", type: "Button's variant", default: '"ghost"', description: "Its look." },
+    {
+      name: "type",
+      type: '"button" | "submit" | "reset"',
+      default: '"button"',
+      description: "Never submits by accident.",
+    },
+  ]}
+/>
+
+`InputGroupInput` and `InputGroupTextarea` take an [Input](/design-system/components/input)'s and a
+[Textarea](/design-system/components/textarea)'s props. shadcn's
+[Input Group](https://ui.shadcn.com/docs/components/base/input-group) has the rest.
+
+## Accessibility
+
+- The input still needs its name: spread FormField's `control` on `InputGroupInput`, or give it an `aria-label`.
+- Addon text isn't part of the name. When it matters ("in days"), say it in the label or the hint too.
+- Icons in an addon are decoration (`aria-hidden`); a button in one needs its own name.
+- A shortcut shown in a `Kbd` is also `aria-keyshortcuts` on the input.
+
+## House rules
+
+- Addons say what the value is part of, or act on it. Not a second label.
+- One button inside at most; more actions belong outside, in a Button Group.

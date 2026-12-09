@@ -1,0 +1,97 @@
+---
+title: Combobox
+description: Chooses from a long list by typing, one or several.
+kind: reference
+owner: "@syntaqx"
+reviewed: 2026-12-08
+---
+
+<ComponentPreview name="combobox/demo" />
+
+A combobox is an input that filters a list as you type: choosing a member, a contact, a record from more than a menu can
+show. With `multiple`, several at once, each a chip.
+
+**Not for:** a short list; that's a [Select](/design-system/components/select). Searching the whole workspace, or
+running commands, is a Command menu.
+
+```tsx
+import {
+  Combobox,
+  ComboboxChip,
+  ComboboxChips,
+  ComboboxChipsInput,
+  ComboboxContent,
+  ComboboxEmpty,
+  ComboboxInput,
+  ComboboxItem,
+  ComboboxList,
+  ComboboxValue,
+  useComboboxAnchor,
+} from "@harbinger/ui/components/ui/combobox";
+```
+
+## Examples
+
+### Clearable
+
+<ComponentPreview name="combobox/clearable" />
+
+### Several at once
+
+<ComponentPreview name="combobox/multiple" />
+
+### Invalid
+
+<ComponentPreview name="combobox/invalid" />
+
+## Props
+
+<PropsTable
+  of="Combobox"
+  props={[
+    { name: "items", type: "T[]", description: "Everything it can choose from; it filters them as they type." },
+    { name: "value / defaultValue", type: "T | T[] | null", description: "The chosen item, or items with multiple." },
+    { name: "onValueChange", type: "(value) => void", description: "Called as the choice changes." },
+    { name: "multiple", type: "boolean", default: "false", description: "Whether several can be chosen." },
+    {
+      name: "itemToStringLabel",
+      type: "(item: T) => string",
+      description: "An object item's text, to filter and show.",
+    },
+  ]}
+/>
+
+<PropsTable
+  of="ComboboxInput"
+  props={[
+    { name: "showTrigger", type: "boolean", default: "true", description: "A chevron that opens the list." },
+    { name: "showClear", type: "boolean", default: "false", description: "A button that clears the value." },
+  ]}
+/>
+
+<PropsTable
+  of="ComboboxContent"
+  props={[
+    {
+      name: "anchor",
+      type: "RefObject",
+      description: "What it opens under: the chips' box, from useComboboxAnchor().",
+    },
+  ]}
+/>
+
+`ComboboxList` takes a function rendering each item. Base UI's
+[Combobox](https://base-ui.com/react/components/combobox) has the rest.
+
+## Accessibility
+
+- Spread FormField's `control` on `ComboboxInput` (or `ComboboxChipsInput`): the label names the input.
+- It's a combobox to a screen reader: typing filters, the arrow keys move through what's left, Enter chooses, and Escape
+  closes.
+- `ComboboxEmpty` says when nothing matches, in words, never an empty popup.
+- Each chip's remove button is named for it.
+
+## House rules
+
+- In a form, always inside [FormField](/design-system/components/form-field).
+- Say what it searches in the placeholder ("Find a member"), and what's missing in the empty state.

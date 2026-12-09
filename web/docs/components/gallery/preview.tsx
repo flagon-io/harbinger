@@ -58,7 +58,7 @@ export function ComponentPreview({
           align === "center" ? "items-center justify-center" : "flex-col items-stretch",
         )}
       >
-        <Suspense fallback={<Spinner className="m-auto text-muted-foreground" />}>
+        <Suspense fallback={<Spinner data-preview-loading className="m-auto text-muted-foreground" />}>
           {createElement(example(name))}
         </Suspense>
       </TabsContent>

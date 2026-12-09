@@ -1,0 +1,58 @@
+---
+title: Switch
+description: Turns a setting on or off, applying at once.
+kind: reference
+owner: "@syntaqx"
+reviewed: 2026-12-08
+---
+
+<ComponentPreview name="switch/demo" />
+
+A switch turns something on or off, and the change applies at once, like a light switch: notifications, a weekly
+digest, single sign-on. There's no save button for it.
+
+**Not for:** a choice submitted with a form; that's a [Checkbox](/design-system/components/checkbox). A pressed state
+on a tool, such as pinning, is a [Toggle](/design-system/components/toggle).
+
+```tsx
+import { Switch } from "@harbinger/ui/components/ui/switch";
+```
+
+## Sizes
+
+<ComponentPreview name="switch/sizes" />
+
+## Examples
+
+### A list of settings
+
+<ComponentPreview name="switch/settings-list" />
+
+### Disabled
+
+<ComponentPreview name="switch/disabled" />
+
+## Props
+
+<PropsTable
+  props={[
+    { name: "size", type: '"sm" | "default"', default: '"default"', description: "Its size." },
+    { name: "checked", type: "boolean", description: "Whether it's on, when you control it." },
+    { name: "defaultChecked", type: "boolean", default: "false", description: "Whether it starts on." },
+    { name: "onCheckedChange", type: "(checked: boolean) => void", description: "Called as it's flipped." },
+    { name: "disabled", type: "boolean", default: "false", description: "Can't be flipped." },
+  ]}
+/>
+
+Base UI's [Switch](https://base-ui.com/react/components/switch) has the rest.
+
+## Accessibility
+
+- It's `role="switch"`: Space flips it, and a screen reader says "on" or "off".
+- Its label names the setting, never the state: "Email notifications", not "Turn on emails".
+- If saving the change can fail, put it back and say so; a switch that shows on while it's off is worse than none.
+
+## House rules
+
+- The label and its hint at the start, the switch at the end of a settings row; before its label in a short list.
+- Use it only for what applies at once. In a form with a save button, it's a checkbox.

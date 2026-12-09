@@ -1,0 +1,57 @@
+---
+title: Textarea
+description: Text over several lines, from a note to a description.
+kind: reference
+owner: "@syntaqx"
+reviewed: 2026-12-08
+---
+
+<ComponentPreview name="textarea/demo" />
+
+A textarea takes text over several lines: a description, a note, a reason. It grows with its content (`field-sizing`),
+from a minimum height.
+
+**Not for:** a single line; that's an [Input](/design-system/components/input). A note with a button or a count inside
+its border is an [Input Group](/design-system/components/input-group) with `InputGroupTextarea`.
+
+```tsx
+import { Textarea } from "@harbinger/ui/components/ui/textarea";
+```
+
+## States
+
+<VariantsGrid>
+  <ComponentPreview name="textarea/default" title="Default" />
+  <ComponentPreview name="textarea/disabled" title="Disabled" />
+  <ComponentPreview name="textarea/invalid" title="Invalid" />
+</VariantsGrid>
+
+## Examples
+
+### With what's left
+
+<ComponentPreview name="textarea/with-count" />
+
+## Props
+
+<PropsTable
+  props={[
+    { name: "maxLength", type: "number", description: "The most it takes. Say so in the hint." },
+    { name: "rows", type: "number", description: "Its starting height, in lines; it grows from there." },
+    { name: "aria-invalid", type: "boolean", description: "Paints it invalid. FormField sets it." },
+    { name: "disabled", type: "boolean", default: "false", description: "Can't be focused or changed." },
+  ]}
+/>
+
+Everything else is a `<textarea>`'s. shadcn's [Textarea](https://ui.shadcn.com/docs/components/base/textarea) has the
+rest.
+
+## Accessibility
+
+- It needs a name: a label through FormField.
+- A limit goes in the hint, so it's read before they type, with how much is left as they do.
+- Enter makes a new line; only a button submits the form.
+
+## House rules
+
+- In a form, always inside [FormField](/design-system/components/form-field).

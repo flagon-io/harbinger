@@ -1,0 +1,74 @@
+---
+title: Slider
+description: Chooses a number, or a range, by dragging along a track.
+kind: reference
+owner: "@syntaqx"
+reviewed: 2026-12-08
+---
+
+<ComponentPreview name="slider/demo" />
+
+A slider chooses a value from a range where the exact number matters less than roughly where it is: how long to keep
+deleted records, working hours, a reminder's lead time. Two thumbs make a range.
+
+**Not for:** an exact number; that's an [Input](/design-system/components/input) with `type="number"`. A few fixed
+choices are a [Radio Group](/design-system/components/radio-group) or a [Select](/design-system/components/select).
+
+```tsx
+import { Slider } from "@harbinger/ui/components/ui/slider";
+```
+
+## Examples
+
+### A range
+
+<ComponentPreview name="slider/range" />
+
+### In steps
+
+<ComponentPreview name="slider/step" />
+
+### Disabled
+
+<ComponentPreview name="slider/disabled" />
+
+## Props
+
+<PropsTable
+  props={[
+    {
+      name: "value / defaultValue",
+      type: "number | number[]",
+      description: "The value, or two for a range; a thumb each.",
+    },
+    { name: "onValueChange", type: "(value: number | number[]) => void", description: "Called as it moves." },
+    {
+      name: "onValueCommitted",
+      type: "(value: number | number[]) => void",
+      description: "Called once it's let go: save here.",
+    },
+    { name: "min / max", type: "number", default: "0 / 100", description: "The ends of the track." },
+    { name: "step", type: "number", default: "1", description: "How far one arrow key moves it." },
+    {
+      name: "orientation",
+      type: '"horizontal" | "vertical"',
+      default: '"horizontal"',
+      description: "Which way it runs.",
+    },
+    { name: "aria-labelledby", type: "string", description: "The label's id: every thumb is named by it." },
+  ]}
+/>
+
+Base UI's [Slider](https://base-ui.com/react/components/slider) has the rest.
+
+## Accessibility
+
+- Each thumb is a range input: the arrow keys move it a step, Page Up and Page Down further, Home and End to the ends.
+- A `<label for>` can't name it, since its inputs are inside: give FormField's label an id and pass it as
+  `aria-labelledby`, as in these examples.
+- Show the value as text, in the hint, so it's readable without dragging.
+
+## House rules
+
+- In a form, inside [FormField](/design-system/components/form-field), its value in the hint.
+- Save on `onValueCommitted`, never on every move.

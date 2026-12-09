@@ -8,6 +8,22 @@
     "toggle",
     "toggle-group",
     "confirm-button",
-    "copy-button"
+    "copy-button",
+    "---Forms---",
+    "field",
+    "form-field",
+    "input",
+    "input-group",
+    "input-otp",
+    "textarea",
+    "select",
+    "native-select",
+    "combobox",
+    "checkbox",
+    "radio-group",
+    "switch",
+    "slider",
+    "label",
+    "calendar"
   ]
 }

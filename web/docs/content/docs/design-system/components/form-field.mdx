@@ -1,0 +1,82 @@
+---
+title: FormField
+description: One field of a form, its label, control, hint and error wired together.
+kind: reference
+owner: "@syntaqx"
+reviewed: 2026-12-08
+---
+
+<ComponentPreview name="form-field/demo" />
+
+Ours. FormField is a field of a form: its label, its control, a hint and its error, laid out by shadcn's
+[Field](/design-system/components/field) and wired together. The label names the control (for/id), the hint and the
+error describe it (`aria-describedby`), and an error marks it invalid (`aria-invalid`), which is also what paints it.
+The control is a render prop: FormField hands it those props to spread.
+
+With it comes `useFocusFirstInvalid`, which moves focus to the form's first invalid field after a failed submit.
+
+**Not for:** a checkbox or switch beside its label, or a group of radios; lay those out with Field's parts in a
+`FieldSet` (see [Checkbox](/design-system/components/checkbox) and
+[Radio Group](/design-system/components/radio-group)). A search box or filter outside a form needs only an
+`aria-label`.
+
+```tsx
+import { FormField, useFocusFirstInvalid, type ControlProps } from "@harbinger/ui/components/form-field";
+```
+
+## Examples
+
+### With an error
+
+<ComponentPreview name="form-field/with-error" />
+
+### With something beside the label
+
+`aside` puts a link or a button at the end of the label's row.
+
+<ComponentPreview name="form-field/with-aside" />
+
+### Focus on the first problem
+
+Submit the form empty. The errors appear, and focus moves to the first invalid field, so someone on a keyboard or a
+screen reader lands on the problem rather than on a button that seemingly did nothing.
+
+<ComponentPreview name="form-field/focus-first-invalid" align="start" />
+
+## Props
+
+<PropsTable
+  props={[
+    { name: "label", type: "ReactNode", description: "The field's name." },
+    {
+      name: "children",
+      type: "(control: ControlProps) => ReactNode",
+      description: "Renders the control, spreading control on it: id, aria-describedby and aria-invalid.",
+    },
+    { name: "description", type: "ReactNode", description: "A hint under the control: what to enter, and why." },
+    { name: "error", type: "string", description: "What's wrong. Marks the control invalid and describes it." },
+    { name: "aside", type: "ReactNode", description: 'At the end of the label\'s row: "Forgot password?".' },
+    { name: "id", type: "string", default: "useId()", description: "The control's id, when something else needs it." },
+  ]}
+/>
+
+`useFocusFirstInvalid(formRef, result)` focuses the first `[aria-invalid="true"]` in the form each time `result`
+changes: pass the action's state, so each settled submit is a new one.
+
+## Accessibility
+
+- The label is a real `<label for>`, so clicking it focuses the control and a screen reader reads it as the control's
+  name.
+- The hint and the error are both in `aria-describedby`, the hint first; the error is also an alert, announced as it
+  appears.
+- Spread `control` on the element that takes focus: the input, the select's trigger, the OTP input.
+- A control without a labelable element (a slider) needs `aria-labelledby` pointing at the label: give the label an id
+  (see [Slider](/design-system/components/slider)).
+
+## House rules
+
+- Every text field, select, combobox, textarea and code input in a form goes through FormField. Never a hand-wired
+  label and input.
+- Errors say what to do, not what's wrong with the person: "Enter an email address", not "Invalid email".
+- After a failed submit, call `useFocusFirstInvalid`.
+- Validate on submit, not as they type.

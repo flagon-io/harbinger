@@ -1,0 +1,70 @@
+---
+title: Radio Group
+description: Chooses exactly one of a few options, all of them visible.
+kind: reference
+owner: "@syntaqx"
+reviewed: 2026-12-08
+---
+
+<ComponentPreview name="radio-group/demo" />
+
+A radio group chooses one of two to five options, all visible at once so they can be compared: a member's role, who can
+see a record, a layout. Settings' theme picker is one, drawn as cards.
+
+**Not for:** more than five options; that's a [Select](/design-system/components/select). A choice that applies at once,
+in a toolbar, is a [Toggle Group](/design-system/components/toggle-group). Several at once are
+[Checkboxes](/design-system/components/checkbox).
+
+```tsx
+import { RadioGroup, RadioGroupItem } from "@harbinger/ui/components/ui/radio-group";
+```
+
+## Examples
+
+### With descriptions
+
+<ComponentPreview name="radio-group/with-descriptions" />
+
+### As cards
+
+<ComponentPreview name="radio-group/cards" />
+
+### Invalid
+
+<ComponentPreview name="radio-group/invalid" />
+
+## Props
+
+<PropsTable
+  of="RadioGroup"
+  props={[
+    { name: "value", type: "unknown", description: "The chosen item's value, when you control it." },
+    { name: "defaultValue", type: "unknown", description: "The value chosen to begin with." },
+    { name: "onValueChange", type: "(value: unknown) => void", description: "Called as the choice changes." },
+    { name: "name", type: "string", description: "Its name in the form's data." },
+    { name: "disabled", type: "boolean", default: "false", description: "Every item can't be changed." },
+  ]}
+/>
+
+<PropsTable
+  of="RadioGroupItem"
+  props={[
+    { name: "value", type: "unknown", description: "What choosing it sets." },
+    { name: "disabled", type: "boolean", default: "false", description: "This one can't be chosen." },
+  ]}
+/>
+
+Base UI's [Radio Group](https://base-ui.com/react/components/radio-group) has the rest.
+
+## Accessibility
+
+- One tab stop for the group; the arrow keys move the choice between items.
+- The group's name is its legend (in a `FieldSet`) or `aria-labelledby` pointing at a heading; each item's is its own
+  label.
+- A description beside an item goes in its `aria-describedby`.
+
+## House rules
+
+- Always in a `FieldSet` with a legend, each item in a horizontal [Field](/design-system/components/field) with its
+  label after it.
+- Order options from the most common, and choose a default only when one is safe.

@@ -1,0 +1,115 @@
+---
+title: Field
+description: Lays out a form's fields, fieldsets, labels, hints and errors.
+kind: reference
+owner: "@syntaqx"
+reviewed: 2026-12-08
+---
+
+<ComponentPreview name="field/demo" />
+
+shadcn's Field is the layout of a form: a field's label, control, hint and error stacked or side by side
+(`Field`), related fields under a legend (`FieldSet`, `FieldLegend`), fields spaced as a form (`FieldGroup`), and the
+parts themselves (`FieldLabel`, `FieldDescription`, `FieldError`, `FieldContent`, `FieldSeparator`). It lays out; it
+doesn't wire ids together.
+
+**Not for:** a text field, select or other single control in a form on its own: that's
+[FormField](/design-system/components/form-field), which uses Field and adds the wiring (for/id, `aria-describedby`,
+`aria-invalid`). Reach for Field's parts directly for what FormField doesn't cover: a checkbox or switch beside its
+label, and groups of them in a fieldset.
+
+```tsx
+import {
+  Field,
+  FieldContent,
+  FieldDescription,
+  FieldError,
+  FieldGroup,
+  FieldLabel,
+  FieldLegend,
+  FieldSeparator,
+  FieldSet,
+} from "@harbinger/ui/components/ui/field";
+```
+
+## Orientation
+
+<VariantsGrid>
+  <ComponentPreview name="field/vertical" title="Vertical" />
+  <ComponentPreview name="field/horizontal" title="Horizontal" />
+</VariantsGrid>
+
+Vertical, the default, stacks the label over the control. Horizontal puts a checkbox or switch before its label.
+`responsive` is vertical on a narrow screen and horizontal from a container's `md` up.
+
+## Examples
+
+### A fieldset
+
+<ComponentPreview name="field/fieldset" />
+
+### A separator
+
+<ComponentPreview name="field/separator" />
+
+### Invalid
+
+<ComponentPreview name="field/invalid" />
+
+## Props
+
+<PropsTable
+  of="Field"
+  props={[
+    {
+      name: "orientation",
+      type: '"vertical" | "horizontal" | "responsive"',
+      default: '"vertical"',
+      description: "Label over the control, beside it, or by the container's width.",
+    },
+    { name: "data-invalid", type: "boolean", description: "Paints its label and parts as invalid." },
+    { name: "data-disabled", type: "boolean", description: "Dims its label with a disabled control." },
+  ]}
+/>
+
+<PropsTable
+  of="FieldLegend"
+  props={[
+    {
+      name: "variant",
+      type: '"legend" | "label"',
+      default: '"legend"',
+      description: "A section's heading, or sized as a field's label for a group inside a form.",
+    },
+  ]}
+/>
+
+<PropsTable
+  of="FieldError"
+  props={[
+    { name: "children", type: "ReactNode", description: "The message. Renders nothing when empty." },
+    {
+      name: "errors",
+      type: "{ message?: string }[]",
+      description: "Several messages instead, listed, repeats dropped.",
+    },
+  ]}
+/>
+
+The rest are their elements' (`<fieldset>`, `<legend>`, `<label>`, `<p>`, `<div>`). shadcn's
+[Field](https://ui.shadcn.com/docs/components/base/field) has the full set.
+
+## Accessibility
+
+- `Field` is `role="group"`; a `FieldSet` is a real `<fieldset>`, its `FieldLegend` read as the name of every control
+  inside.
+- Field doesn't connect anything: a label needs `htmlFor` its control's `id`, and a hint or error needs its `id` in the
+  control's `aria-describedby`. FormField does all three.
+- `FieldError` is `role="alert"`, announced as it appears. The control also needs `aria-invalid`, which is what a
+  screen reader reports on focus.
+
+## House rules
+
+- A single text-like control goes in [FormField](/design-system/components/form-field), never a hand-wired Field.
+- Fields in a form are a `FieldGroup`; the form's actions follow it, bottom right over a rule.
+- Group related checkboxes and radios in a `FieldSet` with a legend.
