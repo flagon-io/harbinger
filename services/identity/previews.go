@@ -22,37 +22,45 @@ var sampleAt = time.Date(2026, time.March, 14, 9, 30, 0, 0, time.UTC)
 
 // EmailPreviews implements mail.Previewer: every email the service sends, built by the function that sends it.
 func (s *Service) EmailPreviews() []mail.Preview {
-	expires := sampleAt.Add(sampleExpires)
+	l, expires := mail.PreviewLayout, sampleAt.Add(sampleExpires)
 	token := store.IdentityPersonalAccessToken{Name: sampleToken, Scopes: []string{scope.UserRead,
 		scope.WorkspacesRead}, CreatedAt: sampleAt, ExpiresAt: &expires}
+	// Another service's message, composed as it would be, its To left for identity to fill.
+	relayed := l.Compose("", "A message from another service", mail.Email{
+		Blocks: []mail.Block{
+			mail.Heading("A message from another service"),
+			mail.Paragraph("Another service's words, sent to the person's primary address, which that service " +
+				"never learns."),
+		},
+		Reason: "You got this email because it's about your Harbinger account.",
+	})
 	return []mail.Preview{
-		{ID: "sign-in-code", Name: "Sign-in code", Message: codeMessage(sampleEmail, sampleCode, false),
+		{ID: "sign-in-code", Name: "Sign-in code", Message: codeMessage(l, sampleEmail, sampleCode, false),
 			Description: "Sent when someone asks to sign in with a code (POST /sign-in-codes)."},
-		{ID: "sign-up-code", Name: "Sign-up code", Message: codeMessage(sampleEmail, sampleCode, true),
+		{ID: "sign-up-code", Name: "Sign-up code", Message: codeMessage(l, sampleEmail, sampleCode, true),
 			Description: "Sent when someone signs up, to prove the address before the account is made (POST /sign-ups)."},
 		{ID: "address-verification-code", Name: "Address verification code",
-			Message:     verificationMessage(sampleAdded, sampleCode),
+			Message:     verificationMessage(l, sampleAdded, sampleCode),
 			Description: "Sent to an address someone adds to their account, or asks a new code for, to prove it's theirs."},
-		{ID: "address-added", Name: "Address added", Message: addressAddedMessage(sampleEmail, sampleAdded, sampleAt),
+		{ID: "address-added", Name: "Address added", Message: addressAddedMessage(l, sampleEmail, sampleAdded, sampleAt),
 			Description: "Sent to the primary address when another address is added to the account."},
-		{ID: "address-taken", Name: "Address already taken", Message: addressTakenMessage(sampleAdded),
+		{ID: "address-taken", Name: "Address already taken", Message: addressTakenMessage(l, sampleAdded),
 			Description: "Sent to an address someone tried to add to their account while another account has it. " +
 				"It never says who tried."},
 		{ID: "primary-address-changed", Name: "Primary address changed",
-			Message:     primaryChangedMessage(sampleEmail, sampleAdded, sampleAt),
+			Message:     primaryChangedMessage(l, sampleEmail, sampleAdded, sampleAt),
 			Description: "Sent to the address that was primary when another is made primary."},
-		{ID: "password-changed", Name: "Password changed", Message: passwordChangedMessage(sampleEmail, sampleAt, true),
+		{ID: "password-changed", Name: "Password changed", Message: passwordChangedMessage(l, sampleEmail, sampleAt, true),
 			Description: "Sent when the account's password is changed."},
-		{ID: "password-set", Name: "Password set", Message: passwordChangedMessage(sampleEmail, sampleAt, false),
+		{ID: "password-set", Name: "Password set", Message: passwordChangedMessage(l, sampleEmail, sampleAt, false),
 			Description: "Sent when an account that signed in by code alone sets its first password."},
-		{ID: "password-removed", Name: "Password removed", Message: passwordRemovedMessage(sampleEmail, sampleAt),
+		{ID: "password-removed", Name: "Password removed", Message: passwordRemovedMessage(l, sampleEmail, sampleAt),
 			Description: "Sent when the account's password is removed, leaving sign-in by code."},
-		{ID: "personal-access-token-added", Name: "Personal access token added", Message: tokenMessage(sampleEmail, token),
+		{ID: "personal-access-token-added", Name: "Personal access token added", Message: tokenMessage(l, sampleEmail, token),
 			Description: "Sent to the primary address when a personal access token is made. It never carries the token."},
 		{ID: "relayed-message", Name: "Message from another service",
-			Message: relayedMessage(sampleEmail, identityclient.Message{Subject: "A message from another service",
-				Text: "Another service's words, sent to the person's primary address, which that service never " +
-					"learns.\n"}),
+			Message: relayedMessage(sampleEmail, identityclient.Message{Subject: relayed.Subject, Text: relayed.Text,
+				HTML: relayed.HTML}),
 			Description: "Sent for another service, which names the person by ID (POST /messages, on the internal " +
 				"port). Each service's own gallery shows its emails' words."},
 	}

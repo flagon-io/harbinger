@@ -86,12 +86,20 @@ type Service struct {
 	keys  *idempotency.Keys
 	// avatars is the bucket people's pictures are kept in, or nil: none configured, and avatars are off.
 	avatars *storage.Bucket
+	// layout is where its emails link to (WithLayout): until it's set, composing one panics.
+	layout mail.Layout
 }
 
 // New returns the service, querying through pool as the app role, sending codes with sender, and checking new
 // passwords against known breaches with pwned.
 func New(pool *pgxpool.Pool, sender mail.Sender, pwned PwnedPasswords) *Service {
 	return &Service{pool: pool, mail: sender, pwned: pwned, keys: idempotency.New(pool, Name)}
+}
+
+// WithLayout returns the service composing its emails on l: their links and wordmark on www in its environment.
+func (s *Service) WithLayout(l mail.Layout) *Service {
+	s.layout = l
+	return s
 }
 
 // WithAvatars returns the service keeping people's pictures in bucket (internal/storage). Without one, avatars are
@@ -444,7 +452,7 @@ func (s *Service) sendCode(ctx context.Context, email string, passwordHash, name
 		return out, nil // asking again and again sends nothing more, and says nothing different
 	}
 	// Sent once the code is kept, outside the transaction: the provider's time never holds the address's lock.
-	if err := s.mail.Send(ctx, codeMessage(email, code, passwordHash != nil)); err != nil {
+	if err := s.mail.Send(ctx, codeMessage(s.layout, email, code, passwordHash != nil)); err != nil {
 		return nil, fmt.Errorf("sending a sign-in code: %w", err)
 	}
 	return out, nil
@@ -452,17 +460,22 @@ func (s *Service) sendCode(ctx context.Context, email string, passwordHash, name
 
 // codeMessage is the email carrying a code: one to sign in, or one to create an account, saying which, so nobody
 // enters a sign-up's code believing they're signing in.
-func codeMessage(email, code string, signUp bool) mail.Message {
-	what := "sign in to Harbinger"
+func codeMessage(l mail.Layout, email, code string, signUp bool) mail.Message {
+	heading, what, reason := "Sign in to Harbinger", "sign in to Harbinger", "someone asked to sign in to Harbinger"
 	if signUp {
-		what = "create your Harbinger account"
+		heading, what, reason = "Create your account", "create your Harbinger account", "someone signed up for Harbinger"
 	}
-	return mail.Message{
-		To:      email,
-		Subject: "Your Harbinger code: " + code,
-		Text: "Your code to " + what + " is " + code + ".\n\nIt works once, for the next 10 minutes. " +
-			"If you didn't ask for it, you can ignore this email: nobody can use it without seeing it.\n",
-	}
+	return l.Compose(email, "Your Harbinger code: "+code, mail.Email{
+		Preheader: "It works once, for the next 10 minutes.",
+		Blocks: []mail.Block{
+			mail.Heading(heading),
+			mail.Paragraph("Your code to " + what + " is:"),
+			mail.Code(code),
+			mail.Paragraph("It works once, for the next 10 minutes."),
+			mail.Note("If you didn't ask for it, you can ignore this email: nobody can use it without seeing it."),
+		},
+		Reason: "You got this email because " + reason + " with this address.",
+	})
 }
 
 func (s *Service) createSession(ctx context.Context, in *createSessionInput) (*sessionOutput, error) {

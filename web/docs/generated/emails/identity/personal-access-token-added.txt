@@ -1,8 +1,16 @@
-A personal access token named "Acme Supply inventory sync" was added to your Harbinger account on Saturday 14 March 2026 at 09:30 UTC.
+A personal access token named "Acme Supply inventory sync" was added to your Harbinger account.
 
-It can: user:read, workspaces:read.
-It works until Friday 12 June 2026, 09:30 UTC.
+Name: Acme Supply inventory sync
+It can: user:read, workspaces:read
+It works: until Friday 12 June 2026, 09:30 UTC
+When: Saturday 14 March 2026 at 09:30 UTC
 
 If this was you, there's nothing more to do.
 
 If it wasn't you, revoke it now from your account's personal access tokens, and change your password: someone else may be able to sign in as you.
+
+Review your tokens: https://useharbinger.com/settings/tokens
+
+-- 
+You got this email because it's about your Harbinger account.
+Harbinger is made by Flagon, Inc. https://useharbinger.com/

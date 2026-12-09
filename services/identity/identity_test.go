@@ -147,7 +147,7 @@ func newAPIIn(t *testing.T, env config.Env) *api {
 	box := &inbox{}
 	pool := databasetest.Open(t, migrate.Source{Schema: identity.Name, FS: identity.New(nil, nil, identity.PwnedPasswords{}).Migrations()})
 	fake, pwnedPasswords := newPwned(t, breachedPassword)
-	svc := identity.New(pool, box, pwnedPasswords)
+	svc := identity.New(pool, box, pwnedPasswords).WithLayout(mail.PreviewLayout)
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	h := server.New(log, config.Config{Env: env}, server.Edge{Credentials: svc}, svc)
 	return &api{t: t, h: h, pool: pool, inbox: box, pwned: fake, client: newClient(), svc: svc}

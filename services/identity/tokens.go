@@ -231,7 +231,7 @@ func (s *Service) createToken(ctx context.Context, in *createTokenInput) (*creat
 func (s *Service) tellOfToken(ctx context.Context, user uuid.UUID, t store.IdentityPersonalAccessToken) {
 	u, err := store.New(s.pool).UserByID(ctx, user)
 	if err == nil {
-		err = s.mail.Send(ctx, tokenMessage(u.Email, t))
+		err = s.mail.Send(ctx, tokenMessage(s.layout, u.Email, t))
 	}
 	if err != nil {
 		slog.ErrorContext(ctx, "telling of a new personal access token", "error", err.Error())
@@ -239,21 +239,24 @@ func (s *Service) tellOfToken(ctx context.Context, user uuid.UUID, t store.Ident
 }
 
 // tokenMessage is the email saying a token was made.
-func tokenMessage(email string, t store.IdentityPersonalAccessToken) mail.Message {
-	expires := "It works until it's revoked."
+func tokenMessage(l mail.Layout, email string, t store.IdentityPersonalAccessToken) mail.Message {
+	expires := "until it's revoked"
 	if t.ExpiresAt != nil {
-		expires = "It works until " + t.ExpiresAt.UTC().Format("Monday 2 January 2006, 15:04 UTC") + "."
+		expires = "until " + t.ExpiresAt.UTC().Format("Monday 2 January 2006, 15:04 UTC")
 	}
-	return mail.Message{
-		To:      email,
-		Subject: "A personal access token was added to your Harbinger account",
-		Text: "A personal access token named \"" + t.Name + "\" was added to your Harbinger account on " +
-			t.CreatedAt.UTC().Format("Monday 2 January 2006 at 15:04 UTC") + ".\n\n" +
-			"It can: " + strings.Join(t.Scopes, ", ") + ".\n" + expires + "\n\n" +
-			"If this was you, there's nothing more to do.\n\n" +
-			"If it wasn't you, revoke it now from your account's personal access tokens, and change your " +
-			"password: someone else may be able to sign in as you.\n",
-	}
+	return l.Compose(email, "A personal access token was added to your Harbinger account", mail.Email{
+		Blocks: []mail.Block{
+			mail.Heading("A personal access token was added"),
+			mail.Paragraph("A personal access token named \"" + t.Name + "\" was added to your Harbinger account."),
+			mail.Details(mail.Row{Label: "Name", Value: t.Name}, mail.Row{Label: "It can", Value: strings.Join(t.Scopes,
+				", ")}, mail.Row{Label: "It works", Value: expires}, mail.Row{Label: "When", Value: when(t.CreatedAt)}),
+			mail.Paragraph("If this was you, there's nothing more to do."),
+			mail.Paragraph("If it wasn't you, revoke it now from your account's personal access tokens, and change " +
+				"your password: someone else may be able to sign in as you."),
+			mail.Button("Review your tokens", "/settings/tokens"),
+		},
+		Reason: accountReason,
+	})
 }
 
 var errFull = errors.New("too many tokens")

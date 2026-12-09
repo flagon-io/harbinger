@@ -231,11 +231,11 @@ func (s *Service) createEmail(ctx context.Context, in *createEmailInput) (*creat
 	}
 	// Sent once the address is kept, outside the transaction: the provider's time never holds the lock.
 	if taken {
-		s.tell(ctx, "telling of a taken address", addressTakenMessage(email))
-	} else if err := s.mail.Send(ctx, verificationMessage(email, code)); err != nil {
+		s.tell(ctx, "telling of a taken address", addressTakenMessage(s.layout, email))
+	} else if err := s.mail.Send(ctx, verificationMessage(s.layout, email, code)); err != nil {
 		return nil, fmt.Errorf("sending a verification code: %w", err)
 	}
-	s.tell(ctx, "telling of an added address", addressAddedMessage(primary, email, added.CreatedAt))
+	s.tell(ctx, "telling of an added address", addressAddedMessage(s.layout, primary, email, added.CreatedAt))
 	return &createdEmailOutput{Location: "/users/me/emails/" + added.ID.String(), Body: toUnverifiedEmail(added)}, nil
 }
 
@@ -265,38 +265,51 @@ func (s *Service) deleteEmail(ctx context.Context, in *emailInput) (*struct{}, e
 }
 
 // verificationMessage is the email carrying the code that proves an address someone's added.
-func verificationMessage(email, code string) mail.Message {
-	return mail.Message{
-		To:      email,
-		Subject: "Your Harbinger code: " + code,
-		Text: "Your code to add this address to your Harbinger account is " + code + ".\n\n" +
-			"It works for the next 10 minutes. If you didn't ask for it, you can ignore this email: the address " +
-			"isn't added to anyone's account without it, and nobody can use it without seeing it.\n",
-	}
+func verificationMessage(l mail.Layout, email, code string) mail.Message {
+	return l.Compose(email, "Your Harbinger code: "+code, mail.Email{
+		Preheader: "It works for the next 10 minutes.",
+		Blocks: []mail.Block{
+			mail.Heading("Verify your address"),
+			mail.Paragraph("Your code to add this address to your Harbinger account is:"),
+			mail.Code(code),
+			mail.Paragraph("It works for the next 10 minutes."),
+			mail.Note("If you didn't ask for it, you can ignore this email: the address isn't added to anyone's " +
+				"account without it, and nobody can use it without seeing it."),
+		},
+		Reason: "You got this email because someone asked to add this address to a Harbinger account.",
+	})
 }
 
 // addressTakenMessage is the email to an address someone tried to add to their account while it's another's: it
 // says nothing of who tried.
-func addressTakenMessage(email string) mail.Message {
-	return mail.Message{
-		To:      email,
-		Subject: "Someone tried to add your address to a Harbinger account",
-		Text: "Someone signed in to Harbinger tried to add this address to their account. It's already your " +
-			"account's, so it wasn't added, and nothing about your account changed.\n\n" +
-			"If this was you, you may have more than one account: sign in with this address to use the one it " +
-			"belongs to.\n\nIf it wasn't you, there's nothing to do.\n",
-	}
+func addressTakenMessage(l mail.Layout, email string) mail.Message {
+	return l.Compose(email, "Someone tried to add your address to a Harbinger account", mail.Email{
+		Blocks: []mail.Block{
+			mail.Heading("Someone tried to add your address"),
+			mail.Paragraph("Someone signed in to Harbinger tried to add this address to their account. It's already " +
+				"your account's, so it wasn't added, and nothing about your account changed."),
+			mail.Paragraph("If this was you, you may have more than one account: sign in with this address to use " +
+				"the one it belongs to."),
+			mail.Button("Sign in", "/login"),
+			mail.Note("If it wasn't you, there's nothing to do."),
+		},
+		Reason: "You got this email because this address belongs to a Harbinger account.",
+	})
 }
 
 // addressAddedMessage is the email to a person's primary address saying another was added.
-func addressAddedMessage(primary, added string, at time.Time) mail.Message {
-	return mail.Message{
-		To:      primary,
-		Subject: "An address was added to your Harbinger account",
-		Text: "The address " + added + " was added to your Harbinger account on " + when(at) + ". Once it's " +
-			"verified, it signs you in too.\n\n" +
-			"If this was you, there's nothing more to do.\n\n" +
-			"If it wasn't you, remove it from your account's addresses, change your password, and sign out " +
-			"everywhere else: someone else may be signed in as you.\n",
-	}
+func addressAddedMessage(l mail.Layout, primary, added string, at time.Time) mail.Message {
+	return l.Compose(primary, "An address was added to your Harbinger account", mail.Email{
+		Blocks: []mail.Block{
+			mail.Heading("An address was added"),
+			mail.Paragraph("The address " + added + " was added to your Harbinger account. Once it's verified, it " +
+				"signs you in too."),
+			mail.Details(mail.Row{Label: "Address", Value: added}, mail.Row{Label: "When", Value: when(at)}),
+			mail.Paragraph("If this was you, there's nothing more to do."),
+			mail.Paragraph("If it wasn't you, remove it from your account's addresses, change your password, and " +
+				"sign out everywhere else: someone else may be signed in as you."),
+			mail.Button("Review your addresses", "/settings/emails"),
+		},
+		Reason: accountReason,
+	})
 }

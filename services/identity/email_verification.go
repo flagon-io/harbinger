@@ -212,7 +212,7 @@ func (s *Service) resendVerificationCode(ctx context.Context, in *emailInput) (*
 		return nil, err
 	}
 	if !taken {
-		if err := s.mail.Send(ctx, verificationMessage(email, code)); err != nil {
+		if err := s.mail.Send(ctx, verificationMessage(s.layout, email, code)); err != nil {
 			return nil, fmt.Errorf("sending a verification code: %w", err)
 		}
 	}
@@ -270,20 +270,24 @@ func (s *Service) updateEmail(ctx context.Context, in *updateEmailInput) (*email
 		return nil, err
 	}
 	if before != "" {
-		s.tell(ctx, "telling of a new primary address", primaryChangedMessage(before, out.Email, time.Now()))
+		s.tell(ctx, "telling of a new primary address", primaryChangedMessage(s.layout, before, out.Email, time.Now()))
 	}
 	return &emailOutput{Body: toEmail(out)}, nil
 }
 
 // primaryChangedMessage is the email to the address that was primary, saying another is now.
-func primaryChangedMessage(before, after string, at time.Time) mail.Message {
-	return mail.Message{
-		To:      before,
-		Subject: "Your Harbinger account's primary address was changed",
-		Text: "Your Harbinger account's primary address was changed from this one to " + after + " on " +
-			when(at) + ". Your account's mail goes there now, and every personal access token was revoked.\n\n" +
-			"If this was you, there's nothing more to do.\n\n" +
-			"If it wasn't you, someone else may be signed in as you: sign in with a code sent to this address, " +
-			"make it primary again, change your password, and sign out everywhere else.\n",
-	}
+func primaryChangedMessage(l mail.Layout, before, after string, at time.Time) mail.Message {
+	return l.Compose(before, "Your Harbinger account's primary address was changed", mail.Email{
+		Blocks: []mail.Block{
+			mail.Heading("Your primary address was changed"),
+			mail.Paragraph("Your Harbinger account's primary address was changed from this one to " + after + ". " +
+				"Your account's mail goes there now, and every personal access token was revoked."),
+			mail.Details(mail.Row{Label: "New primary address", Value: after}, mail.Row{Label: "When", Value: when(at)}),
+			mail.Paragraph("If this was you, there's nothing more to do."),
+			mail.Paragraph("If it wasn't you, someone else may be signed in as you: sign in with a code sent to " +
+				"this address, make it primary again, change your password, and sign out everywhere else."),
+			mail.Button("Sign in", "/login"),
+		},
+		Reason: accountReason,
+	})
 }

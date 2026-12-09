@@ -2,4 +2,10 @@ Someone signed in to Harbinger tried to add this address to their account. It's 
 
 If this was you, you may have more than one account: sign in with this address to use the one it belongs to.
 
+Sign in: https://useharbinger.com/login
+
 If it wasn't you, there's nothing to do.
+
+-- 
+You got this email because this address belongs to a Harbinger account.
+Harbinger is made by Flagon, Inc. https://useharbinger.com/

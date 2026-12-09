@@ -71,5 +71,5 @@ func (s *Service) messagesEndpoint(w http.ResponseWriter, r *http.Request) {
 // relayedMessage is another service's email to a person, addressed to their primary address: the words are the
 // sender's, and its own gallery shows each one.
 func relayedMessage(to string, in identityclient.Message) mail.Message {
-	return mail.Message{To: to, Subject: in.Subject, Text: in.Text}
+	return mail.Message{To: to, Subject: in.Subject, Text: in.Text, HTML: in.HTML}
 }
