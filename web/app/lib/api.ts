@@ -220,6 +220,16 @@ export async function myWorkspaces(): Promise<Workspace[]> {
 }
 
 /**
+ * The invitations waiting for the signed-in person, newest first, expired ones left out (GET /invitations): the first
+ * 25, the most anyone shows at once. An empty list when the API can't say: an invitation is a way on, never something
+ * a page waits for or fails without.
+ */
+export const myInvitations = cache(async (): Promise<MyInvitation[]> => {
+  const res = await api<MyInvitation[]>("GET", "/invitations");
+  return res.ok ? res.data : [];
+});
+
+/**
  * The signed-in person's workspace at the app's address for it, /<slug>, or 404 when they have none there, so someone
  * else's is the same 404 as one that doesn't exist. Found in their list (workspaceFromList), which a workspace's
  * sidebar asks for anyway: the page costs one call to the API, not two. A slug not in it is asked for by itself

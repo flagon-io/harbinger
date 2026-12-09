@@ -89,32 +89,33 @@ async function Account({ docs }: { docs: string }) {
   return user ? <SettingsAccount account={accountOf(user)} docs={docs} /> : null;
 }
 
-// The sidebar's very top: the way back to the workspace you came from (last), while you're still in it; home
-// otherwise, the API unable to list them included.
+// The sidebar's very top: the way back to the workspace you came from (last), while you're still in it; making one
+// when you're in none; home otherwise, the API unable to list them included.
 async function Back({ last }: { last: string | undefined }) {
   if (!(await currentUser())) {
     return null;
   }
-  return <BackToWorkspaces workspaces={await workspacesOrNone()} last={last} />;
+  return <BackToWorkspaces workspaces={await workspacesOrUnknown()} last={last} />;
 }
 
-// The sidebar's foot: your workspaces to open. With the API unable to list them, still the way to make one.
+// The sidebar's foot: your workspaces to open. None when you're in none, or the API can't list them: making one is
+// in the nav.
 async function Workspaces() {
   if (!(await currentUser())) {
     return null;
   }
-  return <OpenWorkspace workspaces={await workspacesOrNone()} />;
+  return <OpenWorkspace workspaces={(await workspacesOrUnknown()) ?? []} />;
 }
 
-// Your workspaces, or none while the API can't list them.
-async function workspacesOrNone(): Promise<Workspace[]> {
+// Your workspaces, or null while the API can't list them: not knowing is never taken for having none.
+async function workspacesOrUnknown(): Promise<Workspace[] | null> {
   try {
     return await myWorkspaces();
   } catch (err) {
     if (!(err instanceof ApiUnavailableError)) {
       throw err;
     }
-    return [];
+    return null;
   }
 }
 

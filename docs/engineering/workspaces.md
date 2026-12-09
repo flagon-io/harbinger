@@ -131,6 +131,10 @@ brings you back. Signed in as someone the invitation isn't for, it says so, name
 and offers to switch, without saying anything of the invitation. Signed in, it's in your account's sidebar, beside
 your settings; signed out, in the account pages' look.
 
+**Your invitations** wait for you on Your workspaces (`/settings/workspaces`), each with the way to its page, and a
+line under the form on `/new` points to them, so someone removed from their only workspace, or invited before they
+had one, finds them where they land.
+
 ## Workspace settings
 
 - **Rename** (owners and admins): 1 to 100 characters.

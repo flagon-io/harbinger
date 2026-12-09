@@ -26,16 +26,23 @@ export function lastWorkspaceFrom(cookies: string): string | undefined {
   return undefined;
 }
 
-/** Where your settings' way back goes, and what it says. */
-export type WayBack = { href: string; label: string };
+/** Where your settings' way back goes, and what it says; `make` when it's making your first workspace. */
+export type WayBack = { href: string; label: string; make?: true };
 
 /**
- * The way back from your settings: to the workspace the cookie names, while you're still in it; otherwise home, which
- * opens your workspace (or making one).
+ * The way back from your settings: to the workspace the cookie names, while you're still in it; making one when
+ * you're in none, never home, which would only send you there; otherwise home, which opens your workspace. Your
+ * workspaces are null when they couldn't be listed: not knowing is never taken for having none.
  */
-export function wayBack(workspaces: readonly { slug: string; name: string }[], cookie: string | undefined): WayBack {
+export function wayBack(
+  workspaces: readonly { slug: string; name: string }[] | null,
+  cookie: string | undefined,
+): WayBack {
+  if (workspaces?.length === 0) {
+    return { href: "/new", label: "Make a workspace", make: true };
+  }
   const slug = cookie && safeDecode(cookie);
-  const last = slug ? workspaces.find((w) => w.slug === slug) : undefined;
+  const last = slug ? workspaces?.find((w) => w.slug === slug) : undefined;
   return last ? { href: `/${last.slug}`, label: `Back to ${last.name}` } : { href: "/", label: "Back to workspaces" };
 }
 
