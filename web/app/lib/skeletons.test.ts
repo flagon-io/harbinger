@@ -16,9 +16,11 @@ function pagesUnder(dir: string): string[] {
 }
 
 // Every signed-in page asks the API for what it shows: each has a loading state of its own, or its folder's nearest.
+// A catch-all ([...missing]) only calls notFound(), asking nothing.
 test("every signed-in page has a loading state", () => {
   const missing = ["settings", "[workspace]"].flatMap((root) =>
     pagesUnder(root).filter((page) => {
+      if (page.includes("[...missing]")) return false;
       for (let dir = dirname(page); ; dir = dirname(dir)) {
         if (existsSync(join(app, dir, "loading.tsx"))) return false;
         if (dir === root) return true;

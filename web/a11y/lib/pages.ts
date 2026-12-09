@@ -91,9 +91,22 @@ export const productRoutes: Record<string, Say> = {
       from: "invitation",
       heading: /isn't here/,
     },
+    // A link that isn't an invitation's, signed out: the 404 in the account pages' look.
+    {
+      path: "/invitations/not-an-invitation",
+      as: "visitor",
+      state: "not an invitation",
+      heading: /^This page isn't here$/,
+    },
   ],
   "/new": visit("/new", "member"),
-  "/[workspace]": visit(`/${workspace}`, "member"),
+  // A workspace's home, and a workspace its visitor isn't in: the app's 404, with their account's way on.
+  "/[workspace]": [
+    { path: `/${workspace}`, as: "member" },
+    { path: "/no-such-workspace", as: "member", state: "not yours", heading: /^This page isn't here$/ },
+  ],
+  // An address under the workspace that matches no page: its 404, inside its sidebar.
+  "/[workspace]/[...missing]": visit(`/${workspace}/no-such-page`, "member", { heading: /^This page isn't here$/ }),
   "/[workspace]/settings": visit(`/${workspace}/settings`, "member"),
   "/[workspace]/members": visit(`/${workspace}/members`, "member"),
   "/[workspace]/members/invitations": visit(`/${workspace}/members/invitations`, "member"),
@@ -112,6 +125,8 @@ export const productRoutes: Record<string, Say> = {
   // The member's token, made through the form as they sign in (auth.setup.ts): nothing seeds one.
   "/settings/tokens/[tokenId]": visit("/settings/tokens/[tokenId]", "member", { from: "/settings/tokens" }),
   "/settings/workspaces": visit("/settings/workspaces", "member"),
+  // An address under your settings that matches no page: their 404, inside their sidebar.
+  "/settings/[...missing]": visit("/settings/no-such-page", "member", { heading: /^This page isn't here$/ }),
 };
 
 /**

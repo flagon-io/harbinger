@@ -2,12 +2,12 @@ import type { Metadata } from "next";
 
 import { workspaceBySlug } from "@/lib/api";
 
-// Titled by the workspace's name, for its members only: anyone else gets the site's title, never the name. The same
-// lookup as the layout's and the page's, asked once.
+// Titled by the workspace's name, for its members only: anyone else gets the 404's title, the same as for a workspace
+// that doesn't exist, never the name. The same lookup as the layout's and the page's, asked once.
 export async function generateMetadata({ params }: PageProps<"/[workspace]">): Promise<Metadata> {
   const { workspace: slug } = await params;
   const res = await workspaceBySlug(slug);
-  return res.ok ? { title: res.data.name } : {};
+  return res.ok ? { title: res.data.name } : res.status === 404 ? { title: "Page not found" } : {};
 }
 
 // What a workspace shows before any module adds to it: its name, and your place in it. The layout has already
