@@ -55,6 +55,13 @@ export const mark = {
 } as const;
 
 /**
+ * The module: a square whose side is the mark's stem, 18 of its 82 units, the brand's measure for what's drawn around
+ * the mark on the marketing site and in print (the hero's corners, the signal; components/brand-graphics). Never in the
+ * signed-in app, which stays plain.
+ */
+export const brandModule = { side: 18, of: mark.height } as const;
+
+/**
  * The mark hinted to a 16-pixel grid, for favicons and anything under 24 pixels: stems three whole pixels wide, a gap
  * of five, and the blade thickened past the right stem so its point still shows.
  */

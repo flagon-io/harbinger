@@ -3,7 +3,7 @@ title: Design
 description: How Harbinger looks and works for the people using it. For the team; never shown in production.
 kind: explanation
 owner: "@syntaqx"
-reviewed: 2026-12-08
+reviewed: 2026-12-09
 ---
 
 This section is where we work out how Harbinger looks, reads and behaves for the people who use it, before and while
@@ -19,7 +19,8 @@ it's built.
 
 ## Pages
 
-- [Brand system](brand.md): the mark and its lockups, Flare with Acid, the type, and the rules they keep.
+- [Brand system](brand.md): the mark and its lockups, Flare with Acid, the type, the module and signal framing the
+  site's hero, and the rules they keep.
 - [Building on shadcn](shadcn.md): shadcn's files never edited, every override of ours marked with why, and an update
   that takes shadcn's latest and drops what it has since fixed.
 

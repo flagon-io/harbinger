@@ -1,6 +1,7 @@
 import { XIcon } from "lucide-react";
 import type { CSSProperties, ReactNode } from "react";
 
+import { Module, ModuleCorners, Signal } from "@harbinger/ui/components/brand-graphics";
 import { LogoMark } from "@harbinger/ui/components/logo-mark";
 import { ProductLockup } from "@harbinger/ui/components/product-lockup";
 import { Wordmark } from "@harbinger/ui/components/wordmark";
@@ -230,6 +231,55 @@ export function Donts() {
         </figure>
       ))}
     </div>
+  );
+}
+
+/**
+ * A panel in the page's own theme, not a fixed ground: for the graphics drawn from the theme's tokens (the module, the
+ * corners, the signal), so switching the theme shows the other.
+ */
+export function Themed({
+  caption,
+  className = "",
+  children,
+}: {
+  caption?: ReactNode;
+  className?: string;
+  children: ReactNode;
+}) {
+  return (
+    <figure className="my-6">
+      <div
+        className={`relative isolate overflow-clip rounded-xl bg-background p-8 text-foreground ring-1 ring-border ${className}`}
+      >
+        {children}
+      </div>
+      {caption && <figcaption className="mt-2 text-sm">{caption}</figcaption>}
+    </figure>
+  );
+}
+
+/** The module beside the mark it's measured from: the stem's width, 18 of 82 units, as a square. */
+export function ModuleFromMark() {
+  return (
+    <Themed
+      caption="The mark at 164 pixels, and its module: 36 pixels, a stem's width."
+      className="flex items-end gap-10"
+    >
+      <LogoMark size={164} title="" className="text-mark" />
+      <Module className="size-9" />
+    </Themed>
+  );
+}
+
+/** A hero in small: the corners, their lines of fact, and the signal behind the line that matters. */
+export function FramedHero() {
+  return (
+    <Themed className="flex h-96 items-center p-14">
+      <ModuleCorners start="staging · iad" end="MIT · ©2026 Flagon, Inc." />
+      <Signal className="absolute top-1/2 right-0 -z-10 w-96 translate-x-1/4 -translate-y-1/2" />
+      <p className="max-w-64 type-display text-5xl/display">The line that matters.</p>
+    </Themed>
   );
 }
 

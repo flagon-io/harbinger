@@ -89,3 +89,21 @@ so it follows any change on its own, and the files in `brand/` and the emails' l
 - One band of Acid a page, at most.
 - The agents' color, ice, marks anything an agent did; success is verd.
 - Danger always comes with a warning icon and a word, never as a band, and is kept far from the signal's hue.
+
+## The module, the corners and the signal
+
+The marketing site frames its hero with pieces measured from the mark, so the page around the mark shares its weight
+([The module and the signal](../../web/docs/content/docs/brand/module.mdx)):
+
+- **The module** is a square as wide as the mark's stem, 18 of its 82 units (`brandModule`): the frame repeats the
+  mark's own stroke.
+- **The corners** are four modules inset from the hero's edges, with a line of fact between the bottom two in the mono
+  face: the environment, the region, the license, the year, read as the page is served. Facts only, because a line
+  that looks like information has to be information.
+- **The signal** is a module with four rings spreading and fading out from it, the streak sweeping up from its middle:
+  the flare going up, drawn as geometry.
+
+They're for marketing and print; the signed-in app stays plain. The module and the innermost ring take `--mark`, so
+they meet a graphic's 3:1 on every surface (Acid's deep shade on bone); the outer rings fade from the quiet text's color
+and are decoration, behind the content and hidden from assistive technology. One signal a page, and none where it would
+crowd the headline.

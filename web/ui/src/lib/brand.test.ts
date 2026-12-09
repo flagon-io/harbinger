@@ -6,6 +6,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import {
+  brandModule,
   iconLayout,
   iconSmall,
   leadLayout,
@@ -54,6 +55,12 @@ test("the stems are the same width and the same height", () => {
   assert.equal(l1 - l0, r1 - r0, "the stems' widths differ");
   assert.equal(lTop, rTop, "the stems' tops differ");
   assert.equal(lFoot, rFoot, "the stems' feet differ");
+});
+
+test("the module is a stem: as wide as each of the mark's stems, in the mark's own units", () => {
+  const widths = [...mark.d.matchAll(/M([\d.]+) [\d.]+L([\d.]+) /g)].map(([, x0, x1]) => Number(x1) - Number(x0));
+  assert.deepEqual(widths, [brandModule.side, brandModule.side]);
+  assert.equal(brandModule.of, mark.height);
 });
 
 test("the mark's area center lies inside its box, left of its middle (the stems outweigh the blade)", () => {
