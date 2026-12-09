@@ -3,7 +3,7 @@ title: Landing changes
 description: "How work gets to main: pull requests that pass on their own, merged as soon as they're ready."
 kind: how-to
 owner: "@syntaqx"
-reviewed: 2026-12-08
+reviewed: 2026-12-09
 ---
 
 Every change reaches `main` as a pull request, and every merge to `main` deploys staging and then production
@@ -23,6 +23,19 @@ So a change that tightens a check lands with the fixes it needs:
   (expand, then contract, a deploy apart), a client before its first caller.
 
 If the fixes make it too big, land them first, then the rule.
+
+## The Go checks
+
+`make lint-go` runs them, locally and in CI alike, and changes nothing; `make fmt` makes the changes the first two ask
+for.
+
+- **gofmt**: the layout.
+- **go fix**: its modernizers, which rewrite code to the idioms `go.mod`'s Go version allows (`maps.Copy` for a copying
+  loop, `strings.Cut` for `SplitN(…)[0]`, `errors.AsType` for `errors.As`). It fails on any rewrite it would make, so
+  raising the Go version brings its idioms with it.
+- **The module**: `go mod tidy -diff` fails when `go.mod` or `go.sum` lists too much or too little, and
+  `go mod verify` when a module in the cache isn't what `go.sum` says it is.
+- **go vet**, then **golangci-lint**.
 
 ## Merge when ready
 

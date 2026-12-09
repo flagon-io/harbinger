@@ -103,8 +103,14 @@ test-web:
 ## lint: every check of style and correctness, changing nothing
 lint: lint-go lint-web lint-actions
 
+# go fix runs the modernizers, which rewrite code to the idioms go.mod's Go version allows; -diff fails on any it would
+# make. go mod tidy -diff fails when go.mod or go.sum lists too much or too little, and go mod verify when a module in
+# the cache isn't what go.sum says it is.
 lint-go:
 	@out="$$(gofmt -l .)"; if [ -n "$$out" ]; then echo "gofmt needed (make fmt):"; echo "$$out"; exit 1; fi
+	@go fix -diff ./... || { echo "go fix needed (make fmt)"; exit 1; }
+	@go mod tidy -diff || { echo "go mod tidy needed"; exit 1; }
+	go mod verify
 	go vet ./...
 	golangci-lint run ./...
 
@@ -125,8 +131,9 @@ lint-actions:
 vulncheck:
 	$(GOVULNCHECK) ./...
 
-## fmt: format everything: Go with gofmt, the rest with Prettier
+## fmt: format everything: Go with go fix's modernizers and gofmt, the rest with Prettier
 fmt:
+	go fix ./...
 	gofmt -w .
 	pnpm exec prettier --write .
 
