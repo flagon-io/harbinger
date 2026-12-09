@@ -49,6 +49,10 @@ function Mark({ size, fill }: { size: number; fill: string }) {
 
 const wordmarkSize = 46;
 const markWidth = (lockup.markHeight * 0.8 * wordmarkSize * mark.width) / mark.height;
+// How far the name's line box (at a line height of 1) reaches below its baseline, in ems of Big Shoulders: the mark
+// stands on the box's bottom, so it's raised by this much to stand on the baseline, as Wordmark sets it. Measured from
+// the rendered card (og-image.test.ts checks the two bottoms meet).
+const belowBaseline = 0.11;
 
 export async function ogImage({ title, description, eyebrow, site }: OgCard): Promise<ImageResponse> {
   fonts ??= loadFonts();
@@ -72,8 +76,10 @@ export async function ogImage({ title, description, eyebrow, site }: OgCard): Pr
       </div>
       {/* The lockup, as Wordmark sets it: the mark lockup.markHeight cap heights tall (the face's cap height is 0.8 of
           its em), a gap of lockup.gap mark widths, both on the name's baseline. */}
-      <div style={{ display: "flex", alignItems: "baseline" }}>
-        <div style={{ display: "flex", marginRight: lockup.gap * markWidth }}>
+      <div style={{ display: "flex", alignItems: "flex-end" }}>
+        <div
+          style={{ display: "flex", marginRight: lockup.gap * markWidth, marginBottom: belowBaseline * wordmarkSize }}
+        >
           <Mark size={markWidth} fill={palette.acid} />
         </div>
         <div
