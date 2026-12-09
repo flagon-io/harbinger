@@ -17,7 +17,7 @@ import (
 
 func open(t *testing.T) *pgxpool.Pool {
 	t.Helper()
-	return databasetest.Open(t, migrate.Source{Schema: apps.Name, FS: apps.New().Migrations()})
+	return databasetest.Open(t, migrate.Source{Schema: apps.Name, FS: apps.New(nil).Migrations()})
 }
 
 // code is the SQLSTATE err carries, or "" for none.

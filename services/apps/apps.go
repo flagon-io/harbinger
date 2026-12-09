@@ -11,6 +11,9 @@ import (
 	"io/fs"
 
 	"github.com/danielgtaylor/huma/v2"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/flagon-io/harbinger/internal/fetch"
 )
 
 // Name is the service's name and its schema's.
@@ -20,10 +23,22 @@ const Name = "apps"
 var migrations embed.FS
 
 // Service is the apps service.
-type Service struct{}
+type Service struct {
+	pool  *pgxpool.Pool
+	fetch Getter
+}
 
-// New returns the service.
-func New() *Service { return &Service{} }
+// New returns the service, querying through pool as the app role, and fetching clients' metadata documents through
+// the guarded fetcher.
+func New(pool *pgxpool.Pool) *Service {
+	return &Service{pool: pool, fetch: fetch.New(MaxDocument, FetchTimeout)}
+}
+
+// WithFetcher returns the service fetching metadata documents through g instead: a test's fixtures.
+func (s *Service) WithFetcher(g Getter) *Service {
+	s.fetch = g
+	return s
+}
 
 // Name implements service.Service.
 func (s *Service) Name() string { return Name }
