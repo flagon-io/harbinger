@@ -5,10 +5,10 @@ import { useState } from "react";
 import { Button } from "@harbinger/ui/components/ui/button";
 import { Spinner } from "@harbinger/ui/components/ui/spinner";
 
-import type { ActionResult } from "@/app/settings/_settings/action-result";
-import { FailedAlert } from "@/app/settings/_settings/failed-alert";
+import type { ActionResult } from "@/app/(account)/settings/_settings/action-result";
+import { FailedAlert } from "@/app/(account)/settings/_settings/failed-alert";
 
-import { tapHeight } from "../../_auth/auth-frame";
+import { tapHeight } from "@/app/(auth)/_auth/auth-frame";
 import { accept, decline, signInFor } from "./actions";
 
 // Accepting or declining, for the person the invitation is for. Accepting goes into the workspace; declining, home.

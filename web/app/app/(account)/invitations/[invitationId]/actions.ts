@@ -3,7 +3,7 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 
-import { type ActionResult, failure } from "@/app/settings/_settings/action-result";
+import { type ActionResult, failure } from "@/app/(account)/settings/_settings/action-result";
 import { api, type Workspace } from "@/lib/api";
 import { idempotencyHeader } from "@/lib/forms";
 import { isInvitationId } from "@/lib/invitations";

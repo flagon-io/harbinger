@@ -1,17 +1,15 @@
-import type { Metadata } from "next";
 import { cookies } from "next/headers";
-import { Suspense } from "react";
+import { type ReactNode, Suspense } from "react";
 
 import { loadEnvironment, siteUrls } from "@harbinger/config";
 import { ResizableSidebarProvider } from "@harbinger/ui/components/resizable-sidebar";
 import { SidebarInset, SidebarMenu, SidebarMenuButton } from "@harbinger/ui/components/ui/sidebar";
 import { Skeleton } from "@harbinger/ui/components/ui/skeleton";
 import { Toaster } from "@harbinger/ui/components/ui/toast";
-import { siteName } from "@harbinger/ui/lib/metadata";
 import { parseSidebarWidth, SIDEBAR_WIDTH_COOKIE } from "@harbinger/ui/lib/sidebar-width";
 
 import { accountOf } from "@/lib/account";
-import { currentUser, myWorkspaces, toSignIn } from "@/lib/api";
+import { currentUser, myWorkspaces, toSignIn, type Workspace } from "@/lib/api";
 import { LAST_WORKSPACE_COOKIE } from "@/lib/last-workspace";
 import { SIDEBAR_COOKIE, sidebarOpen } from "@/lib/nav";
 import { ApiUnavailableError } from "@/lib/result";
@@ -22,27 +20,21 @@ import {
   SettingsAccount,
   SettingsBar,
   SettingsSidebar,
-} from "./_settings/settings-sidebar";
-import { StepUpProvider } from "./_settings/step-up";
+} from "../settings/_settings/settings-sidebar";
 
-// "Profile · Your settings · Harbinger": every page's title says whose it is.
-export const metadata: Metadata = {
-  title: { default: "Your settings", template: `%s · Your settings · ${siteName}` },
-};
-
-// Your settings: yours, across every workspace you're in, never one workspace's. Framed as a workspace is, a sidebar
-// beside the page (the same shadcn sidebar, its state in the same cookie), and told apart from one wherever a
-// workspace would name itself: the way back to your workspaces and then you at the sidebar's top, where a workspace's
-// name would be; Your settings in the breadcrumbs and the tab's title; and over each page's title, in the brand's
-// signal, that it's yours in every workspace. The pages are in groups, and a quiet way into your workspaces is at the
-// sidebar's foot.
+// Your account's frame: the signed-in pages that are yours, in no workspace, so wherever you are you can reach what's
+// yours: your settings, making a workspace (/new, the first or another) and an invitation to you. Framed as a
+// workspace is, a sidebar beside the page (the same shadcn sidebar, its state in the same cookies, so moving between
+// this frame and a workspace's keeps it as it was), and told apart from one wherever a workspace would name itself:
+// the way back to your workspaces and then you at the sidebar's top, where a workspace's name would be; Your settings
+// in the breadcrumbs. The sidebar holds only what's yours, never a workspace's, and a quiet way into your workspaces
+// at its foot.
 //
-// The frame is drawn at once, from the address and the sidebar's cookie alone; who you are and your workspaces stream
+// The frame is drawn at once, from the address and the sidebar's cookies alone; who you are and your workspaces stream
 // into it. Anyone signed out goes to sign in. Each page reads what it shows, its loading.tsx standing in while it
-// does, in that page's shape: the layout never holds a page up, so a first visit sees the same, never a generic page
-// that changes shape twice. The same /users/me is asked once a request (lib/api.ts). Toasts
-// are mounted here, so one said as a page is left ("revoked") is still shown on the next.
-export default async function SettingsLayout({ children }: LayoutProps<"/settings">) {
+// does, in that page's shape: the frame never holds a page up. The same /users/me is asked once a request
+// (lib/api.ts). Toasts are mounted here, so one said as a page is left ("revoked") is still shown on the next.
+export async function AccountShell({ children }: { children: ReactNode }) {
   const jar = await cookies();
   const docs = siteUrls(loadEnvironment(process.env)).docs;
   return (
@@ -71,10 +63,7 @@ export default async function SettingsLayout({ children }: LayoutProps<"/setting
       <SidebarInset>
         <SettingsBar />
         <div id="content" className="mx-auto flex w-full max-w-4xl min-w-0 flex-1 flex-col p-4 md:p-8">
-          <p className="mb-2 text-xs font-semibold tracking-widest text-brand uppercase">Yours, in every workspace</p>
-          <Toaster>
-            <StepUpProvider account={currentUser().then((user) => user && accountOf(user))}>{children}</StepUpProvider>
-          </Toaster>
+          <Toaster>{children}</Toaster>
           <Suspense fallback={null}>
             <SignedInOnly />
           </Suspense>
@@ -84,7 +73,7 @@ export default async function SettingsLayout({ children }: LayoutProps<"/setting
   );
 }
 
-// Anyone signed out goes to sign in, from every settings page, Appearance (which asks the API nothing) included.
+// Anyone signed out goes to sign in, from every page in the frame, Appearance (which asks the API nothing) included.
 // Beside the page, never around it, so the page is never held up by it: its own loading.tsx shows at once, in the
 // page's shape, on a first visit as on a click.
 async function SignedInOnly() {
@@ -118,7 +107,7 @@ async function Workspaces() {
 }
 
 // Your workspaces, or none while the API can't list them.
-async function workspacesOrNone(): Promise<Awaited<ReturnType<typeof myWorkspaces>>> {
+async function workspacesOrNone(): Promise<Workspace[]> {
   try {
     return await myWorkspaces();
   } catch (err) {

@@ -27,11 +27,14 @@ export const tapHeight = "max-sm:h-11";
 /**
  * The page around every account form: centered, under the wordmark, its title and a line saying what it's for. The
  * wordmark goes home: `home` where it's given (signing in or up, the site's address, since a signed-out visit to the
- * app's / only comes back here), the app's own / otherwise (a workspace, for someone signed in).
+ * app's / only comes back here), the app's own / otherwise (a workspace, for someone signed in). `inShell` when it's
+ * drawn in your account's frame ((account)/layout.tsx), which has the sidebar, the brand and the page's landmark
+ * already: the same column, without the wordmark, nearer the top.
  */
 export function AuthFrame({
   width = "narrow",
   home = "/",
+  inShell = false,
   title,
   subtitle,
   footer,
@@ -40,6 +43,8 @@ export function AuthFrame({
   width?: AuthWidth;
   /** where the wordmark goes: an address, or a path in the app */
   home?: string;
+  /** drawn in your account's frame: no wordmark, and no main landmark of its own */
+  inShell?: boolean;
   title: ReactNode;
   /** one line under the title */
   subtitle?: ReactNode;
@@ -48,11 +53,18 @@ export function AuthFrame({
   children: ReactNode;
 }) {
   const { column, card } = authWidths[width];
+  const Column = inShell ? "div" : "main";
   return (
-    <div className="flex flex-1 flex-col items-center px-4 pt-16 pb-8 sm:px-6">
-      <main className={`flex w-full flex-1 flex-col gap-6 ${column}`}>
+    <div
+      className={
+        inShell
+          ? "flex flex-1 flex-col items-center pt-4 pb-8 md:pt-12"
+          : "flex flex-1 flex-col items-center px-4 pt-16 pb-8 sm:px-6"
+      }
+    >
+      <Column className={`flex w-full flex-1 flex-col gap-6 ${column}`}>
         <div className="flex flex-col items-center gap-6 text-center">
-          {home.startsWith("/") ? (
+          {inShell ? null : home.startsWith("/") ? (
             <Link href={home} className="flex text-4xl">
               <Wordmark markColor="var(--mark)" />
             </Link>
@@ -68,7 +80,7 @@ export function AuthFrame({
         </div>
         <div className={`rounded-xl border ${card}`}>{children}</div>
         {footer}
-      </main>
+      </Column>
     </div>
   );
 }

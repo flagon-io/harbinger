@@ -6,13 +6,14 @@ import { LoadingRegion, SkeletonText } from "@harbinger/ui/components/loading";
 import { LocalTime } from "@harbinger/ui/components/local-time";
 import { Skeleton } from "@harbinger/ui/components/ui/skeleton";
 
+import { AuthFrame, tapHeight } from "@/app/(auth)/_auth/auth-frame";
 import { WorkspaceMark } from "@/app/_shell/workspace-mark";
 import { api, currentUser, type MyInvitation, requestTime, toSignIn } from "@/lib/api";
 import { isInvitationId } from "@/lib/invitations";
 import { signedOut } from "@/lib/result";
 import { roleLabel } from "@/lib/workspaces";
 
-import { AuthFrame, tapHeight } from "../../_auth/auth-frame";
+import { inAccountShell } from "../../_account/in-account-shell";
 import { Answer, SignInAs } from "./answer";
 
 export const metadata: Metadata = { title: "Invitation", robots: { index: false } };
@@ -20,22 +21,28 @@ export const metadata: Metadata = { title: "Invitation", robots: { index: false 
 // An invitation, from the link in its email: who invited you, to which workspace, as what and until when, to accept
 // or decline. The link carries no secret, so it shows nothing to someone signed out but the way to sign in or sign
 // up, coming back here after. Signed in as someone it isn't for, the API answers 404, as for one that's gone: the page
-// names the account you're in and offers to switch, and says nothing of the invitation. Who's asking is read per
-// request, behind a skeleton of the page, as sign-in's is.
-export default function InvitationPage({ params }: PageProps<"/invitations/[invitationId]">) {
+// names the account you're in and offers to switch, and says nothing of the invitation. Signed in, it's drawn in your
+// account's frame, as a page of yours; signed out, in the account pages', as sign-in is ((account)/layout.tsx). Who's
+// asking is read per request, behind a skeleton of the page, as sign-in's is.
+export default async function InvitationPage({ params }: PageProps<"/invitations/[invitationId]">) {
+  const inShell = await inAccountShell();
   return (
-    <Suspense fallback={<InvitationSkeleton />}>
-      <Invitation params={params} />
+    <Suspense fallback={<InvitationSkeleton inShell={inShell} />}>
+      <Invitation params={params} inShell={inShell} />
     </Suspense>
   );
 }
 
 // The invitation while who's asking is read, drawn in the page's own frame and as the invitation itself, the likeliest
 // answer: its title and line, the workspace's mark and two lines, until when it works, and the two answers.
-function InvitationSkeleton() {
+function InvitationSkeleton({ inShell }: { inShell: boolean }) {
   return (
     <LoadingRegion className="flex flex-1 flex-col">
-      <AuthFrame title={<SkeletonText className="mx-auto w-56" />} subtitle={<SkeletonText className="mx-auto w-48" />}>
+      <AuthFrame
+        inShell={inShell}
+        title={<SkeletonText className="mx-auto w-56" />}
+        subtitle={<SkeletonText className="mx-auto w-48" />}
+      >
         <div className="flex flex-col gap-6">
           <div className="flex items-center gap-3">
             <Skeleton className="size-8 shrink-0 rounded-lg" />
@@ -58,7 +65,7 @@ function InvitationSkeleton() {
   );
 }
 
-async function Invitation({ params }: { params: Promise<{ invitationId: string }> }) {
+async function Invitation({ params, inShell }: { params: Promise<{ invitationId: string }>; inShell: boolean }) {
   const { invitationId } = await params;
   if (!isInvitationId(invitationId)) {
     notFound();
@@ -67,6 +74,7 @@ async function Invitation({ params }: { params: Promise<{ invitationId: string }
   if (!user) {
     return (
       <AuthFrame
+        inShell={inShell}
         title="You've been invited"
         subtitle="Sign in with the address the invitation was sent to, or sign up with it, to see it."
       >
@@ -81,6 +89,7 @@ async function Invitation({ params }: { params: Promise<{ invitationId: string }
   if (!res.ok) {
     return (
       <AuthFrame
+        inShell={inShell}
         title={res.status === 404 ? "This invitation isn't here" : "This invitation can't be shown just now"}
         subtitle={
           res.status === 404 ? (
@@ -102,6 +111,7 @@ async function Invitation({ params }: { params: Promise<{ invitationId: string }
   const inviter = inv.invited_by_name ?? inv.invited_by_email ?? "Someone";
   return (
     <AuthFrame
+      inShell={inShell}
       title={`Join ${inv.workspace_name}`}
       subtitle={`${inviter} invited you, as ${inv.role === "member" ? "a" : "an"} ${roleLabel(inv.role).toLowerCase()}.`}
     >

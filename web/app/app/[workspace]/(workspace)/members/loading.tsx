@@ -1,7 +1,7 @@
 import { SkeletonText } from "@harbinger/ui/components/loading";
 import { SettingsSection } from "@harbinger/ui/components/settings-section";
 
-import { ListSkeleton, SettingsHeader, SettingsLoading } from "@/app/settings/_settings/settings-header";
+import { ListSkeleton, SettingsHeader, SettingsLoading } from "@/app/(account)/settings/_settings/settings-header";
 
 // The members while they load: the page's title, its line (which names the workspace) as lines in its type, and the
 // People section in its words, with three rows, each an avatar, a role menu and Remove.

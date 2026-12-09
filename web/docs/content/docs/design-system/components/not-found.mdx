@@ -33,10 +33,14 @@ A 404 keeps the frame the person was in, so they can carry on from it:
   the workspace's layout. The layout first checks that the person is a member: anyone else gets the app's own 404,
   the same as for a workspace that doesn't exist. A page that finds no record calls `notFound()` and gets the same.
 - **Settings** (the app): inside the settings' sidebar, the same way (`settings/[...missing]`).
+- **Your account's pages** (the app: settings, a new workspace, an invitation): signed in, inside your account's
+  sidebar (`(account)/not-found.tsx`), with your account's way on; signed out, the account pages' look.
 - **The account pages** (the app): in their look, the centered card under the lockup, offering to sign in or make a
   workspace (or, signed in, the way back to one), and the way to the site.
-- **Anywhere else** (the app's root): a workspace you're not in. Signed in, with your account's way on; signed out,
-  the account pages' look. It says nothing about what exists.
+- **Anywhere else** (the app's root): a workspace you're not in. Signed in, with your account's way on, under a header
+  with the docs and your settings, in no sidebar: Next.js sends the root's `not-found.tsx` with every page of the
+  app, and a sidebar would add its code to each; signed out, the account pages' look. It says nothing about what
+  exists.
 
 Inside a frame with a `<main>` of its own, `landmark={false}` leaves NotFound's out. A catch-all page titles itself in
 its `metadata`, and opts out of instant-navigation checks (`instant = false`), since it never renders. Next.js marks

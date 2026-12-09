@@ -16,10 +16,12 @@ import { FinePrint } from "./(auth)/_auth/fine-print";
 export const metadata: Metadata = { title: "Page not found", robots: { index: false } };
 
 // The app's 404 where no frame of its own is: a workspace you're not in, the same as one that doesn't exist. Signed
-// in, the way on from your account: your workspace, your workspaces, your settings and the docs. Signed out, or with
-// the API unable to say, the account pages' look (AuthNotFound), saying nothing of what exists. A workspace's pages,
-// settings and the account pages have their own, inside their frames. Server components only, but for the address
-// shown (RequestedPath): Next.js sends the root's not-found with every page, and loads whatever client code it imports.
+// in, the way on from your account: your workspace (or making one, where / sends someone in none), your workspaces,
+// your settings and the docs. Signed out, or with the API unable to say, the account pages' look (AuthNotFound),
+// saying nothing of what exists. A workspace's pages, your account's pages and the account pages have their own,
+// inside their frames. Server components only, but for the address shown (RequestedPath): Next.js sends the root's
+// not-found with every page, and loads whatever client code it imports, so it's in no sidebar: your account's frame
+// would add its code to every page of the app.
 export default async function AppNotFound() {
   await connection();
   let user;

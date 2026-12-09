@@ -128,7 +128,8 @@ being in it.
 **The accept page** (`/invitations/{invitationId}` on the app) shows who invited you, to which workspace, as what, and
 until when, with Accept and Decline. Signed out, it asks you to sign in or sign up with the invited address, and
 brings you back. Signed in as someone the invitation isn't for, it says so, names the account you're signed in as,
-and offers to switch, without saying anything of the invitation.
+and offers to switch, without saying anything of the invitation. Signed in, it's in your account's sidebar, beside
+your settings; signed out, in the account pages' look.
 
 ## Workspace settings
 
@@ -231,7 +232,7 @@ something its members work with, not something they configure.
 `/<slug>/settings/members` and `/<slug>/settings/invitations` redirect to them, permanently, with anything under
 them and the query kept (`movedFromSettings`, in `web/app/lib/workspaces.ts`).
 
-Workspace settings are at `/<slug>/settings`, framed as [your settings](../../web/app/app/settings/layout.tsx) are, with
+Workspace settings are at `/<slug>/settings`, framed as [your settings](../../web/app/app/%28account%29/layout.tsx) are, with
 a sidebar of their own beside the page, in place of the workspace's. They hold only what configures the workspace:
 
 | Page             | Path                            | Who            | Shows                                                                      |

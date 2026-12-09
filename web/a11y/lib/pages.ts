@@ -91,15 +91,22 @@ export const productRoutes: Record<string, Say> = {
       from: "invitation",
       heading: /isn't here/,
     },
-    // A link that isn't an invitation's, signed out: the 404 in the account pages' look.
+    // A link that isn't an invitation's, signed out: the 404 in the account pages' look; signed in, in your
+    // account's frame.
     {
       path: "/invitations/not-an-invitation",
       as: "visitor",
       state: "not an invitation",
       heading: /^This page isn't here$/,
     },
+    {
+      path: "/invitations/not-an-invitation",
+      as: "member",
+      state: "not an invitation, signed in",
+      heading: /^This page isn't here$/,
+    },
   ],
-  "/new": visit("/new", "member"),
+  "/new": visit("/new", "member", { heading: /^New workspace$/ }),
   // A workspace's home, and a workspace its visitor isn't in: the app's 404, with their account's way on.
   "/[workspace]": [
     { path: `/${workspace}`, as: "member" },

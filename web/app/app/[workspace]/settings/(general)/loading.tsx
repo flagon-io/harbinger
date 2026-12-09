@@ -1,7 +1,7 @@
 import { SkeletonText } from "@harbinger/ui/components/loading";
 import { SettingsSection } from "@harbinger/ui/components/settings-section";
 
-import { ListSkeleton, SettingsLoading } from "@/app/settings/_settings/settings-header";
+import { ListSkeleton, SettingsLoading } from "@/app/(account)/settings/_settings/settings-header";
 
 import { GeneralHeader } from "../general-header";
 import { WorkspaceFormSkeleton } from "../workspace-form-skeleton";

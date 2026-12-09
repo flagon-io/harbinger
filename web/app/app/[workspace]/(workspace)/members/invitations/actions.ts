@@ -2,7 +2,7 @@
 
 import { refresh } from "next/cache";
 
-import { type ActionResult, failure } from "@/app/settings/_settings/action-result";
+import { type ActionResult, failure } from "@/app/(account)/settings/_settings/action-result";
 import { api, type Invitation } from "@/lib/api";
 import { IDEMPOTENCY_FIELD, idempotencyHeader } from "@/lib/forms";
 

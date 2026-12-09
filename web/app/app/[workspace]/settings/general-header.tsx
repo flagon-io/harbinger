@@ -1,4 +1,4 @@
-import { SettingsHeader } from "@/app/settings/_settings/settings-header";
+import { SettingsHeader } from "@/app/(account)/settings/_settings/settings-header";
 
 // The General page's words, known before the API answers: written once, for the page and its loading.tsx alike.
 export function GeneralHeader() {

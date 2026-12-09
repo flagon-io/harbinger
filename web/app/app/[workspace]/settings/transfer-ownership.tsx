@@ -16,8 +16,8 @@ import { NativeSelect, NativeSelectOption } from "@harbinger/ui/components/ui/na
 import { Spinner } from "@harbinger/ui/components/ui/spinner";
 import { toast } from "@harbinger/ui/components/ui/toast";
 
-import type { ActionResult } from "@/app/settings/_settings/action-result";
-import { FailedAlert } from "@/app/settings/_settings/failed-alert";
+import type { ActionResult } from "@/app/(account)/settings/_settings/action-result";
+import { FailedAlert } from "@/app/(account)/settings/_settings/failed-alert";
 import { displayName } from "@/lib/account";
 import type { Member, Workspace } from "@/lib/api";
 

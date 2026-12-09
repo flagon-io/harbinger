@@ -11,6 +11,7 @@ import {
   MailIcon,
   MonitorSmartphoneIcon,
   PaletteIcon,
+  PlusIcon,
   ShieldCheckIcon,
   UserCogIcon,
   UserRoundIcon,
@@ -63,10 +64,10 @@ import type { Workspace } from "@/lib/api";
 import { lastWorkspaceFrom, wayBack } from "@/lib/last-workspace";
 import { currentSection, type SectionGroup } from "@/lib/sections";
 
-// Your settings' pages, as groups: you first, then who and what can reach your account (the workspaces you're in
-// among them), then what developers build on, then records. They're the person's, across every workspace, never one
-// workspace's. A page gets its href when it exists; until then it's listed dimmed, with Soon, so the shape of the
-// whole is plain before its pages.
+// Your pages, as groups: you first, then who and what can reach your account, then your workspaces (the list of
+// them, and making another: /new is a page of yours too), then what developers build on, then records. They're the
+// person's, across every workspace, never one workspace's. A page gets its href when it exists; until then it's listed
+// dimmed, with Soon, so the shape of the whole is plain before its pages.
 export const settingsGroups: readonly SectionGroup<LucideIcon>[] = [
   {
     sections: [
@@ -82,7 +83,13 @@ export const settingsGroups: readonly SectionGroup<LucideIcon>[] = [
       { label: "Emails", icon: MailIcon, href: "/settings/emails" },
       { label: "Password and security", icon: ShieldCheckIcon, href: "/settings/security" },
       { label: "Sessions", icon: MonitorSmartphoneIcon, href: "/settings/sessions" },
-      { label: "Workspaces", icon: BuildingIcon, href: "/settings/workspaces" },
+    ],
+  },
+  {
+    title: "Workspaces",
+    sections: [
+      { label: "Your workspaces", icon: BuildingIcon, href: "/settings/workspaces" },
+      { label: "New workspace", icon: PlusIcon, href: "/new" },
     ],
   },
   {

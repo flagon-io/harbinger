@@ -6,9 +6,9 @@ import { SettingsSection } from "@harbinger/ui/components/settings-section";
 import { Badge } from "@harbinger/ui/components/ui/badge";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@harbinger/ui/components/ui/empty";
 
-import { ListRow, Pager, SettingsList } from "@/app/settings/_settings/list-row";
-import { LoadError } from "@/app/settings/_settings/load-error";
-import { SettingsHeader } from "@/app/settings/_settings/settings-header";
+import { ListRow, Pager, SettingsList } from "@/app/(account)/settings/_settings/list-row";
+import { LoadError } from "@/app/(account)/settings/_settings/load-error";
+import { SettingsHeader } from "@/app/(account)/settings/_settings/settings-header";
 import { api, type Invitation, requestTime, toSignIn, workspaceBySlug } from "@/lib/api";
 import { signedOut } from "@/lib/result";
 import { cursorOf, listPath } from "@/lib/when";
