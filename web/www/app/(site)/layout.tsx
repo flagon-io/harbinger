@@ -13,9 +13,10 @@ import { Footer } from "./footer";
 import { SiteMenu } from "./site-menu";
 import { accountOf } from "@/lib/account";
 import { currentUser } from "@/lib/api";
+import { mainLinks } from "@/lib/marketing";
 import { ApiUnavailableError } from "@/lib/result";
 
-// The pages around the product: home, signing up and in, making a workspace, the fine print.
+// The pages around the product: what Harbinger is, signing up and in, making a workspace, the fine print.
 export default function SiteLayout({ children }: LayoutProps<"/">) {
   return (
     <>
@@ -33,27 +34,20 @@ export default function SiteLayout({ children }: LayoutProps<"/">) {
       </header>
       {/* Grows to fill the screen, so the footer always sits at the bottom of it however short the page. */}
       <div className="flex flex-1 flex-col">{children}</div>
-      <Suspense
-        fallback={
-          <div className="border-t">
-            <div className="mx-auto max-w-page px-4 py-6 md:px-6">
-              <Skeleton className="h-4 w-72" />
-            </div>
-          </div>
-        }
-      >
-        <Footer />
-      </Suspense>
+      {/* Streams in behind a fallback laid out exactly like it (footer.tsx), so nothing moves when it lands. */}
+      <Footer />
     </>
   );
 }
 
-// The docs and the theme, then signing in or up, or, signed in, your account menu: the same one a workspace's sidebar
-// has (AccountMenu), so the header is the same on every page you're signed in on, making a workspace included. Only
-// the theme before launch. Read as the page is served: one image runs in every environment.
+// What the site has (lib/marketing.ts) and the docs, then the theme, then signing in or up, or, signed in, your account
+// menu: the same one a workspace's sidebar has (AccountMenu), so the header is the same on every page you're signed in
+// on, making a workspace included. Only the theme before launch. Read as the page is served: one image runs in every
+// environment.
 //
-// On a phone (below sm) only what fits at 320px: signed in, the account menu alone, which has the docs and the theme
-// too; signed out, Sign up and a menu of the rest (SiteMenu).
+// The site's links show from lg up. Below it, signed out, Sign up and a menu of the rest (SiteMenu), which is what
+// fits at 320px; signed in, the docs and the theme down to sm, and below that the account menu alone, which has them
+// too.
 async function Nav() {
   await connection();
   if (comingSoon(process.env)) {
@@ -65,6 +59,16 @@ async function Nav() {
       Docs
     </a>
   );
+  const main = (
+    <nav aria-label="Main" className="flex items-center gap-1 max-lg:hidden">
+      {mainLinks.map((link) => (
+        <Link key={link.href} href={link.href} className={buttonVariants({ variant: "ghost" })}>
+          {link.label}
+        </Link>
+      ))}
+      {docs()}
+    </nav>
+  );
   let user;
   try {
     user = await currentUser();
@@ -72,10 +76,11 @@ async function Nav() {
     if (!(err instanceof ApiUnavailableError)) {
       throw err;
     }
-    // The API can't say who's here: the docs alone, rather than offering a signed-in person the way in.
+    // The API can't say who's here: the site and the docs alone, rather than offering a signed-in person the way in.
     return (
       <>
-        {docs()}
+        {main}
+        {docs("lg:hidden")}
         <ThemeToggle />
       </>
     );
@@ -83,7 +88,8 @@ async function Nav() {
   if (user) {
     return (
       <>
-        {docs("max-sm:hidden")}
+        {main}
+        {docs("max-sm:hidden lg:hidden")}
         <ThemeToggle className="max-sm:hidden" />
         <AccountMenu account={accountOf(user)} docs={docsUrl} />
       </>
@@ -91,14 +97,14 @@ async function Nav() {
   }
   return (
     <>
-      {docs("max-sm:hidden")}
-      <Link href="/login" className={buttonVariants({ variant: "ghost", className: "max-sm:hidden" })}>
+      {main}
+      <Link href="/login" className={buttonVariants({ variant: "ghost", className: "max-lg:hidden" })}>
         Sign in
       </Link>
       <Link href="/signup" className={buttonVariants({ variant: "outline" })}>
         Sign up
       </Link>
-      <ThemeToggle className="max-sm:hidden" />
+      <ThemeToggle className="max-lg:hidden" />
       <SiteMenu docs={docsUrl} />
     </>
   );
