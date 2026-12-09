@@ -57,7 +57,9 @@ goes to that URL, with a timeout on each attempt and retries when the service ca
 idempotent, so a retry is safe. A process serves its services' internal endpoints to others only on `INTERNAL_PORT`,
 each under its name (`/apps/authenticate`), meant for the private network and never routed publicly. Every call must
 carry the environment's `INTERNAL_TOKEN` as a bearer, compared in constant time, or it's 403 before the endpoint
-runs: never 401, which an endpoint answers about the credential it was asked to prove.
+runs: never 401, which an endpoint answers about the credential it was asked to prove. A service imports nothing of
+another's but its client, and a client imports nothing from `services/`, so it can't reach past the contract: the same
+test checks both.
 The process won't start with a port or a service URL set and no token of at least 32 characters. A shared secret was
 chosen over mutual TLS: it's one Fly secret per environment, and the private network already encrypts traffic between
 machines.

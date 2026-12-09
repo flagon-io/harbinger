@@ -20,6 +20,8 @@ func (s *Service) Internal() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST "+identityclient.AuthenticatePath, s.authenticateEndpoint)
 	mux.HandleFunc("POST "+identityclient.MessagesPath, s.messagesEndpoint)
+	mux.HandleFunc("POST "+identityclient.PeoplePath, s.peopleEndpoint)
+	mux.HandleFunc("POST "+identityclient.VerifiedEmailsPath, s.verifiedEmailsEndpoint)
 	return mux
 }
 
