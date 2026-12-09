@@ -311,3 +311,24 @@
     }
   }
 }
+
+/* Ours: scrollbars in the theme's colors, never a bright default on a dark page. A thumb of the muted text's color,
+   faint, on no track; thin where the browser draws its own (the page, a code block, a wide table). In the base layer,
+   so a utility that hides a scrollbar still does. A browser without scrollbar-color (Safari) keeps its own thin one. */
+@layer base {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in oklch, var(--muted-foreground) 40%, transparent) transparent;
+  }
+}
+
+/* Ours: a Scroll Area's thumb (ScrollPanel's, or shadcn's own) the same color, a little stronger under the pointer or
+   while it scrolls. Plain CSS outranks the bg-border shadcn gives it. */
+[data-slot="scroll-area-thumb"] {
+  background-color: color-mix(in oklch, var(--muted-foreground) 40%, transparent);
+  transition: background-color 150ms;
+}
+:is([data-slot="scroll-area-scrollbar"]:hover, [data-slot="scroll-area-scrollbar"][data-scrolling])
+  > [data-slot="scroll-area-thumb"] {
+  background-color: color-mix(in oklch, var(--muted-foreground) 65%, transparent);
+}

@@ -27,7 +27,6 @@ import { Button } from "@harbinger/ui/components/ui/button";
 import { Separator } from "@harbinger/ui/components/ui/separator";
 import {
   Sidebar,
-  SidebarContent,
   SidebarFooter,
   SidebarGroup,
   SidebarGroupLabel,
@@ -41,6 +40,7 @@ import {
   useSidebar,
 } from "@harbinger/ui/components/ui/sidebar";
 
+import { SidebarScroll } from "@/app/_shell/sidebar-scroll";
 import { currentSection, type SectionGroup } from "@/lib/sections";
 
 // A workspace's settings' pages, as groups, at its address: the workspace itself and its people first, then who and
@@ -93,7 +93,7 @@ export function WorkspaceSettingsSidebar({ header, footer }: { header: ReactNode
           </Button>
         )}
       </SidebarHeader>
-      <SidebarContent>
+      <SidebarScroll>
         <nav aria-label="Workspace settings">
           {groups.map((group, i) => (
             <SidebarGroup key={group.title ?? i}>
@@ -134,7 +134,7 @@ export function WorkspaceSettingsSidebar({ header, footer }: { header: ReactNode
             </SidebarGroup>
           ))}
         </nav>
-      </SidebarContent>
+      </SidebarScroll>
       <SidebarFooter>{footer}</SidebarFooter>
       <SidebarRail />
     </Sidebar>

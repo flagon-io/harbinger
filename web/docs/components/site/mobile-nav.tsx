@@ -6,6 +6,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { type ReactNode, useState } from "react";
 
+import { ScrollPanel } from "@harbinger/ui/components/scroll-panel";
 import { Button } from "@harbinger/ui/components/ui/button";
 import { Sheet, SheetClose, SheetContent, SheetTrigger } from "@harbinger/ui/components/ui/sheet";
 import { ThemeToggle } from "@harbinger/ui/components/theme-toggle";
@@ -60,40 +61,42 @@ export function MobileNav({
           </SheetClose>
         </div>
 
-        <nav aria-label="Sections" className="flex-1 overflow-y-auto overscroll-contain px-2 py-4">
-          {groups.map((group) => (
-            <div key={group.label} className="mt-6 first:mt-0">
-              <p className="px-3 pb-1 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-                {group.label}
-              </p>
-              <ul className="flex flex-col gap-0.5 text-base">
-                {group.sections.map((s) => {
-                  const here = s.url === current?.url;
-                  return (
-                    <li key={s.url}>
-                      <Link
-                        href={s.url}
-                        onClick={close}
-                        aria-current={s.url === pathname ? "page" : undefined}
-                        className={cn(
-                          "flex min-h-11 items-center rounded-lg px-3 text-muted-foreground transition-colors hover:text-foreground",
-                          here && "font-medium text-foreground",
+        <ScrollPanel className="min-h-0 flex-1">
+          <nav aria-label="Sections" className="px-2 py-4">
+            {groups.map((group) => (
+              <div key={group.label} className="mt-6 first:mt-0">
+                <p className="px-3 pb-1 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+                  {group.label}
+                </p>
+                <ul className="flex flex-col gap-0.5 text-base">
+                  {group.sections.map((s) => {
+                    const here = s.url === current?.url;
+                    return (
+                      <li key={s.url}>
+                        <Link
+                          href={s.url}
+                          onClick={close}
+                          aria-current={s.url === pathname ? "page" : undefined}
+                          className={cn(
+                            "flex min-h-11 items-center rounded-lg px-3 text-muted-foreground transition-colors hover:text-foreground",
+                            here && "font-medium text-foreground",
+                          )}
+                        >
+                          {s.title}
+                        </Link>
+                        {here && pages.length > 0 && (
+                          <div className="my-1 ms-3 border-s ps-2">
+                            <SidebarNav nodes={pages} onNavigate={close} />
+                          </div>
                         )}
-                      >
-                        {s.title}
-                      </Link>
-                      {here && pages.length > 0 && (
-                        <div className="my-1 ms-3 border-s ps-2">
-                          <SidebarNav nodes={pages} onNavigate={close} />
-                        </div>
-                      )}
-                    </li>
-                  );
-                })}
-              </ul>
-            </div>
-          ))}
-        </nav>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            ))}
+          </nav>
+        </ScrollPanel>
 
         <div className="flex shrink-0 flex-col gap-2 border-t p-4">
           <Button size="lg" className="h-11 w-full" render={<a href={www} />} nativeButton={false}>

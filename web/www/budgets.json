@@ -1,7 +1,7 @@
 {
   "firstLoadJsGzipKb": {
     "/": 250,
-    "/[workspace]": 260,
+    "/[workspace]": 265,
     "/[workspace]/settings": 290,
     "/[workspace]/settings/invitations": 285,
     "/[workspace]/settings/members": 285,
@@ -20,7 +20,7 @@
     "/privacy": 250,
     "/security": 250,
     "/settings": 290,
-    "/settings/appearance": 280,
+    "/settings/appearance": 285,
     "/settings/emails": 290,
     "/settings/security": 285,
     "/settings/sessions": 280,

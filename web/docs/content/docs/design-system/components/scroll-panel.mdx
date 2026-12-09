@@ -1,0 +1,45 @@
+---
+title: ScrollPanel
+description: A panel that grows with its content up to a cap, then scrolls on its own, with the design system's scrollbar.
+kind: reference
+owner: "@syntaqx"
+reviewed: 2026-12-08
+---
+
+<ComponentPreview name="scroll-panel/demo" />
+
+Ours, on shadcn's [Scroll Area](/design-system/components/scroll-area). A panel of a page that scrolls on its own: the
+docs' sidebar and table of contents, the phone's menu, search's results, the product's sidebars. Where a Scroll Area
+needs a fixed height, a ScrollPanel is as tall as its content up to its `max-h-*`, or fills what's left of a flex
+column (`min-h-0 flex-1`), and only then scrolls. A scroll that reaches its end stops there, never carrying on to the
+page behind it.
+
+**Not for:** the page itself, code blocks or wide tables, which scroll as the browser does, with a thin scrollbar in
+the same colors.
+
+```tsx
+import { ScrollPanel } from "@harbinger/ui/components/scroll-panel";
+```
+
+## Props
+
+<PropsTable
+  of="ScrollPanel"
+  props={[
+    {
+      name: "className",
+      type: "string",
+      description: "Its cap: a max-h-*, or min-h-0 flex-1 in a flex column. Scroll Area's other props pass through.",
+    },
+  ]}
+/>
+
+## Accessibility
+
+- As a Scroll Area's, the viewport takes focus while it overflows, so the arrow keys scroll it without a mouse.
+- Name what's in it: a `nav` with an `aria-label`, or a heading.
+
+## House rules
+
+- Every panel of ours that scrolls is a ScrollPanel; none sets `overflow-y-auto` itself.
+- Its scrollbar's colors are the theme's (`globals.css`): never color one in a page.
