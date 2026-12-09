@@ -7,7 +7,7 @@ description: Copy one app's image from one environment's Fly registry to another
 
 inputs:
   app:
-    description: "The app: api, www or docs."
+    description: "The app: api, www, app or docs."
     required: true
   from:
     description: "The environment it passed in, written out in full: staging."

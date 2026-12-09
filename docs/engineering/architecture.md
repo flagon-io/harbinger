@@ -23,11 +23,15 @@ invoices, stock) live in its module, never in `internal/` or the platform's serv
 
 ![A person's browser calls www and the docs site over HTTPS; an agent's MCP client calls the API's MCP server at mcp.useharbinger.com; inside Fly's private network, www calls the API's HTTP API on Flycast; the API is one Go process whose HTTP API and MCP server hand requests in process to its services, on the platform in internal/; it uses Postgres over the private network, with a schema per service and rows isolated by tenant.](diagrams/the-shape.svg)
 
-Three deployables, each its own Fly app in each environment: the API, www and the docs. Production is on
+Four deployables, each its own Fly app in each environment: the API, www, the app and the docs. Production is on
 `useharbinger.com`, as drawn; staging is the same on `useharbinger.dev`. Until launch, production is coming soon
-(`COMING_SOON`): www and the docs show one page, and the API answers its probes alone.
+(`COMING_SOON`): www and the docs show one page, the app sends every page to it, and the API answers its probes alone.
 
 - **www** is the product. Its server renders pages and calls the API. The browser talks only to www.
+- **The app** is the signed-in product's own deployment, on a host of its own, `app.useharbinger.com`, apart from the
+  public site at the bare domain, so each is deployed, scaled and secured for what it serves. Its server renders
+  pages and calls the API on Flycast, as www's does. Later, a workspace's own subdomain (`acme.useharbinger.com`) is
+  served by it too, so a workspace is found from the host as well as the path.
 - **docs** is the documentation site, on Fumadocs: every page is a markdown file, the public sections' in
   `web/docs/content/docs` and the team's in the repository's `docs/`, a folder a section, shown everywhere but
   production.
@@ -270,10 +274,11 @@ A large or regulated tenant can then have a database of its own, and tenants can
 
 ## The web apps
 
-Both are Next.js on the App Router, in one pnpm workspace (`web/*`), with `web/config` shared between them:
+All three (www, the app and the docs) are Next.js on the App Router, in one pnpm workspace (`web/*`), with
+`web/config` and `web/ui` shared between them:
 
 - **At boot**, each checks its environment and exits on anything missing or unknown: `APP_ENV` (no default),
-  `POSTHOG_KEY` ([observability](observability.md)), and for www, `API_ORIGIN`. A server that can't do its job stops,
+  `POSTHOG_KEY` ([observability](observability.md)), and for www and the app, `API_ORIGIN`. A server that can't do its job stops,
   where it's noticed, rather than serving errors.
 - **On every response**, each sends the security baseline (HSTS, `nosniff`, a strict referrer policy, a locked-down
   permissions policy, same-origin opener and resource policies). Everywhere but production it adds

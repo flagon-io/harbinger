@@ -1,7 +1,7 @@
 # Deploys the images CI built, scanned and pushed to staging's registry for the commit (ci.yml's image jobs), staging
 # first, then production. Nothing is built here: each app runs the image it's given, by digest, so what runs is exactly
-# what was scanned. The three apps deploy side by side (migrations are forward-only and safe beside the old code, so
-# the API needn't go first), staging is smoke-tested once all three are up, and only then are the same images, by
+# what was scanned. The apps deploy side by side (migrations are forward-only and safe beside the old code, so
+# the API needn't go first), staging is smoke-tested once all of them are up, and only then are the same images, by
 # digest, promoted to production, side by side again, which is smoke-tested in turn. Production never runs an image
 # staging didn't pass with. Each smoke test runs once its deploys are done, even when one app's failed, so the run says
 # what the environment is actually serving; a failed production deploy ends the run with an error saying so. Called by
@@ -18,6 +18,10 @@ on:
         required: true
       www-image:
         description: www's image by digest, in staging's registry.
+        type: string
+        required: true
+      app-image:
+        description: The app's image by digest, in staging's registry.
         type: string
         required: true
       docs-image:
@@ -46,9 +50,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # The API with a Flycast address beside its public ones, for www. One Machine each, not two.
+          # The API with a Flycast address beside its public ones, for www and the app. One Machine each, not two.
           - { app: api, deploy-flags: --flycast --ha=false }
           - { app: www, deploy-flags: --ha=false }
+          - { app: app, deploy-flags: --ha=false }
           - { app: docs, deploy-flags: --ha=false }
     steps:
       - uses: actions/checkout@v7
@@ -87,9 +92,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # The API with a Flycast address beside its public ones, for www. Two Machines each, Fly's default.
+          # The API with a Flycast address beside its public ones, for www and the app. Two Machines each, Fly's default.
           - { app: api, deploy-flags: --flycast }
           - { app: www, deploy-flags: "" }
+          - { app: app, deploy-flags: "" }
           - { app: docs, deploy-flags: "" }
     steps:
       - uses: actions/checkout@v7

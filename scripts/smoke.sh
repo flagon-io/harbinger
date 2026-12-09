@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 # Smoke-tests a deployed environment from outside, as a visitor would: the API's probes and root, the MCP server's
-# host, www (and its www. redirect), and the docs. Run after every deploy (.github/workflows/deploy.yml): staging
-# must pass before its images are promoted to production, and production must pass after.
+# host, www (and its www. redirect), the app and the docs. Run after every deploy (.github/workflows/deploy.yml):
+# staging must pass before its images are promoted to production, and production must pass after.
 #
 # Whether the environment should be open or coming soon is read from its own config (COMING_SOON in
 # .deploy/fly/<environment>/www.fly.toml), so while production is coming soon, every deploy proves it still is: the
-# API answers its probes alone, and www and the docs show the coming-soon page and nothing else.
+# API answers its probes alone, www and the docs show the coming-soon page and nothing else, and the app sends every
+# page there.
 #
 #   scripts/smoke.sh staging
 #   scripts/smoke.sh production
@@ -30,6 +31,7 @@ else
 fi
 
 www="https://$domain"
+app="https://app.$domain"
 api="https://api.$domain"
 mcp="https://mcp.$domain"
 docs="https://docs.$domain"
@@ -124,6 +126,7 @@ for probe in healthz livez readyz; do
 done
 # The web apps' liveness probe, their health check on Fly, open even while they're coming soon.
 expect "$www/livez" 200 ok
+expect "$app/livez" 200 ok
 expect "$docs/livez" 200 ok
 # www reaching the API over the private network, open even while it's coming soon.
 expect "$www/readyz" 200 ok
@@ -133,6 +136,7 @@ if [ "$environment" = production ]; then
 else
   expect_header "$www/" X-Robots-Tag present
   expect_header "$docs/" X-Robots-Tag present
+  expect_header "$app/livez" X-Robots-Tag present
 fi
 
 if [ "$closed" = true ]; then
@@ -142,6 +146,9 @@ if [ "$closed" = true ]; then
   expect "$mcp/" 404 "isn't open yet"
   expect "$www/" 200 "data-coming-soon"
   expect_redirect "$www/anything" 307 "$www/"
+  # The app has no page to show until launch: every one goes to www's coming-soon page.
+  expect_redirect "$app/" 307 "$www/"
+  expect_redirect "$app/settings?x=1" 307 "$www/"
   expect "$docs/" 200 "data-coming-soon"
   for path in get-started engineering llms.txt api/search; do
     expect_redirect "$docs/$path" 307 "$docs/"

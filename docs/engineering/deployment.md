@@ -11,7 +11,8 @@ Staging and production run on Fly.io, in the `flagon` organization: staging on `
 tokens' names), so the two are the same apps under different names.
 
 Production is coming soon until launch (`COMING_SOON = "true"` in its fly.toml): www and the docs show the coming-soon
-page and send every other page to it, and the API answers its probes and nothing else. Staging is open.
+page and send every other page to it, the app sends every page of its own there too, and the API answers its probes
+and nothing else. Staging is open.
 
 ## Staging, not previews
 
@@ -32,27 +33,29 @@ a workflow to create and destroy them per pull request.
 
 ## What runs where
 
-| App                         | What                        | Address                                                                                |
-| --------------------------- | --------------------------- | -------------------------------------------------------------------------------------- |
-| `harbinger-staging-api`     | The API, and its MCP server | `https://api.useharbinger.dev` and `https://mcp.useharbinger.dev`, and Flycast for www |
-| `harbinger-staging-www`     | The product                 | `https://useharbinger.dev` (and `www.`)                                                |
-| `harbinger-staging-docs`    | The documentation site      | `https://docs.useharbinger.dev`                                                        |
-| `harbinger-production-api`  | The API, and its MCP server | `https://api.useharbinger.com` and `https://mcp.useharbinger.com`, and Flycast for www |
-| `harbinger-production-www`  | The product                 | `https://useharbinger.com` (and `www.`)                                                |
-| `harbinger-production-docs` | The documentation site      | `https://docs.useharbinger.com`                                                        |
+| App                         | What                        | Address                                                                                         |
+| --------------------------- | --------------------------- | ----------------------------------------------------------------------------------------------- |
+| `harbinger-staging-api`     | The API, and its MCP server | `https://api.useharbinger.dev` and `https://mcp.useharbinger.dev`, and Flycast for the web apps |
+| `harbinger-staging-www`     | The public site             | `https://useharbinger.dev` (and `www.`)                                                         |
+| `harbinger-staging-app`     | The signed-in product       | `https://app.useharbinger.dev`                                                                  |
+| `harbinger-staging-docs`    | The documentation site      | `https://docs.useharbinger.dev`                                                                 |
+| `harbinger-production-api`  | The API, and its MCP server | `https://api.useharbinger.com` and `https://mcp.useharbinger.com`, and Flycast for the web apps |
+| `harbinger-production-www`  | The public site             | `https://useharbinger.com` (and `www.`)                                                         |
+| `harbinger-production-app`  | The signed-in product       | `https://app.useharbinger.com`                                                                  |
+| `harbinger-production-docs` | The documentation site      | `https://docs.useharbinger.com`                                                                 |
 
 Each app's config is `.deploy/fly/<environment>/<app>.fly.toml`.
 
-The API is public, for its own callers. www doesn't use that address: its server calls the API on Flycast
-(`API_ORIGIN`), Fly's private load balancer inside the organization's WireGuard network, so its requests never leave
-Fly. The browser never calls the API for www.
+The API is public, for its own callers. www and the app don't use that address: their servers call the API on Flycast
+(`API_ORIGIN`), Fly's private load balancer inside the organization's WireGuard network, so their requests never leave
+Fly. The browser never calls the API for either.
 
 Everything runs in `iad` on the smallest Machines (`shared-cpu-1x`: 256 MB for the API, 512 MB for each web app),
 stopped when idle and started on the next request: one Machine each in staging, two in production. At rest both cost
 next to nothing; the first request after a quiet spell waits a few seconds while a Machine starts. At launch,
 production keeps one running (`min_machines_running = 1`).
 
-Fly checks the API's Machines at `/readyz`, and www's and the docs' at their liveness probe, `/livez`, which answers
+Fly checks the API's Machines at `/readyz`, and the web apps' at their liveness probe, `/livez`, which answers
 from the server alone and never calls the API: an API outage never fails their checks or gets them restarted. It's
 open while an app is coming soon.
 
@@ -65,17 +68,17 @@ build cache GitHub Actions keeps; **scanned** with Trivy (a critical vulnerabili
 the fix, then ship); and only then **pushed** to the staging app's own repository in Fly's registry
 (`registry.fly.io/<app>`), which deploys nothing. On a pull request the images are built and scanned, never pushed.
 
-Once every test and every image has passed, CI calls [`deploy.yml`](../../.github/workflows/deploy.yml) with the three
+Once every test and every image has passed, CI calls [`deploy.yml`](../../.github/workflows/deploy.yml) with the
 images' digests, which takes the commit through both environments. Nothing is built there:
 
 1. **Staging.** Each app is **deployed** by the digest CI pushed
    ([`.github/actions/deploy`](../../.github/actions/deploy/action.yml)), so what runs is exactly what was scanned. The
-   three apps deploy side by side: migrations are safe beside the old code, so the API needn't go first.
+   apps deploy side by side: migrations are safe beside the old code, so the API needn't go first.
 2. **Staging's smoke test**: [`scripts/smoke.sh staging`](../../scripts/smoke.sh), from outside, as a visitor, once all
-   three deploys are done, even if one failed: the others are live, and the test says what staging is serving.
+   its deploys are done, even if one failed: the others are live, and the test says what staging is serving.
 3. **Production.** Each app is promoted with [`.github/actions/promote`](../../.github/actions/promote/action.yml): the
    image staging just passed with is copied, by digest, into the production app's registry (the copy must keep the
-   digest) and deployed there. It's never rebuilt: production runs byte for byte what staging tested. The three apps
+   digest) and deployed there. It's never rebuilt: production runs byte for byte what staging tested. The apps
    side by side again.
 4. **Production's smoke test**: `scripts/smoke.sh production`, once its deploys are done, even if one failed.
 
@@ -93,8 +96,9 @@ when the database was [attached](#3-postgres)), straight to Postgres, never thro
 without it, or with the pooler's host, the release fails and the new code never starts. Fly's
 release command is one command, with no shell in the image to chain two, hence `release`.
 
-Since the apps deploy side by side, www and the docs can be running a commit whose API release failed. So, as with
-migrations, a change to www that needs something new from the API lands after the API's change, not in it.
+Since the apps deploy side by side, www, the app and the docs can be running a commit whose API release failed. So,
+as with migrations, a change to a web app that needs something new from the API lands after the API's change, not in
+it.
 
 Deploys run one at a time, and each finishes. To redeploy `main` by hand: Actions, CI, Run workflow, on `main`. It
 tests, builds and scans the commit again before deploying it.
@@ -147,7 +151,8 @@ workspace stops there, saying which; the other workspace is never taken from its
 ## The smoke tests
 
 [`scripts/smoke.sh`](../../scripts/smoke.sh) (`make smoke ENV=staging`) checks an environment over its public addresses:
-the API's probes, `www.` redirecting to the bare domain, and `noindex` everywhere but production. Then, by whether the
+the API's probes, each web app's liveness probe, `www.` redirecting to the bare domain, and `noindex` everywhere but
+production. Then, by whether the
 environment's fly.toml says it's coming soon:
 
 - **Open** (staging): the API's root and OpenAPI document; the MCP server's host, with its landing page, its 401
@@ -156,7 +161,7 @@ environment's fly.toml says it's coming soon:
 - **Coming soon** (production, until launch): the API answers 404 "Harbinger isn't open yet." past its probes, and so does the MCP
   server's host, everywhere; www
   and the docs show the coming-soon page at `/` and redirect everything else there, the docs' search, markdown and
-  `llms.txt` included.
+  `llms.txt` included; and the app redirects every page, its `/` included, to www's.
 
 So every deploy proves production is still closed, for as long as it's meant to be.
 
@@ -202,6 +207,7 @@ same with `production` in each name.
 ```sh
 fly apps create harbinger-staging-api --org flagon
 fly apps create harbinger-staging-www --org flagon
+fly apps create harbinger-staging-app --org flagon
 fly apps create harbinger-staging-docs --org flagon
 ```
 
@@ -222,6 +228,7 @@ Each app gets a deploy token of its own, able to deploy that app and nothing els
 | ------------------------------- | ---------------------------------------------------------------- |
 | `FLY_DEPLOY_TOKEN_STAGING_API`  | `fly tokens create deploy --app harbinger-staging-api -x 8760h`  |
 | `FLY_DEPLOY_TOKEN_STAGING_WWW`  | `fly tokens create deploy --app harbinger-staging-www -x 8760h`  |
+| `FLY_DEPLOY_TOKEN_STAGING_APP`  | `fly tokens create deploy --app harbinger-staging-app -x 8760h`  |
 | `FLY_DEPLOY_TOKEN_STAGING_DOCS` | `fly tokens create deploy --app harbinger-staging-docs -x 8760h` |
 
 Production's are the same, `FLY_DEPLOY_TOKEN_PRODUCTION_*`. Promoting reads the image with the staging app's token
@@ -255,12 +262,12 @@ fly secrets set --stage --app harbinger-staging-api "RESEND_API_KEY=$(cat /dev/c
 
 `--stage` leaves the running Machines alone; the next deploy picks it up.
 
-`POSTHOG_KEY` is PostHog's project key, on all three apps of each environment, for error tracking and analytics
+`POSTHOG_KEY` is PostHog's project key, on every app of each environment, for error tracking and analytics
 ([observability](observability.md)); each refuses to start without it, so it's set before the change that reads it
 deploys. Set it from a file, never on screen:
 
 ```sh
-for app in api www docs; do
+for app in api www app docs; do
   fly secrets set --stage --app "harbinger-staging-$app" POSTHOG_KEY="$(cat posthog-project-token)" > /dev/null
 done
 ```
@@ -423,6 +430,7 @@ not proxied by Cloudflare):
 ```sh
 fly certs add useharbinger.dev --app harbinger-staging-www
 fly certs add www.useharbinger.dev --app harbinger-staging-www
+fly certs add app.useharbinger.dev --app harbinger-staging-app
 fly certs add docs.useharbinger.dev --app harbinger-staging-docs
 fly certs add api.useharbinger.dev --app harbinger-staging-api
 fly certs add mcp.useharbinger.dev --app harbinger-staging-api
@@ -435,11 +443,13 @@ Cloudflare as DNS only (grey cloud), never proxied:
 | ----------------------- | ----------- | ------------------------------------------- |
 | `useharbinger.dev`      | `A`, `AAAA` | `66.241.124.25`, `2a09:8280:1::244:7971:0`  |
 | `www.useharbinger.dev`  | `A`, `AAAA` | `66.241.124.25`, `2a09:8280:1::244:7971:0`  |
+| `app.useharbinger.dev`  | `A`, `AAAA` | `66.241.125.12`, `2a09:8280:1::247:e425:0`  |
 | `docs.useharbinger.dev` | `A`, `AAAA` | `66.241.124.59`, `2a09:8280:1::244:7974:0`  |
 | `api.useharbinger.dev`  | `A`, `AAAA` | `66.241.125.207`, `2a09:8280:1::244:7960:0` |
 | `mcp.useharbinger.dev`  | `A`, `AAAA` | `66.241.125.207`, `2a09:8280:1::244:7960:0` |
 | `useharbinger.com`      | `A`, `AAAA` | `66.241.125.5`, `2a09:8280:1::244:a127:0`   |
 | `www.useharbinger.com`  | `A`, `AAAA` | `66.241.125.5`, `2a09:8280:1::244:a127:0`   |
+| `app.useharbinger.com`  | `A`, `AAAA` | `66.241.125.80`, `2a09:8280:1::247:e42d:0`  |
 | `docs.useharbinger.com` | `A`, `AAAA` | `66.241.124.164`, `2a09:8280:1::244:a129:0` |
 | `api.useharbinger.com`  | `A`, `AAAA` | `66.241.124.99`, `2a09:8280:1::244:a108:0`  |
 | `mcp.useharbinger.com`  | `A`, `AAAA` | `66.241.124.99`, `2a09:8280:1::244:a108:0`  |
@@ -459,8 +469,8 @@ ask for preload yet: preloading is hard to undo.
 
 ## Staging stays out of search
 
-Every response from www and the docs outside production carries `X-Robots-Tag: noindex`, set from `APP_ENV` when the
-app runs. robots.txt never disallows crawling, since a crawler that can't fetch a page never reads its `noindex`.
+Every response from www, the app and the docs outside production carries `X-Robots-Tag: noindex`, set from `APP_ENV`
+when the app runs. robots.txt never disallows crawling, since a crawler that can't fetch a page never reads its `noindex`.
 Signing up on staging will be by invitation only, once there's sign-up.
 
 ## What GitHub's free plan gives us

@@ -1,10 +1,11 @@
 # syntax=docker/dockerfile:1
-# The web apps, a target each: www (the product) and docs (the documentation site). Each is Next.js's standalone
-# server on distroless Node, running as nonroot, with no shell or package manager. Base images are pinned to Node's
-# major version, so patches arrive on their own and Dependabot proposes only version changes. Built from the
-# repository's root:
+# The web apps, a target each: www (the public site), app (the signed-in product) and docs (the documentation site).
+# Each is Next.js's standalone server on distroless Node, running as nonroot, with no shell or package manager. Base
+# images are pinned to Node's major version, so patches arrive on their own and Dependabot proposes only version
+# changes. Built from the repository's root:
 #
 #   docker build -f .docker/web.Dockerfile --target www -t harbinger-www .
+#   docker build -f .docker/web.Dockerfile --target app -t harbinger-app .
 #   docker build -f .docker/web.Dockerfile --target docs -t harbinger-docs .
 #
 # Nothing about the environment is built in: APP_ENV and the rest are read when the server starts, so one image runs
@@ -16,6 +17,7 @@ RUN npm install --global --ignore-scripts pnpm@12.26.0
 WORKDIR /src
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY web/www/package.json web/www/
+COPY web/app/package.json web/app/
 COPY web/docs/package.json web/docs/
 COPY web/config/package.json web/config/
 COPY web/ui/package.json web/ui/
@@ -32,6 +34,10 @@ ENV NEXT_TELEMETRY_DISABLED=1
 FROM deps AS build-www
 ARG POSTHOG_CLI_PROJECT_ID="" POSTHOG_CLI_HOST=""
 RUN --mount=type=secret,id=posthog_cli_api_key,env=POSTHOG_CLI_API_KEY web/config/sourcemaps.sh www
+
+FROM deps AS build-app
+ARG POSTHOG_CLI_PROJECT_ID="" POSTHOG_CLI_HOST=""
+RUN --mount=type=secret,id=posthog_cli_api_key,env=POSTHOG_CLI_API_KEY web/config/sourcemaps.sh app
 
 FROM deps AS build-docs
 ARG POSTHOG_CLI_PROJECT_ID="" POSTHOG_CLI_HOST=""
@@ -50,6 +56,13 @@ FROM runtime AS www
 COPY --from=build-www --chown=nonroot:nonroot /src/web/www/.next/standalone ./
 COPY --from=build-www --chown=nonroot:nonroot /src/web/www/.next/static ./web/www/.next/static
 CMD ["web/www/server.js"]
+
+FROM runtime AS app
+COPY --from=build-app --chown=nonroot:nonroot /src/web/app/.next/standalone ./
+COPY --from=build-app --chown=nonroot:nonroot /src/web/app/.next/static ./web/app/.next/static
+# The standalone server serves public/ from beside itself, but doesn't copy it there: its manifest's icons.
+COPY --from=build-app --chown=nonroot:nonroot /src/web/app/public ./web/app/public
+CMD ["web/app/server.js"]
 
 FROM runtime AS docs
 COPY --from=build-docs --chown=nonroot:nonroot /src/web/docs/.next/standalone ./

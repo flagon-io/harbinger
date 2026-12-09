@@ -1,0 +1,50 @@
+# Staging's app, the signed-in product, on Fly.io at https://app.useharbinger.dev (docs/engineering/deployment.md).
+# Deployed by .github/workflows/deploy.yml from the image CI built and scanned, by digest; never built here.
+app = "harbinger-staging-app"
+primary_region = "iad"
+
+kill_signal = "SIGTERM"
+kill_timeout = 15
+
+[deploy]
+  strategy = "rolling"
+
+[env]
+  APP_ENV = "staging"
+  # Open: staging is where everything is tried, launched or not.
+  COMING_SOON = "false"
+  # Where error tracking and analytics go: PostHog's US cloud, with the project's key in POSTHOG_KEY, a secret
+  # (docs/engineering/observability.md).
+  POSTHOG_HOST = "https://us.i.posthog.com"
+  # The API, over Fly's private network (api.fly.toml).
+  API_ORIGIN = "http://harbinger-staging-api.flycast"
+  # Where people's pictures are read from (the avatars bucket's public address, as the API's STORAGE_PUBLIC_URL) and
+  # where the browser uploads them to (Tigris's S3 endpoint): origins the Content-Security-Policy allows. Both or
+  # neither; a new domain for them is a change here alone.
+  USER_CONTENT_ORIGIN = "https://harbinger-staging-avatars.fly.storage.tigris.dev"
+  USER_CONTENT_UPLOAD_ORIGIN = "https://fly.storage.tigris.dev"
+
+# One Machine always runs, so nobody waits for one to start after a quiet spell: a cold start on the app and then the
+# API made pages feel slow, which is worth the few dollars a month. Fly still stops any extra Machine that's idle.
+[http_service]
+  internal_port = 3000
+  force_https = true
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 1
+  [http_service.concurrency]
+    type = "requests"
+    soft_limit = 100
+    hard_limit = 150
+  [[http_service.checks]]
+    grace_period = "10s"
+    interval = "30s"
+    timeout = "5s"
+    method = "GET"
+    # The liveness probe, which touches nothing but the server: an outage of the API never fails it.
+    path = "/livez"
+
+# 512 MB: the smallest that leaves a Next.js server room to render (256 MB is about its idle size).
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "512mb"

@@ -6,7 +6,7 @@ description: Deploy one app's already-pushed image to Fly, by digest.
 
 inputs:
   app:
-    description: "The app: api, www or docs."
+    description: "The app: api, www, app or docs."
     required: true
   environment:
     description: "The environment, written out in full: staging."

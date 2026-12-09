@@ -15,7 +15,8 @@ built, and why: [docs/engineering/architecture.md](docs/engineering/architecture
 | `cmd/harbinger/`     | The API's one binary: `serve`, `migrate` (Fly's release command) and `healthcheck`.              |
 | `internal/`          | The platform every service uses: config, the HTTP server, the database, migrations, tenancy.     |
 | `services/<name>/`   | One service each: its routes, its schema and its migrations. `example` is the reference to copy. |
-| `web/www/`           | The product: Next.js (App Router, TypeScript, Tailwind).                                         |
+| `web/www/`           | The public site, at the bare domain: Next.js (App Router, TypeScript, Tailwind).                 |
+| `web/app/`           | The signed-in product, at `app.` (later a workspace's own subdomain too): Next.js, as www.       |
 | `web/docs/`          | The documentation site: Next.js on Fumadocs, served at `docs.`.                                  |
 | `web/ui/`            | The design system: shadcn/ui's components (Base UI), our tokens, themes and faces.               |
 | `web/config/`        | What the web apps share: the environment check at boot, and the headers on every response.       |
