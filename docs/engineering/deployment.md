@@ -291,7 +291,9 @@ neighbours took 30. So `harbinger serve` opens its pool with
 [`database.OpenWarm`](../../internal/database/database.go), which keeps three connections open however quiet it gets
 (what one page of www asks for at once) and one spare beside those in use, replacing any that break within a second.
 Connections are replaced after an hour, give or take ten minutes, so they don't all close at once and leave the pool
-cold. Holding them matters twice on the Developer plan: it has no connection pooler, and a cluster with no connection
+cold. A query whose caller stops waiting (the rate limiter gives Postgres a second) is cancelled on the server, and its
+connection kept: dropping it, pgx's default, left the query holding its locks and the next requests opening
+connections, and turned one slow second into a burst of them. Keeping connections open matters twice on the Developer plan: it has no connection pooler, and a cluster with no connection
 for 15 minutes pauses, so the next request would wait 15 to 25 seconds for it to wake. The plan allows 20
 connections, which the API's pool (at most four on its one CPU, twice that while a rolling deploy overlaps two
 Machines) and the release command's stay well under. Commands that run and exit (`migrate`, `seed`, `release`)

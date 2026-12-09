@@ -1,6 +1,8 @@
 package database_test
 
 import (
+	"context"
+	"math/rand/v2"
 	"strings"
 	"testing"
 	"time"
@@ -112,6 +114,52 @@ func TestOpenSizesThePoolForItsUse(t *testing.T) {
 			t.Errorf("%s: lifetime %s, jitter %s, health check every %s", name,
 				cfg.MaxConnLifetime, cfg.MaxConnLifetimeJitter, cfg.HealthCheckPeriod)
 		}
+	}
+}
+
+// A query whose caller stops waiting (the rate limiter's StoreTimeout, a client gone) is cancelled on the server: it
+// leaves the lock queue it was in, rather than taking the lock later for nobody, and its connection stays in the pool.
+func TestATimedOutQueryIsCancelledAndKeepsItsConnection(t *testing.T) {
+	pool := databasetest.Open(t)
+	holder, err := pool.Acquire(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer holder.Release()
+	waiter, err := pool.Acquire(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer waiter.Release()
+	key := rand.Int64() // an advisory lock no other test takes
+	if _, err := holder.Exec(t.Context(), `SELECT pg_advisory_lock($1)`, key); err != nil {
+		t.Fatal(err)
+	}
+	var pid int32
+	if err := waiter.QueryRow(t.Context(), `SELECT pg_backend_pid()`).Scan(&pid); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
+	_, err = waiter.Exec(ctx, `SELECT pg_advisory_lock($1)`, key)
+	cancel()
+	if err == nil {
+		t.Fatal("took a lock that was held")
+	}
+	if waiter.Conn().IsClosed() {
+		t.Fatal("the connection was dropped")
+	}
+	if _, err := holder.Exec(t.Context(), `SELECT pg_advisory_unlock($1)`, key); err != nil {
+		t.Fatal(err)
+	}
+	var held bool
+	err = holder.QueryRow(t.Context(), `SELECT EXISTS (SELECT 1 FROM pg_locks WHERE locktype = 'advisory' AND pid = $1)`,
+		pid).Scan(&held)
+	if err != nil || held {
+		t.Errorf("the cancelled query took the lock once it was free: %v (%v)", held, err)
+	}
+	var n int
+	if err := waiter.QueryRow(t.Context(), `SELECT 1`).Scan(&n); err != nil {
+		t.Errorf("the connection doesn't work after: %v", err)
 	}
 }
 
