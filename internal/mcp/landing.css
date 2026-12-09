@@ -75,7 +75,8 @@ code {
   white-space: nowrap;
 }
 
-/* The masthead, and its omen: a dark disc eclipsing an ember corona that breathes, inside a sigil that turns. */
+/* The masthead, and its omen: Harbinger's mark in bone before an ember corona that breathes, inside a sigil that
+   turns. */
 .masthead {
   text-align: center;
   animation: rise 1.2s ease-out both;
@@ -88,7 +89,8 @@ code {
   margin: 0 auto 2rem;
 }
 
-.omen span {
+.omen span,
+.omen .mark {
   position: absolute;
   inset: 0;
   margin: auto;
@@ -110,13 +112,15 @@ code {
   animation: turn 120s linear infinite;
 }
 
-.disc {
-  width: 4.75rem;
-  height: 4.75rem;
-  background: var(--bg);
-  box-shadow:
-    0 0 0 1px rgb(232 162 122 / 55%),
-    inset -0.4rem 0.25rem 0.9rem rgb(232 162 122 / 18%);
+/* The mark is flat and crisp, never blurred: only a dark halo behind it, so it stands off the corona. */
+.omen .mark {
+  width: 4.1rem;
+  height: 3.73rem;
+  border-radius: 0;
+  color: #ece6da;
+  filter: drop-shadow(0 0 0.6rem var(--bg));
+  /* centered optically, as the app icon is: halfway to its area's middle, which the stems pull left */
+  translate: 0.2rem 0;
 }
 
 .eyebrow {
