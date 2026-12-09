@@ -16,6 +16,9 @@ import {
   responseHeaders,
   robotsRules,
   securityTxt,
+  signedInHintCookie,
+  signedInHintName,
+  signedInHintValue,
   siteUrls,
   teamDocsEnabled,
   userContentOrigins,
@@ -198,6 +201,31 @@ test("a preference is shared by every site of an environment", () => {
     preferenceCookie("theme", "light", "localhost", false),
     "harbinger-theme=light; Path=/; Max-Age=31536000; SameSite=Lax",
   );
+});
+
+// The hint grants nothing: it's no secret (a page may read it), it carries no more than "1", and it's never the
+// session's cookie, which is the app's alone.
+test("the signed-in hint is shared by the environment's sites, and is never the session", () => {
+  assert.equal(signedInHintName, "harbinger-signed-in");
+  assert.equal(signedInHintValue, "1");
+  assert.doesNotMatch(signedInHintName, /^__Host-|session/);
+  assert.deepEqual(signedInHintCookie("staging", 60), {
+    httpOnly: false,
+    secure: true,
+    sameSite: "lax",
+    path: "/",
+    maxAge: 60,
+    domain: "useharbinger.dev",
+  });
+  assert.equal(signedInHintCookie("production", 0).domain, "useharbinger.com");
+  // Locally, localhost's cookies are every port's: www on :3000 reads what the app on :3002 set.
+  assert.deepEqual(signedInHintCookie("local", 60), {
+    httpOnly: false,
+    secure: false,
+    sameSite: "lax",
+    path: "/",
+    maxAge: 60,
+  });
 });
 
 test("a link to production leads to the same page in this environment", () => {

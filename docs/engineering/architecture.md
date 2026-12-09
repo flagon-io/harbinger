@@ -32,9 +32,11 @@ Four deployables, each its own Fly app in each environment: the API, www, the ap
   there permanently, its path and query kept.
 - **The app** is the signed-in product, on a host of its own, `app.useharbinger.com`: signing in and up, workspaces,
   settings, authorizing an app. Apart from the public site, each is deployed, scaled and secured for what it serves,
-  and the session's cookie, host-only, never reaches www. Its server renders pages and calls the API on Flycast; the
-  browser talks only to the app. Later, a workspace's own subdomain (`acme.useharbinger.com`) is
-  served by it too, so a workspace is found from the host as well as the path.
+  and the session's cookie, host-only, never reaches www. What www gets instead is a hint on the parent domain
+  (`harbinger-signed-in`), kept in step with the session by the app's proxy, so its header offers "Open app"; the
+  hint grants nothing, and nothing but that header reads it. The app's server renders pages and calls the API on
+  Flycast; the browser talks only to the app. Later, a workspace's own subdomain (`acme.useharbinger.com`) is served
+  by it too, so a workspace is found from the host as well as the path.
 - **docs** is the documentation site, on Fumadocs: every page is a markdown file, the public sections' in
   `web/docs/content/docs` and the team's in the repository's `docs/`, a folder a section, shown everywhere but
   production.

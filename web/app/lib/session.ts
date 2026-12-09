@@ -72,6 +72,23 @@ export function refreshesSession(request: {
 }
 
 /**
+ * What the proxy does with the signed-in hint (its cookie, in @harbinger/config), for www to offer "Open app": set
+ * it while there's a session, moved on with the session's cookie, and end it once there's none. The hint grants
+ * nothing, so it follows the cookie alone, never the API's word: someone with a session the API has ended keeps it
+ * until the app clears that session, and www shows them a link the app answers by asking them to sign in.
+ */
+export function signedInHint(request: {
+  hasSession: boolean;
+  hinted: boolean;
+  refreshes: boolean;
+}): "set" | "end" | null {
+  if (!request.hasSession) {
+    return request.hinted ? "end" : null;
+  }
+  return !request.hinted || request.refreshes ? "set" : null;
+}
+
+/**
  * Where the proxy sends the app's home (/), before anything is drawn (app/home/route.ts): it answers with a redirect to
  * where someone lands, their workspace, or signing in, so / is never a page of its own. Never seen in the address bar:
  * the proxy rewrites to it. A reserved slug, so no workspace can shadow it.

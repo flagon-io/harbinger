@@ -1,5 +1,6 @@
 import { expect, type Locator, test } from "@playwright/test";
 
+import { siteUrls } from "../../config/index.ts";
 import { Keyboard, focused } from "../lib/keyboard.ts";
 import { workspace } from "../lib/pages.ts";
 import { memberState, origins } from "../lib/servers.ts";
@@ -133,6 +134,18 @@ test.describe("signed in", () => {
     await page.keyboard.press("Enter");
     await keys.press("Tab");
     expect(await page.evaluate(() => document.getElementById("content")?.contains(document.activeElement))).toBe(true);
+  });
+
+  // The app's hint (its cookie on the parent domain, localhost's here) turns Sign in and Sign up into Open app.
+  test("the site's header, signed in on the app, offers it", async ({ page }) => {
+    await visit(page, `${origins.www}/pricing`);
+    const keys = new Keyboard(page);
+    const names = (await keys.tabTo(named("Open app"))).map((f) => f.name);
+    expect(names).not.toContain("Sign in");
+    expect(names).not.toContain("Sign up");
+    await keys.checkCurrent();
+    // The test environment's app, as www links it (siteUrls), not the address this run serves it at.
+    expect(await page.getByRole("link", { name: "Open app" }).getAttribute("href")).toBe(`${siteUrls("test").app}/`);
   });
 
   test("a workspace's sidebar opens the account menu, and Escape gives focus back", async ({ page }) => {

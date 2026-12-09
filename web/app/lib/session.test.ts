@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { readFileSync, readdirSync } from "node:fs";
+import { join, relative, sep } from "node:path";
 import { test } from "node:test";
 
 import {
@@ -10,6 +12,7 @@ import {
   landsHome,
   refreshesSession,
   sessionCookie,
+  signedInHint,
   slugFrom,
 } from "./session.ts";
 
@@ -87,4 +90,35 @@ test("a name suggests a slug the API takes", () => {
 test("each field shows its first problem", () => {
   assert.deepEqual(fieldErrors({ message: "m", errors: { email: ["one", "two"], code: [] } }), { email: "one" });
   assert.deepEqual(fieldErrors({ message: "m" }), {});
+});
+
+test("the signed-in hint follows the session's cookie: set while there is one, ended once there isn't", () => {
+  assert.equal(signedInHint({ hasSession: true, hinted: false, refreshes: false }), "set");
+  assert.equal(signedInHint({ hasSession: true, hinted: true, refreshes: true }), "set");
+  assert.equal(signedInHint({ hasSession: true, hinted: true, refreshes: false }), null);
+  assert.equal(signedInHint({ hasSession: false, hinted: true, refreshes: false }), "end");
+  assert.equal(signedInHint({ hasSession: false, hinted: false, refreshes: false }), null);
+});
+
+// The hint grants nothing: only the proxy, keeping it in step with the session, and www's header, choosing a link,
+// ever name it. Nothing that calls the API or decides who someone is reads it.
+test("nothing but the app's proxy and www's header reads the signed-in hint", () => {
+  const web = join(import.meta.dirname, "..", "..");
+  const readers: string[] = [];
+  const walk = (dir: string) => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const path = join(dir, entry.name);
+      if (entry.name === "node_modules" || entry.name.startsWith(".")) {
+        continue;
+      } else if (entry.isDirectory()) {
+        walk(path);
+      } else if (/(?<!\.test)\.tsx?$/.test(entry.name) && readFileSync(path, "utf8").includes("signedInHintName")) {
+        readers.push(relative(web, path).split(sep).join("/"));
+      }
+    }
+  };
+  for (const site of ["app", "www", "docs", "ui"]) {
+    walk(join(web, site));
+  }
+  assert.deepEqual(readers.sort(), ["app/proxy.ts", "www/app/(site)/layout.tsx"]);
 });

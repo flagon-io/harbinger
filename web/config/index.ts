@@ -232,8 +232,8 @@ export function preferenceCookieName(name: string): string {
 
 /**
  * The domain a preference's cookie is set on, so every site of an environment shares it: useharbinger.com covers www,
- * the app, the docs and every workspace's subdomain. On localhost or an IP address, none: the cookie is the host's alone, and a
- * cookie ignores ports, so the apps on localhost:3000 and :3001 share it anyway.
+ * the app, the docs and every workspace's subdomain. On localhost or an IP address, none: the cookie is the host's
+ * alone, and a cookie ignores ports, so the apps on localhost:3000, :3001 and :3002 share it anyway.
  */
 export function preferenceDomain(hostname: string): string | undefined {
   if (hostname === "localhost" || /^[\d.]+$/.test(hostname) || hostname.includes(":")) {
@@ -257,6 +257,35 @@ export function preferenceCookie(name: string, value: string, hostname: string, 
     ...(domain ? [`Domain=${domain}`] : []),
     ...(secure ? ["Secure"] : []),
   ].join("; ");
+}
+
+/**
+ * The hint that someone is signed in on the app, for www to offer them the app rather than signing in: a cookie on the
+ * environment's parent domain, as a preference is, so www can read it. It grants nothing. It's not the session, which
+ * is the app's alone (host-only, HttpOnly) and the only thing that proves who someone is; it says nothing of who they
+ * are; and nothing trusts it: anyone can set it, and at worst www shows "Open app" to someone the app then asks to sign
+ * in. The app keeps it in step with its session (web/app/proxy.ts).
+ */
+export const signedInHintName = preferenceCookieName("signed-in");
+
+/** The hint's value: that's all it says. */
+export const signedInHintValue = "1";
+
+/**
+ * The hint's attributes in environment, kept maxAge seconds (0 ends it): readable by www's server, on the parent
+ * domain of the app's host, over HTTPS where the app is.
+ */
+export function signedInHintCookie(environment: Environment, maxAge: number) {
+  const app = new URL(siteUrls(environment).app);
+  const domain = preferenceDomain(app.hostname);
+  return {
+    httpOnly: false,
+    secure: app.protocol === "https:",
+    sameSite: "lax" as const,
+    path: "/",
+    maxAge,
+    ...(domain ? { domain } : {}),
+  };
 }
 
 /**
