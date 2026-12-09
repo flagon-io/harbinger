@@ -56,7 +56,7 @@ type platform struct {
 
 func newPlatform(pool *pgxpool.Pool, sender mail.Sender, pwned identity.PwnedPasswords) platform {
 	return platform{identity: identity.New(pool, sender, pwned), tenants: tenants.New(pool), webhooks: webhooks.New(),
-		apps: apps.New(), limits: ratelimit.New(pool, ratelimit.Default)}
+		apps: apps.New(pool), limits: ratelimit.New(pool, ratelimit.Default)}
 }
 
 func (p platform) services() []service.Service {

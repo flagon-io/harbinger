@@ -197,7 +197,7 @@ with row-level security forced and a policy, as every tenant-owned table does.
 
 | Table                            | Service    | Holds                                                                                                                                                          | Tenant-owned | Phase |
 | -------------------------------- | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------ | ----- |
-| `apps.apps`                      | `apps`     | An app: slug, name, owner (`platform`, `user` or `workspace`, and its ID), `source` (`first_party`, `metadata_document`, `registered`), verified, status.      | No           | 1     |
+| `apps.apps`                      | `apps`     | An app: slug, name, owner, `source` (`first_party`, `metadata_document`, `registered`), verified, status, and its current version: what a new grant accepts.   | No           | 1     |
 | `apps.app_versions`              | `apps`     | A version: `manifest` (jsonb), `manifest_version`, its SHA-256 (of jsonb's canonical text), state (`draft`, `published`, `retired`), a trigger holding it.     | No           | 1     |
 | `apps.clients`                   | `apps`     | An OAuth client of an app: `client_id` (generated, or the metadata document's URL), public or confidential, auth method, the document's fetch and cache times. | No           | 1     |
 | `apps.redirect_uris`             | `apps`     | A registered client's exact redirect URIs. A metadata-document client's come from its document.                                                                | No           | 1     |
@@ -332,17 +332,21 @@ describes the client. On an authorization request with such a `client_id`, the A
 
 1. fetches the document, unless a cached copy is still fresh, through the guarded fetcher ([SSRF](#threat-model));
 2. checks it's JSON, at most 5 KB, with `client_id` exactly the URL, a `client_name` and `redirect_uris`;
-3. takes its auth method as `none` unless it names `private_key_jwt`, which phase 2 supports, and refuses a
-   shared-secret method, which the draft forbids;
+3. takes its auth method as `none`, and refuses any other: a shared secret, which the draft forbids, and, until
+   phase 2 supports it, `private_key_jwt`;
 4. matches the request's `redirect_uri` against the document's;
-5. records or updates the app and its client. A changed document is a new app version, so consent shows what changed.
+5. records or updates the app and its client. The app's slug is the URL's host and a hash of the whole URL, so two
+   clients on one host never share an app. A changed document is a new app version, named by the document's hash,
+   and becomes the app's current version (`apps.current_version_id`), so consent shows what changed; a document that
+   changes back is the version it was.
 
 A client that publishes no document, such as an agent on a person's computer, uses the pre-registered public client
 `harbinger-local`: its redirect URIs are `http://127.0.0.1/callback`, `http://localhost/callback` and
 `http://[::1]/callback`, any port. Anything on the device can claim it, so it's unverified, consent shows the loopback
 warning, and nothing is skipped for it.
 
-It caches documents per their HTTP cache headers, for at least 5 minutes and at most 24 hours. It never caches an
+It caches documents per their `Cache-Control` `max-age`, for at least 5 minutes and at most 24 hours (`no-store`,
+`no-cache` or none at all keep it 5 minutes). It never caches an
 error or an invalid document, and fetches a URL at most once a minute whatever the headers say. A metadata-document
 client has no logo in phase 1: we don't fetch `logo_uri`, and consent shows the client's initials and its hostname.
 
