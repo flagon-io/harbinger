@@ -25,6 +25,14 @@ const harbinger = JSON.stringify(join(repo, "bin", `harbinger-a11y${exe}`));
 
 const database = `harbinger_a11y_${ports.api}`;
 
+// The part of the suite to run, for CI's shards: "scan", every page through axe, or "rest", everything else. A shard
+// splits the tests by their count, and a page's scan takes ten times a keyboard check's, so each shard takes its share
+// of each part apart (.github/workflows/ci.yml). Unset, it's the whole suite. Any project not the scan is in the rest.
+const part = process.env.A11Y_PART;
+if (part !== undefined && part !== "scan" && part !== "rest") {
+  throw new Error(`A11Y_PART is "scan", "rest" or unset`);
+}
+
 /** The database URL u, on the run's own database instead. */
 function ownDatabase(u: string) {
   const url = new URL(u);
@@ -86,7 +94,7 @@ export default defineConfig({
     { name: "brand", testMatch: /brand\.spec\.ts/ },
     // Not accessibility, but checked against the same servers: each page's link card (cards.spec.ts).
     { name: "cards", testMatch: /cards\.spec\.ts/, dependencies: ["sign-in"] },
-  ],
+  ].filter((p) => p.name === "sign-in" || !part || (part === "scan") === (p.name === "scan")),
   // Never a server this run didn't start: one already on a port is another run's, perhaps another checkout's, on its
   // own database, and gone when that run ends. Playwright stops at once, saying the port is in use, as freshdb does
   // when another run is connected to this run's database.
