@@ -2,6 +2,7 @@
   "firstLoadJsGzipKb": {
     "/": 250,
     "/[workspace]": 260,
+    "/[workspace]/settings": 290,
     "/_not-found": 190,
     "/about": 250,
     "/changelog": 250,
