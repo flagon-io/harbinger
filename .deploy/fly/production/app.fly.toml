@@ -24,6 +24,9 @@ kill_timeout = 15
   SECURITY_POLICY_URL = "https://useharbinger.com/security"
   # Where the sidebars' Help leads: Flagon's address for anything without one of its own (www's contact page).
   SUPPORT_URL = "mailto:hey@useharbinger.com"
+  # Where the sidebars' Status leads: Harbinger's status page, run apart from Fly so it stays up when the rest
+  # is down.
+  STATUS_PAGE_URL = "https://status.useharbinger.com"
   # Closed until launch: every page of the app goes to www's coming-soon page, and only its probes answer. Launching
   # is this line set to "false" (docs/engineering/deployment.md#launching).
   COMING_SOON = "true"
