@@ -99,16 +99,17 @@ export function WorkspaceSidebar({ header, footer }: { header: ReactNode; footer
         </SidebarGroup>
       </SidebarContent>
       <SidebarFooter>
-        {footer}
         {!isMobile && <CollapseButton />}
+        {footer}
       </SidebarFooter>
       <SidebarRail />
     </Sidebar>
   );
 }
 
-// Collapsing the sidebar, at its very foot: the button's icon sits in the sidebar's icon column, so it stays exactly
-// where it was whether the sidebar is open or collapsed, and never moves with the page's header. A desktop's only:
+// Collapsing the sidebar, at its foot just above your account, which keeps the corner: the button's icon sits in the
+// sidebar's icon column, so it stays exactly where it was whether the sidebar is open or collapsed, and never moves
+// with the page's header. A desktop's only:
 // on a phone the sidebar is a sheet, opened from the header and closed beside the switcher.
 function CollapseButton() {
   const { open, toggleSidebar } = useSidebar();
@@ -128,6 +129,10 @@ function CollapseButton() {
 // The open state of a menu opened from the sidebar, the same as the button's hover, so it reads as held down.
 export const opened = "data-popup-open:bg-sidebar-accent data-popup-open:text-sidebar-accent-foreground";
 
+// The account row keeps its height collapsed, where shadcn's shrinks every row to an icon's: the collapse button sits
+// on top of it, and stays exactly where it was either way.
+const keepsHeight = "group-data-[collapsible=icon]:h-12!";
+
 // Your account at the sidebar's foot, opening the same account menu as the site's header: beside the sidebar on a
 // desktop, above it on a phone.
 export function SidebarAccount({ account, docs }: { account: Account; docs: string }) {
@@ -140,7 +145,7 @@ export function SidebarAccount({ account, docs }: { account: Account; docs: stri
           docs={docs}
           side={isMobile ? "top" : "right"}
           align="end"
-          render={<SidebarMenuButton size="lg" className={opened} />}
+          render={<SidebarMenuButton size="lg" className={`${opened} ${keepsHeight}`} />}
         >
           <AccountAvatar account={account} />
           <AccountName account={account} />
