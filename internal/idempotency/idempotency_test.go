@@ -2,6 +2,7 @@ package idempotency_test
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -268,17 +269,21 @@ func TestInProgress(t *testing.T) {
 	}
 }
 
-// Keys past Retention start anew, and are cleared as others are claimed.
+// Keys past Retention start anew, and are cleared as others are claimed. Only this test's own keys are aged, the
+// other a year back so it's the first in line to clear: tests run side by side in one database.
 func TestExpiredKeysStartAnew(t *testing.T) {
 	s, h := newAPI(t)
 	alice := uuid.NewV7()
-	key, name := uuid.NewV4().String(), "thing-"+uuid.NewV7().String()
+	key, other, name := uuid.NewV4().String(), uuid.NewV4().String(), "thing-"+uuid.NewV7().String()
 	body := `{"name":"` + name + `"}`
 	post(h, alice, key, body)
-	_, err := s.pool.Exec(t.Context(), `UPDATE idempotencytest.idempotency_keys
-		SET created_at = created_at - interval '25 hours'`)
-	if err != nil {
-		t.Fatal(err)
+	post(h, alice, other, `{"name":"`+name+`-other"}`)
+	for k, age := range map[string]string{key: "25 hours", other: "1 year"} {
+		tag, err := s.pool.Exec(t.Context(), `UPDATE idempotencytest.idempotency_keys
+			SET created_at = created_at - $2::interval WHERE key = $1`, keyOf(alice, k), age)
+		if err != nil || tag.RowsAffected() != 1 {
+			t.Fatalf("aging a key: %v (%d rows)", err, tag.RowsAffected())
+		}
 	}
 	if rec := post(h, alice, key, body); rec.Code != http.StatusCreated || rec.Header().Get(idempotency.ReplayedHeader) != "" {
 		t.Errorf("an expired key: %d %v, want 201, run afresh", rec.Code, rec.Header())
@@ -286,11 +291,21 @@ func TestExpiredKeysStartAnew(t *testing.T) {
 	if n := s.count(t, name); n != 2 {
 		t.Errorf("made %d, want 2", n)
 	}
-	var expired int
-	if err := s.pool.QueryRow(t.Context(), `SELECT count(*) FROM idempotencytest.idempotency_keys
-		WHERE created_at < now() - interval '24 hours'`).Scan(&expired); err != nil || expired != 0 {
-		t.Errorf("%d expired keys left (%v), want them cleared", expired, err)
+	var left bool
+	if err := s.pool.QueryRow(t.Context(), `SELECT EXISTS (SELECT 1 FROM idempotencytest.idempotency_keys
+		WHERE key = $1)`, keyOf(alice, other)).Scan(&left); err != nil || left {
+		t.Errorf("the other expired key left: %v (%v), want it cleared", left, err)
 	}
+}
+
+// keyOf is the key kept for user's request sent with key: the SHA-256 of who sent it and the key, each ended by a NUL.
+func keyOf(user uuid.UUID, key string) []byte {
+	h := sha256.New()
+	for _, part := range []string{"user:" + user.String(), key} {
+		h.Write([]byte(part))
+		h.Write([]byte{0})
+	}
+	return h.Sum(nil)
 }
 
 // The operation documents the header.

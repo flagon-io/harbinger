@@ -2,6 +2,7 @@ package ratelimit_test
 
 import (
 	"context"
+	"crypto/sha256"
 	"net/netip"
 	"strconv"
 	"testing"
@@ -83,22 +84,26 @@ func TestStoreDown(t *testing.T) {
 	}
 }
 
-// Rows past their caller's window are cleared as other requests come.
+// Rows past their caller's window are cleared as other requests come. Only this test's own row is expired, a year
+// back so it's the first in line: tests run side by side in one database, and the others' rows are theirs.
 func TestExpiredCountsAreCleared(t *testing.T) {
 	pool := databasetest.Open(t, ratelimit.Source())
 	l := ratelimit.New(pool, small)
-	l.Take(t.Context(), caller())
-	if _, err := pool.Exec(t.Context(), `UPDATE ratelimit.limits SET full_at = now() - interval '1 second'
-		WHERE full_at > now() - interval '1 minute' AND full_at < now() + interval '1 minute'`); err != nil {
-		t.Fatal(err)
+	gone := caller()
+	l.Take(t.Context(), gone)
+	key := sha256.Sum256([]byte(small.Name + "\x00" + gone))
+	tag, err := pool.Exec(t.Context(), `UPDATE ratelimit.limits SET full_at = now() - interval '1 year' WHERE key = $1`,
+		key[:])
+	if err != nil || tag.RowsAffected() != 1 {
+		t.Fatalf("expiring the row: %v (%d rows)", err, tag.RowsAffected())
 	}
 	for range 5 {
 		l.Take(t.Context(), caller())
 	}
-	var expired int
-	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM ratelimit.limits WHERE full_at < now()`).
-		Scan(&expired); err != nil || expired != 0 {
-		t.Errorf("%d expired rows (%v), want none", expired, err)
+	var left bool
+	if err := pool.QueryRow(t.Context(), `SELECT EXISTS (SELECT 1 FROM ratelimit.limits WHERE key = $1)`, key[:]).
+		Scan(&left); err != nil || left {
+		t.Errorf("the expired row left: %v (%v), want cleared", left, err)
 	}
 }
 

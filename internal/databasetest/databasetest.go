@@ -9,12 +9,17 @@
 // The app role connects through compose.yml's PgBouncer, in transaction mode, as the API does hosted: a test that
 // leans on a session fails here, not in production. The owner and the superuser go straight to Postgres, as
 // migrations do.
+//
+// Tests run side by side (t.Parallel), in the one database: each makes its own tenants, people and keys, never
+// counting or changing rows it didn't make. Parallel of a test binary's tests use the database at once.
 package databasetest
 
 import (
 	"context"
 	"log/slog"
 	"os"
+	"strings"
+	"sync"
 	"testing"
 	"time"
 	"uuid"
@@ -40,10 +45,12 @@ func AppURL() string { return env("HARBINGER_TEST_DATABASE_URL", localAppURL) }
 // SuperuserURL is the test database as a superuser, for the tests proving the API refuses to run as one.
 func SuperuserURL() string { return env("HARBINGER_TEST_DATABASE_SUPERUSER_URL", localSuperURL) }
 
-// Open migrates sources into the test database and returns a pool on it as the app role, closed when t ends. Tests
-// share the database: each makes its own tenants (NewTenant), so none sees another's rows.
+// Open migrates sources into the test database, once a test binary, and returns a pool on it as the app role, closed
+// when tb ends. Tests share the database, and run side by side in it (t.Parallel): each makes its own tenants
+// (NewTenant) and its own people, so none sees, or waits on, another's rows.
 func Open(tb testing.TB, sources ...migrate.Source) *pgxpool.Pool {
 	tb.Helper()
+	hold(tb)
 	ctx, cancel := context.WithTimeout(tb.Context(), 30*time.Second)
 	defer cancel()
 	pool, err := database.Open(ctx, AppURL())
@@ -57,10 +64,36 @@ func Open(tb testing.TB, sources ...migrate.Source) *pgxpool.Pool {
 		tb.Skipf("no test database (run make up): %v", err)
 	}
 	tb.Cleanup(pool.Close)
-	if err := migrate.Up(ctx, slog.New(slog.DiscardHandler), OwnerURL(), sources); err != nil {
+	if err := migrateOnce(ctx, sources); err != nil {
 		tb.Fatalf("migrating: %v", err)
 	}
 	return pool
+}
+
+// migrated is the source sets, by their schemas, this test binary has migrated: parallel tests migrate each set once
+// rather than queue, one by one, on migrate's lock, whose wait fails after migrate.LockTimeout. A failed migration
+// isn't kept: the next test tries again.
+var (
+	migrating sync.Mutex
+	migrated  = map[string]bool{}
+)
+
+func migrateOnce(ctx context.Context, sources []migrate.Source) error {
+	schemas := make([]string, 0, len(sources))
+	for _, src := range sources {
+		schemas = append(schemas, src.Schema)
+	}
+	key := strings.Join(schemas, ",")
+	migrating.Lock()
+	defer migrating.Unlock()
+	if migrated[key] {
+		return nil
+	}
+	if err := migrate.Up(ctx, slog.New(slog.DiscardHandler), OwnerURL(), sources); err != nil {
+		return err
+	}
+	migrated[key] = true
+	return nil
 }
 
 // NewTenant returns a tenant ID no other test uses.

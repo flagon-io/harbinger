@@ -206,7 +206,7 @@ func command(cmd string) error {
 	defer stop()
 	switch cmd {
 	case "serve":
-		return serve(ctx, os.Getenv)
+		return serve(ctx, os.Getenv, slog.SetDefault)
 	case "migrate":
 		return runMigrate(ctx, os.Getenv)
 	case "seed":
@@ -303,7 +303,9 @@ func release(ctx context.Context, getenv func(string) string) error {
 	return nil
 }
 
-func serve(ctx context.Context, getenv func(string) string) error {
+// serve runs the API, its settings from getenv. It hands its logger to setDefault, which main makes the process's
+// (slog.SetDefault), so whatever logs without one of its own logs the same; tests, side by side, leave theirs be.
+func serve(ctx context.Context, getenv func(string) string, setDefault func(*slog.Logger)) error {
 	cfg, err := config.Load(getenv)
 	if err != nil {
 		return err
@@ -313,7 +315,7 @@ func serve(ctx context.Context, getenv func(string) string) error {
 		return err
 	}
 	log := logger(cfg)
-	slog.SetDefault(log)
+	setDefault(log)
 	sender, err := mail.FromEnv(getenv, cfg.Env)
 	if err != nil {
 		return err
