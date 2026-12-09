@@ -8,6 +8,7 @@ import {
   createNonce,
   createRequestId,
   loadEnvironment,
+  originSetting,
   localizeText,
   localizeUrl,
   preferenceCookie,
@@ -34,12 +35,31 @@ test("APP_ENV has no default and only full names", () => {
 test("a required setting may be missing only locally, and its value is never printed", () => {
   assert.equal(loadEnvironment({ APP_ENV: "local" }, ["API_ORIGIN"]), "local");
   for (const APP_ENV of ["test", "staging", "production"]) {
-    assert.throws(() => loadEnvironment({ APP_ENV }, ["API_ORIGIN"]), /not set in .*: API_ORIGIN/);
+    assert.throws(
+      () => loadEnvironment({ APP_ENV }, ["API_ORIGIN"]),
+      /API_ORIGIN is not set in [a-z]+: it takes where this server reaches the API, an origin such as /,
+    );
   }
   assert.throws(
     () => loadEnvironment({ APP_ENV: "staging", SECRET: "hunter2" }, ["SECRET", "API_ORIGIN"]),
     (err: Error) => !err.message.includes("hunter2"),
   );
+  assert.throws(
+    () => loadEnvironment({ APP_ENV: "prod" }),
+    (err: Error) => !err.message.includes('"prod"'),
+  );
+});
+
+test("an origin setting that is wrong says what it takes, never what it was", () => {
+  for (const value of ["not a url", "http://example.com", "https://example.com/path"]) {
+    assert.throws(
+      () => originSetting("USER_CONTENT_ORIGIN", value, true),
+      (err: Error) =>
+        err.message.startsWith("USER_CONTENT_ORIGIN is ") &&
+        err.message.includes("it takes an https origin") &&
+        !err.message.includes(value),
+    );
+  }
 });
 
 test("noindex everywhere but production", () => {

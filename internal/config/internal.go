@@ -35,7 +35,8 @@ func LoadInternal(getenv func(string) string) (Internal, error) {
 		}
 		if u, err := url.Parse(v); err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" ||
 			u.RawQuery != "" || u.User != nil {
-			return Internal{}, fmt.Errorf("%s is not an http(s) URL", key)
+			return Internal{}, fmt.Errorf("%s is not an http(s) URL: it takes the internal listener's address and the "+
+				"service's name, such as http://harbinger.internal:8081/%s", key, name)
 		}
 		in.URLs[name], remote = v, true
 	}

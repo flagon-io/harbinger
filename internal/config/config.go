@@ -60,7 +60,7 @@ func LoadEnv(getenv func(string) string) (Env, error) {
 		return "", fmt.Errorf("APP_ENV is not set: one of %v", envs)
 	}
 	if !slices.Contains(envs, env) {
-		return "", fmt.Errorf("APP_ENV %q is not one of %v", env, envs)
+		return "", fmt.Errorf("APP_ENV is not one of %v", envs)
 	}
 	return env, nil
 }
@@ -81,7 +81,7 @@ func Load(getenv func(string) string) (Config, error) {
 	}
 	if u, err := url.Parse(publicURL); err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" ||
 		strings.TrimSuffix(u.Path, "/") != "" || u.RawQuery != "" || u.Fragment != "" {
-		return Config{}, errors.New("PUBLIC_URL is not an origin, such as https://api.useharbinger.com")
+		return Config{}, errors.New("PUBLIC_URL is not an origin: it takes " + takes["PUBLIC_URL"])
 	}
 	publicURL = strings.TrimSuffix(publicURL, "/")
 	mcpURL, err := loadMCPPublicURL(getenv, env, publicURL)
@@ -118,7 +118,7 @@ func loadMCPPublicURL(getenv func(string) string, env Env, publicURL string) (st
 	u, err := url.Parse(raw)
 	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" || u.User != nil ||
 		u.RawQuery != "" || u.ForceQuery || u.Fragment != "" {
-		return "", errors.New("MCP_PUBLIC_URL is not a URL without a query, such as https://mcp.useharbinger.com")
+		return "", errors.New("MCP_PUBLIC_URL is not a URL without a query: it takes " + takes["MCP_PUBLIC_URL"])
 	}
 	u.Host, u.Path, u.RawPath = strings.ToLower(u.Host), strings.TrimSuffix(u.Path, "/"), ""
 	if api, _ := url.Parse(publicURL); strings.EqualFold(api.Host, u.Host) && u.Path == "" {
@@ -136,16 +136,41 @@ func loadComingSoon(getenv func(string) string, env Env) (bool, error) {
 		return false, nil
 	case "":
 		if env == EnvProduction {
-			return false, errors.New("COMING_SOON is not set: true until launch, then false")
+			return false, errors.New("COMING_SOON is not set in production: true keeps the app closed, false opens it")
 		}
 		return false, nil
 	default:
-		return false, errors.New("COMING_SOON is neither true nor false")
+		return false, errors.New("COMING_SOON is neither true nor false: true keeps the app closed, false opens it")
 	}
 }
 
+// takes is what each setting LocalDefault reads takes, for the error that stops the process without it: whoever runs
+// it learns what to set from the error alone.
+var takes = map[string]string{
+	"PORT":       "the port the API listens on, such as 8080",
+	"PUBLIC_URL": "the API's origin, where callers reach it, such as https://api.example.com",
+	"MCP_PUBLIC_URL": "the MCP server's URL, on a host of its own (https://mcp.example.com) or a path " +
+		"(https://api.example.com/mcp)",
+	"DATABASE_URL": "the app role's connection string, such as " +
+		"postgres://harbinger_app:password@db.example.com:5432/harbinger",
+	"DATABASE_OWNER_URL": "the owner role's connection string, straight to Postgres, such as " +
+		"postgres://harbinger_owner:password@db.example.com:5432/harbinger",
+	"MAIL_FROM":             "the address email is from, such as \"Harbinger <hello@example.com>\"",
+	"POSTHOG_HOST":          "PostHog's origin, such as https://us.i.posthog.com",
+	"PWNED_PASSWORDS_URL":   "Pwned Passwords' origin, https://api.pwnedpasswords.com",
+	"AWS_ENDPOINT_URL_S3":   "the S3 API's origin, such as https://s3.example.com",
+	"BUCKET_NAME":           "the bucket's name",
+	"AWS_REGION":            "the region requests are signed for, such as us-east-1 (auto where the store has none)",
+	"STORAGE_PUBLIC_URL":    "where the bucket's published objects are read, such as https://files.example.com",
+	"AWS_ACCESS_KEY_ID":     "the bucket's access key ID",
+	"AWS_SECRET_ACCESS_KEY": "the bucket's secret access key",
+}
+
+// Takes is what the setting name takes, as an error says it, or "" for a setting LocalDefault doesn't know.
+func Takes(name string) string { return takes[name] }
+
 // LocalDefault reads the variable name, falling back to localValue only when env is local. Anywhere else an unset
-// variable is an error.
+// variable is an error, which says what it takes.
 func LocalDefault(getenv func(string) string, env Env, name, localValue string) (string, error) {
 	if v := getenv(name); v != "" {
 		return v, nil
@@ -153,5 +178,8 @@ func LocalDefault(getenv func(string) string, env Env, name, localValue string) 
 	if env == EnvLocal {
 		return localValue, nil
 	}
-	return "", fmt.Errorf("%s is not set", name)
+	if t := takes[name]; t != "" {
+		return "", fmt.Errorf("%s is not set in %s: it takes %s", name, env, t)
+	}
+	return "", fmt.Errorf("%s is not set in %s", name, env)
 }

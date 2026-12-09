@@ -431,7 +431,7 @@ func pwnedPasswords(getenv func(string) string, env config.Env) (identity.PwnedP
 	}
 	if u, err := url.Parse(origin); err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" ||
 		strings.TrimSuffix(u.Path, "/") != "" || u.RawQuery != "" || u.Fragment != "" {
-		return identity.PwnedPasswords{}, fmt.Errorf("PWNED_PASSWORDS_URL is not an origin, such as %s",
+		return identity.PwnedPasswords{}, fmt.Errorf("PWNED_PASSWORDS_URL is not an origin: it takes %s",
 			identity.PwnedPasswordsURL)
 	}
 	return identity.PwnedPasswords{URL: strings.TrimSuffix(origin, "/")}, nil

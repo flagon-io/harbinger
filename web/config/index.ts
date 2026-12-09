@@ -19,17 +19,23 @@ export function loadEnvironment(
     throw new Error(`APP_ENV is not set: one of ${environments.join(", ")}`);
   }
   if (!(environments as readonly string[]).includes(appEnv)) {
-    throw new Error(`APP_ENV "${appEnv}" is not one of ${environments.join(", ")}`);
+    throw new Error(`APP_ENV is not one of ${environments.join(", ")}`);
   }
   if (appEnv !== "local") {
-    const missing = required.filter((name) => !env[name]);
-    if (missing.length > 0) {
-      // Names only: a setting's value is never printed.
-      throw new Error(`not set in ${appEnv}: ${missing.join(", ")}`);
+    const missing = required.find((name) => !env[name]);
+    if (missing) {
+      // The name, and what it takes: a setting's value is never printed.
+      const takes = requiredSettings[missing];
+      throw new Error(`${missing} is not set in ${appEnv}${takes ? `: it takes ${takes}` : ""}`);
     }
   }
   return appEnv as Environment;
 }
+
+/** What each setting loadEnvironment may require takes, for the error that stops the process without it. */
+export const requiredSettings: Record<string, string> = {
+  API_ORIGIN: "where this server reaches the API, an origin such as http://api.internal:8080",
+};
 
 /**
  * The headers on every response. The security baseline goes everywhere. Everywhere but production also gets
@@ -395,15 +401,20 @@ export function originSetting(name: string, value: string, secure: boolean): str
   try {
     url = new URL(value);
   } catch {
-    throw new Error(`${name} is not a URL`);
+    throw new Error(`${name} is not a URL: it takes ${originTakes(secure)}`);
   }
   if (url.protocol !== "https:" && (secure || url.protocol !== "http:")) {
-    throw new Error(`${name} is not ${secure ? "an https" : "an http(s)"} origin`);
+    throw new Error(`${name} is not ${secure ? "an https" : "an http(s)"} origin: it takes ${originTakes(secure)}`);
   }
   if ((url.pathname !== "/" && url.pathname !== "") || url.search || url.hash || url.username || url.password) {
-    throw new Error(`${name} is more than an origin`);
+    throw new Error(`${name} is more than an origin: it takes ${originTakes(secure)}`);
   }
   return url.origin;
+}
+
+/** What an origin setting takes, as its error says. */
+function originTakes(secure: boolean): string {
+  return `${secure ? "an https" : "an http(s)"} origin (a scheme, a host and a port, nothing after), such as https://example.com`;
 }
 
 /** The request header the proxy hands a request's nonce to the page in, for the inline scripts the page renders. */
