@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 
 import { api, apiAs, type Session, type Workspace } from "@/lib/api";
 import { IDEMPOTENCY_FIELD, formValues, idempotencyHeader } from "@/lib/forms";
+import { RETURN_TO, safeReturnTo, withReturnTo } from "@/lib/return-to";
 import {
   SESSION_COOKIE,
   SESSION_REFUSED_PATH,
@@ -52,17 +53,24 @@ export async function signUp(_: FormState, form: FormData): Promise<FormState> {
 export async function signInWithPassword(_: FormState, form: FormData): Promise<FormState> {
   const { email } = formValues(form, "email");
   const password = String(form.get("password") ?? "");
-  return startSession({ email, password });
+  return startSession({ email, password }, form.get(RETURN_TO));
 }
 
 /** Trades an emailed code for a session; a sign-up's code makes the account. */
 export async function signInWithCode(_: FormState, form: FormData): Promise<FormState> {
   const { email, code } = formValues(form, "email", "code");
-  return startSession({ email, code });
+  return startSession({ email, code }, form.get(RETURN_TO));
 }
 
-/** Starts a session, kept in the cookie, and goes home: the person's workspace, or making their first. */
-async function startSession(body: { email: string; password?: string; code?: string }): Promise<FormState> {
+/**
+ * Starts a session, kept in the cookie, and goes back to the page that sent them to sign in (returnTo, a path on www,
+ * checked again here: the form's field is the browser's to change), or else home: the person's workspace, or making
+ * their first.
+ */
+async function startSession(
+  body: { email: string; password?: string; code?: string },
+  returnTo: unknown,
+): Promise<FormState> {
   const res = await api<Session>("POST", "/sessions", body);
   if (!res.ok) {
     // The code isn't handed back: a wrong one is no use, and one that worked has been spent.
@@ -74,17 +82,24 @@ async function startSession(body: { email: string; password?: string; code?: str
     };
   }
   (await cookies()).set(SESSION_COOKIE, res.data.token, sessionCookie());
+  const back = safeReturnTo(returnTo);
+  if (back) {
+    redirect(back);
+  }
   // Straight to where they land, asked with the new session: a redirect to / would be followed on the server, and
   // leave / in the address bar over their workspace. Should the list fail, home decides instead.
   const workspaces = await apiAs<Workspace[]>(res.data.token, "GET", "/workspaces?limit=100");
   redirect(workspaces.ok ? landing(workspaces.data) : "/");
 }
 
-/** Ends the session, at the API and in the browser. */
-export async function signOut(): Promise<void> {
+/**
+ * Ends the session, at the API and in the browser, and goes to sign in: to come back to returnTo afterwards, when it's
+ * a path on www (the authorization page's "not you?").
+ */
+export async function signOut(returnTo?: string): Promise<void> {
   await api("DELETE", "/sessions/current");
   (await cookies()).set(SESSION_COOKIE, "", endedSessionCookie());
-  redirect("/login");
+  redirect(withReturnTo("/login", returnTo));
 }
 
 /** Makes a workspace, its maker its owner, and goes there. */

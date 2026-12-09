@@ -25,6 +25,7 @@ import {
   passwordHint,
   passwordHintText,
 } from "@/lib/password";
+import { withReturnTo } from "@/lib/return-to";
 import { useIdempotencyKey } from "@/lib/use-idempotency-key";
 
 import { AuthFrame, AuthSwitch, tapHeight } from "./auth-frame";
@@ -34,7 +35,9 @@ import { SocialButtons } from "./social";
 // Signing up: an address, a password and a name, then the code emailed to the address, which proves it and makes the
 // account. Next is the first workspace: everything happens in one. Its card is the wide one, so the hints under the
 // fields have room; the code step keeps it, so the two steps read as one page.
-export function SignupForm() {
+//
+// Sent here by a page to come back to (returnTo, a path on www already checked), it goes back there instead.
+export function SignupForm({ returnTo }: { returnTo?: string }) {
   const [state, submit, submitting] = useActionState<FormState, FormData>(signUp, {});
   const [changing, setChanging] = useState(false);
   const form = useRef<HTMLFormElement>(null);
@@ -57,10 +60,14 @@ export function SignupForm() {
       width="wide"
       title={verifying ? "Check your email" : "Create your account"}
       subtitle={
-        verifying ? "One last step: confirm it's your address." : "Your account first, then your first workspace."
+        verifying
+          ? "One last step: confirm it's your address."
+          : returnTo
+            ? "Your account first, then back to where you were."
+            : "Your account first, then your first workspace."
       }
       footer={
-        <AuthSwitch prompt="Already have an account?" href="/login">
+        <AuthSwitch prompt="Already have an account?" href={withReturnTo("/login", returnTo)}>
           Sign in
         </AuthSwitch>
       }
@@ -69,6 +76,7 @@ export function SignupForm() {
         <CodeStep
           email={state.email!}
           submit="Create account"
+          returnTo={returnTo}
           onBack={() => {
             // Back to the form is a new sign-up: submitting again sends a fresh code.
             renew();

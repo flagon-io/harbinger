@@ -11,17 +11,28 @@ import { Spinner } from "@harbinger/ui/components/ui/spinner";
 import { signInWithCode, type FormState } from "@/app/actions";
 import { formMessage } from "@/lib/forms";
 
-import { tapHeight } from "./auth-frame";
+import { ReturnToField, tapHeight } from "./auth-frame";
 
 // The code emailed to an address, traded for a session: signing in without a password, and the last step of signing
-// up. It submits itself once all six digits are in.
-export function CodeStep({ email, submit, onBack }: { email: string; submit: string; onBack: () => void }) {
+// up. It submits itself once all six digits are in, and goes back to returnTo, when there's one, once signed in.
+export function CodeStep({
+  email,
+  submit,
+  returnTo,
+  onBack,
+}: {
+  email: string;
+  submit: string;
+  returnTo?: string;
+  onBack: () => void;
+}) {
   const [state, verify, verifying] = useActionState<FormState, FormData>(signInWithCode, {});
   const form = useRef<HTMLFormElement>(null);
   useFocusFirstInvalid(form, state);
   return (
     <form ref={form} action={verify}>
       <input type="hidden" name="email" value={email} />
+      <ReturnToField returnTo={returnTo} />
       <FieldGroup>
         <FieldDescription>
           We sent a six-digit code to <span className="font-medium text-foreground">{email}</span>. It works for 10

@@ -3,6 +3,8 @@ import type { ReactNode } from "react";
 
 import { LogoMark } from "@harbinger/ui/components/logo-mark";
 
+import { RETURN_TO } from "@/lib/return-to";
+
 /**
  * How wide an account page's column is. Signing in is two fields, so it's narrow; signing up asks for more, with hints
  * under its fields, so it's a little wider, to keep them from wrapping into a tall, thin column.
@@ -56,6 +58,11 @@ export function AuthFrame({
       </main>
     </div>
   );
+}
+
+/** The hidden field carrying where to go back to once signed in (lib/return-to.ts), when there's somewhere. */
+export function ReturnToField({ returnTo }: { returnTo?: string }) {
+  return returnTo ? <input type="hidden" name={RETURN_TO} value={returnTo} /> : null;
 }
 
 /** The box under the card that leads to the other form: "New to Harbinger? Create an account", and back. */

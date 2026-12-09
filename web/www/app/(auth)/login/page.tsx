@@ -6,6 +6,6 @@ import { AuthPage } from "../_auth/auth-page";
 
 export const metadata: Metadata = publicPage({ title: "Sign in", path: "/login" });
 
-export default function Login() {
-  return <AuthPage mode="login" />;
+export default function Login({ searchParams }: PageProps<"/login">) {
+  return <AuthPage mode="login" searchParams={searchParams} />;
 }
