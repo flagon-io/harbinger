@@ -118,6 +118,23 @@ export default function OpenSource() {
             have the details.
           </li>
         </ol>
+        <div className="flex max-w-measure flex-col gap-4">
+          <h3 className="text-lg font-medium">What you take on</h3>
+          <Checklist
+            items={[
+              "You run and pay for your own infrastructure: the database, the servers, backups, upgrades and security.",
+              "You bring your own AI keys and email provider.",
+              "Support is the community's, on Discord, with no guarantees.",
+              <>
+                For most teams,{" "}
+                <Link href="/pricing" className={textLink}>
+                  Cloud&apos;s free allowance
+                </Link>{" "}
+                is the easier way to start.
+              </>,
+            ]}
+          />
+        </div>
       </Section>
       <Section
         id="contributing"

@@ -10,13 +10,12 @@ import { Skeleton } from "@harbinger/ui/components/ui/skeleton";
 
 import { Closer, MarketingPage, PageHero, Points, Section, Switchboard, textLink } from "./marketing";
 import { AreaGrid, ToolKinds } from "./modules";
-import { repoUrl } from "@/lib/marketing";
 import { publicPage } from "@/lib/metadata";
 
 export const metadata: Metadata = publicPage({
   path: "/",
   description:
-    "Everything a business runs on: sales, service, marketing, operations, work, people, finance and insight, as modules you switch on. Open source, and it works with the tools you already have.",
+    "Everything a business runs on: sales, service, marketing, operations, work, people, finance and insight, as modules you switch on. It works with the tools you already have, and Harbinger Cloud runs it for you, free to start.",
 });
 
 // Whether it's coming soon is decided as the page is served, never at build time (one image runs in every
@@ -74,21 +73,6 @@ const ways = [
       </>
     ),
   },
-  {
-    label: "03",
-    title: "Host it, or let us",
-    body: (
-      <>
-        <p>Harbinger Cloud runs it for you. Or run the same code on your own servers, free, under the MIT License.</p>
-        <Link href="/cloud" className={textLink}>
-          Cloud
-        </Link>
-        <Link href="/open-source" className={textLink}>
-          Self-hosting
-        </Link>
-      </>
-    ),
-  },
 ];
 
 const core = [
@@ -110,17 +94,17 @@ function Landing() {
   return (
     <MarketingPage>
       <PageHero
-        eyebrow="Open source · MIT"
+        eyebrow="Harbinger Cloud"
         title="Everything a business runs on."
         lede="Sales, service, marketing, operations, work, people and finance, as modules you switch on, on one modern core. Use all of it, or just the parts you need: it works with what you already have."
         aside={<Switchboard />}
       >
         <Link href="/signup" className={buttonVariants({ size: "lg" })}>
-          Get started on Cloud
+          Get started free
         </Link>
-        <a href={repoUrl} className={buttonVariants({ size: "lg", variant: "outline" })}>
-          Self-host on GitHub
-        </a>
+        <Link href="/platform" className={buttonVariants({ size: "lg", variant: "outline" })}>
+          See the modules
+        </Link>
       </PageHero>
       <Section
         id="suite"
@@ -139,8 +123,8 @@ function Landing() {
       >
         <ToolKinds />
       </Section>
-      <Section id="ways" eyebrow="Your way" title="Use it, extend it, host it.">
-        <Points items={ways} />
+      <Section id="ways" eyebrow="Your way" title="Use it, then make it yours.">
+        <Points items={ways} columns={2} />
       </Section>
       <Section
         id="core"
@@ -150,17 +134,22 @@ function Landing() {
         muted
       >
         <Points items={core} />
+        <p className="text-sm text-muted-foreground">
+          <Link href="/open-source" className="underline underline-offset-4 hover:text-foreground">
+            Open source under MIT, if you&apos;d rather run it yourself
+          </Link>
+        </p>
       </Section>
       <Closer
         title="What's coming, first."
-        body="Harbinger is early, and building in the open. Start a workspace on Cloud, or clone the repository and run it yourself."
+        body="Harbinger is early, and building fast. Start a workspace on Cloud: there's a free allowance every month, and beyond it you pay only for what you use."
       >
         <Link href="/signup" className={buttonVariants({ size: "lg" })}>
-          Get started on Cloud
+          Get started free
         </Link>
-        <a href={repoUrl} className={buttonVariants({ size: "lg", variant: "outline" })}>
-          Self-host on GitHub
-        </a>
+        <Link href="/pricing" className={buttonVariants({ size: "lg", variant: "outline" })}>
+          See pricing
+        </Link>
       </Closer>
     </MarketingPage>
   );

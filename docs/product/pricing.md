@@ -90,7 +90,9 @@ Discounts and credits for startups, non-profits, education and open-source proje
 ## Self-hosted
 
 Free and complete under the MIT License: every module and every feature, with no allowances. A self-hosted
-installation brings its own AI keys and email provider.
+installation runs on, and pays for, its own infrastructure, brings its own AI keys and email provider, and gets
+community support on Discord with no guarantees. The site leads with Cloud: self-hosting is answered in the pricing
+page's questions and on the open source page, never pitched beside the plans.
 
 ## Why it's shaped this way
 

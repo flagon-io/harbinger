@@ -9,7 +9,7 @@ import { publicPage } from "@/lib/metadata";
 export const metadata: Metadata = publicPage({
   title: "Harbinger Cloud",
   description:
-    "Harbinger, hosted by the people who build it. Hosting, upgrades, backups and security handled for you, on the same open source code you could run yourself.",
+    "Harbinger, hosted by the people who build it. Hosting, upgrades, backups and security handled for you. Free every month, then pay for what you use.",
   path: "/cloud",
 });
 
@@ -36,7 +36,7 @@ const handled = [
   },
   {
     title: "Your data, portable",
-    body: "Cloud runs the code that's public, so you're never locked in. If you'd rather run it yourself one day, you can.",
+    body: "Everything you put in, you can take out, whenever you like. Your data is yours, and exporting it is never behind a fee or a cap.",
   },
 ];
 
@@ -66,14 +66,14 @@ export default function Cloud() {
       <Section
         id="why"
         eyebrow="Why Cloud"
-        title="Same code, less to carry."
-        lede="Cloud isn't a different product. It's the open source suite, operated for you, and it's what pays for the open source project."
+        title="All of it, nothing to carry."
+        lede="Cloud is Harbinger as it's meant to be used: the whole suite, operated by the people who build it."
         muted
       >
         <div className="max-w-measure">
           <Checklist
             items={[
-              "Every feature on every plan, single sign-on included: Cloud and self-hosted run the same code.",
+              "Every feature on every workspace, single sign-on included, with unlimited members.",
               "Integrations included, so it works beside the tools you already have from the first day.",
               "Make a workspace in a minute, and invite your team when you're ready.",
               "Free every month, then pay for what you use at a printed markup, with a spend cap you set.",
@@ -83,9 +83,9 @@ export default function Cloud() {
       </Section>
       <Related
         links={[
-          { href: "/pricing", title: "Pricing", line: "Cloud's plans, and self-hosting, side by side." },
+          { href: "/pricing", title: "Pricing", line: "The free allowance, the rates, and what a month might cost." },
           { href: "/platform", title: "Product", line: "Every module, area by area, and how far along each is." },
-          { href: "/open-source", title: "Self-host instead", line: "Run the same code on your own servers." },
+          { href: "/security", title: "Security", line: "How your workspace's data is kept safe and apart." },
         ]}
       />
       <Closer title="Get in early." body="Cloud is opening in stages. Sign up now and your workspace is first in line.">

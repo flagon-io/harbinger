@@ -1,6 +1,6 @@
 "use client";
 
-import { BookOpenIcon, CodeXmlIcon, LayersIcon, LogInIcon, MenuIcon, TagIcon } from "lucide-react";
+import { BookOpenIcon, LayersIcon, LogInIcon, MenuIcon, TagIcon } from "lucide-react";
 import Link from "next/link";
 
 import { ThemeSubmenu } from "@harbinger/ui/components/theme-toggle";
@@ -19,7 +19,6 @@ import { mainLinks } from "@/lib/marketing";
 const icons: Record<(typeof mainLinks)[number]["href"], typeof LayersIcon> = {
   "/platform": LayersIcon,
   "/pricing": TagIcon,
-  "/open-source": CodeXmlIcon,
 };
 
 // The header's links that don't fit below lg, signed out: there the header keeps its name, Sign up and this menu,

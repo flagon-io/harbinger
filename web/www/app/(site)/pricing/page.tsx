@@ -6,8 +6,7 @@ import { buttonVariants } from "@harbinger/ui/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableRow } from "@harbinger/ui/components/ui/table";
 import { cn } from "@harbinger/ui/lib/utils";
 
-import { Checklist, Closer, Faq, MarketingPage, PageHero, Points, Section } from "../marketing";
-import { repoUrl } from "@/lib/marketing";
+import { Checklist, Closer, Faq, MarketingPage, PageHero, Points, Section, textLink } from "../marketing";
 import { publicPage } from "@/lib/metadata";
 import {
   examples,
@@ -23,7 +22,7 @@ import {
 export const metadata: Metadata = publicPage({
   title: "Pricing",
   description:
-    "Free every month, then pay for what you use, at cost plus a markup we print. Every feature for everyone, unlimited members, no per-seat pricing. Self-hosting is free under the MIT License.",
+    "Free every month, then pay for what you use, at cost plus a markup we print. Every feature for everyone, unlimited members, no per-seat pricing.",
   path: "/pricing",
 });
 
@@ -59,7 +58,7 @@ const questions = [
   },
   {
     q: "Is single sign-on extra?",
-    a: "No. Single sign-on, SAML, SCIM, audit logs and every other feature are on for everyone, free workspaces and self-hosted included.",
+    a: "No. Single sign-on, SAML, SCIM, audit logs and every other feature are on for everyone, free workspaces included.",
   },
   {
     q: "Does sign-in email count against my allowance?",
@@ -68,6 +67,24 @@ const questions = [
   {
     q: "What if running Harbinger gets cheaper?",
     a: "Then the rates come down. Prices follow our cost, at the markups printed on this page.",
+  },
+  {
+    q: "Is Harbinger open source? Can I host it myself?",
+    a: (
+      <>
+        <p>
+          Yes. It&apos;s open source under the MIT License, with every feature included. If you host it yourself, you
+          run and pay for your own infrastructure, and bring your own AI keys and email provider. Support is from the
+          community on Discord, with no guarantees. For most teams, Cloud&apos;s free allowance is the easier way to
+          start.
+        </p>
+        <p className="mt-3">
+          <Link href="/open-source" className={textLink}>
+            About open source
+          </Link>
+        </p>
+      </>
+    ),
   },
 ];
 
@@ -86,8 +103,8 @@ export default function Pricing() {
           <div className="flex flex-col gap-1">
             <p className="font-medium">Every feature for everyone. Unlimited members.</p>
             <p className="text-sm text-pretty text-muted-foreground">
-              Single sign-on, SAML, SCIM, the API and MCP, integrations and every module, on every workspace and when
-              you host it yourself. No per-seat pricing, ever.
+              Single sign-on, SAML, SCIM, the API and MCP, integrations and every module, on every workspace. No
+              per-seat pricing, ever.
             </p>
           </div>
         </div>
@@ -261,35 +278,19 @@ export default function Pricing() {
       >
         <Points items={programs} columns={2} />
       </Section>
-      <Section
-        id="self-hosted"
-        eyebrow="Self-hosted"
-        title="Free and complete, under the MIT License."
-        lede="The whole suite on your own servers, at no cost: every module, every feature, no allowances. Bring your own AI keys and email provider."
-        muted
-      >
-        <div className="flex flex-wrap gap-3">
-          <a href={repoUrl} className={buttonVariants({ variant: "outline" })}>
-            Self-host on GitHub
-          </a>
-          <Link href="/open-source" className={buttonVariants({ variant: "ghost" })}>
-            About open source
-          </Link>
-        </div>
-      </Section>
-      <Section id="faq" eyebrow="Questions" title="What people ask.">
+      <Section id="faq" eyebrow="Questions" title="What people ask." muted>
         <Faq items={questions} />
       </Section>
       <Closer
         title="Start free."
-        body="Make a workspace and use the free allowance every month, with every feature and unlimited members. Or clone the repository and run it yourself."
+        body="Make a workspace and use the free allowance every month, with every feature and unlimited members. No card needed."
       >
         <Link href="/signup" className={buttonVariants({ size: "lg" })}>
-          Get started on Cloud
+          Get started free
         </Link>
-        <a href={repoUrl} className={buttonVariants({ size: "lg", variant: "outline" })}>
-          Self-host on GitHub
-        </a>
+        <Link href="/contact" className={buttonVariants({ size: "lg", variant: "outline" })}>
+          Talk to us
+        </Link>
       </Closer>
     </MarketingPage>
   );
