@@ -175,8 +175,8 @@ func TestEdge(t *testing.T) {
 func TestUnauthorizedChallenges(t *testing.T) {
 	h := New(discard(), testConfig, Edge{Credentials: fakeSessions{"alice-token": alice}, Workspaces: fakeWorkspaces{}},
 		whoService{}, refusingService{})
-	realm := `Bearer realm="harbinger"`
-	invalid := `Bearer realm="harbinger", error="invalid_token"`
+	realm := `Bearer realm="harbinger", resource_metadata="https://api.example.test/.well-known/oauth-protected-resource"`
+	invalid := `Bearer realm="harbinger", resource_metadata="https://api.example.test/.well-known/oauth-protected-resource", error="invalid_token"`
 	for _, tc := range []struct {
 		path, authorization string
 		status              int
@@ -285,10 +285,10 @@ func TestDocumentDeclaresSecurity(t *testing.T) {
 func TestScopes(t *testing.T) {
 	h := New(discard(), testConfig, Edge{Credentials: fakeSessions{"alice-token": alice}, Workspaces: fakeWorkspaces{}},
 		whoService{})
-	kind := `Bearer realm="harbinger", error="insufficient_scope", error_description="This takes a signed-in ` +
+	kind := `Bearer realm="harbinger", resource_metadata="https://api.example.test/.well-known/oauth-protected-resource", error="insufficient_scope", error_description="This takes a signed-in ` +
 		`session: a token can't do it."`
 	lacks := func(scopes string) string {
-		return `Bearer realm="harbinger", error="insufficient_scope", error_description="This token lacks the ` +
+		return `Bearer realm="harbinger", resource_metadata="https://api.example.test/.well-known/oauth-protected-resource", error="insufficient_scope", error_description="This token lacks the ` +
 			`scopes this needs.", scope="` + scopes + `"`
 	}
 	for _, tc := range []struct {
@@ -331,7 +331,7 @@ func TestScopes(t *testing.T) {
 func TestOAuthAccessTokens(t *testing.T) {
 	h := New(discard(), testConfig, Edge{Credentials: fakeSessions{"alice-token": alice}, Workspaces: fakeWorkspaces{}},
 		whoService{})
-	invalid := `Bearer realm="harbinger", error="invalid_token"`
+	invalid := `Bearer realm="harbinger", resource_metadata="https://api.example.test/.well-known/oauth-protected-resource", error="invalid_token"`
 	for _, tc := range []struct {
 		path, token string
 		status      int
@@ -347,14 +347,14 @@ func TestOAuthAccessTokens(t *testing.T) {
 		{ws(supply), "hba_all", 200, supply, ""},
 		{ws(globex), "hba_all", 404, uuid.Nil(), ""},
 		{"/who", "hba_acme", 200, uuid.Nil(), ""},
-		{"/scoped/who", "hba_acme", 403, uuid.Nil(), `Bearer realm="harbinger", error="insufficient_scope", ` +
+		{"/scoped/who", "hba_acme", 403, uuid.Nil(), `Bearer realm="harbinger", resource_metadata="https://api.example.test/.well-known/oauth-protected-resource", error="insufficient_scope", ` +
 			`error_description="This token lacks the scopes this needs.", scope="user:read"`},
-		{"/me/who", "hba_all", 403, uuid.Nil(), `Bearer realm="harbinger", error="insufficient_scope", ` +
+		{"/me/who", "hba_all", 403, uuid.Nil(), `Bearer realm="harbinger", resource_metadata="https://api.example.test/.well-known/oauth-protected-resource", error="insufficient_scope", ` +
 			`error_description="This takes a signed-in session: a token can't do it."`},
 		{ws(acme), "hba_mcp", 401, uuid.Nil(), invalid},
 		{"/who", "hba_mcp", 401, uuid.Nil(), invalid},
 		{"/who", "hba_revoked", 401, uuid.Nil(), invalid},
-		{ws(acme), "hbi_bot", 403, uuid.Nil(), `Bearer realm="harbinger", error="insufficient_scope", ` +
+		{ws(acme), "hbi_bot", 403, uuid.Nil(), `Bearer realm="harbinger", resource_metadata="https://api.example.test/.well-known/oauth-protected-resource", error="insufficient_scope", ` +
 			`error_description="This takes a signed-in session: a token can't do it."`},
 	} {
 		rec := get(h, tc.path, http.Header{"Authorization": {"Bearer " + tc.token}})

@@ -144,7 +144,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	default:
 		status, res := s.serve(c)
 		if status == http.StatusForbidden { // a tool call without the scopes it needs: the spec's step-up challenge
-			w.Header().Set("WWW-Authenticate", res.challenge+`, resource_metadata="`+s.ResourceMetadata+`"`)
+			w.Header().Set("WWW-Authenticate", res.challenge) // the edge's, naming this resource's metadata
 		}
 		write(w, status, res.response)
 	}
@@ -174,8 +174,7 @@ func (s *Server) authenticate(r *http.Request) (context.Context, int) {
 // challenge is a 401's WWW-Authenticate: where the resource's metadata is, and the scopes basic use needs; with
 // error="invalid_token" when the request sent a token that won't do here.
 func (s *Server) challenge(sentToken bool) string {
-	return httpapi.Challenge(sentToken) + `, resource_metadata="` + s.ResourceMetadata + `", scope="` +
-		strings.Join(BasicScopes, " ") + `"`
+	return httpapi.Challenge(s.ResourceMetadata, sentToken) + `, scope="` + strings.Join(BasicScopes, " ") + `"`
 }
 
 // read reads and checks the request: one JSON-RPC message, of a version served, its headers matching its body.

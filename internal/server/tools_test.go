@@ -100,9 +100,9 @@ func TestTools(t *testing.T) {
 	}
 
 	rec = callTool(h, "hba_mcp", "get-scoped-who", map[string]any{})
-	want := `Bearer realm="harbinger", error="insufficient_scope", error_description="This token lacks the scopes ` +
-		`this needs.", scope="user:read", resource_metadata="https://mcp.example.test/.well-known/` +
-		`oauth-protected-resource"`
+	want := `Bearer realm="harbinger", resource_metadata="https://mcp.example.test/.well-known/` +
+		`oauth-protected-resource", error="insufficient_scope", error_description="This token lacks the ` +
+		`scopes this needs.", scope="user:read"`
 	if rec.Code != http.StatusForbidden || rec.Header().Get("WWW-Authenticate") != want ||
 		!strings.Contains(decode(t, rec).Error.Message, "user:read") {
 		t.Errorf("without its scopes: %d %q %s, want 403 with %q", rec.Code, rec.Header().Get("WWW-Authenticate"),

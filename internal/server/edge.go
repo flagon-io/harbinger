@@ -51,6 +51,9 @@ type Edge struct {
 	Credentials auth.Credentials
 	Workspaces  auth.Workspaces
 	Limits      *ratelimit.Limiter
+
+	// The metadata (RFC 9728) a refusal's challenge names, the REST API's and the MCP server's: set by New.
+	apiMetadata, mcpMetadata string
 }
 
 // WorkspaceParam is the path parameter naming the workspace an operation acts in, by its ID:
@@ -104,7 +107,12 @@ func (e Edge) middleware(api huma.API) func(huma.Context, func(huma.Context)) {
 				return
 			}
 		}
-		if status, msg := permit(ctx, hctx); status != 0 {
+		// A refusal names its resource's metadata: a tool call's is the MCP server's, whatever operation it reaches.
+		resourceMetadata := e.apiMetadata
+		if dispatched {
+			resourceMetadata = e.mcpMetadata
+		}
+		if status, msg := permit(ctx, hctx, resourceMetadata); status != 0 {
 			_ = huma.WriteErr(api, hctx, status, msg)
 			return
 		}
@@ -162,7 +170,7 @@ func requireSecurity(_ *huma.OpenAPI, op *huma.Operation) {
 // permit checks the request's principal against what its operation's Security declares, and returns the status and
 // message refusing it, or 0: 401 proving no one, 403 by a kind of credential the operation doesn't take, or by a
 // token without the scopes it needs, each 403 with its challenge (httpapi.ScopeChallenge).
-func permit(ctx context.Context, hctx huma.Context) (int, string) {
+func permit(ctx context.Context, hctx huma.Context, resourceMetadata string) (int, string) {
 	req := auth.Required(hctx.Operation().Security)
 	if !req.Declared() {
 		return 0, ""
@@ -173,12 +181,12 @@ func permit(ctx context.Context, hctx huma.Context) (int, string) {
 	}
 	if !req.Takes(p.Kind) {
 		hctx.SetHeader("WWW-Authenticate",
-			httpapi.ScopeChallenge("This takes a signed-in session: a token can't do it."))
+			httpapi.ScopeChallenge(resourceMetadata, "This takes a signed-in session: a token can't do it."))
 		return http.StatusForbidden, "Only a signed-in session can do this, not a token."
 	}
 	if missing := req.Missing(p); len(missing) > 0 {
 		hctx.SetHeader("WWW-Authenticate",
-			httpapi.ScopeChallenge("This token lacks the scopes this needs.", missing...))
+			httpapi.ScopeChallenge(resourceMetadata, "This token lacks the scopes this needs.", missing...))
 		return http.StatusForbidden, "This token doesn't have the scopes this needs: " +
 			strings.Join(missing, ", ") + "."
 	}

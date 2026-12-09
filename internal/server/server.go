@@ -21,26 +21,33 @@ import (
 
 // Handler is the API: its routes behind the request ID, the response headers and the access log.
 type Handler struct {
-	api      huma.API
-	mux      *http.ServeMux
-	log      *slog.Logger
-	env      config.Env
-	headers  map[string]string
-	mcp      *mcpHost // the MCP server's own host, when it has one (registerMCP)
-	closed   bool     // coming soon: the probes alone are served
-	draining atomic.Bool
+	api     huma.API
+	mux     *http.ServeMux
+	log     *slog.Logger
+	env     config.Env
+	headers map[string]string
+	mcp     *mcpHost // the MCP server's own host, when it has one (registerMCP)
+	closed  bool     // coming soon: the probes alone are served
+	// The metadata (RFC 9728) a 401's challenge names: the REST API's, and on the MCP server's host, its own.
+	apiMetadata, mcpMetadata string
+	draining                 atomic.Bool
 }
 
 // New returns the API's handler for cfg's environment and public URL, hosting services, logging each request to log.
 // edge resolves each request's user and workspace before its operation runs. Two services claiming the same route is a
 // mistake caught here, as the API starts (http.ServeMux panics), never at the first request.
 func New(log *slog.Logger, cfg config.Config, edge Edge, services ...service.Service) *Handler {
-	h := &Handler{mux: http.NewServeMux(), log: log, env: cfg.Env, headers: responseHeaders(cfg.Env), closed: cfg.ComingSoon}
+	h := &Handler{mux: http.NewServeMux(), log: log, env: cfg.Env, headers: responseHeaders(cfg.Env), closed: cfg.ComingSoon,
+		apiMetadata: httpapi.ResourceMetadataURL(cfg.PublicURL), mcpMetadata: httpapi.ResourceMetadataURL(cfg.MCPPublicURL)}
+	edge.apiMetadata, edge.mcpMetadata = h.apiMetadata, h.mcpMetadata
 	h.api = httpapi.New(h.mux, cfg.PublicURL)
 	h.api.OpenAPI().OnAddOperation = append(h.api.OpenAPI().OnAddOperation, requireSecurity)
 	h.api.UseMiddleware(edge.middleware(h.api))
 	for _, svc := range services {
 		svc.Register(h.api)
+		if r, ok := svc.(service.Router); ok {
+			r.Routes(h.mux)
+		}
 	}
 	h.registerProbes()
 	h.registerMCP(cfg, edge)
@@ -68,12 +75,16 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	rejected := new(bool) // set by the edge when the request's token isn't a live session's
 	ctx := context.WithValue(auth.WithClientIP(WithRequestID(r.Context(), id), clientIP(h.env, r)), rejectedTokenKey{}, rejected)
 	r = r.WithContext(ctx)
-	rec := &statusRecorder{ResponseWriter: w, status: http.StatusOK, rejectedToken: rejected}
 	// The MCP server's host has its own routes, and nothing of the API's: chosen by the configured host, which a
 	// request can only match, never name.
 	mux, onMCP := h.mux, h.mcp != nil && h.mcp.serves(r.Host)
 	if onMCP {
 		mux = h.mcp.mux
+	}
+	rec := &statusRecorder{ResponseWriter: w, status: http.StatusOK, rejectedToken: rejected,
+		resourceMetadata: h.apiMetadata}
+	if onMCP {
+		rec.resourceMetadata = h.mcpMetadata
 	}
 	probe := !onMCP && isProbe(r.URL.Path)
 	if h.closed && !probe {
@@ -161,8 +172,9 @@ func responseHeaders(env config.Env) map[string]string {
 // (httpapi.Challenge): the one place a 401 gets WWW-Authenticate, so none can go without.
 type statusRecorder struct {
 	http.ResponseWriter
-	status        int
-	rejectedToken *bool
+	status           int
+	rejectedToken    *bool
+	resourceMetadata string
 }
 
 func (r *statusRecorder) WriteHeader(code int) {
@@ -171,7 +183,7 @@ func (r *statusRecorder) WriteHeader(code int) {
 		r.Header().Set("Cache-Control", CacheError) // an error is about this request: never kept, never reused
 	}
 	if code == http.StatusUnauthorized && r.Header().Get("WWW-Authenticate") == "" {
-		r.Header().Set("WWW-Authenticate", httpapi.Challenge(r.rejectedToken != nil && *r.rejectedToken))
+		r.Header().Set("WWW-Authenticate", httpapi.Challenge(r.resourceMetadata, r.rejectedToken != nil && *r.rejectedToken))
 	}
 	r.ResponseWriter.WriteHeader(code)
 }

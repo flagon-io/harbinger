@@ -1,0 +1,96 @@
+package apps
+
+import (
+	"encoding/json"
+	"net/http"
+
+	"github.com/flagon-io/harbinger/internal/auth"
+	"github.com/flagon-io/harbinger/internal/credential"
+	"github.com/flagon-io/harbinger/internal/httpapi"
+	"github.com/flagon-io/harbinger/internal/scope"
+)
+
+// The metadata a client reads to find how to authorize (docs/engineering/apps.md#endpoints): the authorization
+// server's (RFC 8414), and the REST API's as a protected resource (RFC 9728). Every URL in
+// them is built from the API's public URL, never from a request's Host, so a request can't make them point elsewhere.
+const AuthorizationServerMetadataPath = "/.well-known/oauth-authorization-server"
+
+// The authorization server's endpoints on the API.
+const (
+	TokenPath  = "/oauth/token"
+	RevokePath = "/oauth/revoke"
+)
+
+// WithPublicURL returns the service at the API's public URL (https://api.useharbinger.com), the issuer and the base
+// of every URL its metadata names, with the MCP server at mcpURL (config.MCPPublicURL), the resource its tokens are
+// issued for.
+func (s *Service) WithPublicURL(publicURL, mcpURL string) *Service {
+	s.publicURL, s.mcpURL = publicURL, mcpURL
+	return s
+}
+
+// resourceURL is the URL a resource is named by (RFC 8707): the API's for the REST API, and the MCP server's own.
+func (s *Service) resourceURL(r auth.Resource) string {
+	if r == auth.ResourceMCP {
+		return s.mcpURL
+	}
+	return s.publicURL
+}
+
+// Routes implements service.Router: the authorization server's metadata, and the REST API's. The MCP server serves
+// its own, on its host (internal/mcp).
+func (s *Service) Routes(mux *http.ServeMux) {
+	mux.HandleFunc("GET "+AuthorizationServerMetadataPath, s.authorizationServerMetadata)
+	mux.HandleFunc("GET "+httpapi.ResourceMetadataPath(s.publicURL), s.resourceMetadata(auth.ResourceAPI))
+}
+
+// oauthScopes are the scopes an OAuth access token may hold, by name.
+func oauthScopes() []string {
+	var names []string
+	for _, sc := range scope.All() {
+		if scope.Holds(credential.OAuthAccessToken, sc.Name) {
+			names = append(names, sc.Name)
+		}
+	}
+	return names
+}
+
+func (s *Service) authorizationServerMetadata(w http.ResponseWriter, _ *http.Request) {
+	writeMetadata(w, map[string]any{
+		"issuer":                                         s.publicURL,
+		"authorization_endpoint":                         httpapi.AuthorizeURL(s.publicURL),
+		"token_endpoint":                                 s.publicURL + TokenPath,
+		"revocation_endpoint":                            s.publicURL + RevokePath,
+		"response_types_supported":                       []string{"code"},
+		"response_modes_supported":                       []string{"query"},
+		"grant_types_supported":                          []string{"authorization_code", "refresh_token"},
+		"code_challenge_methods_supported":               []string{"S256"},
+		"token_endpoint_auth_methods_supported":          []string{"none"},
+		"revocation_endpoint_auth_methods_supported":     []string{"none"},
+		"scopes_supported":                               oauthScopes(),
+		"client_id_metadata_document_supported":          true,
+		"authorization_response_iss_parameter_supported": true,
+		"service_documentation":                          httpapi.ReferenceURL(s.publicURL),
+	})
+}
+
+func (s *Service) resourceMetadata(r auth.Resource) http.HandlerFunc {
+	return func(w http.ResponseWriter, _ *http.Request) {
+		writeMetadata(w, map[string]any{
+			"resource":                 s.resourceURL(r),
+			"authorization_servers":    []string{s.publicURL},
+			"scopes_supported":         oauthScopes(),
+			"bearer_methods_supported": []string{"header"},
+			"resource_documentation":   httpapi.ReferenceURL(s.publicURL),
+		})
+	}
+}
+
+// writeMetadata answers with a metadata document: public, the same for everyone, so any origin may read it and a
+// cache may keep it an hour.
+func writeMetadata(w http.ResponseWriter, doc map[string]any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "public, max-age=3600")
+	w.Header().Set("Access-Control-Allow-Origin", "*")
+	_ = json.NewEncoder(w).Encode(doc)
+}
