@@ -29,9 +29,10 @@ function block(source: string, opener: string): string {
 
 const declared = (body: string) => new Set([...body.matchAll(/(--[\w-]+):/g)].map((m) => m[1]));
 
-// What the structure reads but doesn't set itself: the brand's to set. Tailwind's own (--tw-*, --spacing), shadcn's
-// sidebar width (set inline) and code's colors (set inline by the highlighter) aren't.
-const own = declared(structure);
+// What the structure reads but doesn't set for the page (its measures in :root, its mapping in @theme): the brand's to
+// set. A rule may set a brand's variable for its own element (cta), which doesn't count. Tailwind's own (--tw-*,
+// --spacing), shadcn's sidebar width (set inline) and code's colors (set inline by the highlighter) aren't the brand's.
+const own = new Set([...declared(block(structure, ":root {")), ...declared(block(structure, "@theme inline {"))]);
 const required = [...new Set([...structure.matchAll(/var\((--[\w-]+)/g)].map((m) => m[1]))].filter(
   (name) => !own.has(name) && !/^--(tw-|spacing|sidebar-width|shiki-)/.test(name),
 );
@@ -50,7 +51,15 @@ test("there's a file for each brand, and the default is one of them", () => {
 });
 
 test("the structure reads the faces, the corners, the titles and the colors from the brand", () => {
-  for (const name of ["--face-sans", "--face-display", "--display-weight", "--radius", "--streak"]) {
+  for (const name of [
+    "--face-sans",
+    "--face-display",
+    "--display-weight",
+    "--radius",
+    "--control-shape",
+    "--cta-shape",
+    "--streak",
+  ]) {
     assert.ok(required.includes(name), `globals.css reads ${name}`);
   }
   assert.ok(colors.length > 30);

@@ -201,6 +201,37 @@
   background-color: color-mix(in oklab, var(--destructive) 85%, var(--foreground));
 }
 
+/* Ours: every button's shape and label are the brand's, not shadcn's rounded-md in sentence case. Where the browser can
+   shape a corner (corner-shape), its radii are --control-shape in the shape --control-corner-shape, so the border, the
+   background and the focus ring all follow it; elsewhere --control-radius, the brand's fallback, so a corner the
+   browser can't shape is never rounded by accident. The label takes the brand's case and tracking. A louder button
+   (the marketing site's, `cta` below) sets the same variables on itself. Matched by the class buttonVariants gives
+   every button (shadcn's Button, and a link drawn as one), so it holds without editing shadcn's file. Plain CSS
+   outside any layer outranks each size's rounded-* utility. In a button group the buttons join square.
+   shadcn override: button-shape */
+.group\/button {
+  border-radius: var(--control-radius);
+  text-transform: var(--control-case);
+  letter-spacing: var(--control-tracking);
+}
+@supports (corner-shape: bevel) {
+  .group\/button {
+    border-radius: var(--control-shape);
+    corner-shape: var(--control-corner-shape);
+  }
+}
+[data-slot="button-group"] > .group\/button {
+  border-radius: 0;
+}
+
+/* Ours: a button at the brand's louder intensity, the marketing site's: the brand's own shape, case and tracking for
+   it, through the variables the rule above reads. */
+@utility cta {
+  --control-shape: var(--cta-shape);
+  --control-case: var(--cta-case);
+  --control-tracking: var(--cta-tracking);
+}
+
 /* Ours: a partly checked checkbox (Base UI's indeterminate: some of what it stands for, not all) looks chosen and
    shows a dash. shadcn's draws its check for both states, and paints only a checked one, so "some" read as "all".
    shadcn override: checkbox-indeterminate */
