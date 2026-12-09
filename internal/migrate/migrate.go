@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/pressly/goose/v3"
 	"github.com/pressly/goose/v3/lock"
@@ -32,6 +33,35 @@ const AppRole = "harbinger_app"
 // LockTimeout is how long a migration waits for a lock before failing: a migration stuck behind a long transaction
 // would otherwise queue every query on that table behind itself. It fails fast instead, to be run again.
 const LockTimeout = 5 * time.Second
+
+// ConnectWaits are the pauses between attempts to connect, about 15 seconds in all: a release command that meets a
+// moment's network trouble on its way to Postgres tries again rather than failing the deploy. Only connecting is
+// tried again, before anything has run, and never an answer from Postgres itself, such as a wrong password.
+var ConnectWaits = []time.Duration{time.Second, 2 * time.Second, 4 * time.Second, 8 * time.Second}
+
+// connect connects with dial, trying again after each of waits while the failure is the connection's rather than
+// Postgres's answer.
+func connect(ctx context.Context, log *slog.Logger, cfg *pgx.ConnConfig,
+	dial func(context.Context, *pgx.ConnConfig) (*pgx.Conn, error), waits []time.Duration,
+) (*pgx.Conn, error) {
+	for attempt := 0; ; attempt++ {
+		conn, err := dial(ctx, cfg)
+		if err == nil {
+			return conn, nil
+		}
+		var answer *pgconn.PgError
+		if errors.As(err, &answer) || attempt >= len(waits) || ctx.Err() != nil {
+			return nil, err
+		}
+		log.WarnContext(ctx, "connecting to the database failed, trying again",
+			"attempt", attempt+1, "wait", waits[attempt].String(), "error", err)
+		select {
+		case <-ctx.Done():
+			return nil, err
+		case <-time.After(waits[attempt]):
+		}
+	}
+}
 
 // Source is one service's migrations.
 type Source struct {
@@ -49,7 +79,7 @@ func Up(ctx context.Context, log *slog.Logger, ownerURL string, sources []Source
 	cfg.RuntimeParams["lock_timeout"] = fmt.Sprint(LockTimeout.Milliseconds())
 	// One migrate at a time, whoever runs it: two deploys' release commands, or test packages migrating side by side.
 	// The lock is the session's, released when conn closes, however Up returns.
-	conn, err := pgx.ConnectConfig(ctx, cfg)
+	conn, err := connect(ctx, log, cfg, pgx.ConnectConfig, ConnectWaits)
 	if err != nil {
 		return err
 	}
