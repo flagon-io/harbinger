@@ -87,7 +87,7 @@ The action returns what went wrong, or `undefined` once it's done. The dialog st
 - The dialog is an alert dialog: focus moves into it, Escape cancels (unless the action is running), and focus goes
   back to the trigger when it's cancelled.
 - When the action works, the trigger is often gone with its row. Move focus in `onConfirmed` to something that's still
-  there, such as the list's heading (SettingsSection's takes focus).
+  there, such as the list's heading ([SettingsSection](/design-system/components/settings-section)'s takes focus).
 - Where every row reads "Revoke", name each for its row with `ariaLabel`, or `id` and `ariaLabelledBy`, keeping the
   visible label first so speaking it still finds the button.
 - The error is `role="alert"`, so it's announced as it appears.

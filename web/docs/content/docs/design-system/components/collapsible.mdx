@@ -1,0 +1,52 @@
+---
+title: Collapsible
+description: One block of content, shown or hidden by a trigger.
+kind: reference
+owner: "@syntaqx"
+reviewed: 2026-12-08
+---
+
+<ComponentPreview name="collapsible/demo" />
+
+A collapsible shows or hides one block under a trigger: the rest of a list, settings few people need. It has no look
+of its own; the trigger and the content are yours.
+
+**Not for:** several sections under headings, which is an [Accordion](/design-system/components/accordion); content
+over the page, which is a [Popover](/design-system/components/popover) or a [Dialog](/design-system/components/dialog).
+
+```tsx
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@harbinger/ui/components/ui/collapsible";
+```
+
+## Examples
+
+### Advanced settings
+
+The trigger's chevron turns with `group-data-panel-open:rotate-90`, from the state Base UI sets on it.
+
+<ComponentPreview name="collapsible/advanced" />
+
+## Props
+
+<PropsTable
+  of="Collapsible"
+  props={[
+    { name: "defaultOpen", type: "boolean", default: "false", description: "Open to begin with." },
+    { name: "open", type: "boolean", description: "Whether it's open, when you control it." },
+    { name: "onOpenChange", type: "(open: boolean) => void", description: "Called as it opens or closes." },
+    { name: "disabled", type: "boolean", default: "false", description: "Can't be opened or closed." },
+  ]}
+/>
+
+`CollapsibleTrigger` takes `render` to be one of our buttons. Base UI's
+[Collapsible](https://base-ui.com/react/components/collapsible) has the rest.
+
+## Accessibility
+
+- The trigger is a button with `aria-expanded` and `aria-controls`. An icon-only trigger needs an `aria-label` that
+  says what it shows ("Show all activity").
+- Hidden content isn't focusable or read until it opens.
+
+## House rules
+
+- Don't fold away a form's required fields: an error in a closed panel can't be seen.

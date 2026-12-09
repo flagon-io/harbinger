@@ -1,0 +1,73 @@
+---
+title: Resizable
+description: Panels side by side, or stacked, with a handle to drag between them.
+kind: reference
+owner: "@syntaqx"
+reviewed: 2026-12-08
+---
+
+<ComponentPreview name="resizable/demo" align="start" />
+
+Resizable panels split a space in two or more, with handles people drag (or move by keyboard) to give one more room: a
+list beside the record it opens, an editor over its preview.
+
+**Not for:** a workspace's navigation, which is the [Sidebar](/design-system/components/sidebar); a panel that opens
+over the page, which is a [Sheet](/design-system/components/sheet). On a phone, stack the panels instead.
+
+```tsx
+import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@harbinger/ui/components/ui/resizable";
+```
+
+## Examples
+
+### Stacked
+
+<ComponentPreview name="resizable/vertical" align="start" />
+
+## Props
+
+<PropsTable
+  of="ResizablePanelGroup"
+  props={[
+    {
+      name: "orientation",
+      type: '"horizontal" | "vertical"',
+      default: '"horizontal"',
+      description: "Side by side, or stacked.",
+    },
+    {
+      name: "onLayoutChange",
+      type: "(layout) => void",
+      description: "Called as the panels' sizes change, to keep them.",
+    },
+  ]}
+/>
+
+<PropsTable
+  of="ResizablePanel"
+  props={[
+    {
+      name: "defaultSize",
+      type: "number | string",
+      description: 'Its size to begin with: a number is pixels, "35%" a share.',
+    },
+    { name: "minSize", type: "number | string", description: "The smallest it can be dragged to." },
+    { name: "maxSize", type: "number | string", description: "The largest it can be dragged to." },
+  ]}
+/>
+
+<PropsTable
+  of="ResizableHandle"
+  props={[{ name: "withHandle", type: "boolean", default: "false", description: "Draws a grip on the line." }]}
+/>
+
+shadcn's [Resizable](https://ui.shadcn.com/docs/components/base/resizable) has the rest.
+
+## Accessibility
+
+- Each handle is a focusable separator: the arrow keys resize, Home and End go to the limits.
+- Give each panel a `minSize`, so nothing can be dragged out of reach.
+
+## House rules
+
+- Keep sizes people chose (`onLayoutChange`) when the layout is somewhere they return to.

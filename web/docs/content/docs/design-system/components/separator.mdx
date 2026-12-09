@@ -1,0 +1,52 @@
+---
+title: Separator
+description: A thin rule between groups of content, across or down.
+kind: reference
+owner: "@syntaqx"
+reviewed: 2026-12-08
+---
+
+<ComponentPreview name="separator/demo" />
+
+A separator is a one-pixel rule in the border's color between groups: sections of a panel, links in a row, items in a
+menu.
+
+**Not for:** spacing alone, which is a gap; a form's actions, whose rule is the `border-t` over them; a list's rows,
+which are a bordered list with `divide-y` or rows of [Item](/design-system/components/item).
+
+```tsx
+import { Separator } from "@harbinger/ui/components/ui/separator";
+```
+
+## Orientation
+
+<VariantsGrid>
+  <ComponentPreview name="separator/horizontal" title="Horizontal" />
+  <ComponentPreview name="separator/vertical" title="Vertical" />
+</VariantsGrid>
+
+A vertical separator stretches to its row's height; give the row one (`h-5`).
+
+## Props
+
+<PropsTable
+  props={[
+    {
+      name: "orientation",
+      type: '"horizontal" | "vertical"',
+      default: '"horizontal"',
+      description: "Across, or down.",
+    },
+  ]}
+/>
+
+Base UI's [Separator](https://base-ui.com/react/components/separator) has the rest.
+
+## Accessibility
+
+- It's `role="separator"`, announced as one. Between items that don't need it announced (links in a row), a
+  border or a gap reads more quietly.
+
+## House rules
+
+- Separators separate groups, never every item.

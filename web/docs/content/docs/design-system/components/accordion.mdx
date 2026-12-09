@@ -1,0 +1,59 @@
+---
+title: Accordion
+description: Sections stacked under their headings, each opened in place.
+kind: reference
+owner: "@syntaqx"
+reviewed: 2026-12-08
+---
+
+<ComponentPreview name="accordion/demo" />
+
+An accordion stacks sections under headings people scan, and opens one in place: questions and answers, a record's
+less-used details. By default one section is open at a time.
+
+**Not for:** one block shown or hidden, which is a [Collapsible](/design-system/components/collapsible); views of the
+same thing, which are [Tabs](/design-system/components/tabs). Never hide what most people need: put it on the page.
+
+```tsx
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@harbinger/ui/components/ui/accordion";
+```
+
+## Examples
+
+### Several open at once
+
+<ComponentPreview name="accordion/multiple" />
+
+## Props
+
+<PropsTable
+  of="Accordion"
+  props={[
+    { name: "defaultValue", type: "string[]", description: "The items open to begin with." },
+    { name: "value", type: "string[]", description: "The open items, when you control it." },
+    { name: "onValueChange", type: "(value: string[]) => void", description: "Called as items open and close." },
+    { name: "multiple", type: "boolean", default: "false", description: "Whether several items can be open at once." },
+    { name: "disabled", type: "boolean", default: "false", description: "Disables every item." },
+  ]}
+/>
+
+<PropsTable
+  of="AccordionItem"
+  props={[
+    { name: "value", type: "string", description: "Names the item in the accordion's value." },
+    { name: "disabled", type: "boolean", default: "false", description: "Can't be opened." },
+  ]}
+/>
+
+Base UI's [Accordion](https://base-ui.com/react/components/accordion) has the rest.
+
+## Accessibility
+
+- Each trigger is a button in a heading, with `aria-expanded`; Enter or Space opens and closes it, and Tab moves between
+  triggers.
+- The panel is labeled by its trigger. Write triggers as the question or the section's name.
+- Content in a closed panel isn't in the page's find (Ctrl+F); don't hide what people search for.
+
+## House rules
+
+- Triggers are short and distinct; a long answer goes in the panel.
