@@ -145,6 +145,21 @@ export function appComingSoonRedirect(pathname: string, environment: Environment
 }
 
 /**
+ * Whether the app is closed until launch (comingSoon), and the site it then sends everyone to. Closed needs a site:
+ * with SITE_PUBLIC_URL=none there's no coming-soon page to send anyone to, so that throws, naming both settings.
+ */
+export function appComingSoon(env: Record<string, string | undefined>): string | null {
+  if (!comingSoon(env)) {
+    return null;
+  }
+  const www = siteUrl(env, "www");
+  if (!www) {
+    throw new Error(`COMING_SOON is true, but ${siteSettings.www} is ${noAddress}: closing the app needs a site`);
+  }
+  return www;
+}
+
+/**
  * robots.txt, for a site at origin. Crawling is allowed in every environment: what keeps staging out of search is the
  * noindex every response carries outside production (responseHeaders), and a crawler that robots.txt turned away
  * would never fetch a page to read it, so a URL linked from elsewhere could still be listed, without its content.
@@ -223,6 +238,132 @@ export function siteUrls(environment: Environment): Record<Site, string> {
         docs: "http://localhost:3001",
       };
   }
+}
+
+/** An install's addresses: the site's and the docs' are null where the install has none. */
+export type SiteUrls = { www: string | null; app: string; api: string; mcp: string; docs: string | null };
+
+/**
+ * The setting each address is read from, named the same in every process that reads it. The API reads the MCP
+ * server's as MCP_PUBLIC_URL too, and its own as PUBLIC_URL.
+ */
+export const siteSettings = {
+  www: "SITE_PUBLIC_URL",
+  app: "APP_PUBLIC_URL",
+  api: "API_PUBLIC_URL",
+  mcp: "MCP_PUBLIC_URL",
+  docs: "DOCS_PUBLIC_URL",
+} as const satisfies Record<Site, string>;
+
+/** What a setting that may name no address says instead: that the install has none. */
+export const noAddress = "none";
+
+/** Harbinger Cloud's production addresses: what the docs are written with, and what localizeText rewrites. */
+export const productionUrls = {
+  www: "https://useharbinger.com",
+  app: "https://app.useharbinger.com",
+  api: "https://api.useharbinger.com",
+  mcp: "https://mcp.useharbinger.com",
+  docs: "https://docs.useharbinger.com",
+} as const satisfies Record<Site, string>;
+
+/** Each address with APP_ENV=local, where every setting has a default: `make dev`'s ports, and the API's /mcp. */
+export const localUrls = {
+  www: "http://localhost:3000",
+  app: "http://localhost:3002",
+  api: "http://localhost:8080",
+  mcp: "http://localhost:8080/mcp",
+  docs: "http://localhost:3001",
+} as const satisfies Record<Site, string>;
+
+const examples: Record<Site, string> = {
+  www: "https://example.com",
+  app: "https://app.example.com",
+  api: "https://api.example.com",
+  mcp: "https://mcp.example.com",
+  docs: "https://docs.example.com",
+};
+
+type Env = Record<string, string | undefined>;
+
+/**
+ * One of the install's addresses, from its setting (siteSettings): never from a request's Host header, and never
+ * assumed from APP_ENV, so an install links only to its own. Required outside local, where it defaults to localUrls.
+ * The site and the docs are optional: their setting may say "none", and has to, so neither is ever left out by a
+ * setting someone forgot. Null then.
+ *
+ * Each is an origin (scheme and host, and a port if it has one), but the MCP server's, which may have a path. HTTPS
+ * outside local and test, but for a loopback host (http://localhost:3002), whose traffic never leaves the machine.
+ * Throws on anything else, naming the setting and what it takes, never its value.
+ */
+export function siteUrl(env: Env, site: "app" | "api" | "mcp"): string;
+export function siteUrl(env: Env, site: Site): string | null;
+export function siteUrl(env: Env, site: Site): string | null {
+  const environment = loadEnvironment(env);
+  const name = siteSettings[site];
+  const optional = site === "www" || site === "docs";
+  const takes =
+    `${site === "mcp" ? "a URL" : "an origin"}, such as ${examples[site]}` + (optional ? `, or ${noAddress}` : "");
+  const raw = env[name] || (environment === "local" ? localUrls[site] : undefined);
+  if (!raw) {
+    throw new Error(`${name} is not set in ${environment}: it takes ${takes}`);
+  }
+  if (raw === noAddress) {
+    if (!optional) {
+      throw new Error(`${name} can't be ${noAddress}: it takes ${takes}`);
+    }
+    return null;
+  }
+  return addressSetting(name, raw, environment, site === "mcp", takes);
+}
+
+/** The install's policies, which the sign-up form and the sign-in pages link to. */
+export type Policy = "terms" | "privacy" | "security";
+
+/** The setting each policy's address is read from. */
+export const policySettings = {
+  terms: "TERMS_OF_SERVICE_URL",
+  privacy: "PRIVACY_POLICY_URL",
+  security: "SECURITY_POLICY_URL",
+} as const satisfies Record<Policy, string>;
+
+/**
+ * A policy's address, from its setting (policySettings), or null where the install has none. They're the operator's
+ * own: whoever signs up agrees to the policies of whoever runs the install. Required outside local, where each is the
+ * local site's page (/terms, /privacy, /security); "none" leaves it out, said rather than assumed, so a policy is never
+ * dropped by a setting someone forgot. A URL, path and all, HTTPS outside local and test but for a loopback host.
+ */
+export function policyUrl(env: Env, policy: Policy): string | null {
+  const environment = loadEnvironment(env);
+  const name = policySettings[policy];
+  const takes = `a URL, such as https://example.com/${policy}, or ${noAddress}`;
+  const raw = env[name] || (environment === "local" ? `${localUrls.www}/${policy}` : undefined);
+  if (!raw) {
+    throw new Error(`${name} is not set in ${environment}: it takes ${takes}`);
+  }
+  return raw === noAddress ? null : addressSetting(name, raw, environment, true, takes);
+}
+
+/**
+ * An address setting's value, checked: an origin, or with path, a URL without a query or fragment, kept without its
+ * trailing slash. The error names the setting and what it takes, never its value.
+ */
+function addressSetting(name: string, raw: string, environment: Environment, path: boolean, takes: string): string {
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    throw new Error(`${name} is not a URL: it takes ${takes}`);
+  }
+  const loopback = url.hostname === "localhost" || url.hostname === "127.0.0.1" || url.hostname === "[::1]";
+  const http = environment === "local" || environment === "test" || loopback;
+  if (url.protocol !== "https:" && !(http && url.protocol === "http:")) {
+    throw new Error(`${name} is not https (http is for localhost alone): it takes ${takes}`);
+  }
+  if (url.search || url.hash || url.username || url.password || (!path && url.pathname !== "/")) {
+    throw new Error(`${name} is more than ${path ? "a URL without a query" : "an origin"}: it takes ${takes}`);
+  }
+  return path ? url.origin + url.pathname.replace(/\/+$/, "") : url.origin;
 }
 
 /** The cookie a preference is kept in: harbinger-<name>. */

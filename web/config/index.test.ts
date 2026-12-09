@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  appComingSoon,
   appComingSoonRedirect,
   comingSoon,
   comingSoonRedirect,
@@ -8,17 +9,23 @@ import {
   createNonce,
   createRequestId,
   loadEnvironment,
+  localUrls,
   localizeText,
   localizeUrl,
   preferenceCookie,
+  policySettings,
+  policyUrl,
   preferenceDomain,
   productionText,
+  productionUrls,
   responseHeaders,
   robotsRules,
   securityTxt,
   signedInHintCookie,
   signedInHintName,
   signedInHintValue,
+  siteSettings,
+  siteUrl,
   siteUrls,
   teamDocsEnabled,
   userContentOrigins,
@@ -117,6 +124,19 @@ test("coming soon, every page of the app goes to www's coming-soon page, but not
   }
 });
 
+test("the app closes only toward a site, since without one there's no coming-soon page", () => {
+  const open = { APP_ENV: "production", COMING_SOON: "false", SITE_PUBLIC_URL: "none" };
+  assert.equal(appComingSoon(open), null);
+  assert.equal(
+    appComingSoon({ ...open, COMING_SOON: "true", SITE_PUBLIC_URL: "https://example.com" }),
+    "https://example.com",
+  );
+  assert.throws(
+    () => appComingSoon({ ...open, COMING_SOON: "true" }),
+    /COMING_SOON is true, but SITE_PUBLIC_URL is none/,
+  );
+});
+
 test("robots.txt lets crawlers read every page everywhere, and only production offers its sitemap", () => {
   for (const environment of ["local", "test", "staging", "production"] as const) {
     const robots = robotsRules(environment, "https://example.test");
@@ -183,6 +203,93 @@ test("each environment links to its own sites", () => {
   assert.equal(siteUrls("production").app, "https://app.useharbinger.com");
   assert.equal(siteUrls("staging").app, "https://app.useharbinger.dev");
   assert.equal(siteUrls("local").app, "http://localhost:3002");
+});
+
+const cloud = {
+  APP_ENV: "production",
+  SITE_PUBLIC_URL: "https://useharbinger.com",
+  APP_PUBLIC_URL: "https://app.useharbinger.com",
+  API_PUBLIC_URL: "https://api.useharbinger.com",
+  MCP_PUBLIC_URL: "https://mcp.useharbinger.com",
+  DOCS_PUBLIC_URL: "https://docs.useharbinger.com",
+};
+test("an install's addresses are its settings, never assumed from its environment", () => {
+  for (const site of ["www", "app", "api", "mcp", "docs"] as const) {
+    assert.equal(siteUrl(cloud, site), productionUrls[site]);
+    assert.equal(siteUrl({ APP_ENV: "local" }, site), localUrls[site]);
+  }
+  // Kept as origins: a trailing slash goes, and a host is lower case.
+  assert.equal(siteUrl({ ...cloud, APP_PUBLIC_URL: "https://App.Example.com/" }, "app"), "https://app.example.com");
+  assert.equal(
+    siteUrl({ ...cloud, MCP_PUBLIC_URL: "https://api.example.com/mcp/" }, "mcp"),
+    "https://api.example.com/mcp",
+  );
+  for (const APP_ENV of ["test", "staging", "production"]) {
+    for (const site of ["www", "app", "api", "mcp", "docs"] as const) {
+      const name = siteSettings[site];
+      assert.throws(() => siteUrl({ APP_ENV }, site), new RegExp(`^Error: ${name} is not set in ${APP_ENV}: it takes`));
+    }
+  }
+});
+
+test("the site and the docs may be none, said outright; the app, the API and the MCP server may not", () => {
+  const none = { ...cloud, SITE_PUBLIC_URL: "none", DOCS_PUBLIC_URL: "none" };
+  assert.equal(siteUrl(none, "www"), null);
+  assert.equal(siteUrl(none, "docs"), null);
+  assert.equal(siteUrl(none, "app"), productionUrls.app);
+  for (const site of ["app", "api", "mcp"] as const) {
+    assert.throws(() => siteUrl({ ...cloud, [siteSettings[site]]: "none" }, site), /can't be none/);
+  }
+  assert.throws(() => siteUrl({ APP_ENV: "production" }, "www"), /SITE_PUBLIC_URL is not set .*, or none$/);
+});
+
+test("an address is HTTPS but on loopback, an origin but the MCP server's, and its value is never printed", () => {
+  for (const host of ["localhost:3002", "127.0.0.1:3002", "[::1]:3002"]) {
+    assert.equal(siteUrl({ ...cloud, APP_PUBLIC_URL: `http://${host}` }, "app"), `http://${host}`);
+  }
+  assert.equal(siteUrl({ ...cloud, APP_ENV: "test", APP_PUBLIC_URL: "http://app.test" }, "app"), "http://app.test");
+  const bad = [
+    ["APP_PUBLIC_URL", "http://app.example.com", /is not https/],
+    ["APP_PUBLIC_URL", "ftp://app.example.com", /is not https/],
+    ["APP_PUBLIC_URL", "harbinger.internal", /is not a URL/],
+    ["APP_PUBLIC_URL", "https://example.com/app", /is more than an origin/],
+    ["SITE_PUBLIC_URL", "https://example.com?x=1", /is more than an origin/],
+    ["DOCS_PUBLIC_URL", "https://user:secret@docs.example.com", /is more than an origin/],
+    ["MCP_PUBLIC_URL", "https://example.com/mcp#x", /is more than a URL without a query/],
+  ] as const;
+  const sites = {
+    APP_PUBLIC_URL: "app",
+    SITE_PUBLIC_URL: "www",
+    DOCS_PUBLIC_URL: "docs",
+    MCP_PUBLIC_URL: "mcp",
+  } as const;
+  for (const [name, value, error] of bad) {
+    assert.throws(
+      () => siteUrl({ ...cloud, [name]: value }, sites[name] as "app"),
+      (err: Error) => error.test(err.message) && err.message.startsWith(name) && !err.message.includes(value),
+      `${name}=${value}`,
+    );
+  }
+});
+
+test("each policy is the operator's own, or none, said outright", () => {
+  assert.equal(policyUrl({ APP_ENV: "local" }, "terms"), "http://localhost:3000/terms");
+  assert.equal(policyUrl({ APP_ENV: "local" }, "privacy"), "http://localhost:3000/privacy");
+  assert.equal(
+    policyUrl({ APP_ENV: "production", TERMS_OF_SERVICE_URL: "https://example.com/legal/terms/" }, "terms"),
+    "https://example.com/legal/terms",
+  );
+  assert.equal(policyUrl({ APP_ENV: "production", PRIVACY_POLICY_URL: "none" }, "privacy"), null);
+  for (const policy of ["terms", "privacy", "security"] as const) {
+    assert.throws(
+      () => policyUrl({ APP_ENV: "staging" }, policy),
+      new RegExp(`^Error: ${policySettings[policy]} is not set in staging: .*, or none$`),
+    );
+  }
+  assert.throws(
+    () => policyUrl({ APP_ENV: "production", SECURITY_POLICY_URL: "http://example.com/security" }, "security"),
+    /SECURITY_POLICY_URL is not https/,
+  );
 });
 
 test("a preference is shared by every site of an environment", () => {
