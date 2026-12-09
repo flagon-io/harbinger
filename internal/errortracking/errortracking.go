@@ -16,7 +16,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/posthog/posthog-go"
+	"github.com/posthog/posthog-go/v2"
 
 	"github.com/flagon-io/harbinger/internal/auth"
 	"github.com/flagon-io/harbinger/internal/config"
@@ -120,16 +120,15 @@ func report(ctx context.Context, route, title, description string, handled bool)
 	props := posthog.Properties{"request_id": s.requestID, "method": s.method, "route": route,
 		"environment": string(s.t.env), "version": s.t.version}
 	// The person, by their user ID alone, when the request proved one; otherwise no person at all.
-	distinctID := s.requestID
+	distinctID, options := s.requestID, posthog.NewOptions().Set("process_person_profile", false)
 	if user, ok := auth.UserFrom(ctx); ok {
-		distinctID = user.String()
-	} else {
-		props["$process_person_profile"] = false
+		distinctID, options = user.String(), nil
 	}
 	err := s.t.client.Enqueue(posthog.Exception{
 		DistinctId: distinctID,
 		Timestamp:  time.Now().UTC(),
 		Properties: props,
+		Options:    options,
 		ExceptionList: []posthog.ExceptionItem{{
 			Type:       title,
 			Value:      description,
