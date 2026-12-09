@@ -25,5 +25,5 @@ it's really us. These rules try to do both.
 
 ## Asking
 
-Write to hello@useharbinger.com and say what you have in mind. If you're unsure whether something
+Write to <hello@useharbinger.com> and say what you have in mind. If you're unsure whether something
 needs permission, ask; we'd rather say yes early than sort it out later.

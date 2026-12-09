@@ -22,7 +22,7 @@ export const markColors = { tile: palette.void, mark: palette.bone } as const;
 /**
  * Reaper: an H whose crossbar is a scythe blade, reaching past the right stem. Drawn in Cormorant Garamond's units
  * (a 625 cap height), so it stands in for the face's H: x from 0, the baseline at y = height, the right stem's top 28
- * over the cap height. Two stems with chiselled tops, then the blade.
+ * over the cap height. Two stems with chiseled tops, then the blade.
  */
 export const mark = {
   width: 728,
