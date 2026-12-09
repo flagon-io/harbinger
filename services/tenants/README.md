@@ -12,7 +12,8 @@ tenant-owned: a workspace is the thing the others are owned by, and its ID is th
 - **Its operations**: create a workspace (its creator is its owner), list yours (filtered by slug, to find one by its
   address), get one by its ID; list its members, change their roles and remove them, or leave (`members.go`), each as
   the caller's role allows (`permissions.go`); invite people by address or account, and resend or revoke
-  invitations (`invitations.go`, rate limited in `limits.go`). How it all works for a team: [Workspaces and their
+  invitations (`invitations.go`, rate limited in `limits.go`); and, for the person invited, their invitations,
+  accepting and declining (`invitee.go`). How it all works for a team: [Workspaces and their
   members](../../docs/engineering/workspaces.md).
 - **Who people are** it asks identity, through identity's client (`services/identity/client`), over HTTP: never its
   tables or its Go package.

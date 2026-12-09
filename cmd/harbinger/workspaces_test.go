@@ -16,6 +16,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/auth"
 	"github.com/flagon-io/harbinger/internal/config"
 	"github.com/flagon-io/harbinger/internal/credential"
+	"github.com/flagon-io/harbinger/internal/database"
 	"github.com/flagon-io/harbinger/internal/databasetest"
 	"github.com/flagon-io/harbinger/internal/mail"
 	"github.com/flagon-io/harbinger/internal/scope"
@@ -70,6 +71,7 @@ type platformAPI struct {
 	t     *testing.T
 	h     http.Handler
 	p     platform
+	db    database.Beginner
 	inbox *inbox
 }
 
@@ -82,7 +84,7 @@ func newPlatformAPI(t *testing.T) *platformAPI {
 	p.tenants.WithMail(box).WithLayout(mail.PreviewLayout)
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	edge := server.Edge{Credentials: withApps{identity: p.identity}, Workspaces: p.tenants}
-	return &platformAPI{t: t, h: server.New(log, config.Config{Env: config.EnvTest}, edge, p.services()...), p: p,
+	return &platformAPI{t: t, h: server.New(log, config.Config{Env: config.EnvTest}, edge, p.services()...), p: p, db: pool,
 		inbox: box}
 }
 
@@ -170,4 +172,20 @@ func members(t *testing.T, a *platformAPI, token string, w seed.Workspace) []ten
 	var list []tenants.Member
 	decodeJSON(t, rec, &list)
 	return list
+}
+
+// seedAccount seeds someone with this verified address and no workspace, as signing up with it would leave them,
+// and signs them in.
+func (a *platformAPI) seedAccount(t *testing.T, name, email string) person {
+	t.Helper()
+	acc := seed.Account{ID: uuid.NewV7(), Name: name, Email: email, Password: "a-test-password-of-length"}
+	if err := a.p.identity.Seed(t.Context(), seed.Reset, []seed.Account{acc}); err != nil {
+		t.Fatal(err)
+	}
+	rec := a.from(newClient(), "", http.MethodPost, "/sessions", `{"email":"`+email+`","password":"`+acc.Password+`"}`)
+	var s struct{ Token string }
+	if rec.Code != http.StatusCreated || json.Unmarshal(rec.Body.Bytes(), &s) != nil {
+		t.Fatalf("signing in %s: %d %s", name, rec.Code, rec.Body)
+	}
+	return person{ID: acc.ID, Email: email, Token: s.Token}
 }

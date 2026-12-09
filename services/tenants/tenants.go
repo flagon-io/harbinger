@@ -121,6 +121,7 @@ func (s *Service) Register(api huma.API) {
 	api.OpenAPI().Tags = append(api.OpenAPI().Tags, &huma.Tag{Name: "Invitations",
 		Description: "How people join a workspace: invited by its owners and admins, and accepting."})
 	s.registerInvitations(api, []string{"Invitations"})
+	s.registerInvitee(api, []string{"Invitations"})
 }
 
 // Workspace is a workspace as the API shows it, with the caller's role in it.
