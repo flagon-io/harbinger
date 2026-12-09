@@ -10,6 +10,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 	"uuid"
 
@@ -18,6 +19,20 @@ import (
 	"github.com/jackc/pgx/v5/pgconn/ctxwatch"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
+
+// The API reaches Postgres through a connection pooler in transaction mode (PgBouncer, docs/engineering/deployment.md):
+// each transaction, or each statement outside one, may run on a different server connection, shared with other
+// clients. So nothing here relies on a session: settings a request needs are the transaction's (InTenant, AsUser),
+// the timeouts are the role's (ensureRoleSettings), and no statement is prepared by name (ExecMode).
+
+// ExecMode is how the API's queries are sent: each as an unnamed statement, its description (parameter and result
+// types) cached on the client after the first time, so it takes one round trip, as pgx's default does. pgx's default
+// prepares named statements on the server connection, which a pooler in transaction mode may not hand back for the
+// next query ("prepared statement does not exist"). Unnamed statements need nothing from the pooler (PgBouncer's
+// max_prepared_statements may be off), and Postgres still says each parameter's type, unlike sending every value as
+// text (QueryExecModeExec). A cached description goes stale only if a column's type changes under it, which
+// expand-then-contract migrations never do to running code; pgx drops it on the first error all the same.
+const ExecMode = pgx.QueryExecModeCacheDescribe
 
 // StatementTimeout bounds every query the API runs, so one tenant's slow query can't hold a connection everyone
 // shares.
@@ -79,8 +94,10 @@ func open(ctx context.Context, url string, warm bool) (*pgxpool.Pool, error) {
 		// pgx's message can quote the URL, password and all: say only that it didn't parse.
 		return nil, errors.New("the database URL doesn't parse")
 	}
-	cfg.ConnConfig.RuntimeParams["statement_timeout"] = fmt.Sprint(StatementTimeout.Milliseconds())
-	cfg.ConnConfig.RuntimeParams["idle_in_transaction_session_timeout"] = fmt.Sprint(IdleInTransactionTimeout.Milliseconds())
+	// Nothing but the user and database at startup: a pooler refuses a startup parameter it doesn't know (PgBouncer
+	// says "unsupported startup parameter"), and one it passed on would set only the server connection it opened,
+	// not the ones the pool shares later. The timeouts are the role's instead (ensureRoleSettings).
+	cfg.ConnConfig.DefaultQueryExecMode = ExecMode
 	cfg.ConnConfig.BuildContextWatcherHandler = func(conn *pgconn.PgConn) ctxwatch.Handler {
 		return &pgconn.CancelRequestContextWatcherHandler{Conn: conn, DeadlineDelay: CancelGrace}
 	}
@@ -106,7 +123,56 @@ func open(ctx context.Context, url string, warm bool) (*pgxpool.Pool, error) {
 		pool.Close()
 		return nil, errors.New("the database role bypasses row-level security: connect as the app role")
 	}
+	changed, err := ensureRoleSettings(ctx, pool)
+	if err != nil {
+		pool.Close()
+		return nil, fmt.Errorf("setting the database role's timeouts: %w", err)
+	}
+	if changed {
+		// The connections already open began before the role had them: open them again.
+		pool.Reset()
+	}
 	return pool, nil
+}
+
+// roleSettings are the settings every session of the app role starts with, whichever server connection a pooler
+// hands it: Postgres applies a role's defaults as each connection opens (ALTER ROLE ... SET). A role may set its own,
+// so the app role needs no other's help, and they're in place before any of its connections is used.
+func roleSettings() []string {
+	return []string{
+		fmt.Sprintf("statement_timeout=%d", StatementTimeout.Milliseconds()),
+		fmt.Sprintf("idle_in_transaction_session_timeout=%d", IdleInTransactionTimeout.Milliseconds()),
+	}
+}
+
+// ensureRoleSettings gives the connected role roleSettings, unless it has them already, and says whether it changed
+// them. Every API Machine runs it as it starts, so an advisory lock (the transaction's, released with it) keeps two
+// from changing the role at once.
+func ensureRoleSettings(ctx context.Context, pool *pgxpool.Pool) (changed bool, err error) {
+	want := roleSettings()
+	err = pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext('harbinger role settings'))`); err != nil {
+			return err
+		}
+		var has bool
+		err := tx.QueryRow(ctx, `
+			SELECT coalesce((SELECT setconfig FROM pg_db_role_setting s JOIN pg_roles r ON r.oid = s.setrole
+			                 WHERE r.rolname = current_user AND s.setdatabase = 0), '{}') @> $1::text[]`,
+			want).Scan(&has)
+		if err != nil || has {
+			return err
+		}
+		for _, setting := range want {
+			name, value, _ := strings.Cut(setting, "=")
+			// Both are ours, not input: a name and a number of milliseconds.
+			if _, err := tx.Exec(ctx, "ALTER ROLE CURRENT_USER SET "+name+" = "+value); err != nil {
+				return err
+			}
+		}
+		changed = true
+		return nil
+	})
+	return changed, err
 }
 
 // InTenant runs fn in a transaction acting for tenant: app.tenant_id is set for that transaction only (SET LOCAL,

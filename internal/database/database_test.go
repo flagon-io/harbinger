@@ -2,7 +2,9 @@ package database_test
 
 import (
 	"context"
+	"fmt"
 	"math/rand/v2"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -119,28 +121,34 @@ func TestOpenSizesThePoolForItsUse(t *testing.T) {
 
 // A query whose caller stops waiting (the rate limiter's StoreTimeout, a client gone) is cancelled on the server: it
 // leaves the lock queue it was in, rather than taking the lock later for nobody, and its connection stays in the pool.
+// The locks are transactions', as everything the API holds is: through a pooler, a session's lock would stay on a
+// server connection the next client is handed.
 func TestATimedOutQueryIsCancelledAndKeepsItsConnection(t *testing.T) {
 	pool := databasetest.Open(t)
-	holder, err := pool.Acquire(t.Context())
+	key := rand.Int64() // an advisory lock no other test takes
+	holder, err := pool.Begin(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer holder.Release()
+	defer func() { _ = holder.Rollback(context.Background()) }()
+	if _, err := holder.Exec(t.Context(), `SELECT pg_advisory_xact_lock($1)`, key); err != nil {
+		t.Fatal(err)
+	}
 	waiter, err := pool.Acquire(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer waiter.Release()
-	key := rand.Int64() // an advisory lock no other test takes
-	if _, err := holder.Exec(t.Context(), `SELECT pg_advisory_lock($1)`, key); err != nil {
+	tx, err := waiter.Begin(t.Context())
+	if err != nil {
 		t.Fatal(err)
 	}
 	var pid int32
-	if err := waiter.QueryRow(t.Context(), `SELECT pg_backend_pid()`).Scan(&pid); err != nil {
+	if err := tx.QueryRow(t.Context(), `SELECT pg_backend_pid()`).Scan(&pid); err != nil {
 		t.Fatal(err)
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
-	_, err = waiter.Exec(ctx, `SELECT pg_advisory_lock($1)`, key)
+	_, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock($1)`, key)
 	cancel()
 	if err == nil {
 		t.Fatal("took a lock that was held")
@@ -148,11 +156,14 @@ func TestATimedOutQueryIsCancelledAndKeepsItsConnection(t *testing.T) {
 	if waiter.Conn().IsClosed() {
 		t.Fatal("the connection was dropped")
 	}
-	if _, err := holder.Exec(t.Context(), `SELECT pg_advisory_unlock($1)`, key); err != nil {
+	if err := tx.Rollback(t.Context()); err != nil {
+		t.Fatalf("rolling back the cancelled transaction: %v", err)
+	}
+	if err := holder.Rollback(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	var held bool
-	err = holder.QueryRow(t.Context(), `SELECT EXISTS (SELECT 1 FROM pg_locks WHERE locktype = 'advisory' AND pid = $1)`,
+	err = pool.QueryRow(t.Context(), `SELECT EXISTS (SELECT 1 FROM pg_locks WHERE locktype = 'advisory' AND pid = $1)`,
 		pid).Scan(&held)
 	if err != nil || held {
 		t.Errorf("the cancelled query took the lock once it was free: %v (%v)", held, err)
@@ -160,6 +171,92 @@ func TestATimedOutQueryIsCancelledAndKeepsItsConnection(t *testing.T) {
 	var n int
 	if err := waiter.QueryRow(t.Context(), `SELECT 1`).Scan(&n); err != nil {
 		t.Errorf("the connection doesn't work after: %v", err)
+	}
+}
+
+// No statement is prepared by name on the server: through a pooler in transaction mode, the next query may run on a
+// server connection that never saw it. A query run again and again, with arguments, prepares nothing more on the
+// server connection its transaction holds (a pooler's may carry others' from before).
+func TestQueriesPrepareNothingByName(t *testing.T) {
+	pool := databasetest.Open(t)
+	if mode := pool.Config().ConnConfig.DefaultQueryExecMode; mode != database.ExecMode {
+		t.Errorf("exec mode %s, want %s", mode, database.ExecMode)
+	}
+	const count = `SELECT count(*) FROM pg_prepared_statements`
+	err := pgx.BeginFunc(t.Context(), pool, func(tx pgx.Tx) error {
+		var before, after int
+		if err := tx.QueryRow(t.Context(), count).Scan(&before); err != nil {
+			return err
+		}
+		for i := range 3 {
+			var n int
+			if err := tx.QueryRow(t.Context(), `SELECT $1::int + 1`, i).Scan(&n); err != nil || n != i+1 {
+				t.Errorf("%d + 1 = %d (%v)", i, n, err)
+			}
+		}
+		if err := tx.QueryRow(t.Context(), count).Scan(&after); err != nil {
+			return err
+		}
+		if after != before {
+			t.Errorf("%d statements prepared on the server, want none", after-before)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// The app role carries its own timeouts, so they reach every connection a pooler opens for it: Open gives them to a
+// role that hasn't them. A role of the test's own, so no other test's connections go unbounded meanwhile.
+func TestOpenGivesTheRoleItsTimeouts(t *testing.T) {
+	databasetest.Open(t)
+	super, err := pgx.Connect(t.Context(), databasetest.SuperuserURL())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = super.Close(context.Background()) }()
+	name := "harbinger_roletest_" + strings.ReplaceAll(uuid.NewV7().String()[24:], "-", "")
+	role := pgx.Identifier{name}.Sanitize()
+	db := pgx.Identifier{databasetest.DatabaseName()}.Sanitize()
+	for _, stmt := range []string{
+		"CREATE ROLE " + role + " LOGIN PASSWORD '" + name + "' NOSUPERUSER NOBYPASSRLS",
+		"GRANT CONNECT ON DATABASE " + db + " TO " + role,
+	} {
+		if _, err := super.Exec(t.Context(), stmt); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Cleanup(func() {
+		ctx := context.Background()
+		_, _ = super.Exec(ctx, "REVOKE CONNECT ON DATABASE "+db+" FROM "+role)
+		_, _ = super.Exec(ctx, "DROP ROLE "+role)
+	})
+	u, err := url.Parse(databasetest.SuperuserURL()) // straight to Postgres, which knows the new role
+	if err != nil {
+		t.Fatal(err)
+	}
+	u.User = url.UserPassword(name, name)
+	pool, err := database.Open(t.Context(), u.String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	pool.Close()
+	var got string
+	err = super.QueryRow(t.Context(), `
+		SELECT coalesce(array_to_string(s.setconfig, ','), '') FROM pg_roles r
+		LEFT JOIN pg_db_role_setting s ON s.setrole = r.oid AND s.setdatabase = 0 WHERE r.rolname = $1`,
+		name).Scan(&got)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		fmt.Sprintf("statement_timeout=%d", database.StatementTimeout.Milliseconds()),
+		fmt.Sprintf("idle_in_transaction_session_timeout=%d", database.IdleInTransactionTimeout.Milliseconds()),
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("the role's settings: %q, want %s", got, want)
+		}
 	}
 }
 
