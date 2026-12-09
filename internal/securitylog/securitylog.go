@@ -41,10 +41,11 @@ func Source() migrate.Source {
 
 // The actions recorded so far.
 const (
-	AuthorizationCreated  = "oauth.authorization.created"
-	AuthorizationExpanded = "oauth.authorization.expanded"
-	RefreshTokenReused    = "oauth.refresh_token.reused"
-	TokenRevoked          = "oauth.token.revoked"
+	AuthorizationCreated          = "oauth.authorization.created"
+	AuthorizationExpanded         = "oauth.authorization.expanded"
+	AuthorizationWorkspaceRemoved = "oauth.authorization.workspace_removed"
+	RefreshTokenReused            = "oauth.refresh_token.reused"
+	TokenRevoked                  = "oauth.token.revoked"
 )
 
 // Event is one entry: an action, who did it, and the IDs of what it was done to, by name (authorization_id).

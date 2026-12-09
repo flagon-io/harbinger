@@ -1,0 +1,70 @@
+package apps
+
+import (
+	"net/http/httptest"
+	"slices"
+	"strings"
+	"testing"
+	"uuid"
+
+	"github.com/flagon-io/harbinger/internal/databasetest"
+	"github.com/flagon-io/harbinger/internal/rpc"
+	"github.com/flagon-io/harbinger/internal/securitylog"
+	appsclient "github.com/flagon-io/harbinger/services/apps/client"
+)
+
+// A person leaving a workspace takes it from their grants for good, through the apps client, in process and remotely
+// behind the internal token. alice's grant to acme and globex keeps globex, and her token goes on working there;
+// carol's grant to acme alone reaches nothing, so its tokens stop proving her. Each change is logged to the person and
+// to acme, by who removed them; bob's grant to acme, someone else's, is left alone, and saying it twice changes nothing.
+func TestDepartingTakesTheWorkspaceFromGrants(t *testing.T) {
+	c := newConsent(t)
+	token := strings.Repeat("t", rpc.MinTokenLength)
+	srv := httptest.NewServer(rpc.Guard(token, c.svc.Internal()))
+	defer srv.Close()
+	for name, client := range map[string]*appsclient.Client{
+		"in process": appsclient.New(rpc.InProcess(c.svc.Internal())),
+		"remote":     appsclient.New(rpc.Remote(srv.URL, token)),
+	} {
+		alice, bob, carol, admin := uuid.NewV7(), uuid.NewV7(), uuid.NewV7(), uuid.NewV7()
+		acme, globex := databasetest.NewTenant(), databasetest.NewTenant()
+		aliceToken := c.pair(c.token(exchange(c.code(alice, nil, acme, globex), nil))).access
+		bobToken := c.pair(c.token(exchange(c.code(bob, nil, acme), nil))).access
+		carolToken := c.pair(c.token(exchange(c.code(carol, nil, acme), nil))).access
+
+		for _, who := range []uuid.UUID{alice, carol} {
+			for range 2 { // the second time changes nothing
+				if err := client.Depart(t.Context(), appsclient.Departure{User: who, Workspace: acme,
+					By: admin}); err != nil {
+					t.Fatalf("%s: departing: %v", name, err)
+				}
+			}
+		}
+
+		p, err := c.svc.authenticate(t.Context(), aliceToken)
+		if err != nil || !slices.Equal(p.Workspaces, []uuid.UUID{globex}) {
+			t.Errorf("%s: alice's token: %v %v, want it reaching globex alone", name, p.Workspaces, err)
+		}
+		if c.live(carolToken) {
+			t.Errorf("%s: carol's token, whose grant reached acme alone, still proves her", name)
+		}
+		if p, err := c.svc.authenticate(t.Context(), bobToken); err != nil ||
+			!slices.Equal(p.Workspaces, []uuid.UUID{acme}) {
+			t.Errorf("%s: bob's token: %v %v, want it untouched", name, p.Workspaces, err)
+		}
+
+		removed := securitylog.AuthorizationWorkspaceRemoved
+		if c.logged(alice, removed) != 1 || c.logged(carol, removed) != 1 || c.logged(bob, removed) != 0 {
+			t.Errorf("%s: the people's logs: alice %d, carol %d, bob %d, want 1, 1 and 0", name,
+				c.logged(alice, removed), c.logged(carol, removed), c.logged(bob, removed))
+		}
+		if c.inWorkspace(acme, removed) != 2 || c.inWorkspace(globex, removed) != 0 {
+			t.Errorf("%s: the workspaces' logs: acme %d, globex %d, want 2 and 0", name,
+				c.inWorkspace(acme, removed), c.inWorkspace(globex, removed))
+		}
+	}
+	if err := appsclient.New(rpc.Remote(srv.URL, "")).Depart(t.Context(), appsclient.Departure{User: uuid.NewV7(),
+		Workspace: databasetest.NewTenant(), By: uuid.NewV7()}); err == nil {
+		t.Error("without the internal token: no failure")
+	}
+}

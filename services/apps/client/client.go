@@ -13,9 +13,23 @@ import (
 	"github.com/flagon-io/harbinger/internal/rpc"
 )
 
-// AuthenticatePath is the endpoint proving an OAuth access token: AuthenticateRequest in; Principal out, 200, or 401
-// when the token proves no one.
-const AuthenticatePath = "/authenticate"
+// The endpoints.
+const (
+	// AuthenticatePath proves an OAuth access token: AuthenticateRequest in; Principal out, 200, or 401 when the token
+	// proves no one.
+	AuthenticatePath = "/authenticate"
+	// DeparturesPath says a person is no longer in a workspace, removed or gone of their own accord: Departure in;
+	// 204. Every grant of theirs stops reaching it for good, so joining again revives none, and a grant that reached
+	// only it has its token families revoked. Saying it twice changes nothing more.
+	DeparturesPath = "/departures"
+)
+
+// Departure is who left which workspace, and who removed them: themselves, when they left.
+type Departure struct {
+	User      uuid.UUID `json:"user_id"`
+	Workspace uuid.UUID `json:"workspace_id"`
+	By        uuid.UUID `json:"by_user_id"`
+}
 
 // AuthenticateRequest is the token to prove.
 type AuthenticateRequest struct {
@@ -63,4 +77,16 @@ func (c *Client) Authenticate(ctx context.Context, secret string) (auth.Principa
 	return auth.Principal{User: p.User, Kind: credential.OAuthAccessToken, CredentialID: p.CredentialID,
 		Scopes: p.Scopes, App: p.App, Authorization: p.Authorization, Resource: auth.Resource(p.Resource),
 		AllWorkspaces: p.AllWorkspaces, Workspaces: p.Workspaces}, nil
+}
+
+// Depart tells apps that d.User is no longer in d.Workspace, so no grant of theirs reaches it again.
+func (c *Client) Depart(ctx context.Context, d Departure) error {
+	status, err := c.rpc.Post(ctx, DeparturesPath, d, nil)
+	switch {
+	case err != nil:
+		return err
+	case status != http.StatusNoContent:
+		return fmt.Errorf("apps: departing: %d", status)
+	}
+	return nil
 }

@@ -613,6 +613,59 @@ func (q *Queries) RedirectURIs(ctx context.Context, clientID uuid.UUID) ([]strin
 	return items, nil
 }
 
+const removeGrantWorkspace = `-- name: RemoveGrantWorkspace :many
+WITH removed AS (
+  DELETE FROM apps.authorization_workspaces
+  WHERE user_id = current_setting('app.user_id')::uuid AND tenant_id = $1
+  RETURNING authorization_id
+)
+SELECT a.id, a.client_id, (a.workspace_mode = 'selected' AND NOT EXISTS (
+  SELECT 1 FROM apps.authorization_workspaces w WHERE w.authorization_id = a.id AND w.tenant_id <> $1
+))::boolean AS reaches_none
+FROM removed r
+JOIN apps.authorizations a ON a.id = r.authorization_id
+WHERE a.revoked_at IS NULL
+ORDER BY a.id
+`
+
+type RemoveGrantWorkspaceRow struct {
+	ID          uuid.UUID
+	ClientID    uuid.UUID
+	ReachesNone bool
+}
+
+// As the person (database.AsUser): the workspace taken from every grant of theirs that reached it, as when they leave
+// it; the live grants it was taken from, and whether each now reaches no workspace at all.
+func (q *Queries) RemoveGrantWorkspace(ctx context.Context, tenantID uuid.UUID) ([]RemoveGrantWorkspaceRow, error) {
+	rows, err := q.db.Query(ctx, removeGrantWorkspace, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []RemoveGrantWorkspaceRow
+	for rows.Next() {
+		var i RemoveGrantWorkspaceRow
+		if err := rows.Scan(&i.ID, &i.ClientID, &i.ReachesNone); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const revokeTokenFamilies = `-- name: RevokeTokenFamilies :exec
+UPDATE apps.token_families SET revoked_at = now() WHERE authorization_id = $1 AND revoked_at IS NULL
+`
+
+// Every live family under a grant.
+func (q *Queries) RevokeTokenFamilies(ctx context.Context, authorizationID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, revokeTokenFamilies, authorizationID)
+	return err
+}
+
 const revokeTokenFamily = `-- name: RevokeTokenFamily :exec
 UPDATE apps.token_families SET revoked_at = now() WHERE id = $1 AND revoked_at IS NULL
 `
