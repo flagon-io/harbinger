@@ -73,7 +73,7 @@ export default function Cloud() {
         <div className="max-w-measure">
           <Checklist
             items={[
-              "Every feature on every workspace, single sign-on included, with unlimited members.",
+              "Every feature on every workspace, single sign-on included, and unlimited members on pay as you go.",
               "Integrations included, so it works beside the tools you already have from the first day.",
               "Make a workspace in a minute, and invite your team when you're ready.",
               "Free every month, then pay for what you use at a printed markup, with a spend cap you set.",

@@ -34,8 +34,9 @@ email provider and storage, and community support with no guarantees.
 
 There are no cloud-only features, and there never will be: no enterprise edition, no separately licensed code, nothing
 held back. Self-hosted gets every module and every feature, single sign-on, SCIM and audit logs included. Cloud is how
-we host Harbinger, not what unlocks it. Cloud's two plans, Free and pay as you go, differ in capacity, never features;
-packages and Enterprise sell care, commitments and a fixed bill, never code.
+we host Harbinger, not what unlocks it. Cloud's two plans, Free and pay as you go, differ in capacity, never features:
+Free holds up to three members, and pay as you go any number, never priced per seat. Packages and Enterprise sell care,
+commitments and a fixed bill, never code.
 
 So no page, ours or a module's, may describe a feature as available only on Cloud, only on a plan, only with a package
 or only on Enterprise. If a feature exists, everyone has it.

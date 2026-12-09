@@ -9,10 +9,10 @@ reviewed: 2026-12-08
 ---
 
 Harbinger Cloud is priced close to cost, at our cost plus a markup we print, on two plans that differ only in capacity,
-never in features. There are no seats. Every workspace, on either plan, has unlimited members and every feature:
-single sign-on, SAML, two-factor authentication, SCIM, roles, approvals, the audit log, the API and MCP, integrations
-and every module. The public pricing page shows the same model; its numbers, the plans and the packages live in
-`web/www/lib/pricing.ts`.
+never in features. There are no seats. Every workspace, on either plan, has every feature: single sign-on, SAML,
+two-factor authentication, SCIM, roles, approvals, the audit log, the API and MCP, integrations and every module. Free
+holds up to three members; pay as you go has no limit, and is never priced per seat. The public pricing page shows the
+same model; its numbers, the plans and the packages live in `web/www/lib/pricing.ts`.
 
 None of the billing is built yet: this is the model the product will keep. Where a term below needs work before Cloud
 can keep it, [What's still to build](#whats-still-to-build) lists it.
@@ -49,6 +49,13 @@ on pay as you go. If ownership of a Free workspace moves to someone who already 
 pay as you go before the transfer completes. The limit is per account; stronger checks against abuse, such as a
 verified domain or a card check for a second Free workspace, are a later option, not built.
 
+A Free workspace has at most **three members**, its owner included. Pending invitations count toward the three. Apps
+and MCP connections aren't people, so they don't count. Pay as you go has no limit, and never charges per seat.
+
+Moving to Free never removes anyone. A workspace over three keeps every member; it can't add or invite anyone until
+it's under the cap or back on pay as you go. Reaching the cap is a reason to offer pay as you go, not an error: the
+invite screen says what the cap is and offers pay as you go, where members are unlimited.
+
 ### Pay as you go
 
 The same free allowance every month, then usage past it, billed at the printed rates. It needs billing set up (a
@@ -72,6 +79,7 @@ Capacity and care, never features. `planDifferences` in `web/www/lib/pricing.ts`
 
 |                             | Free                                                    | Pay as you go                                 |
 | --------------------------- | ------------------------------------------------------- | --------------------------------------------- |
+| Members                     | Up to 3                                                 | Unlimited, never per seat                     |
 | Past the allowance          | Usage pauses at the ceiling                             | Keeps running, billed, within your spend cap  |
 | Audit log history           | 90 days                                                 | 90 days included, longer metered (rate below) |
 | API and MCP rate limit      | 10 requests a second per workspace                      | 100 a second, more on request                 |
@@ -167,6 +175,8 @@ These are the plans' terms, on every plan:
 - **We warn by email** at 80% and 100% of the allowance or the cap.
 - **Export is always free**, on every plan.
 - **Moving to Free or leaving is self-serve**, any time, with no call to cancel.
+- **Moving to Free removes no one.** A workspace over Free's three members keeps them all; it can't invite more until
+  it's under the cap or back on pay as you go.
 - **Limits are published**, and changes come with notice.
 - **A new pay-as-you-go workspace gets a $100 spend cap**, changeable, so a mistake can't run up a surprise bill.
 - **Account and security email is always free.**
@@ -180,6 +190,8 @@ The model is decided; these terms need work before Cloud charges anyone:
 - The Free ceiling: pausing metered writes at the allowance, and moving a workspace to pay as you go when billing is
   set up.
 - The one-Free-workspace rule on creating and transferring workspaces.
+- The Free member cap: three members, pending invitations included, checked on inviting and adding, and an invite
+  screen that explains it and offers pay as you go.
 - Usage warnings by email at 80% and 100%.
 - Self-serve export of a workspace's data.
 - Per-workspace rate limits by plan (the API's limit today counts per person, by the hour) and automation concurrency.
@@ -213,7 +225,8 @@ pricing page's questions and on the open source page, never pitched beside Cloud
 - **The markup is printed.** Cost plus a markup you can read means a price you can check, and one that falls when our
   costs do.
 - **No feature gating, no seats.** Security isn't an upsell, and a business shouldn't ration who gets to use its own
-  tools.
+  tools. Free's three members are room for a small team to try it; past that, pay as you go has no limit, and a new
+  person costs nothing.
 - **Only a little AI for free.** AI costs real money each time it's used; the free taste lets a workspace try it.
 - **Audit history is metered past 90 days.** Keeping history costs storage, and a business keeps exactly as much as
   its own compliance rules need.

@@ -5,6 +5,7 @@ import {
   examples,
   exampleCost,
   freeAllowance,
+  freeMemberCap,
   markupLabel,
   markups,
   meterCost,
@@ -114,6 +115,7 @@ test("the plans differ in capacity and care, and each difference says what both 
   assert.deepEqual(
     planDifferences.map((d) => d.name),
     [
+      "Members",
       "Past the allowance",
       "Audit log history",
       "API and MCP rate limit",
@@ -125,6 +127,21 @@ test("the plans differ in capacity and care, and each difference says what both 
   for (const d of planDifferences) {
     assert.ok(d.free.trim() && d.payg.trim() && d.free !== d.payg, d.name);
   }
+});
+
+test("Free is capped at three members, and pay as you go has no cap and no seats", () => {
+  assert.equal(freeMemberCap, 3);
+  assert.deepEqual(
+    plans.map((p) => [p.id, p.members]),
+    [
+      ["free", 3],
+      ["payg", null],
+    ],
+  );
+  assert.ok(plans[0].points.includes("Every feature, for up to 3 members"));
+  assert.ok(!plans[0].points.some((p) => /unlimited/i.test(p)), "Free never claims unlimited members");
+  assert.ok(plans[1].points.includes("Unlimited members, never priced per seat"));
+  assert.deepEqual(planDifferences[0], { name: "Members", free: "Up to 3", payg: "Unlimited, never per seat" });
 });
 
 test("every security feature is named, so the page can promise them all on every plan", () => {

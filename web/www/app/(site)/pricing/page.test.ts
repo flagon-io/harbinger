@@ -113,6 +113,24 @@ test("under the plans, where they differ, then security on every plan, every fea
   for (const f of securityFeatures) assert.ok(security.toLowerCase().includes(f.toLowerCase()), f);
 });
 
+test("Free is up to 3 members and pay as you go unlimited, never per seat, and the page says so where it counts", () => {
+  const plans = section("plans");
+  assert.match(plans, /Every feature, for up to 3 members/);
+  assert.match(plans, /Unlimited members, never priced per seat/);
+  assert.match(
+    plans,
+    /<th[^>]*scope="row"[^>]*>Members<\/th><td[^>]*>Up to 3<\/td><td[^>]*>Unlimited, never per seat<\/td>/,
+  );
+  assert.match(section("per-seat"), /Invite everyone on pay as you go\./);
+  const faq = section("faq");
+  assert.match(faq, /How many people can be in a workspace\?/);
+  assert.match(faq, /pending invitations included/);
+  assert.match(faq, /Apps and MCP connections aren&#x27;t people/);
+  assert.match(faq, /Moving to Free removes no one/);
+  assert.doesNotMatch(html, /Every feature\. Unlimited members\./);
+  assert.doesNotMatch(html, /everyone on your team/);
+});
+
 test("packages come after the plans, and say talk to us or coming soon, never a price", () => {
   assert.ok(html.indexOf('id="packages"') > html.indexOf('id="plans"'));
   const packages = section("packages");

@@ -75,3 +75,7 @@ published, so the model is settled and only the mechanics are left.
 8. Make export free on every plan, and downgrading or leaving self-serve.
 9. Allow one Free workspace per person, counted by ownership and never by membership. A transfer that would give
    someone a second one waits until one of the two moves to Pay as you go.
+10. Cap Free workspaces at three members, pending invitations included; apps and MCP connections don't count. Check it
+    on inviting and adding, never by removing: a workspace over the cap after moving to Free keeps everyone, and can't
+    add or invite anyone until it's under the cap or back on Pay as you go. At the cap, the invite screen explains it
+    and offers Pay as you go. Nothing enforces it before billing.
