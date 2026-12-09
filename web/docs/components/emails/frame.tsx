@@ -19,6 +19,7 @@ const widths: Record<Width, number> = { desktop: 640, phone: 375 };
 // iframe that runs nothing: no scripts, no forms, no popups. The HTML's frame shares this page's origin, so its height
 // can be read from its document once it's drawn; the plain text's is worked out from the text.
 export function EmailFrameView({
+  name,
   from,
   to,
   subject,
@@ -26,6 +27,8 @@ export function EmailFrameView({
   html,
   nonce,
 }: {
+  /** the email's name, for its frames' titles */
+  name: string;
   from: string;
   to: string;
   subject: string;
@@ -104,7 +107,7 @@ export function EmailFrameView({
             <TabsContent value="html">
               <iframe
                 ref={frame}
-                title={`${subject}, as a mail client shows its HTML`}
+                title={`${name}: its HTML, as a mail client shows it`}
                 sandbox="allow-same-origin"
                 srcDoc={html[scheme]}
                 onLoad={measure}
@@ -114,7 +117,7 @@ export function EmailFrameView({
             </TabsContent>
             <TabsContent value="text">
               <iframe
-                title={`${subject}, as a mail client shows its plain text`}
+                title={`${name}: its plain text, as a mail client shows it`}
                 sandbox=""
                 srcDoc={plainTextDocument(text, scheme, nonce)}
                 className="block w-full"

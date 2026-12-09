@@ -37,14 +37,18 @@ export default async function Page(props: PageProps<"/[...slug]">) {
   const path = repoPath(page);
   const local = loadEnvironment(process.env) === "local";
   const file = pageFile(page.url, path, local ? join(/*turbopackIgnore: true*/ process.cwd(), "..", "..") : undefined);
+  // A full page (full: true in its front matter) takes the right column's room too, for what needs it; its prose keeps
+  // the measure.
+  const full = page.data.full === true;
 
   return (
     <Columns
       rail={section ? <PageSidebar section={section.url} nodes={sidebar} /> : null}
       toc={<Toc toc={toc} />}
+      full={full}
       className="py-8"
     >
-      <article className="mx-auto max-w-measure">
+      <article className={full ? "mx-auto" : "mx-auto max-w-measure"}>
         {/* The title with its actions at its right, top-aligned with its first line: a long title wraps beside them,
             and they never move under it. Then the description as its subtitle, and the credits across the page. */}
         <header className="border-b pb-6">
@@ -56,11 +60,13 @@ export default async function Page(props: PageProps<"/[...slug]">) {
             </div>
           </div>
           {page.data.description && (
-            <p className="mt-3 text-lg/relaxed text-pretty text-muted-foreground">{page.data.description}</p>
+            <p className="mt-3 max-w-measure text-lg/relaxed text-pretty text-muted-foreground">
+              {page.data.description}
+            </p>
           )}
           <PageCredits history={historyOf(path)} className="mt-5" />
         </header>
-        <div className="prose-docs mt-8">
+        <div className={full ? "prose-docs mt-8 [&>:not(.not-prose)]:max-w-measure" : "prose-docs mt-8"}>
           <MDX components={getMDXComponents()} />
         </div>
       </article>

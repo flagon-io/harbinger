@@ -1,6 +1,8 @@
 import path from "node:path";
 import { createMDX } from "fumadocs-mdx/next";
 
+import { legacyEmailRedirect } from "./lib/emails.ts";
+
 const withMDX = createMDX();
 
 /** @type {import('next').NextConfig} */
@@ -20,6 +22,12 @@ const config = {
         default: "./node_modules/fumadocs-core/dist/server.js",
       },
     },
+  },
+  async redirects() {
+    return [
+      // Each email had a page of its own: now the gallery's one page, showing it.
+      legacyEmailRedirect,
+    ];
   },
   async rewrites() {
     return [

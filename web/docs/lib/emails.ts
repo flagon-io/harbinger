@@ -1,12 +1,13 @@
 // The design system's email gallery (/design-system/emails): every email the platform sends, as the API's services
-// preview it (internal/mail's Preview), generated into generated/emails/index.json by make generate. What's here is
-// plain functions, so node --test runs it as it is.
+// preview it (internal/mail's Preview), generated into generated/emails/index.json by make generate. It's one page,
+// listing whatever the index holds, the email shown named in its address (?email=identity/sign-in-code). What's here
+// is plain functions, so node --test runs it as it is, and next.config.mjs reads its redirect.
 
 /** One email, rendered as sent from its service's sample data. */
 export interface Email {
   /** the service that sends it, its directory under services/ */
   service: string;
-  /** its name within the service, kebab-case: its page's address */
+  /** its name within the service, kebab-case: with its service, its key in the page's address */
   id: string;
   name: string;
   /** when it's sent */
@@ -20,9 +21,78 @@ export interface Email {
   html: string;
 }
 
-/** An email's page: /design-system/emails/identity/sign-in-code. */
+/** The gallery's page. */
+export const galleryPath = "/design-system/emails";
+
+/** The query parameter naming the email the page shows. */
+export const emailParam = "email";
+
+/** An email's key, as the page's address names it: identity/sign-in-code. */
+export function emailKey(email: Pick<Email, "service" | "id">): string {
+  return `${email.service}/${email.id}`;
+}
+
+/** The gallery's page showing an email: /design-system/emails?email=identity/sign-in-code. */
 export function emailHref(email: Pick<Email, "service" | "id">): string {
-  return `/design-system/emails/${email.service}/${email.id}`;
+  return `${galleryPath}?${emailParam}=${emailKey(email)}`;
+}
+
+/** The email a key names, or the gallery's first where it names none: an old link, or none at all, still shows one. */
+export function selectedEmail<T extends Pick<Email, "service" | "id">>(
+  emails: readonly T[],
+  key: string | null | undefined,
+): T | undefined {
+  return emails.find((e) => emailKey(e) === key) ?? emails[0];
+}
+
+/**
+ * Where each email once had a page of its own (/design-system/emails/identity/sign-in-code), the gallery showing it:
+ * a redirect, for next.config.mjs, so old links keep working. A segment is an ID's characters alone, so the page's
+ * markdown (.md) isn't taken for an email.
+ */
+export const legacyEmailRedirect = {
+  source: `${galleryPath}/:service([a-z0-9-]+)/:id([a-z0-9-]+)`,
+  destination: `${galleryPath}?${emailParam}=:service/:id`,
+  permanent: true,
+} as const;
+
+/** The words of a query, lowercased, for matching an email's name, subject and when it's sent. */
+function words(query: string): string[] {
+  return query.toLowerCase().split(/\s+/).filter(Boolean);
+}
+
+/** A record as the search's index answers it (lib/search.ts's IndexRecord), for an email the query finds. */
+export interface EmailRecord {
+  id: string;
+  url: string;
+  type: "page" | "text";
+  content: string;
+  breadcrumbs?: string[];
+}
+
+/**
+ * The emails a query finds, by their name, subject or when they're sent, as the search's records: each the gallery's
+ * page showing it, titled with its name, its subject the snippet. The page is one, generated from the index, so the
+ * search's own index holds none of them.
+ */
+export function emailRecords(emails: readonly Email[], query: string): EmailRecord[] {
+  const want = words(query);
+  if (want.length === 0) return [];
+  return emails
+    .filter((e) => {
+      const text = `${e.name} ${e.subject} ${e.description}`.toLowerCase();
+      return want.every((w) => text.includes(w));
+    })
+    .flatMap((e) => [
+      {
+        id: emailHref(e),
+        url: emailHref(e),
+        type: "page" as const,
+        content: e.name,
+        breadcrumbs: ["Docs", "Design system", "Emails"],
+      },
+      { id: `${emailHref(e)}#subject`, url: emailHref(e), type: "text" as const, content: e.subject },
+    ]);
 }
 
 /** A service's name as a heading: identity is Identity. */

@@ -66,7 +66,7 @@ seed-missing: migrate
 
 ## generate: regenerate each service's sqlc queries (services/*/internal/store) from its migrations and queries.sql,
 ## www's copy of the seeded accounts (web/www/lib/seeded-accounts.json) from internal/seed, and the design system's
-## email gallery (web/docs/generated/emails, and a page each) from each service's email previews
+## email gallery (web/docs/generated/emails, which its one page lists) from each service's email previews
 generate:
 	@for dir in $(SQLC_DIRS); do echo "sqlc generate $$dir"; (cd $$dir && $(SQLC) generate) || exit 1; done
 	go generate ./internal/seed

@@ -1,15 +1,20 @@
 ---
-title: All emails
+title: Emails
 description: Every email the platform sends, as it's sent, to review in one place.
 kind: reference
 owner: "@syntaqx"
 reviewed: 2026-12-08
+full: true
 ---
 
-Each email the platform sends has a page here, under the service that sends it: its subject, when it's sent, how a
-mail client draws it at a desktop's width and a phone's, light or dark, and its plain text exactly as sent. Each is
-built from sample data (a neutral name, `example.com` addresses, fixed codes and dates) by the same function that
-builds the real one, so what's here is what goes out.
+Choose an email to see its subject, when it's sent, and how a mail client draws it: at a desktop's width or a
+phone's, light or dark, as HTML or as its plain text exactly as sent. Each is built from sample data (a neutral name,
+`example.com` addresses, fixed codes and dates) by the same function that builds the real one, so what's here is what
+goes out. A link to this page names the email it shows.
+
+<EmailGallery />
+
+## How they're built
 
 Every email is sent as HTML with its plain text beside it (multipart/alternative). The HTML is one template for every
 email, in `internal/mail`: the wordmark, the content, and a footer saying why you got it. Its colors are the brand's,
@@ -21,10 +26,6 @@ with a dark scheme for a client that follows the reader's; the toggles above eac
 A service builds each email in a function of its own returning a `mail.Message`, composed from blocks (a heading,
 paragraphs, a one-time code, a button, a table of details, a note) by `mail.Layout`'s `Compose`, which writes both
 parts from the same words. It lists a preview of it, built by that function from sample data, in its `EmailPreviews`
-(`internal/mail`'s `Previewer`). Then `make generate` writes
-the gallery: the index in `web/docs/generated/emails` and a page for each email here. A test fails while an email has
-no preview, and CI fails while the gallery is out of date.
-
-## The emails
-
-<EmailIndex />
+(`internal/mail`'s `Previewer`). Then `make generate` writes the gallery's index in `web/docs/generated/emails`, and
+the email shows up here, with no page to write. A test fails while an email has no preview, and CI fails while the
+gallery is out of date.

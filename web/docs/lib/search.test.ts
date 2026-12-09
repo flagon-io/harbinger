@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { emailRecords } from "./emails.ts";
 import type { OperationResult } from "./reference/search.ts";
 import {
   groupResults,
@@ -129,6 +130,35 @@ test("a page whose only matches are a component's tag is left out, unless its ti
   const invitation = records.filter((r) => r.url.startsWith("/design-system/"));
   const titled = groupResults(invitation, [], "invitation", page);
   assert.deepEqual(titled[0].hits[0].breadcrumbs, ["Design system", "Emails", "Tenants"]);
+});
+
+test("an email the search finds is the gallery showing it, under its section, its subject the snippet", () => {
+  const email = {
+    service: "identity",
+    id: "sign-in-code",
+    name: "Sign-in code",
+    description: "Sent when someone asks to sign in with a code.",
+    to: "alex@example.com",
+    subject: "Your Harbinger sign-in code",
+    text: "",
+    html: "",
+  };
+  const groups = groupResults(emailRecords([email], "sign-in code"), [], "sign-in code", page);
+  assert.deepEqual(groups, [
+    {
+      section: "Design system",
+      hits: [
+        {
+          id: "/design-system/emails?email=identity/sign-in-code",
+          kind: "page",
+          title: "Sign-in code",
+          url: "/design-system/emails?email=identity/sign-in-code",
+          breadcrumbs: ["Design system", "Emails"],
+          snippet: "Your Harbinger sign-in code",
+        },
+      ],
+    },
+  ]);
 });
 
 test("the API reference's operations carry their method and path, last unless the query reads as an endpoint", () => {
