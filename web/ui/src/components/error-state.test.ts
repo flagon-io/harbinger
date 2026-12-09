@@ -62,3 +62,29 @@ test("its way home goes where it's told, in its words, or is left out", () => {
   assert.match(html, /<a href="\/acme"[^>]*>Workspace home<\/a>/);
   assert.doesNotMatch(renderToStaticMarkup(createElement(ErrorState, { home: null })), /<a /);
 });
+
+test("a Server Action the server doesn't have says Harbinger was updated, and reloads rather than retries", async () => {
+  // What Next.js throws in the browser when a page from before a deploy calls an action the new build doesn't have.
+  const { UnrecognizedActionError } = await import("next/dist/client/components/unrecognized-action-error.js");
+  const html = renderToStaticMarkup(
+    createElement(ErrorEnvironment, {
+      appEnv: "local",
+      children: createElement(ErrorBoundaryPage, {
+        error: new UnrecognizedActionError('Server Action "60ef" was not found on the server.'),
+        retry: () => undefined,
+      }),
+    }),
+  );
+  assert.match(html, /<h1[^>]*>Harbinger was just updated<\/h1>/);
+  assert.match(html, /Reload it, then try again\./);
+  assert.match(html, />Reload<\/button>/);
+  assert.doesNotMatch(html, /Something went wrong|Try again<\/button>|Error ID|<details/);
+});
+
+test("any other error keeps the usual page, even one that names a Server Action", () => {
+  const html = renderToStaticMarkup(
+    createElement(ErrorBoundaryPage, { error: new Error("Server Action failed"), retry: () => undefined }),
+  );
+  assert.match(html, /Something went wrong/);
+  assert.match(html, />Try again<\/button>/);
+});

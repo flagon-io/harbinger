@@ -261,6 +261,8 @@ jobs:
           fly-api-token: ${{ secrets.FLY_DEPLOY_TOKEN_STAGING_WWW }}
           # Its source maps, uploaded to PostHog only from main, and only when the key is set (forks build without it).
           posthog-api-key: ${{ env.SHIP == 'true' && secrets.POSTHOG_PERSONAL_API_KEY || '' }}
+          # The Server Actions key every build that ships shares; without it, an image that ships is refused.
+          server-actions-key: ${{ env.SHIP == 'true' && secrets.NEXT_SERVER_ACTIONS_ENCRYPTION_KEY || '' }}
 
   image-app:
     name: Image (app)
@@ -281,6 +283,7 @@ jobs:
           push: ${{ env.SHIP }}
           fly-api-token: ${{ secrets.FLY_DEPLOY_TOKEN_STAGING_APP }}
           posthog-api-key: ${{ env.SHIP == 'true' && secrets.POSTHOG_PERSONAL_API_KEY || '' }}
+          server-actions-key: ${{ env.SHIP == 'true' && secrets.NEXT_SERVER_ACTIONS_ENCRYPTION_KEY || '' }}
 
   image-docs:
     name: Image (docs)
@@ -303,6 +306,7 @@ jobs:
           push: ${{ env.SHIP }}
           fly-api-token: ${{ secrets.FLY_DEPLOY_TOKEN_STAGING_DOCS }}
           posthog-api-key: ${{ env.SHIP == 'true' && secrets.POSTHOG_PERSONAL_API_KEY || '' }}
+          server-actions-key: ${{ env.SHIP == 'true' && secrets.NEXT_SERVER_ACTIONS_ENCRYPTION_KEY || '' }}
 
   # Only once every test and every image has passed: a failed test deploys nothing, though its images were pushed.
   deploy:
