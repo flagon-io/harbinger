@@ -18,8 +18,11 @@ export type PersonalAccessToken = {
 /** A token as it's made (POST /personal-access-tokens): the token itself, this once. A replay leaves it out. */
 export type NewPersonalAccessToken = PersonalAccessToken & { token?: string };
 
-/** A scope a credential can hold (GET /scopes). */
-export type Scope = { name: string; description: string; credentials: string[] };
+/**
+ * A scope a credential can hold (GET /scopes): level says whether it acts on the person or inside a workspace, so an
+ * app's grant bounds it by the workspaces picked.
+ */
+export type Scope = { name: string; description: string; credentials: string[]; level?: "user" | "workspace" };
 
 /** The scopes a personal access token may hold, in the catalog's order. */
 export function tokenScopes(scopes: readonly Scope[]): Scope[] {
