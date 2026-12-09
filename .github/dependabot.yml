@@ -1,6 +1,13 @@
-# Dependabot proposes updates every week, grouped so each ecosystem is one pull request, and only for releases at
-# least three days old, so a compromised release has time to be caught first (pnpm-workspace.yaml holds the same line
-# for pnpm itself).
+# Dependabot proposes updates once a week, on Sunday morning, when nothing else runs, so they're waiting on Monday.
+# Each ecosystem opens at most two pull requests a week: one for every minor and patch update, and one for every major,
+# which may need code changes and so can wait or be closed without holding the others back. Security updates, when
+# they're turned on in the repository's settings, arrive as soon as they're published, grouped the same way.
+#
+# Only releases at least three days old are proposed (cooldown), so a compromised release has time to be caught first;
+# pnpm-workspace.yaml's minimumReleaseAge holds the same line for pnpm itself. Security updates skip the wait.
+#
+# Actions are written by major tag and locked to a commit in .github/workflows/actions.lock: Dependabot updates the lock
+# in the same pull request. Should CI's lockfile check fail on one anyway, run make actions-lock on its branch.
 #
 # Dependabot can't see versions pinned outside a manifest. Those are checked by hand when one of these files changes:
 # the tool images in the Makefile (sqlc, actionlint), Trivy in .github/actions/image, flyctl in .github/actions/deploy
@@ -11,52 +18,112 @@ updates:
     directory: /
     schedule:
       interval: weekly
+      day: sunday
+      time: "06:00"
     cooldown:
       default-days: 3
+    commit-message:
+      prefix: build(deps)
+    labels: [dependencies, go]
     groups:
-      go:
+      go-minor-and-patch:
+        patterns: ["*"]
+        update-types: [minor, patch]
+      go-major:
+        patterns: ["*"]
+        update-types: [major]
+      go-security:
+        applies-to: security-updates
         patterns: ["*"]
 
+  # The whole pnpm workspace from its root: pnpm-workspace.yaml names web/*, and the one pnpm-lock.yaml covers them all.
   - package-ecosystem: npm
     directory: /
     schedule:
       interval: weekly
+      day: sunday
+      time: "06:00"
     cooldown:
       default-days: 3
+    commit-message:
+      prefix: build(deps)
+    labels: [dependencies, javascript]
     groups:
-      web:
+      npm-minor-and-patch:
+        patterns: ["*"]
+        update-types: [minor, patch]
+      npm-major:
+        patterns: ["*"]
+        update-types: [major]
+      npm-security:
+        applies-to: security-updates
         patterns: ["*"]
 
-  # Actions are written by major tag and locked in .github/workflows/actions.lock: after a bump, run make actions-lock
-  # on its branch, or CI's lockfile check fails.
+  # The workflows, and the composite actions they call.
   - package-ecosystem: github-actions
     directories: ["/", "/.github/actions/*"]
     schedule:
       interval: weekly
+      day: sunday
+      time: "06:00"
     cooldown:
       default-days: 3
+    commit-message:
+      prefix: ci(deps)
+    labels: [dependencies, github-actions]
     groups:
-      actions:
+      actions-minor-and-patch:
+        patterns: ["*"]
+        update-types: [minor, patch]
+      actions-major:
+        patterns: ["*"]
+        update-types: [major]
+      actions-security:
+        applies-to: security-updates
         patterns: ["*"]
 
-  # The images' base images in .docker/*.Dockerfile, and local Postgres in compose.yml: pinned to a major or minor
-  # version, never a patch or a digest, so these propose only version changes.
+  # The images' base images in .docker/*.Dockerfile, and what compose.yml runs locally: pinned to a major or minor
+  # version where the image publishes one, never a digest, so these propose only version changes.
   - package-ecosystem: docker
     directory: /.docker
     schedule:
       interval: weekly
+      day: sunday
+      time: "06:00"
     cooldown:
       default-days: 3
+    commit-message:
+      prefix: build(deps)
+    labels: [dependencies, docker]
     groups:
-      images:
+      docker-minor-and-patch:
+        patterns: ["*"]
+        update-types: [minor, patch]
+      docker-major:
+        patterns: ["*"]
+        update-types: [major]
+      docker-security:
+        applies-to: security-updates
         patterns: ["*"]
 
   - package-ecosystem: docker-compose
     directory: /
     schedule:
       interval: weekly
+      day: sunday
+      time: "06:00"
     cooldown:
       default-days: 3
+    commit-message:
+      prefix: build(deps)
+    labels: [dependencies, docker]
     groups:
-      compose:
+      compose-minor-and-patch:
+        patterns: ["*"]
+        update-types: [minor, patch]
+      compose-major:
+        patterns: ["*"]
+        update-types: [major]
+      compose-security:
+        applies-to: security-updates
         patterns: ["*"]
