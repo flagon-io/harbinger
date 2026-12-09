@@ -106,7 +106,11 @@ export const productRoutes: Record<string, Say> = {
       heading: /^This page isn't here$/,
     },
   ],
-  "/new": visit("/new", "member", { heading: /^New workspace$/ }),
+  // Another workspace, for the member; the first, for the invitee, who's in none and has the member's invitation.
+  "/new": [
+    { path: "/new", as: "member", heading: /^New workspace$/ },
+    { path: "/new", as: "invitee", state: "the first, invited", heading: /^Make your first workspace$/ },
+  ],
   // A workspace's home, and a workspace its visitor isn't in: the app's 404, with their account's way on.
   "/[workspace]": [
     { path: `/${workspace}`, as: "member" },
@@ -131,7 +135,11 @@ export const productRoutes: Record<string, Say> = {
   "/settings/tokens/new": visit("/settings/tokens/new", "member"),
   // The member's token, made through the form as they sign in (auth.setup.ts): nothing seeds one.
   "/settings/tokens/[tokenId]": visit("/settings/tokens/[tokenId]", "member", { from: "/settings/tokens" }),
-  "/settings/workspaces": visit("/settings/workspaces", "member"),
+  // And for the invitee, in none: the invitation waiting for them, over the empty list.
+  "/settings/workspaces": [
+    { path: "/settings/workspaces", as: "member" },
+    { path: "/settings/workspaces", as: "invitee", state: "in none, invited" },
+  ],
   // An address under your settings that matches no page: their 404, inside their sidebar.
   "/settings/[...missing]": visit("/settings/no-such-page", "member", { heading: /^This page isn't here$/ }),
 };
