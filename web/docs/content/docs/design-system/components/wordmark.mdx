@@ -32,10 +32,11 @@ beside it sit on the same line, whatever their face or size.
 
 ## The face
 
-The word is set in the face the `--font-wordmark` token names (`globals.css`), Cormorant Garamond SemiBold, loaded by
-`lib/fonts`. The mark's height (1.12 cap heights) and the gap after it (0.3 of the mark's width) are measured in the
-face's cap height, CSS's `cap` unit, so changing the token changes the face and the mark follows. Without a face of
-its own, the token falls back to the display face.
+The word is set in the face the `--font-wordmark` token names (`globals.css`): Big Shoulders ExtraBold, in capitals,
+loaded by `lib/fonts`. It's the display face, as the wordmark has no face of its own. The mark's height (1.06 cap
+heights, so its sloped tops straddle the capitals' flat ones) and the gap after it (0.28 of the mark's width) are
+measured in the face's cap height, CSS's `cap` unit, so changing the token changes the face and the mark follows.
+`markColor` colors the mark apart from the name: Acid beside a bone name, on void.
 
 ## Props
 
@@ -51,6 +52,11 @@ its own, the token falls back to the display face.
       type: "boolean",
       default: "false",
       description: "Hides it from assistive technology, where a label beside it says the name already.",
+    },
+    {
+      name: "markColor",
+      type: "string",
+      description: "The mark's color, where it differs from the name's: Acid beside a bone name, on void.",
     },
   ]}
 />

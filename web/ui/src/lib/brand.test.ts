@@ -2,10 +2,10 @@
 // every box it's drawn in, and the files beside the code (brand/, the sites' favicons) draw these same shapes, so a
 // redrawn mark that isn't carried everywhere fails here rather than on a page.
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { iconLayout, iconSmall, lockup, mark, markColors, markSmall, palette } from "./brand.ts";
+import { iconLayout, iconSmall, lockup, mark, markColors, markSmall, palette, productLockup } from "./brand.ts";
 
 const repo = new URL("../../../../", import.meta.url);
 const read = (path: string) => readFileSync(new URL(path, repo), "utf8");
@@ -77,6 +77,32 @@ test("the lockup's mark stands a little over the cap height, its gap about a thi
   assert.ok(lockup.gap >= 0.25 && lockup.gap <= 0.35);
 });
 
+// Beside flat capitals, the stems' sloped tops straddle the cap height: their low corners just under it, their peaks
+// just over it, so the mark looks level with the word rather than taller or shorter.
+test("the lockup's stems straddle the word's cap height", () => {
+  const stem = /M0 ([\d.]+)L18 0V/.exec(mark.d);
+  assert.ok(stem, "the left stem's sloped top");
+  const low = ((mark.height - Number(stem[1])) / mark.height) * lockup.markHeight;
+  assert.ok(low > 0.95 && low < 1, `the stems' low corners at ${low.toFixed(3)} cap heights`);
+  assert.ok(lockup.markHeight > 1 && lockup.markHeight < 1.1, `the peaks at ${lockup.markHeight} cap heights`);
+});
+
+test("the wordmark sets the name in the wordmark's capitals, ExtraBold", () => {
+  const source = read("web/ui/src/components/wordmark.tsx");
+  for (const cls of ["font-wordmark", "font-extrabold", "uppercase"]) assert.ok(source.includes(cls), cls);
+  assert.ok(!existsSync(new URL("brand/harbinger-mark-blood.svg", repo)), "the retired accent's files are gone");
+});
+
+// Big Shoulders' slash runs from a quarter of a cap height under the baseline to the cap height (its outline, -400 to
+// 1600 of its 1600-unit cap): lifted, it overshoots the mark's peak and its feet by the same.
+test("the product lockup's slash, lifted, overshoots the mark's top and its feet evenly", () => {
+  const [bottom, top] = [-0.25 + productLockup.lift, 1 + productLockup.lift];
+  const over = top - lockup.markHeight;
+  const under = -bottom;
+  assert.ok(over > 0 && under > 0, "the slash reaches past the mark both ways");
+  assert.ok(Math.abs(over - under) < 0.01, `over the top by ${over.toFixed(3)}, under the feet by ${under.toFixed(3)}`);
+});
+
 test("the app icon's mark sits inside its tile, nudged right of center, the same size in any tile", () => {
   for (const size of [16, 180, 512, 1024]) {
     for (const inset of [0.2, 0.27]) {
@@ -103,7 +129,7 @@ test("the app icon's mark sits inside its tile, nudged right of center, the same
 });
 
 test("brand/'s files and the sites' favicons draw the mark as brand.ts does", () => {
-  for (const color of ["void", "bone", "blood"] as const) {
+  for (const color of ["void", "bone", "acid"] as const) {
     const markFile = read(`brand/harbinger-mark-${color}.svg`);
     assert.ok(markFile.includes(`viewBox="0 0 ${mark.width} ${mark.height}"`), `harbinger-mark-${color}'s box`);
     assert.ok(markFile.includes(`d="${mark.d}"`), `harbinger-mark-${color}'s shape`);

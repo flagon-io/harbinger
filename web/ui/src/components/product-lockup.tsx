@@ -46,7 +46,7 @@ export function ProductLockup({ product, size, render, className, style, ...prop
     props: mergeProps<"span">(
       {
         className: cn(
-          "font-wordmark inline-flex items-baseline leading-none font-semibold whitespace-nowrap",
+          "font-wordmark inline-flex items-baseline leading-none font-extrabold tracking-wide whitespace-nowrap uppercase",
           className,
         ),
         style: { fontSize: typeof size === "number" ? `${size}px` : size, ...style },
