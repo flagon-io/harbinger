@@ -70,13 +70,12 @@ everything inside reads the dark theme's tokens.
 ## Buttons
 
 A button's shape and label are the brand's (`--control-shape`, `--control-case`, `--control-tracking`). Flare's is the
-slant: a parallelogram leaning forward, as the blade does, its sides cut straight by beveling the top-left and
-bottom-right corners the button's full height. It's one system at two intensities: in the app a slight lean and
-labels in sentence case; on the marketing site (the `cta` class) a lean of about 20° and labels in tracked capitals.
-Measured in the button's text size, so a smaller button leans less. It's drawn with CSS's `corner-shape`, so the
-border and the focus ring follow the slant and nothing is clipped; a browser without it draws a square button. In a
-button group the buttons join square. Inputs, badges and cards keep the rounded corners of `--radius`: the slant is
-what you press.
+cut: the top-left and bottom-right corners clipped at 45°, the blade's diagonal, with the sides left straight. It's
+one system at two intensities: in the app a slight cut (0.45em) and labels in sentence case; on the marketing site
+(the `cta` class) a deeper one (0.7em) and labels in tracked capitals. Measured in the button's text size, so a smaller
+button's cut is smaller. It's drawn with CSS's `corner-shape`, so the border and the focus ring follow the cut and
+nothing is clipped; a browser without it draws a square button. In a button group the buttons join square. Inputs,
+badges and cards keep the rounded corners of `--radius`: the cut is what you press.
 
 ## Brands
 
