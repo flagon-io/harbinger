@@ -52,3 +52,4 @@ smoke-tests that. Rolling back is a revert, or redeploying an earlier image:
 - [docs/engineering/apps.md](docs/engineering/apps.md): how apps reach a person's workspaces, by OAuth and the MCP
   server.
 - [services/example](services/example/README.md): the reference every service is copied from.
+- [ACCESSIBILITY.md](ACCESSIBILITY.md): the accessibility we aim for, how it's checked, and how to report a barrier.
