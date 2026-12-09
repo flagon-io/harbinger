@@ -15,6 +15,9 @@ core builds it once and every module, and every business, gets it the same way.
 
 It's for the team, deciding what the core owns. Each capability says what it is, which archetypes need it, what it
 means for the architecture, how far along it is, and the questions it leaves open.
+[Assembling the archetypes](#assembling-the-archetypes) builds each one from the core and modules, and
+[Sequencing](#sequencing) says what comes first and [which decisions](#the-decisions-to-get-right-early) are
+expensive to get wrong.
 
 ## The archetypes
 
@@ -836,4 +839,194 @@ A copy of a workspace's configuration, with a sample of its data if asked, to tr
 back as a reviewed set of definitions. Also a workspace to build an app against.
 
 - **Needed by:** operations and the suite at size, and anyone building apps.
-- **Status:** New, and late. It's possible only if configuration is versioned data.
+- **Status:** New, and late. It's possible only if configuration is versioned data
+  ([decided below](#configuration-is-versioned-data)).
+
+## Assembling the archetypes
+
+Each archetype, built from the core, building blocks and modules. If a module comes out large, the core is missing
+something: that's the check on this page.
+
+The building blocks named here: **parties** (the people and organizations a business deals with, their places and
+their identifiers), **catalog** (what's sold and bought, and its prices), **invoicing and payments** (invoices,
+payments, recurring billing), **scheduling** (resources, bookings, open slots) and **inventory** (stock at locations,
+and its movements).
+
+### The suite
+
+- **From the core:** objects and custom fields, pipelines and the board, the timeline, views and segments, forms,
+  messaging with consent and frequency caps, templates and documents (quotes), workflows (sequences, lead routing),
+  approvals (discounts), tracked events (site activity), experiments (email tests), reporting.
+- **Building blocks:** parties, catalog; invoicing and payments where quotes become invoices.
+- **Its modules:** the CRM's deals, campaigns and marketing email, sequences, landing pages (on the portal's public
+  surface), lead scoring (a computed field over fields and events), attribution reports.
+
+### Field service
+
+- **From the core:** custom objects and fields for what a business tracks on site, pipelines (a job's status), tasks
+  and checklists, files (photos), recurrence and time zones, addresses and areas, approvals (estimates), messaging
+  (reminders, "on the way", consent), documents signed on a phone, the portal (customers see visits, pay and sign),
+  offline sync and push, reporting.
+- **Building blocks:** parties (customers and their service locations), catalog (services and materials), scheduling
+  (people and vehicles as resources), inventory (each vehicle a location), invoicing and payments (on site, and
+  recurring under an agreement).
+- **Its modules:** agreements that make visits from their recurrence; visits and work orders; the dispatch board;
+  routes (the solver); the screens people use in the field; materials used, taken from the vehicle's stock through
+  inventory's client. What differs between service businesses is configuration: their fields, checklists and forms.
+
+### The CRM
+
+- **From the core:** nearly everything it is: objects, custom objects and fields, references and associations, the
+  timeline, comments, tasks, views, search, workflows, import, reporting, permissions by record.
+- **Building blocks:** parties.
+- **Its modules:** a thin CRM module (deals or cases in pipelines, logging calls and meetings) and members' mailboxes
+  and calendars, synced. The general CRM is the test of the core: if its module is large, the core is too small.
+
+### Journeys
+
+- **From the core:** the bus, tracked events, segments with membership events, the workflow engine's durable waits
+  and branches, messaging on every channel, consent, frequency caps and quiet hours, templates, experiments, merging,
+  reporting.
+- **Building blocks:** parties, with the profile and its identifier graph.
+- **Its modules:** journeys (the canvas, entry and exit rules, re-entry, goals), decisioning (which message, on which
+  channel, when, from rules and models), sending at each person's best time, and the small SDKs for a business's own
+  apps. Journeys are the core's stress test of scale: events and workflow runs in the millions a day.
+
+### Operations
+
+- **From the core:** objects, gapless numbering, approvals, documents, money across currencies, quantities and units,
+  field-level permissions (costs), locked records, import, the audit trail and retention, reporting.
+- **Building blocks:** parties (customers and suppliers), catalog, inventory (locations, lots and serials,
+  movements), invoicing and payments.
+- **Its modules:** orders, purchasing, the ledger (double entry, periods, closing). Operations is the core's stress
+  test of correctness: no gaps, no stock moved twice, nothing changed in a closed period.
+
+## Sequencing
+
+### Before the first module
+
+What every module needs on its first day. Built later, each would mean rewriting modules already shipped.
+
+1. **The edge's two Go hooks replaced by clients** ([the gap](../engineering/architecture.md#how-services-talk-to-each-other)).
+2. **The event spine:** each service's outbox, the relay, the bus, the event registry and the change events.
+3. **Objects and fields:** `objects`, `internal/fields`, custom fields on module objects, references, numbering.
+4. **Permissions:** module permissions, custom roles, teams, and the object, record and field levels.
+5. **The filter language**, taken by every object's list operation, and saved views.
+6. **A record's life:** history, the timeline, comments and notes, tasks, tags, files in the private bucket.
+7. **Search**, on Postgres.
+8. **Modules on and off**, with the registries for first-party modules (phase 3 of the apps design, brought forward).
+9. **Metering seams:** each chokepoint counts from the start, so billing reads counts rather than adds them.
+10. **`If-Match` on writes.**
+
+Then the first building block, parties, and the first module, the CRM: the archetype that's most the core.
+
+### Next
+
+With the first modules, and before Cloud charges anyone:
+
+- automation: triggers, workflows, schedules and approvals;
+- notifications to members;
+- messaging's first channel, email, with consent, suppression and templates;
+- forms, import and export, documents;
+- custom objects in the product, pipelines and the board;
+- single sign-on, SCIM and two-factor authentication, which every plan promises;
+- locale and time zone on the workspace and each member;
+- AI steps, and a workspace's policy for agents' writes through MCP.
+
+### Later
+
+- the portal and external accounts;
+- the catalog, invoicing and payments, scheduling and inventory building blocks;
+- geography and maps, then offline sync and the app for phones;
+- SMS and other channels, and frequency caps across them;
+- tracked events, segments on behavior, experiments;
+- the reporting store across modules;
+- configured modules as packages, then sandboxes;
+- data residency (cells), hosted UI extensions, a business's own code.
+
+If field service is the first archetype we go after, scheduling, the portal and offline sync move up to "Next":
+that's the choice the order depends on most.
+
+## The decisions to get right early
+
+Each of these is cheap to decide now and expensive to change once modules are built on it. Each has a recommendation,
+and what would reopen it.
+
+### The object and field model
+
+**Recommendation:** objects are a registry the core owns. A module's objects stay in its tables, typed; custom objects
+live in `records`. Custom fields, on any object, are definitions in `objects` and values in a `jsonb` column on the
+owning row, validated by one type system (`internal/fields`) that every service uses. Keys never change; labels do. A
+reference is an object's key and an ID, checked against the directory; many-to-many is the core's associations.
+
+**Why:** one row per record keeps reads and writes in one transaction with the record's own fields; one type system
+means a money field, a phone or a date behaves the same in every module, filter, template and export; a registry lets
+the core draw, search and permit any object without knowing its domain.
+
+**Revisit when:** a workspace's custom fields need indexes we can't make per workspace, or custom records outgrow
+generic tables.
+
+### The event model
+
+**Recommendation:** one envelope for change, domain and tracked events. Each service writes its own outbox in the
+change's transaction; a relay publishes to a bus in Postgres with a cursor per consumer, at least once and ordered per
+subject. Every event type is registered with its schema and the scope a subscriber needs. The core learns about
+modules only from events. Correct the apps design's `webhooks.outbox` to match.
+
+**Why:** history, the timeline, search, reports, webhooks and workflows all hang off it; an event that's lost or
+written outside its change's transaction makes every one of them wrong.
+
+**Revisit when:** Postgres can't keep up with tracked events, or consumers need replays longer than we keep.
+
+### How fine permissions go
+
+**Recommendation:** roles grant actions per object; a record is the owner's, the team's or everyone's, plus explicit
+shares; a field can be restricted. Tenancy stays Postgres's hard boundary, and the record level is a second Postgres
+policy on objects that turn it on. Fields are restricted in the owner's projection, and in search, exports, events
+and AI retrieval alike.
+
+**Why:** every archetype needs at least one of the finer levels (costs hidden, reps on their own deals, a person in
+the field on their own day), and adding them after modules are built means auditing every query in every module.
+
+**Revisit when:** the record policy measurably slows large lists.
+
+### One filter and expression language
+
+**Recommendation:** one JSON filter for every condition, and one small, side-effect-free expression language for
+formulas, rules and templates' conditions, compiled by platform packages, taken by every list operation.
+
+**Why:** views, segments, workflows, permissions and reports each inventing their own grammar is the fastest way to
+make a platform feel like five products, and the hardest to undo.
+
+**Revisit when:** a condition people need can't be said in it.
+
+### One way to send, and consent by endpoint
+
+**Recommendation:** every message to anyone outside goes through `messaging`, with a purpose, past consent,
+suppression, frequency caps and quiet hours, checked at send time. Consent is kept per endpoint, purpose and channel,
+with its proof.
+
+**Why:** a business is liable for every message, whichever module, workflow, app or agent sent it; one module with a
+way around the check undoes the rest.
+
+**Revisit when:** a channel's rules can't be put as a purpose and a policy.
+
+### Configuration is versioned data
+
+**Recommendation:** everything a workspace configures (objects, fields, pipelines, views, workflows, templates, forms,
+roles) is a definition: versioned, exportable and importable as a set, immutable once published, with runs pinned to
+the version they started on.
+
+**Why:** configured modules, sandboxes, templates for a kind of business, and undoing a change all need it, and
+configuration stored any other way can't be retrofitted.
+
+**Revisit when:** never cheaply: decide it before the first definition is stored.
+
+### The people a business deals with
+
+**Recommendation:** they're a building block (parties), not the core. The core addresses endpoints and subjects;
+people who sign in from outside are a workspace's external accounts, never identity's people or members.
+
+**Why:** it keeps the core free of a domain's words while still giving every module the same customer list.
+
+**Revisit when:** every module ends up requiring parties, at which point it's core in all but name.
