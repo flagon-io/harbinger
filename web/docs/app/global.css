@@ -1,6 +1,8 @@
 /* The docs' styles: the design system's tokens and components (web/ui), Tailwind scanning the docs' own files, and
    how a page's markdown reads (.prose-docs): the type and color baselines in content/docs/design-system/baselines.mdx. */
 @import "@harbinger/ui/globals.css";
+/* The diagrams' own rules, unlayered: what each SVG carries in its style element, which the page leaves out. */
+@import "./diagrams.css";
 
 @source "../";
 
@@ -84,15 +86,6 @@ html {
       font-size: 0.875rem;
       line-height: 1.5rem;
     }
-    /* A diagram, drawn into the page (lib/remark-repo-diagrams.ts): as wide as the text, never wider than drawn. */
-    & figure.diagram {
-      margin: 2rem 0;
-    }
-    & figure.diagram svg {
-      width: 100%;
-      max-width: 48rem;
-      height: auto;
-    }
     /* A table scrolls in a box of its own (components/scroll-region.tsx), so it keeps a table's role. */
     & table:not(:where(.not-prose, .not-prose *)) {
       border-collapse: collapse;
@@ -108,6 +101,54 @@ html {
       padding-block: 0.5rem;
       padding-inline: 0 1rem;
     }
+  }
+}
+
+/* A diagram, drawn into the page (lib/remark-repo-diagrams.ts) in a box that scrolls (components/scroll-region.tsx),
+   framed, as wide as the text and at its own proportions. Narrower than 36rem its labels would shrink past reading,
+   so it stops shrinking there and scrolls sideways inside its box, never the page: a shadow at each edge with more
+   past it, and a line under it, say so. The shadows are the box's background, so the diagram's own canvas, which
+   gives it a backdrop where it's shown alone, is left clear here. Plain CSS, outside any layer, as app/diagrams.css. */
+.prose-docs figure.diagram {
+  container-type: inline-size;
+  margin-block: 2rem;
+}
+.prose-docs [data-slot="diagram-scroll"] {
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  background:
+    linear-gradient(to right, var(--background) 40%, transparent) left / 3rem 100% no-repeat local,
+    linear-gradient(to left, var(--background) 40%, transparent) right / 3rem 100% no-repeat local,
+    radial-gradient(farthest-side at 0 50%, color-mix(in oklch, var(--foreground) 28%, transparent), transparent) left /
+      1rem 100% no-repeat scroll,
+    radial-gradient(farthest-side at 100% 50%, color-mix(in oklch, var(--foreground) 28%, transparent), transparent)
+      right / 1rem 100% no-repeat scroll,
+    var(--background);
+}
+.prose-docs [data-slot="diagram-scroll"]:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+.prose-docs [data-slot="diagram-scroll"] svg {
+  display: block;
+  width: 100%;
+  min-width: 36rem;
+  height: auto;
+}
+.prose-docs [data-slot="diagram-scroll"] .canvas {
+  fill: none;
+  stroke: none;
+}
+.prose-docs [data-slot="diagram-hint"] {
+  display: none;
+  margin-top: 0.5rem;
+  font-size: 0.8125rem;
+}
+@container (width < 36rem) {
+  .prose-docs [data-slot="diagram-hint"] {
+    display: block;
   }
 }
 

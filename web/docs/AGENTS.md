@@ -15,9 +15,18 @@ A diagram is an SVG file, never ASCII art or box-drawing characters. It lives be
 (`docs/<section>/diagrams/<name>.svg`) and goes in on a line of its own, as an image with alt text:
 `![What it shows](diagrams/<name>.svg)`. GitHub shows it as an image; this site draws its markup into the page
 (`lib/remark-repo-diagrams.ts`), so its text stays text and it follows the theme toggle. Copy
-`docs/engineering/diagrams/the-shape.svg`: a `<title>` and a `<desc>`, colors read from the site's tokens with the same
-values as fallbacks (light, and dark under `prefers-color-scheme`), styles scoped under `.hb-diagram`, the design
-system's faces, and ids unique to the diagram.
+`docs/engineering/diagrams/the-shape.svg`: a `<title>` and a `<desc>`, a `viewBox`, the class `hb-diagram`, and ids
+unique to the diagram.
+
+How it looks lives in one place, `app/diagrams.css`. Each SVG carries a copy of it as its `<style>`, so it draws alone
+on GitHub or opened directly; the site leaves that copy out as it draws the SVG in, since its Content-Security-Policy
+refuses a style element without the page's nonce, and reads `app/diagrams.css` instead. So a diagram styles itself only
+through that file's classes: no `style` attributes, no rules of its own. To add a class, add its rule there and paste
+the file into every diagram's `<style>`; the tests fail on a copy that differs, or a class without a rule. Its colors
+are the site's tokens, with the same values as fallbacks for when it's shown alone.
+
+The page sizes it: as wide as the text, at its `viewBox`'s proportions, framed. Below 36rem it stops shrinking and
+scrolls inside its frame, never the page, so draw it to read at that width.
 
 <!-- BEGIN:nextjs-agent-rules -->
 

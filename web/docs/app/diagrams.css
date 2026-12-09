@@ -1,0 +1,83 @@
+/* How a diagram (an SVG file under docs/, beside its page) is drawn. Each SVG carries a copy of this file in its own
+   style element, so it draws alone, on GitHub or opened directly; this site drops that copy as it draws the SVG into
+   the page (lib/remark-repo-diagrams.ts), as its Content-Security-Policy refuses a style element without the page's
+   nonce, and reads this file instead (app/global.css). lib/remark-repo-diagrams.test.ts keeps the copies identical.
+
+   Colors are the site's tokens where the page has them, so the drawing follows its theme toggle; alone, the same
+   tokens' values, light or dark as the system asks. */
+.hb-diagram {
+  --dg-foreground: oklch(0.145 0 0);
+  --dg-muted-foreground: oklch(0.53 0 0);
+  --dg-card: oklch(1 0 0);
+  --dg-muted: oklch(0.97 0 0);
+}
+@media (prefers-color-scheme: dark) {
+  .hb-diagram:not(:where(.light *)) {
+    --dg-foreground: oklch(0.985 0 0);
+    --dg-muted-foreground: oklch(0.708 0 0);
+    --dg-card: oklch(0.205 0 0);
+    --dg-muted: oklch(0.269 0 0);
+  }
+}
+:where(.dark) .hb-diagram {
+  --dg-foreground: oklch(0.985 0 0);
+  --dg-muted-foreground: oklch(0.708 0 0);
+  --dg-card: oklch(0.205 0 0);
+  --dg-muted: oklch(0.269 0 0);
+}
+.hb-diagram text {
+  fill: var(--foreground, var(--dg-foreground));
+  font-family:
+    var(--font-sans-face, Inter),
+    ui-sans-serif,
+    system-ui,
+    -apple-system,
+    "Segoe UI",
+    sans-serif;
+  font-size: 13px;
+}
+.hb-diagram .title {
+  font-size: 15px;
+  font-weight: 600;
+}
+.hb-diagram .note {
+  fill: var(--muted-foreground, var(--dg-muted-foreground));
+}
+.hb-diagram .mono {
+  font-family: var(--font-mono-face, "JetBrains Mono"), ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+}
+.hb-diagram .eyebrow {
+  fill: var(--muted-foreground, var(--dg-muted-foreground));
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+}
+.hb-diagram .ellipsis {
+  font-size: 16px;
+}
+.hb-diagram .box {
+  fill: var(--card, var(--dg-card));
+  stroke: color-mix(in oklch, var(--foreground, var(--dg-foreground)) 18%, transparent);
+  stroke-width: 1;
+}
+.hb-diagram .more {
+  fill: none;
+  stroke-dasharray: 4 3;
+}
+.hb-diagram .group {
+  fill: var(--muted, var(--dg-muted));
+  stroke: color-mix(in oklch, var(--foreground, var(--dg-foreground)) 10%, transparent);
+  stroke-width: 1;
+}
+.hb-diagram .line {
+  fill: none;
+  stroke: var(--muted-foreground, var(--dg-muted-foreground));
+  stroke-width: 1.5;
+}
+.hb-diagram .head {
+  fill: var(--muted-foreground, var(--dg-muted-foreground));
+  stroke: var(--muted-foreground, var(--dg-muted-foreground));
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+}
