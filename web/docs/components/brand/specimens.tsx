@@ -221,7 +221,7 @@ export function Donts() {
             {item.drawing}
             <span
               className="absolute top-3 right-3 flex size-6 items-center justify-center rounded-full"
-              style={{ background: "#ff6259", color: palette.void }}
+              style={{ background: "#ff6b62", color: palette.void }}
             >
               <XIcon className="size-4" aria-hidden="true" />
             </span>

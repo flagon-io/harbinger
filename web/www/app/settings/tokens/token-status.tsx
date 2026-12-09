@@ -13,7 +13,7 @@ export function ExpiryWarning({ expiresAt, now }: { expiresAt: string | null; no
   }
   const expired = expiry.state === "expired";
   return (
-    <p className={`flex items-center gap-1.5 text-sm ${expired ? "text-destructive" : "text-brand"}`}>
+    <p className={`flex items-center gap-1.5 text-sm ${expired ? "text-destructive" : "text-foreground"}`}>
       <TriangleAlertIcon aria-hidden className="size-4 shrink-0" />
       {expiry.state === "never" && "This token has no expiration date."}
       {expiry.state === "soon" && `This token expires in ${expiry.days === 1 ? "a day" : `${expiry.days} days`}.`}

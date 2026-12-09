@@ -1,13 +1,13 @@
 ---
 title: Brand decisions
-description: Why the mark is Reaper beside the name, what was wrong with the integrated H, and the open typeface question.
+description: Why the mark is Reaper beside the name, why the brand is Flare with Acid, and what was ruled out.
 kind: explanation
 owner: "@syntaqx"
 reviewed: 2026-12-08
 ---
 
-The public [Brand](../../web/docs/content/docs/brand/index.mdx) section says how to use the mark. This page is why it's
-the mark it is, and what's still open.
+The public [Brand](../../web/docs/content/docs/brand/index.mdx) section says how to use the mark, the colors and the
+type. This page is why they're what they are.
 
 ## The mark: Reaper
 
@@ -19,7 +19,7 @@ further than the letter's frame is the omen a harbinger brings.
 An earlier drawing started the blade low on the left stem, and it read as a diagonal, a mirrored N, rather than an H
 with its crossbar raised; keep the heel at the crossbar's height.
 
-It stands beside the name as a **lockup**: the mark, then "Harbinger" set as a word. The mark is never part of the word,
+It stands beside the name as a **lockup**: the mark, then "HARBINGER" set as a word. The mark is never part of the word,
 and never stands in for its H.
 
 ## What we dropped
@@ -35,22 +35,63 @@ letters that followed. It didn't work:
   changing the face meant redrawing the mark.
 
 Set apart, the mark can be as bold as it needs to be, the name reads as a name, and either can change without the
-other.
+other. That's what let the face change, below, without touching the mark.
 
-## Open: the display typeface
+## The system: Flare with Acid
 
-The display face, the one the name in the lockup is set in, is **provisional**. Today's choice is a sharp,
-high-contrast serif, and it works, but it sits too close to the brand type other AI products use. We want Harbinger's
-type to be recognizably its own.
+Three directions were drawn in full, each with its color, type, site and MCP page: a cold, precise one; an ink and
+paper one; and **Flare**, bold signal color. Flare won: void and bone, one signal color used in big flat fields, the
+blade let loose as a streak across the page, and loud condensed capitals for the one line that matters. It says
+Harbinger is sure of itself and easy to spot: said loudly once, then left to do the work. The omen is a flare, a sign
+sent up so nobody misses it.
 
-The plan is to keep iterating and move to a distinct face. Until we do:
+### Why Acid
 
-- the mark doesn't depend on the face, so nothing about Reaper changes when it does;
-- the name in the lockup is always set by the design system's `Wordmark`, never by hand, in the face the
-  `--font-wordmark` token names, so changing the token changes it everywhere at once (the mark is sized from the
-  face's cap height and follows); the files in `brand/` and the emails' logo are outlined from it and are redrawn with
-  it;
-- text and interface faces stay as they are; the question is only the display face.
+Flare was first drawn in red. Six other signals were tried in its place, each checked in both themes, as a band, on
+buttons and on the MCP page, and **Acid**, a hi-vis chartreuse (`#c6ff3d`, its deep shade `#4e7300` on light grounds),
+was picked:
 
-What would settle it: a face that holds up in the lockup beside the blade, at a browser tab's size and a billboard's,
-that's licensed for us to embed and ship, and that nobody would mistake for another product's.
+- **It's a literal signal.** It's the color of a safety vest and a warning light, made to be seen first, which is what
+  a harbinger is.
+- **It's ours.** It's already the color of its founder's own work, and of nobody else's in this field, so the brand
+  starts from something true rather than a trend.
+- **Nobody near us wears it.** Almost no AI or developer brand uses it: blue is software's default and violet is what
+  AI products already wear, so either would blend in.
+- **It works hardest where it's loudest.** A full band is the most legible of the six, void text on it at 16.7:1; on
+  void it glows, and beside bone it stays fresh.
+- **It leaves danger free.** A plain red can mean danger without ever looking like the brand.
+
+Its cost is the light theme: the deep shade is quieter on bone, so light pages lean on the band, which stays Acid with
+void text in both themes.
+
+### Why not red or orange
+
+- **Red** was Flare's first signal, and it's the color of danger. A brand in red makes every error look like the brand
+  and the brand look like an error, and it sits too close to products that already own red.
+- **Orange**, the ember the brand had before, is warm but common: it's the accent of a crowd of developer and AI tools,
+  so it doesn't mark Harbinger out, and it too sits near danger and warnings.
+
+The rest of the six were ruled out too: cobalt (blue, the most common brand color in software), ultraviolet (what AI
+products wear), phosphor (reads as a terminal, and collides with green for success), glacier (cold, and close to many
+developer tools). Fuchsia was the alternate, bolder and warmer, but it sits nearest red of the six.
+
+### Type
+
+- **Big Shoulders**, in capitals, for display: a condensed face drawn from street signage, tall and legible far away,
+  so a headline reads as a sign, not a sentence. It replaces the provisional serif, which sat too close to the type
+  other AI products use. It's loud, so it's kept to the marketing site, the wordmark and the MCP page's headline.
+- **Schibsted Grotesk** for text and the interface: a newspaper's grotesk, sturdy and slightly warm. Reading surfaces,
+  the docs and the app, title in it at a strong weight, so they stay calm.
+- **Azeret Mono** for code and IDs: wide and even, with the display face's square shoulders.
+
+All three are under the SIL Open Font License, loaded by the design system's `lib/fonts`. The wordmark is set by
+`Wordmark`, never by hand, in the face the `--font-wordmark` token names; the mark is sized from the face's cap height,
+so it follows any change on its own, and the files in `brand/` and the emails' logo are outlined from the face.
+
+### The rules it keeps
+
+- Every pairing passes WCAG AA, computed from the tokens in tests: 4.5:1 for text, 3:1 for a control's edge, the focus
+  ring and a chart's marks.
+- One band of Acid a page, at most.
+- The agents' color, ice, marks anything an agent did; success is verd.
+- Danger always comes with a warning icon and a word, never as a band, and is kept far from the signal's hue.

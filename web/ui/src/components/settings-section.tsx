@@ -1,3 +1,4 @@
+import { TriangleAlertIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
 /**
@@ -19,7 +20,7 @@ export function SettingsSection({
   title: ReactNode;
   description?: ReactNode;
   action?: ReactNode;
-  /** for what can't be undone: the heading in the destructive color */
+  /** for what can't be undone: the heading in the destructive color, after a warning icon, as danger always is */
   destructive?: boolean;
   children: ReactNode;
 }) {
@@ -32,10 +33,11 @@ export function SettingsSection({
             tabIndex={-1}
             className={
               destructive
-                ? "text-destructive text-base font-semibold outline-none"
+                ? "text-destructive flex items-center gap-1.5 text-base font-semibold outline-none"
                 : "text-base font-semibold outline-none"
             }
           >
+            {destructive && <TriangleAlertIcon aria-hidden className="size-4 shrink-0" />}
             {title}
           </h2>
           {description && <p className="text-muted-foreground text-sm text-pretty">{description}</p>}
