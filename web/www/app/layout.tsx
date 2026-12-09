@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { connection } from "next/server";
 
 import { loadEnvironment, nonceHeader, siteUrls } from "@harbinger/config";
@@ -9,6 +9,7 @@ import { SkipLink } from "@harbinger/ui/components/skip-link";
 import { ThemeProvider } from "@harbinger/ui/components/theme-provider";
 import { pageColors } from "@harbinger/ui/lib/brand";
 import { fontVariables } from "@harbinger/ui/lib/fonts";
+import { chosenTheme, themeCookieName } from "@harbinger/ui/lib/theme";
 
 import { siteMetadata } from "@/lib/metadata";
 
@@ -35,8 +36,10 @@ export const viewport: Viewport = {
 // ([workspace]/(workspace)/layout.tsx), the same account menu in both.
 // Each page's content carries id="content", which the skip link, first on every page, points at.
 //
-// suppressHydrationWarning: the theme's class is set on <html> before React hydrates (ThemeProvider), so the server's
-// markup and the browser's differ there on purpose.
+// The theme chosen, light or dark, is on <html> from the server, read from its cookie, so the first frame is that
+// choice before any script runs; auto puts nothing there, and the CSS follows the system (ThemeProvider).
+// suppressHydrationWarning: the theme's script sets <html>'s class again before React hydrates, so the server's markup
+// and the browser's can differ there on purpose.
 //
 // Every page is rendered per request, from the top: its Content-Security-Policy has a nonce of its own (proxy.ts),
 // which every script on the page must carry, and a shell prerendered at build couldn't. So the layout reads the request
@@ -46,8 +49,9 @@ export const instant = false;
 
 export default async function RootLayout({ children }: LayoutProps<"/">) {
   const nonce = (await headers()).get(nonceHeader) ?? undefined;
+  const theme = chosenTheme((await cookies()).get(themeCookieName)?.value);
   return (
-    <html lang="en" className={fontVariables} suppressHydrationWarning>
+    <html lang="en" className={theme ? `${fontVariables} ${theme}` : fontVariables} suppressHydrationWarning>
       <body className="flex min-h-svh flex-col">
         <SkipLink />
         <ThemeProvider nonce={nonce}>

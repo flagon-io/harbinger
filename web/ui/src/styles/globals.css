@@ -4,9 +4,9 @@
    files, and loads the faces with next/font into --font-sans-face, --font-display-face and --font-mono-face.
 
    Components read only variables, so a theme is a selector that sets some of them: dark mode is the `dark` variant,
-   below. next-themes (ThemeProvider) puts `.light` or `.dark` on <html>, following the system until someone picks one;
-   before its script runs, or with JavaScript off, the system's own setting (prefers-color-scheme) decides, so the
-   first paint is already right. */
+   below. An explicit choice is `.light` or `.dark` on <html>, from the server (the theme's cookie) and next-themes
+   (ThemeProvider); with neither, the system's own setting (prefers-color-scheme) decides. So the first paint is
+   already right, before any script runs, or with JavaScript off. */
 @import "tailwindcss";
 /* The enter and exit animations shadcn's components use (animate-in, fade-in-0, zoom-in-95, slide-in-from-*). */
 @import "tw-animate-css";
@@ -187,6 +187,12 @@
   html {
     /* Native controls and scrollbars follow the theme: next-themes sets color-scheme too, this is before it runs. */
     color-scheme: light dark;
+  }
+  html.light {
+    color-scheme: light;
+  }
+  html.dark {
+    color-scheme: dark;
   }
   body {
     @apply bg-background text-foreground font-sans antialiased;

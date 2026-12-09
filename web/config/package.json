@@ -16,5 +16,8 @@
   },
   "peerDependencies": {
     "eslint": ">=10"
+  },
+  "devDependencies": {
+    "playwright": "^1.65.2"
   }
 }
