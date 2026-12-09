@@ -17,6 +17,10 @@ it's built.
 - **Visual direction**: the brand, its voice, and how a page should feel.
 - **Research**: what we've learned from the people we're building for, and what changed because of it.
 
+## Pages
+
+- [Brand](brand.md): why the mark is Reaper beside the name, what we dropped, and the open typeface question.
+
 The components every site is built from, and the measures, type and color they start from, are the
 [design system](../../web/docs/content/docs/design-system/index.mdx)'s: `@harbinger/ui`, in `web/ui`.
 

@@ -16,6 +16,11 @@ means: who it's for, what each module does for them, and what comes first.
   others).
 - **What's next**: what we're building now, and in what order.
 
+## Pages
+
+- [Positioning](positioning.md): what we lead with, open source as a fact, no gated features, and support by tier.
+- [Pricing](pricing.md): how Harbinger Cloud is priced, and why.
+
 A page here describes intent. Once something ships, its public page goes in the docs site's public sections.
 
 Each page is a markdown file in the repository's `docs/product/`, which the docs site renders at `/product`
