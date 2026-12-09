@@ -3,7 +3,7 @@ title: Lockups
 description: The mark beside the name, the mark alone, and the mark / a product's name, and when each is used.
 kind: reference
 owner: "@syntaqx"
-reviewed: 2026-12-08
+reviewed: 2026-12-09
 ---
 
 import { Labeled, LogoMark, ProductLockup, Specimen, Wordmark } from "@/components/brand/specimens";
@@ -24,11 +24,12 @@ mark stands alone it has a name for assistive technology: "Harbinger", or "Harbi
 
 ## The mark beside the name
 
-The mark, then "HARBINGER" in the wordmark's face, Big Shoulders ExtraBold capitals, on one baseline. On void, the mark
-may be Acid beside a bone name.
+The mark, then "HARBINGER" in the wordmark's face, Big Shoulders ExtraBold capitals, on one baseline. The mark may be
+the signal beside a name in the text's color: Acid on void, its deep shade on bone. Every header in the interface sets
+it so, through the `mark` token.
 
 <Specimen ground="bone" className="justify-center">
-  <Wordmark className="text-6xl sm:text-8xl" />
+  <Wordmark className="text-6xl sm:text-8xl" markColor="#4e7300" />
 </Specimen>
 
 How it's set:
@@ -54,7 +55,7 @@ Use it on marketing surfaces and wherever the name is still to be learned (above
 ```tsx
 import { Wordmark } from "@harbinger/ui/components/wordmark";
 
-<Wordmark className="text-3xl" />; // sized and colored like text, on the text's baseline
+<Wordmark className="text-3xl" markColor="var(--mark)" />; // sized like text, on its baseline, the mark in green
 ```
 
 ## The face
@@ -81,13 +82,14 @@ A product of Harbinger's own: the mark, a slash, then the product's name, such a
 to know there; Harbinger is understood. Every later product, such as "Status", is set the same way.
 
 <Specimen ground="bone" className="justify-center">
-  <ProductLockup product="Docs" className="text-6xl sm:text-8xl" />
+  <ProductLockup product="Docs" className="text-6xl sm:text-8xl" markColor="#4e7300" />
 </Specimen>
 
 How it's set:
 
 - **The mark and the name, as in the lockup.** The mark is 1.06 cap heights tall and the name is in the wordmark's
   capitals, so the name sits on the mark's baseline and, as tall in capitals, on its middle.
+- **The mark is green** (`markColor`), as in the lockup; the name is the text's color.
 - **The slash is muted**: the text's color at half strength.
 - **Even either side, by eye.** The slash is raised so it overshoots the mark's top and its feet by the same, and nudged
   toward the mark, since the blade reaches past the right stem only at the top.
@@ -97,7 +99,8 @@ How it's set:
 ```tsx
 import { ProductLockup } from "@harbinger/ui/components/product-lockup";
 
-<ProductLockup product="Docs" className="text-3xl" render={<Link href="/" />} />; // a link called "Harbinger Docs"
+// A link called "Harbinger Docs", its mark in green.
+<ProductLockup product="Docs" className="text-3xl" markColor="var(--mark)" render={<Link href="/" />} />;
 ```
 
 `ProductLockup` in the design system draws it.

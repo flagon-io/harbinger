@@ -3,7 +3,7 @@ title: Color
 description: Flare with Acid. Void and bone, one signal color, and a color each for agents, success and danger.
 kind: reference
 owner: "@syntaqx"
-reviewed: 2026-12-08
+reviewed: 2026-12-09
 ---
 
 import { LogoMark, Specimen, Swatches, Wordmark } from "@/components/brand/specimens";
@@ -31,14 +31,18 @@ brand. The product's interface reads them through the design system's tokens (`g
 | Success                             | Verd `#7fd7a0` | `#17703e`        | `success`          |
 | Danger                              | `#ff6b62`      | `#a41e16`        | `destructive`      |
 | A control's edge                    | `#7a737d`      | `#8c857c`        | `input`            |
+| The mark in a header or lockup      | Acid `#c6ff3d` | `#4e7300`        | `mark`             |
 | The band, the same in both          | Acid `#c6ff3d` | Acid, void text  | `band`             |
 
-Every pairing passes WCAG AA: 4.5:1 for text, 3:1 for a control's edge and the focus ring. The design system's tests
-compute each ratio from the tokens themselves, so a color that slips under fails before it ships.
+Every pairing passes WCAG AA: 4.5:1 for text, 3:1 for a control's edge, the focus ring and the mark. The design
+system's tests compute each ratio from the tokens themselves, so a color that slips under fails before it ships.
 
 - **The signal** marks what's current, chosen or meant to be done next: the main button, the page you're on, the
   eyebrow over a title. On void it's Acid itself; on a light ground, text and buttons take its deep shade, which reads
   at 4.9:1 on bone where Acid would vanish.
+- **The mark** is green wherever the interface sets a lockup: the site's header and footer, the docs' header, the
+  sign-in pages and the app's sidebar. Acid on void, its deep shade on bone, where Acid would be about 1.2:1; the name
+  stays in the text's color, so the lockup reads with a green inflection.
 - **The band** is one solid field of Acid a page, with void text, in either theme: the loudest thing on the page, so
   there's only ever one.
 - **Ice** is anything an agent did, so a person can always tell an agent's work from a person's.
@@ -47,8 +51,9 @@ compute each ratio from the tokens themselves, so a color that slips under fails
 
 ## One color, always
 
-The mark and the lockups are one flat color, never two, and only these. In a lockup, the mark may be Acid beside a bone
-name on void.
+The mark and the lockups are one flat color, and only these, with one exception: in a lockup, the mark may be the
+signal beside a name in the text's color. Acid on void, its deep shade on bone: the interface's headers always set it
+so, through the `mark` token.
 
 <Specimen>
   <LogoMark size={64} title="" />
@@ -70,6 +75,14 @@ name on void.
 </Specimen>
 
 **Acid on void.** The signal: the mark alone, or the mark beside a bone name. Never Acid type on a light ground.
+
+<Specimen ground="bone">
+  <LogoMark size={64} title="" style={{ color: "#4e7300" }} />
+  <Wordmark size={40} markColor="#4e7300" />
+</Specimen>
+
+**Deep Acid on bone.** The signal on a light ground: the mark alone, or the mark beside a void name, as the light
+theme's headers set it. 4.9:1 on bone, where Acid itself is about 1.2:1.
 
 <Specimen ground="acid">
   <LogoMark size={64} title="" />

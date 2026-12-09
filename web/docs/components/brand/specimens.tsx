@@ -106,7 +106,7 @@ export function Swatches() {
       name: "Acid, deep",
       hex: palette.acidDeep,
       oklch: "oklch(0.508 0.134 128)",
-      use: "The signal on a light ground: text and buttons, white on it. 4.9:1 on bone.",
+      use: "The signal on a light ground: text, buttons and the mark, white on it. 4.9:1 on bone.",
     },
     { name: "Ice", hex: palette.ice, oklch: "oklch(0.847 0.060 239)", use: "What an agent did. 12.5:1 on void." },
     { name: "Verd", hex: palette.verd, oklch: "oklch(0.809 0.116 155)", use: "Success. 11.4:1 on void." },

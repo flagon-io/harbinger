@@ -38,6 +38,7 @@ isn't read twice. As a plain span, with nothing to label, the mark says "Harbing
   nudged toward the mark, whose blade reaches past the right stem only at the top, so the room either side comes out
   even. The numbers are `productLockup` in `lib/brand.ts`.
 - **The slash is muted**: the text's color at half strength, so it's quieter on any ground.
+- **The mark may be green.** `markColor` colors it apart from the name: `var(--mark)`, the brand's green, in a header.
 
 ## Props
 
@@ -52,6 +53,11 @@ isn't read twice. As a plain span, with nothing to label, the mark says "Harbing
       name: "size",
       type: "number | string",
       description: "Its font size; by default the text's, so a text-* class sizes it.",
+    },
+    {
+      name: "markColor",
+      type: "string",
+      description: "The mark's color, where it differs from the name's: var(--mark), the brand's green, in a header.",
     },
     {
       name: "render",
