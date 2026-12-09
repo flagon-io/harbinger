@@ -21,6 +21,18 @@ const variants: Record<CtaVariant, string> = {
 };
 
 /**
+ * How big a call to action is: a page's, or a header's. A header's stands beside its other links at their height from
+ * lg up, so it leads by its color and edge rather than its size; below lg it's the header's one button, a finger's 44
+ * pixels tall.
+ */
+export type CtaSize = "page" | "header";
+
+const sizes: Record<CtaSize, string> = {
+  page: "h-11 border-2 px-6",
+  header: "h-11 border-2 px-6 lg:h-9 lg:border lg:px-4",
+};
+
+/**
  * A call to action, for a link on the pages about Harbinger: shadcn's button at the brand's louder intensity (the cta
  * utility: its deeper cut corners, and its label's case and tracking), a finger's 44 pixels tall, bold, with a heavy
  * border. The primary is the signal; the secondary is outlined in the text's color, and on the band, in the band's
@@ -29,6 +41,6 @@ const variants: Record<CtaVariant, string> = {
  *
  * shadcn override: marketing-cta
  */
-export function cta(variant: CtaVariant = "primary", className?: string): string {
-  return cn(variants[variant], "cta h-11 gap-2 border-2 px-6 text-sm font-bold", className);
+export function cta(variant: CtaVariant = "primary", className?: string, size: CtaSize = "page"): string {
+  return cn(variants[variant], "cta gap-2 text-sm font-bold", sizes[size], className);
 }

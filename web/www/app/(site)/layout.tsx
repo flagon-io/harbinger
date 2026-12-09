@@ -83,7 +83,7 @@ async function Header() {
       actions={
         <>
           {signedIn ? (
-            <a href={`${app}/`} className={cta()}>
+            <a href={`${app}/`} className={cta("primary", undefined, "header")}>
               Open app
             </a>
           ) : (
@@ -91,7 +91,7 @@ async function Header() {
               <a href={`${app}/login`} className={buttonVariants({ variant: "ghost", className: "max-lg:hidden" })}>
                 Sign in
               </a>
-              <a href={`${app}/signup`} className={cta()}>
+              <a href={`${app}/signup`} className={cta("primary", undefined, "header")}>
                 Sign up
               </a>
             </>

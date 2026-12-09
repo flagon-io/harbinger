@@ -47,7 +47,7 @@ async function AuthForm({ mode, searchParams }: { mode: "login" | "signup"; sear
   if (mode === "signup") {
     return <SignupForm returnTo={returnTo} www={siteUrls(environment).www} />;
   }
-  return <LoginForm seeded={seededAccountsFor(environment)} returnTo={returnTo} />;
+  return <LoginForm seeded={seededAccountsFor(environment)} returnTo={returnTo} www={siteUrls(environment).www} />;
 }
 
 async function SignedOutOnly({ searchParams }: { searchParams: SearchParams }) {

@@ -57,6 +57,7 @@ export function SignupForm({ returnTo, www }: { returnTo?: string; www?: string 
   const verifying = state.step === "code" && state.email && !changing;
   return (
     <AuthFrame
+      home={www}
       width="wide"
       title={verifying ? "Check your email" : "Create your account"}
       subtitle={

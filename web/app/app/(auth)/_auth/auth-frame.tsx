@@ -24,15 +24,22 @@ export const authWidths: Record<AuthWidth, { column: string; card: string }> = {
  */
 export const tapHeight = "max-sm:h-11";
 
-/** The page around every account form: centered, under the wordmark, its title and a line saying what it's for. */
+/**
+ * The page around every account form: centered, under the wordmark, its title and a line saying what it's for. The
+ * wordmark goes home: `home` where it's given (signing in or up, the site's address, since a signed-out visit to the
+ * app's / only comes back here), the app's own / otherwise (a workspace, for someone signed in).
+ */
 export function AuthFrame({
   width = "narrow",
+  home = "/",
   title,
   subtitle,
   footer,
   children,
 }: {
   width?: AuthWidth;
+  /** where the wordmark goes: an address, or a path in the app */
+  home?: string;
   title: ReactNode;
   /** one line under the title */
   subtitle?: ReactNode;
@@ -45,9 +52,15 @@ export function AuthFrame({
     <div className="flex flex-1 flex-col items-center px-4 pt-16 pb-8 sm:px-6">
       <main className={`flex w-full flex-1 flex-col gap-6 ${column}`}>
         <div className="flex flex-col items-center gap-6 text-center">
-          <Link href="/" className="flex text-4xl">
-            <Wordmark markColor="var(--mark)" />
-          </Link>
+          {home.startsWith("/") ? (
+            <Link href={home} className="flex text-4xl">
+              <Wordmark markColor="var(--mark)" />
+            </Link>
+          ) : (
+            <a href={home} className="flex text-4xl">
+              <Wordmark markColor="var(--mark)" />
+            </a>
+          )}
           <div className="flex flex-col gap-2">
             <h1 className="type-heading text-2xl">{title}</h1>
             {subtitle && <p className="text-sm text-balance text-muted-foreground">{subtitle}</p>}

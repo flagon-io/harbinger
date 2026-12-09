@@ -122,6 +122,19 @@ test.describe("signed out", () => {
     await page.keyboard.press("Enter");
     await page.waitForURL(`${origins.app}/${workspace}`);
   });
+
+  // Signed out, the app's / only comes back to signing in: the wordmark over signing in or up goes to the site instead.
+  for (const path of ["/login", "/signup"]) {
+    test(`the wordmark over ${path} goes to the site`, async ({ page }) => {
+      await visit(page, origins.app + path);
+      const wordmark = page
+        .locator("main a")
+        .filter({ has: page.locator("svg") })
+        .first();
+      // The test environment's site, as the app links it (siteUrls), not the address this run serves it at.
+      await expect(wordmark).toHaveAttribute("href", siteUrls("test").www);
+    });
+  }
 });
 
 test.describe("signed in", () => {

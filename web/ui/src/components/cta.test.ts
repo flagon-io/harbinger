@@ -25,3 +25,16 @@ test("the primary is the signal, the secondary outlined in the text's color, and
   assert.ok(cta("band-secondary").split(" ").includes("border-band-foreground"));
   assert.ok(cta("primary", "w-full").split(" ").includes("w-full"));
 });
+
+test("a header's call to action stands at its links' height from lg up, and a finger's below it", () => {
+  const classes = cta("primary", undefined, "header").split(" ");
+  for (const c of ["h-11", "border-2", "lg:h-9", "lg:border", "lg:px-4", "cta", "bg-primary"]) {
+    assert.ok(classes.includes(c), c);
+  }
+  assert.ok(
+    !cta("primary")
+      .split(" ")
+      .some((c) => c.startsWith("lg:")),
+    "a page's stays at its size",
+  );
+});

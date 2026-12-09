@@ -26,11 +26,20 @@ const SeededAccountMenu = dynamic(() => import("./seeded-account-menu").then((m)
 // their password. The address carries over between the two. Where there are seeded accounts (never production), the
 // email field offers them from a menu, which fills in the address and the password. returnTo, a path on the app already
 // checked, rides along to the action, which goes back there once signed in (and checks it again).
-export function LoginForm({ seeded, returnTo }: { seeded: readonly SeededAccount[]; returnTo?: string }) {
+export function LoginForm({
+  seeded,
+  returnTo,
+  www,
+}: {
+  seeded: readonly SeededAccount[];
+  returnTo?: string;
+  www?: string;
+}) {
   const [mode, setMode] = useState<"password" | "code">("password");
   const [email, setEmail] = useState("");
   return (
     <AuthFrame
+      home={www}
       title="Sign in to Harbinger"
       footer={
         <>
