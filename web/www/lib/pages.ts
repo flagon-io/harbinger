@@ -51,7 +51,7 @@ export const pages = {
   openSource: {
     title: "Open source",
     description:
-      "Harbinger, the whole business suite, is open source under the MIT License: every module and every feature, free to run on your own servers. What's in the repository, how to self-host and how to contribute.",
+      "Harbinger, the whole business suite, is open source under the MIT License: every module and every feature, free to run on your own servers. What's in the repository, and how to self-host it.",
     path: "/open-source",
     ownImage: true,
   },

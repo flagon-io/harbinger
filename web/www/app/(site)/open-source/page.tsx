@@ -5,7 +5,7 @@ import { cta } from "@harbinger/ui/components/cta";
 import { NewTabLink } from "@harbinger/ui/components/new-tab-link";
 
 import { Checklist, Closer, DocsLink, MarketingPage, PageHero, Points, Section, textLink } from "../marketing";
-import { discordUrl, issuesUrl, licenseUrl, repoUrl } from "@/lib/marketing";
+import { discordUrl, licenseUrl, repoUrl } from "@/lib/marketing";
 import { publicPage } from "@harbinger/ui/lib/metadata";
 import { pages } from "@/lib/pages";
 
@@ -137,36 +137,6 @@ export default function OpenSource() {
               </>,
             ]}
           />
-        </div>
-      </Section>
-      <Section
-        id="contributing"
-        eyebrow="Contributing"
-        title="Bring a fix, or a module."
-        lede="Issues and pull requests are welcome. The repository's guide says how it's built and the rules it keeps."
-      >
-        <div className="flex flex-col gap-6">
-          <div className="max-w-measure">
-            <Checklist
-              items={[
-                <>
-                  Found a bug or want something? Open an{" "}
-                  <a href={issuesUrl} className={textLink}>
-                    issue
-                  </a>
-                  .
-                </>,
-                "Every change ships with its tests, against a real database. Small pull requests get merged faster.",
-                <>
-                  Found a vulnerability? Please don&apos;t open an issue: see{" "}
-                  <Link href="/security" className={textLink}>
-                    Security
-                  </Link>
-                  .
-                </>,
-              ]}
-            />
-          </div>
         </div>
       </Section>
       <Section
