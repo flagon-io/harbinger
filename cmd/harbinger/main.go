@@ -9,6 +9,9 @@
 //	                       command
 //	harbinger emails       write the design system's email gallery (web/docs) from every hosted service's previews:
 //	                       make generate
+//	harbinger database-hosts
+//	                       say which kind of host each database URL names (pooled, direct, local or other), never
+//	                       the URL: run on a Machine, it checks the app's secrets (docs/engineering/deployment.md)
 //	harbinger healthcheck  ask the API on this machine for /livez, for a container's health check (the image has
 //	                       no shell or curl), and exit 0 if it answers 200
 package main
@@ -176,8 +179,12 @@ func sources() []migrate.Source {
 	return srcs
 }
 
-// localDatabaseURL is compose.yml's database as the app role.
-const localDatabaseURL = "postgres://harbinger_app:harbinger_app@127.0.0.1:5432/harbinger"
+// localDatabaseURL is compose.yml's database as the app role, through its pooler (PgBouncer, in transaction mode), as
+// the API connects hosted.
+const localDatabaseURL = "postgres://harbinger_app:harbinger_app@127.0.0.1:6432/harbinger"
+
+// localOwnerURL is compose.yml's database as the owner, straight to Postgres, as migrations connect hosted.
+const localOwnerURL = "postgres://harbinger_owner:harbinger_owner@127.0.0.1:5432/harbinger"
 
 func main() {
 	cmd := "serve"
@@ -199,10 +206,13 @@ func main() {
 		err = release(ctx, os.Getenv)
 	case "emails":
 		err = runEmails(os.Args[2:])
+	case "database-hosts":
+		databaseHosts(os.Stdout, os.Getenv)
 	case "healthcheck":
 		err = healthcheck(os.Getenv("PORT"))
 	default:
-		err = fmt.Errorf("unknown command %q: serve, migrate, seed, release, emails or healthcheck", cmd)
+		err = fmt.Errorf("unknown command %q: serve, migrate, seed, release, emails, database-hosts or healthcheck",
+			cmd)
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "harbinger:", err)
@@ -349,29 +359,49 @@ func serve(ctx context.Context, getenv func(string) string) error {
 	for i, svc := range services {
 		names[i] = svc.Name()
 	}
-	log.InfoContext(ctx, "hosting", "services", names)
+	// The kind of host the pool connects to (pooled, once the cluster has a pooler), never the URL.
+	log.InfoContext(ctx, "hosting", "services", names, "database_host", database.HostKind(dbURL))
 	return run(ctx, log, cfg, in, p, tracker, services)
 }
 
 // runMigrate applies the platform's and the hosted services' migrations. DATABASE_OWNER_URL must be set outside
-// local, or the release fails before the new code starts.
+// local, or the release fails before the new code starts, and must reach Postgres itself: migrating holds a session's
+// advisory lock and runs long DDL, which a pooler in transaction mode would spread over server connections shared with
+// others. A URL on the pooler's host is refused before anything connects.
 func runMigrate(ctx context.Context, getenv func(string) string) error {
 	cfg, err := config.Load(getenv)
 	if err != nil {
 		return err
 	}
 	log := logger(cfg)
-	ownerURL, err := config.LocalDefault(getenv, cfg.Env, "DATABASE_OWNER_URL",
-		"postgres://harbinger_owner:harbinger_owner@127.0.0.1:5432/harbinger")
+	ownerURL, err := config.LocalDefault(getenv, cfg.Env, "DATABASE_OWNER_URL", localOwnerURL)
 	if err != nil {
 		return err
+	}
+	host := database.HostKind(ownerURL)
+	if host == database.HostPooled {
+		return errors.New("DATABASE_OWNER_URL is on the connection pooler's host: migrations need the direct one " +
+			"(docs/engineering/deployment.md#3-postgres)")
 	}
 	srcs := sources()
 	if err := migrate.Up(ctx, log, ownerURL, srcs); err != nil {
 		return err
 	}
-	log.InfoContext(ctx, "migrated", "schemas", len(srcs))
+	log.InfoContext(ctx, "migrated", "schemas", len(srcs), "database_host", host)
 	return nil
+}
+
+// databaseHosts writes which kind of host each of the API's database URLs names, or that it isn't set: never the URL,
+// a secret. On a Machine, `fly ssh console --app harbinger-staging-api -C "/harbinger database-hosts"` checks the
+// app's secrets.
+func databaseHosts(w io.Writer, getenv func(string) string) {
+	for _, name := range []string{"DATABASE_URL", "DATABASE_OWNER_URL"} {
+		kind := "not set"
+		if u := getenv(name); u != "" {
+			kind = database.HostKind(u)
+		}
+		_, _ = fmt.Fprintf(w, "%s: %s\n", name, kind)
+	}
 }
 
 // pwnedPasswords is where identity checks new passwords against known breaches: PWNED_PASSWORDS_URL, the API's origin

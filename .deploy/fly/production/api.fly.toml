@@ -10,7 +10,9 @@ kill_timeout = 15
 
 [deploy]
   # Before the new code starts: apply every hosted service's migrations, as the owner role (DATABASE_OWNER_URL, a
-  # secret). If it fails, the release stops and the old code keeps running.
+  # secret, on the cluster's direct host: migrate refuses the pooler's). If it fails, the release stops and the old
+  # code keeps running. The API itself connects as harbinger_app (DATABASE_URL), through the pooler once the cluster
+  # has one. scripts/database-secrets.sh sets both.
   release_command = "migrate"
   strategy = "rolling"
 
