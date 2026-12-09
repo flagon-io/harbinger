@@ -77,7 +77,14 @@ export const pages = {
     ownImage: true,
   },
   security: { title: "Security", path: "/security", eyebrow: "Legal", ownImage: true },
-  terms: { title: "Terms of Service", path: "/terms", eyebrow: "Legal", ownImage: true },
+  terms: {
+    title: "Terms of Service",
+    description:
+      "A draft of the terms for using Harbinger Cloud: your account and workspaces, the plans, fair use, your content, and what we promise.",
+    path: "/terms",
+    eyebrow: "Legal",
+    ownImage: true,
+  },
 } as const satisfies Record<string, PublicPage>;
 
 /** Where the cards say they're from: the brand's own address, whichever environment drew them. */
