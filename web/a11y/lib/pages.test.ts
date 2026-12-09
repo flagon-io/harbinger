@@ -24,11 +24,11 @@ test("an excused route says why", () => {
 });
 
 // The gallery comes from its meta.json files: a page written but left out of them would be missed, so it fails here.
-test("the gallery is every component's page and every email's, none left out of its meta.json", () => {
-  const files = [...docsFiles("/design-system/components"), ...docsFiles("/design-system/emails")];
+test("the gallery is every component's page, none left out of its meta.json, and the emails' one page", () => {
+  const files = [...docsFiles("/design-system/components"), "/design-system/emails"].sort();
   assert.deepEqual([...gallery].sort(), files);
   assert.ok(gallery.includes("/design-system/components/button"));
-  assert.ok(gallery.includes("/design-system/emails/identity/sign-in-code"));
+  assert.ok(docsSitePages.includes("/design-system/emails"));
 });
 
 // So are the rest of the site's pages; the team's come from their files, so none can be left out of them.

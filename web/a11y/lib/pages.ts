@@ -120,8 +120,8 @@ export const docsRoutes: Record<string, Say> = {
   "/api/reference/[group]": visit("/api/reference/[group]", "visitor", { from: "/api/reference" }),
 };
 
-/** The design system's gallery: every component's page and every email's, in the sidebar's order. */
-export const gallery = [...docsPages("/design-system/components"), ...docsPages("/design-system/emails")];
+/** The design system's gallery: every component's page, in the sidebar's order, and the one page every email is on. */
+export const gallery = [...docsPages("/design-system/components"), "/design-system/emails"];
 
 /**
  * Every page the docs' [...slug] serves: the site's own, in the sidebar's order (the gallery's among them), then the
