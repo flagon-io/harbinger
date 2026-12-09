@@ -8,6 +8,7 @@ import { ComingSoon } from "@harbinger/ui/components/coming-soon";
 
 import { Analytics } from "@harbinger/ui/lib/analytics-react";
 import { CSPProvider } from "@harbinger/ui/components/csp-provider";
+import { ErrorEnvironment } from "@harbinger/ui/components/error-state";
 import { SkipLink } from "@harbinger/ui/components/skip-link";
 import { ThemeProvider } from "@harbinger/ui/components/theme-provider";
 import { TooltipProvider } from "@harbinger/ui/components/ui/tooltip";
@@ -69,19 +70,21 @@ export default async function Layout({ children }: LayoutProps<"/">) {
         <ThemeProvider nonce={nonce}>
           <CSPProvider nonce={nonce}>
             <Analytics settings={browserAnalytics(process.env)} maskAllText={false} />
-            <TooltipProvider>
-              {/* Coming soon, the page alone: no header, no sections, nothing to find the docs by. */}
-              {comingSoon(process.env) ? (
-                <ComingSoon />
-              ) : (
-                <>
-                  <Header />
-                  {/* Grows to fill the screen, so the footer always sits at the bottom of it however short the page. */}
-                  <div className="flex flex-1 flex-col">{children}</div>
-                  <Footer />
-                </>
-              )}
-            </TooltipProvider>
+            <ErrorEnvironment appEnv={process.env.APP_ENV}>
+              <TooltipProvider>
+                {/* Coming soon, the page alone: no header, no sections, nothing to find the docs by. */}
+                {comingSoon(process.env) ? (
+                  <ComingSoon />
+                ) : (
+                  <>
+                    <Header />
+                    {/* Grows to fill the screen, so the footer always sits at the bottom of it however short the page. */}
+                    <div className="flex flex-1 flex-col">{children}</div>
+                    <Footer />
+                  </>
+                )}
+              </TooltipProvider>
+            </ErrorEnvironment>
           </CSPProvider>
         </ThemeProvider>
       </body>

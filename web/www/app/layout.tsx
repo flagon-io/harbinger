@@ -7,6 +7,7 @@ import { browserAnalytics } from "@harbinger/config/analytics";
 
 import { Analytics } from "@harbinger/ui/lib/analytics-react";
 import { CSPProvider } from "@harbinger/ui/components/csp-provider";
+import { ErrorEnvironment } from "@harbinger/ui/components/error-state";
 import { SkipLink } from "@harbinger/ui/components/skip-link";
 import { ThemeProvider } from "@harbinger/ui/components/theme-provider";
 import { pageColors } from "@harbinger/ui/lib/brand";
@@ -72,7 +73,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
         <ThemeProvider nonce={nonce}>
           <CSPProvider nonce={nonce}>
             <Analytics settings={browserAnalytics(process.env)} maskAllText={false} />
-            {children}
+            <ErrorEnvironment appEnv={process.env.APP_ENV}>{children}</ErrorEnvironment>
           </CSPProvider>
         </ThemeProvider>
       </body>

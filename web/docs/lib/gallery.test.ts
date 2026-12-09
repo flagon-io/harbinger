@@ -73,8 +73,12 @@ test("every preview names an example that exists, and every example is on its pa
 
 // A component added to web/ui, by shadcn's CLI or by hand, can't go undocumented: each file has its page, named for
 // it. ThemeSync is ThemeProvider's own part, and documented on its page; LoadingRegion and SkeletonText (loading.tsx)
-// are Skeleton's, and documented on its.
-const coveredElsewhere: Record<string, string> = { "theme-sync": "theme-provider", loading: "skeleton" };
+// are Skeleton's, and documented on its; GlobalErrorPage is ErrorState's, and documented on its.
+const coveredElsewhere: Record<string, string> = {
+  "theme-sync": "theme-provider",
+  loading: "skeleton",
+  "global-error-page": "error-state",
+};
 
 test("every component in the design system has its page", () => {
   const ui = join(app, "..", "ui", "src", "components");

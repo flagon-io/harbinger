@@ -1,10 +1,10 @@
 "use client";
 
 import { CheckIcon, CopyIcon, RotateCwIcon } from "lucide-react";
-import { useState } from "react";
+import { type ComponentProps, createContext, type ReactNode, useContext, useEffect, useState } from "react";
 
 import { Button, buttonVariants } from "@harbinger/ui/components/ui/button";
-import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "@harbinger/ui/components/ui/empty";
+import { analytics } from "@harbinger/ui/lib/analytics";
 
 /**
  * Every app's error, in the design system's own tokens: what happened, in plain words, a way to try again, and the
@@ -14,42 +14,62 @@ export function ErrorState({
   title = "Something went wrong",
   description = "It's on our side, not yours. Try again in a moment.",
   reference,
+  details,
   onRetry,
   home = "/",
+  homeLabel = "Go home",
+  display = false,
+  landmark = true,
 }: {
   title?: string;
   description?: string;
   /** what to quote to support: the API's request ID, or the error's ID in the server's log */
   reference?: { label: string; id: string };
+  /** the error itself, for a developer: errorDetails gives it only where APP_ENV is local */
+  details?: ErrorDetails;
   onRetry?: () => void;
-  /** where "Go home" leads; null leaves the link out */
+  /** where the way home leads; null leaves the link out */
   home?: string | null;
+  homeLabel?: string;
+  /** the title in the brand's display face, for the pages about Harbinger */
+  display?: boolean;
+  /** its own <main id="content">; false inside a frame that has one, such as a workspace's */
+  landmark?: boolean;
 }) {
+  const Root = landmark ? "main" : "div";
   return (
-    <main className="flex flex-1 items-center justify-center p-6">
-      <Empty>
-        <EmptyHeader>
-          <EmptyTitle className="type-heading text-3xl">{title}</EmptyTitle>
-          <EmptyDescription>{description}</EmptyDescription>
-        </EmptyHeader>
-        <EmptyContent>
-          <div className="flex flex-wrap justify-center gap-2">
-            {onRetry && (
-              <Button onClick={onRetry}>
-                <RotateCwIcon data-icon="inline-start" />
-                Try again
-              </Button>
-            )}
-            {home !== null && (
-              <a href={home} className={buttonVariants({ variant: "outline" })}>
-                Go home
-              </a>
-            )}
-          </div>
-          {reference && <Reference {...reference} />}
-        </EmptyContent>
-      </Empty>
-    </main>
+    <Root
+      id={landmark ? "content" : undefined}
+      className="flex flex-1 flex-col items-center justify-center px-4 py-16 text-center md:px-6"
+    >
+      <div className="flex w-full max-w-xl flex-col items-center gap-6">
+        <div className="flex flex-col items-center gap-3">
+          <h1
+            className={
+              display ? "type-display text-6xl/display text-balance sm:text-7xl" : "type-heading text-3xl text-balance"
+            }
+          >
+            {title}
+          </h1>
+          <p className="text-muted-foreground text-pretty">{description}</p>
+        </div>
+        <div className="flex flex-wrap justify-center gap-2">
+          {onRetry && (
+            <Button onClick={onRetry}>
+              <RotateCwIcon data-icon="inline-start" />
+              Try again
+            </Button>
+          )}
+          {home !== null && (
+            <a href={home} className={buttonVariants({ variant: "outline" })}>
+              {homeLabel}
+            </a>
+          )}
+        </div>
+        {reference && <Reference {...reference} />}
+        {details && <Details {...details} />}
+      </div>
+    </Root>
   );
 }
 
@@ -75,12 +95,70 @@ function Reference({ label, id }: { label: string; id: string }) {
   );
 }
 
+// The message and the stack, for whoever is running Harbinger on their own machine: open, in the code face, scrolling
+// sideways rather than widening the page.
+function Details({ message, stack }: ErrorDetails) {
+  return (
+    <details open className="w-full rounded-lg border text-start text-sm">
+      <summary className="px-4 py-2 font-medium">What went wrong (shown only where APP_ENV is local)</summary>
+      <div className="flex flex-col gap-2 border-t px-4 py-3">
+        <p className="font-mono wrap-break-word">{message}</p>
+        {stack && <pre className="text-muted-foreground max-h-80 overflow-auto font-mono text-xs">{stack}</pre>}
+      </div>
+    </details>
+  );
+}
+
 /**
  * What an error boundary shows support: the ID Next.js gives an error thrown on the server (its digest), which is on
- * the server's log line for it. The error's message is never shown: in production it's withheld from the browser,
- * and it isn't written for the person reading the page.
+ * the server's log line for it. The error's message is never shown there: in production it's withheld from the
+ * browser, and it isn't written for the person reading the page.
  */
 export function errorReference(error: unknown): { label: string; id: string } | undefined {
   const digest = typeof error === "object" && error !== null && "digest" in error ? error.digest : undefined;
   return typeof digest === "string" && digest ? { label: "Error ID", id: digest } : undefined;
+}
+
+export type ErrorDetails = { message: string; stack?: string };
+
+/**
+ * The error's message and stack, only where APP_ENV is local: anywhere else, nothing, whatever the error carries, so
+ * an environment that's unset or misspelled shows only the reference.
+ */
+export function errorDetails(error: unknown, appEnv: string | undefined): ErrorDetails | undefined {
+  if (appEnv !== "local") return undefined;
+  if (error instanceof Error) return { message: error.message || error.name, stack: error.stack };
+  return { message: String(error) };
+}
+
+const AppEnv = createContext<string | undefined>(undefined);
+
+/**
+ * Tells the error boundaries under it which environment this is, so ErrorBoundaryPage shows the error itself only
+ * where it's local. In each app's root layout, given process.env.APP_ENV; without it, nothing is shown.
+ */
+export function ErrorEnvironment({ appEnv, children }: { appEnv: string | undefined; children: ReactNode }) {
+  return <AppEnv value={appEnv}>{children}</AppEnv>;
+}
+
+/**
+ * An app's error.tsx: reports what it caught to error tracking (PostHog's exceptions, scrubbed as every event is),
+ * then shows ErrorState with the error's reference and the way to try again. React logs the error to the console
+ * itself, and in `next dev` the overlay shows it with its stack: this neither catches nor logs it again.
+ */
+export function ErrorBoundaryPage({
+  error,
+  retry,
+  ...props
+}: { error: unknown; retry: () => void } & Omit<
+  ComponentProps<typeof ErrorState>,
+  "reference" | "details" | "onRetry"
+>) {
+  const appEnv = useContext(AppEnv);
+  useEffect(() => {
+    analytics.captureException(error);
+  }, [error]);
+  return (
+    <ErrorState reference={errorReference(error)} details={errorDetails(error, appEnv)} onRetry={retry} {...props} />
+  );
 }
