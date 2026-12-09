@@ -5,6 +5,7 @@
     "/_not-found": 190,
     "/login": 210,
     "/new": 255,
+    "/platform": 250,
     "/privacy": 250,
     "/security": 250,
     "/settings": 290,
