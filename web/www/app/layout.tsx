@@ -4,6 +4,7 @@ import { connection } from "next/server";
 
 import { loadEnvironment, nonceHeader, siteUrls } from "@harbinger/config";
 
+import { CSPProvider } from "@harbinger/ui/components/csp-provider";
 import { SkipLink } from "@harbinger/ui/components/skip-link";
 import { ThemeProvider } from "@harbinger/ui/components/theme-provider";
 import { pageColors } from "@harbinger/ui/lib/brand";
@@ -40,7 +41,7 @@ export const viewport: Viewport = {
 // Every page is rendered per request, from the top: its Content-Security-Policy has a nonce of its own (proxy.ts),
 // which every script on the page must carry, and a shell prerendered at build couldn't. So the layout reads the request
 // before anything renders, and `instant = false` says no part of the page is static. Next puts the nonce on its own
-// scripts; the theme's are ours to pass it to.
+// scripts; the theme's are ours to pass it to, and CSPProvider hands it to the components that write their own.
 export const instant = false;
 
 export default async function RootLayout({ children }: LayoutProps<"/">) {
@@ -49,7 +50,9 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
     <html lang="en" className={fontVariables} suppressHydrationWarning>
       <body className="flex min-h-svh flex-col">
         <SkipLink />
-        <ThemeProvider nonce={nonce}>{children}</ThemeProvider>
+        <ThemeProvider nonce={nonce}>
+          <CSPProvider nonce={nonce}>{children}</CSPProvider>
+        </ThemeProvider>
       </body>
     </html>
   );

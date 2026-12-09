@@ -12,7 +12,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@harbinger/ui/components/ui/dialog";
-import { InputOTP, InputOTPGroup, InputOTPSeparator, InputOTPSlot } from "@harbinger/ui/components/ui/input-otp";
+import { InputOTP, InputOTPGroup, InputOTPSeparator, InputOTPSlot } from "@harbinger/ui/components/input-otp";
 import { Spinner } from "@harbinger/ui/components/ui/spinner";
 import { toast } from "@harbinger/ui/components/ui/toast";
 

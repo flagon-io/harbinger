@@ -14,7 +14,7 @@ import {
 } from "@harbinger/ui/components/ui/dialog";
 import { FieldDescription, FieldError, FieldGroup } from "@harbinger/ui/components/ui/field";
 import { Input } from "@harbinger/ui/components/ui/input";
-import { InputOTP, InputOTPGroup, InputOTPSeparator, InputOTPSlot } from "@harbinger/ui/components/ui/input-otp";
+import { InputOTP, InputOTPGroup, InputOTPSeparator, InputOTPSlot } from "@harbinger/ui/components/input-otp";
 import { Spinner } from "@harbinger/ui/components/ui/spinner";
 
 import { type Account, AccountAvatar, AccountName } from "@/app/_shell/account-menu";
