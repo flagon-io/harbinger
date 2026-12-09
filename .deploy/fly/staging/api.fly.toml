@@ -25,6 +25,10 @@ kill_timeout = 15
   # (docs/engineering/observability.md).
   POSTHOG_HOST = "https://us.i.posthog.com"
   PORT = "8080"
+  # The origin lock (docs/engineering/deployment.md): only requests through Cloudflare, which sends the
+  # environment's ORIGIN_SECRET (a secret) in Harbinger-Origin-Secret, are served. report serves the rest too and
+  # logs each with origin_lock; enforce refuses them, 403. Fly's checks and Flycast are let through either way.
+  ORIGIN_LOCK = "report"
   # Resend sends it (RESEND_API_KEY, a secret), from a domain verified there.
   MAIL_FROM = "Harbinger <hey@useharbinger.dev>"
   # Where new passwords are checked against known breaches (Have I Been Pwned's Pwned Passwords, by k-anonymity).
