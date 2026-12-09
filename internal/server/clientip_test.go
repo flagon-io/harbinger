@@ -64,7 +64,7 @@ func TestClientIP(t *testing.T) {
 		for k, v := range tc.header {
 			r.Header[http.CanonicalHeaderKey(k)] = v
 		}
-		got := clientIP(tc.env, r)
+		got := clientIP(tc.env, r, false)
 		if (tc.want == "" && got.IsValid()) || (tc.want != "" && got.String() != tc.want) {
 			t.Errorf("%s: %v, want %q", tc.name, got, tc.want)
 		}
@@ -79,12 +79,12 @@ func TestClientNetwork(t *testing.T) {
 	} {
 		r := httptest.NewRequest(http.MethodGet, "/", nil)
 		r.RemoteAddr = "[" + tc.addr + "]:1"
-		if got := auth.ClientNetwork(clientIP(config.EnvTest, r)); got != tc.want {
+		if got := auth.ClientNetwork(clientIP(config.EnvTest, r, false)); got != tc.want {
 			t.Errorf("%s: %s, want %s", tc.name, got, tc.want)
 		}
 	}
 	r := httptest.NewRequest(http.MethodGet, "/", nil)
-	if got := auth.ClientNetwork(clientIP(config.EnvProduction, r)); got != "unknown" {
+	if got := auth.ClientNetwork(clientIP(config.EnvProduction, r, false)); got != "unknown" {
 		t.Errorf("no address: %s, want unknown", got)
 	}
 }

@@ -31,6 +31,7 @@ type Handler struct {
 	headers map[string]string
 	mcp     *mcpHost // the MCP server's own host, when it has one (registerMCP)
 	closed  bool     // coming soon: the probes alone are served
+	origin  originLock
 	// The metadata (RFC 9728) a 401's challenge names: the REST API's, and on the MCP server's host, its own.
 	apiMetadata, mcpMetadata string
 	draining                 atomic.Bool
@@ -48,7 +49,7 @@ func (h *Handler) ReportTo(t *errortracking.Tracker) *Handler {
 // mistake caught here, as the API starts (http.ServeMux panics), never at the first request.
 func New(log *slog.Logger, cfg config.Config, edge Edge, services ...service.Service) *Handler {
 	h := &Handler{mux: http.NewServeMux(), log: log, env: cfg.Env, headers: responseHeaders(cfg.Env), closed: cfg.ComingSoon,
-		apiMetadata: httpapi.ResourceMetadataURL(cfg.PublicURL), mcpMetadata: httpapi.ResourceMetadataURL(cfg.MCPPublicURL)}
+		origin: newOriginLock(cfg.Origin), apiMetadata: httpapi.ResourceMetadataURL(cfg.PublicURL), mcpMetadata: httpapi.ResourceMetadataURL(cfg.MCPPublicURL)}
 	edge.apiMetadata, edge.mcpMetadata = h.apiMetadata, h.mcpMetadata
 	h.api = httpapi.New(h.mux, cfg.PublicURL)
 	h.api.OpenAPI().OnAddOperation = append(h.api.OpenAPI().OnAddOperation, requireSecurity)
@@ -70,8 +71,9 @@ func (h *Handler) OpenAPI() *huma.OpenAPI { return h.api.OpenAPI() }
 // Drain makes readiness fail, so no new traffic is sent here, while requests keep being served.
 func (h *Handler) Drain() { h.draining.Store(true) }
 
-// ServeHTTP gives the request its ID, finds its client's address (clientIP), serves it, and logs it: one line per request, except the probes, which are
-// asked every few seconds and would bury everything else.
+// ServeHTTP gives the request its ID, checks it came through the edge (originLock), finds its client's address
+// (clientIP), serves it, and logs it: one line per request, except the probes, which are asked every few seconds and
+// would bury everything else. A request the origin lock is about says so on its line (origin_lock), served or not.
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	start := time.Now()
 	id := newRequestID()
@@ -83,7 +85,9 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// client revalidates; an operation can say otherwise (httpapi.NoStore), as the probes do, and an error never is.
 	w.Header().Set("Cache-Control", CacheDefault)
 	rejected := new(bool) // set by the edge when the request's token isn't a live session's
-	ctx := context.WithValue(auth.WithClientIP(WithRequestID(r.Context(), id), clientIP(h.env, r)), rejectedTokenKey{}, rejected)
+	throughEdge := h.origin.proves(r)
+	ctx := context.WithValue(auth.WithClientIP(WithRequestID(r.Context(), id), clientIP(h.env, r, throughEdge)),
+		rejectedTokenKey{}, rejected)
 	ctx = errortracking.WithRequest(ctx, h.tracker, id, r.Method)
 	r = r.WithContext(ctx)
 	// The MCP server's host has its own routes, and nothing of the API's: chosen by the configured host, which a
@@ -98,22 +102,27 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		rec.resourceMetadata = h.mcpMetadata
 	}
 	probe := !onMCP && isProbe(r.URL.Path)
-	h.serve(rec, r, mux, onMCP, probe)
+	unproven := h.origin.unproven(h.env, r, throughEdge, probe)
+	h.serve(rec, r, mux, onMCP, probe, unproven && h.origin.refuses())
 	if probe {
 		return
 	}
+	var attrs []any
 	if onMCP {
-		h.logRequest(r, rec.status, start, "host", "mcp")
-		return
+		attrs = append(attrs, "host", "mcp")
 	}
-	h.logRequest(r, rec.status, start)
+	if unproven {
+		// Never the secret, or what was sent in its place: only that the request didn't come through the edge.
+		attrs = append(attrs, "origin_lock", string(h.origin.mode))
+	}
+	h.logRequest(r, rec.status, start, attrs...)
 }
 
 // serve answers the request with mux. A panic is recovered here, not by net/http, which would drop the connection
 // with no answer and no access log line: it's logged with its stack, reported (internal/errortracking) and, unless
 // the response has begun, answered 500 in the API's error shape. http.ErrAbortHandler, a handler's deliberate abort,
 // goes on to net/http as it's meant to.
-func (h *Handler) serve(rec *statusRecorder, r *http.Request, mux *http.ServeMux, onMCP, probe bool) {
+func (h *Handler) serve(rec *statusRecorder, r *http.Request, mux *http.ServeMux, onMCP, probe, refused bool) {
 	ctx := r.Context()
 	defer func() {
 		v := recover()
@@ -131,7 +140,10 @@ func (h *Handler) serve(rec *statusRecorder, r *http.Request, mux *http.ServeMux
 		}
 		rec.status = http.StatusInternalServerError
 	}()
-	if h.closed && !probe {
+	if refused {
+		// Reached around the edge, straight to Fly: the edge's protections and the client's address would be missing.
+		httpapi.WriteError(rec, http.StatusForbidden, "Reach Harbinger at its own address, not this one.")
+	} else if h.closed && !probe {
 		// Before launch the API is there for the platform (Fly's checks, a deploy's smoke test), not for callers.
 		httpapi.WriteError(rec, http.StatusNotFound, "Harbinger isn't open yet.")
 	} else if _, pattern := mux.Handler(r); pattern == "" {

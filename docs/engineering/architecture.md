@@ -223,13 +223,22 @@ A large or regulated tenant can then have a database of its own, and tenants can
   stolen, from doing what can't be undone.
 - **The client's address.** The edge finds each request's client address once
   ([`internal/server/clientip.go`](../../internal/server/clientip.go)), for counting requests by client, never for proving
-  who anyone is, and never logged. On Fly every request comes through Fly's proxy, Flycast's included, which sets
+  who anyone is, and never logged. A request that proves it came through Cloudflare (it carries the origin secret: the
+  next item) is from the address Cloudflare names in `CF-Connecting-IP`; without that proof the header
+  is ignored, whoever sent it. Otherwise, on Fly every request comes through Fly's proxy, Flycast's included, which sets
   `Fly-Client-IP` to the address it accepted the connection from, replacing any a client sent; the connection's own
   address is the proxy's, so it's never used. The app calls over Flycast, so the API sees the app's private address:
   the app forwards the person's address (the `Fly-Client-IP` of the request it's serving) in `Harbinger-Client-IP`, and the API
   believes that header only when `Fly-Client-IP` is in Fly's private network, `fdaa::/16`, where no internet address is.
   From anyone else it's ignored. Locally the address is the connection's, and the app on loopback is believed. Without one,
   a request counts as "unknown", one client for all of them.
+- **The edge in front.** Cloudflare is the edge in front of the public hosts: proxying one, it adds the
+  environment's origin secret (`ORIGIN_SECRET`) to each request in `Harbinger-Origin-Secret`. The API checks it in
+  constant time and removes it before anything else reads the request ([`internal/server/origin.go`](../../internal/server/origin.go)).
+  A request without it came straight to Fly, around Cloudflare's cache and protections: with `ORIGIN_LOCK=enforce` it's
+  403, with `report` it's served and its access log line says `origin_lock`, which is how the lock is rolled out. Fly's
+  checks (the probes) and the app's calls over Flycast never pass Cloudflare, so they're let through
+  ([deployment](deployment.md#5-the-domains)).
 - **Rate limits.** Every operation counts against one general limit
   ([`internal/ratelimit`](../../internal/ratelimit/ratelimit.go)), 5,000 requests an hour per signed-in user, else per
   client network, at the edge before the operation runs: the generic cell rate algorithm, so an allowance spent comes
