@@ -1,0 +1,68 @@
+---
+title: Lockups
+description: The mark as the H of Harbinger, the mark beside the word, and when to use each.
+kind: reference
+owner: "@syntaqx"
+reviewed: 2026-12-08
+---
+
+import { Labeled, Specimen, Wordmark } from "@/components/brand/specimens";
+
+There are two ways to set the name with the mark, and the mark alone. Each is drawn, never typed: the letters are
+outlines of Cormorant Garamond Bold, so they look the same everywhere and need no font.
+
+## The mark as the H
+
+The default. The mark takes the place of the H, and "arbinger" follows in Cormorant Garamond Bold, so the whole reads
+as one word rather than a logo and some letters.
+
+<Specimen ground="bone">
+  <Wordmark size={112} />
+</Specimen>
+
+What makes it one word:
+
+- **The same metrics.** The mark stands on the face's baseline at its cap height, with the stems at its H's weight.
+- **The a under the blade.** The a starts 76 units past the right stem, closer than the face would set it after its
+  own H, and tucks under the blade's point, which sits above the x-height.
+- **Even spacing.** The letters are tracked +6 units, a little open, to match the mark's sturdier stems.
+
+Use it in headers, on the sign-in and sign-up pages, in the docs, and anywhere the name is said once.
+
+<Specimen>
+  {[56, 32, 20].map((size) => (
+    <Labeled key={size} label={`${size} px`}>
+      <Wordmark size={size} />
+    </Labeled>
+  ))}
+</Specimen>
+
+```tsx
+import { Wordmark } from "@harbinger/ui/components/wordmark";
+
+<Wordmark className="text-3xl" />; // sized and colored like text, on the text's baseline
+```
+
+## The mark beside the word
+
+The mark a cap height and a half tall, centered on the cap height, then the whole word, a third of the mark's width
+away.
+
+<Specimen>
+  <Wordmark variant="beside" size={72} />
+</Specimen>
+
+Use it where the mark as the H would read wrong:
+
+- beside another name, as in a partnership or an integration's listing, where the word must be spelled plainly;
+- where the mark also appears on its own nearby and the two should visibly match;
+- where the rest of the page sets "Harbinger" in running text, so the logo spells it the same way.
+
+```tsx
+<Wordmark variant="beside" className="text-2xl" />
+```
+
+## The mark alone
+
+For app icons, favicons, avatars, and wherever there's room for one letter. `LogoMark` draws it; see
+[Brand](/brand).

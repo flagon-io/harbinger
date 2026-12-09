@@ -1,0 +1,57 @@
+---
+title: Brand
+description: Harbinger's mark, Reaper, what it stands for, and how it's drawn.
+kind: explanation
+owner: "@syntaqx"
+reviewed: 2026-12-08
+---
+
+import { AppIcon, Labeled, LogoMark, MarkSizes, Specimen, Wordmark } from "@/components/brand/specimens";
+
+<Specimen className="justify-between">
+  <LogoMark size={160} title="" />
+  <Wordmark size={88} />
+</Specimen>
+
+A harbinger is the sign that comes before the thing itself: the first swallow before the summer, the raven before the
+storm. Harbinger is the forerunner of what's coming for a business, the system it runs on before it knows everything
+it will need. The mark carries that in one letter.
+
+## Reaper
+
+The mark is an H whose crossbar is a scythe blade. The blade starts at the left stem, arches over the right one and
+reaches past it, its point hooking down. It's a letter first, so it reads as the name; the blade is the omen, the part
+that goes further than the frame it's in.
+
+It's drawn in Cormorant Garamond's own units, so it can stand in for that face's H:
+
+- **The stems** are 112 units wide, the weight of Cormorant Garamond Bold's H, on a 625-unit cap height.
+- **The tops are chiseled**: each rises 56 units from left to right, the same wedge the face cuts into the tops of its
+  b and i.
+- **The blade** is 106 units thick at its heel and tapers to a needle point. Its back is a convex arch; its edge is
+  hollow, as a scythe's is.
+- **The point** reaches 180 units past the right stem, at 476 units, above the x-height, so the a of Harbinger tucks
+  under it.
+
+## At every size
+
+The mark is one flat shape, so it holds from a billboard to a browser tab. Under 24 pixels it switches to a drawing
+hinted to a 16-pixel grid: whole-pixel stems, a slightly heavier blade, the point kept clear of the stem.
+
+<MarkSizes />
+<MarkSizes ground="bone" />
+
+As an app icon it's bone on a void tile, its corners 22.5% of the tile's side, nudged a little right of center so the
+stems, not the blade's empty reach, sit in the middle.
+
+<Specimen ground="bone">
+  {[180, 96, 48, 32].map((size) => (
+    <Labeled key={size} label={`${size} px`}>
+      <AppIcon size={size} />
+    </Labeled>
+  ))}
+</Specimen>
+
+In code, the design system draws all of it: `LogoMark` for the mark and `Wordmark` for the name, both in the text's
+color (`@harbinger/ui`). The rest of this section is how to use them: the [lockups](/brand/lockups) and their
+[clear space](/brand/clear-space).

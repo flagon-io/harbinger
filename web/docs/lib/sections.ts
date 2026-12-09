@@ -16,6 +16,7 @@ export const sections: readonly Section[] = [
   { title: "Get started", url: "/get-started", description: "What Harbinger is, and where to begin." },
   { title: "Platform", url: "/platform", description: "The core every module builds on." },
   { title: "API", url: "/api", description: "Everything Harbinger does, over HTTPS." },
+  { title: "Brand", url: "/brand", description: "The mark, its lockups, and how to use them." },
   { title: "Product", url: "/product", description: "What we're building, and for whom.", team: true },
   { title: "Engineering", url: "/engineering", description: "How it's built, and why.", team: true },
   { title: "Design", url: "/design", description: "How the product looks and works for its people.", team: true },

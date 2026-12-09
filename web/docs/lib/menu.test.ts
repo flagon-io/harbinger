@@ -26,7 +26,7 @@ test("the menu groups the public sections, then the team's", () => {
   assert.deepEqual(
     groups.map((g) => [g.label, g.sections.map((s) => s.title)]),
     [
-      ["Docs", ["Get started", "Platform", "API"]],
+      ["Docs", ["Get started", "Platform", "API", "Brand"]],
       ["Team", ["Product", "Engineering", "Design", "Design system"]],
     ],
   );
