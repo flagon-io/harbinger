@@ -17,6 +17,10 @@ const groups: SectionGroup[] = [
       { label: "Session keys", icon: null, href: "/settings/sessions-keys" },
     ],
   },
+  {
+    title: "Workspaces",
+    sections: [{ label: "Your workspaces", icon: null, href: "/settings/workspaces", also: ["/new"] }],
+  },
 ];
 
 const current = (pathname: string) => currentSection(groups, "/settings", pathname)?.label;
@@ -38,4 +42,10 @@ test("the area's root is only itself, never everything under it", () => {
 
 test("a section still to be built is never current", () => {
   assert.equal(current("/settings/account"), undefined);
+});
+
+test("a page reached from a section, outside its address, is that section's when it names it", () => {
+  assert.equal(current("/new"), "Your workspaces");
+  assert.equal(current("/new/"), "Your workspaces");
+  assert.equal(current("/new/other"), undefined);
 });
