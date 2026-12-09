@@ -8,9 +8,12 @@ import { origins, ports } from "./lib/servers.ts";
 // first), served by `next start` with their real Content-Security-Policy, and the API beside them, so signed-in pages
 // are real ones. Playwright starts all three and stops them when it's done.
 //
-// They run as APP_ENV=test, said here for each process, never assumed. The API uses the test database, as `make test`
-// does (HARBINGER_TEST_DATABASE_URL and HARBINGER_TEST_DATABASE_OWNER_URL, or compose.yml's harbinger_test), migrated
-// and its seeded accounts put back as written before it starts. Mail and the breached-password check are given
+// They run as APP_ENV=test, said here for each process, never assumed. The API has a database of its own,
+// harbinger_a11y_<API port>, on the test database's server (HARBINGER_TEST_DATABASE_URL and
+// HARBINGER_TEST_DATABASE_OWNER_URL, or compose.yml's), dropped and made again, empty, as the run starts
+// (internal/databasetest/freshdb), then migrated and seeded. Sharing harbinger_test made runs flaky: `make test` and
+// every other run reset the seeded accounts there, signing this run's people out mid-run, and the limits, tokens and
+// invitations earlier runs left behind changed what this one met. Mail and the breached-password check are given
 // values that go nowhere, and HTTPS_PROXY points at a closed port, so no request leaves the machine: inviting someone
 // (auth.setup.ts) tries to email them, fails, and the API logs it; nothing is sent.
 const repo = join(import.meta.dirname, "..", "..");
@@ -18,16 +21,27 @@ const ci = Boolean(process.env.CI);
 const exe = process.platform === "win32" ? ".exe" : "";
 const harbinger = JSON.stringify(join(repo, "bin", `harbinger-a11y${exe}`));
 
+const database = `harbinger_a11y_${ports.api}`;
+
+/** The database URL u, on the run's own database instead. */
+function ownDatabase(u: string) {
+  const url = new URL(u);
+  url.pathname = `/${database}`;
+  return url.toString();
+}
+
 const apiEnv = {
   APP_ENV: "test",
   PORT: String(ports.api),
   PUBLIC_URL: origins.api,
   MCP_PUBLIC_URL: `${origins.api}/mcp`,
-  DATABASE_URL:
+  DATABASE_URL: ownDatabase(
     process.env.HARBINGER_TEST_DATABASE_URL || "postgres://harbinger_app:harbinger_app@127.0.0.1:5432/harbinger_test",
-  DATABASE_OWNER_URL:
+  ),
+  DATABASE_OWNER_URL: ownDatabase(
     process.env.HARBINGER_TEST_DATABASE_OWNER_URL ||
-    "postgres://harbinger_owner:harbinger_owner@127.0.0.1:5432/harbinger_test",
+      "postgres://harbinger_owner:harbinger_owner@127.0.0.1:5432/harbinger_test",
+  ),
   MAIL_FROM: "Harbinger <hello@harbinger.test>",
   RESEND_API_KEY: "never-reaches-resend",
   PWNED_PASSWORDS_URL: "http://127.0.0.1:9",
@@ -63,15 +77,18 @@ export default defineConfig({
     { name: "keyboard", testMatch: /keyboard\.spec\.ts/, dependencies: ["sign-in"] },
     { name: "navigation", testMatch: /navigation\.spec\.ts/ },
   ],
+  // Never a server this run didn't start: one already on a port is another run's, perhaps another checkout's, on its
+  // own database, and gone when that run ends. Playwright stops at once, saying the port is in use, as freshdb does
+  // when another run is connected to this run's database.
   webServer: [
     {
       name: "api",
-      command: `go build -o ${harbinger} ./cmd/harbinger && ${harbinger} migrate && ${harbinger} seed --reset && ${harbinger} serve`,
+      command: `go run ./internal/databasetest/freshdb ${database} && go build -o ${harbinger} ./cmd/harbinger && ${harbinger} migrate && ${harbinger} seed --reset && ${harbinger} serve`,
       cwd: repo,
       env: apiEnv,
       url: `${origins.api}/readyz`,
       timeout: 240_000,
-      reuseExistingServer: !ci,
+      reuseExistingServer: false,
       stdout: "ignore",
       stderr: "pipe",
     },
@@ -83,7 +100,7 @@ export default defineConfig({
       // www's readiness says it reaches the API too, so the scan never starts against a www that can't.
       url: `${origins[app]}/${app === "www" ? "readyz" : "livez"}`,
       timeout: 60_000,
-      reuseExistingServer: !ci,
+      reuseExistingServer: false,
       stdout: "ignore" as const,
       stderr: "pipe" as const,
     })),

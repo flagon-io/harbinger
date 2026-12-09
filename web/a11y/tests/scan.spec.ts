@@ -6,6 +6,7 @@ import { expect, test, type Page as Tab } from "@playwright/test";
 import { loadAllowlist } from "../lib/allowlist.ts";
 import { pageName, pages, type Page } from "../lib/pages.ts";
 import { invitationFile, inviteeState, memberState, origins } from "../lib/servers.ts";
+import { streamed } from "../lib/streamed.ts";
 import { structure } from "../lib/structure.ts";
 
 // Every page (pages.ts), light and dark, at 1280 and 375 pixels wide: axe's WCAG 2.2 A and AA rules and its best
@@ -112,6 +113,8 @@ async function open(tab: Tab, page: Page) {
   // Where it was asked for, not sent on: a member signed out lands on sign-in, which isn't the page to scan.
   expect(new URL(tab.url()).pathname, `${path} sent the browser elsewhere`).toBe(path.split("?")[0]);
   await tab.waitForLoadState("networkidle");
+  // Every streamed part in place, so the page scanned is the page, not its skeleton.
+  await streamed(tab);
   // Fonts drawn, so contrast is measured on the text people see.
   await tab.evaluate(() => document.fonts.ready);
   if (page.heading) {

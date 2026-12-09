@@ -142,7 +142,7 @@ theme-flash:
 	node web/config/theme-flash.mjs
 
 ## a11y: the accessibility checks (web/a11y): axe, each page's structure and the keyboard, in Chromium, against both
-## apps' production builds and the API on the test database (`make up` first, as for `make test`)
+## apps' production builds and the API on a database of its own, made afresh each run (`make up` first)
 a11y: build-web
 	pnpm --filter @harbinger/a11y exec playwright install chromium
 	pnpm --filter @harbinger/a11y a11y
