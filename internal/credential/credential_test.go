@@ -99,3 +99,26 @@ func TestChecksum(t *testing.T) {
 		t.Errorf("checksum of the check string: %q", got)
 	}
 }
+
+// Every checksummed kind has a prefix of its own, hb and a letter, and a secret made with one is valid with it alone.
+func TestPrefixes(t *testing.T) {
+	prefixes := []string{TokenPrefix, AccessTokenPrefix, RefreshTokenPrefix, CodePrefix}
+	for _, p := range prefixes {
+		if len(p) != 4 || !strings.HasPrefix(p, "hb") || p[3] != '_' {
+			t.Errorf("%q isn't hb, a letter and _", p)
+		}
+		s, err := New(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, other := range prefixes {
+			if Valid(other, s) != (other == p) {
+				t.Errorf("a secret made with %s, checked with %s: %v", p, other, Valid(other, s))
+			}
+		}
+	}
+	if Bearers[TokenPrefix] != PersonalAccessToken || Bearers[AccessTokenPrefix] != OAuthAccessToken ||
+		len(Bearers) != 2 {
+		t.Errorf("bearers: %v, want hbp_ and hba_ alone: refresh tokens and codes are never bearers", Bearers)
+	}
+}

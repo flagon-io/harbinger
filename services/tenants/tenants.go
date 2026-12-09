@@ -203,12 +203,16 @@ func slugTaken() error {
 }
 
 func (s *Service) listWorkspaces(ctx context.Context, in *listWorkspacesInput) (*listWorkspacesOutput, error) {
-	user, ok := auth.UserFrom(ctx)
+	p, ok := auth.PrincipalFrom(ctx)
 	if !ok {
 		return nil, errSignIn
 	}
+	user := p.User
 	var after workspaceKey
 	params := store.MemberWorkspacesParams{UserID: user, Slugs: in.Slug, RowLimit: in.Fetch()}
+	if reach, all := p.Reach(); !all {
+		params.Reach = reach // an app's grant: only the workspaces it reaches
+	}
 	if ok, err := in.After(ctx, &after); err != nil {
 		return nil, err
 	} else if ok {

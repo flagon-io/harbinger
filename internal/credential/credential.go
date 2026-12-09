@@ -1,10 +1,12 @@
 // Package credential is what proves who's calling the API, and the shape of the secrets that do it.
 //
-// There are two kinds, each sent as `Authorization: Bearer <secret>`: a session, which signing in starts (hbs_), and
-// a personal access token, which a signed-in person makes for a script or a tool (hbp_). identity issues and checks
-// both; the platform knows only their kinds and their shapes.
+// Three kinds are sent as `Authorization: Bearer <secret>`: a session, which signing in starts (hbs_), a personal
+// access token, which a signed-in person makes for a script or a tool (hbp_), and an OAuth access token, which an app
+// gets when a person authorizes it (hba_). identity issues and checks the first two, apps the third; the platform
+// knows only their kinds and their shapes. apps also issues two secrets that are never bearers, which only its token
+// endpoint takes: refresh tokens (hbr_) and authorization codes (hbc_).
 //
-// A personal access token is checksummed: its prefix, Length random base62 characters (crypto/rand), and a base62
+// Every secret but a session's is checksummed: its prefix, Length random base62 characters (crypto/rand), and a base62
 // CRC32 of everything before it, ChecksumLength characters. So a token mistyped or cut short is refused by Valid
 // without a database lookup, and a secret scanner can tell a real one from a string that merely starts the same way.
 // The checksum proves nothing about who holds it: only the hash of the whole token, found in the database, does.
@@ -25,14 +27,30 @@ const (
 	Session Kind = "session"
 	// PersonalAccessToken is a token a person made, holding the scopes they chose.
 	PersonalAccessToken Kind = "personal_access_token"
+	// OAuthAccessToken is an app's token, acting as the person who authorized it: within the scopes and the
+	// workspaces they granted, and only at the one resource it was issued for.
+	OAuthAccessToken Kind = "oauth_access_token"
 )
 
 // Kinds is every kind, in the order the API documents them.
-var Kinds = []Kind{Session, PersonalAccessToken}
+var Kinds = []Kind{Session, PersonalAccessToken, OAuthAccessToken}
 
-// TokenPrefix begins every personal access token (hbp: Harbinger personal), saying what it is, so a secret scanner
-// recognizes one that leaks and whoever finds one knows what they have.
-const TokenPrefix = "hbp_"
+// The prefixes of checksummed secrets, each saying what it is, so a secret scanner recognizes one that leaks and
+// whoever finds one knows what they have.
+const (
+	// TokenPrefix begins every personal access token (hbp: Harbinger personal).
+	TokenPrefix = "hbp_"
+	// AccessTokenPrefix begins every OAuth access token (hba: Harbinger access).
+	AccessTokenPrefix = "hba_"
+	// RefreshTokenPrefix begins every OAuth refresh token (hbr: Harbinger refresh): never a bearer.
+	RefreshTokenPrefix = "hbr_"
+	// CodePrefix begins every OAuth authorization code (hbc: Harbinger code): never a bearer.
+	CodePrefix = "hbc_"
+)
+
+// Bearers are the prefixes of the checksummed secrets sent as bearers, by their kinds: one with such a prefix that
+// proves no one is a caller's bug, always refused (internal/server's edge), never taken as no one.
+var Bearers = map[string]Kind{TokenPrefix: PersonalAccessToken, AccessTokenPrefix: OAuthAccessToken}
 
 // The parts of a checksummed secret, after its prefix: Length random characters, then ChecksumLength of checksum.
 // 30 base62 characters are 178 random bits.

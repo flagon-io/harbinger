@@ -11,12 +11,14 @@ INSERT INTO tenants.memberships (user_id, role) VALUES (@user_id, @role);
 -- The workspaces a person belongs to, with their role in each, by name: run as that person (database.AsUser). A page
 -- starts after the cursor's workspace (keyset pagination), by the same (lower(name), id) the list is sorted by, which
 -- it returns as sort_name: Postgres's lower, not Go's, so the two can't disagree. Given slugs, only those workspaces:
--- how www finds the one at its address.
+-- how www finds the one at its address. Given reach, only those of them: the workspaces an app's grant reaches
+-- (auth.Principal.Reach), so a page is never cut short by filtering after it.
 SELECT w.id, w.slug, w.name, w.created_at, m.role, lower(w.name)::text AS sort_name
 FROM tenants.workspaces w
 JOIN tenants.memberships m ON m.tenant_id = w.id
 WHERE m.user_id = @user_id
   AND (sqlc.narg(slugs)::text[] IS NULL OR w.slug = ANY(sqlc.narg(slugs)::text[]))
+  AND (sqlc.narg(reach)::uuid[] IS NULL OR w.id = ANY(sqlc.narg(reach)::uuid[]))
   AND (sqlc.narg(after_id)::uuid IS NULL
        OR (lower(w.name), w.id) > (sqlc.narg(after_name)::text, sqlc.narg(after_id)::uuid))
 ORDER BY lower(w.name), w.id

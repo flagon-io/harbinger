@@ -19,10 +19,10 @@ import (
 	"github.com/flagon-io/harbinger/internal/tenancy"
 )
 
-// Two users and two workspaces: alice belongs to acme alone, bob to globex alone.
+// Two users and three workspaces: alice belongs to acme and supply, bob to globex alone.
 var (
-	alice, bob   = uuid.NewV7(), uuid.NewV7()
-	acme, globex = uuid.NewV7(), uuid.NewV7()
+	alice, bob           = uuid.NewV7(), uuid.NewV7()
+	acme, globex, supply = uuid.NewV7(), uuid.NewV7(), uuid.NewV7()
 )
 
 // fakeSessions stands in for identity: each token a session of its user's; also, whatever the map, the tokens in
@@ -33,6 +33,15 @@ type fakeSessions map[string]uuid.UUID
 var fakeTokens = map[string]auth.Principal{
 	"hbp_reader": {User: alice, Kind: credential.PersonalAccessToken, Scopes: []string{scope.WorkspacesRead}},
 	"hbp_me":     {User: alice, Kind: credential.PersonalAccessToken, Scopes: []string{scope.UserRead}},
+	// Apps' OAuth access tokens, acting as alice: granted acme alone, granted every workspace, issued for the MCP
+	// server, and of a kind the edge doesn't know.
+	"hba_acme": {User: alice, Kind: credential.OAuthAccessToken, Scopes: []string{scope.WorkspacesRead},
+		Resource: auth.ResourceAPI, Workspaces: []uuid.UUID{acme}},
+	"hba_all": {User: alice, Kind: credential.OAuthAccessToken, Scopes: []string{scope.WorkspacesRead},
+		Resource: auth.ResourceAPI, AllWorkspaces: true},
+	"hba_mcp": {User: alice, Kind: credential.OAuthAccessToken, Scopes: []string{scope.WorkspacesRead},
+		Resource: auth.ResourceMCP, AllWorkspaces: true},
+	"hbi_bot": {User: alice, Kind: "installation_token", Scopes: []string{scope.WorkspacesRead}},
 }
 
 func (f fakeSessions) Authenticate(_ context.Context, token string) (auth.Principal, error) {
@@ -54,6 +63,8 @@ func (fakeWorkspaces) Membership(_ context.Context, user, workspace uuid.UUID) (
 	switch {
 	case user == alice && workspace == acme:
 		return auth.Membership{Workspace: acme, Role: auth.RoleOwner}, nil
+	case user == alice && workspace == supply:
+		return auth.Membership{Workspace: supply, Role: auth.RoleMember}, nil
 	case user == bob && workspace == globex:
 		return auth.Membership{Workspace: globex, Role: auth.RoleMember}, nil
 	}
@@ -252,6 +263,15 @@ func TestDocumentDeclaresSecurity(t *testing.T) {
 		len(req.Scopes[credential.PersonalAccessToken]) != 2 {
 		t.Errorf("GET /scoped/who: %+v, want a session, or a token with two scopes", req)
 	}
+	if !req.Takes(credential.OAuthAccessToken) || len(req.Scopes[credential.OAuthAccessToken]) != 2 {
+		t.Errorf("GET /scoped/who: %+v, want an OAuth access token with the same two scopes", req)
+	}
+	if oauth := doc.Components.SecuritySchemes[auth.OAuthScheme]; oauth == nil || oauth.Type != "oauth2" ||
+		oauth.Flows == nil || oauth.Flows.AuthorizationCode == nil ||
+		len(oauth.Flows.AuthorizationCode.Scopes) != len(scope.All()) {
+		t.Errorf("the %s scheme: %+v, want oauth2's authorization code flow with the catalog's scopes", auth.OAuthScheme,
+			oauth)
+	}
 	if auth.Required(doc.Paths["/me/who"].Get.Security).Takes(credential.PersonalAccessToken) {
 		t.Error("GET /me/who takes a token: it's for sessions alone")
 	}
@@ -264,7 +284,7 @@ func TestScopes(t *testing.T) {
 	h := New(discard(), testConfig, Edge{Credentials: fakeSessions{"alice-token": alice}, Workspaces: fakeWorkspaces{}},
 		whoService{})
 	kind := `Bearer realm="harbinger", error="insufficient_scope", error_description="This takes a signed-in ` +
-		`session: a personal access token can't do it."`
+		`session: a token can't do it."`
 	lacks := func(scopes string) string {
 		return `Bearer realm="harbinger", error="insufficient_scope", error_description="This token lacks the ` +
 			`scopes this needs.", scope="` + scopes + `"`
@@ -299,6 +319,53 @@ func TestScopes(t *testing.T) {
 	rec := get(h, "/who", http.Header{"Authorization": {"Bearer hbp_me"}})
 	if json.Unmarshal(rec.Body.Bytes(), &body) != nil || body.User != alice.String() {
 		t.Errorf("a token's request acts for its user: %s", rec.Body)
+	}
+}
+
+// An app's OAuth access token acts as its person, but reaches only the workspaces its grant does, among those they
+// belong to: alice is in acme and supply, and her token granted acme alone finds supply as missing as bob's
+// globex. A grant to every workspace never adds one she isn't in. A token issued for the MCP server is refused at the
+// REST API, and a kind the edge doesn't know reaches no workspace.
+func TestOAuthAccessTokens(t *testing.T) {
+	h := New(discard(), testConfig, Edge{Credentials: fakeSessions{"alice-token": alice}, Workspaces: fakeWorkspaces{}},
+		whoService{})
+	invalid := `Bearer realm="harbinger", error="invalid_token"`
+	for _, tc := range []struct {
+		path, token string
+		status      int
+		tenant      uuid.UUID
+		challenge   string
+	}{
+		{ws(acme), "alice-token", 200, acme, ""},
+		{ws(supply), "alice-token", 200, supply, ""},
+		{ws(acme), "hba_acme", 200, acme, ""},
+		{ws(supply), "hba_acme", 404, uuid.Nil(), ""},
+		{ws(globex), "hba_acme", 404, uuid.Nil(), ""},
+		{ws(acme), "hba_all", 200, acme, ""},
+		{ws(supply), "hba_all", 200, supply, ""},
+		{ws(globex), "hba_all", 404, uuid.Nil(), ""},
+		{"/who", "hba_acme", 200, uuid.Nil(), ""},
+		{"/scoped/who", "hba_acme", 403, uuid.Nil(), `Bearer realm="harbinger", error="insufficient_scope", ` +
+			`error_description="This token lacks the scopes this needs.", scope="user:read"`},
+		{"/me/who", "hba_all", 403, uuid.Nil(), `Bearer realm="harbinger", error="insufficient_scope", ` +
+			`error_description="This takes a signed-in session: a token can't do it."`},
+		{ws(acme), "hba_mcp", 401, uuid.Nil(), invalid},
+		{"/who", "hba_mcp", 401, uuid.Nil(), invalid},
+		{"/who", "hba_revoked", 401, uuid.Nil(), invalid},
+		{ws(acme), "hbi_bot", 403, uuid.Nil(), `Bearer realm="harbinger", error="insufficient_scope", ` +
+			`error_description="This takes a signed-in session: a token can't do it."`},
+	} {
+		rec := get(h, tc.path, http.Header{"Authorization": {"Bearer " + tc.token}})
+		if rec.Code != tc.status || rec.Header().Get("WWW-Authenticate") != tc.challenge {
+			t.Errorf("GET %s by %s: %d %q %s, want %d %q", tc.path, tc.token, rec.Code,
+				rec.Header().Get("WWW-Authenticate"), rec.Body, tc.status, tc.challenge)
+			continue
+		}
+		var body struct{ User, Tenant string }
+		if tc.status == 200 && (json.Unmarshal(rec.Body.Bytes(), &body) != nil || body.User != alice.String() ||
+			body.Tenant != str(tc.tenant)) {
+			t.Errorf("GET %s by %s: %s, want alice in %s", tc.path, tc.token, rec.Body, str(tc.tenant))
+		}
 	}
 }
 

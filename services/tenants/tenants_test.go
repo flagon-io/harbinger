@@ -20,16 +20,23 @@ import (
 	"github.com/flagon-io/harbinger/internal/database"
 	"github.com/flagon-io/harbinger/internal/databasetest"
 	"github.com/flagon-io/harbinger/internal/migrate"
+	"github.com/flagon-io/harbinger/internal/scope"
 	"github.com/flagon-io/harbinger/internal/server"
 	"github.com/flagon-io/harbinger/services/tenants"
 )
 
-// sessions stands in for identity: a token is its user's ID.
+// sessions stands in for identity: a token is its user's ID. It stands in for apps too: hba_<user>_<workspace> is an
+// app's OAuth access token acting as the user, granted that one workspace.
 type sessions struct{}
 
 func (sessions) Authenticate(_ context.Context, token string) (auth.Principal, error) {
 	if id, err := uuid.Parse(token); err == nil {
 		return auth.Principal{User: id, Kind: credential.Session}, nil
+	}
+	if user, workspace, ok := strings.Cut(strings.TrimPrefix(token, "hba_"), "_"); ok {
+		return auth.Principal{User: uuid.MustParse(user), Kind: credential.OAuthAccessToken,
+			Scopes: []string{scope.WorkspacesRead}, Resource: auth.ResourceAPI,
+			Workspaces: []uuid.UUID{uuid.MustParse(workspace)}}, nil
 	}
 	return auth.Principal{}, auth.ErrNoCredential
 }
@@ -161,6 +168,24 @@ func TestSeveralWorkspaces(t *testing.T) {
 	m, err := a.svc.Membership(t.Context(), carol, uuid.MustParse(b.ID))
 	if err != nil || m.Workspace.String() != b.ID || m.Role != auth.RoleOwner {
 		t.Errorf("membership: %+v, %v", m, err)
+	}
+}
+
+// An app's token lists only the workspaces its grant reaches, among those its person belongs to: carol is in two, and
+// her token granted one lists that one.
+func TestAppsListTheWorkspacesTheyReach(t *testing.T) {
+	a := newAPI(t)
+	carol := uuid.NewV7()
+	b := a.create(carol, "Beta", slug("beta"))
+	a.create(carol, "Alpha", slug("alpha"))
+	req := httptest.NewRequest(http.MethodGet, "/workspaces", nil)
+	req.Header.Set("Authorization", "Bearer hba_"+carol.String()+"_"+b.ID)
+	rec := httptest.NewRecorder()
+	a.h.ServeHTTP(rec, req)
+	var list []tenants.Workspace
+	decode(t, rec, &list)
+	if rec.Code != http.StatusOK || len(list) != 1 || list[0].ID != b.ID {
+		t.Errorf("by her app's token: %d %+v, want Beta alone", rec.Code, list)
 	}
 }
 

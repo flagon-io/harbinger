@@ -1,5 +1,5 @@
 // Package auth is who a request comes from and where it acts: the principal its credential proves (a user, by a
-// session or a personal access token, with what it may do), and, for a route under a workspace, the caller's membership there, which makes the workspace the request's tenant. The edge
+// session, a personal access token or an app's OAuth access token, with what it may do, and where), and, for a route under a workspace, the caller's membership there, which makes the workspace the request's tenant. The edge
 // (internal/server) resolves both once, from the caller's credential and the path, and puts them in the request's
 // context; services read them here and from package tenancy, nowhere else.
 //
@@ -22,7 +22,8 @@ import (
 	"github.com/flagon-io/harbinger/internal/scope"
 )
 
-// Credentials proves who holds a credential: a session's token or a personal access token. identity implements it.
+// Credentials proves who holds a credential: a session's token, a personal access token or an OAuth access token.
+// identity implements it for the first two, apps for the third.
 type Credentials interface {
 	// Authenticate returns the principal the secret proves, or ErrNoCredential when it proves no one. Any other
 	// error is a failure to tell, never an answer.
@@ -37,11 +38,58 @@ type Principal struct {
 	Kind credential.Kind
 	// CredentialID is that credential's ID: the session's, or the token's.
 	CredentialID uuid.UUID
-	// Scopes are a token's: what its maker allowed it. A session holds every scope, whatever this says.
+	// Scopes are a token's: what its maker allowed it, or, for an OAuth access token, what it was issued with that
+	// its grant still allows. A session holds every scope, whatever this says.
 	Scopes []string
 	// SignedInAt is when a session started: when its holder last proved who they are, by password or code. Zero for
 	// a token. Sensitive operations ask that it be recent (httpapi.RecentSignIn).
 	SignedInAt time.Time
+
+	// What follows is an OAuth access token's alone, zero for any other kind.
+
+	// App is the app the token was issued to, and Authorization the person's grant to it.
+	App, Authorization uuid.UUID
+	// Resource is the one resource the token was issued for: the REST API or the MCP server.
+	Resource Resource
+	// AllWorkspaces is a grant to every workspace the person belongs to, now or later; otherwise Workspaces are those
+	// it reaches. Either only narrows: a workspace the person doesn't belong to is never reached.
+	AllWorkspaces bool
+	Workspaces    []uuid.UUID
+}
+
+// Resource is what an OAuth access token was issued for (RFC 8707): it's accepted there and nowhere else.
+type Resource string
+
+// The resources.
+const (
+	// ResourceAPI is the REST API: every operation but the MCP server's.
+	ResourceAPI Resource = "api"
+	// ResourceMCP is the MCP server, and the operations its tools dispatch to, only as tools.
+	ResourceMCP Resource = "mcp"
+)
+
+// InWorkspace reports whether the principal's credential reaches the workspace with this ID: a session's or a personal
+// access token's reaches every workspace (their membership alone decides), an OAuth access token's those its grant
+// does. Any other kind reaches none, so a kind added without saying how it reaches a workspace fails closed. It never
+// makes anyone a member: the edge asks for the membership too.
+func (p Principal) InWorkspace(id uuid.UUID) bool {
+	ids, all := p.Reach()
+	return all || slices.Contains(ids, id)
+}
+
+// Reach is the workspaces the principal's credential reaches, as InWorkspace answers: all of them (true), or only
+// those listed, never nil then, so a list across workspaces can filter by it (GET /workspaces).
+func (p Principal) Reach() ([]uuid.UUID, bool) {
+	switch p.Kind {
+	case credential.Session, credential.PersonalAccessToken:
+		return nil, true
+	case credential.OAuthAccessToken:
+		if p.AllWorkspaces {
+			return nil, true
+		}
+		return append([]uuid.UUID{}, p.Workspaces...), false
+	}
+	return []uuid.UUID{}, false
 }
 
 // Has reports whether the principal holds the scope with this name.

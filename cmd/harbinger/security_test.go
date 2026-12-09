@@ -29,7 +29,8 @@ var pathParam = regexp.MustCompile(`\{[^}]+\}`)
 // The document says exactly which operations need a caller. Each operation of every hosted service is called with no
 // credential, and with a dead session's: one that declares it needs a caller answers 401, and one that doesn't never
 // does. An operation that checks for a user without declaring it fails here, so the document can't say less than the
-// code. A personal access token that proves no one is 401 on every operation, declared or not.
+// code. A personal access token or an OAuth access token that proves no one is 401 on every operation, declared or
+// not.
 func TestEveryOperationDeclaresItsSecurity(t *testing.T) {
 	pool := databasetest.Open(t, sources()...)
 	p := newPlatform(pool, noMail{}, identity.PwnedPasswords{URL: "http://127.0.0.1:1"}) // never reached: no body passes
@@ -40,7 +41,8 @@ func TestEveryOperationDeclaresItsSecurity(t *testing.T) {
 			if op == nil || op.Hidden {
 				continue
 			}
-			for _, token := range []string{"", "not-a-session", "hbp_000000000000000000000000000000000000"} {
+			for _, token := range []string{"", "not-a-session", "hbp_000000000000000000000000000000000000",
+				"hba_000000000000000000000000000000000000"} {
 				req := httptest.NewRequest(op.Method, pathParam.ReplaceAllString(path, "nope"), strings.NewReader("{}"))
 				req.Header.Set("Content-Type", "application/json")
 				if token != "" {
@@ -50,7 +52,8 @@ func TestEveryOperationDeclaresItsSecurity(t *testing.T) {
 				h.ServeHTTP(rec, req)
 				declared := auth.Required(op.Security).Declared()
 				// The root is registered before the edge, which never sees it: it reads no credential at all.
-				badToken := strings.HasPrefix(token, "hbp_") && op.OperationID != "get-root"
+				badToken := (strings.HasPrefix(token, "hbp_") || strings.HasPrefix(token, "hba_")) &&
+					op.OperationID != "get-root"
 				if want := declared || badToken; want != (rec.Code == http.StatusUnauthorized) {
 					t.Errorf("%s %s (token %q): %d, but declares a caller: %v", op.Method, path, token, rec.Code,
 						declared)

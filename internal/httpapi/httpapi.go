@@ -26,6 +26,8 @@ import (
 	"github.com/danielgtaylor/huma/v2/adapters/humago"
 
 	"github.com/flagon-io/harbinger/internal/auth"
+	"github.com/flagon-io/harbinger/internal/credential"
+	"github.com/flagon-io/harbinger/internal/scope"
 )
 
 // Title and Version are the API's in its OpenAPI document. Version changes when the API's contract does, not with
@@ -95,6 +97,29 @@ func ReferenceURL(publicURL string) string {
 	return u.Scheme + "://docs." + strings.TrimPrefix(u.Host, "api.") + "/api/reference"
 }
 
+// AuthorizeURL is where an app sends a person to authorize it, for the API at publicURL: www's consent page, on www's
+// origin in the same environment (api.useharbinger.com's is useharbinger.com's), and locally www on :3000. Consent
+// needs the person's session, which only www holds.
+func AuthorizeURL(publicURL string) string {
+	u, err := url.Parse(publicURL)
+	if err != nil || !strings.HasPrefix(u.Host, "api.") {
+		return "http://localhost:3000/oauth/authorize"
+	}
+	return u.Scheme + "://" + strings.TrimPrefix(u.Host, "api.") + "/oauth/authorize"
+}
+
+// oauthScopes is the catalog (internal/scope) as an OAuth flow lists it: the scopes an OAuth access token may hold,
+// each with its description.
+func oauthScopes() map[string]string {
+	scopes := map[string]string{}
+	for _, s := range scope.All() {
+		if scope.Holds(credential.OAuthAccessToken, s.Name) {
+			scopes[s.Name] = s.Description
+		}
+	}
+	return scopes
+}
+
 // New returns the API, serving its operations on mux. publicURL is where callers reach it
 // (https://api.useharbinger.com), for the root's links and the document's server. A service declares the tags its
 // operations use (api.OpenAPI().Tags), each with a description.
@@ -121,6 +146,20 @@ func New(mux *http.ServeMux, publicURL string) huma.API {
 				"each operation that takes one lists the scopes it needs: a token without them is 403, its " +
 				"`WWW-Authenticate` naming them. It works until it expires or is revoked; one that doesn't is 401, " +
 				"on any operation.",
+		},
+		auth.OAuthScheme: {
+			Type: "oauth2",
+			Description: "An app's access token, acting as the person who authorized it, sent as `Authorization: " +
+				"Bearer <token>`. It starts `hba_`, works for an hour, and holds the scopes the person granted, in " +
+				"the workspaces they picked: another workspace is 404. It's issued for one resource, this API or " +
+				"the MCP server, and refused at the other. Each operation that takes one lists the scopes it needs, " +
+				"the same as a personal access token's.",
+			Flows: &huma.OAuthFlows{AuthorizationCode: &huma.OAuthFlow{
+				AuthorizationURL: AuthorizeURL(publicURL),
+				TokenURL:         publicURL + "/oauth/token",
+				RefreshURL:       publicURL + "/oauth/token",
+				Scopes:           oauthScopes(),
+			}},
 		},
 	}
 	// A query parameter the operation doesn't take is 422, naming it, as an unknown body field is: never ignored.

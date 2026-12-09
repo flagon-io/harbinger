@@ -19,20 +19,23 @@ import (
 // Edge resolves who each request is from, and where it acts, before any operation runs.
 //
 //   - Who: the credential in `Authorization: Bearer <secret>`, which Credentials proves: a session's token, which www
-//     holds for the browser, which never sees it, or a personal access token, for a script. A personal access token
-//     that proves no one is 401 on any operation: a script sending one has a bug to hear about, never a quiet answer
-//     as nobody. A dead session's token is a caller who hasn't signed in, not an error, so a browser with a stale
+//     holds for the browser, which never sees it, a personal access token, for a script, or an app's OAuth access
+//     token. A token (credential.Bearers) that proves no one is 401 on any operation: a script sending one has a bug
+//     to hear about, never a quiet answer as nobody. So is an OAuth access token issued for another resource (the MCP
+//     server's, at the REST API), with error="invalid_token": a token is accepted only where it was meant for. A dead session's token is a caller who hasn't signed in, not an error, so a browser with a stale
 //     cookie can still sign in again; and either is 401 to an operation that declares it needs a caller. When
 //     Credentials can't tell (its database is down), 503: never 401, which would tell the client to drop it.
 //
 //   - What: an operation's Security (auth.User, auth.SessionOnly) says which kinds of credential it takes, and the
-//     scopes a token needs. A credential of another kind, or a token without them, is 403 before it runs, with
+//     scopes a token needs: an OAuth access token's are those it was issued with that its grant still allows. A credential of another kind, or a token without them, is 403 before it runs, with
 //     WWW-Authenticate saying why (error="insufficient_scope", and the scopes it lacks).
 //
 //   - Where: an operation under a workspace has {workspaceId} in its path, the workspace's ID. The caller names it,
 //     and their membership, which Workspaces looks up, decides whether they may act there: the request's tenant is the
 //     membership's workspace, never a value the caller supplied. A workspace they don't belong to is 404, as if it
-//     didn't exist, and so is an ID that isn't one: anything but a UUID in its canonical form.
+//     didn't exist, and so is an ID that isn't one: anything but a UUID in its canonical form. An OAuth access token
+//     must reach the workspace as well (auth.Principal.InWorkspace): one its grant doesn't reach is the same 404. The
+//     grant only narrows: it never makes a workspace the tenant without the membership.
 //
 //   - How much: every operation counts against Limits, the general rate limit, per user, whichever their credential
 //     (so making tokens buys no more), else per client network, and every answer says where the caller stands (RateLimit-Policy, RateLimit). Past it, 429 with
@@ -55,15 +58,20 @@ func (e Edge) middleware(api huma.API) func(huma.Context, func(huma.Context)) {
 		if secret, ok := bearer(hctx.Header("Authorization")); ok && e.Credentials != nil {
 			p, err := e.Credentials.Authenticate(ctx, secret)
 			switch {
+			case err == nil && p.Kind == credential.OAuthAccessToken && p.Resource != resourceOf(hctx):
+				rejectToken(ctx)
+				_ = huma.WriteErr(api, hctx, http.StatusUnauthorized,
+					"This token was issued for another resource: ask for one with this one's resource.")
+				return
 			case err == nil:
 				ctx = auth.WithPrincipal(ctx, p)
 				if p.Kind == credential.Session {
 					ctx = auth.WithSessionToken(ctx, secret)
 				}
-			case errors.Is(err, auth.ErrNoCredential) && strings.HasPrefix(secret, credential.TokenPrefix):
+			case errors.Is(err, auth.ErrNoCredential) && bearerToken(secret):
 				rejectToken(ctx)
 				_ = huma.WriteErr(api, hctx, http.StatusUnauthorized,
-					"This personal access token doesn't work: it's mistyped, expired or revoked.")
+					"This token doesn't work: it's mistyped, expired or revoked.")
 				return
 			case errors.Is(err, auth.ErrNoCredential):
 				rejectToken(ctx) // a 401 says so: error="invalid_token"
@@ -103,6 +111,20 @@ func (e Edge) middleware(api huma.API) func(huma.Context, func(huma.Context)) {
 	}
 }
 
+// bearerToken reports whether secret has a token's prefix (credential.Bearers), whatever follows it.
+func bearerToken(secret string) bool {
+	for prefix := range credential.Bearers {
+		if strings.HasPrefix(secret, prefix) {
+			return true
+		}
+	}
+	return false
+}
+
+// resourceOf is the resource an operation belongs to, which an OAuth access token must have been issued for: every
+// operation is the REST API's. The MCP server's tool calls will be its own, marked by the dispatcher that serves them.
+func resourceOf(huma.Context) auth.Resource { return auth.ResourceAPI }
+
 type rejectedTokenKey struct{}
 
 // rejectToken records that the request's token isn't a live session's, for its 401's challenge (statusRecorder).
@@ -137,8 +159,8 @@ func permit(ctx context.Context, hctx huma.Context) (int, string) {
 	}
 	if !req.Takes(p.Kind) {
 		hctx.SetHeader("WWW-Authenticate",
-			httpapi.ScopeChallenge("This takes a signed-in session: a personal access token can't do it."))
-		return http.StatusForbidden, "Only a signed-in session can do this, not a personal access token."
+			httpapi.ScopeChallenge("This takes a signed-in session: a token can't do it."))
+		return http.StatusForbidden, "Only a signed-in session can do this, not a token."
 	}
 	if missing := req.Missing(p); len(missing) > 0 {
 		hctx.SetHeader("WWW-Authenticate",
@@ -151,17 +173,18 @@ func permit(ctx context.Context, hctx huma.Context) (int, string) {
 
 // inWorkspaceAs returns ctx acting in the workspace with this ID as the signed-in user's member, or the status
 // refusing it. An ID that isn't a UUID's canonical form names no workspace: 404, as one that doesn't exist, with the
-// database never asked; and a workspace has the one address, never a second spelling of it.
+// database never asked; and a workspace has the one address, never a second spelling of it. A workspace the
+// principal's credential doesn't reach is the same 404, the membership never asked either: the two are one answer.
 func (e Edge) inWorkspaceAs(ctx context.Context, workspace string) (context.Context, int) {
-	user, ok := auth.UserFrom(ctx)
+	p, ok := auth.PrincipalFrom(ctx)
 	if !ok || e.Workspaces == nil {
 		return ctx, http.StatusUnauthorized
 	}
 	id, err := uuid.Parse(workspace)
-	if err != nil || id.String() != workspace {
+	if err != nil || id.String() != workspace || !p.InWorkspace(id) {
 		return ctx, http.StatusNotFound
 	}
-	m, err := e.Workspaces.Membership(ctx, user, id)
+	m, err := e.Workspaces.Membership(ctx, p.User, id)
 	if errors.Is(err, auth.ErrNoWorkspace) {
 		return ctx, http.StatusNotFound
 	}

@@ -277,6 +277,19 @@ func TestReferenceURL(t *testing.T) {
 	}
 }
 
+// Consent is www's, in the API's own environment.
+func TestAuthorizeURL(t *testing.T) {
+	for publicURL, want := range map[string]string{
+		"https://api.useharbinger.com": "https://useharbinger.com/oauth/authorize",
+		"https://api.useharbinger.dev": "https://useharbinger.dev/oauth/authorize",
+		"http://localhost:8080":        "http://localhost:3000/oauth/authorize",
+	} {
+		if got := AuthorizeURL(publicURL); got != want {
+			t.Errorf("AuthorizeURL(%q) = %q, want %q", publicURL, got, want)
+		}
+	}
+}
+
 // A query parameter the operation doesn't take is 422, naming it, never quietly ignored.
 func TestUnknownQueryParameters(t *testing.T) {
 	rec, e := send(testAPI(""), http.MethodGet, "/widgets/w1?colour=red", "")
