@@ -10,9 +10,10 @@ kill_timeout = 15
 
 [deploy]
   # Before the new code starts: apply every hosted service's migrations, as the owner role (DATABASE_OWNER_URL, a
-  # secret), then make whichever seeded account is missing (internal/seed), signing nobody out (`harbinger release`).
-  # If migrating fails, the release stops and the old code keeps running; a failed seeding is logged, and the release
-  # goes on.
+  # secret, on the cluster's direct host: migrate refuses the pooler's), then make whichever seeded account is missing
+  # (internal/seed), signing nobody out (`harbinger release`). If migrating fails, the release stops and the old code
+  # keeps running; a failed seeding is logged, and the release goes on. The API itself connects as harbinger_app
+  # (DATABASE_URL), through the pooler once the cluster has one. scripts/database-secrets.sh sets both.
   release_command = "release"
   strategy = "rolling"
 
