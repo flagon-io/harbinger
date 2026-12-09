@@ -13,8 +13,9 @@ type LogoMarkProps = Omit<SVGProps<SVGSVGElement>, "children" | "viewBox"> & {
 };
 
 /**
- * Harbinger's mark, Reaper: an H whose crossbar is a scythe blade. One flat color, the text's (currentColor), so it
- * takes the theme with the words around it. Under 24 pixels it draws the hinted version, made for a 16-pixel grid.
+ * Harbinger's mark, Reaper: an H whose crossbar is a scythe blade, raised mid-swing. One flat color, the text's
+ * (currentColor), so it takes the theme with the words around it. Under 24 pixels it draws the hinted version, made
+ * for a 16-pixel grid. Its box is tight to the shape, and its bottom edge is the stems' feet: the baseline.
  */
 export function LogoMark({ size = "1em", title = "Harbinger", ...props }: LogoMarkProps) {
   const small = typeof size === "number" && size < 24;

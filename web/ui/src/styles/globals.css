@@ -1,7 +1,8 @@
 /* Harbinger's design tokens: shadcn/ui's neutral theme as its CLI ships it, plus what's ours, each marked below: the
-   brand accent (`brand`), three faces (`font-sans` for text, `font-display` for titles, `font-mono` for code) and the
-   layout's measures. An app imports this file once (@import "@harbinger/ui/globals.css"), adds `@source` for its own
-   files, and loads the faces with next/font into --font-sans-face, --font-display-face and --font-mono-face.
+   brand accent (`brand`), four faces (`font-sans` for text, `font-display` for titles, `font-mono` for code,
+   `font-wordmark` for the wordmark) and the layout's measures. An app imports this file once
+   (@import "@harbinger/ui/globals.css"), adds `@source` for its own files, and loads the faces with next/font into
+   --font-sans-face, --font-display-face, --font-mono-face and --font-wordmark-face.
 
    Components read only variables, so a theme is a selector that sets some of them: dark mode is the `dark` variant,
    below. An explicit choice is `.light` or `.dark` on <html>, from the server (the theme's cookie) and next-themes
@@ -128,6 +129,9 @@
   --font-sans: var(--font-sans-face), ui-sans-serif, system-ui, sans-serif;
   --font-display: var(--font-display-face), ui-serif, Georgia, serif;
   --font-mono: var(--font-mono-face), ui-monospace, SFMono-Regular, Menlo, monospace;
+  /* The wordmark's face, the one place to change it: Wordmark sets the name in it and sizes the mark from its cap
+     height. Without its own face it falls back to the display face. */
+  --font-wordmark: var(--font-wordmark-face, var(--font-display-face)), ui-serif, Georgia, serif;
 
   --color-background: var(--background);
   --color-foreground: var(--foreground);

@@ -20,30 +20,45 @@ export const palette = {
 export const markColors = { tile: palette.void, mark: palette.bone } as const;
 
 /**
- * Reaper: an H whose crossbar is a scythe blade, reaching past the right stem. Drawn in Cormorant Garamond's units
- * (a 625 cap height), so it stands in for the face's H: x from 0, the baseline at y = height, the right stem's top 28
- * over the cap height. Two stems with chiseled tops, then the blade.
+ * Reaper, raised: an H whose crossbar is a scythe blade mid-swing. Two stems, their tops sloping up to the right, then
+ * the blade, one arc from low on the left stem up past the right one to a sharp point level with the stems' tops.
+ * Drawn in its own box, tight to the shape: x from 0 to the blade's point, the baseline at y = height.
  */
 export const mark = {
-  width: 728,
-  height: 653,
-  /** the cap height, in the same units */
-  cap: 625,
-  d: "M0 653V56L112 0V653ZM436 653V56L548 0V653ZM56 251C260 183 566 79 728 177C600 201 330 361 56 357Z",
+  width: 90,
+  height: 82,
+  d: "M0 6L18 0V82H0ZM52 6L70 0V82H52ZM18 48C38.5 32 66 11.7 90 2C76.2 24 38.5 46 18 62Z",
+  /** where the eye puts its middle: the area's center, x 36.8 of 90, as the stems outweigh the blade's reach */
+  centroid: { x: 36.8, y: 41.2 },
 } as const;
 
-/** The mark hinted to a 16-pixel grid, for favicons and anything under 24 pixels: whole-pixel stems, a heavier blade. */
+/**
+ * The mark hinted to a 16-pixel grid, for favicons and anything under 24 pixels: stems three whole pixels wide, a gap
+ * of five, and the blade thickened past the right stem so its point still shows.
+ */
 export const markSmall = {
   size: 16,
-  d: "M1 15V3L4 2V15ZM9 15V3L12 2V15ZM2.5 6.8C6 6 9.6 3.2 15.8 5.3C12.2 5.4 7 8.6 2.5 9.9Z",
+  d: "M1 15V4L4 3V15ZM9 15V4L12 3V15ZM4 9.5C7 7.2 10.8 4.6 15.2 2.6C14.2 4.6 12.8 5.9 11 7.3C8.6 9.1 6 10.4 4 12Z",
 } as const;
 
-/** The app icon's geometry on a square of side size: the mark 60% wide, nudged right of center to balance the blade. */
+/**
+ * The lockup: the mark beside the name, on one baseline. The mark is markHeight cap heights tall, so its left stem's
+ * top stands just over the cap height and the sloped peak a little higher, the overshoot a slanted top needs to look
+ * level with the letters; then a gap of gap times the mark's width before the word.
+ */
+export const lockup = { markHeight: 1.12, gap: 0.3 } as const;
+
+/**
+ * The app icon's geometry on a square of side size: the mark 60% of the tile wide (less inset on both sides), and
+ * centered optically, halfway between its box's middle and its area's, so the stems sit in the middle and the
+ * blade's point reaches out of it.
+ */
 export function iconLayout(size: number, inset = 0.2) {
   const scale = (size * (1 - 2 * inset)) / mark.width;
+  const optical = (mark.width / 2 - mark.centroid.x) / 2;
   return {
     scale,
-    x: (size - mark.width * scale) / 2 + size * 0.012,
+    x: (size - mark.width * scale) / 2 + optical * scale,
     y: (size - mark.height * scale) / 2,
     radius: size * 0.225,
   };
