@@ -32,6 +32,7 @@ type Handler struct {
 	mcp     *mcpHost // the MCP server's own host, when it has one (registerMCP)
 	closed  bool     // coming soon: the probes alone are served
 	origin  originLock
+	clients clientSource
 	// The metadata (RFC 9728) a 401's challenge names: the REST API's, and on the MCP server's host, its own.
 	apiMetadata, mcpMetadata string
 	draining                 atomic.Bool
@@ -49,7 +50,8 @@ func (h *Handler) ReportTo(t *errortracking.Tracker) *Handler {
 // mistake caught here, as the API starts (http.ServeMux panics), never at the first request.
 func New(log *slog.Logger, cfg config.Config, edge Edge, services ...service.Service) *Handler {
 	h := &Handler{mux: http.NewServeMux(), log: log, env: cfg.Env, headers: responseHeaders(cfg.Env), closed: cfg.ComingSoon,
-		origin: newOriginLock(cfg.Origin), apiMetadata: httpapi.ResourceMetadataURL(cfg.PublicURL), mcpMetadata: httpapi.ResourceMetadataURL(cfg.MCPPublicURL)}
+		origin: newOriginLock(cfg.Origin), clients: clientSource{ClientIP: cfg.ClientIP, internalToken: []byte(cfg.InternalToken)},
+		apiMetadata: httpapi.ResourceMetadataURL(cfg.PublicURL), mcpMetadata: httpapi.ResourceMetadataURL(cfg.MCPPublicURL)}
 	edge.apiMetadata, edge.mcpMetadata = h.apiMetadata, h.mcpMetadata
 	h.api = httpapi.New(h.mux, cfg.PublicURL)
 	h.api.OpenAPI().OnAddOperation = append(h.api.OpenAPI().OnAddOperation, requireSecurity)
@@ -71,9 +73,9 @@ func (h *Handler) OpenAPI() *huma.OpenAPI { return h.api.OpenAPI() }
 // Drain makes readiness fail, so no new traffic is sent here, while requests keep being served.
 func (h *Handler) Drain() { h.draining.Store(true) }
 
-// ServeHTTP gives the request its ID, checks it came through the edge (originLock), finds its client's address
-// (clientIP), serves it, and logs it: one line per request, except the probes, which are asked every few seconds and
-// would bury everything else. A request the origin lock is about says so on its line (origin_lock), served or not.
+// ServeHTTP gives the request its ID, finds its client's address (clientSource), checks it came through the proxy in
+// front (originLock), serves it, and logs it: one line per request, except the probes, which are asked every few
+// seconds and would bury everything else. A request the origin lock is about says so on its line (origin_lock), served or not.
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	start := time.Now()
 	id := newRequestID()
@@ -85,8 +87,9 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// client revalidates; an operation can say otherwise (httpapi.NoStore), as the probes do, and an error never is.
 	w.Header().Set("Cache-Control", CacheDefault)
 	rejected := new(bool) // set by the edge when the request's token isn't a live session's
-	throughEdge := h.origin.proves(r)
-	ctx := context.WithValue(auth.WithClientIP(WithRequestID(r.Context(), id), clientIP(h.env, r, throughEdge)),
+	fromApp := h.clients.fromApp(r)
+	unproven := h.origin.unproven(h.origin.proves(r)) && !fromApp
+	ctx := context.WithValue(auth.WithClientIP(WithRequestID(r.Context(), id), h.clients.clientIP(r, fromApp)),
 		rejectedTokenKey{}, rejected)
 	ctx = errortracking.WithRequest(ctx, h.tracker, id, r.Method)
 	r = r.WithContext(ctx)
@@ -102,7 +105,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		rec.resourceMetadata = h.mcpMetadata
 	}
 	probe := !onMCP && isProbe(r.URL.Path)
-	unproven := h.origin.unproven(h.env, r, throughEdge, probe)
+	unproven = unproven && !probe // a platform's health checks reach the process directly
 	h.serve(rec, r, mux, onMCP, probe, unproven && h.origin.refuses())
 	if probe {
 		return
@@ -112,7 +115,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		attrs = append(attrs, "host", "mcp")
 	}
 	if unproven {
-		// Never the secret, or what was sent in its place: only that the request didn't come through the edge.
+		// Never the secret, or what was sent in its place: only that the request came without it.
 		attrs = append(attrs, "origin_lock", string(h.origin.mode))
 	}
 	h.logRequest(r, rec.status, start, attrs...)
@@ -141,7 +144,7 @@ func (h *Handler) serve(rec *statusRecorder, r *http.Request, mux *http.ServeMux
 		rec.status = http.StatusInternalServerError
 	}()
 	if refused {
-		// Reached around the edge, straight to Fly: the edge's protections and the client's address would be missing.
+		// Came without the origin secret: around the proxy in front, its protections and the client's address missing.
 		httpapi.WriteError(rec, http.StatusForbidden, "Reach Harbinger at its own address, not this one.")
 	} else if h.closed && !probe {
 		// Before launch the API is there for the platform (Fly's checks, a deploy's smoke test), not for callers.

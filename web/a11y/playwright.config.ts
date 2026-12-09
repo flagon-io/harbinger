@@ -40,6 +40,9 @@ function ownDatabase(u: string) {
   return url.toString();
 }
 
+// The internal token the app and the docs call the API with, and the API takes, as each environment has its own.
+const internalToken = "a11y-internal-token-0123456789abcdefghij";
+
 const apiEnv = {
   APP_ENV: "test",
   PORT: String(ports.api),
@@ -55,9 +58,21 @@ const apiEnv = {
   MAIL_FROM: "Harbinger <hello@harbinger.test>",
   RESEND_API_KEY: "never-reaches-resend",
   PWNED_PASSWORDS_URL: closedPort,
+  INTERNAL_TOKEN: internalToken,
+  // Nothing in front: each request's client is its connection, and nothing is locked.
+  CLIENT_IP_HEADER: "none",
+  ORIGIN_LOCK: "off",
 };
 
-const webEnv = { APP_ENV: "test", API_ORIGIN: origins.api, NEXT_TELEMETRY_DISABLED: "1" };
+// Nothing in front of the apps: no header names the client, and nothing is locked.
+const webEnv = {
+  APP_ENV: "test",
+  API_ORIGIN: origins.api,
+  NEXT_TELEMETRY_DISABLED: "1",
+  CLIENT_IP_HEADER: "none",
+  ORIGIN_LOCK: "off",
+  INTERNAL_TOKEN: internalToken,
+};
 
 export default defineConfig({
   testDir: "tests",
@@ -129,9 +144,8 @@ export default defineConfig({
       name: "docs (production)",
       command: `pnpm exec next start --port ${ports.docsProduction} --hostname 127.0.0.1`,
       cwd: join(repo, "web", "docs"),
-      // Production asks for a PostHog key and an origin lock, each or "off": off here, so the suite sends nothing anywhere
-      // and has nothing in front of it.
-      env: { ...webEnv, APP_ENV: "production", COMING_SOON: "false", POSTHOG_KEY: "off", ORIGIN_LOCK: "off" },
+      // Production asks for a PostHog key, or "off": off here, so the suite sends nothing anywhere.
+      env: { ...webEnv, APP_ENV: "production", COMING_SOON: "false", POSTHOG_KEY: "off" },
       url: `${docsProductionOrigin}/livez`,
       timeout: 60_000,
       reuseExistingServer: false,

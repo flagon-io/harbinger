@@ -319,9 +319,17 @@ func serve(ctx context.Context, getenv func(string) string, setDefault func(*slo
 	if err != nil {
 		return err
 	}
-	// The origin lock: required outside local and test, as enforce, report or off.
+	// Where the client's address comes from, and the origin lock: each required outside local, none and off included.
+	if cfg.ClientIP, err = config.LoadClientIP(getenv, cfg.Env); err != nil {
+		return err
+	}
 	if cfg.Origin, err = config.LoadOrigin(getenv, cfg.Env); err != nil {
 		return err
+	}
+	// The app forwards people's addresses with the internal token. Locally, both use the same stand-in.
+	cfg.InternalToken = in.Token
+	if cfg.InternalToken == "" && cfg.Env == config.EnvLocal {
+		cfg.InternalToken = config.LocalInternalToken
 	}
 	log := logger(cfg)
 	setDefault(log)

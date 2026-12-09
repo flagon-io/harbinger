@@ -46,6 +46,28 @@ Four deployables, each its own Fly app in each environment: the API, www, the ap
   API tells its requests by `Host`, against `MCP_PUBLIC_URL`, and serves nothing else there
   ([the MCP server](apps.md#the-mcp-server)).
 
+## The infrastructure
+
+![A browser and an agent's MCP client reach every public host through Cloudflare, over HTTPS: its proxy (TLS in Full (strict) mode, and its WAF), its cache of static assets, and the origin lock, which adds the origin secret to every request. Cloudflare passes each request to the Fly app behind the host: the app at app.useharbinger.com, www and the docs at useharbinger.com and docs.useharbinger.com, the API at api.useharbinger.com and mcp.useharbinger.com. Inside Fly's private network the app and the docs call the API on Flycast, and the API reaches Fly Managed Postgres through PgBouncer and, for migrations, directly. Over HTTPS, the API calls Tigris for avatars, Resend for email and PostHog for errors and analytics.](diagrams/infrastructure.svg)
+
+Each environment is one Cloudflare zone in front of four Fly apps in `iad`, and the services they call.
+
+- **Cloudflare** is the edge: DNS for both domains, and the proxy in front of every public host
+  ([deployment](deployment.md#the-edge)). It connects to Fly over HTTPS and checks Fly's certificate (Full (strict)),
+  keeps static assets alone in its cache, and adds the environment's origin secret to every request, which every app
+  checks: a request without it came around the edge, straight to Fly. Fly issues each host's certificate, renewed by
+  DNS behind the proxy.
+- **Fly** runs the four apps, each on its own Machines, and their private network. The app and the docs call the API
+  on Flycast, inside it; Fly's checks reach each Machine directly.
+- **Postgres** is Fly's Managed Postgres, a cluster per environment. The API queries it as the app role through
+  PgBouncer in transaction mode, where the plan has one, and migrates it as the owner directly
+  ([deployment](deployment.md#behind-the-pooler)).
+- **Tigris** keeps people's pictures, a bucket per environment; the browser uploads to it by a URL the API presigns
+  ([data](#data)).
+- **Resend** sends the API's email, from each environment's own domain.
+- **PostHog** takes errors and analytics from every app ([observability](observability.md)); the browser's go through
+  the app's own origin, `/ingest`.
+
 ## A modular monolith
 
 The API is one Go module and one process. It hosts every service, each a package under `services/<name>` that
@@ -222,23 +244,23 @@ A large or regulated tenant can then have a database of its own, and tenants can
   signs in again and retries. A long-lived session is how most people stay signed in: this keeps one left open, or
   stolen, from doing what can't be undone.
 - **The client's address.** The edge finds each request's client address once
-  ([`internal/server/clientip.go`](../../internal/server/clientip.go)), for counting requests by client, never for proving
-  who anyone is, and never logged. A request that proves it came through Cloudflare (it carries the origin secret: the
-  next item) is from the address Cloudflare names in `CF-Connecting-IP`; without that proof the header
-  is ignored, whoever sent it. Otherwise, on Fly every request comes through Fly's proxy, Flycast's included, which sets
-  `Fly-Client-IP` to the address it accepted the connection from, replacing any a client sent; the connection's own
-  address is the proxy's, so it's never used. The app calls over Flycast, so the API sees the app's private address:
-  the app forwards the person's address (the `Fly-Client-IP` of the request it's serving) in `Harbinger-Client-IP`, and the API
-  believes that header only when `Fly-Client-IP` is in Fly's private network, `fdaa::/16`, where no internet address is.
-  From anyone else it's ignored. Locally the address is the connection's, and the app on loopback is believed. Without one,
-  a request counts as "unknown", one client for all of them.
-- **The edge in front.** Cloudflare is the edge in front of the public hosts: proxying one, it adds the
-  environment's origin secret (`ORIGIN_SECRET`) to each request in `Harbinger-Origin-Secret`. The API checks it in
-  constant time and removes it before anything else reads the request ([`internal/server/origin.go`](../../internal/server/origin.go)).
-  A request without it came straight to Fly, around Cloudflare's cache and protections: with `ORIGIN_LOCK=enforce` it's
-  403, with `report` it's served and its access log line says `origin_lock`, which is how the lock is rolled out. Fly's
-  checks (the probes) and the app's calls over Flycast never pass Cloudflare, so they're let through
-  ([deployment](deployment.md#5-the-domains)).
+  ([`internal/server/clientip.go`](../../internal/server/clientip.go)), for counting requests by client, never for
+  proving who anyone is, and never logged. It's the connection's own address, or, as the deployment says
+  (`CLIENT_IP_HEADER`), the header the proxy in front names the client in, believed only when the connection comes
+  from a trusted proxy (`TRUSTED_PROXIES`); with `X-Forwarded-For`, the right-most address that isn't a trusted
+  proxy's. From anyone else the header is ignored. The app calls the API for people, so the API sees the app's address:
+  the app forwards the person's address in `Harbinger-Client-IP` with the internal token (`INTERNAL_TOKEN`), and the
+  API believes that header only with the token. Without an address, a request counts as "unknown", one client for all
+  of them. Every setting, with the setups it serves:
+  [Proxies](../../web/docs/content/docs/get-started/proxies.mdx).
+- **The origin lock.** A deployment may take requests only through the proxy in front of it: the proxy adds a shared
+  secret (`ORIGIN_SECRET`) to each request in a header the deployment names (`ORIGIN_SECRET_HEADER`). The API checks it
+  in constant time and removes it before anything else reads the request
+  ([`internal/server/origin.go`](../../internal/server/origin.go)), and the web apps check it in their proxies. A
+  request without it came around the proxy, its cache and protections: with `ORIGIN_LOCK=enforce` it's 403, with
+  `report` it's served and its access log line says `origin_lock`, which is how the lock is rolled out. The probes,
+  which a platform's health checks ask directly, and calls carrying the internal token are let through. Ours is
+  Cloudflare ([deployment](deployment.md#the-edge)).
 - **Rate limits.** Every operation counts against one general limit
   ([`internal/ratelimit`](../../internal/ratelimit/ratelimit.go)), 5,000 requests an hour per signed-in user, else per
   client network, at the edge before the operation runs: the generic cell rate algorithm, so an allowance spent comes

@@ -5,7 +5,7 @@ import { cache } from "react";
 
 import { requestIdHeader } from "@harbinger/config";
 import { log } from "@harbinger/config/log";
-import { originLock } from "@harbinger/config/origin";
+import { clientSource, internalToken } from "@harbinger/config/origin";
 
 import { apiCallFields, logsApiCalls } from "./api-log";
 import { forwardedClient } from "./client-ip";
@@ -20,7 +20,7 @@ export type { Result };
 // the app calls the API from its server alone, never the browser: on Fly the API is on the private network
 // (API_ORIGIN), and the session's token never leaves the cookie for a script to read. the app is the API's
 // backend-for-frontend; the API knows the caller only by the token sent as Authorization: Bearer, and where they are by
-// the address the app forwards (client-ip.ts), which it believes only because the app calls from the private network.
+// the address the app forwards (client-ip.ts), which it believes only with the internal token the app sends.
 
 /** One of someone's addresses: verified_at null while it waits for its code, when it neither signs in nor gets mail. */
 export type Email = { id: string; email: string; is_primary: boolean; verified_at: string | null };
@@ -130,7 +130,7 @@ export async function apiAs<T>(
   const headers: Record<string, string> = {
     ...extra,
     Accept: "application/json",
-    ...forwardedClient(incoming, originLock(process.env)),
+    ...forwardedClient(incoming, clientSource(process.env), internalToken(process.env)),
   };
   if (body !== undefined) {
     headers["Content-Type"] = "application/json";

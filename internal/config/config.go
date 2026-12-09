@@ -46,8 +46,14 @@ type Config struct {
 	// which (COMING_SOON, true or false) and has no default, so it never opens by a setting someone forgot; elsewhere
 	// it's off unless set.
 	ComingSoon bool
-	// Origin is the origin lock (LoadOrigin): read only by serve, since nothing but serving takes requests. Zero: off.
-	Origin Origin
+	// Origin is the origin lock (LoadOrigin), and ClientIP where a request's client address comes from
+	// (LoadClientIP): read only by serve, since nothing but serving takes requests. Zero: off, and the connection's
+	// address.
+	Origin   Origin
+	ClientIP ClientIP
+	// InternalToken is the environment's internal token (LoadInternal): a request carrying it is the app's, which
+	// forwards the address of the person it calls for. Empty: no forwarded address is believed.
+	InternalToken string
 }
 
 // Addr is the address to listen on.

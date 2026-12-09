@@ -292,6 +292,19 @@ for app in api www app docs; do
 done
 ```
 
+`INTERNAL_TOKEN` is the environment's internal token, on the API, the app and the docs: the app's calls to the API
+carry it with the address of the person they're for, which the API believes only with it, and it lets the app's and
+the docs' calls past the API's [origin lock](#the-origin-lock). The app and the docs refuse to start without it. Made
+once per environment, set from a file:
+
+```sh
+openssl rand -hex 32 > internal-token
+for app in api app docs; do
+  fly secrets set --stage --app "harbinger-staging-$app" INTERNAL_TOKEN="$(cat internal-token)" > /dev/null
+done
+rm internal-token
+```
+
 `POSTHOG_PERSONAL_API_KEY` is a GitHub Actions secret, not Fly's: a PostHog personal API key with the "Source map
 upload" scope alone, which CI uploads the web apps' source maps with ([observability](observability.md#source-maps)).
 
@@ -452,8 +465,8 @@ its documentation when doing it.
 
 ### 5. The domains
 
-DNS for both domains is on Cloudflare. Fly issues the certificates, so the records point straight at Fly (DNS only,
-not proxied by Cloudflare):
+DNS for both domains is on Cloudflare, which is also the edge in front of every host ([the edge](#the-edge)). Fly
+issues each host's certificate:
 
 ```sh
 fly certs add useharbinger.dev --app harbinger-staging-www
@@ -464,8 +477,9 @@ fly certs add api.useharbinger.dev --app harbinger-staging-api
 fly certs add mcp.useharbinger.dev --app harbinger-staging-api
 ```
 
-and the same for `useharbinger.com` on the production apps. Each command prints the records to create, which go in
-Cloudflare as DNS only (grey cloud), never proxied:
+and the same for `useharbinger.com` on the production apps. Each host has an `A` and an `AAAA` record pointing at its
+app, proxied by Cloudflare (orange cloud) once it's [behind the edge](#putting-a-host-behind-the-edge), DNS only (grey
+cloud) before:
 
 | Name                    | Type        | Value                                       |
 | ----------------------- | ----------- | ------------------------------------------- |
@@ -482,8 +496,31 @@ Cloudflare as DNS only (grey cloud), never proxied:
 | `api.useharbinger.com`  | `A`, `AAAA` | `66.241.124.99`, `2a09:8280:1::244:a108:0`  |
 | `mcp.useharbinger.com`  | `A`, `AAAA` | `66.241.124.99`, `2a09:8280:1::244:a108:0`  |
 
-The IPv4 addresses are Fly's shared ones, the IPv6 each app's own (`fly ips list --app <app>`). `fly certs check
-<hostname> --app <app>` says whether a certificate is issued.
+The IPv4 addresses are Fly's shared ones, the IPv6 each app's own (`fly ips list --app <app>`). The mail records (MX,
+and the TXT records Resend verifies) are always DNS only: Cloudflare proxies HTTP alone.
+
+**Certificates renew by DNS.** Behind the proxy, Fly can't prove a host is its by answering for it (TLS-ALPN or HTTP):
+Cloudflare answers instead. So each host has an `_acme-challenge` CNAME, DNS only, to the target Fly gives it, and Let's
+Encrypt's challenge is answered in Fly's DNS (DNS-01). `fly certs show <host> --app <app> --json` gives the target
+(`dns_requirements.acme_challenge`); the pattern is `<host>.<app's id>.flydns.net`:
+
+| Name                                    | Target (CNAME)                             |
+| --------------------------------------- | ------------------------------------------ |
+| `_acme-challenge.useharbinger.dev`      | `useharbinger.dev.j9nxgq5.flydns.net`      |
+| `_acme-challenge.www.useharbinger.dev`  | `www.useharbinger.dev.j9nxgq5.flydns.net`  |
+| `_acme-challenge.app.useharbinger.dev`  | `app.useharbinger.dev.j9rj51m.flydns.net`  |
+| `_acme-challenge.docs.useharbinger.dev` | `docs.useharbinger.dev.dr9xo8r.flydns.net` |
+| `_acme-challenge.api.useharbinger.dev`  | `api.useharbinger.dev.egq6n0k.flydns.net`  |
+| `_acme-challenge.mcp.useharbinger.dev`  | `mcp.useharbinger.dev.egq6n0k.flydns.net`  |
+| `_acme-challenge.useharbinger.com`      | `useharbinger.com.kql03kx.flydns.net`      |
+| `_acme-challenge.www.useharbinger.com`  | `www.useharbinger.com.kql03kx.flydns.net`  |
+| `_acme-challenge.app.useharbinger.com`  | `app.useharbinger.com.wk1wdye.flydns.net`  |
+| `_acme-challenge.docs.useharbinger.com` | `docs.useharbinger.com.g5813oo.flydns.net` |
+| `_acme-challenge.api.useharbinger.com`  | `api.useharbinger.com.egqe3ek.flydns.net`  |
+| `_acme-challenge.mcp.useharbinger.com`  | `mcp.useharbinger.com.egqe3ek.flydns.net`  |
+
+`fly certs check <host> --app <app>` says whether a certificate is issued, and with `--json`, `dns_configured: true`
+once the CNAME is seen: renewal is ready.
 
 `mcp.` is the API app's second host, so its records are the API's: the app tells the MCP server's requests from the
 API's by `Host`, against `MCP_PUBLIC_URL` in its fly.toml ([the MCP server](apps.md#the-mcp-server)). The smoke test
@@ -494,6 +531,129 @@ domain, keeping the path and query (`web/www/proxy.ts`). Each page has one addre
 
 Before submitting a domain to the HSTS preload list, every subdomain must serve HTTPS. That's why the header doesn't
 ask for preload yet: preloading is hard to undo.
+
+## The edge
+
+Cloudflare is the edge in front of every public host of both environments, for its cache and its protection, each
+host put behind it as [below](#putting-a-host-behind-the-edge). A visitor's request goes to Cloudflare, and
+Cloudflare's to the Fly app over HTTPS, checked against the app's own certificate. One zone per
+environment (`useharbinger.dev`, `useharbinger.com`), configured alike.
+
+### The zone's settings
+
+| Setting                                                       | Value                    | Why                                                                                                                                 |
+| ------------------------------------------------------------- | ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------- |
+| SSL/TLS encryption mode                                       | Full (strict)            | Cloudflare reaches Fly over HTTPS and checks Fly's certificate, so nothing between them can read or change a request.               |
+| Always Use HTTPS                                              | On                       | Plain HTTP is redirected at the edge.                                                                                               |
+| Minimum TLS version                                           | 1.2                      |                                                                                                                                     |
+| Rocket Loader, Email Address Obfuscation, Web Analytics (RUM) | Off                      | Each adds a script to the page, which the [Content-Security-Policy](architecture.md#the-content-security-policy) refuses: no nonce. |
+| Bot Fight Mode, and JavaScript detections                     | Off                      | Neither can skip a path, and both challenge or script clients that aren't browsers: MCP and OAuth clients, the API's callers.       |
+| Transform Rule: set `Harbinger-Origin-Secret`                 | The environment's secret | [The origin lock](#the-origin-lock).                                                                                                |
+| Cache Rules                                                   | Below                    | [Caching](#caching).                                                                                                                |
+| WAF custom rule: skip for machine paths                       | Below                    | [Not challenged](#not-challenged).                                                                                                  |
+
+### The origin lock
+
+Each app takes requests only through Cloudflare. A Transform Rule (Rules, Transform Rules, Modify Request Header) sets
+`Harbinger-Origin-Secret` to the environment's secret on every request, matching all of them (`true`), and every app
+checks it: the API in [`internal/server/origin.go`](../../internal/server/origin.go), the web apps in their proxies
+([`web/config/origin.ts`](../../web/config/origin.ts)). Each app's fly.toml names the header (`ORIGIN_SECRET_HEADER`),
+and the secret is `ORIGIN_SECRET`, the same on the environment's four apps, a secret on Fly and the rule's value in
+Cloudflare, nowhere else:
+
+```sh
+openssl rand -hex 32 > origin-secret                      # paste it into the Transform Rule, then delete the file
+for app in api www app docs; do
+  fly secrets set --stage --app "harbinger-staging-$app" ORIGIN_SECRET="$(cat origin-secret)" > /dev/null
+done
+```
+
+`ORIGIN_LOCK` in each fly.toml says what an app does with a request that doesn't carry it:
+
+- `report` serves it, and logs it: the API's access log line says `origin_lock`, the web apps log "request without the
+  origin secret". That's how the lock rolls out: with the rule in place and every host proxied, the only such lines
+  left are checks someone made at Fly directly
+  (`fly logs --app harbinger-staging-www | grep -e origin_lock -e "without the origin secret"`).
+- `enforce` refuses it, 403: someone at `<app>.fly.dev`, or at Fly's addresses, is turned away.
+- `off`, for a deployment with nothing in front.
+
+Fly's checks (the probes: `/livez`, `/readyz`) reach the Machines directly and are always served, and so are the app's
+and the docs' calls to the API over Flycast, which carry `INTERNAL_TOKEN` and never leave Fly.
+
+To change the secret: set every app to `report` and deploy, change the rule and the four secrets and deploy, then
+`enforce` again.
+
+### The client's address
+
+Rate limits count each client by its address, which comes from the header each fly.toml names (`CLIENT_IP_HEADER`),
+believed from the networks in `TRUSTED_PROXIES`. A Machine is reachable only through Fly's proxy and the private
+network, so every connection is trusted (`0.0.0.0/0,::/0`), and the header is one a client can't write past its proxy:
+
+- **While any host is DNS only**: `Fly-Client-IP`, the address Fly's proxy took the connection from, set by Fly over
+  anything a client sent.
+- **Once every host is proxied and the lock enforced**: `CF-Connecting-IP`. Behind Cloudflare, `Fly-Client-IP` is
+  Cloudflare's address, the same for many people; Cloudflare names the visitor in `CF-Connecting-IP`, and since
+  `enforce` refuses every request that didn't pass Cloudflare, no one else can set it.
+
+The API and the app read it; the app forwards the address to the API in `Harbinger-Client-IP`, with `INTERNAL_TOKEN`.
+Every setting, and the other setups a self-hoster may run, is in
+[Proxies](../../web/docs/content/docs/get-started/proxies.mdx).
+
+### Caching
+
+Cloudflare keeps static assets alone. Two Cache Rules (Caching, Cache Rules), in this order:
+
+1. **Bypass**: the MCP host (each zone names its own), `/.well-known/`, `/oauth/`, and anything that isn't a static asset. Expression:
+   `http.host eq "mcp.useharbinger.dev" or starts_with(http.request.uri.path, "/.well-known/") or starts_with(http.request.uri.path, "/oauth/") or not (starts_with(http.request.uri.path, "/_next/static/") or http.request.uri.path.extension in {"woff2" "woff" "png" "jpg" "jpeg" "webp" "avif" "gif" "svg" "ico"})`.
+   Cache eligibility: Bypass cache.
+2. **Static assets**: `starts_with(http.request.uri.path, "/_next/static/") or http.request.uri.path.extension in {"woff2" "woff" "png" "jpg" "jpeg" "webp" "avif" "gif" "svg" "ico"}`.
+   Eligible for cache; edge and browser TTL: respect the origin's.
+
+What the apps send decides how long (checked on staging): Next's build output under `/_next/static/` (scripts, styles,
+fonts), named by its content, is `public, max-age=31536000, immutable`; files from `public/` (icons, brand images) are
+`public, max-age=0, must-revalidate`, so the edge asks the app whether they changed; every page is rendered per request,
+with a nonce of its own, and is `private, no-cache, no-store`; the API's answers are `private, no-cache` or
+`no-store`. Nothing personal is ever kept at the edge.
+
+### Not challenged
+
+Programs fetch some addresses from cloud networks, with no browser to answer a challenge, and a challenge there locks
+them out. A WAF custom rule (Security, WAF, Custom rules) skips every challenge and managed rule for them:
+`http.host in {"api.useharbinger.dev" "mcp.useharbinger.dev"} or starts_with(http.request.uri.path, "/.well-known/") or starts_with(http.request.uri.path, "/oauth/")`,
+action Skip, all remaining custom rules, rate limiting rules, managed rules and Super Bot Fight Mode. That's the API's
+and the MCP server's hosts, the OAuth endpoints (`/oauth/token`, `/oauth/revoke`, and the app's `/oauth/authorize`)
+and every metadata document (`/.well-known/oauth-authorization-server`, `/.well-known/oauth-protected-resource`,
+`security.txt`).
+
+### Long requests
+
+Cloudflare closes a request whose answer hasn't started within 100 seconds (a 524), and an open stream that sends
+nothing for as long. Nothing here waits that long: the MCP server answers each message with JSON and has no event
+stream ([the MCP server](apps.md#the-mcp-server)), a query is cut off after 5 seconds, and so a tool call answers well
+inside it. A stream added later (a tool's SSE, a GET stream) must send a comment line (`:`) at least every 30 seconds.
+
+### Putting a host behind the edge
+
+Staging first, one host at a time, production only once staging has run clean. For each host, in order, checking each
+step before the next:
+
+1. **The `_acme-challenge` CNAME**, DNS only ([the domains](#5-the-domains)). Check: `fly certs check <host> --app <app> --json`
+   says `"dns_configured": true`.
+2. **Once per zone**: SSL/TLS Full (strict), the zone's settings above, the Transform Rule, the Cache Rules and the WAF
+   rule. Check: `curl -sI https://<host>/` still answers as before (it's DNS only yet).
+3. **Proxy the `A` and `AAAA` records** (orange cloud). Check: `curl -sI https://<host>/` carries `cf-ray` and answers as
+   before; the app's sign-in works; `curl -s https://api.<domain>/.well-known/oauth-authorization-server` and
+   `https://mcp.<domain>/.well-known/oauth-protected-resource` answer JSON, not a challenge; a static asset's second
+   request says `cf-cache-status: HIT`, a page's `DYNAMIC` or `BYPASS`; and the app's logs say nothing of
+   `origin_lock` for requests through it.
+4. **Once every host of the environment is proxied**: in one pull request, `ORIGIN_LOCK = "enforce"` in its four
+   fly.toml files, and `CLIENT_IP_HEADER = "CF-Connecting-IP"` in the API's and the app's
+   ([the client's address](#the-clients-address)). Check: `curl -sI https://<app>.fly.dev/` is 403, the host itself
+   still 200, `make smoke ENV=<environment>` passes, and the API's access log lines (`fly logs --app <api>`) show no
+   `origin_lock`.
+
+To back a host out before step 4, turn its records grey again: the lock in `report` serves it straight from Fly.
+After step 4, revert that pull request first (`report`, `Fly-Client-IP`), then turn the records grey.
 
 ## Staging stays out of search
 

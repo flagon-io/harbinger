@@ -1,0 +1,328 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="hb-diagram" viewBox="0 0 640 732" width="640" height="732" aria-labelledby="infrastructure-title infrastructure-desc">
+  <title id="infrastructure-title">Harbinger's infrastructure</title>
+  <desc id="infrastructure-desc">A person's browser and an agent's MCP client reach every public host through Cloudflare, over HTTPS: its proxy (TLS in Full (strict) mode, and its WAF), its cache, which keeps static assets alone, and the origin lock, which adds the environment's origin secret to every request. Cloudflare passes each request to Fly, where the hosts are app.useharbinger.com (the app, the product), useharbinger.com and docs.useharbinger.com (the public site and the docs), and api.useharbinger.com and mcp.useharbinger.com (the API, one Go process serving the HTTP API and the MCP server). Inside Fly's private network, the app and the docs call the API on Flycast. The API reaches Fly Managed Postgres through PgBouncer, in transaction mode, as the app role, and directly for migrations. Over HTTPS it calls Tigris, which keeps avatars, Resend, which sends email, and PostHog, which takes errors and analytics.</desc>
+  <style>
+    /* How a diagram (an SVG file under docs/, beside its page) is drawn. Each SVG carries a copy of this file in its own
+       style element, so it draws alone, on GitHub or opened directly; this site drops that copy as it draws the SVG into
+       the page (lib/remark-repo-diagrams.ts), as its Content-Security-Policy refuses a style element without the page's
+       nonce, and reads this file instead (app/global.css). lib/remark-repo-diagrams.test.ts keeps the copies identical.
+
+       Colors are the site's tokens where the page has them, so the drawing follows its theme toggle and the brand; alone,
+       the brand's own values, bone or void as the system asks. Each has one role:
+         foreground, muted-foreground  text, and the lines of anything that isn't one of the two paths below
+         background, card, muted       the canvas, a box, a group
+         border                        every outline
+         brand (acid)                  the primary path, a person's request through the product, and nothing else
+         agent (ice)                   anything an agent does
+       A line's dash says how it travels: solid over HTTPS, dashed on the private network, dotted within one process. */
+    .hb-diagram {
+      --dg-background: #ece6da;
+      --dg-card: #f6f2ea;
+      --dg-muted: #e3dccd;
+      --dg-foreground: #0b0a0c;
+      --dg-muted-foreground: #5c574f;
+      --dg-border: rgb(11 10 12 / 16%);
+      --dg-brand: #4e7300;
+      --dg-agent: #1f4e9a;
+    }
+    @media (prefers-color-scheme: dark) {
+      .hb-diagram:not(:where(.light *)) {
+        --dg-background: #0b0a0c;
+        --dg-card: #16141a;
+        --dg-muted: #1c1a20;
+        --dg-foreground: #ece6da;
+        --dg-muted-foreground: #a39d92;
+        --dg-border: rgb(236 230 218 / 16%);
+        --dg-brand: #c6ff3d;
+        --dg-agent: #a9d3f0;
+      }
+    }
+    :where(.dark) .hb-diagram {
+      --dg-background: #0b0a0c;
+      --dg-card: #16141a;
+      --dg-muted: #1c1a20;
+      --dg-foreground: #ece6da;
+      --dg-muted-foreground: #a39d92;
+      --dg-border: rgb(236 230 218 / 16%);
+      --dg-brand: #c6ff3d;
+      --dg-agent: #a9d3f0;
+    }
+    .hb-diagram {
+      --dg-c-background: var(--background, var(--dg-background));
+      --dg-c-card: var(--card, var(--dg-card));
+      --dg-c-muted: var(--muted, var(--dg-muted));
+      --dg-c-foreground: var(--foreground, var(--dg-foreground));
+      --dg-c-muted-foreground: var(--muted-foreground, var(--dg-muted-foreground));
+      --dg-c-border: var(--border, var(--dg-border));
+      --dg-c-brand: var(--brand, var(--dg-brand));
+      --dg-c-agent: var(--agent, var(--dg-agent));
+    }
+
+    /* Type: the design system's faces, never below 12px, so it still reads where the page stops shrinking it. */
+    .hb-diagram text {
+      fill: var(--dg-c-foreground);
+      font-family:
+        var(--face-sans, "Schibsted Grotesk"),
+        ui-sans-serif,
+        system-ui,
+        -apple-system,
+        "Segoe UI",
+        sans-serif;
+      font-size: 13px;
+    }
+    .hb-diagram .label {
+      font-weight: 600;
+    }
+    .hb-diagram .title {
+      font-size: 14px;
+      font-weight: 600;
+    }
+    .hb-diagram .note {
+      fill: var(--dg-c-muted-foreground);
+      font-size: 12px;
+    }
+    .hb-diagram .mono {
+      font-family: var(--face-mono, "Azeret Mono"), ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12px;
+    }
+    .hb-diagram .eyebrow {
+      fill: var(--dg-c-muted-foreground);
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+    }
+    .hb-diagram .ellipsis {
+      fill: var(--dg-c-muted-foreground);
+      font-size: 16px;
+    }
+
+    /* Surfaces, outermost first: the canvas (the page draws its own frame, so it's clear there), a region of the network
+       (dashed, as the private network is), a group such as one process, a band inside it, and a box. */
+    .hb-diagram .canvas {
+      fill: var(--dg-c-background);
+      stroke: var(--dg-c-border);
+    }
+    .hb-diagram .region {
+      fill: color-mix(in oklch, var(--dg-c-foreground) 2.5%, transparent);
+      stroke: color-mix(in oklch, var(--dg-c-foreground) 28%, transparent);
+      stroke-dasharray: 6 5;
+    }
+    .hb-diagram .group {
+      fill: color-mix(in oklch, var(--dg-c-muted) 70%, transparent);
+      stroke: var(--dg-c-border);
+    }
+    .hb-diagram .band {
+      fill: color-mix(in oklch, var(--dg-c-foreground) 3%, transparent);
+      stroke: var(--dg-c-border);
+    }
+    .hb-diagram .box {
+      fill: var(--dg-c-card);
+      stroke: color-mix(in oklch, var(--dg-c-foreground) 20%, transparent);
+    }
+    .hb-diagram .box.more {
+      fill: none;
+      stroke-dasharray: 3 3;
+    }
+    .hb-diagram .box.agent {
+      fill: color-mix(in oklch, var(--dg-c-agent) 9%, var(--dg-c-card));
+      stroke: var(--dg-c-agent);
+    }
+    .hb-diagram .db-top {
+      fill: var(--dg-c-muted);
+      stroke: color-mix(in oklch, var(--dg-c-foreground) 20%, transparent);
+    }
+
+    /* A pill on an outline: a host where a path crosses into the network, or a group's name. */
+    .hb-diagram .tag {
+      fill: var(--dg-c-card);
+      stroke: color-mix(in oklch, var(--dg-c-foreground) 24%, transparent);
+    }
+    .hb-diagram .tag.primary {
+      stroke: var(--dg-c-brand);
+    }
+    .hb-diagram .tag.agent {
+      stroke: var(--dg-c-agent);
+    }
+
+    /* Lines and their heads. */
+    .hb-diagram .edge {
+      fill: none;
+      stroke: var(--dg-c-muted-foreground);
+      stroke-width: 1.5;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+    .hb-diagram .edge.private {
+      stroke-dasharray: 6 4;
+      stroke-linecap: butt;
+    }
+    .hb-diagram .edge.inproc {
+      stroke-dasharray: 0 4.5;
+      stroke-width: 2;
+    }
+    .hb-diagram .edge.primary {
+      stroke: var(--dg-c-brand);
+      stroke-width: 2;
+    }
+    .hb-diagram .edge.agent {
+      stroke: var(--dg-c-agent);
+      stroke-width: 2;
+    }
+    .hb-diagram .head {
+      fill: var(--dg-c-muted-foreground);
+    }
+    .hb-diagram .head.primary,
+    .hb-diagram .swatch.primary {
+      fill: var(--dg-c-brand);
+    }
+    .hb-diagram .head.agent,
+    .hb-diagram .swatch.agent {
+      fill: var(--dg-c-agent);
+    }
+
+    /* Glyphs: a browser, an agent, drawn in line like the rest. */
+    .hb-diagram .glyph {
+      fill: none;
+      stroke: var(--dg-c-foreground);
+      stroke-width: 1.5;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+    .hb-diagram .glyph.agent {
+      fill: var(--dg-c-agent);
+      stroke: none;
+    }
+  </style>
+
+  <rect class="canvas" x="0.5" y="0.5" width="639" height="731" rx="12" />
+
+  <!-- The public internet: who calls in. -->
+  <text class="eyebrow" x="36" y="26">PUBLIC INTERNET</text>
+
+  <!-- Cloudflare, the edge every public host is reached through. -->
+  <rect class="group" x="16" y="112" width="608" height="88" rx="14" />
+
+  <!-- Fly's private network, everything deployed. -->
+  <rect class="region" x="16" y="236" width="608" height="364" rx="16" />
+  <text class="eyebrow" x="36" y="590">FLY · PRIVATE NETWORK</text>
+
+  <!-- The paths, under the boxes they join. -->
+  <path class="edge primary" d="M120 88V129" />
+  <path class="head primary" d="M115 129L120 136L125 129Z" />
+  <text class="note" x="130" y="104">HTTPS</text>
+  <path class="edge primary" d="M120 184V219" />
+  <path class="head primary" d="M115 219L120 226L125 219Z" />
+
+  <path class="edge" d="M204 64H308Q320 64 320 76V129" />
+  <path class="head" d="M315 129L320 136L325 129Z" />
+  <path class="edge" d="M320 184V219" />
+  <path class="head" d="M315 219L320 226L325 219Z" />
+
+  <path class="edge agent" d="M520 88V129" />
+  <path class="head agent" d="M515 129L520 136L525 129Z" />
+  <text class="note" x="510" y="104" text-anchor="end">HTTPS · MCP</text>
+  <path class="edge agent" d="M520 184V339" />
+  <path class="head agent" d="M515 339L520 346L525 339Z" />
+
+  <path class="edge primary private" d="M120 314V364Q120 372 128 372H229" />
+  <path class="head primary" d="M229 367L236 372L229 377Z" />
+  <text class="note" x="132" y="364">HTTP · Flycast</text>
+
+  <path class="edge private" d="M320 314V339" />
+  <path class="head" d="M315 339L320 346L325 339Z" />
+
+  <path class="edge private" d="M248 398V408Q248 416 240 416H128Q120 416 120 424V433" />
+  <path class="head" d="M115 433L120 440L125 433Z" />
+  <text class="note" x="132" y="409">SQL · pooled</text>
+  <path class="edge private" d="M120 482V500" />
+  <path class="head" d="M115 500L120 507L125 500Z" />
+
+  <path class="edge private" d="M276 398V517Q276 525 268 525H211" />
+  <path class="head" d="M211 520L204 525L211 530Z" />
+  <text class="note" x="212" y="545">SQL · direct</text>
+
+  <path class="edge" d="M292 398V625" />
+  <path class="head" d="M287 625L292 632L297 625Z" />
+  <path class="edge" d="M416 398V625" />
+  <path class="head" d="M411 625L416 632L421 625Z" />
+  <path class="edge" d="M544 398V625" />
+  <path class="head" d="M539 625L544 632L549 625Z" />
+
+  <!-- Who calls in. -->
+  <rect class="box" x="36" y="40" width="168" height="48" rx="10" />
+  <rect class="glyph" x="52" y="55" width="22" height="18" rx="3" />
+  <path class="glyph" d="M52 60.5H74" />
+  <text class="label" x="86" y="60">Browser</text>
+  <text class="note" x="86" y="77">a person</text>
+
+  <rect class="box agent" x="436" y="40" width="168" height="48" rx="10" />
+  <path class="glyph agent" d="M463 53C464 60 466 62 473 64C466 66 464 68 463 75C462 68 460 66 453 64C460 62 462 60 463 53Z" />
+  <text class="label" x="482" y="60">Agent</text>
+  <text class="note" x="482" y="77">an MCP client</text>
+
+  <!-- Cloudflare: its name, and what it does to every request. -->
+  <rect class="tag" x="244" y="101" width="152" height="22" rx="11" />
+  <text x="258" y="116.5"><tspan class="title">Cloudflare</tspan><tspan class="note" dx="8">the edge</tspan></text>
+  <rect class="box" x="36" y="136" width="168" height="48" rx="10" />
+  <text class="label" x="52" y="156">Proxy</text>
+  <text class="note" x="52" y="173">TLS, Full (strict) · WAF</text>
+  <rect class="box" x="236" y="136" width="168" height="48" rx="10" />
+  <text class="label" x="252" y="156">Cache</text>
+  <text class="note" x="252" y="173">static assets alone</text>
+  <rect class="box" x="436" y="136" width="168" height="48" rx="10" />
+  <text class="label" x="452" y="156">Origin lock</text>
+  <text class="note" x="452" y="173">adds the origin secret</text>
+
+  <!-- The public hosts, where each path crosses into the network. -->
+  <rect class="tag primary" x="38" y="226" width="164" height="20" rx="10" />
+  <text class="mono" x="120" y="240" text-anchor="middle">app.useharbinger.com</text>
+  <rect class="tag" x="228" y="226" width="184" height="20" rx="10" />
+  <text class="mono" x="320" y="240" text-anchor="middle">useharbinger.com, docs.</text>
+  <rect class="tag agent" x="424" y="226" width="192" height="20" rx="10" />
+  <text class="mono" x="520" y="240" text-anchor="middle">api., mcp.useharbinger.com</text>
+
+  <!-- The Next.js apps. -->
+  <rect class="box" x="36" y="258" width="168" height="56" rx="10" />
+  <text class="label" x="52" y="282">app</text>
+  <text class="note" x="52" y="300">Next.js · the product</text>
+  <rect class="box" x="236" y="258" width="168" height="56" rx="10" />
+  <text class="label" x="252" y="282">www, docs</text>
+  <text class="note" x="252" y="300">Next.js · site and docs</text>
+
+  <!-- The API: the HTTP API and the MCP server, one process. -->
+  <rect class="box" x="236" y="346" width="368" height="52" rx="10" />
+  <text x="252" y="368"><tspan class="label">API</tspan><tspan class="mono note" dx="10">cmd/harbinger</tspan></text>
+  <text class="note" x="252" y="386">one Go process · the HTTP API and the MCP server</text>
+
+  <!-- Postgres: through the pooler, and direct. -->
+  <rect class="box" x="36" y="440" width="168" height="42" rx="10" />
+  <text class="label" x="52" y="458">PgBouncer</text>
+  <text class="note" x="52" y="474">transaction mode</text>
+  <path class="box" d="M36 516V562A84 9 0 0 0 204 562V516Z" />
+  <ellipse class="db-top" cx="120" cy="516" rx="84" ry="9" />
+  <text class="title" x="120" y="544" text-anchor="middle">Postgres</text>
+  <text class="note" x="120" y="561" text-anchor="middle">Fly Managed Postgres</text>
+
+  <!-- What the API calls beyond the private network. -->
+  <text class="eyebrow" x="36" y="652">SERVICES</text>
+  <text class="note" x="36" y="670">the API calls, over HTTPS</text>
+  <rect class="box" x="236" y="632" width="112" height="48" rx="10" />
+  <text class="label" x="292" y="652" text-anchor="middle">Tigris</text>
+  <text class="note" x="292" y="669" text-anchor="middle">avatars</text>
+  <rect class="box" x="360" y="632" width="112" height="48" rx="10" />
+  <text class="label" x="416" y="652" text-anchor="middle">Resend</text>
+  <text class="note" x="416" y="669" text-anchor="middle">email</text>
+  <rect class="box" x="484" y="632" width="120" height="48" rx="10" />
+  <text class="label" x="544" y="652" text-anchor="middle">PostHog</text>
+  <text class="note" x="544" y="669" text-anchor="middle">errors, analytics</text>
+
+  <!-- The key. -->
+  <path class="edge" d="M36 708H60" />
+  <text class="note" x="68" y="712">HTTPS</text>
+  <path class="edge private" d="M128 708H152" />
+  <text class="note" x="160" y="712">Private network</text>
+  <circle class="swatch primary" cx="284" cy="708" r="4" />
+  <text class="note" x="294" y="712">Primary path</text>
+  <circle class="swatch agent" cx="388" cy="708" r="4" />
+  <text class="note" x="398" y="712">Agent</text>
+</svg>

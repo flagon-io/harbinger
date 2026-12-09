@@ -27,6 +27,9 @@ enterprise edition. Harbinger Cloud is the same code, run by us.
   `https://eu.i.posthog.com`, or your own PostHog) on the API and both web apps. To run without it, set
   `POSTHOG_KEY=off`: it has to be said, so it's never off by accident. Nothing is sent, and the browser never loads
   PostHog's script.
+- **Whatever is in front of it**, said in settings: a reverse proxy, a load balancer, a CDN, or nothing. Where each
+  request's client address comes from (`CLIENT_IP_HEADER`), and whether only your proxy may reach Harbinger
+  (`ORIGIN_LOCK`): [Proxies](/get-started/proxies) has every setting, and the setups they serve.
 - **The rest of running it**: servers, backups, upgrades, monitoring and security.
 
 Every setting is required outside local development: a missing one stops the process from starting, rather than

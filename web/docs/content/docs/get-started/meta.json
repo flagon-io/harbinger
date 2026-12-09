@@ -1,1 +1,1 @@
-{ "title": "Get started", "root": true, "pages": ["index", "plans-and-billing", "support", "self-hosting"] }
+{ "title": "Get started", "root": true, "pages": ["index", "plans-and-billing", "support", "self-hosting", "proxies"] }

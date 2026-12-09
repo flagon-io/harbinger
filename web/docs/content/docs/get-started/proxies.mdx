@@ -1,0 +1,133 @@
+---
+title: Proxies
+description: "What's in front of Harbinger, said in settings: where each request's client address comes from, and whether only your proxy may reach it."
+kind: reference
+owner: "@syntaqx"
+reviewed: 2026-12-09
+---
+
+Whatever is in front of Harbinger, a reverse proxy, a load balancer, a CDN, or nothing, you say it in settings. They
+decide two things:
+
+- **Where a request's client address comes from.** Harbinger counts sign-ins, codes and requests per client, by
+  address, never to prove who anyone is. Behind a proxy, the connection's address is the proxy's, the same for
+  everyone, so the proxy names the client in a header. Harbinger believes that header only from the proxies you trust:
+  anyone else could write it, and choose their own address.
+- **Whether only your proxy may reach it (the origin lock).** Optional. Your proxy adds a secret to every request, and
+  Harbinger refuses any request without it, so nobody goes around the proxy's protections by reaching the processes
+  directly.
+
+Outside local development, both are a choice you state, even if it's `none` or `off`: every process refuses to start
+until `ORIGIN_LOCK` is set, and the API and the app until `CLIENT_IP_HEADER` is too.
+
+## The settings
+
+Set them on the processes named under "Read by": the API (`harbinger serve`), the app (the product people sign in to),
+the docs, and www. A value that's missing or isn't valid stops the process as it starts, with an error naming the
+setting and what it takes; a valid one that doesn't match what's in front of you starts fine, and the last column says
+how that shows.
+
+| Setting                | Read by             | Required                               | Accepted values                                                                              | Example                    | When it's wrong                                                                                                                                                                                                                                   |
+| ---------------------- | ------------------- | -------------------------------------- | -------------------------------------------------------------------------------------------- | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `CLIENT_IP_HEADER`     | API, app            | Yes, outside local (local: `none`)     | `none` (the connection's own address), or the name of the header your proxy sets             | `X-Forwarded-For`          | Missing or not a header name: the process doesn't start, and says so. Naming a header your proxy doesn't set: every client is the proxy, and everyone shares one limit.                                                                           |
+| `TRUSTED_PROXIES`      | API, app            | With a header; never with `none`       | Comma-separated CIDRs or addresses, IPv4 or IPv6                                             | `10.0.0.0/8,127.0.0.1,::1` | Missing, or an entry that isn't a CIDR or an address: the process doesn't start. Too narrow: the header is ignored, and the proxy's address counted. Too wide: a client that reaches the process directly picks its own.                          |
+| `ORIGIN_LOCK`          | API, app, docs, www | Yes, outside local (local: `off`)      | `enforce` (refuse requests without the secret), `report` (serve and log them), `off`         | `enforce`                  | Missing or another word: the process doesn't start. `enforce` before your proxy sends the secret: every request is 403. Roll out with `report` first.                                                                                             |
+| `ORIGIN_SECRET`        | API, app, docs, www | With `enforce` or `report`             | At least 32 characters, the same in every process, and in your proxy: `openssl rand -hex 32` | (a secret)                 | Missing or shorter: the process doesn't start. Its value is never printed, in errors or logs.                                                                                                                                                     |
+| `ORIGIN_SECRET_HEADER` | API, app, docs, www | With `enforce` or `report`             | The name of the header your proxy sends the secret in                                        | `X-Origin-Secret`          | Missing or not a header name: the process doesn't start.                                                                                                                                                                                          |
+| `INTERNAL_TOKEN`       | API, app, docs      | In the app and the docs, outside local | At least 32 characters, the same in all three: `openssl rand -hex 32`                        | (a secret)                 | Missing or shorter in the app or the docs: it doesn't start. Missing on the API: it ignores the addresses the app forwards, so everyone signing in through the app shares one limit, and with the lock on, refuses the app's and the docs' calls. |
+
+The header names are matched in any case. `Harbinger-Client-IP` can't be your `CLIENT_IP_HEADER`: it's the app's own,
+below.
+
+### How the header is read
+
+- **One address per header**, such as `X-Real-IP` or a CDN's own: believed when the connection comes from a trusted
+  proxy, and only when it holds exactly one address.
+- **`X-Forwarded-For`**, which every proxy appends the address it took the request from to: read from the right, past
+  every address in `TRUSTED_PROXIES`, to the first that isn't one. That's the client, however many proxies are in
+  front, and whatever the client wrote at the left. An entry that isn't an address stops the walk.
+
+### The app and the API
+
+The app calls the API for the people using it, so the API sees the app's address. The app reads the person's address
+as above, and forwards it to the API in `Harbinger-Client-IP` with `INTERNAL_TOKEN`; the API believes it only with the
+token, whatever `TRUSTED_PROXIES` says. The token also lets the app's and the docs' calls past the API's origin lock:
+point `API_ORIGIN` at the API directly, not through your proxy.
+
+### The web apps can't see the connection
+
+Next.js doesn't tell the app or the docs the connection's own address, so they can't check that a connection comes
+from a trusted proxy, as the API does. They believe the header from any connection. So name a header in the app only
+when nothing but your proxy can reach it: a firewall that lets only the proxy reach the app's port, or the origin lock
+set to `enforce`. With `none`, the app forwards no one's address, and the API counts everyone the app signs in as the
+app.
+
+## Behind a reverse proxy
+
+A reverse proxy on the same machine as Harbinger, here nginx, the API on port 8080 and the app on 3000, and a firewall
+letting nothing else reach those ports. nginx appends the address it took the connection from to `X-Forwarded-For`:
+
+```nginx
+server {
+  server_name app.example.com;
+  location / {
+    proxy_pass http://127.0.0.1:3000;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+  }
+}
+```
+
+and the same for the API's host, to port 8080, and the docs'. On the API and the app:
+
+```sh
+CLIENT_IP_HEADER=X-Forwarded-For
+TRUSTED_PROXIES=127.0.0.1,::1
+ORIGIN_LOCK=off
+```
+
+`ORIGIN_LOCK=off` on the docs and www too, and `INTERNAL_TOKEN` on the API, the app and the docs, as the table says.
+
+A load balancer on another machine, or several proxies in a row, is the same: `TRUSTED_PROXIES` lists the networks
+they all connect from (`10.0.0.0/8`), and the walk from the right skips each of them. If someone could reach the
+processes without passing nginx, turn the lock on: `proxy_set_header X-Origin-Secret "<the secret>";` in each
+`location`, and on every process:
+
+```sh
+ORIGIN_LOCK=enforce                 # report first, while you check the logs
+ORIGIN_SECRET=<the secret>
+ORIGIN_SECRET_HEADER=X-Origin-Secret
+```
+
+## Behind a CDN
+
+A CDN that names the client in a header of its own, set over anything the client sent: Cloudflare's is
+`CF-Connecting-IP`. The CDN reaches your processes from its own networks, which change, so trust every address and
+lock the origin, so that nothing but the CDN is served:
+
+```sh
+CLIENT_IP_HEADER=CF-Connecting-IP
+TRUSTED_PROXIES=0.0.0.0/0,::/0
+ORIGIN_LOCK=enforce
+ORIGIN_SECRET=<the secret>
+ORIGIN_SECRET_HEADER=X-Origin-Secret
+```
+
+The CDN adds the secret to every request: with Cloudflare, a Transform Rule that sets the request header
+`X-Origin-Secret` on all of them. Roll it out with `ORIGIN_LOCK=report`: requests without the secret are served, and
+each says so in the logs (`origin_lock` on the API's lines, "request without the origin secret" on the web apps'). Once
+the only such lines are your own checks, `enforce`. With the lock in `report`, a client that reaches a process directly
+could still name itself in the header, so don't leave it in `report` for long.
+
+## With nothing in front
+
+The processes take connections themselves, with nothing between them and the people using them:
+
+```sh
+CLIENT_IP_HEADER=none
+ORIGIN_LOCK=off
+```
+
+The API counts each client by the connection's own address. The app can't see it (above), so it forwards nothing, and
+everyone who signs in through the app shares the app's limit. That's one reason to put even a small reverse proxy in
+front of the app.

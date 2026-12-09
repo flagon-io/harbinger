@@ -13,10 +13,15 @@ kill_timeout = 15
   APP_ENV = "staging"
   # Open: staging is where everything is tried, launched or not.
   COMING_SOON = "false"
-  # The origin lock (docs/engineering/deployment.md): only requests through Cloudflare, which sends the
-  # environment's ORIGIN_SECRET (a secret) in Harbinger-Origin-Secret, are served. report serves the rest too and
-  # logs each with origin_lock; enforce refuses them, 403. Fly's checks (the probes) are let through either way.
+  # The origin lock (docs/engineering/deployment.md#the-edge): only requests through Cloudflare, which sends the
+  # environment's ORIGIN_SECRET (a secret) in ORIGIN_SECRET_HEADER, are served. report serves the rest too and logs
+  # each with origin_lock; enforce refuses them, 403. The probes are let through either way.
   ORIGIN_LOCK = "report"
+  ORIGIN_SECRET_HEADER = "Harbinger-Origin-Secret"
+  # Where the client's address comes from, forwarded to the API with INTERNAL_TOKEN (a secret, the API's): the header
+  # Fly's proxy sets. Nothing but Fly's proxy reaches a Machine, so every connection is trusted to set it.
+  CLIENT_IP_HEADER = "Fly-Client-IP"
+  TRUSTED_PROXIES = "0.0.0.0/0,::/0"
   # Where error tracking and analytics go: PostHog's US cloud, with the project's key in POSTHOG_KEY, a secret
   # (docs/engineering/observability.md).
   POSTHOG_HOST = "https://us.i.posthog.com"
