@@ -7,6 +7,7 @@ import { defineDocs } from "fumadocs-mdx/macro";
 import { z } from "zod";
 
 import { kinds, ownerPattern } from "./freshness";
+import { rehypeHosts } from "./rehype-hosts";
 import { remarkPreviews } from "./remark-previews";
 import { remarkRepoDiagrams } from "./remark-repo-diagrams";
 import { remarkRepoLinks } from "./remark-repo-links";
@@ -21,12 +22,17 @@ const page = pageSchema.extend({
 });
 
 // The site's own pages: the public sections, and the design system's, whose live examples (examples/) are imported and
-// shown as they compile (lib/remark-previews.ts).
+// shown as they compile (lib/remark-previews.ts). Here and in the team's docs, production's addresses in a page are
+// this environment's once it's served (lib/rehype-hosts.ts).
 const site = defineDocs({
   dir: "content/docs",
   docs: {
     schema: page,
-    mdxOptions: () => applyMdxPreset({ remarkPlugins: [[remarkPreviews, { root: resolve(".") }]] })(),
+    mdxOptions: () =>
+      applyMdxPreset({
+        remarkPlugins: [[remarkPreviews, { root: resolve(".") }]],
+        rehypePlugins: [[rehypeHosts, { repo: resolve("../..") }]],
+      })(),
   },
   meta: { schema: metaSchema },
 });
@@ -46,6 +52,7 @@ const repo = defineDocs({
           [remarkRepoLinks, { repo: resolve("../..") }],
           ...plugins,
         ],
+        rehypePlugins: [[rehypeHosts, { repo: resolve("../..") }]],
       })(),
   },
   meta: { schema: metaSchema },
