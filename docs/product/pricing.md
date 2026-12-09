@@ -35,15 +35,37 @@ always free and never counts against anything.
 Once a workspace adds a card and goes past the free allowance, it pays:
 
 - **A platform fee of $25 a month**, per paid workspace, for support, billing and payment fees.
-- **Platform usage at 2.5× our infrastructure cost**: records, file storage, API and MCP requests, automation runs,
-  notification email, and audit log history past 90 days, metered as stored history.
-- **AI at our model cost plus 40%**, shown as dollar credits.
+- **Platform usage**, what we run ourselves, at **2.5× our cost**, stepping down to 2× and then 1.6× at volume.
+- **Pass-through services**, what we buy and resell as it is, at **our cost plus 40%**: AI and notification email
+  now, SMS later.
 
-Each meter's per-unit rate drops at volume, in published tiers. The rates aren't published yet; the pricing page shows
-the tiers with "$X" until they are. Rates follow cost: when running Harbinger gets cheaper, they come down.
+### Platform rates
 
-The page carries worked examples, marked as estimates: a small team at about $32 a month, a growing team at about $75,
-and a large company at about $400.
+Every tier starts past the free allowance, and each is billed at its own rate (graduated, not all-or-nothing).
+
+| Meter                      | Base rate                                           | Mid volume         | High volume       |
+| -------------------------- | --------------------------------------------------- | ------------------ | ----------------- |
+| API and MCP requests       | $6.00 per million, up to 10M                        | $5.00, 10M to 100M | $4.00, past 100M  |
+| Records                    | $0.05 per 10k a month, up to 1M                     | $0.04, 1M to 10M   | $0.03, past 10M   |
+| File storage               | $0.05 per GB a month, up to 1 TB                    | $0.04, 1 to 10 TB  | $0.03, past 10 TB |
+| Automation runs            | $1.25 per 10k, up to 1M                             | $1.00, 1M to 10M   | $0.80, past 10M   |
+| Audit history past 90 days | $1.00 per million stored events a month, up to 100M | $0.80, 100M to 1B  | $0.60, past 1B    |
+
+### Pass-through rates
+
+- **AI**: $1.40 per $1 of model cost, at the providers' published prices, past the $0.50 free taste. Shown as dollar
+  credits.
+- **Notification email**, past the 1k allowance: $1.00 per 1,000 up to 100k, $0.80 up to 1M, $0.65 past that.
+
+### Rates follow cost
+
+The rates are set from what running Harbinger measurably costs us, times the printed markup. When that measured cost
+goes down, the rates go down with it; the markup stays the same.
+
+### Worked examples
+
+The page carries three examples, computed from these rates in `web/www/lib/pricing.ts` and marked as estimates: a small
+team at about $32 a month, a growing team at about $75, and a large company at about $400.
 
 ## Spend caps
 

@@ -20,114 +20,193 @@ export const freeAllowance: readonly { name: string; amount: string }[] = [
  */
 export const platformFeeUsd = 25;
 
-/** What we charge over our own cost, printed on the page. */
+/**
+ * What we charge over our own cost, printed on the page. Platform usage, what we run ourselves, is our cost times
+ * 2.5, stepping down to 2 and then 1.6 at volume. Anything we buy and resell as it is (AI and email now, SMS later)
+ * is our cost plus 40%.
+ */
 export const markups = {
-  /** Platform usage: our infrastructure cost times this. */
-  platform: 2.5,
-  /** AI: our model cost plus this share of it. */
-  ai: 0.4,
+  platform: [2.5, 2, 1.6],
+  passThrough: 0.4,
 } as const;
 
-/** How a markup reads on the page: "2.5× our cost", "cost plus 40%". */
-export function markupLabel(kind: keyof typeof markups): string {
-  return kind === "platform" ? `${markups.platform}× our infrastructure cost` : `Our cost plus ${markups.ai * 100}%`;
+export type MarkupKind = keyof typeof markups;
+
+/** How a markup reads on the page. */
+export function markupLabel(kind: MarkupKind): string {
+  return kind === "platform"
+    ? `${markups.platform[0]}× our cost, stepping down to ${markups.platform[1]}× and ${markups.platform[2]}× at volume`
+    : `Our cost plus ${Math.round(markups.passThrough * 100)}%`;
 }
 
-/** One step of a meter's volume pricing: usage up to `upTo` (the last step has none) at `rate`. */
-export type Tier = { upTo: string | null; rate: string };
+/**
+ * One step of a meter's volume pricing. `upTo` counts billable usage, in the meter's own units, past the free
+ * allowance (the last step has none); `rate` is US dollars per unit.
+ */
+export type Tier = { upTo: number | null; range: string; rate: number };
 
 export type Meter = {
+  id: string;
   name: string;
-  /** What one unit of the rate is. */
+  /** What one unit of the rate is, as the page says it. */
   unit: string;
-  markup: keyof typeof markups;
-  /** Cheapest last: the rate drops at volume. Rates are "$X" until they're published. */
+  /** How much of the meter's raw measure makes one unit (a million requests, 10k records). */
+  unitSize: number;
+  /** The free allowance, in the raw measure. */
+  free: number;
+  markup: MarkupKind;
+  /** Graduated: each step's usage at its own rate, cheapest last. */
   tiers: readonly Tier[];
 };
 
+const M = 1_000_000;
+
 export const meters: readonly Meter[] = [
   {
+    id: "requests",
+    name: "API and MCP requests",
+    unit: "per million requests",
+    unitSize: M,
+    free: 250_000,
+    markup: "platform",
+    tiers: [
+      { upTo: 10, range: "Up to 10M", rate: 6 },
+      { upTo: 100, range: "10M to 100M", rate: 5 },
+      { upTo: null, range: "Past 100M", rate: 4 },
+    ],
+  },
+  {
+    id: "records",
     name: "Records",
     unit: "per 10k records a month",
+    unitSize: 10_000,
+    free: 25_000,
     markup: "platform",
     tiers: [
-      { upTo: "250k", rate: "$X" },
-      { upTo: "2M", rate: "$X" },
-      { upTo: null, rate: "$X" },
+      { upTo: 100, range: "Up to 1M", rate: 0.05 },
+      { upTo: 1_000, range: "1M to 10M", rate: 0.04 },
+      { upTo: null, range: "Past 10M", rate: 0.03 },
     ],
   },
   {
+    id: "storage",
     name: "File storage",
     unit: "per GB a month",
+    unitSize: 1,
+    free: 1,
     markup: "platform",
     tiers: [
-      { upTo: "25 GB", rate: "$X" },
-      { upTo: "250 GB", rate: "$X" },
-      { upTo: null, rate: "$X" },
+      { upTo: 1_000, range: "Up to 1 TB", rate: 0.05 },
+      { upTo: 10_000, range: "1 TB to 10 TB", rate: 0.04 },
+      { upTo: null, range: "Past 10 TB", rate: 0.03 },
     ],
   },
   {
-    name: "API and MCP requests",
-    unit: "per 1M requests",
-    markup: "platform",
-    tiers: [
-      { upTo: "3M", rate: "$X" },
-      { upTo: "20M", rate: "$X" },
-      { upTo: null, rate: "$X" },
-    ],
-  },
-  {
+    id: "runs",
     name: "Automation runs",
-    unit: "per 1k runs",
+    unit: "per 10k runs",
+    unitSize: 10_000,
+    free: 1_000,
     markup: "platform",
     tiers: [
-      { upTo: "25k", rate: "$X" },
-      { upTo: "250k", rate: "$X" },
-      { upTo: null, rate: "$X" },
+      { upTo: 100, range: "Up to 1M", rate: 1.25 },
+      { upTo: 1_000, range: "1M to 10M", rate: 1 },
+      { upTo: null, range: "Past 10M", rate: 0.8 },
     ],
   },
   {
+    id: "audit",
+    name: "Audit history past 90 days",
+    unit: "per million stored events a month",
+    unitSize: M,
+    free: 0,
+    markup: "platform",
+    tiers: [
+      { upTo: 100, range: "Up to 100M", rate: 1 },
+      { upTo: 1_000, range: "100M to 1B", rate: 0.8 },
+      { upTo: null, range: "Past 1B", rate: 0.6 },
+    ],
+  },
+  {
+    id: "email",
     name: "Notification email",
-    unit: "per 1k emails",
-    markup: "platform",
+    unit: "per 1,000 emails",
+    unitSize: 1_000,
+    free: 1_000,
+    markup: "passThrough",
     tiers: [
-      { upTo: "10k", rate: "$X" },
-      { upTo: "100k", rate: "$X" },
-      { upTo: null, rate: "$X" },
+      { upTo: 100, range: "Up to 100k", rate: 1 },
+      { upTo: 1_000, range: "100k to 1M", rate: 0.8 },
+      { upTo: null, range: "Past 1M", rate: 0.65 },
     ],
   },
   {
-    name: "Audit log history past 90 days",
-    unit: "per GB of stored history a month",
-    markup: "platform",
-    tiers: [
-      { upTo: "10 GB", rate: "$X" },
-      { upTo: null, rate: "$X" },
-    ],
-  },
-  {
+    id: "ai",
     name: "AI",
-    unit: "per $1 of model cost",
-    markup: "ai",
-    tiers: [{ upTo: null, rate: `$${(1 + markups.ai).toFixed(2)}` }],
+    unit: "per $1 of model cost, at the providers' published prices",
+    unitSize: 1,
+    free: 0.5,
+    markup: "passThrough",
+    tiers: [{ upTo: null, range: "Any amount", rate: 1 + markups.passThrough }],
   },
 ];
 
-/** Worked examples of a month's bill: estimates, to show the shape, not quotes. */
-export const examples: readonly { name: string; usage: string; monthlyUsd: number }[] = [
+/** A rate as the page shows it: dollars to the cent. */
+export function rateLabel(rate: number): string {
+  return `$${rate.toFixed(2)}`;
+}
+
+/** What a month of one meter costs, for usage in its raw measure: past the allowance, each step at its own rate. */
+export function meterCost(meter: Meter, usage: number): number {
+  let billable = Math.max(0, usage - meter.free) / meter.unitSize;
+  let cost = 0;
+  let from = 0;
+  for (const tier of meter.tiers) {
+    const size = tier.upTo === null ? billable : Math.min(billable, tier.upTo - from);
+    cost += size * tier.rate;
+    billable -= size;
+    if (tier.upTo !== null) from = tier.upTo;
+    if (billable <= 0) break;
+  }
+  return cost;
+}
+
+export type Usage = Partial<Record<string, number>>;
+
+/** A month's bill for a paid workspace: the platform fee plus every meter. */
+export function monthlyCost(usage: Usage): number {
+  return platformFeeUsd + meters.reduce((sum, m) => sum + meterCost(m, usage[m.id] ?? 0), 0);
+}
+
+/** Worked examples of a month's bill, computed from the rates: estimates, to show the shape, not quotes. */
+export const examples: readonly { name: string; usage: Usage; summary: string }[] = [
   {
     name: "A small team",
-    usage: "A little past the free allowance on records and requests, and some AI.",
-    monthlyUsd: 32,
+    summary: "75k records, 10 GB of files, 1M requests, 5k automation runs, 2k emails and $1 of AI.",
+    usage: { records: 75_000, storage: 10, requests: M, runs: 5_000, email: 2_000, ai: 1 },
   },
   {
     name: "A growing team",
-    usage: "Several modules in daily use, automations running, files piling up.",
-    monthlyUsd: 75,
+    summary: "1M records, 100 GB of files, 4.75M requests, 50k runs, 5k emails and $3 of AI.",
+    usage: { records: M, storage: 100, requests: 4_750_000, runs: 50_000, email: 5_000, ai: 3 },
   },
   {
     name: "A large company",
-    usage: "Millions of records and requests, years of audit history, AI every day.",
-    monthlyUsd: 400,
+    summary:
+      "10M records, 1 TB of files, 28M requests, 500k runs, 27k emails, 20M events of older audit history and $20 of AI.",
+    usage: {
+      records: 10 * M,
+      storage: 1_000,
+      requests: 28 * M,
+      runs: 500_000,
+      email: 27_000,
+      audit: 20 * M,
+      ai: 20,
+    },
   },
 ];
+
+/** An example's bill, rounded to the dollar, as the page says it ("about $32"). */
+export function exampleCost(example: (typeof examples)[number]): number {
+  return Math.round(monthlyCost(example.usage));
+}
