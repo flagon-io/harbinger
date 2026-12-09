@@ -1,0 +1,46 @@
+---
+title: Chrome
+description: The header, footer and pages around the content that every site shares, and which piece draws each.
+kind: reference
+owner: "@syntaqx"
+reviewed: 2026-12-09
+---
+
+The chrome is what's around a page's content: its header, its footer, the skip link, and the pages shown when there's
+no content (a 404, an error). It's drawn by shared components, never by a site of its own, so the brand reads the same
+on www, the docs and the app, and a change to one reaches them all.
+
+## What every site uses
+
+| Piece           | Component                                                                | Where                                                             |
+| --------------- | ------------------------------------------------------------------------ | ----------------------------------------------------------------- |
+| A header's row  | [`HeaderRow`](/design-system/components/header-actions#in-a-headers-row) | www's header, the docs' first row, the app's signed-in 404        |
+| A header's end  | [`HeaderActions`](/design-system/components/header-actions)              | www and the docs: the way into the product, then the theme        |
+| A header's link | `headerLink()`                                                           | the site's own links beside it: www's pages, the API reference    |
+| A header's menu | `headerMenuButton`, `appLinks(app)`                                      | www's dropdown and the docs' sheet, below lg                      |
+| The call        | [`cta(…, "header")`](/design-system/components/cta)                      | Sign up or Open app, drawn by HeaderActions: never by a site      |
+| The theme       | [`ThemeToggle`](/design-system/components/theme-toggle)                  | drawn by HeaderActions; `ThemeSubmenu` in a dropdown menu         |
+| The footer      | [`CompactFooter`](/design-system/components/compact-footer)              | the docs' whole footer, and the last row of www's                 |
+| The skip link   | [`SkipLink`](/design-system/components/skip-link)                        | first in every app's root layout, to `id="content"`               |
+| A 404           | [`NotFound`](/design-system/components/not-found)                        | the docs' and the app's; www's is its own hero in the same words  |
+| An error        | [`ErrorBoundaryPage`](/design-system/components/error-state)             | every app's `error.tsx`; `display` on www, in the site's own face |
+
+Which link a header shows comes from the app's signed-in hint, read on each site's server with
+`signedInHinted(await cookies())` from `@harbinger/config` and passed in, never read in the browser. A source test
+(`web/www/lib/chrome.test.ts`) fails if a site's header builds its actions itself or styles a button of its own.
+
+## Where the sites differ, on purpose
+
+- **The docs' header is sticky, in two rows.** It holds search and the sections as tabs, both needed anywhere in a long
+  page; www's pages are read top to bottom, and its header scrolls away.
+- **The docs' lockup is the product's** (mark / Docs, [ProductLockup](/design-system/components/product-lockup)), at
+  the same size as www's wordmark; www shows the mark alone on a phone, where the docs' search needs the room less.
+- **The menus differ in shape.** www's few links fit a dropdown; the docs' sections and pages need a sheet. Both offer
+  what the row folds away below lg, with the same button.
+- **The app's shell is a sidebar**, for a workspace's many places; its sign-in pages have no header at all, the form
+  alone under the wordmark, with the fine print beneath.
+- **The app's signed-in 404 has the sites' row, logo and links, but no theme toggle or way in.** It's the app already,
+  and Next.js sends its root 404 with every page, so it ships no script of its own; the app's theme is its account
+  menu's and Appearance's.
+- **www's 404 and errors speak in the site's display face**; the docs' and the app's are the quieter NotFound, as the
+  pages around them are.

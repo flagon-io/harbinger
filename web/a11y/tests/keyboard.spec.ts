@@ -60,6 +60,20 @@ test.describe("signed out", () => {
     await expect(nav.getByRole("link", { name: "Docs" })).not.toHaveAttribute("aria-current");
   });
 
+  // The docs' header ends as www's does (HeaderActions): its own link, then signing in and up on the app, then the theme.
+  test("the docs' header ends as the site's does, in order, each showing focus", async ({ page }) => {
+    await visit(page, `${origins.docs}/`);
+    const keys = new Keyboard(page);
+    const names = (await keys.tabTo(named("Sign up"))).map((f) => f.name);
+    const order = ["API reference", "Sign in", "Sign up"];
+    expect(names.filter((n) => order.includes(n))).toEqual(order);
+    expect((await keys.press("Tab"))?.name).toMatch(/theme/i);
+    await keys.checkCurrent();
+    expect(await page.getByRole("link", { name: "Sign up" }).getAttribute("href")).toBe(
+      `${siteUrls("test").app}/signup`,
+    );
+  });
+
   // Below lg the header keeps the logo, its one button and the menu: each a finger's 44 pixels, at least, each way.
   test.describe("on a phone", () => {
     test.use({ viewport: { width: 390, height: 844 } });
@@ -85,6 +99,29 @@ test.describe("signed out", () => {
       await expect(menu.getByRole("menuitem", { name: "Pricing" })).toHaveAttribute("aria-current", "page");
       await expect(menu.locator("[aria-current]")).toHaveCount(1);
       await expect(menu.getByRole("menuitem", { name: "Docs" })).not.toHaveAttribute("aria-current");
+    });
+
+    // The docs fold the same way, and their menu offers what the row folds away: signing in, and the theme.
+    test("the docs' header folds as the site's does, and its menu offers signing in", async ({ page }) => {
+      await visit(page, `${origins.docs}/`);
+      const header = page.locator("header");
+      for (const control of [
+        header.getByRole("link", { name: "Sign up" }),
+        header.getByRole("button", { name: "Menu" }),
+      ]) {
+        const box = await control.boundingBox();
+        expect(box, `${control}`).not.toBeNull();
+        expect(Math.min(box!.width, box!.height), `${control}`).toBeGreaterThanOrEqual(44);
+      }
+      await expect(header.getByRole("link", { name: "Sign in" })).toBeHidden();
+      await header.getByRole("button", { name: "Menu" }).click();
+      const sheet = page.getByRole("dialog");
+      // A button in look and role, as the sheet's API reference is, leading to the app's sign-in.
+      await expect(sheet.getByRole("button", { name: "Sign in" })).toHaveAttribute(
+        "href",
+        `${siteUrls("test").app}/login`,
+      );
+      await expect(sheet.getByRole("button", { name: /theme/i })).toBeVisible();
     });
   });
 
@@ -197,6 +234,13 @@ test.describe("signed in", () => {
     await keys.checkCurrent();
     // The test environment's app, as www links it (siteUrls), not the address this run serves it at.
     expect(await page.getByRole("link", { name: "Open app" }).getAttribute("href")).toBe(`${siteUrls("test").app}/`);
+  });
+
+  test("the docs' header, signed in on the app, offers it as the site's does", async ({ page }) => {
+    await visit(page, `${origins.docs}/`);
+    const header = page.locator("header");
+    await expect(header.getByRole("link", { name: "Open app" })).toHaveAttribute("href", `${siteUrls("test").app}/`);
+    await expect(header.getByRole("link", { name: /^Sign (in|up)$/ })).toHaveCount(0);
   });
 
   test("a workspace's sidebar opens the account menu, and Escape gives focus back", async ({ page }) => {

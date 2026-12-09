@@ -1,1 +1,1 @@
-{ "title": "Design system", "root": true, "pages": ["index", "baselines", "components", "emails"] }
+{ "title": "Design system", "root": true, "pages": ["index", "baselines", "chrome", "components", "emails"] }

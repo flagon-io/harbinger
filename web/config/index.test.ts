@@ -17,6 +17,7 @@ import {
   robotsRules,
   securityTxt,
   signedInHintCookie,
+  signedInHinted,
   signedInHintName,
   signedInHintValue,
   siteUrls,
@@ -226,6 +227,17 @@ test("the signed-in hint is shared by the environment's sites, and is never the 
     path: "/",
     maxAge: 60,
   });
+});
+
+test("a request is hinted signed in only by the hint's own value", () => {
+  const jar = (cookies: Record<string, string>) => ({
+    get: (name: string) => (name in cookies ? { value: cookies[name] } : undefined),
+  });
+  assert.equal(signedInHinted(jar({ [signedInHintName]: signedInHintValue })), true);
+  assert.equal(signedInHinted(jar({})), false);
+  assert.equal(signedInHinted(jar({ [signedInHintName]: "0" })), false);
+  assert.equal(signedInHinted(jar({ [signedInHintName]: "" })), false);
+  assert.equal(signedInHinted(jar({ session: signedInHintValue })), false, "another cookie says nothing");
 });
 
 test("a link to production leads to the same page in this environment", () => {
