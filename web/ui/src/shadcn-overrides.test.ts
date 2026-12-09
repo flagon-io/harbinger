@@ -79,6 +79,22 @@ const overrides: Override[] = [
     ],
   },
   {
+    id: "sidebar-resize",
+    ours: "styles/globals.css",
+    canaries: [
+      {
+        file: "components/ui/sidebar.tsx",
+        has: /transition-\[width\] duration-200/,
+        because: "the sidebar's gap eases every change of its width",
+      },
+      {
+        file: "components/ui/sidebar.tsx",
+        has: /transition-\[left,right,width\] duration-200/,
+        because: "the sidebar eases every change of its width",
+      },
+    ],
+  },
+  {
     id: "input-otp-nonce",
     ours: "components/input-otp.tsx",
     canaries: [
