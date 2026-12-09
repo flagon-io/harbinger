@@ -151,7 +151,92 @@ for (const [name, theme] of Object.entries(themes)) {
       check(`muted-foreground on ${s}`, contrast(color(theme, "--muted-foreground").rgb, surface(s)), 4.5);
     }
   });
+
+  // Each filled color and the text on it: the main button, the sidebar's, the band, the agents' and success's.
+  test(`${name}: the text on each filled color is 4.5:1`, () => {
+    for (const fill of ["--primary", "--sidebar-primary", "--band", "--agent", "--success"]) {
+      check(`${fill}-foreground on ${fill}`, contrast(color(theme, `${fill}-foreground`).rgb, surface(fill)), 4.5);
+    }
+  });
+
+  test(`${name}: the agents' color, success and danger are 4.5:1 as text on every surface`, () => {
+    for (const token of ["--agent", "--success", "--destructive"]) {
+      for (const s of surfaces) check(`${token} on ${s}`, contrast(color(theme, token).rgb, surface(s)), 4.5);
+    }
+  });
+
+  // A danger button or badge is solid (globals.css's rule), its foreground on it; a menu's danger item, focused, is
+  // danger's text on its own tint, destructive/10 (destructive/20 in dark mode), over the popover.
+  test(`${name}: danger's text is 4.5:1, solid and on a menu's tint`, () => {
+    check(
+      "destructive-foreground on destructive",
+      contrast(color(theme, "--destructive-foreground").rgb, surface("--destructive")),
+      4.5,
+    );
+    const hover = over(color(theme, "--foreground"), surface("--destructive"), 0.15);
+    check(
+      "destructive-foreground on a hovered destructive",
+      contrast(color(theme, "--destructive-foreground").rgb, hover),
+      4.5,
+    );
+    const tint = over(color(theme, "--destructive"), surface("--popover"), name === "dark" ? 0.2 : 0.1);
+    check("destructive on its tint over --popover", contrast(color(theme, "--destructive").rgb, tint), 4.5);
+  });
+
+  test(`${name}: every chart color is 3:1 on the page and a card`, () => {
+    for (let i = 1; i <= 5; i++) {
+      for (const s of ["--background", "--card"]) {
+        check(`chart-${i} on ${s}`, contrast(color(theme, `--chart-${i}`).rgb, surface(s)), 3);
+      }
+    }
+  });
+
+  // Danger never looks like the brand: far apart in hue, so neither is ever read as the other.
+  test(`${name}: danger's hue is far from the brand's`, () => {
+    const hue = (token: string) => Number(theme.get(token)!.match(/oklch\(\s*[\d.]+\s+[\d.]+\s+([\d.]+)/)![1]);
+    const apart = Math.abs(hue("--destructive") - hue("--brand"));
+    assert.ok(Math.min(apart, 360 - apart) >= 60, `danger and the brand are ${apart.toFixed(0)}° apart`);
+  });
 }
+
+// globals.css makes a danger button and badge solid by matching the tint's class shadcn gives them: still there?
+test("shadcn's danger button and badge still carry the class the solid rule matches", () => {
+  assert.ok(css.includes(':is([data-slot="button"], [data-slot="badge"]).bg-destructive\\/10 {'));
+  for (const file of ["button", "badge"]) {
+    const source = readFileSync(new URL(`../components/ui/${file}.tsx`, import.meta.url), "utf8");
+    assert.match(source, /destructive:\s*"bg-destructive\/10 /, `${file}.tsx's destructive variant`);
+  }
+});
+
+// The band is the one fill that ignores the theme: Acid with void text, in light mode too.
+test("the band is the same Acid, with void text, in both themes", () => {
+  assert.equal(themes.light.get("--band"), themes.dark.get("--band"));
+  assert.equal(themes.light.get("--band-foreground"), themes.dark.get("--band-foreground"));
+  assert.equal(themes.light.get("--band"), themes.dark.get("--brand"), "the band is the dark theme's signal");
+  assert.equal(themes.light.get("--band-foreground"), themes.light.get("--foreground"), "the band's text is void");
+});
+
+// The brand's colors, as the design names them: a change to one is a change to the brand, made on purpose here too.
+test("the signal is Acid, its deep shade in light, and the grounds are bone and void", () => {
+  const hexOf = (theme: Map<string, string>, token: string) =>
+    "#" +
+    color(theme, token)
+      .rgb.map((v) =>
+        Math.round(v * 255)
+          .toString(16)
+          .padStart(2, "0"),
+      )
+      .join("");
+  const want = {
+    light: { "--background": "#f4f0e8", "--card": "#ffffff", "--foreground": "#0b0a0c", "--brand": "#4e7300" },
+    dark: { "--background": "#0b0a0c", "--card": "#171518", "--foreground": "#ece6da", "--brand": "#c6ff3d" },
+  };
+  for (const [name, tokens] of Object.entries(want)) {
+    for (const [token, hex] of Object.entries(tokens)) {
+      assert.equal(hexOf(themes[name as keyof typeof themes], token), hex, `${name} ${token}`);
+    }
+  }
+});
 
 // The page's colors drawn outside the CSS (the manifest, theme-color) are the tokens', in hex.
 test("brand.ts's page colors are the background tokens", () => {
