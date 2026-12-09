@@ -105,7 +105,7 @@ func (q *Queries) AuthorizationWorkspaces(ctx context.Context, authorizationID u
 
 const clientByClientID = `-- name: ClientByClientID :one
 SELECT c.id, c.client_id, c.client_type, c.metadata_fetched_at, c.metadata_expires_at, c.metadata_attempted_at,
-       a.id AS app_id, a.name, a.source, a.verified, a.status, v.id AS version_id, v.manifest
+       c.metadata_imported, a.id AS app_id, a.name, a.source, a.verified, a.status, v.id AS version_id, v.manifest
 FROM apps.clients c
 JOIN apps.apps a ON a.id = c.app_id
 JOIN apps.app_versions v ON v.id = a.current_version_id
@@ -119,6 +119,7 @@ type ClientByClientIDRow struct {
 	MetadataFetchedAt   *time.Time
 	MetadataExpiresAt   *time.Time
 	MetadataAttemptedAt *time.Time
+	MetadataImported    bool
 	AppID               uuid.UUID
 	Name                string
 	Source              string
@@ -139,6 +140,7 @@ func (q *Queries) ClientByClientID(ctx context.Context, clientID string) (Client
 		&i.MetadataFetchedAt,
 		&i.MetadataExpiresAt,
 		&i.MetadataAttemptedAt,
+		&i.MetadataImported,
 		&i.AppID,
 		&i.Name,
 		&i.Source,
@@ -348,11 +350,13 @@ func (q *Queries) ExpireAccessToken(ctx context.Context, id uuid.UUID) (int64, e
 
 const forgetMetadata = `-- name: ForgetMetadata :exec
 UPDATE apps.clients
-SET metadata_fetched_at = NULL, metadata_expires_at = NULL, metadata_attempted_at = NULL, updated_at = now()
+SET metadata_fetched_at = NULL, metadata_expires_at = NULL, metadata_attempted_at = NULL, metadata_imported = false,
+    updated_at = now()
 WHERE client_id = $1
 `
 
-// A document gone (404, 410) or no longer valid: the copy kept never stands in again, whatever its host says next.
+// A document gone (404, 410) or no longer valid: the copy kept, fetched or imported, never stands in again, whatever
+// its host says next.
 func (q *Queries) ForgetMetadata(ctx context.Context, clientID string) error {
 	_, err := q.db.Exec(ctx, forgetMetadata, clientID)
 	return err
@@ -566,10 +570,11 @@ func (q *Queries) PutMetadataApp(ctx context.Context, arg PutMetadataAppParams) 
 
 const putMetadataClient = `-- name: PutMetadataClient :one
 INSERT INTO apps.clients (app_id, client_id, client_type, token_endpoint_auth_method, metadata_fetched_at,
-                          metadata_expires_at)
-VALUES ($1, $2, 'public', 'none', now(), $3)
+                          metadata_expires_at, metadata_imported)
+VALUES ($1, $2, 'public', 'none', now(), $3, $4)
 ON CONFLICT (client_id) DO UPDATE SET metadata_fetched_at = now(), metadata_expires_at = excluded.metadata_expires_at,
-                                      metadata_attempted_at = NULL, updated_at = now()
+                                      metadata_attempted_at = NULL, metadata_imported = excluded.metadata_imported,
+                                      updated_at = now()
 RETURNING id
 `
 
@@ -577,10 +582,17 @@ type PutMetadataClientParams struct {
 	AppID     uuid.UUID
 	ClientID  string
 	ExpiresAt *time.Time
+	Imported  bool
 }
 
+// A client's document, fetched, or imported by an operator: an imported copy has no expiry, since it's never fresh.
 func (q *Queries) PutMetadataClient(ctx context.Context, arg PutMetadataClientParams) (uuid.UUID, error) {
-	row := q.db.QueryRow(ctx, putMetadataClient, arg.AppID, arg.ClientID, arg.ExpiresAt)
+	row := q.db.QueryRow(ctx, putMetadataClient,
+		arg.AppID,
+		arg.ClientID,
+		arg.ExpiresAt,
+		arg.Imported,
+	)
 	var id uuid.UUID
 	err := row.Scan(&id)
 	return id, err

@@ -1,7 +1,7 @@
 -- name: ClientByClientID :one
 -- A client by the client_id it sends, with its app and the app's current version.
 SELECT c.id, c.client_id, c.client_type, c.metadata_fetched_at, c.metadata_expires_at, c.metadata_attempted_at,
-       a.id AS app_id, a.name, a.source, a.verified, a.status, v.id AS version_id, v.manifest
+       c.metadata_imported, a.id AS app_id, a.name, a.source, a.verified, a.status, v.id AS version_id, v.manifest
 FROM apps.clients c
 JOIN apps.apps a ON a.id = c.app_id
 JOIN apps.app_versions v ON v.id = a.current_version_id
@@ -33,11 +33,13 @@ SET current_version_id = coalesce((SELECT id FROM put),
 WHERE a.id = @app_id;
 
 -- name: PutMetadataClient :one
+-- A client's document, fetched, or imported by an operator: an imported copy has no expiry, since it's never fresh.
 INSERT INTO apps.clients (app_id, client_id, client_type, token_endpoint_auth_method, metadata_fetched_at,
-                          metadata_expires_at)
-VALUES (@app_id, @client_id, 'public', 'none', now(), @expires_at)
+                          metadata_expires_at, metadata_imported)
+VALUES (@app_id, @client_id, 'public', 'none', now(), @expires_at, @imported)
 ON CONFLICT (client_id) DO UPDATE SET metadata_fetched_at = now(), metadata_expires_at = excluded.metadata_expires_at,
-                                      metadata_attempted_at = NULL, updated_at = now()
+                                      metadata_attempted_at = NULL, metadata_imported = excluded.metadata_imported,
+                                      updated_at = now()
 RETURNING id;
 
 -- name: MarkMetadataAttempt :exec
@@ -45,9 +47,11 @@ RETURNING id;
 UPDATE apps.clients SET metadata_attempted_at = now(), updated_at = now() WHERE client_id = @client_id;
 
 -- name: ForgetMetadata :exec
--- A document gone (404, 410) or no longer valid: the copy kept never stands in again, whatever its host says next.
+-- A document gone (404, 410) or no longer valid: the copy kept, fetched or imported, never stands in again, whatever
+-- its host says next.
 UPDATE apps.clients
-SET metadata_fetched_at = NULL, metadata_expires_at = NULL, metadata_attempted_at = NULL, updated_at = now()
+SET metadata_fetched_at = NULL, metadata_expires_at = NULL, metadata_attempted_at = NULL, metadata_imported = false,
+    updated_at = now()
 WHERE client_id = @client_id;
 
 -- name: DeleteRedirectURIs :exec

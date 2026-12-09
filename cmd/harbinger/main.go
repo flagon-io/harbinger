@@ -12,6 +12,9 @@
 //	harbinger database-hosts
 //	                       say which kind of host each database URL names (pooled, direct, local or other), never
 //	                       the URL: run on a Machine, it checks the app's secrets (docs/engineering/deployment.md)
+//	harbinger import-client-document <client_id>
+//	                       record the metadata document on stdin as that client's, for one whose host refuses our
+//	                       servers: it stands in while a live fetch fails (docs/engineering/apps.md)
 //	harbinger healthcheck  ask the API on this machine for /livez, for a container's health check (the image has
 //	                       no shell or curl), and exit 0 if it answers 200
 package main
@@ -218,11 +221,13 @@ func command(cmd string) error {
 	case "database-hosts":
 		databaseHosts(os.Stdout, os.Getenv)
 		return nil
+	case "import-client-document":
+		return importClientDocument(ctx, os.Getenv, os.Args[2:], os.Stdin, os.Stdout)
 	case "healthcheck":
 		return healthcheck(ctx, os.Getenv("PORT"))
 	default:
-		return fmt.Errorf("unknown command %q: serve, migrate, seed, release, emails, database-hosts or healthcheck",
-			cmd)
+		return fmt.Errorf("unknown command %q: serve, migrate, seed, release, emails, database-hosts, "+
+			"import-client-document or healthcheck", cmd)
 	}
 }
 
