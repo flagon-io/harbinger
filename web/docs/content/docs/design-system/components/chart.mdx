@@ -1,0 +1,90 @@
+---
+title: Chart
+description: Figures over time or across categories, drawn with recharts in the system's colors.
+kind: reference
+owner: "@syntaqx"
+reviewed: 2026-12-08
+---
+
+<ComponentPreview name="chart/demo" />
+
+A chart shows a trend or a comparison at a glance: records created this week, opened against closed. shadcn's Chart
+is a thin layer over [recharts](https://recharts.github.io): `ChartContainer` sizes the chart and styles its axes and
+grid from the tokens, and `ChartTooltipContent` and `ChartLegendContent` draw recharts' tooltip and legend in the
+system's style. The chart itself is recharts' components.
+
+**Not for:** a single figure; that's a number on a [Card](/design-system/components/card). Exact values someone will
+read or copy are a [Table](/design-system/components/table), beside the chart or instead of it. A share of a whole is
+a Progress bar.
+
+```tsx
+import {
+  type ChartConfig,
+  ChartContainer,
+  ChartLegend,
+  ChartLegendContent,
+  ChartTooltip,
+  ChartTooltipContent,
+} from "@harbinger/ui/components/ui/chart";
+import { Bar, BarChart, XAxis } from "recharts";
+```
+
+## Examples
+
+### Two series, with a legend
+
+<ComponentPreview name="chart/line-with-legend" />
+
+## Props
+
+<PropsTable
+  of="ChartContainer"
+  props={[
+    {
+      name: "config",
+      type: "ChartConfig",
+      description: "Each series' label (and icon), by its dataKey; the tooltip and legend read it.",
+    },
+    {
+      name: "className",
+      type: "string",
+      description: "Its size: the container is a 16:9 box unless you give it a height.",
+    },
+    {
+      name: "initialDimension",
+      type: "{ width: number; height: number }",
+      default: "{ width: 320, height: 200 }",
+      description: "The size it renders at before it's measured.",
+    },
+  ]}
+/>
+
+<PropsTable
+  of="ChartTooltipContent"
+  props={[
+    {
+      name: "indicator",
+      type: '"dot" | "line" | "dashed"',
+      default: '"dot"',
+      description: "The mark beside each value.",
+    },
+    { name: "hideLabel", type: "boolean", default: "false", description: "Leaves out the category's label." },
+    { name: "nameKey", type: "string", description: "Which field names each entry, when it isn't the dataKey." },
+  ]}
+/>
+
+shadcn's [Chart](https://ui.shadcn.com/docs/components/base/chart) and recharts' own docs have the rest.
+
+## Accessibility
+
+- `accessibilityLayer` on the recharts chart makes it reachable by keyboard: arrow keys move between points and the
+  tooltip follows.
+- Color is never the only difference between series: a dashed line, a label, or direct labels on the bars.
+- Give the figures in text too, a table or a sentence, for anyone who can't see the chart.
+
+## House rules
+
+- Colors come from the `--chart-1` to `--chart-5` tokens, set on each series (`fill="var(--chart-2)"`). Not through the
+  config's `color` or `theme`: those write a `<style>` element at runtime, which our Content-Security-Policy refuses
+  without the response's nonce, so the colors would vanish in production.
+- Keep a chart small and simple: one question per chart.

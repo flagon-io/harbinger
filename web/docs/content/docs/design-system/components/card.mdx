@@ -1,0 +1,72 @@
+---
+title: Card
+description: A bordered surface that holds one thing, its heading, content and actions.
+kind: reference
+owner: "@syntaqx"
+reviewed: 2026-12-08
+---
+
+<ComponentPreview name="card/demo" />
+
+A card groups what belongs to one thing on its own surface: a workspace to pick from, a figure on an overview, a step of
+onboarding. It has a header (title, description and an action at its end), content and a footer.
+
+**Not for:** a settings page's sections, which sit on the page itself, never in a filled card; that's a
+SettingsSection. A list of similar rows is an
+[Item](/design-system/components/item) list or a [Table](/design-system/components/table). Don't nest cards.
+
+```tsx
+import {
+  Card,
+  CardAction,
+  CardContent,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from "@harbinger/ui/components/ui/card";
+```
+
+## Sizes
+
+<VariantsGrid>
+  <ComponentPreview name="card/size-default" title="Default" />
+  <ComponentPreview name="card/size-sm" title="Small" />
+</VariantsGrid>
+
+`size="sm"` tightens the padding and gaps, for cards in a grid.
+
+## Examples
+
+### Figures on an overview
+
+<ComponentPreview name="card/stats" align="start" />
+
+## Props
+
+<PropsTable
+  of="Card"
+  props={[
+    {
+      name: "size",
+      type: '"default" | "sm"',
+      default: '"default"',
+      description: "Its padding and the gap between its parts.",
+    },
+  ]}
+/>
+
+The parts are `<div>`s and take a div's props. `CardAction` sits at the header's end, beside the title and
+description. shadcn's [Card](https://ui.shadcn.com/docs/components/base/card) has the rest.
+
+## Accessibility
+
+- `CardTitle` is a `<div>`, not a heading. Where cards are a page's sections, put a heading at the right level inside
+  it (`<CardTitle><h2>…</h2></CardTitle>`), so the page's outline has them.
+- A card that's one link: make the title the link, not the whole card, so it has one clear name; or use an Item
+  rendered as a link.
+
+## House rules
+
+- Settings pages never use cards (SettingsSection).
+- One main action per card, in the footer or the header's action.

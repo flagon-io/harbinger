@@ -1,0 +1,77 @@
+---
+title: Badge
+description: A short label that qualifies something, such as a role or a state.
+kind: reference
+owner: "@syntaqx"
+reviewed: 2026-12-08
+---
+
+<ComponentPreview name="badge/demo" />
+
+A badge is a word or two beside what it qualifies: your role in a workspace, a token that's expired, a draft. It's
+read, not pressed.
+
+**Not for:** an action; that's a [Button](/design-system/components/button). A message about the page is an
+Alert. A count on its own (unread, due) can be a badge, but say what it counts.
+
+```tsx
+import { Badge, badgeVariants } from "@harbinger/ui/components/ui/badge";
+```
+
+## Variants
+
+<VariantsGrid>
+  <ComponentPreview name="badge/default" title="Default" />
+  <ComponentPreview name="badge/secondary" title="Secondary" />
+  <ComponentPreview name="badge/outline" title="Outline" />
+  <ComponentPreview name="badge/destructive" title="Destructive" />
+  <ComponentPreview name="badge/ghost" title="Ghost" />
+  <ComponentPreview name="badge/link" title="Link" />
+</VariantsGrid>
+
+- **Default**: the one that matters most in its list (Owner).
+- **Secondary**: the usual label (a role, a type).
+- **Outline**: a quieter state (Draft).
+- **Destructive**: something wrong that needs acting on (Expired).
+- **Ghost** and **link**: inline, with no fill; a link badge goes somewhere.
+
+## Examples
+
+### With an icon
+
+<ComponentPreview name="badge/with-icon" />
+
+### Beside a name
+
+<ComponentPreview name="badge/in-a-title" />
+
+## Props
+
+<PropsTable
+  props={[
+    {
+      name: "variant",
+      type: '"default" | "secondary" | "destructive" | "outline" | "ghost" | "link"',
+      default: '"default"',
+      description: "How much it stands out.",
+    },
+    {
+      name: "render",
+      type: "ReactElement",
+      description: "Renders it as another element, a link, keeping its look (Base UI).",
+    },
+  ]}
+/>
+
+shadcn's [Badge](https://ui.shadcn.com/docs/components/base/badge) has the rest.
+
+## Accessibility
+
+- A badge is text: its words must say what it means without its color ("Expired", not a red dot).
+- An icon in it is decoration (`aria-hidden`), marked `data-icon="inline-start"` for its spacing.
+- A badge that goes somewhere is a link (`render`), and gets a link's focus ring.
+
+## House rules
+
+- Never the brand's color: the brand marks what's current, never a status.
+- One or two words, sentence case.

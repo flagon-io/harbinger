@@ -1,0 +1,73 @@
+---
+title: Carousel
+description: A run of slides seen one, or a few, at a time.
+kind: reference
+owner: "@syntaqx"
+reviewed: 2026-12-08
+---
+
+<ComponentPreview name="carousel/demo" />
+
+A carousel shows a short run of things in turn, moved through with its buttons, a swipe or the arrow keys: the steps
+of getting started, a record's attached images, templates to pick from. It's shadcn's, over Embla.
+
+**Not for:** anything someone has to see, since most people never page past the first slide. Content to compare is a
+grid of [Cards](/design-system/components/card); panels to switch between are [Tabs](/design-system/components/tabs).
+
+```tsx
+import {
+  Carousel,
+  type CarouselApi,
+  CarouselContent,
+  CarouselItem,
+  CarouselNext,
+  CarouselPrevious,
+} from "@harbinger/ui/components/ui/carousel";
+```
+
+## Examples
+
+### Several at a time
+
+<ComponentPreview name="carousel/several" />
+
+### Which slide is showing
+
+<ComponentPreview name="carousel/with-count" />
+
+## Props
+
+<PropsTable
+  of="Carousel"
+  props={[
+    { name: "opts", type: "EmblaOptionsType", description: "Embla's options: align, loop, and the rest." },
+    {
+      name: "orientation",
+      type: '"horizontal" | "vertical"',
+      default: '"horizontal"',
+      description: "Which way it moves.",
+    },
+    {
+      name: "setApi",
+      type: "(api: CarouselApi) => void",
+      description: "Hands over Embla's API, to follow or move it.",
+    },
+    { name: "plugins", type: "EmblaPluginType[]", description: "Embla's plugins." },
+  ]}
+/>
+
+`CarouselItem`'s width is its `basis-*` class; `CarouselPrevious` and `CarouselNext` take Button's props and sit outside
+the carousel, so leave room either side. shadcn's [Carousel](https://ui.shadcn.com/docs/components/base/carousel) has
+the rest.
+
+## Accessibility
+
+- The carousel is a region (`aria-roledescription="carousel"`), and each item a group (`"slide"`). Name the carousel
+  with `aria-label`, and each slide with its place ("2 of 3").
+- The left and right arrow keys move it while focus is inside; the buttons say "Previous slide" and "Next slide".
+- Never move it on a timer; if it ever does, it needs a pause button.
+
+## House rules
+
+- Three to six slides. More is a list.
+- Nothing only on a later slide that someone needs to act.
