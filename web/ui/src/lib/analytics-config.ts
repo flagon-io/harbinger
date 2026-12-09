@@ -11,8 +11,11 @@ export type AnalyticsOptions = { nonce?: string; maskAllText: boolean };
  * The PostHog configuration, chosen for privacy first (docs/engineering/observability.md#privacy):
  *
  * - Memory persistence: no cookie and nothing in the browser's storage, so no banner asks anyone's consent. A visitor
- *   is someone new on each full page load; a signed-in person is identified again, by their user ID alone.
- * - Persons only for the identified, so an anonymous visitor never becomes a profile.
+ *   is someone new on each full page load; a signed-in person is identified again, by their user ID alone (a page
+ *   loaded signed in starts as them: ./analytics.ts's bootstrap).
+ * - Persons only for the identified, so an anonymous visitor never becomes a profile, and reuseAnonymousId: signing
+ *   in on a page never merges that page's anonymous visitor into the person. Each load's visitor is new, so merging
+ *   would pile a new ID onto someone every time they signed in, and tie what they did signed out to them.
  * - No autocapture of clicks or forms, no heatmaps: the events are the pages, the exceptions and the few we name.
  * - Pageviews counted by the page as its path changes (trackPageview), never by PostHog's own history listener too.
  * - Replay masks every input, and every word and picture wherever [data-private] marks a part of the page (sign-in,
@@ -31,6 +34,7 @@ export function analyticsConfig(settings: BrowserAnalytics, options: AnalyticsOp
     defaults: "2026-08-30",
     persistence: "memory",
     person_profiles: "identified_only",
+    reuseAnonymousId: true,
     autocapture: false,
     capture_dead_clicks: false,
     enable_heatmaps: false,

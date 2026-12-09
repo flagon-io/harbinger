@@ -106,6 +106,7 @@ test("the configuration keeps nothing in the browser and masks what's private", 
   assert.equal(config.autocapture, false);
   assert.equal(config.capture_pageview, false, "pages are counted by trackPageview alone, never twice");
   assert.equal(config.person_profiles, "identified_only");
+  assert.equal(config.reuseAnonymousId, true, "signing in never merges the page's anonymous visitor into the person");
   assert.equal(config.capture_exceptions, true);
   assert.deepEqual(config.session_recording, {
     maskAllInputs: true,
