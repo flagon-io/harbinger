@@ -78,9 +78,8 @@ One Go module at the root; one pnpm workspace over `web/*`.
 - **The Makefile and scripts run everywhere**: macOS's make 3.81 and bash 3.2, and Git Bash on Windows.
 - **Every change ships with its tests**, against real Postgres where there's a database: never a mock of what we own.
 - **Commits and pull requests**: Conventional Commits (`feat(tenants): add tenant creation`), imperative and lowercase,
-  with a body saying why. Pull requests are squash-merged, titled as their commit, under about 400 lines, with the
-  template's four sections. Sign off every commit (`git commit -s`): its `Signed-off-by:` trailer, matching the
-  commit's author, is the Developer Certificate of Origin, and CI's DCO check fails a pull request without it.
+  with a body saying why. Pull requests are squash-merged, titled as their commit, one per effort (follow-ups fold into
+  it; size is no reason to split one), with the template's four sections.
 - **Never leave anything running.** Stop every dev server, container and watcher you started.
 - **Diagrams are SVG files**, never ASCII art: beside the doc, referenced as an image (`web/docs/AGENTS.md`).
 - **Name the pattern, never another product** in docs, copy, commits and pull requests.

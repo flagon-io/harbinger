@@ -75,27 +75,6 @@ jobs:
       # Every test, with the race detector (it needs cgo, which Linux has).
       - run: make test-race
 
-  # The Developer Certificate of Origin (CONTRIBUTING.md#sign-off-your-commits): every commit the pull request adds
-  # carries a Signed-off-by trailer naming its author, merges from updating the branch aside. Only on a pull request:
-  # main's commits are GitHub's squash merges, signed by GitHub.
-  dco:
-    name: DCO
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      # The whole history, so both ends of the pull request's range are here.
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-      - run: make test-scripts
-      - name: Check every commit is signed off by its author
-        env:
-          BASE: ${{ github.event.pull_request.base.sha }}
-          HEAD: ${{ github.event.pull_request.head.sha }}
-        run: bash scripts/dco.sh "$BASE" "$HEAD"
-
   web:
     name: Web
     runs-on: ubuntu-latest

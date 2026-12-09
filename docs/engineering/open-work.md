@@ -52,7 +52,7 @@ Decide it, and change the sequence to match.
 ## Platform
 
 What [Universal capabilities](../product/universal-capabilities.md) found the core needs before its first module.
-Each is a design of its own first, in the engineering docs, then pull requests under about 400 lines.
+Each is a design of its own first, in the engineering docs, then its pull requests.
 
 ### The foundation's designs
 

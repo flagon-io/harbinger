@@ -815,7 +815,7 @@ So installable apps and hosted UI extensions arrive as additions:
 
 ## Delivery plan
 
-Each is one pull request, under about 400 lines, with its tests against real Postgres, two workspaces wherever there's
+Each is one pull request, with its tests against real Postgres, two workspaces wherever there's
 a tenant.
 
 **Phase 1: OAuth and MCP**
