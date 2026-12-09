@@ -27,7 +27,20 @@ import { Skeleton } from "@harbinger/ui/components/ui/skeleton";
   <ComponentPreview name="skeleton/card" title="Card" />
 </VariantsGrid>
 
-A skeleton is a block: its size and rounding are classes. Text lines are `h-4` (a line of `text-sm`), controls `h-9`.
+A skeleton is a block: its size and rounding are classes. Controls are `h-9`, small buttons `h-8`.
+
+## Lines of text, and the region
+
+Ours, beside it: `SkeletonText` is a line of text while it loads. Given the classes of the text it stands in for (or
+put inside that text's own element, a heading or a cell), it takes that line's height from the same font and leading,
+so it never guesses a height: `<SkeletonText className="w-40 text-sm" />`. `LoadingRegion` wraps what's loading: busy,
+said once to a screen reader ("Loading…"), with the layout classes of what replaces it.
+
+<ComponentPreview name="skeleton/loading-region" align="start" />
+
+```tsx
+import { LoadingRegion, SkeletonText } from "@harbinger/ui/components/loading";
+```
 
 ## Examples
 
@@ -38,15 +51,21 @@ A skeleton is a block: its size and rounding are classes. Text lines are `h-4` (
 ## Props
 
 Every prop is a `<div>`'s; `className` gives its size and shape. shadcn's
-[Skeleton](https://ui.shadcn.com/docs/components/base/skeleton) has the rest.
+[Skeleton](https://ui.shadcn.com/docs/components/base/skeleton) has the rest. `SkeletonText` takes a `<span>`'s,
+`LoadingRegion` a `<div>`'s and a `label` (`"Loading…"`).
 
 ## Accessibility
 
-- Skeletons are decoration. Mark the region that's loading with `aria-busy="true"` and a label ("Loading sessions"),
-  rather than labeling each block.
-- The pulse respects reduced motion where the browser asks for it, through Tailwind's `animate-pulse`.
+- Skeletons are decoration, empty and never read. Wrap what's loading in a `LoadingRegion`, which marks it busy and
+  says "Loading…" once, rather than labeling each block. Words already known (a page's title) are drawn as themselves,
+  and read.
+- Someone who asks for less motion gets no pulse: the design system ends every animation at once for them
+  (`globals.css`).
 
 ## House rules
 
-- A skeleton matches what replaces it: the same rows, at the same heights. A new row in the real thing adds one here in
-  the same change.
+- A skeleton matches what replaces it: the same layout, the same rows, at the same heights, at every width. Draw it
+  with the real thing's own parts where you can (its list, its section, its field), and its words where they're known
+  before the data, so only the data is a skeleton.
+- A component with a loading state keeps its skeleton beside it (`NameForm` and `NameFormSkeleton`), so the two change
+  together. A new row in the real thing adds one to its skeleton in the same change.
