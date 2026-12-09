@@ -45,3 +45,46 @@ DELETE FROM apps.redirect_uris WHERE client_id = @client_id;
 
 -- name: AddRedirectURI :exec
 INSERT INTO apps.redirect_uris (client_id, uri) VALUES (@client_id, @uri) ON CONFLICT DO NOTHING;
+
+-- name: CreateAuthorizationRequest :one
+-- As its person (database.AsUser).
+INSERT INTO apps.authorization_requests (client_id, app_version_id, redirect_uri, scopes, resource, state,
+                                         code_challenge)
+VALUES (@client_id, @app_version_id, @redirect_uri, @scopes, @resource, sqlc.narg(state), @code_challenge)
+RETURNING id, expires_at;
+
+-- name: LockAuthorizationRequest :one
+-- A live request of the person's (database.AsUser), held until the decision's transaction ends.
+SELECT * FROM apps.authorization_requests WHERE id = @id AND expires_at > now() FOR UPDATE;
+
+-- name: DeleteAuthorizationRequest :exec
+DELETE FROM apps.authorization_requests WHERE id = @id;
+
+-- name: LiveAuthorization :one
+-- The person's live grant to a client (database.AsUser), held until the transaction ends.
+SELECT * FROM apps.authorizations
+WHERE user_id = @user_id AND client_id = @client_id AND revoked_at IS NULL
+FOR UPDATE;
+
+-- name: AuthorizationWorkspaces :many
+SELECT tenant_id FROM apps.authorization_workspaces WHERE authorization_id = @authorization_id ORDER BY tenant_id;
+
+-- name: CreateAuthorization :one
+INSERT INTO apps.authorizations (client_id, app_version_id, scopes, workspace_mode)
+VALUES (@client_id, @app_version_id, @scopes, @workspace_mode)
+RETURNING id;
+
+-- name: UpdateAuthorization :exec
+UPDATE apps.authorizations
+SET scopes = @scopes, workspace_mode = @workspace_mode, app_version_id = @app_version_id, updated_at = now()
+WHERE id = @id;
+
+-- name: AddAuthorizationWorkspace :execrows
+INSERT INTO apps.authorization_workspaces (tenant_id, authorization_id, user_id, client_id)
+VALUES (@tenant_id, @authorization_id, @user_id, @client_id)
+ON CONFLICT DO NOTHING;
+
+-- name: CreateAuthorizationCode :exec
+INSERT INTO apps.authorization_codes (code_hash, authorization_id, user_id, client_id, redirect_uri, code_challenge,
+                                      scopes, resource)
+VALUES (@code_hash, @authorization_id, @user_id, @client_id, @redirect_uri, @code_challenge, @scopes, @resource);

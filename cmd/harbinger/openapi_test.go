@@ -67,6 +67,11 @@ var postsWithoutKeys = map[string]bool{
 	"create-current-user-email-verification": true,
 	// TODO: accept keys here once identity's rework lands; it shares its claim with POST /sign-ups, which does.
 	"create-sign-in-code": true,
+	// A retry keeps another request, for 10 minutes, harmless: only the one a decision names is used.
+	"create-authorization-request": true,
+	// Its answer carries a code, which a key would keep, to replay; and the first decision uses its request up, so a
+	// retry is 404.
+	"create-authorization-request-decision": true,
 }
 
 // publicOperations are those anyone may call, declaring no Security, and why. Every other operation declares the

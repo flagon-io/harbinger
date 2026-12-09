@@ -358,9 +358,10 @@ scope="user:read workspaces:read"`.
 2. It reads the resource metadata, then the authorization server's.
 3. It sends the browser to `https://useharbinger.com/oauth/authorize` with `response_type=code`, `client_id`,
    `redirect_uri`, `scope`, `state`, `code_challenge` (S256) and `resource=https://mcp.useharbinger.com`.
-4. www passes the parameters to `POST /authorization-requests`. Until the client and redirect URI check out, an error
-   is shown on www, and the browser is never sent to an unverified `redirect_uri`. After that, errors go back to the
-   client by redirect, with `state` and `iss`.
+4. www passes the parameters to `POST /authorization-requests`. Until the client and redirect URI check out, it's 422,
+   an error shown on www, and the browser is never sent to an unverified `redirect_uri`. After that, errors go back to
+   the client by redirect, with `state` and `iss`: the operation answers 200 with only `redirect_to`. A request that
+   checks out is kept, as the person's, for 10 minutes, and the answer is what consent shows.
 5. The person signs in if they haven't, and sees consent ([Consent](#consent)).
 6. On approval, `POST /authorization-requests/{id}/decisions` records the grant, mints a code and returns the redirect
    URL: `redirect_uri?code=hbc_…&state=…&iss=https://api.useharbinger.com` (RFC 9207). www sends the browser there
@@ -400,12 +401,16 @@ Consent is a www page, with its frame-ancestors `'none'`, like every other.
 - **Nothing's skipped for a client that isn't trusted.** A request the grant already covers still shows a one-click
   "continue" screen to a metadata-document or unverified client. Only a verified, registered client with a covering
   grant is redirected straight back. The spec says to auto-redirect only to trusted redirect URIs.
-- **Step-up for power.** Approving a write scope, or "all my workspaces", asks for a recent sign-in, within 10 minutes,
-  the same as making a personal access token. The decisions operation answers 401 with
-  `error="insufficient_user_authentication"`, as `httpapi.RecentSignIn` does, www signs the person in again, and the
-  decision is retried.
-- **The person is told.** A new grant, or a grant that grows, emails the person's primary address, the same way a new
-  personal access token does, and writes to the [security log](#the-security-log).
+- **Step-up for power.** Approving a write scope the grant doesn't hold yet, or "all my workspaces" when the grant
+  doesn't reach them yet, asks for a recent sign-in, within 10 minutes, the same as making a personal access token.
+  The decisions operation answers 401 with `error="insufficient_user_authentication"`, as `httpapi.RecentSignIn`
+  does, and keeps the request; www signs the person in again, and the decision is retried.
+- **The person is told.** A new grant, or a grant that grows, writes to the person's
+  [security log](#the-security-log), in the grant's own transaction. The email to their primary address, and the
+  entries in the workspaces' logs, wait for apps' HTTP clients of identity (which knows the address) and tenants
+  (which knows the membership): apps can't yet tell whether the person belongs to a workspace they pick, so it records
+  the pick and writes nothing to that workspace. The edge checks the membership on every request a token makes, so a
+  pick the person isn't a member of reaches nothing.
 
 ### Tokens
 

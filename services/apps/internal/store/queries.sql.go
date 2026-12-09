@@ -12,6 +12,32 @@ import (
 	"uuid"
 )
 
+const addAuthorizationWorkspace = `-- name: AddAuthorizationWorkspace :execrows
+INSERT INTO apps.authorization_workspaces (tenant_id, authorization_id, user_id, client_id)
+VALUES ($1, $2, $3, $4)
+ON CONFLICT DO NOTHING
+`
+
+type AddAuthorizationWorkspaceParams struct {
+	TenantID        uuid.UUID
+	AuthorizationID uuid.UUID
+	UserID          uuid.UUID
+	ClientID        uuid.UUID
+}
+
+func (q *Queries) AddAuthorizationWorkspace(ctx context.Context, arg AddAuthorizationWorkspaceParams) (int64, error) {
+	result, err := q.db.Exec(ctx, addAuthorizationWorkspace,
+		arg.TenantID,
+		arg.AuthorizationID,
+		arg.UserID,
+		arg.ClientID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const addRedirectURI = `-- name: AddRedirectURI :exec
 INSERT INTO apps.redirect_uris (client_id, uri) VALUES ($1, $2) ON CONFLICT DO NOTHING
 `
@@ -24,6 +50,30 @@ type AddRedirectURIParams struct {
 func (q *Queries) AddRedirectURI(ctx context.Context, arg AddRedirectURIParams) error {
 	_, err := q.db.Exec(ctx, addRedirectURI, arg.ClientID, arg.Uri)
 	return err
+}
+
+const authorizationWorkspaces = `-- name: AuthorizationWorkspaces :many
+SELECT tenant_id FROM apps.authorization_workspaces WHERE authorization_id = $1 ORDER BY tenant_id
+`
+
+func (q *Queries) AuthorizationWorkspaces(ctx context.Context, authorizationID uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, authorizationWorkspaces, authorizationID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var tenant_id uuid.UUID
+		if err := rows.Scan(&tenant_id); err != nil {
+			return nil, err
+		}
+		items = append(items, tenant_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const clientByClientID = `-- name: ClientByClientID :one
@@ -71,6 +121,109 @@ func (q *Queries) ClientByClientID(ctx context.Context, clientID string) (Client
 	return i, err
 }
 
+const createAuthorization = `-- name: CreateAuthorization :one
+INSERT INTO apps.authorizations (client_id, app_version_id, scopes, workspace_mode)
+VALUES ($1, $2, $3, $4)
+RETURNING id
+`
+
+type CreateAuthorizationParams struct {
+	ClientID      uuid.UUID
+	AppVersionID  uuid.UUID
+	Scopes        []string
+	WorkspaceMode string
+}
+
+func (q *Queries) CreateAuthorization(ctx context.Context, arg CreateAuthorizationParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, createAuthorization,
+		arg.ClientID,
+		arg.AppVersionID,
+		arg.Scopes,
+		arg.WorkspaceMode,
+	)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
+const createAuthorizationCode = `-- name: CreateAuthorizationCode :exec
+INSERT INTO apps.authorization_codes (code_hash, authorization_id, user_id, client_id, redirect_uri, code_challenge,
+                                      scopes, resource)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+`
+
+type CreateAuthorizationCodeParams struct {
+	CodeHash        []byte
+	AuthorizationID uuid.UUID
+	UserID          uuid.UUID
+	ClientID        uuid.UUID
+	RedirectUri     string
+	CodeChallenge   string
+	Scopes          []string
+	Resource        string
+}
+
+func (q *Queries) CreateAuthorizationCode(ctx context.Context, arg CreateAuthorizationCodeParams) error {
+	_, err := q.db.Exec(ctx, createAuthorizationCode,
+		arg.CodeHash,
+		arg.AuthorizationID,
+		arg.UserID,
+		arg.ClientID,
+		arg.RedirectUri,
+		arg.CodeChallenge,
+		arg.Scopes,
+		arg.Resource,
+	)
+	return err
+}
+
+const createAuthorizationRequest = `-- name: CreateAuthorizationRequest :one
+INSERT INTO apps.authorization_requests (client_id, app_version_id, redirect_uri, scopes, resource, state,
+                                         code_challenge)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
+RETURNING id, expires_at
+`
+
+type CreateAuthorizationRequestParams struct {
+	ClientID      uuid.UUID
+	AppVersionID  uuid.UUID
+	RedirectUri   string
+	Scopes        []string
+	Resource      string
+	State         *string
+	CodeChallenge string
+}
+
+type CreateAuthorizationRequestRow struct {
+	ID        uuid.UUID
+	ExpiresAt time.Time
+}
+
+// As its person (database.AsUser).
+func (q *Queries) CreateAuthorizationRequest(ctx context.Context, arg CreateAuthorizationRequestParams) (CreateAuthorizationRequestRow, error) {
+	row := q.db.QueryRow(ctx, createAuthorizationRequest,
+		arg.ClientID,
+		arg.AppVersionID,
+		arg.RedirectUri,
+		arg.Scopes,
+		arg.Resource,
+		arg.State,
+		arg.CodeChallenge,
+	)
+	var i CreateAuthorizationRequestRow
+	err := row.Scan(&i.ID, &i.ExpiresAt)
+	return i, err
+}
+
+const deleteAuthorizationRequest = `-- name: DeleteAuthorizationRequest :exec
+DELETE FROM apps.authorization_requests WHERE id = $1
+`
+
+func (q *Queries) DeleteAuthorizationRequest(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deleteAuthorizationRequest, id)
+	return err
+}
+
 const deleteRedirectURIs = `-- name: DeleteRedirectURIs :exec
 DELETE FROM apps.redirect_uris WHERE client_id = $1
 `
@@ -78,6 +231,60 @@ DELETE FROM apps.redirect_uris WHERE client_id = $1
 func (q *Queries) DeleteRedirectURIs(ctx context.Context, clientID uuid.UUID) error {
 	_, err := q.db.Exec(ctx, deleteRedirectURIs, clientID)
 	return err
+}
+
+const liveAuthorization = `-- name: LiveAuthorization :one
+SELECT id, user_id, client_id, app_version_id, scopes, workspace_mode, created_at, updated_at, last_used_at, revoked_at FROM apps.authorizations
+WHERE user_id = $1 AND client_id = $2 AND revoked_at IS NULL
+FOR UPDATE
+`
+
+type LiveAuthorizationParams struct {
+	UserID   uuid.UUID
+	ClientID uuid.UUID
+}
+
+// The person's live grant to a client (database.AsUser), held until the transaction ends.
+func (q *Queries) LiveAuthorization(ctx context.Context, arg LiveAuthorizationParams) (AppsAuthorization, error) {
+	row := q.db.QueryRow(ctx, liveAuthorization, arg.UserID, arg.ClientID)
+	var i AppsAuthorization
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.ClientID,
+		&i.AppVersionID,
+		&i.Scopes,
+		&i.WorkspaceMode,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.LastUsedAt,
+		&i.RevokedAt,
+	)
+	return i, err
+}
+
+const lockAuthorizationRequest = `-- name: LockAuthorizationRequest :one
+SELECT id, user_id, client_id, app_version_id, redirect_uri, scopes, resource, state, code_challenge, created_at, expires_at FROM apps.authorization_requests WHERE id = $1 AND expires_at > now() FOR UPDATE
+`
+
+// A live request of the person's (database.AsUser), held until the decision's transaction ends.
+func (q *Queries) LockAuthorizationRequest(ctx context.Context, id uuid.UUID) (AppsAuthorizationRequest, error) {
+	row := q.db.QueryRow(ctx, lockAuthorizationRequest, id)
+	var i AppsAuthorizationRequest
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.ClientID,
+		&i.AppVersionID,
+		&i.RedirectUri,
+		&i.Scopes,
+		&i.Resource,
+		&i.State,
+		&i.CodeChallenge,
+		&i.CreatedAt,
+		&i.ExpiresAt,
+	)
+	return i, err
 }
 
 const putMetadataApp = `-- name: PutMetadataApp :one
@@ -171,4 +378,27 @@ func (q *Queries) RedirectURIs(ctx context.Context, clientID uuid.UUID) ([]strin
 		return nil, err
 	}
 	return items, nil
+}
+
+const updateAuthorization = `-- name: UpdateAuthorization :exec
+UPDATE apps.authorizations
+SET scopes = $1, workspace_mode = $2, app_version_id = $3, updated_at = now()
+WHERE id = $4
+`
+
+type UpdateAuthorizationParams struct {
+	Scopes        []string
+	WorkspaceMode string
+	AppVersionID  uuid.UUID
+	ID            uuid.UUID
+}
+
+func (q *Queries) UpdateAuthorization(ctx context.Context, arg UpdateAuthorizationParams) error {
+	_, err := q.db.Exec(ctx, updateAuthorization,
+		arg.Scopes,
+		arg.WorkspaceMode,
+		arg.AppVersionID,
+		arg.ID,
+	)
+	return err
 }
