@@ -76,7 +76,7 @@ test("coming soon, every page goes to /, but not / or its assets", () => {
     "/sitemap.xml",
     "/manifest.webmanifest",
     "/icon.svg",
-    "/apple-icon",
+    "/apple-icon.png",
     "/icons/192.png",
     "/brand/email/wordmark-void-on-bone@2x.png",
   ]) {

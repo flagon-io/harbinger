@@ -96,7 +96,7 @@ export const livenessPath = "/livez";
 export const readinessPath = "/readyz";
 
 /** What crawlers, browsers and launchers read at the site's root, served as they are even while it's coming soon. */
-const siteFiles = ["/robots.txt", "/sitemap.xml", "/manifest.webmanifest", "/icon.svg", "/apple-icon"];
+const siteFiles = ["/robots.txt", "/sitemap.xml", "/manifest.webmanifest", "/icon.svg", "/apple-icon.png"];
 
 /**
  * Where a request goes while the app is coming soon: every page to /, the coming-soon page, for now (307, so nothing

@@ -65,10 +65,21 @@ test("the blade leaves the left stem where an H's crossbar sits, leaving the ope
   assert.ok(heelTop < heelUnder);
 });
 
-test("the hinted app icon keeps its mark on whole-pixel stems, inside the tile's corners", () => {
+test("the hinted favicon keeps its mark on whole-pixel stems, inside the tile's rounded corners", () => {
   const b = bounds(iconSmall.d);
-  assert.ok(b.minX >= 2 && b.maxX <= iconSmall.size - 2 && b.minY >= 2 && b.maxY <= iconSmall.size - 2);
-  for (const [, x] of iconSmall.d.matchAll(/M([\d.]+) 13V/g)) assert.ok(Number.isInteger(Number(x)), `a stem at ${x}`);
+  assert.ok(b.minX >= 2 && b.minY >= 2 && b.maxY <= iconSmall.size - 2, "the mark leaves a margin of two");
+  const stems = [...iconSmall.d.matchAll(/M([\d.]+) 14V[\d.]+L([\d.]+) /g)].map((m) => [Number(m[1]), Number(m[2])]);
+  assert.equal(stems.length, 2);
+  for (const [left, right] of stems) {
+    assert.ok(Number.isInteger(left) && Number.isInteger(right), `a stem at ${left}`);
+    assert.equal(right - left, 3, "a stem three pixels wide");
+  }
+  // The blade's point, its rightmost, stays inside the top right corner's curve.
+  const { size, radius } = iconSmall;
+  const nums = iconSmall.d.match(/[\d.]+/g)!.map(Number);
+  const i = nums.findIndex((n, j) => j % 2 === 0 && n === b.maxX);
+  const corner = Math.hypot(b.maxX - (size - radius), Math.max(0, radius - nums[i + 1]));
+  assert.ok(b.maxX <= size - 1 && corner < radius - 1, "the blade's point reaches the tile's corner");
   assert.ok(iconSmall.radius / iconSmall.size > 0.2 && iconSmall.radius / iconSmall.size < 0.25);
 });
 
@@ -125,7 +136,7 @@ test("the app icon's mark sits inside its tile, nudged right of center, the same
     assert.ok(Math.hypot(px - 256, py - 256) < r, "the maskable icon's mark reaches the crop");
   }
   assert.equal(markColors.tile, palette.void);
-  assert.equal(markColors.mark, palette.bone);
+  assert.equal(markColors.mark, palette.acid);
 });
 
 test("brand/'s files and the sites' favicons draw the mark as brand.ts does", () => {
@@ -140,6 +151,6 @@ test("brand/'s files and the sites' favicons draw the mark as brand.ts does", ()
   }
   assert.ok(read("brand/harbinger-app-icon.svg").includes(`d="${mark.d}"`), "the app icon's mark");
   for (const file of ["brand/harbinger-favicon.svg", "web/www/app/icon.svg", "web/docs/app/icon.svg"]) {
-    assert.ok(read(file).includes(`d="${markSmall.d}"`), `${file}'s mark`);
+    assert.ok(read(file).includes(`d="${iconSmall.d}"`), `${file}'s mark`);
   }
 });

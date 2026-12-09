@@ -66,15 +66,22 @@ seed-missing: migrate
 
 ## generate: regenerate each service's sqlc queries (services/*/internal/store) from its migrations and queries.sql,
 ## www's copy of the seeded accounts (web/www/lib/seeded-accounts.json) from internal/seed, and the design system's
-## email gallery (web/docs/generated/emails, which its one page lists) from each service's email previews
-generate:
+## email gallery (web/docs/generated/emails, which its one page lists) from each service's email previews, and the
+## icons (make icons)
+generate: icons
 	@for dir in $(SQLC_DIRS); do echo "sqlc generate $$dir"; (cd $$dir && $(SQLC) generate) || exit 1; done
 	go generate ./internal/seed
 	go run ./cmd/harbinger emails
 
-## generate-check: fail if any service's generated queries, www's copy of the seeded accounts, or the email gallery
-## are out of date
+## icons: draw every icon file from the mark (web/ui/src/lib/icons.ts): each site's favicons, its home screen and
+## manifest icons, the MCP page's favicon and brand/'s app icon and favicon
+icons:
+	node web/ui/scripts/icons.ts
+
+## generate-check: fail if any service's generated queries, www's copy of the seeded accounts, the email gallery or
+## the icons are out of date
 generate-check:
+	@node web/ui/scripts/icons.ts --check || { echo "run make generate"; exit 1; }
 	@for dir in $(SQLC_DIRS); do echo "sqlc diff $$dir"; (cd $$dir && $(SQLC) diff) || { echo "run make generate"; exit 1; }; done
 	@go test ./internal/seed -run TestJSONIsCurrent -count=1 >/dev/null || { echo "run make generate"; exit 1; }
 	@go test ./cmd/harbinger -run TestEmailGalleryIsCurrent -count=1 >/dev/null || { echo "run make generate"; exit 1; }
