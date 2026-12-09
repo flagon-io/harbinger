@@ -1,12 +1,12 @@
 "use client";
 
-import { SkeletonText } from "@harbinger/ui/components/loading";
 import { Checkbox } from "@harbinger/ui/components/ui/checkbox";
 import { FieldDescription, FieldError, FieldLegend, FieldSet } from "@harbinger/ui/components/ui/field";
 import { Label } from "@harbinger/ui/components/ui/label";
-import { Skeleton } from "@harbinger/ui/components/ui/skeleton";
 
 import { scopeAreas, type Scope } from "@/lib/tokens";
+
+import { descriptionClass, rowClass } from "./new-token-form-skeleton";
 
 // The scopes a token is granted, as a bordered table grouped by area (the part of a name before its first colon):
 // each scope a checkbox with what it allows beside it. An area of more than one scope gets a row of its own choosing
@@ -121,45 +121,5 @@ function ScopeRow({
         {description}
       </p>
     </div>
-  );
-}
-
-const rowClass = "grid gap-x-6 gap-y-0.5 px-4 py-1.5 sm:grid-cols-[minmax(0,15rem)_1fr]";
-const descriptionClass = (nested: boolean) =>
-  nested ? "ps-14 text-sm text-muted-foreground sm:ps-0" : "ps-7 text-sm text-muted-foreground sm:ps-0";
-
-/**
- * The scopes while the catalog loads: the same legend and line, and the same table, an area's row over each of its
- * scopes', drawn with the rows' own classes. `areas` is how many scopes each area has; a new scope in the catalog
- * adds one here.
- */
-export function ScopeFieldsSkeleton({ areas }: { areas: readonly number[] }) {
-  return (
-    <FieldSet>
-      <FieldLegend variant="label">Scopes</FieldLegend>
-      <FieldDescription>What this token may do as you. Choose only what it needs.</FieldDescription>
-      <div className="flex flex-col divide-y rounded-lg border">
-        {areas.map((count, area) => (
-          <div key={area} className="py-1.5">
-            {Array.from({ length: count > 1 ? count + 1 : 1 }, (_, i) => {
-              const nested = count > 1 && i > 0;
-              return (
-                <div key={i} className={rowClass}>
-                  <div className={nested ? "flex min-w-0 items-center gap-3 ps-7" : "flex min-w-0 items-center gap-3"}>
-                    <Skeleton className="size-4 shrink-0 rounded-sm" />
-                    <SkeletonText className="w-28 font-mono text-sm" />
-                  </div>
-                  <span className={`block ${descriptionClass(nested)}`}>
-                    <SkeletonText className="w-64" />
-                    {/* A scope's line takes two on a phone, under its name. */}
-                    {nested && <SkeletonText className="w-32 sm:hidden" />}
-                  </span>
-                </div>
-              );
-            })}
-          </div>
-        ))}
-      </div>
-    </FieldSet>
   );
 }

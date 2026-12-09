@@ -3,8 +3,8 @@ import { SettingsSection } from "@harbinger/ui/components/settings-section";
 
 import { ListSkeleton, SettingsLoading } from "@/app/settings/_settings/settings-header";
 
-import { GeneralHeader } from "./general-header";
-import { WorkspaceFormSkeleton } from "./workspace-form";
+import { GeneralHeader } from "../general-header";
+import { WorkspaceFormSkeleton } from "../workspace-form-skeleton";
 
 // The workspace's General page while it loads: the page's words, the name and address form drawn by its own
 // skeleton (what's said of it depends on your role), then the danger zone in its words, with an owner's two rows

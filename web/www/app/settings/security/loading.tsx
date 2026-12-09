@@ -2,7 +2,7 @@ import { SkeletonText } from "@harbinger/ui/components/loading";
 import { SettingsSection } from "@harbinger/ui/components/settings-section";
 
 import { ButtonSkeleton, SettingsLoading } from "../_settings/settings-header";
-import { PasswordFormSkeleton } from "./password-form";
+import { PasswordFormSkeleton } from "./password-form-skeleton";
 import { MoreWays, SecurityHeader } from "./security-sections";
 
 // Password and security while it loads: the page's words; the password's section, which says whether you have one,

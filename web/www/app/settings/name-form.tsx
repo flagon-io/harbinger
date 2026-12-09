@@ -5,7 +5,6 @@ import { type FormEvent, useRef, useState } from "react";
 import { FormField, useFocusFirstInvalid } from "@harbinger/ui/components/form-field";
 import { Button } from "@harbinger/ui/components/ui/button";
 import { Input } from "@harbinger/ui/components/ui/input";
-import { Skeleton } from "@harbinger/ui/components/ui/skeleton";
 import { Spinner } from "@harbinger/ui/components/ui/spinner";
 import { toast } from "@harbinger/ui/components/ui/toast";
 
@@ -13,23 +12,8 @@ import { errorFor, formMessage } from "@/lib/forms";
 
 import type { ActionResult } from "./_settings/action-result";
 import { FailedAlert } from "./_settings/failed-alert";
+import { description } from "./name-form-skeleton";
 import { updateName } from "./profile-actions";
-
-const description = "Leave it empty to be shown by your email.";
-
-/** The form while your name loads: the same field, its control a skeleton, and its button over the rule. */
-export function NameFormSkeleton() {
-  return (
-    <div className="flex flex-col gap-4">
-      <FormField label="Name" description={description}>
-        {() => <Skeleton className="h-9 w-full sm:max-w-md" />}
-      </FormField>
-      <div className="flex justify-end border-t pt-4">
-        <Skeleton className="h-9 w-24" />
-      </div>
-    </div>
-  );
-}
 
 // Your name, as people in your workspaces see it: saved when you say so, and said in a toast. Left empty, you're
 // shown by your email instead. Save is offered only once it differs from what's kept.

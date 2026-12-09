@@ -4,9 +4,7 @@ import { type FormEvent, useRef, useState } from "react";
 
 import { FormField, useFocusFirstInvalid } from "@harbinger/ui/components/form-field";
 import { Button } from "@harbinger/ui/components/ui/button";
-import { SkeletonText } from "@harbinger/ui/components/loading";
 import { Input } from "@harbinger/ui/components/ui/input";
-import { Skeleton } from "@harbinger/ui/components/ui/skeleton";
 import { Spinner } from "@harbinger/ui/components/ui/spinner";
 import { toast } from "@harbinger/ui/components/ui/toast";
 
@@ -17,34 +15,6 @@ import { errorFor, formMessage } from "@/lib/forms";
 import { can } from "@/lib/workspaces";
 
 import { updateWorkspace } from "./actions";
-
-/**
- * The form while the workspace loads: the same two fields in their words, their controls skeletons, the address's
- * hint (which starts with the address itself) as its lines, two on a wide screen and three on a phone, and Save over
- * its rule, as an owner or admin sees it.
- */
-export function WorkspaceFormSkeleton() {
-  return (
-    <div className="flex flex-col gap-4">
-      <FormField label="Name">{() => <Skeleton className="h-9 w-full sm:max-w-md" />}</FormField>
-      <FormField
-        label="Address"
-        description={
-          <>
-            <SkeletonText className="w-full" />
-            <SkeletonText className="w-full sm:hidden" />
-            <SkeletonText className="w-1/3" />
-          </>
-        }
-      >
-        {() => <Skeleton className="h-9 w-full sm:max-w-md" />}
-      </FormField>
-      <div className="flex justify-end border-t pt-4">
-        <Skeleton className="h-9 w-16" />
-      </div>
-    </div>
-  );
-}
 
 // The workspace's name and slug, in one form: each field editable only by a role the API lets change it (a disabled
 // one isn't sent), and Save offered once something differs from what's kept. A new slug moves the page with it.

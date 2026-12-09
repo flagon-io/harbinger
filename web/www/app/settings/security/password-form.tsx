@@ -6,7 +6,6 @@ import { FormField, useFocusFirstInvalid } from "@harbinger/ui/components/form-f
 import { Button } from "@harbinger/ui/components/ui/button";
 import { FieldGroup } from "@harbinger/ui/components/ui/field";
 import { Input } from "@harbinger/ui/components/ui/input";
-import { Skeleton } from "@harbinger/ui/components/ui/skeleton";
 import { Spinner } from "@harbinger/ui/components/ui/spinner";
 import { toast } from "@harbinger/ui/components/ui/toast";
 
@@ -16,28 +15,7 @@ import type { ActionResult } from "../_settings/action-result";
 import { FailedAlert } from "../_settings/failed-alert";
 import { useStepUp } from "../_settings/step-up";
 import { setPassword } from "./actions";
-
-const newPasswordHint =
-  "At least 15 characters. A few unrelated words make a strong one; one known from a data breach is refused.";
-
-/** The form while who you are loads: the same fields (the current password's only with one), and its button. */
-export function PasswordFormSkeleton({ hasPassword }: { hasPassword: boolean }) {
-  return (
-    <div className="flex flex-col gap-4">
-      <FieldGroup>
-        {hasPassword && <FormField label="Current password">{() => <Skeleton className={control} />}</FormField>}
-        <FormField label="New password" description={newPasswordHint}>
-          {() => <Skeleton className={control} />}
-        </FormField>
-      </FieldGroup>
-      <div className="flex justify-end border-t pt-4">
-        <Skeleton className="h-9 w-36" />
-      </div>
-    </div>
-  );
-}
-
-const control = "h-9 w-full sm:max-w-md";
+import { newPasswordHint } from "./password-form-skeleton";
 
 // Changing your password, or setting one if you sign in only by codes (hasPassword says which: only a change needs
 // the current one). It confirms it's you first when the API asks. Done, the fields are cleared and a toast says what

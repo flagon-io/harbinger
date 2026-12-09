@@ -5,10 +5,10 @@ import { SettingsSection } from "@harbinger/ui/components/settings-section";
 import { api, type Member, workspaceBySlug } from "@/lib/api";
 import { can } from "@/lib/workspaces";
 
-import { MembersOnly } from "../members-only";
-import { DangerZone } from "./danger-zone";
-import { GeneralHeader } from "./general-header";
-import { WorkspaceForm } from "./workspace-form";
+import { MembersOnly } from "../../members-only";
+import { DangerZone } from "../danger-zone";
+import { GeneralHeader } from "../general-header";
+import { WorkspaceForm } from "../workspace-form";
 
 export const metadata: Metadata = { title: "Workspace settings" };
 

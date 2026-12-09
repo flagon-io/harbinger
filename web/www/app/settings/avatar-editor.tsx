@@ -14,7 +14,6 @@ import {
   DialogTitle,
 } from "@harbinger/ui/components/ui/dialog";
 import { Label } from "@harbinger/ui/components/ui/label";
-import { Skeleton } from "@harbinger/ui/components/ui/skeleton";
 import { Slider } from "@harbinger/ui/components/ui/slider";
 import { Spinner } from "@harbinger/ui/components/ui/spinner";
 import { toast } from "@harbinger/ui/components/ui/toast";
@@ -31,24 +30,10 @@ import {
 } from "@/lib/avatars";
 
 import { FailedAlert } from "./_settings/failed-alert";
+import { hint } from "./avatar-editor-skeleton";
 import { removeAvatar, setAvatar, startAvatarUpload } from "./profile-actions";
 
 type Failure = { message: string; requestId?: string };
-
-const hint = "A PNG, JPEG, WebP or GIF. It's cropped to a square.";
-
-/** The picture while who you are loads: the avatar's circle, its button, and the same hint under it. */
-export function AvatarEditorSkeleton() {
-  return (
-    <div className="flex flex-col items-start gap-4 sm:flex-row sm:items-center">
-      <Skeleton className="size-24 rounded-full" />
-      <div className="flex flex-col gap-2">
-        <Skeleton className="h-8 w-40" />
-        <p className="text-sm text-muted-foreground">{hint}</p>
-      </div>
-    </div>
-  );
-}
 
 // Your picture: shown large, with a way to upload a new one and to remove it. A new one is cropped to a square in the
 // browser (from the middle, zoomed in to frame it), drawn at AVATAR_SIDE pixels as WebP, and uploaded straight to

@@ -11,7 +11,6 @@ import { Button, buttonVariants } from "@harbinger/ui/components/ui/button";
 import { FieldGroup } from "@harbinger/ui/components/ui/field";
 import { Input } from "@harbinger/ui/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@harbinger/ui/components/ui/select";
-import { Skeleton } from "@harbinger/ui/components/ui/skeleton";
 import { Spinner } from "@harbinger/ui/components/ui/spinner";
 
 import { errorFor, formMessage } from "@/lib/forms";
@@ -20,7 +19,7 @@ import { useIdempotencyKey } from "@/lib/use-idempotency-key";
 
 import { useStepUp } from "../../_settings/step-up";
 import { type CreateTokenResult, createToken } from "./actions";
-import { ScopeFields, ScopeFieldsSkeleton } from "./scope-fields";
+import { ScopeFields } from "./scope-fields";
 
 const subscribe = () => () => {};
 const dateOf = (iso: string) => new Date(iso).toLocaleDateString(undefined, { dateStyle: "medium" });
@@ -152,31 +151,6 @@ export function NewTokenForm({ scopes }: { scopes: readonly Scope[] }) {
         </Button>
       </div>
     </form>
-  );
-}
-
-/**
- * The form while the scopes load, drawn with the form's own fields and words: its controls and the scopes' rows are
- * skeletons, at their sizes. `areas` is how many scopes each of the catalog's areas has.
- */
-export function NewTokenFormSkeleton({ areas }: { areas: readonly number[] }) {
-  const expiration = EXPIRATIONS.find((e) => e.value === DEFAULT_EXPIRATION)?.label ?? "";
-  return (
-    <div className="flex flex-col gap-6">
-      <FieldGroup>
-        <FormField label="Name" description="What's this token for?">
-          {() => <Skeleton className="h-9 w-full sm:max-w-md" />}
-        </FormField>
-        <FormField label="Expiration" description={`It stops working ${expiration} from now.`}>
-          {() => <Skeleton className="h-9 w-full sm:w-72" />}
-        </FormField>
-        <ScopeFieldsSkeleton areas={areas} />
-      </FieldGroup>
-      <div className="flex justify-end gap-2 border-t pt-6">
-        <Skeleton className="h-9 w-20" />
-        <Skeleton className="h-9 w-36" />
-      </div>
-    </div>
   );
 }
 

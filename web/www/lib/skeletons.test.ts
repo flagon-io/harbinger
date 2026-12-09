@@ -32,14 +32,35 @@ test("every signed-in page has a loading state", () => {
 // them the loading state draws, the page draws too.
 test("a settings loading state draws the words its page does", () => {
   const problems: string[] = [];
-  for (const page of pagesUnder("settings")) {
+  for (const page of [...pagesUnder("settings"), ...pagesUnder("[workspace]/settings")]) {
     const loading = join(dirname(page), "loading.tsx");
     if (!existsSync(join(app, loading))) continue;
-    const shared = [...read(loading).matchAll(/import \{([^}]+)\} from "\.\/([^"/]+)"/g)]
+    const shared = [...read(loading).matchAll(/import \{([^}]+)\} from "\.\.?\/([^"/]+)"/g)]
       .filter(([, , from]) => /-(header|sections)$/.test(from))
       .flatMap(([, names]) => names.split(",").map((n) => n.trim()));
     for (const name of shared) {
       if (!new RegExp(`\\b${name}\\b`).test(read(page))) problems.push(`${relative(app, join(app, page))}: no ${name}`);
+    }
+  }
+  assert.deepEqual(problems, []);
+});
+
+// A loading.tsx stands in for every page below it too, so one that draws a form's skeleton (from the form's own file,
+// a client module) would ship that form's JavaScript to all of them: those stand beside their one page, in a group.
+test("a loading state drawn from a client module covers only its own page", () => {
+  const problems: string[] = [];
+  for (const root of ["settings", "[workspace]"]) {
+    const loadings = readdirSync(join(app, root), { recursive: true, encoding: "utf8" })
+      .filter((f) => f.endsWith("loading.tsx"))
+      .map((f) => join(root, f));
+    for (const loading of loadings) {
+      const dir = dirname(loading);
+      const client = [...read(loading).matchAll(/from "(\.\.?\/[^"]+)"/g)].some(([, from]) => {
+        const file = [".tsx", ".ts"].map((ext) => join(app, dir, from + ext)).find((p) => existsSync(p));
+        return file !== undefined && /^["']use client["']/.test(readFileSync(file, "utf8"));
+      });
+      const below = pagesUnder(dir).filter((page) => dirname(page) !== dir);
+      if (client && below.length > 0) problems.push(`${loading}: covers ${below.join(", ")}`);
     }
   }
   assert.deepEqual(problems, []);
@@ -57,7 +78,9 @@ for (const dir of ["settings/sessions/[sessionId]", "settings/tokens/[tokenId]"]
   });
 }
 
-// What a form's skeleton says is what the form says: the field's words, kept in one constant both draw.
+// What a form's skeleton says is what the form says: the field's words, kept in one constant both draw. A skeleton
+// sits beside its form (form-skeleton.tsx), which takes the words from it; or in the form's file, for one that only
+// the form's own page draws.
 for (const [file, skeleton, words] of [
   ["settings/name-form.tsx", "NameFormSkeleton", "description"],
   ["settings/security/password-form.tsx", "PasswordFormSkeleton", "newPasswordHint"],
@@ -65,12 +88,17 @@ for (const [file, skeleton, words] of [
   ["(site)/new/new-workspace-form.tsx", "NewWorkspaceFormSkeleton", "slugHint"],
 ] as const) {
   test(`${skeleton} draws the words its form does`, () => {
-    const source = read(file);
-    const uses = source.match(new RegExp(`[{=]\\s*${words}\\b`, "g")) ?? [];
-    assert.ok(source.includes(`function ${skeleton}`), `${file} has no ${skeleton}`);
+    const beside = file.replace(/\.tsx$/, "-skeleton.tsx");
+    const sources = existsSync(join(app, beside)) ? [read(beside), read(file)] : [read(file)];
+    const drawn = new RegExp(`[{=]\\s*${words}\\b`, "g");
+    const uses = sources.flatMap((source) => source.match(drawn) ?? []);
     assert.ok(
-      uses.length >= 2,
-      `${words} is drawn ${uses.length} time(s) in ${file}: the form and its skeleton should share it`,
+      sources.some((source) => source.includes(`function ${skeleton}`)),
+      `neither ${file} nor ${beside} has ${skeleton}`,
     );
+    assert.ok(uses.length >= 2, `${words} is drawn ${uses.length} time(s): the form and its skeleton should share it`);
+    if (sources.length === 2) {
+      assert.match(sources[1], new RegExp(`import \\{[^}]*\\b${words}\\b[^}]*\\} from "\\./[^"]+-skeleton"`));
+    }
   });
 }

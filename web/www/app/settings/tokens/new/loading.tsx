@@ -1,5 +1,5 @@
 import { SettingsLoading } from "../../_settings/settings-header";
-import { NewTokenFormSkeleton } from "./new-token-form";
+import { NewTokenFormSkeleton } from "./new-token-form-skeleton";
 import { NewTokenHeader } from "./new-token-header";
 
 // The form while the scopes load: the page's words, then the form's own fields, its scopes' table as today's
