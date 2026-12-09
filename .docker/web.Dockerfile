@@ -24,12 +24,18 @@ COPY web web
 # The team's docs, which the docs site compiles into its pages (web/docs/lib/source.ts).
 COPY docs docs
 ENV NEXT_TELEMETRY_DISABLED=1
+# Each build uploads its browser source maps to PostHog, then deletes them, only when it's given a key to upload them
+# with: the BuildKit secret posthog_cli_api_key, which CI passes on main and nothing else does
+# (web/config/sourcemaps.sh). The project and PostHog's host are build arguments, the same on every build, so the
+# build's cache holds.
 
 FROM deps AS build-www
-RUN pnpm --filter @harbinger/www build
+ARG POSTHOG_CLI_PROJECT_ID="" POSTHOG_CLI_HOST=""
+RUN --mount=type=secret,id=posthog_cli_api_key,env=POSTHOG_CLI_API_KEY web/config/sourcemaps.sh www
 
 FROM deps AS build-docs
-RUN pnpm --filter @harbinger/docs build
+ARG POSTHOG_CLI_PROJECT_ID="" POSTHOG_CLI_HOST=""
+RUN --mount=type=secret,id=posthog_cli_api_key,env=POSTHOG_CLI_API_KEY web/config/sourcemaps.sh docs
 
 FROM gcr.io/distroless/nodejs26-debian13:nonroot AS runtime
 ARG VERSION=dev
