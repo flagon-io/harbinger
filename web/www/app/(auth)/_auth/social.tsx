@@ -1,21 +1,36 @@
 import { Button } from "@harbinger/ui/components/ui/button";
 
+import { SoonBadge } from "@/app/_shell/soon-badge";
+
 import { tapHeight } from "./auth-frame";
 
 // Signing in with another provider's account: shown now, so the pages have their final shape, and disabled until
-// each is wired. Each on its own line at the form's full width, on every page and at every width.
+// each is wired, saying so with Soon, as the app does. Each on its own line at the form's full width, on every page
+// and at every width.
 export function SocialButtons() {
   return (
     <div className="flex flex-col gap-3">
       <Button type="button" variant="outline" className={`w-full ${tapHeight}`} disabled>
         <GoogleIcon />
         Continue with Google
+        <Soon />
       </Button>
       <Button type="button" variant="outline" className={`w-full ${tapHeight}`} disabled>
         <AppleIcon />
         Continue with Apple
+        <Soon />
       </Button>
     </div>
+  );
+}
+
+// Soon, and "coming soon" for a screen reader, which reads the disabled button by its words.
+function Soon() {
+  return (
+    <>
+      <SoonBadge />
+      <span className="sr-only">, coming soon</span>
+    </>
   );
 }
 
