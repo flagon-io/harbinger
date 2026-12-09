@@ -9,7 +9,16 @@ import { cn } from "@harbinger/ui/lib/utils";
 import { Checklist, Closer, Faq, MarketingPage, PageHero, Points, Section } from "../marketing";
 import { repoUrl } from "@/lib/marketing";
 import { publicPage } from "@/lib/metadata";
-import { examples, freeAllowance, markupLabel, meters, platformFeeUsd, type Tier } from "@/lib/pricing";
+import {
+  examples,
+  exampleCost,
+  freeAllowance,
+  markupLabel,
+  markups,
+  meters,
+  platformFeeUsd,
+  rateLabel,
+} from "@/lib/pricing";
 
 export const metadata: Metadata = publicPage({
   title: "Pricing",
@@ -18,15 +27,11 @@ export const metadata: Metadata = publicPage({
   path: "/pricing",
 });
 
-// What a tier covers, from the one before it: "Up to 250k", then "250k to 2M", then "Past 2M".
-function tierLabel(tiers: readonly Tier[], i: number): string {
-  const tier = tiers[i];
-  const previous = i > 0 ? tiers[i - 1].upTo : null;
-  if (tier.upTo === null) {
-    return previous ? `Past ${previous}` : "Any amount";
-  }
-  return previous ? `${previous} to ${tier.upTo}` : `Up to ${tier.upTo}`;
-}
+// A meter's markup, short enough for its card.
+const shortMarkup = {
+  platform: `${markups.platform[0]}× our cost, less at volume`,
+  passThrough: markupLabel("passThrough").toLowerCase(),
+} as const;
 
 const programs = [
   { title: "Startups", body: "Young companies building on Harbinger from the start." },
@@ -126,16 +131,18 @@ export default function Pricing() {
           </li>
           <li className="flex flex-col gap-1 bg-background p-6">
             <h3 className="font-medium">Platform usage</h3>
-            <p className="font-display text-3xl">{markupLabel("platform")}</p>
+            <p className="font-display text-3xl">{markups.platform[0]}× our cost</p>
             <p className="text-sm text-pretty text-muted-foreground">
-              Records, files, requests, runs, email and history.
+              Stepping down to {markups.platform[1]}× and then {markups.platform[2]}× at volume. Records, files,
+              requests, automation runs and audit history: what we run ourselves.
             </p>
           </li>
           <li className="flex flex-col gap-1 bg-background p-6">
-            <h3 className="font-medium">AI</h3>
-            <p className="font-display text-3xl">{markupLabel("ai")}</p>
+            <h3 className="font-medium">Pass-through services</h3>
+            <p className="font-display text-3xl">{markupLabel("passThrough")}</p>
             <p className="text-sm text-pretty text-muted-foreground">
-              Shown as dollar credits, so you see what it costs.
+              What we buy and resell as it is: AI and email now, SMS later. AI shows as dollar credits, so you see what
+              it costs.
             </p>
           </li>
         </ul>
@@ -144,7 +151,7 @@ export default function Pricing() {
         id="rates"
         eyebrow="Rates"
         title="What each meter costs."
-        lede="Usage past the free allowance, by volume. The rates are being finalized from our costs and will be published here; until then they read $X."
+        lede="Usage past the free allowance, by volume: every tier starts past the allowance, and each is billed at its own rate. Rates follow our measured cost, so when it goes down, they do."
       >
         <ul className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
           {meters.map((m) => (
@@ -152,7 +159,7 @@ export default function Pricing() {
               <div className="flex flex-col gap-0.5">
                 <h3 className="font-medium">{m.name}</h3>
                 <p className="text-sm text-muted-foreground">
-                  {m.unit}, at {markupLabel(m.markup).toLowerCase()}
+                  {m.unit}, at {shortMarkup[m.markup]}
                 </p>
               </div>
               <table className="w-full text-sm">
@@ -166,9 +173,9 @@ export default function Pricing() {
                   {m.tiers.map((tier, i) => (
                     <tr key={i}>
                       <th scope="row" className="py-2 text-left font-normal text-muted-foreground">
-                        {tierLabel(m.tiers, i)}
+                        {tier.range}
                       </th>
-                      <td className="py-2 text-right font-mono">{tier.rate}</td>
+                      <td className="py-2 text-right font-mono">{rateLabel(tier.rate)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -190,10 +197,12 @@ export default function Pricing() {
               <p className="text-xs font-medium tracking-widest text-muted-foreground uppercase">Example</p>
               <h3 className="text-lg font-medium">{e.name}</h3>
               <p>
-                <span className="font-display text-4xl">about ${e.monthlyUsd}</span>{" "}
+                <span className="font-display text-4xl">about ${exampleCost(e)}</span>{" "}
                 <span className="text-sm text-muted-foreground">a month</span>
               </p>
-              <p className="text-sm text-pretty text-muted-foreground">{e.usage}</p>
+              <p className="text-sm text-pretty text-muted-foreground">
+                In a month: {e.summary} With the ${platformFeeUsd} platform fee, and the free allowance taken off.
+              </p>
             </li>
           ))}
         </ul>
