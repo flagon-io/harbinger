@@ -1,0 +1,88 @@
+---
+title: Attachment
+description: A file on a message, uploading, failed or done.
+kind: reference
+owner: "@syntaqx"
+reviewed: 2026-12-08
+---
+
+<ComponentPreview name="attachment/demo" />
+
+Part of shadcn's chat set, for conversational UI inside a workspace: a file attached to a message being written, or to
+one that's been sent. It shows what the file is, its state (waiting, uploading, processing, failed, done), and actions
+such as removing it; `AttachmentTrigger` makes the whole attachment open the file.
+
+**Not for:** a record's files list outside a conversation; that's an [Item](/design-system/components/item) list.
+
+```tsx
+import {
+  Attachment,
+  AttachmentAction,
+  AttachmentActions,
+  AttachmentContent,
+  AttachmentDescription,
+  AttachmentGroup,
+  AttachmentMedia,
+  AttachmentTitle,
+  AttachmentTrigger,
+} from "@harbinger/ui/components/ui/attachment";
+```
+
+## States
+
+<ComponentPreview name="attachment/states" />
+
+## Sizes
+
+<ComponentPreview name="attachment/sizes" />
+
+## Examples
+
+### A message's files
+
+<ComponentPreview name="attachment/group" align="start" />
+
+## Props
+
+<PropsTable
+  of="Attachment"
+  props={[
+    {
+      name: "state",
+      type: '"idle" | "uploading" | "processing" | "error" | "done"',
+      default: '"done"',
+      description: "Paints it: a dashed edge, a shimmer, the destructive color.",
+    },
+    { name: "size", type: '"default" | "sm" | "xs"', default: '"default"', description: "Its padding and text." },
+    {
+      name: "orientation",
+      type: '"horizontal" | "vertical"',
+      default: '"horizontal"',
+      description: "A row, or a tile with its media on top.",
+    },
+  ]}
+/>
+
+<PropsTable
+  of="AttachmentMedia"
+  props={[
+    {
+      name: "variant",
+      type: '"icon" | "image"',
+      default: '"icon"',
+      description: "An icon, or a picture cropped to a square.",
+    },
+  ]}
+/>
+
+`AttachmentAction` is a ghost icon Button; `AttachmentTrigger` a `<button>` over the whole attachment.
+
+## Accessibility
+
+- The state is said in the description ("Uploading, 64%", "Too large"), not only by the shimmer or color.
+- Every action is named for its file ("Remove Agreement.pdf"); so is the trigger ("Open Agreement.pdf").
+- A group scrolls sideways; each attachment stays reachable by Tab.
+
+## House rules
+
+- Uploads show their progress; a failure says why and what the limit is.

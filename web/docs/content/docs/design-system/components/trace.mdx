@@ -1,0 +1,60 @@
+---
+title: Trace
+description: The steps an assistant took, a line each, with their state and detail.
+kind: reference
+owner: "@syntaqx"
+reviewed: 2026-12-08
+---
+
+<ComponentPreview name="trace/demo" align="start" />
+
+Part of shadcn's chat set, for conversational UI inside a workspace. A trace shows what an assistant did to answer:
+searched records, read some, wrote a summary, each a line with its state (running, pending, failed) and its time. A
+step with detail opens to show it.
+
+**Not for:** a process people follow, which is a list of steps in the page; or a task's progress, which is a
+[Progress](/design-system/components/progress) bar.
+
+```tsx
+import {
+  Trace,
+  TraceCollapsible,
+  TraceCollapsibleContent,
+  TraceCollapsibleTrigger,
+  TraceDescription,
+  TraceIcon,
+  TraceLine,
+  TraceTitle,
+} from "@harbinger/ui/components/ui/trace";
+```
+
+## Statuses
+
+<ComponentPreview name="trace/statuses" align="start" />
+
+## Props
+
+<PropsTable
+  of="TraceLine"
+  props={[
+    {
+      name: "status",
+      type: '"running" | "error" | "pending"',
+      description: "Running shimmers its title; error is destructive; pending is faded. None means done.",
+    },
+  ]}
+/>
+
+`TraceCollapsible` is a [Collapsible](/design-system/components/collapsible): `open` and `onOpenChange` control it.
+`TraceCollapsibleTrigger` adds the chevron; `TraceIcon` is hidden from screen readers; `TraceDescription` holds a time
+or a count.
+
+## Accessibility
+
+- Say a step's state in its title ("Failed: …"), not only by its color or shimmer.
+- A step with detail is a button that opens it (`aria-expanded`), by Enter or Space.
+- The running shimmer stops for anyone who asks for reduced motion.
+
+## House rules
+
+- One line a step, in the past tense once it's done.

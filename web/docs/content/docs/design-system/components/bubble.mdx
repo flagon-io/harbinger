@@ -1,0 +1,91 @@
+---
+title: Bubble
+description: A message's content, on a colored surface, with reactions.
+kind: reference
+owner: "@syntaqx"
+reviewed: 2026-12-08
+---
+
+<ComponentPreview name="bubble/demo" />
+
+Part of shadcn's chat set, for conversational UI inside a workspace. A bubble holds what a message says. `BubbleGroup`
+stacks a run of them from one author; `BubbleReactions` sits on a bubble's edge; and its content can be a button or a
+link, for a suggestion to press.
+
+**Not for:** a card of content outside a conversation; that's a [Card](/design-system/components/card). A tooltip's
+text is a [Tooltip](/design-system/components/tooltip).
+
+```tsx
+import { Bubble, BubbleContent, BubbleGroup, BubbleReactions } from "@harbinger/ui/components/ui/bubble";
+```
+
+## Variants
+
+<ComponentPreview name="bubble/variants" />
+
+- **Default**: your own messages.
+- **Muted**: others' messages.
+- **Ghost**: an assistant's answer, read as text at full width.
+- **Outline**: suggestions to press.
+- **Destructive**: a message that failed to send.
+- **Secondary** and **tinted**: another participant, where muted is taken.
+
+## Examples
+
+### Reactions
+
+<ComponentPreview name="bubble/reactions" />
+
+### A suggestion to press
+
+<ComponentPreview name="bubble/as-button" />
+
+## Props
+
+<PropsTable
+  of="Bubble"
+  props={[
+    {
+      name: "variant",
+      type: '"default" | "secondary" | "muted" | "tinted" | "outline" | "ghost" | "destructive"',
+      default: '"default"',
+      description: "Its surface.",
+    },
+    {
+      name: "align",
+      type: '"start" | "end"',
+      default: '"start"',
+      description: "Which side it sits on, outside a Message.",
+    },
+  ]}
+/>
+
+<PropsTable
+  of="BubbleContent"
+  props={[
+    {
+      name: "render",
+      type: "ReactElement",
+      description: "Renders it as a button or link, keeping its look (Base UI).",
+    },
+  ]}
+/>
+
+<PropsTable
+  of="BubbleReactions"
+  props={[
+    { name: "side", type: '"top" | "bottom"', default: '"bottom"', description: "Which edge it sits on." },
+    { name: "align", type: '"start" | "end"', default: '"end"', description: "Which end of that edge." },
+  ]}
+/>
+
+## Accessibility
+
+- A bubble that's pressed renders its content as a `<button>` (`render`), so it's focusable and announced as one.
+- Reactions need a label a screen reader can say ("Reactions: thumbs up, 3"); an emoji alone is read by its name, a
+  count alone by nothing.
+- A failed message says so in text, not only in the destructive color.
+
+## House rules
+
+- A bubble is at most 80% of the thread's width; ghost ones run full width.

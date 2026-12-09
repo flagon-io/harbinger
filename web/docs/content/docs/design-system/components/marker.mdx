@@ -1,0 +1,59 @@
+---
+title: Marker
+description: An event between messages, such as a day changing or someone joining.
+kind: reference
+owner: "@syntaqx"
+reviewed: 2026-12-08
+---
+
+<ComponentPreview name="marker/demo" />
+
+Part of shadcn's chat set, for conversational UI inside a workspace. A marker notes something in a thread that isn't a
+message: where the day changes, who joined, what changed on the record. It's small and muted, so the messages lead.
+
+**Not for:** a divider in a page or a menu; that's a [Separator](/design-system/components/separator). A message from
+the product to the reader is an [Alert](/design-system/components/alert).
+
+```tsx
+import { Marker, MarkerContent, MarkerIcon } from "@harbinger/ui/components/ui/marker";
+```
+
+## Variants
+
+<VariantsGrid>
+  <ComponentPreview name="marker/default" title="Default" />
+  <ComponentPreview name="marker/separator" title="Separator" />
+  <ComponentPreview name="marker/border" title="Border" />
+</VariantsGrid>
+
+## Examples
+
+### In a thread
+
+<ComponentPreview name="marker/in-a-thread" align="start" />
+
+## Props
+
+<PropsTable
+  of="Marker"
+  props={[
+    {
+      name: "variant",
+      type: '"default" | "separator" | "border"',
+      default: '"default"',
+      description: "Text alone, between two rules, or over one.",
+    },
+    { name: "render", type: "ReactElement", description: "Renders it as another element (Base UI)." },
+  ]}
+/>
+
+`MarkerIcon` is hidden from screen readers; `MarkerContent` holds the text.
+
+## Accessibility
+
+- The marker's text carries its meaning; its icon is decoration (`aria-hidden`).
+- In a [Message Scroller](/design-system/components/message-scroller)'s log, a new marker is announced as it's added.
+
+## House rules
+
+- A day's change is the separator variant; an event on the record is the default, with an icon.
