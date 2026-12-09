@@ -3,7 +3,7 @@
 import { useRef, useState } from "react";
 
 import { FormField } from "@harbinger/ui/components/form-field";
-import { InputOTP, InputOTPGroup, InputOTPSeparator, InputOTPSlot } from "@harbinger/ui/components/ui/input-otp";
+import { InputOTP, InputOTPGroup, InputOTPSeparator, InputOTPSlot } from "@harbinger/ui/components/input-otp";
 
 // It submits itself once the last digit is in; a wrong code comes back as the field's error. Try anything but 123456.
 export default function InputOTPSubmitOnComplete() {

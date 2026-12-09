@@ -9,7 +9,7 @@ import {
   ChartLegendContent,
   ChartTooltip,
   ChartTooltipContent,
-} from "@harbinger/ui/components/ui/chart";
+} from "@harbinger/ui/components/chart";
 
 const data = [
   { month: "Jul", opened: 120, closed: 98 },

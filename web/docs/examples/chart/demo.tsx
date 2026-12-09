@@ -2,7 +2,7 @@
 
 import { Bar, BarChart, CartesianGrid, XAxis } from "recharts";
 
-import { type ChartConfig, ChartContainer, ChartTooltip, ChartTooltipContent } from "@harbinger/ui/components/ui/chart";
+import { type ChartConfig, ChartContainer, ChartTooltip, ChartTooltipContent } from "@harbinger/ui/components/chart";
 
 const data = [
   { day: "Mon", records: 32 },
@@ -12,8 +12,8 @@ const data = [
   { day: "Fri", records: 47 },
 ];
 
-// Labels only: each series takes its color from a --chart-* token on the series itself (see House rules).
-const config = { records: { label: "Records" } } satisfies ChartConfig;
+// Each series' label, and its color from a --chart-* token: ChartContainer sets it as --color-records on itself.
+const config = { records: { label: "Records", color: "var(--chart-2)" } } satisfies ChartConfig;
 
 // Records created in Acme Supply this week.
 export default function ChartDemo() {
@@ -23,7 +23,7 @@ export default function ChartDemo() {
         <CartesianGrid vertical={false} />
         <XAxis dataKey="day" tickLine={false} axisLine={false} tickMargin={8} />
         <ChartTooltip content={<ChartTooltipContent />} />
-        <Bar dataKey="records" fill="var(--chart-2)" radius={4} />
+        <Bar dataKey="records" fill="var(--color-records)" radius={4} />
       </BarChart>
     </ChartContainer>
   );

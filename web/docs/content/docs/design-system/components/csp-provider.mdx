@@ -1,0 +1,74 @@
+---
+title: CSPProvider
+description: The response's nonce, handed to the components that write their own inline script or style.
+kind: reference
+owner: "@syntaqx"
+reviewed: 2026-12-08
+---
+
+<ComponentPreview name="csp-provider/demo" />
+
+Ours. CSPProvider wraps an app's layout once, with the response's nonce, and hands it to every component that writes
+an inline `<script>` or `<style>` element, so the page's Content-Security-Policy lets it run: Base UI's, through Base
+UI's own CSP provider (the scripts that place a Slider's thumbs and a Tabs indicator before hydration), and input-otp's
+style element, through our [Input OTP](/design-system/components/input-otp). It keeps the first nonce it's given: the
+browser enforces the policy the page was first served with, even when a refresh renders the layout again.
+
+Base UI's one style element, which hides a Scroll Area's and a Select's scrollbars, is turned off rather than given the
+nonce, since React writes it into the head without one; its rule is in `globals.css`.
+
+**Not for:** the theme's scripts, which [ThemeProvider](/design-system/components/theme-provider) takes the nonce for
+itself.
+
+```tsx
+import { CSPProvider, useNonce } from "@harbinger/ui/components/csp-provider";
+```
+
+The layout renders it once, inside ThemeProvider:
+
+```tsx
+import { headers } from "next/headers";
+
+import { nonceHeader } from "@harbinger/config";
+import { CSPProvider } from "@harbinger/ui/components/csp-provider";
+import { ThemeProvider } from "@harbinger/ui/components/theme-provider";
+
+export default async function Layout({ children }: LayoutProps<"/">) {
+  const nonce = (await headers()).get(nonceHeader) ?? undefined;
+  return (
+    <html lang="en" suppressHydrationWarning>
+      <body>
+        <ThemeProvider nonce={nonce}>
+          <CSPProvider nonce={nonce}>{children}</CSPProvider>
+        </ThemeProvider>
+      </body>
+    </html>
+  );
+}
+```
+
+## Props
+
+<PropsTable
+  props={[
+    {
+      name: "nonce",
+      type: "string",
+      description: "The response's nonce, read from the request (nonceHeader).",
+    },
+    { name: "children", type: "ReactNode", description: "The app." },
+  ]}
+/>
+
+`useNonce()` returns the nonce, for a component of ours that writes an inline element or wraps a library that does.
+
+## Accessibility
+
+- Nothing of its own to see or hear. Without it, a Slider's thumbs jump into place as the page hydrates, and Input
+  OTP's real input shows over its slots.
+
+## House rules
+
+- One provider per app, in the root layout.
+- A component that writes an inline script or style element takes the nonce from `useNonce`, never `'unsafe-inline'`
+  in the policy. Better still, a rule in `globals.css` or a style attribute, which need no nonce.
