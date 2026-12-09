@@ -1,5 +1,4 @@
 import Link from "next/link";
-import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import type { Metadata } from "next";
 import { Suspense } from "react";
@@ -9,9 +8,7 @@ import { ComingSoon } from "@harbinger/ui/components/coming-soon";
 import { buttonVariants } from "@harbinger/ui/components/ui/button";
 import { Skeleton } from "@harbinger/ui/components/ui/skeleton";
 
-import { currentUser, myWorkspaces } from "@/lib/api";
 import { publicPage } from "@/lib/metadata";
-import { landing } from "@/lib/session";
 
 export const metadata: Metadata = publicPage({ path: "/" });
 
@@ -37,10 +34,6 @@ async function HomeOrComingSoon() {
   await connection();
   if (comingSoon(process.env)) {
     return <ComingSoon />;
-  }
-  // Signed in, home is your workspace.
-  if (await currentUser()) {
-    redirect(landing(await myWorkspaces()));
   }
   return (
     <main id="content" className="flex flex-1 flex-col items-center justify-center gap-4 p-16 text-center">
