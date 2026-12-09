@@ -1,0 +1,86 @@
+---
+title: Tabs
+description: Views of one thing, one shown at a time.
+kind: reference
+owner: "@syntaqx"
+reviewed: 2026-12-08
+---
+
+<ComponentPreview name="tabs/demo" />
+
+Tabs switch between views of the same thing, in place: a record's details, notes and activity. Only the chosen panel
+shows.
+
+**Not for:** going to another page, which is a link (a sidebar, a breadcrumb). Filtering a list by a value that stays
+pressed is a [Toggle Group](/design-system/components/toggle-group). Steps in order are a form's, not tabs.
+
+```tsx
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@harbinger/ui/components/ui/tabs";
+```
+
+## Variants
+
+<VariantsGrid>
+  <ComponentPreview name="tabs/default" title="Default" />
+  <ComponentPreview name="tabs/line" title="Line" />
+</VariantsGrid>
+
+- **Default**: a filled track, for switching within a card or a panel.
+- **Line**: an underline, under a page's or a record's title.
+
+## Examples
+
+### Vertical
+
+<ComponentPreview name="tabs/vertical" align="start" />
+
+### With icons, one disabled
+
+<ComponentPreview name="tabs/with-icons" />
+
+### A record's views
+
+<ComponentPreview name="tabs/record" align="start" />
+
+## Props
+
+<PropsTable
+  of="Tabs"
+  props={[
+    { name: "defaultValue", type: "string | number", description: "The tab shown to begin with." },
+    { name: "value", type: "string | number", description: "The tab shown, when you control it." },
+    { name: "onValueChange", type: "(value) => void", description: "Called as another tab is chosen." },
+    {
+      name: "orientation",
+      type: '"horizontal" | "vertical"',
+      default: '"horizontal"',
+      description: "Which way the tabs run.",
+    },
+  ]}
+/>
+
+<PropsTable
+  of="TabsList"
+  props={[
+    {
+      name: "variant",
+      type: '"default" | "line"',
+      default: '"default"',
+      description: "A filled track, or an underline.",
+    },
+  ]}
+/>
+
+Each `TabsTrigger` and `TabsContent` takes the `value` that pairs them; a trigger can be `disabled`. Base UI's
+[Tabs](https://base-ui.com/react/components/tabs) has the rest.
+
+## Accessibility
+
+- A tab list: one tab stop, the arrow keys move between tabs, and the chosen tab's panel follows. Tab moves into the
+  panel.
+- Each panel is labeled by its tab. Keep tab names short and distinct.
+
+## House rules
+
+- Two to six tabs. More views than that are pages.
+- A view people link to is a page with its own address, not a tab.

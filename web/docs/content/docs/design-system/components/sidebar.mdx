@@ -1,0 +1,125 @@
+---
+title: Sidebar
+description: A workspace's frame, its pages down the left, collapsible to icons.
+kind: reference
+owner: "@syntaqx"
+reviewed: 2026-12-08
+---
+
+<ComponentPreview name="sidebar/demo" align="start" />
+
+The sidebar is the frame of a workspace and of settings: the workspace at the top, its pages, and your account and the
+collapse button at the foot. On a desktop it collapses to its icons (the rail, the button, or Ctrl/⌘+B), and its state
+is kept in a cookie the layout reads, so it's drawn as it was left. On a phone it's a sheet, opened from the header.
+
+The product uses it as shadcn ships it: `variant="inset"` and `collapsible="icon"`, each row a link with
+`aria-current="page"` on the current one, in the brand's tint.
+
+**Not for:** a public site's navigation, which is a [Navigation Menu](/design-system/components/navigation-menu); a
+panel of details beside a page, which is a [Sheet](/design-system/components/sheet) or a
+Resizable layout.
+
+```tsx
+import {
+  Sidebar,
+  SidebarContent,
+  SidebarFooter,
+  SidebarGroup,
+  SidebarGroupLabel,
+  SidebarHeader,
+  SidebarInset,
+  SidebarMenu,
+  SidebarMenuButton,
+  SidebarMenuItem,
+  SidebarProvider,
+  SidebarRail,
+  SidebarTrigger,
+  useSidebar,
+} from "@harbinger/ui/components/ui/sidebar";
+```
+
+The previews here are bounded to their frames: the provider is given a height and the sidebar `absolute`. In the
+product the provider fills the window and the sidebar is fixed beside the page.
+
+## Variants
+
+<VariantsGrid>
+  <ComponentPreview name="sidebar/sidebar" title="Sidebar" align="start" />
+  <ComponentPreview name="sidebar/floating" title="Floating" align="start" />
+  <ComponentPreview name="sidebar/inset" title="Inset" align="start" />
+</VariantsGrid>
+
+## Examples
+
+### Groups, counts and sub-pages
+
+A group's label and its action, a count on a row (`SidebarMenuBadge`), and a page's own pages
+(`SidebarMenuSub`). `collapsible="none"` draws it as a plain column, for a sidebar inside a page.
+
+<ComponentPreview name="sidebar/groups" align="start" />
+
+## Props
+
+<PropsTable
+  of="SidebarProvider"
+  props={[
+    {
+      name: "defaultOpen",
+      type: "boolean",
+      default: "true",
+      description: "Open or collapsed to begin with: the product reads it from the sidebar's cookie.",
+    },
+    { name: "open", type: "boolean", description: "Whether it's open, when you control it." },
+    { name: "onOpenChange", type: "(open: boolean) => void", description: "Called as it opens or collapses." },
+  ]}
+/>
+
+<PropsTable
+  of="Sidebar"
+  props={[
+    {
+      name: "variant",
+      type: '"sidebar" | "floating" | "inset"',
+      default: '"sidebar"',
+      description: "How it sits beside the page.",
+    },
+    {
+      name: "collapsible",
+      type: '"offcanvas" | "icon" | "none"',
+      default: '"offcanvas"',
+      description: "Slides away, shrinks to its icons, or stays.",
+    },
+    { name: "side", type: '"left" | "right"', default: '"left"', description: "Which edge it's on." },
+  ]}
+/>
+
+<PropsTable
+  of="SidebarMenuButton"
+  props={[
+    { name: "isActive", type: "boolean", default: "false", description: "The current page (data-active)." },
+    { name: "tooltip", type: "string", description: "Its label, shown beside it when collapsed to icons." },
+    {
+      name: "size",
+      type: '"sm" | "default" | "lg"',
+      default: '"default"',
+      description: "Its height; lg for the workspace at the top.",
+    },
+    { name: "render", type: "ReactElement", description: "Renders it as a link, such as Next.js's Link." },
+  ]}
+/>
+
+`useSidebar()` returns `open`, `toggleSidebar`, `isMobile` and `setOpenMobile`. shadcn's
+[Sidebar](https://ui.shadcn.com/docs/components/base/sidebar) has the rest.
+
+## Accessibility
+
+- Wrap the pages' menu in `<nav aria-label="Workspace">`, and mark the current row with `aria-current="page"`
+  as well as `isActive`, which only paints it.
+- Collapsed, each row keeps its name: `tooltip` shows it, and the label is still in the DOM for a screen reader.
+- The collapse button says what it will do ("Collapse sidebar") and carries `aria-expanded`.
+- On a phone the sidebar is a modal sheet: focus moves into it, and going to a page closes it.
+
+## House rules
+
+- One sidebar per frame: the workspace's, or settings'.
+- Current rows are the brand's tint (`data-active:bg-brand-tint data-active:text-brand`), as in the docs' own sidebar.

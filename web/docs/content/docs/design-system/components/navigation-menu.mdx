@@ -1,0 +1,83 @@
+---
+title: Navigation Menu
+description: A site's top links, with panels of more links that open from them.
+kind: reference
+owner: "@syntaqx"
+reviewed: 2026-12-08
+---
+
+<ComponentPreview name="navigation-menu/demo" />
+
+A navigation menu is a row of links across the top of a public site, some opening a panel of related links as
+they're hovered or pressed. It's for the marketing site and the docs, where there's no sidebar.
+
+**Not for:** a workspace, whose pages are in the [Sidebar](/design-system/components/sidebar). Actions belong in a
+[Dropdown Menu](/design-system/components/dropdown-menu); an application's commands in a
+[Menubar](/design-system/components/menubar). Switching views within a page is [Tabs](/design-system/components/tabs).
+
+```tsx
+import {
+  NavigationMenu,
+  NavigationMenuContent,
+  NavigationMenuItem,
+  NavigationMenuLink,
+  NavigationMenuList,
+  NavigationMenuTrigger,
+  navigationMenuTriggerStyle,
+} from "@harbinger/ui/components/ui/navigation-menu";
+```
+
+## Examples
+
+### Links alone
+
+A plain link in the row takes `navigationMenuTriggerStyle()`, to match the triggers; the current page is `active`.
+
+<ComponentPreview name="navigation-menu/links" />
+
+## Props
+
+<PropsTable
+  of="NavigationMenu"
+  props={[
+    {
+      name: "align",
+      type: '"start" | "center" | "end"',
+      default: '"start"',
+      description: "Where the panel lines up with its trigger.",
+    },
+    { name: "value", type: "string | null", description: "The open item, when you control it." },
+    { name: "onValueChange", type: "(value) => void", description: "Called as an item opens or closes." },
+    { name: "delay", type: "number", default: "50", description: "How long, in ms, before hovering opens a panel." },
+    {
+      name: "orientation",
+      type: '"horizontal" | "vertical"',
+      default: '"horizontal"',
+      description: "Which way the row runs.",
+    },
+  ]}
+/>
+
+<PropsTable
+  of="NavigationMenuLink"
+  props={[
+    { name: "href", type: "string", description: "Where it goes." },
+    { name: "active", type: "boolean", default: "false", description: "Marks the current page (aria-current)." },
+    { name: "closeOnClick", type: "boolean", default: "false", description: "Whether following it closes the panel." },
+  ]}
+/>
+
+Base UI's [Navigation Menu](https://base-ui.com/react/components/navigation-menu) has the rest.
+
+## Accessibility
+
+- A `<nav>`: Tab moves between its triggers and links; Enter, Space or the down arrow opens a panel, and focus moves
+  into it; Escape closes it and returns focus.
+- A trigger is a button, never a link: something you can open can't also go somewhere. Put the section's own page as
+  the panel's first link.
+- Give the menu `aria-label` when a page has more than one `<nav>`.
+
+## House rules
+
+- Public sites only.
+- Panels hold links, never forms or actions.

@@ -1,0 +1,70 @@
+---
+title: Pagination
+description: Moving through a long list a page at a time.
+kind: reference
+owner: "@syntaqx"
+reviewed: 2026-12-08
+---
+
+<ComponentPreview name="pagination/demo" />
+
+Pagination numbers the pages of a list whose length is known, with the way to the previous and next. Each page is a
+link, so it has an address to share and come back to.
+
+**Not for:** Harbinger's API lists, which page by cursor and don't know their length: they show only "Newest" and
+"Older" ([Cursor pages](#cursor-pages)). A short list needs none; scrolling within a box is a
+Scroll Area.
+
+```tsx
+import {
+  Pagination,
+  PaginationContent,
+  PaginationEllipsis,
+  PaginationItem,
+  PaginationLink,
+  PaginationNext,
+  PaginationPrevious,
+} from "@harbinger/ui/components/ui/pagination";
+```
+
+## Examples
+
+### Cursor pages
+
+What settings' lists do: two links, and only the ones that lead somewhere.
+
+<ComponentPreview name="pagination/cursor" />
+
+### A list paged on the page
+
+<ComponentPreview name="pagination/records" />
+
+## Props
+
+<PropsTable
+  of="PaginationLink"
+  props={[
+    { name: "href", type: "string", description: "The page's address." },
+    {
+      name: "isActive",
+      type: "boolean",
+      default: "false",
+      description: "The current page: outlined, with aria-current.",
+    },
+    { name: "size", type: "Button's size", default: '"icon"', description: "Its size." },
+  ]}
+/>
+
+`PaginationPrevious` and `PaginationNext` take the same, and `text` for their label ("Previous", "Next"), shown from sm
+up. shadcn's [Pagination](https://ui.shadcn.com/docs/components/base/pagination) has the rest.
+
+## Accessibility
+
+- A `<nav aria-label="pagination">`; the current page has `aria-current="page"`.
+- The previous and next links are named "Go to previous page" and "Go to next page", whatever their text.
+- At the first or last page, leave the link out, or mark it `aria-disabled`, so it isn't a dead end.
+
+## House rules
+
+- Lists from the API use cursor pages, never numbers they can't know.
+- The page lives in the address (`?cursor=`, `?page=`), never only in state.
