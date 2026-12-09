@@ -3,6 +3,7 @@ import { expect, test } from "@playwright/test";
 import { Keyboard, focused } from "../lib/keyboard.ts";
 import { workspace } from "../lib/pages.ts";
 import { memberState, origins } from "../lib/servers.ts";
+import { visit } from "../lib/streamed.ts";
 
 // The paths someone takes without a mouse, on a desktop's width: the skip link, the site's header signed out and in,
 // a docs page's actions and credits, search, signing in, dialogs and a workspace's sidebar. Every step checks that
@@ -18,7 +19,7 @@ test.describe("signed out", () => {
     ["docs", "/"],
   ] as const) {
     test(`the skip link comes first on ${app}, shows, and skips to the content`, async ({ page }) => {
-      await page.goto(origins[app] + path);
+      await visit(page, origins[app] + path);
       const keys = new Keyboard(page);
       expect((await keys.press("Tab"))?.name).toBe("Skip to content");
       const link = page.getByRole("link", { name: "Skip to content" });
@@ -34,7 +35,7 @@ test.describe("signed out", () => {
   }
 
   test("the site's header, in order, each showing focus", async ({ page }) => {
-    await page.goto(`${origins.www}/pricing`);
+    await visit(page, `${origins.www}/pricing`);
     const keys = new Keyboard(page);
     const seen = await keys.tabTo(named("Sign up"));
     const names = seen.map((f) => f.name);
@@ -50,7 +51,7 @@ test.describe("signed out", () => {
 
   test("a docs page's actions: Edit, Copy page, and the menu of more, which gives focus back", async ({ page }) => {
     // A team page: it has Edit, which the site's own pages don't.
-    await page.goto(`${origins.docs}/engineering/accessibility`);
+    await visit(page, `${origins.docs}/engineering/accessibility`);
     const keys = new Keyboard(page);
     const seen = await keys.tabTo(named("More ways to use this page"), 80);
     const names = seen.map((f) => f.name);
@@ -70,7 +71,7 @@ test.describe("signed out", () => {
   });
 
   test("a docs page's credits: the date's tooltip shows on focus and Escape hides it", async ({ page }) => {
-    await page.goto(`${origins.docs}/engineering/accessibility`);
+    await visit(page, `${origins.docs}/engineering/accessibility`);
     const trigger = page.locator("main [data-slot=tooltip-trigger]").first();
     // The date links to its commit, with the commit's subject in a tooltip, when the build had the page's history.
     test.skip((await trigger.count()) === 0, "built without the page's history: the date has no tooltip");
@@ -86,7 +87,7 @@ test.describe("signed out", () => {
   });
 
   test("search: its dialog takes focus, keeps it, closes on Escape and gives it back", async ({ page }) => {
-    await page.goto(`${origins.docs}/get-started`);
+    await visit(page, `${origins.docs}/get-started`);
     const keys = new Keyboard(page);
     await keys.tabTo(named(/^Search the docs…/));
     await keys.checkCurrent();
@@ -110,7 +111,7 @@ test.describe("signed out", () => {
   });
 
   test("signing in, by keyboard alone", async ({ page }) => {
-    await page.goto(`${origins.www}/login`);
+    await visit(page, `${origins.www}/login`);
     const keys = new Keyboard(page);
     await keys.tabTo(named("Email address"), 20);
     // Another seeded member than the scan's, so the two never share the API's limit on tries for one address.
@@ -126,7 +127,7 @@ test.describe("signed in", () => {
   test.use({ storageState: memberState });
 
   test("the skip link skips to a settings page's content", async ({ page }) => {
-    await page.goto(`${origins.www}/settings`);
+    await visit(page, `${origins.www}/settings`);
     const keys = new Keyboard(page);
     expect((await keys.press("Tab"))?.name).toBe("Skip to content");
     await page.keyboard.press("Enter");
@@ -135,7 +136,7 @@ test.describe("signed in", () => {
   });
 
   test("the site's header opens the account menu, and Escape gives focus back", async ({ page }) => {
-    await page.goto(`${origins.www}/pricing`);
+    await visit(page, `${origins.www}/pricing`);
     const keys = new Keyboard(page);
     await keys.tabTo(named(/^Account/));
     await keys.checkCurrent();
@@ -158,7 +159,7 @@ test.describe("signed in", () => {
     [`/${workspace}/settings/invitations`, "Invite someone"],
   ]) {
     test(`a dialog (${opener}) takes focus, keeps it, closes on Escape and gives it back`, async ({ page }) => {
-      await page.goto(origins.www + path);
+      await visit(page, origins.www + path);
       const keys = new Keyboard(page);
       await keys.tabTo(named(opener));
       await page.keyboard.press("Enter");
@@ -188,7 +189,7 @@ test.describe("signed in", () => {
   }
 
   test("a workspace's sidebar, collapsed and expanded, by keyboard", async ({ page }) => {
-    await page.goto(`${origins.www}/${workspace}`);
+    await visit(page, `${origins.www}/${workspace}`);
     const keys = new Keyboard(page);
     const seen = await keys.tabTo(named("Collapse sidebar"));
     expect(seen.length, "the sidebar's links come before its collapse button").toBeGreaterThan(2);
