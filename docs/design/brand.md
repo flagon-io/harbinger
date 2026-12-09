@@ -80,7 +80,10 @@ so it follows any change on its own, and the files in `brand/` and the emails' l
   with one green inflection: Acid on void, its deep shade on bone, where Acid itself is about 1.2:1. The mark is a
   graphic, so 3:1 on every surface is its bar, and the deep shade clears it at 4.9:1 on bone.
 - One band of Acid a page, at most.
-- The agents' color, ice, marks anything an agent did; success is verd.
+- The agents' color, ice, marks anything an agent did; success is verd; warning, for what works but not well (a
+  degraded status), is amber: a deep amber in light, deep enough to be text and to carry white as verd does, and a
+  bright one in dark. A status is green, amber or red as a status page draws it, always beside its word, so the color
+  is never the only signal.
 - Danger always comes with a warning icon and a word, never as a band, and is kept far from the signal's hue.
 
 ## The module, the corners and the signal

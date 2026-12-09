@@ -20,6 +20,7 @@ const flarePalette = {
   acidDeep: "#4e7300",
   ice: "#a9d3f0",
   verd: "#7fd7a0",
+  amber: "#f8bc49",
 } as const;
 
 /** Each brand's colors drawn outside the CSS. */
@@ -27,7 +28,8 @@ export const brandColors = {
   flare: {
     /**
      * Flare with Acid: void, bone and Acid, the signal, and the neutrals between them; Acid's deep shade for text on a
-     * light ground; Ice, the agents' color, and Verd, success. The mark is only ever void, bone or Acid.
+     * light ground; Ice, the agents' color; Verd, success; and Amber,
+     * warning. The mark is only ever void, bone or Acid.
      */
     palette: flarePalette,
     /** The page's background in each theme: --background, light and dark (globals.test.ts checks they match). */

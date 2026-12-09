@@ -60,12 +60,12 @@ function ResourceItem({ row: { id, label, href, description }, level }: { row: R
   );
 }
 
-// The dot, in the icon's place, so it shows collapsed too: solid for a reading (success, or danger for an outage), a
-// ring for degraded, and a quiet hollow ring while unknown, which claims nothing. Its shape tells them apart as well as
-// its color; the row's description says the status in words.
+// The dot, in the icon's place, so it shows collapsed too: green, amber or red as the status page draws them (solid
+// success, warning or danger), and a quiet hollow ring while unknown, which claims nothing. Each is 3:1 on the sidebar
+// (globals.test.ts); the row's description and tooltip say the status in words, so the color is never the only signal.
 const dots: Record<StatusLevel, string> = {
   operational: "bg-success",
-  degraded: "border-2 border-destructive",
+  degraded: "bg-warning",
   outage: "bg-destructive",
   unknown: "border-2 border-muted-foreground",
 };

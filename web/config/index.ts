@@ -236,10 +236,9 @@ export function resourceUrl(env: Env, resource: Resource): string | null {
 }
 
 /**
- * Where the status page publishes how its checks stand, for the status row's dot, or null where it's unset: then the
- * dot is unknown, and claims nothing. A JSON list of checks, each with a status of up, degraded or down, the summary a
- * status page that commits its checks to a repository keeps. An https URL, path and all, outside local and test but
- * for a loopback host. Throws on anything else, naming the setting, never its value.
+ * Where the status page publishes how it stands, for the status row's dot, or null where it's unset: then the dot is
+ * unknown, and claims nothing. A JSON summary in any of the shapes the app reads (web/app/lib/resource-links.ts's
+ * summaryFormats). An https URL, path and all, outside local and test but for a loopback host. Throws on anything else, naming the setting, never its value.
  */
 export function statusSummaryUrl(env: Env): string | null {
   const environment = loadEnvironment(env);

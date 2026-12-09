@@ -93,9 +93,10 @@
   --sidebar-ring: oklch(0.211 0.052 123.14);
 
   /* Ours: the brand's signal, Acid, for what's current or chosen (the page in a sidebar, the tab you're on, the
-     heading in a table of contents) and the eyebrow over a title. Never a status: success, the agents and danger have
-     their own. `brand-tint` is the surface under the current item: solid, never brand/10, so the brand's text on it is
-     checked at 4.5:1 (globals.test.ts) instead of landing wherever the page under a transparent tint happens to put it. */
+     heading in a table of contents) and the eyebrow over a title. Never a status: success, warning, the agents and
+     danger have their own. `brand-tint` is the surface under the current item: solid, never brand/10, so the brand's
+     text on it is checked at 4.5:1 (globals.test.ts) instead of landing wherever the page under a transparent tint
+     happens to put it. */
   --brand: oklch(0.508 0.134 128.45); /* #4e7300 */
   --brand-foreground: oklch(1 0 0);
   --brand-tint: oklch(0.943 0.056 118.36); /* #e8f2c8 */
@@ -108,6 +109,10 @@
   /* Ours: success, Verd. */
   --success: oklch(0.4821 0.1136 153.198); /* #17703e */
   --success-foreground: oklch(1 0 0);
+  /* Ours: warning, Amber, for what's working but not well (a degraded status): deep enough in light to be text, and
+     to carry white, as success and danger are. */
+  --warning: oklch(0.535 0.115 68); /* #985e07 */
+  --warning-foreground: oklch(1 0 0);
   /* Ours: the mark in every header and lockup, the brand's green beside the name in the text's color: Acid's deep
      shade on bone (Acid itself is about 1.2:1 there), Acid on void. A graphic, so 3:1 on every surface it sits on. */
   --mark: oklch(0.508 0.134 128.45); /* #4e7300 */
@@ -158,6 +163,8 @@
     --agent-foreground: oklch(0.147 0.005 308.09);
     --success: oklch(0.809 0.116 155.34); /* verd #7fd7a0 */
     --success-foreground: oklch(0.147 0.005 308.09);
+    --warning: oklch(0.83 0.145 80); /* amber #f8bc49 */
+    --warning-foreground: oklch(0.147 0.005 308.09);
     --band: oklch(0.9285 0.2158 125.249);
     --band-foreground: oklch(0.147 0.005 308.09);
     --mark: oklch(0.9285 0.2158 125.249); /* acid #c6ff3d */

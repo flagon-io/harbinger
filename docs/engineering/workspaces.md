@@ -267,14 +267,14 @@ start, with the way to Billing for its owners. Inviting someone to it is refused
 
 A workspace's own sidebar lists the core's places, the same in every workspace before any module is installed
 (`web/app/app/[workspace]/nav.ts`): Overview; Modules, which says none are installed yet and that they come later;
-People (Members, Invitations, Teams); Apps and API (Apps, Agents and MCP, Webhooks, the API's reference in the docs);
+People (Members, Invitations, Teams); Apps and API (Apps, Agents and MCP, Webhooks);
 and Security (Security log, Single sign-on, Directory sync). What's built links to its page; what isn't is listed with
 Soon, not a link, and read as "coming soon". A module adds its own group, in its own words.
 
 **A workspace and a person's own settings never mix.** The workspace's sidebar and its settings' link only to pages
-under the workspace's address, or to the docs: never to a person's own settings (`/settings`: their profile, emails,
+under the workspace's address: never to a person's own settings (`/settings`: their profile, emails,
 security, sessions, personal access tokens), which belong to them across every workspace, not to one. Nor do a
 person's settings hold anything of a workspace's. The account menu, on every page, is the way from one to the other.
-A sidebar entry can only name a workspace page or a docs page (`NavDestination`, in `web/app/lib/nav.ts`), and the
+A sidebar entry can only name a workspace page (`NavDestination`, in `web/app/lib/nav.ts`), and the
 a11y suite checks every link in both workspace navs stays in the workspace, and every link in your settings' stays in
 yours.

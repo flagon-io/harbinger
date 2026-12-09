@@ -26,7 +26,9 @@ kill_timeout = 15
   # Where the sidebars' Status leads: Harbinger's status page, run apart from Fly so it stays up when the rest
   # is down.
   STATUS_PAGE_URL = "https://status.useharbinger.com"
-  # How its checks stand, for Status's dot: the summary the status page commits after each round of checks.
+  # How it stands, for Status's dot: the summary the status page commits after each round of checks, a list of checks
+  # each up, degraded or down. Any shape the app reads will do (.env.example lists them), so another status page is
+  # only this line.
   STATUS_SUMMARY_URL = "https://raw.githubusercontent.com/flagon-io/harbinger-status/master/history/summary.json"
   # Open: staging is where everything is tried, launched or not.
   COMING_SOON = "false"
