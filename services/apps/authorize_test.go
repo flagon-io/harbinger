@@ -1,11 +1,13 @@
 package apps
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 	"uuid"
@@ -18,6 +20,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/database"
 	"github.com/flagon-io/harbinger/internal/databasetest"
 	"github.com/flagon-io/harbinger/internal/httpapi"
+	"github.com/flagon-io/harbinger/internal/mail"
 	"github.com/flagon-io/harbinger/internal/migrate"
 	"github.com/flagon-io/harbinger/internal/securitylog"
 )
@@ -32,20 +35,73 @@ const (
 // consent is the service's consent operations against the test database, with the documents' fixtures, called as
 // whichever session a test names.
 type consent struct {
-	t    *testing.T
-	pool *pgxpool.Pool
-	mux  *http.ServeMux
-	svc  *Service
+	t        *testing.T
+	pool     *pgxpool.Pool
+	mux      *http.ServeMux
+	svc      *Service
+	outsider uuid.UUID // a workspace no one is a member of
+	letters  *letters
 }
 
 func newConsent(t *testing.T) *consent {
 	t.Helper()
 	pool := databasetest.Open(t, migrate.Source{Schema: Name, FS: New(nil).Migrations()}, securitylog.Source())
 	mux := http.NewServeMux()
-	svc := New(pool).WithFetcher(newDocuments(t)).WithPublicURL(testAPI, testMCP)
+	outsider, box := uuid.NewV7(), &letters{}
+	svc := New(pool).WithFetcher(newDocuments(t)).WithPublicURL(testAPI, testMCP).
+		WithPeople(directory{outsider: outsider}, box)
 	svc.Register(httpapi.New(mux, testAPI))
 	svc.Routes(mux)
-	return &consent{t: t, pool: pool, mux: mux, svc: svc}
+	return &consent{t: t, pool: pool, mux: mux, svc: svc, outsider: outsider, letters: box}
+}
+
+// directory stands in for tenants: everyone belongs to every workspace but outsider.
+type directory struct{ outsider uuid.UUID }
+
+func (d directory) Membership(_ context.Context, _, workspace uuid.UUID) (auth.Membership, error) {
+	if workspace == d.outsider {
+		return auth.Membership{}, auth.ErrNoWorkspace
+	}
+	return auth.Membership{Workspace: workspace, Role: auth.RoleMember}, nil
+}
+
+// letters stands in for identity's messages: the subjects each person was told, in order.
+type letters struct {
+	mu   sync.Mutex
+	sent map[uuid.UUID][]string
+}
+
+func (l *letters) Tell(_ context.Context, user uuid.UUID, m mail.Message) error {
+	subject, text := m.Subject, m.Text
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.sent == nil {
+		l.sent = map[uuid.UUID][]string{}
+	}
+	if !strings.Contains(text, "A coding agent") && !strings.Contains(text, "A hosted agent") {
+		subject = "without the app's name: " + subject
+	}
+	l.sent[user] = append(l.sent[user], subject)
+	return nil
+}
+
+func (l *letters) to(user uuid.UUID) []string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return append([]string{}, l.sent[user]...)
+}
+
+// inWorkspace counts the entries for action in a workspace's security log.
+func (c *consent) inWorkspace(workspace uuid.UUID, action string) int {
+	c.t.Helper()
+	var n int
+	if err := database.InTenant(c.t.Context(), c.pool, workspace, func(tx pgx.Tx) error {
+		return tx.QueryRow(c.t.Context(), `SELECT count(*) FROM securitylog.workspace_events WHERE action = $1`,
+			action).Scan(&n)
+	}); err != nil {
+		c.t.Fatal(err)
+	}
+	return n
 }
 
 // session is a person's session, started ago.
@@ -203,6 +259,10 @@ func TestDecisions(t *testing.T) {
 		http.StatusUnprocessableEntity {
 		t.Errorf("approving no workspace: %d, want 422", code)
 	}
+	if code, _ := decide(stale, *first.ID, map[string]any{"decision": "approve", "workspace_mode": "selected",
+		"workspaces": []string{acme.String(), c.outsider.String()}}); code != http.StatusUnprocessableEntity {
+		t.Errorf("approving a workspace alice isn't in: %d, want 422", code)
+	}
 	code, to := decide(stale, *first.ID, map[string]any{"decision": "approve", "workspace_mode": "selected",
 		"workspaces": []string{acme.String()}})
 	u, _ := url.Parse(to)
@@ -249,6 +309,22 @@ func TestDecisions(t *testing.T) {
 	}
 	if logged(securitylog.AuthorizationExpanded) != 1 {
 		t.Errorf("the grant's growth isn't in alice's security log")
+	}
+	for _, tc := range []struct {
+		workspace         uuid.UUID
+		created, expanded int
+	}{{acme, 1, 0}, {globex, 0, 1}} {
+		if c.inWorkspace(tc.workspace, securitylog.AuthorizationCreated) != tc.created ||
+			c.inWorkspace(tc.workspace, securitylog.AuthorizationExpanded) != tc.expanded {
+			t.Errorf("%v's security log: want %d created, %d expanded", tc.workspace, tc.created, tc.expanded)
+		}
+	}
+	if got := strings.Join(c.letters.to(aliceID), "; "); got != "An app can now act as you in Harbinger; "+
+		"An app's access to your Harbinger account grew" {
+		t.Errorf("alice was told: %s", got)
+	}
+	if len(c.letters.to(bobID)) != 0 {
+		t.Errorf("bob was told of alice's grant")
 	}
 
 	// Every workspace asks for a recent sign-in too; denying tells the client.

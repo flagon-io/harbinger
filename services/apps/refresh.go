@@ -34,6 +34,7 @@ func (s *Service) refresh(ctx context.Context, form url.Values) (tokenResponse, 
 	}
 	var res tokenResponse
 	var oerr *oauthError
+	var reused *store.LockRefreshTokenRow // told once its family's revocation is recorded
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		q := store.New(tx)
 		r, err := q.LockRefreshToken(ctx, hash(secret))
@@ -58,6 +59,7 @@ func (s *Service) refresh(ctx context.Context, form url.Values) (tokenResponse, 
 			if err := q.RevokeTokenFamily(ctx, r.FamilyID); err != nil {
 				return err
 			}
+			reused = &r
 			return securitylog.ForUser(ctx, tx, r.UserID, securitylog.Event{Action: securitylog.RefreshTokenReused,
 				User: r.UserID, Subjects: map[string]uuid.UUID{"authorization_id": r.AuthorizationID,
 					"token_family_id": r.FamilyID}}) // committed with the revocation
@@ -101,6 +103,9 @@ func (s *Service) refresh(ctx context.Context, form url.Values) (tokenResponse, 
 	if err != nil {
 		slog.ErrorContext(ctx, "refreshing", "error", err.Error())
 		return tokenResponse{}, serverError()
+	}
+	if reused != nil {
+		s.tell(ctx, reused.UserID, reused.ClientID, securitylog.RefreshTokenReused, nil)
 	}
 	return res, oerr
 }

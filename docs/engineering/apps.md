@@ -405,12 +405,14 @@ Consent is a www page, with its frame-ancestors `'none'`, like every other.
   doesn't reach them yet, asks for a recent sign-in, within 10 minutes, the same as making a personal access token.
   The decisions operation answers 401 with `error="insufficient_user_authentication"`, as `httpapi.RecentSignIn`
   does, and keeps the request; www signs the person in again, and the decision is retried.
+- **Only their workspaces.** Each workspace picked is checked through the tenants client before anything is
+  recorded: one the person isn't in is 422, as consent never offers it. The edge still checks the membership on every
+  request a token makes, so leaving a workspace ends the grant's reach there.
 - **The person is told.** A new grant, or a grant that grows, writes to the person's
-  [security log](#the-security-log), in the grant's own transaction. The email to their primary address, and the
-  entries in the workspaces' logs, wait for apps' HTTP clients of identity (which knows the address) and tenants
-  (which knows the membership): apps can't yet tell whether the person belongs to a workspace they pick, so it records
-  the pick and writes nothing to that workspace. The edge checks the membership on every request a token makes, so a
-  pick the person isn't a member of reaches nothing.
+  [security log](#the-security-log) and to each newly reached workspace's, in the grant's own transaction, and then
+  emails the person, through identity's `POST /messages`, so their address never leaves identity. A grant to every
+  workspace writes to no workspace's log: it reaches whichever they're in, now or later. A missed email is logged,
+  and the decision stands.
 
 ### Tokens
 
@@ -425,7 +427,7 @@ Consent is a www page, with its frame-ancestors `'none'`, like every other.
 | No grace window       | Two refreshes racing with the same token count as reuse. Clients serialize refreshes. No grace was [decided](#decided-and-when-to-revisit), with when to revisit it.                             |
 
 A reused refresh token and a revocation are written to the person's security log in the transaction that revokes. The
-reuse email waits for apps' identity client, like the new-grant email. `/oauth/revoke` answers 200 to a token another
+person is emailed of a reuse, the same way as of a new grant. `/oauth/revoke` answers 200 to a token another
 client holds, and leaves it alone: a client revokes only its own. Revoking an access token ends it alone.
 
 ### Audience
