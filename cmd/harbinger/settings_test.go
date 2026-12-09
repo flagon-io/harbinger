@@ -74,7 +74,7 @@ func TestRenamingAndReslugging(t *testing.T) {
 	if code, _ := a.patchWorkspace(ps["Carol"].Token, acme, `{"slug":"`+acme.Slug+`-new"}`); code != 403 {
 		t.Errorf("an admin changing the slug: %d, want 403", code)
 	}
-	for _, slug := range []string{globex.Slug, "settings", "a--b", "Nope"} {
+	for _, slug := range []string{globex.Slug, "settings", "app", "mcp", "www", "a--b", "Nope"} {
 		if code, _ := a.patchWorkspace(ps["Alice"].Token, acme, `{"slug":"`+slug+`"}`); code != 422 {
 			t.Errorf("the slug %q: %d, want 422", slug, code)
 		}
