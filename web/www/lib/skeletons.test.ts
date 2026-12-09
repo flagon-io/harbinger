@@ -85,7 +85,7 @@ for (const [file, skeleton, words] of [
   ["settings/name-form.tsx", "NameFormSkeleton", "description"],
   ["settings/security/password-form.tsx", "PasswordFormSkeleton", "newPasswordHint"],
   ["settings/avatar-editor.tsx", "AvatarEditorSkeleton", "hint"],
-  ["(site)/new/new-workspace-form.tsx", "NewWorkspaceFormSkeleton", "slugHint"],
+  ["(auth)/new/new-workspace-form.tsx", "NewWorkspaceFormSkeleton", "slugHint"],
 ] as const) {
   test(`${skeleton} draws the words its form does`, () => {
     const beside = file.replace(/\.tsx$/, "-skeleton.tsx");
