@@ -3,42 +3,50 @@ title: ErrorState
 description: An app's error page, with a way to try again and the ID to give support.
 kind: reference
 owner: "@syntaqx"
-reviewed: 2026-12-08
+reviewed: 2026-12-09
 ---
 
 <ComponentPreview name="error-state/demo" align="start" />
 
 Ours. ErrorState is what a page shows when it fails to render: what happened, in plain words, a button to try again,
-the way home, and the identifier support can search the logs by, with a button to copy it. It's a whole page, its own
-`<main>`, rendered by each app's error boundary; NotFound is its sibling.
+the way home, and the identifier support can search the logs by, with a button to copy it. Its title is the page's one
+h1; on its own it's the page's `<main>`, rendered by each app's error boundary. NotFound is its sibling.
 
 **Not for:** a failed action, whose error stays where the action was: a form's [Alert](/design-system/components/alert),
 a [ConfirmButton](/design-system/components/confirm-button)'s dialog. A page that doesn't exist is
 [NotFound](/design-system/components/not-found).
 
 ```tsx
-import { ErrorState, errorReference } from "@harbinger/ui/components/error-state";
+import { ErrorBoundaryPage, ErrorState, errorReference } from "@harbinger/ui/components/error-state";
 ```
 
-Every app's `app/error.tsx` is this, and nothing more:
+## Error boundaries
+
+Every app's `error.tsx` is ErrorBoundaryPage, which reports what it caught to error tracking (PostHog's exceptions,
+scrubbed as every event is) and shows ErrorState with the error's reference and Try again:
 
 ```tsx
 "use client";
 
-import { useEffect } from "react";
+import { ErrorBoundaryPage } from "@harbinger/ui/components/error-state";
 
-import { ErrorState, errorReference } from "@harbinger/ui/components/error-state";
-
-export default function ErrorPage({ error, retry }: { error: unknown; retry: () => void }) {
-  useEffect(() => {
-    console.error(error);
-  }, [error]);
-  return <ErrorState reference={errorReference(error)} onRetry={retry} />;
+export default function ErrorPage(props: { error: unknown; retry: () => void }) {
+  return <ErrorBoundaryPage {...props} />;
 }
 ```
 
-`errorReference(error)` reads the ID Next.js gives an error thrown on the server (its digest), which is on the server's
-log line for it. The error's message is never shown.
+- **Where they are.** One at each app's root, and one inside each frame worth keeping, so a page that fails keeps the
+  way around it; `landmark={false}` where the frame has a `<main>` of its own.
+  `global-error.tsx`, for when the root layout itself fails, is GlobalErrorPage
+  (`@harbinger/ui/components/global-error-page`) after the app's stylesheet: its own `<html>`, faces, brand and theme,
+  with the lockup over the error.
+- **The reference.** `errorReference(error)` reads the ID Next.js gives an error thrown on the server (its digest),
+  which is on the server's log line for it.
+- **The error itself.** Only where `APP_ENV` is `local`: each root layout wraps the page in
+  `<ErrorEnvironment appEnv={process.env.APP_ENV}>`, and ErrorBoundaryPage shows the message and the stack under the
+  reference. Anywhere else, or with no environment said (global-error), it shows only the reference.
+- **In `next dev`.** The boundary neither catches nor logs the error again: React logs it, and the dev overlay shows it
+  with its stack, beside the page.
 
 ## Examples
 
@@ -54,7 +62,7 @@ log line for it. The error's message is never shown.
 
 <PropsTable
   props={[
-    { name: "title", type: "string", default: '"Something went wrong"', description: "What happened." },
+    { name: "title", type: "string", default: '"Something went wrong"', description: "What happened: the page's h1." },
     {
       name: "description",
       type: "string",
@@ -66,17 +74,35 @@ log line for it. The error's message is never shown.
       type: "{ label: string; id: string }",
       description: "What to quote to support: a request ID, or errorReference(error).",
     },
+    {
+      name: "details",
+      type: "{ message: string; stack?: string }",
+      description: "The error itself: errorDetails(error, appEnv), local only.",
+    },
     { name: "onRetry", type: "() => void", description: "Shows Try again; an error boundary passes its retry." },
-    { name: "home", type: "string | null", default: '"/"', description: "Where Go home leads; null leaves it out." },
+    {
+      name: "home",
+      type: "string | null",
+      default: '"/"',
+      description: "Where the way home leads; null leaves it out.",
+    },
+    { name: "homeLabel", type: "string", default: '"Go home"', description: "The way home's words." },
+    { name: "display", type: "boolean", default: "false", description: "The title in the display face, for the site." },
+    {
+      name: "landmark",
+      type: "boolean",
+      default: "true",
+      description: "Its own main; false inside a frame that has one.",
+    },
   ]}
 />
 
 ## Accessibility
 
 - The reference's copy button is named for what it copies ("Copy the error ID"), and says when it's copied.
-- It renders its own `<main>`: use it as the page, never inside another page's main.
+- On its own it renders its own `<main>`; inside a frame that has one, `landmark={false}`.
 
 ## House rules
 
-- Every app's error boundary is ErrorState with `errorReference`, so an error always comes with an ID to give support.
-- Never the error's message: it's written for us, and withheld in production anyway.
+- Every app's error boundary is ErrorBoundaryPage, so an error always comes with an ID to give support.
+- Never the error's message outside `APP_ENV=local`: it's written for us, and withheld in production anyway.

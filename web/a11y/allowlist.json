@@ -31,6 +31,16 @@
   },
   {
     "page": "docs /design-system/components/error-state",
+    "rule": "heading-order",
+    "reason": "ErrorState's title is its page's h1, and a preview of it sits just before the docs page's next h3 (Without a retry), which then follows an h1. Wherever it's used for real, nothing follows it."
+  },
+  {
+    "page": "docs /design-system/components/error-state",
+    "rule": "one-h1",
+    "reason": "ErrorState's title is its page's h1, shown here three times as previews under the docs page's own h1. Wherever it's used for real, it's the only one."
+  },
+  {
+    "page": "docs /design-system/components/error-state",
     "rule": "one-main",
     "reason": "ErrorState is a page's whole content, in a main landmark of its own, shown here three times as previews inside the docs page's own main. Wherever it's used for real, it's the only one."
   },
