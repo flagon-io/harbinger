@@ -1,0 +1,70 @@
+---
+title: Sheet
+description: A panel from the edge of the screen, for working on something beside the page.
+kind: reference
+owner: "@syntaqx"
+reviewed: 2026-12-08
+---
+
+<ComponentPreview name="sheet/demo" />
+
+A sheet slides in from an edge and holds a record's details or a longer form, while the page it came from stays in
+view behind it: edit a contact from its list, see a record's activity.
+
+**Not for:** a short task (rename, invite), which is a [Dialog](/design-system/components/dialog). On a phone, where
+dragging to close feels natural, use a [Drawer](/design-system/components/drawer). The app's own navigation on small
+screens is the Sidebar's, which opens as a sheet by itself.
+
+```tsx
+import {
+  Sheet,
+  SheetClose,
+  SheetContent,
+  SheetDescription,
+  SheetFooter,
+  SheetHeader,
+  SheetTitle,
+  SheetTrigger,
+} from "@harbinger/ui/components/ui/sheet";
+```
+
+## Sides
+
+<VariantsGrid>
+  <ComponentPreview name="sheet/side-right" title="Right" />
+  <ComponentPreview name="sheet/side-left" title="Left" />
+  <ComponentPreview name="sheet/side-top" title="Top" />
+  <ComponentPreview name="sheet/side-bottom" title="Bottom" />
+</VariantsGrid>
+
+Right is the default and the usual place for a record. Left and right sheets are three quarters of the screen wide, up
+to `max-w-sm`; top and bottom are as tall as their content.
+
+## Props
+
+<PropsTable
+  of="SheetContent"
+  props={[
+    {
+      name: "side",
+      type: '"top" | "right" | "bottom" | "left"',
+      default: '"right"',
+      description: "The edge it comes from.",
+    },
+    { name: "showCloseButton", type: "boolean", default: "true", description: "The close button in the corner." },
+  ]}
+/>
+
+`Sheet` takes `open`, `defaultOpen` and `onOpenChange`; it's Base UI's
+[Dialog](https://base-ui.com/react/components/dialog) underneath, so everything there applies. `SheetTrigger` and
+`SheetClose` take `render`.
+
+## Accessibility
+
+- A modal dialog: focus moves in, stays there, and returns to the trigger. Escape and a click outside close it.
+- `SheetTitle` names it. Its fields still need labels: [FormField](/design-system/components/form-field).
+
+## House rules
+
+- A sheet's form saves with its main action at the top of the footer, Cancel beneath.
+- One sheet at a time.

@@ -8,7 +8,7 @@ reviewed: 2026-12-08
 
 <ComponentPreview name="confirm-button/demo" />
 
-Ours. A ConfirmButton asks before it acts, in shadcn's Alert Dialog, then runs
+Ours. A ConfirmButton asks before it acts, in shadcn's [Alert Dialog](/design-system/components/alert-dialog), then runs
 its `action` with the dialog still open and its button busy. It closes only once the action has worked, then calls
 `onConfirmed`: a toast, and focus somewhere that still exists. If the action fails, the dialog shows why, with the
 request ID, to try again or cancel.
@@ -17,7 +17,7 @@ Use it for revoking, removing, deleting, signing out others: anything that can't
 else.
 
 **Not for:** what can be undone; act at once and offer the undo in a toast. A
-choice that needs more than yes or no is a Dialog with a form.
+choice that needs more than yes or no is a [Dialog](/design-system/components/dialog) with a form.
 
 ```tsx
 import { ConfirmButton, type ActionError } from "@harbinger/ui/components/confirm-button";

@@ -1,0 +1,116 @@
+---
+title: Dropdown Menu
+description: A list of actions or choices behind a button.
+kind: reference
+owner: "@syntaqx"
+reviewed: 2026-12-08
+---
+
+<ComponentPreview name="dropdown-menu/demo" />
+
+A dropdown menu holds the actions that don't need a button each: a row's edit, duplicate and archive, the account
+menu, a table's columns. It opens from a button, and the keyboard moves through it.
+
+**Not for:** choosing a value for a form field, which is a [Select](/design-system/components/select) or a
+[Combobox](/design-system/components/combobox). Navigation between pages is links, in a
+Navigation Menu or the Sidebar. The
+same actions on right-click are a [Context Menu](/design-system/components/context-menu), and never the only way to
+them.
+
+```tsx
+import {
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  DropdownMenuShortcut,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
+  DropdownMenuTrigger,
+} from "@harbinger/ui/components/ui/dropdown-menu";
+```
+
+## Examples
+
+### The account menu
+
+With ThemeToggle's `ThemeSubmenu` for the theme.
+
+<ComponentPreview name="dropdown-menu/account" />
+
+### Checkboxes
+
+<ComponentPreview name="dropdown-menu/checkboxes" />
+
+### One of several
+
+<ComponentPreview name="dropdown-menu/radio" />
+
+### A submenu
+
+<ComponentPreview name="dropdown-menu/submenu" />
+
+## Props
+
+<PropsTable
+  of="DropdownMenuContent"
+  props={[
+    {
+      name: "align",
+      type: '"start" | "center" | "end"',
+      default: '"start"',
+      description: "How it lines up with the trigger.",
+    },
+    {
+      name: "side",
+      type: '"top" | "right" | "bottom" | "left"',
+      default: '"bottom"',
+      description: "The trigger's edge it opens from.",
+    },
+    { name: "className", type: "string", description: "Its width: it's the trigger's width unless given one (w-48)." },
+  ]}
+/>
+
+<PropsTable
+  of="DropdownMenuItem"
+  props={[
+    {
+      name: "variant",
+      type: '"default" | "destructive"',
+      default: '"default"',
+      description: "Destructive colors it red.",
+    },
+    {
+      name: "inset",
+      type: "boolean",
+      default: "false",
+      description: "Indents it to line up with items that have an icon.",
+    },
+    { name: "disabled", type: "boolean", default: "false", description: "Shown, but can't be chosen." },
+    { name: "onClick", type: "() => void", description: "Runs it; the menu closes after." },
+  ]}
+/>
+
+`DropdownMenuCheckboxItem` takes `checked` and `onCheckedChange`, and `closeOnClick={false}` to stay open;
+`DropdownMenuRadioGroup` takes `value` and `onValueChange`. A `DropdownMenuLabel` goes inside a `DropdownMenuGroup`.
+Base UI's [Menu](https://base-ui.com/react/components/menu) has the rest.
+
+## Accessibility
+
+- The trigger is a button with `aria-haspopup`; Enter, Space or the down arrow opens the menu with focus on its first
+  item. Arrow keys move, typing jumps to an item, Escape closes it and focus returns to the trigger.
+- An icon-only trigger needs an `aria-label` that says whose menu it is: "Actions for Spring planning".
+- Checkbox and radio items announce their state.
+
+## House rules
+
+- Nothing in a menu destroys on the click. What can't be undone is a
+  [ConfirmButton](/design-system/components/confirm-button) on the record's page, which asks first; a menu keeps what
+  can be undone, such as archiving.
+- Items are verbs ("Duplicate"), in the order people use them, the destructive one last after a separator.

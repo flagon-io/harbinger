@@ -1,0 +1,84 @@
+---
+title: Command
+description: A searchable list of places and actions, typed into and chosen from by keyboard.
+kind: reference
+owner: "@syntaqx"
+reviewed: 2026-12-08
+---
+
+<ComponentPreview name="command/demo" />
+
+A command list filters as it's typed into, and the arrow keys and Enter choose: the palette that jumps between
+workspaces and records, or runs an action, from anywhere. In a dialog, it's `CommandDialog`.
+
+**Not for:** picking a value for a form field from a long list; that's a
+[Combobox](/design-system/components/combobox), which is a field with a label. A handful of actions behind a button is
+a [Dropdown Menu](/design-system/components/dropdown-menu). Searching records' contents is a search page.
+
+```tsx
+import {
+  Command,
+  CommandDialog,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+  CommandSeparator,
+  CommandShortcut,
+} from "@harbinger/ui/components/ui/command";
+```
+
+## Examples
+
+### The palette, in a dialog
+
+Opened with its button, and in the product with Ctrl K (⌘K on a Mac), bound once where the palette lives.
+`CommandDialog` is only the dialog: put a `Command` inside it, which is what searches. Choosing an item closes it.
+
+<ComponentPreview name="command/dialog" />
+
+### Nothing matches
+
+<ComponentPreview name="command/empty" />
+
+## Props
+
+<PropsTable
+  of="CommandDialog"
+  props={[
+    { name: "open / onOpenChange", type: "boolean / (open) => void", description: "To control it." },
+    { name: "title", type: "string", default: '"Command Palette"', description: "Its name, for a screen reader." },
+    {
+      name: "description",
+      type: "string",
+      default: '"Search for a command to run..."',
+      description: "Read with its name.",
+    },
+    { name: "showCloseButton", type: "boolean", default: "false", description: "A close button in the corner." },
+  ]}
+/>
+
+<PropsTable
+  of="CommandItem"
+  props={[
+    { name: "onSelect", type: "(value: string) => void", description: "Runs it, on Enter or a click." },
+    { name: "value", type: "string", description: "What it's matched by, when that's not its text." },
+    { name: "keywords", type: "string[]", description: "More words it's found by." },
+    { name: "disabled", type: "boolean", default: "false", description: "Shown, but can't be chosen." },
+  ]}
+/>
+
+`Command` takes `filter`, `shouldFilter` and `value` for custom matching. shadcn's
+[Command](https://ui.shadcn.com/docs/components/base/command) has the rest.
+
+## Accessibility
+
+- The input is a combobox and the list its listbox: arrows move the highlighted item, Enter chooses it, and the input
+  keeps focus throughout.
+- Give `CommandDialog` a `title` that says what it searches; it's read when it opens.
+- Write the shortcut in its place in the UI (a Kbd on its button), so people learn it; never rely on it alone.
+
+## House rules
+
+- Groups say what's in them ("Workspaces", "Actions"), and the empty state says what to try.

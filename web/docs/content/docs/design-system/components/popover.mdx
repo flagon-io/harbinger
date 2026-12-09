@@ -1,0 +1,80 @@
+---
+title: Popover
+description: A small panel anchored to a button, for controls that apply as they change.
+kind: reference
+owner: "@syntaqx"
+reviewed: 2026-12-08
+---
+
+<ComponentPreview name="popover/demo" />
+
+A popover opens beside its trigger and holds a few controls: a list's filter, a one-field edit, a date. It doesn't
+dim the page, and closes with a click outside.
+
+**Not for:** a list of actions, which is a [Dropdown Menu](/design-system/components/dropdown-menu) (with arrow keys
+and type-ahead). Information on hover is a [Tooltip](/design-system/components/tooltip) or a
+[Hover Card](/design-system/components/hover-card). A task that needs its own attention, or more than a few fields, is a
+[Dialog](/design-system/components/dialog). Picking one value from a list is a
+[Select](/design-system/components/select) or a [Combobox](/design-system/components/combobox).
+
+```tsx
+import {
+  Popover,
+  PopoverContent,
+  PopoverDescription,
+  PopoverHeader,
+  PopoverTitle,
+  PopoverTrigger,
+} from "@harbinger/ui/components/ui/popover";
+```
+
+## Alignment and side
+
+<VariantsGrid>
+  <ComponentPreview name="popover/align-start" title="Start" />
+  <ComponentPreview name="popover/align-center" title="Center" />
+  <ComponentPreview name="popover/align-end" title="End" />
+  <ComponentPreview name="popover/side-top" title="Top" />
+</VariantsGrid>
+
+## Examples
+
+### Editing in place
+
+<ComponentPreview name="popover/form" />
+
+## Props
+
+<PropsTable
+  of="PopoverContent"
+  props={[
+    {
+      name: "side",
+      type: '"top" | "right" | "bottom" | "left" | "inline-start" | "inline-end"',
+      default: '"bottom"',
+      description: "The trigger's edge it opens from; it flips when there's no room.",
+    },
+    {
+      name: "align",
+      type: '"start" | "center" | "end"',
+      default: '"center"',
+      description: "How it lines up along that edge.",
+    },
+    { name: "sideOffset", type: "number", default: "4", description: "Its distance from the trigger, in pixels." },
+    { name: "alignOffset", type: "number", default: "0", description: "Its shift along the edge." },
+  ]}
+/>
+
+`Popover` takes `open`, `defaultOpen` and `onOpenChange`; `PopoverTrigger` takes `render`. Base UI's
+[Popover](https://base-ui.com/react/components/popover) has the rest.
+
+## Accessibility
+
+- The trigger is a button with `aria-expanded`; focus moves into the popover as it opens and back to the trigger as it
+  closes. Escape closes it.
+- `PopoverTitle` names the popover. Controls inside still need their labels.
+- What's in a popover can't be reached without opening it: never put the only copy of something important there.
+
+## House rules
+
+- Controls in a popover apply as they change, or with one small button. Anything bigger is a Dialog.

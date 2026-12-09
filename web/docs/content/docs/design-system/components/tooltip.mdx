@@ -1,0 +1,71 @@
+---
+title: Tooltip
+description: A short label shown on hover and focus, naming what an icon button does.
+kind: reference
+owner: "@syntaqx"
+reviewed: 2026-12-08
+---
+
+<ComponentPreview name="tooltip/demo" />
+
+A tooltip shows a few words beside a control when it's hovered or focused: an icon button's name, a shortcut. It's for
+sighted people with a pointer or a keyboard; a screen reader reads the control's own name instead.
+
+**Not for:** anything people need to read or act on, which never appears on touch screens: that goes on the page, in an
+Alert or a field's description. A preview of a link's target is a
+[Hover Card](/design-system/components/hover-card); controls are a [Popover](/design-system/components/popover).
+
+```tsx
+import { Tooltip, TooltipContent, TooltipTrigger } from "@harbinger/ui/components/ui/tooltip";
+```
+
+## Sides
+
+<ComponentPreview name="tooltip/sides" />
+
+## Examples
+
+### With a shortcut
+
+<ComponentPreview name="tooltip/with-shortcut" />
+
+### A toolbar
+
+<ComponentPreview name="tooltip/toolbar" />
+
+## Props
+
+<PropsTable
+  of="TooltipContent"
+  props={[
+    {
+      name: "side",
+      type: '"top" | "right" | "bottom" | "left" | "inline-start" | "inline-end"',
+      default: '"top"',
+      description: "The control's edge it shows on.",
+    },
+    {
+      name: "align",
+      type: '"start" | "center" | "end"',
+      default: '"center"',
+      description: "How it lines up along that edge.",
+    },
+    { name: "sideOffset", type: "number", default: "4", description: "Its distance from the control, in pixels." },
+  ]}
+/>
+
+Each app's layout has one `TooltipProvider`, which sets the delay (none here) and lets moving between controls show
+each tooltip at once. `TooltipTrigger` takes `render`. Base UI's [Tooltip](https://base-ui.com/react/components/tooltip)
+has the rest.
+
+## Accessibility
+
+- A tooltip doesn't name its control: the control's `aria-label` does, and the tooltip shows the same words. Never a
+  tooltip in place of the label.
+- It shows on keyboard focus too, and Escape hides it.
+- Keep it to a few words; it can't be selected or scrolled.
+
+## House rules
+
+- Every icon-only button has an `aria-label`; a tooltip with the same words is welcome beside it.
+- Nothing essential lives only in a tooltip.

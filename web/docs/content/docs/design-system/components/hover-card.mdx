@@ -1,0 +1,61 @@
+---
+title: Hover Card
+description: A preview of what a link leads to, for someone pointing at it.
+kind: reference
+owner: "@syntaqx"
+reviewed: 2026-12-08
+---
+
+<ComponentPreview name="hover-card/demo" />
+
+A hover card shows a preview of a link's target when it's hovered or focused: a member's name and role, a workspace's
+size. It's a convenience for people with a pointer; the link works the same without it.
+
+**Not for:** naming an icon button, which is a [Tooltip](/design-system/components/tooltip). Anything people need to
+act on is a [Popover](/design-system/components/popover), which opens on a click. Touch screens never show a hover card,
+so nothing may live only there.
+
+```tsx
+import { HoverCard, HoverCardContent, HoverCardTrigger } from "@harbinger/ui/components/ui/hover-card";
+```
+
+## Sides
+
+<VariantsGrid>
+  <ComponentPreview name="hover-card/side-bottom" title="Bottom" />
+  <ComponentPreview name="hover-card/side-top" title="Top" />
+</VariantsGrid>
+
+## Props
+
+<PropsTable
+  of="HoverCardContent"
+  props={[
+    {
+      name: "side",
+      type: '"top" | "right" | "bottom" | "left" | "inline-start" | "inline-end"',
+      default: '"bottom"',
+      description: "The link's edge it opens from.",
+    },
+    {
+      name: "align",
+      type: '"start" | "center" | "end"',
+      default: '"center"',
+      description: "How it lines up along that edge.",
+    },
+    { name: "sideOffset", type: "number", default: "4", description: "Its distance from the link, in pixels." },
+  ]}
+/>
+
+`HoverCardTrigger` is a link (`href`); `HoverCard` takes `delay` and `closeDelay` among the rest of Base UI's
+[Preview Card](https://base-ui.com/react/components/preview-card).
+
+## Accessibility
+
+- It opens on focus as well as hover, but its content isn't reachable by keyboard: keep it to a preview of what the link
+  already leads to.
+- The trigger is an ordinary link, and its text says where it goes.
+
+## House rules
+
+- Only on links, only for previews. If it holds a button, it's a Popover.
