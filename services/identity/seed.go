@@ -16,7 +16,7 @@ import (
 // Seed implements seed.Seeder: identity's share of the seeded accounts, each a person with their name, one verified
 // address (their primary) and their password. It writes them directly, as an account that had signed up would be:
 // the password isn't checked against known breaches, which is for passwords people choose, but it's held to the same
-// length as every other.
+// rule as every other.
 //
 // seed.Missing makes a person who doesn't exist yet and leaves one who does as they are, signed in. seed.Reset puts
 // each back as written: their name, their address alone (any they'd added gone), their password (which revokes every

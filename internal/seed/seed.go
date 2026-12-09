@@ -36,7 +36,8 @@ type Account struct {
 	// Email is their one, primary, verified address, on .test (RFC 2606), a domain that never resolves: no mail sent
 	// to it reaches anyone, and nobody can sign up with it, which would need a code sent there.
 	Email string
-	// Password is published: at least 15 characters, as the API requires of every password.
+	// Password is published, and keeps to the API's rule for every password: at least 15 characters, or 8 with a number
+	// and a lowercase letter.
 	Password string
 	// Memberships are the workspaces they're in, with their role in each: none for someone brand new.
 	Memberships []Membership
