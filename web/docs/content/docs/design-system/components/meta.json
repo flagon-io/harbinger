@@ -1,0 +1,13 @@
+{
+  "title": "Components",
+  "pages": [
+    "index",
+    "---Actions---",
+    "button",
+    "button-group",
+    "toggle",
+    "toggle-group",
+    "confirm-button",
+    "copy-button"
+  ]
+}

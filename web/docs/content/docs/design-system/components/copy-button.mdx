@@ -1,0 +1,61 @@
+---
+title: CopyButton
+description: Copies a value to the clipboard, says so, and names what it copies.
+kind: reference
+owner: "@syntaqx"
+reviewed: 2026-12-08
+---
+
+<ComponentPreview name="copy-button/demo" />
+
+Ours. A CopyButton copies `value` to the clipboard: an icon button, named for what it copies, that shows a check for
+two seconds once it's done and tells a screen reader. If the browser refuses the clipboard, it stays as it was.
+
+Use it beside an ID, an address, a token: anything someone will paste elsewhere.
+
+**Not for:** a secret shown once; that's NewSecret, which has a CopyButton of
+its own and stays until it's dismissed.
+
+```tsx
+import { CopyButton } from "@harbinger/ui/components/copy-button";
+```
+
+## Variants and sizes
+
+<ComponentPreview name="copy-button/variants" />
+
+It takes Button's `variant` and `size`: outline and `icon` by default; ghost and the small icon sizes inside a list or a
+line of text.
+
+## Examples
+
+### In a list of facts
+
+<ComponentPreview name="copy-button/in-a-fact-list" />
+
+## Props
+
+<PropsTable
+  props={[
+    { name: "value", type: "string", description: "What it copies." },
+    {
+      name: "label",
+      type: "string",
+      default: '"Copy"',
+      description: 'Its name, saying what it copies: "Copy the workspace ID".',
+    },
+    { name: "variant", type: "Button's variant", default: '"outline"', description: "Its look." },
+    { name: "size", type: "Button's size", default: '"icon"', description: "Its size; one of the icon sizes." },
+    { name: "className", type: "string", description: "Classes for the button." },
+  ]}
+/>
+
+## Accessibility
+
+- Its `label` is its accessible name. Make it specific: a page with three "Copy" buttons is three guesses.
+- Once it's copied, a status region says "Copied", so a screen reader hears it without focus moving.
+- The value itself should be on screen as text too, so it can be read and selected.
+
+## House rules
+
+- Copying never goes through a toast: the button's own check is the confirmation.

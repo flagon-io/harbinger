@@ -4,11 +4,16 @@ import type { ComponentProps } from "react";
 
 import { loadEnvironment, localizeUrl } from "@harbinger/config";
 
+import { ComponentGrid } from "./gallery/component-grid";
+import { ComponentPreview } from "./gallery/preview";
+import { PropsTable } from "./gallery/props-table";
+import { VariantsGrid } from "./gallery/variants";
 import { ScrollingPre, ScrollingTable } from "./scroll-region";
 
 // What markdown renders as: plain elements, styled by .prose-docs (app/global.css), and links that stay inside the
 // site navigating without a reload. Pages link to production's addresses; each renders pointed at this environment's,
-// so staging's docs lead to staging. Code blocks and tables that scroll sideways take focus while they do.
+// so staging's docs lead to staging. Code blocks and tables that scroll sideways take focus while they do. The design
+// system's pages also have their gallery's parts (components/gallery).
 export function getMDXComponents(components?: MDXComponents) {
   return {
     a: ({ href = "", ...props }: ComponentProps<"a">) =>
@@ -19,6 +24,10 @@ export function getMDXComponents(components?: MDXComponents) {
       ),
     pre: ScrollingPre,
     table: ScrollingTable,
+    ComponentGrid,
+    ComponentPreview,
+    PropsTable,
+    VariantsGrid,
     ...components,
   } satisfies MDXComponents;
 }

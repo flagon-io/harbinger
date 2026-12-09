@@ -7,6 +7,7 @@ import { defineDocs } from "fumadocs-mdx/macro";
 import { z } from "zod";
 
 import { kinds, ownerPattern } from "./freshness";
+import { remarkPreviews } from "./remark-previews";
 import { remarkRepoDiagrams } from "./remark-repo-diagrams";
 import { remarkRepoLinks } from "./remark-repo-links";
 import { sections } from "./sections";
@@ -19,10 +20,14 @@ const page = pageSchema.extend({
   reviewed: z.union([z.iso.date(), z.date()]).optional(),
 });
 
-// The site's own pages: the public sections, and the design system's.
+// The site's own pages: the public sections, and the design system's, whose live examples (examples/) are imported and
+// shown as they compile (lib/remark-previews.ts).
 const site = defineDocs({
   dir: "content/docs",
-  docs: { schema: page },
+  docs: {
+    schema: page,
+    mdxOptions: () => applyMdxPreset({ remarkPlugins: [[remarkPreviews, { root: resolve(".") }]] })(),
+  },
   meta: { schema: metaSchema },
 });
 
