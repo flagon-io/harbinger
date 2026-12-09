@@ -11,7 +11,9 @@ export function tailwind(entryPoint) {
     settings: { "better-tailwindcss": { entryPoint } },
     rules: {
       "better-tailwindcss/enforce-canonical-classes": "error",
-      "better-tailwindcss/no-unknown-classes": "error",
+      // `dark` is the theme's own class (globals.css's dark variant): on <html> from the theme, or on a part of a page
+      // that's dark whatever the theme, such as a product's mock.
+      "better-tailwindcss/no-unknown-classes": ["error", { ignore: ["^dark$"] }],
       "better-tailwindcss/no-conflicting-classes": "error",
       "better-tailwindcss/no-duplicate-classes": "error",
       "better-tailwindcss/no-deprecated-classes": "error",
