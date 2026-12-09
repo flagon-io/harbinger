@@ -186,7 +186,7 @@ export function Donts() {
       ),
     },
     {
-      label: "Don't put the mark in place of the word's H.",
+      label: "Don't set the mark as the H by hand, or small: only Wordmark's lead does, at display sizes.",
       drawing: (
         <span
           className="inline-flex items-baseline font-wordmark text-5xl leading-none font-extrabold tracking-wide uppercase"
@@ -234,3 +234,6 @@ export function Donts() {
 }
 
 export { LogoMark, ProductLockup, Wordmark };
+
+/** The palette, for a specimen that names a color: the lead lockup's Acid mark on void. */
+export { palette };

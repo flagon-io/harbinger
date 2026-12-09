@@ -3,7 +3,7 @@ title: Clear space and minimum sizes
 description: How much room the mark and the lockups need, and how small they can go.
 kind: reference
 owner: "@syntaqx"
-reviewed: 2026-12-08
+reviewed: 2026-12-09
 ---
 
 import { ClearSpace, LogoMark, Specimen, Wordmark } from "@/components/brand/specimens";
@@ -32,9 +32,11 @@ out.
 | -------------------- | ------------------------------------------ | ---------- |
 | The mark             | 16 px; the hinted drawing under 24         | 5 mm tall  |
 | The mark beside name | 18 px type (the mark about 13 px, 91 wide) | 25 mm wide |
+| The lead lockup      | a 24 px cap height (about 30 px type)      | 40 mm wide |
 
 Below those, the blade's point closes up and the letters blur. Use the mark alone instead: it's made to hold at 16
-pixels.
+pixels. The lead lockup's floor is higher, as the mark there is a letter of the name: smaller, the blade blurs into the
+stem and the word reads as a blob and "ARBINGER", so use the lockup.
 
 <Specimen>
   <LogoMark size={16} title="" />
