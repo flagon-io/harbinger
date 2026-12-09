@@ -92,6 +92,9 @@ so it follows any change on its own, and the files in `brand/` and the emails' l
 
 - Every pairing passes WCAG AA, computed from the tokens in tests: 4.5:1 for text, 3:1 for a control's edge, the focus
   ring and a chart's marks.
+- The mark is green in every header and lockup the interface sets, the name in the text's color, so the lockup reads
+  with one green inflection: Acid on void, its deep shade on bone, where Acid itself is about 1.2:1. The mark is a
+  graphic, so 3:1 on every surface is its bar, and the deep shade clears it at 4.9:1 on bone.
 - One band of Acid a page, at most.
 - The agents' color, ice, marks anything an agent did; success is verd.
 - Danger always comes with a warning icon and a word, never as a band, and is kept far from the signal's hue.

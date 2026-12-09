@@ -196,6 +196,12 @@ for (const [name, theme] of Object.entries(everyTheme)) {
     check("destructive on its tint over --popover", contrast(color(theme, "--destructive").rgb, tint), 4.5);
   });
 
+  // The mark is a graphic, the brand's color in every header and lockup: 3:1, the threshold for graphical objects, on
+  // every surface a header or the sidebar puts it on.
+  test(`${name}: the mark is 3:1 on every surface`, () => {
+    for (const s of surfaces) check(`mark on ${s}`, contrast(color(theme, "--mark").rgb, surface(s)), 3);
+  });
+
   test(`${name}: every chart color is 3:1 on the page and a card`, () => {
     for (let i = 1; i <= 5; i++) {
       for (const s of ["--background", "--card"]) {
@@ -266,7 +272,7 @@ test("the band is the same Acid, with void text, in both themes", () => {
 });
 
 // The brand's colors, as the design names them: a change to one is a change to the brand, made on purpose here too.
-test("the signal is Acid, its deep shade in light, and the grounds are bone and void", () => {
+test("the signal and the mark are Acid, its deep shade in light, and the grounds are bone and void", () => {
   const hexOf = (theme: Map<string, string>, token: string) =>
     "#" +
     color(theme, token)
@@ -277,8 +283,20 @@ test("the signal is Acid, its deep shade in light, and the grounds are bone and 
       )
       .join("");
   const want = {
-    light: { "--background": "#f4f0e8", "--card": "#ffffff", "--foreground": "#0b0a0c", "--brand": "#4e7300" },
-    dark: { "--background": "#0b0a0c", "--card": "#171518", "--foreground": "#ece6da", "--brand": "#c6ff3d" },
+    light: {
+      "--background": "#f4f0e8",
+      "--card": "#ffffff",
+      "--foreground": "#0b0a0c",
+      "--brand": "#4e7300",
+      "--mark": "#4e7300",
+    },
+    dark: {
+      "--background": "#0b0a0c",
+      "--card": "#171518",
+      "--foreground": "#ece6da",
+      "--brand": "#c6ff3d",
+      "--mark": "#c6ff3d",
+    },
   };
   for (const [name, tokens] of Object.entries(want)) {
     for (const [token, hex] of Object.entries(tokens)) {

@@ -46,7 +46,7 @@ export function AuthFrame({
       <main className={`flex w-full flex-1 flex-col gap-6 ${column}`}>
         <div className="flex flex-col items-center gap-6 text-center">
           <Link href="/" className="flex text-4xl">
-            <Wordmark />
+            <Wordmark markColor="var(--mark)" />
           </Link>
           <div className="flex flex-col gap-2">
             <h1 className="text-2xl font-medium">{title}</h1>

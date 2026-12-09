@@ -36,7 +36,7 @@ The word is set in the face the `--font-wordmark` token names (`globals.css`): B
 loaded by `lib/fonts`. It's the display face, as the wordmark has no face of its own. The mark's height (1.06 cap
 heights, so its sloped tops straddle the capitals' flat ones) and the gap after it (0.28 of the mark's width) are
 measured in the face's cap height, CSS's `cap` unit, so changing the token changes the face and the mark follows.
-`markColor` colors the mark apart from the name: Acid beside a bone name, on void.
+`markColor` colors the mark apart from the name: `var(--mark)`, the brand's green, wherever the interface sets it.
 
 ## Props
 
@@ -56,7 +56,7 @@ measured in the face's cap height, CSS's `cap` unit, so changing the token chang
     {
       name: "markColor",
       type: "string",
-      description: "The mark's color, where it differs from the name's: Acid beside a bone name, on void.",
+      description: "The mark's color, where it differs from the name's: var(--mark), the brand's green, in a header.",
     },
   ]}
 />

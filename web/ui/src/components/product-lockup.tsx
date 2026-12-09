@@ -10,6 +10,8 @@ type ProductLockupProps = Omit<useRender.ComponentProps<"span">, "children"> & {
   product: string;
   /** Its font size: pixels, or any CSS length. By default the text's, so a text-* class sizes it. */
   size?: number | string;
+  /** The mark's color, where it differs from the name's: the brand's green (var(--mark)) in a header. */
+  markColor?: string;
 };
 
 // Measured, as Wordmark's are, in cap heights of the wordmark's face (CSS's cap unit), so they follow whatever face
@@ -33,12 +35,12 @@ export function productLabel(product: string) {
  * and the name are sized as the full lockup's mark and word are, so the name sits on the mark's baseline and, being as
  * tall in capitals, on its middle. The slash is muted (the text's color at half strength, so it's quieter on any
  * ground), spaced evenly, unselectable (copying the header gives "Docs", never "/ Docs") and hidden from assistive
- * technology.
+ * technology. The mark is in the text's color unless markColor says otherwise.
  *
  * Rendered as something to name, such as a link home (render={<Link href="/" />}) or a dialog's title, that element is
  * labelled "Harbinger Docs" and the mark is hidden inside it. As a plain span, the mark says "Harbinger" itself.
  */
-export function ProductLockup({ product, size, render, className, style, ...props }: ProductLockupProps) {
+export function ProductLockup({ product, size, markColor, render, className, style, ...props }: ProductLockupProps) {
   const named = render !== undefined;
   return useRender({
     defaultTagName: "span",
@@ -53,7 +55,7 @@ export function ProductLockup({ product, size, render, className, style, ...prop
         "aria-label": named ? productLabel(product) : undefined,
         children: (
           <>
-            <LogoMark size={markHeight} title={named ? "" : "Harbinger"} />
+            <LogoMark size={markHeight} title={named ? "" : "Harbinger"} style={{ color: markColor }} />
             <span
               aria-hidden
               data-slot="product-lockup-slash"

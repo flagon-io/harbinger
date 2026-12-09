@@ -27,7 +27,12 @@ export function Header() {
     <header className="sticky top-0 z-40 bg-background/90 backdrop-blur-sm supports-backdrop-filter:bg-background/75">
       <div className="border-b">
         <div className="mx-auto flex h-header-row max-w-page items-center gap-3 px-4 md:px-6">
-          <ProductLockup product="Docs" className={lockup} render={<Link href="/" className="shrink-0" />} />
+          <ProductLockup
+            product="Docs"
+            markColor="var(--mark)"
+            className={lockup}
+            render={<Link href="/" className="shrink-0" />}
+          />
           <div className="flex min-w-0 flex-1 justify-end md:justify-center">
             <Search sections={sections} />
           </div>
@@ -48,7 +53,7 @@ export function Header() {
             sections={sections}
             tree={visibleTree()}
             www={www}
-            brand={<ProductLockup product="Docs" className={lockup} render={<SheetTitle />} />}
+            brand={<ProductLockup product="Docs" markColor="var(--mark)" className={lockup} render={<SheetTitle />} />}
           />
         </div>
       </div>
