@@ -18,6 +18,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -90,13 +91,40 @@ func (c credentials) Authenticate(ctx context.Context, secret string) (auth.Prin
 	return c.identity.Authenticate(ctx, secret)
 }
 
-// appsURL reads APPS_URL, where the apps service runs when not in this process: an http(s) URL, or unset.
-func appsURL(getenv func(string) string) (string, error) {
-	v := getenv("APPS_URL")
-	if u, err := url.Parse(v); v != "" && (err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "") {
-		return "", errors.New("APPS_URL is not an http(s) URL")
+// connect points the clients at the services in.URLs names, remotely, with the internal token; the rest stay in
+// process.
+func (p *platform) connect(in config.Internal) {
+	if u := in.URLs["apps"]; u != "" {
+		p.appsClient = appsclient.New(rpc.Remote(u, in.Token))
 	}
-	return v, nil
+}
+
+// internal is each service's internal handler, by name: what the internal listener serves (rpc.Serve).
+func (p platform) internal() map[string]http.Handler {
+	return map[string]http.Handler{"apps": p.apps.Internal()}
+}
+
+// run serves the API on cfg's address and, when in.Port is set, the services' internal endpoints on theirs, until ctx
+// is done or either fails.
+func run(ctx context.Context, log *slog.Logger, cfg config.Config, in config.Internal, p platform,
+	services []service.Service) error {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	internalErr := make(chan error, 1)
+	if in.Port == "" {
+		internalErr <- nil
+	} else {
+		go func() {
+			internalErr <- rpc.Serve(ctx, log, net.JoinHostPort(cfg.Host, in.Port), in.Token, p.internal())
+			cancel()
+		}()
+	}
+	err := server.Run(ctx, log, cfg.Addr(), server.New(log, cfg, p.edge(), services...))
+	cancel()
+	if ierr := <-internalErr; err == nil {
+		err = ierr
+	}
+	return err
 }
 
 // hosted are the services the API runs, without a database: for what only needs their names and migrations.
@@ -228,6 +256,10 @@ func serve(ctx context.Context, getenv func(string) string) error {
 	if err != nil {
 		return err
 	}
+	in, err := config.LoadInternal(getenv)
+	if err != nil {
+		return err
+	}
 	log := logger(cfg)
 	slog.SetDefault(log)
 	sender, err := mail.FromEnv(getenv, cfg.Env)
@@ -260,11 +292,7 @@ func serve(ctx context.Context, getenv func(string) string) error {
 	}
 	defer pool.Close()
 	p := newPlatform(pool, sender, pwned)
-	if u, err := appsURL(getenv); err != nil {
-		return err
-	} else if u != "" {
-		p.appsClient = appsclient.New(rpc.Remote(u))
-	}
+	p.connect(in)
 	p.identity.WithAvatars(avatars)
 	p.apps.WithPublicURL(cfg.PublicURL, cfg.MCPPublicURL)
 	services := p.services()
@@ -273,7 +301,7 @@ func serve(ctx context.Context, getenv func(string) string) error {
 		names[i] = svc.Name()
 	}
 	log.InfoContext(ctx, "hosting", "services", names)
-	return server.Run(ctx, log, cfg.Addr(), server.New(log, cfg, p.edge(), services...))
+	return run(ctx, log, cfg, in, p, services)
 }
 
 // runMigrate applies the platform's and the hosted services' migrations. DATABASE_OWNER_URL must be set outside

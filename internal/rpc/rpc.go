@@ -7,17 +7,23 @@
 //   - Remote (Remote): the request goes to the service's URL, set as <NAME>_URL, with a timeout on each attempt and
 //     retries on failures to reach it and on 502, 503 and 504.
 //
-// Internal endpoints are idempotent, so a retry is always safe, and answer JSON. They're never on the public API: in
-// process they're reached only through their handler, and remotely over the private network.
+// Internal endpoints are idempotent, so a retry is always safe, and answer JSON. They're never on the public API. In
+// process they're reached only through their handler. Remotely, Serve puts every service's under its name
+// (/apps/authenticate) on a listener of their own, meant for the private network, and each request must carry the
+// environment's internal token (INTERNAL_TOKEN) as a bearer: Guard refuses any other with 403, before the endpoint
+// runs. Remote sends it. The token is a secret: it's compared in constant time and never logged.
 package rpc
 
 import (
 	"bytes"
 	"context"
+	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
+	"net"
 	"net/http"
 	"strings"
 	"time"
@@ -37,6 +43,7 @@ const maxResponse = 1 << 20
 // Client calls one service's internal endpoints.
 type Client struct {
 	base     string
+	token    string // sent as a bearer: the internal token, remotely
 	http     *http.Client
 	attempts int
 	timeout  time.Duration
@@ -47,9 +54,10 @@ func InProcess(h http.Handler) *Client {
 	return &Client{base: "http://in-process", http: &http.Client{Transport: handlerTransport{h}}, attempts: 1}
 }
 
-// Remote returns a client calling the service at baseURL (http://apps.internal:8081), retrying as the package says.
-func Remote(baseURL string) *Client {
-	return &Client{base: strings.TrimSuffix(baseURL, "/"), http: &http.Client{}, attempts: Attempts,
+// Remote returns a client calling the service at baseURL (http://harbinger.internal:8081/apps), with token, the
+// environment's internal token, retrying as the package says.
+func Remote(baseURL, token string) *Client {
+	return &Client{base: strings.TrimSuffix(baseURL, "/"), token: token, http: &http.Client{}, attempts: Attempts,
 		timeout: AttemptTimeout}
 }
 
@@ -109,6 +117,9 @@ func (c *Client) attempt(ctx context.Context, path string, body []byte) (int, []
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "application/json")
+	if c.token != "" {
+		req.Header.Set("Authorization", "Bearer "+c.token)
+	}
 	res, err := c.http.Do(req)
 	if err != nil {
 		return 0, nil, err
@@ -152,4 +163,54 @@ func (w *recorder) WriteHeader(status int) {
 func (w *recorder) Write(b []byte) (int, error) {
 	w.wrote = true
 	return w.body.Write(b)
+}
+
+// MinTokenLength is the shortest internal token accepted, in characters: generate one with
+// `openssl rand -base64 48`.
+const MinTokenLength = 32
+
+// Guard serves h only to requests carrying token as their bearer, and 403 to any other: never 401, which an endpoint
+// answers about a credential it was asked to prove, so a caller without the token can't take it for an answer.
+func Guard(token string, h http.Handler) http.Handler {
+	want := []byte("Bearer " + token)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if len(token) < MinTokenLength ||
+			subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")), want) != 1 {
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
+		h.ServeHTTP(w, r)
+	})
+}
+
+// Serve serves each service's internal handler under its name (/apps/...), every one behind Guard, on addr, until
+// ctx is done.
+func Serve(ctx context.Context, log *slog.Logger, addr, token string, handlers map[string]http.Handler) error {
+	mux := http.NewServeMux()
+	for name, h := range handlers {
+		mux.Handle("/"+name+"/", http.StripPrefix("/"+name, Guard(token, h)))
+	}
+	srv := &http.Server{Addr: addr, Handler: mux, ReadHeaderTimeout: 5 * time.Second,
+		BaseContext: func(net.Listener) context.Context { return context.WithoutCancel(ctx) }}
+	ln, err := net.Listen("tcp", addr)
+	if err != nil {
+		return err
+	}
+	log.InfoContext(ctx, "listening for internal calls", "addr", ln.Addr().String())
+	errc := make(chan error, 1)
+	go func() { errc <- srv.Serve(ln) }()
+	select {
+	case err := <-errc:
+		return err
+	case <-ctx.Done():
+	}
+	shutdownCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	defer cancel()
+	if err := srv.Shutdown(shutdownCtx); err != nil {
+		return err
+	}
+	if err := <-errc; !errors.Is(err, http.ErrServerClosed) {
+		return err
+	}
+	return nil
 }
