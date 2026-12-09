@@ -15,10 +15,11 @@ import (
 	"github.com/flagon-io/harbinger/internal/ratelimit"
 )
 
-// registerMCP serves the MCP server (internal/mcp) at cfg.MCPPublicURL: POST to it is the endpoint, and its resource
-// metadata is at the well-known path on its host. On a host of its own, as deployed, it gets a router of its own
-// (h.mcp), which ServeHTTP picks by the request's Host, compared with the configured one: every other path there is
-// 404, so the REST API can't be reached through it. On the API's host, as locally, its routes join the API's. Unset, as in tests that don't need it, there's no MCP server.
+// registerMCP serves the MCP server (internal/mcp) at cfg.MCPPublicURL: POST to it is the endpoint, GET the landing
+// page, and its resource metadata is at the well-known path on its host. On a host of its own, as deployed, it gets a
+// router of its own (h.mcp), which ServeHTTP picks by the request's Host, compared with the configured one: every
+// other path there is 404, so the REST API can't be reached through it. On the API's host, as locally, its routes
+// join the API's. Unset, as in tests that don't need it, there's no MCP server.
 //
 // Callers are proved with the edge's credentials, and each request counts once against the same rate limit. Its
 // tools are the operations that opted in, each call dispatched through the API's own router. A method a route
@@ -42,6 +43,11 @@ func (h *Handler) registerMCP(cfg config.Config, edge Edge) {
 	}
 	tools := mcp.ToolsFrom(h.api.OpenAPI())
 	docs := httpapi.DocsURL(cfg.PublicURL, "/api/mcp")
+	landing, err := mcp.NewLanding(mcp.Page{URL: cfg.MCPPublicURL, Docs: docs, Tools: tools,
+		SignIn: httpapi.WWWURL(cfg.PublicURL, "/login"), Settings: httpapi.WWWURL(cfg.PublicURL, "/settings")})
+	if err != nil {
+		panic("server: the MCP server's landing page: " + err.Error())
+	}
 	s := &mcp.Server{ResourceMetadata: httpapi.ResourceMetadataURL(cfg.MCPPublicURL), Tools: tools,
 		Dispatch: h.dispatch}
 	if edge.Credentials != nil {
@@ -57,6 +63,7 @@ func (h *Handler) registerMCP(cfg config.Config, edge Edge) {
 		}
 	}
 	mux.Handle(http.MethodPost+" "+endpoint, s)
+	mux.Handle(http.MethodGet+" "+endpoint, landing)
 	mux.Handle(http.MethodGet+" "+httpapi.ResourceMetadataPath(cfg.MCPPublicURL),
 		mcp.NewResourceMetadata(cfg.MCPPublicURL, cfg.PublicURL, docs))
 }

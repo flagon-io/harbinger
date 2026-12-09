@@ -60,12 +60,12 @@ func TestMCPEndpoint(t *testing.T) {
 		t.Errorf("by an MCP token: %d %s, want 200", rec.Code, rec.Body)
 	}
 	if rec := serve(h, http.MethodDelete, "https://mcp.example.test/", "", nil); rec.Code != 405 ||
-		rec.Header().Get("Allow") != "POST" {
-		t.Errorf("DELETE /: %d %v, want 405 allowing POST", rec.Code, rec.Header())
+		rec.Header().Get("Allow") != "GET, HEAD, POST" {
+		t.Errorf("DELETE /: %d %v, want 405 allowing GET and POST", rec.Code, rec.Header())
 	}
 }
 
-// On the MCP server's host there's the endpoint and the resource metadata, and nothing else: the
+// On the MCP server's host there's the endpoint, the landing page and the resource metadata, and nothing else: the
 // API's routes, its probes included, are 404 there. On the API's host, /mcp is nothing, and neither is the MCP
 // server's metadata; a host that's neither is the API's.
 func TestMCPHostServesNothingElse(t *testing.T) {
@@ -98,6 +98,28 @@ func TestMCPHostServesNothingElse(t *testing.T) {
 		if rec := serve(h, http.MethodPost, "http://"+host+"/", ping, pingBy("hba_mcp")); rec.Code == 200 {
 			t.Errorf("POST / at %s: 200, want it not the MCP server", host)
 		}
+	}
+}
+
+// A browser at the MCP server's address gets the landing page, under a CSP allowing its own style and script
+// alone; a client of the earlier revision looking for an event stream gets 405.
+func TestMCPLanding(t *testing.T) {
+	h := New(discard(), testConfig, Edge{}, whoService{})
+	rec := serve(h, http.MethodGet, "https://mcp.example.test/", "", http.Header{"Accept": {"text/html"}})
+	csp := rec.Header().Get("Content-Security-Policy")
+	if rec.Code != 200 || !strings.HasPrefix(rec.Header().Get("Content-Type"), "text/html") ||
+		!strings.Contains(csp, "default-src 'none'") || !strings.Contains(csp, "script-src 'sha256-") {
+		t.Fatalf("GET /: %d %v", rec.Code, rec.Header())
+	}
+	for _, text := range []string{"<code id=\"url\">https://mcp.example.test</code>", "<main",
+		`href="https://docs.example.test/api/mcp"`, `href="https://example.test/login"`, "get-scoped-who"} {
+		if !strings.Contains(rec.Body.String(), text) {
+			t.Errorf("the landing page lacks %s", text)
+		}
+	}
+	rec = serve(h, http.MethodGet, "https://mcp.example.test/", "", http.Header{"Accept": {"text/event-stream"}})
+	if rec.Code != 405 || rec.Header().Get("Allow") != "POST" {
+		t.Errorf("GET / for an event stream: %d %v, want 405 allowing POST", rec.Code, rec.Header())
 	}
 }
 
@@ -142,6 +164,9 @@ func TestMCPOnTheAPIsHost(t *testing.T) {
 	rec = serve(h, http.MethodGet, "https://api.example.test/.well-known/oauth-protected-resource/mcp", "", nil)
 	if rec.Code != 200 || !strings.Contains(rec.Body.String(), `"resource":"https://api.example.test/mcp"`) {
 		t.Errorf("the metadata: %d %s", rec.Code, rec.Body)
+	}
+	if rec := serve(h, http.MethodGet, "https://api.example.test/mcp", "", nil); rec.Code != 200 {
+		t.Errorf("GET /mcp: %d, want the landing page", rec.Code)
 	}
 	if rec := serve(h, http.MethodGet, "https://api.example.test/fakes", "", nil); rec.Code != http.StatusTeapot {
 		t.Errorf("GET /fakes: %d, want the API's 418", rec.Code)

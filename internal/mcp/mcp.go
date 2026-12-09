@@ -1,8 +1,9 @@
 // Package mcp is the API's MCP server, on a host of its own (config.MCPPublicURL, https://mcp.useharbinger.com):
 // Streamable HTTP, stateless, JSON-RPC over one POST per message. It answers the current revision (Version), where
 // every request carries its version, and the one before it (LegacyVersion), whose initialize it answers without
-// minting a session. There's no event stream (GET is 405), so nothing is sticky: any machine answers any request.
-// The host also serves its resource metadata (ResourceMetadata).
+// minting a session. There's no event stream, so nothing is sticky: any machine answers any request. A GET is a
+// person in a browser, who gets the landing page (Landing), and the host serves its resource metadata
+// (ResourceMetadata).
 //
 // Every request is refused before its body is read unless it carries no Origin, or one on Origins (DNS rebinding),
 // and an app's OAuth access token issued for the MCP server: no token, or any other, is 401 with a challenge naming

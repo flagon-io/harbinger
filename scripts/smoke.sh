@@ -148,8 +148,9 @@ else
   # Open: the API's routes, www reaching the API over the private network, and the docs' pages.
   expect "$api/" 200 openapi_url
   expect "$api/openapi.json" 200 '"openapi"'
-  # The MCP server on its own host: a challenge for a client without a token, its resource metadata, and nothing
-  # of the API's.
+  # The MCP server on its own host: the landing page for a browser, a challenge for a client without a token, and
+  # nothing of the API's.
+  expect "$mcp/" 200 "Your agents were expected."
   expect_post "$mcp/" 401 "WWW-Authenticate says where"
   expect "$mcp/.well-known/oauth-protected-resource" 200 "\"resource\":\"$mcp\""
   expect "$mcp/openapi.json" 404
