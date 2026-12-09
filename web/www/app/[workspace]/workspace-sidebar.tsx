@@ -1,9 +1,17 @@
 "use client";
 
-import { ChevronsUpDownIcon, PanelLeftCloseIcon, PanelLeftOpenIcon, XIcon } from "lucide-react";
+import {
+  ArrowUpRightIcon,
+  BlocksIcon,
+  ChevronsUpDownIcon,
+  type LucideIcon,
+  PanelLeftCloseIcon,
+  PanelLeftOpenIcon,
+  XIcon,
+} from "lucide-react";
 import Link from "next/link";
 import { useParams, usePathname } from "next/navigation";
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 
 import {
   Breadcrumb,
@@ -20,6 +28,7 @@ import {
   Sidebar,
   SidebarFooter,
   SidebarGroup,
+  SidebarGroupLabel,
   SidebarHeader,
   SidebarMenu,
   SidebarMenuButton,
@@ -31,9 +40,10 @@ import {
 import { type Account, AccountAvatar, AccountMenuRoot, AccountName } from "@/app/_shell/account-menu";
 import { HomeCrumb } from "@/app/_shell/home-crumb";
 import { SidebarScroll } from "@/app/_shell/sidebar-scroll";
-import { activeNavItem, navHref } from "@/lib/nav";
+import { SoonItem } from "@/app/_shell/soon";
+import { activeNavItem, entryHref, navHref, type NavEntry } from "@/lib/nav";
 
-import { settingsNav, workspaceNav } from "./nav";
+import { settingsNav, workspaceGroups, workspaceNav } from "./nav";
 
 // The workspace's slug, from the address, read here in the browser's router rather than passed down from the layout:
 // the layout never waits on the address itself, so its frame is drawn the moment you navigate, before the server has
@@ -48,12 +58,15 @@ function useWorkspaceSlug(): string {
 // cookies, which the layout reads, so it's drawn as it was left. header and footer are the
 // server's, streamed in: the sidebar itself needs nothing but the workspace's address, which it reads from the router. As a phone's sheet it has the
 // same switcher, pages and account, a way to close it beside the switcher, and rows tall enough for a thumb; going to
-// a page closes it.
-export function WorkspaceSidebar({ header, footer }: { header: ReactNode; footer: ReactNode }) {
+// a page closes it. Its pages are the core's, in groups (nav.ts): those built link to their page, and those to come say
+// Soon; the modules' group, with none installed, says they come later. docs is the docs' origin, for the API's
+// reference.
+export function WorkspaceSidebar({ header, footer, docs }: { header: ReactNode; footer: ReactNode; docs: string }) {
   const slug = useWorkspaceSlug();
   const pathname = usePathname();
   const { isMobile, setOpenMobile } = useSidebar();
   const active = activeNavItem(workspaceNav, slug, pathname);
+  const close = () => isMobile && setOpenMobile(false);
   return (
     <Sidebar collapsible="icon" variant="inset">
       <SidebarHeader className="max-md:flex-row max-md:items-center">
@@ -71,50 +84,46 @@ export function WorkspaceSidebar({ header, footer }: { header: ReactNode; footer
         )}
       </SidebarHeader>
       <SidebarScroll>
-        <SidebarGroup>
-          <nav aria-label="Workspace">
-            <SidebarMenu>
-              {workspaceNav.map((item) => {
-                const current = item === active;
-                return (
-                  <SidebarMenuItem key={item.id}>
-                    <SidebarMenuButton
-                      isActive={current}
-                      tooltip={item.label}
-                      className="max-md:h-11 data-active:bg-brand-tint data-active:text-brand data-active:hover:text-brand"
-                      render={
-                        <Link
-                          href={navHref(slug, item.path)}
-                          aria-current={current ? "page" : undefined}
-                          onClick={() => isMobile && setOpenMobile(false)}
+        <nav aria-label="Workspace" className="flex flex-1 flex-col">
+          {workspaceGroups.map((group, i) => (
+            <Fragment key={group.id}>
+              <SidebarGroup>
+                {group.label && <SidebarGroupLabel render={<h2 />}>{group.label}</SidebarGroupLabel>}
+                <SidebarMenu>
+                  {group.entries.map((entry) =>
+                    entry.to ? (
+                      <SidebarMenuItem key={entry.id}>
+                        <EntryLink
+                          entry={entry}
+                          href={entryHref(entry.to, slug, docs)}
+                          current={"path" in entry.to && active?.id === entry.id}
+                          onClick={close}
                         />
-                      }
-                    >
-                      <item.icon />
-                      <span>{item.label}</span>
-                    </SidebarMenuButton>
-                  </SidebarMenuItem>
-                );
-              })}
+                      </SidebarMenuItem>
+                    ) : (
+                      <SoonItem key={entry.id} label={entry.label} icon={entry.icon} />
+                    ),
+                  )}
+                </SidebarMenu>
+              </SidebarGroup>
+              {i === 0 && <ModulesEmpty />}
+            </Fragment>
+          ))}
+          <SidebarGroup className="mt-auto">
+            <SidebarMenu>
+              <SidebarMenuItem>
+                <SidebarMenuButton
+                  tooltip={settingsNav.label}
+                  className={row}
+                  render={<Link href={navHref(slug, settingsNav.path)} onClick={close} />}
+                >
+                  <settingsNav.icon />
+                  <span>{settingsNav.label}</span>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
             </SidebarMenu>
-          </nav>
-        </SidebarGroup>
-        <SidebarGroup className="mt-auto">
-          <SidebarMenu>
-            <SidebarMenuItem>
-              <SidebarMenuButton
-                tooltip={settingsNav.label}
-                className="max-md:h-11"
-                render={
-                  <Link href={navHref(slug, settingsNav.path)} onClick={() => isMobile && setOpenMobile(false)} />
-                }
-              >
-                <settingsNav.icon />
-                <span>{settingsNav.label}</span>
-              </SidebarMenuButton>
-            </SidebarMenuItem>
-          </SidebarMenu>
-        </SidebarGroup>
+          </SidebarGroup>
+        </nav>
       </SidebarScroll>
       <SidebarFooter>
         {!isMobile && <CollapseButton />}
@@ -122,6 +131,60 @@ export function WorkspaceSidebar({ header, footer }: { header: ReactNode; footer
       </SidebarFooter>
       <SidebarResizeHandle />
     </Sidebar>
+  );
+}
+
+// Thumb-sized rows on a phone's sheet; the page you're on in the brand's tint.
+const row = "max-md:h-11";
+const current = "data-active:bg-brand-tint data-active:text-brand data-active:hover:text-brand";
+
+// An entry that's built: a link to its page, the docs' marked as leaving for them. Collapsed, its tooltip names it.
+function EntryLink({
+  entry,
+  href,
+  current: isCurrent,
+  onClick,
+}: {
+  entry: NavEntry<LucideIcon>;
+  href: string;
+  current: boolean;
+  onClick: () => void;
+}) {
+  const docs = entry.to !== undefined && "docs" in entry.to;
+  return (
+    <SidebarMenuButton
+      isActive={isCurrent}
+      tooltip={entry.label}
+      className={`${row} ${current}`}
+      render={
+        docs ? (
+          <a href={href} aria-label={`${entry.label}, in the docs`} />
+        ) : (
+          <Link href={href} aria-current={isCurrent ? "page" : undefined} onClick={onClick} />
+        )
+      }
+    >
+      <entry.icon />
+      <span className="min-w-0 flex-1 truncate">{entry.label}</span>
+      {docs && <ArrowUpRightIcon aria-hidden className="text-muted-foreground" />}
+    </SidebarMenuButton>
+  );
+}
+
+// Where a workspace's modules will be listed, each a group of its own, saying honestly that there are none yet and
+// that they come later: there's no page to send anyone to. Collapsed to its icon, a row that says the same in its
+// tooltip; open, a line under it saying what a module is.
+function ModulesEmpty() {
+  return (
+    <SidebarGroup>
+      <SidebarGroupLabel render={<h2 />}>Modules</SidebarGroupLabel>
+      <SidebarMenu>
+        <SoonItem label="No modules yet" icon={BlocksIcon} />
+      </SidebarMenu>
+      <p className="px-2 pt-1 text-xs/relaxed text-pretty text-muted-foreground group-data-[collapsible=icon]:hidden">
+        Modules add what your business works with. They come later.
+      </p>
+    </SidebarGroup>
   );
 }
 

@@ -47,7 +47,6 @@ import {
   SidebarGroupLabel,
   SidebarHeader,
   SidebarMenu,
-  SidebarMenuBadge,
   SidebarMenuButton,
   SidebarMenuItem,
   SidebarTrigger,
@@ -57,6 +56,7 @@ import {
 import { type Account, AccountAvatar, AccountMenuRoot, AccountName } from "@/app/_shell/account-menu";
 import { HomeCrumb } from "@/app/_shell/home-crumb";
 import { SidebarScroll } from "@/app/_shell/sidebar-scroll";
+import { SoonItem } from "@/app/_shell/soon";
 import { WorkspaceMark } from "@/app/_shell/workspace-mark";
 import type { Workspace } from "@/lib/api";
 import { currentSection, type SectionGroup } from "@/lib/sections";
@@ -129,9 +129,9 @@ export function SettingsSidebar({ header, footer }: { header: ReactNode; footer:
             <SidebarGroup key={group.title ?? i}>
               {group.title && <SidebarGroupLabel render={<h2 />}>{group.title}</SidebarGroupLabel>}
               <SidebarMenu>
-                {group.sections.map((section) => (
-                  <SidebarMenuItem key={section.label}>
-                    {section.href ? (
+                {group.sections.map((section) =>
+                  section.href ? (
+                    <SidebarMenuItem key={section.label}>
                       <SidebarMenuButton
                         isActive={section === current}
                         tooltip={section.label}
@@ -147,19 +147,11 @@ export function SettingsSidebar({ header, footer }: { header: ReactNode; footer:
                         <section.icon />
                         <span>{section.label}</span>
                       </SidebarMenuButton>
-                    ) : (
-                      <>
-                        <SidebarMenuButton aria-disabled className={`${row} pe-14`} render={<span />}>
-                          <section.icon />
-                          <span>{section.label}</span>
-                        </SidebarMenuButton>
-                        <SidebarMenuBadge className="border font-normal text-muted-foreground max-md:top-3">
-                          Soon
-                        </SidebarMenuBadge>
-                      </>
-                    )}
-                  </SidebarMenuItem>
-                ))}
+                    </SidebarMenuItem>
+                  ) : (
+                    <SoonItem key={section.label} label={section.label} icon={section.icon} />
+                  ),
+                )}
               </SidebarMenu>
             </SidebarGroup>
           ))}
