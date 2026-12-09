@@ -1,5 +1,5 @@
 import { cookies } from "next/headers";
-import { type ReactNode, Suspense } from "react";
+import { Suspense } from "react";
 
 import { loadEnvironment, siteUrls } from "@harbinger/config";
 import { SidebarInset, SidebarMenu, SidebarMenuButton, SidebarProvider } from "@harbinger/ui/components/ui/sidebar";
@@ -11,7 +11,6 @@ import { currentUser, myWorkspaces, toSignIn } from "@/lib/api";
 import { SIDEBAR_COOKIE, sidebarOpen } from "@/lib/nav";
 import { ApiUnavailableError } from "@/lib/result";
 
-import { SectionSkeleton, SettingsSkeleton } from "./_settings/settings-header";
 import { OpenWorkspace, SettingsAccount, SettingsBar, SettingsSidebar } from "./_settings/settings-sidebar";
 import { StepUpProvider } from "./_settings/step-up";
 
@@ -20,8 +19,9 @@ import { StepUpProvider } from "./_settings/step-up";
 // and a quiet way into your workspaces at its foot.
 //
 // The frame is drawn at once, from the address and the sidebar's cookie alone; who you are and your workspaces stream
-// into it, and the page behind a skeleton of a settings page. Anyone signed out goes to sign in. Each page reads what
-// it shows (its loading.tsx standing in while it does), the same /users/me asked once a request (lib/api.ts). Toasts
+// into it. Anyone signed out goes to sign in. Each page reads what it shows, its loading.tsx standing in while it
+// does, in that page's shape: the layout never holds a page up, so a first visit sees the same, never a generic page
+// that changes shape twice. The same /users/me is asked once a request (lib/api.ts). Toasts
 // are mounted here, so one said as a page is left ("revoked") is still shown on the next.
 export default async function SettingsLayout({ children }: LayoutProps<"/settings">) {
   const jar = await cookies();
@@ -43,14 +43,11 @@ export default async function SettingsLayout({ children }: LayoutProps<"/setting
       <SidebarInset>
         <SettingsBar />
         <div id="content" className="mx-auto flex w-full max-w-4xl min-w-0 flex-1 flex-col p-4 md:p-8">
-          <Suspense
-            fallback={
-              <SettingsSkeleton>
-                <SectionSkeleton />
-              </SettingsSkeleton>
-            }
-          >
-            <SignedIn>{children}</SignedIn>
+          <Toaster>
+            <StepUpProvider account={currentUser().then((user) => user && accountOf(user))}>{children}</StepUpProvider>
+          </Toaster>
+          <Suspense fallback={null}>
+            <SignedInOnly />
           </Suspense>
         </div>
       </SidebarInset>
@@ -58,17 +55,14 @@ export default async function SettingsLayout({ children }: LayoutProps<"/setting
   );
 }
 
-// Who's signed in, for the dialog confirming it's them (StepUpProvider), mounted once for every settings page.
-async function SignedIn({ children }: { children: ReactNode }) {
-  const user = await currentUser();
-  if (!user) {
+// Anyone signed out goes to sign in, from every settings page, Appearance (which asks the API nothing) included.
+// Beside the page, never around it, so the page is never held up by it: its own loading.tsx shows at once, in the
+// page's shape, on a first visit as on a click.
+async function SignedInOnly() {
+  if (!(await currentUser())) {
     return toSignIn();
   }
-  return (
-    <Toaster>
-      <StepUpProvider account={accountOf(user)}>{children}</StepUpProvider>
-    </Toaster>
-  );
+  return null;
 }
 
 // The sidebar's top: you, and your account menu. Nothing while signed out: the page sends you to sign in.
