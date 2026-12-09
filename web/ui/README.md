@@ -1,8 +1,8 @@
 # @harbinger/ui
 
 Harbinger's design system: every [shadcn/ui](https://ui.shadcn.com) component, on Base UI, added with its CLI ahead of
-need, and ours beside them (`ThemeProvider`, `ThemeToggle`, `ComingSoon`, `NotFound`, `ErrorState`, `FormField`,
-`lib/fonts`). Both web apps import from it; neither styles its own button.
+need, and ours beside them (`ThemeProvider`, `CSPProvider`, `InputOTP`, `ThemeToggle`, `ComingSoon`, `NotFound`,
+`ErrorState`, `FormField`, `lib/fonts`). Both web apps import from it; neither styles its own button.
 
 | Path                     | What                                                                                 |
 | ------------------------ | ------------------------------------------------------------------------------------ |

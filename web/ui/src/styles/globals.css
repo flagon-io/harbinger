@@ -237,6 +237,17 @@
   background-color: currentColor;
 }
 
+/* Ours: Base UI's rule for hiding a Scroll Area's and a Select's native scrollbars, from the stylesheet rather than the
+   <style> element Base UI would write. React hoists that element into the page's head without the response's nonce,
+   so the Content-Security-Policy refuses it; CSPProvider turns it off (disableStyleElements), and the class Base UI
+   still puts on the element finds its rule here. */
+.base-ui-disable-scrollbar {
+  scrollbar-width: none;
+}
+.base-ui-disable-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
 /* Ours: code's colors, where its themes (github-light and github-dark, Shiki's, for the highlighter and the docs alike)
    fall under 4.5:1 on our code's surfaces: github-light's orange on white, 3.49:1, and github-dark's comments on a
    dark card, 3.72:1. Each token carries its colors inline (--shiki-light, --shiki-dark), so a rule matches the color

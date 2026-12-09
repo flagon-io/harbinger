@@ -5,7 +5,7 @@ import { useActionState, useRef } from "react";
 import { FormField, useFocusFirstInvalid } from "@harbinger/ui/components/form-field";
 import { Button } from "@harbinger/ui/components/ui/button";
 import { FieldDescription, FieldError, FieldGroup } from "@harbinger/ui/components/ui/field";
-import { InputOTP, InputOTPGroup, InputOTPSeparator, InputOTPSlot } from "@harbinger/ui/components/ui/input-otp";
+import { InputOTP, InputOTPGroup, InputOTPSeparator, InputOTPSlot } from "@harbinger/ui/components/input-otp";
 import { Spinner } from "@harbinger/ui/components/ui/spinner";
 
 import { signInWithCode, type FormState } from "@/app/actions";
