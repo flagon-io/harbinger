@@ -89,12 +89,14 @@ generate-check:
 ## test: every test (the database's and storage's need `make up`; without it they skip, except in CI, where they fail)
 test: test-go test-web
 
+# -shuffle=on runs each package's tests in a new order every time, so one that leans on another having run first fails
+# here, not by chance later. A failure prints its seed: -shuffle=<seed> runs that order again.
 test-go:
-	go test ./...
+	go test -shuffle=on ./...
 
 # The race detector needs cgo: run it on Linux (CI does), not on Windows.
 test-race:
-	go test -race ./...
+	go test -race -shuffle=on ./...
 
 test-web:
 	pnpm -r --if-present test

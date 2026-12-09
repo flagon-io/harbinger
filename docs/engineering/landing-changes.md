@@ -40,6 +40,10 @@ for.
   where the code is right as it is, a `//nolint:<linter>` on that line says why, and `nolintlint` fails one that
   doesn't, or that suppresses nothing.
 
+The Go tests (`make test-go`, and `make test-race` in CI) run in a new order each time (`-shuffle=on`), so a test that
+only passes after another has run fails here rather than by chance later. A failure prints its seed;
+`go test -shuffle=<seed>` runs that order again.
+
 Left off on purpose, until something changes:
 
 - **`errchkjson`**: its findings are JSON written to a response or marshalled in a test, where there's no one to tell
