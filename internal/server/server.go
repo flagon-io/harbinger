@@ -42,6 +42,7 @@ func New(log *slog.Logger, cfg config.Config, edge Edge, services ...service.Ser
 		svc.Register(h.api)
 	}
 	h.registerProbes()
+	h.registerMCP(cfg, edge)
 	return h
 }
 

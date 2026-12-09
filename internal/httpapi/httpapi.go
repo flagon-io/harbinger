@@ -108,6 +108,17 @@ func AuthorizeURL(publicURL string) string {
 	return u.Scheme + "://" + strings.TrimPrefix(u.Host, "api.") + "/oauth/authorize"
 }
 
+// ResourceMetadataURL is where the API at publicURL serves the metadata of resource (RFC 9728): the REST API's at
+// /.well-known/oauth-protected-resource, the MCP server's under it at /mcp. A challenge names it as
+// resource_metadata, so a client finds the authorization server from a refusal.
+func ResourceMetadataURL(publicURL string, resource auth.Resource) string {
+	u := strings.TrimSuffix(publicURL, "/") + "/.well-known/oauth-protected-resource"
+	if resource == auth.ResourceMCP {
+		u += "/mcp"
+	}
+	return u
+}
+
 // oauthScopes is the catalog (internal/scope) as an OAuth flow lists it: the scopes an OAuth access token may hold,
 // each with its description.
 func oauthScopes() map[string]string {
