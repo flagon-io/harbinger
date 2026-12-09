@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" class="hb-diagram" viewBox="36 12 696 432" width="696" height="432" aria-labelledby="the-shape-title the-shape-desc">
   <title id="the-shape-title">The shape of Harbinger</title>
-  <desc id="the-shape-desc">The browser calls www, the product, over HTTPS. www (Next.js, useharbinger.com) calls the API over HTTP on Fly's private network (Flycast). The docs site (Next.js, docs.useharbinger.com) stands beside www. The API (cmd/harbinger) is one Go process hosting the services (services/identity, services/tenants and more) on the platform in internal/ (config, server, database, tenancy), and it uses Postgres: a schema per service, rows isolated by tenant.</desc>
+  <desc id="the-shape-desc">The browser calls www, the product, over HTTPS. www (Next.js, useharbinger.com) calls the API over HTTP on Fly's private network (Flycast). The docs site (Next.js, docs.useharbinger.com) stands beside www. An agent's MCP client calls the API's MCP server over HTTPS, on its own host, mcp.useharbinger.com. The API (cmd/harbinger) is one Go process hosting the services (services/identity, services/tenants and more) on the platform in internal/ (config, server, database, tenancy), and it uses Postgres: a schema per service, rows isolated by tenant.</desc>
   <style>
     /* Colors are the docs site's tokens where the page has them, so the drawing follows its theme; alone (on GitHub,
        or opened directly), the same tokens' values, light or dark as the system asks. */
@@ -86,6 +86,13 @@
   <path class="line" d="M195 180V237" />
   <path class="head" d="M190.5 237L195 243L199.5 237Z" />
   <text class="note" x="207" y="216">HTTP, on Fly's private network (Flycast)</text>
+
+  <!-- An agent's MCP client, reaching the API's MCP server on its own host. -->
+  <rect class="box" x="560" y="194" width="168" height="56" rx="10" />
+  <text x="644" y="217" text-anchor="middle" font-weight="500">MCP client</text>
+  <text class="mono note" x="644" y="238" text-anchor="middle">mcp.useharbinger.com</text>
+  <path class="line" d="M560 222H524V290H507" />
+  <path class="head" d="M507 285.5L501 290L507 294.5Z" />
 
   <!-- The API: one process, its services on the platform. -->
   <rect class="group" x="40" y="244" width="460" height="196" rx="14" />

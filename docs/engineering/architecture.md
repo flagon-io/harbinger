@@ -21,7 +21,7 @@ invoices, stock) live in its module, never in `internal/` or the platform's serv
 
 ## The shape
 
-![The browser calls www over HTTPS; www calls the API over HTTP on Fly's private network; the docs site stands beside www; the API is one Go process, its services on the platform in internal/, using Postgres with a schema per service and rows isolated by tenant.](diagrams/the-shape.svg)
+![The browser calls www over HTTPS; www calls the API over HTTP on Fly's private network; the docs site stands beside www; an MCP client calls the API's MCP server at mcp.useharbinger.com; the API is one Go process, its services on the platform in internal/, using Postgres with a schema per service and rows isolated by tenant.](diagrams/the-shape.svg)
 
 Three deployables, each its own Fly app in each environment: the API, www and the docs. Production is on
 `useharbinger.com`, as drawn; staging is the same on `useharbinger.dev`. Until launch, production is coming soon
@@ -33,6 +33,9 @@ Three deployables, each its own Fly app in each environment: the API, www and th
   production.
 - **The API** is public at `api.useharbinger.com`, for its own callers. www reaches it on Flycast, inside Fly's
   private network, so its requests never leave Fly.
+- **The MCP server** is the API's too, on a host of its own, `mcp.useharbinger.com`, for agents' MCP clients. The
+  API tells its requests by `Host`, against `MCP_PUBLIC_URL`, and serves nothing else there
+  ([the MCP server](apps.md#the-mcp-server)).
 
 ## A modular monolith
 
