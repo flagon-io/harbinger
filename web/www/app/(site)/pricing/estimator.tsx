@@ -3,8 +3,8 @@
 import Link from "next/link";
 import { useId, useState } from "react";
 
+import { cta } from "@harbinger/ui/components/cta";
 import { buttonVariants } from "@harbinger/ui/components/ui/button";
-import { cn } from "@harbinger/ui/lib/utils";
 
 import { capText, estimate, formatAmount, inputs, parseCap, presets, stopIndex, usd, withCap } from "@/lib/estimate";
 import { defaultSpendCapUsd, meters, monthlyMinimumUsd, plans, type Usage } from "@/lib/pricing";
@@ -154,7 +154,7 @@ export function Estimator() {
           </p>
         </div>
         <div className="mt-auto flex flex-col gap-2">
-          <Link href="/signup" className={cn(buttonVariants({ size: "lg" }), "w-full")}>
+          <Link href="/signup" className={cta("primary", "w-full")}>
             Make a workspace
           </Link>
           <p className="text-center text-xs text-muted-foreground">Start on the free allowance. No card needed.</p>

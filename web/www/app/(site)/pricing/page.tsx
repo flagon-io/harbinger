@@ -2,7 +2,7 @@ import { CheckIcon } from "lucide-react";
 import Link from "next/link";
 import type { Metadata } from "next";
 
-import { buttonVariants } from "@harbinger/ui/components/ui/button";
+import { cta } from "@harbinger/ui/components/cta";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@harbinger/ui/components/ui/table";
 import { cn } from "@harbinger/ui/lib/utils";
 
@@ -191,7 +191,7 @@ const questions = [
 function SignUp({ label = "Make a workspace", note }: { label?: string; note?: string }) {
   return (
     <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
-      <Link href={signup} className={buttonVariants({ size: "lg" })}>
+      <Link href={signup} className={cta()}>
         {label}
       </Link>
       {note && <p className="text-sm text-muted-foreground">{note}</p>}
@@ -234,10 +234,10 @@ export default function Pricing() {
           </div>
         }
       >
-        <Link href={signup} className={buttonVariants({ size: "lg" })}>
+        <Link href={signup} className={cta()}>
           Make a workspace
         </Link>
-        <a href="#estimate" className={buttonVariants({ size: "lg", variant: "outline" })}>
+        <a href="#estimate" className={cta("secondary")}>
           Estimate your bill
         </a>
         <ul aria-label="What it takes to start" className="flex basis-full flex-wrap gap-x-5 gap-y-2 pt-1 text-sm">
@@ -283,10 +283,7 @@ export default function Pricing() {
                 </p>
               )}
               <div className="mt-auto flex flex-wrap items-center gap-x-5 gap-y-3 pt-2">
-                <Link
-                  href={signup}
-                  className={buttonVariants({ size: "lg", variant: plan.needsCard ? "outline" : "default" })}
-                >
+                <Link href={signup} className={cta(plan.needsCard ? "secondary" : "primary")}>
                   Make a workspace
                 </Link>
                 <p className="text-sm text-muted-foreground">{plan.note}</p>
@@ -356,7 +353,7 @@ export default function Pricing() {
           ))}
         </ul>
         <div>
-          <Link href="/contact" className={buttonVariants({ size: "lg", variant: "outline" })}>
+          <Link href="/contact" className={cta("secondary")}>
             Talk to us about a package
           </Link>
         </div>
@@ -489,7 +486,7 @@ export default function Pricing() {
           </div>
         </div>
         <div>
-          <Link href="/contact" className={buttonVariants({ size: "lg", variant: "outline" })}>
+          <Link href="/contact" className={cta("secondary")}>
             Talk to us about Enterprise
           </Link>
         </div>
@@ -510,10 +507,10 @@ export default function Pricing() {
         title="Make your workspace. It's free."
         body={`Every feature, for up to ${freeMemberCap} people, on Free every month. When you outgrow it, add a card: $${monthlyMinimumUsd} a month, all of it usage credit, with a cap you set, and invite everyone.`}
       >
-        <Link href={signup} className={buttonVariants({ size: "lg" })}>
+        <Link href={signup} className={cta()}>
           Make a workspace
         </Link>
-        <Link href="/contact" className={buttonVariants({ size: "lg", variant: "outline" })}>
+        <Link href="/contact" className={cta("secondary")}>
           Talk to us
         </Link>
       </Closer>

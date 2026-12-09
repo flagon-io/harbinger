@@ -161,6 +161,15 @@
   mask-repeat: no-repeat;
 }
 
+/* Ours: the band, the one solid field of the brand's band color a page may have, with its text, in both themes. Focus
+   shows in the band's text color on it, since the ring may be the band's own color; a panel on it marked dark sets
+   its own. Named band-field, as a diagram's SVG has a "band" class of its own (app/diagrams.css). */
+@utility band-field {
+  background-color: var(--band);
+  color: var(--band-foreground);
+  --ring: var(--band-foreground);
+}
+
 /* Ours: what can be clicked shows the pointer. Tailwind v4's preflight dropped it from buttons, and shadcn's components
    don't add it back (its menu, select and command items even set cursor-default). Outside any layer on purpose: plain
    CSS outranks every Tailwind utility, so this wins without editing shadcn's files, which stay as its CLI writes them.

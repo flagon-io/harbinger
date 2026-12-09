@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { Metadata } from "next";
 
-import { buttonVariants } from "@harbinger/ui/components/ui/button";
+import { cta } from "@harbinger/ui/components/cta";
 
 import { Checklist, Closer, MarketingPage, PageHero, Points, Related, Section } from "../marketing";
 import { publicPage } from "@/lib/metadata";
@@ -44,10 +44,10 @@ export default function Cloud() {
         title="We run it. You run your business."
         lede="Harbinger Cloud is the whole suite, hosted by the people who build it: every module, every integration and every feature, without the servers, the upgrades or the pager."
       >
-        <Link href="/signup" className={buttonVariants({ size: "lg" })}>
+        <Link href="/signup" className={cta()}>
           Get started
         </Link>
-        <Link href="/pricing" className={buttonVariants({ size: "lg", variant: "outline" })}>
+        <Link href="/pricing" className={cta("secondary")}>
           See pricing
         </Link>
       </PageHero>
@@ -85,7 +85,7 @@ export default function Cloud() {
         ]}
       />
       <Closer title="Get in early." body="Cloud is opening in stages. Sign up now and your workspace is first in line.">
-        <Link href="/signup" className={buttonVariants({ size: "lg" })}>
+        <Link href="/signup" className={cta()}>
           Get started
         </Link>
       </Closer>
