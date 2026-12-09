@@ -3,6 +3,7 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 
 import { loadEnvironment, siteUrls } from "@harbinger/config";
+import { ModuleCorners, Signal } from "@harbinger/ui/components/brand-graphics";
 import { LoadingRegion, SkeletonText } from "@harbinger/ui/components/loading";
 import { Skeleton } from "@harbinger/ui/components/ui/skeleton";
 import { cn } from "@harbinger/ui/lib/utils";
@@ -26,13 +27,19 @@ export function MarketingPage({ children }: { children: React.ReactNode }) {
 
 // A page's opening, as a grid: the words on the left; on the right, the streak sweeping in from the screen's edge,
 // and under it what the page shows (a product's mock, a price). On a phone, the streak first, then the words, then the
-// rest.
+// rest. Framed (the home page), the brand's module in each corner and its signal behind the right side: the top's
+// padding clears the corners, and the words' column is narrower, so the signal has room.
 const heroGrid =
-  "mx-auto grid max-w-page gap-x-12 gap-y-10 px-4 pt-6 pb-20 md:px-6 md:pt-10 md:pb-28 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] lg:grid-rows-[auto_1fr] lg:gap-y-4";
+  "mx-auto grid max-w-page gap-x-12 gap-y-10 px-4 pb-20 md:px-6 md:pb-28 lg:grid-rows-[auto_1fr] lg:gap-y-4";
+const heroPlain = "pt-6 md:pt-10 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]";
+const heroFramed = "pt-10 md:pt-14 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] lg:pt-20";
 const heroWords = "flex flex-col gap-7 lg:col-start-1 lg:row-span-2 lg:row-start-1 lg:self-end";
 const heroStreak = "ms-16 h-28 bleed-end sm:h-36 lg:col-start-2 lg:row-start-1 lg:-ms-10 lg:h-52 lg:self-end";
 
-/** A page's opening: its one heading, huge, the line under it, what to do next, and beside it what the page shows. */
+/**
+ * A page's opening: its one heading, huge, the line under it, what to do next, and beside it what the page shows.
+ * With `corners`, framed by the brand's modules, their lines of fact between the bottom two, and the signal behind.
+ */
 export function PageHero({
   eyebrow,
   title,
@@ -40,6 +47,7 @@ export function PageHero({
   children,
   note,
   aside,
+  corners,
 }: {
   eyebrow?: string;
   title: React.ReactNode;
@@ -47,10 +55,18 @@ export function PageHero({
   children?: React.ReactNode;
   note?: React.ReactNode;
   aside?: React.ReactNode;
+  corners?: { start?: React.ReactNode; end?: React.ReactNode };
 }) {
   return (
-    <section className="overflow-x-clip">
-      <div className={heroGrid}>
+    <section className={cn("relative isolate", corners ? "overflow-clip" : "overflow-x-clip")}>
+      {corners && <ModuleCorners {...corners} />}
+      <div className={cn(heroGrid, corners ? heroFramed : heroPlain)}>
+        {corners && (
+          // In the streak's cell, behind everything: the streak goes up from the signal's middle.
+          <div className="relative -z-10 max-xl:hidden lg:col-start-2 lg:row-start-1 lg:-ms-10">
+            <Signal className="absolute bottom-0 left-0 w-108 -translate-x-1/2 translate-y-1/2" />
+          </div>
+        )}
         <Streak className={heroStreak} />
         <div className={heroWords}>
           {eyebrow && <Eyebrow>{eyebrow}</Eyebrow>}
@@ -72,12 +88,13 @@ export function PageHero({
 /**
  * A page's opening while what it says is decided (home: the landing, or coming soon): PageHero's grid, each line a
  * skeleton in its type (a three-line headline, a lede of two lines, four on a phone), its two buttons, and the mock's
- * box beside it. Shapes only: nothing of the page is in the HTML before it's decided.
+ * box beside it. Shapes only: nothing of the page is in the HTML before it's decided. `framed` lays it out as a framed
+ * hero is, so nothing moves when the page lands.
  */
-export function PageHeroSkeleton() {
+export function PageHeroSkeleton({ framed = false }: { framed?: boolean }) {
   return (
     <LoadingRegion className="overflow-x-clip">
-      <div className={heroGrid}>
+      <div className={cn(heroGrid, framed ? heroFramed : heroPlain)}>
         <div className={heroStreak} />
         <div className={heroWords}>
           <div className={display.hero}>

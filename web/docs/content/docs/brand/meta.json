@@ -1,5 +1,5 @@
 {
   "title": "Brand",
   "root": true,
-  "pages": ["index", "lockups", "clear-space", "color", "typography", "voice", "do-and-dont", "downloads"]
+  "pages": ["index", "lockups", "clear-space", "module", "color", "typography", "voice", "do-and-dont", "downloads"]
 }
