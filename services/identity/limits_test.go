@@ -81,15 +81,15 @@ func TestCodesAreLimitedByClient(t *testing.T) {
 	}
 }
 
-// On Fly, a public client is its Fly-Client-IP: forging the header www forwards people's addresses in buys it nothing.
-// www, on the private network, is believed: each person it forwards is a client of their own.
-func TestForwardedClientIsBelievedOnlyFromThePrivateNetwork(t *testing.T) {
+// A client forging the header the app forwards people's addresses in buys nothing: without the internal token it's
+// ignored, and the client is its connection. The app, with the token, is believed: each person it forwards is a
+// client of their own.
+func TestForwardedClientIsBelievedOnlyFromTheApp(t *testing.T) {
 	t.Parallel()
-	a := newAPIIn(t, config.EnvProduction)
-	public := http.Header{}
-	public.Set(server.FlyClientIPHeader, newClient())
+	const token = "internal-token-0123456789abcdefghijkl"
+	a := newAPIWith(t, config.Config{Env: config.EnvProduction, InternalToken: token})
 	for i := range identity.SignInsPerClient + 1 {
-		h := public.Clone()
+		h := http.Header{}
 		h.Set(server.ClientIPHeader, newClient()) // a different made-up person every time
 		rec := a.doWith(h, "", http.MethodPost, "/sessions", wrongCode(address("forger")))
 		if i < identity.SignInsPerClient && rec.Code != http.StatusUnauthorized {
@@ -100,26 +100,26 @@ func TestForwardedClientIsBelievedOnlyFromThePrivateNetwork(t *testing.T) {
 		}
 	}
 
-	const www = "fdaa:0:1:a7b:1::2" // www's Machine, on the private network
+	app := newAPIWith(t, config.Config{Env: config.EnvProduction, InternalToken: token}) // a connection of its own
 	person := newClient()
 	for i := range identity.SignInsPerClient + 1 {
 		h := http.Header{}
-		h.Set(server.FlyClientIPHeader, www)
+		h.Set(server.InternalTokenHeader, token)
 		h.Set(server.ClientIPHeader, person)
-		rec := a.doWith(h, "", http.MethodPost, "/sessions", wrongCode(address("person")))
+		rec := app.doWith(h, "", http.MethodPost, "/sessions", wrongCode(address("person")))
 		if i < identity.SignInsPerClient && rec.Code != http.StatusUnauthorized {
-			t.Fatalf("www's try %d for one person: %d %s", i+1, rec.Code, rec.Body)
+			t.Fatalf("the app's try %d for one person: %d %s", i+1, rec.Code, rec.Body)
 		}
 		if i == identity.SignInsPerClient {
-			tooMany(t, "the person www forwarded", rec)
+			tooMany(t, "the person the app forwarded", rec)
 		}
 	}
-	// The person's limit is theirs, not www's: someone else, through the same www, signs in.
+	// The person's limit is theirs, not the app's: someone else, through the same app, signs in.
 	h := http.Header{}
-	h.Set(server.FlyClientIPHeader, www)
+	h.Set(server.InternalTokenHeader, token)
 	h.Set(server.ClientIPHeader, newClient())
-	if rec := a.doWith(h, "", http.MethodPost, "/sessions", wrongCode(address("other"))); rec.Code != http.StatusUnauthorized {
-		t.Errorf("another person through www: %d %s", rec.Code, rec.Body)
+	if rec := app.doWith(h, "", http.MethodPost, "/sessions", wrongCode(address("other"))); rec.Code != http.StatusUnauthorized {
+		t.Errorf("another person through the app: %d %s", rec.Code, rec.Body)
 	}
 }
 

@@ -145,17 +145,18 @@ type api struct {
 // in the shared test database, across tests and runs.
 func newAPI(t *testing.T) *api {
 	t.Helper()
-	return newAPIIn(t, config.EnvTest)
+	return newAPIWith(t, config.Config{Env: config.EnvTest})
 }
 
-func newAPIIn(t *testing.T, env config.Env) *api {
+// newAPIWith is newAPI with cfg.
+func newAPIWith(t *testing.T, cfg config.Config) *api {
 	t.Helper()
 	box := &inbox{}
 	pool := databasetest.Open(t, migrate.Source{Schema: identity.Name, FS: identity.New(nil, nil, identity.PwnedPasswords{}).Migrations()})
 	fake, pwnedPasswords := newPwned(t, breachedPassword)
 	svc := identity.New(pool, box, pwnedPasswords).WithLayout(mail.PreviewLayout)
 	log := slog.New(slog.DiscardHandler)
-	h := server.New(log, config.Config{Env: env}, server.Edge{Credentials: svc}, svc)
+	h := server.New(log, cfg, server.Edge{Credentials: svc}, svc)
 	return &api{t: t, h: h, pool: pool, inbox: box, pwned: fake, client: newClient(), svc: svc}
 }
 
@@ -171,7 +172,7 @@ func (a *api) do(token, method, path, body string) *httptest.ResponseRecorder {
 	return a.doWith(nil, token, method, path, body)
 }
 
-// doWith makes a request with header's headers; without a Fly-Client-IP, from the connection at a.client.
+// doWith makes a request with header's headers, from the connection at a.client.
 func (a *api) doWith(header http.Header, token, method, path, body string) *httptest.ResponseRecorder {
 	a.t.Helper()
 	req := httptest.NewRequest(method, path, strings.NewReader(body))
