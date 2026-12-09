@@ -7,13 +7,10 @@ import { Skeleton } from "@harbinger/ui/components/ui/skeleton";
 import { Toaster } from "@harbinger/ui/components/ui/toast";
 
 import { SidebarAccount } from "@/app/[workspace]/workspace-sidebar";
-import { SectionSkeleton, SettingsSkeleton } from "@/app/settings/_settings/settings-header";
 import { StepUpProvider } from "@/app/settings/_settings/step-up";
 import { accountOf } from "@/lib/account";
 import { currentUser, workspaceBySlug } from "@/lib/api";
 import { SIDEBAR_COOKIE, sidebarOpen } from "@/lib/nav";
-
-import { MembersOnly } from "../members-only";
 import {
   BackToWorkspace,
   WorkspaceSettingsBar,
@@ -23,8 +20,9 @@ import {
 // A workspace's settings, at /<slug>/settings: the workspace's, for its members, never anyone's own (those are at
 // /settings). Framed as your settings are, a sidebar of its own beside the page in place of the workspace's (the same
 // shadcn sidebar, its state in the same cookie), with the way back to the workspace at its top and you at its foot.
-// The frame is drawn at once; the workspace and who you are stream into it, and the page behind a skeleton. Anyone
-// who isn't a member gets the workspace's 404 (MembersOnly). Toasts and confirming it's you are mounted here, once.
+// The frame is drawn at once; the workspace and who you are stream into it. Each page turns away anyone who isn't a
+// member with the workspace's 404 (MembersOnly), inside the page, so its own loading.tsx is what shows while that's
+// asked, never a generic page that changes shape twice. Toasts and confirming it's you are mounted here, once.
 export default async function WorkspaceSettingsLayout({ children, params }: LayoutProps<"/[workspace]/settings">) {
   const jar = await cookies();
   const slug = params.then((p) => p.workspace);
@@ -42,33 +40,12 @@ export default async function WorkspaceSettingsLayout({ children, params }: Layo
       <SidebarInset>
         <WorkspaceSettingsBar workspace={<WorkspaceName slug={slug} fallback={<Skeleton className="h-4 w-32" />} />} />
         <div id="content" className="mx-auto flex w-full max-w-4xl min-w-0 flex-1 flex-col p-4 md:p-8">
-          <Suspense
-            fallback={
-              <SettingsSkeleton>
-                <SectionSkeleton />
-              </SettingsSkeleton>
-            }
-          >
-            <MembersOnly slug={slug}>
-              <SignedIn>{children}</SignedIn>
-            </MembersOnly>
-          </Suspense>
+          <Toaster>
+            <StepUpProvider account={currentUser().then((user) => user && accountOf(user))}>{children}</StepUpProvider>
+          </Toaster>
         </div>
       </SidebarInset>
     </SidebarProvider>
-  );
-}
-
-// Who's signed in, for the dialog confirming it's them (deleting the workspace asks for a recent sign-in).
-async function SignedIn({ children }: { children: ReactNode }) {
-  const user = await currentUser();
-  if (!user) {
-    return null; // MembersOnly has sent them to sign in
-  }
-  return (
-    <Toaster>
-      <StepUpProvider account={accountOf(user)}>{children}</StepUpProvider>
-    </Toaster>
   );
 }
 

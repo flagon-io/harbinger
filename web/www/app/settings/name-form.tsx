@@ -12,6 +12,7 @@ import { errorFor, formMessage } from "@/lib/forms";
 
 import type { ActionResult } from "./_settings/action-result";
 import { FailedAlert } from "./_settings/failed-alert";
+import { description } from "./name-form-skeleton";
 import { updateName } from "./profile-actions";
 
 // Your name, as people in your workspaces see it: saved when you say so, and said in a toast. Left empty, you're
@@ -43,12 +44,7 @@ export function NameForm({ name }: { name: string | null }) {
         message={failed && formMessage(failed, ["name"])}
         requestId={failed?.requestId}
       />
-      <FormField
-        id="profile-name"
-        label="Name"
-        description="Leave it empty to be shown by your email."
-        error={errorFor(failed?.errors, "name")}
-      >
+      <FormField id="profile-name" label="Name" description={description} error={errorFor(failed?.errors, "name")}>
         {(control) => (
           <Input
             {...control}

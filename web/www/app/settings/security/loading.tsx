@@ -1,24 +1,29 @@
-import { Skeleton } from "@harbinger/ui/components/ui/skeleton";
+import { SkeletonText } from "@harbinger/ui/components/loading";
+import { SettingsSection } from "@harbinger/ui/components/settings-section";
 
-import { SectionHeadingSkeleton, SectionSkeleton, SettingsSkeleton } from "../_settings/settings-header";
+import { ButtonSkeleton, SettingsLoading } from "../_settings/settings-header";
+import { PasswordFormSkeleton } from "./password-form-skeleton";
+import { MoreWays, SecurityHeader } from "./security-sections";
 
-// Password and security while it loads: the password's section (two fields and its button), then what's to come.
+// Password and security while it loads: the page's words; the password's section, which says whether you have one,
+// as a skeleton of most people's (changing it, with its remove button and both fields); then what's to come, as it is.
 export default function Loading() {
   return (
-    <SettingsSkeleton>
-      <div className="flex flex-col gap-4">
-        <SectionHeadingSkeleton action />
-        {[0, 1].map((i) => (
-          <div key={i} className="flex flex-col gap-3">
-            <Skeleton className="h-3.5 w-32" />
-            <Skeleton className="h-9 w-full max-w-md" />
-          </div>
-        ))}
-        <div className="flex justify-end border-t pt-4">
-          <Skeleton className="h-9 w-36" />
-        </div>
-      </div>
-      <SectionSkeleton rows={2} />
-    </SettingsSkeleton>
+    <SettingsLoading header={<SecurityHeader />}>
+      <SettingsSection
+        id="password"
+        title={<SkeletonText className="w-36" />}
+        description={
+          <>
+            <SkeletonText className="w-full max-w-136" />
+            <SkeletonText className="w-40 sm:hidden" />
+          </>
+        }
+        action={<ButtonSkeleton className="w-36" />}
+      >
+        <PasswordFormSkeleton hasPassword />
+      </SettingsSection>
+      <MoreWays />
+    </SettingsLoading>
   );
 }

@@ -30,6 +30,7 @@ import {
 } from "@/lib/avatars";
 
 import { FailedAlert } from "./_settings/failed-alert";
+import { hint } from "./avatar-editor-skeleton";
 import { removeAvatar, setAvatar, startAvatarUpload } from "./profile-actions";
 
 type Failure = { message: string; requestId?: string };
@@ -116,7 +117,7 @@ export function AvatarEditor({ account }: { account: Account }) {
           )}
         </div>
         <p className="text-sm text-muted-foreground" id={`${zoomId}-hint`}>
-          A PNG, JPEG, WebP or GIF. It&apos;s cropped to a square.
+          {hint}
         </p>
         {pickError && (
           <p role="alert" className="text-sm text-destructive">

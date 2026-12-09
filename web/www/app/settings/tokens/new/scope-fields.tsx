@@ -6,6 +6,8 @@ import { Label } from "@harbinger/ui/components/ui/label";
 
 import { scopeAreas, type Scope } from "@/lib/tokens";
 
+import { descriptionClass, rowClass } from "./new-token-form-skeleton";
+
 // The scopes a token is granted, as a bordered table grouped by area (the part of a name before its first colon):
 // each scope a checkbox with what it allows beside it. An area of more than one scope gets a row of its own choosing
 // or clearing all of them, partly checked while only some are; it grants nothing of its own, since no scope implies
@@ -94,7 +96,7 @@ function ScopeRow({
   strong?: boolean;
 }) {
   return (
-    <div className="grid gap-x-6 gap-y-0.5 px-4 py-1.5 sm:grid-cols-[minmax(0,15rem)_1fr]">
+    <div className={rowClass}>
       <div className={nested ? "flex min-w-0 items-center gap-3 ps-7" : "flex min-w-0 items-center gap-3"}>
         <Checkbox
           id={id}
@@ -115,12 +117,7 @@ function ScopeRow({
           )}
         </Label>
       </div>
-      <p
-        id={`${id}-description`}
-        className={
-          nested ? "ps-14 text-sm text-muted-foreground sm:ps-0" : "ps-7 text-sm text-muted-foreground sm:ps-0"
-        }
-      >
+      <p id={`${id}-description`} className={descriptionClass(nested)}>
         {description}
       </p>
     </div>

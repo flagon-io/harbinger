@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { createContext, type ReactNode, use, useCallback, useRef, useState } from "react";
+import { createContext, type ReactNode, type RefObject, Suspense, use, useCallback, useRef, useState } from "react";
 
 import type { Account } from "@/app/_shell/account-menu";
 
@@ -13,11 +13,18 @@ const StepUpDialog = dynamic(() => import("./step-up-dialog").then((m) => m.Step
 const StepUp = createContext<(() => Promise<boolean>) | null>(null);
 
 /**
- * Confirming it's you, for every settings page: mounted once, in the settings layout, with who's signed in. A page
- * asks (useStepUp) when a server action answers stepUp; the dialog opens, and the promise says whether they
- * confirmed (a new session, in place of the old) or cancelled.
+ * Confirming it's you, for every settings page: mounted once, in the settings layout, with who's signed in still on
+ * its way (a promise, or the account where a page already has it), so no page waits on it: it's read only once the dialog is wanted. A page asks (useStepUp) when
+ * a server action answers stepUp; the dialog opens, and the promise says whether they confirmed (a new session, in
+ * place of the old) or cancelled.
  */
-export function StepUpProvider({ account, children }: { account: Account; children: ReactNode }) {
+export function StepUpProvider({
+  account,
+  children,
+}: {
+  account: Account | Promise<Account | null>;
+  children: ReactNode;
+}) {
   const [open, setOpen] = useState(false);
   // How many times it's been asked for: none yet, and the dialog isn't loaded; each asking a fresh dialog.
   const [asked, setAsked] = useState(0);
@@ -45,9 +52,27 @@ export function StepUpProvider({ account, children }: { account: Account; childr
   return (
     <StepUp value={ask}>
       {children}
-      {asked > 0 && <StepUpDialog key={asked} account={account} open={open} onDone={finish} finalFocus={opener} />}
+      {asked > 0 && (
+        <Suspense fallback={null}>
+          <SignedInDialog key={asked} account={account} open={open} onDone={finish} finalFocus={opener} />
+        </Suspense>
+      )}
     </StepUp>
   );
+}
+
+// The dialog, once who's signed in has arrived; signed out, none (the page is on its way to sign in).
+function SignedInDialog({
+  account,
+  ...props
+}: {
+  account: Account | Promise<Account | null>;
+  open: boolean;
+  onDone: (confirmed: boolean) => void;
+  finalFocus: RefObject<HTMLElement | null>;
+}) {
+  const signedIn = account instanceof Promise ? use(account) : account;
+  return signedIn ? <StepUpDialog account={signedIn} {...props} /> : null;
 }
 
 /**

@@ -13,9 +13,9 @@ import { cursorOf, listPath, within } from "@/lib/when";
 
 import { ListRow, Pager, SettingsList } from "../_settings/list-row";
 import { LoadError } from "../_settings/load-error";
-import { SettingsHeader } from "../_settings/settings-header";
 import { CurrentBadge } from "./current-badge";
 import { RevokeSession, SignOutOthers } from "./session-actions";
+import { SessionsHeader, sessionsSection } from "./sessions-header";
 
 export const metadata: Metadata = { title: "Sessions" };
 
@@ -29,12 +29,7 @@ export default async function SessionsPage({ searchParams }: PageProps<"/setting
   }
   return (
     <>
-      <SettingsHeader title="Sessions">
-        <p>
-          Everywhere you&apos;re signed in to Harbinger. If you don&apos;t recognize one, revoke it, then change your
-          password.
-        </p>
-      </SettingsHeader>
+      <SessionsHeader />
       {res.ok ? (
         <Sessions
           sessions={res.data}
@@ -52,9 +47,7 @@ async function Sessions({ sessions, cursor, next }: { sessions: UserSession[]; c
   const now = await requestTime();
   return (
     <SettingsSection
-      id="sessions"
-      title="Web sessions"
-      description="Every browser signed in to your account. Revoking one signs it out at once."
+      {...sessionsSection}
       action={(sessions.some((s) => !s.is_current) || next !== undefined) && <SignOutOthers />}
     >
       <SettingsList label="Web sessions">

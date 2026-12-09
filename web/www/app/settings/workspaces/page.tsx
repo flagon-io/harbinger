@@ -23,8 +23,8 @@ import { roleLabel } from "@/lib/workspaces";
 
 import { ListRow, Pager, SettingsList } from "../_settings/list-row";
 import { LoadError } from "../_settings/load-error";
-import { SettingsHeader } from "../_settings/settings-header";
 import { WorkspaceMore } from "./workspace-more";
+import { WorkspacesHeader, workspacesSection } from "./workspaces-header";
 
 export const metadata: Metadata = { title: "Your workspaces" };
 
@@ -38,12 +38,7 @@ export default async function WorkspacesPage({ searchParams }: PageProps<"/setti
   }
   return (
     <>
-      <SettingsHeader title="Your workspaces">
-        <p>
-          A workspace is a business on Harbinger: its people, its work and its records. You can be in several, each with
-          its own role.
-        </p>
-      </SettingsHeader>
+      <WorkspacesHeader />
       {res.ok ? (
         <Workspaces
           workspaces={res.data}
@@ -61,9 +56,7 @@ function Workspaces({ workspaces, cursor, next }: { workspaces: Workspace[]; cur
   const empty = workspaces.length === 0 && !cursor && !next;
   return (
     <SettingsSection
-      id="workspaces"
-      title="Workspaces you're in"
-      description="Open one to get to work in it."
+      {...workspacesSection}
       action={
         !empty && (
           <Link href="/new" className={buttonVariants({ size: "sm" })}>

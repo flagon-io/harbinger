@@ -20,9 +20,9 @@ import { cursorOf, listPath } from "@/lib/when";
 
 import { ListRow, Pager, SettingsList } from "../_settings/list-row";
 import { LoadError } from "../_settings/load-error";
-import { SettingsHeader } from "../_settings/settings-header";
 import { RevokeToken } from "./revoke-token";
 import { ExpiryWarning } from "./token-status";
+import { TokensHeader, tokensSection } from "./tokens-header";
 
 export const metadata: Metadata = { title: "Personal access tokens" };
 
@@ -36,12 +36,7 @@ export default async function TokensPage({ searchParams }: PageProps<"/settings/
   }
   return (
     <>
-      <SettingsHeader title="Personal access tokens">
-        <p>
-          Tokens let your own scripts and tools call the Harbinger API as you, with only the access you grant them.
-          Treat one like a password: anyone who has it can use it until it expires or you revoke it.
-        </p>
-      </SettingsHeader>
+      <TokensHeader />
       {res.ok ? (
         <Tokens tokens={res.data} cursor={typeof cursor === "string" ? cursor : undefined} next={cursorOf(res.next)} />
       ) : (
@@ -62,12 +57,7 @@ async function Tokens({ tokens, cursor, next }: { tokens: PersonalAccessToken[];
   const now = await requestTime();
   const empty = tokens.length === 0 && !cursor && !next;
   return (
-    <SettingsSection
-      id="tokens"
-      title="Your tokens"
-      description="Revoke any token you no longer use, or that may have leaked."
-      action={!empty && generate}
-    >
+    <SettingsSection {...tokensSection} action={!empty && generate}>
       {empty ? (
         <Empty className="border">
           <EmptyHeader>

@@ -15,6 +15,7 @@ import type { ActionResult } from "../_settings/action-result";
 import { FailedAlert } from "../_settings/failed-alert";
 import { useStepUp } from "../_settings/step-up";
 import { setPassword } from "./actions";
+import { newPasswordHint } from "./password-form-skeleton";
 
 // Changing your password, or setting one if you sign in only by codes (hasPassword says which: only a change needs
 // the current one). It confirms it's you first when the API asks. Done, the fields are cleared and a toast says what
@@ -76,7 +77,7 @@ export function PasswordForm({ email, hasPassword }: { email: string; hasPasswor
         <FormField
           id="new-password"
           label="New password"
-          description="At least 15 characters. A few unrelated words make a strong one; one known from a data breach is refused."
+          description={newPasswordHint}
           error={errorFor(failed?.errors, "password")}
         >
           {(control) => (
