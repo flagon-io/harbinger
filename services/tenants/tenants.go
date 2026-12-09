@@ -90,7 +90,7 @@ func (s *Service) Register(api huma.API) {
 			"Send an `Idempotency-Key` to retry safely: a retry with the same key gets the first answer again.",
 	}), s.createWorkspace)
 	huma.Register(api, huma.Operation{
-		OperationID: "list-workspaces", Security: auth.User(scope.WorkspacesRead),
+		OperationID: "list-workspaces", Security: auth.User(scope.WorkspacesRead), Extensions: httpapi.Tool(),
 		Method: http.MethodGet, Path: "/workspaces", Tags: tags,
 		Summary: "List your workspaces",
 		Description: "Every workspace the caller belongs to, with their role in each, by name: what to switch " +
@@ -99,7 +99,7 @@ func (s *Service) Register(api huma.API) {
 			"the next page's URL in `Link` (rel=\"next\").",
 	}, s.listWorkspaces)
 	huma.Register(api, huma.Operation{
-		OperationID: "get-workspace", Security: auth.User(scope.WorkspacesRead),
+		OperationID: "get-workspace", Security: auth.User(scope.WorkspacesRead), Extensions: httpapi.Tool(),
 		Method: http.MethodGet, Path: "/workspaces/{workspaceId}", Tags: tags,
 		Summary: "Get a workspace",
 		Description: "A workspace the caller belongs to, by its ID. Any other is 404, whether or not it exists. " +

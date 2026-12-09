@@ -530,6 +530,9 @@ The documented Huma operations are the contract, so tools are generated from the
 - **Listed by reach.** `tools/list` shows only the tools the token's scopes allow, so a client never offers what it
   can't do. Any tool can still be called, and one beyond the token's scopes is refused for them (below), never
   hidden as unknown. A name that's no tool is -32602.
+- **The first tools** are the person and their workspaces: `get-current-user` (`user:read`), `list-workspaces` and
+  `get-workspace` (`workspaces:read`), the scopes a 401 asks for. How a person connects a client is the docs site's
+  [Connect an MCP client](../../web/docs/content/docs/api/mcp.mdx).
 - **Modules contribute.** A module's operations become tools the same way, with no change to the core. A module may
   also register a hand-written tool (`service.Tools`, optional), when one tool should do what several operations do.
   It's held to the same rules: summary, description, examples, scopes in the catalog.
