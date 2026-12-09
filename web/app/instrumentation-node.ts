@@ -1,4 +1,11 @@
-import { appComingSoon, loadEnvironment, policyUrl, siteUrl, userContentOrigins } from "@harbinger/config";
+import {
+  appComingSoon,
+  cookieDomain,
+  loadEnvironment,
+  policyUrl,
+  siteUrl,
+  userContentOrigins,
+} from "@harbinger/config";
 import { analyticsSettings } from "@harbinger/config/analytics";
 import { jsonConsole, log } from "@harbinger/config/log";
 import { clientSource, internalToken, originLock } from "@harbinger/config/origin";
@@ -9,7 +16,8 @@ jsonConsole();
 // A missing or unknown setting stops the process here, as it starts. Logging it and serving on would leave a server up
 // that can't do its job, where a stopped one is noticed and restarted. The app is the signed-in product: its server
 // calls the API (API_ORIGIN) for every page, shows and uploads people's pictures (userContentOrigins), and links to
-// its own address, the site's and the docs' (siteUrl), and to the install's policies (policyUrl).
+// its own address, the site's and the docs' (siteUrl), and to the install's policies (policyUrl), and shares its
+// cookies with the install's other sites (cookieDomain).
 try {
   loadEnvironment(process.env, ["API_ORIGIN"]);
   analyticsSettings(process.env);
@@ -19,6 +27,7 @@ try {
   userContentOrigins(process.env);
   for (const site of ["app", "www", "docs"] as const) siteUrl(process.env, site);
   for (const policy of ["terms", "privacy", "security"] as const) policyUrl(process.env, policy);
+  cookieDomain(process.env);
   appComingSoon(process.env);
 } catch (err) {
   log("ERROR", "the environment is incomplete", { error: err instanceof Error ? err.message : String(err) });

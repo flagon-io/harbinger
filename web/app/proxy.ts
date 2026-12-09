@@ -3,6 +3,7 @@ import {
   appComingSoon,
   appComingSoonRedirect,
   contentSecurityPolicy,
+  cookieDomain,
   createNonce,
   createRequestId,
   loadEnvironment,
@@ -16,8 +17,10 @@ import {
   userContentOrigins,
 } from "@harbinger/config";
 import { analyticsSettings, ingestHeaders, ingestTarget, trailingSlashRedirect } from "@harbinger/config/analytics";
-import { originLock, originRefusal } from "@harbinger/config/origin";
+import { clientSource, internalToken, originLock, originRefusal } from "@harbinger/config/origin";
 
+import { apiOrigin } from "./lib/api-origin";
+import { forwardedClient } from "./lib/client-ip";
 import {
   HOME_PATH,
   SESSION_COOKIE,
@@ -27,7 +30,7 @@ import {
   sessionCookie,
   signedInHint,
 } from "./lib/session";
-import { movedFromSettings } from "./lib/workspaces";
+import { movedFromSettings, workspaceAt, workspaceThere } from "./lib/workspaces";
 
 // Every response carries the headers for this environment: noindex everywhere but production, and a
 // Content-Security-Policy with a nonce of its own, allowing people's pictures and their uploads from where they're kept
@@ -40,10 +43,13 @@ import { movedFromSettings } from "./lib/workspaces";
 // The app's home (/) is never a page: it's rewritten to HOME_PATH, which redirects to where someone lands, signed in or
 // not, before anything is drawn. A page used with a session sets its cookie again, its lifetime moved on
 // (lib/session.ts), and the signed-in hint follows the session's cookie: there while it is, gone once it isn't. The
-// hint, on the parent domain, only lets www offer "Open app"; it grants nothing (signedInHintName). The browser's
-// analytics, at /ingest, are passed on to PostHog first, with nothing of the visitor's but what describes their body
-// (@harbinger/config/analytics).
-export default function proxy(request: NextRequest) {
+// hint, on the install's shared domain (COOKIE_DOMAIN), only lets www offer "Open app"; it grants nothing
+// (signedInHintName). The browser's analytics, at /ingest, are passed on to PostHog first, with nothing of the
+// visitor's but what describes their body (@harbinger/config/analytics).
+//
+// A page at an address with no workspace of yours answers 404, the app's own not-found page (workspaceGate): asked
+// here, since a page streams its 200 before it knows.
+export default async function proxy(request: NextRequest) {
   const environment = loadEnvironment(process.env);
   const { pathname, search } = request.nextUrl;
   // Only through the proxy in front, by the origin secret it adds: without it, refused with enforce, logged with
@@ -86,9 +92,19 @@ export default function proxy(request: NextRequest) {
   } else {
     const session = request.cookies.get(SESSION_COOKIE)?.value;
     const home = landsHome({ method: request.method, pathname });
-    res = home
-      ? NextResponse.rewrite(new URL(HOME_PATH, request.nextUrl), { request: { headers: forwarded } })
-      : NextResponse.next({ request: { headers: forwarded } });
+    const gate = home ? null : await workspaceGate(request, session);
+    if (home) {
+      res = NextResponse.rewrite(new URL(HOME_PATH, request.nextUrl), { request: { headers: forwarded } });
+    } else if (gate === "sign-in") {
+      res = NextResponse.redirect(new URL("/login", request.nextUrl), 307);
+    } else if (gate === "not-found") {
+      res = NextResponse.rewrite(new URL(NOT_FOUND_PATH, request.nextUrl), {
+        status: 404,
+        request: { headers: forwarded },
+      });
+    } else {
+      res = NextResponse.next({ request: { headers: forwarded } });
+    }
     // Someone using a page with their session: the cookie's lifetime moves on with the API's, as it is otherwise. Not
     // on the way home: HOME_PATH may be clearing a refused session, and the page it sends them to moves it on anyway.
     const refreshes =
@@ -110,10 +126,13 @@ export default function proxy(request: NextRequest) {
       res.cookies.set(
         signedInHintName,
         signedInHintValue,
-        signedInHintCookie(siteUrl(process.env, "app"), SESSION_IDLE),
+        signedInHintCookie(siteUrl(process.env, "app"), SESSION_IDLE, cookieDomain(process.env)),
       );
     } else if (hint === "end") {
-      res.cookies.delete({ name: signedInHintName, ...signedInHintCookie(siteUrl(process.env, "app"), 0) });
+      res.cookies.delete({
+        name: signedInHintName,
+        ...signedInHintCookie(siteUrl(process.env, "app"), 0, cookieDomain(process.env)),
+      });
     }
   }
   for (const [name, value] of Object.entries(responseHeaders(environment))) {
@@ -122,4 +141,48 @@ export default function proxy(request: NextRequest) {
   res.headers.set("Content-Security-Policy", csp);
   res.headers.set(requestIdHeader, requestId);
   return res;
+}
+
+// Next's own route for the root's not-found page (app/not-found.tsx), which it serves with a 404.
+const NOT_FOUND_PATH = "/_not-found";
+
+/**
+ * Whether a page at /<slug> is there to be loaded, decided before it streams: a page at a workspace's address draws its
+ * frame at once and only then learns there's no workspace, by which time its 200 is sent. So a page load (not a
+ * client-side navigation, whose status nobody sees) at an address that isn't a workspace of yours is "not-found": none
+ * could be there (workspaceAt), or the API, asked as the page would ask it, says you have none there. Signed out, it's
+ * "sign-in", as the page would send them, whatever is there: being signed out says nothing of what exists. Null lets
+ * the page answer, as it does for anything the API can't say (a refused session, an outage).
+ */
+async function workspaceGate(
+  request: NextRequest,
+  session: string | undefined,
+): Promise<"not-found" | "sign-in" | null> {
+  if ((request.method !== "GET" && request.method !== "HEAD") || request.headers.has("rsc")) {
+    return null;
+  }
+  const at = workspaceAt(request.nextUrl.pathname);
+  if (at === null) {
+    return null;
+  }
+  if (at === "none") {
+    return "not-found";
+  }
+  if (!session) {
+    return "sign-in";
+  }
+  try {
+    const res = await fetch(`${apiOrigin()}/workspaces?slug=${encodeURIComponent(at.slug)}`, {
+      headers: {
+        Accept: "application/json",
+        Authorization: `Bearer ${session}`,
+        ...forwardedClient(request.headers, clientSource(process.env), internalToken(process.env)),
+      },
+      cache: "no-store",
+      signal: AbortSignal.timeout(5000),
+    });
+    return workspaceThere(res.status, res.ok ? await res.json() : null) === false ? "not-found" : null;
+  } catch {
+    return null;
+  }
 }

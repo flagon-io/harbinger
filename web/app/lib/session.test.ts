@@ -125,3 +125,16 @@ test("nothing but the app's proxy and the sites' headers reads the signed-in hin
   }
   assert.deepEqual(readers.sort(), ["app/proxy.ts", "docs/components/site/header.tsx", "www/app/(site)/layout.tsx"]);
 });
+
+// Which hosts may read the hint is the install's to say (COOKIE_DOMAIN, cookieDomain in @harbinger/config): the proxy
+// sets and ends it on that domain every time, or on the app's host alone, never on a parent domain it guessed.
+test("the app sets the signed-in hint only where the install says its sites are", () => {
+  const proxy = readFileSync(join(import.meta.dirname, "..", "proxy.ts"), "utf8");
+  const calls = [
+    ...proxy.matchAll(/signedInHintCookie\(\s*siteUrl\(process\.env, "app"\),\s*(\w+),\s*(\w+\(process\.env\)|\w+)\)/g),
+  ];
+  assert.equal(calls.length, 2, "the proxy sets the hint, and ends it");
+  for (const [, , domain] of calls) {
+    assert.equal(domain, "cookieDomain(process.env)");
+  }
+});

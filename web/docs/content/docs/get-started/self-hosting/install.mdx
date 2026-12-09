@@ -20,13 +20,15 @@ To see it running first, [try it on one machine](/get-started/self-hosting/one-m
 
 ## 1. Build it
 
-Build from a checkout of the version you want. There are no published images or binaries yet.
+Build from a checkout of the version you want. For now, images are built from your checkout: there are no published
+images or binaries yet.
 
-**As containers.** The repository's Dockerfiles build the images, from its root:
+**As containers.** The repository's Dockerfiles build the images, from its root. `VERSION` is the build every log line
+names; without it, `dev`:
 
 ```sh
 docker build -f .docker/api.Dockerfile --build-arg VERSION="$(git rev-parse HEAD)" -t harbinger-api .
-docker build -f .docker/web.Dockerfile --target app -t harbinger-app .
+docker build -f .docker/web.Dockerfile --target app --build-arg VERSION="$(git rev-parse HEAD)" -t harbinger-app .
 ```
 
 The API's image runs `harbinger serve` on port 8080 and checks itself with `harbinger healthcheck`. The app's runs its
@@ -85,7 +87,6 @@ every one. For the API:
 
 ```sh
 APP_ENV=production
-COMING_SOON=false
 PORT=8080
 PUBLIC_URL=https://api.example.com
 MCP_PUBLIC_URL=https://api.example.com/mcp
@@ -108,7 +109,6 @@ For the app:
 
 ```sh
 APP_ENV=production
-COMING_SOON=false
 API_ORIGIN=http://127.0.0.1:8080
 APP_PUBLIC_URL=https://app.example.com
 SITE_PUBLIC_URL=none
@@ -128,6 +128,17 @@ machine, `http://127.0.0.1:8080`; in containers, the API's on a network they sha
 browsers never call it. `INTERNAL_TOKEN` is the same secret on both (`openssl rand -hex 32`): with it, the app forwards
 each person's address to the API, which counts sign-ins and codes per client.
 
+`TRUSTED_PROXIES=127.0.0.1,::1` is for processes your reverse proxy reaches over this machine's loopback, as binaries
+do. A container whose port Docker publishes (`docker run -p`) sees each connection from Docker's network instead, its
+bridge's gateway, so on the API trust that address alone: give the containers a network of your own with a fixed
+subnet (`docker network create --subnet 172.31.83.0/24 harbinger`, its gateway `172.31.83.1`) and set
+`TRUSTED_PROXIES=172.31.83.1`. Never a whole private range such as `172.16.0.0/12` or `192.168.0.0/16`: a client on your
+own network has an address in it, and could name itself anyone in `X-Forwarded-For`. The app can't see the connection
+([Proxies](/get-started/self-hosting/proxies)), so it keeps `127.0.0.1,::1`.
+
+`SMTP_URL` with a login needs TLS: `smtps://`, or `smtp://` to a server that offers STARTTLS. Without it the API won't
+send the password in the clear, except to `localhost`, and no email arrives.
+
 `APP_ENV=production` is right for any install people use: it's what turns on HTTPS-only addresses, and the API's
 listening on every interface. Never use `local` on a server: it fills in development defaults for anything missing.
 
@@ -142,7 +153,7 @@ Run the migrations before the API starts, and again before every new version sta
 harbinger migrate
 ```
 
-It needs `APP_ENV`, `COMING_SOON`, `PORT`, `PUBLIC_URL`, `MCP_PUBLIC_URL` and `DATABASE_OWNER_URL`. With the image,
+It needs `APP_ENV`, `PORT`, `PUBLIC_URL`, `MCP_PUBLIC_URL` and `DATABASE_OWNER_URL`. With the image,
 `docker run --env-file api.env harbinger-api migrate`. Migrations are safe to run while the previous version is still
 serving, so an upgrade is migrate, then restart.
 
@@ -153,8 +164,10 @@ harbinger serve
 node web/app/server.js
 ```
 
-Or with the images: `docker run --env-file api.env -p 127.0.0.1:8080:8080 harbinger-api` and
-`docker run --env-file app.env -p 127.0.0.1:3002:3000 harbinger-app`. Run each under whatever restarts it when it
+Or with the images, on the network from step 3:
+`docker run --network harbinger --name api --env-file api.env -p 127.0.0.1:8080:8080 harbinger-api` and
+`docker run --network harbinger --env-file app.env -p 127.0.0.1:3002:3000 harbinger-app`, with the app's `API_ORIGIN`
+`http://api:8080`. Run each under whatever restarts it when it
 stops: systemd, your container runtime or your platform.
 
 Each answers two probes, for your load balancer or orchestrator:
@@ -214,6 +227,10 @@ balancer, a CDN, or nothing in front, and locking the processes to your proxy al
 To give the MCP server a host of its own, add a server for it that passes to the API, and set `MCP_PUBLIC_URL` to it
 (`https://mcp.example.com`): the API serves nothing else there.
 
+The app, the docs and the site send `Strict-Transport-Security` with `includeSubDomains` on every response, so a browser
+that's been to `app.example.com` uses HTTPS for every host under `app.example.com` for two years. Serve the install on
+hosts whose subdomains are all HTTPS, or give it names of their own.
+
 ## 7. Sign up
 
 Open `https://app.example.com`, sign up with the code that's emailed to you, and make a workspace.
@@ -225,7 +242,14 @@ Open `https://app.example.com`, sign up with the code that's emailed to you, and
   needs anyone to read what's under `avatars/`, and the app's origin allowed to upload to it from the browser (CORS).
 - **The docs.** Build the image with `--target docs`, and give it the settings the settings reference marks for the
   docs, `API_ORIGIN` among them: it draws the API reference from your API. Set `DOCS_PUBLIC_URL` on the API and the app
-  to its address.
+  to its address. Its `/.well-known/security.txt` names `SECURITY_CONTACT` as where to report a vulnerability, or your
+  security policy without one.
+- **A public site.** Set `SITE_PUBLIC_URL` everywhere, and `COOKIE_DOMAIN` on the app, the site and the docs: the domain
+  their addresses share (`example.com` for `app.example.com` and `example.com`), so a theme chosen on one holds on the
+  others and the site knows who's signed in. `COMING_SOON=true` keeps everything but the site's coming-soon page closed
+  until you launch.
+- **Your name on emails.** `MAIL_FOOTER_ATTRIBUTION` on the API ends every email's footer with a line of yours, such as
+  `Harbinger is run by Example, Inc.`, linked to your site. Without it, the footer has no such line.
 - **Error tracking and analytics.** A PostHog project's key in `POSTHOG_KEY`, and where it is in `POSTHOG_HOST`, on
   every process.
 - **More than one of each.** The API and the app keep nothing on their own disks, so you can run as many of each as you

@@ -142,7 +142,10 @@ func New(mux *http.ServeMux, publicURL string, sites config.Sites) huma.API {
 	cfg.Info.Description = "The platform a business runs on. Every response is bare JSON; every error is " +
 		"`{\"message\": …, \"errors\": {field: [...]}}`. Pin a version with the `Api-Version` header, by its date; " +
 		"without one, the oldest supported version answers. Start at `/`, which lists every route."
-	cfg.Info.Contact = &huma.Contact{Name: "Flagon, Inc.", URL: "https://useharbinger.com"}
+	// Who to ask about it is whoever runs the install: its site, or with none, its app.
+	if home := sites.Home(); home != "" {
+		cfg.Info.Contact = &huma.Contact{URL: home}
+	}
 	cfg.Tags = []*huma.Tag{{Name: "Meta", Description: "The API itself: what it has, and where."}}
 	cfg.Components.SecuritySchemes = map[string]*huma.SecurityScheme{
 		auth.SessionScheme: {
@@ -349,8 +352,8 @@ func registerRoot(api huma.API, publicURL string, sites config.Sites) {
 		Responses: map[string]*huma.Response{"200": {
 			Description: "Each route's name and its URL.",
 			Content: map[string]*huma.MediaType{"application/json": {Example: map[string]string{
-				"docs_url":    "https://docs.useharbinger.com/api/reference",
-				"openapi_url": "https://api.useharbinger.com/openapi.json",
+				"docs_url":    "https://docs.example.com/api/reference",
+				"openapi_url": "https://api.example.com/openapi.json",
 			}}},
 		}},
 	}, func(context.Context, *struct{}) (*rootOutput, error) {

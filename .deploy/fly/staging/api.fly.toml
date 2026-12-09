@@ -43,6 +43,8 @@ kill_timeout = 15
   ORIGIN_SECRET_HEADER = "Harbinger-Origin-Secret"
   # Resend sends it (RESEND_API_KEY, a secret), from a domain verified there.
   MAIL_FROM = "Harbinger <hey@useharbinger.dev>"
+  # Every email's footer ends with who makes Harbinger.
+  MAIL_FOOTER_ATTRIBUTION = "Harbinger is made by Flagon, Inc."
   # Where new passwords are checked against known breaches (Have I Been Pwned's Pwned Passwords, by k-anonymity).
   PWNED_PASSWORDS_URL = "https://api.pwnedpasswords.com"
   PUBLIC_URL = "https://api.useharbinger.dev"

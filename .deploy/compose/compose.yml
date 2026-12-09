@@ -3,21 +3,29 @@
 # (web/docs/content/docs/get-started/self-hosting/one-machine.mdx), and every setting is in its settings reference.
 #
 #   cp example.env .env      # then fill in every value
-#   docker compose up --build --wait
+#   HARBINGER_VERSION="$(git rev-parse --short HEAD)" docker compose up --build --wait
+#
+# HARBINGER_VERSION is the version every log line names, the commit you built from; without it, `dev`.
 #
 # Each is published on 127.0.0.1 alone: a reverse proxy on this machine (nginx, Caddy, any) serves them on your domain
-# over HTTPS. HARBINGER_API_PORT and HARBINGER_APP_PORT move them off 8080 and 3002.
-name: harbinger
+# over HTTPS. HARBINGER_API_PORT and HARBINGER_APP_PORT move them off 8080 and 3002: change API_PUBLIC_URL and
+# APP_PUBLIC_URL in .env with them while they're the addresses people use, since each must be the port people reach.
+#
+# Its own project name, so it never shares containers or volumes with anything else on the machine, a development
+# checkout's among them: `docker compose down --volumes` deletes this install's database alone.
+name: harbinger-self-host
 
 # What the API's two commands share: `migrate` runs first, once, then `serve`.
 x-api: &api
   build:
     context: ../..
     dockerfile: .docker/api.Dockerfile
+    args:
+      VERSION: ${HARBINGER_VERSION:-dev}
   image: harbinger-api
+  networks: [harbinger]
   environment: &api-environment
     APP_ENV: production
-    COMING_SOON: "false"
     PORT: "8080"
     PUBLIC_URL: ${API_PUBLIC_URL:?set API_PUBLIC_URL in .env}
     MCP_PUBLIC_URL: ${API_PUBLIC_URL}/mcp
@@ -29,10 +37,12 @@ x-api: &api
     MAIL_FROM: ${MAIL_FROM:?set MAIL_FROM in .env}
     SMTP_URL: ${SMTP_URL:?set SMTP_URL in .env}
     PWNED_PASSWORDS_URL: https://api.pwnedpasswords.com
-    # The reverse proxy on this machine names each client in X-Forwarded-For, and its requests arrive through
-    # Docker's network, from these ranges: the ports are published on 127.0.0.1 alone, so nothing else reaches them.
+    # The reverse proxy on this machine names each client in X-Forwarded-For. Its requests reach the API through
+    # Docker's published port, which connects from the network's gateway: that address alone is trusted, so the
+    # X-Forwarded-For entry believed is the one your proxy added, never one a client wrote. Never a whole range: a
+    # client on your own network has an address in it, and could name itself anyone.
     CLIENT_IP_HEADER: X-Forwarded-For
-    TRUSTED_PROXIES: 127.0.0.1,::1,172.16.0.0/12,192.168.0.0/16
+    TRUSTED_PROXIES: ${HARBINGER_SUBNET:-172.31.83}.1
     # The app forwards each person's address to the API with it.
     INTERNAL_TOKEN: ${HARBINGER_INTERNAL_TOKEN:?set HARBINGER_INTERNAL_TOKEN in .env}
     # Nothing in front proves itself with a secret, and nothing is sent to PostHog.
@@ -43,6 +53,7 @@ services:
   # Postgres 18. On its first start, postgres-init.sh makes the two roles and the database, with your passwords.
   postgres:
     image: postgres:18-alpine
+    networks: [harbinger]
     environment:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
       HARBINGER_OWNER_PASSWORD: ${HARBINGER_OWNER_PASSWORD:?set HARBINGER_OWNER_PASSWORD in .env}
@@ -81,10 +92,12 @@ services:
       context: ../..
       dockerfile: .docker/web.Dockerfile
       target: app
+      args:
+        VERSION: ${HARBINGER_VERSION:-dev}
     image: harbinger-app
+    networks: [harbinger]
     environment:
       APP_ENV: production
-      COMING_SOON: "false"
       API_ORIGIN: http://api:8080
       APP_PUBLIC_URL: ${APP_PUBLIC_URL}
       SITE_PUBLIC_URL: ${SITE_PUBLIC_URL}
@@ -92,10 +105,11 @@ services:
       TERMS_OF_SERVICE_URL: ${TERMS_OF_SERVICE_URL:?set TERMS_OF_SERVICE_URL in .env, or none}
       PRIVACY_POLICY_URL: ${PRIVACY_POLICY_URL:?set PRIVACY_POLICY_URL in .env, or none}
       SECURITY_POLICY_URL: ${SECURITY_POLICY_URL:?set SECURITY_POLICY_URL in .env, or none}
-      # The reverse proxy on this machine names each client in X-Forwarded-For, and its requests arrive through
-      # Docker's network, from these ranges: the ports are published on 127.0.0.1 alone, so nothing else reaches them.
+      # The reverse proxy on this machine names each client in X-Forwarded-For. The app can't see which connection a
+      # request came on, so it reads the header from any: from the right, past this machine's own addresses (your
+      # proxy's), to the entry your proxy added.
       CLIENT_IP_HEADER: X-Forwarded-For
-      TRUSTED_PROXIES: 127.0.0.1,::1,172.16.0.0/12,192.168.0.0/16
+      TRUSTED_PROXIES: 127.0.0.1,::1
       # The app forwards each person's address to the API with it.
       INTERNAL_TOKEN: ${HARBINGER_INTERNAL_TOKEN:?set HARBINGER_INTERNAL_TOKEN in .env}
       ORIGIN_LOCK: "off"
@@ -123,9 +137,20 @@ services:
   mailpit:
     image: axllent/mailpit:v1.34
     profiles: ["mailpit"]
+    networks: [harbinger]
     ports:
       - "127.0.0.1:${HARBINGER_MAILPIT_PORT:-8025}:8025"
     restart: unless-stopped
+
+# The install's own network, on a subnet fixed so its gateway, where the published ports connect from, is known:
+# TRUSTED_PROXIES names it. HARBINGER_SUBNET moves it, as the first three parts of a /24 (172.31.83), if another
+# network on this machine already has it.
+networks:
+  harbinger:
+    ipam:
+      config:
+        - subnet: ${HARBINGER_SUBNET:-172.31.83}.0/24
+          gateway: ${HARBINGER_SUBNET:-172.31.83}.1
 
 volumes:
   postgres:

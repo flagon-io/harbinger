@@ -16,6 +16,8 @@ kill_timeout = 15
   SITE_PUBLIC_URL = "https://useharbinger.com"
   APP_PUBLIC_URL = "https://app.useharbinger.com"
   DOCS_PUBLIC_URL = "https://docs.useharbinger.com"
+  # The domain the cookies its sites share are set on: the theme chosen, and the hint that someone's signed in.
+  COOKIE_DOMAIN = "useharbinger.com"
   # The policies the sign-up form and the fine print link to: Flagon's, on www.
   TERMS_OF_SERVICE_URL = "https://useharbinger.com/terms"
   PRIVACY_POLICY_URL = "https://useharbinger.com/privacy"

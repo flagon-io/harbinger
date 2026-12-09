@@ -25,10 +25,15 @@ var sample = Email{
 }
 
 // Compose builds both parts from the same blocks: the text says every word of the HTML's but the heading, and both
-// carry the footer.
+// carry the footer, its attribution last where the install has one.
 func TestComposeBothParts(t *testing.T) {
 	t.Parallel()
-	m := PreviewLayout.Compose("alex@example.com", "Your Harbinger code: 481729", sample)
+	attributed, err := NewLayout(config.Sites{Site: "https://useharbinger.com", App: "https://app.useharbinger.com"},
+		"  Harbinger is run by Example, Inc. ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := attributed.Compose("alex@example.com", "Your Harbinger code: 481729", sample)
 	if m.To != "alex@example.com" || m.Subject != "Your Harbinger code: 481729" || m.Text == "" || m.HTML == "" {
 		t.Fatalf("composed %+v", m)
 	}
@@ -37,12 +42,19 @@ func TestComposeBothParts(t *testing.T) {
 		"Review your sessions: https://app.useharbinger.com/settings/sessions\n\n" +
 		"If it wasn't you, there's nothing to do.\n\n" +
 		"-- \nYou got this because someone asked to sign in with this address.\n" +
-		"Harbinger is made by Flagon, Inc. https://useharbinger.com/\n"
+		"Harbinger is run by Example, Inc. https://useharbinger.com/\n"
 	if m.Text != want {
 		t.Errorf("text:\n%s\nwant:\n%s", m.Text, want)
 	}
+	// Without one, as an install sends unless it says otherwise, the footer ends with the reason.
+	plain := PreviewLayout.Compose("alex@example.com", "Your Harbinger code: 481729", sample)
+	if !strings.HasSuffix(plain.Text, "-- \nYou got this because someone asked to sign in with this address.\n") ||
+		strings.Contains(plain.HTML, "Example, Inc.") {
+		t.Errorf("without an attribution, the footer ends:\n%s", plain.Text)
+	}
 	for _, s := range []string{"Sign in to Harbinger", ">481729<", "Review your sessions", "It works once.",
-		"someone asked to sign in", "Flagon, Inc.", `alt="Harbinger"`, "<!--[if mso]>", "prefers-color-scheme: dark",
+		"someone asked to sign in", ">Harbinger is run by Example, Inc.</a>", `alt="Harbinger"`, "<!--[if mso]>",
+		"prefers-color-scheme: dark",
 		`<meta name="color-scheme" content="light dark">`, "max-width:600px"} {
 		if !strings.Contains(m.HTML, s) {
 			t.Errorf("the HTML doesn't have %q", s)
@@ -73,7 +85,8 @@ var link = regexp.MustCompile(`(?:href|src)="([^"]*)"`)
 // button's on the app, where what it opens is.
 func TestComposeLinks(t *testing.T) {
 	t.Parallel()
-	staging, err := NewLayout(config.Sites{Site: "https://useharbinger.dev", App: "https://app.useharbinger.dev"})
+	staging, err := NewLayout(config.Sites{Site: "https://useharbinger.dev", App: "https://app.useharbinger.dev"},
+		"Harbinger is made by Example, Inc.")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -115,15 +128,42 @@ func TestNewLayout(t *testing.T) {
 		"https://useharbinger.com/app": false,
 		"useharbinger.com":             false,
 	} {
-		if _, err := NewLayout(config.Sites{Site: origin, App: "https://app.useharbinger.com"}); (err == nil) != ok {
+		if _, err := NewLayout(config.Sites{Site: origin, App: "https://app.useharbinger.com"}, ""); (err == nil) != ok {
 			t.Errorf("NewLayout(%q, app): %v, want ok %v", origin, err, ok)
 		}
-		if _, err := NewLayout(config.Sites{Site: "https://useharbinger.com", App: origin}); (err == nil) != ok {
+		if _, err := NewLayout(config.Sites{Site: "https://useharbinger.com", App: origin}, ""); (err == nil) != ok {
 			t.Errorf("NewLayout(www, %q): %v, want ok %v", origin, err, ok)
 		}
 	}
-	if _, err := NewLayout(config.Sites{Site: "https://useharbinger.com"}); err == nil {
+	if _, err := NewLayout(config.Sites{Site: "https://useharbinger.com"}, ""); err == nil {
 		t.Error("NewLayout without the app: want an error")
+	}
+}
+
+// The attribution is one line of text: never a second line a header could hide in, and never a paragraph. Its error
+// names the setting, never the value.
+func TestNewLayoutAttribution(t *testing.T) {
+	t.Parallel()
+	sites := config.Sites{App: "https://app.example.com"}
+	for attribution, ok := range map[string]bool{
+		"":                                   true,
+		"Harbinger is made by Example, Inc.": true,
+		"Run by Ünïcode GmbH ✓":              true,
+		"Two\nlines":                         false,
+		"A carriage\rreturn":                 false,
+		"A tab\tinside":                      false,
+		strings.Repeat("a", 200):             true,
+		strings.Repeat("a", 201):             false,
+		"\xff":                               false,
+	} {
+		_, err := NewLayout(sites, attribution)
+		if (err == nil) != ok {
+			t.Errorf("NewLayout(%q): %v, want ok %v", attribution, err, ok)
+		}
+		if err != nil && (!strings.HasPrefix(err.Error(), AttributionSetting+" is not one line of text") ||
+			(attribution != "" && strings.Contains(err.Error(), attribution))) {
+			t.Errorf("NewLayout(%q): the error %q", attribution, err)
+		}
 	}
 }
 
@@ -131,7 +171,7 @@ func TestNewLayout(t *testing.T) {
 // a site that isn't there.
 func TestComposeWithoutASite(t *testing.T) {
 	t.Parallel()
-	own, err := NewLayout(config.Sites{App: "https://harbinger.example.com"})
+	own, err := NewLayout(config.Sites{App: "https://harbinger.example.com"}, "Run by Example, Inc.")
 	if err != nil {
 		t.Fatal(err)
 	}

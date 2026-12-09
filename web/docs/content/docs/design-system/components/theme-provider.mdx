@@ -11,8 +11,8 @@ reviewed: 2026-12-08
 Ours. ThemeProvider wraps an app's layout once. Until someone picks, the page follows the system's setting and changes
 with it. It puts `.light` or `.dark` on `<html>` from a script that runs before the page paints, so there's never a
 flash of the wrong theme, and nothing animates while it switches. Inside it, `ThemeSync` (internal, rendered by the
-provider) writes the choice to a cookie on the environment's parent domain, and the provider's first script reads it
-back, so a choice made on one site holds on the others from their first paint.
+provider) writes the choice to a cookie on the domain the install's sites share (`cookieDomain`, which the layout passes
+as `cookieDomain`), and the provider's first script reads it back, so a choice made on one site holds on the others from their first paint.
 
 **Not for:** choosing a theme, which is [ThemeToggle](/design-system/components/theme-toggle) or `useThemeChoice`.
 

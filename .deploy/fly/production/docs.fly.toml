@@ -16,12 +16,16 @@ kill_timeout = 15
   SITE_PUBLIC_URL = "https://useharbinger.com"
   APP_PUBLIC_URL = "https://app.useharbinger.com"
   DOCS_PUBLIC_URL = "https://docs.useharbinger.com"
+  # The domain the cookies its sites share are set on: the theme chosen, and the hint that someone's signed in.
+  COOKIE_DOMAIN = "useharbinger.com"
   API_PUBLIC_URL = "https://api.useharbinger.com"
   MCP_PUBLIC_URL = "https://mcp.useharbinger.com"
   # The policies the sign-up form and the fine print link to: Flagon's, on www.
   TERMS_OF_SERVICE_URL = "https://useharbinger.com/terms"
   PRIVACY_POLICY_URL = "https://useharbinger.com/privacy"
   SECURITY_POLICY_URL = "https://useharbinger.com/security"
+  # Where security.txt says to report a vulnerability: the repository's private advisories.
+  SECURITY_CONTACT = "https://github.com/flagon-io/harbinger/security/advisories/new"
   # The API, over Fly's private network: the reference is rendered from its OpenAPI document, read with
   # INTERNAL_TOKEN (a secret, the API's).
   API_ORIGIN = "http://harbinger-production-api.flycast"

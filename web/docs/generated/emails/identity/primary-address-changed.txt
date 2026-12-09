@@ -11,4 +11,3 @@ Sign in: https://app.useharbinger.com/login
 
 -- 
 You got this email because it's about your Harbinger account.
-Harbinger is made by Flagon, Inc. https://useharbinger.com/

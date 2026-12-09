@@ -6,6 +6,7 @@ import {
   comingSoon,
   comingSoonRedirect,
   contentSecurityPolicy,
+  cookieDomain,
   createNonce,
   createRequestId,
   loadEnvironment,
@@ -16,11 +17,11 @@ import {
   preferenceCookie,
   policySettings,
   policyUrl,
-  preferenceDomain,
   productionText,
   productionUrls,
   responseHeaders,
   robotsRules,
+  securityContact,
   securityTxt,
   signedInHintCookie,
   signedInHinted,
@@ -91,13 +92,16 @@ test("the team's docs are everywhere but production", () => {
   for (const env of ["local", "test", "staging"] as const) assert.equal(teamDocsEnabled(env), true);
 });
 
-test("production says whether it's coming soon; elsewhere it's off unless set", () => {
-  assert.throws(() => comingSoon({ APP_ENV: "production" }), /COMING_SOON is not set in production/);
+test("coming soon is a launch switch: open unless set, and only true or false when it is", () => {
+  assert.equal(comingSoon({ APP_ENV: "production" }), false);
+  assert.equal(comingSoon({ APP_ENV: "production", COMING_SOON: "" }), false);
   assert.equal(comingSoon({ APP_ENV: "production", COMING_SOON: "true" }), true);
   assert.equal(comingSoon({ APP_ENV: "production", COMING_SOON: "false" }), false);
   assert.equal(comingSoon({ APP_ENV: "staging" }), false);
   assert.equal(comingSoon({ APP_ENV: "local", COMING_SOON: "true" }), true);
-  assert.throws(() => comingSoon({ APP_ENV: "staging", COMING_SOON: "yes" }), /neither true nor false/);
+  for (const value of ["yes", "TRUE", "1"]) {
+    assert.throws(() => comingSoon({ APP_ENV: "production", COMING_SOON: value }), /neither true nor false/);
+  }
 });
 
 test("coming soon, every page goes to /, but not / or its assets", () => {
@@ -174,25 +178,48 @@ test("robots.txt lets crawlers read every page everywhere, and only production o
 test("security.txt says where to report a vulnerability, by RFC 9116, from the site serving it", () => {
   const now = new Date(Date.UTC(2026, 11, 8, 14, 23, 45));
   assert.equal(
-    securityTxt("https://useharbinger.dev/security", "https://docs.useharbinger.dev", now),
+    securityTxt("mailto:security@example.com", "https://example.com/security", "https://docs.example.com", now),
     [
-      "Contact: https://github.com/flagon-io/harbinger/security/advisories/new",
+      "Contact: mailto:security@example.com",
       "Expires: 2027-12-03T00:00:00Z",
-      "Policy: https://useharbinger.dev/security",
+      "Policy: https://example.com/security",
       "Preferred-Languages: en",
-      "Canonical: https://docs.useharbinger.dev/.well-known/security.txt",
+      "Canonical: https://docs.example.com/.well-known/security.txt",
       "",
     ].join("\n"),
   );
   // An install with no security policy of its own leaves the optional field out.
-  assert.doesNotMatch(securityTxt(null, "https://docs.example.com", now), /Policy/);
+  assert.doesNotMatch(securityTxt("https://example.com/report", null, "https://docs.example.com", now), /Policy/);
+});
+
+test("security.txt's contact is the install's own: its SECURITY_CONTACT, else its policy, else none", () => {
+  const policy = "https://example.com/security";
+  const env = { APP_ENV: "production" };
+  assert.equal(
+    securityContact({ ...env, SECURITY_CONTACT: "https://example.com/report" }, policy),
+    "https://example.com/report",
+  );
+  assert.equal(
+    securityContact({ ...env, SECURITY_CONTACT: "mailto:security@example.com" }, null),
+    "mailto:security@example.com",
+  );
+  assert.equal(securityContact(env, policy), policy);
+  assert.equal(securityContact({ ...env, SECURITY_CONTACT: " " }, policy), policy);
+  assert.equal(securityContact(env, null), null);
+  for (const contact of ["http://example.org/report", "report@example.org", "mailto:nobody", "ftp://example.com"]) {
+    assert.throws(
+      () => securityContact({ ...env, SECURITY_CONTACT: contact }, policy),
+      (err: Error) => err.message.startsWith("SECURITY_CONTACT is ") && !err.message.includes(contact),
+      contact,
+    );
+  }
 });
 
 test("security.txt's fields are RFC 9116's, each once, and its Expires is ahead and under a year", () => {
   const now = new Date();
   for (const policy of ["https://example.com/security", null]) {
     for (const origin of ["https://example.com", "http://localhost:3001"]) {
-      const text = securityTxt(policy, origin, now);
+      const text = securityTxt("https://example.com/report", policy, origin, now);
       // Lines end in LF (or CRLF), the last one too, and each is a field: a name, ": " and a value.
       assert.match(text, /\n$/);
       const lines = text.replace(/\r?\n$/, "").split(/\r?\n/);
@@ -312,31 +339,70 @@ test("each policy is the operator's own, or none, said outright", () => {
   );
 });
 
-test("a preference is shared by every site of an environment", () => {
-  assert.equal(preferenceDomain("useharbinger.com"), "useharbinger.com");
-  assert.equal(preferenceDomain("docs.useharbinger.dev"), "useharbinger.dev");
-  assert.equal(preferenceDomain("app.useharbinger.dev"), "useharbinger.dev");
-  assert.equal(preferenceDomain("app.useharbinger.com"), "useharbinger.com");
-  assert.equal(preferenceDomain("acme.useharbinger.com"), "useharbinger.com");
-  assert.equal(preferenceDomain("localhost"), undefined);
-  assert.equal(preferenceDomain("127.0.0.1"), undefined);
+// An install's shared cookies are on the domain it names: never guessed from a host, where a public suffix
+// (example.co.uk) would look like any parent domain.
+test("the cookies an install's sites share are on the domain it says, or each host's own", () => {
+  const alone = {
+    APP_ENV: "production",
+    APP_PUBLIC_URL: "https://harbinger.example.co.uk",
+    SITE_PUBLIC_URL: "none",
+    DOCS_PUBLIC_URL: "none",
+  };
+  assert.equal(cookieDomain({ ...cloud, COOKIE_DOMAIN: "useharbinger.com" }), "useharbinger.com");
+  assert.equal(cookieDomain({ ...cloud, COOKIE_DOMAIN: ".UseHarbinger.com " }), "useharbinger.com");
+  assert.equal(cookieDomain({ ...cloud, COOKIE_DOMAIN: "none" }), undefined);
+  // Without a site there's nothing to share with: each host's own, unless it says otherwise.
+  assert.equal(cookieDomain(alone), undefined);
+  assert.equal(cookieDomain({ ...alone, COOKIE_DOMAIN: "example.co.uk" }), "example.co.uk");
+  // Locally, and at loopback addresses, host-only: a cookie ignores ports, so every app on localhost shares it.
+  assert.equal(cookieDomain({ APP_ENV: "local" }), undefined);
   assert.equal(
-    preferenceCookie("theme", "dark", "docs.useharbinger.com", true),
+    cookieDomain({
+      APP_ENV: "production",
+      APP_PUBLIC_URL: "http://localhost:3002",
+      SITE_PUBLIC_URL: "http://localhost:3000",
+      DOCS_PUBLIC_URL: "none",
+    }),
+    undefined,
+  );
+  // A site at a name needs it said.
+  assert.throws(
+    () => cookieDomain(cloud),
+    /^Error: COOKIE_DOMAIN is not set in production, and the install has a site/,
+  );
+  for (const [domain, why] of [
+    ["example.net", /not a domain APP_PUBLIC_URL is on/],
+    ["harbinger.com", /not a domain APP_PUBLIC_URL is on/],
+    ["app.useharbinger.com", /not a domain SITE_PUBLIC_URL is on/],
+    ["intranet", /not a domain name/],
+    ["https://useharbinger.com", /not a domain name/],
+    ["useharbinger.com/x", /not a domain name/],
+    ["127.0.0.1", /not a domain name/],
+  ] as const) {
+    assert.throws(
+      () => cookieDomain({ ...cloud, COOKIE_DOMAIN: domain }),
+      (err: Error) => why.test(err.message) && !err.message.includes(domain),
+      domain,
+    );
+  }
+  assert.equal(
+    preferenceCookie("theme", "dark", "useharbinger.com", true),
     "harbinger-theme=dark; Path=/; Max-Age=31536000; SameSite=Lax; Domain=useharbinger.com; Secure",
   );
   assert.equal(
-    preferenceCookie("theme", "light", "localhost", false),
+    preferenceCookie("theme", "light", undefined, false),
     "harbinger-theme=light; Path=/; Max-Age=31536000; SameSite=Lax",
   );
 });
 
 // The hint grants nothing: it's no secret (a page may read it), it carries no more than "1", and it's never the
-// session's cookie, which is the app's alone.
-test("the signed-in hint is shared by the environment's sites, and is never the session", () => {
+// session's cookie, which is the app's alone. Who may read it is the install's to say (cookieDomain): with no domain,
+// the app's host alone.
+test("the signed-in hint is shared by the install's sites, and is never the session", () => {
   assert.equal(signedInHintName, "harbinger-signed-in");
   assert.equal(signedInHintValue, "1");
   assert.doesNotMatch(signedInHintName, /^__Host-|session/);
-  assert.deepEqual(signedInHintCookie(staging.app, 60), {
+  assert.deepEqual(signedInHintCookie(staging.app, 60, "useharbinger.dev"), {
     httpOnly: false,
     secure: true,
     sameSite: "lax",
@@ -344,9 +410,13 @@ test("the signed-in hint is shared by the environment's sites, and is never the 
     maxAge: 60,
     domain: "useharbinger.dev",
   });
-  assert.equal(signedInHintCookie(productionUrls.app, 0).domain, "useharbinger.com");
+  assert.equal(
+    signedInHintCookie(productionUrls.app, 0, cookieDomain({ ...cloud, COOKIE_DOMAIN: "useharbinger.com" })).domain,
+    "useharbinger.com",
+  );
+  assert.equal("domain" in signedInHintCookie("https://harbinger.example.co.uk", 60, undefined), false);
   // Locally, localhost's cookies are every port's: www on :3000 reads what the app on :3002 set.
-  assert.deepEqual(signedInHintCookie(local.app, 60), {
+  assert.deepEqual(signedInHintCookie(local.app, 60, cookieDomain({ APP_ENV: "local" })), {
     httpOnly: false,
     secure: false,
     sameSite: "lax",

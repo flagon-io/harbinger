@@ -12,4 +12,3 @@ Open your account's settings: https://app.useharbinger.com/settings
 
 -- 
 You got this email because it's about an app's access to your Harbinger account.
-Harbinger is made by Flagon, Inc. https://useharbinger.com/

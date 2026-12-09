@@ -341,8 +341,9 @@ func serve(ctx context.Context, getenv func(string) string, setDefault func(*slo
 	if err != nil {
 		return err
 	}
-	// Emails' buttons go to the app; their wordmark and home to the site, or with none, the app.
-	layout, err := mail.NewLayout(cfg.Sites)
+	// Emails' buttons go to the app; their wordmark and home to the site, or with none, the app. Their footer ends
+	// with who makes or runs the install only where it says so.
+	layout, err := mail.NewLayout(cfg.Sites, getenv(mail.AttributionSetting))
 	if err != nil {
 		return err
 	}
@@ -352,9 +353,10 @@ func serve(ctx context.Context, getenv func(string) string, setDefault func(*slo
 	}
 	avatars, err := storage.FromEnv(getenv, cfg.Env)
 	if errors.Is(err, storage.ErrNotConfigured) {
-		// Deliberate, and temporary: the bucket isn't provisioned yet (docs/engineering/deployment.md). Everything
-		// else runs; avatars answer 503 until it is. Any storage setting given is still checked, failing closed.
-		log.ErrorContext(ctx, "avatars are off: no bucket is configured (AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY "+
+		// Storage is optional: an install without a bucket runs everything else, and avatars answer 503. Said once, as
+		// it starts, and not as an error, since nothing's wrong. Any storage setting given is still checked, failing
+		// closed.
+		log.InfoContext(ctx, "avatars are off: no bucket is configured (AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY "+
 			"are not set), so their operations answer 503")
 		avatars, err = nil, nil
 	}
@@ -409,7 +411,8 @@ func runMigrate(ctx context.Context, getenv func(string) string) error {
 	host := database.HostKind(ownerURL)
 	if host == database.HostPooled {
 		return errors.New("DATABASE_OWNER_URL is on the connection pooler's host: migrations need the direct one " +
-			"(docs/engineering/deployment.md#3-postgres)")
+			"(the install guide's Postgres section: web/docs/content/docs/get-started/self-hosting/install.mdx, " +
+			"\"Set up Postgres\")")
 	}
 	srcs := sources()
 	if err := migrate.Up(ctx, log, ownerURL, srcs); err != nil {
