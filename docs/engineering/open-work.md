@@ -81,6 +81,16 @@ becomes one consumer of the bus. Change the apps design when the event spine's d
 
 ## Engineering
 
+### Published images for self-hosting
+
+Publish the API's and the web apps' images to GitHub's container registry (`ghcr.io/flagon-io/harbinger-api` and the
+app's, the docs' and the site's beside it), one tag a release, so an install pulls a version rather than building one
+from a checkout. Then the self-hosting guides (`web/docs/content/docs/get-started/self-hosting/`) and
+`.deploy/compose/compose.yml` name the image and its tag, and keep building from a checkout as the other way. Deploy's
+images are built once in CI and promoted by digest (`.github/workflows/deploy.yml`): publishing tags those same images.
+
+**Waits on:** versioned releases. Until there's a version to tag, the guides say images are built from the checkout.
+
 ### An end-to-end MCP test on staging
 
 Connect a real MCP client to `mcp.useharbinger.dev`. Go through OAuth consent and call each tool. Check that a

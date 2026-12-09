@@ -195,7 +195,8 @@ So every deploy proves production is still closed, for as long as it's meant to 
 
 Launching is a change like any other: in each of `.deploy/fly/production/*.fly.toml`, set `COMING_SOON = "false"` and
 `min_machines_running = 1`. It deploys through staging as usual, and production's smoke test then checks it's open.
-`COMING_SOON` has no default in production, so production never opens by a setting someone forgot.
+`COMING_SOON` is optional for an install, open when unset, so ours always say it: `web/config/deployments.test.ts` fails
+if any of our fly.tomls leaves it out, and production never opens by a line someone dropped.
 
 Before that, every item in [Before real users](go-live.md) is done.
 
@@ -447,13 +448,11 @@ and reading by the public URL, all against RustFS (which takes an object's ACL b
 lets anyone read `avatars/` instead). Not verified until it runs on staging: that Tigris serves a published object at
 `https://<bucket>.fly.storage.tigris.dev/<key>`, and the two settings above.
 
-**Until a bucket exists, avatars are off, and that's deliberate.** With neither credential set, the API starts anyway,
-logs at ERROR on every start that avatars are off, and answers 503 "Avatars aren't available yet." to uploading or
-setting one; every other operation runs, and `avatar_url` is null. That's a temporary exception to failing closed, so
-the API needn't wait on a bucket nobody's made: it fails closed for what's configured, since once either credential is
-set, every storage setting is required and a missing one stops it from starting. Once both environments have their
-buckets, make the credentials required like every other setting, and remove the exception
-(`storage.ErrNotConfigured`).
+**Storage is optional, so an environment without a bucket has avatars off.** With neither credential set, the API
+starts anyway, says at INFO as it starts that avatars are off, and answers 503 "Avatars aren't available yet." to
+uploading or setting one; every other operation runs, and `avatar_url` is null. A self-hosted install may run without
+storage for good. It still fails closed for what's configured: once either credential is set, every storage setting is
+required, and a missing one stops it from starting.
 
 #### Moving files to their own domain
 

@@ -80,19 +80,17 @@ export function teamDocsEnabled(environment: Environment): boolean {
 }
 
 /**
- * Whether the app is closed until launch, from COMING_SOON: www and the docs show the coming-soon page at / and send
- * every other page there. Production must say which, "true" or "false", with no default, so it never opens by a
- * setting someone forgot; elsewhere it's off unless set. Anything but true or false is a mistake, and throws.
+ * Whether the install is closed until launch, from COMING_SOON: www and the docs show the coming-soon page at / and
+ * send every other page there, and the app sends every page to www's. A launch switch for an install with a public
+ * site to launch: unset, it's open, since closing is only ever for a launch still to come, and an install without one
+ * never needs to name it. Our own deployments say it either way (.deploy/fly), and a test holds them to it. Anything
+ * but true or false is a mistake, and throws: each app checks it as it starts.
  */
 export function comingSoon(env: Record<string, string | undefined>): boolean {
   const value = env.COMING_SOON;
   if (value === "true") return true;
-  if (value === "false") return false;
-  if (value) throw new Error("COMING_SOON is neither true nor false");
-  if (loadEnvironment(env) === "production") {
-    throw new Error("COMING_SOON is not set in production: true until launch, then false");
-  }
-  return false;
+  if (value === "false" || !value) return false;
+  throw new Error("COMING_SOON is neither true nor false: true keeps the install closed, false or unset opens it");
 }
 
 /** The web apps' liveness probe, Fly's health check: it answers from the process alone and touches nothing else. */
@@ -181,23 +179,40 @@ export function robotsRules(
   };
 }
 
-/** Where a vulnerability is reported: the repository's private advisories, which only its maintainers read. */
-export const vulnerabilityReportUrl = "https://github.com/flagon-io/harbinger/security/advisories/new";
+/**
+ * Where a vulnerability in the install is reported, security.txt's Contact (RFC 9116): SECURITY_CONTACT, an https URL
+ * or a mailto: address, whoever runs the install's own. Unset, the install's security policy (policy), which says how
+ * to report one; with neither, null, and no security.txt is served. Throws on a SECURITY_CONTACT that's neither,
+ * naming the setting, never its value.
+ */
+export function securityContact(env: Env, policy: string | null): string | null {
+  const environment = loadEnvironment(env);
+  const raw = env.SECURITY_CONTACT?.trim();
+  if (!raw) {
+    return policy;
+  }
+  const takes =
+    "an https URL, such as https://example.com/security, or a mailto: address, such as mailto:security@example.com";
+  if (/^mailto:[^@\s/?#]+@[^@\s/?#]+\.[^@\s/?#]+$/i.test(raw)) {
+    return raw;
+  }
+  return addressSetting("SECURITY_CONTACT", raw, environment, true, takes);
+}
 
 /** How far ahead security.txt's Expires is: under a year, as RFC 9116 recommends, counted from each time it's served. */
 export const securityTxtLifetimeDays = 360;
 
 /**
- * /.well-known/security.txt (RFC 9116), for a site at origin, as of now: where to report a vulnerability (Contact),
- * the policy for doing so (Policy, the install's security policy, left out where it has none), and the file's own
- * address (Canonical), so a copy served anywhere else is known for one. Expires is counted from the start of today
- * (UTC) as it's served, so it never lapses and changes once a day, not with every request. Unsigned.
+ * /.well-known/security.txt (RFC 9116), for a site at origin, as of now: where to report a vulnerability (Contact,
+ * securityContact), the policy for doing so (Policy, the install's security policy, left out where it has none), and
+ * the file's own address (Canonical), so a copy served anywhere else is known for one. Expires is counted from the
+ * start of today (UTC) as it's served, so it never lapses and changes once a day, not with every request. Unsigned.
  */
-export function securityTxt(policy: string | null, origin: string, now: Date = new Date()): string {
+export function securityTxt(contact: string, policy: string | null, origin: string, now: Date = new Date()): string {
   const today = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
   const expires = new Date(today + securityTxtLifetimeDays * 24 * 60 * 60 * 1000);
   return [
-    `Contact: ${vulnerabilityReportUrl}`,
+    `Contact: ${contact}`,
     `Expires: ${expires.toISOString().replace(".000Z", "Z")}`,
     ...(policy ? [`Policy: ${policy}`] : []),
     "Preferred-Languages: en",
@@ -354,25 +369,63 @@ export function preferenceCookieName(name: string): string {
   return `harbinger-${name}`;
 }
 
+/** Whether hostname is a name no cookie's Domain can be set on: localhost, or an IP address. */
+function addressHost(hostname: string): boolean {
+  return hostname === "localhost" || /^[\d.]+$/.test(hostname) || hostname.includes(":");
+}
+
+/** A domain name: two or more labels of letters, digits and inner hyphens, in lower case, the last not all digits. */
+const domainName =
+  /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+(?!\d+$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+
 /**
- * The domain a preference's cookie is set on, so every site of an environment shares it: useharbinger.com covers www,
- * the app, the docs and every workspace's subdomain. On localhost or an IP address, none: the cookie is the host's
- * alone, and a cookie ignores ports, so the apps on localhost:3000, :3001 and :3002 share it anyway.
+ * The domain the cookies an install's sites share are set on, from COOKIE_DOMAIN: the preferences (the theme) and the
+ * signed-in hint, so a choice made on one site holds on the others, and www and the docs know someone's signed in to
+ * the app. Undefined for host-only cookies, each site's own.
+ *
+ * Set, it's a domain every address of the install is on (the app's, and the site's and the docs' where it has them),
+ * such as example.com for app.example.com, or "none" for host-only. Unset, host-only, but outside local it must be set
+ * when the install has a site at a name (not localhost or an address): the site and the app share a parent domain
+ * then, and which one can't be told safely from their names alone (app.example.co.uk's parent isn't co.uk, a public
+ * suffix nobody may set a cookie on), so the install says it. Locally, host-only: a cookie ignores ports, so the apps
+ * on localhost:3000, :3001 and :3002 share it anyway. Throws on anything else, naming the setting, never its value.
  */
-export function preferenceDomain(hostname: string): string | undefined {
-  if (hostname === "localhost" || /^[\d.]+$/.test(hostname) || hostname.includes(":")) {
+export function cookieDomain(env: Env): string | undefined {
+  const environment = loadEnvironment(env);
+  const takes = `a domain every address of the install is on, such as example.com for app.example.com, or ${noAddress}`;
+  const raw = env.COOKIE_DOMAIN?.trim();
+  const addresses = (["app", "www", "docs"] as const).flatMap((site) => {
+    const url = siteUrl(env, site);
+    return url ? [{ name: siteSettings[site], host: new URL(url).hostname }] : [];
+  });
+  if (!raw) {
+    const named = !addressHost(addresses[0]!.host);
+    if (environment !== "local" && named && siteUrl(env, "www")) {
+      throw new Error(`COOKIE_DOMAIN is not set in ${environment}, and the install has a site: it takes ${takes}`);
+    }
     return undefined;
   }
-  const labels = hostname.split(".");
-  return labels.length < 2 ? undefined : labels.slice(-2).join(".");
+  if (raw === noAddress) {
+    return undefined;
+  }
+  const domain = raw.toLowerCase().replace(/^\./, "");
+  if (!domainName.test(domain)) {
+    throw new Error(`COOKIE_DOMAIN is not a domain name: it takes ${takes}`);
+  }
+  for (const { name, host } of addresses) {
+    if (host !== domain && !host.endsWith(`.${domain}`)) {
+      throw new Error(`COOKIE_DOMAIN is not a domain ${name} is on: it takes ${takes}`);
+    }
+  }
+  return domain;
 }
 
 /**
  * A preference's cookie, for document.cookie: readable by the page (it's no secret, and the page applies it before
- * paint), kept a year, sent on the parent domain over HTTPS.
+ * paint), kept a year, on domain (cookieDomain, which the server hands the page) or the host alone, over HTTPS where
+ * the page is.
  */
-export function preferenceCookie(name: string, value: string, hostname: string, secure: boolean): string {
-  const domain = preferenceDomain(hostname);
+export function preferenceCookie(name: string, value: string, domain: string | undefined, secure: boolean): string {
   return [
     `${preferenceCookieName(name)}=${encodeURIComponent(value)}`,
     "Path=/",
@@ -385,7 +438,7 @@ export function preferenceCookie(name: string, value: string, hostname: string, 
 
 /**
  * The hint that someone is signed in on the app, for the sites to offer them the app rather than signing in: a cookie
- * on the environment's parent domain, as a preference is, so www and the docs can read it. It grants nothing. It's not
+ * on the install's shared domain (cookieDomain), as a preference is, so www and the docs can read it. It grants nothing. It's not
  * the session, which is the app's alone (host-only, HttpOnly) and the only thing that proves who someone is; it says
  * nothing of who they are; and nothing trusts it: anyone can set it, and at worst a site shows "Open app" to someone
  * the app then asks to sign in. The app keeps it in step with its session (web/app/proxy.ts).
@@ -405,11 +458,10 @@ export function signedInHinted(cookies: { get(name: string): { value: string } |
 
 /**
  * The hint's attributes for the app at app (its address), kept maxAge seconds (0 ends it): readable by the site's
- * server, on the parent domain of the app's host, over HTTPS where the app is.
+ * server, on domain (cookieDomain) or with none the app's host alone, over HTTPS where the app is.
  */
-export function signedInHintCookie(app: string, maxAge: number) {
+export function signedInHintCookie(app: string, maxAge: number, domain: string | undefined) {
   const url = new URL(app);
-  const domain = preferenceDomain(url.hostname);
   return {
     httpOnly: false,
     secure: url.protocol === "https:",

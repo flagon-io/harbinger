@@ -91,16 +91,16 @@ func LoadSites(getenv func(string) string, env Env) (Sites, error) {
 	return s, nil
 }
 
+// isLoopback reports whether host, a URL's hostname, is this machine: localhost, or a loopback address.
+func isLoopback(host string) bool { return host == "localhost" || net.ParseIP(host).IsLoopback() }
+
 // addressOrigin is raw as an origin, its host in lower case, or why it isn't one.
 func addressOrigin(name, raw string, env Env, takes string) (string, error) {
 	u, err := url.Parse(raw)
 	if err != nil || u.Host == "" {
 		return "", fmt.Errorf("%s is not a URL: it takes %s", name, takes)
 	}
-	host := u.Hostname()
-	loopback := host == "localhost" || net.ParseIP(host).IsLoopback()
-	httpOK := loopback || env == EnvLocal || env == EnvTest
-	if u.Scheme != "https" && (u.Scheme != "http" || !httpOK) {
+	if u.Scheme != "https" && (u.Scheme != "http" || !httpAllowed(u, env)) {
 		return "", fmt.Errorf("%s is not https (http is for localhost alone): it takes %s", name, takes)
 	}
 	if strings.TrimSuffix(u.Path, "/") != "" || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || u.User != nil {

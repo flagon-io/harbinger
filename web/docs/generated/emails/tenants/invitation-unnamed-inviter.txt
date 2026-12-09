@@ -12,4 +12,3 @@ If you weren't expecting it, you can ignore this email: nobody joins a workspace
 
 -- 
 You got this email because someone invited this address to a workspace on Harbinger.
-Harbinger is made by Flagon, Inc. https://useharbinger.com/

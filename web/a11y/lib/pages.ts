@@ -111,10 +111,17 @@ export const productRoutes: Record<string, Say> = {
     { path: "/new", as: "member", heading: /^New workspace$/ },
     { path: "/new", as: "invitee", state: "the first, invited", heading: /^Make your first workspace$/ },
   ],
-  // A workspace's home, and a workspace its visitor isn't in: the app's 404, with their account's way on.
+  // A workspace's home, and a workspace its visitor isn't in: the app's 404, answered with a 404, with their
+  // account's way on.
   "/[workspace]": [
     { path: `/${workspace}`, as: "member" },
-    { path: "/no-such-workspace", as: "member", state: "not yours", heading: /^This page isn't here$/ },
+    {
+      path: "/no-such-workspace",
+      as: "member",
+      state: "not yours",
+      status: 404,
+      heading: /^This page isn't here$/,
+    },
   ],
   // An address under the workspace that matches no page: its 404, inside its sidebar.
   "/[workspace]/[...missing]": visit(`/${workspace}/no-such-page`, "member", { heading: /^This page isn't here$/ }),

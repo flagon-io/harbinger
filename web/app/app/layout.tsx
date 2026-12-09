@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { cookies, headers } from "next/headers";
 import { connection } from "next/server";
 
-import { nonceHeader, siteUrl } from "@harbinger/config";
+import { cookieDomain, nonceHeader, siteUrl } from "@harbinger/config";
 import { browserAnalytics } from "@harbinger/config/analytics";
 
 import { Analytics } from "@harbinger/ui/lib/analytics-react";
@@ -58,7 +58,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
     >
       <body className="flex min-h-svh flex-col">
         <SkipLink />
-        <ThemeProvider nonce={nonce}>
+        <ThemeProvider nonce={nonce} cookieDomain={cookieDomain(process.env)}>
           <CSPProvider nonce={nonce}>
             <Analytics settings={browserAnalytics(process.env)} maskAllText={jar.has(SESSION_COOKIE)} />
             <ErrorEnvironment appEnv={process.env.APP_ENV}>{children}</ErrorEnvironment>

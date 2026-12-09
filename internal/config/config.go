@@ -42,9 +42,10 @@ type Config struct {
 	MCPPublicURL string
 	// Version is the build's version (the commit it was built from), for logs and traces.
 	Version string
-	// ComingSoon keeps the API closed before launch: it answers its probes and nothing else. Production must say
-	// which (COMING_SOON, true or false) and has no default, so it never opens by a setting someone forgot; elsewhere
-	// it's off unless set.
+	// ComingSoon keeps the API closed before launch: it answers its probes and nothing else. A launch switch for an
+	// install with a public site to launch (COMING_SOON, true or false): unset, it's open, so an install with no
+	// launch to wait for never names it. Our own deployments say it either way (.deploy/fly), and a test holds them
+	// to it.
 	ComingSoon bool
 	// Sites is the rest of the install, which the API links to (LoadSites): read only by serve, as Origin is.
 	Sites Sites
@@ -87,16 +88,21 @@ func Load(getenv func(string) string) (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
-	if u, err := url.Parse(publicURL); err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" ||
+	u, err := url.Parse(publicURL)
+	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" ||
 		strings.TrimSuffix(u.Path, "/") != "" || u.RawQuery != "" || u.Fragment != "" {
 		return Config{}, errors.New("PUBLIC_URL is not an origin: it takes " + takes["PUBLIC_URL"])
+	}
+	if !httpAllowed(u, env) {
+		return Config{}, errors.New("PUBLIC_URL is not https (http is for localhost alone): it takes " +
+			takes["PUBLIC_URL"])
 	}
 	publicURL = strings.TrimSuffix(publicURL, "/")
 	mcpURL, err := loadMCPPublicURL(getenv, env, publicURL)
 	if err != nil {
 		return Config{}, err
 	}
-	comingSoon, err := loadComingSoon(getenv, env)
+	comingSoon, err := loadComingSoon(getenv)
 	if err != nil {
 		return Config{}, err
 	}
@@ -128,6 +134,10 @@ func loadMCPPublicURL(getenv func(string) string, env Env, publicURL string) (st
 		u.RawQuery != "" || u.ForceQuery || u.Fragment != "" {
 		return "", errors.New("MCP_PUBLIC_URL is not a URL without a query: it takes " + takes["MCP_PUBLIC_URL"])
 	}
+	if !httpAllowed(u, env) {
+		return "", errors.New("MCP_PUBLIC_URL is not https (http is for localhost alone): it takes " +
+			takes["MCP_PUBLIC_URL"])
+	}
 	u.Host, u.Path, u.RawPath = strings.ToLower(u.Host), strings.TrimSuffix(u.Path, "/"), ""
 	if api, _ := url.Parse(publicURL); strings.EqualFold(api.Host, u.Host) && u.Path == "" {
 		return "", errors.New("MCP_PUBLIC_URL is PUBLIC_URL's host without a path: give it a host of its own, or a path")
@@ -135,21 +145,24 @@ func loadMCPPublicURL(getenv func(string) string, env Env, publicURL string) (st
 	return u.String(), nil
 }
 
-// loadComingSoon reads COMING_SOON: "true" or "false", required in production, off elsewhere when unset.
-func loadComingSoon(getenv func(string) string, env Env) (bool, error) {
+// loadComingSoon reads COMING_SOON: "true" or "false", and open when unset. Open is the safe default here: closing is
+// only ever for a launch still to come, which an install that leaves the switch out doesn't have.
+func loadComingSoon(getenv func(string) string) (bool, error) {
 	switch getenv("COMING_SOON") {
 	case "true":
 		return true, nil
-	case "false":
-		return false, nil
-	case "":
-		if env == EnvProduction {
-			return false, errors.New("COMING_SOON is not set in production: true keeps the app closed, false opens it")
-		}
+	case "false", "":
 		return false, nil
 	default:
 		return false, errors.New("COMING_SOON is neither true nor false: true keeps the app closed, false opens it")
 	}
+}
+
+// httpAllowed reports whether u, an http or https URL, may be where callers reach the install: https always, and plain
+// http only locally, under test, or at a loopback host, whose traffic never leaves the machine. The web apps' rule
+// too (addressSetting in @harbinger/config).
+func httpAllowed(u *url.URL, env Env) bool {
+	return u.Scheme == "https" || env == EnvLocal || env == EnvTest || isLoopback(u.Hostname())
 }
 
 // takes is what each setting LocalDefault reads takes, for the error that stops the process without it: whoever runs

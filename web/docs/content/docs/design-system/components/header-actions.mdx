@@ -33,7 +33,7 @@ import {
 
 <ComponentPreview name="header-actions/signed-in" />
 
-The app sets its hint, a cookie on the environment's parent domain, while someone has a session. Each site reads it on
+The app sets its hint, a cookie on the domain the install's sites share (`COOKIE_DOMAIN`), while someone has a session. Each site reads it on
 its server with `signedInHinted(await cookies())` from `@harbinger/config` and passes it as `signedIn`. The hint grants
 nothing: it only chooses which link to show, and the app asks anyone without a session to sign in all the same.
 

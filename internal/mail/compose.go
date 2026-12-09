@@ -8,6 +8,8 @@ import (
 	"net"
 	"net/url"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/flagon-io/harbinger/internal/config"
 )
@@ -57,16 +59,28 @@ func Note(text string) Block { return Block{Kind: "note", Text: text} }
 // staging: its buttons to the app, the signed-in product, where what they open is; its wordmark and home to the
 // public site, or to the app where the install has no site. Made by NewLayout from configuration; the zero Layout
 // composes nothing.
-type Layout struct{ home, app string }
+type Layout struct {
+	home, app string
+	// attribution is the footer's last line, saying who makes or runs the install (MAIL_FOOTER_ATTRIBUTION), or
+	// empty for none.
+	attribution string
+}
 
-// PreviewLayout is production's, for the email gallery's previews, which come out the same wherever they're made.
+// PreviewLayout is production's addresses, with no attribution, as an install sends by default: for the email
+// gallery's previews, which come out the same wherever they're made.
 var PreviewLayout = Layout{home: "https://useharbinger.com", app: "https://app.useharbinger.com"}
+
+// AttributionSetting is the setting the footer's attribution is read from: unset, emails have none.
+const AttributionSetting = "MAIL_FOOTER_ATTRIBUTION"
+
+// maxAttribution is the longest attribution, in characters: a line of a footer, never a paragraph.
+const maxAttribution = 200
 
 // NewLayout returns the layout for the install at sites (config.LoadSites): its buttons to the app, its wordmark and
 // home to sites.Home(), the site, or with none, the app, which serves the wordmark's files too. Each is https, but for
 // a loopback host (http://localhost:3000), whose links never leave the machine: a link in an email crosses the
-// internet.
-func NewLayout(sites config.Sites) (Layout, error) {
+// internet. attribution is the footer's last line, linked to home, or empty for none: one line of plain text.
+func NewLayout(sites config.Sites, attribution string) (Layout, error) {
 	h, err := origin("the site", sites.Home())
 	if err != nil {
 		return Layout{}, err
@@ -75,7 +89,13 @@ func NewLayout(sites config.Sites) (Layout, error) {
 	if err != nil {
 		return Layout{}, err
 	}
-	return Layout{home: h, app: a}, nil
+	attribution = strings.TrimSpace(attribution)
+	if !utf8.ValidString(attribution) || utf8.RuneCountInString(attribution) > maxAttribution ||
+		strings.ContainsFunc(attribution, unicode.IsControl) {
+		return Layout{}, fmt.Errorf("%s is not one line of text: it takes a sentence of up to %d characters, "+
+			"such as \"Harbinger is run by Example, Inc.\"", AttributionSetting, maxAttribution)
+	}
+	return Layout{home: h, app: a, attribution: attribution}, nil
 }
 
 // origin is raw as an origin an email may link to, or why it can't be.
@@ -154,7 +174,9 @@ func (l Layout) text(e Email) string {
 	if e.Reason != "" {
 		b.WriteString(e.Reason + "\n")
 	}
-	b.WriteString("Harbinger is made by Flagon, Inc. " + l.site("/") + "\n")
+	if l.attribution != "" {
+		b.WriteString(l.attribution + " " + l.site("/") + "\n")
+	}
 	return b.String()
 }
 
@@ -188,10 +210,11 @@ func (l Layout) html(subject string, e Email) string {
 	var b bytes.Buffer
 	err := page.ExecuteTemplate(&b, "email", struct {
 		Email
-		Subject string
-		Home    string
-		Logo    logo
-	}{e, subject, l.site("/"), logo{Light: l.site(wordmark.Light),
+		Subject     string
+		Home        string
+		Attribution string
+		Logo        logo
+	}{e, subject, l.site("/"), l.attribution, logo{Light: l.site(wordmark.Light),
 		Dark: l.site(wordmark.Dark), Width: wordmark.Width, Height: wordmark.Height}})
 	if err != nil {
 		panic(fmt.Sprintf("mail: the email template: %v", err)) // the template and its data are ours alone

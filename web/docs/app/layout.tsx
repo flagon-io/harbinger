@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { cookies, headers } from "next/headers";
 import { connection } from "next/server";
 
-import { comingSoon, nonceHeader } from "@harbinger/config";
+import { comingSoon, cookieDomain, nonceHeader } from "@harbinger/config";
 import { browserAnalytics } from "@harbinger/config/analytics";
 import { ComingSoon } from "@harbinger/ui/components/coming-soon";
 
@@ -67,7 +67,7 @@ export default async function Layout({ children }: LayoutProps<"/">) {
     >
       <body className="flex min-h-svh flex-col">
         <SkipLink />
-        <ThemeProvider nonce={nonce}>
+        <ThemeProvider nonce={nonce} cookieDomain={cookieDomain(process.env)}>
           <CSPProvider nonce={nonce}>
             <Analytics settings={browserAnalytics(process.env)} maskAllText={false} />
             <ErrorEnvironment appEnv={process.env.APP_ENV}>

@@ -79,6 +79,10 @@ ORIGIN_LOCK=off
 
 `ORIGIN_LOCK=off` on the docs and www too, and `INTERNAL_TOKEN` on the API, the app and the docs, as the [settings reference](/get-started/self-hosting/settings) says.
 
+With the API in a container whose port Docker publishes, nginx's requests reach it from the Docker network's gateway,
+not loopback: trust that one address on the API, as the
+[install guide](/get-started/self-hosting/install#3-set-the-settings) shows, never the private range it's in.
+
 A load balancer on another machine, or several proxies in a row, is the same: `TRUSTED_PROXIES` lists the networks
 they all connect from (`10.0.0.0/8`), and the walk from the right skips each of them. If someone could reach the
 processes without passing nginx, turn the lock on: `proxy_set_header X-Origin-Secret "<the secret>";` in each
@@ -118,6 +122,12 @@ The processes take connections themselves, with nothing between them and the peo
 CLIENT_IP_HEADER=none
 ORIGIN_LOCK=off
 ```
+
+Something still has to terminate HTTPS: outside a loopback address every public URL is `https://`, and neither the API
+nor the app serves TLS itself. Whatever does is in front, a proxy as far as these settings go: if it names each client
+in a header, set it up as [behind a reverse proxy](#behind-a-reverse-proxy); if it doesn't, every client has its
+address, and they all share one limit. So `none` is for a platform that hands the processes each client's own
+connection, with HTTPS already undone.
 
 The API counts each client by the connection's own address. The app can't see it (above), so it forwards nothing, and
 everyone who signs in through the app shares the app's limit. That's one reason to put even a small reverse proxy in

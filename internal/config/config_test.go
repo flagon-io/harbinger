@@ -2,6 +2,7 @@ package config
 
 import (
 	"maps"
+	"strings"
 	"testing"
 )
 
@@ -27,13 +28,17 @@ func TestLoadFailsClosed(t *testing.T) {
 		"no PUBLIC_URL":                        deployed(map[string]string{"PUBLIC_URL": ""}),
 		"a PUBLIC_URL with a path":             deployed(map[string]string{"PUBLIC_URL": "https://api.example.test/v1"}),
 		"a PUBLIC_URL without a scheme":        deployed(map[string]string{"PUBLIC_URL": "api.example.test"}),
-		"production without COMING_SOON":       deployed(map[string]string{"APP_ENV": "production"}),
 		"a COMING_SOON neither true nor false": deployed(map[string]string{"COMING_SOON": "yes"}),
-		"no MCP_PUBLIC_URL":                    deployed(map[string]string{"MCP_PUBLIC_URL": ""}),
-		"no MCP_PUBLIC_URL in tests either":    deployed(map[string]string{"APP_ENV": "test", "MCP_PUBLIC_URL": ""}),
-		"an MCP_PUBLIC_URL without a scheme":   deployed(map[string]string{"MCP_PUBLIC_URL": "mcp.example.test"}),
-		"an MCP_PUBLIC_URL with a query":       deployed(map[string]string{"MCP_PUBLIC_URL": "https://mcp.example.test/?x=1"}),
-		"an MCP_PUBLIC_URL with a fragment":    deployed(map[string]string{"MCP_PUBLIC_URL": "https://mcp.example.test/#x"}),
+		"a PUBLIC_URL on http, off loopback":   deployed(map[string]string{"PUBLIC_URL": "http://api.example.test"}),
+		"an MCP_PUBLIC_URL on http, off loopback": deployed(map[string]string{
+			"MCP_PUBLIC_URL": "http://mcp.example.test"}),
+		"in production too": deployed(map[string]string{"APP_ENV": "production",
+			"PUBLIC_URL": "http://203.0.113.7:8080", "MCP_PUBLIC_URL": "http://203.0.113.7:8080/mcp"}),
+		"no MCP_PUBLIC_URL":                  deployed(map[string]string{"MCP_PUBLIC_URL": ""}),
+		"no MCP_PUBLIC_URL in tests either":  deployed(map[string]string{"APP_ENV": "test", "MCP_PUBLIC_URL": ""}),
+		"an MCP_PUBLIC_URL without a scheme": deployed(map[string]string{"MCP_PUBLIC_URL": "mcp.example.test"}),
+		"an MCP_PUBLIC_URL with a query":     deployed(map[string]string{"MCP_PUBLIC_URL": "https://mcp.example.test/?x=1"}),
+		"an MCP_PUBLIC_URL with a fragment":  deployed(map[string]string{"MCP_PUBLIC_URL": "https://mcp.example.test/#x"}),
 		"an MCP_PUBLIC_URL taking the API's root": deployed(map[string]string{
 			"MCP_PUBLIC_URL": "https://API.example.test/"}),
 	} {
@@ -96,7 +101,26 @@ func TestLoadMCPOnTheAPIsHost(t *testing.T) {
 	}
 }
 
-// Coming soon is off unless set, outside production; production states it either way.
+// An install tried on one machine is reached at a loopback address over plain http, as the web apps allow; anywhere
+// else, callers reach it over https.
+func TestLoadHTTPOnLoopbackAlone(t *testing.T) {
+	t.Parallel()
+	for _, api := range []string{"http://localhost:8080", "http://127.0.0.1:8080", "http://[::1]:8080"} {
+		c, err := Load(env(deployed(map[string]string{"APP_ENV": "production", "PUBLIC_URL": api,
+			"MCP_PUBLIC_URL": api + "/mcp"})))
+		if err != nil {
+			t.Errorf("%s: %v", api, err)
+		} else if c.PublicURL != api {
+			t.Errorf("%s: PublicURL %q", api, c.PublicURL)
+		}
+	}
+	_, err := Load(env(deployed(map[string]string{"PUBLIC_URL": "http://api.example.test"})))
+	if err == nil || !strings.HasPrefix(err.Error(), "PUBLIC_URL is not https (http is for localhost alone)") {
+		t.Errorf("http off loopback: %v", err)
+	}
+}
+
+// Coming soon is a launch switch: off unless set, in production as anywhere, and either way when it's said.
 func TestLoadComingSoon(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -105,6 +129,7 @@ func TestLoadComingSoon(t *testing.T) {
 	}{
 		{"local", "", false},
 		{"staging", "", false},
+		{"production", "", false},
 		{"staging", "true", true},
 		{"production", "true", true},
 		{"production", "false", false},

@@ -263,6 +263,35 @@ func TestOpenAPIDocument(t *testing.T) {
 	}
 }
 
+// The document names whoever runs the install as its contact, from its settings: its site, or with none, its app. It
+// names no one else, its examples included.
+func TestOpenAPIDocumentNamesTheInstall(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		sites config.Sites
+		want  string
+	}{
+		{config.Sites{App: "https://app.example.test", Site: "https://example.test"}, "https://example.test"},
+		{config.Sites{App: "https://app.example.test"}, "https://app.example.test"},
+	} {
+		rec := httptest.NewRecorder()
+		testAPIIn("https://api.example.test", tc.sites).
+			ServeHTTP(rec, httptest.NewRequest(http.MethodGet, OpenAPIPath+".json", nil))
+		var doc struct {
+			Info struct{ Contact map[string]string }
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &doc); err != nil || rec.Code != http.StatusOK {
+			t.Fatalf("%d: %v", rec.Code, err)
+		}
+		if !reflect.DeepEqual(doc.Info.Contact, map[string]string{"url": tc.want}) {
+			t.Errorf("%+v: contact %v, want %s", tc.sites, doc.Info.Contact, tc.want)
+		}
+		if strings.Contains(rec.Body.String(), "useharbinger") || strings.Contains(rec.Body.String(), "Flagon") {
+			t.Errorf("%+v: the document names another install", tc.sites)
+		}
+	}
+}
+
 func TestFieldPath(t *testing.T) {
 	t.Parallel()
 	for in, want := range map[string]string{

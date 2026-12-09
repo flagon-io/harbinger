@@ -8,6 +8,7 @@ import { log } from "@harbinger/config/log";
 import { clientSource, internalToken } from "@harbinger/config/origin";
 
 import { apiCallFields, logsApiCalls } from "./api-log";
+import { apiOrigin } from "./api-origin";
 import { forwardedClient } from "./client-ip";
 import { ApiUnavailableError, settle, signedInUser, type Result } from "./result";
 import { withReturnTo } from "./return-to";
@@ -85,14 +86,10 @@ export type MyInvitation = {
 
 export type Session = { token: string; expires_at: string; user: User };
 
-function origin(): string {
-  return process.env.API_ORIGIN ?? "http://127.0.0.1:8080";
-}
-
 /** Whether the API answers its readiness probe within five seconds: the app's own /readyz asks, for the smoke test. */
 export async function apiReady(): Promise<boolean> {
   try {
-    const res = await fetch(origin() + "/readyz", { cache: "no-store", signal: AbortSignal.timeout(5000) });
+    const res = await fetch(apiOrigin() + "/readyz", { cache: "no-store", signal: AbortSignal.timeout(5000) });
     return res.ok;
   } catch {
     return false;
@@ -141,7 +138,7 @@ export async function apiAs<T>(
   const startedAt = performance.now();
   let answer: Response | undefined;
   const res = await settle<T>(async () => {
-    answer = await fetch(origin() + path, {
+    answer = await fetch(apiOrigin() + path, {
       method,
       headers,
       body: body === undefined ? undefined : JSON.stringify(body),

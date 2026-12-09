@@ -35,35 +35,56 @@ public site, no docs, and no policies (`none`). Leave them, for now.
 ## 3. Start it
 
 ```sh
-docker compose up --build --wait
+HARBINGER_VERSION="$(git rev-parse --short HEAD)" docker compose up --build --wait
 ```
 
 With Mailpit, add its profile:
 
 ```sh
-docker compose --profile mailpit up --build --wait
+HARBINGER_VERSION="$(git rev-parse --short HEAD)" docker compose --profile mailpit up --build --wait
 ```
 
-The first build takes a few minutes. Compose stops at once, naming the setting, if `.env` is missing one. Then
-Postgres starts and makes Harbinger's roles and database, `migrate` brings the database up to date, and the API and
-the app start once each answers its health check.
+The images are built from your checkout: there are no published ones yet. `HARBINGER_VERSION` is the version every
+log line names, the commit you built; without it, `dev`. The first build takes a few minutes. Compose stops at once,
+naming the setting, if `.env` is missing one. Then Postgres starts and makes Harbinger's roles and database, `migrate`
+brings the database up to date, and the API and the app start once each answers its health check.
+
+Everything runs under its own compose project, `harbinger-self-host`, with its own network and volume, so it never
+touches anything else Docker runs on the machine. If Docker says the network's subnet overlaps another, set
+`HARBINGER_SUBNET` in `.env` to another `/24`'s first three parts, such as `172.31.84`.
 
 ## 4. Sign up
 
 Open `http://localhost:3002` and sign up. The code arrives by email; with Mailpit, read it at `http://localhost:8025`.
 Then make a workspace.
 
+### On a server without a browser
+
+The compose file publishes every port on the server's loopback alone, and the app accepts plain `http://` only at a
+loopback address. So from your own computer, reach them through an SSH tunnel, which brings the server's ports to
+yours:
+
+```sh
+ssh -L 3002:localhost:3002 -L 8025:localhost:8025 you@server
+```
+
+While it's open, `http://localhost:3002` and `http://localhost:8025` on your computer are the app and Mailpit on the
+server, at the same addresses `.env` names. To reach it from anywhere else, give it your own domain, below.
+
 ## What's next
 
 - **Your own domain.** Put a reverse proxy in front, on HTTPS, and set `API_PUBLIC_URL` and `APP_PUBLIC_URL` in
   `.env` to the addresses people use, such as `https://api.example.com` and `https://app.example.com`. The
   [install guide's reverse proxy](/get-started/self-hosting/install#6-put-a-reverse-proxy-in-front) has an example:
-  the compose file already believes the `X-Forwarded-For` it sets.
-  Outside this machine, every address is HTTPS.
+  the compose file already believes the `X-Forwarded-For` it sets, from this machine alone. Outside this machine,
+  every address is HTTPS.
+- **Other ports.** `HARBINGER_API_PORT` and `HARBINGER_APP_PORT` in `.env` move the API and the app off 8080 and 3002.
+  While people reach them at `localhost`, change `API_PUBLIC_URL` and `APP_PUBLIC_URL` with them: each is the address
+  people use, port and all.
 - **Your site and policies.** Set `SITE_PUBLIC_URL`, `TERMS_OF_SERVICE_URL`, `PRIVACY_POLICY_URL` and
   `SECURITY_POLICY_URL` to yours ([settings](/get-started/self-hosting/settings)).
 - **Stopping it.** `docker compose down` stops everything and keeps the database; `docker compose down --volumes`
-  deletes it too.
+  deletes it too, this install's alone.
 
 The compose file is `.deploy/compose/compose.yml`. It's small, and each setting it sets is in the
 [settings reference](/get-started/self-hosting/settings), so it's a fair start for your own.

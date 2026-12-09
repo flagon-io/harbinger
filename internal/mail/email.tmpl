@@ -67,7 +67,9 @@ img { border: 0; outline: none; text-decoration: none; }
 {{- if .Reason}}
 <p style="margin:0 0 8px 0;">{{.Reason}}</p>
 {{- end}}
-<p style="margin:0;"><a class="hb-muted" href="{{.Home}}" style="color:#655f58;text-decoration:underline;">Harbinger</a> is made by Flagon, Inc.</p>
+{{- if .Attribution}}
+<p style="margin:0;"><a class="hb-muted" href="{{.Home}}" style="color:#655f58;text-decoration:underline;">{{.Attribution}}</a></p>
+{{- end}}
 </td></tr>
 </table>
 {{outlook "</td></tr></table>"}}

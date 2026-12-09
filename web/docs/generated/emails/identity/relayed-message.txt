@@ -2,4 +2,3 @@ Another service's words, sent to the person's primary address, which that servic
 
 -- 
 You got this email because it's about your Harbinger account.
-Harbinger is made by Flagon, Inc. https://useharbinger.com/

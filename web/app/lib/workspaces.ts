@@ -35,6 +35,57 @@ export function workspaceFound<W extends { slug: string }>(found: Result<W[]>, s
 }
 
 /**
+ * The app's own addresses at the top level that a slug could spell: its pages and files beside /<slug>, which win over
+ * it. Every one is a slug no workspace may take (services/tenants' reserved), and a test holds this list to the app's
+ * routes and public folders.
+ */
+export const appTopLevel: ReadonlySet<string> = new Set([
+  "apple-icon",
+  "brand",
+  "home",
+  "icon",
+  "icons",
+  "ingest",
+  "invitations",
+  "livez",
+  "login",
+  "new",
+  "oauth",
+  "opengraph-image",
+  "readyz",
+  "settings",
+  "signup",
+]);
+
+/** A workspace's slug, as the API takes one: 3 to 40 lowercase letters, digits and hyphens, a letter or digit at each end. */
+const slugShape = /^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$/;
+
+/**
+ * What's at an address, for the proxy to answer a page that isn't there with a real 404 before the page streams (a
+ * streamed page has sent its 200 by the time it knows): null for an address that isn't a workspace's (the app's own
+ * pages and files, Next's, and anything with a dot, a file's), "none" for one no workspace could have (its first
+ * segment isn't a slug), and otherwise the slug, for the proxy to ask the API whether it's one of yours.
+ */
+export function workspaceAt(pathname: string): { slug: string } | "none" | null {
+  const first = pathname.split("/")[1] ?? "";
+  if (first === "" || first.startsWith("_") || first.includes(".") || appTopLevel.has(first)) {
+    return null;
+  }
+  return slugShape.test(first) ? { slug: first } : "none";
+}
+
+/**
+ * Whether the API's answer to GET /workspaces?slug= says there's a workspace of yours at the slug: true or false when
+ * it answered, null when it couldn't say (refused the session, or failed), for the page to deal with as it does.
+ */
+export function workspaceThere(status: number, body: unknown): boolean | null {
+  if (status !== 200 || !Array.isArray(body)) {
+    return null;
+  }
+  return body.length > 0;
+}
+
+/**
  * The same page at a workspace's new slug: the address's first segment swapped, the rest and the query kept. Null
  * when the address isn't under the old slug, so nothing redirects anywhere it shouldn't.
  */
