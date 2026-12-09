@@ -172,6 +172,16 @@ test("scripts run only with the response's nonce, in every environment", () => {
   }
 });
 
+// The authorization page sends the browser to an app's redirect URI, on another origin, by navigating: form-action
+// 'self' would block a form's redirect there, so nothing may also restrict where the page navigates.
+test("a page may navigate to another origin, though its forms post only to itself", () => {
+  for (const env of ["local", "test", "staging", "production"] as const) {
+    const csp = directives(contentSecurityPolicy(env, "abc123=="));
+    assert.equal(csp.has("navigate-to"), false, `${env}: navigate-to`);
+    assert.deepEqual(csp.get("form-action"), ["'self'"]);
+  }
+});
+
 test("only the local dev server may eval, and insert styles without the nonce", () => {
   const dev = directives(contentSecurityPolicy("local", "abc123==", true));
   assert.deepEqual(dev.get("script-src"), ["'nonce-abc123=='", "'strict-dynamic'", "'unsafe-eval'"]);
