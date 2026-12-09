@@ -33,6 +33,12 @@ registerHooks({
 });
 
 const { default: Pricing } = await import("./page.tsx");
+const {
+  packages: packages_,
+  planDifferences,
+  plans: plans_,
+  securityFeatures,
+} = await import("../../../lib/pricing.ts");
 const html = renderToStaticMarkup(createElement(Pricing));
 
 // Each section's markup, by its id, up to the next section.
@@ -46,7 +52,7 @@ function section(id: string): string {
 const signups = (part: string) => part.match(/<a\b[^>]*href="\/signup"/g)?.length ?? 0;
 
 test("the hero's primary call to action is to make a workspace, with what it takes to start under it", () => {
-  const hero = html.slice(0, html.indexOf('id="free"'));
+  const hero = html.slice(0, html.indexOf('id="plans"'));
   assert.match(hero, /<a\b[^>]*href="\/signup"[^>]*>Make a workspace<\/a>/);
   assert.match(hero, /Free every month/);
   assert.match(hero, /No card to start/);
@@ -54,8 +60,8 @@ test("the hero's primary call to action is to make a workspace, with what it tak
   assert.match(hero, /href="#estimate"/);
 });
 
-test("the call to sign up comes again after the free allowance, in the estimator, after the promises and at the end", () => {
-  for (const id of ["free", "estimate", "promises", "closer-title"]) {
+test("the call to sign up comes again on the plans, in the estimator, after the promises and at the end", () => {
+  for (const id of ["plans", "estimate", "promises", "closer-title"]) {
     assert.ok(signups(section(id)) >= 1, `#${id} asks you to sign up`);
   }
 });
@@ -79,6 +85,48 @@ test("the estimator is labelled, keyboard-ready and announces its total politely
     assert.match(slider, /aria-valuetext="[^"]+"/);
   }
   assert.match(estimate, /<output\b[^>]*aria-live="polite"[^>]*>.*?\$0/);
+});
+
+test("the plans are two cards, Free and pay as you go, each starting at sign-up", () => {
+  const plans = section("plans");
+  const cards = plans
+    .slice(0, plans.indexOf("<table"))
+    .split(/<li\b[^>]*rounded-xl/)
+    .slice(1);
+  assert.equal(cards.length, plans_.length);
+  cards.forEach((card, i) => {
+    assert.match(card, new RegExp(`<h3[^>]*>${plans_[i].name}</h3>`));
+    assert.match(card, /<a\b[^>]*href="\/signup"[^>]*>Make a workspace<\/a>/);
+  });
+  assert.match(cards[0], /No card\./);
+  assert.match(cards[1], /all of it usage credit/);
+  assert.match(cards[1], /Add a card when you want to go past the ceiling\./);
+});
+
+test("under the plans, where they differ, then security on every plan, every feature named", () => {
+  const plans = section("plans");
+  for (const d of planDifferences) {
+    assert.match(plans, new RegExp(`<th[^>]*scope="row"[^>]*>${d.name}</th>`), d.name);
+  }
+  const security = plans.slice(plans.indexOf('id="security"'));
+  assert.match(security, /Security is on every plan\./);
+  for (const f of securityFeatures) assert.ok(security.toLowerCase().includes(f.toLowerCase()), f);
+});
+
+test("packages come after the plans, and say talk to us or coming soon, never a price", () => {
+  assert.ok(html.indexOf('id="packages"') > html.indexOf('id="plans"'));
+  const packages = section("packages");
+  for (const p of packages_) {
+    assert.match(packages, new RegExp(`<h3[^>]*>${p.name}</h3>`));
+  }
+  assert.match(packages, /Talk to us/);
+  assert.match(packages, /Coming soon/);
+  assert.doesNotMatch(packages, /\$\d/);
+});
+
+test("the platform fee is gone: the page calls the $25 usage credit", () => {
+  assert.doesNotMatch(html, /platform fee/i);
+  assert.match(html, /\$25 a month, all of it usage credit/);
 });
 
 test("Enterprise has its own call to talk to us", () => {
