@@ -21,8 +21,18 @@ test("without a workspace you're in, the way back is home", () => {
   assert.deepEqual(wayBack(workspaces, ""), home);
   // One you've left, or never were in: the cookie is trusted for nothing.
   assert.deepEqual(wayBack(workspaces, "someone-elses"), home);
-  assert.deepEqual(wayBack([], "northwind-supply"), home);
   assert.deepEqual(wayBack(workspaces, "%E0%A4%A"), home);
+  // Your workspaces unknown, the API unable to list them: home, which knows.
+  assert.deepEqual(wayBack(null, undefined), home);
+  assert.deepEqual(wayBack(null, "northwind-supply"), home);
+});
+
+test("in no workspace, the way back is making one, never home, which would only send you there", () => {
+  const make = { href: "/new", label: "Make a workspace", make: true };
+  assert.deepEqual(wayBack([], undefined), make);
+  // One you've left, removed from your only workspace: the cookie still names it.
+  assert.deepEqual(wayBack([], "northwind-supply"), make);
+  assert.deepEqual(wayBack([], "%E0%A4%A"), make);
 });
 
 test("the cookie names the workspace, across the whole app, for a year", () => {

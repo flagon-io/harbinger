@@ -180,10 +180,11 @@ export function SettingsSidebar({ back, header, footer }: { back: ReactNode; hea
 }
 
 // The way back to your workspaces, at the sidebar's very top: to the one you came from while you're still in it,
-// otherwise home (lib/last-workspace.ts). Quiet, a step out of your settings rather than one of their pages. last is
-// the cookie as the server read it; the browser reads it again each time the sidebar is shown, so a copy of your
-// settings the router kept from an earlier visit still goes back to where you've just been.
-export function BackToWorkspaces({ workspaces, last }: { workspaces: Workspace[]; last: string | undefined }) {
+// making one while you're in none, otherwise home (lib/last-workspace.ts). workspaces is null when the API couldn't
+// list them. Quiet, a step out of your settings rather than one of their pages. last is the cookie as the server read
+// it; the browser reads it again each time the sidebar is shown, so a copy of your settings the router kept from an
+// earlier visit still goes back to where you've just been.
+export function BackToWorkspaces({ workspaces, last }: { workspaces: Workspace[] | null; last: string | undefined }) {
   const { isMobile, setOpenMobile } = useSidebar();
   const cookie = useSyncExternalStore(
     noSubscription,
@@ -199,7 +200,7 @@ export function BackToWorkspaces({ workspaces, last }: { workspaces: Workspace[]
           className={`${row} text-muted-foreground`}
           render={<Link href={back.href} onClick={() => isMobile && setOpenMobile(false)} />}
         >
-          <ArrowLeftIcon />
+          {back.make ? <PlusIcon /> : <ArrowLeftIcon />}
           <span className="truncate">{back.label}</span>
         </SidebarMenuButton>
       </SidebarMenuItem>
@@ -233,10 +234,14 @@ export function SettingsAccount({ account, docs }: { account: Account; docs: str
 }
 
 // The way into your workspaces, at the sidebar's foot: each one you're in, and making another. Quiet, as a way on
-// rather than back: settings aren't any one workspace's.
+// rather than back: settings aren't any one workspace's. Nothing while you're in none: there's nothing to open, and
+// making one is in the nav and at the sidebar's top.
 export function OpenWorkspace({ workspaces }: { workspaces: Workspace[] }) {
   const { isMobile, setOpenMobile } = useSidebar();
   const close = () => isMobile && setOpenMobile(false);
+  if (workspaces.length === 0) {
+    return null;
+  }
   return (
     <SidebarMenu>
       <SidebarMenuItem>
@@ -256,20 +261,16 @@ export function OpenWorkspace({ workspaces }: { workspaces: Workspace[] }) {
             sideOffset={8}
             className="w-max max-w-80 min-w-64"
           >
-            {workspaces.length > 0 && (
-              <>
-                <DropdownMenuGroup>
-                  <DropdownMenuLabel>Your workspaces</DropdownMenuLabel>
-                  {workspaces.map((w) => (
-                    <DropdownMenuItem key={w.id} render={<Link href={`/${w.slug}`} onClick={close} />}>
-                      <WorkspaceMark name={w.name} small />
-                      <span className="flex-1 truncate">{w.name}</span>
-                    </DropdownMenuItem>
-                  ))}
-                </DropdownMenuGroup>
-                <DropdownMenuSeparator />
-              </>
-            )}
+            <DropdownMenuGroup>
+              <DropdownMenuLabel>Your workspaces</DropdownMenuLabel>
+              {workspaces.map((w) => (
+                <DropdownMenuItem key={w.id} render={<Link href={`/${w.slug}`} onClick={close} />}>
+                  <WorkspaceMark name={w.name} small />
+                  <span className="flex-1 truncate">{w.name}</span>
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuGroup>
+            <DropdownMenuSeparator />
             <DropdownMenuItem render={<Link href="/new" onClick={close} />}>
               <NewWorkspaceMark />
               New workspace

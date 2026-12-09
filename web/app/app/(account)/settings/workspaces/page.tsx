@@ -1,4 +1,4 @@
-import { BuildingIcon, PlusIcon } from "lucide-react";
+import { BuildingIcon, MailIcon, PlusIcon } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 
@@ -16,7 +16,7 @@ import {
 } from "@harbinger/ui/components/ui/empty";
 
 import { WorkspaceMark } from "@/app/_shell/workspace-mark";
-import { api, toSignIn, type Workspace } from "@/lib/api";
+import { api, type MyInvitation, myInvitations, toSignIn, type Workspace } from "@/lib/api";
 import { signedOut } from "@/lib/result";
 import { cursorOf, listPath } from "@/lib/when";
 import { roleLabel } from "@/lib/workspaces";
@@ -29,30 +29,97 @@ import { WorkspacesHeader, workspacesSection } from "./workspaces-header";
 export const metadata: Metadata = { title: "Your workspaces" };
 
 // Every workspace you're in (GET /workspaces), a page at a time: its name, your role in it and when it was made, the
-// way into it, and what's still to come (leaving it, making it the one you land in). Making one is /new.
+// way into it, and what's still to come (leaving it, making it the one you land in). Making one is /new. Over them,
+// the invitations waiting for you (GET /invitations), each to answer on its own page: what someone removed from their
+// only workspace, or invited before they had one, most likely came here for.
 export default async function WorkspacesPage({ searchParams }: PageProps<"/settings/workspaces">) {
   const { cursor } = await searchParams;
-  const res = await api<Workspace[]>("GET", listPath("/workspaces", cursor));
+  const [res, invitations] = await Promise.all([
+    api<Workspace[]>("GET", listPath("/workspaces", cursor)),
+    myInvitations(),
+  ]);
   if (signedOut(res)) {
     return toSignIn();
   }
   return (
     <>
       <WorkspacesHeader />
-      {res.ok ? (
-        <Workspaces
-          workspaces={res.data}
-          cursor={typeof cursor === "string" ? cursor : undefined}
-          next={cursorOf(res.next)}
-        />
-      ) : (
-        <LoadError title="Your workspaces can't be loaded just now" requestId={res.requestId} />
-      )}
+      <div className="flex flex-col gap-10">
+        {invitations.length > 0 && <Invitations invitations={invitations} />}
+        {res.ok ? (
+          <Workspaces
+            workspaces={res.data}
+            invited={invitations.length > 0}
+            cursor={typeof cursor === "string" ? cursor : undefined}
+            next={cursorOf(res.next)}
+          />
+        ) : (
+          <LoadError title="Your workspaces can't be loaded just now" requestId={res.requestId} />
+        )}
+      </div>
     </>
   );
 }
 
-function Workspaces({ workspaces, cursor, next }: { workspaces: Workspace[]; cursor?: string; next?: string }) {
+// The invitations waiting for you: the workspace, who it's from and until when, and the way to its page, where it's
+// accepted or declined.
+function Invitations({ invitations }: { invitations: MyInvitation[] }) {
+  return (
+    <SettingsSection
+      id="invitations"
+      title="Invitations to you"
+      description="Accept one to join the workspace, or decline it."
+    >
+      <SettingsList label="Invitations to you">
+        {invitations.map((inv) => {
+          const titleId = `invitation-${inv.id}`;
+          return (
+            <ListRow
+              key={inv.id}
+              icon={<WorkspaceMark name={inv.workspace_name} small />}
+              title={
+                <>
+                  <span id={titleId} className="min-w-0 wrap-break-word">
+                    {inv.workspace_name}
+                  </span>
+                  <Badge variant="secondary">{roleLabel(inv.role)}</Badge>
+                </>
+              }
+              description={
+                <>
+                  {inv.invited_by_name ?? inv.invited_by_email ?? "Someone"} invited you · Until{" "}
+                  <LocalTime value={inv.expires_at} />
+                </>
+              }
+              actions={
+                <Link
+                  href={`/invitations/${inv.id}`}
+                  aria-labelledby={`see-${inv.id} ${titleId}`}
+                  className={buttonVariants({ size: "sm" })}
+                >
+                  <MailIcon aria-hidden data-icon="inline-start" />
+                  <span id={`see-${inv.id}`}>See invitation</span>
+                </Link>
+              }
+            />
+          );
+        })}
+      </SettingsList>
+    </SettingsSection>
+  );
+}
+
+function Workspaces({
+  workspaces,
+  invited,
+  cursor,
+  next,
+}: {
+  workspaces: Workspace[];
+  invited: boolean;
+  cursor?: string;
+  next?: string;
+}) {
   const empty = workspaces.length === 0 && !cursor && !next;
   return (
     <SettingsSection
@@ -74,12 +141,15 @@ function Workspaces({ workspaces, cursor, next }: { workspaces: Workspace[]; cur
             </EmptyMedia>
             <EmptyTitle>You&apos;re not in a workspace yet</EmptyTitle>
             <EmptyDescription>
-              Make one for your business, or, if someone invited you, open the link in their email.
+              {invited
+                ? "Accept an invitation above, or make one for your business."
+                : "Make one for your business, or, if someone invited you, open the link in their email."}
             </EmptyDescription>
           </EmptyHeader>
           <EmptyContent>
             <Link href="/new" className={buttonVariants()}>
-              Make a workspace
+              <PlusIcon aria-hidden data-icon="inline-start" />
+              New workspace
             </Link>
           </EmptyContent>
         </Empty>
