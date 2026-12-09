@@ -2,6 +2,7 @@ import { XIcon } from "lucide-react";
 import type { CSSProperties, ReactNode } from "react";
 
 import { LogoMark } from "@harbinger/ui/components/logo-mark";
+import { ProductLockup } from "@harbinger/ui/components/product-lockup";
 import { Wordmark } from "@harbinger/ui/components/wordmark";
 import { iconLayout, mark, markColors, palette } from "@harbinger/ui/lib/brand";
 
@@ -221,4 +222,4 @@ export function Donts() {
   );
 }
 
-export { LogoMark, Wordmark };
+export { LogoMark, ProductLockup, Wordmark };

@@ -30,6 +30,7 @@ import {
 } from "@harbinger/ui/components/ui/sidebar";
 
 import { type Account, AccountAvatar, AccountMenuRoot, AccountName } from "@/app/_shell/account-menu";
+import { HomeCrumb } from "@/app/_shell/home-crumb";
 import { activeNavItem, navHref } from "@/lib/nav";
 
 import { settingsNav, workspaceNav } from "./nav";
@@ -172,7 +173,7 @@ export function SidebarAccount({ account, docs }: { account: Account; docs: stri
   );
 }
 
-// The page's header, inside the inset: where you are, the workspace and the page. On a phone it starts with the button
+// The page's header, inside the inset: where you are, Harbinger's mark (the way home), the workspace and the page. On a phone it starts with the button
 // that opens the sidebar's sheet; on a desktop that button is at the sidebar's foot (CollapseButton).
 // workspace is its name, streamed in.
 export function WorkspaceHeader({ workspace }: { workspace: ReactNode }) {
@@ -185,6 +186,7 @@ export function WorkspaceHeader({ workspace }: { workspace: ReactNode }) {
       <Separator orientation="vertical" className="me-1 md:hidden data-vertical:h-4 data-vertical:self-center" />
       <Breadcrumb className="min-w-0">
         <BreadcrumbList className="flex-nowrap">
+          <HomeCrumb />
           <BreadcrumbItem className="min-w-0">
             {page ? (
               <BreadcrumbLink className="truncate" render={<Link href={navHref(slug, "")} />}>

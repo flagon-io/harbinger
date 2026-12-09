@@ -8,7 +8,8 @@
     "./lib/highlighter": "./src/lib/highlighter.tsx",
     "./lib/*": "./src/lib/*.ts",
     "./hooks/*": "./src/hooks/*.ts",
-    "./components/*": "./src/components/*.tsx"
+    "./components/*": "./src/components/*.tsx",
+    "./testing/*": "./src/testing/*.ts"
   },
   "scripts": {
     "lint": "eslint .",

@@ -56,6 +56,7 @@ import {
 } from "@harbinger/ui/components/ui/sidebar";
 
 import { type Account, AccountAvatar, AccountMenuRoot, AccountName } from "@/app/_shell/account-menu";
+import { HomeCrumb } from "@/app/_shell/home-crumb";
 import { WorkspaceMark } from "@/app/_shell/workspace-mark";
 import type { Workspace } from "@/lib/api";
 import { currentSection, type SectionGroup } from "@/lib/sections";
@@ -236,7 +237,8 @@ export function OpenWorkspace({ workspaces }: { workspaces: Workspace[] }) {
   );
 }
 
-// The page's header, inside the inset: the sidebar's button, then where you are, Settings and the page.
+// The page's header, inside the inset: the sidebar's button, then where you are: Harbinger's mark (the way home),
+// Settings and the page.
 export function SettingsBar() {
   const pathname = usePathname();
   const section = currentSection(settingsGroups, ROOT, pathname);
@@ -246,6 +248,7 @@ export function SettingsBar() {
       <Separator orientation="vertical" className="me-1 data-vertical:h-4 data-vertical:self-center" />
       <Breadcrumb className="min-w-0">
         <BreadcrumbList className="flex-nowrap">
+          <HomeCrumb />
           <BreadcrumbItem>{section ? "Settings" : <BreadcrumbPage>Settings</BreadcrumbPage>}</BreadcrumbItem>
           {section && (
             <>

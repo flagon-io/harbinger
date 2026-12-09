@@ -1,6 +1,6 @@
 import { Wordmark } from "@harbinger/ui/components/wordmark";
 
-// Sized like text and set on the text's baseline, so a name beside it lines up, as in the docs' header.
+// Sized like text and set on the text's baseline, so a label beside it lines up, whatever its face or size.
 export default function WordmarkBaseline() {
   return (
     <a href="#" className="flex items-baseline gap-2">
