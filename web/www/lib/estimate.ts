@@ -3,7 +3,16 @@
 // go, where the month is its usage past the allowance, graduated, or the monthly minimum if that's more: the minimum
 // is usage credit, never added on top. Kept free of Next.js and React so node --test runs it as it is.
 
-import { examples, meterCost, meters, monthlyMinimumUsd, type PlanId, type Usage } from "./pricing.ts";
+import {
+  defaultSpendCapUsd,
+  examples,
+  meterCost,
+  meters,
+  monthlyCost,
+  monthlyMinimumUsd,
+  type PlanId,
+  type Usage,
+} from "./pricing.ts";
 
 /** One meter's part of a bill. */
 export type Line = {
@@ -161,11 +170,31 @@ export function usd(value: number, cents = false): string {
   });
 }
 
-/** Where the estimator starts, and what its buttons set: a workspace inside the allowance, then the page's examples. */
-export const presets: readonly { name: string; usage: Usage }[] = [
+/**
+ * Where the estimator starts, and what its buttons set: a workspace inside the allowance, then the page's examples,
+ * each with the spend cap it comes with. A workspace starts at pay as you go's default cap; an example that passes it
+ * has lifted its cap (null), so the estimate shows its whole month, the one the docs quote, not a month paused.
+ */
+export const presets: readonly { name: string; usage: Usage; cap: number | null }[] = [
   {
     name: "Just starting",
     usage: { records: 10 * k, storage: 1, requests: 100 * k, runs: 500, email: 500, ai: 0.5 },
+    cap: defaultSpendCapUsd,
   },
-  ...examples.map((e) => ({ name: e.name, usage: e.usage })),
+  ...examples.map((e) => ({
+    name: e.name,
+    usage: e.usage,
+    cap: monthlyCost(e.usage) > defaultSpendCapUsd ? null : defaultSpendCapUsd,
+  })),
 ];
+
+/** How the estimator's cap field reads a cap: empty is no cap. */
+export function capText(cap: number | null): string {
+  return cap === null ? "" : String(cap);
+}
+
+/** What the estimator's cap field says, as a cap: empty, or not a number, is no cap; never below nothing. */
+export function parseCap(text: string): number | null {
+  const n = Number(text);
+  return text.trim() === "" || !Number.isFinite(n) ? null : Math.max(0, n);
+}

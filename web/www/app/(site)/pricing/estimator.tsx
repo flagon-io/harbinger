@@ -6,7 +6,7 @@ import { useId, useState } from "react";
 import { buttonVariants } from "@harbinger/ui/components/ui/button";
 import { cn } from "@harbinger/ui/lib/utils";
 
-import { estimate, formatAmount, inputs, presets, stopIndex, usd, withCap } from "@/lib/estimate";
+import { capText, estimate, formatAmount, inputs, parseCap, presets, stopIndex, usd, withCap } from "@/lib/estimate";
 import { defaultSpendCapUsd, meters, monthlyMinimumUsd, plans, type Usage } from "@/lib/pricing";
 
 /**
@@ -18,10 +18,10 @@ export function Estimator() {
   const id = useId();
   const [usage, setUsage] = useState<Usage>({ ...presets[0].usage });
   const [preset, setPreset] = useState<string | null>(presets[0].name);
-  const [cap, setCap] = useState("");
+  const [cap, setCap] = useState(capText(presets[0].cap));
 
   const month = estimate(usage);
-  const capValue = cap.trim() === "" || !Number.isFinite(Number(cap)) ? null : Math.max(0, Number(cap));
+  const capValue = parseCap(cap);
   const { bill, paused, cap: applied } = withCap(month, capValue);
   const charged = month.lines.filter((l) => l.cost > 0);
   const plan = plans.find((p) => p.id === month.plan) ?? plans[0];
@@ -40,6 +40,7 @@ export function Estimator() {
                 onClick={() => {
                   setUsage({ ...p.usage });
                   setPreset(p.name);
+                  setCap(capText(p.cap));
                 }}
                 className={buttonVariants({ variant: preset === p.name ? "default" : "outline", size: "sm" })}
               >
@@ -144,12 +145,12 @@ export function Estimator() {
             {month.plan === "free"
               ? "Free bills nothing, so there's nothing to cap: at the ceiling, metered usage pauses."
               : capValue === null || applied === null
-                ? `Pay as you go starts with a $${defaultSpendCapUsd} cap. Change it, or lift it, whenever you like.`
+                ? `No cap, so the month is all you use. Pay as you go starts at $${defaultSpendCapUsd}; this one is lifted.`
                 : applied > capValue
                   ? `A cap can't go below the $${monthlyMinimumUsd} minimum, so this one counts as $${monthlyMinimumUsd}.`
                   : paused
-                    ? "The metered extras pause at your cap. Your data stays readable, editable and exportable."
-                    : `You'd be told at ${usd(applied * 0.8)} and again at ${usd(applied)}.`}
+                    ? "The metered extras pause at your cap; your data stays readable, editable and exportable. Clear the cap to lift it."
+                    : `You'd be told at ${usd(applied * 0.8)} and again at ${usd(applied)}. Clear the cap to lift it.`}
           </p>
         </div>
         <div className="mt-auto flex flex-col gap-2">

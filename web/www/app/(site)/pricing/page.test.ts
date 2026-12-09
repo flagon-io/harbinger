@@ -129,6 +129,10 @@ test("the platform fee is gone: the page calls the $25 usage credit", () => {
   assert.match(html, /\$25 a month, all of it usage credit/);
 });
 
+test("the estimator's cap starts at pay as you go's default, not empty", () => {
+  assert.match(section("estimate"), /<input\b[^>]*type="number"[^>]*value="100"/);
+});
+
 test("Enterprise has its own call to talk to us", () => {
   assert.match(section("enterprise"), /<a\b[^>]*href="\/contact"[^>]*>Talk to us about Enterprise<\/a>/);
 });

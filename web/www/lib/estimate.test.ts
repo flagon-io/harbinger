@@ -1,8 +1,16 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { estimate, formatAmount, inputs, presets, stopIndex, usd, withCap } from "./estimate.ts";
-import { examples, exampleCost, meters, monthlyCost, monthlyMinimumUsd, usageCost } from "./pricing.ts";
+import { capText, estimate, formatAmount, inputs, parseCap, presets, stopIndex, usd, withCap } from "./estimate.ts";
+import {
+  defaultSpendCapUsd,
+  examples,
+  exampleCost,
+  meters,
+  monthlyCost,
+  monthlyMinimumUsd,
+  usageCost,
+} from "./pricing.ts";
 
 const close = (actual: number, expected: number, message?: string) =>
   assert.ok(Math.abs(actual - expected) < 1e-9, message ?? `${actual} is not ${expected}`);
@@ -84,6 +92,39 @@ test("a cap can't go below the minimum: one set under it counts as the minimum",
   const month = (usage: number) => ({ usage, minimum: monthlyMinimumUsd, total: Math.max(monthlyMinimumUsd, usage) });
   assert.deepEqual(withCap(month(400), 10), { bill: monthlyMinimumUsd, paused: true, cap: monthlyMinimumUsd });
   assert.deepEqual(withCap(month(10), 0), { bill: monthlyMinimumUsd, paused: false, cap: monthlyMinimumUsd });
+});
+
+test("the estimator starts at pay as you go's default cap, and past it reads the cap", () => {
+  assert.equal(presets[0].cap, defaultSpendCapUsd);
+  assert.equal(parseCap(capText(presets[0].cap)), defaultSpendCapUsd);
+  // $150 of email past the allowance, under the default cap: $100, paused there.
+  assert.deepEqual(withCap(estimate({ email: 151_000 }), defaultSpendCapUsd), {
+    bill: defaultSpendCapUsd,
+    paused: true,
+    cap: defaultSpendCapUsd,
+  });
+});
+
+test("clearing the cap field lifts the cap", () => {
+  assert.equal(parseCap(""), null);
+  assert.equal(parseCap("  "), null);
+  assert.equal(parseCap("abc"), null);
+  assert.equal(parseCap("250"), 250);
+  assert.equal(parseCap("-5"), 0);
+  assert.equal(capText(null), "");
+});
+
+test("each example comes with a cap that keeps its month the one the docs quote, never paused", () => {
+  for (const ex of examples) {
+    const preset = presets.find((p) => p.name === ex.name);
+    assert.ok(preset, ex.name);
+    const { bill, paused } = withCap(estimate(preset.usage), preset.cap);
+    assert.equal(paused, false, ex.name);
+    assert.equal(Math.round(bill), exampleCost(ex), ex.name);
+    // Under the default cap, the example keeps it; past it, the example has lifted it.
+    assert.equal(preset.cap, monthlyCost(ex.usage) > defaultSpendCapUsd ? null : defaultSpendCapUsd, ex.name);
+  }
+  assert.equal(presets.find((p) => p.name === "A large company")?.cap, null);
 });
 
 test("Free bills nothing, so a cap changes nothing", () => {
