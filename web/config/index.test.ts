@@ -21,6 +21,7 @@ import {
   productionUrls,
   resourceSettings,
   resourceUrl,
+  statusSummaryUrl,
   responseHeaders,
   robotsRules,
   securityContact,
@@ -733,4 +734,24 @@ test("a request ID is a new UUIDv7 each time, ordered by time", () => {
   assert.equal(id.slice(0, 13).replace("-", ""), Date.UTC(2026, 11, 8).toString(16).padStart(12, "0"));
   assert.notEqual(createRequestId(), createRequestId());
   assert.ok(createRequestId(1000) < createRequestId(2000));
+});
+
+test("the status page's summary is optional, an https URL, and never echoed", () => {
+  const env = { APP_ENV: "production" };
+  assert.equal(statusSummaryUrl(env), null);
+  assert.equal(statusSummaryUrl({ ...env, STATUS_SUMMARY_URL: " " }), null);
+  assert.equal(
+    statusSummaryUrl({ ...env, STATUS_SUMMARY_URL: "https://status.example.com/history/summary.json" }),
+    "https://status.example.com/history/summary.json",
+  );
+  for (const bad of ["http://status.example.com/s.json", "not a url", "https://status.example.com/s.json?token=hush"]) {
+    assert.throws(
+      () => statusSummaryUrl({ ...env, STATUS_SUMMARY_URL: bad }),
+      (err: Error) => err.message.startsWith("STATUS_SUMMARY_URL") && !err.message.includes(bad),
+    );
+  }
+  assert.equal(
+    statusSummaryUrl({ APP_ENV: "local", STATUS_SUMMARY_URL: "http://localhost:4000/s.json" }),
+    "http://localhost:4000/s.json",
+  );
 });

@@ -26,6 +26,8 @@ kill_timeout = 15
   # Where the sidebars' Status leads: Harbinger's status page, run apart from Fly so it stays up when the rest
   # is down.
   STATUS_PAGE_URL = "https://status.useharbinger.com"
+  # How its checks stand, for Status's dot: the summary the status page commits after each round of checks.
+  STATUS_SUMMARY_URL = "https://raw.githubusercontent.com/flagon-io/harbinger-status/master/history/summary.json"
   # Open: staging is where everything is tried, launched or not.
   COMING_SOON = "false"
   # The origin lock (docs/engineering/deployment.md#the-edge): only requests through Cloudflare, which sends the

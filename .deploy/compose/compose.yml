@@ -109,6 +109,7 @@ services:
       SECURITY_POLICY_URL: ${SECURITY_POLICY_URL:?set SECURITY_POLICY_URL in .env, or none}
       # Optional: the sidebars' Status and Help, left out while unset.
       STATUS_PAGE_URL: ${STATUS_PAGE_URL:-}
+      STATUS_SUMMARY_URL: ${STATUS_SUMMARY_URL:-}
       SUPPORT_URL: ${SUPPORT_URL:-}
       # The reverse proxy on this machine names each client in X-Forwarded-For. The app can't see which connection a
       # request came on, so it reads the header from any: from the right, past this machine's own addresses (your

@@ -4,6 +4,7 @@ import {
   loadEnvironment,
   policyUrl,
   resourceUrl,
+  statusSummaryUrl,
   siteUrl,
   userContentOrigins,
 } from "@harbinger/config";
@@ -18,7 +19,7 @@ jsonConsole();
 // that can't do its job, where a stopped one is noticed and restarted. The app is the signed-in product: its server
 // calls the API (API_ORIGIN) for every page, shows and uploads people's pictures (userContentOrigins), and links to
 // its own address, the site's and the docs' (siteUrl), to the install's policies (policyUrl) and, where it has them,
-// its status page and help (resourceUrl), and shares its
+// its status page and help (resourceUrl) and the status page's summary (statusSummaryUrl), and shares its
 // cookies with the install's other sites (cookieDomain).
 try {
   loadEnvironment(process.env, ["API_ORIGIN"]);
@@ -30,6 +31,7 @@ try {
   for (const site of ["app", "www", "docs"] as const) siteUrl(process.env, site);
   for (const policy of ["terms", "privacy", "security"] as const) policyUrl(process.env, policy);
   for (const resource of ["status", "support"] as const) resourceUrl(process.env, resource);
+  statusSummaryUrl(process.env);
   cookieDomain(process.env);
   appComingSoon(process.env);
 } catch (err) {
