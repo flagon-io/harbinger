@@ -3,7 +3,7 @@ title: Open work
 description: What's decided or found but not built yet, so anyone can pick it up from the repository on any machine.
 kind: reference
 owner: "@syntaqx"
-reviewed: 2026-12-08
+reviewed: 2026-12-09
 ---
 
 This page lists work that's been decided on or found, and isn't built yet: enough on each item to start it without
@@ -50,6 +50,18 @@ second workspace's data never shows up, and that `api.useharbinger.dev/mcp` answ
 last part).
 
 **Waits on:** someone at a machine with an MCP client. It's a manual check first; automate it if it finds anything.
+
+### The audit log's address and location
+
+When the audit log is built, every audit event records the client's IP address and an approximate location, as the
+privacy policy says it will. Take the address from the request's context (`auth.WithClientIP`, set at the edge),
+never from a header read again. Look the location up on our own servers, from a GeoIP database file shipped with the
+API, read behind one small interface so the provider changes by configuration: DB-IP Lite first, MaxMind GeoIP2 later
+if accuracy needs it. DB-IP Lite is under CC BY 4.0, so credit it on the privacy page when it ships. Keep the address
+and location only as long as the audit history (90 days included, longer when a workspace pays for it,
+[Pricing](../product/pricing.md)).
+
+**Waits on:** the audit log itself. The security log keeps only a hash of the client's network, and stays that way.
 
 ### The dev-mode error in the root layout
 
