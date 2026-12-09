@@ -1,6 +1,6 @@
 ---
 title: Positioning
-description: "What we lead with: Harbinger Cloud first, open source as a plain fact, no gated features, and support by tier."
+description: "What we lead with: Harbinger Cloud first, open source as a plain fact, no gated features, and support by plan."
 kind: explanation
 owner: "@syntaqx"
 reviewed: 2026-12-08
@@ -34,28 +34,31 @@ email provider and storage, and community support with no guarantees.
 
 There are no cloud-only features, and there never will be: no enterprise edition, no separately licensed code, nothing
 held back. Self-hosted gets every module and every feature, single sign-on, SCIM and audit logs included. Cloud is how
-we host Harbinger, not what unlocks it, and Enterprise sells care and a fixed bill, never code.
+we host Harbinger, not what unlocks it. Cloud's two plans, Free and pay as you go, differ in capacity, never features;
+packages and Enterprise sell care, commitments and a fixed bill, never code.
 
-So no page, ours or a module's, may describe a feature as available only on Cloud, only to paying workspaces or only on
-Enterprise. If a feature exists, everyone has it.
+So no page, ours or a module's, may describe a feature as available only on Cloud, only on a plan, only with a package
+or only on Enterprise. If a feature exists, everyone has it.
 
-## Support by tier
+## Support by plan
 
-| Who                                   | Support                                                                           |
-| ------------------------------------- | --------------------------------------------------------------------------------- |
-| Every Cloud workspace, free or paying | Community, on [Discord](https://discord.gg/dtYQs6rPXN): the team and other users. |
-| Self-hosted installations             | The same community, with no guarantees.                                           |
-| Enterprise                            | Dedicated support, shared channels included, on the terms set in its contract.    |
+| Who                                | Support                                                                                                                 |
+| ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| Every Cloud workspace, on any plan | Community, on [Discord](https://discord.gg/dtYQs6rPXN): the team and other users. Security reports are always answered. |
+| Pay as you go                      | Email as well, with a reply within one business day.                                                                    |
+| The Support package                | Response-time targets, a private channel and onboarding help, on top of pay as you go.                                  |
+| Self-hosted installations          | The same community, with no guarantees.                                                                                 |
+| Enterprise                         | Dedicated support, shared channels included, on the terms set in its contract.                                          |
 
-Paying past the free allowance doesn't buy a faster lane: the platform fee pays for running and billing the workspace,
-not for a support level. Dedicated support is part of Enterprise's contract, and only Enterprise's.
+Support is one of the ways the plans differ, with capacity; features never are. Faster, committed support is sold as
+service (the Support package, or Enterprise's contract), never by holding a feature back.
 
 ## How each surface says it
 
 | Surface          | Leads with                         | Says about open source                                 | Says about support                               |
 | ---------------- | ---------------------------------- | ------------------------------------------------------ | ------------------------------------------------ |
 | The site's pages | Cloud, and signing up              | A line in the footer; the open source page; a question | Discord for everyone; Enterprise through contact |
-| Pricing          | The free allowance, then usage     | One question, with self-hosting's caveats              | One question: paying doesn't change it           |
+| Pricing          | Free, then pay as you go           | One question, with self-hosting's caveats              | One question: what each plan and package adds    |
 | The public docs  | Getting started on Cloud           | Self-hosting, a short honest page                      | Support and community, a page of its own         |
 | The README       | Building Harbinger, for developers | The license, plainly                                   | A line pointing to Discord, and one to Cloud     |
 

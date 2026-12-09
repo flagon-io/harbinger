@@ -1,46 +1,81 @@
 ---
 title: Plans and billing
-description: What a workspace gets free each month, what it pays past that, how to cap it, and Enterprise.
+description: Free and pay as you go, what happens at the free ceiling, what setting up billing changes, spend caps, packages and Enterprise.
 kind: explanation
 owner: "@syntaqx"
 reviewed: 2026-12-08
 ---
 
-Harbinger Cloud is billed per workspace, by usage, priced close to our cost with the markup printed. There are no plans
-to pick and no charge per person: every workspace has unlimited members and every feature, single sign-on and audit logs
-included. The rates themselves are on the [pricing page](https://useharbinger.com/pricing); this page is how billing
+Harbinger Cloud is billed per workspace, by usage, priced close to our cost with the markup printed. There are two
+plans, and they differ only in capacity, never in features: every workspace, on either plan, has unlimited members and
+every feature. Single sign-on, SAML, two-factor authentication, SCIM, roles, approvals and the audit log are on for
+everyone. The rates themselves are on the [pricing page](https://useharbinger.com/pricing); this page is how billing
 works.
 
-## Free every month
+## Free
 
 Every workspace gets a free allowance each month: records, file storage, API and MCP requests, automation runs,
-notification email, 90 days of audit history and a small taste of AI. Free is a level of usage, not a plan, and it needs
-no card. For a small business, it's enough to run on.
+notification email, 90 days of audit history and a small taste of AI. On Free, that allowance is a ceiling. It needs
+no card, and nothing is ever billed.
+
+When a workspace reaches the ceiling, what would go past it pauses until the month turns over: new records and files,
+automation runs, notification email and AI. Nothing is deleted, and reading, editing and exporting keep working. We
+email the workspace's owners at 80% and at 100% of the allowance.
 
 Account email (sign-in codes, invitations, security notices) is always free and never counts against the allowance.
-Each person can have one free workspace.
 
-## Past the allowance
+### One Free workspace each
 
-Once a workspace adds a card and uses more than its allowance, it pays each month:
+You can own one Free workspace. Membership has no limit: you can be invited to any number of workspaces, Free or pay
+as you go. A second workspace you make starts on pay as you go. If a Free workspace is handed to someone who already
+owns one, one of the two moves to pay as you go before the transfer completes.
 
-- a flat platform fee, for running and billing the workspace;
-- what it used past the allowance, at the published rates, which step down at volume;
-- for services we buy and pass on, AI and notification email, their cost plus a printed markup. AI is shown in dollars.
+## Pay as you go
+
+The same free allowance every month, then usage past it, billed at the published rates, which step down at volume.
+Services we buy and pass on, AI and notification email, are billed at their cost plus a printed markup. AI is shown in
+dollars.
+
+Pay as you go is **$25 a month, all of it usage credit**. It's a minimum, not a fee on top: a month costs $25 or your
+usage past the allowance, whichever is more. Use $10 past the allowance and you pay $25; use $80 and you pay $80.
+
+Setting up billing (adding a card) moves a workspace to pay as you go. It changes what happens past the ceiling, and
+the workspace's capacity, nothing else:
+
+|                             | Free                                                    | Pay as you go                                |
+| --------------------------- | ------------------------------------------------------- | -------------------------------------------- |
+| Past the allowance          | Usage pauses at the ceiling                             | Keeps running, billed, within your spend cap |
+| Audit log history           | 90 days                                                 | 90 days included, longer metered             |
+| API and MCP rate limit      | 10 requests a second per workspace                      | 100 a second, more on request                |
+| Automations running at once | 2                                                       | 20                                           |
+| Backups                     | Daily, restore from the last 7 days                     | Daily plus point-in-time, last 30 days       |
+| Support                     | Community, on Discord; security reports always answered | Email, a reply within one business day       |
 
 The rates follow what running Harbinger costs us. When that cost goes down, so do they. Billing is in the workspace's
-settings, for its owners.
+settings, for its owners. Moving back to Free, or leaving, is yours to do there, any time, with no call to cancel, and
+export is free on every plan.
 
 ## Spend caps
 
-Each workspace can set the most a month may cost. You're told at 80% and again at 100%. At the cap, only the metered
-extras pause; nothing is ever locked. Your data stays readable, editable and exportable, whatever the bill.
+Every pay-as-you-go workspace has a cap on what a month may cost. A new one starts at $100; raise it, lower it or lift
+it whenever you like, though never below the $25 minimum. You're told at 80% and again at 100%. At the cap, only the
+metered extras pause; nothing is ever locked. Your data stays readable, editable and exportable, whatever the bill.
+
+## Packages
+
+Optional, on top of pay as you go. Packages sell service and commitments, never features:
+
+- **Support**: response-time targets, a private channel with the team, and help with onboarding.
+- **Assurance**: a BAA or DPA, security questionnaires answered, compliance reports, and an uptime SLA with credits.
+- **Retention**: longer audit and security log history, backups kept longer, and your data pinned to a region.
+
+To talk about one, [get in touch](https://useharbinger.com/contact).
 
 ## Enterprise
 
 For a fixed, predictable cost: commit to a year of expected usage at the same published rates, and pay a fixed monthly or
 annual invoice. Usage past the commitment is billed at those rates, or rolled into next year's. Enterprise adds care,
-not features: dedicated support, contracts and procurement, compliance paperwork and where your data lives.
+not features: the packages and dedicated support, on terms set in its contract, and contracts and procurement.
 
 There's no private price and nothing to negotiate. To start, [get in touch](https://useharbinger.com/contact).
 
