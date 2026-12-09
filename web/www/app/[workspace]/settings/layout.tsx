@@ -33,6 +33,7 @@ export default async function WorkspaceSettingsLayout({ children, params }: Layo
     <ResizableSidebarProvider
       defaultOpen={sidebarOpen(jar.get(SIDEBAR_COOKIE)?.value)}
       defaultWidth={parseSidebarWidth(jar.get(SIDEBAR_WIDTH_COOKIE)?.value)}
+      data-private
     >
       <WorkspaceSettingsSidebar
         header={<BackToWorkspace name={<WorkspaceName slug={slug} fallback={<Skeleton className="h-3.5 w-28" />} />} />}
