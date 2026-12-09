@@ -9,12 +9,15 @@ reviewed: 2026-12-08
 The engineering docs live with the code, where they change in the same pull request as what they describe. The rules
 every change follows are in [AGENTS.md](../../AGENTS.md); the rest is here:
 
-- [Architecture](architecture.md): how it's built, and why.
-- [Deployment](deployment.md): the environments, and shipping to them.
-- [Apps, authorization and MCP](apps.md): how apps reach a person's workspaces, by OAuth and the MCP server, and
-  what grows from it ([ADR 0005](adr/0005-apps-and-oauth.md)).
-- [Before real users](go-live.md): what's left to do before Harbinger is ready for real people.
-- [Decisions](adr/README.md): where we depart from the playbook, and why.
+| Page                                   | What it covers                                                                                  |
+| -------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| [Architecture](architecture.md)        | How it's built, and why: the services, how they talk, tenancy, requests, the web apps, data.    |
+| [Deployment](deployment.md)            | The environments, shipping to them, the images, and rolling back.                               |
+| [Apps, authorization and MCP](apps.md) | How apps reach a person's workspaces, by OAuth and the MCP server, what grows from it, and why. |
+| [Before real users](go-live.md)        | What's left to do before Harbinger is ready for real people.                                    |
+
+Each page says what we have and why, beside the part of the system it describes, and changes with it. Where a choice
+waits on something, the page says what would reopen it.
 
 ## Team sections
 

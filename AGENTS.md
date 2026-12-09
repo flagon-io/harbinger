@@ -45,7 +45,9 @@ One Go module at the root; one pnpm workspace over `web/*`.
   alone. Another tenant's resource is 404, never 403. Every test involving tenants uses two.
 - **Services keep to themselves.** A service never imports another service, reads another's tables or shares its
   schema, and the platform under `internal/` never imports a service (`internal/service`'s test checks). Each service
-  owns its migrations.
+  owns its migrations. Services call each other only over HTTP, through the callee's client package (in-process by
+  default, remote when `<NAME>_URL` is set), never as Go functions, even in one process
+  ([how services talk](docs/engineering/architecture.md#how-services-talk-to-each-other)).
 - **Migrations are forward-only and safe to run beside the old code** (expand, then contract, a deploy apart). They run
   before the code that needs them, as Fly's release command.
 - **API responses**: bare JSON, snake_case fields, times in UTC (RFC 3339), IDs as UUIDv7, empty lists `[]`. Every

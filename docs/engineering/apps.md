@@ -27,12 +27,59 @@ Apps come in two kinds, in one registry:
 | **Installable app** | Itself (a bot), or a person within both's reach | The workspaces an owner or admin installs it on      | Second |
 | (either, later)     | Adds **hosted UI extensions** and its own tools | Sandboxed frames inside the product, in its installs | Third  |
 
-MCP clients are OAuth apps. Tenancy doesn't change: a token never decides a tenant. The edge still turns
-`/workspaces/{workspaceId}` into the tenant only through the caller's membership, and now also through the token's
-grant. Another workspace is still 404.
+MCP clients are OAuth apps. Tenancy doesn't change: a token never decides a tenant. The edge turns
+`/workspaces/{workspaceId}` into the tenant only through the caller's membership and, for an app's token, its grant as
+well. Another workspace is 404.
 
-The main decisions, and why, are in [ADR 0005](adr/0005-apps-and-oauth.md). The specifications this design follows,
-and the versions read, are listed [at the end](#specifications-read).
+The specifications this design follows, and the versions read, are listed [at the end](#specifications-read). The open
+questions, each with what would reopen it, are in [Decided, and when to revisit](#decided-and-when-to-revisit).
+
+## The decisions, and why
+
+1. **One registry, two kinds of app, versioned manifests**, in a new service, `apps` ([the registry](#the-registry)).
+   Installable apps and hosted UI extensions then arrive as additions, not a second system: `manifest_version` 1
+   defines `oauth`, `installation`, `tools`, `extensions` and `connect_origins` from the start, and every grant and
+   installation records the version it accepted.
+2. **Our own authorization server, in the API** ([the authorization server](#the-authorization-server)). The issuer
+   is the API's origin, the token and revocation endpoints are the API's, and the authorization endpoint is a www page,
+   since only www holds the person's session. Not a hosted identity provider: grants are tied to workspaces,
+   memberships and our scope catalog, which only we know.
+3. **Opaque, checksummed tokens, not JWTs** ([credentials](#credentials)). The issuer and the resource servers share a
+   process and a database, so a lookup is local, and in exchange revoking or narrowing a grant takes effect at once.
+4. **PKCE S256 for every client, exact redirect URIs** (loopback's port excepted), and `iss` on every authorization
+   response (RFC 9207), as OAuth 2.1 and the MCP spec ask.
+5. **Client ID Metadata Documents and pre-registration; no Dynamic Client Registration**
+   ([client registration](#client-registration)). The MCP spec says the first **SHOULD** be supported, and deprecates
+   the last. Documents are fetched through one guarded fetcher; a client's logo never is.
+6. **One resource per token** ([audience](#audience)). The REST API and the MCP server are separate audiences, and the
+   edge refuses a token at the other. Sessions and personal access tokens aren't taken at `/mcp`.
+7. **Grants narrow, membership decides** ([the edge](#the-edge)). The edge requires the membership **and** the grant;
+   either missing is 404. Write scopes and "all workspaces" ask for a recent sign-in.
+8. **One vocabulary** ([scopes and permissions](#scopes-and-permissions)). An installable app's permissions are the
+   same `<resource>:<action>` scopes. Scopes, events, MCP tools and extension points are registries the core owns,
+   which modules write to under their own namespace.
+9. **The MCP server is in the API's binary** ([the MCP server](#the-mcp-server)), stateless, its tools generated from
+   the Huma operations that opt in. Each tool call runs in-process through the API's router and edge, so scopes,
+   workspaces, rate limits and logs are the API's own, and no token is passed through.
+10. **OAuth and MCP endpoints are plain handlers**, outside the house rules, since they speak their specifications'
+    wire formats (form-encoded requests, `{"error": …}`, JSON-RPC). The operations www calls to run consent follow
+    every house rule.
+11. **Hosted UI extensions run in sandboxed frames** ([hosted UI extensions](#hosted-ui-extensions)), an origin per
+    app, and talk to the product only through a `postMessage` bridge. The frame never holds a token, and www's
+    Content-Security-Policy gains one reviewed `frame-src` entry, never an origin per app.
+12. **A security log as a platform package** ([the security log](#the-security-log)), `internal/securitylog` with its
+    own schema, since what it records comes from every service.
+
+What they cost:
+
+- Every request with an `hba_` costs a lookup, as sessions and personal access tokens already do.
+- A client that supports only Dynamic Client Registration can't connect.
+- An MCP client and a REST client of the same app need a token each, one per resource.
+- Two refreshes racing with the same refresh token look like theft and revoke the family, so clients serialize
+  refreshes.
+- `/oauth/*` and `/mcp` aren't in the OpenAPI document: they're documented in their metadata and in prose.
+- Every cross-workspace list filters by the grant (`Principal.InWorkspace`), and its tests prove it with two
+  workspaces.
 
 ## What ships when
 
@@ -273,11 +320,11 @@ and `client_secret_basic` to the auth methods, and `client_credentials` to the g
 
 The MCP authorization spec (2026-07-28) defines three ways for a client to get a client ID. Our choices:
 
-| Mechanism                              | The spec says                                                     | We                                                                                                                           |
-| -------------------------------------- | ----------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| Client ID Metadata Documents           | Authorization servers and clients **SHOULD** support it           | Support it, from phase 1.                                                                                                    |
-| Pre-registration                       | Clients **SHOULD** support static client credentials              | Phase 1 for our own clients; phase 2 for everyone's.                                                                         |
-| Dynamic Client Registration (RFC 7591) | **MAY**; deprecated as of 2026-07-28, kept at least twelve months | Don't build it, until a client we need lacks the others ([decided](adr/0005-apps-and-oauth.md#decided-and-when-to-revisit)). |
+| Mechanism                              | The spec says                                                     | We                                                                                                 |
+| -------------------------------------- | ----------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| Client ID Metadata Documents           | Authorization servers and clients **SHOULD** support it           | Support it, from phase 1.                                                                          |
+| Pre-registration                       | Clients **SHOULD** support static client credentials              | Phase 1 for our own clients; phase 2 for everyone's.                                               |
+| Dynamic Client Registration (RFC 7591) | **MAY**; deprecated as of 2026-07-28, kept at least twelve months | Don't build it, until a client we need lacks the others ([decided](#decided-and-when-to-revisit)). |
 
 With a **Client ID Metadata Document**, the `client_id` is an `https` URL with a path, and the document at it
 describes the client. On an authorization request with such a `client_id`, the API:
@@ -341,7 +388,7 @@ Consent is a www page, with its frame-ancestors `'none'`, like every other.
   later". None is preselected. A grant reaches only the workspaces picked, and only while the person is a member.
 - **The person reviews scopes.** Each scope shows its description from the catalog. User scopes apply to the person;
   workspace scopes apply in the workspaces picked. Phase 1 grants all requested scopes or none; unticking single
-  scopes waits ([decided](adr/0005-apps-and-oauth.md#decided-and-when-to-revisit)).
+  scopes waits ([decided](#decided-and-when-to-revisit)).
 - **Asking for more is consent again.** There's one grant per person and client. A request asking for a scope or
   workspace beyond the grant shows only what's new. Approving adds it to the grant. Tokens already issued keep the
   scopes they were issued with, so asking for more is never silent.
@@ -365,7 +412,7 @@ Consent is a www page, with its frame-ancestors `'none'`, like every other.
 | Bound to the grant    | A refresh can't add scopes or change the resource. It may narrow them. The effective scopes are always the token's intersected with the grant's current scopes.                                  |
 | Idle expiry           | A refresh token unused for 30 days stops working; the grant stays until revoked. A grant unused for a year is revoked, and the person is told.                                                   |
 | Revocation (RFC 7009) | `/oauth/revoke` takes an `hba_` or an `hbr_`. Revoking a refresh token revokes its family. An unknown token is still 200. Revoking a grant in Settings revokes every family under it.            |
-| No grace window       | Two refreshes racing with the same token count as reuse. Clients serialize refreshes. No grace was [decided](adr/0005-apps-and-oauth.md#decided-and-when-to-revisit), with when to revisit it.   |
+| No grace window       | Two refreshes racing with the same token count as reuse. Clients serialize refreshes. No grace was [decided](#decided-and-when-to-revisit), with when to revisit it.                             |
 
 ### Audience
 
@@ -428,7 +475,7 @@ What changes:
 | What       | `auth.User(scopes...)` declares a third alternative, `{oauth_access_token: scopes}`, so every operation a personal access token can call, an OAuth token can too, with the same scopes. The OpenAPI document gets an `oauth2` security scheme (authorization code flow, the catalog's scopes), so the reference documents it. A 403 for a missing scope keeps its challenge, and adds `resource_metadata`. |
 | Where      | `inWorkspaceAs` asks for the membership, as today, **and** `p.InWorkspace(id)`. Either missing is the same 404. The tenant is still the membership's workspace, set by `tenancy.WithTenant`, and all work still runs in `database.InTenant`. Lists across workspaces (`GET /workspaces`) filter by `InWorkspace`, and the two-workspace test proves it.                                                    |
 | Challenges | Every 401 adds `resource_metadata` pointing at its resource's metadata (RFC 9728 §5.1), so an MCP client finds the authorization server, and a REST client can too.                                                                                                                                                                                                                                        |
-| How much   | Unchanged: 5,000 requests an hour per person, whichever their credential, apps and MCP included, so authorizing apps buys no more. A per-app share of that budget waits until it's needed ([decided](adr/0005-apps-and-oauth.md#decided-and-when-to-revisit)). Installations get budgets of their own in phase 2.                                                                                          |
+| How much   | Unchanged: 5,000 requests an hour per person, whichever their credential, apps and MCP included, so authorizing apps buys no more. A per-app share of that budget waits until it's needed ([decided](#decided-and-when-to-revisit)). Installations get budgets of their own in phase 2.                                                                                                                    |
 
 A token's grant is consulted only to **narrow**: it can remove a workspace the person belongs to, never add one they
 don't. Tenancy is decided by Postgres-backed membership, every time.
@@ -444,15 +491,15 @@ each JSON-RPC request is one POST, answered with JSON or an SSE stream scoped to
 Machines exactly: any of them answers any request, with nothing sticky. Clients on 2025-11-25 are served statelessly
 too. That revision lets a server answer `initialize` without assigning `MCP-Session-Id`, and answer GET with 405.
 
-| Concern        | Behavior                                                                                                                                                                                                                                                                                                                             |
-| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Methods        | POST only. GET and DELETE are 405. An `Mcp-Session-Id` is ignored, never minted. `Last-Event-ID` is ignored.                                                                                                                                                                                                                         |
-| Versions       | `2026-07-28` and `2025-11-25`. Another is 400 with `UnsupportedProtocolVersionError`, listing ours.                                                                                                                                                                                                                                  |
-| Headers        | `MCP-Protocol-Version`, `Mcp-Method` and, on `tools/call`, `Mcp-Name` must match the body (decoded, if Base64), or it's 400 with `HeaderMismatch` (-32020).                                                                                                                                                                          |
-| Origin         | A request carrying an `Origin` not on our list is 403, which the spec requires against DNS rebinding. The list starts empty, since our clients are servers and native apps.                                                                                                                                                          |
-| Auth           | Only an `hba_` whose resource is the MCP server. No token is 401 with `resource_metadata` and the scopes basic use needs (`user:read workspaces:read`). Sessions and personal access tokens are refused here. Personal access tokens aren't accepted in phase 1 ([decided](adr/0005-apps-and-oauth.md#decided-and-when-to-revisit)). |
-| Capabilities   | Tools first. Resources, prompts and `subscriptions/listen` come when something needs them.                                                                                                                                                                                                                                           |
-| No passthrough | The client's token goes nowhere. A tool runs in-process as the principal the edge proved. A tool an app adds (phase 3) is called with a request Harbinger signs, never with the person's token, and the app calls back with its own installation token.                                                                              |
+| Concern        | Behavior                                                                                                                                                                                                                                                                                                   |
+| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Methods        | POST only. GET and DELETE are 405. An `Mcp-Session-Id` is ignored, never minted. `Last-Event-ID` is ignored.                                                                                                                                                                                               |
+| Versions       | `2026-07-28` and `2025-11-25`. Another is 400 with `UnsupportedProtocolVersionError`, listing ours.                                                                                                                                                                                                        |
+| Headers        | `MCP-Protocol-Version`, `Mcp-Method` and, on `tools/call`, `Mcp-Name` must match the body (decoded, if Base64), or it's 400 with `HeaderMismatch` (-32020).                                                                                                                                                |
+| Origin         | A request carrying an `Origin` not on our list is 403, which the spec requires against DNS rebinding. The list starts empty, since our clients are servers and native apps.                                                                                                                                |
+| Auth           | Only an `hba_` whose resource is the MCP server. No token is 401 with `resource_metadata` and the scopes basic use needs (`user:read workspaces:read`). Sessions and personal access tokens are refused here. Personal access tokens aren't accepted in phase 1 ([decided](#decided-and-when-to-revisit)). |
+| Capabilities   | Tools first. Resources, prompts and `subscriptions/listen` come when something needs them.                                                                                                                                                                                                                 |
+| No passthrough | The client's token goes nowhere. A tool runs in-process as the principal the edge proved. A tool an app adds (phase 3) is called with a request Harbinger signs, never with the person's token, and the app calls back with its own installation token.                                                    |
 
 ### Tools are the operations
 
@@ -552,7 +599,7 @@ as a schema, and the sizes it allows. A manifest's extension names a point, a UR
   version and reviewed with it.
 - **An app's own URL later**, through a shim we serve on its origin that frames the app's URL. www's
   Content-Security-Policy then needs only one reviewed entry, `frame-src https://*.ext.harbingerusercontent.com`, and
-  never the origin of an app we haven't reviewed ([ADR 0004](adr/0004-content-security-policy-enforced-without-report-only.md)).
+  never the origin of an app we haven't reviewed ([the Content-Security-Policy](architecture.md#the-content-security-policy)).
 - **Sandboxed.** `sandbox="allow-scripts allow-forms"`. A hosted bundle gets an opaque origin: no cookies, no storage,
   nothing to share with another extension. It gets no `allow-top-navigation`, no `allow-modals` and no
   `allow-popups`. Navigating or opening a link is a bridge request, which the host shows with an interstitial.
@@ -647,7 +694,7 @@ a tenant.
 
 **Phase 1: OAuth and MCP**
 
-1. `docs(engineering): design apps, authorization and the mcp server`: this page and [ADR 0005](adr/0005-apps-and-oauth.md).
+1. `docs(engineering): design apps, authorization and the mcp server`: this page.
 2. `feat(scope)`: scope levels, the `oauth_access_token` kind and prefix (`hba_`, `hbr_`, `hbc_`),
    `Principal.InWorkspace`, the third `auth.User` alternative, the edge's workspace check and resource check. Tests:
    the edge with a fake credential granted one of two workspaces.
@@ -696,6 +743,24 @@ a tenant.
 26. Hosted bundles: upload with a version, serving on `ext.harbingerusercontent.*` with their CSP.
 27. The bridge SDK and the host's frames, starting with `workspace.sidebar.page`.
 28. Tools an app adds to the MCP server, called with signed requests.
+
+## Decided, and when to revisit
+
+Each open question has an answer. Most wait on something, and the last column says what would reopen it: when that
+happens, change the answer here.
+
+| Question                                                                      | Decision                                                                        | Revisit when                                                                                                                                         |
+| ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Support Dynamic Client Registration?                                          | No. It's deprecated, and it fills the registry with clients nobody vouches for. | A client we need supports neither metadata documents nor pre-registration, or the MCP spec drops the deprecation.                                    |
+| Accept personal access tokens at `/mcp`?                                      | Not in phase 1.                                                                 | People ask to configure an MCP client with a header, or a client we need can't do OAuth. Then only a token made with the MCP server as its resource. |
+| Let a person untick single scopes at consent?                                 | No: all or nothing. Narrowing afterwards is in Settings.                        | People decline consent because an app asks for too much, or the clients we support handle a partial grant.                                           |
+| Offer "all my workspaces, including future ones"?                             | Yes, never preselected, behind a recent sign-in.                                | Workspace admins ask to forbid it: the control arrives with phase 2's admin approval.                                                                |
+| Ask for a recent sign-in for write scopes as well as "all workspaces"?        | Both.                                                                           | The security log shows many consents abandoned at the sign-in step, or passkeys make the step cheap enough to ask more often.                        |
+| A grace window for racing refreshes?                                          | None: two refreshes with the same token are reuse.                              | The security log shows real clients' refresh families revoked by a race rather than by theft.                                                        |
+| Give each app its own share of a person's 5,000 requests an hour?             | Not yet. The person's limit already stops an app buying more.                   | Rate-limit logs show one app spending a person's whole budget.                                                                                       |
+| Let a workspace require admin approval before members authorize apps?         | Yes, in phase 2.                                                                | Phase 2 starts: build it then.                                                                                                                       |
+| `ext.harbingerusercontent.*` on the Public Suffix List, or a separate domain? | The list. An opaque origin protects us until it's listed.                       | Before hosted UI extensions ship: submit it early, since a listing takes weeks, and add the step to [Before real users](go-live.md).                 |
+| A grant unused for a year: revoke it?                                         | Yes, and tell the person.                                                       | The first grants near a year old: check the job and its email run as designed.                                                                       |
 
 ## Specifications read
 

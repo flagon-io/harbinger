@@ -33,7 +33,7 @@ function files(dir: string): string[] {
 
 test("a page's address drops content/docs, its extension and index (or README)", () => {
   assert.equal(pageUrl("design/index.mdx"), "/design");
-  assert.equal(pageUrl("engineering/adr/README.md"), "/engineering/adr");
+  assert.equal(pageUrl("engineering/README.md"), "/engineering");
   assert.equal(pageUrl("design/baselines.mdx"), "/design/baselines");
   assert.equal(pageUrl("design\\components.md"), "/design/components");
 });

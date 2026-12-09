@@ -6,8 +6,10 @@ owner: "@syntaqx"
 reviewed: 2026-12-08
 ---
 
-The rules every change follows are in [AGENTS.md](../../AGENTS.md); where we depart from the playbook is in
-[the decisions](adr/README.md).
+Harbinger is a modular monolith: one Go API hosting every service, two Next.js apps in front of it, Postgres keeping
+tenants apart. Services talk to each other only over HTTP, so any one of them can move to its own deployment by a
+change of setting. The rules every change follows are in [AGENTS.md](../../AGENTS.md); this page says how the system is
+built and why.
 
 ## What it is
 
@@ -54,9 +56,10 @@ implements `service.Service`: its name, its migrations and its operations.
 
 Each service owns its routes (its top-level collections), its schema (named after it) and its migrations, embedded in
 its package and recorded in its own version table. Services never import each other, read each other's tables or share
-a schema. They'll talk through each other's APIs and through events. The platform in `internal/` never imports a
-service. [`internal/service`'s test](../../internal/service/boundaries_test.go) checks both on every change, so a boundary
-can't erode quietly.
+a schema. They talk only through each other's HTTP contracts ([how services talk](#how-services-talk-to-each-other)),
+and later through events. The platform in `internal/` never imports a service.
+[`internal/service`'s test](../../internal/service/boundaries_test.go) checks both on every change, so a boundary can't
+erode quietly.
 
 That keeps every service movable. Any one can later run as its own deployable (a `cmd/` of its own, hosting just it) or
 move to its own database, without changing the others. We split one out only for a concrete reason: a different
@@ -75,6 +78,34 @@ a service does once, the way every service does it, and is never deployed.
 | `webhooks` | Delivering events to the endpoints a tenant registers, from the outbox.                               | Stub                             |
 | `apps`     | The registry of apps and their manifests, and the OAuth 2.1 authorization server ([apps](apps.md)).   | Manifests                        |
 | `example`  | Notes: the reference, never deployed.                                                                 | Complete, tested                 |
+
+## How services talk to each other
+
+**A service calls another only over RPC: HTTP, against that service's own contract. Never as an in-process Go
+function, even when both run in the same process.** So any service can move to its own deployment by setting a URL,
+and every contract stays honest, since nothing reaches past it.
+
+| Piece      | How it works                                                                                                                                                                         |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| The client | Each service has a client package, written against its HTTP contract (its operations, its request and response bodies). A caller uses the client, never the service's Go package.    |
+| In-process | The default transport. The client builds an HTTP request and hands it straight to the service's `http.Handler` in the same process: no network, no port, no serialization shortcuts. |
+| Remote     | Used when `<NAME>_URL` is set (`IDENTITY_URL`, `TENANTS_URL`). The client sends the same request over the network, to wherever that service runs.                                    |
+| Failures   | In-process calls aren't retried and have no circuit breaker: the callee can't be unreachable. Remote calls get timeouts, and retries with backoff, from the client.                  |
+
+Why HTTP even in one process:
+
+- **Moving a service is a setting.** A service split into its own deployable (a `cmd/` of its own) is reached by
+  setting its URL in its callers' environments. No caller changes its code.
+- **Contracts stay honest.** An in-process function call can pass anything: a pointer into the callee's state, a type
+  only Go understands, a transaction. An HTTP request can pass only what the contract says, and the in-process
+  transport runs exactly the handler a remote call would.
+- **One way to call.** A caller doesn't know or care where the callee runs; tests exercise the same path production
+  does.
+
+**The gap.** The edge doesn't do this yet: it calls identity (`auth.Credentials`) and tenants (`auth.Workspaces`) as
+Go interfaces, wired in [`cmd/harbinger/main.go`](../../cmd/harbinger/main.go). Replacing those with identity's and
+tenants' clients is the next change to the boundaries; until it lands, those two services can't move out of the API's
+process.
 
 ## Tenancy
 
@@ -233,12 +264,44 @@ Both are Next.js on the App Router, in one pnpm workspace (`web/*`), with `web/c
   permissions policy, same-origin opener and resource policies). Everywhere but production it adds
   `X-Robots-Tag: noindex`, set from `APP_ENV` at runtime, never from a file someone has to remember to change.
   robots.txt never disallows crawling, since that would stop crawlers from reading the `noindex`.
-- **A Content-Security-Policy** on every response, in every environment, with a nonce of its own: a script runs only
-  if it carries the nonce (`'strict-dynamic'` then trusts what it loads), and the page loads from, talks to and posts
-  forms to its own site only, and can't be framed (`contentSecurityPolicy` in `web/config`). Each app's proxy makes
-  the nonce and hands it to the page on the request: Next puts it on its own scripts, and the root layout passes it to
-  the theme's. So every page renders per request, www's included, whose root layout says no part is static
-  (`instant = false`). Where this departs from the playbook: [ADR 0004](adr/0004-content-security-policy-enforced-without-report-only.md).
+- **A Content-Security-Policy** on every response, enforced: [below](#the-content-security-policy).
+
+### The Content-Security-Policy
+
+**Both apps enforce one strict policy on every response, in every environment, with no `Report-Only` phase**
+(`contentSecurityPolicy` in [`web/config`](../../web/config/index.ts)). An injected script doesn't run, nor does an
+inline event handler; the pages can't be framed; a form can't post anywhere else.
+
+| Directive                                                        | What it allows                                                                                                 |
+| ---------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `script-src 'nonce-…' 'strict-dynamic'`                          | Only a script carrying this response's nonce, and what it loads (Next's chunks). No inline allowance at all.   |
+| `style-src 'self' 'nonce-…'`                                     | Stylesheets from the site, and style elements carrying the nonce.                                              |
+| `style-src-attr 'unsafe-inline'`                                 | Style attributes: code blocks color each token with one, and React writes `style` props as attributes.         |
+| `default-src`, `font-src`, `img-src`, `connect-src`              | The site itself; for www, also where people's pictures are shown from and where the browser uploads a file to. |
+| `object-src 'none'`, `base-uri 'none'`, `frame-ancestors 'none'` | No plugins, no changing the base URL, no framing.                                                              |
+| `form-action 'self'`                                             | Forms post only to the site.                                                                                   |
+| `upgrade-insecure-requests`                                      | Everything over HTTPS, outside local and test.                                                                 |
+
+Each app's proxy makes the nonce and hands it to the page on the request: Next puts it on its own scripts, and the
+root layout passes it to the theme's. A nonce must be fresh on every response, so every page renders per request, www's
+included, whose root layout says no part is static (`instant = false`): a page built ahead of any request couldn't
+carry one.
+
+Why it's built this way:
+
+- **Enforced, with no `Report-Only` phase.** The policy is short, since the apps load almost nothing
+  from another site, and there's no reporting endpoint, nor traffic but our own to report on. A violation shows only
+  in the browser's console: a script or style added without the nonce breaks the page rather than raising a report, so
+  a change to a page is checked in a browser.
+- **Style attributes are the one inline allowance.** An attribute styles only its own element: it can't run script or
+  load anything outside what `default-src`, `img-src` and `font-src` already allow. Style elements still need the
+  nonce.
+- **The local dev server is looser.** `next dev` alone, and only with `APP_ENV=local`, may `eval` (React rebuilds
+  server errors' stacks in the browser with it) and insert style elements without the nonce (its error overlay does).
+- **Every other origin is reviewed like code.** Anything that loads from another site (analytics, a payment widget,
+  user content on a storage host) adds its origin to the policy in a change of its own.
+
+Revisit when error tracking arrives: it brings a reporting endpoint, and with it `report-to`.
 
 ## Data
 

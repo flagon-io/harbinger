@@ -10,7 +10,7 @@ const repo = join(import.meta.dirname, "..", "..", "..");
 
 const tree: Record<string, "file" | "dir"> = {
   "docs/engineering": "dir",
-  "docs/engineering/adr": "dir",
+  "docs/product": "dir",
   "docs/engineering/deployment.md": "file",
   "internal/httpapi": "dir",
   "internal/httpapi/etag.go": "file",
@@ -23,12 +23,16 @@ test("a link to another doc goes to its page on the site, keeping its anchor", (
   assert.equal(resolveRepoLink(from, "deployment.md", lookup), "/engineering/deployment");
   assert.equal(resolveRepoLink(from, "./deployment.md#rolling-back", lookup), "/engineering/deployment#rolling-back");
   assert.equal(
-    resolveRepoLink(from, "adr/0001-staging-not-previews.md", lookup),
-    "/engineering/adr/0001-staging-not-previews",
+    resolveRepoLink(from, "apps.md#decided-and-when-to-revisit", lookup),
+    "/engineering/apps#decided-and-when-to-revisit",
   );
-  assert.equal(resolveRepoLink(from, "adr/README.md", lookup), "/engineering/adr");
-  assert.equal(resolveRepoLink(from, "adr/", lookup), "/engineering/adr");
-  assert.equal(resolveRepoLink("docs/engineering/adr/README.md", "../../product/index.md", lookup), "/product");
+  assert.equal(resolveRepoLink(from, "index.md", lookup), "/engineering");
+  assert.equal(resolveRepoLink(from, "../product/index.md", lookup), "/product");
+  assert.equal(resolveRepoLink(from, "../product/", lookup), "/product");
+  assert.equal(
+    resolveRepoLink("docs/product/index.md", "../engineering/deployment.md", lookup),
+    "/engineering/deployment",
+  );
 });
 
 test("so does a link to one of the site's own pages, in content/docs", () => {
