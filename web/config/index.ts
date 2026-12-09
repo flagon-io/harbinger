@@ -98,8 +98,8 @@ const siteFiles = ["/robots.txt", "/sitemap.xml", "/manifest.webmanifest", "/ico
 /**
  * Where a request goes while the app is coming soon: every page to /, the coming-soon page, for now (307, so nothing
  * remembers it). Null for / itself, for what the page is built from (Next's assets), for what crawlers, browsers and
- * launchers read (robots.txt, the sitemap, the manifest and the icons), and for the liveness probe, which must answer
- * whether or not the app is open.
+ * launchers read (robots.txt, the sitemap, the manifest and the icons), for the brand files emails show (/brand/), and
+ * for the liveness probe, which must answer whether or not the app is open.
  */
 export function comingSoonRedirect(pathname: string): string | null {
   if (
@@ -108,6 +108,7 @@ export function comingSoonRedirect(pathname: string): string | null {
     pathname === "/favicon.ico" ||
     pathname === livenessPath ||
     pathname.startsWith("/icons/") ||
+    pathname.startsWith("/brand/") ||
     siteFiles.includes(pathname)
   ) {
     return null;

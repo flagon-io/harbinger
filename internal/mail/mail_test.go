@@ -1,9 +1,15 @@
 package mail
 
 import (
+	"bytes"
 	"encoding/json"
+	"io"
+	"mime"
+	"mime/multipart"
+	"mime/quotedprintable"
 	"net/http"
 	"net/http/httptest"
+	netmail "net/mail"
 	"strings"
 	"testing"
 
@@ -87,5 +93,90 @@ func TestResendIdempotencyKey(t *testing.T) {
 				t.Errorf("a key carries %q", secret)
 			}
 		}
+	}
+}
+
+// A message with HTML goes as multipart/alternative, its text first and its HTML second, each UTF-8 and
+// quoted-printable; one without goes as its text alone; one without text isn't sent at all.
+func TestSMTPMIME(t *testing.T) {
+	s := SMTP{From: "Harbinger <hello@x.test>"}
+	m := Message{To: "a@x.test", Subject: "Your code: 123456 — \r\nBcc: b@x.test", Text: "Your code is 123456.\n",
+		HTML: "<p>Your code is <b>123456</b>.</p>" + strings.Repeat("<span>long</span>", 100)}
+	raw, err := s.mime(m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	msg, err := netmail.ReadMessage(bytes.NewReader(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if subject, err := new(mime.WordDecoder).DecodeHeader(msg.Header.Get("Subject")); err != nil ||
+		subject != m.Subject || msg.Header.Get("Bcc") != "" {
+		t.Errorf("subject %q (%v), Bcc %q: want it encoded whole, injecting nothing", subject, err,
+			msg.Header.Get("Bcc"))
+	}
+	kind, params, err := mime.ParseMediaType(msg.Header.Get("Content-Type"))
+	if err != nil || kind != "multipart/alternative" {
+		t.Fatalf("content type %q: want multipart/alternative", kind)
+	}
+	r := multipart.NewReader(msg.Body, params["boundary"])
+	for _, want := range []struct{ kind, body string }{{"text/plain", m.Text}, {"text/html", m.HTML}} {
+		p, err := r.NextRawPart()
+		if err != nil {
+			t.Fatalf("%s: %v", want.kind, err)
+		}
+		if p.Header.Get("Content-Type") != want.kind+"; charset=utf-8" ||
+			p.Header.Get("Content-Transfer-Encoding") != "quoted-printable" {
+			t.Errorf("%s part's headers: %v", want.kind, p.Header)
+		}
+		body, err := io.ReadAll(quotedprintable.NewReader(p))
+		if err != nil || strings.ReplaceAll(string(body), "\r\n", "\n") != want.body {
+			t.Errorf("%s part: %q (%v)", want.kind, body, err)
+		}
+	}
+	if _, err := r.NextPart(); err != io.EOF {
+		t.Errorf("a third part: %v", err)
+	}
+	for line := range strings.SplitSeq(string(raw), "\r\n") {
+		if len(line) > 998 {
+			t.Fatalf("a line of %d bytes: SMTP allows 998", len(line))
+		}
+	}
+
+	raw, err = s.mime(Message{To: "a@x.test", Subject: "Hi", Text: "Just text.\n"})
+	if err != nil || !strings.Contains(string(raw), "Content-Type: text/plain; charset=utf-8\r\n") ||
+		strings.Contains(string(raw), "multipart") {
+		t.Errorf("text alone: %q %v", raw, err)
+	}
+	if _, err := s.mime(Message{To: "a@x.test", Subject: "Hi", HTML: "<p>Hi</p>"}); err == nil {
+		t.Error("HTML without text: want it refused")
+	}
+}
+
+// Resend gets the HTML beside the text when there is some, and no html when there isn't; a message without text
+// isn't sent.
+func TestResendHTML(t *testing.T) {
+	var got []map[string]any
+	srv := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		var body map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		got = append(got, body)
+	}))
+	defer srv.Close()
+	r := Resend{Key: "re_test", From: "Harbinger <hello@x.test>", Client: srv.Client(), Endpoint: srv.URL}
+	for _, m := range []Message{{To: "a@x.test", Subject: "s", Text: "t", HTML: "<p>t</p>"},
+		{To: "a@x.test", Subject: "s", Text: "t"}} {
+		if err := r.Send(t.Context(), m); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := r.Send(t.Context(), Message{To: "a@x.test", Subject: "s", HTML: "<p>t</p>"}); err == nil {
+		t.Error("HTML without text: want it refused")
+	}
+	if len(got) != 2 || got[0]["html"] != "<p>t</p>" || got[0]["text"] != "t" {
+		t.Fatalf("sent %v", got)
+	}
+	if _, ok := got[1]["html"]; ok {
+		t.Errorf("text alone sent html: %v", got[1])
 	}
 }

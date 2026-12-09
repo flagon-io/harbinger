@@ -1,0 +1,174 @@
+package mail
+
+import (
+	"bytes"
+	"embed"
+	"errors"
+	"fmt"
+	"html/template"
+	"net"
+	"net/url"
+	"strings"
+
+	"github.com/flagon-io/harbinger/internal/config"
+)
+
+// Email is what an email says, as blocks, from which a Layout composes both its parts: the plain text, and the HTML
+// on the brand's template. One source for both, so the two never say different things.
+type Email struct {
+	// Preheader is the line an inbox shows after the subject, in the HTML alone. Optional.
+	Preheader string
+	Blocks    []Block
+	// Reason is why the person got it, a sentence, for the footer: "You got this because …".
+	Reason string
+}
+
+// Block is one piece of an email: Heading, Paragraph, Code, Button, Details or Note make one.
+type Block struct {
+	Kind string
+	Text string
+	URL  string
+	Rows []Row
+}
+
+// Row is one line of a Details block: a label, such as "When", and its value.
+type Row struct{ Label, Value string }
+
+// Heading is the email's title, in the serif. The HTML's alone: the subject says it in the plain text.
+func Heading(text string) Block { return Block{Kind: "heading", Text: text} }
+
+// Paragraph is a paragraph of the email's words.
+func Paragraph(text string) Block { return Block{Kind: "paragraph", Text: text} }
+
+// Code is a one-time code: large and spaced in the HTML, on a line of its own in the plain text.
+func Code(code string) Block { return Block{Kind: "code", Text: code} }
+
+// Button is the email's action: a button in the HTML, its link written out below it for a client that hides the
+// button, and the label and link in the plain text. link is a path of www's, such as /settings/security, which the
+// layout makes absolute in the environment sending it.
+func Button(label, link string) Block { return Block{Kind: "button", Text: label, URL: link} }
+
+// Details is a table of what happened: "When", "Where", "Device".
+func Details(rows ...Row) Block { return Block{Kind: "details", Rows: rows} }
+
+// Note is a muted aside.
+func Note(text string) Block { return Block{Kind: "note", Text: text} }
+
+// Layout is where an email's links and wordmark point: www's origin in the environment sending it, so staging's
+// emails link to staging. Made by NewLayout from configuration; the zero Layout composes nothing.
+type Layout struct{ www string }
+
+// PreviewLayout is production's, for the email gallery's previews, which come out the same wherever they're made.
+var PreviewLayout = Layout{www: "https://useharbinger.com"}
+
+// NewLayout returns the layout for www at origin (https://useharbinger.com). It's https, but for a loopback host
+// locally or in tests (http://localhost:3000), as a link in an email crosses the internet.
+func NewLayout(origin string, env config.Env) (Layout, error) {
+	u, err := url.Parse(origin)
+	if err != nil || u.Host == "" || strings.TrimSuffix(u.Path, "/") != "" || u.RawQuery != "" || u.Fragment != "" {
+		return Layout{}, errors.New("mail: www's origin is not an origin, such as https://useharbinger.com")
+	}
+	loopback := u.Hostname() == "localhost" || net.ParseIP(u.Hostname()).IsLoopback()
+	if u.Scheme != "https" && (u.Scheme != "http" || !loopback || (env != config.EnvLocal && env != config.EnvTest)) {
+		return Layout{}, fmt.Errorf("mail: www's origin must be https in %s", env)
+	}
+	return Layout{www: u.Scheme + "://" + u.Host}, nil
+}
+
+// URL is www's page at path, absolute.
+func (l Layout) URL(path string) string { return l.www + path }
+
+// logo is the wordmark's two PNGs, each on its own ground so it reads whatever a client does to the colors around it:
+// void on bone for a light client, bone on void for a dark one. Drawn at 2x, shown at Width by Height.
+type logo struct {
+	Light, Dark   string
+	Width, Height int
+}
+
+// wordmark is the one place every email's wordmark is named: its two files on www (web/www/public/brand/email, the
+// docs gallery's assets keyed by the same names) and the size it's shown at. A new wordmark changes these and nothing
+// else.
+var wordmark = logo{
+	Light:  "/brand/email/wordmark-void-on-bone@2x.png",
+	Dark:   "/brand/email/wordmark-bone-on-void@2x.png",
+	Width:  156,
+	Height: 40,
+}
+
+// Compose builds the message to to: its plain text and its HTML, both from e. It panics on the zero Layout, as a
+// service sending email without one is a mistake to catch in its tests, never a reason to send links to nowhere.
+func (l Layout) Compose(to, subject string, e Email) Message {
+	if l.www == "" {
+		panic("mail: an email composed without a layout (mail.NewLayout)")
+	}
+	blocks := make([]Block, len(e.Blocks))
+	for i, b := range e.Blocks {
+		if b.Kind == "button" {
+			b.URL = l.URL(b.URL)
+		}
+		blocks[i] = b
+	}
+	e.Blocks = blocks
+	return Message{To: to, Subject: subject, Text: l.text(e), HTML: l.html(subject, e)}
+}
+
+// text is e as plain text: each block a paragraph, a heading left to the subject, then the footer.
+func (l Layout) text(e Email) string {
+	var b strings.Builder
+	for _, block := range e.Blocks {
+		switch block.Kind {
+		case "heading":
+			continue
+		case "button":
+			b.WriteString(block.Text + ": " + block.URL + "\n")
+		case "details":
+			for _, r := range block.Rows {
+				b.WriteString(r.Label + ": " + r.Value + "\n")
+			}
+		default:
+			b.WriteString(block.Text + "\n")
+		}
+		b.WriteString("\n")
+	}
+	b.WriteString("-- \n")
+	if e.Reason != "" {
+		b.WriteString(e.Reason + "\n")
+	}
+	b.WriteString("Harbinger is made by Flagon, Inc. " + l.URL("/") + "\n")
+	return b.String()
+}
+
+//go:embed email.tmpl
+var templates embed.FS
+
+var page = template.Must(template.New("").Funcs(template.FuncMap{
+	"sans": func() template.CSS {
+		return `-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif`
+	},
+	"serif": func() template.CSS { return `Georgia,'Times New Roman',Times,serif` },
+	"mono": func() template.CSS {
+		return `ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace`
+	},
+	// Outlook on Windows draws with Word, which ignores max-width: a fixed 600-pixel table, in comments only it
+	// reads, holds the message to it. html/template drops a template's comments, so they're written by these.
+	"outlook":         func(s string) template.HTML { return template.HTML("<!--[if mso]>" + s + "<![endif]-->") },
+	"notOutlookStart": func() template.HTML { return "<!--[if !mso]><!-->" },
+	"notOutlookEnd":   func() template.HTML { return "<!--<![endif]-->" },
+}).ParseFS(templates, "email.tmpl"))
+
+// html is e on the brand's template: every value escaped by html/template, so a name someone chose (a workspace's,
+// an app's) is only ever text.
+func (l Layout) html(subject string, e Email) string {
+	var b bytes.Buffer
+	err := page.ExecuteTemplate(&b, "email", struct {
+		Email
+		Subject string
+		Home    string
+		Logo    logo
+	}{e, subject, l.URL("/"), logo{Light: l.URL(wordmark.Light),
+		Dark: l.URL(wordmark.Dark), Width: wordmark.Width, Height: wordmark.Height}})
+	if err != nil {
+		panic(fmt.Sprintf("mail: the email template: %v", err)) // the template and its data are ours alone
+	}
+	return b.String()
+}
