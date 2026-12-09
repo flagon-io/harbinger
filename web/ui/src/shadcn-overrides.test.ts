@@ -36,6 +36,23 @@ const overrides: Override[] = [
     ],
   },
   {
+    id: "button-shape",
+    ours: "styles/globals.css",
+    canaries: [
+      {
+        file: "components/ui/button.tsx",
+        has: /cva\(\s*"group\/button /,
+        because: "every button carries group/button, the class our shape matches",
+      },
+      { file: "components/ui/button.tsx", has: /\brounded-md\b/, because: "a button's corners are rounded" },
+      {
+        file: "components/ui/button-group.tsx",
+        has: /rounded-r-none/,
+        because: "a group squares its buttons' inner corners itself, which a slant would undo",
+      },
+    ],
+  },
+  {
     id: "checkbox-indeterminate",
     ours: "styles/globals.css",
     canaries: [

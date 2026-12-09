@@ -221,6 +221,40 @@ test("shadcn's danger button and badge still carry the class the solid rule matc
   }
 });
 
+// Every button's shape is the brand's, shaped only where the browser can (corner-shape, so the focus ring follows it,
+// never clip-path, which would cut the ring off), the brand's fallback everywhere else; a louder button (cta) sets
+// the same variables on itself.
+test("a button's shape comes from the brand, shaped only where the browser can, and never clipped", () => {
+  const rule = (selector: string) => {
+    const m = new RegExp(`\\n {0,2}${selector.replace(/[.\\/[\]()]/g, "\\$&")} \\{([^}]*)\\}`).exec(css);
+    assert.ok(m, `globals.css has no ${selector}`);
+    return m[1];
+  };
+  assert.match(rule(".group\\/button"), /border-radius: var\(--control-radius\);/);
+  assert.match(
+    css,
+    /@supports \(corner-shape: bevel\) \{\n {2}\.group\\\/button \{\n {4}border-radius: var\(--control-shape\);\n {4}corner-shape: var\(--control-corner-shape\);/,
+  );
+  assert.doesNotMatch(css, /\.group\\\/button[^{]*\{[^}]*clip-path/);
+  const cta = /@utility cta \{([^}]*)\}/.exec(css)?.[1] ?? "";
+  for (const v of ["shape", "case", "tracking"]) assert.match(cta, new RegExp(`--control-${v}: var\\(--cta-${v}\\);`));
+});
+
+test("flare's buttons slant forward, the marketing site's further, and are square where they can't", () => {
+  const flare = readFileSync(new URL("../themes/flare.css", import.meta.url), "utf8");
+  assert.match(flare, /--control-radius: 0;/);
+  assert.match(flare, /--control-corner-shape: bevel;/);
+  const slant = (token: string) => {
+    // The top-left and bottom-right corners, beveled the full height: one straight side each, leaning the same way.
+    const m = new RegExp(`${token}: ([\\d.]+)em 0 \\1em 0 / 100% 0 100% 0;`).exec(flare);
+    assert.ok(m, `${token} slants both sides alike`);
+    return Number(m[1]);
+  };
+  assert.ok(slant("--control-shape") < slant("--cta-shape"), "the app leans less than the marketing site");
+  assert.match(flare, /--control-case: none;/, "the app's labels are in sentence case");
+  assert.match(flare, /--cta-case: uppercase;/, "the marketing site's are in capitals");
+});
+
 // The band is the one fill that ignores the theme: Acid with void text, in light mode too.
 test("the band is the same Acid, with void text, in both themes", () => {
   assert.equal(themes.light.get("--band"), themes.dark.get("--band"));
