@@ -1,5 +1,5 @@
 ---
-title: Brand
+title: Brand system
 description: The mark, Reaper, and its lockups; the system, Flare with Acid; the type; and the rules they keep.
 kind: explanation
 owner: "@syntaqx"

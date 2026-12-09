@@ -19,7 +19,7 @@ it's built.
 
 ## Pages
 
-- [Brand](brand.md): the mark and its lockups, Flare with Acid, the type, and the rules they keep.
+- [Brand system](brand.md): the mark and its lockups, Flare with Acid, the type, and the rules they keep.
 - [Building on shadcn](shadcn.md): shadcn's files never edited, every override of ours marked with why, and an update
   that takes shadcn's latest and drops what it has since fixed.
 
