@@ -103,8 +103,8 @@ test("LinkedIn's logo is the [in] bug, in LinkedIn's blue, and never muted", () 
 
 test("a logo's hover is its own color, unless it's too dark to see on a dark page", () => {
   assert.equal(brandColor(socialIcons.discord), "#5865F2");
-  assert.equal(brandColor(socialIcons.twitch), "#9146FF");
-  for (const dark of ["github", "x", "tiktok", "threads"] as const) {
+  assert.equal(brandColor(socialIcons.youtube), "#FF0000");
+  for (const dark of ["github", "x", "tiktok"] as const) {
     assert.equal(brandColor(socialIcons[dark]), undefined, dark);
   }
 });

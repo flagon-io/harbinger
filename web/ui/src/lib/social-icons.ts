@@ -1,39 +1,12 @@
 // The logos SocialIcon draws: other companies', from simple-icons, or our own copy of a company's official file where
 // simple-icons has none. Kept free of React, so a site's tests can check what it links to against them.
-import {
-  siBluesky,
-  siDiscord,
-  siFacebook,
-  siGithub,
-  siInstagram,
-  siMastodon,
-  siReddit,
-  siThreads,
-  siTiktok,
-  siTwitch,
-  siX,
-  siYoutube,
-} from "simple-icons";
+import { siDiscord, siGithub, siTiktok, siX, siYoutube } from "simple-icons";
 
 import { linkedinLogo } from "./linkedin-logo.ts";
 
 // Each logo on its own too, for a page that shows one in the browser, such as the docs' example, so it ships that one
 // rather than every logo in socialIcons.
-export {
-  linkedinLogo,
-  siBluesky,
-  siDiscord,
-  siFacebook,
-  siGithub,
-  siInstagram,
-  siMastodon,
-  siReddit,
-  siThreads,
-  siTiktok,
-  siTwitch,
-  siX,
-  siYoutube,
-};
+export { linkedinLogo, siDiscord, siGithub, siTiktok, siX, siYoutube };
 
 /**
  * A company's logo, in one color: simple-icons' shape (its title, color and path), with the drawing's viewBox when it
@@ -61,17 +34,10 @@ export type SocialLogo = {
  * first links to it, or shows where it will be.
  */
 export const socialIcons = {
-  bluesky: siBluesky,
   discord: siDiscord,
-  facebook: siFacebook,
   github: siGithub,
-  instagram: siInstagram,
   linkedin: linkedinLogo,
-  mastodon: siMastodon,
-  reddit: siReddit,
-  threads: siThreads,
   tiktok: siTiktok,
-  twitch: siTwitch,
   x: siX,
   youtube: siYoutube,
 } as const satisfies Record<string, SocialLogo>;
