@@ -96,6 +96,7 @@ type pwned struct {
 }
 
 func newPwned(t *testing.T, breached ...string) (*pwned, identity.PwnedPasswords) {
+	t.Helper()
 	p := &pwned{breached: breached}
 	srv := httptest.NewServer(p)
 	t.Cleanup(srv.Close)
@@ -142,7 +143,10 @@ type api struct {
 
 // newAPI is the API as tests run it, its requests from a client of their own (newClient): the client limits count
 // in the shared test database, across tests and runs.
-func newAPI(t *testing.T) *api { return newAPIIn(t, config.EnvTest) }
+func newAPI(t *testing.T) *api {
+	t.Helper()
+	return newAPIIn(t, config.EnvTest)
+}
 
 func newAPIIn(t *testing.T, env config.Env) *api {
 	t.Helper()

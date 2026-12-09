@@ -409,7 +409,9 @@ type Error struct {
 	Errors  map[string][]string `json:"errors,omitempty" doc:"The fields at fault, by dot path, and what's wrong with each." example:"{\"slug\":[\"The slug must be at least 3 characters.\"]}"`
 }
 
-func (e *Error) Error() string  { return e.Message }
+func (e *Error) Error() string { return e.Message }
+
+// GetStatus is the response's HTTP status, which Huma reads (huma.StatusError).
 func (e *Error) GetStatus() int { return e.status }
 
 // NewError returns the error shape with status and message: what an operation returns for an error it expects, such

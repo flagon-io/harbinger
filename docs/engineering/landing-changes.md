@@ -40,6 +40,16 @@ for.
   where the code is right as it is, a `//nolint:<linter>` on that line says why, and `nolintlint` fails one that
   doesn't, or that suppresses nothing.
 
+Left off on purpose, until something changes:
+
+- **`errchkjson`**: its findings are JSON written to a response or marshalled in a test, where there's no one to tell
+  of an error.
+- **`musttag`**: its findings are tests decoding answers into untagged structs, which `encoding/json` matches by name.
+- **`nilnil`**: an operation answering 204 returns `nil, nil`, as Huma has it.
+- **`canonicalheader`**: our headers keep the spelling their specifications give (`MCP-Protocol-Version`,
+  `RateLimit-Policy`), and `http.Header` canonicalizes them anyway.
+- **`testifylint`**: we don't use testify.
+
 ## Merge when ready
 
 Work merges as soon as it's ready: reviewed, green and wanted. Independent pull requests go in parallel, in whatever

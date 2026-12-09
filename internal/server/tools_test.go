@@ -77,8 +77,10 @@ func TestTools(t *testing.T) {
 	input, _ := tool["inputSchema"].(map[string]any)
 	props, _ := input["properties"].(map[string]any)
 	annotations, _ := tool["annotations"].(map[string]any)
+	readOnly, _ := annotations["readOnlyHint"].(bool)
+	destructive, isBool := annotations["destructiveHint"].(bool)
 	if tool["name"] != "get-workspace-who" || tool["title"] != "Who, in a workspace" || props["workspace_id"] == nil ||
-		annotations["readOnlyHint"] != true || annotations["destructiveHint"] != false || tool["outputSchema"] == nil {
+		!readOnly || !isBool || destructive || tool["outputSchema"] == nil {
 		t.Errorf("the tool: %v", tool)
 	}
 

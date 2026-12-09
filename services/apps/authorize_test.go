@@ -110,7 +110,7 @@ func session(user uuid.UUID, ago time.Duration) auth.Principal {
 		SignedInAt: time.Now().Add(-ago)}
 }
 
-func (c *consent) post(p auth.Principal, path string, body any, out any) *httptest.ResponseRecorder {
+func (c *consent) post(p auth.Principal, path string, body, out any) *httptest.ResponseRecorder {
 	c.t.Helper()
 	raw, _ := json.Marshal(body)
 	req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(string(raw)))

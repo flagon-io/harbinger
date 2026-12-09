@@ -120,9 +120,9 @@ func (c credentials) Authenticate(ctx context.Context, secret string) (auth.Prin
 	return c.identity.Authenticate(ctx, secret)
 }
 
-// connect points the clients at the services in.URLs names, remotely, with the internal token; the rest stay in
-// process.
-func (p *platform) connect(in config.Internal) {
+// connect is p with its clients pointed at the services in.URLs names, remotely, with the internal token; the rest
+// stay in process.
+func (p platform) connect(in config.Internal) platform {
 	if u := in.URLs["apps"]; u != "" {
 		p.appsClient = appsclient.New(rpc.Remote(u, in.Token))
 	}
@@ -133,6 +133,7 @@ func (p *platform) connect(in config.Internal) {
 		p.identityClient = identityclient.New(rpc.Remote(u, in.Token))
 	}
 	p.wire()
+	return p
 }
 
 // internal is each service's internal handler, by name: what the internal listener serves (rpc.Serve).
@@ -193,32 +194,35 @@ func main() {
 	if len(os.Args) > 1 {
 		cmd = os.Args[1]
 	}
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
-
-	var err error
-	switch cmd {
-	case "serve":
-		err = serve(ctx, os.Getenv)
-	case "migrate":
-		err = runMigrate(ctx, os.Getenv)
-	case "seed":
-		err = runSeed(ctx, os.Getenv, os.Args[2:])
-	case "release":
-		err = release(ctx, os.Getenv)
-	case "emails":
-		err = runEmails(os.Args[2:])
-	case "database-hosts":
-		databaseHosts(os.Stdout, os.Getenv)
-	case "healthcheck":
-		err = healthcheck(ctx, os.Getenv("PORT"))
-	default:
-		err = fmt.Errorf("unknown command %q: serve, migrate, seed, release, emails, database-hosts or healthcheck",
-			cmd)
-	}
-	if err != nil {
+	if err := command(cmd); err != nil {
 		fmt.Fprintln(os.Stderr, "harbinger:", err)
 		os.Exit(1)
+	}
+}
+
+// command runs cmd until it's done or the process is told to stop (SIGINT, SIGTERM).
+func command(cmd string) error {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	switch cmd {
+	case "serve":
+		return serve(ctx, os.Getenv)
+	case "migrate":
+		return runMigrate(ctx, os.Getenv)
+	case "seed":
+		return runSeed(ctx, os.Getenv, os.Args[2:])
+	case "release":
+		return release(ctx, os.Getenv)
+	case "emails":
+		return runEmails(os.Args[2:])
+	case "database-hosts":
+		databaseHosts(os.Stdout, os.Getenv)
+		return nil
+	case "healthcheck":
+		return healthcheck(ctx, os.Getenv("PORT"))
+	default:
+		return fmt.Errorf("unknown command %q: serve, migrate, seed, release, emails, database-hosts or healthcheck",
+			cmd)
 	}
 }
 
@@ -351,8 +355,7 @@ func serve(ctx context.Context, getenv func(string) string) error {
 		return err
 	}
 	defer pool.Close()
-	p := newPlatform(pool, sender, pwned)
-	p.connect(in)
+	p := newPlatform(pool, sender, pwned).connect(in)
 	p.identity.WithAvatars(avatars).WithLayout(layout)
 	p.apps.WithPublicURL(cfg.PublicURL, cfg.MCPPublicURL).WithLayout(layout)
 	p.tenants.WithMail(sender).WithLayout(layout)

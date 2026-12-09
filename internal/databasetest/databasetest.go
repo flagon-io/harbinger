@@ -42,9 +42,9 @@ func SuperuserURL() string { return env("HARBINGER_TEST_DATABASE_SUPERUSER_URL",
 
 // Open migrates sources into the test database and returns a pool on it as the app role, closed when t ends. Tests
 // share the database: each makes its own tenants (NewTenant), so none sees another's rows.
-func Open(t testing.TB, sources ...migrate.Source) *pgxpool.Pool {
-	t.Helper()
-	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+func Open(tb testing.TB, sources ...migrate.Source) *pgxpool.Pool {
+	tb.Helper()
+	ctx, cancel := context.WithTimeout(tb.Context(), 30*time.Second)
 	defer cancel()
 	pool, err := database.Open(ctx, AppURL())
 	if err == nil {
@@ -52,13 +52,13 @@ func Open(t testing.TB, sources ...migrate.Source) *pgxpool.Pool {
 	}
 	if err != nil {
 		if os.Getenv("CI") != "" {
-			t.Fatalf("the test database: %v", err)
+			tb.Fatalf("the test database: %v", err)
 		}
-		t.Skipf("no test database (run make up): %v", err)
+		tb.Skipf("no test database (run make up): %v", err)
 	}
-	t.Cleanup(pool.Close)
+	tb.Cleanup(pool.Close)
 	if err := migrate.Up(ctx, slog.New(slog.DiscardHandler), OwnerURL(), sources); err != nil {
-		t.Fatalf("migrating: %v", err)
+		tb.Fatalf("migrating: %v", err)
 	}
 	return pool
 }

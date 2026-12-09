@@ -18,16 +18,16 @@ import (
 
 // seededAccounts are four people in two workspaces no other test or run uses (the test database is shared, so never
 // seed.Accounts): someone new, an owner and a member of the first, and someone in both.
-func seededAccounts() (accounts []seed.Account, first, second seed.Workspace) {
+func seededAccounts() (accounts []seed.Account, first seed.Workspace) {
 	first = seed.Workspace{ID: uuid.NewV7(), Name: "First Seeded", Slug: slug("first")}
-	second = seed.Workspace{ID: uuid.NewV7(), Name: "Second Seeded", Slug: slug("second")}
+	second := seed.Workspace{ID: uuid.NewV7(), Name: "Second Seeded", Slug: slug("second")}
 	return []seed.Account{
 		{ID: uuid.NewV7(), Name: "New"},
 		{ID: uuid.NewV7(), Name: "Owner", Memberships: []seed.Membership{{Workspace: first, Role: auth.RoleOwner}}},
 		{ID: uuid.NewV7(), Name: "Member", Memberships: []seed.Membership{{Workspace: first, Role: auth.RoleMember}}},
 		{ID: uuid.NewV7(), Name: "Both", Memberships: []seed.Membership{
 			{Workspace: second, Role: auth.RoleOwner}, {Workspace: first, Role: auth.RoleAdmin}}},
-	}, first, second
+	}, first
 }
 
 func (a *api) seed(mode seed.Mode, accounts []seed.Account) {
@@ -79,7 +79,7 @@ func (a *api) setRole(workspace, user uuid.UUID, role auth.Role) {
 // Seeding what's missing again leaves what's changed since as it is: a role, and a workspace someone made.
 func TestSeedMissingTwiceIsANoOp(t *testing.T) {
 	a := newAPI(t)
-	accounts, first, _ := seededAccounts()
+	accounts, first := seededAccounts()
 	newcomer, member := accounts[0], accounts[2]
 	a.seed(seed.Missing, accounts)
 	for _, acct := range accounts {
@@ -103,7 +103,7 @@ func TestSeedMissingTwiceIsANoOp(t *testing.T) {
 // seeded person out of a workspace they made since, which stays, with nobody in it. Nobody else is touched.
 func TestSeedResetRestoresMemberships(t *testing.T) {
 	a := newAPI(t)
-	accounts, first, _ := seededAccounts()
+	accounts, first := seededAccounts()
 	newcomer, member := accounts[0], accounts[2]
 	a.seed(seed.Reset, accounts)
 	a.setRole(first.ID, member.ID, auth.RoleOwner)
@@ -137,7 +137,7 @@ func TestSeedResetRestoresMemberships(t *testing.T) {
 // while it redirected, and leaves the slug it moved to free for anyone.
 func TestSeedResetTakesBackAMovedSlug(t *testing.T) {
 	a := newAPI(t)
-	accounts, first, _ := seededAccounts()
+	accounts, first := seededAccounts()
 	owner := accounts[1]
 	a.seed(seed.Reset, accounts)
 	moved := slug("moved")
@@ -157,7 +157,7 @@ func TestSeedResetTakesBackAMovedSlug(t *testing.T) {
 // Two seedings at once take turns and both finish; a slug that's another workspace's is never taken from it.
 func TestSeedConcurrentlyAndRefuses(t *testing.T) {
 	a := newAPI(t)
-	accounts, _, _ := seededAccounts()
+	accounts, _ := seededAccounts()
 	var wg sync.WaitGroup
 	errs := make([]error, 4)
 	for i := range errs {

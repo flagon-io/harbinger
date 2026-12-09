@@ -1,6 +1,7 @@
 package config
 
 import (
+	"errors"
 	"fmt"
 	"net/url"
 )
@@ -39,7 +40,7 @@ func LoadInternal(getenv func(string) string) (Internal, error) {
 		in.URLs[name], remote = v, true
 	}
 	if remote && len(in.Token) < 32 {
-		return Internal{}, fmt.Errorf("INTERNAL_TOKEN is not set, or shorter than 32 characters: it's required with " +
+		return Internal{}, errors.New("INTERNAL_TOKEN is not set, or shorter than 32 characters: it's required with " +
 			"INTERNAL_PORT or any service's URL")
 	}
 	return in, nil

@@ -44,7 +44,7 @@ func FromEnv(getenv func(string) string, env config.Env, version string, log *sl
 		return nil, nil
 	}
 	if key == "" {
-		return nil, fmt.Errorf(`POSTHOG_KEY is not set: a project's key, or "off"`)
+		return nil, errors.New(`POSTHOG_KEY is not set: a project's key, or "off"`)
 	}
 	if !projectKey.MatchString(key) {
 		return nil, errors.New("POSTHOG_KEY is not a project's key")

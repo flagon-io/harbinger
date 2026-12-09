@@ -47,6 +47,7 @@ type documents struct {
 }
 
 func newDocuments(t *testing.T) *documents {
+	t.Helper()
 	d := &documents{body: map[string]string{}, cache: map[string]string{}, hits: map[string]int{}}
 	maps.Copy(d.body, fixtures)
 	d.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

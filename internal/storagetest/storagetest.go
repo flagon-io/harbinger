@@ -39,20 +39,20 @@ func Config() storage.Config {
 }
 
 // Open returns the test bucket, made if it's missing.
-func Open(t testing.TB) *storage.Bucket {
-	t.Helper()
+func Open(tb testing.TB) *storage.Bucket {
+	tb.Helper()
 	c := Config()
-	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+	ctx, cancel := context.WithTimeout(tb.Context(), 20*time.Second)
 	defer cancel()
 	if err := prepare(ctx, c); err != nil {
 		if os.Getenv("CI") != "" {
-			t.Fatalf("the test bucket: %v", err)
+			tb.Fatalf("the test bucket: %v", err)
 		}
-		t.Skipf("no test bucket (run make up): %v", err)
+		tb.Skipf("no test bucket (run make up): %v", err)
 	}
 	b, err := storage.New(c)
 	if err != nil {
-		t.Fatal(err)
+		tb.Fatal(err)
 	}
 	return b
 }

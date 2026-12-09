@@ -10,6 +10,8 @@ import (
 	"github.com/flagon-io/harbinger/internal/scope"
 )
 
+// AuthorizationServerMetadataPath is where the authorization server's metadata is.
+//
 // The metadata a client reads to find how to authorize (docs/engineering/apps.md#endpoints): the authorization
 // server's (RFC 8414), and the REST API's as a protected resource (RFC 9728). Every URL in them is built from the
 // API's public URL, never from a request's Host, so a request can't make them point elsewhere.

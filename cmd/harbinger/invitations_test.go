@@ -169,7 +169,7 @@ func TestInvitationsAreLimited(t *testing.T) {
 		t.Errorf("%d emails to one address after 6 sends, want 5", got)
 	}
 	for i := 6; i < 50; i++ {
-		if code, _ := a.invite(alice.Token, acme, fmt.Sprintf(`{"email":"%s","role":"member"}`, address("p"))); code != 201 {
+		if code, _ := a.invite(alice.Token, acme, fmt.Sprintf(`{"email":%q,"role":"member"}`, address("p"))); code != 201 {
 			t.Fatalf("invitation %d: %d", i+1, code)
 		}
 	}

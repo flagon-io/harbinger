@@ -43,13 +43,23 @@ type upload struct {
 	UploadExpiresAt time.Time         `json:"upload_expires_at"`
 }
 
-// png is the start of a PNG file: what the API checks a picture by.
-var png = append([]byte("\x89PNG\r\n\x1a\n"), bytes.Repeat([]byte{0}, 56)...)
+// avatarKey is the key in the bucket that an avatar's URL ends with.
+func avatarKey(t *testing.T, url string) string {
+	t.Helper()
+	i := strings.Index(url, "avatars/")
+	if i < 0 {
+		t.Fatalf("%s isn't an avatar's URL", url)
+	}
+	return url[i:]
+}
 
-func (a *api) startUpload(token, contentType string, size int) (int, upload, string) {
+// png is the start of a PNG file: what the API checks a picture by.
+var png = append([]byte("\x89PNG\r\n\x1a\n"), make([]byte, 56)...)
+
+// startUpload asks to upload a PNG of size bytes.
+func (a *api) startUpload(token string, size int) (int, upload, string) {
 	a.t.Helper()
-	rec := a.do(token, http.MethodPost, "/users/me/avatars",
-		`{"content_type":"`+contentType+`","size":`+strconv.Itoa(size)+`}`)
+	rec := a.do(token, http.MethodPost, "/users/me/avatars", `{"content_type":"image/png","size":`+strconv.Itoa(size)+`}`)
 	var up upload
 	if rec.Code == http.StatusCreated {
 		if err := json.Unmarshal(rec.Body.Bytes(), &up); err != nil {
@@ -82,7 +92,7 @@ func putFile(t *testing.T, up upload, body []byte) {
 // uploaded is a picture of the person's, uploaded and ready to set.
 func (a *api) uploaded(token string, body []byte) upload {
 	a.t.Helper()
-	status, up, answer := a.startUpload(token, "image/png", len(body))
+	status, up, answer := a.startUpload(token, len(body))
 	if status != http.StatusCreated {
 		a.t.Fatalf("starting an upload: %d %s", status, answer)
 	}
@@ -95,7 +105,7 @@ func (a *api) uploaded(token string, body []byte) upload {
 func TestSetYourAvatar(t *testing.T) {
 	a, bucket := newAvatarAPI(t)
 	ada := a.person("ada")
-	status, up, body := a.startUpload(ada.Token, "image/png", len(png))
+	status, up, body := a.startUpload(ada.Token, len(png))
 	if status != http.StatusCreated || !strings.HasPrefix(up.UploadURL, "http") ||
 		up.UploadHeaders["Content-Type"] != "image/png" || time.Until(up.UploadExpiresAt) > identity.AvatarUploadTTL ||
 		time.Until(up.UploadExpiresAt) < identity.AvatarUploadTTL-time.Minute {
@@ -134,8 +144,7 @@ func TestSetYourAvatar(t *testing.T) {
 		t.Fatalf("replacing it: %d %s", status, body)
 	}
 	second := *u.AvatarURL
-	nextKey := second[strings.Index(second, "avatars/"):]
-	firstKey := first[strings.Index(first, "avatars/"):]
+	nextKey, firstKey := avatarKey(t, second), avatarKey(t, first)
 	if _, err := bucket.Stat(t.Context(), firstKey); !errors.Is(err, storage.ErrNoObject) {
 		t.Errorf("the replaced picture's file: %v, want it deleted", err)
 	}
@@ -195,7 +204,7 @@ func TestAvatarsByToken(t *testing.T) {
 	ada := a.person("ada")
 	reader, _ := a.plantToken(ada.User.ID, []string{"user:read"}, nil)
 	writer, _ := a.plantToken(ada.User.ID, []string{"user:write"}, nil)
-	if status, _, _ := a.startUpload(reader, "image/png", 64); status != http.StatusForbidden {
+	if status, _, _ := a.startUpload(reader, 64); status != http.StatusForbidden {
 		t.Errorf("by a token without user:write: %d, want 403", status)
 	}
 	up := a.uploaded(writer, png)
@@ -209,7 +218,7 @@ func TestAvatarsByToken(t *testing.T) {
 func TestAvatarsWithoutStorage(t *testing.T) {
 	a := newAPI(t)
 	ada := a.person("ada")
-	status, _, body := a.startUpload(ada.Token, "image/png", 64)
+	status, _, body := a.startUpload(ada.Token, 64)
 	if status != http.StatusServiceUnavailable || !strings.Contains(body, "Avatars aren't available yet.") {
 		t.Errorf("starting an upload: %d %s, want 503 saying why", status, body)
 	}

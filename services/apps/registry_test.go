@@ -1,6 +1,7 @@
 package apps_test
 
 import (
+	"bytes"
 	"errors"
 	"strings"
 	"testing"
@@ -154,7 +155,7 @@ func TestPublishedVersionsAreImmutable(t *testing.T) {
 		WHERE id = $1 RETURNING manifest_sha256, manifest_version`, id).Scan(&edited, &mv); err != nil {
 		t.Fatal(err)
 	}
-	if len(hash) != 32 || string(edited) == string(hash) || mv != 1 {
+	if len(hash) != 32 || bytes.Equal(edited, hash) || mv != 1 {
 		t.Errorf("a draft edited: hash %x then %x, manifest_version %d", hash, edited, mv)
 	}
 	if _, err := pool.Exec(ctx, `UPDATE apps.app_versions SET state = 'published', published_at = now()
