@@ -41,6 +41,11 @@ import (
 //     (so making tokens buys no more), else per client network, and every answer says where the caller stands (RateLimit-Policy, RateLimit). Past it, 429 with
 //     Retry-After, before the operation runs.
 //
+//   - Tool calls: the MCP server's tools/call is served through here too (dispatch), with no token: its principal,
+//     proved at /mcp, comes in a context key only the dispatcher sets, so no header can forge one. It reaches only
+//     an operation that's a tool (httpapi.Tool), anything else being 404, and isn't counted again: the MCP request
+//     that carried it was. From there it's checked like any request.
+//
 // With none set (the OpenAPI document, tests of the platform alone), no request has a user, and none is counted.
 type Edge struct {
 	Credentials auth.Credentials
@@ -55,7 +60,15 @@ const WorkspaceParam = httpapi.WorkspaceParam
 func (e Edge) middleware(api huma.API) func(huma.Context, func(huma.Context)) {
 	return func(hctx huma.Context, next func(huma.Context)) {
 		ctx := hctx.Context()
-		if secret, ok := bearer(hctx.Header("Authorization")); ok && e.Credentials != nil {
+		p, dispatched := ctx.Value(dispatchedKey{}).(auth.Principal)
+		switch {
+		case dispatched && (!httpapi.IsTool(hctx.Operation()) || p.Resource != auth.ResourceMCP):
+			_ = huma.WriteErr(api, hctx, http.StatusNotFound, "There's no such tool.")
+			return
+		case dispatched: // a tool call (dispatch): its principal proved at /mcp, its request counted there
+			ctx = auth.WithPrincipal(ctx, p)
+		}
+		if secret, ok := bearer(hctx.Header("Authorization")); ok && e.Credentials != nil && !dispatched {
 			p, err := e.Credentials.Authenticate(ctx, secret)
 			switch {
 			case err == nil && p.Kind == credential.OAuthAccessToken && p.Resource != resourceOf(hctx):
@@ -80,7 +93,7 @@ func (e Edge) middleware(api huma.API) func(huma.Context, func(huma.Context)) {
 				return
 			}
 		}
-		if e.Limits != nil {
+		if e.Limits != nil && !dispatched {
 			r := e.Limits.Take(ctx, ratelimit.Caller(ctx))
 			for name, value := range e.Limits.Headers(r) {
 				hctx.SetHeader(name, value)
@@ -121,8 +134,9 @@ func bearerToken(secret string) bool {
 	return false
 }
 
-// resourceOf is the resource an operation belongs to, which an OAuth access token must have been issued for: every
-// operation is the REST API's. The MCP server's tool calls will be its own, marked by the dispatcher that serves them.
+// resourceOf is the resource a request with a bearer token belongs to, which an OAuth access token must have been
+// issued for: the REST API's, always. The MCP server's tool calls are its own, and carry no token: the dispatcher
+// hands the edge their principal (dispatch).
 func resourceOf(huma.Context) auth.Resource { return auth.ResourceAPI }
 
 type rejectedTokenKey struct{}

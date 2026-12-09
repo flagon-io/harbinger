@@ -178,7 +178,7 @@ func New(mux *http.ServeMux, publicURL string) huma.API {
 	// An Accept naming nothing the API can produce is 406, not JSON anyway. Saying nothing, or */*, still gets JSON
 	// (acceptAnything).
 	cfg.NoFormatFallback = true
-	cfg.OnAddOperation = append(cfg.OnAddOperation, requireDocs, documentVersion)
+	cfg.OnAddOperation = append(cfg.OnAddOperation, requireDocs, documentVersion, requireTool)
 	cfg.CreateHooks = nil // DefaultConfig's adds $schema to bodies and Link headers to responses: ours are bare
 	cfg.SchemasPath = ""
 	cfg.OpenAPIPath = OpenAPIPath
