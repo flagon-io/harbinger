@@ -2,8 +2,9 @@ import { Suspense } from "react";
 
 import { FinePrint, FinePrintLinks } from "./_auth/fine-print";
 
-// The account pages (signing in, signing up, and later resetting a password or accepting an invite): their own,
-// without the site's header and footer, so there's nothing to wander off to; only one quiet row of policies under them.
+// The account pages (signing in and up, accepting an invitation, making a workspace, and later resetting a password):
+// their own, without the site's header and footer, so there's nothing to wander off to; only one quiet row of policies
+// under them.
 export default function AuthLayout({ children }: LayoutProps<"/">) {
   return (
     <div className="flex min-h-svh flex-col">

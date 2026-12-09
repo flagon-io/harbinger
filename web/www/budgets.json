@@ -12,7 +12,7 @@
     "/contact": 250,
     "/invitations/[invitationId]": 195,
     "/login": 210,
-    "/new": 255,
+    "/new": 200,
     "/oauth/authorize": 210,
     "/open-source": 250,
     "/platform": 250,
