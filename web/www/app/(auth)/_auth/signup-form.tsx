@@ -20,7 +20,7 @@ import { signUp, type FormState } from "@/app/actions";
 import { formMessage } from "@/lib/forms";
 import {
   PASSWORD_MAX_LENGTH,
-  PASSWORD_MIN_LENGTH,
+  PASSWORD_SHORT_MIN_LENGTH,
   type PasswordHint,
   passwordHint,
   passwordHintText,
@@ -119,7 +119,7 @@ export function SignupForm({ returnTo }: { returnTo?: string }) {
               <FormField
                 id="password"
                 label="Password"
-                description={<PasswordHintLines hint={hint} />}
+                description={<PasswordHintLine hint={hint} />}
                 error={state.errors?.password}
               >
                 {(control) => (
@@ -133,7 +133,7 @@ export function SignupForm({ returnTo }: { returnTo?: string }) {
                       autoCorrect="off"
                       spellCheck={false}
                       required
-                      minLength={PASSWORD_MIN_LENGTH}
+                      minLength={PASSWORD_SHORT_MIN_LENGTH}
                       maxLength={PASSWORD_MAX_LENGTH}
                       className="h-full"
                       value={password}
@@ -208,27 +208,20 @@ export function SignupForm({ returnTo }: { returnTo?: string }) {
   );
 }
 
-// The hint under the password, as it's typed: how far it is from long enough, then what else there is to know. A
-// screen reader hears it whole on focus (the field's description), and only once more, when it becomes long enough,
-// rather than at every keystroke.
-function PasswordHintLines({ hint }: { hint: PasswordHint }) {
+// The hint under the password, as it's typed: the rule in one line, ticked once the password keeps to it. A screen
+// reader hears it whole on focus (the field's description), and only once more, when it's met, rather than at every
+// keystroke.
+function PasswordHintLine({ hint }: { hint: PasswordHint }) {
   const Icon = hint.ok ? CheckIcon : CircleIcon;
   return (
-    <span className="flex flex-col gap-1">
-      <span className={`flex items-center gap-1.5 ${hint.ok ? "text-foreground" : ""}`}>
-        <span className="flex size-4 shrink-0 items-center justify-center">
-          <Icon aria-hidden="true" className={hint.ok ? "size-4" : "size-3"} />
-        </span>
-        {passwordHintText(hint)}
-        {!hint.ok && hint.length > 0 && !hint.tooLong && (
-          <span className="ms-auto text-xs tabular-nums">
-            {hint.length}/{PASSWORD_MIN_LENGTH}
-          </span>
-        )}
+    <span className={`flex gap-1.5 ${hint.ok ? "text-foreground" : ""}`}>
+      {/* As tall as a line, so the icon sits by the first when the rule wraps. */}
+      <span className="flex h-lh w-4 shrink-0 items-center justify-center">
+        <Icon aria-hidden="true" className={hint.ok ? "size-4" : "size-3"} />
       </span>
-      <span>Any characters, spaces too. We&apos;ll ask for another if it&apos;s been in a data breach.</span>
+      {passwordHintText(hint)}
       <span className="sr-only" aria-live="polite">
-        {hint.ok ? "The password is long enough." : ""}
+        {hint.ok ? "The password keeps to the rule." : ""}
       </span>
     </span>
   );

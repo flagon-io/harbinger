@@ -79,11 +79,11 @@ for (const dir of ["settings/sessions/[sessionId]", "settings/tokens/[tokenId]"]
 }
 
 // What a form's skeleton says is what the form says: the field's words, kept in one constant both draw. A skeleton
-// sits beside its form (form-skeleton.tsx), which takes the words from it; or in the form's file, for one that only
-// the form's own page draws.
+// sits beside its form (form-skeleton.tsx), which takes the words from it, or from lib/ when other forms say them
+// too; or in the form's file, for one that only the form's own page draws.
 for (const [file, skeleton, words] of [
   ["settings/name-form.tsx", "NameFormSkeleton", "description"],
-  ["settings/security/password-form.tsx", "PasswordFormSkeleton", "newPasswordHint"],
+  ["settings/security/password-form.tsx", "PasswordFormSkeleton", "PASSWORD_RULE"],
   ["settings/avatar-editor.tsx", "AvatarEditorSkeleton", "hint"],
   ["(auth)/new/new-workspace-form.tsx", "NewWorkspaceFormSkeleton", "slugHint"],
 ] as const) {
@@ -98,7 +98,10 @@ for (const [file, skeleton, words] of [
     );
     assert.ok(uses.length >= 2, `${words} is drawn ${uses.length} time(s): the form and its skeleton should share it`);
     if (sources.length === 2) {
-      assert.match(sources[1], new RegExp(`import \\{[^}]*\\b${words}\\b[^}]*\\} from "\\./[^"]+-skeleton"`));
+      // Both from one place: the skeleton beside the form, or a module in lib/ that the skeleton imports too.
+      const from = new RegExp(`import \\{[^}]*\\b${words}\\b[^}]*\\} from "(\\./[^"]+-skeleton|@/lib/[^"]+)"`);
+      assert.match(sources[1], from);
+      if (!/-skeleton"$/.test(from.exec(sources[1])?.[0] ?? "")) assert.match(sources[0], from);
     }
   });
 }

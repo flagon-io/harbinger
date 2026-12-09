@@ -4,11 +4,10 @@ import { FormField } from "@harbinger/ui/components/form-field";
 import { FieldGroup } from "@harbinger/ui/components/ui/field";
 import { Skeleton } from "@harbinger/ui/components/ui/skeleton";
 
-// Beside its form, not in it: a loading state that drew it from the form's own module would ship the whole form a
-// second time, in the loading state's chunk.
+import { PASSWORD_RULE } from "@/lib/password";
 
-export const newPasswordHint =
-  "At least 15 characters. A few unrelated words make a strong one; one known from a data breach is refused.";
+// Beside its form, not in it: a loading state that drew it from the form's own module would ship the whole form a
+// second time, in the loading state's chunk. The rule under the new password is sign-up's too (lib/password.ts).
 
 const control = "h-9 w-full sm:max-w-md";
 
@@ -18,7 +17,7 @@ export function PasswordFormSkeleton({ hasPassword }: { hasPassword: boolean }) 
     <div className="flex flex-col gap-4">
       <FieldGroup>
         {hasPassword && <FormField label="Current password">{() => <Skeleton className={control} />}</FormField>}
-        <FormField label="New password" description={newPasswordHint}>
+        <FormField label="New password" description={PASSWORD_RULE}>
           {() => <Skeleton className={control} />}
         </FormField>
       </FieldGroup>

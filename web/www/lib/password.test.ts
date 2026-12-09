@@ -4,14 +4,20 @@ import { test } from "node:test";
 import {
   PASSWORD_MAX_LENGTH,
   PASSWORD_MIN_LENGTH,
+  PASSWORD_RULE,
+  PASSWORD_SHORT_MIN_LENGTH,
   passwordHint,
   passwordHintText,
   passwordLength,
 } from "./password.ts";
 
-test("the rule is the API's: 15 to 1,024 characters", () => {
+const ok = (password: string) => passwordHint(password).ok;
+
+test("the rule is the API's: 15 characters, or 8 with a number and a lowercase letter, at most 1,024", () => {
   assert.equal(PASSWORD_MIN_LENGTH, 15);
+  assert.equal(PASSWORD_SHORT_MIN_LENGTH, 8);
   assert.equal(PASSWORD_MAX_LENGTH, 1024);
+  assert.equal(PASSWORD_RULE, "At least 15 characters, or 8 with a number and a lowercase letter.");
 });
 
 test("length counts code points, as the API does, so an emoji is one character", () => {
@@ -21,33 +27,43 @@ test("length counts code points, as the API does, so an emoji is one character",
   assert.equal(passwordLength("café"), 4);
 });
 
-test("an empty password asks for the minimum", () => {
-  const hint = passwordHint("");
-  assert.deepEqual(hint, { length: 0, ok: false, needed: 15, tooLong: false });
-  assert.equal(passwordHintText(hint), "At least 15 characters");
+test("15 plain letters, or 15 of anything, spaces included, keep to the rule", () => {
+  assert.equal(ok("plumkettleorbit"), true);
+  assert.equal(ok("PLUM KETTLE ORB"), true);
 });
 
-test("a short one says how many more it needs", () => {
-  assert.equal(passwordHintText(passwordHint("plum kettle")), "4 more characters");
-  assert.equal(passwordHintText(passwordHint("plum kettle or")), "1 more character");
+test("8 with a number and a lowercase letter keep to it", () => {
+  assert.equal(ok("kettle42"), true);
+  assert.equal(ok("KETTLE4é"), true, "a lowercase letter beyond ASCII");
+  assert.equal(ok("kettle٤٢"), true, "numbers beyond ASCII");
+});
+
+test("8 without a number, or without a lowercase letter, don't", () => {
+  assert.equal(ok("kettleab"), false);
+  assert.equal(ok("KETTLE42"), false);
+});
+
+test("14 plain letters, and 7 with both, don't", () => {
+  assert.equal(ok("plumkettleorbi"), false);
+  assert.equal(ok("kettl42"), false);
 });
 
 test("14 emoji are 14 characters, short of the rule, though JavaScript counts 28", () => {
-  const hint = passwordHint("🔑".repeat(14));
-  assert.equal(hint.ok, false);
-  assert.equal(hint.needed, 1);
+  assert.equal(ok("🔑".repeat(14)), false);
+  assert.equal(ok("🔑".repeat(15)), true);
+  assert.equal(ok("🔑🔑🔑🔑a1"), false, "6 characters, though JavaScript counts 10");
 });
 
-test("15 characters, spaces included, is enough", () => {
-  const hint = passwordHint("plum kettle orb");
-  assert.deepEqual(hint, { length: 15, ok: true, needed: 0, tooLong: false });
-  assert.equal(passwordHintText(hint), "Long enough");
+test("the hint is the rule, met or not", () => {
+  assert.deepEqual(passwordHint(""), { length: 0, ok: false, tooLong: false });
+  assert.equal(passwordHintText(passwordHint("")), PASSWORD_RULE);
+  assert.equal(passwordHintText(passwordHint("kettle42")), PASSWORD_RULE);
 });
 
 test("past 1,024 characters is too long", () => {
-  assert.equal(passwordHint("a".repeat(1024)).ok, true);
+  assert.equal(ok("a".repeat(1024)), true);
   const hint = passwordHint("a".repeat(1025));
   assert.equal(hint.ok, false);
   assert.equal(hint.tooLong, true);
-  assert.equal(passwordHintText(hint), "At most 1,024 characters");
+  assert.equal(passwordHintText(hint), "At most 1,024 characters.");
 });
