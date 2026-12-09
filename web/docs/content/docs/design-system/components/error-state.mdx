@@ -1,0 +1,82 @@
+---
+title: ErrorState
+description: An app's error page, with a way to try again and the ID to give support.
+kind: reference
+owner: "@syntaqx"
+reviewed: 2026-12-08
+---
+
+<ComponentPreview name="error-state/demo" align="start" />
+
+Ours. ErrorState is what a page shows when it fails to render: what happened, in plain words, a button to try again,
+the way home, and the identifier support can search the logs by, with a button to copy it. It's a whole page, its own
+`<main>`, rendered by each app's error boundary; NotFound is its sibling.
+
+**Not for:** a failed action, whose error stays where the action was: a form's [Alert](/design-system/components/alert),
+a [ConfirmButton](/design-system/components/confirm-button)'s dialog. A page that doesn't exist is
+[NotFound](/design-system/components/not-found).
+
+```tsx
+import { ErrorState, errorReference } from "@harbinger/ui/components/error-state";
+```
+
+Every app's `app/error.tsx` is this, and nothing more:
+
+```tsx
+"use client";
+
+import { useEffect } from "react";
+
+import { ErrorState, errorReference } from "@harbinger/ui/components/error-state";
+
+export default function ErrorPage({ error, retry }: { error: unknown; retry: () => void }) {
+  useEffect(() => {
+    console.error(error);
+  }, [error]);
+  return <ErrorState reference={errorReference(error)} onRetry={retry} />;
+}
+```
+
+`errorReference(error)` reads the ID Next.js gives an error thrown on the server (its digest), which is on the server's
+log line for it. The error's message is never shown.
+
+## Examples
+
+### Its own words
+
+<ComponentPreview name="error-state/custom-copy" align="start" />
+
+### Without a retry
+
+<ComponentPreview name="error-state/minimal" align="start" />
+
+## Props
+
+<PropsTable
+  props={[
+    { name: "title", type: "string", default: '"Something went wrong"', description: "What happened." },
+    {
+      name: "description",
+      type: "string",
+      default: '"It\'s on our side, not yours. Try again in a moment."',
+      description: "What it means, and what to do.",
+    },
+    {
+      name: "reference",
+      type: "{ label: string; id: string }",
+      description: "What to quote to support: a request ID, or errorReference(error).",
+    },
+    { name: "onRetry", type: "() => void", description: "Shows Try again; an error boundary passes its retry." },
+    { name: "home", type: "string | null", default: '"/"', description: "Where Go home leads; null leaves it out." },
+  ]}
+/>
+
+## Accessibility
+
+- The reference's copy button is named for what it copies ("Copy the error ID"), and says when it's copied.
+- It renders its own `<main>`: use it as the page, never inside another page's main.
+
+## House rules
+
+- Every app's error boundary is ErrorState with `errorReference`, so an error always comes with an ID to give support.
+- Never the error's message: it's written for us, and withheld in production anyway.

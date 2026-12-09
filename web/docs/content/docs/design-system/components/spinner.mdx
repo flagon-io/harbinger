@@ -1,0 +1,53 @@
+---
+title: Spinner
+description: Something is happening, for a moment.
+kind: reference
+owner: "@syntaqx"
+reviewed: 2026-12-08
+---
+
+<ComponentPreview name="spinner/demo" />
+
+A spinner says something is under way and won't be long: in a button while its action runs, beside a line of text
+while a small part of the page loads.
+
+**Not for:** a page or a list loading, which is a [Skeleton](/design-system/components/skeleton) of its shape, so nothing
+moves when it arrives. A task long enough to measure is [Progress](/design-system/components/progress).
+
+```tsx
+import { Spinner } from "@harbinger/ui/components/ui/spinner";
+```
+
+## Sizes
+
+<ComponentPreview name="spinner/sizes" />
+
+Its size is a class (`size-4` by default); it scales with the text in a button.
+
+## Colors
+
+<ComponentPreview name="spinner/colors" />
+
+It draws in the current text color, so a text color class colors it.
+
+## Examples
+
+### In a button
+
+<ComponentPreview name="spinner/in-a-button" />
+
+## Props
+
+Every prop is an `<svg>`'s; `className` sizes and colors it. shadcn's
+[Spinner](https://ui.shadcn.com/docs/components/base/spinner) has the rest.
+
+## Accessibility
+
+- It's `role="status"` with `aria-label="Loading"`, so on its own it's announced.
+- In a button, or beside text that already says what's happening, add `aria-hidden`: the text is enough, and the
+  status would be said twice.
+- A button that shows a spinner is disabled, so it can't be pressed again.
+
+## House rules
+
+- A spinner never stands alone for more than a moment: past that, show the shape of what's coming.

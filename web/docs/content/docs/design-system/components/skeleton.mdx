@@ -1,0 +1,52 @@
+---
+title: Skeleton
+description: The shape of what's loading, drawn where it will be.
+kind: reference
+owner: "@syntaqx"
+reviewed: 2026-12-08
+---
+
+<ComponentPreview name="skeleton/demo" />
+
+A skeleton draws the shape of content before it arrives: a page's loading.tsx, a list fetching its rows. Drawn at the
+real sizes, it holds the space, so nothing jumps when the content replaces it.
+
+**Not for:** an action running, which is a [Spinner](/design-system/components/spinner) in its button. A task with known
+progress is [Progress](/design-system/components/progress). Nothing to show is [Empty](/design-system/components/empty).
+
+```tsx
+import { Skeleton } from "@harbinger/ui/components/ui/skeleton";
+```
+
+## Shapes
+
+<VariantsGrid>
+  <ComponentPreview name="skeleton/text" title="Text" />
+  <ComponentPreview name="skeleton/avatar" title="Avatar" />
+  <ComponentPreview name="skeleton/control" title="A field and a button" />
+  <ComponentPreview name="skeleton/card" title="Card" />
+</VariantsGrid>
+
+A skeleton is a block: its size and rounding are classes. Text lines are `h-4` (a line of `text-sm`), controls `h-9`.
+
+## Examples
+
+### A settings list loading
+
+<ComponentPreview name="skeleton/settings-list" align="start" />
+
+## Props
+
+Every prop is a `<div>`'s; `className` gives its size and shape. shadcn's
+[Skeleton](https://ui.shadcn.com/docs/components/base/skeleton) has the rest.
+
+## Accessibility
+
+- Skeletons are decoration. Mark the region that's loading with `aria-busy="true"` and a label ("Loading sessions"),
+  rather than labeling each block.
+- The pulse respects reduced motion where the browser asks for it, through Tailwind's `animate-pulse`.
+
+## House rules
+
+- A skeleton matches what replaces it: the same rows, at the same heights. A new row in the real thing adds one here in
+  the same change.

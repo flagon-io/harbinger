@@ -1,0 +1,95 @@
+---
+title: Toast
+description: A short message that confirms what just happened, then goes by itself.
+kind: reference
+owner: "@syntaqx"
+reviewed: 2026-12-08
+---
+
+<ComponentPreview name="toast/demo" />
+
+A toast confirms an action that worked ("Invitation sent", "“Deploy script” revoked"), reports a background task, or
+offers an undo. It appears at the corner of the window and goes by itself, so nothing in it can be the only place
+something is said.
+
+**Not for:** an error in a form, which stays on the form ([Alert](/design-system/components/alert) or the field's own
+error). A secret, which is [NewSecret](/design-system/components/new-secret): a toast goes before it can be copied. A
+question, which is a [Dialog](/design-system/components/dialog) or a
+[ConfirmButton](/design-system/components/confirm-button).
+
+```tsx
+import { toast } from "@harbinger/ui/components/ui/toast";
+
+toast.add({ title: "Changes saved", type: "success" });
+```
+
+Each app mounts `<Toaster />` once, in its layout, and anything calls `toast` from anywhere. These pages have one too.
+
+## Types
+
+<VariantsGrid>
+  <ComponentPreview name="toast/success" title="Success" />
+  <ComponentPreview name="toast/info" title="Info" />
+  <ComponentPreview name="toast/warning" title="Warning" />
+  <ComponentPreview name="toast/error" title="Error" />
+  <ComponentPreview name="toast/loading" title="Loading" />
+  <ComponentPreview name="toast/with-action" title="With an action" />
+</VariantsGrid>
+
+`type` picks the icon. Loading follows a promise with `toast.promise`, becoming success or error when it settles.
+
+## Examples
+
+A ConfirmButton raises its toast in `onConfirmed`, once the dialog has closed: see
+[ConfirmButton](/design-system/components/confirm-button#one-per-row). What can be undone is done at once, with the undo
+in the toast (With an action, above).
+
+## API
+
+<PropsTable
+  of="toast.add(options)"
+  props={[
+    { name: "title", type: "ReactNode", description: "What happened, in a few words." },
+    { name: "description", type: "ReactNode", description: "A line more, when it's needed." },
+    {
+      name: "type",
+      type: '"success" | "info" | "warning" | "error" | "loading"',
+      description: "The icon beside it.",
+    },
+    {
+      name: "timeout",
+      type: "number",
+      default: "5000",
+      description: "Milliseconds before it goes; 0 keeps it until it's closed.",
+    },
+    {
+      name: "actionProps",
+      type: "button props",
+      description: "Its action button: children for the label, onClick for what it does.",
+    },
+    {
+      name: "priority",
+      type: '"low" | "high"',
+      default: '"low"',
+      description: "How urgently a screen reader announces it.",
+    },
+    { name: "onClose", type: "() => void", description: "Called when it closes." },
+  ]}
+/>
+
+`toast.add` returns the toast's id, for `toast.close(id)` and `toast.update(id, options)`.
+`toast.promise(promise, { loading, success, error })` follows a promise. Base UI's
+[Toast](https://base-ui.com/react/components/toast) has the rest.
+
+## Accessibility
+
+- Toasts are announced from a live region without taking focus, politely unless `priority: "high"`.
+- F6 moves focus to the toasts and back, so their actions are reachable by keyboard; a toast doesn't go while it has
+  focus or the pointer is over it.
+- Its action must also be possible elsewhere: a toast can go before someone reaches it.
+
+## House rules
+
+- Toasts confirm. They never carry a secret, the only copy of an error, or a question.
+- The title names the thing and the verb, past tense: "“Acme Supply” renamed".
+- One toast per action. A toast for something the person can see change on the page adds nothing.

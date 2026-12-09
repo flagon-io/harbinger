@@ -1,0 +1,43 @@
+---
+title: NotFound
+description: Every app's 404 page, in the design system's own tokens.
+kind: reference
+owner: "@syntaqx"
+reviewed: 2026-12-08
+---
+
+<ComponentPreview name="not-found/demo" align="start" />
+
+Ours. NotFound is the page for an address that leads nowhere, or to something the person can't see: the same words for
+both, so it never tells anyone that something they can't open exists. It's a whole page, its own `<main id="content">`.
+Without it, Next.js serves its built-in page, painted from the system's color scheme rather than the theme.
+
+**Not for:** an empty list, which is [Empty](/design-system/components/empty). A page that failed is
+[ErrorState](/design-system/components/error-state).
+
+```tsx
+import { NotFound } from "@harbinger/ui/components/not-found";
+```
+
+Every app's `app/not-found.tsx` is this:
+
+```tsx
+import { NotFound } from "@harbinger/ui/components/not-found";
+
+export default NotFound;
+```
+
+A page that finds nothing to show calls Next.js's `notFound()`, which renders it.
+
+## Props
+
+<PropsTable props={[{ name: "home", type: "string", default: '"/"', description: "Where Go home leads." }]} />
+
+## Accessibility
+
+- It's the page's `<main id="content">`, which the skip link leads to.
+- Its title is the page's text; the app's metadata gives the document a title of its own.
+
+## House rules
+
+- Another workspace's resource is a 404 too, never a 403: the same page whether it doesn't exist or isn't yours.

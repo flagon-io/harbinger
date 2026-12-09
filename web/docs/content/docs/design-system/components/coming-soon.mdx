@@ -1,0 +1,47 @@
+---
+title: ComingSoon
+description: The page every app shows before launch, and nothing else.
+kind: reference
+owner: "@syntaqx"
+reviewed: 2026-12-08
+---
+
+<ComponentPreview name="coming-soon/demo" align="start" />
+
+Ours. ComingSoon is the whole site before launch: the name and the line, and nothing to click through to. Each app's
+layout renders it in place of everything else while `COMING_SOON` is set, so production shows it and nothing of the
+product. `data-coming-soon` marks it, so a deploy's smoke test can tell it's what production serves.
+
+**Not for:** a feature that isn't built yet inside the product: leave it out until it is. An empty section is
+[Empty](/design-system/components/empty).
+
+```tsx
+import { ComingSoon } from "@harbinger/ui/components/coming-soon";
+```
+
+The layout decides, from the environment, as each request is served:
+
+```tsx
+import { comingSoon } from "@harbinger/config";
+import { ComingSoon } from "@harbinger/ui/components/coming-soon";
+
+export default async function Layout({ children }: LayoutProps<"/">) {
+  return (
+    <html lang="en">
+      <body>{comingSoon(process.env) ? <ComingSoon /> : children}</body>
+    </html>
+  );
+}
+```
+
+## Props
+
+None. Its words are the same everywhere.
+
+## Accessibility
+
+- It's the page's `<main id="content">`, with the line as its `<h1>`.
+
+## House rules
+
+- Nothing is reachable from it: no links, no sign in.
