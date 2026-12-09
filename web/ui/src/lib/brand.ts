@@ -5,7 +5,10 @@
 /** The page's background in each theme: --background, light and dark (globals.test.ts checks they still match). */
 export const pageColors = { light: "#f4f0e8", dark: "#0b0a0c" } as const;
 
-/** The brand's palette: void, bone and blood red, and the neutrals between them. The mark is only ever one of these. */
+/**
+ * The brand's palette, Flare with Acid: void, bone and Acid, the signal, and the neutrals between them; Acid's deep
+ * shade for text on a light ground; Ice, the agents' color, and Verd, success. The mark is only ever void, bone or Acid.
+ */
 export const palette = {
   void: "#0b0a0c",
   char: "#171518",
@@ -13,7 +16,10 @@ export const palette = {
   ash: "#a39b91",
   parchment: "#d9d2c6",
   bone: "#ece6da",
-  blood: "#c42b1f",
+  acid: "#c6ff3d",
+  acidDeep: "#4e7300",
+  ice: "#a9d3f0",
+  verd: "#7fd7a0",
 } as const;
 
 /** The app icon's: a void tile and a bone mark, whatever the theme, since a home screen puts its own ground behind it. */
@@ -54,11 +60,12 @@ export const iconSmall = {
 } as const;
 
 /**
- * The lockup: the mark beside the name, on one baseline. The mark is markHeight cap heights tall, so its left stem's
- * top stands just over the cap height and the sloped peak a little higher, the overshoot a slanted top needs to look
- * level with the letters; then a gap of gap times the mark's width before the word.
+ * The lockup: the mark beside the name, "HARBINGER" in Big Shoulders ExtraBold capitals, on one baseline. Measured in
+ * the face's own cap height (0.8 of its em): the mark is markHeight cap heights tall, so its stems' low corners stand
+ * just under the cap height and their sloped peaks a little over it, the overshoot a slanted top needs to look level
+ * with flat capitals; then a gap of gap times the mark's width before the word.
  */
-export const lockup = { markHeight: 1.12, gap: 0.3 } as const;
+export const lockup = { markHeight: 1.06, gap: 0.28 } as const;
 
 /**
  * A product's lockup (ProductLockup): the mark as tall as in the lockup, a slash, then the product's name. Set by eye

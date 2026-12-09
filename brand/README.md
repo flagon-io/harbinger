@@ -12,8 +12,8 @@ the docs' Brand section (`docs.useharbinger.com/brand`). These are the files.
 | `harbinger-app-icon.svg` | The bone mark on a void tile with rounded corners, for app icons.       |
 | `harbinger-favicon.svg`  | The mark hinted to 16 pixels, void, or bone in a dark theme.            |
 
-Each comes in `void` (`#0b0a0c`), for light grounds; `bone` (`#ece6da`), for dark ones; and `blood` (`#c42b1f`), the
-accent, for a single mark used sparingly.
+Each comes in `void` (`#0b0a0c`), for light grounds; `bone` (`#ece6da`), for dark ones; and `acid` (`#c6ff3d`), the
+signal, for void grounds only.
 
 ## Using them
 
@@ -24,6 +24,7 @@ accent, for a single mark used sparingly.
   blade.
 
 In code, use the design system's `LogoMark` and `Wordmark` (`@harbinger/ui`), which draw the same shapes in the text's
-color. The name is Cormorant Garamond SemiBold, outlined in these files, under the SIL Open Font License.
+color. The name is "HARBINGER" in Big Shoulders ExtraBold capitals, outlined in these files, under the SIL Open Font
+License.
 
 The name and the marks are Flagon, Inc.'s trademarks, whatever the code's license: see [TRADEMARKS.md](../TRADEMARKS.md).

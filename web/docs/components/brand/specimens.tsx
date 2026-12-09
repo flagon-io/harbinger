@@ -7,14 +7,14 @@ import { Wordmark } from "@harbinger/ui/components/wordmark";
 import { iconLayout, mark, markColors, palette } from "@harbinger/ui/lib/brand";
 
 // The Brand section's specimens: the mark and the lockups drawn live from the design system's components, on the
-// brand's own grounds (void, bone, blood), which stay the same in either theme.
+// brand's own grounds (void, bone, Acid), which stay the same in either theme.
 
-type Ground = "void" | "bone" | "blood";
+type Ground = "void" | "bone" | "acid";
 
 const grounds: Record<Ground, CSSProperties> = {
   void: { background: palette.void, color: palette.bone },
   bone: { background: palette.bone, color: palette.void },
-  blood: { background: palette.blood, color: palette.bone },
+  acid: { background: palette.acid, color: palette.void },
 };
 
 /** A panel of the brand's ground, with a caption under it. */
@@ -82,8 +82,8 @@ export function AppIcon({ size }: { size: number }) {
  */
 export function ClearSpace({ children, x }: { children: ReactNode; x: string }) {
   return (
-    <div className="relative outline-1 outline-dashed" style={{ padding: x, outlineColor: palette.blood }}>
-      <span className="absolute top-1 left-2 text-xs" style={{ color: palette.blood }}>
+    <div className="relative outline-1 outline-dashed" style={{ padding: x, outlineColor: palette.acid }}>
+      <span className="absolute top-1 left-2 text-xs" style={{ color: palette.acid }}>
         x
       </span>
       <div className="outline-1 outline-current/30">{children}</div>
@@ -94,14 +94,22 @@ export function ClearSpace({ children, x }: { children: ReactNode; x: string }) 
 /** The palette: each color's swatch, its hex and oklch values, and what it's for. */
 export function Swatches() {
   const colors = [
-    { name: "Void", hex: palette.void, oklch: "oklch(0.147 0.005 308)", use: "The ground. 15.9:1 with bone." },
-    { name: "Bone", hex: palette.bone, oklch: "oklch(0.926 0.017 85)", use: "The mark, and type on void." },
+    { name: "Void", hex: palette.void, oklch: "oklch(0.147 0.005 308)", use: "The dark ground. 15.9:1 with bone." },
+    { name: "Bone", hex: palette.bone, oklch: "oklch(0.926 0.017 85)", use: "Type and the mark on void." },
     {
-      name: "Blood",
-      hex: palette.blood,
-      oklch: "oklch(0.536 0.191 29)",
-      use: "The accent, sparingly. 3.5:1 on void: large marks only, never text.",
+      name: "Acid",
+      hex: palette.acid,
+      oklch: "oklch(0.929 0.216 125)",
+      use: "The signal: the band, buttons and the current item on void, with void text on it, 16.7:1.",
     },
+    {
+      name: "Acid, deep",
+      hex: palette.acidDeep,
+      oklch: "oklch(0.508 0.134 128)",
+      use: "The signal on a light ground: text and buttons, white on it. 4.9:1 on bone.",
+    },
+    { name: "Ice", hex: palette.ice, oklch: "oklch(0.847 0.060 239)", use: "What an agent did. 12.5:1 on void." },
+    { name: "Verd", hex: palette.verd, oklch: "oklch(0.809 0.116 155)", use: "Success. 11.4:1 on void." },
     { name: "Char", hex: palette.char, oklch: "oklch(0.199 0.007 315)", use: "Raised surfaces on void." },
     { name: "Smoke", hex: palette.smoke, oklch: "oklch(0.339 0.010 319)", use: "Rules and borders on void." },
     { name: "Ash", hex: palette.ash, oklch: "oklch(0.693 0.017 74)", use: "Quiet type on void, 7.2:1." },
@@ -154,7 +162,10 @@ export function Donts() {
         <LogoMark
           size={72}
           title=""
-          style={{ color: "#f0c58a", filter: `drop-shadow(0 0 12px #ff5a3c) drop-shadow(5px 6px 0 ${palette.blood})` }}
+          style={{
+            color: palette.bone,
+            filter: `drop-shadow(0 0 12px ${palette.acid}) drop-shadow(5px 6px 0 ${palette.ash})`,
+          }}
         />
       ),
     },
@@ -178,10 +189,10 @@ export function Donts() {
       label: "Don't put the mark in place of the word's H.",
       drawing: (
         <span
-          className="inline-flex items-baseline font-wordmark text-5xl leading-none font-semibold"
+          className="inline-flex items-baseline font-wordmark text-5xl leading-none font-extrabold tracking-wide uppercase"
           aria-hidden="true"
         >
-          <LogoMark size="1.12cap" title="" />
+          <LogoMark size="1.06cap" title="" />
           arbinger
         </span>
       ),
@@ -190,11 +201,11 @@ export function Donts() {
       label: "Don't put the mark after the word.",
       drawing: (
         <span
-          className="inline-flex items-baseline font-wordmark text-4xl leading-none font-semibold"
+          className="inline-flex items-baseline font-wordmark text-4xl leading-none font-extrabold tracking-wide uppercase"
           aria-hidden="true"
         >
           Harbinger
-          <LogoMark size="1.12cap" title="" style={{ marginInlineStart: "0.37cap" }} />
+          <LogoMark size="1.06cap" title="" style={{ marginInlineStart: "0.33cap" }} />
         </span>
       ),
     },
@@ -210,7 +221,7 @@ export function Donts() {
             {item.drawing}
             <span
               className="absolute top-3 right-3 flex size-6 items-center justify-center rounded-full"
-              style={{ background: palette.blood }}
+              style={{ background: "#ff6259", color: palette.void }}
             >
               <XIcon className="size-4" aria-hidden="true" />
             </span>
