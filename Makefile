@@ -16,7 +16,7 @@ ACTIONLINT ?= MSYS_NO_PATHCONV=1 docker run --rm -v "$$(pwd -W 2>/dev/null || pw
 GOVULNCHECK ?= go run golang.org/x/vuln/cmd/govulncheck@v1.10.0
 
 .PHONY: help setup install up down dev dev-api dev-www dev-docs migrate seed seed-missing generate generate-check \
-	test test-go test-race test-web lint lint-go lint-web lint-actions vulncheck fmt build build-go build-web budgets theme-flash a11y stale-docs actions-lock smoke
+	test test-go test-race test-web test-web-node test-web-types lint lint-go lint-web lint-actions vulncheck fmt build build-go build-web budgets theme-flash a11y stale-docs actions-lock smoke
 
 ## help: list the targets
 help:
@@ -98,9 +98,16 @@ test-go:
 test-race:
 	go test -race -shuffle=on ./...
 
+# The web workspaces' tests and their type checks, side by side, every workspace at once: none waits on another's
+# (--no-sort), and node --test runs each workspace's test files in parallel already.
 test-web:
-	pnpm -r --if-present test
-	pnpm -r --if-present typecheck
+	@$(MAKE) -j2 test-web-node test-web-types
+
+test-web-node:
+	pnpm -r --if-present --no-sort --workspace-concurrency=Infinity test
+
+test-web-types:
+	pnpm -r --if-present --no-sort --workspace-concurrency=Infinity typecheck
 
 ## lint: every check of style and correctness, changing nothing
 lint: lint-go lint-web lint-actions
