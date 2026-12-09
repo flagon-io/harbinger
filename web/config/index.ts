@@ -106,12 +106,14 @@ const siteFiles = [
   "/icon.svg",
   "/apple-icon.png",
   "/opengraph-image",
+  "/.well-known/security.txt",
 ];
 
 /**
  * Where a request goes while the app is coming soon: every page to /, the coming-soon page, for now (307, so nothing
  * remembers it). Null for / itself, for what the page is built from (Next's assets), for what crawlers, browsers and
- * launchers read (robots.txt, the sitemap, the manifest and the icons), for the brand files emails show (/brand/), and
+ * launchers read (robots.txt, the sitemap, the manifest and the icons), for where to report a vulnerability
+ * (security.txt), for the brand files emails show (/brand/), and
  * for the probes, which must answer whether or not the app is open.
  */
 export function comingSoonRedirect(pathname: string): string | null {
@@ -144,6 +146,31 @@ export function robotsRules(
     rules: [{ userAgent: "*", allow: "/" }],
     ...(environment === "production" ? { sitemap: `${origin}/sitemap.xml` } : {}),
   };
+}
+
+/** Where a vulnerability is reported: the repository's private advisories, which only its maintainers read. */
+export const vulnerabilityReportUrl = "https://github.com/flagon-io/harbinger/security/advisories/new";
+
+/** How far ahead security.txt's Expires is: under a year, as RFC 9116 recommends, counted from each time it's served. */
+export const securityTxtLifetimeDays = 360;
+
+/**
+ * /.well-known/security.txt (RFC 9116), for a site at origin, as of now: where to report a vulnerability (Contact),
+ * the policy for doing so (Policy, www's security page), and the file's own address in this environment (Canonical),
+ * so a copy served anywhere else is known for one. Expires is counted from the start of today (UTC) as it's served,
+ * so it never lapses and changes once a day, not with every request. Unsigned.
+ */
+export function securityTxt(environment: Environment, origin: string, now: Date = new Date()): string {
+  const today = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+  const expires = new Date(today + securityTxtLifetimeDays * 24 * 60 * 60 * 1000);
+  return [
+    `Contact: ${vulnerabilityReportUrl}`,
+    `Expires: ${expires.toISOString().replace(".000Z", "Z")}`,
+    `Policy: ${siteUrls(environment).www}/security`,
+    "Preferred-Languages: en",
+    `Canonical: ${origin}/.well-known/security.txt`,
+    "",
+  ].join("\n");
 }
 
 /**

@@ -12,6 +12,7 @@ import {
   preferenceDomain,
   responseHeaders,
   robotsRules,
+  securityTxt,
   siteUrls,
   teamDocsEnabled,
   userContentOrigins,
@@ -78,6 +79,7 @@ test("coming soon, every page goes to /, but not / or its assets", () => {
     "/icon.svg",
     "/apple-icon.png",
     "/opengraph-image",
+    "/.well-known/security.txt",
     "/icons/192.png",
     "/brand/email/wordmark-void-on-bone@2x.png",
   ]) {
@@ -92,6 +94,8 @@ test("coming soon, every page goes to /, but not / or its assets", () => {
     "/readyz/x",
     "/sitemap.xml/x",
     "/pricing/opengraph-image",
+    "/.well-known/security.txt/x",
+    "/.well-known/other.txt",
   ]) {
     assert.equal(comingSoonRedirect(path), "/");
   }
@@ -107,6 +111,51 @@ test("robots.txt lets crawlers read every page everywhere, and only production o
       assert.equal(robots.sitemap, "https://example.test/sitemap.xml");
     } else {
       assert.equal("sitemap" in robots, false, environment);
+    }
+  }
+});
+
+test("security.txt says where to report a vulnerability, by RFC 9116, from the site serving it", () => {
+  const now = new Date(Date.UTC(2026, 11, 8, 14, 23, 45));
+  assert.equal(
+    securityTxt("staging", "https://docs.useharbinger.dev", now),
+    [
+      "Contact: https://github.com/flagon-io/harbinger/security/advisories/new",
+      "Expires: 2027-12-03T00:00:00Z",
+      "Policy: https://useharbinger.dev/security",
+      "Preferred-Languages: en",
+      "Canonical: https://docs.useharbinger.dev/.well-known/security.txt",
+      "",
+    ].join("\n"),
+  );
+});
+
+test("security.txt's fields are RFC 9116's, each once, and its Expires is ahead and under a year", () => {
+  const now = new Date();
+  for (const environment of ["local", "test", "staging", "production"] as const) {
+    for (const origin of [siteUrls(environment).www, siteUrls(environment).docs]) {
+      const text = securityTxt(environment, origin, now);
+      // Lines end in LF (or CRLF), the last one too, and each is a field: a name, ": " and a value.
+      assert.match(text, /\n$/);
+      const lines = text.replace(/\r?\n$/, "").split(/\r?\n/);
+      const fields = new Map<string, string>();
+      for (const line of lines) {
+        const field = /^([A-Za-z0-9-]+): (\S.*)$/.exec(line);
+        assert.ok(field, `${line} is a field`);
+        assert.ok(!fields.has(field[1]), `${field[1]} appears once`);
+        fields.set(field[1], field[2]);
+      }
+      assert.deepEqual([...fields.keys()].sort(), ["Canonical", "Contact", "Expires", "Policy", "Preferred-Languages"]);
+      assert.match(fields.get("Contact")!, /^https:\/\//);
+      assert.equal(fields.get("Policy"), `${siteUrls(environment).www}/security`);
+      assert.equal(fields.get("Canonical"), `${origin}/.well-known/security.txt`);
+      assert.equal(fields.get("Preferred-Languages"), "en");
+      // An RFC 3339 time in UTC, ahead of now and less than a year away.
+      const expires = fields.get("Expires")!;
+      assert.match(expires, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/);
+      const until = Date.parse(expires) - now.getTime();
+      assert.ok(until > 300 * 24 * 60 * 60 * 1000, "Expires is months ahead");
+      assert.ok(until < 365 * 24 * 60 * 60 * 1000, "Expires is under a year away");
     }
   }
 });
