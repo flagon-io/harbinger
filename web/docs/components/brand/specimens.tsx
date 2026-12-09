@@ -169,7 +169,7 @@ export function Donts() {
           aria-hidden="true"
         >
           <path d={stems} />
-          <path d={blade} transform="rotate(34 18 55)" />
+          <path d={blade} transform="rotate(34 18 39)" />
         </svg>
       ),
     },

@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { iconLayout, lockup, mark, markColors, markSmall, palette } from "./brand.ts";
+import { iconLayout, iconSmall, lockup, mark, markColors, markSmall, palette } from "./brand.ts";
 
 const repo = new URL("../../../../", import.meta.url);
 const read = (path: string) => readFileSync(new URL(path, repo), "utf8");
@@ -52,6 +52,24 @@ test("the hinted mark stays on its 16-pixel grid, its stems on whole pixels", ()
   const b = bounds(markSmall.d);
   assert.ok(b.minX >= 0 && b.maxX <= markSmall.size && b.minY >= 0 && b.maxY <= markSmall.size);
   for (const [, x] of markSmall.d.matchAll(/M([\d.]+) 15V/g)) assert.ok(Number.isInteger(Number(x)), `a stem at ${x}`);
+});
+
+test("the blade leaves the left stem where an H's crossbar sits, leaving the open bottom clear", () => {
+  const blade = mark.d.split("Z")[2];
+  const nums = blade.match(/[\d.]+/g)!.map(Number);
+  const [heelX, heelTop] = nums;
+  const heelUnder = nums[nums.length - 1];
+  assert.equal(heelX, 18, "the blade leaves the left stem's inner edge");
+  // Its underside meets the stem between 45% and 60% of the way down, as an H's crossbar would.
+  assert.ok(heelUnder / mark.height > 0.45 && heelUnder / mark.height < 0.6, `the heel's underside at ${heelUnder}`);
+  assert.ok(heelTop < heelUnder);
+});
+
+test("the hinted app icon keeps its mark on whole-pixel stems, inside the tile's corners", () => {
+  const b = bounds(iconSmall.d);
+  assert.ok(b.minX >= 2 && b.maxX <= iconSmall.size - 2 && b.minY >= 2 && b.maxY <= iconSmall.size - 2);
+  for (const [, x] of iconSmall.d.matchAll(/M([\d.]+) 13V/g)) assert.ok(Number.isInteger(Number(x)), `a stem at ${x}`);
+  assert.ok(iconSmall.radius / iconSmall.size > 0.2 && iconSmall.radius / iconSmall.size < 0.25);
 });
 
 test("the lockup's mark stands a little over the cap height, its gap about a third of its width", () => {

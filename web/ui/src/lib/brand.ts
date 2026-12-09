@@ -21,15 +21,16 @@ export const markColors = { tile: palette.void, mark: palette.bone } as const;
 
 /**
  * Reaper, raised: an H whose crossbar is a scythe blade mid-swing. Two stems, their tops sloping up to the right, then
- * the blade, one arc from low on the left stem up past the right one to a sharp point level with the stems' tops.
+ * the blade, one arc from the left stem where an H's crossbar sits, its underside just below the middle, up past the
+ * right stem to a sharp point level with the stems' tops, leaving the H's open bottom clear under it on both sides.
  * Drawn in its own box, tight to the shape: x from 0 to the blade's point, the baseline at y = height.
  */
 export const mark = {
   width: 90,
   height: 82,
-  d: "M0 6L18 0V82H0ZM52 6L70 0V82H52ZM18 48C38.5 32 66 11.7 90 2C76.2 24 38.5 46 18 62Z",
-  /** where the eye puts its middle: the area's center, x 36.8 of 90, as the stems outweigh the blade's reach */
-  centroid: { x: 36.8, y: 41.2 },
+  d: "M0 6L18 0V82H0ZM52 6L70 0V82H52ZM18 32C41.4 20.6 69.3 9.5 90 2C77.8 18.8 36.7 36.9 18 46Z",
+  /** where the eye puts its middle: the area's center, x 36.4 of 90, as the stems outweigh the blade's reach */
+  centroid: { x: 36.4, y: 39.8 },
 } as const;
 
 /**
@@ -38,7 +39,18 @@ export const mark = {
  */
 export const markSmall = {
   size: 16,
-  d: "M1 15V4L4 3V15ZM9 15V4L12 3V15ZM4 9.5C7 7.2 10.8 4.6 15.2 2.6C14.2 4.6 12.8 5.9 11 7.3C8.6 9.1 6 10.4 4 12Z",
+  d: "M1 15V4L4 3V15ZM9 15V4L12 3V15ZM4 7C7.4 5.4 11.6 3.7 15.2 2.6C13.9 4.6 11.6 5.9 9.5 6.9C7.6 7.8 5.7 8.6 4 9.6Z",
+} as const;
+
+/**
+ * The app icon hinted to a 16-pixel grid, for favicon.ico, which can't follow a theme: the tile (void, its corners
+ * radius) and the mark on it (bone), its stems two whole pixels wide inside a margin of three. Doubled, it's the
+ * 32-pixel icon, its stems four pixels wide.
+ */
+export const iconSmall = {
+  size: 16,
+  radius: 3.6,
+  d: "M3 13V5L5 4.3V13ZM8 13V5L10 4.3V13ZM5 7.4C7.4 6.4 10.6 4.9 13.4 4C12.5 5.4 10.7 6.4 9.2 7.1C7.8 7.8 6.3 8.5 5 9.4Z",
 } as const;
 
 /**
