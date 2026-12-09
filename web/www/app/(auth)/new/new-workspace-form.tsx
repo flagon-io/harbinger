@@ -19,8 +19,8 @@ import { tapHeight } from "../_auth/auth-frame";
 
 const slugHint = (
   <>
-    Lowercase letters, digits and hyphens, 3 to 40. It&apos;s where your workspace lives, and links to it rely on it, so
-    it can&apos;t change later.
+    Lowercase letters, digits and hyphens, 3 to 40. It&apos;s where your workspace lives. Its owners can change it in
+    its settings, and the old address keeps working for 90 days.
   </>
 );
 
@@ -29,7 +29,7 @@ export function NewWorkspaceFormSkeleton() {
   return (
     <FieldGroup>
       <FormField label="Name">{() => <Skeleton className={`h-9 w-full ${tapHeight}`} />}</FormField>
-      <FormField label="Workspace URL" description={slugHint}>
+      <FormField label="Address" description={slugHint}>
         {() => <Skeleton className={`h-9 w-full ${tapHeight}`} />}
       </FormField>
       <Skeleton className={`h-9 w-full ${tapHeight}`} />
@@ -78,7 +78,7 @@ export function NewWorkspaceForm({ host }: { host: string }) {
             />
           )}
         </FormField>
-        <FormField id="slug" label="Workspace URL" description={slugHint} error={state.errors?.slug}>
+        <FormField id="slug" label="Address" description={slugHint} error={state.errors?.slug}>
           {(control) => (
             <InputGroup className={tapHeight}>
               <InputGroupAddon className="self-stretch rounded-s-md border-e bg-muted pe-3">

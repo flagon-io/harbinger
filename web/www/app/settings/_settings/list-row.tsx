@@ -13,7 +13,8 @@ import {
 } from "@harbinger/ui/components/ui/item";
 
 // A settings list is one bordered <ul> of these: what the thing is (its icon, its title with badges for its state, a
-// line about it, and any warning under that), and its actions at the right, under it on a phone.
+// line about it, and any warning under that), and its actions at the right; on a phone, always under it, so every row
+// of a list is the same shape.
 export function SettingsList({ label, children }: { label: string; children: ReactNode }) {
   return (
     <ul aria-label={label} className="flex flex-col rounded-lg border">
@@ -40,14 +41,14 @@ export function ListRow({
       <ItemMedia variant="icon" className="hidden text-muted-foreground sm:flex">
         {icon}
       </ItemMedia>
-      <ItemContent className="min-w-0 basis-60">
+      <ItemContent className="min-w-0 basis-60 max-sm:basis-full">
         <ItemTitle className="line-clamp-none">
           <span className="flex flex-wrap items-center gap-x-2 gap-y-1">{title}</span>
         </ItemTitle>
         <ItemDescription className="line-clamp-none">{description}</ItemDescription>
         {warning}
       </ItemContent>
-      {actions && <ItemActions className="flex-wrap">{actions}</ItemActions>}
+      {actions && <ItemActions className="flex-wrap empty:hidden">{actions}</ItemActions>}
     </Item>
   );
 }

@@ -10,7 +10,7 @@ import {
   DropdownMenuTrigger,
 } from "@harbinger/ui/components/ui/dropdown-menu";
 
-import { SoonBadge } from "@/app/_shell/soon";
+import { SoonBadge } from "@/app/_shell/soon-badge";
 
 // What else you can do with a workspace you're in, each still to come, so it's there to find but can't be chosen:
 // making it the one you land in when you sign in, and leaving it. They arrive with the API's endpoints for them.

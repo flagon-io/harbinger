@@ -49,7 +49,7 @@ export function AuthFrame({
             <Wordmark markColor="var(--mark)" />
           </Link>
           <div className="flex flex-col gap-2">
-            <h1 className="text-2xl font-medium">{title}</h1>
+            <h1 className="type-heading text-2xl">{title}</h1>
             {subtitle && <p className="text-sm text-balance text-muted-foreground">{subtitle}</p>}
           </div>
         </div>
