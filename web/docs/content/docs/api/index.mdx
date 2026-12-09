@@ -64,7 +64,7 @@ curl https://api.useharbinger.com/workspaces/019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9
 ```
 
 [`GET /workspaces`](/api/reference/workspaces#list-workspaces) lists those they belong to. A workspace's `slug` is its
-address for people (`useharbinger.com/acme`), never the API's; to find one by it, filter the list:
+address for people (`app.useharbinger.com/acme`), never the API's; to find one by it, filter the list:
 `GET /workspaces?slug=acme`. A workspace someone doesn't belong to is 404, as if it didn't exist, and so is an ID that
 isn't one.
 

@@ -33,7 +33,7 @@ file:
 
 **Why it can wait:** staging holds only test data, and nothing in the code depends on the address. The database keeps
 each file's key (`avatars/<id>.webp`), never its address, and the API builds the address from `STORAGE_PUBLIC_URL`
-each time it answers. www shows the address the API gives it. So moving domains is a change of settings, not of
+each time it answers. The app shows the address the API gives it. So moving domains is a change of settings, not of
 code.
 
 **To do it:**
@@ -42,7 +42,7 @@ code.
 2. For each environment, point `avatars.` at its bucket with a CNAME, and attach the domain to the bucket in Tigris.
    Follow Tigris's steps for a custom domain as they stand then.
 3. Set `STORAGE_PUBLIC_URL` to `https://avatars.harbingerusercontent.<tld>` in the API's fly.toml.
-4. Set www's allowed image origin to the same address, and deploy.
+4. Set the app's allowed image origin to the same address, and deploy.
 5. Check that an avatar loads from the new address, and that no page's content security policy blocks it.
 
 **Two buckets:** what anyone may read and what only members may read are kept in separate buckets, not separate

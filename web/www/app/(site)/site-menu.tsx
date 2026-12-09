@@ -22,8 +22,9 @@ const icons: Record<(typeof mainLinks)[number]["href"], typeof LayersIcon> = {
 };
 
 // The header's links that don't fit below lg, signed out: there the header keeps its name, Sign up and this menu,
-// which has the site's pages, the docs, signing in and the theme. Its rows are tall enough for a thumb.
-export function SiteMenu({ docs }: { docs: string }) {
+// which has the site's pages, the docs, signing in (on the app, at app) and the theme. Its rows are tall enough for a
+// thumb.
+export function SiteMenu({ docs, app }: { docs: string; app: string }) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger render={<Button variant="ghost" size="icon" className="lg:hidden" aria-label="Menu" />}>
@@ -51,7 +52,7 @@ export function SiteMenu({ docs }: { docs: string }) {
         </DropdownMenuGroup>
         <DropdownMenuSeparator />
         <DropdownMenuGroup>
-          <DropdownMenuItem render={<Link href="/login" />}>
+          <DropdownMenuItem render={<a href={`${app}/login`} />}>
             <LogInIcon />
             Sign in
           </DropdownMenuItem>

@@ -1,13 +1,15 @@
 import type { MetadataRoute } from "next";
 
 import { pageColors } from "@harbinger/ui/lib/brand";
+import { siteDescription, siteName } from "@harbinger/ui/lib/metadata";
 
 // What installing the app uses: its name, where it opens (your workspace, once you're signed in), its icons, and the
 // page's own background color.
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "Harbinger",
-    short_name: "Harbinger",
+    name: siteName,
+    short_name: siteName,
+    description: siteDescription,
     start_url: "/",
     display: "standalone",
     background_color: pageColors.light,

@@ -13,13 +13,21 @@ import {
 } from "@harbinger/config";
 import { analyticsSettings, ingestHeaders, ingestTarget, trailingSlashRedirect } from "@harbinger/config/analytics";
 
+import { HOME_PATH, SESSION_COOKIE, landsHome, refreshesSession, sessionCookie } from "./lib/session";
+import { movedFromSettings } from "./lib/workspaces";
+
 // Every response carries the headers for this environment: noindex everywhere but production, and a
 // Content-Security-Policy with a nonce of its own, allowing people's pictures and their uploads from where they're kept
 // (userContentOrigins). The page is handed the nonce and the policy on the request: Next puts the nonce on its scripts,
 // and the root layout on ours. A path ending in a slash redirects to the path without it (Next's own redirect is off,
-// for /ingest). Coming soon, the app has nothing to show: every page goes to www's coming-soon page (307). The
-// browser's analytics, at /ingest, are passed on to PostHog first, with nothing of the visitor's but what describes
-// their body (@harbinger/config/analytics).
+// for /ingest), and a workspace's members and invitations from their old addresses under its settings to where they
+// are now (movedFromSettings), permanently (308 keeps the method and body). Coming soon, the app has nothing to show:
+// every page goes to www's coming-soon page (307).
+//
+// The app's home (/) is never a page: it's rewritten to HOME_PATH, which redirects to where someone lands, signed in or
+// not, before anything is drawn. A page used with a session sets its cookie again, its lifetime moved on
+// (lib/session.ts). The browser's analytics, at /ingest, are passed on to PostHog first, with nothing of the visitor's
+// but what describes their body (@harbinger/config/analytics).
 export default function proxy(request: NextRequest) {
   const environment = loadEnvironment(process.env);
   const { pathname, search } = request.nextUrl;
@@ -43,14 +51,29 @@ export default function proxy(request: NextRequest) {
   const requestId = createRequestId();
   forwarded.set(requestIdHeader, requestId);
   const slashless = trailingSlashRedirect(pathname);
+  // A page that moved out of a workspace's settings, to where it is now.
+  const elsewhere = movedFromSettings(slashless ?? pathname) ?? slashless;
   const closed = comingSoon(process.env) ? appComingSoonRedirect(pathname, environment) : null;
   let res: NextResponse;
   if (closed) {
     res = NextResponse.redirect(closed, 307);
-  } else if (slashless) {
-    res = NextResponse.redirect(new URL(slashless + search, request.nextUrl), 308);
+  } else if (elsewhere) {
+    res = NextResponse.redirect(new URL(elsewhere + search, request.nextUrl), 308);
   } else {
-    res = NextResponse.next({ request: { headers: forwarded } });
+    const session = request.cookies.get(SESSION_COOKIE)?.value;
+    const home = landsHome({ method: request.method, pathname });
+    res = home
+      ? NextResponse.rewrite(new URL(HOME_PATH, request.nextUrl), { request: { headers: forwarded } })
+      : NextResponse.next({ request: { headers: forwarded } });
+    // Someone using a page with their session: the cookie's lifetime moves on with the API's, as it is otherwise. Not
+    // on the way home: HOME_PATH may be clearing a refused session, and the page it sends them to moves it on anyway.
+    if (
+      session &&
+      !home &&
+      refreshesSession({ method: request.method, pathname, headers: request.headers, hasSession: true })
+    ) {
+      res.cookies.set(SESSION_COOKIE, session, sessionCookie());
+    }
   }
   for (const [name, value] of Object.entries(responseHeaders(environment))) {
     res.headers.set(name, value);

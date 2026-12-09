@@ -8,17 +8,13 @@ import { cta } from "@harbinger/ui/components/cta";
 import { buttonVariants } from "@harbinger/ui/components/ui/button";
 import { Skeleton } from "@harbinger/ui/components/ui/skeleton";
 
-import { AccountMenu } from "@/app/_shell/account-menu";
-
 import { Footer } from "./footer";
 import { SiteLogo } from "./site-logo";
 import { SiteMenu } from "./site-menu";
-import { accountOf } from "@/lib/account";
-import { currentUser } from "@/lib/api";
 import { mainLinks } from "@/lib/marketing";
-import { ApiUnavailableError } from "@/lib/result";
 
-// The pages around the product: what Harbinger is, signing up and in, making a workspace, the fine print.
+// The pages around the product: what Harbinger is, and the fine print. The product itself, signing up and in
+// included, is the app's (web/app), on a host of its own.
 export default function SiteLayout({ children }: LayoutProps<"/">) {
   return (
     <>
@@ -36,7 +32,7 @@ export default function SiteLayout({ children }: LayoutProps<"/">) {
   );
 }
 
-// The logo with the site's links beside it, and what's yours (signing in or up, or your account) on the right. The logo
+// The logo with the site's links beside it, and the way into the product (signing in or up) on the right. The logo
 // is the full lockup from sm up and the mark alone on a phone (SiteLogo), in a link a finger's 44 pixels square there.
 function HeaderRow({ nav, actions }: { nav?: ReactNode; actions: ReactNode }) {
   return (
@@ -50,21 +46,18 @@ function HeaderRow({ nav, actions }: { nav?: ReactNode; actions: ReactNode }) {
   );
 }
 
-// Beside the logo, what the site has (lib/marketing.ts) and the docs. On the right, signing in or up and the theme,
-// or, signed in, the theme and your account menu: the same one a workspace's sidebar has (AccountMenu), so the header
-// is the same on every page you're signed in on, making a workspace included. Only the theme before launch. Read as
-// the page is served: one image runs in every environment.
+// Beside the logo, what the site has (lib/marketing.ts) and the docs. On the right, signing in or up, on the app, and
+// the theme. Only the theme before launch. Read as the page is served: one image runs in every environment, and each
+// environment's app is its own.
 //
 // Signing up is the site's call to action (cta), so it's the one solid button in the header. The site's links show
-// from lg up. Below it, signed out, Sign up and a menu of the rest (SiteMenu), which is what
-// fits at 320px; signed in, the docs and the theme down to sm, and below that the account menu alone, which has them
-// too.
+// from lg up. Below it, Sign up and a menu of the rest (SiteMenu), which is what fits at 320px.
 async function Header() {
   await connection();
   if (comingSoon(process.env)) {
     return <HeaderRow actions={<ThemeToggle />} />;
   }
-  const docsUrl = siteUrls(loadEnvironment(process.env)).docs;
+  const { docs: docsUrl, app } = siteUrls(loadEnvironment(process.env));
   const docs = (className?: string) => (
     <a href={docsUrl} className={buttonVariants({ variant: "ghost", className })}>
       Docs
@@ -80,53 +73,19 @@ async function Header() {
       {docs()}
     </nav>
   );
-  let user;
-  try {
-    user = await currentUser();
-  } catch (err) {
-    if (!(err instanceof ApiUnavailableError)) {
-      throw err;
-    }
-    // The API can't say who's here: the site and the docs alone, rather than offering a signed-in person the way in.
-    return (
-      <HeaderRow
-        nav={nav}
-        actions={
-          <>
-            {docs("lg:hidden")}
-            <ThemeToggle />
-          </>
-        }
-      />
-    );
-  }
-  if (user) {
-    return (
-      <HeaderRow
-        nav={nav}
-        actions={
-          <>
-            {docs("max-sm:hidden lg:hidden")}
-            <ThemeToggle className="max-sm:hidden" />
-            <AccountMenu account={accountOf(user)} docs={docsUrl} />
-          </>
-        }
-      />
-    );
-  }
   return (
     <HeaderRow
       nav={nav}
       actions={
         <>
-          <Link href="/login" className={buttonVariants({ variant: "ghost", className: "max-lg:hidden" })}>
+          <a href={`${app}/login`} className={buttonVariants({ variant: "ghost", className: "max-lg:hidden" })}>
             Sign in
-          </Link>
-          <Link href="/signup" className={cta()}>
+          </a>
+          <a href={`${app}/signup`} className={cta()}>
             Sign up
-          </Link>
+          </a>
           <ThemeToggle className="max-lg:hidden" />
-          <SiteMenu docs={docsUrl} />
+          <SiteMenu docs={docsUrl} app={app} />
         </>
       }
     />

@@ -111,7 +111,7 @@ test.describe("signed out", () => {
   });
 
   test("signing in, by keyboard alone", async ({ page }) => {
-    await visit(page, `${origins.www}/login`);
+    await visit(page, `${origins.app}/login`);
     const keys = new Keyboard(page);
     await keys.tabTo(named("Email address"), 20);
     // Another seeded member than the scan's, so the two never share the API's limit on tries for one address.
@@ -119,7 +119,7 @@ test.describe("signed out", () => {
     await keys.tabTo(named("Password"), 4);
     await page.keyboard.type("jordan-seeded-harbinger");
     await page.keyboard.press("Enter");
-    await page.waitForURL(`${origins.www}/${workspace}`);
+    await page.waitForURL(`${origins.app}/${workspace}`);
   });
 });
 
@@ -127,7 +127,7 @@ test.describe("signed in", () => {
   test.use({ storageState: memberState });
 
   test("the skip link skips to a settings page's content", async ({ page }) => {
-    await visit(page, `${origins.www}/settings`);
+    await visit(page, `${origins.app}/settings`);
     const keys = new Keyboard(page);
     expect((await keys.press("Tab"))?.name).toBe("Skip to content");
     await page.keyboard.press("Enter");
@@ -135,10 +135,10 @@ test.describe("signed in", () => {
     expect(await page.evaluate(() => document.getElementById("content")?.contains(document.activeElement))).toBe(true);
   });
 
-  test("the site's header opens the account menu, and Escape gives focus back", async ({ page }) => {
-    await visit(page, `${origins.www}/pricing`);
+  test("a workspace's sidebar opens the account menu, and Escape gives focus back", async ({ page }) => {
+    await visit(page, `${origins.app}/${workspace}`);
     const keys = new Keyboard(page);
-    await keys.tabTo(named(/^Account/));
+    await keys.tabTo(named(/sam@harbinger\.test/), 60);
     await keys.checkCurrent();
     await page.keyboard.press("Enter");
     const menu = page.getByRole("menu");
@@ -150,7 +150,7 @@ test.describe("signed in", () => {
     expect(next?.name).not.toBe(first?.name);
     await page.keyboard.press("Escape");
     await expect(menu).toBeHidden();
-    expect((await focused(page))?.name).toMatch(/^Account/);
+    expect((await focused(page))?.name).toMatch(/sam@harbinger\.test/);
   });
 
   // Each dialog's field takes focus by autoFocus, before the dialog notes where focus came from: each names its opener.
@@ -159,7 +159,7 @@ test.describe("signed in", () => {
     [`/${workspace}/members/invitations`, "Invite someone"],
   ]) {
     test(`a dialog (${opener}) takes focus, keeps it, closes on Escape and gives it back`, async ({ page }) => {
-      await visit(page, origins.www + path);
+      await visit(page, origins.app + path);
       const keys = new Keyboard(page);
       await keys.tabTo(named(opener));
       await page.keyboard.press("Enter");
@@ -193,7 +193,7 @@ test.describe("signed in", () => {
   for (const scheme of ["light", "dark"] as const) {
     test(`the switcher's workspace tiles keep their colors, highlighted (${scheme})`, async ({ page }) => {
       await page.emulateMedia({ colorScheme: scheme });
-      await visit(page, `${origins.www}/${workspace}`);
+      await visit(page, `${origins.app}/${workspace}`);
       const trigger = page.locator("[data-sidebar=header] [data-slot=dropdown-menu-trigger]");
       const colors = (tile: Locator) =>
         tile.evaluate((el) => [getComputedStyle(el).color, getComputedStyle(el).backgroundColor]);
@@ -216,7 +216,7 @@ test.describe("signed in", () => {
   // What's built is a link; what isn't says it's coming, to a screen reader too, and can't be reached or followed.
   // Collapsed to icons, each row, the first under a group's hidden label included, still names itself when pointed at.
   test("a workspace's sidebar links what's built and lists what's coming", async ({ page }) => {
-    await visit(page, `${origins.www}/${workspace}`);
+    await visit(page, `${origins.app}/${workspace}`);
     const nav = page.getByRole("navigation", { name: "Workspace" });
     for (const name of ["Overview", "Members", "Invitations", "API reference, in the docs"]) {
       await expect(nav.getByRole("link", { name, exact: true })).toBeVisible();
@@ -254,9 +254,9 @@ test.describe("signed in", () => {
             docs: (a.getAttribute("aria-label") ?? "").endsWith(", in the docs"),
           })),
         );
-    const www = (href: string) => new URL(href).origin === origins.www;
+    const app = (href: string) => new URL(href).origin === origins.app;
     const inWorkspace = ({ href, docs }: { href: string; docs: boolean }) => {
-      if (!www(href)) {
+      if (!app(href)) {
         return docs;
       }
       const { pathname } = new URL(href);
@@ -266,7 +266,7 @@ test.describe("signed in", () => {
       [`/${workspace}`, "Workspace"],
       [`/${workspace}/settings`, "Workspace settings"],
     ]) {
-      await visit(page, origins.www + path);
+      await visit(page, origins.app + path);
       const found = await links(nav);
       expect(found.length, `${nav} links somewhere`).toBeGreaterThan(0);
       expect(
@@ -274,11 +274,11 @@ test.describe("signed in", () => {
         `${nav} links outside the workspace`,
       ).toEqual([]);
     }
-    await visit(page, `${origins.www}/settings`);
+    await visit(page, `${origins.app}/settings`);
     const own = await links("Settings");
     expect(own.length).toBeGreaterThan(0);
     expect(
-      own.filter(({ href }) => !www(href) || !new URL(href).pathname.startsWith("/settings")).map((link) => link.href),
+      own.filter(({ href }) => !app(href) || !new URL(href).pathname.startsWith("/settings")).map((link) => link.href),
       "your settings link outside your settings",
     ).toEqual([]);
   });
@@ -305,11 +305,11 @@ test.describe("signed in", () => {
         await expect(item).toBeVisible({ timeout: 1_000 });
       }).toPass();
       await item.click();
-      await expect(page).toHaveURL(`${origins.www}/settings`);
+      await expect(page).toHaveURL(`${origins.app}/settings`);
     };
     const toWorkspaceSettings = async () => {
       await page.getByRole("link", { name: "Settings", exact: true }).click();
-      await expect(page).toHaveURL(`${origins.www}/${workspace}/settings`);
+      await expect(page).toHaveURL(`${origins.app}/${workspace}/settings`);
     };
     const expectState = async (state: "collapsed" | "expanded", width?: string) => {
       await expect(sidebar).toHaveAttribute("data-state", state);
@@ -318,7 +318,7 @@ test.describe("signed in", () => {
       }
     };
 
-    await visit(page, `${origins.www}/${workspace}`);
+    await visit(page, `${origins.app}/${workspace}`);
     await expectState("expanded");
     await page.getByRole("button", { name: "Collapse sidebar" }).click();
     await expectState("collapsed");
@@ -329,10 +329,10 @@ test.describe("signed in", () => {
     await page.getByRole("button", { name: "Expand sidebar" }).click();
     await expectState("expanded");
     await page.goBack();
-    await expect(page).toHaveURL(`${origins.www}/${workspace}/settings`);
+    await expect(page).toHaveURL(`${origins.app}/${workspace}/settings`);
     await expectState("expanded");
     await page.goBack();
-    await expect(page).toHaveURL(`${origins.www}/${workspace}`);
+    await expect(page).toHaveURL(`${origins.app}/${workspace}`);
     await expectState("expanded");
     await page.goForward();
     await expectState("expanded");
@@ -364,12 +364,12 @@ test.describe("signed in", () => {
       [`/${workspace}/settings/members?ref=x`, `/${workspace}/members?ref=x`, "Members"],
       [`/${workspace}/settings/invitations`, `/${workspace}/members/invitations`, "Invitations"],
     ]) {
-      await visit(page, origins.www + from);
-      await expect(page).toHaveURL(origins.www + to);
+      await visit(page, origins.app + from);
+      await expect(page).toHaveURL(origins.app + to);
       const nav = page.getByRole("navigation", { name: "Workspace" });
       await expect(nav.getByRole("link", { name: current, exact: true })).toHaveAttribute("aria-current", "page");
     }
-    await visit(page, `${origins.www}/${workspace}/settings`);
+    await visit(page, `${origins.app}/${workspace}/settings`);
     const settings = page.getByRole("navigation", { name: "Workspace settings" });
     await expect(settings.getByRole("link", { name: "General", exact: true })).toBeVisible();
     for (const name of ["Members", "Invitations"]) {
@@ -378,7 +378,7 @@ test.describe("signed in", () => {
   });
 
   test("a workspace's sidebar, collapsed and expanded, by keyboard", async ({ page }) => {
-    await visit(page, `${origins.www}/${workspace}`);
+    await visit(page, `${origins.app}/${workspace}`);
     const keys = new Keyboard(page);
     const seen = await keys.tabTo(named("Collapse sidebar"));
     expect(seen.length, "the sidebar's links come before its collapse button").toBeGreaterThan(2);
@@ -401,7 +401,7 @@ test.describe("signed in", () => {
   test("a workspace's sidebar resized by keyboard, from its edge", async ({ page, context }) => {
     // Its own width, never one another test left.
     await context.clearCookies({ name: "sidebar_width" });
-    await page.goto(`${origins.www}/${workspace}`);
+    await page.goto(`${origins.app}/${workspace}`);
     const keys = new Keyboard(page);
     const seen = await keys.tabTo(named("Resize sidebar"));
     expect(seen.at(-1)?.role).toBe("separator");

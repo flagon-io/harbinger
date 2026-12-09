@@ -19,27 +19,26 @@ an `autoFocus` on a page that has just loaded. shadcn's files aren't linted, so 
 
 ## In the browser
 
-[`web/a11y`](../../web/a11y) runs in Chromium, with Playwright, against both apps' production builds, served by
+[`web/a11y`](../../web/a11y) runs in Chromium, with Playwright, against the web apps' production builds, served by
 `next start` with their real Content-Security-Policy, and the API on the test database, migrated and seeded. All run
-as `APP_ENV=test`, on their own ports (the API on 18780, www on 13780, the docs on 13781), so `make dev` can run beside
+as `APP_ENV=test`, on their own ports (the API on 18780, www on 13780, the app on 13783, the docs on 13781), so `make dev` can run beside
 them. The seeded workspace owner signs in once, through the sign-in form, and invites the seeded account new to
 Harbinger, who signs in too; the signed-in pages reuse their sessions. Inviting tries to send an email, so the API runs
 with `HTTPS_PROXY` on a closed port: nothing leaves the machine. Go's toolchain, which builds it, stays online, to fetch
 any module its cache lacks ([`lib/api.ts`](../../web/a11y/lib/api.ts)). In CI, a server that fails to start says why in
 the log: the list reporter prints what the servers write to stderr.
 
-- **The scan** visits every page in [`lib/pages.ts`](../../web/a11y/lib/pages.ts): every www route, an invitation's
+- **The scan** visits every page in [`lib/pages.ts`](../../web/a11y/lib/pages.ts): every www and app route, an invitation's
   page as each of the people who might open it, the docs' home, the API reference, and every page the docs serve, the
   design system's gallery and the team's docs included. Search and a settings dialog are also scanned open. Each is
   seen light and dark, at 1280 and 375 pixels wide. It fails on a serious or critical violation of axe's WCAG 2.2 A and
   AA rules and its best practices, and on the page's structure: exactly one h1, headings that never skip a level, one
   main landmark, a `<title>` no other page has, `lang` on `<html>`, and nothing that scrolls sideways at 375.
-- **The keyboard** checks the paths someone takes without a mouse: the skip link, the site's header signed out and
-  signed in with its account menu, a docs page's actions and its credits' tooltip, search, signing in, dialogs (focus
+- **The keyboard** checks the paths someone takes without a mouse: the skip link, the site's header, a workspace's account menu, a docs page's actions and its credits' tooltip, search, signing in, dialogs (focus
   goes in, stays in, and comes back to what opened it on Escape) and a workspace's sidebar, collapsed and expanded.
   Wherever focus lands, it has to show: each element focus leaves must have looked different while it had it.
 
-Which pages there are comes from the apps themselves: www's and the docs' routes from their `app/` folders, the docs'
+Which pages there are comes from the apps themselves: www's, the app's and the docs' routes from their `app/` folders, the docs'
 pages from their `meta.json` files and the repository's `docs/` folder. Each route has its say in `lib/pages.ts`, a
 visit or a reason it has none, and `make test-web` fails while one hasn't, so a new page is scanned from the start.
 
@@ -51,11 +50,11 @@ With local Postgres up (`make up`):
 make a11y
 ```
 
-It builds both apps, installs Chromium if it's missing, and runs everything, starting the API, www and the docs and
+It builds the web apps, installs Chromium if it's missing, and runs everything, starting the API, www, the app and the docs and
 stopping them at the end. The API gets a database of its own, `harbinger_a11y_<API port>`, dropped and made again,
 empty, as each run starts: nothing `make test` or an earlier run did (seeding, which signs the seeded accounts out;
 limits spent; tokens and invitations left behind) reaches it. Its servers are never shared: while another run holds
-the ports, a run stops at once, saying so. Set `A11Y_API_PORT`, `A11Y_WWW_PORT` and `A11Y_DOCS_PORT` to run two at
+the ports, a run stops at once, saying so. Set `A11Y_API_PORT`, `A11Y_WWW_PORT`, `A11Y_APP_PORT` and `A11Y_DOCS_PORT` to run two at
 once, each on its own ports and so its own database. The database's server is the test database's
 (`HARBINGER_TEST_DATABASE_URL`, `HARBINGER_TEST_DATABASE_OWNER_URL` and, to make databases,
 `HARBINGER_TEST_DATABASE_SUPERUSER_URL`).
@@ -64,7 +63,7 @@ Once the apps are built, the checks run on their own, faster, from `web/a11y`:
 
 ```sh
 pnpm exec playwright test                                        # everything
-pnpm exec playwright test --project=scan -g "www /settings"       # the pages whose name matches
+pnpm exec playwright test --project=scan -g "app /settings"       # the pages whose name matches
 pnpm exec playwright test --project=keyboard
 ```
 
@@ -86,8 +85,8 @@ goes in [`web/a11y/allowlist.json`](../../web/a11y/allowlist.json), reviewed lik
 }
 ```
 
-- **`page`** is the page's name as a failure gives it: its app and route (`www /settings/tokens/[tokenId]`), and its
-  state if it has several (`www /oauth/authorize (unknown app)`).
+- **`page`** is the page's name as a failure gives it: its app and route (`app /settings/tokens/[tokenId]`), and its
+  state if it has several (`app /oauth/authorize (unknown app)`).
 - **`rule`** is axe's rule ID or a structure check's: `one-h1`, `heading-order`, `one-main`, `title`, `lang`,
   `no-overflow`, or `unique-title`.
 - **`reason`** says why, for whoever reviews it.

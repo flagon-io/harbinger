@@ -16,7 +16,7 @@ export const member = { email: "sam@harbinger.test", password: "sam-seeded-harbi
 const invitee = { email: "riley@harbinger.test", name: "Riley Chen", password: "riley-seeded-harbinger" };
 
 async function signIn(page: Page, who: { email: string; password: string }) {
-  await visit(page, `${origins.www}/login`);
+  await visit(page, `${origins.app}/login`);
   await page.getByLabel("Email address").fill(who.email);
   await page.getByLabel("Password", { exact: true }).fill(who.password);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
@@ -27,10 +27,10 @@ setup("the member signs in, has a token to show, and invites the invitee, who si
   const context = await browser.newContext();
   const page = await context.newPage();
   await signIn(page, member);
-  await expect(page).toHaveURL(`${origins.www}/${workspace}`);
+  await expect(page).toHaveURL(`${origins.app}/${workspace}`);
 
   // A token's own page needs a token: made through the form, as they'd make one.
-  await visit(page, `${origins.www}/settings/tokens/new`);
+  await visit(page, `${origins.app}/settings/tokens/new`);
   await page.getByLabel("Name").fill("Accessibility checks");
   await page.getByRole("checkbox", { name: /user:read/ }).check();
   await page.getByRole("button", { name: "Generate token" }).click();
@@ -39,13 +39,13 @@ setup("the member signs in, has a token to show, and invites the invitee, who si
 
   // An invitation's page needs an invitation: the member sends the invitee one through the dialog. The list names it
   // by the address, or by the invitee's name, as they have an account; its ID is the row's title's.
-  await visit(page, `${origins.www}/${workspace}/members/invitations`);
+  await visit(page, `${origins.app}/${workspace}/members/invitations`);
   const dialog = page.getByRole("dialog", { name: "Invite someone" });
   await page.getByRole("button", { name: "Invite someone" }).click();
   await dialog.getByLabel("Email").fill(invitee.email);
   await dialog.getByRole("button", { name: "Send invitation" }).click();
   await expect(dialog).toBeHidden();
-  await visit(page, `${origins.www}/${workspace}/members/invitations`);
+  await visit(page, `${origins.app}/${workspace}/members/invitations`);
   const invited = page
     .locator('span[id^="invitation-"]')
     .filter({ hasText: new RegExp(`${invitee.email}|${invitee.name}`) });

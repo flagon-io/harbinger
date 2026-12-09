@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 
 import { DocsLink, MarketingPage, PageHero, Points, Section, textLink } from "../marketing";
 import { contactEmail, discordUrl, issuesUrl } from "@/lib/marketing";
-import { publicPage } from "@/lib/metadata";
+import { publicPage } from "@harbinger/ui/lib/metadata";
 import { pages } from "@/lib/pages";
 
 export const metadata: Metadata = publicPage(pages.contact);

@@ -90,7 +90,7 @@ Nobody is added to a workspace without accepting. Owners and admins invite; the 
   anyone.
 - **It's emailed** to the address, or to the person's primary address, through `internal/mail`, as identity sends its
   mail. The email says who invited them, to which workspace, as what, and until when, and links to
-  `/invitations/{invitationId}` on www, beside the API, in the same layout as every other email.
+  `/invitations/{invitationId}` on the app, beside the API, in the same layout as every other email.
 - **Accepting needs the right account.** The invitation is shown to, and accepted by, only someone signed in as the
   person invited: for an address, an account that has verified it; for an account, that account. Someone without an
   account signs up with the address, which proves it, and comes back to the invitation. Nothing in the link is a
@@ -125,7 +125,7 @@ Accepting then adds the membership in the workspace's own tenant, found from the
 That's the one way a person becomes a member, and the one way a request reaches a workspace's tenant without already
 being in it.
 
-**The accept page** (`/invitations/{invitationId}` on www) shows who invited you, to which workspace, as what, and
+**The accept page** (`/invitations/{invitationId}` on the app) shows who invited you, to which workspace, as what, and
 until when, with Accept and Decline. Signed out, it asks you to sign in or sign up with the invited address, and
 brings you back. Signed in as someone the invitation isn't for, it says so, names the account you're signed in as,
 and offers to switch, without saying anything of the invitation.
@@ -134,8 +134,8 @@ and offers to switch, without saying anything of the invitation.
 
 - **Rename** (owners and admins): 1 to 100 characters.
 - **Change the slug** (owners): the same rules as at creation. **The old slug keeps working for 90 days** for the
-  workspace's own members: www finds a workspace by its slug in the caller's own list (`GET /workspaces?slug=`),
-  which also matches a slug the workspace had in the last 90 days, and www redirects to the current one. **An old
+  workspace's own members: the app finds a workspace by its slug in the caller's own list (`GET /workspaces?slug=`),
+  which also matches a slug the workspace had in the last 90 days, and the app redirects to the current one. **An old
   slug is held while it redirects**: no other workspace may take it for those 90 days (`tenants.held_slugs`, a global
   table of slugs and when they're free, never whose they were), so none receives the traffic meant for the one that
   had it. The workspace itself may take it back, and deleting a workspace frees its slug and its old ones at once.
@@ -145,7 +145,7 @@ and offers to switch, without saying anything of the invitation.
   free. Every other service's rows for it become unreachable that moment, since nobody is a member any more; each
   service purges them when the outbox carries `workspace.deleted`. There's no grace period to restore it from, yet.
 - **Transfer ownership** is two steps, each an ordinary role change: make another member an owner, then lower your own
-  role or leave. www does both from one dialog.
+  role or leave. The app does both from one dialog.
 
 ## Where what comes later fits
 
@@ -218,7 +218,7 @@ Each entry holds who acted and the IDs of what they acted on: never an address o
 removed also takes the workspace from their app grants for good ([only their workspaces](apps.md#consent)), which
 apps logs as `oauth.authorization.workspace_removed`.
 
-## The www surface
+## The app's surface
 
 A workspace's people are its own pages, in its sidebar and header, beside its other places: who's in a workspace is
 something its members work with, not something they configure.
@@ -229,9 +229,9 @@ something its members work with, not something they configure.
 | Invitations | `/<slug>/members/invitations` | Owners, admins | Pending invitations; inviting, resending, revoking. Others are told who to ask. |
 
 They were settings' pages once: `/<slug>/settings/members` and `/<slug>/settings/invitations` redirect to them,
-permanently, with anything under them and the query kept (`movedFromSettings`, in `web/www/lib/workspaces.ts`).
+permanently, with anything under them and the query kept (`movedFromSettings`, in `web/app/lib/workspaces.ts`).
 
-Workspace settings are at `/<slug>/settings`, framed as [your settings](../../web/www/app/settings/layout.tsx) are, with
+Workspace settings are at `/<slug>/settings`, framed as [your settings](../../web/app/app/settings/layout.tsx) are, with
 a sidebar of their own beside the page, in place of the workspace's. They hold only what configures the workspace:
 
 | Page             | Path                            | Who            | Shows                                                                      |
@@ -247,7 +247,7 @@ session is older than 10 minutes, for the person to confirm it's them, the way p
 The accept page is `/invitations/{invitationId}`, outside any workspace.
 
 A workspace's own sidebar lists the core's places, the same in every workspace before any module is installed
-(`web/www/app/[workspace]/nav.ts`): Overview; Modules, which says none are installed yet and that they come later;
+(`web/app/app/[workspace]/nav.ts`): Overview; Modules, which says none are installed yet and that they come later;
 People (Members, Invitations, Teams); Apps and API (Apps, Agents and MCP, Webhooks, the API's reference in the docs);
 and Security (Security log, Single sign-on, Directory sync). What's built links to its page; what isn't is listed with
 Soon, not a link, and read as "coming soon". A module adds its own group, in its own words.
@@ -256,6 +256,6 @@ Soon, not a link, and read as "coming soon". A module adds its own group, in its
 under the workspace's address, or to the docs: never to a person's own settings (`/settings`: their profile, emails,
 security, sessions, personal access tokens), which belong to them across every workspace, not to one. Nor do a
 person's settings hold anything of a workspace's. The account menu, on every page, is the way from one to the other.
-A sidebar entry can only name a workspace page or a docs page (`NavDestination`, in `web/www/lib/nav.ts`), and the
+A sidebar entry can only name a workspace page or a docs page (`NavDestination`, in `web/app/lib/nav.ts`), and the
 a11y suite checks every link in both workspace navs stays in the workspace, and every link in your settings' stays in
 yours.

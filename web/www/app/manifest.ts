@@ -2,7 +2,7 @@ import type { MetadataRoute } from "next";
 
 import { pageColors } from "@harbinger/ui/lib/brand";
 
-import { siteDescription, siteName } from "@/lib/metadata";
+import { siteDescription, siteName } from "@harbinger/ui/lib/metadata";
 
 // What installing the site uses: its name, where it opens, its icons, and the page's own background color.
 export default function manifest(): MetadataRoute.Manifest {

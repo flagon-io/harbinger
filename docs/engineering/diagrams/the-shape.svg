@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" class="hb-diagram" viewBox="0 0 640 664" width="640" height="664" aria-labelledby="the-shape-title the-shape-desc">
   <title id="the-shape-title">The shape of Harbinger</title>
-  <desc id="the-shape-desc">From the public internet, a person's browser calls www, the product, over HTTPS at useharbinger.com, and the docs site at docs.useharbinger.com. An agent's MCP client calls the API's MCP server over HTTPS at mcp.useharbinger.com. Inside Fly's private network, www calls the API's HTTP API on Flycast. The API (cmd/harbinger) is one Go process: its HTTP API and MCP server hand each request, in process, to the services (identity, tenants, apps, webhooks and more), which run on the platform in internal/ (config, server, database, tenancy, rpc, mcp). The API uses Postgres over the private network: a schema per service, rows isolated by tenant.</desc>
+  <desc id="the-shape-desc">From the public internet, a person's browser calls the app, the product, over HTTPS at app.useharbinger.com, and the public site and the docs site at useharbinger.com and docs.useharbinger.com. An agent's MCP client calls the API's MCP server over HTTPS at mcp.useharbinger.com. Inside Fly's private network, the app calls the API's HTTP API on Flycast. The API (cmd/harbinger) is one Go process: its HTTP API and MCP server hand each request, in process, to the services (identity, tenants, apps, webhooks and more), which run on the platform in internal/ (config, server, database, tenancy, rpc, mcp). The API uses Postgres over the private network: a schema per service, rows isolated by tenant.</desc>
   <style>
     /* How a diagram (an SVG file under docs/, beside its page) is drawn. Each SVG carries a copy of this file in its own
        style element, so it draws alone, on GitHub or opened directly; this site drops that copy as it draws the SVG into
@@ -245,20 +245,20 @@
   <text class="note" x="482" y="77">an MCP client</text>
 
   <!-- The public hosts, where each path crosses into the network. -->
-  <rect class="tag primary" x="52" y="114" width="136" height="20" rx="10" />
-  <text class="mono" x="120" y="128" text-anchor="middle">useharbinger.com</text>
-  <rect class="tag" x="244" y="114" width="172" height="20" rx="10" />
-  <text class="mono" x="330" y="128" text-anchor="middle">docs.useharbinger.com</text>
+  <rect class="tag primary" x="38" y="114" width="164" height="20" rx="10" />
+  <text class="mono" x="120" y="128" text-anchor="middle">app.useharbinger.com</text>
+  <rect class="tag" x="236" y="114" width="188" height="20" rx="10" />
+  <text class="mono" x="330" y="128" text-anchor="middle">useharbinger.com, docs.</text>
   <rect class="tag agent" x="438" y="114" width="164" height="20" rx="10" />
   <text class="mono" x="520" y="128" text-anchor="middle">mcp.useharbinger.com</text>
 
-  <!-- The two Next.js apps. -->
+  <!-- The Next.js apps: the product, and the public site and the docs in one box. -->
   <rect class="box" x="36" y="158" width="168" height="56" rx="10" />
-  <text class="label" x="52" y="182">www</text>
+  <text class="label" x="52" y="182">app</text>
   <text class="note" x="52" y="200">Next.js · the product</text>
   <rect class="box" x="246" y="158" width="168" height="56" rx="10" />
-  <text class="label" x="262" y="182">docs</text>
-  <text class="note" x="262" y="200">Next.js · the docs site</text>
+  <text class="label" x="262" y="182">www, docs</text>
+  <text class="note" x="262" y="200">Next.js · site and docs</text>
 
   <!-- The API's name, its two ways in, its services on the platform. -->
   <rect class="tag" x="146" y="233" width="256" height="22" rx="11" />

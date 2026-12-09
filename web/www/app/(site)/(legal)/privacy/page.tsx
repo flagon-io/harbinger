@@ -2,7 +2,7 @@ import Link from "next/link";
 import type { Metadata } from "next";
 
 import { privacyEmail } from "@/lib/marketing";
-import { publicPage } from "@/lib/metadata";
+import { publicPage } from "@harbinger/ui/lib/metadata";
 import { pages } from "@/lib/pages";
 
 import { textLink } from "../../marketing";

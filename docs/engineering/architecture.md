@@ -21,21 +21,24 @@ invoices, stock) live in its module, never in `internal/` or the platform's serv
 
 ## The shape
 
-![A person's browser calls www and the docs site over HTTPS; an agent's MCP client calls the API's MCP server at mcp.useharbinger.com; inside Fly's private network, www calls the API's HTTP API on Flycast; the API is one Go process whose HTTP API and MCP server hand requests in process to its services, on the platform in internal/; it uses Postgres over the private network, with a schema per service and rows isolated by tenant.](diagrams/the-shape.svg)
+![A person's browser calls the app at app.useharbinger.com, and www and the docs site, over HTTPS; an agent's MCP client calls the API's MCP server at mcp.useharbinger.com; inside Fly's private network, the app calls the API's HTTP API on Flycast; the API is one Go process whose HTTP API and MCP server hand requests in process to its services, on the platform in internal/; it uses Postgres over the private network, with a schema per service and rows isolated by tenant.](diagrams/the-shape.svg)
 
 Four deployables, each its own Fly app in each environment: the API, www, the app and the docs. Production is on
-`useharbinger.com`, as drawn; staging is the same on `useharbinger.dev`. Until launch, production is coming soon
+`useharbinger.com`, as drawn (www and the docs in one box); staging is the same on `useharbinger.dev`. Until launch, production is coming soon
 (`COMING_SOON`): www and the docs show one page, the app sends every page to it, and the API answers its probes alone.
 
-- **www** is the product. Its server renders pages and calls the API. The browser talks only to www.
-- **The app** is the signed-in product's own deployment, on a host of its own, `app.useharbinger.com`, apart from the
-  public site at the bare domain, so each is deployed, scaled and secured for what it serves. Its server renders
-  pages and calls the API on Flycast, as www's does. Later, a workspace's own subdomain (`acme.useharbinger.com`) is
+- **www** is the public site, at the bare domain: what Harbinger is, pricing, the legal pages. It calls nothing; its
+  sign-in and sign-up links go to the app, and any other address it once served (a workspace, settings) redirects
+  there permanently, its path and query kept.
+- **The app** is the signed-in product, on a host of its own, `app.useharbinger.com`: signing in and up, workspaces,
+  settings, authorizing an app. Apart from the public site, each is deployed, scaled and secured for what it serves,
+  and the session's cookie, host-only, never reaches www. Its server renders pages and calls the API on Flycast; the
+  browser talks only to the app. Later, a workspace's own subdomain (`acme.useharbinger.com`) is
   served by it too, so a workspace is found from the host as well as the path.
 - **docs** is the documentation site, on Fumadocs: every page is a markdown file, the public sections' in
   `web/docs/content/docs` and the team's in the repository's `docs/`, a folder a section, shown everywhere but
   production.
-- **The API** is public at `api.useharbinger.com`, for its own callers. www reaches it on Flycast, inside Fly's
+- **The API** is public at `api.useharbinger.com`, for its own callers. The app reaches it on Flycast, inside Fly's
   private network, so its requests never leave Fly.
 - **The MCP server** is the API's too, on a host of its own, `mcp.useharbinger.com`, for agents' MCP clients. The
   API tells its requests by `Host`, against `MCP_PUBLIC_URL`, and serves nothing else there
@@ -139,7 +142,7 @@ Postgres keeps tenants apart. The code doesn't have to.
   several, like an account switcher: a request names its workspace by ID in the path
   (`/workspaces/{workspaceId}/...`), its session says who the caller is, and only a membership joining the two makes
   the workspace the request's tenant. An ID that isn't a UUID is the same 404 as another's workspace. It's never taken
-  from a request's body or a header alone. A workspace's slug is a field, its address for people: www keeps its own
+  from a request's body or a header alone. A workspace's slug is a field, its address for people: the app keeps its own
   addresses (`/acme`), finds the workspace's ID in the caller's own list (`GET /workspaces?slug=acme`), and calls the
   API by the ID. So a workspace can later be a subdomain (`acme.useharbinger.com`) without the API changing, and a
   slug, unchangeable for now, can become changeable, with redirects from the old, without breaking anything stored.
@@ -191,8 +194,8 @@ A large or regulated tenant can then have a database of its own, and tenants can
   The reference people read is
   the docs site's (`/api/reference`), rendered from the running API's document, so it's always what's deployed.
 - **Authentication.** Two kinds of credential, each sent as `Authorization: Bearer <token>` and each a security
-  scheme in the document: a session's token (`session`: `hbs_` and 256 random bits, what www holds for a person
-  signed in), a personal access token (`personal_access_token`: `hbp_` with a checksum, what a script holds), and an
+  scheme in the document: a session's token (`session`: `hbs_` and 256 random bits, what the app holds for a
+  person signed in), a personal access token (`personal_access_token`: `hbp_` with a checksum, what a script holds), and an
   app's OAuth access token (`oauth_access_token`: `hba_` with a checksum, acting as the person who authorized it), each
   with a prefix secret scanners can match. A session holds every scope; a token only those its maker chose, or its
   person granted, from the catalog in [`internal/scope`](../../internal/scope/scope.go), which `GET /scopes` lists
@@ -220,10 +223,10 @@ A large or regulated tenant can then have a database of its own, and tenants can
   ([`internal/server/clientip.go`](../../internal/server/clientip.go)), for counting requests by client, never for proving
   who anyone is, and never logged. On Fly every request comes through Fly's proxy, Flycast's included, which sets
   `Fly-Client-IP` to the address it accepted the connection from, replacing any a client sent; the connection's own
-  address is the proxy's, so it's never used. www calls over Flycast, so the API sees www's private address: www
-  forwards the person's address (the `Fly-Client-IP` of the request it's serving) in `Harbinger-Client-IP`, and the API
+  address is the proxy's, so it's never used. The app calls over Flycast, so the API sees the app's private address:
+  the app forwards the person's address (the `Fly-Client-IP` of the request it's serving) in `Harbinger-Client-IP`, and the API
   believes that header only when `Fly-Client-IP` is in Fly's private network, `fdaa::/16`, where no internet address is.
-  From anyone else it's ignored. Locally the address is the connection's, and www on loopback is believed. Without one,
+  From anyone else it's ignored. Locally the address is the connection's, and the app on loopback is believed. Without one,
   a request counts as "unknown", one client for all of them.
 - **Rate limits.** Every operation counts against one general limit
   ([`internal/ratelimit`](../../internal/ratelimit/ratelimit.go)), 5,000 requests an hour per signed-in user, else per
@@ -278,7 +281,7 @@ All three (www, the app and the docs) are Next.js on the App Router, in one pnpm
 `web/config` and `web/ui` shared between them:
 
 - **At boot**, each checks its environment and exits on anything missing or unknown: `APP_ENV` (no default),
-  `POSTHOG_KEY` ([observability](observability.md)), and for www and the app, `API_ORIGIN`. A server that can't do its job stops,
+  `POSTHOG_KEY` ([observability](observability.md)), and for the app, `API_ORIGIN`. A server that can't do its job stops,
   where it's noticed, rather than serving errors.
 - **On every response**, each sends the security baseline (HSTS, `nosniff`, a strict referrer policy, a locked-down
   permissions policy, same-origin opener and resource policies). Everywhere but production it adds
@@ -292,15 +295,15 @@ All three (www, the app and the docs) are Next.js on the App Router, in one pnpm
 (`contentSecurityPolicy` in [`web/config`](../../web/config/index.ts)). An injected script doesn't run, nor does an
 inline event handler; the pages can't be framed; a form can't post anywhere else.
 
-| Directive                                                        | What it allows                                                                                                 |
-| ---------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| `script-src 'nonce-…' 'strict-dynamic'`                          | Only a script carrying this response's nonce, and what it loads (Next's chunks). No inline allowance at all.   |
-| `style-src 'self' 'nonce-…'`                                     | Stylesheets from the site, and style elements carrying the nonce.                                              |
-| `style-src-attr 'unsafe-inline'`                                 | Style attributes: code blocks color each token with one, and React writes `style` props as attributes.         |
-| `default-src`, `font-src`, `img-src`, `connect-src`              | The site itself; for www, also where people's pictures are shown from and where the browser uploads a file to. |
-| `object-src 'none'`, `base-uri 'none'`, `frame-ancestors 'none'` | No plugins, no changing the base URL, no framing.                                                              |
-| `form-action 'self'`                                             | Forms post only to the site.                                                                                   |
-| `upgrade-insecure-requests`                                      | Everything over HTTPS, outside local and test.                                                                 |
+| Directive                                                        | What it allows                                                                                                     |
+| ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `script-src 'nonce-…' 'strict-dynamic'`                          | Only a script carrying this response's nonce, and what it loads (Next's chunks). No inline allowance at all.       |
+| `style-src 'self' 'nonce-…'`                                     | Stylesheets from the site, and style elements carrying the nonce.                                                  |
+| `style-src-attr 'unsafe-inline'`                                 | Style attributes: code blocks color each token with one, and React writes `style` props as attributes.             |
+| `default-src`, `font-src`, `img-src`, `connect-src`              | The site itself; for the app, also where people's pictures are shown from and where the browser uploads a file to. |
+| `object-src 'none'`, `base-uri 'none'`, `frame-ancestors 'none'` | No plugins, no changing the base URL, no framing.                                                                  |
+| `form-action 'self'`                                             | Forms post only to the site.                                                                                       |
+| `upgrade-insecure-requests`                                      | Everything over HTTPS, outside local and test.                                                                     |
 
 Each app's proxy makes the nonce and hands it to the page on the request: Next puts it on its own scripts, and the
 root layout passes it to the theme's and to `CSPProvider` ([`web/ui`](../../web/ui/src/components/csp-provider.tsx)),
@@ -310,8 +313,8 @@ makes them import instead of shadcn's. Base UI's one style element, which hides 
 scrollbars, is turned off, its rule in `globals.css` instead: React hoists such an element into the head, and on the
 server it does so without the nonce. Our `ChartContainer` sets a chart's series colors on its style attribute, light
 and dark through `light-dark()`, where shadcn's writes a style element without the nonce; the lint makes the apps
-import it too. A nonce must be fresh on every response, so every page renders per request, www's
-included, whose root layout says no part is static (`instant = false`): a page built ahead of any request couldn't
+import it too. A nonce must be fresh on every response, so every page renders per request, the
+app's included, whose root layout says no part is static (`instant = false`): a page built ahead of any request couldn't
 carry one.
 
 Why it's built this way:

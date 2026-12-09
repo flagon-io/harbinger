@@ -68,7 +68,7 @@ seed-missing: migrate
 	APP_ENV=local go run ./cmd/harbinger seed --missing
 
 ## generate: regenerate each service's sqlc queries (services/*/internal/store) from its migrations and queries.sql,
-## www's copy of the seeded accounts (web/www/lib/seeded-accounts.json) from internal/seed, and the design system's
+## the app's copy of the seeded accounts (web/app/lib/seeded-accounts.json) from internal/seed, and the design system's
 ## email gallery (web/docs/generated/emails, which its one page lists) from each service's email previews, and the
 ## icons (make icons)
 generate: icons
@@ -81,7 +81,7 @@ generate: icons
 icons:
 	node web/ui/scripts/icons.ts
 
-## generate-check: fail if any service's generated queries, www's copy of the seeded accounts, the email gallery or
+## generate-check: fail if any service's generated queries, the app's copy of the seeded accounts, the email gallery or
 ## the icons are out of date
 generate-check:
 	@node web/ui/scripts/icons.ts --check || { echo "run make generate"; exit 1; }
@@ -162,13 +162,13 @@ build-web:
 budgets:
 	node web/config/budgets.mjs web/www web/app web/docs
 
-## theme-flash: after build-web, with both apps and the API running (web/config/theme-flash.mjs says how), check
+## theme-flash: after build-web, with the web apps and the API running (web/config/theme-flash.mjs says how), check
 ## every page's first painted frame is the theme chosen, or the system's
 theme-flash:
 	node web/config/theme-flash.mjs
 
-## a11y: the accessibility checks (web/a11y): axe, each page's structure and the keyboard, in Chromium, against both
-## apps' production builds and the API on a database of its own, made afresh each run (`make up` first)
+## a11y: the accessibility checks (web/a11y): axe, each page's structure and the keyboard, in Chromium, against the
+## web apps' production builds and the API on a database of its own, made afresh each run (`make up` first)
 a11y: build-web
 	pnpm --filter @harbinger/a11y exec playwright install chromium
 	pnpm --filter @harbinger/a11y a11y

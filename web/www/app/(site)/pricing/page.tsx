@@ -8,9 +8,10 @@ import { cn } from "@harbinger/ui/lib/utils";
 
 import { Checklist, Closer, Faq, MarketingPage, PageHero, Points, Section, textLink } from "../marketing";
 import { Band, display } from "../flare";
+import { AppLink } from "../app-link";
 import { Estimator } from "./estimator";
 import { discordUrl, licenseUrl } from "@/lib/marketing";
-import { publicPage } from "@/lib/metadata";
+import { publicPage } from "@harbinger/ui/lib/metadata";
 import { pages } from "@/lib/pages";
 import {
   defaultSpendCapUsd,
@@ -201,9 +202,9 @@ const questions = [
 function SignUp({ label = "Make a workspace", note }: { label?: string; note?: string }) {
   return (
     <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
-      <Link href={signup} className={cta()}>
+      <AppLink path={signup} className={cta()}>
         {label}
-      </Link>
+      </AppLink>
       {note && <p className="text-sm text-muted-foreground">{note}</p>}
     </div>
   );
@@ -241,9 +242,9 @@ export default function Pricing() {
           </div>
         }
       >
-        <Link href={signup} className={cta()}>
+        <AppLink path={signup} className={cta()}>
           Make a workspace
-        </Link>
+        </AppLink>
         <a href="#estimate" className={cta("secondary")}>
           Estimate your bill
         </a>
@@ -291,9 +292,9 @@ export default function Pricing() {
                 </p>
               )}
               <div className="mt-auto flex flex-wrap items-center gap-x-5 gap-y-3 pt-2">
-                <Link href={signup} className={cta(plan.needsCard ? "secondary" : "primary")}>
+                <AppLink path={signup} className={cta(plan.needsCard ? "secondary" : "primary")}>
                   Make a workspace
-                </Link>
+                </AppLink>
                 <p className="text-sm text-muted-foreground">{plan.note}</p>
               </div>
             </li>
@@ -420,7 +421,13 @@ export default function Pricing() {
       >
         {/* Marked dark, so the estimator reads the dark theme's colors on the band in either theme. */}
         <div className="dark pt-4 text-base scheme-dark">
-          <Estimator />
+          <Estimator
+            signup={
+              <AppLink path={signup} className={cta("primary", "w-full")}>
+                Make a workspace
+              </AppLink>
+            }
+          />
         </div>
         <p className="text-sm text-pretty">Estimates, not quotes: your own usage decides your bill.</p>
       </Band>
@@ -532,9 +539,9 @@ export default function Pricing() {
         title="Make your workspace. It's free."
         body={`Every feature, for up to ${freeMemberCap} people, on Free every month. When you outgrow it, add a card: $${monthlyMinimumUsd} a month, all of it usage credit, with a cap you set, and invite everyone.`}
       >
-        <Link href={signup} className={cta()}>
+        <AppLink path={signup} className={cta()}>
           Make a workspace
-        </Link>
+        </AppLink>
         <Link href="/contact" className={cta("secondary")}>
           Talk to us
         </Link>

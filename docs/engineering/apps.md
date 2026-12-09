@@ -41,8 +41,8 @@ questions, each with what would reopen it, are in [Decided, and when to revisit]
    defines `oauth`, `installation`, `tools`, `extensions` and `connect_origins` from the start, and every grant and
    installation records the version it accepted.
 2. **Our own authorization server, in the API** ([the authorization server](#the-authorization-server)). The issuer
-   is the API's origin, the token and revocation endpoints are the API's, and the authorization endpoint is a www page,
-   since only www holds the person's session. Not a hosted identity provider: grants are tied to workspaces,
+   is the API's origin, the token and revocation endpoints are the API's, and the authorization endpoint is the product's page
+   (`app.`), since only the product holds the person's session. Not a hosted identity provider: grants are tied to workspaces,
    memberships and our scope catalog, which only we know.
 3. **Opaque, checksummed tokens, not JWTs** ([credentials](#credentials)). The issuer and the resource servers share a
    process and a database, so a lookup is local, and in exchange revoking or narrowing a grant takes effect at once.
@@ -62,10 +62,10 @@ questions, each with what would reopen it, are in [Decided, and when to revisit]
    the Huma operations that opt in. Each tool call runs in-process through the API's router and edge, so scopes,
    workspaces, rate limits and logs are the API's own, and no token is passed through.
 10. **OAuth and MCP endpoints are plain handlers**, outside the house rules, since they speak their specifications'
-    wire formats (form-encoded requests, `{"error": …}`, JSON-RPC). The operations www calls to run consent follow
+    wire formats (form-encoded requests, `{"error": …}`, JSON-RPC). The operations the product calls to run consent follow
     every house rule.
 11. **Hosted UI extensions run in sandboxed frames** ([hosted UI extensions](#hosted-ui-extensions)), an origin per
-    app, and talk to the product only through a `postMessage` bridge. The frame never holds a token, and www's
+    app, and talk to the product only through a `postMessage` bridge. The frame never holds a token, and the product's
     Content-Security-Policy gains one reviewed `frame-src` entry, never an origin per app.
 12. **A security log as a platform package** ([the security log](#the-security-log)), `internal/securitylog` with its
     own schema, since what it records comes from every service.
@@ -271,22 +271,22 @@ token. It never verifies one itself.
 ### Endpoints
 
 The issuer is the API: `https://api.useharbinger.com` (`.dev` on staging), built from `PUBLIC_URL`, never from a
-request's `Host`. Consent needs the person's session, and only www holds it, so the authorization endpoint is a www
-page. Its other endpoints are the API's, but for the MCP server's resource metadata, which is on the MCP server's
-host (RFC 9728 puts it beside the resource):
+request's `Host`. Consent needs the person's session, and only the product holds it, so the authorization endpoint is
+the product's page, on its `app.` host. Its other endpoints are the API's, but for the MCP server's resource metadata,
+which is on the MCP server's host (RFC 9728 puts it beside the resource):
 
-| Endpoint                                      | Where | Spec             | Does                                                                               |
-| --------------------------------------------- | ----- | ---------------- | ---------------------------------------------------------------------------------- |
-| `GET /.well-known/oauth-authorization-server` | API   | RFC 8414         | The server's metadata.                                                             |
-| `GET /.well-known/oauth-protected-resource`   | API   | RFC 9728         | The REST API's resource metadata.                                                  |
-| `GET /.well-known/oauth-protected-resource`   | MCP   | RFC 9728         | The MCP server's resource metadata, on its own host.                               |
-| `GET /oauth/authorize`                        | www   | OAuth 2.1 §4.1.1 | Validates the request through the API, signs the person in, and asks consent.      |
-| `POST /oauth/token`                           | API   | OAuth 2.1 §3.2   | Exchanges a code or refresh token. Later: client credentials for installable apps. |
-| `POST /oauth/revoke`                          | API   | RFC 7009         | Revokes an access or refresh token.                                                |
+| Endpoint                                      | Where  | Spec             | Does                                                                               |
+| --------------------------------------------- | ------ | ---------------- | ---------------------------------------------------------------------------------- |
+| `GET /.well-known/oauth-authorization-server` | API    | RFC 8414         | The server's metadata.                                                             |
+| `GET /.well-known/oauth-protected-resource`   | API    | RFC 9728         | The REST API's resource metadata.                                                  |
+| `GET /.well-known/oauth-protected-resource`   | MCP    | RFC 9728         | The MCP server's resource metadata, on its own host.                               |
+| `GET /oauth/authorize`                        | `app.` | OAuth 2.1 §4.1.1 | Validates the request through the API, signs the person in, and asks consent.      |
+| `POST /oauth/token`                           | API    | OAuth 2.1 §3.2   | Exchanges a code or refresh token. Later: client credentials for installable apps. |
+| `POST /oauth/revoke`                          | API    | RFC 7009         | Revokes an access or refresh token.                                                |
 
 These endpoints speak OAuth's wire format: form-encoded requests, and errors as `{"error": "invalid_grant", ...}`. So
 they're plain handlers on the API's router, outside Huma and the house rules (plural paths, the one error shape), the
-same as the probes. They're documented here and in their metadata, not in the OpenAPI document. The operations www
+same as the probes. They're documented here and in their metadata, not in the OpenAPI document. The operations the product
 calls to run consent are ordinary Huma operations, under every house rule:
 
 | Operation                                                         | Security             | Does                                                                                               |
@@ -419,13 +419,13 @@ scope="user:read workspaces:read"`.
 2. It reads the resource metadata, then the authorization server's.
 3. It sends the browser to `https://useharbinger.com/oauth/authorize` with `response_type=code`, `client_id`,
    `redirect_uri`, `scope`, `state`, `code_challenge` (S256) and `resource=https://mcp.useharbinger.com`.
-4. www passes the parameters to `POST /authorization-requests`. Until the client and redirect URI check out, it's 422,
-   an error shown on www, and the browser is never sent to an unverified `redirect_uri`. After that, errors go back to
+4. The product passes the parameters to `POST /authorization-requests`. Until the client and redirect URI check out, it's 422,
+   an error shown by the product, and the browser is never sent to an unverified `redirect_uri`. After that, errors go back to
    the client by redirect, with `state` and `iss`: the operation answers 200 with only `redirect_to`. A request that
    checks out is kept, as the person's, for 10 minutes, and the answer is what consent shows.
 5. The person signs in if they haven't, and sees consent ([Consent](#consent)).
 6. On approval, `POST /authorization-requests/{id}/decisions` records the grant, mints a code and returns the redirect
-   URL: `redirect_uri?code=hbc_…&state=…&iss=https://api.useharbinger.com` (RFC 9207). www sends the browser there
+   URL: `redirect_uri?code=hbc_…&state=…&iss=https://api.useharbinger.com` (RFC 9207). The product sends the browser there
    with a client-side navigation, because CSP's `form-action 'self'` also governs where a form submission may be
    redirected.
 7. The client posts `grant_type=authorization_code`, the code, `code_verifier`, `redirect_uri`, `client_id` and the
@@ -445,7 +445,7 @@ The rules along the way:
 
 ### Consent
 
-Consent is a www page, with its frame-ancestors `'none'`, like every other.
+Consent is the product's page, with its frame-ancestors `'none'`, like every other.
 
 - **It names the client honestly.** It shows the app's name, and its hostname beside it: the `client_id`'s, and the
   redirect URI's when that differs (the spec says the redirect URI's hostname **MUST** be shown). Unverified is said
@@ -465,7 +465,7 @@ Consent is a www page, with its frame-ancestors `'none'`, like every other.
 - **Step-up for power.** Approving a write scope the grant doesn't hold yet, or "all my workspaces" when the grant
   doesn't reach them yet, asks for a recent sign-in, within 10 minutes, the same as making a personal access token.
   The decisions operation answers 401 with `error="insufficient_user_authentication"`, as `httpapi.RecentSignIn`
-  does, and keeps the request; www signs the person in again, and the decision is retried.
+  does, and keeps the request; the product signs the person in again, and the decision is retried.
 - **Only their workspaces.** Each workspace picked is checked through the tenants client before anything is
   recorded: one the person isn't in is 422, as consent never offers it. The edge still checks the membership on every
   request a token makes, so leaving a workspace ends the grant's reach there. And it ends for good: when someone
@@ -721,7 +721,7 @@ as a schema, and the sizes it allows. A manifest's extension names a point, a UR
   `default-src 'none'`, scripts and styles from that origin only, `connect-src` its `connect_origins`,
   `frame-ancestors https://useharbinger.com`, `form-action 'none'` and `base-uri 'none'`. The bundle is immutable per
   version and reviewed with it.
-- **An app's own URL later**, through a shim we serve on its origin that frames the app's URL. www's
+- **An app's own URL later**, through a shim we serve on its origin that frames the app's URL. The product's
   Content-Security-Policy then needs only one reviewed entry, `frame-src https://*.ext.harbingerusercontent.com`, and
   never the origin of an app we haven't reviewed ([the Content-Security-Policy](architecture.md#the-content-security-policy)).
 - **Sandboxed.** `sandbox="allow-scripts allow-forms"`. A hosted bundle gets an opaque origin: no cookies, no storage,
@@ -731,7 +731,7 @@ as a schema, and the sizes it allows. A manifest's extension names a point, a UR
   a nonce, and from then on only that port is listened to. The host also checks every message came from that frame's
   `contentWindow`, since an opaque origin's messages say `"null"`. The extension asks for its context, or for an
   operation by ID with its parameters. The host checks the operation is a tool, its scopes are among both the
-  extension's and the installation's, and the request's workspace is the frame's. Then www's server calls the API
+  extension's and the installation's, and the request's workspace is the frame's. Then the product's server calls the API
   with a short-lived user-to-server token for this person and installation, which it holds and never sends to the
   frame. Messages are data validated against a schema, never HTML the host renders.
 - **Framed by the host.** The host draws the chrome around every frame: the app's name and "by <owner>", so nobody
@@ -793,7 +793,7 @@ Tokens minted and tool calls aren't logged here: they're routine, counted in "la
 | Webhook forgery and replay                 | HMAC-SHA256 over id, timestamp and body, per endpoint secret, two during rotation. Receivers are told to reject timestamps over 5 minutes off and dedupe by `webhook-id`. Delivery uses the guarded fetcher, so a webhook URL can't reach our network.                                                                                                                                                                                                                                                                                                |
 | An app's private key leaks                 | Several keys at a time, so one can be revoked without downtime. JWTs last at most 10 minutes, and each `jti` works once. Installation tokens last an hour.                                                                                                                                                                                                                                                                                                                                                                                            |
 | Abuse and floods                           | Per client network and per client ID limits on `/oauth/authorize` and `/oauth/token`, by the generic cell rate algorithm, in Postgres. Per host limits on metadata fetches. The general limit per person covers every credential. Apps can be suspended in the registry, killing their tokens at once.                                                                                                                                                                                                                                                |
-| Clickjacking (hosted UI)                   | www keeps `frame-ancestors 'none'`. Extension frames sit in host chrome, can't navigate the top window, can't open modals or popups, and are confined to their slot.                                                                                                                                                                                                                                                                                                                                                                                  |
+| Clickjacking (hosted UI)                   | The product keeps `frame-ancestors 'none'`. Extension frames sit in host chrome, can't navigate the top window, can't open modals or popups, and are confined to their slot.                                                                                                                                                                                                                                                                                                                                                                          |
 | Data exfiltration (hosted UI)              | The frame holds no token. The bridge allows only tool operations within the extension's and installation's scopes, in the frame's workspace. A hosted bundle's `connect-src` is its declared origins, shown at install.                                                                                                                                                                                                                                                                                                                               |
 | Phishing inside a frame                    | Host chrome names the app and its owner. Frames are on a domain password managers don't fill for us. The product never asks for credentials in a frame. Apps that abuse it are suspended.                                                                                                                                                                                                                                                                                                                                                             |
 | Bridge spoofing, cross-extension tampering | A per-frame `MessageChannel` with a nonce, the sender checked as the frame's window, an opaque origin per hosted bundle, an origin per app, and the domain on the Public Suffix List. Messages are schema-validated data, never rendered as HTML.                                                                                                                                                                                                                                                                                                     |

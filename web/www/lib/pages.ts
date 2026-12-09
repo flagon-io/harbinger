@@ -2,7 +2,7 @@
 // (its opengraph-image.tsx, beside it) read the same title and description, so a link's card never says other than
 // the page. Kept free of Next.js, so node --test runs it as it is.
 
-import { siteDescription } from "./metadata.ts";
+import { siteDescription } from "@harbinger/ui/lib/metadata";
 import { monthlyMinimumUsd } from "./pricing.ts";
 
 export interface PublicPage {

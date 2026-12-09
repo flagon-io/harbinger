@@ -1,1 +1,24 @@
-{ "firstLoadJsGzipKb": { "/_not-found": 190 } }
+{
+  "firstLoadJsGzipKb": {
+    "/[workspace]": 275,
+    "/[workspace]/members": 285,
+    "/[workspace]/members/invitations": 290,
+    "/[workspace]/settings": 295,
+    "/_not-found": 190,
+    "/invitations/[invitationId]": 195,
+    "/login": 210,
+    "/new": 200,
+    "/oauth/authorize": 210,
+    "/settings": 295,
+    "/settings/appearance": 290,
+    "/settings/emails": 290,
+    "/settings/security": 290,
+    "/settings/sessions": 285,
+    "/settings/sessions/[sessionId]": 285,
+    "/settings/tokens": 285,
+    "/settings/tokens/[tokenId]": 285,
+    "/settings/tokens/new": 305,
+    "/settings/workspaces": 285,
+    "/signup": 210
+  }
+}

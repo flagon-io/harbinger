@@ -14,8 +14,7 @@ import { brandCookieName, chosenBrand } from "@harbinger/ui/lib/brands";
 import { fontVariables } from "@harbinger/ui/lib/fonts";
 import { chosenTheme, themeCookieName } from "@harbinger/ui/lib/theme";
 
-import { siteMetadata } from "@/lib/metadata";
-import { SESSION_COOKIE } from "@/lib/session";
+import { siteMetadata } from "@harbinger/ui/lib/metadata";
 
 import "./globals.css";
 
@@ -36,8 +35,8 @@ export const viewport: Viewport = {
   colorScheme: "light dark",
 };
 
-// Each part of the app brings its own frame: the site's header ((site)/layout.tsx), a workspace's sidebar
-// ([workspace]/(workspace)/layout.tsx), the same account menu in both.
+// The site brings its own frame ((site)/layout.tsx): its header and footer. The signed-in product is the app's
+// (web/app), on a host of its own.
 // Each page's content carries id="content", which the skip link, first on every page, points at.
 //
 // The brand is on <html> from the server too (lib/brands): the default, or on a machine of your own the one the
@@ -53,7 +52,7 @@ export const viewport: Viewport = {
 // scripts; the theme's are ours to pass it to, and CSPProvider hands it to the components that write their own.
 //
 // Analytics start once the page is idle (@harbinger/ui/lib/analytics-react), with the settings read here as the page
-// is served; for someone signed in, session replay masks every word.
+// is served.
 export const instant = false;
 
 export default async function RootLayout({ children }: LayoutProps<"/">) {
@@ -72,7 +71,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
         <SkipLink />
         <ThemeProvider nonce={nonce}>
           <CSPProvider nonce={nonce}>
-            <Analytics settings={browserAnalytics(process.env)} maskAllText={jar.has(SESSION_COOKIE)} />
+            <Analytics settings={browserAnalytics(process.env)} maskAllText={false} />
             {children}
           </CSPProvider>
         </ThemeProvider>

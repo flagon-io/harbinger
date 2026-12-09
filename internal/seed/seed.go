@@ -2,7 +2,7 @@
 // as someone in a given situation (brand new, a workspace's owner, one of its members, someone in two). `harbinger
 // seed` makes them (make seed locally; staging after every deploy and from its Seed staging workflow), and www's
 // sign-in page offers them from a menu in the email field, from a generated copy of this list
-// (web/www/lib/seeded-accounts.json, go generate).
+// (web/app/lib/seeded-accounts.json, go generate).
 //
 // Their passwords are published, here and on that menu. Staging is publicly reachable, with no gate in front of it,
 // so anyone who reads this file or opens staging's sign-in page can sign in to staging as any of these people. That's

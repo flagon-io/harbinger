@@ -1,9 +1,7 @@
 "use client";
 
-import Link from "next/link";
-import { useId, useState } from "react";
+import { useId, useState, type ReactNode } from "react";
 
-import { cta } from "@harbinger/ui/components/cta";
 import { buttonVariants } from "@harbinger/ui/components/ui/button";
 
 import { capText, estimate, formatAmount, inputs, parseCap, presets, stopIndex, usd, withCap } from "@/lib/estimate";
@@ -13,8 +11,9 @@ import { defaultSpendCapUsd, meters, monthlyMinimumUsd, plans, type Usage } from
  * The pricing page's estimator: a slider a meter, and the month's bill beside them, from the same rates the page
  * prints, with the plan it implies. Native range inputs, so the arrow keys move them and a screen reader hears each
  * amount; the total is a polite live region, read out when it settles. It starts inside the free allowance, at $0.
+ * Its call to make a workspace is the page's (signup), a link into the app.
  */
-export function Estimator() {
+export function Estimator({ signup }: { signup: ReactNode }) {
   const id = useId();
   const [usage, setUsage] = useState<Usage>({ ...presets[0].usage });
   const [preset, setPreset] = useState<string | null>(presets[0].name);
@@ -156,9 +155,7 @@ export function Estimator() {
           )}
         </dl>
         <div className="mt-auto flex flex-col gap-2">
-          <Link href="/signup" className={cta("primary", "w-full")}>
-            Make a workspace
-          </Link>
+          {signup}
           <p className="text-center text-xs text-muted-foreground">Start on the free allowance. No card needed.</p>
         </div>
       </div>

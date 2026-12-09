@@ -1,0 +1,105 @@
+// How the app finds the workspace a page is about. Kept free of Next.js so node --test runs it as it is.
+
+import type { Result } from "./result";
+
+const notFound = { message: "There's nothing here." };
+
+/**
+ * The workspace at /<slug>, from the signed-in person's own list (GET /workspaces), which a workspace's pages ask
+ * for anyway, for its sidebar: no second call to find one that's in it. The list's failure is the answer as it is
+ * (401, an outage). A slug that isn't in it is null, to ask the API for it by its slug (workspaceBySlug): it may be
+ * on a later page, or a slug the workspace had before (the API finds those for its members for 90 days).
+ */
+export function workspaceFromList<W extends { slug: string }>(list: Result<W[]>, slug: string): Result<W> | null {
+  if (!list.ok) {
+    return list;
+  }
+  const workspace = list.data.find((w) => w.slug === slug);
+  return workspace === undefined ? null : { ok: true, status: list.status, data: workspace };
+}
+
+/**
+ * The workspace the API found for a slug (GET /workspaces?slug=): the one whose slug it is, else the one that had it
+ * (its slug has changed since: the page redirects to the new one), else 404, as for someone else's workspace and for
+ * none at all. A slug a workspace gave up is held from every other while it redirects, but once the hold ends another
+ * may take it: then it's that one, now its own.
+ */
+export function workspaceFound<W extends { slug: string }>(found: Result<W[]>, slug: string): Result<W> {
+  if (!found.ok) {
+    return found;
+  }
+  const workspace = found.data.find((w) => w.slug === slug) ?? found.data[0];
+  return workspace === undefined
+    ? { ok: false, status: 404, error: notFound }
+    : { ok: true, status: found.status, data: workspace };
+}
+
+/**
+ * The same page at a workspace's new slug: the address's first segment swapped, the rest and the query kept. Null
+ * when the address isn't under the old slug, so nothing redirects anywhere it shouldn't.
+ */
+export function movedPath(path: string, from: string, to: string): string | null {
+  const base = `/${from}`;
+  if (path !== base && !path.startsWith(`${base}/`) && !path.startsWith(`${base}?`)) {
+    return null;
+  }
+  return `/${to}${path.slice(base.length)}`;
+}
+
+/**
+ * Where a page that moved out of a workspace's settings is now, or null: its members and invitations were settings'
+ * pages (/<slug>/settings/members, /<slug>/settings/invitations) and are the workspace's own (/<slug>/members,
+ * /<slug>/members/invitations), so the old addresses, bookmarked or in an email, still arrive. Anything under them
+ * moves with them; anything else stays where it is.
+ */
+export function movedFromSettings(pathname: string): string | null {
+  const match = /^\/([^/]+)\/settings\/(members|invitations)(\/.*)?$/.exec(pathname);
+  if (!match) {
+    return null;
+  }
+  const [, slug, page, rest = ""] = match;
+  return `/${slug}/${page === "members" ? "members" : "members/invitations"}${rest}`;
+}
+
+/** A role in a workspace. */
+export type Role = "owner" | "admin" | "member";
+
+const ROLE_LABEL: Record<Role, string> = { owner: "Owner", admin: "Admin", member: "Member" };
+
+/** A role as people read it ("Owner"); one www doesn't know yet as the API wrote it, rather than nothing. */
+export function roleLabel(role: string): string {
+  return Object.hasOwn(ROLE_LABEL, role) ? ROLE_LABEL[role as Role] : role;
+}
+
+/**
+ * Something a member may do in a workspace, as the API decides it (services/tenants/permissions.go). The app only hides
+ * or disables what the API would refuse; the API is the one that refuses.
+ */
+export type Permission = "manageMembers" | "manageOwners" | "rename" | "administer";
+
+const PERMISSIONS: Record<Role, readonly Permission[]> = {
+  owner: ["manageMembers", "manageOwners", "rename", "administer"],
+  admin: ["manageMembers", "rename"],
+  member: [],
+};
+
+const ROLES: readonly Role[] = ["owner", "admin", "member"];
+
+/** Whether someone with this role has p. A role www doesn't know has nothing. */
+export function can(role: string, p: Permission): boolean {
+  return Object.hasOwn(PERMISSIONS, role) && PERMISSIONS[role as Role].includes(p);
+}
+
+/** Whether someone with this role may give the role `to`, or change or remove someone who has `from`. */
+export function canManage(role: string, from: string, to: string = from): boolean {
+  return [from, to].every((r) => can(role, "manageMembers") && (r !== "owner" || can(role, "manageOwners")));
+}
+
+/**
+ * The roles someone with `role` may give a member who has `from`: those they may manage, and, for themselves, any
+ * below their own (stepping down needs no permission). In the order a menu lists them.
+ */
+export function rolesFor(role: string, from: string, self: boolean): Role[] {
+  const rank = (r: string) => ROLES.indexOf(r as Role);
+  return ROLES.filter((to) => to === from || canManage(role, from, to) || (self && rank(to) >= rank(from)));
+}

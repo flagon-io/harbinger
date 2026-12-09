@@ -8,7 +8,7 @@ import (
 //go:generate go run gen.go
 
 // JSONPath is where www's copy of the accounts is, from the repository's root: what its sign-in menu offers.
-const JSONPath = "web/www/lib/seeded-accounts.json"
+const JSONPath = "web/app/lib/seeded-accounts.json"
 
 // menuAccount is an account as www's sign-in menu shows it.
 type menuAccount struct {
