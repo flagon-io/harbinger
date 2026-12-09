@@ -54,12 +54,13 @@ const routes = [
     ),
   },
   {
-    title: "Enterprise and partnerships",
+    title: "Enterprise and programs",
     body: (
       <>
         <p>
-          Custom terms, SLAs, compliance paperwork or where your data lives. A direct address for these is on its way;
-          until then, say hello on Discord and we&apos;ll take it somewhere private.
+          Custom SLAs, contracts, compliance paperwork or where your data lives; or our programs for startups,
+          non-profits, education and open-source projects. A direct address for these is on its way; until then, say
+          hello on Discord and we&apos;ll take it somewhere private.
         </p>
         <Discord />
       </>

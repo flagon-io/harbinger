@@ -76,7 +76,7 @@ export default function Cloud() {
               "Every feature on every plan, single sign-on included: Cloud and self-hosted run the same code.",
               "Integrations included, so it works beside the tools you already have from the first day.",
               "Make a workspace in a minute, and invite your team when you're ready.",
-              "Pricing is being worked out, and will be published before Cloud opens to everyone.",
+              "Free every month, then pay for what you use at a printed markup, with a spend cap you set.",
             ]}
           />
         </div>
