@@ -5,7 +5,7 @@ When: Saturday 14 March 2026 at 09:30 UTC
 
 If you didn't expect this, revoke the app's access in your account's settings, and change your password: someone else may be able to sign in as you.
 
-Open your account's settings: https://useharbinger.com/settings
+Open your account's settings: https://app.useharbinger.com/settings
 
 -- 
 You got this email because it's about an app's access to your Harbinger account.

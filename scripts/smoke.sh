@@ -130,6 +130,8 @@ expect "$app/livez" 200 ok
 expect "$docs/livez" 200 ok
 # The app reaching the API over the private network, open even while it's coming soon.
 expect "$app/readyz" 200 ok
+# The wordmark every email shows, served from www's public/ (open while coming soon: emails go out regardless).
+expect "$www/brand/email/wordmark-void-on-bone@2x.png" 200
 expect_redirect "https://www.$domain/somewhere?x=1" 308 "$www/somewhere?x=1"
 if [ "$environment" = production ]; then
   expect_header "$www/" X-Robots-Tag absent
@@ -166,6 +168,8 @@ else
   # ...and only there: the API's host has no MCP endpoint and no metadata for one.
   expect_post "$api/mcp" 404 ""
   expect "$api/.well-known/oauth-protected-resource/mcp" 404
+  # Consent is the app's, the one host holding a person's session.
+  expect "$api/.well-known/oauth-authorization-server" 200 "\"authorization_endpoint\":\"$app/oauth/authorize\""
   expect "$www/.well-known/security.txt" 200 "Canonical: $www/.well-known/security.txt"
   # Signing in is the app's, which is home for someone signed out; www sends a signed-in page's old address there.
   expect_redirect "$app/" 307 "$app/login"

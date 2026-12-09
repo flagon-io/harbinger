@@ -114,7 +114,7 @@ func TestMCPLanding(t *testing.T) {
 		t.Fatalf("GET /: %d %v", rec.Code, rec.Header())
 	}
 	for _, text := range []string{"<code id=\"url\">https://mcp.example.test</code>", "<main",
-		`href="https://docs.example.test/api/mcp"`, `href="https://example.test/login"`, "get-scoped-who"} {
+		`href="https://docs.example.test/api/mcp"`, `href="https://app.example.test/login"`, "get-scoped-who"} {
 		if !strings.Contains(rec.Body.String(), text) {
 			t.Errorf("the landing page lacks %s", text)
 		}

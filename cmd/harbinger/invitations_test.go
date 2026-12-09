@@ -81,7 +81,7 @@ func TestInvitingPeople(t *testing.T) {
 	}
 	sent := a.inbox.to(nobody)
 	if len(sent) != 1 || !strings.Contains(sent[0].Subject, "Carol invited you to Acme") ||
-		!strings.Contains(sent[0].Text, "https://useharbinger.com/invitations/"+byEmail.ID) {
+		!strings.Contains(sent[0].Text, "https://app.useharbinger.com/invitations/"+byEmail.ID) {
 		t.Errorf("the email to %s: %+v", nobody, sent)
 	}
 	// An address with an account: the same answer, the same email.

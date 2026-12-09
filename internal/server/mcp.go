@@ -44,7 +44,7 @@ func (h *Handler) registerMCP(cfg config.Config, edge Edge) {
 	tools := mcp.ToolsFrom(h.api.OpenAPI())
 	docs := httpapi.DocsURL(cfg.PublicURL, "/api/mcp")
 	landing, err := mcp.NewLanding(mcp.Page{URL: cfg.MCPPublicURL, Docs: docs, Tools: tools,
-		SignIn: httpapi.WWWURL(cfg.PublicURL, "/login"), Settings: httpapi.WWWURL(cfg.PublicURL, "/settings")})
+		SignIn: httpapi.AppURL(cfg.PublicURL, "/login"), Settings: httpapi.AppURL(cfg.PublicURL, "/settings")})
 	if err != nil {
 		panic("server: the MCP server's landing page: " + err.Error())
 	}

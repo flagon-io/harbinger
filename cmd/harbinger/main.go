@@ -325,8 +325,9 @@ func serve(ctx context.Context, getenv func(string) string, setDefault func(*slo
 	if err != nil {
 		return err
 	}
-	// Emails link to www beside the API (api.useharbinger.com's is useharbinger.com), and show its wordmark.
-	layout, err := mail.NewLayout(httpapi.WWWURL(cfg.PublicURL, ""), cfg.Env)
+	// Emails' buttons go to the app beside the API (api.useharbinger.com's is app.useharbinger.com); their wordmark
+	// and home are www's (useharbinger.com).
+	layout, err := mail.NewLayout(httpapi.WWWURL(cfg.PublicURL, ""), httpapi.AppURL(cfg.PublicURL, ""), cfg.Env)
 	if err != nil {
 		return err
 	}

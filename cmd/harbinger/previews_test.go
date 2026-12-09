@@ -43,7 +43,7 @@ func TestEveryEmailHasAPreview(t *testing.T) {
 }
 
 // Every email has both parts, a plain text and an HTML, and every link and image in its HTML is absolute and https,
-// on www (the previews' layout is production's).
+// on www or the app (the previews' layout is production's): www's wordmark and home, the app's buttons.
 func TestEveryEmailHasBothParts(t *testing.T) {
 	t.Parallel()
 	link := regexp.MustCompile(`(?:href|src)="([^"]*)"`)
@@ -59,8 +59,9 @@ func TestEveryEmailHasBothParts(t *testing.T) {
 				continue
 			}
 			for _, l := range link.FindAllStringSubmatch(pv.Message.HTML, -1) {
-				if !strings.HasPrefix(l[1], "https://useharbinger.com/") {
-					t.Errorf("%s links %q: want an absolute https link to www", name, l[1])
+				if !strings.HasPrefix(l[1], "https://useharbinger.com/") &&
+					!strings.HasPrefix(l[1], "https://app.useharbinger.com/") {
+					t.Errorf("%s links %q: want an absolute https link to www or the app", name, l[1])
 				}
 			}
 		}

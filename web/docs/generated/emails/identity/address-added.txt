@@ -7,7 +7,7 @@ If this was you, there's nothing more to do.
 
 If it wasn't you, remove it from your account's addresses, change your password, and sign out everywhere else: someone else may be signed in as you.
 
-Review your addresses: https://useharbinger.com/settings/emails
+Review your addresses: https://app.useharbinger.com/settings/emails
 
 -- 
 You got this email because it's about your Harbinger account.

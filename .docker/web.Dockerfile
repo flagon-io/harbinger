@@ -55,6 +55,9 @@ EXPOSE 3000
 FROM runtime AS www
 COPY --from=build-www --chown=nonroot:nonroot /src/web/www/.next/standalone ./
 COPY --from=build-www --chown=nonroot:nonroot /src/web/www/.next/static ./web/www/.next/static
+# The standalone server serves public/ from beside itself, but doesn't copy it there: the manifest's icons, and the
+# wordmark every email shows.
+COPY --from=build-www --chown=nonroot:nonroot /src/web/www/public ./web/www/public
 CMD ["web/www/server.js"]
 
 FROM runtime AS app
@@ -67,4 +70,6 @@ CMD ["web/app/server.js"]
 FROM runtime AS docs
 COPY --from=build-docs --chown=nonroot:nonroot /src/web/docs/.next/standalone ./
 COPY --from=build-docs --chown=nonroot:nonroot /src/web/docs/.next/static ./web/docs/.next/static
+# Its manifest's icons, as the others' (public/ isn't copied into standalone).
+COPY --from=build-docs --chown=nonroot:nonroot /src/web/docs/public ./web/docs/public
 CMD ["web/docs/server.js"]

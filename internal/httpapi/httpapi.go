@@ -111,13 +111,23 @@ func DocsURL(publicURL, page string) string {
 	return u.Scheme + "://docs." + strings.TrimPrefix(u.Host, "api.") + page
 }
 
-// AuthorizeURL is where an app sends a person to authorize it, for the API at publicURL: www's consent page, on www's
-// origin in the same environment (api.useharbinger.com's is useharbinger.com's), and locally www on :3000. Consent
-// needs the person's session, which only www holds.
-func AuthorizeURL(publicURL string) string { return WWWURL(publicURL, "/oauth/authorize") }
+// AuthorizeURL is where an app sends a person to authorize it, for the API at publicURL: the app's consent page, in
+// the same environment (api.useharbinger.com's is app.useharbinger.com's), and locally the app on :3002. Consent needs
+// the person's session, which only the app holds.
+func AuthorizeURL(publicURL string) string { return AppURL(publicURL, "/oauth/authorize") }
 
-// WWWURL is a page of www in the same environment as the API at publicURL (api.useharbinger.com's is
-// useharbinger.com's), and locally www on :3000.
+// AppURL is a page of the app, the signed-in product, in the same environment as the API at publicURL
+// (api.useharbinger.com's is app.useharbinger.com's), and locally the app on :3002.
+func AppURL(publicURL, page string) string {
+	u, err := url.Parse(publicURL)
+	if err != nil || !strings.HasPrefix(u.Host, "api.") {
+		return "http://localhost:3002" + page
+	}
+	return u.Scheme + "://app." + strings.TrimPrefix(u.Host, "api.") + page
+}
+
+// WWWURL is a page of www, the public site, in the same environment as the API at publicURL (api.useharbinger.com's
+// is useharbinger.com's), and locally www on :3000.
 func WWWURL(publicURL, page string) string {
 	u, err := url.Parse(publicURL)
 	if err != nil || !strings.HasPrefix(u.Host, "api.") {

@@ -9,7 +9,7 @@ If this was you, there's nothing more to do.
 
 If it wasn't you, revoke it now from your account's personal access tokens, and change your password: someone else may be able to sign in as you.
 
-Review your tokens: https://useharbinger.com/settings/tokens
+Review your tokens: https://app.useharbinger.com/settings/tokens
 
 -- 
 You got this email because it's about your Harbinger account.

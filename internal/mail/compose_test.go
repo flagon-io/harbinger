@@ -34,7 +34,7 @@ func TestComposeBothParts(t *testing.T) {
 	}
 	want := "Your code to sign in to <script>alert(1)</script> is:\n\n481729\n\n" +
 		"Workspace: Acme \"<b>bold</b>\" & co\nWhen: Saturday 14 March 2026 at 09:30 UTC\n\n" +
-		"Review your sessions: https://useharbinger.com/settings/sessions\n\n" +
+		"Review your sessions: https://app.useharbinger.com/settings/sessions\n\n" +
 		"If it wasn't you, there's nothing to do.\n\n" +
 		"-- \nYou got this because someone asked to sign in with this address.\n" +
 		"Harbinger is made by Flagon, Inc. https://useharbinger.com/\n"
@@ -69,10 +69,11 @@ func TestComposeEscapes(t *testing.T) {
 
 var link = regexp.MustCompile(`(?:href|src)="([^"]*)"`)
 
-// Every link and image is absolute and https, on the layout's origin: the wordmark, home, and the button's.
+// Every link and image is absolute and https, in the layout's environment: the wordmark and home on www, the
+// button's on the app, where what it opens is.
 func TestComposeLinks(t *testing.T) {
 	t.Parallel()
-	staging, err := NewLayout("https://useharbinger.dev", config.EnvStaging)
+	staging, err := NewLayout("https://useharbinger.dev", "https://app.useharbinger.dev", config.EnvStaging)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -82,22 +83,26 @@ func TestComposeLinks(t *testing.T) {
 		t.Fatalf("%d links, want the wordmark's two, home's two and the button's two", len(links))
 	}
 	for _, l := range links {
-		if !strings.HasPrefix(l[1], "https://useharbinger.dev/") {
-			t.Errorf("a link to %q: want https on staging's www", l[1])
+		if !strings.HasPrefix(l[1], "https://useharbinger.dev/") && !strings.HasPrefix(l[1], "https://app.useharbinger.dev/") {
+			t.Errorf("a link to %q: want https on staging's www or app", l[1])
 		}
 	}
 	for _, s := range []string{"https://useharbinger.dev/brand/email/wordmark-void-on-bone@2x.png",
-		"https://useharbinger.dev/brand/email/wordmark-bone-on-void@2x.png", "https://useharbinger.dev/settings/sessions"} {
+		"https://useharbinger.dev/brand/email/wordmark-bone-on-void@2x.png", "https://app.useharbinger.dev/settings/sessions",
+		`href="https://useharbinger.dev/"`} {
 		if !strings.Contains(m.HTML, s) {
 			t.Errorf("the HTML doesn't link %q", s)
 		}
 	}
-	if !strings.Contains(m.Text, "https://useharbinger.dev/settings/sessions") {
-		t.Errorf("the text doesn't link the button's page: %s", m.Text)
+	if !strings.Contains(m.Text, "https://app.useharbinger.dev/settings/sessions") {
+		t.Errorf("the text doesn't link the button's page on the app: %s", m.Text)
+	}
+	if strings.Contains(m.HTML+m.Text, "https://useharbinger.dev/settings") {
+		t.Error("a button links www, which serves no signed-in page")
 	}
 }
 
-// A layout is https, but for a loopback www locally or in tests, and an origin alone.
+// A layout's two origins are each https, but for a loopback one locally or in tests, and an origin alone.
 func TestNewLayout(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct {
@@ -116,8 +121,11 @@ func TestNewLayout(t *testing.T) {
 		{"useharbinger.com", config.EnvProduction, false},
 		{"", config.EnvLocal, false},
 	} {
-		if _, err := NewLayout(c.origin, c.env); (err == nil) != c.ok {
-			t.Errorf("NewLayout(%q, %s): %v, want ok %v", c.origin, c.env, err, c.ok)
+		if _, err := NewLayout(c.origin, "https://app.useharbinger.com", c.env); (err == nil) != c.ok {
+			t.Errorf("NewLayout(%q, app, %s): %v, want ok %v", c.origin, c.env, err, c.ok)
+		}
+		if _, err := NewLayout("https://useharbinger.com", c.origin, c.env); (err == nil) != c.ok {
+			t.Errorf("NewLayout(www, %q, %s): %v, want ok %v", c.origin, c.env, err, c.ok)
 		}
 	}
 }
