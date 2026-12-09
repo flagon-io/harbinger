@@ -181,6 +181,27 @@ WITH forgotten AS (
 INSERT INTO tenants.slug_redirects (slug) VALUES (sqlc.arg(old_slug)::text)
 ON CONFLICT (tenant_id, slug) DO UPDATE SET created_at = now();
 
+-- name: HoldSlug :exec
+-- A slug kept from every other workspace for as long as it redirects, 90 days; and the holds that have ended, gone.
+WITH ended AS (
+  DELETE FROM tenants.held_slugs e WHERE e.held_until <= now()
+)
+INSERT INTO tenants.held_slugs (slug, held_until) VALUES (sqlc.arg(slug)::text, now() + interval '90 days')
+ON CONFLICT (slug) DO UPDATE SET held_until = EXCLUDED.held_until;
+
+-- name: ReleaseOwnSlugs :exec
+-- The holds on the transaction's workspace's own old slugs, those given (or all, given none): so it can take one back,
+-- or, deleted, leave them free. Its old slugs are found under row-level security, so no other workspace's are touched.
+DELETE FROM tenants.held_slugs h
+WHERE h.slug IN (SELECT r.slug FROM tenants.slug_redirects r
+                 WHERE r.tenant_id = tenants.current_tenant()
+                   AND (sqlc.narg(slugs)::text[] IS NULL OR r.slug = ANY(sqlc.narg(slugs)::text[])));
+
+-- name: ForgetOldSlugs :exec
+-- The transaction's workspace's old slugs, no longer followed to it: a seeded workspace reset as written has none.
+-- Release their holds first (ReleaseOwnSlugs), which are found through them.
+DELETE FROM tenants.slug_redirects WHERE tenant_id = tenants.current_tenant();
+
 -- name: DeleteWorkspace :execrows
 -- The transaction's workspace, and with it its memberships, invitations and old slugs.
 DELETE FROM tenants.workspaces WHERE id = tenants.current_tenant();

@@ -50,7 +50,7 @@ func (a *platformAPI) stale(token string) {
 }
 
 // Owners and admins rename a workspace and only owners change its slug; the old slug still finds it for its members,
-// and nobody else, and someone in another workspace changes nothing of it.
+// and nobody else, and no other workspace may take it meanwhile; someone in another workspace changes nothing of it.
 func TestRenamingAndReslugging(t *testing.T) {
 	a := newPlatformAPI(t)
 	acme, globex := workspace("Acme"), workspace("Globex")
@@ -92,19 +92,24 @@ func TestRenamingAndReslugging(t *testing.T) {
 	if got := a.bySlug(ps["Bob"].Token, acme.Slug); len(got) != 0 {
 		t.Errorf("an outsider, by the old slug: %+v, want none", got)
 	}
-	// The old slug isn't held: another workspace may take it, and then it's theirs alone.
-	if code, _ := a.patchWorkspace(ps["Bob"].Token, globex, `{"slug":"`+acme.Slug+`"}`); code != 200 {
-		t.Fatalf("taking a freed slug: %d", code)
+	// The old slug is held while it redirects: no other workspace takes it, renamed or new, so none gets its traffic.
+	if code, _ := a.patchWorkspace(ps["Bob"].Token, globex, `{"slug":"`+acme.Slug+`"}`); code != 422 {
+		t.Errorf("another workspace taking a held slug: %d, want 422", code)
 	}
-	if got := a.bySlug(ps["Bob"].Token, acme.Slug); len(got) != 1 || got[0].ID != globex.ID.String() {
-		t.Errorf("the slug's new holder: %+v, want Globex", got)
+	rec := a.do(ps["Bob"].Token, http.MethodPost, "/workspaces", `{"name":"Squatter","slug":"`+acme.Slug+`"}`)
+	if rec.Code != 422 {
+		t.Errorf("a new workspace taking a held slug: %d, want 422", rec.Code)
 	}
-	// Changing back drops the redirect that would point at the current slug.
+	// A second change holds that slug too, and the one before still finds it.
 	if code, _ := a.patchWorkspace(ps["Alice"].Token, acme, `{"slug":"`+acme.Slug+`-back"}`); code != 200 {
 		t.Fatalf("a second change: %d", code)
 	}
 	if got := a.bySlug(ps["Dan"].Token, renamed); len(got) != 1 || got[0].Slug != acme.Slug+"-back" {
 		t.Errorf("by the slug before: %+v", got)
+	}
+	// The workspace that had a slug takes it back: it's held from others, never from it.
+	if code, w := a.patchWorkspace(ps["Alice"].Token, acme, `{"slug":"`+acme.Slug+`"}`); code != 200 || w.Slug != acme.Slug {
+		t.Fatalf("taking its own old slug back: %d %+v", code, w)
 	}
 }
 
@@ -153,5 +158,27 @@ func TestDeletingAWorkspace(t *testing.T) {
 	}
 	if got := members(t, a, ps["Bob"].Token, globex); len(got) != 2 {
 		t.Errorf("Globex's members, after: %+v, want 2", got)
+	}
+}
+
+// A deleted workspace's slug, and the old ones it held, are free at once: nothing is left to redirect to.
+func TestADeletedWorkspacesSlugsAreFree(t *testing.T) {
+	a := newPlatformAPI(t)
+	acme, globex := workspace("Acme"), workspace("Globex")
+	ps := a.seedPeople(t, map[string][]seed.Membership{
+		"Alice": {{Workspace: acme, Role: auth.RoleOwner}},
+		"Bob":   {{Workspace: globex, Role: auth.RoleOwner}},
+	})
+	moved := acme.Slug + "-new"
+	if code, _ := a.patchWorkspace(ps["Alice"].Token, acme, `{"slug":"`+moved+`"}`); code != 200 {
+		t.Fatalf("moving Acme: %d", code)
+	}
+	if code := a.do(ps["Alice"].Token, http.MethodDelete, "/workspaces/"+acme.ID.String()+"?confirm="+moved, "").Code; code != 204 {
+		t.Fatalf("deleting Acme: %d", code)
+	}
+	for _, slug := range []string{acme.Slug, moved} {
+		if code, _ := a.patchWorkspace(ps["Bob"].Token, globex, `{"slug":"`+slug+`"}`); code != 200 {
+			t.Errorf("taking %s after Acme's gone: %d, want 200", slug, code)
+		}
 	}
 }

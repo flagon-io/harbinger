@@ -84,7 +84,7 @@ func newPlatform(pool *pgxpool.Pool, sender mail.Sender, pwned identity.PwnedPas
 // wire hands each service the clients of those it calls.
 func (p platform) wire() {
 	p.apps.WithPeople(p.tenantsClient, teller{p.identityClient})
-	p.tenants.WithPeople(p.identityClient)
+	p.tenants.WithPeople(p.identityClient).WithApps(p.appsClient)
 }
 
 func (p platform) services() []service.Service {

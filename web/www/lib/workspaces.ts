@@ -21,7 +21,8 @@ export function workspaceFromList<W extends { slug: string }>(list: Result<W[]>,
 /**
  * The workspace the API found for a slug (GET /workspaces?slug=): the one whose slug it is, else the one that had it
  * (its slug has changed since: the page redirects to the new one), else 404, as for someone else's workspace and for
- * none at all. Another workspace may have taken a slug that one of yours gave up; then it's that one, now its own.
+ * none at all. A slug a workspace gave up is held from every other while it redirects, but once the hold ends another
+ * may take it: then it's that one, now its own.
  */
 export function workspaceFound<W extends { slug: string }>(found: Result<W[]>, slug: string): Result<W> {
   if (!found.ok) {

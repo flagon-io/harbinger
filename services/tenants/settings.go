@@ -15,6 +15,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/auth"
 	"github.com/flagon-io/harbinger/internal/database"
 	"github.com/flagon-io/harbinger/internal/httpapi"
+	"github.com/flagon-io/harbinger/internal/securitylog"
 	"github.com/flagon-io/harbinger/services/tenants/internal/store"
 )
 
@@ -28,7 +29,7 @@ func (s *Service) registerSettings(api huma.API, tags []string) {
 		Description: "Changes what's sent, as a JSON merge patch: `name` (owners and admins), 1 to 100 characters, " +
 			"and `slug` (owners), by the rules a new workspace's follows (422 if it's taken). For 90 days, the old " +
 			"slug still finds the workspace for its members (`GET /workspaces?slug=`), so their links keep working; " +
-			"it isn't held, and another workspace may take it at once. Answers with the workspace.",
+			"no other workspace may take it meanwhile, and this one may take it back. Answers with the workspace.",
 	}, s.updateWorkspace)
 	huma.Register(api, httpapi.RecentSignIn(api, huma.Operation{
 		OperationID: "delete-workspace", Security: auth.SessionOnly(),
@@ -90,25 +91,38 @@ func (s *Service) updateWorkspace(ctx context.Context, in *updateWorkspaceInput)
 		if before, err = q.CurrentWorkspace(ctx); err != nil {
 			return err
 		}
+		if params.Slug != nil {
+			// One of its own old slugs, taken back: no longer held from it.
+			if err := q.ReleaseOwnSlugs(ctx, []string{*params.Slug}); err != nil {
+				return err
+			}
+		}
 		if after, err = q.UpdateWorkspace(ctx, params); err != nil {
 			return err
 		}
-		if after.Slug == before.Slug {
-			return nil
+		if after.Slug != before.Slug {
+			if err := q.KeepSlug(ctx, store.KeepSlugParams{OldSlug: before.Slug,
+				CurrentSlug: after.Slug}); err != nil {
+				return err
+			}
+			if err := q.HoldSlug(ctx, before.Slug); err != nil {
+				return err
+			}
+			if err := record(ctx, tx, m.Workspace, securitylog.Event{Action: securitylog.SlugChanged,
+				User: user}); err != nil {
+				return err
+			}
 		}
-		return q.KeepSlug(ctx, store.KeepSlugParams{OldSlug: before.Slug, CurrentSlug: after.Slug})
+		if after.Name != before.Name {
+			return record(ctx, tx, m.Workspace, securitylog.Event{Action: securitylog.WorkspaceRenamed, User: user})
+		}
+		return nil
 	})
 	if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok && pgErr.ConstraintName == "workspaces_slug_key" {
 		return nil, slugTaken()
 	}
 	if err != nil {
 		return nil, err
-	}
-	if after.Name != before.Name {
-		s.record(ctx, m.Workspace, LogEvent{Action: ActionRenamed, User: user})
-	}
-	if after.Slug != before.Slug {
-		s.record(ctx, m.Workspace, LogEvent{Action: ActionSlugChanged, User: user})
 	}
 	return &workspaceOutput{Body: Workspace{ID: after.ID.String(), Slug: after.Slug, Name: after.Name, Role: m.Role,
 		CreatedAt: after.CreatedAt.UTC()}}, nil
@@ -135,13 +149,18 @@ func (s *Service) deleteWorkspace(ctx context.Context, in *deleteWorkspaceInput)
 		if in.Confirm != w.Slug {
 			return invalid("confirm", "isn't the workspace's slug: type it out to delete it")
 		}
-		_, err = q.DeleteWorkspace(ctx)
-		return err
+		if err := q.ReleaseOwnSlugs(ctx, nil); err != nil { // its old slugs are free, as its slug is
+			return err
+		}
+		if _, err := q.DeleteWorkspace(ctx); err != nil {
+			return err
+		}
+		// The workspace's log outlives it, but no one can read it any more: the deleting owner's own log says it too.
+		return record(ctx, tx, m.Workspace, securitylog.Event{Action: securitylog.WorkspaceDeleted, User: user,
+			Subjects: map[string]uuid.UUID{"workspace_id": m.Workspace}}, user)
 	})
 	if err != nil {
 		return nil, err
 	}
-	s.record(ctx, uuid.Nil(), LogEvent{Action: ActionDeleted, User: user,
-		Subjects: map[string]uuid.UUID{"workspace_id": m.Workspace}}, user)
 	return nil, nil
 }

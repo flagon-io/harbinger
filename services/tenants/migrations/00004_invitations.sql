@@ -74,8 +74,8 @@ CREATE TABLE tenants.invitation_limits (
 
 CREATE INDEX invitation_limits_full_at_idx ON tenants.invitation_limits (full_at);
 
--- The slugs a workspace had: for 90 days after a change, its members' old links still find it. A slug isn't held, so
--- another workspace may take it at once: each person finds a workspace by its slug among their own alone.
+-- The slugs a workspace had: for 90 days after a change, its members' old links still find it. Each person finds a
+-- workspace by its slug among their own alone; held_slugs keeps the slug from every other workspace meanwhile.
 CREATE TABLE tenants.slug_redirects (
   tenant_id uuid NOT NULL DEFAULT NULLIF(current_setting('app.tenant_id', true), '')::uuid,
   slug text NOT NULL,

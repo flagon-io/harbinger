@@ -89,6 +89,14 @@ func seedWorkspace(ctx context.Context, tx pgx.Tx, mode seed.Mode, w seed.Worksp
 		}
 		return nil
 	}
+	// As written, it has no old slugs: any it took since are no longer held for it, so its own written slug, held
+	// while it redirected, is its again.
+	if err := q.ReleaseOwnSlugs(ctx, nil); err != nil {
+		return err
+	}
+	if err := q.ForgetOldSlugs(ctx); err != nil {
+		return err
+	}
 	if err := q.PutSeededWorkspace(ctx, store.PutSeededWorkspaceParams{ID: w.ID, Slug: w.Slug, Name: w.Name}); err != nil {
 		return err
 	}

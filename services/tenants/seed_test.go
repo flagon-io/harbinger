@@ -133,6 +133,27 @@ func TestSeedResetRestoresMemberships(t *testing.T) {
 	}
 }
 
+// Resetting a seeded workspace that moved since puts it back at its written slug, though that slug was held for it
+// while it redirected, and leaves the slug it moved to free for anyone.
+func TestSeedResetTakesBackAMovedSlug(t *testing.T) {
+	a := newAPI(t)
+	accounts, first, _ := seededAccounts()
+	owner := accounts[1]
+	a.seed(seed.Reset, accounts)
+	moved := slug("moved")
+	if rec := a.do(owner.ID, http.MethodPatch, "/workspaces/"+first.ID.String(), `{"slug":"`+moved+`"}`); rec.Code != 200 {
+		t.Fatalf("moving it: %d %s", rec.Code, rec.Body)
+	}
+
+	a.seed(seed.Reset, accounts)
+	if got := a.holds(owner.ID); !slices.Equal(got, []string{first.Slug + ":owner"}) {
+		t.Errorf("after a reset: %v, want it back at %s", got, first.Slug)
+	}
+	if w := a.create(uuid.NewV7(), "Taking It", moved); w.Slug != moved {
+		t.Errorf("the slug it had moved to, after a reset: %+v, want it free", w)
+	}
+}
+
 // Two seedings at once take turns and both finish; a slug that's another workspace's is never taken from it.
 func TestSeedConcurrentlyAndRefuses(t *testing.T) {
 	a := newAPI(t)

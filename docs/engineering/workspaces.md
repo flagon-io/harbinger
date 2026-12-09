@@ -135,10 +135,10 @@ and offers to switch, without saying anything of the invitation.
 - **Rename** (owners and admins): 1 to 100 characters.
 - **Change the slug** (owners): the same rules as at creation. **The old slug keeps working for 90 days** for the
   workspace's own members: www finds a workspace by its slug in the caller's own list (`GET /workspaces?slug=`),
-  which also matches a slug the workspace had in the last 90 days, and www redirects to the current one. It's cheap
-  because a slug is only ever looked up among the caller's own workspaces: an old slug isn't held, so another
-  workspace may take it at once, and its members get theirs while the old one's members are still redirected. When
-  workspaces become subdomains, a slug is looked up by everyone, and holding old slugs is decided then.
+  which also matches a slug the workspace had in the last 90 days, and www redirects to the current one. **An old
+  slug is held while it redirects**: no other workspace may take it for those 90 days (`tenants.held_slugs`, a global
+  table of slugs and when they're free, never whose they were), so none receives the traffic meant for the one that
+  had it. The workspace itself may take it back, and deleting a workspace frees its slug and its old ones at once.
 - **Delete** (owners): only from a session signed in within the last 10 minutes
   ([confirming it's you](architecture.md#requests)), and only with the slug typed out (`?confirm=<slug>`, 422
   otherwise). It deletes the workspace, its memberships, its invitations and its old slugs at once, and the slug is
@@ -201,18 +201,22 @@ strangers, or removing people, is the kind of power a workspace should approve p
 
 ## The security log
 
-Each change writes the workspace's log ([the security log](apps.md#the-security-log)), through a small interface in
-`tenants` (`SecurityLog`), which `cmd/harbinger` wires to `internal/securitylog`:
+Each change writes the workspace's log ([the security log](apps.md#the-security-log), `internal/securitylog`) in the
+change's own transaction, so the change and its entries are written together, or none of them:
 
-| Action                                               | Written when                                  | Log                           |
-| ---------------------------------------------------- | --------------------------------------------- | ----------------------------- |
-| `workspace.invitation.created`, `.sent`, `.revoked`  | An invitation is sent, resent or revoked.     | The workspace's               |
-| `workspace.invitation.accepted`, `.declined`         | The invited person answers.                   | The workspace's; the person's |
-| `workspace.member.role_changed`, `.removed`, `.left` | A role changes; someone is removed or leaves. | The workspace's; the member's |
-| `workspace.renamed`, `workspace.slug_changed`        | Settings change.                              | The workspace's               |
-| `workspace.deleted`                                  | An owner deletes it.                          | The deleting owner's          |
+| Action                                               | Written when                                                      | Log                                   |
+| ---------------------------------------------------- | ----------------------------------------------------------------- | ------------------------------------- |
+| `workspace.invitation.created`, `.sent`, `.revoked`  | An invitation is sent, resent or revoked.                         | The workspace's                       |
+| `workspace.invitation.accepted`, `.declined`         | The invited person answers.                                       | The workspace's; the person's         |
+| `workspace.member.added`                             | Someone joins, by accepting an invitation.                        | The workspace's                       |
+| `workspace.member.role_changed`, `.removed`, `.left` | A role changes; someone is removed or leaves.                     | The workspace's; the member's         |
+| `workspace.ownership.granted`                        | Someone is made an owner: transferring ownership's first step.    | The workspace's; the new owner's      |
+| `workspace.renamed`, `workspace.slug_changed`        | Settings change.                                                  | The workspace's                       |
+| `workspace.deleted`                                  | An owner deletes it. Its log outlives it, but no one can read it. | The workspace's; the deleting owner's |
 
-Each entry holds who acted and the IDs of what they acted on: never an address or a name.
+Each entry holds who acted and the IDs of what they acted on: never an address or a name. Someone leaving or being
+removed also takes the workspace from their app grants for good ([only their workspaces](apps.md#consent)), which
+apps logs as `oauth.authorization.workspace_removed`.
 
 ## The www surface
 

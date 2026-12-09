@@ -13,6 +13,8 @@ import (
 
 	"github.com/flagon-io/harbinger/internal/auth"
 	"github.com/flagon-io/harbinger/internal/credential"
+	"github.com/flagon-io/harbinger/internal/database"
+	"github.com/flagon-io/harbinger/internal/securitylog"
 	appsclient "github.com/flagon-io/harbinger/services/apps/client"
 	"github.com/flagon-io/harbinger/services/apps/internal/store"
 )
@@ -22,7 +24,56 @@ import (
 func (s *Service) Internal() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST "+appsclient.AuthenticatePath, s.authenticateEndpoint)
+	mux.HandleFunc("POST "+appsclient.DeparturesPath, s.departuresEndpoint)
 	return mux
+}
+
+func (s *Service) departuresEndpoint(w http.ResponseWriter, r *http.Request) {
+	var in appsclient.Departure
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&in); err != nil ||
+		in.User == uuid.Nil() || in.Workspace == uuid.Nil() {
+		w.WriteHeader(http.StatusBadRequest)
+		return
+	}
+	if err := s.depart(r.Context(), in); err != nil {
+		slog.ErrorContext(r.Context(), "taking a workspace from a person's grants", "error", err.Error())
+		w.WriteHeader(http.StatusInternalServerError)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// depart takes d.Workspace from every grant of d.User's that reached it, for good: the edge already refuses a token
+// in a workspace its person has left, but a grant that kept the workspace would reach it again were they to rejoin.
+// A grant left reaching no workspace has its token families revoked. Each grant changed is written to the person's
+// security log and the workspace's, in the same transaction.
+func (s *Service) depart(ctx context.Context, d appsclient.Departure) error {
+	return database.AsUser(ctx, s.pool, d.User, func(tx pgx.Tx) error {
+		q := store.New(tx)
+		grants, err := q.RemoveGrantWorkspace(ctx, d.Workspace)
+		if err != nil {
+			return err
+		}
+		for _, g := range grants {
+			if g.ReachesNone {
+				if err := q.RevokeTokenFamilies(ctx, g.ID); err != nil {
+					return err
+				}
+			}
+		}
+		for _, g := range grants {
+			e := securitylog.Event{Action: securitylog.AuthorizationWorkspaceRemoved, User: d.By,
+				Subjects: map[string]uuid.UUID{"authorization_id": g.ID, "client_id": g.ClientID,
+					"workspace_id": d.Workspace}}
+			if err := securitylog.ForUser(ctx, tx, d.User, e); err != nil {
+				return err
+			}
+			if err := securitylog.ForWorkspace(ctx, tx, d.Workspace, e); err != nil { // last: it sets the tenant
+				return err
+			}
+		}
+		return nil
+	})
 }
 
 func (s *Service) authenticateEndpoint(w http.ResponseWriter, r *http.Request) {

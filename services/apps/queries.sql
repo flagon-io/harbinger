@@ -108,6 +108,26 @@ RETURNING id;
 -- name: RevokeTokenFamily :exec
 UPDATE apps.token_families SET revoked_at = now() WHERE id = @id AND revoked_at IS NULL;
 
+-- name: RemoveGrantWorkspace :many
+-- As the person (database.AsUser): the workspace taken from every grant of theirs that reached it, as when they leave
+-- it; the live grants it was taken from, and whether each now reaches no workspace at all.
+WITH removed AS (
+  DELETE FROM apps.authorization_workspaces
+  WHERE user_id = current_setting('app.user_id')::uuid AND tenant_id = @tenant_id
+  RETURNING authorization_id
+)
+SELECT a.id, a.client_id, (a.workspace_mode = 'selected' AND NOT EXISTS (
+  SELECT 1 FROM apps.authorization_workspaces w WHERE w.authorization_id = a.id AND w.tenant_id <> @tenant_id
+))::boolean AS reaches_none
+FROM removed r
+JOIN apps.authorizations a ON a.id = r.authorization_id
+WHERE a.revoked_at IS NULL
+ORDER BY a.id;
+
+-- name: RevokeTokenFamilies :exec
+-- Every live family under a grant.
+UPDATE apps.token_families SET revoked_at = now() WHERE authorization_id = @authorization_id AND revoked_at IS NULL;
+
 -- name: CreateAccessToken :exec
 INSERT INTO apps.access_tokens (token_hash, family_id, scopes) VALUES (@token_hash, @family_id, @scopes);
 

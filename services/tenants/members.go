@@ -17,6 +17,8 @@ import (
 	"github.com/flagon-io/harbinger/internal/database"
 	"github.com/flagon-io/harbinger/internal/httpapi"
 	"github.com/flagon-io/harbinger/internal/scope"
+	"github.com/flagon-io/harbinger/internal/securitylog"
+	appsclient "github.com/flagon-io/harbinger/services/apps/client"
 	"github.com/flagon-io/harbinger/services/identity/client"
 	"github.com/flagon-io/harbinger/services/tenants/internal/store"
 )
@@ -25,6 +27,13 @@ import (
 // addresses and avatars, and a person's verified addresses. Without it, what needs them fails.
 func (s *Service) WithPeople(people *client.Client) *Service {
 	s.people = people
+	return s
+}
+
+// WithApps returns the service telling apps, through its client, when someone leaves a workspace or is removed, so
+// their app grants stop reaching it for good. Without it, removing a member fails.
+func (s *Service) WithApps(apps *appsclient.Client) *Service {
+	s.apps = apps
 	return s
 }
 
@@ -54,7 +63,8 @@ func (s *Service) registerMembers(api huma.API, tags []string) {
 		Description: "Takes someone out of the workspace: owners and admins remove admins and members, and only an " +
 			"owner removes an owner. Your own ID is leaving, which anyone may do, except the last owner (422). " +
 			"From their next request on, they reach nothing in the workspace, by any credential, an app's included; " +
-			"their account and their other workspaces are as they were.",
+			"their account and their other workspaces are as they were. Their apps lose the workspace for good: " +
+			"should they join again, no app reaches it until they grant it anew.",
 	}, s.deleteMember)
 }
 
@@ -153,8 +163,7 @@ func (s *Service) updateMember(ctx context.Context, in *updateMemberInput) (*mem
 			Location: "body.role", Message: "isn't a role: owner, admin or member"})
 	}
 	var row store.SetRoleRow
-	var from auth.Role
-	err = s.changeMembers(ctx, caller.Workspace, func(q *store.Queries) error {
+	err = s.changeMembers(ctx, caller.Workspace, func(tx pgx.Tx, q *store.Queries) error {
 		current, err := q.Member(ctx, target)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return errNoMember
@@ -163,7 +172,7 @@ func (s *Service) updateMember(ctx context.Context, in *updateMemberInput) (*mem
 			return err
 		}
 		self, _ := q.Member(ctx, user)
-		from = auth.Role(current.Role)
+		from := auth.Role(current.Role)
 		lowering := target == user && rank(to) <= rank(from)
 		if !lowering && !canManage(auth.Role(self.Role), from, to) {
 			return errForbidden("give or change that role")
@@ -171,15 +180,19 @@ func (s *Service) updateMember(ctx context.Context, in *updateMemberInput) (*mem
 		if err := keepOwner(ctx, q, from, to); err != nil {
 			return err
 		}
-		row, err = q.SetRole(ctx, store.SetRoleParams{UserID: target, Role: string(to)})
-		return err
+		if row, err = q.SetRole(ctx, store.SetRoleParams{UserID: target, Role: string(to)}); err != nil || from == to {
+			return err
+		}
+		// Making someone an owner is the first of transferring ownership's two steps, and the one that hands it on.
+		action := securitylog.MemberRoleChanged
+		if to == auth.RoleOwner {
+			action = securitylog.OwnershipGranted
+		}
+		return record(ctx, tx, caller.Workspace, securitylog.Event{Action: action, User: user,
+			Subjects: map[string]uuid.UUID{"member_id": target}}, target)
 	})
 	if err != nil {
 		return nil, err
-	}
-	if from != to {
-		s.record(ctx, caller.Workspace, LogEvent{Action: ActionMemberRoleChanged, User: user,
-			Subjects: map[string]uuid.UUID{"member_id": target}}, target)
 	}
 	people, err := s.peopleByID(ctx, []uuid.UUID{target})
 	if err != nil {
@@ -193,7 +206,7 @@ func (s *Service) deleteMember(ctx context.Context, in *MemberPath) (*struct{}, 
 	if err != nil {
 		return nil, err
 	}
-	err = s.changeMembers(ctx, caller.Workspace, func(q *store.Queries) error {
+	err = s.changeMembers(ctx, caller.Workspace, func(tx pgx.Tx, q *store.Queries) error {
 		current, err := q.Member(ctx, target)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return errNoMember
@@ -209,17 +222,28 @@ func (s *Service) deleteMember(ctx context.Context, in *MemberPath) (*struct{}, 
 		if err := keepOwner(ctx, q, role, ""); err != nil {
 			return err
 		}
-		_, err = q.RemoveMember(ctx, target)
-		return err
+		if _, err := q.RemoveMember(ctx, target); err != nil {
+			return err
+		}
+		// Before the removal commits, so a failure to tell apps keeps them a member, to be removed again: apps' change
+		// is the one that stands should this transaction fail after it, and a lost grant is the safe way to be wrong.
+		if s.apps == nil {
+			return errors.New("tenants: no apps client to tell of a departure (WithApps)")
+		}
+		if err := s.apps.Depart(ctx, appsclient.Departure{User: target, Workspace: caller.Workspace,
+			By: user}); err != nil {
+			return err
+		}
+		e := securitylog.Event{Action: securitylog.MemberRemoved, User: user,
+			Subjects: map[string]uuid.UUID{"member_id": target}}
+		if target == user {
+			e.Action = securitylog.MemberLeft
+		}
+		return record(ctx, tx, caller.Workspace, e, target)
 	})
 	if err != nil {
 		return nil, err
 	}
-	e := LogEvent{Action: ActionMemberRemoved, User: user, Subjects: map[string]uuid.UUID{"member_id": target}}
-	if target == user {
-		e.Action = ActionMemberLeft
-	}
-	s.record(ctx, caller.Workspace, e, target)
 	return nil, nil
 }
 
@@ -242,13 +266,14 @@ func (s *Service) memberRequest(ctx context.Context, in *MemberPath) (user uuid.
 // changeMembers runs fn in the workspace's tenant, holding its memberships' lock, so changes to them take turns and
 // each sees what the last left. A commit that would leave the workspace with no owner is errLastOwner, whatever
 // path got there (the database's memberships_owner_check).
-func (s *Service) changeMembers(ctx context.Context, workspace uuid.UUID, fn func(q *store.Queries) error) error {
+func (s *Service) changeMembers(ctx context.Context, workspace uuid.UUID,
+	fn func(tx pgx.Tx, q *store.Queries) error) error {
 	err := database.InTenant(ctx, s.pool, workspace, func(tx pgx.Tx) error {
 		q := store.New(tx)
 		if err := q.LockMembers(ctx); err != nil {
 			return err
 		}
-		return fn(q)
+		return fn(tx, q)
 	})
 	if isOwnerCheck(err) {
 		return errLastOwner
