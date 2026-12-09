@@ -148,13 +148,27 @@ jobs:
           restore-keys: |
             next-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-
       - run: make build-web
+      # A shard of the scans, then a shard of the rest, each a run of its own (A11Y_PART, playwright.config.ts): split by
+      # count all at once, the scans, ten times slower than the rest, filled two shards and left two nearly idle. The
+      # rest runs even when the scans fail; each keeps its blob report and results apart.
       - name: Run shard ${{ matrix.shard }} of 4
-        run: pnpm --filter @harbinger/a11y exec playwright test --shard=${{ matrix.shard }}/4
+        working-directory: web/a11y
+        env:
+          SHARD: ${{ matrix.shard }}/4
+          N: ${{ matrix.shard }}
+        run: |
+          status=0
+          for part in scan rest; do
+            A11Y_PART=$part PLAYWRIGHT_BLOB_OUTPUT_FILE="$PWD/blob-report/$part/$part-$N.zip" \
+              pnpm exec playwright test --shard="$SHARD" --output="test-results/$part" || status=1
+          done
+          mv blob-report/*/*.zip blob-report/
+          exit $status
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
           name: accessibility-blob-${{ matrix.shard }}
-          path: web/a11y/blob-report/
+          path: web/a11y/blob-report/*.zip
           retention-days: 1
       # The axe results of each failing page, beside the merged report.
       - uses: actions/upload-artifact@v7
