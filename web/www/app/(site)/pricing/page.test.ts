@@ -156,7 +156,7 @@ test("Enterprise has its own call to talk to us", () => {
 });
 
 test("the streak is drawn once, and hidden from assistive technology", () => {
-  const streaks = html.match(/<svg\b[^>]*viewBox="16 0 76 48"[^>]*>/g) ?? [];
+  const streaks = html.match(/<div\b[^>]*class="[^"]*(?<![\w-])streak\b[^"]*"[^>]*>/g) ?? [];
   assert.equal(streaks.length, 1);
   assert.match(streaks[0], /aria-hidden="true"/);
 });

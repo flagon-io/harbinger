@@ -64,7 +64,6 @@ export default function Cloud() {
         eyebrow="Why Cloud"
         title="All of it, nothing to carry."
         lede="Cloud is Harbinger as it's meant to be used: the whole suite, operated by the people who build it."
-        muted
       >
         <div className="max-w-measure">
           <Checklist

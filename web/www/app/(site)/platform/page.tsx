@@ -70,7 +70,6 @@ export default function Product() {
         eyebrow="Switched on"
         title="Turn on what you need. Nothing else gets in the way."
         lede="A module is one switch in a workspace's settings. Off, it's out of sight; on, it's there for everyone allowed to see it."
-        muted
       >
         <div className="grid gap-10 lg:grid-cols-2">
           <Checklist

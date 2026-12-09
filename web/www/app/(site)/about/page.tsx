@@ -36,7 +36,7 @@ export default function About() {
           </p>
         </div>
       </Section>
-      <Section id="name" eyebrow="The name" title="What comes first." muted>
+      <Section id="name" eyebrow="The name" title="What comes first.">
         <div className="flex max-w-measure flex-col gap-4 text-lg text-pretty text-muted-foreground">
           <p>
             A harbinger is what arrives ahead of what&apos;s coming: the first sign, the forerunner. Harbinger is built

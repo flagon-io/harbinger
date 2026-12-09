@@ -86,7 +86,6 @@ export default function OpenSource() {
         eyebrow="The repository"
         title="What's in it."
         lede="One repository, the whole suite: one Go module and one web workspace."
-        muted
       >
         <Points items={repo} />
       </Section>
@@ -144,7 +143,6 @@ export default function OpenSource() {
         eyebrow="Contributing"
         title="Bring a fix, or a module."
         lede="Issues and pull requests are welcome. The repository's guide says how it's built and the rules it keeps."
-        muted
       >
         <div className="flex flex-col gap-6">
           <div className="max-w-measure">
