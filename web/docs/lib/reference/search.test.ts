@@ -54,3 +54,13 @@ test("a method and path find an operation, and what it does finds it too", () =>
   assert.deepEqual(searchReference(groups, "password")[0]?.content, "Sign in · POST /sessions");
   assert.deepEqual(searchReference(groups, "   "), []);
 });
+
+test("an operation carries its method, path and what it does; a group, its description", () => {
+  const [operation] = searchReference(groups, "create workspace");
+  assert.equal(operation?.method, "post");
+  assert.equal(operation?.path, "/workspaces");
+  assert.equal(operation?.description, "Its slug is its address.");
+  const group = searchReference(groups, "workspaces").find((r) => r.type === "page");
+  assert.equal(group?.description, "Where a business's data lives.");
+  assert.equal(group?.method, undefined);
+});

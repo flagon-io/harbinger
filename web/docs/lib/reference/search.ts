@@ -1,4 +1,4 @@
-import type { Group } from "./operations.ts";
+import type { Group, Method } from "./operations.ts";
 
 export interface OperationResult {
   id: string;
@@ -6,6 +6,11 @@ export interface OperationResult {
   content: string;
   breadcrumbs: string[];
   url: string;
+  /** what it does, or the group's description: the search's snippet */
+  description?: string;
+  /** an operation's method and path, for its badge; a group has neither */
+  method?: Method;
+  path?: string;
 }
 
 // The reference's part of the site's search: each group, and each operation, whose words hold every word of the
@@ -21,7 +26,14 @@ export function searchReference(groups: Group[], query: string, limit = 8): Oper
     if (matches(`${groupName} ${group.description ?? ""}`.toLowerCase())) {
       scored.push({
         score: matches(groupName) ? 2 : 0,
-        result: { id: url, type: "page", content: group.name, breadcrumbs: ["API reference"], url },
+        result: {
+          id: url,
+          type: "page",
+          content: group.name,
+          breadcrumbs: ["API reference"],
+          url,
+          description: group.description,
+        },
       });
     }
     for (const op of group.operations) {
@@ -36,6 +48,9 @@ export function searchReference(groups: Group[], query: string, limit = 8): Oper
           content: `${op.summary} · ${op.method.toUpperCase()} ${op.path}`,
           breadcrumbs: ["API reference", group.name],
           url: `${url}#${op.id}`,
+          description: op.description,
+          method: op.method,
+          path: op.path,
         },
       });
     }
