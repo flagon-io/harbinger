@@ -53,6 +53,19 @@ The private bucket is made with the first feature that keeps a workspace's files
 under the workspace's ID. The API checks membership, as it does for everything else, and hands back a link that
 expires after a few minutes. Another workspace's file is 404.
 
+## Production's data
+
+Production holds nothing yet, so it runs on the least it can, and each of these waits only because it costs money
+without a user to serve.
+
+1. **Its database's plan.** Production's Managed Postgres cluster is on the Developer plan: one shared CPU, 256 MB,
+   twenty connections and no PgBouncer. Staging moves to a plan with PgBouncer first, and proves the API behind it;
+   then production moves to a plan sized for launch, with the API switched to the pooled connection string as
+   staging's was ([Postgres](deployment.md#3-postgres)).
+2. **Its avatars' bucket.** Production's bucket isn't made. Make it as staging's was, with its two settings, and
+   uncomment `STORAGE_PUBLIC_URL` in its fly.toml ([The avatars' bucket](deployment.md#4-the-avatars-bucket)). Until
+   then, production's API can't store a picture.
+
 ## Billing
 
 Harbinger Cloud's plans ([Pricing](../product/pricing.md)) need billing before anyone can pay, and some of their
