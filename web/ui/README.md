@@ -2,15 +2,16 @@
 
 Harbinger's design system: every [shadcn/ui](https://ui.shadcn.com) component, on Base UI, added with its CLI ahead of
 need, and ours beside them (`LogoMark`, `Wordmark`, `ThemeProvider`, `CSPProvider`, `InputOTP`, `ChartContainer`,
-`ThemeToggle`, `ComingSoon`, `NotFound`, `ErrorState`, `FormField`, `lib/fonts`, `lib/brand`, `lib/icons`). Both web
-apps import from it; neither styles its own button.
+`ThemeToggle`, `ComingSoon`, `NotFound`, `ErrorState`, `FormField`, `lib/fonts`, `lib/brand`, `lib/icons`,
+`lib/og-image`). Both web apps import from it; neither styles its own button.
 
 | Path                     | What                                                                                         |
 | ------------------------ | -------------------------------------------------------------------------------------------- |
 | `src/styles/globals.css` | The tokens: shadcn's names in the brand's colors, the faces and the layout's measures        |
 | `src/components/ui/`     | shadcn's, as its CLI writes them: `@harbinger/ui/components/ui/<name>`                       |
 | `src/components/`        | Ours: `@harbinger/ui/components/<name>`                                                      |
-| `src/lib/`               | shadcn's `utils` (`cn`) and `highlighter`; our `fonts`, `brand` and `icons`                  |
+| `src/lib/`               | shadcn's `utils` (`cn`) and `highlighter`; our `fonts`, `brand`, `icons` and `og-image`      |
+| `src/fonts/`             | The faces the link cards are drawn in, as files, with their licenses                         |
 | `scripts/icons.ts`       | Draws every icon file from the mark (`make icons`); `make generate-check` keeps them current |
 | `components.json`        | shadcn's CLI settings, so `add` writes here with our import paths                            |
 
