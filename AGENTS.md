@@ -67,6 +67,9 @@ One Go module at the root; one pnpm workspace over `web/*`.
 - **shadcn's files are never edited.** `web/ui/src/components/ui/` and shadcn's hooks and lib files stay exactly as its
   CLI writes them, so `shadcn add --all --overwrite` updates them without losing anything. Change their look with
   tokens or plain CSS in `globals.css`, their behavior with a component of ours that wraps them (`web/ui/README.md`).
+  Anything that corrects shadcn is marked `shadcn override: <id>` and listed with a canary in
+  `web/ui/src/shadcn-overrides.test.ts`, which fails when shadcn changes what it works around, so we drop ours once
+  shadcn fixes it ([docs/design/shadcn.md](docs/design/shadcn.md)).
 - **Tailwind classes are canonical** (`max-w-88`, never `max-w-[22rem]`) and sorted, in our files: Prettier sorts them, and ESLint
   fails on a non-canonical, unknown, conflicting, duplicated or deprecated one (`web/config/eslint.tailwind.mjs`).
 - **TypeScript 7** checks types (`@typescript/native`); `typescript` is its version-6 JavaScript API, which Next.js and

@@ -1,0 +1,147 @@
+// Every place we override shadcn, and the shadcn behavior it works around. shadcn's files are never edited, so
+// updating them is `shadcn add --all --overwrite` and nothing of ours is lost. This test is the other half: each
+// override names what in shadcn's files made it necessary, and when an update changes that (shadcn fixed it, or moved
+// it), the override's canary fails and names the override to look at. If shadcn now does what ours did, delete ours and
+// its entry here; if it only moved, update the pattern. docs/design/shadcn.md says how an update goes.
+//
+// An override is marked where it lives with `shadcn override: <id>`: in a comment over its rules in our CSS, or in the
+// doc comment of the component of ours that wraps shadcn's. Every marker has an entry here and every entry a marker,
+// and a rule in our CSS that reaches into shadcn's components (a data-slot selector) must sit under a marker.
+import assert from "node:assert/strict";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
+import { test } from "node:test";
+
+const src = import.meta.dirname;
+const read = (path: string) => readFileSync(join(src, path), "utf8");
+
+type Canary = { file: string; has?: RegExp; lacks?: RegExp; because: string };
+type Override = { id: string; ours: string; canaries: Canary[] };
+
+const overrides: Override[] = [
+  {
+    id: "pointer-cursor",
+    ours: "styles/globals.css",
+    canaries: [
+      { file: "components/ui/button.tsx", lacks: /cursor-pointer/, because: "a button doesn't show the pointer" },
+      { file: "components/ui/dropdown-menu.tsx", has: /cursor-default/, because: "menu items set the default cursor" },
+    ],
+  },
+  {
+    id: "solid-danger",
+    ours: "styles/globals.css",
+    canaries: [
+      { file: "components/ui/button.tsx", has: /bg-destructive\/10/, because: "danger is text on its own tint" },
+      { file: "components/ui/badge.tsx", has: /bg-destructive\/10/, because: "danger is text on its own tint" },
+    ],
+  },
+  {
+    id: "checkbox-indeterminate",
+    ours: "styles/globals.css",
+    canaries: [
+      {
+        file: "components/ui/checkbox.tsx",
+        lacks: /indeterminate/,
+        because: "a partly checked checkbox looks unchecked, with a check",
+      },
+    ],
+  },
+  {
+    id: "trace-contrast",
+    ours: "styles/globals.css",
+    canaries: [
+      {
+        file: "components/ui/trace.tsx",
+        has: /text-muted-foreground\/70/,
+        because: "a step's description is dimmed under AA",
+      },
+      {
+        file: "components/ui/trace.tsx",
+        has: /data-\[status=pending\]:opacity-60/,
+        because: "a waiting step is dimmed under AA",
+      },
+    ],
+  },
+  {
+    id: "command-input-height",
+    ours: "styles/globals.css",
+    canaries: [{ file: "components/ui/command.tsx", has: /h-8!/, because: "the palette's search box is shorter" }],
+  },
+  {
+    id: "scroll-area-thumb",
+    ours: "styles/globals.css",
+    canaries: [
+      {
+        file: "components/ui/scroll-area.tsx",
+        has: /data-slot="scroll-area-thumb"\s+className="[^"]*\bbg-border\b/,
+        because: "the thumb is the border's color, not the scrollbars'",
+      },
+    ],
+  },
+  {
+    id: "input-otp-nonce",
+    ours: "components/input-otp.tsx",
+    canaries: [
+      { file: "components/ui/input-otp.tsx", lacks: /nonce/, because: "input-otp's style element gets no nonce" },
+    ],
+  },
+  {
+    id: "chart-style-nonce",
+    ours: "components/chart.tsx",
+    canaries: [
+      { file: "components/ui/chart.tsx", has: /<style/, because: "series colors go in a style element" },
+      { file: "components/ui/chart.tsx", lacks: /nonce/, because: "that style element gets no nonce" },
+    ],
+  },
+];
+
+// Ours: every CSS file of the styles and of each brand, and every component of ours.
+const ourCss = ["styles", "themes"].flatMap((dir) =>
+  existsSync(join(src, dir))
+    ? readdirSync(join(src, dir))
+        .filter((f) => f.endsWith(".css"))
+        .map((f) => `${dir}/${f}`)
+    : [],
+);
+const ourComponents = readdirSync(join(src, "components"))
+  .filter((f) => /\.tsx?$/.test(f) && !f.includes(".test."))
+  .map((f) => `components/${f}`);
+const marker = /shadcn override: ([a-z0-9-]+)/g;
+
+for (const o of overrides) {
+  for (const c of o.canaries) {
+    test(`${o.id}: shadcn's ${c.file} still ${c.because}`, () => {
+      const text = read(c.file);
+      const ok = c.has ? c.has.test(text) : !c.lacks!.test(text);
+      assert.ok(
+        ok,
+        `shadcn's ${c.file} changed: it no longer holds that ${c.because}. If it now does what our override ` +
+          `"${o.id}" (${o.ours}) does, delete ours and its entry in shadcn-overrides.test.ts; if it only moved, ` +
+          `update the pattern.`,
+      );
+    });
+  }
+}
+
+test("every override is marked where it lives, and every marker has an entry", () => {
+  const found = new Map<string, string[]>();
+  for (const file of [...ourCss, ...ourComponents]) {
+    for (const [, id] of read(file).matchAll(marker)) found.set(id, [...(found.get(id) ?? []), file]);
+  }
+  for (const o of overrides) {
+    assert.deepEqual(found.get(o.id), [o.ours], `"${o.id}" should be marked once, in ${o.ours}`);
+  }
+  const known = new Set(overrides.map((o) => o.id));
+  for (const id of found.keys()) assert.ok(known.has(id), `"${id}" is marked but has no entry here`);
+});
+
+test("every rule of ours that reaches into shadcn's components sits under a marker", () => {
+  for (const file of ourCss) {
+    // Each comment and the rules after it, up to the next comment.
+    for (const [, comment, rules] of read(file).matchAll(/\/\*([\s\S]*?)\*\/([\s\S]*?)(?=\/\*|$)/g)) {
+      if (/data-slot=/.test(rules)) {
+        assert.match(comment, /shadcn override: /, `${file}: a rule on a data-slot needs a marker: ${rules.trim()}`);
+      }
+    }
+  }
+});

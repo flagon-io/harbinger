@@ -27,6 +27,11 @@ Prettier and our lint skip them. What we want different goes on top, never insid
 - **A behavior or a default**: a component of ours in `src/components/` that wraps shadcn's.
 - **A component shadcn has none of**: ours, in `src/components/`, in the same style.
 
+Anything that corrects or replaces shadcn's is an override: it carries `shadcn override: <id>` where it lives, and an
+entry in `src/shadcn-overrides.test.ts` naming the pattern in shadcn's file that made it necessary. When an update
+changes that pattern, the test fails and names the override, so we can drop ours once shadcn does it itself
+([docs/design/shadcn.md](../../docs/design/shadcn.md)).
+
 ## Adding or updating
 
 ```sh

@@ -34,6 +34,8 @@ export function chartColorVariables(config: ChartConfig): Record<`--color-${stri
  * (style-src-attr). shadcn's is handed the config without the colors, so it writes no style element, and keeps the
  * labels and icons its tooltip and legend read. Import the chart from here, never from shadcn's file; the apps' lint
  * says so.
+ *
+ * shadcn override: chart-style-nonce
  */
 export function ChartContainer({ config, style, ...props }: ComponentProps<typeof ShadcnChartContainer>) {
   const labels: ChartConfig = {};
