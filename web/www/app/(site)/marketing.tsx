@@ -5,7 +5,7 @@ import { Suspense } from "react";
 import { loadEnvironment, siteUrls } from "@harbinger/config";
 import { cn } from "@harbinger/ui/lib/utils";
 
-// The pieces the pages about Harbinger are made of: a page's opening, its sections, a grid of points, the module stack
+// The pieces the pages about Harbinger are made of: a page's opening, its sections, a grid of points, the switchboard
 // and the closing call to action. Server components only, so a page about Harbinger ships no JavaScript of its own.
 
 /** A page about Harbinger: its main landmark, the skip link's target. */
@@ -125,37 +125,55 @@ export function Checklist({ items }: { items: readonly React.ReactNode[] }) {
 }
 
 /**
- * The platform's shape, drawn in boxes: modules on top, the core under them. A figure, so it's read as one, with a
- * caption saying what it shows.
+ * The suite's shape: a workspace's modules, some switched on, some off, one of your own, on the core and beside the
+ * tools you already have. Drawn, not interactive: a figure, with a caption saying what it shows.
  */
-export function ModuleStack({ className }: { className?: string }) {
-  const modules = ["CRM", "ERP", "Yours"];
+export function Switchboard({ className }: { className?: string }) {
+  const rows: { name: string; on: boolean; yours?: boolean }[] = [
+    { name: "CRM", on: true },
+    { name: "Support desk", on: true },
+    { name: "Inventory", on: false },
+    { name: "Projects", on: true },
+    { name: "Invoicing and payments", on: false },
+    { name: "Your own module", on: true, yours: true },
+  ];
   return (
     <figure className={cn("flex flex-col gap-3", className)}>
-      <div className="flex flex-col gap-2 rounded-xl border bg-muted/40 p-3 font-mono text-sm sm:p-4">
-        <div className="grid grid-cols-3 gap-2">
-          {modules.map((name) => (
-            <div
-              key={name}
+      <div className="flex flex-col gap-2 rounded-xl border bg-muted/40 p-3 text-sm sm:p-4">
+        <p className="px-1 pb-1 font-mono text-xs text-muted-foreground">workspace · modules</p>
+        <ul className="flex flex-col gap-2">
+          {rows.map((row) => (
+            <li
+              key={row.name}
               className={cn(
-                "flex h-16 items-center justify-center rounded-lg border bg-background",
-                name === "Yours" && "border-dashed text-muted-foreground",
+                "flex h-11 items-center justify-between gap-3 rounded-lg border bg-background px-3",
+                row.yours && "border-dashed",
+                !row.on && "text-muted-foreground",
               )}
             >
-              {name}
-            </div>
+              <span className="truncate">{row.name}</span>
+              <span className="flex items-center gap-2 font-mono text-xs">
+                <span className="sr-only">{row.on ? "on" : "off"}</span>
+                <span
+                  aria-hidden
+                  className={cn(
+                    "flex h-5 w-9 items-center rounded-full p-0.5",
+                    row.on ? "justify-end bg-brand" : "justify-start bg-muted",
+                  )}
+                >
+                  <span className="size-4 rounded-full bg-background shadow-sm" />
+                </span>
+              </span>
+            </li>
           ))}
-        </div>
-        <div className="flex h-12 items-center justify-center rounded-lg bg-brand-tint text-foreground">
-          Apps · API · MCP
-        </div>
-        <div className="flex h-20 flex-col items-center justify-center gap-1 rounded-lg bg-foreground text-background">
+        </ul>
+        <div className="mt-1 flex h-14 flex-col items-center justify-center gap-0.5 rounded-lg bg-foreground font-mono text-background">
           <span>Core</span>
-          <span className="text-xs opacity-70">workspaces · people · permissions · data</span>
+          <span className="text-xs opacity-70">workspaces · permissions · API · MCP</span>
         </div>
       </div>
       <figcaption className="text-sm text-muted-foreground">
-        Modules sit on one core. The core knows no domain; each module brings its own.
+        Switch on what you need, per workspace. Keep the tools you have for the rest.
       </figcaption>
     </figure>
   );

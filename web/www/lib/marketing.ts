@@ -18,7 +18,7 @@ export const issuesUrl = `${repoUrl}/issues`;
 
 /** What the header links to before the docs, which are on a site of their own. */
 export const mainLinks = [
-  { label: "Platform", href: "/platform" },
+  { label: "Product", href: "/platform" },
   { label: "Pricing", href: "/pricing" },
   { label: "Open source", href: "/open-source" },
 ] as const;

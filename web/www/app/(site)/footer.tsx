@@ -55,7 +55,7 @@ function SiteFooter({ docs, year }: { docs?: string; year?: number }) {
     {
       title: "Product",
       links: [
-        { label: "Platform", href: "/platform" },
+        { label: "Modules", href: "/platform" },
         { label: "Cloud", href: "/cloud" },
         { label: "Pricing", href: "/pricing" },
         { label: "Changelog", href: "/changelog" },
