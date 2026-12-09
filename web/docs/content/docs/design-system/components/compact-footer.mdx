@@ -1,0 +1,46 @@
+---
+title: CompactFooter
+description: The smaller footer, signed with the mark, with the copyright and the fine print on one line.
+kind: reference
+owner: "@syntaqx"
+reviewed: 2026-12-09
+---
+
+<ComponentPreview name="compact-footer/demo" />
+
+Ours. CompactFooter is the footer of every page that isn't marketing's: the docs, and any other page that
+needs a footer without marketing's. One line, signed with the mark: the copyright on the left, the mark in the true middle leading home, the
+fine print on the right. On a phone it stacks, centered, the mark first. Each surface passes its own environment's
+addresses, so none invents its own.
+
+**Not for:** the marketing site's footer, which is www's own and has room for more.
+
+```tsx
+import { CompactFooter } from "@harbinger/ui/components/compact-footer";
+```
+
+## Props
+
+<PropsTable
+  of="CompactFooter"
+  props={[
+    { name: "home", type: "string", description: "Where the mark leads: Harbinger's site, in this environment." },
+    {
+      name: "links",
+      type: "{ label: string; href: string }[]",
+      description: "The fine print, in order: Terms, Privacy, Security.",
+    },
+  ]}
+/>
+
+## Accessibility
+
+- The mark's link is named "Harbinger" by its `aria-label`; the drawing is hidden, so the name is said once.
+- The fine print is a `<nav>` labelled "Fine print", a landmark of its own beside the header's.
+- The mark is muted like the text beside it, in the brand's color on hover and focus, with the focus ring.
+
+## House rules
+
+- The mark is 1.25rem, the line's height, as a CSS length, so it's the full drawing: a number under 24 draws the
+  version hinted for 16 pixels, which blurs at 20.
+- Three columns, the outer two equal, so the mark is centered whatever sits beside it.
