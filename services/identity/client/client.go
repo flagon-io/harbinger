@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 	"time"
 	"uuid"
 
@@ -23,6 +24,14 @@ const (
 	// MessagesPath emails a person at their primary address: Message in; 204, or 404 when there's no such person.
 	// The address never leaves identity.
 	MessagesPath = "/messages"
+	// PeoplePath is the people with some IDs, as another service may show them to those it has found may see them
+	// (a workspace's members, to each other): PeopleRequest in, at most MaxPeople; []Person out, 200, leaving out an
+	// ID that's nobody's.
+	PeoplePath = "/people"
+	// VerifiedEmailsPath is the addresses a person has proven, for a service to match against what was sent to them
+	// (an invitation), never to show anyone but them: VerifiedEmailsRequest in; []string out, 200, none for someone
+	// who doesn't exist.
+	VerifiedEmailsPath = "/verified-emails"
 )
 
 // AuthenticateRequest is the secret to prove.
@@ -92,4 +101,65 @@ func (c *Client) Tell(ctx context.Context, m Message) error {
 		return fmt.Errorf("identity: telling: %d", status)
 	}
 	return nil
+}
+
+// MaxPeople is the most people one call of People may ask for: a page of a list, at most.
+const MaxPeople = 100
+
+// PeopleRequest names the people by ID.
+type PeopleRequest struct {
+	IDs []uuid.UUID `json:"user_ids"`
+}
+
+// Person is someone as another service may show them: their name (null until they give one), their primary address
+// and their avatar's URL, or null.
+type Person struct {
+	ID        uuid.UUID `json:"id"`
+	Name      *string   `json:"name"`
+	Email     string    `json:"email"`
+	AvatarURL *string   `json:"avatar_url"`
+}
+
+// VerifiedEmailsRequest names the person.
+type VerifiedEmailsRequest struct {
+	User uuid.UUID `json:"user_id"`
+}
+
+// People returns the people with these IDs, by ID; an ID that's nobody's is left out.
+func (c *Client) People(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]Person, error) {
+	out := make(map[uuid.UUID]Person, len(ids))
+	if len(ids) == 0 {
+		return out, nil
+	}
+	if len(ids) > MaxPeople {
+		return nil, fmt.Errorf("identity: %d people asked for, at most %d", len(ids), MaxPeople)
+	}
+	var people []Person
+	status, err := c.rpc.Post(ctx, PeoplePath, PeopleRequest{IDs: ids}, &people)
+	switch {
+	case err != nil:
+		return nil, err
+	case status != http.StatusOK:
+		return nil, fmt.Errorf("identity: people: %d", status)
+	}
+	for _, p := range people {
+		out[p.ID] = p
+	}
+	return out, nil
+}
+
+// VerifiedEmails returns the addresses a person has proven, lowercased: none for someone who doesn't exist.
+func (c *Client) VerifiedEmails(ctx context.Context, user uuid.UUID) ([]string, error) {
+	var emails []string
+	status, err := c.rpc.Post(ctx, VerifiedEmailsPath, VerifiedEmailsRequest{User: user}, &emails)
+	switch {
+	case err != nil:
+		return nil, err
+	case status != http.StatusOK:
+		return nil, fmt.Errorf("identity: verified emails: %d", status)
+	}
+	for i, e := range emails {
+		emails[i] = strings.ToLower(e)
+	}
+	return emails, nil
 }

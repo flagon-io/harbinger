@@ -9,12 +9,13 @@ reviewed: 2026-12-08
 The engineering docs live with the code, where they change in the same pull request as what they describe. The rules
 every change follows are in [AGENTS.md](../../AGENTS.md); the rest is here:
 
-| Page                                   | What it covers                                                                                  |
-| -------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| [Architecture](architecture.md)        | How it's built, and why: the services, how they talk, tenancy, requests, the web apps, data.    |
-| [Deployment](deployment.md)            | The environments, shipping to them, the images, and rolling back.                               |
-| [Apps, authorization and MCP](apps.md) | How apps reach a person's workspaces, by OAuth and the MCP server, what grows from it, and why. |
-| [Before real users](go-live.md)        | What's left to do before Harbinger is ready for real people.                                    |
+| Page                                          | What it covers                                                                                  |
+| --------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| [Architecture](architecture.md)               | How it's built, and why: the services, how they talk, tenancy, requests, the web apps, data.    |
+| [Deployment](deployment.md)                   | The environments, shipping to them, the images, and rolling back.                               |
+| [Apps, authorization and MCP](apps.md)        | How apps reach a person's workspaces, by OAuth and the MCP server, what grows from it, and why. |
+| [Workspaces and their members](workspaces.md) | How a workspace works for a team: roles, invitations, members and settings.                     |
+| [Before real users](go-live.md)               | What's left to do before Harbinger is ready for real people.                                    |
 
 Each page says what we have and why, beside the part of the system it describes, and changes with it. Where a choice
 waits on something, the page says what would reopen it.

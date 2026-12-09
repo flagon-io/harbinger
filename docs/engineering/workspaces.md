@@ -1,0 +1,234 @@
+---
+title: Workspaces and their members
+description: >-
+  How a workspace works for a team: its roles, inviting people, managing members, its settings, and where what comes
+  later fits.
+kind: explanation
+owner: "@syntaqx"
+reviewed: 2026-12-08
+---
+
+A workspace is a tenant, as people see it: a business's data, and the people who work in it. It's modeled on how
+organizations work on code-hosting platforms: a person has one account and belongs to as many workspaces as they're
+invited to, each membership carrying a role; owners run the workspace, and nobody is ever added without accepting.
+
+Everything here is the `tenants` service's ([`services/tenants`](../../services/tenants/README.md)): workspaces,
+memberships, invitations and the old addresses a workspace keeps. It knows people only by their IDs, and asks
+identity for their names and addresses over HTTP, through identity's client
+([how services talk](architecture.md#how-services-talk-to-each-other)). Tenancy doesn't change: the edge makes a
+workspace the request's tenant only through the caller's membership, another workspace is 404, and every test uses
+two.
+
+## Roles
+
+Three roles, each a set of permissions. The code asks whether a membership has a permission (`can(role, permission)`
+in `services/tenants`), never which role it is, so roles can later be defined by a workspace without the operations
+changing.
+
+| Permission                                                       | Owner | Admin | Member |
+| ---------------------------------------------------------------- | :---: | :---: | :----: |
+| See the workspace and its members                                |   ✓   |   ✓   |   ✓    |
+| Leave it                                                         |   ✓   |   ✓   |   ✓    |
+| See, send, resend and revoke invitations, as admin or member     |   ✓   |   ✓   |        |
+| Change a member's role between admin and member; remove either   |   ✓   |   ✓   |        |
+| Rename the workspace                                             |   ✓   |   ✓   |        |
+| Invite an owner, make anyone an owner, demote or remove an owner |   ✓   |       |        |
+| Change the workspace's slug                                      |   ✓   |       |        |
+| Delete the workspace                                             |   ✓   |       |        |
+| Manage apps with access and installed apps ([apps](apps.md))     |   ✓   |   ✓   |        |
+
+**Why admin now.** A team of more than a few people needs someone who can add and remove colleagues without also
+being able to delete the workspace or take it from its owners. That's the split code-hosting organizations draw
+between owners and those who manage people, and [Apps, authorization and MCP](apps.md) already speaks of "owners and
+admins". The role existed in the schema from the first migration; now it means something.
+
+**The guarantees.**
+
+- **There's always an owner.** The last owner can't leave, be removed or be demoted: 422, saying to make someone else
+  an owner first. Every change to a workspace's memberships takes the workspace's lock first (a transaction-scoped
+  advisory lock), so two owners stepping down at once can't both succeed; and a constraint trigger checks, at commit,
+  that a workspace that still exists still has an owner, so a code path that forgets can't leave one ownerless.
+- **Nobody acts above their role.** An admin can't make an owner, change an owner's role or remove one. Anyone may
+  lower their own role or leave, the last owner excepted.
+- **A role is decided at every request.** The edge reads the membership afresh for each request, so a change takes
+  effect on the caller's next request.
+
+**Module-defined permissions, later.** A module will register its permissions the way it registers its scopes
+(`crm.deals:write`), and a workspace will define roles of its own as sets of permissions, the built-in three staying
+as they are. Then a membership's `role` names a role rather than one of three words, and `can` reads the role's set.
+Nothing built now has to change for it: operations already ask for a permission, not a role.
+
+## Members
+
+A member is a person in a workspace, addressed by their user ID: `/workspaces/{workspaceId}/members/{memberId}`.
+
+- **Listing** shows each member's name, primary address and avatar (from identity), their role and when they joined,
+  oldest first. Every member sees the list: they work together, and need to know who can see what they write.
+- **Changing a role** is a merge patch of `role`, within the rules above.
+- **Removing** someone deletes their membership. **Leaving** is removing yourself.
+
+**What removal revokes.** The edge asks for the membership on every request under a workspace, and an OAuth access
+token reaches a workspace only where its person is a member ([the edge](apps.md#the-edge)). So the moment the
+membership is gone:
+
+- every request the person makes under the workspace is 404, by whichever credential; their sessions keep working
+  everywhere else, in their account and their other workspaces;
+- every app token they granted that reaches the workspace is 404 there too, and keeps working in their other
+  workspaces. A test proves both, with an app's token granted the workspace, before and after.
+
+Their grant rows stay in `apps` ([the data model](apps.md#the-data-model)), unreachable. Should the person join again
+later, a grant made before they left would reach the workspace again; until `apps` learns of removals (from the
+`workspace.member.removed` event, once there's an outbox), workspace settings' apps with access show such grants, and
+an owner or admin can remove them.
+
+## Invitations
+
+Nobody is added to a workspace without accepting. Owners and admins invite; the invited person accepts.
+
+- **By email, or by account.** An invitation names an address (`email`) or an existing person (`user_id`, as a
+  members list elsewhere shows them), with the role they'll have. Admins invite admins and members; owners invite
+  anyone.
+- **It's emailed** to the address, or to the person's primary address, through `internal/mail`, as identity sends its
+  mail. The email says who invited them, to which workspace, as what, and until when, and links to
+  `/invitations/{invitationId}` on www (`WWW_URL`).
+- **Accepting needs the right account.** The invitation is shown to, and accepted by, only someone signed in as the
+  person invited: for an address, an account that has verified it; for an account, that account. Someone without an
+  account signs up with the address, which proves it, and comes back to the invitation. Nothing in the link is a
+  secret: knowing an invitation's ID gets nobody anything, since proving the address is what lets them in.
+- **Seven days.** An invitation expires seven days after it was last sent. Expired ones stay listed, marked, so they
+  can be resent.
+- **Resent, revoked, declined.** Resending emails it again and starts its seven days over. Revoking withdraws it, and
+  declining is the invited person's revoking; either deletes it, and so does accepting.
+- **Listed as pending** in workspace settings, for owners and admins: the address or person, the role, who invited
+  them, when it was sent and when it expires.
+- **One at a time.** An address or a person has at most one invitation to a workspace: inviting again is 422, saying
+  to resend the one there is. A person who's already a member can't be invited by account. By address nobody can tell,
+  so it's invited as any other, and accepting it as a member changes nothing.
+- **It never says whether an address has an account.** Inviting an address answers the same, and sends the same
+  email, whether or not an account has it. Only the invited person learns anything, by signing in.
+
+**Rate limits**, in Postgres by the generic cell rate algorithm, as identity's are (`tenants.invitation_limits`, keyed
+by a hash, never the address):
+
+| Limit                                                     | Past it                                                                 |
+| --------------------------------------------------------- | ----------------------------------------------------------------------- |
+| 50 invitations sent a day by a workspace, resends counted | 429 with `Retry-After`.                                                 |
+| 5 sent a day to one address, from every workspace         | Nothing more is sent, and the answer is the same, as identity's codes'. |
+
+The second keeps workspaces from flooding someone's inbox, and answers alike so it can't tell one workspace about
+another's invitations.
+
+**How it's isolated.** An invitation is the workspace's row (`tenant_id`, row-level security forced), seen from its
+workspace, or by the person invited: its policy also matches `user_id` to `app.user_id`, and `email` to one of
+`app.user_emails`, the caller's verified addresses, which tenants asks identity for and sets for the transaction.
+Accepting then adds the membership in the workspace's own tenant, found from the invitation the caller could see.
+That's the one way a person becomes a member, and the one way a request reaches a workspace's tenant without already
+being in it.
+
+**The accept page** (`/invitations/{invitationId}` on www) shows who invited you, to which workspace, as what, and
+until when, with Accept and Decline. Signed out, it asks you to sign in or sign up with the invited address, and
+brings you back. Signed in as someone the invitation isn't for, it says so, names the account you're signed in as,
+and offers to switch, without saying anything of the invitation.
+
+## Workspace settings
+
+- **Rename** (owners and admins): 1 to 100 characters.
+- **Change the slug** (owners): the same rules as at creation. **The old slug keeps working for 90 days** for the
+  workspace's own members: www finds a workspace by its slug in the caller's own list (`GET /workspaces?slug=`),
+  which also matches a slug the workspace had in the last 90 days, and www redirects to the current one. It's cheap
+  because a slug is only ever looked up among the caller's own workspaces: an old slug isn't held, so another
+  workspace may take it at once, and its members get theirs while the old one's members are still redirected. When
+  workspaces become subdomains, a slug is looked up by everyone, and holding old slugs is decided then.
+- **Delete** (owners): only from a session signed in within the last 10 minutes
+  ([confirming it's you](architecture.md#requests)), and only with the slug typed out (`?confirm=<slug>`, 422
+  otherwise). It deletes the workspace, its memberships, its invitations and its old slugs at once, and the slug is
+  free. Every other service's rows for it become unreachable that moment, since nobody is a member any more; each
+  service purges them when the outbox carries `workspace.deleted`. There's no grace period to restore it from, yet.
+- **Transfer ownership** is two steps, each an ordinary role change: make another member an owner, then lower your own
+  role or leave. www does both from one dialog.
+
+## Where what comes later fits
+
+None of this is built. The model leaves room for each:
+
+| Later                   | Where it fits                                                                                                                                                                                                         |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Teams                   | A team is a workspace's group of members (`tenants.teams`, `team_members`, tenant-owned). Permissions granted to a team add to a member's role; a membership stays the one thing that lets anyone in.                 |
+| Single sign-on          | Per workspace, an identity provider that members sign in through: identity proves the person, tenants keeps the workspace's setting, and the edge asks for a session from that provider before the membership counts. |
+| Domain verification     | A workspace proves it owns a domain (`tenants.domains`); then addresses at it can be invited without the 5-a-day limit, or join without an invitation, and single sign-on can be required of them.                    |
+| Billing managers        | A role with one permission, billing, and none of the members' rights to read the workspace's data: the first role defined by permissions alone.                                                                       |
+| Outside collaborators   | Someone with access to some of a workspace's records without being a member: a grant on the records a module owns, never a membership, so the edge's rule stays "members only" for the workspace itself.              |
+| Audit log access        | The workspace's security log (`internal/securitylog`, [the security log](apps.md#the-security-log)), shown in settings to owners, and later to anyone given its permission.                                           |
+| Custom and module roles | [Roles](#roles): permissions are already what's asked for.                                                                                                                                                            |
+
+## The API
+
+Under `/workspaces/{workspaceId}`, so the edge has found the caller's membership before any of them runs. Each is a
+Huma operation with a summary, a description and examples.
+
+| Operation                                                         | Security                     | Who                           | MCP tool, later |
+| ----------------------------------------------------------------- | ---------------------------- | ----------------------------- | --------------- |
+| `GET /workspaces/{workspaceId}/members`                           | `members:read`               | Any member                    | Yes             |
+| `PATCH /workspaces/{workspaceId}/members/{memberId}`              | `members:write`              | Owners, admins                | No              |
+| `DELETE /workspaces/{workspaceId}/members/{memberId}`             | `members:write`              | Owners, admins; oneself       | No              |
+| `GET /workspaces/{workspaceId}/invitations`                       | `invitations:read`           | Owners, admins                | Yes             |
+| `POST /workspaces/{workspaceId}/invitations`                      | `invitations:write`          | Owners, admins                | No              |
+| `POST /workspaces/{workspaceId}/invitations/{invitationId}/sends` | `invitations:write`          | Owners, admins                | No              |
+| `DELETE /workspaces/{workspaceId}/invitations/{invitationId}`     | `invitations:write`          | Owners, admins                | No              |
+| `PATCH /workspaces/{workspaceId}`                                 | session only                 | Owners, admins (slug: owners) | No              |
+| `DELETE /workspaces/{workspaceId}`                                | session only, recent sign-in | Owners                        | No              |
+
+And the invited person's, outside any workspace, since they aren't in it yet:
+
+| Operation                                      | Security     | Does                                                                      |
+| ---------------------------------------------- | ------------ | ------------------------------------------------------------------------- |
+| `GET /invitations`                             | session only | The caller's pending invitations, to their account or a verified address. |
+| `GET /invitations/{invitationId}`              | session only | One of them: the workspace, who invited them, the role, when it expires.  |
+| `POST /invitations/{invitationId}/acceptances` | session only | Accepts: the caller becomes a member, with the invitation's role.         |
+| `DELETE /invitations/{invitationId}`           | session only | Declines it.                                                              |
+
+**Scopes.** `members:read`, `members:write`, `invitations:read` and `invitations:write` are workspace-level
+(`<resource>:<action>`, the resource as its collection is named in the path), so an app's token holding one reaches
+only the workspaces its grant does. A person's own invitations and a workspace's settings take a session alone: an
+app shouldn't join workspaces, rename them or delete them as someone, whatever it was granted. A member without the
+role for an operation gets 403 in their own workspace, which they know exists; anyone else, 404.
+
+**MCP tools.** The reads (members, invitations) become tools first. The writes wait: an agent sending email to
+strangers, or removing people, is the kind of power a workspace should approve per app, which arrives with
+[admin approval](apps.md#decided-and-when-to-revisit). Session-only operations never become tools.
+
+**Retries.** Every POST takes an `Idempotency-Key`: a retried invitation or resend isn't sent twice.
+
+## The security log
+
+Each change writes the workspace's log ([the security log](apps.md#the-security-log)), through a small interface in
+`tenants` (`SecurityLog`), which `cmd/harbinger` wires to `internal/securitylog`:
+
+| Action                                               | Written when                                  | Log                           |
+| ---------------------------------------------------- | --------------------------------------------- | ----------------------------- |
+| `workspace.invitation.created`, `.sent`, `.revoked`  | An invitation is sent, resent or revoked.     | The workspace's               |
+| `workspace.invitation.accepted`, `.declined`         | The invited person answers.                   | The workspace's; the person's |
+| `workspace.member.role_changed`, `.removed`, `.left` | A role changes; someone is removed or leaves. | The workspace's; the member's |
+| `workspace.renamed`, `workspace.slug_changed`        | Settings change.                              | The workspace's               |
+| `workspace.deleted`                                  | An owner deletes it.                          | The deleting owner's          |
+
+Each entry holds who acted and the IDs of what they acted on: never an address or a name.
+
+## The www surface
+
+Workspace settings are at `/<slug>/settings`, framed as [your settings](../../web/www/app/settings/layout.tsx) are, with
+a sidebar of their own beside the page, in place of the workspace's:
+
+| Page             | Path                            | Who            | Shows                                                                      |
+| ---------------- | ------------------------------- | -------------- | -------------------------------------------------------------------------- |
+| General          | `/<slug>/settings`              | Any member     | The name and slug (editable by those who may), and the danger zone.        |
+| Members          | `/<slug>/settings/members`      | Any member     | Members with role and joined date; changing roles, removing, leaving.      |
+| Invitations      | `/<slug>/settings/invitations`  | Owners, admins | Pending invitations; inviting, resending, revoking.                        |
+| Apps with access | `/<slug>/settings/apps`         | Owners, admins | Listed, Soon, until [apps](apps.md#settings-and-admin-surfaces) builds it. |
+| Security log     | `/<slug>/settings/security-log` | Owners         | Listed, Soon, until the log's page is built.                               |
+| Billing          | `/<slug>/settings/billing`      | Owners         | Listed, Soon.                                                              |
+
+The danger zone holds transferring ownership, leaving, and deleting, which asks for the slug typed out and, if the
+session is older than 10 minutes, for the person to confirm it's them, the way personal access tokens do.
+
+The accept page is `/invitations/{invitationId}`, outside any workspace.

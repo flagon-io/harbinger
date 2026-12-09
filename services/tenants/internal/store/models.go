@@ -21,10 +21,33 @@ type TenantsIdempotencyKey struct {
 	Body        []byte
 }
 
+type TenantsInvitation struct {
+	ID        uuid.UUID
+	TenantID  uuid.UUID
+	Email     *string
+	UserID    *uuid.UUID
+	Role      string
+	InvitedBy uuid.UUID
+	CreatedAt time.Time
+	SentAt    time.Time
+	ExpiresAt time.Time
+}
+
+type TenantsInvitationLimit struct {
+	Key    []byte
+	FullAt time.Time
+}
+
 type TenantsMembership struct {
 	TenantID  uuid.UUID
 	UserID    uuid.UUID
 	Role      string
+	CreatedAt time.Time
+}
+
+type TenantsSlugRedirect struct {
+	TenantID  uuid.UUID
+	Slug      string
 	CreatedAt time.Time
 }
 

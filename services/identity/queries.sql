@@ -314,3 +314,11 @@ UPDATE identity.avatars SET set_at = now() WHERE id = @id AND user_id = @user_id
 
 -- name: DeleteAvatar :exec
 DELETE FROM identity.avatars WHERE id = @id AND user_id = @user_id AND set_at IS NULL;
+
+-- name: People :many
+-- The people with these IDs, as another service may show them: their name, primary address and avatar's key.
+SELECT u.id, u.name, e.email, a.object_key AS avatar_key
+FROM identity.users u
+JOIN identity.emails e ON e.user_id = u.id AND e.is_primary
+LEFT JOIN identity.avatars a ON a.user_id = u.id AND a.set_at IS NOT NULL
+WHERE u.id = ANY (@ids::uuid[]);

@@ -703,6 +703,47 @@ func (q *Queries) PendingAvatarUploads(ctx context.Context, userID uuid.UUID) (i
 	return count, err
 }
 
+const people = `-- name: People :many
+SELECT u.id, u.name, e.email, a.object_key AS avatar_key
+FROM identity.users u
+JOIN identity.emails e ON e.user_id = u.id AND e.is_primary
+LEFT JOIN identity.avatars a ON a.user_id = u.id AND a.set_at IS NOT NULL
+WHERE u.id = ANY ($1::uuid[])
+`
+
+type PeopleRow struct {
+	ID        uuid.UUID
+	Name      *string
+	Email     string
+	AvatarKey *string
+}
+
+// The people with these IDs, as another service may show them: their name, primary address and avatar's key.
+func (q *Queries) People(ctx context.Context, ids []uuid.UUID) ([]PeopleRow, error) {
+	rows, err := q.db.Query(ctx, people, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PeopleRow
+	for rows.Next() {
+		var i PeopleRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Email,
+			&i.AvatarKey,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const putSeededUser = `-- name: PutSeededUser :exec
 INSERT INTO identity.users (id, name) VALUES ($1, $2)
 ON CONFLICT (id) DO UPDATE SET name = excluded.name
