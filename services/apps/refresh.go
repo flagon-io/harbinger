@@ -121,10 +121,11 @@ func (s *Service) revoke(w http.ResponseWriter, r *http.Request) {
 		oerr = badRequest("invalid_request", "Send token and client_id.")
 	}
 	if oerr == nil {
-		if err := pgx.BeginFunc(r.Context(), s.pool, func(tx pgx.Tx) error {
-			return s.revokeToken(r.Context(), tx, form)
+		ctx := r.Context()
+		if err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+			return s.revokeToken(ctx, tx, form)
 		}); err != nil {
-			slog.ErrorContext(r.Context(), "revoking", "error", err.Error())
+			slog.ErrorContext(ctx, "revoking", "error", err.Error())
 			oerr = serverError()
 		}
 	}

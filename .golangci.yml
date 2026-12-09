@@ -11,6 +11,11 @@ linters:
     - asasalint
     # Unicode that reads differently than it runs (Trojan Source).
     - bidichk
+    # An HTTP response's body left open, which holds its connection until the garbage collector finds it.
+    - bodyclose
+    # A function handed a context that makes a new one, or calls on without it, cutting off the caller's deadline and
+    # cancellation.
+    - contextcheck
     # A loop variable copied for Go 1.21's sake, which Go 1.22 made needless.
     - copyloopvar
     # Two durations multiplied together, which is never a duration.
@@ -39,6 +44,9 @@ linters:
     - modernize
     # An error checked, then nil returned in its place, as though it had passed.
     - nilerr
+    # A request, listener or query made without a context (http.Get, net.Listen, httptest.NewRequest), so nothing can
+    # cancel it or carry its deadline: a test's from t.Context(), so it ends with the test.
+    - noctx
     # A //nolint must name its linter and say why; one that suppresses nothing is reported.
     - nolintlint
     # A URL's host and port joined with Sprintf, which breaks on IPv6: net.JoinHostPort.
@@ -76,3 +84,11 @@ linters:
     rowserrcheck:
       packages:
         - github.com/jackc/pgx/v5
+
+  # Each exclusion is one message of one linter, with why it doesn't apply.
+  exclusions:
+    rules:
+      # httptest.NewRequest is the testing package's request, handed straight to a handler in the test's process with
+      # nothing on the network to cancel; noctx's other reports (http.Get, net.Listen) still apply to tests.
+      - linters: [noctx]
+        text: "net/http/httptest.NewRequest must not be called"

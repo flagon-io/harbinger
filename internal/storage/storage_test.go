@@ -15,6 +15,16 @@ import (
 	"github.com/flagon-io/harbinger/internal/storagetest"
 )
 
+// get reads url as anyone could, signed out.
+func get(t *testing.T, url string) (*http.Response, error) {
+	t.Helper()
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, url, http.NoBody)
+	if err != nil {
+		return nil, err
+	}
+	return http.DefaultClient.Do(req)
+}
+
 // put makes the presigned request as a browser would: the headers it was given, and the body.
 func put(t *testing.T, up storage.Upload, body []byte, contentType string) int {
 	t.Helper()
@@ -72,7 +82,7 @@ func TestPresignedPut(t *testing.T) {
 	if err := b.Publish(t.Context(), key); err != nil {
 		t.Errorf("publishing it: %v", err)
 	}
-	res, err := http.Get(b.URL(key))
+	res, err := get(t, b.URL(key))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -81,9 +91,13 @@ func TestPresignedPut(t *testing.T) {
 	if res.StatusCode != http.StatusOK || !bytes.Equal(got, body) {
 		t.Errorf("reading it at its public URL: %d", res.StatusCode)
 	}
-	if res, err := http.Get(strings.Replace(b.URL(key), "/avatars/", "/private/", 1)); err != nil ||
-		res.StatusCode != http.StatusForbidden {
-		t.Errorf("reading outside avatars/: %v %v, want 403", res, err)
+	if res, err := get(t, strings.Replace(b.URL(key), "/avatars/", "/private/", 1)); err != nil {
+		t.Errorf("reading outside avatars/: %v, want 403", err)
+	} else {
+		_ = res.Body.Close()
+		if res.StatusCode != http.StatusForbidden {
+			t.Errorf("reading outside avatars/: %d, want 403", res.StatusCode)
+		}
 	}
 
 	for range 2 {

@@ -156,7 +156,9 @@ func run(ctx context.Context, log *slog.Logger, cfg config.Config, in config.Int
 			cancel()
 		}()
 	}
-	err := server.Run(ctx, log, cfg.Addr(), server.New(log, cfg, p.edge(), services...).ReportTo(tracker))
+	// New builds the handler, and each request it serves brings its own context.
+	h := server.New(log, cfg, p.edge(), services...).ReportTo(tracker) //nolint:contextcheck // ctx isn't a request's
+	err := server.Run(ctx, log, cfg.Addr(), h)
 	cancel()
 	if ierr := <-internalErr; err == nil {
 		err = ierr
@@ -209,7 +211,7 @@ func main() {
 	case "database-hosts":
 		databaseHosts(os.Stdout, os.Getenv)
 	case "healthcheck":
-		err = healthcheck(os.Getenv("PORT"))
+		err = healthcheck(ctx, os.Getenv("PORT"))
 	default:
 		err = fmt.Errorf("unknown command %q: serve, migrate, seed, release, emails, database-hosts or healthcheck",
 			cmd)
@@ -420,12 +422,16 @@ func pwnedPasswords(getenv func(string) string, env config.Env) (identity.PwnedP
 	return identity.PwnedPasswords{URL: strings.TrimSuffix(origin, "/")}, nil
 }
 
-func healthcheck(port string) error {
+func healthcheck(ctx context.Context, port string) error {
 	if port == "" {
 		port = "8080"
 	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://127.0.0.1:"+port+server.LivePath, http.NoBody)
+	if err != nil {
+		return fmt.Errorf("unhealthy: %w", err)
+	}
 	c := http.Client{Timeout: 2 * time.Second}
-	res, err := c.Get("http://127.0.0.1:" + port + server.LivePath)
+	res, err := c.Do(req)
 	if err != nil {
 		return fmt.Errorf("unhealthy: %w", err)
 	}

@@ -97,7 +97,7 @@ func TestServeGuards(t *testing.T) {
 	token := strings.Repeat("t", MinTokenLength)
 	var hits atomic.Int32
 	ctx, cancel := context.WithCancel(t.Context())
-	ln, _ := net.Listen("tcp", "127.0.0.1:0")
+	ln, _ := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
 	addr := ln.Addr().String()
 	_ = ln.Close()
 	done := make(chan error, 1)
