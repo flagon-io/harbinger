@@ -5,6 +5,7 @@ import (
 
 	"github.com/flagon-io/harbinger/internal/mail"
 	"github.com/flagon-io/harbinger/internal/scope"
+	identityclient "github.com/flagon-io/harbinger/services/identity/client"
 	"github.com/flagon-io/harbinger/services/identity/internal/store"
 )
 
@@ -48,5 +49,11 @@ func (s *Service) EmailPreviews() []mail.Preview {
 			Description: "Sent when the account's password is removed, leaving sign-in by code."},
 		{ID: "personal-access-token-added", Name: "Personal access token added", Message: tokenMessage(sampleEmail, token),
 			Description: "Sent to the primary address when a personal access token is made. It never carries the token."},
+		{ID: "relayed-message", Name: "Message from another service",
+			Message: relayedMessage(sampleEmail, identityclient.Message{Subject: "A message from another service",
+				Text: "Another service's words, sent to the person's primary address, which that service never " +
+					"learns.\n"}),
+			Description: "Sent for another service, which names the person by ID (POST /messages, on the internal " +
+				"port). Each service's own gallery shows its emails' words."},
 	}
 }

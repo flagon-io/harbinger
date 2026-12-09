@@ -58,7 +58,7 @@ func (s *Service) messagesEndpoint(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err == nil {
-		err = s.mail.Send(r.Context(), mail.Message{To: u.Email, Subject: in.Subject, Text: in.Text})
+		err = s.mail.Send(r.Context(), relayedMessage(u.Email, in))
 	}
 	if err != nil {
 		slog.ErrorContext(r.Context(), "sending a message", "error", err.Error())
@@ -66,4 +66,10 @@ func (s *Service) messagesEndpoint(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// relayedMessage is another service's email to a person, addressed to their primary address: the words are the
+// sender's, and its own gallery shows each one.
+func relayedMessage(to string, in identityclient.Message) mail.Message {
+	return mail.Message{To: to, Subject: in.Subject, Text: in.Text}
 }
