@@ -52,6 +52,18 @@ func TestLoadLocalDefaults(t *testing.T) {
 	}
 }
 
+// Under test the API listens on loopback alone, as it does locally: only a deployment is reached from elsewhere.
+func TestLoadTestListensOnLoopback(t *testing.T) {
+	c, err := Load(env(deployed(map[string]string{"APP_ENV": "test", "PORT": "9000",
+		"PUBLIC_URL": "http://127.0.0.1:9000", "MCP_PUBLIC_URL": "http://127.0.0.1:9000/mcp"})))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Addr() != "127.0.0.1:9000" {
+		t.Errorf("test listens on %s, want 127.0.0.1:9000", c.Addr())
+	}
+}
+
 func TestLoadDeployed(t *testing.T) {
 	for _, e := range []string{"staging", "production"} {
 		c, err := Load(env(deployed(map[string]string{"APP_ENV": e, "PORT": "9000", "VERSION": "abc123",

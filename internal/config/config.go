@@ -27,7 +27,7 @@ var envs = []Env{EnvLocal, EnvTest, EnvStaging, EnvProduction}
 // Config is what the API needs to run.
 type Config struct {
 	Env  Env
-	Host string // the address to listen on: 127.0.0.1 locally, every interface elsewhere
+	Host string // the address to listen on: 127.0.0.1 locally and under test, every interface where deployed
 	Port string
 	// PublicURL is where callers reach the API (https://api.useharbinger.com): the root's links and the OpenAPI
 	// document's server. Configured, never read from a request's Host header, which the caller controls.
@@ -88,8 +88,11 @@ func Load(getenv func(string) string) (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
+	// Only a deployment is reached from outside its machine. Locally and under test (the accessibility checks run the
+	// API), loopback alone: nothing else on the network can reach it, and Windows doesn't ask to let it through its
+	// firewall.
 	host := "::"
-	if env == EnvLocal {
+	if env == EnvLocal || env == EnvTest {
 		host = "127.0.0.1"
 	}
 	version := getenv("VERSION")
