@@ -113,7 +113,11 @@ It starts at a workspace inside the allowance, and offers three examples compute
 
 - **A small team** uses about $7 past the allowance and pays $25: $25 a month, all of it usage credit, $18 of it unused.
 - **A growing team** uses about $50, and pays about $50.
-- **A large company** uses about $375, and pays about $375.
+- **A large company** uses about $375, and pays about $375. It has lifted the $100 default cap, so the estimator
+  shows the example with no cap; with the default, its month would stop at $100.
+
+The estimator's cap starts at the $100 default, so moving the sliders past it shows the month at the cap; clearing
+the field lifts it.
 
 ## Spend caps
 
