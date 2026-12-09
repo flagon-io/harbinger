@@ -1,0 +1,298 @@
+// Package mcp is the API's MCP server, at /mcp: Streamable HTTP, stateless, JSON-RPC over one POST per message. It
+// answers the current revision (Version), where every request carries its version, and the one before it
+// (LegacyVersion), whose initialize it answers without minting a session. GET and DELETE are 405 (the route takes
+// POST alone), and so nothing is sticky: any machine answers any request.
+//
+// Every request is refused before its body is read unless it carries no Origin, or one on Origins (DNS rebinding),
+// and an app's OAuth access token issued for the MCP server: no token, or any other, is 401 with a challenge naming
+// the resource's metadata, which is how a client finds where to authorize.
+package mcp
+
+import (
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"slices"
+	"strings"
+
+	"github.com/flagon-io/harbinger/internal/auth"
+	"github.com/flagon-io/harbinger/internal/credential"
+	"github.com/flagon-io/harbinger/internal/httpapi"
+	"github.com/flagon-io/harbinger/internal/scope"
+)
+
+// Path is the MCP endpoint's.
+const Path = "/mcp"
+
+// The protocol versions served: the current revision, and the one before it.
+const (
+	Version       = "2026-07-28"
+	LegacyVersion = "2025-11-25"
+)
+
+// Versions are those served, the current first, as an UnsupportedProtocolVersion error lists them.
+var Versions = []string{Version, LegacyVersion}
+
+// BasicScopes are what basic use needs, named in a 401's challenge: reading the person and listing their workspaces.
+var BasicScopes = []string{scope.UserRead, scope.WorkspacesRead}
+
+// JSON-RPC's error codes, and the MCP specification's. A refusal at the HTTP level (401, 403, 429, 503) carries its
+// status as an application-defined code, outside the ranges JSON-RPC and MCP reserve.
+const (
+	codeParse              = -32700
+	codeInvalidRequest     = -32600
+	codeMethodNotFound     = -32601
+	codeInvalidParams      = -32602
+	codeHeaderMismatch     = -32020
+	codeUnsupportedVersion = -32022
+)
+
+// The _meta keys every request of the current revision carries.
+const (
+	metaProtocolVersion    = "io.modelcontextprotocol/protocolVersion"
+	metaClientCapabilities = "io.modelcontextprotocol/clientCapabilities"
+	metaServerInfo         = "io.modelcontextprotocol/serverInfo"
+)
+
+// maxBody is the largest request body read: a JSON-RPC request, never a file.
+const maxBody = 1 << 20
+
+// Server is the MCP endpoint.
+type Server struct {
+	// Origins are the origins a browser's request may come from. A request with any other Origin is 403; one with
+	// none, as servers and native apps send, is let through. Empty: our clients aren't web pages.
+	Origins []string
+	// Authenticate proves the bearer token (auth.Credentials). Nil proves no one.
+	Authenticate func(ctx context.Context, secret string) (auth.Principal, error)
+	// Limit counts one request against the caller's rate limit, setting its headers on header, and reports whether
+	// it's within it. Nil counts nothing.
+	Limit func(ctx context.Context, header http.Header) bool
+	// ResourceMetadata is the MCP server's resource metadata URL (httpapi.ResourceMetadataURL).
+	ResourceMetadata string
+}
+
+type request struct {
+	JSONRPC string          `json:"jsonrpc"`
+	ID      json.RawMessage `json:"id"`
+	Method  string          `json:"method"`
+	Params  json.RawMessage `json:"params"`
+}
+
+type params struct {
+	Name      string                     `json:"name"`
+	URI       string                     `json:"uri"`
+	Arguments map[string]any             `json:"arguments"`
+	Meta      map[string]json.RawMessage `json:"_meta"`
+}
+
+type rpcError struct {
+	Code    int    `json:"code"`
+	Message string `json:"message"`
+	Data    any    `json:"data,omitempty"`
+}
+
+type response struct {
+	JSONRPC string          `json:"jsonrpc"`
+	ID      json.RawMessage `json:"id,omitempty"`
+	Result  any             `json:"result,omitempty"`
+	Error   *rpcError       `json:"error,omitempty"`
+}
+
+// call is one request as it's served: its version, its principal and what it asks.
+type call struct {
+	ctx     context.Context
+	version string
+	req     request
+	params  params
+}
+
+func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store") // a person's own data, and refusals about this request
+	if origin := r.Header.Get("Origin"); origin != "" && !slices.Contains(s.Origins, origin) {
+		refuse(w, http.StatusForbidden, nil, "This origin may not call the MCP server.")
+		return
+	}
+	ctx, status := s.authenticate(r)
+	if status == http.StatusUnauthorized {
+		w.Header().Set("WWW-Authenticate", s.challenge(r.Header.Get("Authorization") != ""))
+		refuse(w, status, nil, "Authorize an app for the MCP server: WWW-Authenticate says where.")
+		return
+	}
+	if status != 0 {
+		refuse(w, status, nil, "Something went wrong on our side. Try again in a moment.")
+		return
+	}
+	if s.Limit != nil && !s.Limit(ctx, w.Header()) {
+		refuse(w, http.StatusTooManyRequests, nil, "Too many requests. Try again in a moment: Retry-After says when.")
+		return
+	}
+	c, status, e := read(ctx, r)
+	switch {
+	case e != nil:
+		write(w, status, response{JSONRPC: "2.0", ID: c.req.ID, Error: e})
+	case c.req.ID == nil: // a notification: nothing to answer
+		w.WriteHeader(http.StatusAccepted)
+	default:
+		status, res := s.serve(c)
+		write(w, status, res)
+	}
+}
+
+// authenticate returns r's context acting for the principal its token proves, or the status refusing it: 401 for no
+// token, one that proves no one, or one that isn't an OAuth access token for the MCP server (a session, a personal
+// access token, a token for the REST API); 503 when it can't be told.
+func (s *Server) authenticate(r *http.Request) (context.Context, int) {
+	scheme, secret, _ := strings.Cut(r.Header.Get("Authorization"), " ")
+	secret = strings.TrimSpace(secret)
+	if !strings.EqualFold(scheme, "Bearer") || secret == "" || s.Authenticate == nil {
+		return r.Context(), http.StatusUnauthorized
+	}
+	p, err := s.Authenticate(r.Context(), secret)
+	switch {
+	case errors.Is(err, auth.ErrNoCredential):
+		return r.Context(), http.StatusUnauthorized
+	case err != nil:
+		return r.Context(), http.StatusServiceUnavailable
+	case p.Kind != credential.OAuthAccessToken || p.Resource != auth.ResourceMCP:
+		return r.Context(), http.StatusUnauthorized
+	}
+	return auth.WithPrincipal(r.Context(), p), 0
+}
+
+// challenge is a 401's WWW-Authenticate: where the resource's metadata is, and the scopes basic use needs; with
+// error="invalid_token" when the request sent a token that won't do here.
+func (s *Server) challenge(sentToken bool) string {
+	return httpapi.Challenge(sentToken) + `, resource_metadata="` + s.ResourceMetadata + `", scope="` +
+		strings.Join(BasicScopes, " ") + `"`
+}
+
+// read reads and checks the request: one JSON-RPC message, of a version served, its headers matching its body.
+func read(ctx context.Context, r *http.Request) (call, int, *rpcError) {
+	c := call{ctx: ctx}
+	body, err := io.ReadAll(http.MaxBytesReader(nil, r.Body, maxBody))
+	if err != nil || json.Unmarshal(body, &c.req) != nil {
+		c.req.ID = nil
+		return c, http.StatusBadRequest, &rpcError{Code: codeParse, Message: "The body isn't one JSON-RPC message."}
+	}
+	if c.req.JSONRPC != "2.0" || c.req.Method == "" || string(c.req.ID) == "null" {
+		return c, http.StatusBadRequest, &rpcError{Code: codeInvalidRequest,
+			Message: "A request has jsonrpc \"2.0\", a method, and an id that isn't null."}
+	}
+	if len(c.req.Params) > 0 && json.Unmarshal(c.req.Params, &c.params) != nil {
+		return c, http.StatusBadRequest, &rpcError{Code: codeInvalidParams, Message: "params isn't an object."}
+	}
+	if c.req.ID == nil {
+		return c, 0, nil // a notification: this revision defines no headers for one
+	}
+	header := r.Header.Get("MCP-Protocol-Version")
+	c.version = header
+	if header == "" && c.req.Method == "initialize" { // the earlier revision's handshake, sent before any header
+		c.version = LegacyVersion
+	}
+	if c.version == "" {
+		return c, http.StatusBadRequest, mismatch("MCP-Protocol-Version is required.")
+	}
+	if !slices.Contains(Versions, c.version) {
+		return c, http.StatusBadRequest, &rpcError{Code: codeUnsupportedVersion, Message: "Unsupported protocol version",
+			Data: map[string]any{"supported": Versions, "requested": c.version}}
+	}
+	var meta string
+	_ = json.Unmarshal(c.params.Meta[metaProtocolVersion], &meta)
+	if meta != "" && header != "" && meta != header {
+		return c, http.StatusBadRequest, mismatch("MCP-Protocol-Version doesn't match the body's protocol version.")
+	}
+	modern := c.version == Version
+	if modern && (meta == "" || c.params.Meta[metaClientCapabilities] == nil) {
+		return c, http.StatusBadRequest, &rpcError{Code: codeInvalidParams,
+			Message: "_meta needs " + metaProtocolVersion + " and " + metaClientCapabilities + "."}
+	}
+	// The earlier revision has no Mcp-Method or Mcp-Name: checked there only when sent.
+	if _, sent := r.Header["Mcp-Method"]; (modern || sent) && r.Header.Get("Mcp-Method") != c.req.Method {
+		return c, http.StatusBadRequest, mismatch("Mcp-Method doesn't match the body's method.")
+	}
+	if want, named := nameOf(c); named {
+		if _, sent := r.Header["Mcp-Name"]; modern || sent {
+			if got, ok := decodeHeader(r.Header.Get("Mcp-Name")); !ok || got != want {
+				return c, http.StatusBadRequest, mismatch("Mcp-Name doesn't match the body's name.")
+			}
+		}
+	}
+	return c, 0, nil
+}
+
+// nameOf is what Mcp-Name mirrors for c's method, and whether it mirrors anything.
+func nameOf(c call) (string, bool) {
+	switch c.req.Method {
+	case "tools/call", "prompts/get":
+		return c.params.Name, true
+	case "resources/read":
+		return c.params.URI, true
+	}
+	return "", false
+}
+
+// decodeHeader decodes a mirrored header's value: as it is, or, in the =?base64?…?= form, its Base64.
+func decodeHeader(v string) (string, bool) {
+	inner, ok := strings.CutPrefix(v, "=?base64?")
+	if !ok {
+		return v, v != ""
+	}
+	inner, ok = strings.CutSuffix(inner, "?=")
+	b, err := base64.StdEncoding.DecodeString(inner)
+	return string(b), ok && err == nil
+}
+
+func mismatch(msg string) *rpcError { return &rpcError{Code: codeHeaderMismatch, Message: msg} }
+
+// serve answers c's method, with its HTTP status.
+func (s *Server) serve(c call) (int, response) {
+	res := response{JSONRPC: "2.0", ID: c.req.ID}
+	var result map[string]any
+	switch {
+	case c.req.Method == "server/discover":
+		result = map[string]any{"supportedVersions": Versions, "capabilities": capabilities(),
+			"instructions": instructions}
+	case c.req.Method == "initialize" && c.version == LegacyVersion:
+		result = map[string]any{"protocolVersion": LegacyVersion, "capabilities": capabilities(),
+			"serverInfo": serverInfo(), "instructions": instructions}
+	case c.req.Method == "ping":
+		result = map[string]any{}
+	case c.req.Method == "tools/list":
+		result = map[string]any{"tools": []any{}}
+	case c.req.Method == "tools/call":
+		res.Error = &rpcError{Code: codeInvalidParams, Message: "There's no tool named " + c.params.Name + "."}
+		return http.StatusOK, res
+	default:
+		res.Error = &rpcError{Code: codeMethodNotFound, Message: "Method not found: " + c.req.Method + "."}
+		return http.StatusNotFound, res
+	}
+	if c.version == Version {
+		result["resultType"] = "complete"
+		result["_meta"] = map[string]any{metaServerInfo: serverInfo()}
+	}
+	res.Result = result
+	return http.StatusOK, res
+}
+
+const instructions = "Harbinger's tools act as the person who authorized you, in the workspaces they chose, with " +
+	"the scopes they granted. Workspaces are addressed by their IDs: list them first."
+
+func capabilities() map[string]any { return map[string]any{"tools": map[string]any{}} }
+
+func serverInfo() map[string]any {
+	return map[string]any{"name": "harbinger", "title": "Harbinger", "version": httpapi.Version}
+}
+
+// refuse writes a refusal at the HTTP level: a JSON-RPC error without an id, its code the status.
+func refuse(w http.ResponseWriter, status int, id json.RawMessage, msg string) {
+	write(w, status, response{JSONRPC: "2.0", ID: id, Error: &rpcError{Code: status, Message: msg}})
+}
+
+func write(w http.ResponseWriter, status int, res response) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(res)
+}
