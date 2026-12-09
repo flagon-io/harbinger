@@ -1,0 +1,60 @@
+---
+title: SocialIcon
+description: Another company's logo, for a link to Harbinger there, drawn in the text's color.
+kind: reference
+owner: "@syntaqx"
+reviewed: 2026-12-09
+---
+
+<ComponentPreview name="social-icon/demo" />
+
+Ours. SocialIcon draws a network's logo, from [simple-icons](https://simpleicons.org), inline in the text's color
+(`currentColor`), so the link around it sets its color: muted at rest, the network's own on hover and focus. It's for
+the social links, such as the marketing footer's row under its lockup, where each logo leads to Harbinger on another
+site.
+
+**Not for:** an interface glyph, such as an arrow, a check or a menu, which is lucide's
+([Icons](/design-system/baselines#icons)); or Harbinger's own mark, which is
+[LogoMark](/design-system/components/logo-mark).
+
+```tsx
+import { SocialIcon } from "@harbinger/ui/components/social-icon";
+import { brandColor } from "@harbinger/ui/lib/social-icons";
+```
+
+The networks it has a logo for are `lib/social-icons`' `socialIcons`, each imported from simple-icons by name, so only
+those are shipped. A network is added there when a site first links to it. `brandColor(network)` gives its color for
+the hover, or `undefined` for a near-black logo, which would vanish on a dark page: the link then keeps the text's
+color.
+
+## Props
+
+<PropsTable
+  of="SocialIcon"
+  props={[
+    { name: "network", type: "SocialNetwork", description: "Which logo: a key of socialIcons, such as discord." },
+    {
+      name: "size",
+      type: "string | number",
+      description: "Its width and height: a CSS length, or pixels. 1.25rem by default.",
+    },
+    { name: "className", type: "string", description: "Classes for the svg." },
+  ]}
+/>
+
+## Accessibility
+
+- The logo is `aria-hidden` and has no title, so it's never read: the link carries the name, in words, such as
+  "Harbinger on Discord", hidden with `sr-only`.
+- A social link opens a new tab, so it's a [NewTabLink](/design-system/components/new-tab-link): its hidden words make
+  the name "Harbinger on Discord (opens in a new tab)", and its arrow follows the logo.
+- The link is at least 44 pixels square, with the focus ring, and the logo takes the network's color on focus as well
+  as hover.
+
+## House rules
+
+- Each logo is used as its company draws it: never recolored beyond the text's color and the company's own, never
+  redrawn or combined with another. simple-icons asks its users to follow each brand's guidelines, linked from the
+  icon's data; check them before adding a network.
+- simple-icons is released under CC0, but a logo stays its company's trademark: it's shown only to link to Harbinger
+  on that network, never to suggest the company endorses Harbinger.

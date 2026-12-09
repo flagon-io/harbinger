@@ -3,7 +3,7 @@ title: Baselines
 description: The measures, type, color and themes every page starts from.
 kind: reference
 owner: "@syntaqx"
-reviewed: 2026-12-08
+reviewed: 2026-12-09
 ---
 
 These are the defaults. A page departs from one only with a reason, and the reason goes here.
@@ -96,6 +96,21 @@ the shape: void under the signal in light, Acid's deep shade under it in dark, a
 color. Hovered, the button sinks halfway onto it; pressed, all the way. It's a box-shadow, so it follows the shape,
 takes no space and leaves the focus ring drawn over it. The app's buttons have none: the app stays calm, and a
 toolbar or a table full of slabs would be noise. A brand without an edge sets `--cta-offset` to 0.
+
+## Icons
+
+Two sets, one for each job:
+
+- **Interface icons are [lucide](https://lucide.dev)'s** (`lucide-react`): the arrows, checks, menus and the like that
+  say what a control does, such as the arrow after a [NewTabLink](/design-system/components/new-tab-link). Import each
+  by name. lucide has no companies' logos.
+- **Other companies' logos are [simple-icons](https://simpleicons.org)'**, drawn by
+  [SocialIcon](/design-system/components/social-icon): the social links, each leading to Harbinger on another site.
+  Each is imported by name in `lib/social-icons`, so only the ones used are shipped. Never draw a company's logo from
+  lucide's shapes or by hand.
+
+Both are drawn in the text's color, so they follow the theme. Harbinger's own mark is neither: it's
+[LogoMark](/design-system/components/logo-mark).
 
 ## Brands
 

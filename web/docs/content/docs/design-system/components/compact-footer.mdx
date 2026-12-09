@@ -8,16 +8,27 @@ reviewed: 2026-12-09
 
 <ComponentPreview name="compact-footer/demo" />
 
-Ours. CompactFooter is the footer of every page that isn't marketing's: the docs, and any other page that
-needs a footer without marketing's. One line, signed with the mark: the copyright on the left, the mark in the true middle leading home, the
-fine print on the right. On a phone it stacks, centered, the mark first. Each surface passes its own environment's
-addresses, so none invents its own.
+Ours. CompactFooter is the footer of every page that isn't marketing's: the docs, and any other page that needs a
+footer without marketing's. One line, signed with the mark: the copyright on the left, the mark in the true middle
+leading home, the fine print on the right. On a phone it stacks, centered, the mark first. Each surface passes its own
+environment's addresses, so none invents its own.
 
-**Not for:** the marketing site's footer, which is www's own and has room for more.
+It can also be the last row of a larger footer (`as="div"`), so the line under a footer with more in it is the same.
 
 ```tsx
 import { CompactFooter } from "@harbinger/ui/components/compact-footer";
 ```
+
+## Examples
+
+### The last row of a larger footer
+
+<ComponentPreview name="compact-footer/row" />
+
+`as="div"` makes it a row inside a footer of the page's own, which is then the page's one `<footer>`: its rule above
+is the row's, the full width of the page. `year` is the copyright's year when the page knows it from the request;
+`null` holds its place with invisible digits of the same width, for a fallback rendered before then, so nothing moves
+when the year arrives.
 
 ## Props
 
@@ -28,7 +39,17 @@ import { CompactFooter } from "@harbinger/ui/components/compact-footer";
     {
       name: "links",
       type: "{ label: string; href: string }[]",
-      description: "The fine print, in order: Terms, Privacy, Security.",
+      description: "The fine print, in order: Terms, Privacy, Security, and the license on marketing's.",
+    },
+    {
+      name: "as",
+      type: '"footer" | "div"',
+      description: "The element: the page's footer by default, or a div for the last row of a larger footer.",
+    },
+    {
+      name: "year",
+      type: "number | null",
+      description: "The copyright's year, this one by default; null holds its place until it's known.",
     },
   ]}
 />
@@ -38,6 +59,7 @@ import { CompactFooter } from "@harbinger/ui/components/compact-footer";
 - The mark's link is named "Harbinger" by its `aria-label`; the drawing is hidden, so the name is said once.
 - The fine print is a `<nav>` labelled "Fine print", a landmark of its own beside the header's.
 - The mark is muted like the text beside it, in the brand's color on hover and focus, with the focus ring.
+- As a row (`as="div"`) it adds no second `<footer>`: a page has one contentinfo landmark.
 
 ## House rules
 

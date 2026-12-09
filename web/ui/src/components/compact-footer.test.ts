@@ -45,10 +45,27 @@ test("the fine print is a nav labelled as such, of the links given, in order", (
 });
 
 test("the copyright is this year's, and the mark is centered between it and the fine print", () => {
-  assert.match(html, new RegExp(`<p[^>]*>© ${new Date().getFullYear()} Flagon, Inc\\.</p>`));
+  assert.match(
+    html,
+    new RegExp(`<p[^>]*>© <span class="tabular-nums">${new Date().getFullYear()}</span> Flagon, Inc\\.</p>`),
+  );
   // Three columns, the outer two equal, so the middle one is the true center.
   assert.match(html, /\bmd:grid-cols-\[1fr_auto_1fr\]/);
   // In reading order copyright, mark, fine print; on a phone the mark comes first.
   assert.ok(html.indexOf("<p") < html.indexOf("<svg") && html.indexOf("<svg") < html.indexOf("<nav"), html);
   assert.match(html, /<a href="https:\/\/example\.test"[^>]*class="[^"]*\border-first\b[^"]*\bmd:order-0\b/);
+});
+
+test("it's the page's footer, unless it's the last row of a larger one", () => {
+  assert.match(html, /^<footer class="border-t">[\s\S]*<\/footer>$/);
+  const row = renderToStaticMarkup(createElement(CompactFooter, { home: "/", links, as: "div" }));
+  assert.match(row, /^<div class="border-t">[\s\S]*<\/div>$/);
+  assert.doesNotMatch(row, /<footer/);
+});
+
+test("the year can be given, or held by invisible digits of the same width until it's known", () => {
+  const given = renderToStaticMarkup(createElement(CompactFooter, { home: "/", links, year: 2031 }));
+  assert.match(given, /© <span class="tabular-nums">2031<\/span> Flagon, Inc\./);
+  const pending = renderToStaticMarkup(createElement(CompactFooter, { home: "/", links, year: null }));
+  assert.match(pending, /© <span class="tabular-nums"><span class="invisible">0000<\/span><\/span> Flagon, Inc\./);
 });
