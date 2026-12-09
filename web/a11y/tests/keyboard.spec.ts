@@ -218,7 +218,7 @@ test.describe("signed in", () => {
   test("a workspace's sidebar links what's built and lists what's coming", async ({ page }) => {
     await visit(page, `${origins.www}/${workspace}`);
     const nav = page.getByRole("navigation", { name: "Workspace" });
-    for (const name of ["Overview", "Members", "Invitations", "Personal access tokens", "API reference, in the docs"]) {
+    for (const name of ["Overview", "Members", "Invitations", "API reference, in the docs"]) {
       await expect(nav.getByRole("link", { name, exact: true })).toBeVisible();
     }
     const soon = nav.locator("[data-soon]");
@@ -237,6 +237,50 @@ test.describe("signed in", () => {
     await nav.locator("[data-soon]").filter({ hasText: "Teams" }).hover();
     await expect(page.locator("[data-slot=tooltip-content]", { hasText: "Teams, coming soon" })).toBeVisible();
     await page.getByRole("button", { name: "Expand sidebar" }).click();
+  });
+
+  // A workspace and a person's own settings never mix: the workspace's sidebar and its settings' link only under the
+  // workspace's address, or to the docs, never to anyone's own settings (/settings) or elsewhere in the app; and your
+  // settings link only to your own, never into a workspace. The account menu is the way between them.
+  test("the workspace's navs stay in the workspace, and your settings stay yours", async ({ page }) => {
+    // Each link's address, resolved, and whether it says it's in the docs (the docs' origin is the environment's).
+    const links = (nav: string) =>
+      page
+        .getByRole("navigation", { name: nav, exact: true })
+        .locator("a[href]")
+        .evaluateAll((as) =>
+          as.map((a) => ({
+            href: (a as HTMLAnchorElement).href,
+            docs: (a.getAttribute("aria-label") ?? "").endsWith(", in the docs"),
+          })),
+        );
+    const www = (href: string) => new URL(href).origin === origins.www;
+    const inWorkspace = ({ href, docs }: { href: string; docs: boolean }) => {
+      if (!www(href)) {
+        return docs;
+      }
+      const { pathname } = new URL(href);
+      return pathname === `/${workspace}` || pathname.startsWith(`/${workspace}/`);
+    };
+    for (const [path, nav] of [
+      [`/${workspace}`, "Workspace"],
+      [`/${workspace}/settings`, "Workspace settings"],
+    ]) {
+      await visit(page, origins.www + path);
+      const found = await links(nav);
+      expect(found.length, `${nav} links somewhere`).toBeGreaterThan(0);
+      expect(
+        found.filter((link) => !inWorkspace(link)).map((link) => link.href),
+        `${nav} links outside the workspace`,
+      ).toEqual([]);
+    }
+    await visit(page, `${origins.www}/settings`);
+    const own = await links("Settings");
+    expect(own.length).toBeGreaterThan(0);
+    expect(
+      own.filter(({ href }) => !www(href) || !new URL(href).pathname.startsWith("/settings")).map((link) => link.href),
+      "your settings link outside your settings",
+    ).toEqual([]);
   });
 
   // The workspace, its settings and yours are three layouts with one sidebar between them: collapsed or expanded,

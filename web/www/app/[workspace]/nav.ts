@@ -4,7 +4,6 @@ import {
   BracesIcon,
   FolderSyncIcon,
   HistoryIcon,
-  KeyRoundIcon,
   LayoutDashboardIcon,
   type LucideIcon,
   MailPlusIcon,
@@ -21,7 +20,8 @@ import { type NavGroup, type NavItem, workspacePages } from "@/lib/nav";
 // platform's own words. A module adds a group of its own, in its words, between the workspace's page and its people;
 // until one does, that group says so (ModulesEmpty). An entry with somewhere to go links there; one without isn't built
 // yet, and is listed with Soon so the whole shape is plain before its pages (docs/engineering/workspaces.md and
-// apps.md say what each will be).
+// apps.md say what each will be). Every entry is the workspace's own, under its address, or the docs: never a person's
+// own settings, which aren't one workspace's (lib/nav's NavDestination has no way to say one).
 export const workspaceGroups: readonly NavGroup<LucideIcon>[] = [
   {
     id: "workspace",
@@ -46,7 +46,6 @@ export const workspaceGroups: readonly NavGroup<LucideIcon>[] = [
       { id: "apps", label: "Apps", icon: AppWindowIcon },
       { id: "agents", label: "Agents and MCP", icon: BotIcon },
       { id: "webhooks", label: "Webhooks", icon: WebhookIcon },
-      { id: "tokens", label: "Personal access tokens", icon: KeyRoundIcon, to: { app: "/settings/tokens" } },
       { id: "api", label: "API reference", icon: BracesIcon, to: { docs: "/api/reference" } },
     ],
   },
