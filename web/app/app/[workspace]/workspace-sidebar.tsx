@@ -32,6 +32,7 @@ import {
 import { type Account, AccountAvatar, AccountMenuRoot, AccountName } from "@/app/_shell/account-menu";
 import { CollapseButton } from "@/app/_shell/collapse-button";
 import { HomeCrumb } from "@/app/_shell/home-crumb";
+import { useRememberWorkspace } from "@/app/_shell/remember-workspace";
 import { SidebarScroll } from "@/app/_shell/sidebar-scroll";
 import { SoonItem } from "@/app/_shell/soon";
 import { activeNavItem, entryHref, navHref, type NavEntry } from "@/lib/nav";
@@ -51,11 +52,12 @@ function useWorkspaceSlug(): string {
 // cookies, which the layout reads, so it's drawn as it was left. header and footer are the
 // server's, streamed in: the sidebar itself needs nothing but the workspace's address, which it reads from the router. As a phone's sheet it has the
 // same switcher, pages and account, a way to close it beside the switcher, and rows tall enough for a thumb; going to
-// a page closes it. Its pages are the core's, in groups (nav.ts): those built link to their page, and those to come say
+// a page closes it. It notes the workspace as the one you were last in, for your settings' way back. Its pages are the core's, in groups (nav.ts): those built link to their page, and those to come say
 // Soon; the modules' group, with none installed, says they come later. docs is the docs' origin, for the API's
 // reference.
 export function WorkspaceSidebar({ header, footer, docs }: { header: ReactNode; footer: ReactNode; docs: string }) {
   const slug = useWorkspaceSlug();
+  useRememberWorkspace(slug);
   const pathname = usePathname();
   const { isMobile, setOpenMobile } = useSidebar();
   const active = activeNavItem(workspaceNav, slug, pathname);
