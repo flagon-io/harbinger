@@ -61,6 +61,7 @@ export default defineConfig({
     { name: "sign-in", testMatch: /auth\.setup\.ts/ },
     { name: "scan", testMatch: /scan\.spec\.ts/, dependencies: ["sign-in"] },
     { name: "keyboard", testMatch: /keyboard\.spec\.ts/, dependencies: ["sign-in"] },
+    { name: "navigation", testMatch: /navigation\.spec\.ts/ },
   ],
   webServer: [
     {

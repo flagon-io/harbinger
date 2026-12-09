@@ -6,32 +6,26 @@ import { notFound } from "next/navigation";
 
 import { GalleryToaster } from "@/components/gallery/toaster";
 import { getMDXComponents } from "@/components/mdx";
-import { Columns } from "@/components/site/columns";
+import { Content } from "@/components/site/columns";
 import { PageActions } from "@/components/site/page-actions";
 import { PageCredits } from "@/components/site/page-credits";
-import { PageSidebar } from "@/components/site/sidebar";
 import { Toc } from "@/components/site/toc";
-import { sectionNodes } from "@/components/site/tree";
 import { docsPage } from "@/lib/metadata";
 import { historyOf } from "@/lib/page-history";
-import { loadReference, withReference } from "@/lib/reference/load";
 import { sectionOf } from "@/lib/sections";
 import { pageFile } from "@/lib/page-file";
 import { urls } from "@/lib/site";
 import { repoPath, source } from "@/lib/source";
 import { isVisible } from "@/lib/team";
 
-// A page: its section's pages at the left, the page in the middle under its section's name, and what's on it at the
-// right (Design system > Baselines). A team page is 404 where the team's sections don't show, exactly as a missing one.
+// A page: the page in the middle under its section's name, and what's on it at the right (Design system > Baselines),
+// beside its section's pages, which are the layout's. A team page is 404 where the team's sections don't show, exactly as a missing one.
 export default async function Page(props: PageProps<"/[...slug]">) {
   const { slug } = await props.params;
   const page = source.getPage(slug);
   if (!page || !isVisible(page.url)) notFound();
   const section = sectionOf(page.url);
   const { body: MDX, toc } = await page.data.load();
-  // The API section lists the reference's pages too, read from the running API.
-  const nodes = section ? sectionNodes(source.getPageTree(), section.url) : [];
-  const sidebar = section?.url === "/api" ? withReference(nodes, await loadReference()) : nodes;
   // A team page's file, for its file's actions (lib/page-file.ts); opened in the editor here only when running locally,
   // from a checkout (this app at web/docs).
   const path = repoPath(page);
@@ -42,12 +36,7 @@ export default async function Page(props: PageProps<"/[...slug]">) {
   const full = page.data.full === true;
 
   return (
-    <Columns
-      rail={section ? <PageSidebar section={section.url} nodes={sidebar} /> : null}
-      toc={<Toc toc={toc} />}
-      full={full}
-      className="py-8"
-    >
+    <Content toc={<Toc toc={toc} />} full={full} className="py-8">
       <article className={full ? "mx-auto" : "mx-auto max-w-measure"}>
         {/* The title with its actions at its right, top-aligned with its first line: a long title wraps beside them,
             and they never move under it. Then the description as its subtitle, and the credits across the page. */}
@@ -72,7 +61,7 @@ export default async function Page(props: PageProps<"/[...slug]">) {
       </article>
       {/* The design system's live examples raise toasts, as the product's pages do. */}
       {section?.url === "/design-system" && <GalleryToaster />}
-    </Columns>
+    </Content>
   );
 }
 
