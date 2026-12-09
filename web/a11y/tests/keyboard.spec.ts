@@ -50,6 +50,16 @@ test.describe("signed out", () => {
     await keys.checkCurrent();
   });
 
+  // The page you're on is said, not only shown: its link alone is aria-current="page", and the docs, another site,
+  // never are.
+  test("the site's header marks the page you're on, and only it", async ({ page }) => {
+    await visit(page, `${origins.www}/pricing`);
+    const nav = page.getByRole("navigation", { name: "Main" });
+    await expect(nav.getByRole("link", { name: "Pricing" })).toHaveAttribute("aria-current", "page");
+    await expect(nav.locator("[aria-current]")).toHaveCount(1);
+    await expect(nav.getByRole("link", { name: "Docs" })).not.toHaveAttribute("aria-current");
+  });
+
   // Below lg the header keeps the logo, its one button and the menu: each a finger's 44 pixels, at least, each way.
   test.describe("on a phone", () => {
     test.use({ viewport: { width: 390, height: 844 } });
@@ -66,6 +76,15 @@ test.describe("signed out", () => {
         expect(box, `${control}`).not.toBeNull();
         expect(Math.min(box!.width, box!.height), `${control}`).toBeGreaterThanOrEqual(44);
       }
+    });
+
+    test("the header's menu marks the page you're on, and only it", async ({ page }) => {
+      await visit(page, `${origins.www}/pricing`);
+      await page.getByRole("button", { name: "Menu" }).click();
+      const menu = page.getByRole("menu");
+      await expect(menu.getByRole("menuitem", { name: "Pricing" })).toHaveAttribute("aria-current", "page");
+      await expect(menu.locator("[aria-current]")).toHaveCount(1);
+      await expect(menu.getByRole("menuitem", { name: "Docs" })).not.toHaveAttribute("aria-current");
     });
   });
 
