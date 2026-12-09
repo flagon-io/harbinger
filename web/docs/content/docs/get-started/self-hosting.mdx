@@ -1,0 +1,38 @@
+---
+title: Self-hosting
+description: What running Harbinger yourself takes, and what you bring.
+kind: explanation
+owner: "@syntaqx"
+reviewed: 2026-12-08
+---
+
+Harbinger is open source under the [MIT License](https://github.com/flagon-io/harbinger/blob/main/LICENSE), and you can
+run it on your own servers. Self-hosted has every module and every feature: there's no cloud-only code and no
+enterprise edition. Harbinger Cloud is the same code, run by us.
+
+## What you run
+
+- **The API**: one Go binary, `harbinger`, which serves the API and the MCP server (`serve`), runs the database
+  migrations (`migrate`) and checks its own health (`healthcheck`).
+- **Postgres**, which holds everything, and keeps each workspace's data apart with row-level security.
+- **The web apps**: the product people sign in to, and these docs. Both are Next.js apps.
+
+## What you bring
+
+- **AI keys**, from the model providers you choose.
+- **A [Resend](https://resend.com) account** (`RESEND_API_KEY`, and `MAIL_FROM` on a domain verified there), for sign-in codes, invitations and notifications.
+- **Storage compatible with S3** for files such as avatars (`AWS_ENDPOINT_URL_S3`, `BUCKET_NAME` and its keys). Without it, avatars are off and everything else works.
+- **The rest of running it**: servers, backups, upgrades, monitoring and security.
+
+Every setting is required outside local development: a missing one stops the process from starting, rather than
+running with a default you didn't choose.
+
+## Support
+
+Community only, on [Discord](/get-started/support), with no guarantees. The team and other people running Harbinger
+help when they can. Dedicated support comes only with Harbinger Cloud's Enterprise.
+
+## Running it
+
+The [README](https://github.com/flagon-io/harbinger#readme) says how to build and run it, and the repository's
+`.docker/` holds the images we deploy from. If you'd rather not run it at all, [get started](/get-started) on Cloud.
