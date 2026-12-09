@@ -11,15 +11,12 @@ import {
   brandModule,
   iconLayout,
   iconSmall,
-  leadLayout,
-  leadLockup,
   lockup,
   mark,
   markColors,
   markSmall,
   palette,
   productLockup,
-  wordmarkFace,
 } from "./brand.ts";
 
 const repo = new URL("../../../../", import.meta.url);
@@ -186,37 +183,6 @@ test("the lockup's stems straddle the word's cap height", () => {
   assert.ok(lockup.markHeight > 1 && lockup.markHeight < 1.1, `the peaks at ${lockup.markHeight} cap heights`);
 });
 
-test("the lead lockup's mark is the mark as drawn, a lead letter over the cap height", () => {
-  assert.ok(leadLockup.markHeight >= 1.2 && leadLockup.markHeight <= 1.4, `${leadLockup.markHeight} cap heights`);
-  // The face's own space between an H and an A, so the word keeps its rhythm.
-  assert.ok(leadLockup.space > 0.1 && leadLockup.space < 0.14);
-  const { aEdge, aOrigin, hMargin, tip } = leadLayout();
-  assert.ok(Math.abs(aOrigin + aEdge - tip.x - leadLockup.space) < 1e-9);
-  assert.ok(Math.abs(hMargin + wordmarkFace.hAdvance - aOrigin) < 1e-9);
-});
-
-// The A is set clear of the hook: its left side, at the tip's height, the face's H-to-A space past the tip. Its
-// outline, in cap heights from its advance: its left edge from its foot (the side bearing) leaning in by the shoulder
-// at the cap height, then its flat top. Below the tip there's no blade; above it the blade runs up and back while the
-// A's edge leans the other way, so the tip is the nearest the two come, and the hook never reaches over the A.
-test("the lead lockup's A stands clear of the hook, the face's H-A space past its tip", () => {
-  const scale = leadLockup.markHeight / mark.height;
-  const { aOrigin } = leadLayout();
-  const aEdge = (h: number) => aOrigin + wordmarkFace.aBearing + wordmarkFace.aShoulder * Math.min(h, 1);
-  let nearest = Infinity;
-  for (const [x, y] of blade()) {
-    const [bx, bh] = [x * scale, (mark.height - y) * scale];
-    if (bh <= 1) assert.ok(bx < aEdge(bh), `the blade at ${bh.toFixed(3)} cap heights reaches over the A`);
-    for (let i = 0; i <= 200; i++) {
-      const h = i / 200;
-      nearest = Math.min(nearest, Math.hypot(bx - aEdge(h), bh - h));
-      nearest = Math.min(nearest, Math.hypot(bx - (aEdge(1) + h * 0.3), bh - 1));
-    }
-  }
-  assert.ok(nearest > 0.97 * leadLockup.space, `the hook clears the A by ${nearest.toFixed(3)} cap heights`);
-  assert.ok(nearest <= leadLockup.space + 1e-6, `the A stands ${nearest.toFixed(3)} cap heights off, too far`);
-});
-
 test("the wordmark sets the name in the wordmark's capitals, ExtraBold", () => {
   const source = read("web/ui/src/components/wordmark.tsx");
   for (const cls of ["font-wordmark", "font-extrabold", "uppercase"]) assert.ok(source.includes(cls), cls);
@@ -280,17 +246,6 @@ test("brand/'s files and the sites' favicons draw the mark as brand.ts does", ()
     assert.ok(lockupFile.includes(palette[color]), `harbinger-lockup-${color}'s color`);
   }
   assert.ok(read("brand/harbinger-app-icon.svg").includes(`d="${mark.d}"`), "the app icon's mark");
-  // The lead lockup's: the mark 1.3 cap heights tall, and the word, its H dropped, moved so the A's foot (at 1103 in
-  // the lockup's word) stands where leadLayout puts it.
-  const scale = (leadLockup.markHeight * cap) / mark.height;
-  const shift = (leadLayout().aOrigin + wordmarkFace.aBearing) * cap - 1103;
-  for (const color of ["void", "bone"] as const) {
-    const file = read(`brand/harbinger-lead-lockup-${color}.svg`);
-    const name = `harbinger-lead-lockup-${color}`;
-    assert.ok(file.includes(`scale(${+scale.toFixed(3)})" d="${mark.d}"`), `${name}'s mark`);
-    assert.ok(file.includes(`translate(${+shift.toFixed(3)} 0)" d="M1103 0 `), `${name}'s word, from its A`);
-    assert.ok(file.includes(palette[color]) && file.includes('aria-label="Harbinger"'), `${name}'s color and name`);
-  }
   for (const file of [
     "brand/harbinger-favicon.svg",
     "web/www/app/icon.svg",

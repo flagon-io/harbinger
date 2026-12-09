@@ -2,13 +2,13 @@ import { readFile } from "node:fs/promises";
 
 import { ImageResponse } from "next/og";
 
-import { leadLayout, leadLockup, mark, palette } from "@harbinger/ui/lib/brand";
+import { lockup, mark, palette } from "@harbinger/ui/lib/brand";
 import { clip, ogContentType, ogSize, titleSize } from "@harbinger/ui/lib/og";
 
 export { ogContentType, ogSize };
 
-// A page's Open Graph image: the card a link to it unfurls into. Void ground; the lead lockup, the mark in acid, the one
-// accent, standing in for the name's H; the page's section; its title in Big Shoulders capitals; a line on it in
+// A page's Open Graph image: the card a link to it unfurls into. Void ground; the lockup, the mark in acid, the one
+// accent, beside the name written out in full; the page's section; its title in Big Shoulders capitals; a line on it in
 // Schibsted Grotesk; and the site, with the mark again, large and in char, cut off at the right edge. 1200 by 630,
 // what every network crops from.
 //
@@ -49,12 +49,11 @@ function Mark({ height, fill }: { height: number; fill: string }) {
 }
 
 const wordmarkSize = 46;
-// The lead lockup, as Wordmark's lead sets it, in pixels: the face's cap height is 0.8 of its em. The mark's box runs
-// out to the blade's tip, and the name starts where the hidden H's margin puts the A in the page.
+// The lockup, as Wordmark sets it, in pixels: the face's cap height is 0.8 of its em; the mark lockup.markHeight cap
+// heights tall, then the lockup's gap, a share of the mark's width, before the name.
 const cap = 0.8 * wordmarkSize;
-const lead = leadLayout();
-const markHeight = leadLockup.markHeight * cap;
-const wordGap = (lead.aOrigin - lead.markWidth) * cap;
+const markHeight = lockup.markHeight * cap;
+const wordGap = lockup.gap * ((markHeight * mark.width) / mark.height);
 // How far the name's line box (at a line height of 1) reaches below its baseline, in ems of Big Shoulders: the mark
 // stands on the box's bottom, so it's raised by this much to stand on the baseline, as Wordmark sets it. Measured from
 // the rendered card (og-image.test.ts checks the two bottoms meet).
@@ -81,9 +80,7 @@ export async function ogImage({ title, description, eyebrow, site }: OgCard): Pr
       <div style={{ position: "absolute", left: 710, bottom: -70, display: "flex" }}>
         <Mark height={584} fill={palette.char} />
       </div>
-      {/* The lead lockup, as Wordmark's lead sets it: the mark 1.3 cap heights tall, standing in for the name's H on its
-          baseline, and the name's A set clear past the blade's tip, by the space the face sets between an H and an A.
-          The card is an image, its name said by its alt text, so the H is simply not drawn. */}
+      {/* The lockup, as Wordmark sets it: the mark on the name's baseline, then the name, "Harbinger" in full. */}
       <div style={{ display: "flex", alignItems: "flex-end" }}>
         <div style={{ display: "flex", marginRight: wordGap, marginBottom: belowBaseline * wordmarkSize }}>
           <Mark height={markHeight} fill={palette.acid} />
@@ -95,9 +92,10 @@ export async function ogImage({ title, description, eyebrow, site }: OgCard): Pr
             fontSize: wordmarkSize,
             lineHeight: 1,
             letterSpacing: wordmarkSize * 0.025,
+            textTransform: "uppercase",
           }}
         >
-          ARBINGER
+          Harbinger
         </div>
       </div>
       <div style={{ display: "flex", flexDirection: "column", flexGrow: 1, justifyContent: "center", maxWidth: 940 }}>

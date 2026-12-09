@@ -30,27 +30,11 @@ under 32 pixels. Set apart, the mark can be as bold as it needs to be, the name 
 without the other. The smaller footer (`CompactFooter`, at the foot of the docs and the last row of the marketing
 site's footer) is signed with the mark alone, the name in its link's label: the lockup above has already said it.
 
-At display sizes it may also be the name's H, in the **lead lockup**: the mark as a lead letter, 1.3 cap heights tall
-on the name's baseline, then "ARBINGER", the A set clear past the blade's tip. It's for the biggest moments only: the social
-cards, a hero, slides and print, never with a cap height under 24 pixels (about 30-pixel type), where the blade closes
-up and the H stops reading as a letter. `Wordmark`'s `lead` sets it, and `brand/` has it as files. In the page the
-name is still the one word "Harbinger": the H is there, transparent, with the mark drawn over it, so it's read, copied,
-found and indexed as the word, never as "arbinger".
-
-The lead lockup holds because:
-
-- **The A keeps the face's rhythm past the hook.** The A's left side, at the height of the blade's tip, stands the
-  face's own space between an H and an A past the tip. The hook overhangs the gap before the A and never reaches over
-  it, so the word reads on from its lead letter with no letter crowded under the blade. Tests check the gap, in the geometry
-  and on the rendered card.
-- **It's the mark as drawn.** Nothing is redrawn to sit among the letters: the mark is larger than the capitals, as a
-  lead letter is, so its weight and width read as intended rather than as a letter from another face.
-- **It's for display sizes only.** Small, the blade blurs into the stem and the word reads as a blob and "ARBINGER";
-  the lockup, with the name written in full, holds down to 18 pixels.
-
-Only the A's position depends on the face (its side bearing, its shoulder's slope and the H's advance, measured in
-`brand.ts`): another face
-means measuring those again, not redrawing the mark.
+The name is always written out in full, "HARBINGER", beside the mark, never with the mark standing in for its H. The
+mark is already an H, but set in the word's place it turns the name into a puzzle: the eye reads "ARBINGER" and the
+blade, at any size, and the name stops being the one word people say, search for and type. So the mark and the name
+each keep their own job: the mark is the sign, the name is the word. The same lockup, in the same proportions, signs
+the headers, the emails and the social cards; at display sizes it's simply set bigger.
 
 ## The system: Flare with Acid
 

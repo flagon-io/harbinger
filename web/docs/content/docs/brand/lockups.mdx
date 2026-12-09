@@ -1,6 +1,6 @@
 ---
 title: Lockups
-description: The mark beside the name, the lead lockup, the mark alone, and the mark / a product's name, and when each is used.
+description: The mark beside the name, the mark alone, and the mark / a product's name, and when each is used.
 kind: reference
 owner: "@syntaqx"
 reviewed: 2026-12-09
@@ -8,16 +8,14 @@ reviewed: 2026-12-09
 
 import { Labeled, LogoMark, palette, ProductLockup, Specimen, Wordmark } from "@/components/brand/specimens";
 
-There are four forms: the mark beside the name, the lead lockup, the mark alone, and the mark / a product's name. Only
-the lead lockup shares a letter, the mark standing in for the name's H, and only at display sizes, where it's big
-enough to read as both.
+There are three forms: the mark beside the name, the mark alone, and the mark / a product's name. Wherever the name
+appears, it's written out in full, "HARBINGER": the mark never stands in for its H, or any other letter.
 
 ## When each is used
 
 | Form                        | Where                                                                                                                                                     |
 | --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| The mark beside the name    | Marketing surfaces, and wherever the name must be learned: the site's header from 640 pixels (sm) up, its footer, the sign-in and sign-up pages.          |
-| The lead lockup             | Display sizes only, a cap height of 24 pixels or more: the social cards, a hero, slides and print.                                                        |
+| The mark beside the name    | Marketing surfaces, and wherever the name must be learned: the site's header from 640 pixels (sm) up, its footer, the sign-in pages, the social cards.    |
 | The mark alone              | In the product (a workspace's header, your settings'), on phones (the site's header under 640 pixels), and in small spaces: app icons, favicons, avatars. |
 | The mark / a product's name | A product of Harbinger's own: the docs' header and phone menu ("Docs"), and any later, such as a status page ("Status").                                  |
 
@@ -60,40 +58,14 @@ import { Wordmark } from "@harbinger/ui/components/wordmark";
 <Wordmark className="text-3xl" markColor="var(--mark)" />; // sized like text, on its baseline, the mark in green
 ```
 
-## The lead lockup
+### At display sizes
 
-At display sizes the mark may be the name's H: a lead letter, 1.3 cap heights tall on the name's baseline, then
-"ARBINGER", the A set clear past the blade's tip.
+The social cards, a hero, slides and print set the same lockup, bigger: the same proportions, the name in full. On
+void the mark may be Acid.
 
 <Specimen ground="void" className="justify-center">
-  <Wordmark lead markColor={palette.acid} className="text-6xl sm:text-8xl" />
+  <Wordmark markColor={palette.acid} className="text-6xl sm:text-8xl" />
 </Specimen>
-
-How it's set:
-
-- **The mark as drawn**, bigger than the capitals as a lead letter is, so its weight reads as meant, not as a letter
-  from another face.
-- **The A clear of the hook.** The A's left side, at the height of the blade's tip, stands the face's own space
-  between an H and an A (190 of its 1600-unit cap height) past the tip, so the word keeps its rhythm. The hook
-  overhangs the gap before the A and never reaches over it.
-- **One word underneath.** In the page the name is still "Harbinger": its H is there, transparent, with the mark drawn
-  over it, so it's read, copied, found and indexed as the word.
-- **Display sizes only.** Under a 24-pixel cap height (about 30-pixel type) the blade blurs into the stem and the word
-  reads as "ARBINGER": use the mark beside the name.
-
-<Specimen ground="bone">
-  {[48, 36, 30].map((size) => (
-    <Labeled key={size} label={`${size} px`}>
-      <Wordmark lead size={size} />
-    </Labeled>
-  ))}
-</Specimen>
-
-```tsx
-import { Wordmark } from "@harbinger/ui/components/wordmark";
-
-<Wordmark lead className="text-8xl" />; // display sizes only: still the word "Harbinger" to read and copy
-```
 
 ## The face
 
