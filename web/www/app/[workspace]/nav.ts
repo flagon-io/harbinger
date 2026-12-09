@@ -32,8 +32,8 @@ export const workspaceGroups: readonly NavGroup<LucideIcon>[] = [
     id: "people",
     label: "People",
     entries: [
-      { id: "members", label: "Members", icon: UsersIcon, to: { path: "settings/members" } },
-      { id: "invitations", label: "Invitations", icon: MailPlusIcon, to: { path: "settings/invitations" } },
+      { id: "members", label: "Members", icon: UsersIcon, to: { path: "members" } },
+      { id: "invitations", label: "Invitations", icon: MailPlusIcon, to: { path: "members/invitations" } },
       { id: "teams", label: "Teams", icon: UsersRoundIcon },
     ],
   },

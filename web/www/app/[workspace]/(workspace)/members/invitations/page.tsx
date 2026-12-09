@@ -14,7 +14,6 @@ import { signedOut } from "@/lib/result";
 import { cursorOf, listPath } from "@/lib/when";
 import { can, canManage, roleLabel, rolesFor } from "@/lib/workspaces";
 
-import { MembersOnly } from "../../members-only";
 import { InvitationActions } from "./invitation-actions";
 import { InviteDialog } from "./invite-dialog";
 
@@ -22,17 +21,9 @@ export const metadata: Metadata = { title: "Invitations" };
 
 // The workspace's invitations waiting for an answer (GET /workspaces/{id}/invitations), newest first, for its owners
 // and admins: to whom, as what, from whom, and until when; sending one again, revoking one, and inviting someone.
-// Anyone else is told who handles them, rather than shown the page.
-export default function InvitationsPage(props: PageProps<"/[workspace]/settings/invitations">) {
-  return (
-    <MembersOnly slug={props.params.then((p) => p.workspace)}>
-      <Invitations {...props} />
-    </MembersOnly>
-  );
-}
-
-// Inside the page, so its loading.tsx stands in while MembersOnly asks.
-async function Invitations({ params, searchParams }: PageProps<"/[workspace]/settings/invitations">) {
+// Anyone else is told who handles them, rather than shown the page. The layout has already turned away anyone who
+// isn't in the workspace.
+export default async function InvitationsPage({ params, searchParams }: PageProps<"/[workspace]/members/invitations">) {
   const [{ workspace: slug }, { cursor }] = await Promise.all([params, searchParams]);
   const workspace = await workspaceBySlug(slug);
   if (!workspace.ok) {
@@ -125,7 +116,7 @@ async function Invitations({ params, searchParams }: PageProps<"/[workspace]/set
               })}
             </SettingsList>
           )}
-          <Pager base={`/${slug}/settings/invitations`} cursor={page} next={next} />
+          <Pager base={`/${slug}/members/invitations`} cursor={page} next={next} />
         </SettingsSection>
       ) : (
         <LoadError title="The invitations can't be loaded just now" requestId={res.requestId} />

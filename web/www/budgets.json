@@ -2,9 +2,9 @@
   "firstLoadJsGzipKb": {
     "/": 250,
     "/[workspace]": 275,
+    "/[workspace]/members": 285,
+    "/[workspace]/members/invitations": 290,
     "/[workspace]/settings": 295,
-    "/[workspace]/settings/invitations": 290,
-    "/[workspace]/settings/members": 285,
     "/_not-found": 190,
     "/about": 250,
     "/changelog": 250,

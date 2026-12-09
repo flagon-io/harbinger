@@ -99,7 +99,7 @@ Nobody is added to a workspace without accepting. Owners and admins invite; the 
   can be resent.
 - **Resent, revoked, declined.** Resending emails it again and starts its seven days over. Revoking withdraws it, and
   declining is the invited person's revoking; either deletes it, and so does accepting.
-- **Listed as pending** in workspace settings, for owners and admins: the address or person, the role, who invited
+- **Listed as pending** on the workspace's Invitations page, for owners and admins: the address or person, the role, who invited
   them, when it was sent and when it expires.
 - **One at a time.** An address or a person has at most one invitation to a workspace: inviting again is 422, saying
   to resend the one there is. A person who's already a member can't be invited by account. By address nobody can tell,
@@ -220,14 +220,23 @@ apps logs as `oauth.authorization.workspace_removed`.
 
 ## The www surface
 
+A workspace's people are its own pages, in its sidebar and header, beside its other places: who's in a workspace is
+something its members work with, not something they configure.
+
+| Page        | Path                          | Who            | Shows                                                                           |
+| ----------- | ----------------------------- | -------------- | ------------------------------------------------------------------------------- |
+| Members     | `/<slug>/members`             | Any member     | Members with role and joined date; changing roles, removing.                    |
+| Invitations | `/<slug>/members/invitations` | Owners, admins | Pending invitations; inviting, resending, revoking. Others are told who to ask. |
+
+They were settings' pages once: `/<slug>/settings/members` and `/<slug>/settings/invitations` redirect to them,
+permanently, with anything under them and the query kept (`movedFromSettings`, in `web/www/lib/workspaces.ts`).
+
 Workspace settings are at `/<slug>/settings`, framed as [your settings](../../web/www/app/settings/layout.tsx) are, with
-a sidebar of their own beside the page, in place of the workspace's:
+a sidebar of their own beside the page, in place of the workspace's. They hold only what configures the workspace:
 
 | Page             | Path                            | Who            | Shows                                                                      |
 | ---------------- | ------------------------------- | -------------- | -------------------------------------------------------------------------- |
 | General          | `/<slug>/settings`              | Any member     | The name and slug (editable by those who may), and the danger zone.        |
-| Members          | `/<slug>/settings/members`      | Any member     | Members with role and joined date; changing roles, removing, leaving.      |
-| Invitations      | `/<slug>/settings/invitations`  | Owners, admins | Pending invitations; inviting, resending, revoking.                        |
 | Apps with access | `/<slug>/settings/apps`         | Owners, admins | Listed, Soon, until [apps](apps.md#settings-and-admin-surfaces) builds it. |
 | Security log     | `/<slug>/settings/security-log` | Owners         | Listed, Soon, until the log's page is built.                               |
 | Billing          | `/<slug>/settings/billing`      | Owners         | Listed, Soon.                                                              |

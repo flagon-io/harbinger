@@ -15,8 +15,10 @@ import {
 import { analyticsSettings, ingestHeaders, ingestTarget, trailingSlashRedirect } from "@harbinger/config/analytics";
 
 import { HOME_PATH, SESSION_COOKIE, landsSignedIn, refreshesSession, sessionCookie } from "./lib/session";
+import { movedFromSettings } from "./lib/workspaces";
 
-// www. redirects to the bare domain, permanently (308 keeps the method and body). Coming soon, every other page
+// www. redirects to the bare domain, permanently (308 keeps the method and body), and so do a workspace's members and
+// invitations from their old addresses under its settings (movedFromSettings). Coming soon, every other page
 // redirects to /, for now (307). Every response, the redirects included, carries the headers for this environment:
 // noindex everywhere but production, and a Content-Security-Policy with a nonce of its own, allowing people's pictures
 // and their uploads from where they're kept (userContentOrigins). The page is handed the
@@ -49,9 +51,11 @@ export default function proxy(request: NextRequest) {
   forwarded.set(requestIdHeader, requestId);
   // www. to the bare domain; a path ending in a slash to the path without it (Next's own redirect is off, for /ingest).
   const slashless = trailingSlashRedirect(pathname);
+  // A page that moved out of a workspace's settings, to where it is now.
+  const elsewhere = movedFromSettings(slashless ?? pathname) ?? slashless;
   const target =
-    wwwRedirect(request.headers.get("host"), (slashless ?? pathname) + search) ??
-    (slashless && new URL(slashless + search, request.nextUrl).toString());
+    wwwRedirect(request.headers.get("host"), (elsewhere ?? pathname) + search) ??
+    (elsewhere && new URL(elsewhere + search, request.nextUrl).toString());
   const isComingSoon = comingSoon(process.env);
   const closed = isComingSoon ? comingSoonRedirect(pathname) : null;
   let res: NextResponse;

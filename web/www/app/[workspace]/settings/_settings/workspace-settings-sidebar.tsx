@@ -5,9 +5,7 @@ import {
   ArrowLeftIcon,
   CreditCardIcon,
   HistoryIcon,
-  MailPlusIcon,
   SlidersHorizontalIcon,
-  UsersIcon,
   XIcon,
   type LucideIcon,
 } from "lucide-react";
@@ -45,18 +43,15 @@ import { SidebarScroll } from "@/app/_shell/sidebar-scroll";
 import { SoonItem } from "@/app/_shell/soon";
 import { currentSection, type SectionGroup } from "@/lib/sections";
 
-// A workspace's settings' pages, as groups, at its address: the workspace itself and its people first, then who and
-// what else reaches it, then what it pays. A page gets its href when it exists; until then it's listed dimmed, with
-// Soon, as your own settings list theirs.
+// A workspace's settings' pages, as groups, at its address: the workspace itself first, then who and what else reaches
+// it, then what it pays. Only what configures the workspace: its people are workspace pages (/<slug>/members), in the
+// workspace's own sidebar. A page gets its href when it exists; until then it's listed dimmed, with Soon, as your own
+// settings list theirs.
 export function workspaceSettingsGroups(slug: string): SectionGroup<LucideIcon>[] {
   const base = `/${slug}/settings`;
   return [
     {
-      sections: [
-        { label: "General", icon: SlidersHorizontalIcon, href: base },
-        { label: "Members", icon: UsersIcon, href: `${base}/members` },
-        { label: "Invitations", icon: MailPlusIcon, href: `${base}/invitations` },
-      ],
+      sections: [{ label: "General", icon: SlidersHorizontalIcon, href: base }],
     },
     {
       title: "Access",

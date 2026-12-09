@@ -156,7 +156,7 @@ test.describe("signed in", () => {
   // Each dialog's field takes focus by autoFocus, before the dialog notes where focus came from: each names its opener.
   for (const [path, opener] of [
     ["/settings/emails", "Add an address"],
-    [`/${workspace}/settings/invitations`, "Invite someone"],
+    [`/${workspace}/members/invitations`, "Invite someone"],
   ]) {
     test(`a dialog (${opener}) takes focus, keeps it, closes on Escape and gives it back`, async ({ page }) => {
       await visit(page, origins.www + path);
@@ -309,6 +309,28 @@ test.describe("signed in", () => {
     await page.reload();
     await expectState("expanded", "208px");
     expect(mismatches).toEqual([]);
+  });
+
+  // A workspace's people are its pages, in its own sidebar, never its settings': the settings' sidebar lists only
+  // what configures it, and the old addresses under settings arrive at the new ones, their query kept.
+  test("members and invitations are workspace pages, and their old settings addresses follow them", async ({
+    page,
+  }) => {
+    for (const [from, to, current] of [
+      [`/${workspace}/settings/members?ref=x`, `/${workspace}/members?ref=x`, "Members"],
+      [`/${workspace}/settings/invitations`, `/${workspace}/members/invitations`, "Invitations"],
+    ]) {
+      await visit(page, origins.www + from);
+      await expect(page).toHaveURL(origins.www + to);
+      const nav = page.getByRole("navigation", { name: "Workspace" });
+      await expect(nav.getByRole("link", { name: current, exact: true })).toHaveAttribute("aria-current", "page");
+    }
+    await visit(page, `${origins.www}/${workspace}/settings`);
+    const settings = page.getByRole("navigation", { name: "Workspace settings" });
+    await expect(settings.getByRole("link", { name: "General", exact: true })).toBeVisible();
+    for (const name of ["Members", "Invitations"]) {
+      await expect(settings.getByText(name, { exact: true })).toHaveCount(0);
+    }
   });
 
   test("a workspace's sidebar, collapsed and expanded, by keyboard", async ({ page }) => {
