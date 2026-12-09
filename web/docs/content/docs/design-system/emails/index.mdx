@@ -1,0 +1,26 @@
+---
+title: All emails
+description: Every email the platform sends, as it's sent, to review in one place.
+kind: reference
+owner: "@syntaqx"
+reviewed: 2026-12-08
+---
+
+Each email the platform sends has a page here, under the service that sends it: its subject, when it's sent, how a
+mail client draws it at a desktop's width and a phone's, light or dark, and its text exactly as sent. Each is built
+from sample data (a neutral name, `example.com` addresses, fixed codes and dates) by the same function that builds the
+real one, so what's here is what goes out.
+
+Every email is plain text today, with no HTML part: each mail client draws it in its own font and colors, so there's
+no layout to break on a phone and no dark scheme of ours to check, only the words.
+
+## Adding an email
+
+A service builds each email in a function of its own returning a `mail.Message`, and lists a preview of it, built by
+that function from sample data, in its `EmailPreviews` (`internal/mail`'s `Previewer`). Then `make generate` writes
+the gallery: the index in `web/docs/generated/emails` and a page for each email here. A test fails while an email has
+no preview, and CI fails while the gallery is out of date.
+
+## The emails
+
+<EmailIndex />

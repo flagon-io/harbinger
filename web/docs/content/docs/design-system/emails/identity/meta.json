@@ -10,6 +10,7 @@
     "password-changed",
     "password-set",
     "password-removed",
-    "personal-access-token-added"
+    "personal-access-token-added",
+    "relayed-message"
   ]
 }

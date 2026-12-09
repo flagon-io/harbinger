@@ -1,0 +1,3 @@
+A sign-in of "Acme Supply assistant" to your Harbinger account was used again on Saturday 14 March 2026 at 09:30 UTC after it had been replaced, which can mean someone copied it. We've signed the app out where it was used: it will ask you to authorize it again.
+
+If you didn't expect this, revoke the app's access in your account's settings, and change your password: someone else may be able to sign in as you.

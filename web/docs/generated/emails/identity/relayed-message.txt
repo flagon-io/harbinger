@@ -1,0 +1,1 @@
+Another service's words, sent to the person's primary address, which that service never learns.

@@ -2,6 +2,33 @@
   "generated": "by make generate (harbinger emails), from each service's EmailPreviews: change them there, never here",
   "emails": [
     {
+      "service": "apps",
+      "id": "app-access-granted",
+      "name": "App access granted",
+      "description": "Sent when a person first authorizes an app to act as them.",
+      "to": "alex@example.com",
+      "subject": "An app can now act as you in Harbinger",
+      "text": "\"Acme Supply assistant\" was granted access to your Harbinger account on Saturday 14 March 2026 at 09:30 UTC.\n\nIt can: user:read, workspaces:read.\n\nIf this was you, there's nothing more to do.\n\nIf it wasn't you, revoke the app's access in your account's settings, and change your password: someone else may be able to sign in as you.\n"
+    },
+    {
+      "service": "apps",
+      "id": "app-access-grown",
+      "name": "App access grew",
+      "description": "Sent when a person authorizes an app they'd already authorized to do more.",
+      "to": "alex@example.com",
+      "subject": "An app's access to your Harbinger account grew",
+      "text": "\"Acme Supply assistant\" was granted more access to your Harbinger account on Saturday 14 March 2026 at 09:30 UTC.\n\nIt can now: user:read, workspaces:read, workspaces:write.\n\nIf this was you, there's nothing more to do.\n\nIf it wasn't you, revoke the app's access in your account's settings, and change your password: someone else may be able to sign in as you.\n"
+    },
+    {
+      "service": "apps",
+      "id": "app-signed-out",
+      "name": "App signed out",
+      "description": "Sent when a replaced refresh token of an app is used again, and the app is signed out.",
+      "to": "alex@example.com",
+      "subject": "An app was signed out of your Harbinger account",
+      "text": "A sign-in of \"Acme Supply assistant\" to your Harbinger account was used again on Saturday 14 March 2026 at 09:30 UTC after it had been replaced, which can mean someone copied it. We've signed the app out where it was used: it will ask you to authorize it again.\n\nIf you didn't expect this, revoke the app's access in your account's settings, and change your password: someone else may be able to sign in as you.\n"
+    },
+    {
       "service": "identity",
       "id": "sign-in-code",
       "name": "Sign-in code",
@@ -90,6 +117,15 @@
       "to": "alex@example.com",
       "subject": "A personal access token was added to your Harbinger account",
       "text": "A personal access token named \"Acme Supply inventory sync\" was added to your Harbinger account on Saturday 14 March 2026 at 09:30 UTC.\n\nIt can: user:read, workspaces:read.\nIt works until Friday 12 June 2026, 09:30 UTC.\n\nIf this was you, there's nothing more to do.\n\nIf it wasn't you, revoke it now from your account's personal access tokens, and change your password: someone else may be able to sign in as you.\n"
+    },
+    {
+      "service": "identity",
+      "id": "relayed-message",
+      "name": "Message from another service",
+      "description": "Sent for another service, which names the person by ID (POST /messages, on the internal port). Each service's own gallery shows its emails' words.",
+      "to": "alex@example.com",
+      "subject": "A message from another service",
+      "text": "Another service's words, sent to the person's primary address, which that service never learns.\n"
     }
   ]
 }
