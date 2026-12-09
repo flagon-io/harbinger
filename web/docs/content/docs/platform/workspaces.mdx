@@ -1,0 +1,69 @@
+---
+title: Workspaces and members
+description: Who can do what in a workspace, inviting people, leaving, changing its address, deleting it and handing it over.
+kind: reference
+owner: "@syntaqx"
+reviewed: 2026-12-08
+---
+
+A workspace is your business's data and the people who work in it. You have one account, and belong to as many
+workspaces as you're invited to, with a role in each. Nobody is ever added to a workspace without accepting. Everything
+here is in the workspace's settings, at `useharbinger.com/<workspace>/settings`.
+
+## Roles
+
+| Who can                                                  | Owner | Admin | Member |
+| -------------------------------------------------------- | :---: | :---: | :----: |
+| See the workspace and its members, and leave it          |   ✓   |   ✓   |   ✓    |
+| Invite admins and members, resend and revoke invitations |   ✓   |   ✓   |        |
+| Change someone between admin and member, or remove them  |   ✓   |   ✓   |        |
+| Rename the workspace                                     |   ✓   |   ✓   |        |
+| Invite or make owners, and demote or remove them         |   ✓   |       |        |
+| Change the workspace's address                           |   ✓   |       |        |
+| Delete the workspace                                     |   ✓   |       |        |
+
+A workspace always has an owner: the last one can't leave, be removed or step down until they've made someone else an
+owner. A change of role takes effect on the person's next action.
+
+## Inviting people
+
+Owners and admins invite from **Invitations**, by email address, choosing the role the person will have. Through the
+[API](/api), they can also invite someone by their account.
+
+- **An invitation lasts seven days** from when it was last sent. An expired one stays in the list, marked, so you can
+  resend it.
+- **Resending** emails it again and starts its seven days over. **Revoking** withdraws it.
+- **One at a time**: an address or a person has at most one invitation to a workspace. To remind them, resend it.
+
+## Accepting an invitation
+
+The email links to the invitation, which says who invited you, to which workspace, as what, and until when. Only the
+person invited can accept it: sign in with the account that has the invited address, or sign up with that address, and
+accept or decline. Signed in as someone else, you'll be offered to switch accounts.
+
+## Leaving, and removing someone
+
+Anyone can leave a workspace, from **General**, under the danger zone; owners and admins can remove someone from
+**Members**. Either takes effect immediately: from that moment the person can't reach the workspace, and neither can any
+app or AI client they connected to it. Their account and their other workspaces are untouched. To come back, someone
+invites them again.
+
+## Renaming and changing the address
+
+Owners and admins can rename a workspace. Owners can change its address, the part after `useharbinger.com/`.
+
+The old address keeps working for the workspace's members for 90 days: their links and bookmarks take them to the same
+page at the new address. For those 90 days no other workspace can take it, so nobody else receives what was meant for
+yours, and you can take it back.
+
+## Deleting a workspace
+
+Only owners can delete a workspace, from the danger zone, by typing its address to confirm; if you signed in more than
+10 minutes ago, you'll be asked to confirm it's you first. Everything in it goes, for everyone, at once, and can't be
+brought back. Its address, and its old ones, are free for anyone to take straight away.
+
+## Transferring ownership
+
+An owner can hand a workspace to another member from the danger zone, under **Transfer ownership**. They become an
+owner, and you become an admin: you keep managing its people, but no longer its address or whether it exists. You can
+then leave, if you're done with it.

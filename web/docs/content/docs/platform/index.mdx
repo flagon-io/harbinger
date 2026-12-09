@@ -14,6 +14,9 @@ keeps the core the same for every business, and every module free to be exactly 
 Each business is a tenant, and its data is its own. Isolation is enforced by the database itself, not only by the
 code: a query that forgets its tenant sees nothing at all.
 
+People call a tenant a workspace. Who's in one, and what each of them can do, is
+[Workspaces and members](/platform/workspaces).
+
 ## The API and webhooks
 
 Everything Harbinger does is in its API, and every change is announced by a webhook. See [the API](/api).
