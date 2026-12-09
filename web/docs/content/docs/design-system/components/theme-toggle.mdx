@@ -1,0 +1,63 @@
+---
+title: ThemeToggle
+description: The button that picks light, dark or auto, with the submenu and hook for pickers of your own.
+kind: reference
+owner: "@syntaqx"
+reviewed: 2026-12-08
+---
+
+<ComponentPreview name="theme-toggle/demo" />
+
+Ours. ThemeToggle is a button showing the current theme that opens a menu of three: light, dark and auto, the default,
+which follows the system. The choice applies at once and holds across visits and between the sites. It's in every
+site's header. Choosing here changes this whole site's theme, as it would anywhere.
+
+**Not for:** the wiring that makes a theme work, which is [ThemeProvider](/design-system/components/theme-provider).
+
+```tsx
+import { ThemeSubmenu, ThemeToggle, themes, useThemeChoice } from "@harbinger/ui/components/theme-toggle";
+```
+
+## Variants and sizes
+
+<ComponentPreview name="theme-toggle/variants" />
+
+It takes Button's `variant` (ghost by default) and one of its icon `size`s, to match what's beside it.
+
+## Examples
+
+### In a menu
+
+`ThemeSubmenu` is the same three as a submenu, for a menu that's already open, such as an account menu.
+
+<ComponentPreview name="theme-toggle/submenu" />
+
+### A picker of its own
+
+`useThemeChoice()` returns the theme chosen, `null` until the page has hydrated, and `setTheme`. Settings' Appearance
+uses it for cards; nothing is marked until it knows.
+
+<ComponentPreview name="theme-toggle/picker" />
+
+## Props
+
+<PropsTable
+  of="ThemeToggle"
+  props={[
+    { name: "variant", type: "Button's variant", default: '"ghost"', description: "Its look." },
+    { name: "size", type: "Button's icon size", default: '"icon"', description: "Its size." },
+    { name: "className", type: "string", description: "Classes for the button." },
+  ]}
+/>
+
+`themes` lists the three, each with its `value`, `label` and `Icon`, for a picker that names them the same way.
+
+## Accessibility
+
+- The button is named for the current theme ("Theme: Auto"); the menu is a radio group, so the chosen one is announced
+  as checked.
+- Until hydration it shows auto's icon: only the browser knows the stored choice, and a guess could be wrong.
+
+## House rules
+
+- Three choices, always named Light, Dark and Auto.

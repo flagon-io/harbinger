@@ -1,0 +1,68 @@
+---
+title: ThemeProvider
+description: Light, dark or auto for a whole app, applied before the first paint and shared between the sites.
+kind: reference
+owner: "@syntaqx"
+reviewed: 2026-12-08
+---
+
+<ComponentPreview name="theme-provider/demo" />
+
+Ours. ThemeProvider wraps an app's layout once. Until someone picks, the page follows the system's setting and changes
+with it. It puts `.light` or `.dark` on `<html>` from a script that runs before the page paints, so there's never a
+flash of the wrong theme, and nothing animates while it switches. Inside it, `ThemeSync` (internal, rendered by the
+provider) writes the choice to a cookie on the environment's parent domain, and the provider's first script reads it
+back, so a choice made on one site holds on the others from their first paint.
+
+**Not for:** choosing a theme, which is [ThemeToggle](/design-system/components/theme-toggle) or `useThemeChoice`.
+
+```tsx
+import { ThemeProvider } from "@harbinger/ui/components/theme-provider";
+```
+
+The layout renders it once, with the response's nonce, since both of its scripts are inline:
+
+```tsx
+import { headers } from "next/headers";
+
+import { nonceHeader } from "@harbinger/config";
+import { SkipLink } from "@harbinger/ui/components/skip-link";
+import { ThemeProvider } from "@harbinger/ui/components/theme-provider";
+
+export default async function Layout({ children }: LayoutProps<"/">) {
+  const nonce = (await headers()).get(nonceHeader) ?? undefined;
+  return (
+    <html lang="en" suppressHydrationWarning>
+      <body>
+        <SkipLink />
+        <ThemeProvider nonce={nonce}>{children}</ThemeProvider>
+      </body>
+    </html>
+  );
+}
+```
+
+`<html>` needs `suppressHydrationWarning`, since the server can't know the class the script sets.
+
+## Props
+
+<PropsTable
+  props={[
+    {
+      name: "nonce",
+      type: "string",
+      description: "The response's nonce, without which its Content-Security-Policy refuses the inline scripts.",
+    },
+    { name: "children", type: "ReactNode", description: "The app." },
+  ]}
+/>
+
+## Accessibility
+
+- Auto follows the system's setting, which is how most people ask for dark.
+- Without JavaScript, the system's setting decides, in CSS alone.
+
+## House rules
+
+- One provider per app, in the root layout. Components read colors only from tokens, so a theme is a class on `<html>`
+  and nothing else.

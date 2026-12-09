@@ -81,6 +81,12 @@
     "attachment",
     "message-scroller",
     "questionnaire",
-    "trace"
+    "trace",
+    "---Brand and theme---",
+    "logo-mark",
+    "brand-icon",
+    "theme-toggle",
+    "theme-provider",
+    "skip-link"
   ]
 }
