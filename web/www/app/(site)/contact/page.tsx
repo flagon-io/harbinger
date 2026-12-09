@@ -2,17 +2,43 @@ import Link from "next/link";
 import type { Metadata } from "next";
 
 import { DocsLink, MarketingPage, PageHero, Points, Section, textLink } from "../marketing";
-import { issuesUrl } from "@/lib/marketing";
+import { discordUrl, issuesUrl } from "@/lib/marketing";
 import { publicPage } from "@/lib/metadata";
 
 export const metadata: Metadata = publicPage({
   title: "Contact",
   description:
-    "Where to get help with Harbinger, report a bug or a vulnerability, or talk to Flagon, Inc. about Cloud.",
+    "Where to get help with Harbinger: the Discord community for questions and support, GitHub for bugs, and the security page for vulnerabilities.",
   path: "/contact",
 });
 
+// The Discord community: a link once its invite is published (discordUrl), its name and a note until then.
+function Discord() {
+  return discordUrl ? (
+    <a href={discordUrl} className={textLink}>
+      Join the Discord
+    </a>
+  ) : (
+    <p className="text-sm font-medium text-foreground">Discord invite coming.</p>
+  );
+}
+
 const routes = [
+  {
+    title: "Questions and support",
+    body: (
+      <>
+        <p>
+          Support happens in the Harbinger community on Discord, for Cloud and self-hosting alike, where the people who
+          build it hang out too. Self-hosting? The docs are the place to start.
+        </p>
+        <Discord />
+        <DocsLink path="/get-started" className={textLink}>
+          Read the docs
+        </DocsLink>
+      </>
+    ),
+  },
   {
     title: "Something's broken",
     body: (
@@ -28,15 +54,14 @@ const routes = [
     ),
   },
   {
-    title: "Help self-hosting",
+    title: "Enterprise and partnerships",
     body: (
       <>
         <p>
-          Start with the docs. If they don&apos;t answer it, ask on GitHub, and the answer helps the next person too.
+          Custom terms, SLAs, compliance paperwork or where your data lives. A direct address for these is on its way;
+          until then, say hello on Discord and we&apos;ll take it somewhere private.
         </p>
-        <DocsLink path="/get-started" className={textLink}>
-          Read the docs
-        </DocsLink>
+        <Discord />
       </>
     ),
   },
@@ -44,20 +69,11 @@ const routes = [
     title: "A security problem",
     body: (
       <>
-        <p>Please don&apos;t open a public issue. How to report a vulnerability privately goes on the security page.</p>
+        <p>Please don&apos;t post it in public. How to report a vulnerability privately goes on the security page.</p>
         <Link href="/security" className={textLink}>
           Security
         </Link>
       </>
-    ),
-  },
-  {
-    title: "Cloud, and everything else",
-    body: (
-      <p>
-        Plans, agreements, partnerships, or a business you&apos;d like to run on Harbinger. A direct address for these
-        is on its way; until then, GitHub reaches the team.
-      </p>
     ),
   },
 ];
@@ -68,7 +84,7 @@ export default function Contact() {
       <PageHero
         eyebrow="Contact"
         title="Talk to us."
-        lede="Harbinger is built in the open, so most conversations start on GitHub. Here's where each kind goes."
+        lede="Harbinger is built in the open, so most conversations happen in the open too: on Discord, and on GitHub. Here's where each kind goes."
       />
       <Section id="routes" title="Where to go.">
         <Points items={routes} columns={2} />

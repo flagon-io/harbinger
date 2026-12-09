@@ -10,7 +10,7 @@ import { publicPage } from "@/lib/metadata";
 export const metadata: Metadata = publicPage({
   title: "Open source",
   description:
-    "Harbinger is open source under the MIT License: every line public, free to run on your own servers. What's in the repository, how to self-host and how to contribute.",
+    "Harbinger, the whole business suite, is open source under the MIT License: every module and every feature, free to run on your own servers. What's in the repository, how to self-host and how to contribute.",
   path: "/open-source",
 });
 
@@ -22,8 +22,8 @@ const repo = [
   },
   {
     label: "services/",
-    title: "Services",
-    body: "Each with its own routes, schema and migrations, and an example to copy.",
+    title: "Modules and services",
+    body: "Every module is a service here, with its own routes, schema and migrations. There's an example to copy.",
   },
   {
     label: "web/www/",
@@ -53,7 +53,7 @@ export default function OpenSource() {
       <PageHero
         eyebrow="Open source"
         title="Every line, in the open."
-        lede="Harbinger is open source under the MIT License. Read it, run it on your own servers, change it to fit your business. No edition with the good parts held back."
+        lede="The whole suite, every module and every feature, is open source under the MIT License. Read it, run it on your own servers, change it to fit your business. No edition with the good parts held back."
       >
         <a href={repoUrl} className={buttonVariants({ size: "lg" })}>
           View on GitHub
@@ -72,7 +72,7 @@ export default function OpenSource() {
           <Checklist
             items={[
               "The code Cloud runs is the code in the repository. There is no private, better version.",
-              "Self-hosting has every feature. What Cloud adds is that we run it.",
+              "Self-hosting has every module and every feature, single sign-on and audit logs included. What Cloud adds is that we run it.",
               <>
                 The name and the mark are trademarks, so a fork goes by its own name. The{" "}
                 <a href={licenseUrl} className={textLink}>
@@ -88,7 +88,7 @@ export default function OpenSource() {
         id="repository"
         eyebrow="The repository"
         title="What's in it."
-        lede="One repository, the whole platform: one Go module and one web workspace."
+        lede="One repository, the whole suite: one Go module and one web workspace."
         muted
       >
         <Points items={repo} />
@@ -154,7 +154,7 @@ export default function OpenSource() {
         id="funding"
         eyebrow="Who pays for it"
         title="Cloud funds the project."
-        lede="Harbinger is built by Flagon, Inc. Businesses that would rather not run it themselves pay for Harbinger Cloud, and that pays the people who build the open source platform. Everyone gets the same code."
+        lede="Harbinger is built by Flagon, Inc. Businesses that would rather not run it themselves pay for Harbinger Cloud, and that pays the people who build every module in the open. Everyone gets the same code."
       >
         <div>
           <Link href="/cloud" className={textLink}>

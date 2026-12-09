@@ -13,6 +13,12 @@ export const licenseUrl = `${repoUrl}/blob/main/LICENSE`;
 /** How the name and the mark may be used. */
 export const trademarksUrl = `${repoUrl}/blob/main/TRADEMARKS.md`;
 
+/**
+ * The community's Discord, where support happens for now. Its invite isn't published yet: while this is null, pages
+ * name the community and say the invite is coming, rather than link anywhere.
+ */
+export const discordUrl: string | null = null;
+
 /** Where a bug or a request goes. */
 export const issuesUrl = `${repoUrl}/issues`;
 
