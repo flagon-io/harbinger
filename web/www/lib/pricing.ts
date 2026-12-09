@@ -15,8 +15,9 @@ export const freeAllowance: readonly { name: string; amount: string }[] = [
 ];
 
 /**
- * The flat fee a paid workspace pays each month, once it has a card and goes past the free allowance: support,
- * billing and payment fees.
+ * The flat fee a paid workspace pays each month, once it has a card and goes past the free allowance: running
+ * and billing the workspace, payment fees included. It buys no support level: every workspace gets the same community
+ * support, and dedicated support is Enterprise's.
  */
 export const platformFeeUsd = 25;
 

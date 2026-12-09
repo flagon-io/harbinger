@@ -14,10 +14,10 @@ export const licenseUrl = `${repoUrl}/blob/main/LICENSE`;
 export const trademarksUrl = `${repoUrl}/blob/main/TRADEMARKS.md`;
 
 /**
- * The community's Discord, where support happens for now. Its invite isn't published yet: while this is null, pages
- * name the community and say the invite is coming, rather than link anywhere.
+ * The community's Discord, where support happens: the people who build Harbinger are in it, and so are the people
+ * using it.
  */
-export const discordUrl: string | null = null;
+export const discordUrl = "https://discord.gg/dtYQs6rPXN";
 
 /** Where a bug or a request goes. */
 export const issuesUrl = `${repoUrl}/issues`;

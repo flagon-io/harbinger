@@ -12,14 +12,11 @@ export const metadata: Metadata = publicPage({
   path: "/contact",
 });
 
-// The Discord community: a link once its invite is published (discordUrl), its name and a note until then.
 function Discord() {
-  return discordUrl ? (
+  return (
     <a href={discordUrl} className={textLink}>
       Join the Discord
     </a>
-  ) : (
-    <p className="text-sm font-medium text-foreground">Discord invite coming.</p>
   );
 }
 
@@ -29,8 +26,8 @@ const routes = [
     body: (
       <>
         <p>
-          Support happens in the Harbinger community on Discord, for Cloud and self-hosting alike, where the people who
-          build it hang out too. Self-hosting? The docs are the place to start.
+          Support happens in the Harbinger community on Discord. The team that builds Harbinger is in there, and so are
+          other people using it, who can often help too. Self-hosting? The docs are the place to start.
         </p>
         <Discord />
         <DocsLink path="/get-started" className={textLink}>
@@ -58,7 +55,7 @@ const routes = [
     body: (
       <>
         <p>
-          Custom SLAs, contracts, compliance paperwork or where your data lives; or our programs for startups,
+          Dedicated support, procurement, compliance paperwork or where your data lives; or our programs for startups,
           non-profits, education and open-source projects. A direct address for these is on its way; until then, say
           hello on Discord and we&apos;ll take it somewhere private.
         </p>

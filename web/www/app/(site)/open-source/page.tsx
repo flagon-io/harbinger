@@ -4,7 +4,7 @@ import type { Metadata } from "next";
 import { buttonVariants } from "@harbinger/ui/components/ui/button";
 
 import { Checklist, Closer, DocsLink, MarketingPage, PageHero, Points, Section, textLink } from "../marketing";
-import { issuesUrl, licenseUrl, repoUrl } from "@/lib/marketing";
+import { discordUrl, issuesUrl, licenseUrl, repoUrl } from "@/lib/marketing";
 import { publicPage } from "@/lib/metadata";
 
 export const metadata: Metadata = publicPage({
@@ -124,7 +124,13 @@ export default function OpenSource() {
             items={[
               "You run and pay for your own infrastructure: the database, the servers, backups, upgrades and security.",
               "You bring your own AI keys and email provider.",
-              "Support is the community's, on Discord, with no guarantees.",
+              <>
+                Support comes from the community on{" "}
+                <a href={discordUrl} className={textLink}>
+                  Discord
+                </a>
+                , where the team and other people running Harbinger help when they can, with no guarantees.
+              </>,
               <>
                 For most teams,{" "}
                 <Link href="/pricing" className={textLink}>
