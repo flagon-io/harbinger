@@ -1,0 +1,40 @@
+name: Bug
+description: Something in Harbinger doesn't work as it should.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        A security vulnerability goes through private reporting instead (SECURITY.md), and an accessibility barrier through its own form. Please leave out passwords, tokens and anything private from your workspace.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How to make it happen again
+      placeholder: |
+        1. Open ...
+        2. Select ...
+        3. See ...
+    validations:
+      required: false
+  - type: input
+    id: where
+    attributes:
+      label: Where
+      description: The page's address or the API operation, and whether it's useharbinger.com, the docs, or your own install (with its version).
+    validations:
+      required: true
+  - type: textarea
+    id: extra
+    attributes:
+      label: Anything else
+      description: Your browser and device, a request ID from an error, logs or a screenshot.
+      render: text
+    validations:
+      required: false

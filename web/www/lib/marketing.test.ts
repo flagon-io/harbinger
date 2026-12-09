@@ -51,17 +51,22 @@ test("each kind of question has its own address, on the domain that receives it"
 });
 
 // The repository's own pages can't import an address, so they're checked against the one the site uses.
-test("SECURITY.md and TRADEMARKS.md give the addresses the site does", () => {
+test("SECURITY.md, TRADEMARKS.md and ACCESSIBILITY.md give the addresses the site does", () => {
   const read = (name: string) => readFileSync(fileURLToPath(new URL(`../../../${name}`, import.meta.url)), "utf8");
   const security = read("SECURITY.md");
   const trademarks = read("TRADEMARKS.md");
+  const accessibility = read("ACCESSIBILITY.md");
   assert.ok(security.includes(securityEmail), "SECURITY.md falls back to the security address");
   assert.ok(
     security.indexOf("security/advisories/new") < security.indexOf(securityEmail),
     "GitHub first, email the fallback",
   );
   assert.ok(trademarks.includes(`<${legalEmail}>`), "TRADEMARKS.md asks for permission at the legal address");
-  for (const text of [security, trademarks]) assert.doesNotMatch(text, /hello@/);
+  assert.ok(
+    accessibility.includes(`<${contactEmail}>`),
+    "ACCESSIBILITY.md takes reports by email at the contact address",
+  );
+  for (const text of [security, trademarks, accessibility]) assert.doesNotMatch(text, /hello@/);
 });
 
 test("the header links only to public pages", () => {
