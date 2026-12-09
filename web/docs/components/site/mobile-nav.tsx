@@ -7,7 +7,7 @@ import { usePathname } from "next/navigation";
 import { type ReactNode, useState } from "react";
 
 import { Button } from "@harbinger/ui/components/ui/button";
-import { Sheet, SheetClose, SheetContent, SheetTitle, SheetTrigger } from "@harbinger/ui/components/ui/sheet";
+import { Sheet, SheetClose, SheetContent, SheetTrigger } from "@harbinger/ui/components/ui/sheet";
 import { ThemeToggle } from "@harbinger/ui/components/theme-toggle";
 import { cn } from "@harbinger/ui/lib/utils";
 
@@ -31,7 +31,7 @@ export function MobileNav({
   sections: readonly Section[];
   tree: PageTree.Root;
   www: string;
-  /** the header's wordmark and name, drawn on the server */
+  /** the sheet's title, the docs' lockup, drawn on the server: a SheetTitle */
   brand: ReactNode;
 }) {
   const pathname = usePathname();
@@ -54,7 +54,7 @@ export function MobileNav({
         className="gap-0 pe-[env(safe-area-inset-right)] pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] data-[side=right]:w-[calc(100%-3rem)]"
       >
         <div className="flex h-header-row shrink-0 items-center justify-between gap-3 border-b ps-4 pe-2">
-          <SheetTitle className="flex items-baseline gap-2 font-normal">{brand}</SheetTitle>
+          {brand}
           <SheetClose render={<Button variant="ghost" size="icon" className="size-11" aria-label="Close menu" />}>
             <XIcon />
           </SheetClose>

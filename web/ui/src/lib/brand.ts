@@ -61,6 +61,19 @@ export const iconSmall = {
 export const lockup = { markHeight: 1.12, gap: 0.3 } as const;
 
 /**
+ * A product's lockup (ProductLockup): the mark as tall as in the lockup, a slash, then the product's name. Set by eye
+ * and measured, so the slash sits in the optical middle of the line:
+ *
+ * - space: the room either side of the slash, in mark widths. The slash's own sidebearings add a little more, so the
+ *   three still read as one name.
+ * - nudge: the slash moved toward the mark, in mark widths, as the blade's point reaches past the right stem over only
+ *   the top of the mark: measured across the line's height, the gaps either side of the slash then come out even.
+ * - lift: the slash raised, in cap heights, since the face's slash drops below the baseline further than it rises
+ *   over the mark: raised, it overshoots the mark's top and its feet by the same.
+ */
+export const productLockup = { space: 0.12, nudge: 0.065, lift: 0.1 } as const;
+
+/**
  * The app icon's geometry on a square of side size: the mark 60% of the tile wide (less inset on both sides), and
  * centered optically, halfway between its box's middle and its area's, so the stems sit in the middle and the
  * blade's point reaches out of it.

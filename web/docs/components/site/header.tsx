@@ -2,7 +2,8 @@ import Link from "next/link";
 
 import { Button } from "@harbinger/ui/components/ui/button";
 import { ThemeToggle } from "@harbinger/ui/components/theme-toggle";
-import { Wordmark } from "@harbinger/ui/components/wordmark";
+import { ProductLockup } from "@harbinger/ui/components/product-lockup";
+import { SheetTitle } from "@harbinger/ui/components/ui/sheet";
 
 import { urls } from "@/lib/site";
 import { visibleSections, visibleTree } from "@/lib/team";
@@ -18,21 +19,15 @@ import { SectionTabs } from "./section-tabs";
 export function Header() {
   const sections = visibleSections();
   const { www } = urls();
-  // The wordmark and the site's name, on one baseline; drawn here, on the server, and handed to the phone's menu too,
-  // so the mark's drawing never ships in its script.
-  const brand = (
-    <>
-      <Wordmark className="text-3xl" />
-      <span className="text-lg text-muted-foreground">Docs</span>
-    </>
-  );
+  // The docs' lockup, the mark / Docs (ProductLockup): a link home here, and the title of the phone's menu, drawn here
+  // on the server and handed to it, so the mark's drawing never ships in the menu's script. Each is called
+  // "Harbinger Docs" whole.
+  const lockup = "text-3xl";
   return (
     <header className="sticky top-0 z-40 bg-background/90 backdrop-blur-sm supports-backdrop-filter:bg-background/75">
       <div className="border-b">
         <div className="mx-auto flex h-header-row max-w-page items-center gap-3 px-4 md:px-6">
-          <Link href="/" className="flex shrink-0 items-baseline gap-2">
-            {brand}
-          </Link>
+          <ProductLockup product="Docs" className={lockup} render={<Link href="/" className="shrink-0" />} />
           <div className="flex min-w-0 flex-1 justify-end md:justify-center">
             <Search sections={sections} />
           </div>
@@ -49,7 +44,12 @@ export function Header() {
             Open Harbinger
           </Button>
           <ThemeToggle className="hidden sm:inline-flex" />
-          <MobileNav sections={sections} tree={visibleTree()} www={www} brand={brand} />
+          <MobileNav
+            sections={sections}
+            tree={visibleTree()}
+            www={www}
+            brand={<ProductLockup product="Docs" className={lockup} render={<SheetTitle />} />}
+          />
         </div>
       </div>
       <div className="hidden border-b md:block">

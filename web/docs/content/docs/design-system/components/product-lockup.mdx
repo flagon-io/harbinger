@@ -1,0 +1,75 @@
+---
+title: ProductLockup
+description: A product of Harbinger's own, set as the mark, a slash and the product's name.
+kind: reference
+owner: "@syntaqx"
+reviewed: 2026-12-08
+---
+
+<ComponentPreview name="product-lockup/demo" />
+
+Ours. ProductLockup names a product of Harbinger's own: the mark, a muted slash, then the product's name, such as
+"Docs", on one baseline. It's for a sub-product's header, where the product is what you need to know and Harbinger is
+already understood: the docs' header and its phone menu today, a status page or anything like it later.
+
+**Not for:** Harbinger itself, which is [Wordmark](/design-system/components/wordmark) where the name is still to be
+learned, or [LogoMark](/design-system/components/logo-mark) alone in the product and in small spaces. When to use
+which is the docs' [Brand](/brand/lockups) section.
+
+```tsx
+import { ProductLockup } from "@harbinger/ui/components/product-lockup";
+```
+
+## Examples
+
+### As a link home
+
+<ComponentPreview name="product-lockup/link" />
+
+Pass the element it should be as `render`, a link home (`render={<Link href="/" />}`) or a dialog's title
+(`render={<SheetTitle />}`), and that element is labelled "Harbinger Status": the mark inside it is hidden, so the name
+isn't read twice. As a plain span, with nothing to label, the mark says "Harbinger" itself.
+
+## How it's set
+
+- **The mark and the name, as in the lockup.** The mark is 1.12 cap heights tall and the name is set in the wordmark's
+  face, so the name shares the mark's baseline and, as tall in capitals, its middle.
+- **The slash is evenly spaced, by eye.** It's raised so it overshoots the mark's top and its feet by the same, and
+  nudged toward the mark, whose blade reaches past the right stem only at the top, so the room either side comes out
+  even. The numbers are `productLockup` in `lib/brand.ts`.
+- **The slash is muted**: the text's color at half strength, so it's quieter on any ground.
+
+## Props
+
+<PropsTable
+  props={[
+    {
+      name: "product",
+      type: "string",
+      description: 'The product\'s name, after the slash: "Docs", "Status".',
+    },
+    {
+      name: "size",
+      type: "number | string",
+      description: "Its font size; by default the text's, so a text-* class sizes it.",
+    },
+    {
+      name: "render",
+      type: "ReactElement",
+      description: 'The element to render as, such as a link home; it\'s labelled "Harbinger" and the product.',
+    },
+  ]}
+/>
+
+Any other attribute of a `span` (`className`, `style`) passes through.
+
+## Accessibility
+
+- Rendered as a link or a title, the element's name is "Harbinger" and the product, whole: "Harbinger Docs".
+- The slash is `aria-hidden` and `select-none`: a screen reader never says "slash", and copying the header gives
+  "Docs", never "/ Docs".
+
+## House rules
+
+- Never set the mark, a slash and a name by hand: ProductLockup carries the sizes and the spacing.
+- One product's name, never a sentence: it's one line that never wraps.

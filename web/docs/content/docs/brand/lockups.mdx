@@ -1,16 +1,26 @@
 ---
 title: Lockups
-description: The mark beside the name, and the mark alone.
+description: The mark beside the name, the mark alone, and the mark / a product's name, and when each is used.
 kind: reference
 owner: "@syntaqx"
 reviewed: 2026-12-08
 ---
 
-import { Labeled, Specimen, Wordmark } from "@/components/brand/specimens";
+import { Labeled, LogoMark, ProductLockup, Specimen, Wordmark } from "@/components/brand/specimens";
 
-There's one way to set the name with the mark, the mark beside the word, and the mark alone. Nothing shares a letter,
-so the name always reads cleanly and the two separate cleanly: the mark alone for icons, the name alone in running
-text.
+There are three forms: the mark beside the name, the mark alone, and the mark / a product's name. Nothing shares a
+letter, so the name always reads cleanly and the parts separate cleanly.
+
+## When each is used
+
+| Form                        | Where                                                                                                                                                     |
+| --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The mark beside the name    | Marketing surfaces, and wherever the name must be learned: the site's header from 640 pixels (sm) up, its footer, the sign-in and sign-up pages.          |
+| The mark alone              | In the product (a workspace's header, your settings'), on phones (the site's header under 640 pixels), and in small spaces: app icons, favicons, avatars. |
+| The mark / a product's name | A product of Harbinger's own: the docs' header and phone menu ("Docs"), and any later, such as a status page ("Status").                                  |
+
+The name is learned on the way in, so once you're signed in the mark says it: the room is the workspace's. Wherever the
+mark stands alone it has a name for assistive technology: "Harbinger", or "Harbinger home" where it's a link home.
 
 ## The mark beside the name
 
@@ -30,7 +40,7 @@ How it's set:
 - **Sized in the face's own units.** The mark's height and the gap are measured in cap heights (CSS's `cap` unit), so
   they hold whatever face the wordmark is set in.
 
-Use it in headers, on the sign-in and sign-up pages, in the docs, and anywhere the name is said once.
+Use it on marketing surfaces and wherever the name is still to be learned (above).
 
 <Specimen>
   {[56, 32, 20].map((size) => (
@@ -46,15 +56,6 @@ import { Wordmark } from "@harbinger/ui/components/wordmark";
 <Wordmark className="text-3xl" />; // sized and colored like text, on the text's baseline
 ```
 
-Beside another label, such as the docs' header, the label sits on the same baseline, in the interface's face:
-
-<Specimen>
-  <span className="flex items-baseline gap-2">
-    <Wordmark className="text-3xl" />
-    <span className="text-lg opacity-70">Docs</span>
-  </span>
-</Specimen>
-
 ## The face
 
 The word is set live, not outlined, in the face the `--font-wordmark` token names (the design system's `globals.css`),
@@ -64,5 +65,38 @@ with it.
 
 ## The mark alone
 
-For app icons, favicons, avatars, and wherever there's room for one letter. `LogoMark` draws it; see
-[Brand](/brand).
+In the product, on phones and in small spaces: app icons, favicons, avatars, and wherever there's room for one letter.
+`LogoMark` draws it; see [Brand](/brand).
+
+<Specimen>
+  <LogoMark size={56} title="" />
+  <LogoMark size={32} title="" />
+  <LogoMark size={16} title="" />
+</Specimen>
+
+## The mark / a product's name
+
+A product of Harbinger's own: the mark, a slash, then the product's name, such as "Docs". The product is what you need
+to know there; Harbinger is understood. Every later product, such as "Status", is set the same way.
+
+<Specimen ground="bone" className="justify-center">
+  <ProductLockup product="Docs" className="text-6xl sm:text-8xl" />
+</Specimen>
+
+How it's set:
+
+- **The mark and the name, as in the lockup.** The mark is 1.12 cap heights tall and the name is in the wordmark's
+  face, so the name sits on the mark's baseline and, as tall in capitals, on its middle.
+- **The slash is muted**: the text's color at half strength.
+- **Even either side, by eye.** The slash is raised so it overshoots the mark's top and its feet by the same, and nudged
+  toward the mark, since the blade reaches past the right stem only at the top.
+- **Seen, never read or copied.** The slash is hidden from assistive technology and can't be selected: copying the
+  header gives "Docs", never "/ Docs", and the link's name is "Harbinger Docs".
+
+```tsx
+import { ProductLockup } from "@harbinger/ui/components/product-lockup";
+
+<ProductLockup product="Docs" className="text-3xl" render={<Link href="/" />} />; // a link called "Harbinger Docs"
+```
+
+`ProductLockup` in the design system draws it.
