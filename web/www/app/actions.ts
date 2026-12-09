@@ -3,6 +3,7 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 
+import { isSignUp } from "@/lib/account";
 import { api, apiAs, type Session, type Workspace } from "@/lib/api";
 import { IDEMPOTENCY_FIELD, formValues, idempotencyHeader } from "@/lib/forms";
 import { RETURN_TO, safeReturnTo, withReturnTo } from "@/lib/return-to";
@@ -14,6 +15,7 @@ import {
   landing,
   sessionCookie,
 } from "@/lib/session";
+import { track } from "@/lib/track";
 
 // The forms' server side: each calls the API and answers the form, or redirects once it's done. A failed submit
 // answers with what was typed (values), so nobody types it twice; a password is never sent back.
@@ -56,20 +58,24 @@ export async function signInWithPassword(_: FormState, form: FormData): Promise<
   return startSession({ email, password }, form.get(RETURN_TO));
 }
 
-/** Trades an emailed code for a session; a sign-up's code makes the account. */
+/**
+ * Trades an emailed code for a session; a sign-up's code makes the account. The code step says whether it's the sign-up
+ * form's (intent), for analytics alone: signed_up rather than signed_in.
+ */
 export async function signInWithCode(_: FormState, form: FormData): Promise<FormState> {
   const { email, code } = formValues(form, "email", "code");
-  return startSession({ email, code }, form.get(RETURN_TO));
+  return startSession({ email, code }, form.get(RETURN_TO), form.get("intent") === "signup");
 }
 
 /**
  * Starts a session, kept in the cookie, and goes back to the page that sent them to sign in (returnTo, a path on www,
  * checked again here: the form's field is the browser's to change), or else home: the person's workspace, or making
- * their first.
+ * their first. fromSignUp says it's the sign-up form's code, for analytics.
  */
 async function startSession(
   body: { email: string; password?: string; code?: string },
   returnTo: unknown,
+  fromSignUp = false,
 ): Promise<FormState> {
   const res = await api<Session>("POST", "/sessions", body);
   if (!res.ok) {
@@ -82,6 +88,12 @@ async function startSession(
     };
   }
   (await cookies()).set(SESSION_COOKIE, res.data.token, sessionCookie());
+  const { user } = res.data;
+  await track(
+    isSignUp(fromSignUp, user.created_at) ? "signed_up" : "signed_in",
+    { method: body.password === undefined ? "code" : "password" },
+    user.id,
+  );
   const back = safeReturnTo(returnTo);
   if (back) {
     redirect(back);
@@ -112,5 +124,6 @@ export async function createWorkspace(_: FormState, form: FormData): Promise<For
   if (!res.ok) {
     return { values, message: res.error.message, errors: fieldErrors(res.error) };
   }
+  await track("workspace_created", { workspace_id: res.data.id });
   redirect(`/${res.data.slug}`);
 }

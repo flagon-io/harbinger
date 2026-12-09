@@ -3,7 +3,9 @@ import { cookies, headers } from "next/headers";
 import { connection } from "next/server";
 
 import { loadEnvironment, nonceHeader, siteUrls } from "@harbinger/config";
+import { browserAnalytics } from "@harbinger/config/analytics";
 
+import { Analytics } from "@harbinger/ui/lib/analytics-react";
 import { CSPProvider } from "@harbinger/ui/components/csp-provider";
 import { SkipLink } from "@harbinger/ui/components/skip-link";
 import { ThemeProvider } from "@harbinger/ui/components/theme-provider";
@@ -13,6 +15,7 @@ import { fontVariables } from "@harbinger/ui/lib/fonts";
 import { chosenTheme, themeCookieName } from "@harbinger/ui/lib/theme";
 
 import { siteMetadata } from "@/lib/metadata";
+import { SESSION_COOKIE } from "@/lib/session";
 
 import "./globals.css";
 
@@ -48,6 +51,9 @@ export const viewport: Viewport = {
 // which every script on the page must carry, and a shell prerendered at build couldn't. So the layout reads the request
 // before anything renders, and `instant = false` says no part of the page is static. Next puts the nonce on its own
 // scripts; the theme's are ours to pass it to, and CSPProvider hands it to the components that write their own.
+//
+// Analytics start once the page is idle (@harbinger/ui/lib/analytics-react), with the settings read here as the page
+// is served; for someone signed in, session replay masks every word.
 export const instant = false;
 
 export default async function RootLayout({ children }: LayoutProps<"/">) {
@@ -65,7 +71,10 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
       <body className="flex min-h-svh flex-col">
         <SkipLink />
         <ThemeProvider nonce={nonce}>
-          <CSPProvider nonce={nonce}>{children}</CSPProvider>
+          <CSPProvider nonce={nonce}>
+            <Analytics settings={browserAnalytics(process.env)} maskAllText={jar.has(SESSION_COOKIE)} />
+            {children}
+          </CSPProvider>
         </ThemeProvider>
       </body>
     </html>

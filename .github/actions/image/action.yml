@@ -21,6 +21,11 @@ inputs:
   fly-api-token:
     description: The staging app's deploy token (docs/engineering/deployment.md#secrets), needed only to push.
     default: ""
+  posthog-api-key:
+    description: >-
+      A web app's: the PostHog personal API key its browser source maps are uploaded with
+      (docs/engineering/observability.md#source-maps). Without it, none are made or uploaded.
+    default: ""
 
 outputs:
   image:
@@ -59,7 +64,14 @@ runs:
         context: .
         file: ${{ inputs.dockerfile }}
         target: ${{ inputs.target }}
-        build-args: VERSION=${{ github.sha }}
+        # The web apps' source maps go to Flagon's PostHog project, on its US cloud, when there's a key
+        # (web/config/sourcemaps.sh); the API's Dockerfile has no use for these.
+        build-args: |
+          VERSION=${{ github.sha }}
+          POSTHOG_CLI_PROJECT_ID=802872
+          POSTHOG_CLI_HOST=https://us.posthog.com
+        secrets: |
+          posthog_cli_api_key=${{ inputs.posthog-api-key }}
         tags: registry.fly.io/harbinger-staging-${{ inputs.app }}:${{ github.sha }}
         load: true
         provenance: false

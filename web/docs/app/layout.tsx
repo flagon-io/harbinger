@@ -3,8 +3,10 @@ import { cookies, headers } from "next/headers";
 import { connection } from "next/server";
 
 import { comingSoon, nonceHeader } from "@harbinger/config";
+import { browserAnalytics } from "@harbinger/config/analytics";
 import { ComingSoon } from "@harbinger/ui/components/coming-soon";
 
+import { Analytics } from "@harbinger/ui/lib/analytics-react";
 import { CSPProvider } from "@harbinger/ui/components/csp-provider";
 import { SkipLink } from "@harbinger/ui/components/skip-link";
 import { ThemeProvider } from "@harbinger/ui/components/theme-provider";
@@ -48,7 +50,8 @@ export const dynamic = "force-dynamic";
 // (ThemeProvider).
 // suppressHydrationWarning: the theme's script sets <html>'s class again before React hydrates. The theme's
 // inline scripts carry this response's nonce (proxy.ts), or its Content-Security-Policy refuses them, and so do the
-// scripts and styles components write themselves (CSPProvider).
+// scripts and styles components write themselves (CSPProvider). Analytics start once the page is idle
+// (@harbinger/ui/lib/analytics-react), with the settings read here as the page is served.
 export default async function Layout({ children }: LayoutProps<"/">) {
   const nonce = (await headers()).get(nonceHeader) ?? undefined;
   const jar = await cookies();
@@ -65,6 +68,7 @@ export default async function Layout({ children }: LayoutProps<"/">) {
         <SkipLink />
         <ThemeProvider nonce={nonce}>
           <CSPProvider nonce={nonce}>
+            <Analytics settings={browserAnalytics(process.env)} maskAllText={false} />
             <TooltipProvider>
               {/* Coming soon, the page alone: no header, no sections, nothing to find the docs by. */}
               {comingSoon(process.env) ? (
