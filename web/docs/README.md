@@ -10,6 +10,7 @@ content (`fumadocs-core`, `fumadocs-mdx`); every page's UI is ours, from `@harbi
 | `lib/sections.ts`          | The sections, as the header's tabs: the public ones left, the team's (Product, Engineering, Design, Design system) right            |
 | `lib/team.ts`              | Whether this server shows the team's sections: everywhere but production, read per request                                          |
 | `lib/site.ts`              | Each environment's addresses, for links between the sites                                                                           |
+| `lib/rehype-hosts.ts`      | Production's addresses in a page's text and code, shown as this environment's: write `https://api.useharbinger.com`, never `.dev`   |
 | `components/site/`         | The header, tabs, sidebar, the phone's menu, table of contents, search, page actions and credits                                    |
 | `scripts/page-history.mjs` | Who wrote each page and who last changed it, from git, into `.page-history.json`                                                    |
 | `lib/links.test.ts`        | Every link in the pages, sidebars and components goes to a real page and heading; external ones are https                           |
