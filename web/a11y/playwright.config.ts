@@ -105,8 +105,6 @@ export default defineConfig({
     { name: "scan", testMatch: /scan\.spec\.ts/, dependencies: ["sign-in"] },
     { name: "keyboard", testMatch: /keyboard\.spec\.ts/, dependencies: ["sign-in"] },
     { name: "navigation", testMatch: /navigation\.spec\.ts/ },
-    // Not accessibility alone: the lead lockup's name and where its letters land, in a browser (brand.spec.ts).
-    { name: "brand", testMatch: /brand\.spec\.ts/ },
     // Not accessibility, but checked against the same servers: each page's link card (cards.spec.ts).
     { name: "cards", testMatch: /cards\.spec\.ts/, dependencies: ["sign-in"] },
   ].filter((p) => p.name === "sign-in" || !part || (part === "scan") === (p.name === "scan")),

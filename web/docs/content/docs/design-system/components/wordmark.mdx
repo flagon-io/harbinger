@@ -30,19 +30,6 @@ import { Wordmark } from "@harbinger/ui/components/wordmark";
 The word is real text and the mark stands on its baseline, so in a flex row aligned to baselines, or inline, the words
 beside it sit on the same line, whatever their face or size.
 
-### The lead lockup, at display sizes
-
-<ComponentPreview name="wordmark/lead" />
-
-`lead` makes the mark the name's H, 1.3 cap heights tall, a lead letter on the name's baseline, the A set clear past
-its blade's tip by the face's own space between an H and an A. It's for display sizes only: a hero, social cards, slides and print, with a cap height
-of 24 pixels or more (about 30-pixel type). Under that the blade closes up and the H stops reading as a letter: use the
-lockup.
-
-The name is still the one word "Harbinger" in the page: its H is there but transparent, widened to set the A past the
-tip, and the mark is drawn over it. A link around it is called "Harbinger", and copying, finding in
-the page and search engines all get the word.
-
 ## The face
 
 The word is set in the face the `--font-wordmark` token names (`globals.css`): Big Shoulders ExtraBold, in capitals,
@@ -67,12 +54,6 @@ measured in the face's cap height, CSS's `cap` unit, so changing the token chang
       description: "Hides it from assistive technology, where a label beside it says the name already.",
     },
     {
-      name: "lead",
-      type: "boolean",
-      default: "false",
-      description: "The lead lockup: the mark as the name's H. Display sizes only, a cap height of 24 pixels or more.",
-    },
-    {
       name: "markColor",
       type: "string",
       description: "The mark's color, where it differs from the name's: var(--mark), the brand's green, in a header.",
@@ -86,9 +67,9 @@ Any other attribute of a `span` (`className`, `style`) passes through.
 
 - The name is text, so a screen reader reads "Harbinger" and a link wrapping it needs no label of its own. The mark
   beside it is hidden, so the name isn't read twice.
-- With `lead`, the same: the H is transparent, never removed, so the name is still read as one word, not "arbinger".
 
 ## House rules
 
 - Never put the mark beside "Harbinger" by hand to stand in for it: Wordmark carries the size and the gap.
+- The name is always written out in full: the mark never replaces its H, at any size.
 - It's one line that never wraps (`whitespace-nowrap`); give it the room, or use the mark alone where there isn't.

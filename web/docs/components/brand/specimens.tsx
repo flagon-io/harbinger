@@ -187,7 +187,7 @@ export function Donts() {
       ),
     },
     {
-      label: "Don't set the mark as the H by hand, or small: only Wordmark's lead does, at display sizes.",
+      label: "Don't let the mark replace the name's H: the name is always written out in full.",
       drawing: (
         <span
           className="inline-flex items-baseline font-wordmark text-5xl leading-none font-extrabold tracking-wide uppercase"
@@ -285,5 +285,5 @@ export function FramedHero() {
 
 export { LogoMark, ProductLockup, Wordmark };
 
-/** The palette, for a specimen that names a color: the lead lockup's Acid mark on void. */
+/** The palette, for a specimen that names a color: the lockup's Acid mark on void. */
 export { palette };

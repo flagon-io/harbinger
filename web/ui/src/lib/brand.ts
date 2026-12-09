@@ -108,41 +108,6 @@ export const lockup = { markHeight: 1.06, gap: 0.21 } as const;
 export const productLockup = { space: 0.1, nudge: 0.03, lift: 0.155 } as const;
 
 /**
- * What the lead lockup needs of the wordmark's face, Big Shoulders ExtraBold, in its cap heights (1600 of its 2000-unit
- * em), measured from its outlines: the H's advance (1015); the A's left side bearing at its foot (38); and its
- * shoulder, how far in from its foot its left edge is at the cap height (214), the slope the blade's tip is measured
- * to. A new wordmark face means measuring these again.
- */
-export const wordmarkFace = { hAdvance: 1015 / 1600, aBearing: 38 / 1600, aShoulder: 214 / 1600 } as const;
-
-/**
- * The lead lockup, for display sizes only (Wordmark's lead): the mark as drawn, standing in for the name's H as a lead
- * letter, then "ARBINGER". Measured in the face's cap heights:
- *
- * - markHeight: the mark's peak, 1.3 cap heights, so the stems stand over the word as a lead letter.
- * - space: from the blade's tip to the A's left side, at the tip's height, the face's own space between an H and an A
- *   (190 units, with the wordmark's tracking), so the word keeps its rhythm. The hook overhangs the gap before the A
- *   and never reaches over it.
- */
-export const leadLockup = { markHeight: 1.3, space: 190 / 1600 } as const;
-
-/**
- * The lead lockup's layout, in cap heights from the mark's left edge: the mark's width; the blade's tip, across and up
- * from the baseline; the A's left side at the tip's height, measured from the A's advance (its side bearing at its
- * foot, plus its shoulder's slope that far up); where the A's advance starts, so that side is the space past the tip;
- * and the margin after the hidden H's own advance that puts it there (less the tracking, which CSS adds after the H
- * too, in ems).
- */
-export function leadLayout() {
-  const scale = leadLockup.markHeight / mark.height;
-  const tip = { x: mark.tip.x * scale, height: (mark.height - mark.tip.y) * scale };
-  const { aBearing, aShoulder, hAdvance } = wordmarkFace;
-  const aEdge = aBearing + aShoulder * Math.min(tip.height, 1);
-  const aOrigin = tip.x + leadLockup.space - aEdge;
-  return { markWidth: mark.width * scale, tip, aEdge, aOrigin, hMargin: aOrigin - hAdvance };
-}
-
-/**
  * The app icon's geometry on a square of side size: the mark 60% of the tile wide (less inset on both sides), and
  * centered optically, halfway between its box's middle and its area's, so the stems sit in the middle and the
  * blade's hook reaches out of it.

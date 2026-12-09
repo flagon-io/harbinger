@@ -13,7 +13,7 @@ registerHooks({
 });
 
 const { ogImage } = await import("./og-image.tsx");
-const { leadLayout, leadLockup } = await import("./brand.ts");
+const { lockup, mark: markShape } = await import("./brand.ts");
 
 // The lockup's row, read back from the card: the mark in Acid, the name in bone, each pixel taken only where it's
 // fully one or the other, so an edge's blend counts as neither.
@@ -40,7 +40,7 @@ const boneCover = ([r, g, b]: number[]) => (r > 20 && Math.abs(r - b) < 30 && g 
 // The card's cap height, in pixels: 0.8 of the wordmark's 46-pixel size.
 const cap = 0.8 * 46;
 
-test("the lead lockup's mark stands on the name's baseline, as Wordmark sets it", async () => {
+test("the lockup's mark stands on the name's baseline, as Wordmark sets it", async () => {
   const { mark, name } = await lockupPixels();
   assert.ok(mark.length > 0 && name.length > 0, "the lockup was found");
   const low = (points: [number, number][]) => Math.max(...points.map(([, y]) => y));
@@ -50,28 +50,39 @@ test("the lead lockup's mark stands on the name's baseline, as Wordmark sets it"
   );
 });
 
-test("the lead lockup's A stands clear of the hook, the face's H-A space past its tip", async () => {
+test("the name is written out in full, all nine letters of HARBINGER, the mark never one of them", async () => {
+  const { name } = await lockupPixels();
+  const columns = new Set(name.map(([x]) => x));
+  const [left, right] = [Math.min(...columns), Math.max(...columns)];
+  let letters = 0;
+  for (let x = left; x <= right; x++) if (columns.has(x) && !columns.has(x - 1)) letters++;
+  assert.equal(letters, 9, `the name has ${letters} letters`);
+});
+
+test("the mark sits the lockup's gap before the name, at the lockup's height", async () => {
   const { mark, name, image } = await lockupPixels();
+  const height = Math.max(...mark.map(([, y]) => y)) - Math.min(...mark.map(([, y]) => y)) + 1;
+  assert.ok(Math.abs(height - lockup.markHeight * cap) <= 2, `the mark ${height} pixels tall`);
+  // From the blade's tip to the H's stem, each edge placed by how much of its pixel it covers: the lockup's gap, plus
+  // the H's own side bearing, a little under a tenth of a cap height.
   const nameLeft = Math.min(...name.map(([x]) => x));
-  assert.ok(
-    mark.every(([x]) => x < nameLeft),
-    "the hook reaches over the name's first letter",
-  );
-  // At the tip's height, the A's left side is the face's space between an H and an A past it: measured on the tip's
-  // row, from the needle's last partly covered pixel to the A's first, each edge placed by how much it covers.
-  let tip = { x: 0, y: 0 };
+  let tip = 0;
   for (let y = 0; y < 140; y++) {
     for (let x = 60; x < nameLeft; x++) {
-      const edge = x + acidCover(image.at(x, y));
-      if (acidCover(image.at(x, y)) > 0.1 && edge > tip.x) tip = { x: edge, y };
+      if (acidCover(image.at(x, y)) > 0.1) tip = Math.max(tip, x + acidCover(image.at(x, y)));
     }
   }
-  let aLeft = Infinity;
-  for (let x = Math.floor(tip.x); x < nameLeft + 40 && aLeft === Infinity; x++) {
-    const cover = boneCover(image.at(x, tip.y));
-    if (cover > 0.1) aLeft = x + 1 - cover;
+  let stem = Infinity;
+  for (let y = 0; y < 140; y++) {
+    for (let x = Math.ceil(tip); x <= nameLeft; x++) {
+      const cover = boneCover(image.at(x, y));
+      if (cover > 0.1) stem = Math.min(stem, x + 1 - cover);
+    }
   }
-  const gap = aLeft - tip.x;
-  assert.ok(Math.abs(gap - leadLockup.space * cap) <= 1.5, `the A ${gap.toFixed(1)} pixels past the tip`);
-  assert.ok(Math.abs(leadLayout().aOrigin + leadLayout().aEdge - leadLayout().tip.x - leadLockup.space) < 1e-9);
+  const gap = (lockup.gap * lockup.markHeight * cap * markShape.width) / markShape.height;
+  const bearing = stem - tip - gap;
+  assert.ok(
+    bearing >= 0 && bearing <= 0.1 * cap,
+    `the H ${(stem - tip).toFixed(1)} pixels past the tip, not ${gap.toFixed(1)}`,
+  );
 });
