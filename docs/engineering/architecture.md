@@ -46,6 +46,28 @@ Four deployables, each its own Fly app in each environment: the API, www, the ap
   API tells its requests by `Host`, against `MCP_PUBLIC_URL`, and serves nothing else there
   ([the MCP server](apps.md#the-mcp-server)).
 
+## The infrastructure
+
+![A browser and an agent's MCP client reach every public host through Cloudflare, over HTTPS: its proxy (TLS in Full (strict) mode, and its WAF), its cache of static assets, and the origin lock, which adds the origin secret to every request. Cloudflare passes each request to the Fly app behind the host: the app at app.useharbinger.com, www and the docs at useharbinger.com and docs.useharbinger.com, the API at api.useharbinger.com and mcp.useharbinger.com. Inside Fly's private network the app and the docs call the API on Flycast, and the API reaches Fly Managed Postgres through PgBouncer and, for migrations, directly. Over HTTPS, the API calls Tigris for avatars, Resend for email and PostHog for errors and analytics.](diagrams/infrastructure.svg)
+
+Each environment is one Cloudflare zone in front of four Fly apps in `iad`, and the services they call.
+
+- **Cloudflare** is the edge: DNS for both domains, and the proxy in front of every public host
+  ([deployment](deployment.md#the-edge)). It connects to Fly over HTTPS and checks Fly's certificate (Full (strict)),
+  keeps static assets alone in its cache, and adds the environment's origin secret to every request, which every app
+  checks: a request without it came around the edge, straight to Fly. Fly issues each host's certificate, renewed by
+  DNS behind the proxy.
+- **Fly** runs the four apps, each on its own Machines, and their private network. The app and the docs call the API
+  on Flycast, inside it; Fly's checks reach each Machine directly.
+- **Postgres** is Fly's Managed Postgres, a cluster per environment. The API queries it as the app role through
+  PgBouncer in transaction mode, where the plan has one, and migrates it as the owner directly
+  ([deployment](deployment.md#behind-the-pooler)).
+- **Tigris** keeps people's pictures, a bucket per environment; the browser uploads to it by a URL the API presigns
+  ([data](#data)).
+- **Resend** sends the API's email, from each environment's own domain.
+- **PostHog** takes errors and analytics from every app ([observability](observability.md)); the browser's go through
+  the app's own origin, `/ingest`.
+
 ## A modular monolith
 
 The API is one Go module and one process. It hosts every service, each a package under `services/<name>` that
