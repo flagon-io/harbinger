@@ -7,6 +7,7 @@ import {
   createNonce,
   createRequestId,
   loadEnvironment,
+  localizeText,
   localizeUrl,
   preferenceCookie,
   preferenceDomain,
@@ -192,6 +193,52 @@ test("a link to production leads to the same page in this environment", () => {
   assert.equal(localizeUrl("https://api.useharbinger.com/x", "production"), "https://api.useharbinger.com/x");
   assert.equal(localizeUrl("https://useharbinger.community/", "staging"), "https://useharbinger.community/");
   assert.equal(localizeUrl("/get-started", "staging"), "/get-started");
+  assert.equal(localizeUrl("https://mcp.useharbinger.com", "staging"), "https://mcp.useharbinger.dev");
+  assert.equal(localizeUrl("https://mcp.useharbinger.com", "local"), "http://localhost:8080/mcp");
+});
+
+test("text naming production's addresses names this environment's", () => {
+  const text = [
+    "The API is at `https://api.useharbinger.com`; its MCP server, `https://mcp.useharbinger.com`.",
+    "curl https://api.useharbinger.com/users/me",
+    "Sign up at useharbinger.com/signup, or read docs.useharbinger.com/api.",
+  ].join("\n");
+  assert.equal(localizeText(text, "production"), text);
+  assert.equal(
+    localizeText(text, "staging"),
+    [
+      "The API is at `https://api.useharbinger.dev`; its MCP server, `https://mcp.useharbinger.dev`.",
+      "curl https://api.useharbinger.dev/users/me",
+      "Sign up at useharbinger.dev/signup, or read docs.useharbinger.dev/api.",
+    ].join("\n"),
+  );
+  assert.equal(
+    localizeText(text, "local"),
+    [
+      "The API is at `http://localhost:8080`; its MCP server, `http://localhost:8080/mcp`.",
+      "curl http://localhost:8080/users/me",
+      "Sign up at localhost:3000/signup, or read localhost:3001/api.",
+    ].join("\n"),
+  );
+  assert.equal(
+    localizeText('{"issuer":"https://api.useharbinger.com"}', "staging"),
+    '{"issuer":"https://api.useharbinger.dev"}',
+  );
+  assert.equal(localizeText("It's useharbinger.com.", "staging"), "It's useharbinger.dev.");
+});
+
+test("text names production's addresses only, never part of a longer name", () => {
+  for (const text of [
+    "support@useharbinger.com",
+    "www.useharbinger.com",
+    "acme.useharbinger.com",
+    "useharbinger.community",
+    "useharbinger.com.au",
+    "notuseharbinger.com",
+    "https://api.useharbinger.dev",
+  ]) {
+    assert.equal(localizeText(text, "staging"), text, text);
+  }
 });
 
 // The policy as a map of directive to its sources.

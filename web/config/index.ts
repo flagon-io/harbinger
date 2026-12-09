@@ -173,26 +173,37 @@ export function securityTxt(environment: Environment, origin: string, now: Date 
   ].join("\n");
 }
 
+/** What each environment serves: the product, its API, the API's MCP server and the docs. */
+export type Site = "www" | "api" | "mcp" | "docs";
+
 /**
- * Each environment's addresses: production on useharbinger.com, staging on useharbinger.dev, local on localhost. Links
- * between the sites come from here, by the environment the server runs in, never written into a page.
+ * Each environment's addresses: production on useharbinger.com, staging on useharbinger.dev, local on localhost, where
+ * the MCP server is the API's /mcp, as the API serves it there (internal/config). Links between the sites come from
+ * here, by the environment the server runs in, never written into a page.
  */
-export function siteUrls(environment: Environment): { www: string; api: string; docs: string } {
+export function siteUrls(environment: Environment): Record<Site, string> {
   switch (environment) {
     case "production":
       return {
         www: "https://useharbinger.com",
         api: "https://api.useharbinger.com",
+        mcp: "https://mcp.useharbinger.com",
         docs: "https://docs.useharbinger.com",
       };
     case "staging":
       return {
         www: "https://useharbinger.dev",
         api: "https://api.useharbinger.dev",
+        mcp: "https://mcp.useharbinger.dev",
         docs: "https://docs.useharbinger.dev",
       };
     default:
-      return { www: "http://localhost:3000", api: "http://localhost:8080", docs: "http://localhost:3001" };
+      return {
+        www: "http://localhost:3000",
+        api: "http://localhost:8080",
+        mcp: "http://localhost:8080/mcp",
+        docs: "http://localhost:3001",
+      };
   }
 }
 
@@ -237,7 +248,7 @@ export function preferenceCookie(name: string, value: string, hostname: string, 
 export function localizeUrl(href: string, environment: Environment): string {
   const production = siteUrls("production");
   const here = siteUrls(environment);
-  for (const site of ["api", "docs", "www"] as const) {
+  for (const site of ["api", "mcp", "docs", "www"] as const) {
     const origin = production[site];
     if (
       href === origin ||
@@ -249,6 +260,27 @@ export function localizeUrl(href: string, environment: Environment): string {
     }
   }
   return href;
+}
+
+/**
+ * One of production's addresses written in text, as a reader would type it: an origin (https://api.useharbinger.com)
+ * or a bare host (useharbinger.com/acme), of www, the API, the MCP server or the docs. Never part of a longer name: an
+ * email address (support@useharbinger.com), another subdomain (www., acme.) or another domain (useharbinger.community)
+ * is left alone.
+ */
+export const productionHost = /(?<![\w.@/-])(https:\/\/)?(?:(api|mcp|docs)\.)?useharbinger\.com(?![\w-]|\.\w)/g;
+
+/**
+ * Text naming production's addresses, naming this environment's instead, wherever it is, a sentence or a curl
+ * command: on staging, api.useharbinger.dev; locally, http://localhost:8080. A bare host stays bare
+ * (localhost:3000/acme). Production's text is unchanged.
+ */
+export function localizeText(text: string, environment: Environment): string {
+  const here = siteUrls(environment);
+  return text.replace(productionHost, (_match, scheme: string | undefined, sub: string | undefined) => {
+    const origin = here[(sub ?? "www") as Site];
+    return scheme ? origin : origin.replace(/^https?:\/\//, "");
+  });
 }
 
 /**
