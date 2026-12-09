@@ -12,6 +12,7 @@ import {
   userContentOrigins,
   wwwRedirect,
 } from "@harbinger/config";
+import { analyticsSettings, ingestHeaders, ingestTarget, trailingSlashRedirect } from "@harbinger/config/analytics";
 
 import { HOME_PATH, SESSION_COOKIE, landsSignedIn, refreshesSession, sessionCookie } from "./lib/session";
 
@@ -21,9 +22,17 @@ import { HOME_PATH, SESSION_COOKIE, landsSignedIn, refreshesSession, sessionCook
 // and their uploads from where they're kept (userContentOrigins). The page is handed the
 // nonce and the policy on the request: Next puts the nonce on its scripts, and the root layout on ours. A page used
 // with a session sets its cookie again, its lifetime moved on (lib/session.ts). Home with a session is rewritten to
-// HOME_PATH, which redirects to where they land before anything is drawn.
+// HOME_PATH, which redirects to where they land before anything is drawn. The browser's analytics, at /ingest, are
+// passed on to PostHog first, with nothing of the visitor's but what describes their body
+// (@harbinger/config/analytics).
 export default function proxy(request: NextRequest) {
   const environment = loadEnvironment(process.env);
+  const { pathname, search } = request.nextUrl;
+  const analytics = analyticsSettings(process.env);
+  const ingest = analytics && ingestTarget(pathname, search, analytics);
+  if (ingest) {
+    return NextResponse.rewrite(ingest, { request: { headers: ingestHeaders(request.headers, ingest) } });
+  }
   const nonce = createNonce();
   const csp = contentSecurityPolicy(
     environment,
@@ -38,8 +47,11 @@ export default function proxy(request: NextRequest) {
   // response, so a report quoting it finds them.
   const requestId = createRequestId();
   forwarded.set(requestIdHeader, requestId);
-  const { pathname, search } = request.nextUrl;
-  const target = wwwRedirect(request.headers.get("host"), pathname + search);
+  // www. to the bare domain; a path ending in a slash to the path without it (Next's own redirect is off, for /ingest).
+  const slashless = trailingSlashRedirect(pathname);
+  const target =
+    wwwRedirect(request.headers.get("host"), (slashless ?? pathname) + search) ??
+    (slashless && new URL(slashless + search, request.nextUrl).toString());
   const isComingSoon = comingSoon(process.env);
   const closed = isComingSoon ? comingSoonRedirect(pathname) : null;
   let res: NextResponse;

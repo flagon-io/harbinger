@@ -214,6 +214,8 @@ jobs:
           target: www
           push: ${{ env.SHIP }}
           fly-api-token: ${{ secrets.FLY_DEPLOY_TOKEN_STAGING_WWW }}
+          # Its source maps, uploaded to PostHog only from main, and only when the key is set (forks build without it).
+          posthog-api-key: ${{ env.SHIP == 'true' && secrets.POSTHOG_PERSONAL_API_KEY || '' }}
 
   image-docs:
     name: Image (docs)
@@ -235,6 +237,7 @@ jobs:
           target: docs
           push: ${{ env.SHIP }}
           fly-api-token: ${{ secrets.FLY_DEPLOY_TOKEN_STAGING_DOCS }}
+          posthog-api-key: ${{ env.SHIP == 'true' && secrets.POSTHOG_PERSONAL_API_KEY || '' }}
 
   # Only once every test and every image has passed: a failed test deploys nothing, though its images were pushed.
   deploy:

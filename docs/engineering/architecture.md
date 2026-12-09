@@ -268,8 +268,9 @@ A large or regulated tenant can then have a database of its own, and tenants can
 
 Both are Next.js on the App Router, in one pnpm workspace (`web/*`), with `web/config` shared between them:
 
-- **At boot**, each checks its environment and exits on anything missing or unknown: `APP_ENV` (no default), and for
-  www, `API_ORIGIN`. A server that can't do its job stops, where it's noticed, rather than serving errors.
+- **At boot**, each checks its environment and exits on anything missing or unknown: `APP_ENV` (no default),
+  `POSTHOG_KEY` ([observability](observability.md)), and for www, `API_ORIGIN`. A server that can't do its job stops,
+  where it's noticed, rather than serving errors.
 - **On every response**, each sends the security baseline (HSTS, `nosniff`, a strict referrer policy, a locked-down
   permissions policy, same-origin opener and resource policies). Everywhere but production it adds
   `X-Robots-Tag: noindex`, set from `APP_ENV` at runtime, never from a file someone has to remember to change.
@@ -318,7 +319,9 @@ Why it's built this way:
 - **Every other origin is reviewed like code.** Anything that loads from another site (analytics, a payment widget,
   user content on a storage host) adds its origin to the policy in a change of its own.
 
-Revisit when error tracking arrives: it brings a reporting endpoint, and with it `report-to`.
+Error tracking and analytics ([observability](observability.md)) changed nothing here: the browser sends to PostHog
+through our own origin (`/ingest`), and PostHog's scripts load from it under the nonce. A violation still shows only in
+the console; a `report-to` endpoint is for when one is worth collecting.
 
 ## Data
 

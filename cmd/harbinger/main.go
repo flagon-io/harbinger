@@ -36,6 +36,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/config"
 	"github.com/flagon-io/harbinger/internal/credential"
 	"github.com/flagon-io/harbinger/internal/database"
+	"github.com/flagon-io/harbinger/internal/errortracking"
 	"github.com/flagon-io/harbinger/internal/httpapi"
 	"github.com/flagon-io/harbinger/internal/mail"
 	"github.com/flagon-io/harbinger/internal/migrate"
@@ -138,9 +139,9 @@ func (p platform) internal() map[string]http.Handler {
 }
 
 // run serves the API on cfg's address and, when in.Port is set, the services' internal endpoints on theirs, until ctx
-// is done or either fails.
+// is done or either fails. A request's panic, or its 5xx's cause, is reported to tracker (nil: nowhere).
 func run(ctx context.Context, log *slog.Logger, cfg config.Config, in config.Internal, p platform,
-	services []service.Service) error {
+	tracker *errortracking.Tracker, services []service.Service) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	internalErr := make(chan error, 1)
@@ -152,7 +153,7 @@ func run(ctx context.Context, log *slog.Logger, cfg config.Config, in config.Int
 			cancel()
 		}()
 	}
-	err := server.Run(ctx, log, cfg.Addr(), server.New(log, cfg, p.edge(), services...))
+	err := server.Run(ctx, log, cfg.Addr(), server.New(log, cfg, p.edge(), services...).ReportTo(tracker))
 	cancel()
 	if ierr := <-internalErr; err == nil {
 		err = ierr
@@ -321,6 +322,12 @@ func serve(ctx context.Context, getenv func(string) string) error {
 	if err != nil {
 		return err
 	}
+	// Error tracking (PostHog): required outside local and test, as a project's key or "off".
+	tracker, err := errortracking.FromEnv(getenv, cfg.Env, cfg.Version, log)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tracker.Close() }()
 	dbURL, err := config.LocalDefault(getenv, cfg.Env, "DATABASE_URL", localDatabaseURL)
 	if err != nil {
 		return err
@@ -342,7 +349,7 @@ func serve(ctx context.Context, getenv func(string) string) error {
 		names[i] = svc.Name()
 	}
 	log.InfoContext(ctx, "hosting", "services", names)
-	return run(ctx, log, cfg, in, p, services)
+	return run(ctx, log, cfg, in, p, tracker, services)
 }
 
 // runMigrate applies the platform's and the hosted services' migrations. DATABASE_OWNER_URL must be set outside
