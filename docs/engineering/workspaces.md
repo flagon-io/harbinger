@@ -201,18 +201,22 @@ strangers, or removing people, is the kind of power a workspace should approve p
 
 ## The security log
 
-Each change writes the workspace's log ([the security log](apps.md#the-security-log)), through a small interface in
-`tenants` (`SecurityLog`), which `cmd/harbinger` wires to `internal/securitylog`:
+Each change writes the workspace's log ([the security log](apps.md#the-security-log), `internal/securitylog`) in the
+change's own transaction, so the change and its entries are written together, or none of them:
 
-| Action                                               | Written when                                  | Log                           |
-| ---------------------------------------------------- | --------------------------------------------- | ----------------------------- |
-| `workspace.invitation.created`, `.sent`, `.revoked`  | An invitation is sent, resent or revoked.     | The workspace's               |
-| `workspace.invitation.accepted`, `.declined`         | The invited person answers.                   | The workspace's; the person's |
-| `workspace.member.role_changed`, `.removed`, `.left` | A role changes; someone is removed or leaves. | The workspace's; the member's |
-| `workspace.renamed`, `workspace.slug_changed`        | Settings change.                              | The workspace's               |
-| `workspace.deleted`                                  | An owner deletes it.                          | The deleting owner's          |
+| Action                                               | Written when                                                      | Log                                   |
+| ---------------------------------------------------- | ----------------------------------------------------------------- | ------------------------------------- |
+| `workspace.invitation.created`, `.sent`, `.revoked`  | An invitation is sent, resent or revoked.                         | The workspace's                       |
+| `workspace.invitation.accepted`, `.declined`         | The invited person answers.                                       | The workspace's; the person's         |
+| `workspace.member.added`                             | Someone joins, by accepting an invitation.                        | The workspace's                       |
+| `workspace.member.role_changed`, `.removed`, `.left` | A role changes; someone is removed or leaves.                     | The workspace's; the member's         |
+| `workspace.ownership.granted`                        | Someone is made an owner: transferring ownership's first step.    | The workspace's; the new owner's      |
+| `workspace.renamed`, `workspace.slug_changed`        | Settings change.                                                  | The workspace's                       |
+| `workspace.deleted`                                  | An owner deletes it. Its log outlives it, but no one can read it. | The workspace's; the deleting owner's |
 
-Each entry holds who acted and the IDs of what they acted on: never an address or a name.
+Each entry holds who acted and the IDs of what they acted on: never an address or a name. Someone leaving or being
+removed also takes the workspace from their app grants for good ([only their workspaces](apps.md#consent)), which
+apps logs as `oauth.authorization.workspace_removed`.
 
 ## The www surface
 

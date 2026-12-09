@@ -17,7 +17,8 @@ tenant-owned: a workspace is the thing the others are owned by, and its ID is th
   members](../../docs/engineering/workspaces.md).
 - **Who people are** it asks identity, through identity's client (`services/identity/client`), over HTTP: never its
   tables or its Go package.
-- **What changes** it records to the security log (`securitylog.go`, `SecurityLog`), once one is wired in.
+- **What changes** it records to the security log (`internal/securitylog`, through `log.go`), in each change's own
+  transaction.
 
 The API addresses a workspace by its ID: `/workspaces/{workspaceId}`, and every service's routes under it. Its slug is
 a field, its address for people: `/<slug>` in www, and one day `<slug>.useharbinger.com`, so it's a DNS label, 3 to 40

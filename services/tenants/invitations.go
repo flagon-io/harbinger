@@ -19,6 +19,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/idempotency"
 	"github.com/flagon-io/harbinger/internal/mail"
 	"github.com/flagon-io/harbinger/internal/scope"
+	"github.com/flagon-io/harbinger/internal/securitylog"
 	"github.com/flagon-io/harbinger/services/tenants/internal/store"
 )
 
@@ -217,8 +218,11 @@ func (s *Service) createInvitation(ctx context.Context, in *createInvitationInpu
 		if w, err = q.CurrentWorkspace(ctx); err != nil {
 			return err
 		}
-		inv, err = q.CreateInvitation(ctx, params)
-		return err
+		if inv, err = q.CreateInvitation(ctx, params); err != nil {
+			return err
+		}
+		return record(ctx, tx, m.Workspace, securitylog.Event{Action: securitylog.InvitationCreated, User: user,
+			Subjects: map[string]uuid.UUID{"invitation_id": inv.ID}})
 	})
 	if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok && strings.HasPrefix(pgErr.ConstraintName, "invitations_tenant_id_") {
 		field := "body.email"
@@ -230,8 +234,6 @@ func (s *Service) createInvitation(ctx context.Context, in *createInvitationInpu
 	if err != nil {
 		return nil, err
 	}
-	s.record(ctx, m.Workspace, LogEvent{Action: ActionInvitationCreated, User: user,
-		Subjects: map[string]uuid.UUID{"invitation_id": inv.ID}})
 	s.send(ctx, w, inv)
 	out, err := s.toInvitations(ctx, inv)
 	if err != nil {
@@ -262,14 +264,15 @@ func (s *Service) resendInvitation(ctx context.Context, in *InvitationPath) (*in
 		if w, err = q.CurrentWorkspace(ctx); err != nil {
 			return err
 		}
-		inv, err = q.ResendInvitation(ctx, id)
-		return err
+		if inv, err = q.ResendInvitation(ctx, id); err != nil {
+			return err
+		}
+		return record(ctx, tx, m.Workspace, securitylog.Event{Action: securitylog.InvitationSent, User: user,
+			Subjects: map[string]uuid.UUID{"invitation_id": inv.ID}})
 	})
 	if err != nil {
 		return nil, err
 	}
-	s.record(ctx, m.Workspace, LogEvent{Action: ActionInvitationSent, User: user,
-		Subjects: map[string]uuid.UUID{"invitation_id": inv.ID}})
 	s.send(ctx, w, inv)
 	out, err := s.toInvitations(ctx, inv)
 	if err != nil {
@@ -287,15 +290,16 @@ func (s *Service) revokeInvitation(ctx context.Context, in *InvitationPath) (*st
 	if err != nil {
 		return nil, errNoInvitation
 	}
-	err = s.onInvitation(ctx, m, id, func(_ pgx.Tx, q *store.Queries) error {
-		_, err := q.DeleteInvitation(ctx, id)
-		return err
+	err = s.onInvitation(ctx, m, id, func(tx pgx.Tx, q *store.Queries) error {
+		if _, err := q.DeleteInvitation(ctx, id); err != nil {
+			return err
+		}
+		return record(ctx, tx, m.Workspace, securitylog.Event{Action: securitylog.InvitationRevoked, User: user,
+			Subjects: map[string]uuid.UUID{"invitation_id": id}})
 	})
 	if err != nil {
 		return nil, err
 	}
-	s.record(ctx, m.Workspace, LogEvent{Action: ActionInvitationRevoked, User: user,
-		Subjects: map[string]uuid.UUID{"invitation_id": id}})
 	return nil, nil
 }
 

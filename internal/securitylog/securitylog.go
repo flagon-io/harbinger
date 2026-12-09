@@ -46,6 +46,20 @@ const (
 	AuthorizationWorkspaceRemoved = "oauth.authorization.workspace_removed"
 	RefreshTokenReused            = "oauth.refresh_token.reused"
 	TokenRevoked                  = "oauth.token.revoked"
+
+	InvitationCreated  = "workspace.invitation.created"
+	InvitationSent     = "workspace.invitation.sent"
+	InvitationRevoked  = "workspace.invitation.revoked"
+	InvitationAccepted = "workspace.invitation.accepted"
+	InvitationDeclined = "workspace.invitation.declined"
+	MemberAdded        = "workspace.member.added"
+	MemberRoleChanged  = "workspace.member.role_changed"
+	OwnershipGranted   = "workspace.ownership.granted"
+	MemberRemoved      = "workspace.member.removed"
+	MemberLeft         = "workspace.member.left"
+	WorkspaceRenamed   = "workspace.renamed"
+	SlugChanged        = "workspace.slug_changed"
+	WorkspaceDeleted   = "workspace.deleted"
 )
 
 // Event is one entry: an action, who did it, and the IDs of what it was done to, by name (authorization_id).

@@ -44,8 +44,6 @@ type Service struct {
 	keys *idempotency.Keys
 	// people is identity's client: who members are, and the addresses a person has verified.
 	people *client.Client
-	// log is the security log, or nil, recording nothing.
-	log SecurityLog
 	// mail sends invitations, composed on layout (WithLayout), which links them to www in its environment.
 	mail      mail.Sender
 	layout    mail.Layout

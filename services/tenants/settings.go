@@ -15,6 +15,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/auth"
 	"github.com/flagon-io/harbinger/internal/database"
 	"github.com/flagon-io/harbinger/internal/httpapi"
+	"github.com/flagon-io/harbinger/internal/securitylog"
 	"github.com/flagon-io/harbinger/services/tenants/internal/store"
 )
 
@@ -99,25 +100,29 @@ func (s *Service) updateWorkspace(ctx context.Context, in *updateWorkspaceInput)
 		if after, err = q.UpdateWorkspace(ctx, params); err != nil {
 			return err
 		}
-		if after.Slug == before.Slug {
-			return nil
+		if after.Slug != before.Slug {
+			if err := q.KeepSlug(ctx, store.KeepSlugParams{OldSlug: before.Slug,
+				CurrentSlug: after.Slug}); err != nil {
+				return err
+			}
+			if err := q.HoldSlug(ctx, before.Slug); err != nil {
+				return err
+			}
+			if err := record(ctx, tx, m.Workspace, securitylog.Event{Action: securitylog.SlugChanged,
+				User: user}); err != nil {
+				return err
+			}
 		}
-		if err := q.KeepSlug(ctx, store.KeepSlugParams{OldSlug: before.Slug, CurrentSlug: after.Slug}); err != nil {
-			return err
+		if after.Name != before.Name {
+			return record(ctx, tx, m.Workspace, securitylog.Event{Action: securitylog.WorkspaceRenamed, User: user})
 		}
-		return q.HoldSlug(ctx, before.Slug)
+		return nil
 	})
 	if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok && pgErr.ConstraintName == "workspaces_slug_key" {
 		return nil, slugTaken()
 	}
 	if err != nil {
 		return nil, err
-	}
-	if after.Name != before.Name {
-		s.record(ctx, m.Workspace, LogEvent{Action: ActionRenamed, User: user})
-	}
-	if after.Slug != before.Slug {
-		s.record(ctx, m.Workspace, LogEvent{Action: ActionSlugChanged, User: user})
 	}
 	return &workspaceOutput{Body: Workspace{ID: after.ID.String(), Slug: after.Slug, Name: after.Name, Role: m.Role,
 		CreatedAt: after.CreatedAt.UTC()}}, nil
@@ -147,13 +152,15 @@ func (s *Service) deleteWorkspace(ctx context.Context, in *deleteWorkspaceInput)
 		if err := q.ReleaseOwnSlugs(ctx, nil); err != nil { // its old slugs are free, as its slug is
 			return err
 		}
-		_, err = q.DeleteWorkspace(ctx)
-		return err
+		if _, err := q.DeleteWorkspace(ctx); err != nil {
+			return err
+		}
+		// The workspace's log outlives it, but no one can read it any more: the deleting owner's own log says it too.
+		return record(ctx, tx, m.Workspace, securitylog.Event{Action: securitylog.WorkspaceDeleted, User: user,
+			Subjects: map[string]uuid.UUID{"workspace_id": m.Workspace}}, user)
 	})
 	if err != nil {
 		return nil, err
 	}
-	s.record(ctx, uuid.Nil(), LogEvent{Action: ActionDeleted, User: user,
-		Subjects: map[string]uuid.UUID{"workspace_id": m.Workspace}}, user)
 	return nil, nil
 }

@@ -16,6 +16,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/database"
 	"github.com/flagon-io/harbinger/internal/httpapi"
 	"github.com/flagon-io/harbinger/internal/idempotency"
+	"github.com/flagon-io/harbinger/internal/securitylog"
 	"github.com/flagon-io/harbinger/services/tenants/internal/store"
 )
 
@@ -169,15 +170,19 @@ func (s *Service) acceptInvitation(ctx context.Context, in *myInvitationInput) (
 		if _, err := q.DeleteInvitation(ctx, inv.ID); err != nil {
 			return err
 		}
-		w, err = q.CurrentWorkspace(ctx)
-		return err
+		if w, err = q.CurrentWorkspace(ctx); err != nil || !joined {
+			return err
+		}
+		subjects := map[string]uuid.UUID{"invitation_id": row.ID, "member_id": user}
+		if err := record(ctx, tx, row.TenantID, securitylog.Event{Action: securitylog.InvitationAccepted,
+			User: user, Subjects: subjects}, user); err != nil {
+			return err
+		}
+		return record(ctx, tx, row.TenantID, securitylog.Event{Action: securitylog.MemberAdded, User: user,
+			Subjects: subjects})
 	})
 	if err != nil {
 		return nil, err
-	}
-	if joined {
-		s.record(ctx, row.TenantID, LogEvent{Action: ActionInvitationAccepted, User: user,
-			Subjects: map[string]uuid.UUID{"invitation_id": row.ID, "member_id": user}}, user)
 	}
 	return &workspaceOutput{Location: "/workspaces/" + w.ID.String(), Body: Workspace{ID: w.ID.String(),
 		Slug: w.Slug, Name: w.Name, Role: auth.Role(role), CreatedAt: w.CreatedAt.UTC()}}, nil
@@ -189,19 +194,18 @@ func (s *Service) declineInvitation(ctx context.Context, in *myInvitationInput) 
 	if err != nil {
 		return nil, err
 	}
-	var deleted int64
-	err = s.asInvitee(ctx, user, emails, func(q *store.Queries) (err error) {
-		deleted, err = q.DeleteInvitation(ctx, row.ID)
-		return err
+	err = s.asInvitee(ctx, user, emails, func(tx pgx.Tx, q *store.Queries) error {
+		if deleted, err := q.DeleteInvitation(ctx, row.ID); err != nil {
+			return err
+		} else if deleted == 0 {
+			return errNoInvitation
+		}
+		return record(ctx, tx, row.TenantID, securitylog.Event{Action: securitylog.InvitationDeclined, User: user,
+			Subjects: map[string]uuid.UUID{"invitation_id": row.ID}}, user)
 	})
 	if err != nil {
 		return nil, err
 	}
-	if deleted == 0 {
-		return nil, errNoInvitation
-	}
-	s.record(ctx, row.TenantID, LogEvent{Action: ActionInvitationDeclined, User: user,
-		Subjects: map[string]uuid.UUID{"invitation_id": row.ID}}, user)
 	return nil, nil
 }
 
@@ -235,7 +239,7 @@ func (s *Service) invitationsTo(ctx context.Context, user uuid.UUID, params stor
 	}
 	params.UserID, params.Emails = user, emails
 	var rows []store.InviteeInvitationsRow
-	err = s.asInvitee(ctx, user, emails, func(q *store.Queries) (err error) {
+	err = s.asInvitee(ctx, user, emails, func(_ pgx.Tx, q *store.Queries) (err error) {
 		rows, err = q.InviteeInvitations(ctx, params)
 		return err
 	})
@@ -243,13 +247,14 @@ func (s *Service) invitationsTo(ctx context.Context, user uuid.UUID, params stor
 }
 
 // asInvitee runs fn as user, seeing the invitations to them and to emails, their verified addresses.
-func (s *Service) asInvitee(ctx context.Context, user uuid.UUID, emails []string, fn func(*store.Queries) error) error {
+func (s *Service) asInvitee(ctx context.Context, user uuid.UUID, emails []string,
+	fn func(pgx.Tx, *store.Queries) error) error {
 	return database.AsUser(ctx, s.pool, user, func(tx pgx.Tx) error {
 		q := store.New(tx)
 		if err := q.SetUserEmails(ctx, emails); err != nil {
 			return err
 		}
-		return fn(q)
+		return fn(tx, q)
 	})
 }
 
