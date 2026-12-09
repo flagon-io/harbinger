@@ -64,7 +64,8 @@ func TestLandingListsTheTools(t *testing.T) {
 }
 
 // The address and its Copy button stand alone, signing in instead of a key is said in the steps, and the masthead
-// draws Harbinger's mark from the same shape brand.ts does, so a redrawn mark that isn't carried here fails.
+// draws Harbinger's mark, and its streak from the mark's blade, from the same shape brand.ts does, so a redrawn mark
+// that isn't carried here fails.
 func TestLandingShowsTheMarkAndTheSteps(t *testing.T) {
 	t.Parallel()
 	body := landing(t, nil).Body.String()
@@ -86,8 +87,10 @@ func TestLandingShowsTheMarkAndTheSteps(t *testing.T) {
 	if m == nil {
 		t.Fatal("brand.ts has no mark")
 	}
+	// The streak is the mark's own blade, its third shape, after the two stems.
+	blade := strings.SplitAfterN(string(m[3]), "Z", 3)[2]
 	for _, want := range []string{`<svg class="mark" viewBox="0 0 ` + string(m[1]) + ` ` + string(m[2]) + `"`,
-		`d="` + string(m[3]) + `"`} {
+		`d="` + string(m[3]) + `"`, `<svg class="streak" viewBox="16 4 94 50" preserveAspectRatio="none" focusable="false"><path fill="currentColor" d="` + blade + `"`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("the masthead's mark lacks %s", want)
 		}

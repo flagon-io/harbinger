@@ -5,16 +5,16 @@ need, and ours beside them (`LogoMark`, `Wordmark`, the brand graphics (`Module`
 `ThemeToggle`, `CompactFooter`, `SocialIcon`, `ComingSoon`, `NotFound`, `ErrorState`, `FormField`, `lib/fonts`, `lib/brand`, `lib/icons`, `lib/social-icons`,
 `lib/og-image`). Both web apps import from it; neither styles its own button.
 
-| Path                     | What                                                                                                                  |
-| ------------------------ | --------------------------------------------------------------------------------------------------------------------- |
-| `src/styles/globals.css` | The structure: shadcn's token names and ours, Tailwind's mapping, the layout's measures, our rules                    |
-| `src/themes/<brand>.css` | A brand: every token's value, light and dark, its faces, corners and streak, under `data-brand`                       |
-| `src/components/ui/`     | shadcn's, as its CLI writes them: `@harbinger/ui/components/ui/<name>`                                                |
-| `src/components/`        | Ours: `@harbinger/ui/components/<name>`                                                                               |
-| `src/lib/`               | shadcn's `utils` (`cn`) and `highlighter`; our `fonts`, `brands` (which one), `brand` (the mark), `icons`, `og-image` |
-| `src/fonts/`             | The faces the link cards are drawn in, as files, with their licenses                                                  |
-| `scripts/icons.ts`       | Draws every icon file from the mark (`make icons`); `make generate-check` keeps them current                          |
-| `components.json`        | shadcn's CLI settings, so `add` writes here with our import paths                                                     |
+| Path                     | What                                                                                                                                   |
+| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/styles/globals.css` | The structure: shadcn's token names and ours, Tailwind's mapping, the layout's measures, our rules                                     |
+| `src/themes/<brand>.css` | A brand: every token's value, light and dark, its faces, corners and streak, under `data-brand`                                        |
+| `src/components/ui/`     | shadcn's, as its CLI writes them: `@harbinger/ui/components/ui/<name>`                                                                 |
+| `src/components/`        | Ours: `@harbinger/ui/components/<name>`                                                                                                |
+| `src/lib/`               | shadcn's `utils` (`cn`) and `highlighter`; our `fonts`, `brands` (which one), `brand` (the mark), `icons`, `og-image`                  |
+| `src/fonts/`             | The faces the link cards are drawn in, as files, with their licenses                                                                   |
+| `scripts/icons.ts`       | Draws every icon file from the mark, and the emails' wordmark from the lockup (`make icons`); `make generate-check` keeps them current |
+| `components.json`        | shadcn's CLI settings, so `add` writes here with our import paths                                                                      |
 
 The baselines, what's here and how to add a component are in the docs' Design system section (`/design-system`,
 outside production).

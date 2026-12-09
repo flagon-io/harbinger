@@ -29,8 +29,13 @@ async function lockupPixels() {
       else if (r > 200 && g > 200 && b > 170) name.push([x, y]);
     }
   }
-  return { mark, name };
+  return { mark, name, image };
 }
+
+// How much of a pixel the mark covers, by its green, and the name, by its blue: on void, each blends from its own
+// color down to the ground, so the fraction finds an edge to within a pixel's part. Zero where it's the other's.
+const acidCover = ([r, g, b]: number[]) => (g - b > 20 && g > r ? (g - 10) / (255 - 10) : 0);
+const boneCover = ([r, g, b]: number[]) => (r > 20 && Math.abs(r - b) < 30 && g <= r + 10 ? (b - 12) / (218 - 12) : 0);
 
 // The card's cap height, in pixels: 0.8 of the wordmark's 46-pixel size.
 const cap = 0.8 * 46;
@@ -45,20 +50,28 @@ test("the lead lockup's mark stands on the name's baseline, as Wordmark sets it"
   );
 });
 
-test("the lead lockup's blade reaches over the A and clears it", async () => {
-  const { mark, name } = await lockupPixels();
-  const left = Math.min(...mark.map(([x]) => x));
-  const stemRight = left + leadLayout().stemRight * cap;
-  const blade = mark.filter(([x]) => x > stemRight + 1);
+test("the lead lockup's A stands clear of the hook, the face's H-A space past its tip", async () => {
+  const { mark, name, image } = await lockupPixels();
   const nameLeft = Math.min(...name.map(([x]) => x));
   assert.ok(
-    blade.some(([x]) => x > nameLeft),
-    "the blade reaches over the name's first letter",
+    mark.every(([x]) => x < nameLeft),
+    "the hook reaches over the name's first letter",
   );
-  let nearest = Infinity;
-  for (const [bx, by] of blade) for (const [nx, ny] of name) nearest = Math.min(nearest, Math.hypot(bx - nx, by - ny));
-  assert.ok(nearest > 0.1 * cap, `the blade clears the A by ${nearest.toFixed(1)} pixels`);
-  // The A's foot is as far from the right stem as the face sets an A after an H.
-  const gap = nameLeft - stemRight;
-  assert.ok(Math.abs(gap / cap - leadLockup.space) < 0.05, `the A's foot ${(gap / cap).toFixed(3)} cap heights on`);
+  // At the tip's height, the A's left side is the face's space between an H and an A past it: measured on the tip's
+  // row, from the needle's last partly covered pixel to the A's first, each edge placed by how much it covers.
+  let tip = { x: 0, y: 0 };
+  for (let y = 0; y < 140; y++) {
+    for (let x = 60; x < nameLeft; x++) {
+      const edge = x + acidCover(image.at(x, y));
+      if (acidCover(image.at(x, y)) > 0.1 && edge > tip.x) tip = { x: edge, y };
+    }
+  }
+  let aLeft = Infinity;
+  for (let x = Math.floor(tip.x); x < nameLeft + 40 && aLeft === Infinity; x++) {
+    const cover = boneCover(image.at(x, tip.y));
+    if (cover > 0.1) aLeft = x + 1 - cover;
+  }
+  const gap = aLeft - tip.x;
+  assert.ok(Math.abs(gap - leadLockup.space * cap) <= 1.5, `the A ${gap.toFixed(1)} pixels past the tip`);
+  assert.ok(Math.abs(leadLayout().aOrigin + leadLayout().aEdge - leadLayout().tip.x - leadLockup.space) < 1e-9);
 });

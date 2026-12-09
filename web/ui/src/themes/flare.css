@@ -47,9 +47,9 @@
      their outline's color): void under the deep shade in light, Acid's deep shade under Acid in dark. */
   --cta-offset: 0.3em;
   --cta-edge: oklch(0.147 0.005 308.09); /* void #0b0a0c */
-  /* The streak: the mark's blade drawn free of the H, a crescent that tapers to a point at its tail and runs to the
-     blade's tip at the upper right, stretched to its box (a mask, filled with the signal). */
-  --streak: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='16 0 76 48' preserveAspectRatio='none'%3E%3Cpath d='M16 44C38 22 66 8 90 2C80 21 44 40 16 44Z'/%3E%3C/svg%3E");
+  /* The streak: the mark's blade drawn free of the H, a crescent that tapers to a point at its tail, crests and hooks
+     down to the blade's tip at the right, stretched to its box (a mask, filled with the signal). */
+  --streak: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='16 10 94 40' preserveAspectRatio='none'%3E%3Cpath d='M16 50C44 22 94 -8 108 28C98 14 64 22 16 50Z'/%3E%3C/svg%3E");
 
   /* Light: bone, white surfaces, void text. */
   --background: oklch(0.956 0.011 84.58); /* bone #f4f0e8 */

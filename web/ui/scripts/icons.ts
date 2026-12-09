@@ -5,7 +5,8 @@
 //
 // Each site gets the favicon as an SVG that follows the system's theme (app/icon.svg) and as favicon.ico for what
 // reads no SVG; the home screen's icon for iOS (app/apple-icon.png); and the manifest's icons (public/icons/). The MCP
-// page embeds the same favicon, and brand/ keeps the app icon and the favicon as files to download.
+// page embeds the same favicon, and brand/ keeps the app icon and the favicon as files to download. The emails'
+// wordmark (www's public/brand/email) is brand/'s lockup on its own ground, drawn the same way.
 //
 // PNGs are rendered by next/og, the renderer the sites already ship (Satori and resvg, in WebAssembly), so the same
 // shapes come out byte for byte the same on every machine.
@@ -14,16 +15,37 @@ import { fileURLToPath } from "node:url";
 
 import { ImageResponse } from "next/og.js";
 
+import { pageColors, palette } from "../src/lib/brand.ts";
 import { appIcon, favicon, svgDataUrl, type IconShape } from "../src/lib/icons.ts";
 
 const repo = new URL("../../../", import.meta.url);
 
-/** A PNG of an SVG document, size pixels square. */
-async function png(document: string, size: number): Promise<Buffer> {
-  const element = { type: "img", props: { src: svgDataUrl(document), width: size, height: size } };
+/** A PNG of an SVG document, width by height pixels: square unless a height is given. */
+async function png(document: string, width: number, height = width): Promise<Buffer> {
+  const element = { type: "img", props: { src: svgDataUrl(document), width, height } };
   // ImageResponse's types want a React element; the plain object is what JSX would have made.
-  const image = new ImageResponse(element as unknown as React.ReactElement, { width: size, height: size });
+  const image = new ImageResponse(element as unknown as React.ReactElement, { width, height });
   return Buffer.from(await image.arrayBuffer());
+}
+
+/**
+ * The emails' wordmark (internal/mail, wordmark, which shows it at 226 by 40): brand/'s lockup, as wide as the image
+ * less a margin of four pixels either side and centered on its height, on a ground of its own so it reads whatever a
+ * client does to the colors around it: void on the light page's ground, bone on void. Drawn at scale times that size.
+ */
+function emailWordmark(color: "void" | "bone", scale: number): Promise<Buffer> {
+  const lockup = readFileSync(new URL(`brand/harbinger-lockup-${color}.svg`, repo), "utf8");
+  const [, box, body] = /viewBox="([^"]+)".*?<\/title>(.*)<\/svg>/s.exec(lockup)!;
+  const [minX, minY, w, h] = box.split(" ").map(Number);
+  const [width, height, margin] = [226 * scale, 40 * scale, 4 * scale];
+  const fit = (width - 2 * margin) / w;
+  const top = (height - h * fit) / 2;
+  const ground = color === "void" ? pageColors.light : palette.void;
+  const document =
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}">` +
+    `<rect width="${width}" height="${height}" fill="${ground}"/>` +
+    `<g transform="translate(${margin} ${top}) scale(${fit}) translate(${-minX} ${-minY})">${body}</g></svg>`;
+  return png(document, width, height);
 }
 
 /**
@@ -66,6 +88,10 @@ const files: Record<string, () => string | Promise<Buffer>> = {
   "brand/harbinger-app-icon.svg": () => appIcon(1024, "rounded", "Harbinger"),
   "brand/harbinger-favicon.svg": () => favicon(),
   "internal/mcp/favicon.svg": () => favicon(),
+  "web/www/public/brand/email/wordmark-void-on-bone.png": () => emailWordmark("void", 1),
+  "web/www/public/brand/email/wordmark-void-on-bone@2x.png": () => emailWordmark("void", 2),
+  "web/www/public/brand/email/wordmark-bone-on-void.png": () => emailWordmark("bone", 1),
+  "web/www/public/brand/email/wordmark-bone-on-void@2x.png": () => emailWordmark("bone", 2),
 };
 for (const app of ["www", "app", "docs"]) {
   Object.assign(files, {

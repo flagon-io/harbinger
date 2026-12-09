@@ -103,12 +103,12 @@ type logo struct {
 }
 
 // wordmark is the one place every email's wordmark is named: its two files on www (web/www/public/brand/email, the
-// docs gallery's assets keyed by the same names) and the size it's shown at. A new wordmark changes these and nothing
-// else.
+// docs gallery's assets keyed by the same names, drawn by make icons from brand/'s lockup at this size) and the size
+// it's shown at. A new wordmark changes these and nothing else.
 var wordmark = logo{
 	Light:  "/brand/email/wordmark-void-on-bone@2x.png",
 	Dark:   "/brand/email/wordmark-bone-on-void@2x.png",
-	Width:  218,
+	Width:  226,
 	Height: 40,
 }
 

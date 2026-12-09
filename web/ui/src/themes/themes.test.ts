@@ -99,7 +99,7 @@ const ends = (d: string) => {
   return [start, ...curves.map((c) => c.slice(-2))].map(([x, y]) => ({ x, y }));
 };
 
-test("flare's streak is the blade drawn free: tapered to a point at its tail, sharp at the blade's tip", () => {
+test("flare's streak is the blade drawn free: tapered to a point at its tail, hooked down to the blade's tip", () => {
   const streak = decodeURIComponent(/--streak: url\("data:image\/svg\+xml,([^"]+)"\)/.exec(read("./flare.css"))![1]);
   assert.match(streak, /preserveAspectRatio='none'/);
   const d = /d='([^']+)'/.exec(streak)![1];
@@ -108,8 +108,9 @@ test("flare's streak is the blade drawn free: tapered to a point at its tail, sh
   assert.match(d, /^M[^MLHVZ]*C[^MLHVZ]*C[^MLHVZ]*Z$/, d);
   const [tail, tip, back] = ends(d);
   assert.deepEqual(back, tail, "the tail closes on a point");
-  const blade = mark.d.slice(mark.d.lastIndexOf("M"));
-  const bladeTip = ends(blade)[1];
-  assert.deepEqual(tip, bladeTip, "the tip is the blade's");
-  assert.ok(tail.x < tip.x && tail.y > tip.y, "it rises to the upper right");
+  assert.deepEqual(tip, mark.tip, "the tip is the blade's");
+  assert.ok(tail.x < tip.x && tail.y > tip.y, "it rises to the right");
+  // Its back crests above the tip, as the blade's does, so the tip hooks down at its end.
+  const crest = Number(/C[\d.-]+ [\d.-]+ [\d.-]+ (-?[\d.]+) /.exec(d)![1]);
+  assert.ok(crest < tip.y, "the back crests above the tip");
 });
