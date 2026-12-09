@@ -1,0 +1,72 @@
+import assert from "node:assert/strict";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+
+import { loadAllowlist } from "./allowlist.ts";
+import { docsRoutes, gallery, pageName, pages, wwwRoutes } from "./pages.ts";
+import { appRoutes, docsFiles } from "./routes.ts";
+
+// A new page in either app has to be scanned, or excused with a reason, before this passes.
+test("every www route has its say in pages.ts, and every say has its route", () => {
+  assert.deepEqual(Object.keys(wwwRoutes).sort(), appRoutes("www"));
+});
+
+test("every docs route has its say in pages.ts, and every say has its route", () => {
+  assert.deepEqual(Object.keys(docsRoutes).sort(), appRoutes("docs"));
+});
+
+test("an excused route says why", () => {
+  for (const [route, say] of Object.entries({ ...wwwRoutes, ...docsRoutes })) {
+    if (!Array.isArray(say)) assert.ok(say.skip.trim().length >= 20, `${route} doesn't say why it isn't scanned`);
+  }
+});
+
+// The gallery comes from its meta.json files: a page written but left out of them would be missed, so it fails here.
+test("the gallery is every component's page and every email's, none left out of its meta.json", () => {
+  const files = [...docsFiles("/design-system/components"), ...docsFiles("/design-system/emails")];
+  assert.deepEqual([...gallery].sort(), files);
+  assert.ok(gallery.includes("/design-system/components/button"));
+  assert.ok(gallery.includes("/design-system/emails/identity/sign-in-code"));
+});
+
+test("routes are read as Next.js reads them: groups left out of the path, private folders left out", () => {
+  const routes = appRoutes("www");
+  assert.ok(routes.includes("/login"), "(auth)/login");
+  assert.ok(routes.includes("/privacy"), "(site)/(legal)/privacy");
+  assert.ok(routes.includes("/settings/tokens/[tokenId]"));
+  assert.ok(!routes.some((r) => r.includes("(") || r.includes("/_")));
+});
+
+test("each page is named once", () => {
+  const names = pages().map(pageName);
+  assert.deepEqual(names, [...new Set(names)]);
+});
+
+test("every allowlist entry names a page the scan visits", () => {
+  const names = new Set(pages().map(pageName));
+  for (const entry of loadAllowlist()) {
+    assert.ok(names.has(entry.page), `allowlist.json names "${entry.page}", which isn't scanned`);
+  }
+});
+
+test("the allowlist refuses an entry without a page, a rule or a reason, and a repeated one", () => {
+  const dir = mkdtempSync(join(tmpdir(), "allowlist-"));
+  const load = (entries: unknown) => {
+    const file = join(dir, "allowlist.json");
+    writeFileSync(file, JSON.stringify(entries));
+    return () => loadAllowlist(file);
+  };
+  const ok = {
+    page: "www /login",
+    rule: "color-contrast",
+    reason: "The brand's red on white, until the palette changes.",
+  };
+  assert.equal(load([ok])().length, 1);
+  assert.throws(load([{ ...ok, page: "*" }]), /names no page/);
+  assert.throws(load([{ ...ok, rule: "" }]), /names no rule/);
+  assert.throws(load([{ ...ok, reason: "known" }]), /doesn't say why/);
+  assert.throws(load([ok, ok]), /repeats/);
+  assert.throws(load([{ ...ok, everywhere: true }]), /fields it shouldn't/);
+});

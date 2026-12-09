@@ -19,6 +19,7 @@ built, and why: [docs/engineering/architecture.md](docs/engineering/architecture
 | `web/docs/`          | The documentation site: Next.js on Fumadocs, served at `docs.`.                                  |
 | `web/ui/`            | The design system: shadcn/ui's components (Base UI), our tokens, themes and faces.               |
 | `web/config/`        | What the web apps share: the environment check at boot, and the headers on every response.       |
+| `web/a11y/`          | The accessibility checks, in a browser: axe, each page's structure, the keyboard (`make a11y`).  |
 | `compose.yml`        | Local Postgres (`make up`).                                                                      |
 | `.docker/`           | The images: the API, and the web apps (a target each).                                           |
 | `.deploy/fly/<env>/` | Each environment's Fly apps.                                                                     |
