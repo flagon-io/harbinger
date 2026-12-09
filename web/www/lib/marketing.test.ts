@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
-import { existsSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 
 import { comingSoonRedirect } from "@harbinger/config";
 
-import { mainLinks, publicPaths } from "./marketing.ts";
+import { contactEmail, legalEmail, mainLinks, privacyEmail, publicPaths, securityEmail } from "./marketing.ts";
 
 const app = fileURLToPath(new URL("../app", import.meta.url));
 
@@ -41,6 +41,27 @@ test("coming soon closes every public page but home", () => {
   for (const path of publicPaths) {
     assert.equal(comingSoonRedirect(path), path === "/" ? null : "/", path);
   }
+});
+
+test("each kind of question has its own address, on the domain that receives it", () => {
+  const addresses = [contactEmail, privacyEmail, legalEmail, securityEmail];
+  for (const address of addresses) assert.match(address, /^[a-z]+@useharbinger\.com$/, address);
+  assert.equal(new Set(addresses).size, addresses.length, "no two kinds share one");
+  assert.ok(!addresses.some((address) => address.startsWith("hello@")), "hello@ was never a mailbox");
+});
+
+// The repository's own pages can't import an address, so they're checked against the one the site uses.
+test("SECURITY.md and TRADEMARKS.md give the addresses the site does", () => {
+  const read = (name: string) => readFileSync(fileURLToPath(new URL(`../../../${name}`, import.meta.url)), "utf8");
+  const security = read("SECURITY.md");
+  const trademarks = read("TRADEMARKS.md");
+  assert.ok(security.includes(securityEmail), "SECURITY.md falls back to the security address");
+  assert.ok(
+    security.indexOf("security/advisories/new") < security.indexOf(securityEmail),
+    "GitHub first, email the fallback",
+  );
+  assert.ok(trademarks.includes(`<${legalEmail}>`), "TRADEMARKS.md asks for permission at the legal address");
+  for (const text of [security, trademarks]) assert.doesNotMatch(text, /hello@/);
 });
 
 test("the header links only to public pages", () => {

@@ -1,11 +1,12 @@
 import Link from "next/link";
 import type { Metadata } from "next";
 
+import { privacyEmail } from "@/lib/marketing";
 import { publicPage } from "@/lib/metadata";
 import { pages } from "@/lib/pages";
 
 import { textLink } from "../../marketing";
-import { LegalList, LegalPage, LegalSection, legalEmail } from "../legal-page";
+import { LegalList, LegalPage, LegalSection } from "../legal-page";
 
 export const metadata: Metadata = publicPage(pages.privacy);
 
@@ -207,8 +208,8 @@ export default function PrivacyPolicy() {
       <LegalSection id="contact" title="Contact">
         <p>
           Questions about your data, or a request about it: write to{" "}
-          <a href={`mailto:${legalEmail}`} className={textLink}>
-            {legalEmail}
+          <a href={`mailto:${privacyEmail}`} className={textLink}>
+            {privacyEmail}
           </a>
           , or find us through the{" "}
           <Link href="/contact" className={textLink}>

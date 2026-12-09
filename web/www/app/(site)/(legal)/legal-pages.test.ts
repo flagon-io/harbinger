@@ -32,6 +32,11 @@ registerHooks({
   },
 });
 
+const { legalEmail, privacyEmail, securityEmail } = await import("../../../lib/marketing.ts");
+
+// An address, as the pattern of a link that writes to it.
+const mailto = (address: string) => new RegExp(`href="mailto:${address.replaceAll(".", "\\.")}"`);
+
 async function render(path: string): Promise<string> {
   const { default: Page } = await import(path);
   return renderToStaticMarkup(createElement(Page));
@@ -115,6 +120,10 @@ for (const [name, page] of Object.entries(pages)) {
     assert.doesNotMatch(markup, /Not yet published|is being written/, "no placeholder is left");
   });
 
+  test(`${name}: names no address that doesn't exist`, () => {
+    assert.doesNotMatch(markup, /hello@/);
+  });
+
   test(`${name}: one h1, then its sections, each under an h2, in order`, () => {
     assert.equal(markup.match(/<h1\b/g)?.length, 1);
     assert.doesNotMatch(markup, /<h[3-6]\b/, "no heading skips a level");
@@ -141,9 +150,10 @@ test("privacy: describes PostHog as it's set up", () => {
   assert.match(analytics, /masks every input/);
 });
 
-test("privacy: says how to reach us, by email and through the contact page", () => {
+test("privacy: says how to reach us, by the privacy address and through the contact page", () => {
   const contact = section(html.privacy, "contact");
-  assert.match(contact, /href="mailto:hello@useharbinger\.com"/);
+  assert.equal(privacyEmail, "privacy@useharbinger.com");
+  assert.match(contact, mailto(privacyEmail));
   assert.match(contact, /href="\/contact"/);
 });
 
@@ -158,6 +168,13 @@ test("terms: the plans as the pricing says them, from its own numbers", async ()
   assert.match(plans, /href="\/pricing"/);
 });
 
+test("terms: says how to reach us, by the legal address and through the contact page", () => {
+  const contact = section(html.terms, "contact");
+  assert.equal(legalEmail, "legal@useharbinger.com");
+  assert.match(contact, mailto(legalEmail));
+  assert.match(contact, /href="\/contact"/);
+});
+
 test("terms: the code's license is separate, and no uptime guarantee is promised", () => {
   assert.match(section(html.terms, "open-source"), /MIT License/);
   assert.match(section(html.terms, "availability"), /No plan comes with an uptime guarantee/);
@@ -168,7 +185,8 @@ test("security: says first how to report a vulnerability privately, where securi
   assert.ok(html.security.indexOf('id="report"') < html.security.indexOf('id="workspaces-apart"'));
   assert.match(report, /href="https:\/\/github\.com\/flagon-io\/harbinger\/security\/advisories\/new"/);
   assert.ok(report.indexOf("security/advisories/new") < report.indexOf("mailto:"), "GitHub first, email the fallback");
-  assert.match(report, /href="mailto:hello@useharbinger\.com"/);
+  assert.equal(securityEmail, "security@useharbinger.com");
+  assert.match(report, mailto(securityEmail));
   assert.match(report, /href="\/\.well-known\/security\.txt"/);
 });
 

@@ -2,7 +2,7 @@ import Link from "next/link";
 import type { Metadata } from "next";
 
 import { DocsLink, MarketingPage, PageHero, Points, Section, textLink } from "../marketing";
-import { discordUrl, issuesUrl } from "@/lib/marketing";
+import { contactEmail, discordUrl, issuesUrl } from "@/lib/marketing";
 import { publicPage } from "@/lib/metadata";
 import { pages } from "@/lib/pages";
 
@@ -52,10 +52,11 @@ const routes = [
       <>
         <p>
           Dedicated support, procurement, compliance paperwork or where your data lives; or our programs for startups,
-          non-profits, education and open-source projects. A direct address for these is on its way; until then, say
-          hello on Discord and we&apos;ll take it somewhere private.
+          non-profits, education and open-source projects: write to us, and we&apos;ll take it from there.
         </p>
-        <Discord />
+        <a href={`mailto:${contactEmail}`} className={textLink}>
+          {contactEmail}
+        </a>
       </>
     ),
   },

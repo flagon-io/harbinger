@@ -1,13 +1,13 @@
 import Link from "next/link";
 import type { Metadata } from "next";
 
-import { licenseUrl, trademarksUrl } from "@/lib/marketing";
+import { legalEmail, licenseUrl, trademarksUrl } from "@/lib/marketing";
 import { publicPage } from "@/lib/metadata";
 import { pages } from "@/lib/pages";
 import { defaultSpendCapUsd, freeMemberCap, monthlyMinimumUsd } from "@/lib/pricing";
 
 import { textLink } from "../../marketing";
-import { LegalList, LegalPage, LegalSection, legalEmail } from "../legal-page";
+import { LegalList, LegalPage, LegalSection } from "../legal-page";
 
 export const metadata: Metadata = publicPage(pages.terms);
 
