@@ -13,7 +13,7 @@ tenant-owned: a workspace is the thing the others are owned by, and its ID is th
   address), get one by its ID; list its members, change their roles and remove them, or leave (`members.go`), each as
   the caller's role allows (`permissions.go`); invite people by address or account, and resend or revoke
   invitations (`invitations.go`, rate limited in `limits.go`); and, for the person invited, their invitations,
-  accepting and declining (`invitee.go`). How it all works for a team: [Workspaces and their
+  accepting and declining (`invitee.go`); rename it, change its slug or delete it (`settings.go`). How it all works for a team: [Workspaces and their
   members](../../docs/engineering/workspaces.md).
 - **Who people are** it asks identity, through identity's client (`services/identity/client`), over HTTP: never its
   tables or its Go package.
@@ -22,5 +22,5 @@ tenant-owned: a workspace is the thing the others are owned by, and its ID is th
 The API addresses a workspace by its ID: `/workspaces/{workspaceId}`, and every service's routes under it. Its slug is
 a field, its address for people: `/<slug>` in www, and one day `<slug>.useharbinger.com`, so it's a DNS label, 3 to 40
 lowercase letters, digits and single hyphens, unique, and never one of the platform's own names (`api`, `www`,
-`sign-in`, ...). It can't be changed for now; since nothing in the API is addressed by it, it can become changeable
-later, with redirects from the old slug.
+`sign-in`, ...). Its owners may change it: nothing in the API is addressed by it, and for 90 days the old one still
+finds the workspace for its members (`slug_redirects`), without being held from anyone else.

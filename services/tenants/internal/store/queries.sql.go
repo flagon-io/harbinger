@@ -480,7 +480,10 @@ SELECT w.id, w.slug, w.name, w.created_at, m.role, lower(w.name)::text AS sort_n
 FROM tenants.workspaces w
 JOIN tenants.memberships m ON m.tenant_id = w.id
 WHERE m.user_id = $1
-  AND ($2::text[] IS NULL OR w.slug = ANY($2::text[]))
+  AND ($2::text[] IS NULL OR w.slug = ANY($2::text[])
+       OR EXISTS (SELECT 1 FROM tenants.slug_redirects r
+                  WHERE r.tenant_id = w.id AND r.slug = ANY($2::text[])
+                    AND r.created_at > now() - interval '90 days'))
   AND ($3::uuid[] IS NULL OR w.id = ANY($3::uuid[]))
   AND ($4::uuid IS NULL
        OR (lower(w.name), w.id) > ($5::text, $4::uuid))
@@ -508,9 +511,10 @@ type MemberWorkspacesRow struct {
 
 // The workspaces a person belongs to, with their role in each, by name: run as that person (database.AsUser). A page
 // starts after the cursor's workspace (keyset pagination), by the same (lower(name), id) the list is sorted by, which
-// it returns as sort_name: Postgres's lower, not Go's, so the two can't disagree. Given slugs, only those workspaces:
-// how www finds the one at its address. Given reach, only those of them: the workspaces an app's grant reaches
-// (auth.Principal.Reach), so a page is never cut short by filtering after it.
+// it returns as sort_name: Postgres's lower, not Go's, so the two can't disagree. Given slugs, only those workspaces,
+// by the slug they have or one they had in the last 90 days: how www finds the one at its address, and an old address
+// finds where it went. Given reach, only those of them: the workspaces an app's grant reaches (auth.Principal.Reach),
+// so a page is never cut short by filtering after it.
 func (q *Queries) MemberWorkspaces(ctx context.Context, arg MemberWorkspacesParams) ([]MemberWorkspacesRow, error) {
 	rows, err := q.db.Query(ctx, memberWorkspaces,
 		arg.UserID,

@@ -182,10 +182,16 @@ func (a *platformAPI) seedAccount(t *testing.T, name, email string) person {
 	if err := a.p.identity.Seed(t.Context(), seed.Reset, []seed.Account{acc}); err != nil {
 		t.Fatal(err)
 	}
-	rec := a.from(newClient(), "", http.MethodPost, "/sessions", `{"email":"`+email+`","password":"`+acc.Password+`"}`)
+	return person{ID: acc.ID, Email: email, Token: a.signIn(t, email)}
+}
+
+// signIn starts a new session for a seeded account, by its password, and returns its token.
+func (a *platformAPI) signIn(t *testing.T, email string) string {
+	t.Helper()
+	rec := a.from(newClient(), "", http.MethodPost, "/sessions", `{"email":"`+email+`","password":"a-test-password-of-length"}`)
 	var s struct{ Token string }
 	if rec.Code != http.StatusCreated || json.Unmarshal(rec.Body.Bytes(), &s) != nil {
-		t.Fatalf("signing in %s: %d %s", name, rec.Code, rec.Body)
+		t.Fatalf("signing in %s: %d %s", email, rec.Code, rec.Body)
 	}
-	return person{ID: acc.ID, Email: email, Token: s.Token}
+	return s.Token
 }

@@ -105,7 +105,7 @@ func (s *Service) Register(api huma.API) {
 		Summary: "List your workspaces",
 		Description: "Every workspace the caller belongs to, with their role in each, by name: what to switch " +
 			"between. `slug` narrows it to those with these slugs, comma-separated: the way to find a workspace " +
-			"by its address. Another's is never listed, whether or not it exists. A page at a time: `limit` of them (25 unless it says, 100 at most), and, when there are more, " +
+			"by its address, which also finds a workspace by a slug it had in the last 90 days. Another's is never listed, whether or not it exists. A page at a time: `limit` of them (25 unless it says, 100 at most), and, when there are more, " +
 			"the next page's URL in `Link` (rel=\"next\").",
 	}, s.listWorkspaces)
 	huma.Register(api, huma.Operation{
@@ -122,6 +122,7 @@ func (s *Service) Register(api huma.API) {
 		Description: "How people join a workspace: invited by its owners and admins, and accepting."})
 	s.registerInvitations(api, []string{"Invitations"})
 	s.registerInvitee(api, []string{"Invitations"})
+	s.registerSettings(api, tags)
 }
 
 // Workspace is a workspace as the API shows it, with the caller's role in it.
