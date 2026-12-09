@@ -55,6 +55,23 @@ const pages = {
       "contact",
     ],
   },
+  terms: {
+    file: "./terms/page.tsx",
+    sections: [
+      "these-terms",
+      "accounts",
+      "workspaces",
+      "plans",
+      "acceptable-use",
+      "your-content",
+      "open-source",
+      "availability",
+      "ending",
+      "liability",
+      "changes",
+      "contact",
+    ],
+  },
 } as const;
 
 const html = Object.fromEntries(
@@ -115,4 +132,20 @@ test("privacy: says how to reach us, by email and through the contact page", () 
   const contact = section(html.privacy, "contact");
   assert.match(contact, /href="mailto:hello@useharbinger\.com"/);
   assert.match(contact, /href="\/contact"/);
+});
+
+test("terms: the plans as the pricing says them, from its own numbers", async () => {
+  const { defaultSpendCapUsd, freeMemberCap, monthlyMinimumUsd } = await import("../../../lib/pricing.ts");
+  const plans = section(html.terms, "plans");
+  assert.match(plans, new RegExp(`for up to\\s+(<!-- -->)?${freeMemberCap}(<!-- -->)?\\s+members`));
+  assert.ok(plans.includes(`A month costs $${monthlyMinimumUsd} or your usage`));
+  assert.match(plans, /all usage credit/);
+  assert.ok(plans.includes(`a $${defaultSpendCapUsd} spend cap`));
+  assert.match(plans, /Export is always free/);
+  assert.match(plans, /href="\/pricing"/);
+});
+
+test("terms: the code's license is separate, and no uptime guarantee is promised", () => {
+  assert.match(section(html.terms, "open-source"), /MIT License/);
+  assert.match(section(html.terms, "availability"), /No plan comes with an uptime guarantee/);
 });
