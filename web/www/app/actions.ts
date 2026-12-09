@@ -3,9 +3,16 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 
-import { api, type Session, type Workspace } from "@/lib/api";
+import { api, apiAs, type Session, type Workspace } from "@/lib/api";
 import { IDEMPOTENCY_FIELD, formValues, idempotencyHeader } from "@/lib/forms";
-import { SESSION_COOKIE, SESSION_REFUSED_PATH, endedSessionCookie, fieldErrors, sessionCookie } from "@/lib/session";
+import {
+  SESSION_COOKIE,
+  SESSION_REFUSED_PATH,
+  endedSessionCookie,
+  fieldErrors,
+  landing,
+  sessionCookie,
+} from "@/lib/session";
 
 // The forms' server side: each calls the API and answers the form, or redirects once it's done. A failed submit
 // answers with what was typed (values), so nobody types it twice; a password is never sent back.
@@ -67,7 +74,10 @@ async function startSession(body: { email: string; password?: string; code?: str
     };
   }
   (await cookies()).set(SESSION_COOKIE, res.data.token, sessionCookie());
-  redirect("/");
+  // Straight to where they land, asked with the new session: a redirect to / would be followed on the server, and
+  // leave / in the address bar over their workspace. Should the list fail, home decides instead.
+  const workspaces = await apiAs<Workspace[]>(res.data.token, "GET", "/workspaces?limit=100");
+  redirect(workspaces.ok ? landing(workspaces.data) : "/");
 }
 
 /** Ends the session, at the API and in the browser. */

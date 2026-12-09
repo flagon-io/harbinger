@@ -5,9 +5,10 @@ import { Suspense } from "react";
 import { loadEnvironment } from "@harbinger/config";
 import { Skeleton } from "@harbinger/ui/components/ui/skeleton";
 
-import { currentUser } from "@/lib/api";
+import { currentUser, myWorkspaces } from "@/lib/api";
 import { knownSignedIn } from "@/lib/result";
 import { seededAccountsFor } from "@/lib/seeded-accounts";
+import { landing } from "@/lib/session";
 
 import { authWidths, type AuthWidth } from "./auth-frame";
 import { LoginForm } from "./login-form";
@@ -44,7 +45,9 @@ function AuthSkeleton({ width }: { width: AuthWidth }) {
 // build: one image runs in every environment, and production's never offers them.
 async function SignedOutOnly({ mode }: { mode: "login" | "signup" }) {
   if (await knownSignedIn(currentUser)) {
-    redirect("/");
+    // Straight to where they land: a redirect to / would leave / in the address bar over their workspace.
+    // Should the list fail, home decides instead.
+    redirect(await myWorkspaces().then(landing, () => "/"));
   }
   if (mode === "signup") {
     return <SignupForm />;
