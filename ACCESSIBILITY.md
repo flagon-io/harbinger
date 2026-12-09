@@ -15,9 +15,9 @@ Harbinger is open source, so this repository is where all three are built.
 
 ## How we check it
 
-Every pull request runs these checks, and nothing is deployed to staging or production until they pass. They run
-against production builds of the product and the docs, with a real API and database behind them, so the signed-in
-pages are checked too.
+Every pull request runs these checks, and nothing is merged or deployed to staging or production until they pass.
+They run against production builds of the product and the docs, with a real API and database behind them, so the
+signed-in pages are checked too.
 
 - **Every page is scanned** with [axe](https://github.com/dequelabs/axe-core), in light and dark, at a desktop width
   (1280 pixels) and a phone's (375). A serious or critical violation of axe's WCAG 2.2 A and AA rules, or of its best
@@ -52,8 +52,8 @@ keyboard on a phone-sized screen.
 
 If something in Harbinger is hard or impossible for you to use, please tell us.
 
-- **On GitHub:** [open an issue](https://github.com/flagon-io/harbinger/issues/new) and say in its title that it's
-  about accessibility.
+- **On GitHub:** [report an accessibility barrier](https://github.com/flagon-io/harbinger/issues/new?template=accessibility.yml),
+  a short form that asks for what's below.
 - **By email:** if you can't or would rather not use GitHub, write to <hey@useharbinger.com>.
 
 It helps to know:
