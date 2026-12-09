@@ -15,6 +15,7 @@ every change follows are in [AGENTS.md](../../AGENTS.md); the rest is here:
 | [Deployment](deployment.md)                   | The environments, shipping to them, the images, and rolling back.                               |
 | [Apps, authorization and MCP](apps.md)        | How apps reach a person's workspaces, by OAuth and the MCP server, what grows from it, and why. |
 | [Workspaces and their members](workspaces.md) | How a workspace works for a team: roles, invitations, members and settings.                     |
+| [Landing changes](landing-changes.md)         | How work gets to `main`: pull requests that pass on their own, merged as soon as they're ready. |
 | [Before real users](go-live.md)               | What's left to do before Harbinger is ready for real people.                                    |
 
 Each page says what we have and why, beside the part of the system it describes, and changes with it. Where a choice
