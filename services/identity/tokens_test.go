@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -272,11 +273,14 @@ func TestListScopes(t *testing.T) {
 	}
 	names := map[string]bool{}
 	for _, s := range list {
-		names[s.Name] = s.Description != "" && len(s.Credentials) > 0
+		names[s.Name] = s.Description != "" && len(s.Credentials) > 0 && s.Level != ""
+	}
+	if !slices.Contains(list[0].Credentials, "oauth_access_token") {
+		t.Errorf("%s: an app's OAuth access token may hold what a person's own token may", list[0].Name)
 	}
 	for _, want := range []string{"user:read", "workspaces:read", "workspaces:write"} {
 		if !names[want] {
-			t.Errorf("%s isn't listed, described, with who may hold it: %s", want, rec.Body)
+			t.Errorf("%s isn't listed, described, with its level and who may hold it: %s", want, rec.Body)
 		}
 	}
 	first := a.do("", http.MethodGet, "/scopes?limit=1", "")

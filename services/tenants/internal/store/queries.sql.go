@@ -159,15 +159,17 @@ FROM tenants.workspaces w
 JOIN tenants.memberships m ON m.tenant_id = w.id
 WHERE m.user_id = $1
   AND ($2::text[] IS NULL OR w.slug = ANY($2::text[]))
-  AND ($3::uuid IS NULL
-       OR (lower(w.name), w.id) > ($4::text, $3::uuid))
+  AND ($3::uuid[] IS NULL OR w.id = ANY($3::uuid[]))
+  AND ($4::uuid IS NULL
+       OR (lower(w.name), w.id) > ($5::text, $4::uuid))
 ORDER BY lower(w.name), w.id
-LIMIT $5
+LIMIT $6
 `
 
 type MemberWorkspacesParams struct {
 	UserID    uuid.UUID
 	Slugs     []string
+	Reach     []uuid.UUID
 	AfterID   *uuid.UUID
 	AfterName *string
 	RowLimit  int32
@@ -185,11 +187,13 @@ type MemberWorkspacesRow struct {
 // The workspaces a person belongs to, with their role in each, by name: run as that person (database.AsUser). A page
 // starts after the cursor's workspace (keyset pagination), by the same (lower(name), id) the list is sorted by, which
 // it returns as sort_name: Postgres's lower, not Go's, so the two can't disagree. Given slugs, only those workspaces:
-// how www finds the one at its address.
+// how www finds the one at its address. Given reach, only those of them: the workspaces an app's grant reaches
+// (auth.Principal.Reach), so a page is never cut short by filtering after it.
 func (q *Queries) MemberWorkspaces(ctx context.Context, arg MemberWorkspacesParams) ([]MemberWorkspacesRow, error) {
 	rows, err := q.db.Query(ctx, memberWorkspaces,
 		arg.UserID,
 		arg.Slugs,
+		arg.Reach,
 		arg.AfterID,
 		arg.AfterName,
 		arg.RowLimit,

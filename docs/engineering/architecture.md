@@ -143,11 +143,15 @@ A large or regulated tenant can then have a database of its own, and tenants can
   the docs site's (`/api/reference`), rendered from the running API's document, so it's always what's deployed.
 - **Authentication.** Two kinds of credential, each sent as `Authorization: Bearer <token>` and each a security
   scheme in the document: a session's token (`session`: `hbs_` and 256 random bits, what www holds for a person
-  signed in), and a personal access token (`personal_access_token`: `hbp_` with a checksum, what a script holds), each
-  with a prefix secret scanners can match. A session holds every scope; a token only those its maker chose, from the
-  catalog in [`internal/scope`](../../internal/scope/scope.go), which `GET /scopes` lists. An operation declares
-  what it takes in its `Security` ([`internal/auth`](../../internal/auth/security.go)): `auth.User(scopes...)`, a
-  session or a token holding those scopes, or `auth.SessionOnly()`, for managing the account itself (its sessions,
+  signed in), a personal access token (`personal_access_token`: `hbp_` with a checksum, what a script holds), and an
+  app's OAuth access token (`oauth_access_token`: `hba_` with a checksum, acting as the person who authorized it), each
+  with a prefix secret scanners can match. A session holds every scope; a token only those its maker chose, or its
+  person granted, from the catalog in [`internal/scope`](../../internal/scope/scope.go), which `GET /scopes` lists
+  with each scope's level (`user` or `workspace`). An OAuth access token also reaches only the workspaces its grant
+  does, among the person's (`auth.Principal.InWorkspace`), and only the resource it was issued for
+  ([Apps, authorization and MCP](apps.md)). An operation declares what it takes in its `Security`
+  ([`internal/auth`](../../internal/auth/security.go)): `auth.User(scopes...)`, a session or either token holding
+  those scopes, or `auth.SessionOnly()`, for managing the account itself (its sessions,
   tokens, password and addresses), which no token may do. Declaring it is what enforces it: before the operation runs,
   the edge answers 401 to a request proving no one, and 403 to a credential of a kind it doesn't take or a token
   without its scopes, with `WWW-Authenticate` saying why (`error="insufficient_scope"`, and the scopes). A scope not in

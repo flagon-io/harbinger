@@ -28,6 +28,13 @@ func TestCatalog(t *testing.T) {
 		if !Holds(credential.Session, s.Name) {
 			t.Errorf("%q: a session holds every scope", s.Name)
 		}
+		if s.Level != LevelUser && s.Level != LevelWorkspace {
+			t.Errorf("%q: level %q, want user or workspace", s.Name, s.Level)
+		}
+		// An app acting as a person may be granted whatever the person may hand a token of their own.
+		if Holds(credential.PersonalAccessToken, s.Name) != Holds(credential.OAuthAccessToken, s.Name) {
+			t.Errorf("%q: a personal access token and an OAuth access token differ", s.Name)
+		}
 		if i > 0 && all[i-1].Name > s.Name {
 			t.Errorf("All isn't by name: %q before %q", all[i-1].Name, s.Name)
 		}

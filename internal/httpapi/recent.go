@@ -33,7 +33,7 @@ var RecentSignInChallenge = `Bearer realm="` + Realm + `", error="insufficient_u
 // Wrap it around Keys.Accept, not inside it, so a stale session is refused before a retry could be replayed.
 func RecentSignIn(api huma.API, op huma.Operation) huma.Operation {
 	req := auth.Required(op.Security)
-	if !req.Takes(credential.Session) || req.Takes(credential.PersonalAccessToken) {
+	if !req.Takes(credential.Session) || len(req.Kinds) != 1 { // sessions alone: no token signs in
 		panic("httpapi: operation " + op.OperationID + " asks for a recent sign-in: it needs Security: auth.SessionOnly()")
 	}
 	op.Description += " Asks for a recent sign-in: from a session started more than 10 minutes ago it's 401, with " +

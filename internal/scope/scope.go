@@ -1,6 +1,9 @@
 // Package scope is the catalog of what a credential may be allowed to do: each scope's name, what it allows, and
 // which kinds of credential may hold one. A session holds every scope; a personal access token holds those its maker
-// chose, from those a token may hold.
+// chose, from those a token may hold; an OAuth access token those its person granted, from the same.
+//
+// Every scope has a level: a user scope acts on the person (their account, the list of their workspaces), and a
+// workspace scope acts inside a workspace, so an OAuth token holding one reaches only the workspaces its grant does.
 //
 // A scope is added with the first operation that checks it, never ahead of one: a scope nothing checks would promise
 // a limit the API doesn't keep. An operation names the scopes it needs in its Security (auth.User), and the API's
@@ -22,9 +25,22 @@ type Scope struct {
 	Name string
 	// Description says what it allows, for a person choosing a token's scopes.
 	Description string
+	// Level says what it acts on: the person, or inside a workspace.
+	Level Level
 	// Kinds are the kinds of credential that may hold it.
 	Kinds []credential.Kind
 }
+
+// Level is what a scope acts on.
+type Level string
+
+// The levels.
+const (
+	// LevelUser acts on the person: their account, and the workspaces they belong to as a list.
+	LevelUser Level = "user"
+	// LevelWorkspace acts inside a workspace, so it's bounded by an OAuth grant's workspaces.
+	LevelWorkspace Level = "workspace"
+)
 
 // The scopes.
 const (
@@ -34,14 +50,18 @@ const (
 	WorkspacesWrite = "workspaces:write"
 )
 
-var either = []credential.Kind{credential.Session, credential.PersonalAccessToken}
+// tokens are the kinds that may hold what a person may hand a token: a session, which holds everything, and the
+// tokens acting as the person, made by them or granted to an app.
+var tokens = []credential.Kind{credential.Session, credential.PersonalAccessToken, credential.OAuthAccessToken}
 
 var catalog = []Scope{
-	{Name: UserRead, Description: "Read your own account: your name and your addresses.", Kinds: either},
-	{Name: UserWrite, Description: "Change your own profile: your name and your avatar.", Kinds: either},
+	{Name: UserRead, Description: "Read your own account: your name and your addresses.", Level: LevelUser,
+		Kinds: tokens},
+	{Name: UserWrite, Description: "Change your own profile: your name and your avatar.", Level: LevelUser,
+		Kinds: tokens},
 	{Name: WorkspacesRead, Description: "List the workspaces you belong to, and read each, with your role in it.",
-		Kinds: either},
-	{Name: WorkspacesWrite, Description: "Create workspaces, which you then own.", Kinds: either},
+		Level: LevelUser, Kinds: tokens},
+	{Name: WorkspacesWrite, Description: "Create workspaces, which you then own.", Level: LevelUser, Kinds: tokens},
 }
 
 // All is every scope, by name.

@@ -12,22 +12,26 @@ import (
 const (
 	SessionScheme = string(credential.Session)
 	TokenScheme   = string(credential.PersonalAccessToken)
+	OAuthScheme   = string(credential.OAuthAccessToken)
 )
 
-// User is the Security of an operation a signed-in person may call by a session, or by a personal access token
-// holding every one of scopes. A session holds every scope. Declaring it is what enforces it: the edge answers 401
-// to a request proving no one, and 403 to a token without the scopes, before the operation runs. A scope that isn't in
-// the catalog (internal/scope), or that a token can't hold, stops the API from starting.
+// User is the Security of an operation a signed-in person may call by a session, or by a personal access token or an
+// app's OAuth access token holding every one of scopes: what a person's own token may do, an app they authorized may
+// do as them. A session holds every scope. Declaring it is what enforces it: the edge answers 401 to a request
+// proving no one, and 403 to a token without the scopes, before the operation runs. A scope that isn't in the catalog
+// (internal/scope), or that a token can't hold, stops the API from starting.
 func User(scopes ...string) []map[string][]string {
 	if len(scopes) == 0 {
 		panic("auth: User needs the scopes a token must hold: a token with none can do nothing")
 	}
 	for _, name := range scopes {
-		if !scope.Holds(credential.PersonalAccessToken, name) {
-			panic("auth: " + name + " isn't a scope a personal access token can hold (internal/scope)")
+		if !scope.Holds(credential.PersonalAccessToken, name) || !scope.Holds(credential.OAuthAccessToken, name) {
+			panic("auth: " + name + " isn't a scope a personal access token and an OAuth access token can hold " +
+				"(internal/scope)")
 		}
 	}
-	return []map[string][]string{{SessionScheme: {}}, {TokenScheme: slices.Clone(scopes)}}
+	return []map[string][]string{{SessionScheme: {}}, {TokenScheme: slices.Clone(scopes)},
+		{OAuthScheme: slices.Clone(scopes)}}
 }
 
 // SessionOnly is the Security of an operation only a signed-in person's session may call: managing the account

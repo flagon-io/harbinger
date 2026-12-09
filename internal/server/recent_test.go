@@ -69,7 +69,7 @@ func TestRecentSignIn(t *testing.T) {
 	}{
 		{"fresh", 204, "", 1},
 		{"stale", 401, challenge, 1},
-		{"hbp_reader", 403, httpapi.ScopeChallenge("This takes a signed-in session: a personal access token can't do it."), 1},
+		{"hbp_reader", 403, httpapi.ScopeChallenge("This takes a signed-in session: a token can't do it."), 1},
 		{"", 401, `Bearer realm="harbinger"`, 1},
 	} {
 		header := http.Header{}
