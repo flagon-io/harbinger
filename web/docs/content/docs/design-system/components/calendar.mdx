@@ -1,0 +1,78 @@
+---
+title: Calendar
+description: A month to pick a day or a range from, and the date picker built on it.
+kind: reference
+owner: "@syntaqx"
+reviewed: 2026-12-08
+---
+
+<ComponentPreview name="calendar/demo" />
+
+A calendar shows a month to pick a day, several days or a range from. On its own it fills a panel (a schedule, a
+filter); in a Popover under a button, it's a date field.
+
+**Not for:** a date someone knows by heart, like a birthday, which is faster typed in an
+[Input](/design-system/components/input) (or use the dropdown caption). Showing a moment that's already happened is
+LocalTime.
+
+```tsx
+import { Calendar } from "@harbinger/ui/components/ui/calendar";
+```
+
+## Examples
+
+### A range
+
+<ComponentPreview name="calendar/range" />
+
+### A date field
+
+<ComponentPreview name="calendar/date-picker" />
+
+### Month and year menus
+
+<ComponentPreview name="calendar/dropdowns" />
+
+### Days that can't be chosen
+
+<ComponentPreview name="calendar/disabled-days" />
+
+## Props
+
+<PropsTable
+  props={[
+    { name: "mode", type: '"single" | "multiple" | "range"', description: "What it picks." },
+    { name: "selected", type: "Date | Date[] | { from, to }", description: "What's picked, for the mode." },
+    { name: "onSelect", type: "(selected) => void", description: "Called as the pick changes." },
+    { name: "defaultMonth", type: "Date", description: "The month it opens on." },
+    { name: "numberOfMonths", type: "number", default: "1", description: "How many months show side by side." },
+    {
+      name: "captionLayout",
+      type: '"label" | "dropdown" | "dropdown-months" | "dropdown-years"',
+      default: '"label"',
+      description: "The month's name, or menus to jump to another.",
+    },
+    {
+      name: "disabled",
+      type: "Matcher | Matcher[]",
+      description: "Days that can't be picked: { before }, { dayOfWeek }.",
+    },
+    { name: "buttonVariant", type: "Button's variant", default: '"ghost"', description: "The arrows' look." },
+  ]}
+/>
+
+It's built on react-day-picker; shadcn's [Calendar](https://ui.shadcn.com/docs/components/base/calendar) links to the
+rest.
+
+## Accessibility
+
+- The days are a grid: the arrow keys move a day or a week, Page Up and Page Down a month, Enter picks.
+- A date field's button is named by its label (FormField's `control` on the trigger) and shows the date chosen, in the
+  reader's own format.
+- The popover returns focus to its button when it closes.
+
+## House rules
+
+- A date field is the date-picker example: in [FormField](/design-system/components/form-field), the button showing the
+  date, closing once a day is picked.
+- Dates are shown in the reader's locale; they're sent as `YYYY-MM-DD`, or as a moment in UTC.

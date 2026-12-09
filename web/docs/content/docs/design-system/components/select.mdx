@@ -1,0 +1,99 @@
+---
+title: Select
+description: Chooses one of a short list, in a menu of its own.
+kind: reference
+owner: "@syntaqx"
+reviewed: 2026-12-08
+---
+
+<ComponentPreview name="select/demo" />
+
+A select chooses one option from a list that fits on screen: a role, an expiration, a sort order. It's Base UI's, so
+its menu is styled like every other and opens over the page.
+
+**Not for:** a long list someone would rather type into; that's a [Combobox](/design-system/components/combobox). Two
+to four options that should all be visible are a [Radio Group](/design-system/components/radio-group). On a phone-heavy
+form or a plain filter, a [Native Select](/design-system/components/native-select) uses the device's own picker. A list
+of actions is a Dropdown Menu.
+
+```tsx
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectLabel,
+  SelectSeparator,
+  SelectTrigger,
+  SelectValue,
+} from "@harbinger/ui/components/ui/select";
+```
+
+## Sizes
+
+<ComponentPreview name="select/sizes" />
+
+## Examples
+
+### Groups
+
+<ComponentPreview name="select/groups" />
+
+### Invalid
+
+<ComponentPreview name="select/invalid" />
+
+### Disabled
+
+<ComponentPreview name="select/disabled" />
+
+## Props
+
+<PropsTable
+  of="Select"
+  props={[
+    {
+      name: "items",
+      type: "{ value: string; label: ReactNode }[]",
+      description: "The options, so the trigger shows the chosen one's label rather than its value.",
+    },
+    { name: "value", type: "string | null", description: "The chosen value, when you control it." },
+    { name: "defaultValue", type: "string", description: "The value chosen to begin with." },
+    { name: "onValueChange", type: "(value: string | null) => void", description: "Called as the choice changes." },
+    { name: "name", type: "string", description: "Its name in the form's data." },
+    { name: "disabled", type: "boolean", default: "false", description: "Can't be opened." },
+  ]}
+/>
+
+<PropsTable
+  of="SelectTrigger"
+  props={[{ name: "size", type: '"sm" | "default"', default: '"default"', description: "Its height." }]}
+/>
+
+<PropsTable
+  of="SelectContent"
+  props={[
+    {
+      name: "alignItemWithTrigger",
+      type: "boolean",
+      default: "true",
+      description: "Opens with the chosen item over the trigger; false opens below it.",
+    },
+  ]}
+/>
+
+Base UI's [Select](https://base-ui.com/react/components/select) has the rest.
+
+## Accessibility
+
+- Spread FormField's `control` on `SelectTrigger`: the label names the button, and the hint describes it.
+- Arrow keys move through the options, typing jumps to one, Enter or Space chooses, and Escape closes with focus back on
+  the trigger.
+- A select in a toolbar, without a label, needs an `aria-label` on its trigger.
+- A disabled select says why in its hint.
+
+## House rules
+
+- In a form, always inside [FormField](/design-system/components/form-field).
+- Pass `items`, so the trigger never shows a raw value.
+- Five to fifteen options. Fewer is a Radio Group; more is a Combobox.

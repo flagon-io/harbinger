@@ -1,0 +1,69 @@
+---
+title: Input OTP
+description: A one-time code, a box a character, that pastes and fills in from a message.
+kind: reference
+owner: "@syntaqx"
+reviewed: 2026-12-08
+---
+
+<ComponentPreview name="input-otp/demo" />
+
+Input OTP takes a short code sent by email: a box a character, one real input behind them, so pasting the whole code,
+the browser filling it in from a message (`autoComplete="one-time-code"`) and deleting all work as in one field.
+Signing in and verifying an address use it.
+
+**Not for:** a password or anything longer than eight characters; that's an [Input](/design-system/components/input).
+
+```tsx
+import { InputOTP, InputOTPGroup, InputOTPSeparator, InputOTPSlot } from "@harbinger/ui/components/ui/input-otp";
+```
+
+## Examples
+
+### One group
+
+<ComponentPreview name="input-otp/one-group" />
+
+### Submitting itself
+
+As sign-in does: the form submits once the last character is in, and a wrong code is the field's error. Mark each slot
+`aria-invalid` too, since the slots are what's painted.
+
+<ComponentPreview name="input-otp/submit-on-complete" />
+
+## Props
+
+<PropsTable
+  of="InputOTP"
+  props={[
+    { name: "maxLength", type: "number", description: "How many characters; render a slot for each." },
+    { name: "pattern", type: "string", description: 'What each character may be: "^[0-9]*$" for digits.' },
+    { name: "inputMode", type: '"numeric" | "text"', description: "The phone's keyboard: numeric for digits." },
+    {
+      name: "onComplete",
+      type: "(value: string) => void",
+      description: "Called once every slot is filled: submit the form here.",
+    },
+    { name: "value / onChange", type: "string / (value: string) => void", description: "To control it." },
+    { name: "containerClassName", type: "string", description: "Classes for the row of slots." },
+  ]}
+/>
+
+<PropsTable
+  of="InputOTPSlot"
+  props={[{ name: "index", type: "number", description: "Which character it shows, from 0." }]}
+/>
+
+It's built on input-otp; shadcn's [Input OTP](https://ui.shadcn.com/docs/components/base/input-otp) has the rest.
+
+## Accessibility
+
+- One input, so one name: spread FormField's `control` on `InputOTP`, and a screen reader hears "Code, edit text".
+- Set `autoComplete="one-time-code"`, so phones offer the code from the message.
+- Say in the hint where the code went and how long it works.
+- Submitting on complete is fine for a code; still keep a submit button for anyone it doesn't fire for.
+
+## House rules
+
+- Six digits, in two groups of three, for every code we send.
+- Always in [FormField](/design-system/components/form-field).

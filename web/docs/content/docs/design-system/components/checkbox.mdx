@@ -1,0 +1,66 @@
+---
+title: Checkbox
+description: A yes or no in a form, or one of several choices.
+kind: reference
+owner: "@syntaqx"
+reviewed: 2026-12-08
+---
+
+<ComponentPreview name="checkbox/demo" />
+
+A checkbox is a yes or no that's submitted with a form (agree to the terms), or one of several choices that can be
+combined (a token's scopes, which emails to get). It can be partly checked, for a row choosing a group.
+
+**Not for:** a setting that applies the moment it's flipped; that's a [Switch](/design-system/components/switch). One
+of several that exclude each other is a [Radio Group](/design-system/components/radio-group).
+
+```tsx
+import { Checkbox } from "@harbinger/ui/components/ui/checkbox";
+```
+
+## Examples
+
+### With a description
+
+<ComponentPreview name="checkbox/with-description" />
+
+### Partly checked
+
+<ComponentPreview name="checkbox/indeterminate" />
+
+### Disabled
+
+<ComponentPreview name="checkbox/disabled" />
+
+### Invalid
+
+<ComponentPreview name="checkbox/invalid" />
+
+## Props
+
+<PropsTable
+  props={[
+    { name: "checked", type: "boolean", description: "Whether it's checked, when you control it." },
+    { name: "defaultChecked", type: "boolean", default: "false", description: "Whether it starts checked." },
+    { name: "onCheckedChange", type: "(checked: boolean) => void", description: "Called as it's checked or cleared." },
+    { name: "indeterminate", type: "boolean", default: "false", description: "Partly checked: some of a group." },
+    { name: "name / value", type: "string", description: "What it adds to the form's data when checked." },
+    { name: "disabled", type: "boolean", default: "false", description: "Can't be changed." },
+  ]}
+/>
+
+Base UI's [Checkbox](https://base-ui.com/react/components/checkbox) has the rest.
+
+## Accessibility
+
+- It's a button with `role="checkbox"`: Space checks it. Its label is a `<label htmlFor>` beside it, so clicking the
+  text checks it too.
+- A description beside it goes in its `aria-describedby`.
+- Partly checked is announced as "mixed".
+- Several related checkboxes go in a `FieldSet` with a legend, which names the group.
+
+## House rules
+
+- The label comes after the box, in a horizontal [Field](/design-system/components/field). FormField's label-above
+  layout is for text-like controls, so a checkbox's parts are wired by hand, as here.
+- Labels say what's true when it's checked, positively: "Email me", never "Don't email me".

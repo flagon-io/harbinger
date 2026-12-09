@@ -1,0 +1,69 @@
+---
+title: Input
+description: A single line of text, an email, a number or a file.
+kind: reference
+owner: "@syntaqx"
+reviewed: 2026-12-08
+---
+
+<ComponentPreview name="input/demo" />
+
+An input takes a single line: a name, an email, a password, a number, a file. It's an `<input>` with the design
+system's look, through Base UI.
+
+**Not for:** more than a line; that's a [Textarea](/design-system/components/textarea). Text with a prefix, suffix or a
+button inside is an [Input Group](/design-system/components/input-group). Choosing from a list is a
+[Select](/design-system/components/select), or a [Combobox](/design-system/components/combobox) when the list is long.
+A code sent by email is an [Input OTP](/design-system/components/input-otp).
+
+```tsx
+import { Input } from "@harbinger/ui/components/ui/input";
+```
+
+## States
+
+<VariantsGrid>
+  <ComponentPreview name="input/default" title="Default" />
+  <ComponentPreview name="input/disabled" title="Disabled" />
+  <ComponentPreview name="input/invalid" title="Invalid" />
+  <ComponentPreview name="input/file" title="File" />
+</VariantsGrid>
+
+Invalid is `aria-invalid`, which FormField sets with its `error`. There's one size; a dense toolbar uses an
+[Input Group](/design-system/components/input-group) or a small [Select](/design-system/components/select) beside it.
+
+## Examples
+
+### The right type
+
+<ComponentPreview name="input/types" />
+
+## Props
+
+<PropsTable
+  props={[
+    {
+      name: "type",
+      type: '"text" | "email" | "password" | "number" | "tel" | "url" | "search" | "file" | …',
+      default: '"text"',
+      description: "What it takes: picks the phone's keyboard and the browser's checks.",
+    },
+    { name: "autoComplete", type: "string", description: "What the browser may fill in: email, name, new-password." },
+    { name: "aria-invalid", type: "boolean", description: "Paints it invalid. FormField sets it." },
+    { name: "disabled", type: "boolean", default: "false", description: "Can't be focused or changed." },
+  ]}
+/>
+
+Everything else is an `<input>`'s, through Base UI's [Input](https://base-ui.com/react/components/input).
+
+## Accessibility
+
+- Every input needs a name: a label through FormField in a form, or an `aria-label` for a lone search box.
+- A placeholder is an example, never the label: it disappears as they type.
+- Set `type` and `autoComplete`, so the browser and password managers fill it in.
+- Prefer `readOnly` over `disabled` for a value people need to read or copy: a disabled input can't take focus.
+
+## House rules
+
+- In a form, always inside [FormField](/design-system/components/form-field).
+- Inputs take the width of what they hold: full width on a phone, capped (`sm:max-w-md`) on a wide screen.

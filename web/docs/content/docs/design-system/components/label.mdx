@@ -1,0 +1,51 @@
+---
+title: Label
+description: Names a control, and focuses it when clicked.
+kind: reference
+owner: "@syntaqx"
+reviewed: 2026-12-08
+---
+
+<ComponentPreview name="label/demo" />
+
+Label is a `<label>` in the design system's type: it names its control for a screen reader, and clicking it focuses
+the control, or checks a checkbox. It's the part FormField and `FieldLabel` are built on.
+
+**Not for:** a field in a form, where [FormField](/design-system/components/form-field) renders the label and wires it
+for you. A heading over a group of controls is a `FieldLegend` in a [Field](/design-system/components/field) set.
+
+```tsx
+import { Label } from "@harbinger/ui/components/ui/label";
+```
+
+## Examples
+
+### Beside a checkbox
+
+<ComponentPreview name="label/with-checkbox" />
+
+### Optional
+
+<ComponentPreview name="label/optional" />
+
+## Props
+
+<PropsTable
+  props={[
+    { name: "htmlFor", type: "string", description: "The id of the control it names." },
+    { name: "children", type: "ReactNode", description: "The control's name." },
+  ]}
+/>
+
+Everything else is a `<label>`'s. Disabled and invalid styles follow its control's, through its Field. shadcn's
+[Label](https://ui.shadcn.com/docs/components/base/label) has the rest.
+
+## Accessibility
+
+- `htmlFor` must match the control's `id`; without it, the label is only text.
+- Labels are short nouns ("Email"); instructions go in the hint.
+- Mark the optional fields, not the required ones, and in the label's text, not with a symbol alone.
+
+## House rules
+
+- Prefer FormField, or `FieldLabel` inside a Field, to a bare Label.

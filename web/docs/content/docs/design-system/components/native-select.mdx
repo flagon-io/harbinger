@@ -1,0 +1,58 @@
+---
+title: Native Select
+description: The browser's own select, in the design system's look.
+kind: reference
+owner: "@syntaqx"
+reviewed: 2026-12-08
+---
+
+<ComponentPreview name="native-select/demo" />
+
+A native select is a real `<select>` with the design system's border and chevron. It opens the device's own picker,
+which on a phone is a wheel or a sheet, and it works before the page's JavaScript has loaded.
+
+**Not for:** options that need more than text (an icon, a description); that's a
+[Select](/design-system/components/select). A long list to search is a [Combobox](/design-system/components/combobox).
+
+```tsx
+import { NativeSelect, NativeSelectOptGroup, NativeSelectOption } from "@harbinger/ui/components/ui/native-select";
+```
+
+## Sizes
+
+<ComponentPreview name="native-select/sizes" />
+
+## Examples
+
+### Groups
+
+<ComponentPreview name="native-select/groups" />
+
+### Invalid
+
+<ComponentPreview name="native-select/invalid" />
+
+## Props
+
+<PropsTable
+  of="NativeSelect"
+  props={[
+    { name: "size", type: '"sm" | "default"', default: '"default"', description: "Its height." },
+    { name: "value / defaultValue", type: "string", description: "The chosen option's value." },
+    { name: "onChange", type: "ChangeEventHandler<HTMLSelectElement>", description: "Called as the choice changes." },
+    { name: "className", type: "string", description: "Classes for its wrapper, which sets its width." },
+  ]}
+/>
+
+`NativeSelectOption` and `NativeSelectOptGroup` are `<option>` and `<optgroup>`. shadcn's
+[Native Select](https://ui.shadcn.com/docs/components/base/native-select) has the rest.
+
+## Accessibility
+
+- It's a `<select>`: every browser and screen reader knows it. It still needs its label, through FormField.
+- An empty first option ("Choose…") that's `disabled` makes a required choice obvious without picking one for them.
+
+## House rules
+
+- In a form, always inside [FormField](/design-system/components/form-field).
+- Pick one select per form, native or not; don't mix the two looks side by side.
