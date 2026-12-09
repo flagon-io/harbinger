@@ -45,6 +45,8 @@ smoke-tests that. Rolling back is a revert, or redeploying an earlier image:
 
 ## Where the rest is
 
+- [CONTRIBUTING.md](CONTRIBUTING.md): how to report a bug, ask a question or send a change.
+- [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md): how everyone here treats each other, the Contributor Covenant.
 - [AGENTS.md](AGENTS.md): the rules every change follows, for people and agents alike.
 - [docs/engineering/architecture.md](docs/engineering/architecture.md): how it's built, and why.
 - [docs/engineering/deployment.md](docs/engineering/deployment.md): how staging and production run on Fly.io, the smoke
