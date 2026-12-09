@@ -16,7 +16,7 @@ ACTIONLINT ?= MSYS_NO_PATHCONV=1 docker run --rm -v "$$(pwd -W 2>/dev/null || pw
 GOVULNCHECK ?= go run golang.org/x/vuln/cmd/govulncheck@v1.10.0
 
 .PHONY: help setup install up down dev dev-api dev-www dev-docs migrate seed seed-missing generate generate-check \
-	test test-go test-race test-web lint lint-go lint-web lint-actions vulncheck fmt build build-go build-web budgets stale-docs actions-lock smoke
+	test test-go test-race test-web lint lint-go lint-web lint-actions vulncheck fmt build build-go build-web budgets theme-flash stale-docs actions-lock smoke
 
 ## help: list the targets
 help:
@@ -135,6 +135,11 @@ build-web:
 ## budgets: after build-web, fail when a route ships more JavaScript than its app's budgets.json allows
 budgets:
 	node web/config/budgets.mjs web/www web/docs
+
+## theme-flash: after build-web, with both apps and the API running (web/config/theme-flash.mjs says how), check
+## every page's first painted frame is the theme chosen, or the system's
+theme-flash:
+	node web/config/theme-flash.mjs
 
 ## stale-docs: list the docs pages, the site's and docs/'s, past their review window (never fails; a weekly issue each)
 stale-docs:
