@@ -92,6 +92,9 @@ export function comingSoon(env: Record<string, string | undefined>): boolean {
 /** The web apps' liveness probe, Fly's health check: it answers from the process alone and touches nothing else. */
 export const livenessPath = "/livez";
 
+/** www's readiness probe, whether it reaches the API: the deploy's smoke test asks it, never Fly's health check. */
+export const readinessPath = "/readyz";
+
 /** What crawlers, browsers and launchers read at the site's root, served as they are even while it's coming soon. */
 const siteFiles = ["/robots.txt", "/sitemap.xml", "/manifest.webmanifest", "/icon.svg", "/apple-icon"];
 
@@ -99,7 +102,7 @@ const siteFiles = ["/robots.txt", "/sitemap.xml", "/manifest.webmanifest", "/ico
  * Where a request goes while the app is coming soon: every page to /, the coming-soon page, for now (307, so nothing
  * remembers it). Null for / itself, for what the page is built from (Next's assets), for what crawlers, browsers and
  * launchers read (robots.txt, the sitemap, the manifest and the icons), for the brand files emails show (/brand/), and
- * for the liveness probe, which must answer whether or not the app is open.
+ * for the probes, which must answer whether or not the app is open.
  */
 export function comingSoonRedirect(pathname: string): string | null {
   if (
@@ -107,6 +110,7 @@ export function comingSoonRedirect(pathname: string): string | null {
     pathname.startsWith("/_next/") ||
     pathname === "/favicon.ico" ||
     pathname === livenessPath ||
+    pathname === readinessPath ||
     pathname.startsWith("/icons/") ||
     pathname.startsWith("/brand/") ||
     siteFiles.includes(pathname)

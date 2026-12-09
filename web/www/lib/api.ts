@@ -88,6 +88,16 @@ function origin(): string {
   return process.env.API_ORIGIN ?? "http://127.0.0.1:8080";
 }
 
+/** Whether the API answers its readiness probe within five seconds: www's own /readyz asks, for the smoke test. */
+export async function apiReady(): Promise<boolean> {
+  try {
+    const res = await fetch(origin() + "/readyz", { cache: "no-store", signal: AbortSignal.timeout(5000) });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Calls the API as whoever's signed in, if anyone. Never cached: every answer depends on who's asking. Never throws:
  * when the API can't be reached or doesn't answer in time, the result says so (status 0), for the page to show.

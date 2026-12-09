@@ -174,6 +174,7 @@ var reserved = []string{
 	"help", "home", "login", "logout", "mail", "new", "oauth", "settings", "sign-in", "sign-out", "sign-up", "signin",
 	"signup",
 	"staging", "static", "status", "support", "www", "send", "rsend", "workspaces", "invitations",
+	"livez", "readyz",
 	"terms", "privacy", "security", "legal", "cookies", "pricing", "contact", "careers", "press", "changelog",
 }
 

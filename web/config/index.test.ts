@@ -70,6 +70,7 @@ test("coming soon, every page goes to /, but not / or its assets", () => {
   assert.equal(comingSoonRedirect("/_next/static/chunks/main.js"), null);
   assert.equal(comingSoonRedirect("/favicon.ico"), null);
   assert.equal(comingSoonRedirect("/livez"), null);
+  assert.equal(comingSoonRedirect("/readyz"), null);
   for (const path of [
     "/robots.txt",
     "/sitemap.xml",
@@ -81,7 +82,15 @@ test("coming soon, every page goes to /, but not / or its assets", () => {
   ]) {
     assert.equal(comingSoonRedirect(path), null, `${path} is the site's own, coming soon or not`);
   }
-  for (const path of ["/engineering", "/llms.txt", "/api/search", "/get-started.md", "/livez/x", "/sitemap.xml/x"]) {
+  for (const path of [
+    "/engineering",
+    "/llms.txt",
+    "/api/search",
+    "/get-started.md",
+    "/livez/x",
+    "/readyz/x",
+    "/sitemap.xml/x",
+  ]) {
     assert.equal(comingSoonRedirect(path), "/");
   }
 });
