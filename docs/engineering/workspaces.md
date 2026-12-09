@@ -248,6 +248,14 @@ The accept page is `/invitations/{invitationId}`, outside any workspace.
 
 A workspace's own sidebar lists the core's places, the same in every workspace before any module is installed
 (`web/www/app/[workspace]/nav.ts`): Overview; Modules, which says none are installed yet and that they come later;
-People (Members, Invitations, Teams); Apps and API (Apps, Agents and MCP, Webhooks, Personal access tokens, the API's reference
-in the docs); and Security (Security log, Single sign-on, Directory sync). What's built links to its page; what isn't is
-listed with Soon, not a link, and read as "coming soon". A module adds its own group, in its own words.
+People (Members, Invitations, Teams); Apps and API (Apps, Agents and MCP, Webhooks, the API's reference in the docs);
+and Security (Security log, Single sign-on, Directory sync). What's built links to its page; what isn't is listed with
+Soon, not a link, and read as "coming soon". A module adds its own group, in its own words.
+
+**A workspace and a person's own settings never mix.** The workspace's sidebar and its settings' link only to pages
+under the workspace's address, or to the docs: never to a person's own settings (`/settings`: their profile, emails,
+security, sessions, personal access tokens), which belong to them across every workspace, not to one. Nor do a
+person's settings hold anything of a workspace's. The account menu, on every page, is the way from one to the other.
+A sidebar entry can only name a workspace page or a docs page (`NavDestination`, in `web/www/lib/nav.ts`), and the
+a11y suite checks every link in both workspace navs stays in the workspace, and every link in your settings' stays in
+yours.

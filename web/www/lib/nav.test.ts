@@ -1,7 +1,16 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { activeNavItem, entryHref, navHref, sidebarOpen, workspacePages, type NavGroup, type NavItem } from "./nav.ts";
+import {
+  activeNavItem,
+  entryHref,
+  navHref,
+  sidebarOpen,
+  workspacePages,
+  type NavDestination,
+  type NavGroup,
+  type NavItem,
+} from "./nav.ts";
 
 const overview: NavItem = { id: "overview", label: "Overview", path: "", icon: null };
 const reports: NavItem = { id: "reports", label: "Reports", path: "reports", icon: null };
@@ -38,11 +47,10 @@ test("the sidebar starts open until someone collapses it", () => {
   assert.equal(sidebarOpen("false"), false);
 });
 
-test("an entry goes under its workspace, elsewhere in the app, or to the docs", () => {
+test("an entry goes under its workspace, or to the docs", () => {
   const docs = "https://docs.example.test";
   assert.equal(entryHref({ path: "" }, "acme", docs), "/acme");
   assert.equal(entryHref({ path: "members" }, "acme", docs), "/acme/members");
-  assert.equal(entryHref({ app: "/settings/tokens" }, "acme", docs), "/settings/tokens");
   assert.equal(entryHref({ docs: "/api/reference" }, "acme", `${docs}/`), `${docs}/api/reference`);
 });
 
@@ -53,7 +61,6 @@ test("only entries under the workspace can be the page you're on; one not built 
       id: "more",
       label: "More",
       entries: [
-        { id: "tokens", label: "Tokens", icon: null, to: { app: "/settings/tokens" } },
         { id: "api", label: "API", icon: null, to: { docs: "/api/reference" } },
         { id: "later", label: "Later", icon: null },
         { id: "members", label: "Members", icon: null, to: { path: "members" } },
@@ -67,4 +74,10 @@ test("only entries under the workspace can be the page you're on; one not built 
       ["members", "members"],
     ],
   );
+});
+
+test("a workspace's entry can't point at anyone's own settings, or anywhere in the app outside the workspace", () => {
+  // @ts-expect-error -- a person's own settings aren't the workspace's: NavDestination has no way to say them.
+  const personal: NavDestination = { app: "/settings/tokens" };
+  assert.ok(personal);
 });
