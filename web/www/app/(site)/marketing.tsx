@@ -5,6 +5,7 @@ import { Suspense } from "react";
 import { loadEnvironment, siteUrls } from "@harbinger/config";
 import { LoadingRegion, SkeletonText } from "@harbinger/ui/components/loading";
 import { Skeleton } from "@harbinger/ui/components/ui/skeleton";
+import { mark } from "@harbinger/ui/lib/brand";
 import { cn } from "@harbinger/ui/lib/utils";
 
 import { GridFiller } from "./grid-filler";
@@ -311,6 +312,27 @@ async function DocsAnchor({
     <a href={`${docs}${path}`} className={className}>
       {children}
     </a>
+  );
+}
+
+// The mark's last shape is its blade.
+const blade = mark.d.slice(mark.d.lastIndexOf("M"));
+
+/**
+ * The streak: the mark's blade drawn out wide, mid-swing, in the brand's color. Decoration, once a page at most, and
+ * hidden from assistive technology. It stretches to its box, so the box decides its sweep.
+ */
+export function Streak({ className }: { className?: string }) {
+  return (
+    <svg
+      aria-hidden
+      viewBox="16 0 76 48"
+      preserveAspectRatio="none"
+      className={cn("block text-brand", className)}
+      focusable="false"
+    >
+      <path fill="currentColor" d={blade} />
+    </svg>
   );
 }
 
