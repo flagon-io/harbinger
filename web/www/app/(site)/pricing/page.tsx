@@ -7,6 +7,7 @@ import { Table, TableBody, TableCell, TableHead, TableRow } from "@harbinger/ui/
 import { cn } from "@harbinger/ui/lib/utils";
 
 import { Checklist, Closer, Faq, MarketingPage, PageHero, Points, Section, textLink } from "../marketing";
+import { discordUrl } from "@/lib/marketing";
 import { publicPage } from "@/lib/metadata";
 import {
   examples,
@@ -57,6 +58,20 @@ const questions = [
     a: "Keeping history costs storage. Past 90 days it's metered as stored history, so you keep exactly as much as your own compliance rules need, and pay only for that.",
   },
   {
+    q: "Do paying workspaces get faster support?",
+    a: (
+      <>
+        No. Every workspace, free or paying, gets the same community support on{" "}
+        <a href={discordUrl} className={textLink}>
+          Discord
+        </a>
+        , where the team and other people using Harbinger help each other. Paying never buys a faster lane. Dedicated
+        support comes with Enterprise: a shared channel in your team&apos;s chat, or ours, with response times and named
+        contacts set in the contract.
+      </>
+    ),
+  },
+  {
     q: "Is single sign-on extra?",
     a: "No. Single sign-on, SAML, SCIM, audit logs and every other feature are on for everyone, free workspaces included.",
   },
@@ -74,9 +89,13 @@ const questions = [
       <>
         <p>
           Yes. It&apos;s open source under the MIT License, with every feature included. If you host it yourself, you
-          run and pay for your own infrastructure, and bring your own AI keys and email provider. Support is from the
-          community on Discord, with no guarantees. For most teams, Cloud&apos;s free allowance is the easier way to
-          start.
+          run and pay for your own infrastructure, and bring your own AI keys and email provider. Support comes from the
+          community on{" "}
+          <a href={discordUrl} className={textLink}>
+            Discord
+          </a>
+          , where the team and other people running Harbinger help when they can, with no guarantees. For most teams,
+          Cloud&apos;s free allowance is the easier way to start.
         </p>
         <p className="mt-3">
           <Link href="/open-source" className={textLink}>
@@ -143,7 +162,7 @@ export default function Pricing() {
             <h3 className="font-medium">Platform fee</h3>
             <p className="font-display text-3xl">${platformFeeUsd} a month</p>
             <p className="text-sm text-pretty text-muted-foreground">
-              Per paid workspace: support, billing and payment fees.
+              Per paid workspace: running and billing it, payment fees included.
             </p>
           </li>
           <li className="flex flex-col gap-1 bg-background p-6">
@@ -257,8 +276,8 @@ export default function Pricing() {
           />
           <Checklist
             items={[
-              "Custom SLAs",
-              "A dedicated channel to the people who build it",
+              "Dedicated support: a shared channel in your team's chat, or ours, with the people who build it",
+              "Response times and named contacts, set in your contract",
               "Contracts and procurement, and the compliance paperwork your auditors ask for",
               "Data residency: where your workspace's data lives",
             ]}

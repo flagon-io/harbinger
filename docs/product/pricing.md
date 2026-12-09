@@ -34,7 +34,7 @@ always free and never counts against anything.
 
 Once a workspace adds a card and goes past the free allowance, it pays:
 
-- **A platform fee of $25 a month**, per paid workspace, for support, billing and payment fees.
+- **A platform fee of $25 a month**, per paid workspace, for running and billing it, payment fees included.
 - **Platform usage**, what we run ourselves, at **2.5× our cost**, stepping down to 2× and then 1.6× at volume.
 - **Pass-through services**, what we buy and resell as it is, at **our cost plus 40%**: AI and notification email
   now, SMS later.
@@ -79,9 +79,17 @@ Enterprise is a fixed cost without volatility, at the published rates, never a p
 - Commit to a year of expected usage at the published rates, optionally with a published commitment discount, and pay a
   fixed monthly or annual invoice.
 - Usage past the commitment is billed at the same published rates, or rolled into next year's commitment.
-- Care on top: custom SLAs, a dedicated channel, contracts and procurement, compliance paperwork and data residency.
+- Care on top: dedicated support (a shared channel in the customer's team chat, or a private one in ours, with the
+  channels, response times and named contacts set in each contract), contracts and procurement, compliance paperwork
+  and data residency.
 
 There is no "contact us for the price".
+
+## Support
+
+Every workspace, free or paying, gets the same community support on Discord, where the team and other people using
+Harbinger help each other, with no promised response times. Paying never buys a faster lane: the platform fee pays for
+running and billing the workspace, not for a support level. Dedicated support is Enterprise only.
 
 ## Programs
 
@@ -92,7 +100,7 @@ Discounts and credits for startups, non-profits, education and open-source proje
 Free and complete under the MIT License: every module and every feature, with no allowances. A self-hosted
 installation runs on, and pays for, its own infrastructure, brings its own AI keys and email provider, and gets
 community support on Discord with no guarantees. The site leads with Cloud: self-hosting is answered in the pricing
-page's questions and on the open source page, never pitched beside the plans.
+page's questions and on the open source page, never pitched beside Cloud's pricing.
 
 ## Why it's shaped this way
 

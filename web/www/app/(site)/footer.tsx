@@ -6,7 +6,7 @@ import { comingSoon, loadEnvironment, siteUrls } from "@harbinger/config";
 import { Separator } from "@harbinger/ui/components/ui/separator";
 import { Wordmark } from "@harbinger/ui/components/wordmark";
 
-import { flagonUrl, licenseUrl, repoUrl, trademarksUrl } from "@/lib/marketing";
+import { discordUrl, flagonUrl, licenseUrl, repoUrl, trademarksUrl } from "@/lib/marketing";
 
 // The site's footer: a little about Harbinger, what else the site has, then the fine print. Before launch, only the
 // copyright: every other page redirects home.
@@ -76,6 +76,7 @@ function SiteFooter({ docs, year }: { docs?: string; year?: number }) {
       links: [
         { label: "About", href: "/about" },
         { label: "Contact", href: "/contact" },
+        { label: "Community", href: discordUrl },
         { label: "Flagon, Inc.", href: flagonUrl },
       ],
     },
