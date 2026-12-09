@@ -9,6 +9,16 @@ This site is built with [Fumadocs](https://fumadocs.dev) on Next.js. The APIs an
 - Upgrading Fumadocs: https://fumadocs.dev/docs/next/upgrade.md
 - Other tasks: https://fumadocs.dev/llms.txt lists every docs page.
 
+## Diagrams
+
+A diagram is an SVG file, never ASCII art or box-drawing characters. It lives beside the doc
+(`docs/<section>/diagrams/<name>.svg`) and goes in on a line of its own, as an image with alt text:
+`![What it shows](diagrams/<name>.svg)`. GitHub shows it as an image; this site draws its markup into the page
+(`lib/remark-repo-diagrams.ts`), so its text stays text and it follows the theme toggle. Copy
+`docs/engineering/diagrams/the-shape.svg`: a `<title>` and a `<desc>`, colors read from the site's tokens with the same
+values as fallbacks (light, and dark under `prefers-color-scheme`), styles scoped under `.hb-diagram`, the design
+system's faces, and ids unique to the diagram.
+
 <!-- BEGIN:nextjs-agent-rules -->
 
 ## This is NOT the Next.js you know

@@ -21,22 +21,7 @@ invoices, stock) live in its module, never in `internal/` or the platform's serv
 
 ## The shape
 
-```text
-            browser
-               │  HTTPS
-               ▼
-   ┌───────────────────────┐        ┌───────────────────────┐
-   │ www (Next.js)         │        │ docs (Next.js)        │
-   │ useharbinger.com      │        │ docs.useharbinger.com │
-   └───────────┬───────────┘        └───────────────────────┘
-               │  HTTP, on Fly's private network (Flycast)
-               ▼
-   ┌───────────────────────────────────────────────────┐
-   │ API (cmd/harbinger): one Go process               │
-   │   services/identity   services/tenants   ...      │──── Postgres: a schema per service,
-   │   internal/: config, server, database, tenancy    │     rows isolated by tenant
-   └───────────────────────────────────────────────────┘
-```
+![The browser calls www over HTTPS; www calls the API over HTTP on Fly's private network; the docs site stands beside www; the API is one Go process, its services on the platform in internal/, using Postgres with a schema per service and rows isolated by tenant.](diagrams/the-shape.svg)
 
 Three deployables, each its own Fly app in each environment: the API, www and the docs. Production is on
 `useharbinger.com`, as drawn; staging is the same on `useharbinger.dev`. Until launch, production is coming soon

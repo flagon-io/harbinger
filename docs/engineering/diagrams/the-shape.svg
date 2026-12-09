@@ -1,0 +1,115 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="hb-diagram" viewBox="36 12 696 432" width="696" height="432" aria-labelledby="the-shape-title the-shape-desc">
+  <title id="the-shape-title">The shape of Harbinger</title>
+  <desc id="the-shape-desc">The browser calls www, the product, over HTTPS. www (Next.js, useharbinger.com) calls the API over HTTP on Fly's private network (Flycast). The docs site (Next.js, docs.useharbinger.com) stands beside www. The API (cmd/harbinger) is one Go process hosting the services (services/identity, services/tenants and more) on the platform in internal/ (config, server, database, tenancy), and it uses Postgres: a schema per service, rows isolated by tenant.</desc>
+  <style>
+    /* Colors are the docs site's tokens where the page has them, so the drawing follows its theme; alone (on GitHub,
+       or opened directly), the same tokens' values, light or dark as the system asks. */
+    .hb-diagram {
+      --dg-foreground: oklch(0.145 0 0);
+      --dg-muted-foreground: oklch(0.53 0 0);
+      --dg-card: oklch(1 0 0);
+      --dg-muted: oklch(0.97 0 0);
+    }
+    @media (prefers-color-scheme: dark) {
+      .hb-diagram {
+        --dg-foreground: oklch(0.985 0 0);
+        --dg-muted-foreground: oklch(0.708 0 0);
+        --dg-card: oklch(0.205 0 0);
+        --dg-muted: oklch(0.269 0 0);
+      }
+    }
+    .hb-diagram text {
+      fill: var(--foreground, var(--dg-foreground));
+      font-family: var(--font-sans-face, Inter), ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+      font-size: 13px;
+    }
+    .hb-diagram .title {
+      font-size: 15px;
+      font-weight: 600;
+    }
+    .hb-diagram .note {
+      fill: var(--muted-foreground, var(--dg-muted-foreground));
+    }
+    .hb-diagram .mono {
+      font-family: var(--font-mono-face, "JetBrains Mono"), ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12px;
+    }
+    .hb-diagram .eyebrow {
+      fill: var(--muted-foreground, var(--dg-muted-foreground));
+      font-size: 11px;
+      font-weight: 500;
+      letter-spacing: 0.08em;
+    }
+    .hb-diagram .box {
+      fill: var(--card, var(--dg-card));
+      stroke: color-mix(in oklch, var(--foreground, var(--dg-foreground)) 18%, transparent);
+      stroke-width: 1;
+    }
+    .hb-diagram .more {
+      fill: none;
+      stroke-dasharray: 4 3;
+    }
+    .hb-diagram .group {
+      fill: var(--muted, var(--dg-muted));
+      stroke: color-mix(in oklch, var(--foreground, var(--dg-foreground)) 10%, transparent);
+      stroke-width: 1;
+    }
+    .hb-diagram .line {
+      fill: none;
+      stroke: var(--muted-foreground, var(--dg-muted-foreground));
+      stroke-width: 1.5;
+    }
+    .hb-diagram .head {
+      fill: var(--muted-foreground, var(--dg-muted-foreground));
+      stroke: var(--muted-foreground, var(--dg-muted-foreground));
+      stroke-width: 1.5;
+      stroke-linejoin: round;
+    }
+  </style>
+
+  <!-- The browser, and its one way in. -->
+  <rect class="box" x="135" y="16" width="120" height="36" rx="18" />
+  <text x="195" y="39" text-anchor="middle" font-weight="500">Browser</text>
+  <path class="line" d="M195 52V97" />
+  <path class="head" d="M190.5 97L195 103L199.5 97Z" />
+  <text class="note" x="207" y="82">HTTPS</text>
+
+  <!-- The two Next.js apps. -->
+  <rect class="box" x="40" y="104" width="310" height="76" rx="10" />
+  <text x="60" y="135"><tspan class="title">www</tspan><tspan class="note" dx="8">Next.js</tspan></text>
+  <text class="mono note" x="60" y="160">useharbinger.com</text>
+
+  <rect class="box" x="418" y="104" width="310" height="76" rx="10" />
+  <text x="438" y="135"><tspan class="title">docs</tspan><tspan class="note" dx="8">Next.js</tspan></text>
+  <text class="mono note" x="438" y="160">docs.useharbinger.com</text>
+
+  <path class="line" d="M195 180V237" />
+  <path class="head" d="M190.5 237L195 243L199.5 237Z" />
+  <text class="note" x="207" y="216">HTTP, on Fly's private network (Flycast)</text>
+
+  <!-- The API: one process, its services on the platform. -->
+  <rect class="group" x="40" y="244" width="460" height="196" rx="14" />
+  <text x="60" y="276"><tspan class="title">API</tspan><tspan class="mono note" dx="10">cmd/harbinger</tspan></text>
+  <text class="note" x="480" y="276" text-anchor="end">one Go process</text>
+
+  <text class="eyebrow" x="60" y="306">SERVICES</text>
+  <rect class="box" x="60" y="316" width="150" height="34" rx="8" />
+  <text class="mono" x="135" y="337.5" text-anchor="middle">services/identity</text>
+  <rect class="box" x="222" y="316" width="142" height="34" rx="8" />
+  <text class="mono" x="293" y="337.5" text-anchor="middle">services/tenants</text>
+  <rect class="box more" x="376" y="316" width="56" height="34" rx="8" />
+  <text class="note" x="404" y="338" text-anchor="middle" style="font-size: 16px">…</text>
+
+  <text class="eyebrow" x="60" y="378">PLATFORM</text>
+  <rect class="box" x="60" y="388" width="420" height="34" rx="8" />
+  <text x="76" y="409.5"><tspan class="mono">internal/</tspan><tspan class="note" dx="10">config, server, database, tenancy</tspan></text>
+
+  <!-- Postgres, beside it. -->
+  <path class="line" d="M500 342H553" />
+  <path class="head" d="M553 337.5L559 342L553 346.5Z" />
+  <path class="box" d="M560 282V402A84 12 0 0 0 728 402V282A84 12 0 0 0 560 282Z" />
+  <ellipse class="box" cx="644" cy="282" rx="84" ry="12" />
+  <text class="title" x="644" y="332" text-anchor="middle">Postgres</text>
+  <text class="note" x="644" y="356" text-anchor="middle">a schema per service,</text>
+  <text class="note" x="644" y="374" text-anchor="middle">rows isolated by tenant</text>
+</svg>
