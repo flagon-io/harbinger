@@ -369,6 +369,23 @@ html[data-sidebar-resizing] * {
   background-color: color-mix(in oklch, var(--muted-foreground) 65%, transparent);
 }
 
+/* Ours: a dialog's, a sheet's, a card's and an empty state's titles are titles, in the brand's heading (its face,
+   weight and tracking, as type-heading sets them), like a page's and a section's. shadcn's set them in the text's face
+   at a medium weight, a step lighter than everything around them that's also a title. Size and leading stay shadcn's.
+   shadcn override: title-face */
+:is(
+  [data-slot="dialog-title"],
+  [data-slot="alert-dialog-title"],
+  [data-slot="sheet-title"],
+  [data-slot="drawer-title"],
+  [data-slot="card-title"],
+  [data-slot="empty-title"]
+) {
+  font-family: var(--font-heading);
+  font-weight: var(--heading-weight);
+  letter-spacing: var(--heading-tracking);
+}
+
 /* Ours: a sidebar collapsed to its icons lets its rows be pointed at. shadcn's hides a group's label by fading it out
    and pulling it up over the group's first row (-mt-8, opacity-0), where, invisible, it still takes the pointer: the
    first row of every labelled group couldn't be clicked or show its tooltip. A hidden label takes no pointer.

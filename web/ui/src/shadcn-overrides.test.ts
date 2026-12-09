@@ -128,6 +128,22 @@ const overrides: Override[] = [
     ],
   },
   {
+    id: "title-face",
+    ours: "styles/globals.css",
+    canaries: [
+      {
+        file: "components/ui/dialog.tsx",
+        has: /data-slot="dialog-title"\s+className=\{cn\("leading-none font-medium"/,
+        because: "a dialog's title is the text's face at a medium weight",
+      },
+      {
+        file: "components/ui/empty.tsx",
+        has: /"text-lg font-medium tracking-tight"/,
+        because: "an empty state's title is the text's face at a medium weight",
+      },
+    ],
+  },
+  {
     id: "sidebar-collapsed-label",
     ours: "styles/globals.css",
     canaries: [

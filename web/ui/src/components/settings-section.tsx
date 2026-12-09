@@ -33,8 +33,8 @@ export function SettingsSection({
             tabIndex={-1}
             className={
               destructive
-                ? "text-destructive flex items-center gap-1.5 text-base font-semibold outline-none"
-                : "text-base font-semibold outline-none"
+                ? "text-destructive type-heading flex items-center gap-1.5 text-base outline-none"
+                : "type-heading text-base outline-none"
             }
           >
             {destructive && <TriangleAlertIcon aria-hidden className="size-4 shrink-0" />}
