@@ -32,12 +32,15 @@ import {
 import { type Account, AccountAvatar, AccountMenuRoot, AccountName } from "@/app/_shell/account-menu";
 import { CollapseButton } from "@/app/_shell/collapse-button";
 import { HomeCrumb } from "@/app/_shell/home-crumb";
+import { SidebarResources } from "@/app/_shell/resources";
 import { useRememberWorkspace } from "@/app/_shell/remember-workspace";
 import { SidebarScroll } from "@/app/_shell/sidebar-scroll";
 import { SoonItem } from "@/app/_shell/soon";
 import { activeNavItem, entryHref, navHref, type NavEntry } from "@/lib/nav";
+import type { ResourceLinks, StatusLevel } from "@/lib/resources";
 
 import { settingsNav, workspaceGroups, workspaceNav } from "./nav";
+import { WorkspaceSettingsNav } from "./settings/_settings/workspace-settings-sidebar";
 
 // The workspace's slug, from the address, read here in the browser's router rather than passed down from the layout:
 // the layout never waits on the address itself, so its frame is drawn the moment you navigate, before the server has
@@ -46,96 +49,129 @@ function useWorkspaceSlug(): string {
   return useParams<{ workspace: string }>().workspace;
 }
 
-// A workspace's sidebar (shadcn's, as it ships): the workspace you're in at the top, its pages, and your account at
-// the foot. On a desktop its edge drags it wider or narrower (SidebarResizeHandle), and it collapses to its icons (a
-// click on that edge, the button at its foot, or Ctrl/⌘+B); a sheet on a phone. Its width and state are kept in
-// cookies, which the layout reads, so it's drawn as it was left. header and footer are the
-// server's, streamed in: the sidebar itself needs nothing but the workspace's address, which it reads from the router. As a phone's sheet it has the
-// same switcher, pages and account, a way to close it beside the switcher, and rows tall enough for a thumb; going to
-// a page closes it. It notes the workspace as the one you were last in, for your settings' way back. Its pages are the core's, in groups (nav.ts): those built link to their page, and those to come say
-// Soon; the modules' group, with none installed, says they come later. docs is the docs' origin, for the API's
-// reference, or null where the install has none: the entries that lead there are left out.
+// A workspace's sidebar (shadcn's, as it ships), the one frame of every page under the workspace's address, its
+// settings' included ([workspace]/layout.tsx): the workspace at the top, its pages, and at the foot the product's
+// resources, the collapse button and your account. Moving between the workspace's pages and its settings changes only
+// its top row and its pages, never its foot: the account there stays as it was, never loading again. In the
+// workspace's settings (/<slug>/settings and under) its top is the way back (settingsHeader) and its pages are the
+// settings' (WorkspaceSettingsNav); elsewhere the switcher (header) and the workspace's pages (WorkspaceNav).
+//
+// On a desktop its edge drags it wider or narrower (SidebarResizeHandle), and it collapses to its icons (a click on
+// that edge, the button at its foot, or Ctrl/⌘+B); a sheet on a phone. Its width and state are kept in cookies, which
+// the layout reads, so it's drawn as it was left. header, settingsHeader, footer and billing are the server's, streamed in: the
+// sidebar itself needs nothing but the workspace's address, which it reads from the router. As a phone's sheet it has
+// the same top, pages and foot, a way to close it beside the top, and rows tall enough for a thumb; going to a page
+// closes it. It notes the workspace as the one you were last in, for your settings' way back. The resources
+// (SidebarResources) are the docs, the status page and help, each where the install has it; resources.docs is the
+// docs' origin, for the API's reference too, or null where the install has none. status is the install's, for the
+// status page's dot.
 export function WorkspaceSidebar({
   header,
+  settingsHeader,
   footer,
-  docs,
+  billing,
+  resources,
+  status,
 }: {
   header: ReactNode;
+  settingsHeader: ReactNode;
   footer: ReactNode;
-  docs: string | null;
+  billing: ReactNode;
+  resources: ResourceLinks;
+  status: Promise<StatusLevel>;
 }) {
   const slug = useWorkspaceSlug();
   useRememberWorkspace(slug);
   const pathname = usePathname();
   const { isMobile, setOpenMobile } = useSidebar();
-  const active = activeNavItem(workspaceNav, slug, pathname);
   const close = () => isMobile && setOpenMobile(false);
+  const settings = navHref(slug, settingsNav.path);
+  const inSettings = pathname === settings || pathname.startsWith(`${settings}/`);
   return (
     <Sidebar collapsible="icon" variant="inset">
       <SidebarHeader className="max-md:flex-row max-md:items-center">
-        <div className="min-w-0 flex-1">{header}</div>
+        <div className="min-w-0 flex-1">{inSettings ? settingsHeader : header}</div>
         {isMobile && (
-          <Button
-            variant="ghost"
-            size="icon"
-            className="size-11"
-            aria-label="Close menu"
-            onClick={() => setOpenMobile(false)}
-          >
+          <Button variant="ghost" size="icon" className="size-11" aria-label="Close menu" onClick={close}>
             <XIcon />
           </Button>
         )}
       </SidebarHeader>
       <SidebarScroll>
-        <nav aria-label="Workspace" className="flex flex-1 flex-col">
-          {workspaceGroups.map((group, i) => (
-            <Fragment key={group.id}>
-              <SidebarGroup>
-                {group.label && <SidebarGroupLabel render={<h2 />}>{group.label}</SidebarGroupLabel>}
-                <SidebarMenu>
-                  {group.entries.map((entry) => {
-                    if (!entry.to) {
-                      return <SoonItem key={entry.id} label={entry.label} icon={entry.icon} />;
-                    }
-                    const href = entryHref(entry.to, slug, docs);
-                    return href === null ? null : (
-                      <SidebarMenuItem key={entry.id}>
-                        <EntryLink
-                          entry={entry}
-                          href={href}
-                          current={"path" in entry.to && active?.id === entry.id}
-                          onClick={close}
-                        />
-                      </SidebarMenuItem>
-                    );
-                  })}
-                </SidebarMenu>
-              </SidebarGroup>
-              {i === 0 && <ModulesEmpty />}
-            </Fragment>
-          ))}
-          <SidebarGroup className="mt-auto">
-            <SidebarMenu>
-              <SidebarMenuItem>
-                <SidebarMenuButton
-                  tooltip={settingsNav.label}
-                  className={row}
-                  render={<Link href={navHref(slug, settingsNav.path)} onClick={close} />}
-                >
-                  <settingsNav.icon />
-                  <span>{settingsNav.label}</span>
-                </SidebarMenuButton>
-              </SidebarMenuItem>
-            </SidebarMenu>
-          </SidebarGroup>
-        </nav>
+        {inSettings ? (
+          <WorkspaceSettingsNav slug={slug} pathname={pathname} onNavigate={close} billing={billing} />
+        ) : (
+          <WorkspaceNav slug={slug} pathname={pathname} docs={resources.docs} onNavigate={close} />
+        )}
       </SidebarScroll>
       <SidebarFooter>
+        <SidebarResources links={resources} status={status} />
         <CollapseButton />
-        {footer}
+        <div data-sidebar-account="">{footer}</div>
       </SidebarFooter>
       <SidebarResizeHandle />
     </Sidebar>
+  );
+}
+
+// The workspace's pages, in groups (nav.ts): those built link to their page, and those to come say Soon; the modules'
+// group, with none installed, says they come later; the way into its settings below them. docs is the docs' origin,
+// or null where the install has none: the entries that lead there are left out.
+function WorkspaceNav({
+  slug,
+  pathname,
+  docs,
+  onNavigate,
+}: {
+  slug: string;
+  pathname: string;
+  docs: string | null;
+  onNavigate: () => void;
+}) {
+  const active = activeNavItem(workspaceNav, slug, pathname);
+  return (
+    <nav aria-label="Workspace" className="flex flex-1 flex-col">
+      {workspaceGroups.map((group, i) => (
+        <Fragment key={group.id}>
+          <SidebarGroup>
+            {group.label && <SidebarGroupLabel render={<h2 />}>{group.label}</SidebarGroupLabel>}
+            <SidebarMenu>
+              {group.entries.map((entry) => {
+                if (!entry.to) {
+                  return <SoonItem key={entry.id} label={entry.label} icon={entry.icon} />;
+                }
+                const href = entryHref(entry.to, slug, docs);
+                return href === null ? null : (
+                  <SidebarMenuItem key={entry.id}>
+                    <EntryLink
+                      entry={entry}
+                      href={href}
+                      current={"path" in entry.to && active?.id === entry.id}
+                      onClick={onNavigate}
+                    />
+                  </SidebarMenuItem>
+                );
+              })}
+            </SidebarMenu>
+          </SidebarGroup>
+          {i === 0 && <ModulesEmpty />}
+        </Fragment>
+      ))}
+      <SidebarGroup className="mt-auto">
+        <SidebarMenu>
+          <SidebarMenuItem>
+            <SidebarMenuButton
+              tooltip={settingsNav.label}
+              className={row}
+              render={<Link href={navHref(slug, settingsNav.path)} onClick={onNavigate} />}
+            >
+              <settingsNav.icon />
+              <span>{settingsNav.label}</span>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
+        </SidebarMenu>
+      </SidebarGroup>
+    </nav>
   );
 }
 

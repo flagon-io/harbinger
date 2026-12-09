@@ -1,7 +1,6 @@
 import { cookies } from "next/headers";
 import { type ReactNode, Suspense } from "react";
 
-import { siteUrl } from "@harbinger/config";
 import { ResizableSidebarProvider } from "@harbinger/ui/components/resizable-sidebar";
 import { SidebarInset, SidebarMenu, SidebarMenuButton } from "@harbinger/ui/components/ui/sidebar";
 import { Skeleton } from "@harbinger/ui/components/ui/skeleton";
@@ -12,6 +11,7 @@ import { accountOf } from "@/lib/account";
 import { currentUser, myWorkspaces, toSignIn, type Workspace } from "@/lib/api";
 import { LAST_WORKSPACE_COOKIE } from "@/lib/last-workspace";
 import { SIDEBAR_COOKIE, sidebarOpen } from "@/lib/nav";
+import { installStatus, resourceLinks } from "@/lib/resource-links";
 import { ApiUnavailableError } from "@/lib/result";
 
 import {
@@ -36,7 +36,8 @@ import {
 // (lib/api.ts). Toasts are mounted here, so one said as a page is left ("revoked") is still shown on the next.
 export async function AccountShell({ children }: { children: ReactNode }) {
   const jar = await cookies();
-  const docs = siteUrl(process.env, "docs");
+  const resources = resourceLinks(process.env);
+  const docs = resources.docs;
   return (
     <ResizableSidebarProvider
       defaultOpen={sidebarOpen(jar.get(SIDEBAR_COOKIE)?.value)}
@@ -44,6 +45,8 @@ export async function AccountShell({ children }: { children: ReactNode }) {
       data-private
     >
       <SettingsSidebar
+        resources={resources}
+        status={installStatus()}
         back={
           <Suspense fallback={<RowSkeleton />}>
             <Back last={jar.get(LAST_WORKSPACE_COOKIE)?.value} />

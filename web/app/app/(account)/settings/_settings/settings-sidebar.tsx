@@ -57,11 +57,13 @@ import {
 import { type Account, AccountAvatar, AccountMenuRoot, AccountName } from "@/app/_shell/account-menu";
 import { HomeCrumb } from "@/app/_shell/home-crumb";
 import { CollapseButton } from "@/app/_shell/collapse-button";
+import { SidebarResources } from "@/app/_shell/resources";
 import { SidebarScroll } from "@/app/_shell/sidebar-scroll";
 import { SoonItem } from "@/app/_shell/soon";
 import { NewWorkspaceMark, WorkspaceMark } from "@/app/_shell/workspace-mark";
 import type { Workspace } from "@/lib/api";
 import { lastWorkspaceFrom, wayBack } from "@/lib/last-workspace";
+import type { ResourceLinks, StatusLevel } from "@/lib/resources";
 import { currentSection, type SectionGroup } from "@/lib/sections";
 
 // Your pages, as groups: you first, then who and what can reach your account, then your workspaces (making another is
@@ -114,8 +116,21 @@ const opened = "data-popup-open:bg-sidebar-accent data-popup-open:text-sidebar-a
 // workspaces, then you where a workspace's name would be (your account menu: the theme, the docs, signing out), the
 // pages in their groups, and, at the foot, a quiet way into any of your workspaces. Collapsible to its icons on a
 // desktop, a sheet on a phone with a way to close it beside the way back and rows tall enough for a thumb; going to a
-// page closes it. back, header and footer are the server's, streamed in.
-export function SettingsSidebar({ back, header, footer }: { back: ReactNode; header: ReactNode; footer: ReactNode }) {
+// page closes it. In its foot, the product's resources, as every sidebar has them (SidebarResources). back, header
+// and footer are the server's, streamed in; resources and status are the install's.
+export function SettingsSidebar({
+  back,
+  header,
+  footer,
+  resources,
+  status,
+}: {
+  back: ReactNode;
+  header: ReactNode;
+  footer: ReactNode;
+  resources: ResourceLinks;
+  status: Promise<StatusLevel>;
+}) {
   const pathname = usePathname();
   const { isMobile, setOpenMobile } = useSidebar();
   const current = currentSection(settingsGroups, ROOT, pathname);
@@ -168,6 +183,7 @@ export function SettingsSidebar({ back, header, footer }: { back: ReactNode; hea
         </nav>
       </SidebarScroll>
       <SidebarFooter>
+        <SidebarResources links={resources} status={status} />
         <CollapseButton />
         {footer}
       </SidebarFooter>

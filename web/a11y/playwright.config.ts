@@ -95,6 +95,9 @@ const webEnv = {
   ORIGIN_LOCK: "off",
   INTERNAL_TOKEN: internalToken,
   ...addresses,
+  // The app's optional resources, set, so its sidebars are checked with every row: links the checks never follow.
+  STATUS_PAGE_URL: "https://status.example.com",
+  SUPPORT_URL: "mailto:help@example.com",
 };
 
 export default defineConfig({

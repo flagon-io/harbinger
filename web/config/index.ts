@@ -193,10 +193,46 @@ export function securityContact(env: Env, policy: string | null): string | null 
   }
   const takes =
     "an https URL, such as https://example.com/security, or a mailto: address, such as mailto:security@example.com";
-  if (/^mailto:[^@\s/?#]+@[^@\s/?#]+\.[^@\s/?#]+$/i.test(raw)) {
+  if (mailto.test(raw)) {
     return raw;
   }
   return addressSetting("SECURITY_CONTACT", raw, environment, true, takes);
+}
+
+/** A mailto: link to one address, and nothing after it. */
+const mailto = /^mailto:[^@\s/?#]+@[^@\s/?#]+\.[^@\s/?#]+$/i;
+
+/** What the app's sidebars link to beside the docs, each only where the install has one: none of them is required. */
+export type Resource = "status" | "support";
+
+/** The setting each resource's address is read from. */
+export const resourceSettings = {
+  status: "STATUS_PAGE_URL",
+  support: "SUPPORT_URL",
+} as const satisfies Record<Resource, string>;
+
+/**
+ * A resource's address, from its setting (resourceSettings), or null where it's unset: an install that runs no status
+ * page, or offers no help desk, shows no link to one. The status page's is a URL, path and all; support's is a URL or
+ * a mailto: address. HTTPS outside local and test but for a loopback host. Throws on anything else, naming the setting
+ * and what it takes, never its value.
+ */
+export function resourceUrl(env: Env, resource: Resource): string | null {
+  const environment = loadEnvironment(env);
+  const name = resourceSettings[resource];
+  const raw = env[name]?.trim();
+  if (!raw) {
+    return null;
+  }
+  if (resource === "support") {
+    if (mailto.test(raw)) {
+      return raw;
+    }
+    const takes =
+      "an https URL, such as https://example.com/support, or a mailto: address, such as mailto:support@example.com";
+    return addressSetting(name, raw, environment, true, takes);
+  }
+  return addressSetting(name, raw, environment, true, "an https URL, such as https://example.com/status");
 }
 
 /** How far ahead security.txt's Expires is: under a year, as RFC 9116 recommends, counted from each time it's served. */

@@ -64,7 +64,7 @@ export const workspaceGroups: readonly NavGroup<LucideIcon>[] = [
 // The workspace's pages under its own address: what the header's breadcrumb names, and what can be the page you're on.
 export const workspaceNav: readonly NavItem<LucideIcon>[] = workspacePages(workspaceGroups);
 
-// The way into the workspace's settings, below its pages: settings have a sidebar of their own (settings/layout.tsx).
+// The way into the workspace's settings, below its pages: there, the sidebar lists the settings' pages instead.
 export const settingsNav: NavItem<LucideIcon> = {
   id: "settings",
   label: "Settings",
