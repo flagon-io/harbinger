@@ -23,4 +23,4 @@ The API addresses a workspace by its ID: `/workspaces/{workspaceId}`, and every 
 a field, its address for people: `/<slug>` in www, and one day `<slug>.useharbinger.com`, so it's a DNS label, 3 to 40
 lowercase letters, digits and single hyphens, unique, and never one of the platform's own names (`api`, `www`,
 `sign-in`, ...). Its owners may change it: nothing in the API is addressed by it, and for 90 days the old one still
-finds the workspace for its members (`slug_redirects`), without being held from anyone else.
+finds the workspace for its members (`slug_redirects`), and no other workspace may take it (`held_slugs`).

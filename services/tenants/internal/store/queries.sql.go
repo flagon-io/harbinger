@@ -204,6 +204,31 @@ func (q *Queries) DeleteWorkspace(ctx context.Context) (int64, error) {
 	return result.RowsAffected(), nil
 }
 
+const forgetOldSlugs = `-- name: ForgetOldSlugs :exec
+DELETE FROM tenants.slug_redirects WHERE tenant_id = tenants.current_tenant()
+`
+
+// The transaction's workspace's old slugs, no longer followed to it: a seeded workspace reset as written has none.
+// Release their holds first (ReleaseOwnSlugs), which are found through them.
+func (q *Queries) ForgetOldSlugs(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, forgetOldSlugs)
+	return err
+}
+
+const holdSlug = `-- name: HoldSlug :exec
+WITH ended AS (
+  DELETE FROM tenants.held_slugs e WHERE e.held_until <= now()
+)
+INSERT INTO tenants.held_slugs (slug, held_until) VALUES ($1::text, now() + interval '90 days')
+ON CONFLICT (slug) DO UPDATE SET held_until = EXCLUDED.held_until
+`
+
+// A slug kept from every other workspace for as long as it redirects, 90 days; and the holds that have ended, gone.
+func (q *Queries) HoldSlug(ctx context.Context, slug string) error {
+	_, err := q.db.Exec(ctx, holdSlug, slug)
+	return err
+}
+
 const invitation = `-- name: Invitation :one
 SELECT id, tenant_id, email, user_id, role, invited_by, created_at, sent_at, expires_at FROM tenants.invitations WHERE tenant_id = tenants.current_tenant() AND id = $1
 FOR UPDATE
@@ -618,6 +643,20 @@ type PutSeededWorkspaceParams struct {
 // A seeded workspace, by its fixed ID, as written: in its own tenant (database.InTenant).
 func (q *Queries) PutSeededWorkspace(ctx context.Context, arg PutSeededWorkspaceParams) error {
 	_, err := q.db.Exec(ctx, putSeededWorkspace, arg.ID, arg.Slug, arg.Name)
+	return err
+}
+
+const releaseOwnSlugs = `-- name: ReleaseOwnSlugs :exec
+DELETE FROM tenants.held_slugs h
+WHERE h.slug IN (SELECT r.slug FROM tenants.slug_redirects r
+                 WHERE r.tenant_id = tenants.current_tenant()
+                   AND ($1::text[] IS NULL OR r.slug = ANY($1::text[])))
+`
+
+// The holds on the transaction's workspace's own old slugs, those given (or all, given none): so it can take one back,
+// or, deleted, leave them free. Its old slugs are found under row-level security, so no other workspace's are touched.
+func (q *Queries) ReleaseOwnSlugs(ctx context.Context, slugs []string) error {
+	_, err := q.db.Exec(ctx, releaseOwnSlugs, slugs)
 	return err
 }
 

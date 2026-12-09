@@ -28,7 +28,7 @@ func (s *Service) registerSettings(api huma.API, tags []string) {
 		Description: "Changes what's sent, as a JSON merge patch: `name` (owners and admins), 1 to 100 characters, " +
 			"and `slug` (owners), by the rules a new workspace's follows (422 if it's taken). For 90 days, the old " +
 			"slug still finds the workspace for its members (`GET /workspaces?slug=`), so their links keep working; " +
-			"it isn't held, and another workspace may take it at once. Answers with the workspace.",
+			"no other workspace may take it meanwhile, and this one may take it back. Answers with the workspace.",
 	}, s.updateWorkspace)
 	huma.Register(api, httpapi.RecentSignIn(api, huma.Operation{
 		OperationID: "delete-workspace", Security: auth.SessionOnly(),
@@ -90,13 +90,22 @@ func (s *Service) updateWorkspace(ctx context.Context, in *updateWorkspaceInput)
 		if before, err = q.CurrentWorkspace(ctx); err != nil {
 			return err
 		}
+		if params.Slug != nil {
+			// One of its own old slugs, taken back: no longer held from it.
+			if err := q.ReleaseOwnSlugs(ctx, []string{*params.Slug}); err != nil {
+				return err
+			}
+		}
 		if after, err = q.UpdateWorkspace(ctx, params); err != nil {
 			return err
 		}
 		if after.Slug == before.Slug {
 			return nil
 		}
-		return q.KeepSlug(ctx, store.KeepSlugParams{OldSlug: before.Slug, CurrentSlug: after.Slug})
+		if err := q.KeepSlug(ctx, store.KeepSlugParams{OldSlug: before.Slug, CurrentSlug: after.Slug}); err != nil {
+			return err
+		}
+		return q.HoldSlug(ctx, before.Slug)
 	})
 	if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok && pgErr.ConstraintName == "workspaces_slug_key" {
 		return nil, slugTaken()
@@ -134,6 +143,9 @@ func (s *Service) deleteWorkspace(ctx context.Context, in *deleteWorkspaceInput)
 		}
 		if in.Confirm != w.Slug {
 			return invalid("confirm", "isn't the workspace's slug: type it out to delete it")
+		}
+		if err := q.ReleaseOwnSlugs(ctx, nil); err != nil { // its old slugs are free, as its slug is
+			return err
 		}
 		_, err = q.DeleteWorkspace(ctx)
 		return err

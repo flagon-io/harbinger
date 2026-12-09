@@ -11,6 +11,11 @@ import (
 	"uuid"
 )
 
+type TenantsHeldSlug struct {
+	Slug      string
+	HeldUntil time.Time
+}
+
 type TenantsIdempotencyKey struct {
 	Key         []byte
 	Fingerprint []byte

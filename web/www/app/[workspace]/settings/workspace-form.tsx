@@ -65,7 +65,7 @@ export function WorkspaceForm({ workspace }: { workspace: Workspace }) {
       <FormField
         id="workspace-slug"
         label="Address"
-        description={`/${slug.trim() || workspace.slug}. If it changes, the old address takes its members here for 90 days; anyone may take it for another workspace at once.`}
+        description={`/${slug.trim() || workspace.slug}. If it changes, the old address takes its members here for 90 days, and no other workspace may take it meanwhile.`}
         error={errorFor(failed?.errors, "slug")}
       >
         {(control) => (

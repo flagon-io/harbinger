@@ -135,10 +135,10 @@ and offers to switch, without saying anything of the invitation.
 - **Rename** (owners and admins): 1 to 100 characters.
 - **Change the slug** (owners): the same rules as at creation. **The old slug keeps working for 90 days** for the
   workspace's own members: www finds a workspace by its slug in the caller's own list (`GET /workspaces?slug=`),
-  which also matches a slug the workspace had in the last 90 days, and www redirects to the current one. It's cheap
-  because a slug is only ever looked up among the caller's own workspaces: an old slug isn't held, so another
-  workspace may take it at once, and its members get theirs while the old one's members are still redirected. When
-  workspaces become subdomains, a slug is looked up by everyone, and holding old slugs is decided then.
+  which also matches a slug the workspace had in the last 90 days, and www redirects to the current one. **An old
+  slug is held while it redirects**: no other workspace may take it for those 90 days (`tenants.held_slugs`, a global
+  table of slugs and when they're free, never whose they were), so none receives the traffic meant for the one that
+  had it. The workspace itself may take it back, and deleting a workspace frees its slug and its old ones at once.
 - **Delete** (owners): only from a session signed in within the last 10 minutes
   ([confirming it's you](architecture.md#requests)), and only with the slug typed out (`?confirm=<slug>`, 422
   otherwise). It deletes the workspace, its memberships, its invitations and its old slugs at once, and the slug is
