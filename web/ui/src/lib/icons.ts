@@ -1,7 +1,7 @@
 // Harbinger's icons as SVG documents, drawn from the mark in brand.ts: the favicon, hinted to 16 pixels, and the app
 // icon at any size. `make icons` (web/ui/scripts/icons.ts) writes every icon file the sites, the MCP page and brand/
-// serve from these, rasterizing them where a PNG or an ICO is needed, and `make generate-check` fails when a file is
-// no longer what these draw.
+// serve from these, rasterizing them where a PNG or an ICO is needed, and `make generate-check` fails when a file
+// differs from what these draw.
 
 import { iconLayout, iconSmall, mark, markColors } from "./brand.ts";
 

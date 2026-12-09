@@ -188,7 +188,7 @@ func TestLandingDisplayFace(t *testing.T) {
 }
 
 // Flare with Acid, in both themes: every text color is AA's 4.5:1 on the grounds it sits on, the signal (which draws
-// the focus ring) included; and the old ember is gone.
+// the focus ring) included; and no ember, a color outside the palette.
 func TestLandingPaletteContrast(t *testing.T) {
 	t.Parallel()
 	light := cssVars(regexp.MustCompile(`(?s)\n:root \{(.*?)\n\}`).FindStringSubmatch(landingCSS)[1])
@@ -208,7 +208,7 @@ func TestLandingPaletteContrast(t *testing.T) {
 		t.Errorf("the signal is %s and %s, want Acid's deep shade and Acid", light["--signal"], dark["--signal"])
 	}
 	if strings.Contains(landingCSS, "ember") || strings.Contains(landingCSS, "232 162 122") {
-		t.Error("the ember is still in the style sheet")
+		t.Error("the style sheet has ember, a color outside the palette")
 	}
 }
 

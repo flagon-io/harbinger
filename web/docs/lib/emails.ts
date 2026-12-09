@@ -46,11 +46,11 @@ export function selectedEmail<T extends Pick<Email, "service" | "id">>(
 }
 
 /**
- * Where each email once had a page of its own (/design-system/emails/identity/sign-in-code), the gallery showing it:
- * a redirect, for next.config.mjs, so old links keep working. A segment is an ID's characters alone, so the page's
+ * An email's own path (/design-system/emails/identity/sign-in-code) to the gallery showing it: a redirect, for
+ * next.config.mjs, so a link to that path keeps working. A segment is an ID's characters alone, so the page's
  * markdown (.md) isn't taken for an email.
  */
-export const legacyEmailRedirect = {
+export const emailPathRedirect = {
   source: `${galleryPath}/:service([a-z0-9-]+)/:id([a-z0-9-]+)`,
   destination: `${galleryPath}?${emailParam}=:service/:id`,
   permanent: true,

@@ -170,11 +170,12 @@
   --ring: var(--band-foreground);
 }
 
-/* Ours: what can be clicked shows the pointer. Tailwind v4's preflight dropped it from buttons, and shadcn's components
-   don't add it back (its menu, select and command items even set cursor-default). Outside any layer on purpose: plain
-   CSS outranks every Tailwind utility, so this wins without editing shadcn's files, which stay as its CLI writes them.
-   Buttons, selects, menu and list items, tabs, toggles, checkboxes, radios, switches and sliders, and labels that
-   point at a control. A disabled one keeps the default; a combobox you type in (an input) keeps the text cursor.
+/* Ours: what can be clicked shows the pointer. Tailwind v4's preflight gives buttons the default cursor, and shadcn's
+   components don't set the pointer (its menu, select and command items even set cursor-default). Outside any layer
+   on purpose: plain CSS outranks every Tailwind utility, so this wins without editing shadcn's files, which stay as
+   its CLI writes them. Buttons, selects, menu and list items, tabs, toggles, checkboxes, radios, switches and
+   sliders, and labels that point at a control. A disabled one keeps the default; a combobox you type in (an input)
+   keeps the text cursor.
    shadcn override: pointer-cursor */
 :is(
   button,
