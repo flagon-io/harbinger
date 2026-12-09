@@ -45,9 +45,9 @@ export function AccountMenuRoot({
     <DropdownMenu>
       <Identify userId={account.id} />
       <DropdownMenuTrigger render={render}>{children}</DropdownMenuTrigger>
-      <DropdownMenuContent side={side} align={align} sideOffset={8} className="min-w-60" data-private>
+      <DropdownMenuContent side={side} align={align} sideOffset={8} className="w-max max-w-80 min-w-64" data-private>
         <DropdownMenuGroup>
-          <DropdownMenuLabel className="flex items-center gap-2 font-normal">
+          <DropdownMenuLabel className="flex items-center gap-2.5 font-normal">
             <AccountAvatar account={account} />
             <AccountName account={account} />
           </DropdownMenuLabel>

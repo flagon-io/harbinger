@@ -1,6 +1,6 @@
 "use client";
 
-import { CheckIcon, ChevronsUpDownIcon, PlusIcon } from "lucide-react";
+import { CheckIcon, ChevronsUpDownIcon } from "lucide-react";
 import Link from "next/link";
 
 import {
@@ -14,7 +14,7 @@ import {
 } from "@harbinger/ui/components/ui/dropdown-menu";
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem, useSidebar } from "@harbinger/ui/components/ui/sidebar";
 
-import { WorkspaceMark } from "@/app/_shell/workspace-mark";
+import { NewWorkspaceMark, WorkspaceMark } from "@/app/_shell/workspace-mark";
 import type { Workspace } from "@/lib/api";
 
 import { opened } from "./workspace-sidebar";
@@ -36,7 +36,12 @@ export function WorkspaceSwitcher({ current, workspaces }: { current: Workspace;
             </span>
             <ChevronsUpDownIcon className="ms-auto text-muted-foreground" />
           </DropdownMenuTrigger>
-          <DropdownMenuContent side={isMobile ? "bottom" : "right"} align="start" sideOffset={8} className="min-w-60">
+          <DropdownMenuContent
+            side={isMobile ? "bottom" : "right"}
+            align="start"
+            sideOffset={8}
+            className="w-max max-w-80 min-w-64"
+          >
             <DropdownMenuGroup>
               <DropdownMenuLabel>Workspaces</DropdownMenuLabel>
               {workspaces.map((w) => (
@@ -49,7 +54,7 @@ export function WorkspaceSwitcher({ current, workspaces }: { current: Workspace;
             </DropdownMenuGroup>
             <DropdownMenuSeparator />
             <DropdownMenuItem render={<Link href="/new" onClick={close} />}>
-              <PlusIcon />
+              <NewWorkspaceMark />
               New workspace
             </DropdownMenuItem>
           </DropdownMenuContent>

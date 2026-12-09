@@ -6,7 +6,7 @@ import { cn } from "@harbinger/ui/lib/utils";
 export type TileTone = "brand" | "tint";
 
 const sizes = {
-  sm: "size-5 rounded-sm text-xs",
+  sm: "size-6 rounded-md text-xs",
   default: "size-8 rounded-lg text-base",
   lg: "size-12 rounded-xl text-xl",
 };
