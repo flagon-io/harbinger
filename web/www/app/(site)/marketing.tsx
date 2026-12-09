@@ -3,6 +3,8 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 
 import { loadEnvironment, siteUrls } from "@harbinger/config";
+import { LoadingRegion, SkeletonText } from "@harbinger/ui/components/loading";
+import { Skeleton } from "@harbinger/ui/components/ui/skeleton";
 import { cn } from "@harbinger/ui/lib/utils";
 
 import { GridFiller } from "./grid-filler";
@@ -54,6 +56,39 @@ export function PageHero({
 }
 
 /** The small label above a heading, in the brand's ember. */
+/**
+ * A page's opening while what it says is decided (home: the landing, or coming soon): PageHero's grid, each line a
+ * skeleton in its type (a two-line heading, a lede of three lines, five on a phone), its two buttons, and the
+ * switchboard's box beside it. Shapes only: nothing of the page is in the HTML before it's decided.
+ */
+export function PageHeroSkeleton() {
+  return (
+    <LoadingRegion className="border-b">
+      <div className="mx-auto grid max-w-page gap-12 px-4 py-16 md:px-6 md:py-24 lg:grid-cols-[minmax(0,1fr)_minmax(0,26rem)] lg:items-center">
+        <div className="flex flex-col gap-6">
+          <SkeletonText className="w-36 text-sm" />
+          <div className="max-w-3xl font-display text-4xl sm:text-5xl md:text-6xl">
+            <SkeletonText className="w-full" />
+            <SkeletonText className="w-2/3" />
+          </div>
+          <div className="max-w-measure text-lg">
+            <SkeletonText className="w-full" />
+            <SkeletonText className="w-full" />
+            <SkeletonText className="w-full sm:hidden" />
+            <SkeletonText className="w-full sm:hidden" />
+            <SkeletonText className="w-1/2" />
+          </div>
+          <div className="flex flex-wrap gap-3">
+            <Skeleton className="h-10 w-40" />
+            <Skeleton className="h-10 w-38" />
+          </div>
+        </div>
+        <Skeleton className="h-119.5 rounded-xl sm:h-121.5" />
+      </div>
+    </LoadingRegion>
+  );
+}
+
 export function Eyebrow({ children }: { children: React.ReactNode }) {
   return <p className="text-sm font-medium tracking-widest text-brand uppercase">{children}</p>;
 }
