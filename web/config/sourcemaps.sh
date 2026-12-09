@@ -17,7 +17,7 @@ if [ -z "${POSTHOG_CLI_API_KEY:-}" ]; then
   exit 0
 fi
 : "${POSTHOG_CLI_PROJECT_ID:?POSTHOG_CLI_PROJECT_ID is not set: the PostHog project the maps belong to}"
-: "${POSTHOG_CLI_HOST:?POSTHOG_CLI_HOST is not set: PostHog's app, such as https://us.posthog.com}"
+: "${POSTHOG_CLI_HOST:?POSTHOG_CLI_HOST is not set: the PostHog app, such as https://us.posthog.com}"
 SOURCE_MAPS=true pnpm --filter "@harbinger/$app" build
 # The CLI at a fixed version, installed only here, where it's used: its package downloads its binary as it installs.
 npm install --global --no-fund --no-audit @posthog/cli@0.20.2 > /dev/null
