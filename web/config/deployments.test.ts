@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { comingSoon, cookieDomain, resourceUrl, securityContact } from "./index.ts";
+import { comingSoon, cookieDomain, resourceUrl, securityContact, statusSummaryUrl } from "./index.ts";
 
 // What an install may leave out, our own deployments (.deploy/fly) say outright: the launch switch, the domain their
 // sites share cookies on, where to report a vulnerability, where to ask for help, and who makes Harbinger, in every
@@ -62,6 +62,7 @@ test("every deployed app links to the status page", () => {
       "https://status.useharbinger.com",
       `${environment}'s app sets STATUS_PAGE_URL`,
     );
+    assert.ok(statusSummaryUrl(env), `${environment}'s app sets STATUS_SUMMARY_URL, for the status dot`);
   }
 });
 
