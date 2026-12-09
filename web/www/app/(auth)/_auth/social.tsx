@@ -3,10 +3,10 @@ import { Button } from "@harbinger/ui/components/ui/button";
 import { tapHeight } from "./auth-frame";
 
 // Signing in with another provider's account: shown now, so the pages have their final shape, and disabled until
-// each is wired. Side by side where the card is wide enough (sign-up's), one above the other otherwise.
-export function SocialButtons({ sideBySide = false }: { sideBySide?: boolean }) {
+// each is wired. Each on its own line at the form's full width, on every page and at every width.
+export function SocialButtons() {
   return (
-    <div className={sideBySide ? "grid gap-3 sm:grid-cols-2" : "flex flex-col gap-3"}>
+    <div className="flex flex-col gap-3">
       <Button type="button" variant="outline" className={`w-full ${tapHeight}`} disabled>
         <GoogleIcon />
         Continue with Google
