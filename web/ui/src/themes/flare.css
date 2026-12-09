@@ -23,8 +23,12 @@
   --heading-weight: 700;
   --heading-tracking: -0.015em;
 
-  /* The interface's corners. */
-  --radius: 0.625rem;
+  /* The interface's corners, to match the cut buttons: what you type in or read as a label is square, and what holds
+     things (a card, a popover, a dialog, a menu) keeps a small round so a page of them isn't harsh. A card or dialog
+     is --radius × 1.4, about 8 pixels; a popover or menu × 0.8, about 5; an item in a menu × 0.6, about 4. */
+  --radius: 0.375rem;
+  --field-radius: 0;
+  --badge-radius: 0;
   /* The cut: a button's top-left and bottom-right corners are clipped at 45°, the blade's diagonal, its two sides
      left straight. Measured in the button's text size, so a smaller button's cut is smaller. The app's cut is slight
      and its labels in sentence case; the marketing site's (cta) is deeper, its labels in tracked capitals. Where a

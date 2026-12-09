@@ -59,6 +59,8 @@ test("the structure reads the faces, the corners, the titles and the colors from
     "--control-shape",
     "--cta-shape",
     "--cta-offset",
+    "--field-radius",
+    "--badge-radius",
     "--cta-edge",
     "--streak",
   ]) {

@@ -99,7 +99,7 @@ export function Estimator() {
               value={cap}
               aria-describedby={`${id}-cap-note`}
               onChange={(event) => setCap(event.target.value)}
-              className="h-10 w-full rounded-md border border-input bg-background px-3 font-mono text-base outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+              className="h-10 w-full rounded-(--field-radius) border border-input bg-background px-3 font-mono text-base outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
             />
             <p id={`${id}-cap-note`} className="text-xs text-pretty text-muted-foreground">
               {month.plan === "free"

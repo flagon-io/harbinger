@@ -74,8 +74,13 @@ cut: the top-left and bottom-right corners clipped at 45°, the blade's diagonal
 one system at two intensities: in the app a slight cut (0.45em) and labels in sentence case; on the marketing site
 (the `cta` class) a deeper one (0.7em) and labels in tracked capitals. Measured in the button's text size, so a smaller
 button's cut is smaller. It's drawn with CSS's `corner-shape`, so the border and the focus ring follow the cut and
-nothing is clipped; a browser without it draws a square button. In a button group the buttons join square. Inputs,
-badges and cards keep the rounded corners of `--radius`: the cut is what you press.
+nothing is clipped; a browser without it draws a square button. In a button group the buttons join square.
+
+The rest of the interface matches it. A field (an input, a textarea, a select, a combobox, a one-time code's slots)
+and a badge take their corners from `--field-radius` and `--badge-radius`, which Flare sets square: what you type in
+or read as a label has the buttons' straight edges. What holds things keeps a small round from `--radius`, so a page
+full of them isn't harsh: Flare's is 0.375rem, about 8 pixels on a card or a dialog, 5 on a popover or a menu and 4
+on a menu's item.
 
 A call to action also stands on an edge (`--cta-offset`, `--cta-edge`): a hard copy of its shape, unblurred, offset
 down and to the left, so it reads as a slab a few pixels thick. Flare's is about 4 pixels, measured in the text like

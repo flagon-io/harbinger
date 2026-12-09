@@ -233,6 +233,36 @@
   border-radius: 0;
 }
 
+/* Ours: a field's corners and a badge's are the brand's (--field-radius, --badge-radius), so they can match its
+   buttons. shadcn rounds a field with rounded-md, the same step of --radius its popovers and menus use, and a badge
+   into a pill (rounded-4xl), so no token reaches a field alone: these rules match each one by its data-slot. A field is
+   an input, a textarea, a select's trigger, a native select, an input group (a combobox's input is one) and a
+   combobox's chips; a one-time code's slots join in a row, so only the row's outer corners take it, as shadcn's do.
+   Plain CSS outside any layer outranks their rounded-* utilities. A brand that wants shadcn's look sets
+   --field-radius to calc(var(--radius) * 0.8) and --badge-radius to a pill's (calc(var(--radius) * 2.6)).
+   shadcn override: field-shape */
+:is(
+  [data-slot="input"],
+  [data-slot="textarea"],
+  [data-slot="select-trigger"],
+  [data-slot="native-select"],
+  [data-slot="input-group"],
+  [data-slot="combobox-chips"]
+) {
+  border-radius: var(--field-radius);
+}
+[data-slot="input-otp-slot"]:first-child {
+  border-top-left-radius: var(--field-radius);
+  border-bottom-left-radius: var(--field-radius);
+}
+[data-slot="input-otp-slot"]:last-child {
+  border-top-right-radius: var(--field-radius);
+  border-bottom-right-radius: var(--field-radius);
+}
+[data-slot="badge"] {
+  border-radius: var(--badge-radius);
+}
+
 /* Ours: a button at the brand's louder intensity, the marketing site's: the brand's own shape, case and tracking for
    it, through the variables the rule above reads. */
 @utility cta {

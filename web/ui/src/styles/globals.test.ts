@@ -334,6 +334,37 @@ test("flare's calls to action stand on an edge of about 4 pixels, the app's butt
   }
 });
 
+// A field's corners and a badge's are the brand's, matched by their data-slot, as shadcn gives them the same step of
+// --radius as its popovers and menus; a one-time code's slots take it only on the row's outer corners.
+test("a field's and a badge's corners come from the brand", () => {
+  const fields = /:is\(([^)]*)\) \{\n {2}border-radius: var\(--field-radius\);\n\}/.exec(css);
+  assert.ok(fields, "globals.css rounds fields by --field-radius");
+  for (const slot of ["input", "textarea", "select-trigger", "native-select", "input-group", "combobox-chips"]) {
+    assert.ok(fields[1].includes(`[data-slot="${slot}"]`), `a ${slot} is a field`);
+  }
+  assert.match(
+    css,
+    /\[data-slot="input-otp-slot"\]:first-child \{\n {2}border-top-left-radius: var\(--field-radius\);/,
+  );
+  assert.match(
+    css,
+    /\[data-slot="input-otp-slot"\]:last-child \{\n {2}border-top-right-radius: var\(--field-radius\);/,
+  );
+  assert.match(css, /\[data-slot="badge"\] \{\n {2}border-radius: var\(--badge-radius\);\n\}/);
+});
+
+// Flare matches its cut buttons: square fields and badges, and a small round on what holds them.
+test("flare's fields and badges are square, and its cards, popovers, dialogs and menus slightly rounded", () => {
+  assert.equal(themes.light.get("--field-radius"), "0");
+  assert.equal(themes.light.get("--badge-radius"), "0");
+  const radius = /^([\d.]+)rem$/.exec(themes.light.get("--radius") ?? "");
+  assert.ok(radius, "--radius is in rem");
+  // A card or dialog (rounded-xl, × 1.4) about 8 pixels; a popover or menu (rounded-md, × 0.8) still visibly round.
+  const px = Number(radius[1]) * 16;
+  assert.ok(px * 1.4 >= 6 && px * 1.4 <= 10, `a card's corner is ${px * 1.4}px`);
+  assert.ok(px * 0.8 >= 4, `a menu's corner is ${px * 0.8}px`);
+});
+
 // The band is the one fill that ignores the theme: Acid with void text, in light mode too.
 test("the band is the same Acid, with void text, in both themes", () => {
   assert.equal(themes.light.get("--band"), themes.dark.get("--band"));

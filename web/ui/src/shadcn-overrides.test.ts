@@ -85,6 +85,44 @@ const overrides: Override[] = [
     ],
   },
   {
+    id: "field-shape",
+    ours: "styles/globals.css",
+    canaries: [
+      { file: "components/ui/input.tsx", has: /\brounded-md\b/, because: "an input's corners are the menus' step" },
+      {
+        file: "components/ui/textarea.tsx",
+        has: /\brounded-md\b/,
+        because: "a textarea's corners are the menus' step",
+      },
+      {
+        file: "components/ui/select.tsx",
+        has: /data-slot="select-trigger"[\s\S]*?\brounded-md\b/,
+        because: "a select's trigger's corners are the menus' step",
+      },
+      {
+        file: "components/ui/native-select.tsx",
+        has: /\brounded-md\b/,
+        because: "a native select's corners are the menus' step",
+      },
+      {
+        file: "components/ui/input-group.tsx",
+        has: /group\/input-group [^"]*\brounded-md\b/,
+        because: "an input group's corners are the menus' step",
+      },
+      {
+        file: "components/ui/combobox.tsx",
+        has: /data-slot="combobox-chips"[\s\S]*?\brounded-md\b/,
+        because: "a combobox's chips' corners are the menus' step",
+      },
+      {
+        file: "components/ui/input-otp.tsx",
+        has: /first:rounded-l-md[^"]*last:rounded-r-md/,
+        because: "a one-time code's row rounds only its outer slots' corners",
+      },
+      { file: "components/ui/badge.tsx", has: /\brounded-4xl\b/, because: "a badge is a pill" },
+    ],
+  },
+  {
     id: "checkbox-indeterminate",
     ours: "styles/globals.css",
     canaries: [
