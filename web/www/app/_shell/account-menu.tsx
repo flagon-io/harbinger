@@ -71,13 +71,21 @@ export function AccountMenuRoot({
   );
 }
 
-// The site's header's way in: your avatar.
+// The site's header's way in: your avatar. Its name says what it opens, and carries the initials it shows while
+// there's no picture, so someone who clicks by saying what they see ("click SR") reaches it too.
 export function AccountMenu({ account, docs }: { account: Account; docs: string }) {
   return (
     <AccountMenuRoot
       account={account}
       docs={docs}
-      render={<Button variant="ghost" size="icon" className="rounded-full" aria-label="Account" />}
+      render={
+        <Button
+          variant="ghost"
+          size="icon"
+          className="rounded-full"
+          aria-label={`Account, ${initials(account.name, account.email)}`}
+        />
+      }
     >
       <AccountAvatar account={account} />
     </AccountMenuRoot>
