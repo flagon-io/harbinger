@@ -172,6 +172,8 @@ var takes = map[string]string{
 	"STORAGE_PUBLIC_URL":    "where the bucket's published objects are read, such as https://files.example.com",
 	"AWS_ACCESS_KEY_ID":     "the bucket's access key ID",
 	"AWS_SECRET_ACCESS_KEY": "the bucket's secret access key",
+	"CLIENT_IP_HEADER":      "none (the connection's own address), or the name of the header your proxy names the client in, such as X-Forwarded-For",
+	"ORIGIN_LOCK":           "enforce, report or off",
 }
 
 // Takes is what the setting name takes, as an error says it, or "" for a setting LocalDefault doesn't know.

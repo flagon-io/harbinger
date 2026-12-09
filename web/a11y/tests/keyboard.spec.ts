@@ -68,9 +68,7 @@ test.describe("signed out", () => {
     expect(names.filter((n) => order.includes(n))).toEqual(order);
     expect((await keys.press("Tab"))?.name).toMatch(/theme/i);
     await keys.checkCurrent();
-    expect(await page.getByRole("link", { name: "Sign up" }).getAttribute("href")).toBe(
-      `${siteUrls("test").app}/signup`,
-    );
+    expect(await page.getByRole("link", { name: "Sign up" }).getAttribute("href")).toBe(`${origins.app}/signup`);
   });
 
   // The footer's social row: a network that's on is a link, in the tab order, showing focus; one that's off shows,
@@ -146,10 +144,7 @@ test.describe("signed out", () => {
       await header.getByRole("button", { name: "Menu" }).click();
       const sheet = page.getByRole("dialog");
       // A button in look and role, as the sheet's API reference is, leading to the app's sign-in.
-      await expect(sheet.getByRole("button", { name: "Sign in" })).toHaveAttribute(
-        "href",
-        `${siteUrls("test").app}/login`,
-      );
+      await expect(sheet.getByRole("button", { name: "Sign in" })).toHaveAttribute("href", `${origins.app}/login`);
       await expect(sheet.getByRole("button", { name: /theme/i })).toBeVisible();
     });
 
@@ -289,7 +284,7 @@ test.describe("signed in", () => {
   test("the docs' header, signed in on the app, offers it as the site's does", async ({ page }) => {
     await visit(page, `${origins.docs}/`);
     const header = page.locator("header");
-    await expect(header.getByRole("link", { name: "Open app" })).toHaveAttribute("href", `${siteUrls("test").app}/`);
+    await expect(header.getByRole("link", { name: "Open app" })).toHaveAttribute("href", `${origins.app}/`);
     await expect(header.getByRole("link", { name: /^Sign (in|up)$/ })).toHaveCount(0);
   });
 
