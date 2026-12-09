@@ -127,3 +127,32 @@ html {
     }
   }
 }
+
+/* The search dialog (components/site/search.tsx). The page behind it is dimmed, never blurred: shadcn's overlay blurs
+   whatever it covers, which turned the page to a smear around the dialog. The overlay is the popup's sibling, so it's
+   found from there. Plain CSS, outside any layer, outranks the overlay's utilities. */
+[data-slot="dialog-overlay"]:has(~ [data-docs-search]) {
+  background-color: oklch(0.2 0 0 / 0.35);
+  backdrop-filter: none;
+  @variant dark {
+    background-color: oklch(0 0 0 / 0.6);
+  }
+}
+
+/* Its search box spans the dialog, a row of its own above the results, rather than a field inside it: no padding
+   around it and no frame. Its height is important in the base layer, as the design system's own rule for the command
+   palette's box is, and more specific than it. */
+[data-docs-search] [data-slot="command-input-wrapper"] {
+  padding: 0;
+}
+[data-docs-search] [data-slot="command-input-wrapper"] > [data-slot="input-group"] {
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+}
+@layer base {
+  [data-docs-search] [data-slot="command-input-wrapper"] > [data-slot="input-group"] {
+    height: --spacing(14) !important;
+    padding-inline-start: --spacing(2);
+  }
+}
