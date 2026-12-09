@@ -442,3 +442,24 @@ html[data-sidebar-resizing] * {
   > [data-slot="scroll-area-thumb"] {
   background-color: color-mix(in oklch, var(--muted-foreground) 65%, transparent);
 }
+
+/* Ours: a tile (components/tile.tsx), a letter or an icon on a field of its own color, keeps both colors wherever it
+   sits. shadcn's menu, select and combobox items color every element inside them with the accent's foreground while
+   they're highlighted (focus:**:text-accent-foreground), so a workspace's letter turned bone on Acid in the switcher,
+   hovered; its command items do the same to every icon. The field and its letter are set together here, outside any
+   layer, which outranks those: they're the tile's, never the row's. A tone is the pair.
+   shadcn override: tile-colors */
+[data-tile="brand"] {
+  background-color: var(--brand);
+}
+[data-tile="brand"],
+[data-tile="brand"] * {
+  color: var(--brand-foreground);
+}
+[data-tile="tint"] {
+  background-color: var(--brand-tint);
+}
+[data-tile="tint"],
+[data-tile="tint"] * {
+  color: var(--brand);
+}

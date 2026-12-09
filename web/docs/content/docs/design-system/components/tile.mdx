@@ -1,0 +1,61 @@
+---
+title: Tile
+description: A letter on a field of its own color, for something with no picture yet, that keeps its colors in any row.
+kind: reference
+owner: "@syntaqx"
+reviewed: 2026-12-09
+---
+
+<ComponentPreview name="tile/demo" />
+
+Ours. A tile stands for something that has no picture of its own yet: a workspace, by its name's first letter, in its
+sidebar's switcher, your list of workspaces and an invitation. Its field and its letter are one thing, in the brand's
+colors.
+
+**Not for:** a person, who is an [Avatar](/design-system/components/avatar); a status or a count, which is a
+[Badge](/design-system/components/badge).
+
+```tsx
+import { Tile } from "@harbinger/ui/components/tile";
+```
+
+## Examples
+
+### In a menu
+
+<ComponentPreview name="tile/in-a-menu" />
+
+A highlighted menu item, select option or combobox row colors everything inside it with the accent's foreground. A
+tile's colors are set together in `globals.css`, outside any layer, so they win: hovered, focused or current, the
+letter stays on its field as it was.
+
+## Props
+
+<PropsTable
+  props={[
+    {
+      name: "tone",
+      type: '"brand" | "tint"',
+      default: '"brand"',
+      description: "The brand's color with its foreground on it, or, quieter, the brand's text on its tint.",
+    },
+    {
+      name: "size",
+      type: '"sm" | "default" | "lg"',
+      default: '"default"',
+      description: "20, 32 or 48 pixels: a menu's row, a sidebar's, a page's heading.",
+    },
+  ]}
+/>
+
+Any other attribute of a `span` passes through.
+
+## Accessibility
+
+- Beside the name it stands for, it's decoration: give it `aria-hidden`, so the name isn't read as its first letter.
+- Both tones are checked at 4.5:1 in both themes (`globals.test.ts`).
+
+## House rules
+
+- Never color a tile with a class: its tone is its colors, and a class would lose to a highlighted row's.
+- One letter, never two: a person's two initials are an avatar's.
