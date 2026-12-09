@@ -50,8 +50,8 @@ The privacy policy lists PostHog among its processors, with how it's set up ([/p
 ## How the browser reaches PostHog
 
 Through our own origin: the browser sends to `/ingest`, and each app's proxy passes it on to `POSTHOG_HOST`, or its
-assets host for PostHog's own scripts (`ingestTarget`). So the Content-Security-Policy stays as it was:
-`connect-src 'self'`, nothing added. PostHog's lazily loaded scripts (replay, exception capture, surveys) come from
+assets host for PostHog's own scripts (`ingestTarget`). So the Content-Security-Policy needs nothing
+added: `connect-src 'self'`. PostHog's lazily loaded scripts (replay, exception capture, surveys) come from
 `/ingest/static/` too: `'strict-dynamic'` trusts a script that our nonced code loads, and each is also given the page's
 nonce, as are PostHog's style elements. Ad blockers that drop PostHog's own hosts leave our origin alone.
 

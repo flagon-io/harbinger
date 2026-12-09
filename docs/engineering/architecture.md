@@ -28,8 +28,8 @@ Four deployables, each its own Fly app in each environment: the API, www, the ap
 (`COMING_SOON`): www and the docs show one page, the app sends every page to it, and the API answers its probes alone.
 
 - **www** is the public site, at the bare domain: what Harbinger is, pricing, the legal pages. It calls nothing; its
-  sign-in and sign-up links go to the app, and any other address it once served (a workspace, settings) redirects
-  there permanently, its path and query kept.
+  sign-in and sign-up links go to the app, and any other path (a workspace, settings) redirects there permanently,
+  its path and query kept.
 - **The app** is the signed-in product, on a host of its own, `app.useharbinger.com`: signing in and up, workspaces,
   settings, authorizing an app. Apart from the public site, each is deployed, scaled and secured for what it serves,
   and the session's cookie, host-only, never reaches www. What www gets instead is a hint on the parent domain
@@ -69,8 +69,8 @@ carry the environment's `INTERNAL_TOKEN` as a bearer, compared in constant time,
 runs: never 401, which an endpoint answers about the credential it was asked to prove. A service imports nothing of
 another's but its client, and a client imports nothing from `services/`, so it can't reach past the contract: the same
 test checks both.
-The process won't start with a port or a service URL set and no token of at least 32 characters. A shared secret was
-chosen over mutual TLS: it's one Fly secret per environment, and the private network already encrypts traffic between
+The process won't start with a port or a service URL set and no token of at least 32 characters. It's a shared secret
+rather than mutual TLS: one Fly secret per environment, and the private network already encrypts traffic between
 machines.
 
 No service is called as Go, by the edge or another service. The edge proves a session's token or a
@@ -147,7 +147,7 @@ Postgres keeps tenants apart. The code doesn't have to.
   from a request's body or a header alone. A workspace's slug is a field, its address for people: the app keeps its own
   addresses (`/acme`), finds the workspace's ID in the caller's own list (`GET /workspaces?slug=acme`), and calls the
   API by the ID. So a workspace can later be a subdomain (`acme.useharbinger.com`) without the API changing, and a
-  slug, unchangeable for now, can become changeable, with redirects from the old, without breaking anything stored.
+  slug can change, its old one redirecting ([workspaces](workspaces.md)), without breaking anything stored.
   For that, no workspace may take a name the platform has, or may yet have, as a host or a page: `api`, `app`, `docs`,
   `mcp`, `www`, `status`, what mail and certificates ask a domain for (`mail`, `mta-sts`, `autoconfig`), the
   environments' names, and the sites' own pages. The tenants service refuses each as a taken slug
