@@ -214,8 +214,9 @@ export function SignupForm({ returnTo }: { returnTo?: string }) {
 function PasswordHintLine({ hint }: { hint: PasswordHint }) {
   const Icon = hint.ok ? CheckIcon : CircleIcon;
   return (
-    <span className={`flex items-center gap-1.5 ${hint.ok ? "text-foreground" : ""}`}>
-      <span className="flex size-4 shrink-0 items-center justify-center">
+    <span className={`flex gap-1.5 ${hint.ok ? "text-foreground" : ""}`}>
+      {/* As tall as a line, so the icon sits by the first when the rule wraps. */}
+      <span className="flex h-lh w-4 shrink-0 items-center justify-center">
         <Icon aria-hidden="true" className={hint.ok ? "size-4" : "size-3"} />
       </span>
       {passwordHintText(hint)}
