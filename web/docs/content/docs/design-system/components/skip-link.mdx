@@ -1,0 +1,42 @@
+---
+title: SkipLink
+description: The first thing on every page, a link past the header for someone moving by keyboard.
+kind: reference
+owner: "@syntaqx"
+reviewed: 2026-12-08
+---
+
+<ComponentPreview name="skip-link/demo" />
+
+Ours. SkipLink is the first thing in every layout: a link past the header to the page's own content. It's hidden until
+it has focus, then shown at the window's top corner, so someone moving by keyboard can skip the navigation with one Tab
+and Enter. The preview above draws it as it shows once focused.
+
+**Not for:** links inside a page, which are ordinary links, or the table of contents.
+
+```tsx
+import { SkipLink } from "@harbinger/ui/components/skip-link";
+```
+
+Every layout renders it first in `<body>`, and every page's content carries the id it points at, `content` (see
+[ThemeProvider](/design-system/components/theme-provider) for the layout).
+
+## Examples
+
+### The real one
+
+<ComponentPreview name="skip-link/live" />
+
+## Props
+
+None. It always leads to `#content`.
+
+## Accessibility
+
+- It's the first focusable element on the page, so the first Tab reaches it.
+- It's `sr-only` until focused, never `display: none`, so it's in the tab order and read by screen readers.
+- The target is the page's `<main id="content">`. A page without one leaves the link going nowhere.
+
+## House rules
+
+- Every layout renders it first, and every page has exactly one `id="content"`.

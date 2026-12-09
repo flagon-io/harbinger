@@ -71,6 +71,21 @@ test("every preview names an example that exists, and every example is on its pa
   assert.deepEqual(problems, []);
 });
 
+// A component added to web/ui, by shadcn's CLI or by hand, can't go undocumented: each file has its page, named for
+// it. ThemeSync is ThemeProvider's own part, and documented on its page.
+const coveredElsewhere: Record<string, string> = { "theme-sync": "theme-provider" };
+
+test("every component in the design system has its page", () => {
+  const ui = join(app, "..", "ui", "src", "components");
+  const files = [...readdirSync(join(ui, "ui")), ...readdirSync(ui)].filter((f) => f.endsWith(".tsx"));
+  assert.ok(files.length > 60, "web/ui's components aren't where this test looks: have they moved?");
+  const missing = files
+    .map((f) => f.slice(0, -".tsx".length))
+    .filter((name) => !pages.includes(coveredElsewhere[name] ?? name))
+    .map((name) => `${name}.tsx has no page: content/docs/design-system/components/${name}.mdx`);
+  assert.deepEqual(missing, []);
+});
+
 test("every component page opens with a preview, and is in the sidebar under a group", () => {
   const meta = JSON.parse(readFileSync(join(pagesDir, "meta.json"), "utf8")) as { pages: string[] };
   const listed = metaPages(meta);

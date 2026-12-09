@@ -1,0 +1,45 @@
+---
+title: LogoMark
+description: Harbinger's mark, the initial on a tile that inverts with the theme.
+kind: reference
+owner: "@syntaqx"
+reviewed: 2026-12-08
+---
+
+<ComponentPreview name="logo-mark/demo" />
+
+Ours. LogoMark is the mark until there's a drawn one: the initial, in the display face, on a tile of the foreground's
+color, so it inverts with the theme. It's for the product's own pages: sign in, a header, an empty workspace.
+
+**Not for:** where a page's CSS doesn't reach (the tab's icon, the home screen, the manifest), which is
+[BrandIcon](/design-system/components/brand-icon)'s, drawn from the same shapes.
+
+```tsx
+import { LogoMark } from "@harbinger/ui/components/logo-mark";
+```
+
+## Sizes
+
+<ComponentPreview name="logo-mark/sizes" />
+
+It's `size-12` with `text-3xl` and `rounded-xl` by default; a `className` resizes the tile, the letter and its corners
+together.
+
+## Examples
+
+### Beside the name
+
+<ComponentPreview name="logo-mark/with-name" />
+
+## Props
+
+<PropsTable props={[{ name: "className", type: "string", description: "Its size, letter size and corners." }]} />
+
+## Accessibility
+
+- It's `aria-hidden`: the name beside it, or the link's label, says "Harbinger". Where it stands alone as a link, give
+  the link an `aria-label`.
+
+## House rules
+
+- The mark is never recolored: it's the foreground and the background, whichever the theme makes them.

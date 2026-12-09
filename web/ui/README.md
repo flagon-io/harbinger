@@ -33,6 +33,9 @@ cd web/ui && pnpm exec shadcn add <component>              # one more
 cd web/ui && pnpm exec shadcn add --all --overwrite --yes  # every one, to shadcn's latest
 ```
 
+A new component, shadcn's or ours, gets its page in the docs' component gallery in the same change; the docs' tests
+fail without one (`/design-system/components` says how).
+
 shadcn's CLI is a pinned dependency, so its version moves with Dependabot like any other. Overwriting rewrites only
 shadcn's files: check that `package.json` and `globals.css` (ours) come out unchanged, and keep our versions if the CLI
 pins an older one.
