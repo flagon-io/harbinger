@@ -107,6 +107,66 @@ jobs:
       # Each route's first-load JavaScript against its budget, measured from the build just made.
       - run: make budgets
 
+  # The accessibility checks (web/a11y): every page through axe and the structure checks, light and dark, wide and
+  # narrow, and the keyboard's paths, in Chromium, against both apps' production builds and the API on its own
+  # Postgres, seeded. Beside Web rather than in it, so neither waits on the other. A failure uploads the report.
+  a11y:
+    name: Accessibility
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 2s --health-timeout 5s --health-retries 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: make install
+      - name: Create the database's roles
+        run: psql -v ON_ERROR_STOP=1 --quiet -f compose/postgres/init.sql
+        env:
+          PGHOST: localhost
+          PGUSER: postgres
+          PGPASSWORD: postgres
+      # Chromium, kept between runs for the Playwright version that needs it; the system libraries it runs on are
+      # installed every time, since the cache can't hold them.
+      - name: Find the Playwright version
+        id: playwright
+        run: echo "version=$(pnpm --filter @harbinger/a11y exec playwright --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v6
+        id: browsers
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+      - name: Install Chromium
+        if: steps.browsers.outputs.cache-hit != 'true'
+        run: pnpm --filter @harbinger/a11y exec playwright install --with-deps chromium
+      - name: Install Chromium's system libraries
+        if: steps.browsers.outputs.cache-hit == 'true'
+        run: pnpm --filter @harbinger/a11y exec playwright install-deps chromium
+      - run: make a11y
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: accessibility-report
+          path: |
+            web/a11y/playwright-report/
+            web/a11y/test-results/
+          retention-days: 14
+
   # Each app's image, built and scanned beside the tests rather than after them. On main (a push, or Run workflow),
   # it's also pushed to the staging app's own Fly registry, which deploys nothing: the deploy below waits for the
   # tests too, and runs each image by the digest pushed here. On a pull request it's only built and scanned, so a broken
@@ -173,7 +233,7 @@ jobs:
   deploy:
     name: Deploy
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-    needs: [go, web, image-api, image-www, image-docs]
+    needs: [go, web, a11y, image-api, image-www, image-docs]
     uses: ./.github/workflows/deploy.yml
     with:
       api-image: ${{ needs.image-api.outputs.image }}
