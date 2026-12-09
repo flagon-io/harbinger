@@ -133,6 +133,18 @@ export function comingSoonRedirect(pathname: string): string | null {
 }
 
 /**
+ * Where a request to the app (the signed-in product) goes while it's coming soon: it has no page of its own to show
+ * until launch, so every page, its / included, goes to www's coming-soon page (307, so nothing remembers it). Null,
+ * as comingSoonRedirect says, for the probes and what a page is built from.
+ */
+export function appComingSoonRedirect(pathname: string, environment: Environment): string | null {
+  if (pathname !== "/" && comingSoonRedirect(pathname) === null) {
+    return null;
+  }
+  return `${siteUrls(environment).www}/`;
+}
+
+/**
  * robots.txt, for a site at origin. Crawling is allowed in every environment: what keeps staging out of search is the
  * noindex every response carries outside production (responseHeaders), and a crawler that robots.txt turned away
  * would never fetch a page to read it, so a URL linked from elsewhere could still be listed, without its content.
@@ -173,8 +185,11 @@ export function securityTxt(environment: Environment, origin: string, now: Date 
   ].join("\n");
 }
 
-/** What each environment serves: the product, its API, the API's MCP server and the docs. */
-export type Site = "www" | "api" | "mcp" | "docs";
+/**
+ * What each environment serves: the public site (www), the signed-in product (app), its API, the API's MCP server and
+ * the docs.
+ */
+export type Site = "www" | "app" | "api" | "mcp" | "docs";
 
 /**
  * Each environment's addresses: production on useharbinger.com, staging on useharbinger.dev, local on localhost, where
@@ -186,6 +201,7 @@ export function siteUrls(environment: Environment): Record<Site, string> {
     case "production":
       return {
         www: "https://useharbinger.com",
+        app: "https://app.useharbinger.com",
         api: "https://api.useharbinger.com",
         mcp: "https://mcp.useharbinger.com",
         docs: "https://docs.useharbinger.com",
@@ -193,6 +209,7 @@ export function siteUrls(environment: Environment): Record<Site, string> {
     case "staging":
       return {
         www: "https://useharbinger.dev",
+        app: "https://app.useharbinger.dev",
         api: "https://api.useharbinger.dev",
         mcp: "https://mcp.useharbinger.dev",
         docs: "https://docs.useharbinger.dev",
@@ -200,6 +217,7 @@ export function siteUrls(environment: Environment): Record<Site, string> {
     default:
       return {
         www: "http://localhost:3000",
+        app: "http://localhost:3002",
         api: "http://localhost:8080",
         mcp: "http://localhost:8080/mcp",
         docs: "http://localhost:3001",
@@ -214,7 +232,7 @@ export function preferenceCookieName(name: string): string {
 
 /**
  * The domain a preference's cookie is set on, so every site of an environment shares it: useharbinger.com covers www,
- * docs and every workspace's subdomain. On localhost or an IP address, none: the cookie is the host's alone, and a
+ * the app, the docs and every workspace's subdomain. On localhost or an IP address, none: the cookie is the host's alone, and a
  * cookie ignores ports, so the apps on localhost:3000 and :3001 share it anyway.
  */
 export function preferenceDomain(hostname: string): string | undefined {
@@ -248,7 +266,7 @@ export function preferenceCookie(name: string, value: string, hostname: string, 
 export function localizeUrl(href: string, environment: Environment): string {
   const production = siteUrls("production");
   const here = siteUrls(environment);
-  for (const site of ["api", "mcp", "docs", "www"] as const) {
+  for (const site of ["app", "api", "mcp", "docs", "www"] as const) {
     const origin = production[site];
     if (
       href === origin ||
@@ -264,11 +282,11 @@ export function localizeUrl(href: string, environment: Environment): string {
 
 /**
  * One of production's addresses written in text, as a reader would type it: an origin (https://api.useharbinger.com)
- * or a bare host (useharbinger.com/acme), of www, the API, the MCP server or the docs. Never part of a longer name: an
- * email address (support@useharbinger.com), another subdomain (www., acme.) or another domain (useharbinger.community)
- * is left alone.
+ * or a bare host (useharbinger.com/acme), of www, the app, the API, the MCP server or the docs. Never part of a longer
+ * name: an email address (support@useharbinger.com), another subdomain (www., acme.) or another domain
+ * (useharbinger.community) is left alone.
  */
-export const productionHost = /(?<![\w.@/-])(https:\/\/)?(?:(api|mcp|docs)\.)?useharbinger\.com(?![\w-]|\.\w)/g;
+export const productionHost = /(?<![\w.@/-])(https:\/\/)?(?:(app|api|mcp|docs)\.)?useharbinger\.com(?![\w-]|\.\w)/g;
 
 /**
  * Text naming production's addresses, naming this environment's instead, wherever it is, a sentence or a curl

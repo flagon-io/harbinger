@@ -143,6 +143,7 @@ jobs:
         with:
           path: |
             web/www/.next/cache
+            web/app/.next/cache
             web/docs/.next/cache
           key: next-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ hashFiles('web/**/*.ts', 'web/**/*.tsx', 'web/**/*.css', 'web/**/*.mdx', 'docs/**') }}
           restore-keys: |
@@ -221,7 +222,7 @@ jobs:
   # Each app's image, built and scanned beside the tests rather than after them. On main (a push, or Run workflow),
   # it's also pushed to the staging app's own Fly registry, which deploys nothing: the deploy below waits for the
   # tests too, and runs each image by the digest pushed here. On a pull request it's only built and scanned, so a broken
-  # Dockerfile or a critical vulnerability never reaches main. Three jobs, not a matrix, so each says its own digest.
+  # Dockerfile or a critical vulnerability never reaches main. A job each, not a matrix, so each says its own digest.
   image-api:
     name: Image (api)
     runs-on: ubuntu-latest
@@ -261,6 +262,26 @@ jobs:
           # Its source maps, uploaded to PostHog only from main, and only when the key is set (forks build without it).
           posthog-api-key: ${{ env.SHIP == 'true' && secrets.POSTHOG_PERSONAL_API_KEY || '' }}
 
+  image-app:
+    name: Image (app)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      image: ${{ steps.image.outputs.image }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - id: image
+        uses: $/.github/actions/image
+        with:
+          app: app
+          dockerfile: .docker/web.Dockerfile
+          target: app
+          push: ${{ env.SHIP }}
+          fly-api-token: ${{ secrets.FLY_DEPLOY_TOKEN_STAGING_APP }}
+          posthog-api-key: ${{ env.SHIP == 'true' && secrets.POSTHOG_PERSONAL_API_KEY || '' }}
+
   image-docs:
     name: Image (docs)
     runs-on: ubuntu-latest
@@ -287,11 +308,12 @@ jobs:
   deploy:
     name: Deploy
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-    needs: [go, web, a11y, image-api, image-www, image-docs]
+    needs: [go, web, a11y, image-api, image-www, image-app, image-docs]
     uses: ./.github/workflows/deploy.yml
     with:
       api-image: ${{ needs.image-api.outputs.image }}
       www-image: ${{ needs.image-www.outputs.image }}
+      app-image: ${{ needs.image-app.outputs.image }}
       docs-image: ${{ needs.image-docs.outputs.image }}
       # The weekly rebuild stops at staging: production changes only with a change to main.
       production: ${{ github.event_name != 'schedule' }}

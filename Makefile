@@ -15,7 +15,7 @@ ACTIONLINT ?= MSYS_NO_PATHCONV=1 docker run --rm -v "$$(pwd -W 2>/dev/null || pw
 # govulncheck reports the known vulnerabilities the Go code calls, at a pinned version, so nobody installs it.
 GOVULNCHECK ?= go run golang.org/x/vuln/cmd/govulncheck@v1.10.0
 
-.PHONY: help setup install up down dev dev-api dev-www dev-docs migrate seed seed-missing generate generate-check \
+.PHONY: help setup install up down dev dev-api dev-www dev-app dev-docs migrate seed seed-missing generate generate-check \
 	test test-go test-race test-web test-web-node test-web-types lint lint-go lint-web lint-actions vulncheck fmt build build-go build-web budgets theme-flash a11y stale-docs actions-lock smoke
 
 ## help: list the targets
@@ -38,15 +38,18 @@ up:
 down:
 	docker compose down
 
-## dev: run the API (:8080), www (:3000) and the docs (:3001) together; Ctrl+C stops all three
+## dev: run the API (:8080), www (:3000), the app (:3002) and the docs (:3001) together; Ctrl+C stops them all
 dev:
-	@$(MAKE) -j3 dev-api dev-www dev-docs
+	@$(MAKE) -j4 dev-api dev-www dev-app dev-docs
 
 dev-api: migrate
 	APP_ENV=local go run ./cmd/harbinger serve
 
 dev-www:
 	cd web/www && APP_ENV=local pnpm dev
+
+dev-app:
+	cd web/app && APP_ENV=local pnpm dev
 
 dev-docs:
 	cd web/docs && APP_ENV=local pnpm dev
@@ -146,7 +149,7 @@ fmt:
 	gofmt -w .
 	pnpm exec prettier --write .
 
-## build: build the API (bin/harbinger) and both web apps
+## build: build the API (bin/harbinger) and the web apps
 build: build-go build-web
 
 build-go:
@@ -157,7 +160,7 @@ build-web:
 
 ## budgets: after build-web, fail when a route ships more JavaScript than its app's budgets.json allows
 budgets:
-	node web/config/budgets.mjs web/www web/docs
+	node web/config/budgets.mjs web/www web/app web/docs
 
 ## theme-flash: after build-web, with both apps and the API running (web/config/theme-flash.mjs says how), check
 ## every page's first painted frame is the theme chosen, or the system's

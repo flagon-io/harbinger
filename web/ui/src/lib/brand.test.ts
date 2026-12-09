@@ -224,7 +224,12 @@ test("brand/'s files and the sites' favicons draw the mark as brand.ts does", ()
     assert.ok(file.includes(`translate(${+shift.toFixed(3)} 0)" d="M1103 0 `), `${name}'s word, from its A`);
     assert.ok(file.includes(palette[color]) && file.includes('aria-label="Harbinger"'), `${name}'s color and name`);
   }
-  for (const file of ["brand/harbinger-favicon.svg", "web/www/app/icon.svg", "web/docs/app/icon.svg"]) {
+  for (const file of [
+    "brand/harbinger-favicon.svg",
+    "web/www/app/icon.svg",
+    "web/app/app/icon.svg",
+    "web/docs/app/icon.svg",
+  ]) {
     assert.ok(read(file).includes(`d="${iconSmall.d}"`), `${file}'s mark`);
   }
 });

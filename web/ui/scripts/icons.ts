@@ -67,7 +67,7 @@ const files: Record<string, () => string | Promise<Buffer>> = {
   "brand/harbinger-favicon.svg": () => favicon(),
   "internal/mcp/favicon.svg": () => favicon(),
 };
-for (const app of ["www", "docs"]) {
+for (const app of ["www", "app", "docs"]) {
   Object.assign(files, {
     [`web/${app}/app/icon.svg`]: () => favicon(),
     [`web/${app}/app/favicon.ico`]: faviconIco,

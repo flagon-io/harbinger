@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  appComingSoonRedirect,
   comingSoon,
   comingSoonRedirect,
   contentSecurityPolicy,
@@ -103,6 +104,16 @@ test("coming soon, every page goes to /, but not / or its assets", () => {
   }
 });
 
+test("coming soon, every page of the app goes to www's coming-soon page, but not its probes or assets", () => {
+  for (const path of ["/", "/login", "/acme/settings", "/settings/tokens"]) {
+    assert.equal(appComingSoonRedirect(path, "production"), "https://useharbinger.com/");
+  }
+  assert.equal(appComingSoonRedirect("/login", "local"), "http://localhost:3000/");
+  for (const path of ["/livez", "/readyz", "/_next/static/chunks/main.js", "/favicon.ico", "/icon.svg"]) {
+    assert.equal(appComingSoonRedirect(path, "production"), null, `${path} answers, coming soon or not`);
+  }
+});
+
 test("robots.txt lets crawlers read every page everywhere, and only production offers its sitemap", () => {
   for (const environment of ["local", "test", "staging", "production"] as const) {
     const robots = robotsRules(environment, "https://example.test");
@@ -166,6 +177,9 @@ test("each environment links to its own sites", () => {
   assert.equal(siteUrls("production").docs, "https://docs.useharbinger.com");
   assert.equal(siteUrls("staging").www, "https://useharbinger.dev");
   assert.equal(siteUrls("local").docs, "http://localhost:3001");
+  assert.equal(siteUrls("production").app, "https://app.useharbinger.com");
+  assert.equal(siteUrls("staging").app, "https://app.useharbinger.dev");
+  assert.equal(siteUrls("local").app, "http://localhost:3002");
 });
 
 test("a preference is shared by every site of an environment", () => {
@@ -196,6 +210,12 @@ test("a link to production leads to the same page in this environment", () => {
   assert.equal(localizeUrl("/get-started", "staging"), "/get-started");
   assert.equal(localizeUrl("https://mcp.useharbinger.com", "staging"), "https://mcp.useharbinger.dev");
   assert.equal(localizeUrl("https://mcp.useharbinger.com", "local"), "http://localhost:8080/mcp");
+  assert.equal(
+    localizeUrl("https://app.useharbinger.com/settings", "staging"),
+    "https://app.useharbinger.dev/settings",
+  );
+  assert.equal(localizeUrl("https://app.useharbinger.com/login", "local"), "http://localhost:3002/login");
+  assert.equal(localizeText("Open app.useharbinger.com/settings.", "staging"), "Open app.useharbinger.dev/settings.");
 });
 
 test("text naming production's addresses names this environment's", () => {

@@ -7,7 +7,7 @@ description: Build and scan one app's image, and push it to the staging app's Fl
 
 inputs:
   app:
-    description: "The app: api, www or docs."
+    description: "The app: api, www, app or docs."
     required: true
   dockerfile:
     description: The Dockerfile it's built from.
