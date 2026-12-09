@@ -2,7 +2,7 @@ import { join } from "node:path";
 
 import { defineConfig, devices } from "@playwright/test";
 
-import { origins, ports } from "./lib/servers.ts";
+import { docsProductionOrigin, origins, ports } from "./lib/servers.ts";
 
 // The accessibility checks, in Chromium, against the apps as they're deployed: production builds (`make build-web`
 // first), served by `next start` with their real Content-Security-Policy, and the API beside them, so signed-in pages
@@ -76,6 +76,8 @@ export default defineConfig({
     { name: "scan", testMatch: /scan\.spec\.ts/, dependencies: ["sign-in"] },
     { name: "keyboard", testMatch: /keyboard\.spec\.ts/, dependencies: ["sign-in"] },
     { name: "navigation", testMatch: /navigation\.spec\.ts/ },
+    // Not accessibility, but checked against the same servers: each page's link card (cards.spec.ts).
+    { name: "cards", testMatch: /cards\.spec\.ts/, dependencies: ["sign-in"] },
   ],
   // Never a server this run didn't start: one already on a port is another run's, perhaps another checkout's, on its
   // own database, and gone when that run ends. Playwright stops at once, saying the port is in use, as freshdb does
@@ -104,5 +106,18 @@ export default defineConfig({
       stdout: "ignore" as const,
       stderr: "pipe" as const,
     })),
+    // The docs once more, as production runs them, open: what production alone hides (the team's pages and their
+    // cards) is checked hidden there (cards.spec.ts).
+    {
+      name: "docs (production)",
+      command: `pnpm exec next start --port ${ports.docsProduction} --hostname 127.0.0.1`,
+      cwd: join(repo, "web", "docs"),
+      env: { ...webEnv, APP_ENV: "production", COMING_SOON: "false" },
+      url: `${docsProductionOrigin}/livez`,
+      timeout: 60_000,
+      reuseExistingServer: false,
+      stdout: "ignore",
+      stderr: "pipe",
+    },
   ],
 });
