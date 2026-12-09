@@ -1,6 +1,7 @@
 # Every pull request and every push to main: the same make targets you run locally, and each app's image built and
-# scanned beside them. On main, once everything passes, it's deployed: staging, then production once staging passes
-# its smoke test (deploy.yml). To redeploy main by hand, tested and built again: Actions, CI, Run workflow, on main.
+# scanned beside them. A pull request runs only the jobs its changes can affect (the changes job, below); main runs
+# every one. On main, once everything passes, it's deployed: staging, then production once staging passes its smoke
+# test (deploy.yml). To redeploy main by hand, tested and built again: Actions, CI, Run workflow, on main.
 # Once a week it also rebuilds main from scratch, so the base images' patches arrive without waiting for a change.
 name: CI
 
@@ -29,8 +30,45 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # What a pull request's changes can affect, by the paths they touch (scripts/ci-changes.sh says which path feeds which
+  # job): a change to the team's docs alone doesn't wait on Go's tests or the API's image. Web always runs, since its
+  # checks read the whole repository. A job it turns off is skipped, which a required check counts as passed. Off a
+  # pull request there's nothing to compare, so it turns every job on, as main's deploy needs. Each job runs unless
+  # this says false (!cancelled(), not success()): should this job fail, every job runs rather than none.
+  changes:
+    name: Changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      go: ${{ steps.changes.outputs.go }}
+      a11y: ${{ steps.changes.outputs.a11y }}
+      api: ${{ steps.changes.outputs.api }}
+      www: ${{ steps.changes.outputs.www }}
+      app: ${{ steps.changes.outputs.app }}
+      docs: ${{ steps.changes.outputs.docs }}
+    steps:
+      # A pull request's commit is its merge into the base: its first parent is the base, so the two apart are exactly
+      # what merging it changes.
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - id: changes
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          changed="$RUNNER_TEMP/changed"
+          : > "$changed"
+          if [ "$EVENT" = pull_request ]; then
+            git rev-parse --verify --quiet 'HEAD^2' > /dev/null || { echo "::error::HEAD isn't the pull request's merge"; exit 1; }
+            git diff --name-only --no-renames 'HEAD^1' HEAD > "$changed"
+          fi
+          bash scripts/ci-changes.sh < "$changed" | tee -a "$GITHUB_OUTPUT" "$GITHUB_STEP_SUMMARY"
+
   go:
     name: Go
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.go != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     # Real S3-compatible storage beside it; Postgres and its pooler come from compose.yml, below.
@@ -101,6 +139,17 @@ jobs:
           gh extension install github/gh-actions-lock --pin v0.5.1
           gh actions-lock --verify
       - run: make test-web
+      - run: make test-scripts
+      # Next's build cache, the Accessibility shards' own (below): a page nothing changed isn't compiled again.
+      - uses: actions/cache@v6
+        with:
+          path: |
+            web/www/.next/cache
+            web/app/.next/cache
+            web/docs/.next/cache
+          key: next-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ hashFiles('web/**/*.ts', 'web/**/*.tsx', 'web/**/*.css', 'web/**/*.mdx', 'docs/**') }}
+          restore-keys: |
+            next-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-
       - run: make build-web
       # Each route's first-load JavaScript against its budget, measured from the build just made.
       - run: make budgets
@@ -115,6 +164,8 @@ jobs:
   # the runner's own: installing Playwright's Chromium and its system libraries took 15 seconds to over three minutes.
   a11y-shard:
     name: Accessibility (${{ matrix.shard }}/4)
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.a11y != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
@@ -179,11 +230,12 @@ jobs:
           path: web/a11y/test-results/
           retention-days: 14
 
-  # The required check, named Accessibility however many shards: it always runs, and passes only if every shard did.
+  # The required check, named Accessibility however many shards: it runs whenever they do, even when one fails, and
+  # passes only if every shard did.
   a11y:
     name: Accessibility
-    needs: a11y-shard
-    if: always()
+    needs: [changes, a11y-shard]
+    if: ${{ !cancelled() && needs.changes.outputs.a11y != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -225,6 +277,8 @@ jobs:
   # Dockerfile or a critical vulnerability never reaches main. A job each, not a matrix, so each says its own digest.
   image-api:
     name: Image (api)
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.api != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     outputs:
@@ -243,6 +297,8 @@ jobs:
 
   image-www:
     name: Image (www)
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.www != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     outputs:
@@ -266,6 +322,8 @@ jobs:
 
   image-app:
     name: Image (app)
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.app != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     outputs:
@@ -287,6 +345,8 @@ jobs:
 
   image-docs:
     name: Image (docs)
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.docs != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     outputs:
