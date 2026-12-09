@@ -3,9 +3,9 @@ import Link from "next/link";
 import { connection } from "next/server";
 
 import { loadEnvironment, siteUrls } from "@harbinger/config";
+import { HeaderLogo, HeaderRow, headerHome, headerLink } from "@harbinger/ui/components/header-row";
 import { NotFound } from "@harbinger/ui/components/not-found";
 import { buttonVariants } from "@harbinger/ui/components/ui/button";
-import { Wordmark } from "@harbinger/ui/components/wordmark";
 
 import { currentUser } from "@/lib/api";
 import { ApiUnavailableError } from "@/lib/result";
@@ -19,9 +19,10 @@ export const metadata: Metadata = { title: "Page not found", robots: { index: fa
 // in, the way on from your account: your workspace (or making one, where / sends someone in none), your workspaces,
 // your settings and the docs. Signed out, or with the API unable to say, the account pages' look (AuthNotFound),
 // saying nothing of what exists. A workspace's pages, your account's pages and the account pages have their own,
-// inside their frames. Server components only, but for the address shown (RequestedPath): Next.js sends the root's
-// not-found with every page, and loads whatever client code it imports, so it's in no sidebar: your account's frame
-// would add its code to every page of the app.
+// inside their frames. Signed in, its header is the sites' row, logo and links (header-row), then the app's own links.
+// Server components only, but for the address shown (RequestedPath): Next.js sends the root's not-found with every
+// page, and loads whatever client code it imports, so it's in no sidebar (your account's frame would add its code to
+// every page of the app) and has no theme toggle: the app's theme is the account menu's and Appearance's.
 export default async function AppNotFound() {
   await connection();
   let user;
@@ -48,19 +49,19 @@ export default async function AppNotFound() {
   return (
     <div className="flex min-h-svh flex-col">
       <header className="border-b">
-        <div className="mx-auto flex h-14 max-w-page items-center justify-between gap-4 px-4 md:px-6">
-          <Link href="/" className="flex text-2xl">
-            <Wordmark markColor="var(--mark)" />
+        <HeaderRow>
+          <Link href="/" className={headerHome}>
+            <HeaderLogo />
           </Link>
-          <nav aria-label="Your account" className="flex items-center gap-1">
-            <a href={docs} className={buttonVariants({ variant: "ghost" })}>
+          <nav aria-label="Your account" className="ms-auto flex items-center gap-1">
+            <a href={docs} className={headerLink()}>
               Docs
             </a>
-            <Link href="/settings" className={buttonVariants({ variant: "ghost" })}>
+            <Link href="/settings" className={headerLink()}>
               Settings
             </Link>
           </nav>
-        </div>
+        </HeaderRow>
       </header>
       <NotFound
         description="It may have moved, or it isn't yours to see. Your workspaces are right where you left them."

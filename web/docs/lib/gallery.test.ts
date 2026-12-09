@@ -73,12 +73,13 @@ test("every preview names an example that exists, and every example is on its pa
 
 // A component added to web/ui, by shadcn's CLI or by hand, can't go undocumented: each file has its page, named for
 // it. ThemeSync is ThemeProvider's own part, and documented on its page; LoadingRegion and SkeletonText (loading.tsx)
-// are Skeleton's, and documented on its; RequestedPath is NotFound's, and GlobalErrorPage ErrorState's, each documented
-// on its page.
+// are Skeleton's, and documented on its; RequestedPath is NotFound's, GlobalErrorPage ErrorState's, and header-row's
+// parts HeaderActions', each documented on its page.
 const coveredElsewhere: Record<string, string> = {
   "theme-sync": "theme-provider",
   loading: "skeleton",
   "requested-path": "not-found",
+  "header-row": "header-actions",
   "global-error-page": "error-state",
 };
 

@@ -100,9 +100,9 @@ test("the signed-in hint follows the session's cookie: set while there is one, e
   assert.equal(signedInHint({ hasSession: false, hinted: false, refreshes: false }), null);
 });
 
-// The hint grants nothing: only the proxy, keeping it in step with the session, and www's header, choosing a link,
-// ever name it. Nothing that calls the API or decides who someone is reads it.
-test("nothing but the app's proxy and www's header reads the signed-in hint", () => {
+// The hint grants nothing: only the proxy, keeping it in step with the session, and the headers of www and the docs,
+// choosing a link (signedInHinted), ever name it. Nothing that calls the API or decides who someone is reads it.
+test("nothing but the app's proxy and the sites' headers reads the signed-in hint", () => {
   const web = join(import.meta.dirname, "..", "..");
   const readers: string[] = [];
   const walk = (dir: string) => {
@@ -112,7 +112,10 @@ test("nothing but the app's proxy and www's header reads the signed-in hint", ()
         continue;
       } else if (entry.isDirectory()) {
         walk(path);
-      } else if (/(?<!\.test)\.tsx?$/.test(entry.name) && readFileSync(path, "utf8").includes("signedInHintName")) {
+      } else if (
+        /(?<!\.test)\.tsx?$/.test(entry.name) &&
+        /\bsignedInHint(Name|ed)\b/.test(readFileSync(path, "utf8"))
+      ) {
         readers.push(relative(web, path).split(sep).join("/"));
       }
     }
@@ -120,5 +123,5 @@ test("nothing but the app's proxy and www's header reads the signed-in hint", ()
   for (const site of ["app", "www", "docs", "ui"]) {
     walk(join(web, site));
   }
-  assert.deepEqual(readers.sort(), ["app/proxy.ts", "www/app/(site)/layout.tsx"]);
+  assert.deepEqual(readers.sort(), ["app/proxy.ts", "docs/components/site/header.tsx", "www/app/(site)/layout.tsx"]);
 });

@@ -4,6 +4,7 @@ import { BookOpenIcon, LayersIcon, LogInIcon, MenuIcon, TagIcon } from "lucide-r
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
+import { appLinks, headerMenuButton } from "@harbinger/ui/components/header-row";
 import { ThemeSubmenu } from "@harbinger/ui/components/theme-toggle";
 import { Button } from "@harbinger/ui/components/ui/button";
 import {
@@ -29,14 +30,14 @@ const currentItem = "text-foreground after:absolute after:inset-y-2 after:start-
 
 // The header's links that don't fit below lg: there the header keeps its name, its one button (Sign up, or Open app
 // for someone who seems signed in) and this menu, which has the site's pages, the docs, signing in (on the app, at
-// app) unless they seem to be, and the theme. Its button is a finger's 44 pixels square, as tall as the header's
-// call to action beside it, rather than shadcn's 36-pixel icon size, and its rows are tall enough for a thumb.
+// app) unless they seem to be, and the theme: what HeaderActions folds away there. Its button is every header menu's
+// (headerMenuButton), and its rows are tall enough for a thumb.
 export function SiteMenu({ docs, app, signedIn = false }: { docs: string; app: string; signedIn?: boolean }) {
   const pathname = usePathname();
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
-        render={<Button variant="ghost" size="icon" className="size-11 lg:hidden" aria-label="Menu" />}
+        render={<Button variant="ghost" size="icon" className={headerMenuButton} aria-label="Menu" />}
       >
         <MenuIcon />
       </DropdownMenuTrigger>
@@ -69,7 +70,7 @@ export function SiteMenu({ docs, app, signedIn = false }: { docs: string; app: s
           <>
             <DropdownMenuSeparator />
             <DropdownMenuGroup>
-              <DropdownMenuItem render={<a href={`${app}/login`} />}>
+              <DropdownMenuItem render={<a href={appLinks(app).signIn} />}>
                 <LogInIcon />
                 Sign in
               </DropdownMenuItem>

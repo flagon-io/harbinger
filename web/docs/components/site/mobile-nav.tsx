@@ -1,11 +1,12 @@
 "use client";
 
 import type * as PageTree from "fumadocs-core/page-tree";
-import { ArrowUpRightIcon, BracesIcon, MenuIcon, XIcon } from "lucide-react";
+import { BracesIcon, LogInIcon, MenuIcon, XIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { type ReactNode, useState } from "react";
 
+import { appLinks, headerMenuButton } from "@harbinger/ui/components/header-row";
 import { ScrollPanel } from "@harbinger/ui/components/scroll-panel";
 import { Button } from "@harbinger/ui/components/ui/button";
 import { Sheet, SheetClose, SheetContent, SheetTrigger } from "@harbinger/ui/components/ui/sheet";
@@ -18,20 +19,25 @@ import { type Section, sectionOf } from "@/lib/sections";
 import { useMenuPages } from "./menu-pages";
 import { SidebarNav } from "./sidebar";
 
-// Below md the tabs and the sidebar fold into one menu, a sheet from the side its button is on: the sections, the
-// public ones then the team's, with the current one open to its pages; then the way back into the product, the API's
-// reference and the theme, at its foot where a thumb is. Every row is at least 2.75rem tall, and the sheet keeps clear
-// of a phone's notch and home bar. It's open at the address it was opened at, so going anywhere closes it, the back
-// button included.
+// Below lg, the header's menu (HeaderActions folds the row into its call to action and this), a sheet from the side
+// its button is on: the sections, the public ones then the team's, with the current one open to its pages; then what
+// the row folds away, as www's menu offers it (SiteMenu): signing in on the app, unless the app's hint says they are,
+// the API's reference and the theme, at its foot where a thumb is. Its button is every header menu's
+// (headerMenuButton). Every row is at least 2.75rem tall, and the sheet keeps clear of a phone's notch and home bar.
+// It's open at the address it was opened at, so going anywhere closes it, the back button included.
 export function MobileNav({
   sections,
   tree,
-  www,
+  app,
+  signedIn,
   brand,
 }: {
   sections: readonly Section[];
   tree: PageTree.Root;
-  www: string;
+  /** the app's address, in this environment */
+  app: string;
+  /** whether the app's signed-in hint is there */
+  signedIn: boolean;
   /** the sheet's title, the docs' lockup, drawn on the server: a SheetTitle */
   brand: ReactNode;
 }) {
@@ -46,7 +52,7 @@ export function MobileNav({
 
   return (
     <Sheet open={open} onOpenChange={(next) => setOpenAt(next ? pathname : null)}>
-      <SheetTrigger render={<Button variant="ghost" size="icon" className="md:hidden" aria-label="Menu" />}>
+      <SheetTrigger render={<Button variant="ghost" size="icon" className={headerMenuButton} aria-label="Menu" />}>
         <MenuIcon />
       </SheetTrigger>
       <SheetContent
@@ -99,10 +105,18 @@ export function MobileNav({
         </ScrollPanel>
 
         <div className="flex shrink-0 flex-col gap-2 border-t p-4">
-          <Button size="lg" className="h-11 w-full" render={<a href={www} />} nativeButton={false}>
-            Open Harbinger
-            <ArrowUpRightIcon data-icon="inline-end" />
-          </Button>
+          {!signedIn && (
+            <Button
+              variant="outline"
+              size="lg"
+              className="h-11 w-full"
+              render={<a href={appLinks(app).signIn} />}
+              nativeButton={false}
+            >
+              <LogInIcon data-icon="inline-start" />
+              Sign in
+            </Button>
+          )}
           <div className="flex gap-2">
             <Button
               variant="outline"

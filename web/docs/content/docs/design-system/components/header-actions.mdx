@@ -1,0 +1,83 @@
+---
+title: HeaderActions
+description: The right side of every site's header, the way into the product and the theme, the same on each.
+kind: reference
+owner: "@syntaqx"
+reviewed: 2026-12-09
+---
+
+<ComponentPreview name="header-actions/demo" />
+
+Ours. HeaderActions is the right side of every site's header, www's and the docs', so both look and fold alike: the
+site's own links first (the docs' API reference), then the way into the product, then the theme after a hairline,
+set apart as a setting rather than one more way in. Signed out, that's Sign in, a quiet link, and Sign up, the
+header's call to action ([cta](/design-system/components/cta), its header size). For someone the app's hint says is
+signed in, it's Open app alone. Each site passes the app's address in its environment, and whether the hint is there.
+See [Chrome](/design-system/chrome) for what else every site shares.
+
+```tsx
+import {
+  HeaderActions,
+  HeaderLogo,
+  HeaderRow,
+  appLinks,
+  headerHome,
+  headerLink,
+  headerMenuButton,
+} from "@harbinger/ui/components/header-actions";
+```
+
+## Examples
+
+### Signed in
+
+<ComponentPreview name="header-actions/signed-in" />
+
+The app sets its hint, a cookie on the environment's parent domain, while someone has a session. Each site reads it on
+its server with `signedInHinted(await cookies())` from `@harbinger/config` and passes it as `signedIn`. The hint grants
+nothing: it only chooses which link to show, and the app asks anyone without a session to sign in all the same.
+
+### In a header's row
+
+<ComponentPreview name="header-actions/row" />
+
+`HeaderRow` is every header's row: the page's container, 4rem tall, so each site's header lines up with the page under
+it and with the others'. `HeaderLogo`, in a link home styled `headerHome`, is the full lockup from sm up and the mark
+alone on a phone, in a target a finger's 44 pixels square; only one is ever shown, so the link is named once.
+
+The row, the logo and the links run nothing in the browser, and are also `@harbinger/ui/components/header-row`'s, for
+a page that must ship no script of the header's: the app's root 404, which Next.js sends with every page.
+
+### Folding below lg
+
+Given a `menu`, the row folds below lg: the call to action and the menu stay, and the links, Sign in and the theme are
+the menu's to offer. The menu is the site's own (www's dropdown, the docs' sheet); its button is `headerMenuButton`, a
+finger's 44 pixels square, as tall as the call to action beside it, and it signs in at `appLinks(app).signIn`. Without
+a menu nothing folds, since there'd be nowhere else to find it. Without `app` there's no way in, only the theme: before
+launch, or on a page of the app itself.
+
+## Props
+
+<PropsTable
+  of="HeaderActions"
+  props={[
+    { name: "app", type: "string", description: "The app's address in this environment; none for the theme alone." },
+    { name: "signedIn", type: "boolean", default: "false", description: "Whether the app's signed-in hint is there." },
+    { name: "links", type: "ReactNode", description: "The site's own links before the way in, each a headerLink." },
+    { name: "menu", type: "ReactNode", description: "The site's menu below lg, which offers what the row folds away." },
+    { name: "className", type: "string", description: "Classes for its wrapper." },
+  ]}
+/>
+
+`headerLink(className?)` is a header's quieter link, a ghost button; a header never styles a button of its own.
+
+## Accessibility
+
+- Every action is a link to where it leads, named by its text; the hairline is hidden from assistive technology.
+- Sign in comes before Sign up in the tab order, and the theme after them, as it reads.
+- Below lg the menu's button is 44 pixels square, a finger's target.
+
+## House rules
+
+- One solid button in a header: the call to action. Everything else is a ghost.
+- A header never builds these itself; a source test (`web/www/lib/chrome.test.ts`) fails if one does.

@@ -260,16 +260,24 @@ export function preferenceCookie(name: string, value: string, hostname: string, 
 }
 
 /**
- * The hint that someone is signed in on the app, for www to offer them the app rather than signing in: a cookie on the
- * environment's parent domain, as a preference is, so www can read it. It grants nothing. It's not the session, which
- * is the app's alone (host-only, HttpOnly) and the only thing that proves who someone is; it says nothing of who they
- * are; and nothing trusts it: anyone can set it, and at worst www shows "Open app" to someone the app then asks to sign
- * in. The app keeps it in step with its session (web/app/proxy.ts).
+ * The hint that someone is signed in on the app, for the sites to offer them the app rather than signing in: a cookie
+ * on the environment's parent domain, as a preference is, so www and the docs can read it. It grants nothing. It's not
+ * the session, which is the app's alone (host-only, HttpOnly) and the only thing that proves who someone is; it says
+ * nothing of who they are; and nothing trusts it: anyone can set it, and at worst a site shows "Open app" to someone
+ * the app then asks to sign in. The app keeps it in step with its session (web/app/proxy.ts).
  */
 export const signedInHintName = preferenceCookieName("signed-in");
 
 /** The hint's value: that's all it says. */
 export const signedInHintValue = "1";
+
+/**
+ * Whether a request carries the hint, from its cookies (Next.js's cookies(), or anything with its get): how each site
+ * reads it on its server, to choose its header's links (HeaderActions in @harbinger/ui). Only "1" counts.
+ */
+export function signedInHinted(cookies: { get(name: string): { value: string } | undefined }): boolean {
+  return cookies.get(signedInHintName)?.value === signedInHintValue;
+}
 
 /**
  * The hint's attributes in environment, kept maxAge seconds (0 ends it): readable by www's server, on the parent
