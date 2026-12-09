@@ -327,6 +327,20 @@ func TestWorkspacesArePaged(t *testing.T) {
 	}
 }
 
+// The platform's hosts are never a workspace's slug, so a workspace's subdomain, once slugs are subdomains too, can
+// never be one of them: each is refused as a taken slug is.
+func TestHostNamesAreReserved(t *testing.T) {
+	t.Parallel()
+	a := newAPI(t)
+	dave := uuid.NewV7()
+	for _, name := range []string{"api", "app", "docs", "mcp", "www", "cdn", "status", "staging", "mail", "mta-sts"} {
+		rec := a.do(dave, http.MethodPost, "/workspaces", `{"name":"X","slug":"`+name+`"}`)
+		if rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "is taken: choose another") {
+			t.Errorf("%s: %d %s, want 422, taken", name, rec.Code, rec.Body)
+		}
+	}
+}
+
 func TestCreateWorkspaceRefuses(t *testing.T) {
 	t.Parallel()
 	a := newAPI(t)

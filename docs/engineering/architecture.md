@@ -139,6 +139,10 @@ Postgres keeps tenants apart. The code doesn't have to.
   addresses (`/acme`), finds the workspace's ID in the caller's own list (`GET /workspaces?slug=acme`), and calls the
   API by the ID. So a workspace can later be a subdomain (`acme.useharbinger.com`) without the API changing, and a
   slug, unchangeable for now, can become changeable, with redirects from the old, without breaking anything stored.
+  For that, no workspace may take a name the platform has, or may yet have, as a host or a page: `api`, `app`, `docs`,
+  `mcp`, `www`, `status`, what mail and certificates ask a domain for (`mail`, `mta-sts`, `autoconfig`), the
+  environments' names, and the sites' own pages. The tenants service refuses each as a taken slug
+  (`reserved` in [`services/tenants`](../../services/tenants/tenants.go)); a new host is added there before it's served.
 - **`harbinger migrate` refuses to finish** while any table with a `tenant_id` lacks forced row-level security and a
   policy, so a new table can't skip isolation by accident.
 - **Another tenant's resource is 404**, exactly as if it didn't exist. A 403 would confirm it exists.

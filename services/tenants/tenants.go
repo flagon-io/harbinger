@@ -167,15 +167,24 @@ type workspaceInput struct {
 	httpapi.InWorkspace
 }
 
-// reserved are slugs no workspace may take: they're, or may be, the platform's own addresses, as subdomains
-// (api.useharbinger.com) or as www's paths (/sign-in).
+// reserved are slugs no workspace may take: they're, or may be, the platform's own addresses. A slug is a path today
+// (useharbinger.com/acme) and is to be a subdomain too (acme.useharbinger.com), so neither may ever shadow one of the
+// platform's: its hosts (api., app., docs., mcp., www.) and what mail and certificates ask a domain for, and the
+// sites' own pages (/sign-in, /pricing). Add a name here before anything is served at it.
 var reserved = []string{
-	"about", "account", "admin", "api", "app", "assets", "auth", "billing", "blog", "dashboard", "dev", "docs",
-	"help", "home", "login", "logout", "mail", "new", "oauth", "settings", "sign-in", "sign-out", "sign-up", "signin",
-	"signup",
-	"staging", "static", "status", "support", "www", "send", "rsend", "workspaces", "invitations",
-	"livez", "readyz",
-	"terms", "privacy", "security", "legal", "cookies", "pricing", "contact", "careers", "press", "changelog",
+	// The platform's hosts, and those it may yet have.
+	"api", "app", "apps", "assets", "cdn", "docs", "files", "mcp", "media", "static", "status", "uploads", "www",
+	// Environments and infrastructure.
+	"dev", "internal", "local", "localhost", "preview", "production", "sandbox", "staging", "test",
+	// What mail and certificates look for on a domain.
+	"autoconfig", "autodiscover", "email", "ftp", "imap", "mail", "mta-sts", "pop", "pop3", "send", "rsend", "smtp",
+	"webmail",
+	// The sites' pages and files: the signed-in product's, and the public site's.
+	"about", "account", "accounts", "admin", "auth", "billing", "blog", "dashboard", "help", "home", "login", "logout",
+	"new", "oauth", "settings", "sign-in", "sign-out", "sign-up", "signin", "signup", "support", "workspaces",
+	"invitations", "livez", "readyz", "healthz", "ingest", "brand", "icon", "icons", "apple-icon", "opengraph-image",
+	"terms", "privacy", "security", "legal", "cookies", "pricing", "contact", "careers", "press", "changelog", "cloud",
+	"open-source", "platform",
 }
 
 var (
