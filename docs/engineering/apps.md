@@ -155,7 +155,7 @@ with row-level security forced and a policy, as every tenant-owned table does.
 | `apps.clients`                   | `apps`     | An OAuth client of an app: `client_id` (generated, or the metadata document's URL), public or confidential, auth method, the document's fetch and cache times. | No           | 1     |
 | `apps.redirect_uris`             | `apps`     | A registered client's exact redirect URIs. A metadata-document client's come from its document.                                                                | No           | 1     |
 | `apps.authorizations`            | `apps`     | A person's grant to a client, one per person and client: scopes, `workspace_mode` (`all` or `selected`), the app version accepted, last used, revoked.         | No, by user  | 1     |
-| `apps.authorization_workspaces`  | `apps`     | The workspaces a `selected` grant reaches, with `user_id` repeated, so a workspace's admins and the person can each see their side.                            | Yes          | 1     |
+| `apps.authorization_workspaces`  | `apps`     | The workspaces a `selected` grant reaches, with `user_id` and `client_id` repeated, so a workspace's admins and the person can each see their side.            | Yes          | 1     |
 | `apps.authorization_requests`    | `apps`     | A pending consent: client, redirect URI, PKCE challenge, scopes, resource, state, for 10 minutes.                                                              | No, by user  | 1     |
 | `apps.authorization_codes`       | `apps`     | A code's hash, bound to its client, redirect URI, challenge, scopes and resource; 60 seconds, used once.                                                       | No           | 1     |
 | `apps.token_families`            | `apps`     | One chain of refresh tokens, started by one code exchange: what reuse detection revokes.                                                                       | No           | 1     |
@@ -173,12 +173,20 @@ with row-level security forced and a policy, as every tenant-owned table does.
 | `securitylog.workspace_events`   | platform   | What happened in a workspace.                                                                                                                                  | Yes          | 1     |
 
 `apps` is a new service, and owns everything above in its schema. It never reads identity's or tenants' tables. It
-learns who's calling from the principal (`internal/auth`) and checks a person's membership through `auth.Workspaces`,
-the interface the edge already uses. The webhooks service learns of installations and their subscriptions from the
+learns who's calling from the principal (`internal/auth`). Services talk only over HTTP, against each other's
+contracts, even in one process: what apps needs of tenants (a person's membership) it asks through tenants' client,
+and what the edge needs of apps (proving an `hba_`, with its grant) it asks through apps' client, against an internal,
+unpublished endpoint. Each client hands its request straight to the service's handler in-process, with no network
+and no retries, or, when `APPS_URL` (or `TENANTS_URL`) is set, sends it over the network with timeouts and retries.
+Neither imports the other's Go package. The webhooks service learns of installations and their subscriptions from the
 apps service's events, never its tables.
 
 Tables "by user" have no `tenant_id`. Their rows are a person's across workspaces, read under `database.AsUser`, the
-way memberships are. A policy matches `user_id` to `app.user_id`.
+way memberships are. A policy matches `user_id` to `app.user_id`, and errors when none is set.
+`authorization_workspaces`' policy lets a workspace see and remove its rows, and only the person add them: an admin
+never adds to a member's grant. Two things wait for the apps-with-access surface (delivery item 12): an `all` grant
+has no rows, so a workspace's admins can't see it yet, and a grant's scopes are the person's alone, unreadable from a
+workspace.
 
 ## Credentials
 
@@ -414,7 +422,7 @@ What changes:
 
 | Step       | Change                                                                                                                                                                                                                                                                                                                                                                                                     |
 | ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Who        | `auth.Credentials` becomes a router in `cmd/harbinger`, by prefix: `hbs_` and `hbp_` to identity, `hba_` (later `hbi_`) to apps. Services still never import each other. Any checksummed prefix that proves no one is 401, the way `hbp_` is today.                                                                                                                                                        |
+| Who        | `auth.Credentials` becomes a router in `cmd/harbinger`, by prefix: `hbs_` and `hbp_` to identity, `hba_` (later `hbi_`) to apps' client, which proves it over HTTP and returns the principal, its grant included, so the edge's later checks ask nothing more. Services still never import each other. Any checksummed prefix that proves no one is 401, the way `hbp_` is today.                          |
 | Principal  | `auth.Principal` gains `App`, `Authorization`, `Resource` and the grant's workspaces, and later `Installation`. Its new `InWorkspace(id)` is true for a session or personal access token, the grant's answer for an OAuth token, and false for a kind it doesn't know, so it fails closed. `PrincipalFrom` stops requiring a user once installation tokens arrive, and `UserFrom` keeps requiring one.     |
 | Resource   | A token's resource must be the route's: `/mcp` and tool dispatches take the MCP resource, everything else the API's. A mismatch is 401 `invalid_token`.                                                                                                                                                                                                                                                    |
 | What       | `auth.User(scopes...)` declares a third alternative, `{oauth_access_token: scopes}`, so every operation a personal access token can call, an OAuth token can too, with the same scopes. The OpenAPI document gets an `oauth2` security scheme (authorization code flow, the catalog's scopes), so the reference documents it. A 403 for a missing scope keeps its challenge, and adds `resource_metadata`. |
@@ -657,7 +665,8 @@ a tenant.
    workspaces.
 9. `feat(apps)`: authorization requests and decisions, codes, consent's step-up, the email and log entries. Tests:
    PKCE, exact redirect matching, loopback ports, re-consent, a write scope from a stale session.
-10. `feat(apps)`: the token endpoint for codes, `hba_` and `hbr_`, the credential router, the edge proving `hba_`.
+10. `feat(apps)`: the token endpoint for codes, `hba_` and `hbr_`, the credential router, the edge proving `hba_`
+    through apps' internal endpoint and its client.
     Tests: code replay, wrong verifier, wrong resource, a token at the wrong resource.
 11. `feat(apps)`: refresh rotation, reuse detection, revocation (RFC 7009). Tests: a reused refresh token revokes its
     family and leaves another family alone.
