@@ -698,7 +698,9 @@ test.describe("signed in, in no workspace", () => {
     await visit(page, `${origins.app}/new`);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Make your first workspace");
     const nav = page.getByRole("navigation", { name: "Settings", exact: true });
-    await expect(nav.getByRole("link", { name: "New workspace" })).toHaveAttribute("aria-current", "page");
+    // Making a workspace is part of Your workspaces, which is current here; it has no entry of its own.
+    await expect(nav.getByRole("link", { name: "Your workspaces" })).toHaveAttribute("aria-current", "page");
+    await expect(nav.getByRole("link", { name: "New workspace" })).toHaveCount(0);
     // The way back is making one, never home, which would only come back here; nothing to open at the foot.
     await expect(page.getByRole("link", { name: "Make a workspace", exact: true })).toHaveAttribute("href", "/new");
     await expect(page.getByRole("link", { name: /^Back to/ })).toHaveCount(0);
