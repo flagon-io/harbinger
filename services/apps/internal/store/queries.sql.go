@@ -104,7 +104,7 @@ func (q *Queries) AuthorizationWorkspaces(ctx context.Context, authorizationID u
 }
 
 const clientByClientID = `-- name: ClientByClientID :one
-SELECT c.id, c.client_id, c.client_type, c.metadata_fetched_at, c.metadata_expires_at,
+SELECT c.id, c.client_id, c.client_type, c.metadata_fetched_at, c.metadata_expires_at, c.metadata_attempted_at,
        a.id AS app_id, a.name, a.source, a.verified, a.status, v.id AS version_id, v.manifest
 FROM apps.clients c
 JOIN apps.apps a ON a.id = c.app_id
@@ -113,18 +113,19 @@ WHERE c.client_id = $1
 `
 
 type ClientByClientIDRow struct {
-	ID                uuid.UUID
-	ClientID          string
-	ClientType        string
-	MetadataFetchedAt *time.Time
-	MetadataExpiresAt *time.Time
-	AppID             uuid.UUID
-	Name              string
-	Source            string
-	Verified          bool
-	Status            string
-	VersionID         uuid.UUID
-	Manifest          []byte
+	ID                  uuid.UUID
+	ClientID            string
+	ClientType          string
+	MetadataFetchedAt   *time.Time
+	MetadataExpiresAt   *time.Time
+	MetadataAttemptedAt *time.Time
+	AppID               uuid.UUID
+	Name                string
+	Source              string
+	Verified            bool
+	Status              string
+	VersionID           uuid.UUID
+	Manifest            []byte
 }
 
 // A client by the client_id it sends, with its app and the app's current version.
@@ -137,6 +138,7 @@ func (q *Queries) ClientByClientID(ctx context.Context, clientID string) (Client
 		&i.ClientType,
 		&i.MetadataFetchedAt,
 		&i.MetadataExpiresAt,
+		&i.MetadataAttemptedAt,
 		&i.AppID,
 		&i.Name,
 		&i.Source,
@@ -344,6 +346,18 @@ func (q *Queries) ExpireAccessToken(ctx context.Context, id uuid.UUID) (int64, e
 	return result.RowsAffected(), nil
 }
 
+const forgetMetadata = `-- name: ForgetMetadata :exec
+UPDATE apps.clients
+SET metadata_fetched_at = NULL, metadata_expires_at = NULL, metadata_attempted_at = NULL, updated_at = now()
+WHERE client_id = $1
+`
+
+// A document gone (404, 410) or no longer valid: the copy kept never stands in again, whatever its host says next.
+func (q *Queries) ForgetMetadata(ctx context.Context, clientID string) error {
+	_, err := q.db.Exec(ctx, forgetMetadata, clientID)
+	return err
+}
+
 const liveAccessToken = `-- name: LiveAccessToken :one
 SELECT t.id, t.scopes, f.authorization_id, f.user_id, f.resource, c.app_id
 FROM apps.access_tokens t
@@ -520,6 +534,16 @@ func (q *Queries) LockRefreshToken(ctx context.Context, tokenHash []byte) (LockR
 	return i, err
 }
 
+const markMetadataAttempt = `-- name: MarkMetadataAttempt :exec
+UPDATE apps.clients SET metadata_attempted_at = now(), updated_at = now() WHERE client_id = $1
+`
+
+// A refresh that failed for a reason saying nothing about the client: its host refused us or didn't answer.
+func (q *Queries) MarkMetadataAttempt(ctx context.Context, clientID string) error {
+	_, err := q.db.Exec(ctx, markMetadataAttempt, clientID)
+	return err
+}
+
 const putMetadataApp = `-- name: PutMetadataApp :one
 INSERT INTO apps.apps (slug, name, owner_kind, source)
 VALUES ($1, $2, 'platform', 'metadata_document')
@@ -545,7 +569,7 @@ INSERT INTO apps.clients (app_id, client_id, client_type, token_endpoint_auth_me
                           metadata_expires_at)
 VALUES ($1, $2, 'public', 'none', now(), $3)
 ON CONFLICT (client_id) DO UPDATE SET metadata_fetched_at = now(), metadata_expires_at = excluded.metadata_expires_at,
-                                      updated_at = now()
+                                      metadata_attempted_at = NULL, updated_at = now()
 RETURNING id
 `
 

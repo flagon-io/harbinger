@@ -25,6 +25,7 @@ export const metadata: Metadata = { title: "Authorize an app", robots: { index: 
 // 2. Signed out, they sign in, or up, and come back to this exact address (lib/return-to.ts).
 // 3. The API checks the request (POST /authorization-requests). An unknown client, or a redirect URI that isn't the
 //    client's, is 422: an error on this page, and the browser is never sent to a redirect URI that didn't check out.
+//    A client whose document its host won't give us right now is 503: said here as that, to try again, not unknown.
 //    Once both check out, a refusal is for the client to hear: the browser goes back to it, with the error.
 // 4. Otherwise consent: who's asking, what for, and which workspaces. A verified, registered client whose grant
 //    already covers the request alone goes straight back, approved.
@@ -53,6 +54,15 @@ async function AuthorizeRequest({ searchParams }: { searchParams: PageProps<"/oa
   }
   if (res.status === 422 && !res.ok) {
     return <AuthorizeProblem title="We can't connect this app" problem={unverifiedProblem(res.error)} />;
+  }
+  if (res.status === 503 && !res.ok) {
+    // The app is known by a document on its own site, which its site won't give us right now: it isn't unknown.
+    return (
+      <AuthorizeProblem
+        title="We can't reach this app right now"
+        problem="Harbinger couldn't get the app's details from its site, so nothing has been shared with it. Try connecting again in a few minutes."
+      />
+    );
   }
   if (!res.ok) {
     throw new ApiUnavailableError("/authorization-requests", res.status, res.requestId);

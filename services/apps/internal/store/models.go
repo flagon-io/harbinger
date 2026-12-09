@@ -106,6 +106,7 @@ type AppsClient struct {
 	MetadataExpiresAt       *time.Time
 	CreatedAt               time.Time
 	UpdatedAt               time.Time
+	MetadataAttemptedAt     *time.Time
 }
 
 type AppsRedirectUri struct {

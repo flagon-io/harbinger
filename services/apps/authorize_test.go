@@ -40,6 +40,7 @@ type consent struct {
 	mux      *http.ServeMux
 	svc      *Service
 	outsider uuid.UUID // a workspace no one is a member of
+	docs     *documents
 	letters  *letters
 }
 
@@ -47,12 +48,12 @@ func newConsent(t *testing.T) *consent {
 	t.Helper()
 	pool := databasetest.Open(t, migrate.Source{Schema: Name, FS: New(nil).Migrations()}, securitylog.Source())
 	mux := http.NewServeMux()
-	outsider, box := uuid.NewV7(), &letters{}
-	svc := New(pool).WithFetcher(newDocuments(t)).WithPublicURL(testAPI, testMCP).
+	outsider, box, docs := uuid.NewV7(), &letters{}, newDocuments(t)
+	svc := New(pool).WithFetcher(docs).WithPublicURL(testAPI, testMCP).
 		WithPeople(directory{outsider: outsider}, box).WithLayout(mail.PreviewLayout)
 	svc.Register(httpapi.New(mux, testAPI))
 	svc.Routes(mux)
-	return &consent{t: t, pool: pool, mux: mux, svc: svc, outsider: outsider, letters: box}
+	return &consent{t: t, pool: pool, mux: mux, svc: svc, outsider: outsider, docs: docs, letters: box}
 }
 
 // directory stands in for tenants: everyone belongs to every workspace but outsider.
