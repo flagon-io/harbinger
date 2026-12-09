@@ -1,0 +1,360 @@
+// Package manifest is an app version's manifest: the one declarative document listing everything the app asks for,
+// from registration through consent and installation (docs/engineering/apps.md#the-manifest).
+//
+// A manifest is JSON, versioned by manifest_version. Version 1 defines every section: oauth, installation, tools,
+// extensions and connect_origins. Phase 1 reads only the identity, the links and oauth, but every section is
+// validated, so a manifest written for a later phase needs no new version. A field version 1 doesn't define, a
+// section included, is refused, never ignored.
+package manifest
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/url"
+	"regexp"
+	"slices"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/flagon-io/harbinger/internal/credential"
+	"github.com/flagon-io/harbinger/internal/scope"
+)
+
+const (
+	// Version is the manifest_version this package reads.
+	Version = 1
+	// MaxSize is the largest manifest, in bytes.
+	MaxSize = 64 << 10
+)
+
+// Manifest is one app version's manifest.
+type Manifest struct {
+	ManifestVersion  int           `json:"manifest_version"`
+	Slug             string        `json:"slug"`
+	Name             string        `json:"name"`
+	Description      string        `json:"description,omitempty"`
+	Version          string        `json:"version"`
+	HomepageURL      string        `json:"homepage_url,omitempty"`
+	PrivacyPolicyURL string        `json:"privacy_policy_url,omitempty"`
+	TermsURL         string        `json:"terms_url,omitempty"`
+	OAuth            *OAuth        `json:"oauth,omitempty"`
+	Installation     *Installation `json:"installation,omitempty"`
+	Tools            []Tool        `json:"tools,omitempty"`
+	Extensions       []Extension   `json:"extensions,omitempty"`
+	ConnectOrigins   []string      `json:"connect_origins,omitempty"`
+}
+
+// OAuth is how the app's client asks a person for access, acting as them. Without Scopes it may ask for any scope an
+// OAuth access token may hold: a client known only from its metadata document has no list.
+type OAuth struct {
+	RedirectURIs []string `json:"redirect_uris"`
+	// TokenEndpointAuthMethod is none (a public client, the default), private_key_jwt or client_secret_basic.
+	TokenEndpointAuthMethod string         `json:"token_endpoint_auth_method,omitempty"`
+	Scopes                  []ScopeRequest `json:"scopes,omitempty"`
+}
+
+// Installation is what the app asks of a workspace it's installed on, acting as itself.
+type Installation struct {
+	Scopes     []ScopeRequest `json:"scopes"`
+	Events     []string       `json:"events,omitempty"`
+	WebhookURL string         `json:"webhook_url,omitempty"`
+}
+
+// ScopeRequest is a scope the app asks for, and why, which consent shows.
+type ScopeRequest struct {
+	Name   string `json:"name"`
+	Reason string `json:"reason"`
+}
+
+// Tool is a tool the app adds to the MCP server, exposed as <slug>.<name>.
+type Tool struct {
+	Name        string          `json:"name"`
+	Description string          `json:"description"`
+	URL         string          `json:"url"`
+	InputSchema json.RawMessage `json:"input_schema"`
+	Scopes      []string        `json:"scopes"`
+}
+
+// Extension is UI the app puts at an extension point, from a hosted bundle or its own URL.
+type Extension struct {
+	ID     string   `json:"id"`
+	Point  string   `json:"point"`
+	Title  string   `json:"title"`
+	Bundle string   `json:"bundle,omitempty"`
+	URL    string   `json:"url,omitempty"`
+	Scopes []string `json:"scopes"`
+}
+
+// Registries are what a manifest's names are checked against: the scope catalog, the events (each with the scope a
+// subscriber needs) and the extension points.
+type Registries struct {
+	Scope          func(name string) (scope.Scope, bool)
+	Event          func(name string) (needs string, ok bool)
+	ExtensionPoint func(name string) bool
+}
+
+// Default is the platform's registries: the scope catalog, and no events or extension points, which phases 2 and 3
+// register. Until then a manifest naming one is refused.
+func Default() Registries {
+	return Registries{
+		Scope:          scope.Lookup,
+		Event:          func(string) (string, bool) { return "", false },
+		ExtensionPoint: func(string) bool { return false },
+	}
+}
+
+// Error is a manifest refused: what's wrong, by each field's dot path (oauth.redirect_uris.0), as the API's errors
+// name them.
+type Error struct {
+	Fields map[string][]string
+}
+
+func (e *Error) Error() string { return "manifest: " + fmt.Sprint(e.Fields) } // fmt sorts a map by its keys
+
+func refuse(field, msg string) *Error { return &Error{Fields: map[string][]string{field: {msg}}} }
+
+// Parse reads a manifest. It refuses one too large, one that isn't a JSON object, one of a manifest_version other than
+// 1, and one with a field version 1 doesn't define. It checks shape alone: Validate checks what it says.
+func Parse(data []byte) (*Manifest, error) {
+	if len(data) > MaxSize {
+		return nil, refuse("manifest", fmt.Sprintf("is over %d bytes", MaxSize))
+	}
+	var head struct {
+		ManifestVersion *int `json:"manifest_version"`
+	}
+	if err := json.Unmarshal(data, &head); err != nil {
+		return nil, refuse("manifest", "isn't a JSON object")
+	}
+	if head.ManifestVersion == nil {
+		return nil, refuse("manifest_version", "is required")
+	}
+	if *head.ManifestVersion != Version {
+		return nil, refuse("manifest_version", "must be 1, the only version")
+	}
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.DisallowUnknownFields()
+	var m Manifest
+	if err := dec.Decode(&m); err != nil {
+		if field, ok := strings.CutPrefix(err.Error(), "json: unknown field "); ok {
+			return nil, refuse(strings.Trim(field, `"`), "isn't in manifest_version 1")
+		}
+		var typeErr *json.UnmarshalTypeError
+		if errors.As(err, &typeErr) {
+			return nil, refuse(typeErr.Field, "is the wrong type")
+		}
+		return nil, refuse("manifest", "isn't a JSON object")
+	}
+	if dec.More() {
+		return nil, refuse("manifest", "has more after its object")
+	}
+	return &m, nil
+}
+
+var (
+	slugPattern    = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$`)
+	versionPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9.+_-]{0,63}$`)
+	idPattern      = regexp.MustCompile(`^[a-z][a-z0-9-]{0,62}$`)
+	authMethods    = []string{"", "none", "private_key_jwt", "client_secret_basic"}
+)
+
+// Validate checks what the manifest says against r: every rule in docs/engineering/apps.md#the-manifest. It
+// returns an *Error naming every field that's wrong, or nil.
+func (m *Manifest) Validate(r Registries) error {
+	v := &validator{r: r, fields: map[string][]string{}}
+	if !slugPattern.MatchString(m.Slug) || strings.Contains(m.Slug, "--") {
+		v.add("slug", "must be 3 to 40 lowercase letters, digits and single hyphens")
+	}
+	v.text("name", m.Name, 1, 100)
+	v.text("description", m.Description, 0, 500)
+	if !versionPattern.MatchString(m.Version) {
+		v.add("version", "must be 1 to 64 letters, digits, and . + _ -")
+	}
+	v.https("homepage_url", m.HomepageURL, false)
+	v.https("privacy_policy_url", m.PrivacyPolicyURL, false)
+	v.https("terms_url", m.TermsURL, false)
+	if m.OAuth == nil && m.Installation == nil {
+		v.add("oauth", "or installation is required: an app asks for something")
+	}
+	if o := m.OAuth; o != nil {
+		if len(o.RedirectURIs) == 0 {
+			v.add("oauth.redirect_uris", "needs at least one")
+		}
+		for i, u := range o.RedirectURIs {
+			v.redirectURI(fmt.Sprintf("oauth.redirect_uris.%d", i), u, o.RedirectURIs[:i])
+		}
+		if !slices.Contains(authMethods, o.TokenEndpointAuthMethod) {
+			v.add("oauth.token_endpoint_auth_method", "must be none, private_key_jwt or client_secret_basic")
+		}
+		v.scopes("oauth.scopes", o.Scopes, func(s scope.Scope) string {
+			if !slices.Contains(s.Kinds, credential.OAuthAccessToken) {
+				return "isn't a scope an OAuth access token can hold"
+			}
+			return ""
+		})
+	}
+	var installed []string // the installation's scopes, which every tool, extension and event must be among
+	if in := m.Installation; in != nil {
+		v.scopes("installation.scopes", in.Scopes, func(s scope.Scope) string {
+			if s.Level != scope.LevelWorkspace {
+				return "isn't a workspace scope: an installation acts as itself, with no person"
+			}
+			return ""
+		})
+		for _, s := range in.Scopes {
+			installed = append(installed, s.Name)
+		}
+		for i, e := range in.Events {
+			field := fmt.Sprintf("installation.events.%d", i)
+			needs, ok := r.Event(e)
+			switch {
+			case !ok:
+				v.add(field, "isn't an event")
+			case slices.Contains(in.Events[:i], e):
+				v.add(field, "is listed twice")
+			case !slices.Contains(installed, needs):
+				v.add(field, "needs "+needs+", which the installation doesn't ask for")
+			}
+		}
+		v.https("installation.webhook_url", in.WebhookURL, len(in.Events) > 0)
+	}
+	if (len(m.Tools) > 0 || len(m.Extensions) > 0) && m.Installation == nil {
+		v.add("installation", "is required by tools and extensions: they act within an installation")
+	}
+	for i, t := range m.Tools {
+		field := fmt.Sprintf("tools.%d", i)
+		v.id(field+".name", t.Name, slices.IndexFunc(m.Tools, func(o Tool) bool { return o.Name == t.Name }) < i)
+		v.text(field+".description", t.Description, 1, 1000)
+		v.https(field+".url", t.URL, true)
+		var schema struct {
+			Type string `json:"type"`
+		}
+		if json.Unmarshal(t.InputSchema, &schema) != nil || schema.Type != "object" {
+			v.add(field+".input_schema", `must be a JSON Schema of "type": "object"`)
+		}
+		v.within(field+".scopes", t.Scopes, installed)
+	}
+	for i, e := range m.Extensions {
+		field := fmt.Sprintf("extensions.%d", i)
+		v.id(field+".id", e.ID, slices.IndexFunc(m.Extensions, func(o Extension) bool { return o.ID == e.ID }) < i)
+		if !r.ExtensionPoint(e.Point) {
+			v.add(field+".point", "isn't an extension point")
+		}
+		v.text(field+".title", e.Title, 1, 60)
+		switch {
+		case (e.Bundle == "") == (e.URL == ""):
+			v.add(field, "needs a bundle or a url, one of them")
+		case e.URL != "":
+			v.https(field+".url", e.URL, true)
+		case !bundlePath(e.Bundle):
+			v.add(field+".bundle", "must be a relative path in the bundle, without ..")
+		}
+		v.within(field+".scopes", e.Scopes, installed)
+	}
+	for i, o := range m.ConnectOrigins {
+		u, err := url.Parse(o)
+		if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || u.Path != "" || u.RawQuery != "" ||
+			u.Fragment != "" || strings.HasSuffix(o, "?") || strings.HasSuffix(o, "#") {
+			v.add(fmt.Sprintf("connect_origins.%d", i), "must be an https origin, such as https://api.example.com")
+		} else if slices.Contains(m.ConnectOrigins[:i], o) {
+			v.add(fmt.Sprintf("connect_origins.%d", i), "is listed twice")
+		}
+	}
+	if len(v.fields) > 0 {
+		return &Error{Fields: v.fields}
+	}
+	return nil
+}
+
+type validator struct {
+	r      Registries
+	fields map[string][]string
+}
+
+func (v *validator) add(field, msg string) { v.fields[field] = append(v.fields[field], msg) }
+
+func (v *validator) text(field, s string, minLen, maxLen int) {
+	n := utf8.RuneCountInString(strings.TrimSpace(s))
+	if n < minLen || utf8.RuneCountInString(s) > maxLen {
+		v.add(field, fmt.Sprintf("must be %d to %d characters", minLen, maxLen))
+	}
+}
+
+func (v *validator) id(field, s string, twice bool) {
+	switch {
+	case !idPattern.MatchString(s):
+		v.add(field, "must be a lowercase letter, then up to 62 lowercase letters, digits and hyphens")
+	case twice:
+		v.add(field, "is used twice")
+	}
+}
+
+// https checks s is an https URL with a host and no fragment; empty only when it isn't required.
+func (v *validator) https(field, s string, required bool) {
+	if s == "" && !required {
+		return
+	}
+	u, err := url.Parse(s)
+	if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || u.Fragment != "" ||
+		strings.Contains(s, "#") {
+		v.add(field, "must be an https URL")
+	}
+}
+
+// redirectURI checks a redirect URI: https, or http on a loopback address, whose port may then be anything; never a
+// wildcard or a fragment, and not one already listed.
+func (v *validator) redirectURI(field, s string, before []string) {
+	u, err := url.Parse(s)
+	switch {
+	case err != nil || u.Host == "" || u.User != nil || strings.ContainsAny(s, "*#"):
+		v.add(field, "must be an absolute URL, with no wildcard or fragment")
+	case u.Scheme == "http" && !Loopback(u.Hostname()):
+		v.add(field, "must be https, or http on 127.0.0.1, [::1] or localhost")
+	case u.Scheme != "https" && u.Scheme != "http":
+		v.add(field, "must be https, or http on 127.0.0.1, [::1] or localhost")
+	case slices.Contains(before, s):
+		v.add(field, "is listed twice")
+	}
+}
+
+// Loopback reports whether host is a loopback redirect URI's (OAuth 2.1 §2.3.1): one whose port isn't matched.
+func Loopback(host string) bool { return host == "127.0.0.1" || host == "::1" || host == "localhost" }
+
+func (v *validator) scopes(field string, requests []ScopeRequest, held func(scope.Scope) string) {
+	for i, req := range requests {
+		f := fmt.Sprintf("%s.%d", field, i)
+		s, ok := v.r.Scope(req.Name)
+		switch {
+		case !ok:
+			v.add(f+".name", "isn't a scope")
+		case held(s) != "":
+			v.add(f+".name", held(s))
+		case slices.IndexFunc(requests[:i], func(o ScopeRequest) bool { return o.Name == req.Name }) >= 0:
+			v.add(f+".name", "is listed twice")
+		}
+		v.text(f+".reason", req.Reason, 1, 200)
+	}
+}
+
+// within checks every scope is one of the installation's: what a tool or extension needs, never a way around them.
+func (v *validator) within(field string, scopes, installed []string) {
+	for i, s := range scopes {
+		if !slices.Contains(installed, s) {
+			v.add(fmt.Sprintf("%s.%d", field, i), "isn't one of the installation's scopes")
+		}
+	}
+}
+
+// bundlePath reports whether p is a path inside an uploaded bundle: relative, forward slashes, no . or .. segment.
+func bundlePath(p string) bool {
+	if p == "" || strings.HasPrefix(p, "/") || strings.ContainsAny(p, `\:?#`) {
+		return false
+	}
+	for seg := range strings.SplitSeq(p, "/") {
+		if seg == "" || seg == "." || seg == ".." {
+			return false
+		}
+	}
+	return true
+}
