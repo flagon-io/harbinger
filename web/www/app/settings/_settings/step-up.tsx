@@ -14,11 +14,17 @@ const StepUp = createContext<(() => Promise<boolean>) | null>(null);
 
 /**
  * Confirming it's you, for every settings page: mounted once, in the settings layout, with who's signed in still on
- * its way (a promise), so no page waits on it: it's read only once the dialog is wanted. A page asks (useStepUp) when
+ * its way (a promise, or the account where a page already has it), so no page waits on it: it's read only once the dialog is wanted. A page asks (useStepUp) when
  * a server action answers stepUp; the dialog opens, and the promise says whether they confirmed (a new session, in
  * place of the old) or cancelled.
  */
-export function StepUpProvider({ account, children }: { account: Promise<Account | null>; children: ReactNode }) {
+export function StepUpProvider({
+  account,
+  children,
+}: {
+  account: Account | Promise<Account | null>;
+  children: ReactNode;
+}) {
   const [open, setOpen] = useState(false);
   // How many times it's been asked for: none yet, and the dialog isn't loaded; each asking a fresh dialog.
   const [asked, setAsked] = useState(0);
@@ -60,12 +66,12 @@ function SignedInDialog({
   account,
   ...props
 }: {
-  account: Promise<Account | null>;
+  account: Account | Promise<Account | null>;
   open: boolean;
   onDone: (confirmed: boolean) => void;
   finalFocus: RefObject<HTMLElement | null>;
 }) {
-  const signedIn = use(account);
+  const signedIn = account instanceof Promise ? use(account) : account;
   return signedIn ? <StepUpDialog account={signedIn} {...props} /> : null;
 }
 
