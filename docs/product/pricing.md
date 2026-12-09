@@ -64,8 +64,10 @@ goes down, the rates go down with it; the markup stays the same.
 
 ### Worked examples
 
-The page carries three examples, computed from these rates in `web/www/lib/pricing.ts` and marked as estimates: a small
-team at about $32 a month, a growing team at about $75, and a large company at about $400.
+The page's estimator works a month's bill out from these rates (`web/www/lib/estimate.ts`), marked as an estimate: $0
+inside the allowance, then the platform fee and each meter's usage, with the volume steps and a spend cap applied. It
+starts at a workspace inside the allowance, and offers three examples computed in `web/www/lib/pricing.ts`: a small team
+at about $32 a month, a growing team at about $75, and a large company at about $400.
 
 ## Spend caps
 
