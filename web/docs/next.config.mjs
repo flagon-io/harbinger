@@ -13,6 +13,10 @@ const config = {
   output: "standalone",
   outputFileTracingRoot: path.join(import.meta.dirname, "../.."),
   transpilePackages: ["@harbinger/config", "@harbinger/ui"],
+  // PostHog's endpoints end in a slash (/ingest/e/): Next's redirect to the path without it would send every event the
+  // long way, to a path PostHog doesn't name, so it's off, and the proxy redirects every other path instead
+  // (trailingSlashRedirect in @harbinger/config/analytics).
+  skipTrailingSlashRedirect: true,
   // The team's docs are compiled from the repository's docs/ (lib/source.ts), outside this app, where the packages
   // their compiled pages import can't be found by walking up: they're this app's.
   turbopack: {

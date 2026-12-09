@@ -13,6 +13,7 @@ import {
   responseHeaders,
   teamDocsEnabled,
 } from "@harbinger/config";
+import { analyticsSettings, ingestHeaders, ingestTarget, trailingSlashRedirect } from "@harbinger/config/analytics";
 
 import { pageOfCard } from "@/lib/cards";
 import { getDocument } from "@/lib/reference/document";
@@ -21,6 +22,14 @@ import { isTeamUrl, sectionOf } from "@/lib/sections";
 
 export default async function proxy(request: NextRequest) {
   const environment = loadEnvironment(process.env);
+  // The browser's analytics, at /ingest, are passed on to PostHog first, with nothing of the visitor's but what
+  // describes their body (@harbinger/config/analytics).
+  const { pathname, search } = request.nextUrl;
+  const analytics = analyticsSettings(process.env);
+  const ingest = analytics && ingestTarget(pathname, search, analytics);
+  if (ingest) {
+    return NextResponse.rewrite(ingest, { request: { headers: ingestHeaders(request.headers, ingest) } });
+  }
   // Every response gets a Content-Security-Policy with a nonce of its own. The page is handed the nonce and the policy
   // on the request: Next puts the nonce on its scripts, and the root layout on ours.
   const nonce = createNonce();
@@ -32,13 +41,16 @@ export default async function proxy(request: NextRequest) {
   // response, so a report quoting it finds them.
   const requestId = createRequestId();
   forwarded.set(requestIdHeader, requestId);
-  const { pathname } = request.nextUrl;
   // A page's markdown (/get-started.md, served from /llms.mdx/...) and its card (/og/get-started): where the team's
   // sections don't show, theirs are 404 as their pages are.
   const page = (pageOfCard(pathname) ?? pathname).replace(/^\/llms\.mdx/, "").replace(/\.(md|txt)$/, "");
   const closed = comingSoon(process.env) ? comingSoonRedirect(pathname) : null;
+  // A path ending in a slash goes to the path without it: Next's own redirect is off, for /ingest.
+  const slashless = trailingSlashRedirect(pathname);
   let res: NextResponse;
-  if (closed) {
+  if (slashless) {
+    res = NextResponse.redirect(new URL(slashless + search, request.nextUrl), 308);
+  } else if (closed) {
     // Coming soon: every page, its markdown, search and llms.txt included, goes to / and the coming-soon page.
     res = NextResponse.redirect(new URL(closed, request.nextUrl), 307);
   } else if (!teamDocsEnabled(environment) && isTeamUrl(page)) {

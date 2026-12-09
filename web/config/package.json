@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     ".": "./index.ts",
+    "./analytics": "./analytics.ts",
     "./log": "./log.ts",
     "./eslint.tailwind": "./eslint.tailwind.mjs",
     "./eslint.a11y": "./eslint.a11y.mjs"
