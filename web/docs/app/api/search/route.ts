@@ -2,19 +2,41 @@ import { createFromSource } from "fumadocs-core/search/server";
 
 import { loadReference } from "@/lib/reference/load";
 import { searchReference } from "@/lib/reference/search";
+import { groupResults, type IndexRecord, type PageInfo } from "@/lib/search";
 import { source } from "@/lib/source";
 import { isVisible } from "@/lib/team";
 
 const search = createFromSource(source);
 
-// The site's search: its pages, leaving out what this environment doesn't show (the team's sections in production),
-// then the API reference's groups and operations, read from the running API. Without the API, the pages alone.
+// Each page's title and its headings' text by anchor, read once: the index names a paragraph's heading only by its
+// anchor, and the dialog shows its text.
+let pages: Promise<Map<string, PageInfo>> | undefined;
+function pageInfo(): Promise<Map<string, PageInfo>> {
+  pages ??= Promise.all(
+    source.getPages().map(async (page): Promise<[string, PageInfo]> => {
+      const data = page.data as { title?: string; description?: string; structuredData?: unknown };
+      const structured = (
+        typeof data.structuredData === "function" ? await data.structuredData() : data.structuredData
+      ) as { headings?: { id: string; content: string }[] } | undefined;
+      const headings = Object.fromEntries((structured?.headings ?? []).map((h) => [h.id, h.content]));
+      return [page.url, { title: data.title ?? page.url, description: data.description, headings }];
+    }),
+  ).then((entries) => new Map(entries));
+  return pages;
+}
+
+// The site's search, grouped by section as the dialog shows it (lib/search.ts): its pages, leaving out what this
+// environment doesn't show (the team's sections in production), then the API reference's groups and operations, read
+// from the running API. Without the API, the pages alone.
 export async function GET(request: Request) {
-  const res = await search.GET(request);
-  const results: unknown = await res.json();
-  if (!Array.isArray(results)) return Response.json(results, { status: res.status });
-  const pages = results.filter((r: { url: string }) => isVisible(r.url.split("#")[0]));
-  const query = new URL(request.url).searchParams.get("query") ?? "";
-  const reference = query.trim() ? await loadReference() : null;
-  return Response.json([...pages, ...(reference ? searchReference(reference.groups, query) : [])]);
+  const query = (new URL(request.url).searchParams.get("query") ?? "").trim();
+  if (!query) return Response.json({ query, groups: [] });
+  const [records, info, reference] = await Promise.all([
+    search.search(query, { limit: 60 }) as Promise<IndexRecord[]>,
+    pageInfo(),
+    loadReference(),
+  ]);
+  const visible = records.filter((r) => isVisible(r.url.split("#")[0]));
+  const operations = reference ? searchReference(reference.groups, query) : [];
+  return Response.json({ query, groups: groupResults(visible, operations, query, (url) => info.get(url)) });
 }
