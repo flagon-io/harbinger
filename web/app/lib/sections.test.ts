@@ -19,7 +19,7 @@ const groups: SectionGroup[] = [
   },
   {
     title: "Workspaces",
-    sections: [{ label: "Your workspaces", icon: null, href: "/settings/workspaces", also: ["/new"] }],
+    sections: [{ label: "Your workspaces", icon: null, href: "/settings/workspaces" }],
   },
 ];
 
@@ -44,8 +44,6 @@ test("a section still to be built is never current", () => {
   assert.equal(current("/settings/account"), undefined);
 });
 
-test("a page reached from a section, outside its address, is that section's when it names it", () => {
-  assert.equal(current("/new"), "Your workspaces");
-  assert.equal(current("/new/"), "Your workspaces");
-  assert.equal(current("/new/other"), undefined);
+test("a page outside the area is in no section", () => {
+  assert.equal(current("/new"), undefined);
 });

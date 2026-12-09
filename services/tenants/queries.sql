@@ -1,7 +1,50 @@
 -- name: CreateWorkspace :one
 -- Run in the new workspace's own tenant (database.InTenant), which the policy requires of an insert.
-INSERT INTO tenants.workspaces (id, slug, name) VALUES (@id, @slug, @name)
+INSERT INTO tenants.workspaces (id, slug, name, plan, plan_status) VALUES (@id, @slug, @name, @plan, @plan_status)
 RETURNING *;
+
+-- name: ActAsUser :exec
+-- The person the transaction also acts for, beside its tenant: what shows it their own memberships, in every
+-- workspace, as database.AsUser does.
+SELECT set_config('app.user_id', sqlc.arg(user_id)::uuid::text, true);
+
+-- name: LockOwnerPlans :exec
+-- Holds a person's plans until the transaction ends: making a workspace, or moving one to Free, takes it first, so two
+-- at once can't each find they own no Free workspace and both make one.
+SELECT pg_advisory_xact_lock(hashtextextended('tenants.free:' || sqlc.arg(user_id)::uuid::text, 0));
+
+-- name: OwnedFreeWorkspaces :many
+-- The workspaces a person owns on Free, but the one named, by slug: as that person (database.AsUser, or ActAsUser). A
+-- complimentary workspace isn't on Free, whatever its plan says.
+SELECT w.slug
+FROM tenants.workspaces w
+JOIN tenants.memberships m ON m.tenant_id = w.id
+WHERE m.user_id = @user_id AND m.role = 'owner' AND w.plan = 'free' AND w.complimentary IS NULL
+  AND w.id <> sqlc.arg(other_than)::uuid
+ORDER BY w.slug;
+
+-- name: Owners :many
+-- The transaction's workspace's owners.
+SELECT user_id FROM tenants.memberships WHERE tenant_id = tenants.current_tenant() AND role = 'owner'
+ORDER BY user_id;
+
+-- name: SetPlan :one
+-- The transaction's workspace's plan, and where it stands.
+UPDATE tenants.workspaces SET plan = @plan, plan_status = @plan_status
+WHERE id = tenants.current_tenant()
+RETURNING *;
+
+-- name: SetComplimentary :one
+-- An operator's grant to the transaction's workspace, or none (null).
+UPDATE tenants.workspaces SET complimentary = sqlc.narg(complimentary)
+WHERE id = tenants.current_tenant()
+RETURNING *;
+
+-- name: Headcount :one
+-- How many people the transaction's workspace has or has asked: its members, and its invitations still open.
+SELECT (SELECT count(*) FROM tenants.memberships m WHERE m.tenant_id = tenants.current_tenant())::bigint AS members,
+       (SELECT count(*) FROM tenants.invitations i
+        WHERE i.tenant_id = tenants.current_tenant() AND i.expires_at > now())::bigint AS invitations;
 
 -- name: AddMember :exec
 -- Into the transaction's workspace.
@@ -14,7 +57,8 @@ INSERT INTO tenants.memberships (user_id, role) VALUES (@user_id, @role);
 -- by the slug they have or one they had in the last 90 days: how www finds the one at its address, and an old address
 -- finds where it went. Given reach, only those of them: the workspaces an app's grant reaches (auth.Principal.Reach),
 -- so a page is never cut short by filtering after it.
-SELECT w.id, w.slug, w.name, w.created_at, m.role, lower(w.name)::text AS sort_name
+SELECT w.id, w.slug, w.name, w.created_at, m.role, lower(w.name)::text AS sort_name, w.plan, w.plan_status,
+       w.complimentary
 FROM tenants.workspaces w
 JOIN tenants.memberships m ON m.tenant_id = w.id
 WHERE m.user_id = @user_id
@@ -30,7 +74,7 @@ LIMIT @row_limit;
 
 -- name: MemberWorkspace :one
 -- One workspace, by its ID, with the person's role in it: no row if there's no such workspace or they aren't in it.
-SELECT w.id, w.slug, w.name, w.created_at, m.role
+SELECT w.id, w.slug, w.name, w.created_at, m.role, w.plan, w.plan_status, w.complimentary
 FROM tenants.workspaces w
 JOIN tenants.memberships m ON m.tenant_id = w.id
 WHERE w.id = @id AND m.user_id = @user_id;

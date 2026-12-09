@@ -1,0 +1,69 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"uuid"
+
+	"github.com/flagon-io/harbinger/internal/config"
+	"github.com/flagon-io/harbinger/internal/database"
+	"github.com/flagon-io/harbinger/internal/entitlements"
+	"github.com/flagon-io/harbinger/services/billing"
+	"github.com/flagon-io/harbinger/services/identity"
+)
+
+// provider is the payment provider billing's set, nil where the installation doesn't bill.
+func provider(b config.Billing) billing.Provider {
+	if b.Provider != config.BillingStripe {
+		return nil
+	}
+	return billing.NewStripe(b.StripeSecretKey, b.StripeWebhookSecret, b.StripeAPIURL)
+}
+
+// grants are the complimentary command's grants, by the word it takes.
+var grants = map[string]entitlements.Grant{
+	"pay-as-you-go": entitlements.GrantPayAsYouGo,
+	"unlimited":     entitlements.GrantUnlimited,
+	"none":          entitlements.GrantNone,
+}
+
+// runComplimentary is an installation's operator granting a workspace capacity without payment, or taking it back:
+// harbinger complimentary <workspace ID> pay-as-you-go | unlimited | none. Never the workspace's own to set: it's
+// run on a Machine, with the environment's database, and recorded in the workspace's security log with no person as
+// the actor (docs/engineering/billing.md).
+func runComplimentary(ctx context.Context, getenv func(string) string, args []string, out io.Writer) error {
+	const usage = "usage: harbinger complimentary <workspace ID> pay-as-you-go | unlimited | none"
+	if len(args) != 2 {
+		return errors.New(usage)
+	}
+	workspace, err := uuid.Parse(args[0])
+	g, ok := grants[args[1]]
+	if err != nil || !ok {
+		return errors.New(usage)
+	}
+	env, err := config.LoadEnv(getenv)
+	if err != nil {
+		return err
+	}
+	dbURL, err := config.LocalDefault(getenv, env, "DATABASE_URL", localDatabaseURL)
+	if err != nil {
+		return err
+	}
+	pool, err := database.Open(ctx, dbURL)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+	w, err := newPlatform(pool, nil, identity.PwnedPasswords{}).tenants.SetComplimentary(ctx, workspace, g)
+	if err != nil {
+		return fmt.Errorf("no workspace %s, or it couldn't be changed: %w", workspace, err)
+	}
+	grant := "none"
+	if w.Complimentary != nil {
+		grant = *w.Complimentary
+	}
+	_, err = fmt.Fprintf(out, "%s (%s): complimentary %s\n", w.Slug, w.ID, grant)
+	return err
+}

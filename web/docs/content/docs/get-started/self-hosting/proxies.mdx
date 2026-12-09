@@ -83,6 +83,10 @@ With the API in a container whose port Docker publishes, nginx's requests reach 
 not loopback: trust that one address on the API, as the
 [install guide](/get-started/self-hosting/install#3-set-the-settings) shows, never the private range it's in.
 
+Billing is off unless you set it up (`BILLING_PROVIDER=none`), so nothing behind the proxy needs a payment provider
+to reach it. With billing on, the provider's webhook calls the API's `/billing-events`, and must get through your
+proxy, and its origin lock, like any other request.
+
 A load balancer on another machine, or several proxies in a row, is the same: `TRUSTED_PROXIES` lists the networks
 they all connect from (`10.0.0.0/8`), and the walk from the right skips each of them. If someone could reach the
 processes without passing nginx, turn the lock on: `proxy_set_header X-Origin-Secret "<the secret>";` in each

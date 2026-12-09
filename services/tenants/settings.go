@@ -125,7 +125,7 @@ func (s *Service) updateWorkspace(ctx context.Context, in *updateWorkspaceInput)
 		return nil, err
 	}
 	return &workspaceOutput{Body: Workspace{ID: after.ID.String(), Slug: after.Slug, Name: after.Name, Role: m.Role,
-		CreatedAt: after.CreatedAt.UTC()}}, nil
+		CreatedAt: after.CreatedAt.UTC(), Plan: s.planOf(after.Plan, after.PlanStatus, after.Complimentary)}}, nil
 }
 
 func (s *Service) deleteWorkspace(ctx context.Context, in *deleteWorkspaceInput) (*struct{}, error) {

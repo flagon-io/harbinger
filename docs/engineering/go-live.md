@@ -69,26 +69,41 @@ without a user to serve.
 ## Billing
 
 Harbinger Cloud's plans ([Pricing](../product/pricing.md)) need billing before anyone can pay, and some of their
-promises need building before they're true.
+promises need building before they're true. How it works, and the design every invoice follows:
+[Billing and entitlements](billing.md).
 
-**Why it waits:** no one pays on staging, and production shows coming soon. The plans and the estimator are already
-published, so the model is settled and only the mechanics are left.
+**Why it waits:** no one pays on staging, and production shows coming soon. Both run with `BILLING_PROVIDER = "none"`
+until the provider's account and keys exist.
+
+**Done:**
+
+- Stripe is the payment provider, behind a seam (`services/billing`), its keys secrets like every other setting
+  (`STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`), and billing is off unless it's configured (`BILLING_PROVIDER`).
+- A workspace adds a card on the provider's hosted page to move from Free to Pay as you go, and removes it to move
+  back. The webhook (`POST /billing-events`) is signed and moves the plan.
+- Entitlements decide every check, from one catalog that the pricing page reads too.
+- One Free workspace per person, counted by ownership: checked on making a workspace, moving to Free, and making
+  someone an owner, which is refused while it would give them a second.
+- Free's three members, pending invitations included, checked on inviting and on accepting, never by removing anyone.
+  At the cap, inviting says why and points the owners to Pay as you go in the workspace's billing settings.
+- The operator's complimentary override, by command, in the security log.
+- The invoice arithmetic, max($25, usage) with the $25 as credit, tested against worked examples.
 
 **To do it:**
 
-1. Choose a payment provider, and keep its keys out of the code, as with every other setting.
-2. Let a workspace add a card to move from Free to Pay as you go, and remove it to move back.
-3. Meter usage against the free allowance each month, and bill Pay as you go at max($25, usage past the allowance).
-   The $25 is all usage credit.
+1. In Stripe: the products and prices, made from the catalog (`internal/entitlements`), with a test that they match;
+   then the webhook endpoint and the two secrets, per environment, and `BILLING_PROVIDER = "stripe"`
+   ([setting it up](billing.md#setting-it-up-in-stripe)).
+2. Make each Pay as you go workspace's subscription as its card goes on file: the $25 fee, a $25 credit grant scoped to
+   metered prices, and its metered prices. End it when the card is removed.
+3. Meter usage against the free allowance each month, our count the source of truth, and report it to the provider's
+   meters with an identifier on each report, so a retry never counts twice.
 4. Enforce the Free ceiling: metered extras pause, and nothing is deleted. Reads, edits and export keep working.
-5. Add spend caps, $100 by default for a new Pay as you go workspace, and never below $25.
-6. Email a workspace's owners at 80% and 100% of the allowance or the cap.
-7. Apply the rate limits and automation concurrency that each plan prints, and the backup window it promises:
-   point-in-time restore for 30 days on Pay as you go.
-8. Make export free on every plan, and downgrading or leaving self-serve.
-9. Allow one Free workspace per person, counted by ownership and never by membership. A transfer that would give
-   someone a second one waits until one of the two moves to Pay as you go.
-10. Cap Free workspaces at three members, pending invitations included; apps and MCP connections don't count. Check it
-    on inviting and adding, never by removing: a workspace over the cap after moving to Free keeps everyone, and can't
-    add or invite anyone until it's under the cap or back on Pay as you go. At the cap, the invite screen explains it
-    and offers Pay as you go. Nothing enforces it before billing.
+5. Add spend caps, $100 by default for a new Pay as you go workspace, and never below $25, enforced by us.
+6. Handle `invoice.paid` and `invoice.payment_failed`: two weeks' grace on a failed payment, then Free's caps until a
+   card works.
+7. Reconcile daily: our count against the provider's meter summaries and the next invoice's preview.
+8. Email a workspace's owners at 80% and 100% of the allowance or the cap.
+9. Apply the rate limits and automation concurrency that each plan prints, and the backup window it promises:
+   point-in-time restore for 30 days on Pay as you go. The catalog already holds each number.
+10. Make export free on every plan, and downgrading or leaving self-serve.

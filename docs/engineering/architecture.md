@@ -114,13 +114,14 @@ separately versioned modules. A single `go.mod` means one set of dependency vers
 [`services/example`](../../services/example/README.md) is the reference every service is copied from. It does each thing
 a service does once, the way every service does it, and is never deployed.
 
-| Service    | What it owns                                                                                          | State                            |
-| ---------- | ----------------------------------------------------------------------------------------------------- | -------------------------------- |
-| `identity` | Who people are and how they sign in: their addresses, passwords, sessions, codes, tokens and avatars. | Users, sessions, tokens, avatars |
-| `tenants`  | The control plane: workspaces (tenants), who belongs to each with what role.                          | Workspaces                       |
-| `webhooks` | Delivering events to the endpoints a tenant registers, from the outbox.                               | Stub                             |
-| `apps`     | The registry of apps and their manifests, and the OAuth 2.1 authorization server ([apps](apps.md)).   | Manifests                        |
-| `example`  | Notes: the reference, never deployed.                                                                 | Complete, tested                 |
+| Service    | What it owns                                                                                             | State                            |
+| ---------- | -------------------------------------------------------------------------------------------------------- | -------------------------------- |
+| `identity` | Who people are and how they sign in: their addresses, passwords, sessions, codes, tokens and avatars.    | Users, sessions, tokens, avatars |
+| `tenants`  | The control plane: workspaces (tenants), who belongs to each with what role, and each one's plan.        | Workspaces, plans                |
+| `webhooks` | Delivering events to the endpoints a tenant registers, from the outbox.                                  | Stub                             |
+| `apps`     | The registry of apps and their manifests, and the OAuth 2.1 authorization server ([apps](apps.md)).      | Manifests                        |
+| `billing`  | The payment provider's side of a workspace: its customer, its card, the webhook ([billing](billing.md)). | Cards; off unless configured     |
+| `example`  | Notes: the reference, never deployed.                                                                    | Complete, tested                 |
 
 ## How services talk to each other
 

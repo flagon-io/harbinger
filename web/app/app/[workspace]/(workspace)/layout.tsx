@@ -10,11 +10,13 @@ import { parseSidebarWidth, SIDEBAR_WIDTH_COOKIE } from "@harbinger/ui/lib/sideb
 import { accountOf } from "@/lib/account";
 import { currentUser, myWorkspaces, workspaceBySlug } from "@/lib/api";
 import { SIDEBAR_COOKIE, sidebarOpen } from "@/lib/nav";
+import { waitingForCard } from "@/lib/plans";
 
 import { MembersOnly } from "../members-only";
 import { PageSkeleton } from "../page-skeleton";
 import { SidebarAccount, WorkspaceHeader, WorkspaceSidebar } from "../workspace-sidebar";
 import { WorkspaceSwitcher } from "../workspace-switcher";
+import { PlanNotice } from "./plan-notice";
 
 // A workspace, at /<slug>, for people; the API knows it by its ID, which the slug is mapped to (workspaceBySlug). The
 // API decides whether you're in it: no such workspace and someone else's are the same 404. Anything else that goes
@@ -59,6 +61,9 @@ export default async function WorkspaceLayout({ children, params }: LayoutProps<
           }
         />
         <div id="content" className="mx-auto flex w-full max-w-page flex-1 flex-col p-4 md:p-6">
+          <Suspense fallback={null}>
+            <WaitingForCard slug={slug} />
+          </Suspense>
           <Suspense fallback={<PageSkeleton />}>
             <MembersOnly slug={slug}>{children}</MembersOnly>
           </Suspense>
@@ -76,6 +81,16 @@ async function Switcher({ slug }: { slug: Promise<string> }) {
     return null;
   }
   return <WorkspaceSwitcher current={res.data} workspaces={await myWorkspaces()} />;
+}
+
+// Over every page of a workspace whose plan waits for a payment method, what that means and, for its owners, the way to
+// add one. Nothing otherwise, and nothing where the install doesn't bill.
+async function WaitingForCard({ slug }: { slug: Promise<string> }) {
+  const res = await workspaceBySlug(await slug);
+  if (!res.ok || !waitingForCard(res.data.plan)) {
+    return null;
+  }
+  return <PlanNotice slug={res.data.slug} owner={res.data.role === "owner"} />;
 }
 
 // The workspace's name, for the header's breadcrumb.

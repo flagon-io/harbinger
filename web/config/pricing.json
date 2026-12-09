@@ -1,0 +1,250 @@
+{
+  "generated": "by go generate ./internal/entitlements, from internal/entitlements/catalog.go: change it there, never here",
+  "catalog": {
+    "plans": [
+      {
+        "id": "free",
+        "name": "Free",
+        "minimum_usd": 0,
+        "needs_card": false,
+        "past_allowance": "pause",
+        "default_spend_cap_usd": null,
+        "per_owner": 1
+      },
+      {
+        "id": "pay_as_you_go",
+        "name": "Pay as you go",
+        "minimum_usd": 25,
+        "needs_card": true,
+        "past_allowance": "bill",
+        "default_spend_cap_usd": 100,
+        "per_owner": null
+      }
+    ],
+    "limits": [
+      {
+        "id": "members",
+        "name": "Members",
+        "plans": {
+          "free": 3,
+          "pay_as_you_go": null
+        }
+      },
+      {
+        "id": "requests_per_second",
+        "name": "API and MCP requests a second",
+        "plans": {
+          "free": 10,
+          "pay_as_you_go": 100
+        }
+      },
+      {
+        "id": "automations_at_once",
+        "name": "Automations running at once",
+        "plans": {
+          "free": 2,
+          "pay_as_you_go": 20
+        }
+      },
+      {
+        "id": "audit_history_days",
+        "name": "Audit log history, in days",
+        "plans": {
+          "free": 90,
+          "pay_as_you_go": 90
+        }
+      },
+      {
+        "id": "backup_days",
+        "name": "Backups to restore from, in days",
+        "plans": {
+          "free": 7,
+          "pay_as_you_go": 30
+        }
+      },
+      {
+        "id": "point_in_time_days",
+        "name": "Point-in-time restore, in days",
+        "plans": {
+          "free": 0,
+          "pay_as_you_go": 30
+        }
+      }
+    ],
+    "meters": [
+      {
+        "id": "requests",
+        "name": "API and MCP requests",
+        "unit": "per million requests",
+        "unitSize": 1000000,
+        "free": 250000,
+        "markup": "platform",
+        "tiers": [
+          {
+            "upTo": 10,
+            "range": "Up to 10M",
+            "rate": 6
+          },
+          {
+            "upTo": 100,
+            "range": "10M to 100M",
+            "rate": 5
+          },
+          {
+            "upTo": null,
+            "range": "Past 100M",
+            "rate": 4
+          }
+        ]
+      },
+      {
+        "id": "records",
+        "name": "Records",
+        "unit": "per 10k records a month",
+        "unitSize": 10000,
+        "free": 25000,
+        "markup": "platform",
+        "tiers": [
+          {
+            "upTo": 100,
+            "range": "Up to 1M",
+            "rate": 0.05
+          },
+          {
+            "upTo": 1000,
+            "range": "1M to 10M",
+            "rate": 0.04
+          },
+          {
+            "upTo": null,
+            "range": "Past 10M",
+            "rate": 0.03
+          }
+        ]
+      },
+      {
+        "id": "storage",
+        "name": "File storage",
+        "unit": "per GB a month",
+        "unitSize": 1,
+        "free": 1,
+        "markup": "platform",
+        "tiers": [
+          {
+            "upTo": 1000,
+            "range": "Up to 1 TB",
+            "rate": 0.05
+          },
+          {
+            "upTo": 10000,
+            "range": "1 TB to 10 TB",
+            "rate": 0.04
+          },
+          {
+            "upTo": null,
+            "range": "Past 10 TB",
+            "rate": 0.03
+          }
+        ]
+      },
+      {
+        "id": "runs",
+        "name": "Automation runs",
+        "unit": "per 10k runs",
+        "unitSize": 10000,
+        "free": 1000,
+        "markup": "platform",
+        "tiers": [
+          {
+            "upTo": 100,
+            "range": "Up to 1M",
+            "rate": 1.25
+          },
+          {
+            "upTo": 1000,
+            "range": "1M to 10M",
+            "rate": 1
+          },
+          {
+            "upTo": null,
+            "range": "Past 10M",
+            "rate": 0.8
+          }
+        ]
+      },
+      {
+        "id": "audit",
+        "name": "Audit history past 90 days",
+        "unit": "per million stored events a month",
+        "unitSize": 1000000,
+        "free": 0,
+        "markup": "platform",
+        "tiers": [
+          {
+            "upTo": 100,
+            "range": "Up to 100M",
+            "rate": 1
+          },
+          {
+            "upTo": 1000,
+            "range": "100M to 1B",
+            "rate": 0.8
+          },
+          {
+            "upTo": null,
+            "range": "Past 1B",
+            "rate": 0.6
+          }
+        ]
+      },
+      {
+        "id": "email",
+        "name": "Notification email",
+        "unit": "per 1,000 emails",
+        "unitSize": 1000,
+        "free": 1000,
+        "markup": "passThrough",
+        "tiers": [
+          {
+            "upTo": 100,
+            "range": "Up to 100k",
+            "rate": 1
+          },
+          {
+            "upTo": 1000,
+            "range": "100k to 1M",
+            "rate": 0.8
+          },
+          {
+            "upTo": null,
+            "range": "Past 1M",
+            "rate": 0.65
+          }
+        ]
+      },
+      {
+        "id": "ai",
+        "name": "AI",
+        "unit": "per $1 of model cost, at the providers' published prices",
+        "unitSize": 1,
+        "free": 0.5,
+        "markup": "passThrough",
+        "tiers": [
+          {
+            "upTo": null,
+            "range": "Any amount",
+            "rate": 1.4
+          }
+        ]
+      }
+    ],
+    "markups": {
+      "platform": [
+        2.5,
+        2,
+        1.6
+      ],
+      "passThrough": 0.4
+    }
+  }
+}

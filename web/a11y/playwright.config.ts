@@ -65,6 +65,12 @@ const apiEnv = {
   // Nothing in front: each request's client is its connection, and nothing is locked.
   CLIENT_IP_HEADER: "none",
   ORIGIN_LOCK: "off",
+  // Billing on, so the plan choice and the Billing page are scanned: placeholder keys, and the provider's API on the
+  // closed port, so nothing reaches it. Nothing here adds a card.
+  BILLING_PROVIDER: "stripe",
+  STRIPE_SECRET_KEY: "sk_test_a11y_never_reaches_stripe",
+  STRIPE_WEBHOOK_SECRET: "whsec_a11y_never_used",
+  STRIPE_API_URL: closedPort,
 };
 
 // The install's addresses, which every web app links by: this run's own, so every link leads to what it serves, and its

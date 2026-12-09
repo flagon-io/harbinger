@@ -187,6 +187,7 @@ var takes = map[string]string{
 	"AWS_SECRET_ACCESS_KEY": "the bucket's secret access key",
 	"CLIENT_IP_HEADER":      "none (the connection's own address), or the name of the header your proxy names the client in, such as X-Forwarded-For",
 	"ORIGIN_LOCK":           "enforce, report or off",
+	"BILLING_PROVIDER":      "none, for no plans and every workspace unlimited, or stripe",
 }
 
 // Takes is what the setting name takes, as an error says it, or "" for a setting LocalDefault doesn't know.

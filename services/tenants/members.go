@@ -180,6 +180,15 @@ func (s *Service) updateMember(ctx context.Context, in *updateMemberInput) (*mem
 		if err := keepOwner(ctx, q, from, to); err != nil {
 			return err
 		}
+		if to == auth.RoleOwner && from != auth.RoleOwner {
+			w, err := q.CurrentWorkspace(ctx)
+			if err != nil {
+				return err
+			}
+			if err := s.checkNewOwner(ctx, q, w, target); err != nil {
+				return err
+			}
+		}
 		if row, err = q.SetRole(ctx, store.SetRoleParams{UserID: target, Role: string(to)}); err != nil || from == to {
 			return err
 		}

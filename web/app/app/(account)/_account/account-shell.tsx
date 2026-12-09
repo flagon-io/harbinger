@@ -23,7 +23,7 @@ import {
 } from "../settings/_settings/settings-sidebar";
 
 // Your account's frame: the signed-in pages that are yours, in no workspace, so wherever you are you can reach what's
-// yours: your settings, making a workspace (/new, the first or another) and an invitation to you. Framed as a
+// yours: your settings and an invitation to you (making a workspace, /new, is a focused page of its own). Framed as a
 // workspace is, a sidebar beside the page (the same shadcn sidebar, its state in the same cookies, so moving between
 // this frame and a workspace's keeps it as it was), and told apart from one wherever a workspace would name itself:
 // the way back to your workspaces and then you at the sidebar's top, where a workspace's name would be; Your settings

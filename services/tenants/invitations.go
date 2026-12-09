@@ -208,6 +208,10 @@ func (s *Service) createInvitation(ctx context.Context, in *createInvitationInpu
 			return err
 		}
 		q := store.New(tx)
+		// Members and invitations count together toward a members limit: invitations take turns with them.
+		if err := q.LockMembers(ctx); err != nil {
+			return err
+		}
 		if params.UserID != nil {
 			if _, err := q.Member(ctx, *params.UserID); err == nil {
 				return invalid("body.user_id", "is a member already")
@@ -216,6 +220,9 @@ func (s *Service) createInvitation(ctx context.Context, in *createInvitationInpu
 			}
 		}
 		if w, err = q.CurrentWorkspace(ctx); err != nil {
+			return err
+		}
+		if err := s.checkHeadcount(ctx, q, w, true); err != nil {
 			return err
 		}
 		if inv, err = q.CreateInvitation(ctx, params); err != nil {

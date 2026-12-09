@@ -2,7 +2,11 @@
 // plans, which differ in capacity, never in features: Free, the monthly allowance as a hard ceiling, and pay as you
 // go, the same allowance and then usage, metered at our cost times a markup we print, for a monthly minimum that is
 // all usage credit. Packages sell service and commitments on top, never features. Kept free of Next.js and React so
-// node --test runs it as it is.
+// node --test runs it as it is. The numbers the API enforces and bills (the minimum, the member cap, the spend cap,
+// the markups and every meter's rates) come from the shared catalog (@harbinger/config/pricing), so the page can't
+// print a price the API doesn't charge; the words around them are the page's own.
+
+import { catalog, catalogLimit, catalogPlan, type CatalogMeter, type CatalogTier } from "@harbinger/config/pricing";
 
 /** What every workspace gets free, every month, on either plan. */
 export const freeAllowance: readonly { name: string; amount: string }[] = [
@@ -20,17 +24,17 @@ export const freeAllowance: readonly { name: string; amount: string }[] = [
  * allowance, whichever is more, never the two added up. It covers running and billing the workspace, payment fees
  * included.
  */
-export const monthlyMinimumUsd = 25;
+export const monthlyMinimumUsd = catalogPlan("pay_as_you_go").minimum_usd;
 
 /**
  * The most members a Free workspace can have, its owner included. Pending invitations count; apps and MCP connections
  * aren't people, so they don't. Pay as you go has no cap, and never prices per seat. Moving to Free removes no one: a
  * workspace over the cap keeps everyone, and can't add or invite anyone until it's under the cap again.
  */
-export const freeMemberCap = 3;
+export const freeMemberCap = catalogLimit("members", "free") ?? 0;
 
 /** The spend cap a new pay-as-you-go workspace starts with, so a mistake can't run up a surprise bill. */
-export const defaultSpendCapUsd = 100;
+export const defaultSpendCapUsd = catalogPlan("pay_as_you_go").default_spend_cap_usd ?? 0;
 
 export type PlanId = "free" | "payg";
 
@@ -169,12 +173,9 @@ export const packages: readonly Package[] = [
  * 2.5, stepping down to 2 and then 1.6 at volume. Anything we buy and resell as it is (AI and email now, SMS later)
  * is our cost plus 40%.
  */
-export const markups = {
-  platform: [2.5, 2, 1.6],
-  passThrough: 0.4,
-} as const;
+export const markups = catalog.markups;
 
-export type MarkupKind = keyof typeof markups;
+export type MarkupKind = CatalogMeter["markup"];
 
 /** How a markup reads on the page. */
 export function markupLabel(kind: MarkupKind): string {
@@ -187,113 +188,14 @@ export function markupLabel(kind: MarkupKind): string {
  * One step of a meter's volume pricing. `upTo` counts billable usage, in the meter's own units, past the free
  * allowance (the last step has none); `rate` is US dollars per unit.
  */
-export type Tier = { upTo: number | null; range: string; rate: number };
+export type Tier = CatalogTier;
 
-export type Meter = {
-  id: string;
-  name: string;
-  /** What one unit of the rate is, as the page says it. */
-  unit: string;
-  /** How much of the meter's raw measure makes one unit (a million requests, 10k records). */
-  unitSize: number;
-  /** The free allowance, in the raw measure. */
-  free: number;
-  markup: MarkupKind;
-  /** Graduated: each step's usage at its own rate, cheapest last. */
-  tiers: readonly Tier[];
-};
+/** A meter: its free allowance (`free`, in the raw measure), its unit, and its graduated rates, cheapest last. */
+export type Meter = CatalogMeter;
 
 const M = 1_000_000;
 
-export const meters: readonly Meter[] = [
-  {
-    id: "requests",
-    name: "API and MCP requests",
-    unit: "per million requests",
-    unitSize: M,
-    free: 250_000,
-    markup: "platform",
-    tiers: [
-      { upTo: 10, range: "Up to 10M", rate: 6 },
-      { upTo: 100, range: "10M to 100M", rate: 5 },
-      { upTo: null, range: "Past 100M", rate: 4 },
-    ],
-  },
-  {
-    id: "records",
-    name: "Records",
-    unit: "per 10k records a month",
-    unitSize: 10_000,
-    free: 25_000,
-    markup: "platform",
-    tiers: [
-      { upTo: 100, range: "Up to 1M", rate: 0.05 },
-      { upTo: 1_000, range: "1M to 10M", rate: 0.04 },
-      { upTo: null, range: "Past 10M", rate: 0.03 },
-    ],
-  },
-  {
-    id: "storage",
-    name: "File storage",
-    unit: "per GB a month",
-    unitSize: 1,
-    free: 1,
-    markup: "platform",
-    tiers: [
-      { upTo: 1_000, range: "Up to 1 TB", rate: 0.05 },
-      { upTo: 10_000, range: "1 TB to 10 TB", rate: 0.04 },
-      { upTo: null, range: "Past 10 TB", rate: 0.03 },
-    ],
-  },
-  {
-    id: "runs",
-    name: "Automation runs",
-    unit: "per 10k runs",
-    unitSize: 10_000,
-    free: 1_000,
-    markup: "platform",
-    tiers: [
-      { upTo: 100, range: "Up to 1M", rate: 1.25 },
-      { upTo: 1_000, range: "1M to 10M", rate: 1 },
-      { upTo: null, range: "Past 10M", rate: 0.8 },
-    ],
-  },
-  {
-    id: "audit",
-    name: "Audit history past 90 days",
-    unit: "per million stored events a month",
-    unitSize: M,
-    free: 0,
-    markup: "platform",
-    tiers: [
-      { upTo: 100, range: "Up to 100M", rate: 1 },
-      { upTo: 1_000, range: "100M to 1B", rate: 0.8 },
-      { upTo: null, range: "Past 1B", rate: 0.6 },
-    ],
-  },
-  {
-    id: "email",
-    name: "Notification email",
-    unit: "per 1,000 emails",
-    unitSize: 1_000,
-    free: 1_000,
-    markup: "passThrough",
-    tiers: [
-      { upTo: 100, range: "Up to 100k", rate: 1 },
-      { upTo: 1_000, range: "100k to 1M", rate: 0.8 },
-      { upTo: null, range: "Past 1M", rate: 0.65 },
-    ],
-  },
-  {
-    id: "ai",
-    name: "AI",
-    unit: "per $1 of model cost, at the providers' published prices",
-    unitSize: 1,
-    free: 0.5,
-    markup: "passThrough",
-    tiers: [{ upTo: null, range: "Any amount", rate: 1 + markups.passThrough }],
-  },
-];
+export const meters: readonly Meter[] = catalog.meters;
 
 /** A rate as the page shows it: dollars to the cent. */
 export function rateLabel(rate: number): string {

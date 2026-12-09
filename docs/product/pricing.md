@@ -185,13 +185,9 @@ These are the plans' terms, on every plan:
 
 The model is decided; these terms need work before Cloud charges anyone:
 
-- Billing itself: setting up a card, metering each workspace's usage, invoicing at max($25, usage), and the default
-  cap.
-- The Free ceiling: pausing metered writes at the allowance, and moving a workspace to pay as you go when billing is
-  set up.
-- The one-Free-workspace rule on creating and transferring workspaces.
-- The Free member cap: three members, pending invitations included, checked on inviting and adding, and an invite
-  screen that explains it and offers pay as you go.
+- Billing itself: metering each workspace's usage, invoicing at max($25, usage), and the default cap. Adding a card,
+  which moves a workspace to pay as you go, is built.
+- The Free ceiling: pausing metered writes at the allowance.
 - Usage warnings by email at 80% and 100%.
 - Self-serve export of a workspace's data.
 - Per-workspace rate limits by plan (the API's limit today counts per person, by the hour) and automation concurrency.

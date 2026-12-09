@@ -7,8 +7,6 @@ export type Section<Icon = unknown> = {
   icon: Icon;
   /** absent while it's still to be built: listed dimmed, with Soon, so the area's shape is plain before its pages */
   href?: string;
-  /** pages reached from this one that aren't under its address, and are still this section: /new is Your workspaces' */
-  also?: readonly string[];
 };
 
 /** Sections under a heading; the first group, the area's own, has none. */
@@ -16,7 +14,7 @@ export type SectionGroup<Icon = unknown> = { title?: string; sections: readonly 
 
 /**
  * The section of the page at pathname: the one whose address it is, or is under, whole segments only (a session's
- * page is in Sessions), or one of its also. The area's root (/settings) is only itself, never everything under it.
+ * page is in Sessions). The area's root (/settings) is only itself, never everything under it.
  * None when the page isn't in any built section.
  */
 export function currentSection<Icon>(
@@ -27,9 +25,5 @@ export function currentSection<Icon>(
   const path = pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
   return groups
     .flatMap((group) => group.sections)
-    .find(
-      ({ href, also }) =>
-        href !== undefined &&
-        (path === href || (href !== root && path.startsWith(`${href}/`)) || (also ?? []).includes(path)),
-    );
+    .find(({ href }) => href !== undefined && (path === href || (href !== root && path.startsWith(`${href}/`))));
 }

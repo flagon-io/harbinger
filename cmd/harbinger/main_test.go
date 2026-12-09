@@ -47,15 +47,15 @@ func TestMigrateFailsClosed(t *testing.T) {
 }
 
 // So does serving, without each setting it needs: where the client's address comes from (CLIENT_IP_HEADER, a header
-// or "none"), the origin lock (ORIGIN_LOCK, a mode or "off"), the email it sends (MAIL_FROM, and RESEND_API_KEY here,
-// where SMTP_URL would do), where new passwords are checked against breaches, error tracking (POSTHOG_KEY, a key or
-// "off"), and the app role's connection.
+// or "none"), the origin lock (ORIGIN_LOCK, a mode or "off"), billing (BILLING_PROVIDER, a provider or "none"), the
+// email it sends (MAIL_FROM, and RESEND_API_KEY here, where SMTP_URL would do), where new passwords are checked
+// against breaches, error tracking (POSTHOG_KEY, a key or "off"), and the app role's connection.
 func TestServeFailsClosed(t *testing.T) {
 	t.Parallel()
 	env := map[string]string{"APP_ENV": "staging", "PORT": "8080", "PUBLIC_URL": "https://api.example.test",
 		"MCP_PUBLIC_URL": "https://mcp.example.test", "APP_PUBLIC_URL": "https://app.example.test",
 		"SITE_PUBLIC_URL": "none", "DOCS_PUBLIC_URL": "none"}
-	for _, missing := range []string{"CLIENT_IP_HEADER", "ORIGIN_LOCK", "MAIL_FROM", "RESEND_API_KEY", "PWNED_PASSWORDS_URL", "POSTHOG_KEY", "DATABASE_URL"} {
+	for _, missing := range []string{"CLIENT_IP_HEADER", "ORIGIN_LOCK", "BILLING_PROVIDER", "MAIL_FROM", "RESEND_API_KEY", "PWNED_PASSWORDS_URL", "POSTHOG_KEY", "DATABASE_URL"} {
 		err := serve(t.Context(), func(k string) string { return env[k] }, keepDefault)
 		if err == nil || !strings.Contains(err.Error(), missing) {
 			t.Errorf("serve without %s: %v, want it named", missing, err)
@@ -66,6 +66,8 @@ func TestServeFailsClosed(t *testing.T) {
 			env[missing] = "none"
 		case "POSTHOG_KEY", "ORIGIN_LOCK":
 			env[missing] = "off"
+		case "BILLING_PROVIDER":
+			env[missing] = "none"
 		}
 		if missing == "PWNED_PASSWORDS_URL" {
 			env[missing] = "https://pwned.example.test"
@@ -83,7 +85,7 @@ func TestServeChecksStorageWhenConfigured(t *testing.T) {
 	env := map[string]string{"APP_ENV": "staging", "PORT": "8080", "PUBLIC_URL": "https://api.example.test",
 		"MCP_PUBLIC_URL": "https://mcp.example.test", "APP_PUBLIC_URL": "https://app.example.test",
 		"SITE_PUBLIC_URL": "none", "DOCS_PUBLIC_URL": "none", "MAIL_FROM": "hello@example.test", "RESEND_API_KEY": "set", "PWNED_PASSWORDS_URL": "https://pwned.example.test",
-		"POSTHOG_KEY": "off", "ORIGIN_LOCK": "off", "CLIENT_IP_HEADER": "none"}
+		"POSTHOG_KEY": "off", "ORIGIN_LOCK": "off", "CLIENT_IP_HEADER": "none", "BILLING_PROVIDER": "none"}
 	if err := serve(t.Context(), func(k string) string { return env[k] }, keepDefault); err == nil ||
 		!strings.Contains(err.Error(), "DATABASE_URL") {
 		t.Errorf("serve without storage: %v, want it past storage, stopping at DATABASE_URL", err)
@@ -102,7 +104,7 @@ func TestServeRefusesABadPwnedPasswordsURL(t *testing.T) {
 		env := map[string]string{"APP_ENV": "staging", "PORT": "8080", "PUBLIC_URL": "https://api.example.test",
 			"MCP_PUBLIC_URL": "https://mcp.example.test", "APP_PUBLIC_URL": "https://app.example.test",
 			"SITE_PUBLIC_URL": "none", "DOCS_PUBLIC_URL": "none", "MAIL_FROM": "hello@example.test", "RESEND_API_KEY": "set", "PWNED_PASSWORDS_URL": bad,
-			"ORIGIN_LOCK": "off", "CLIENT_IP_HEADER": "none"}
+			"ORIGIN_LOCK": "off", "CLIENT_IP_HEADER": "none", "BILLING_PROVIDER": "none"}
 		err := serve(t.Context(), func(k string) string { return env[k] }, keepDefault)
 		if err == nil || !strings.Contains(err.Error(), "PWNED_PASSWORDS_URL") {
 			t.Errorf("serve with PWNED_PASSWORDS_URL %q: %v, want it named", bad, err)

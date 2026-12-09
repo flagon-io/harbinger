@@ -15,6 +15,7 @@ import { currentUser, workspaceBySlug } from "@/lib/api";
 import { SIDEBAR_COOKIE, sidebarOpen } from "@/lib/nav";
 import {
   BackToWorkspace,
+  BillingNav,
   WorkspaceSettingsBar,
   WorkspaceSettingsSidebar,
 } from "./_settings/workspace-settings-sidebar";
@@ -42,6 +43,11 @@ export default async function WorkspaceSettingsLayout({ children, params }: Layo
             <Account docs={docs} />
           </Suspense>
         }
+        billing={
+          <Suspense fallback={null}>
+            <Billing slug={slug} />
+          </Suspense>
+        }
       />
       <SidebarInset>
         <WorkspaceSettingsBar workspace={<WorkspaceName slug={slug} fallback={<Skeleton className="h-4 w-32" />} />} />
@@ -67,6 +73,12 @@ function WorkspaceName({ slug, fallback }: { slug: Promise<string>; fallback: Re
 async function Name({ slug }: { slug: Promise<string> }) {
   const res = await workspaceBySlug(await slug);
   return res.ok ? res.data.name : null;
+}
+
+// The Billing group, where the install bills its workspaces: there, every workspace has a plan.
+async function Billing({ slug }: { slug: Promise<string> }) {
+  const res = await workspaceBySlug(await slug);
+  return res.ok && res.data.plan ? <BillingNav /> : null;
 }
 
 async function Account({ docs }: { docs: string | null }) {

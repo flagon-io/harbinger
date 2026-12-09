@@ -18,7 +18,7 @@ function pagesUnder(dir: string): string[] {
 // Every signed-in page asks the API for what it shows: each has a loading state of its own, or its folder's nearest.
 // A catch-all ([...missing]) only calls notFound(), asking nothing.
 test("every signed-in page has a loading state", () => {
-  const missing = ["(account)/settings", "[workspace]"].flatMap((root) =>
+  const missing = ["(account)/settings", "(focused)", "[workspace]"].flatMap((root) =>
     pagesUnder(root).filter((page) => {
       if (page.includes("[...missing]")) return false;
       for (let dir = dirname(page); ; dir = dirname(dir)) {
@@ -87,7 +87,7 @@ for (const [file, skeleton, words] of [
   ["(account)/settings/name-form.tsx", "NameFormSkeleton", "description"],
   ["(account)/settings/security/password-form.tsx", "PasswordFormSkeleton", "PASSWORD_RULE"],
   ["(account)/settings/avatar-editor.tsx", "AvatarEditorSkeleton", "hint"],
-  ["(account)/new/new-workspace-form.tsx", "NewWorkspaceFormSkeleton", "slugHint"],
+  ["(focused)/new/new-workspace-form.tsx", "NewWorkspaceFormSkeleton", "slugHint"],
 ] as const) {
   test(`${skeleton} draws the words its form does`, () => {
     const beside = file.replace(/\.tsx$/, "-skeleton.tsx");

@@ -77,6 +77,14 @@ services:
       timeout: 5s
       retries: 30
 
+  # stripe-mock, Stripe's own stand-in for its API, built from its OpenAPI description: what the billing provider's
+  # tests call (services/billing), never Stripe itself and never a live key. It keeps no state, so it checks requests'
+  # shapes and answers with fixtures.
+  stripe-mock:
+    image: stripe/stripe-mock:v0.206.0
+    ports:
+      - "127.0.0.1:${HARBINGER_STRIPE_MOCK_PORT:-12111}:12111"
+
 volumes:
   postgres:
   rustfs:

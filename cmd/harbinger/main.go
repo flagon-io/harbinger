@@ -15,6 +15,9 @@
 //	harbinger import-client-document <client_id>
 //	                       record the metadata document on stdin as that client's, for one whose host refuses our
 //	                       servers: it stands in while a live fetch fails (docs/engineering/apps.md)
+//	harbinger complimentary <workspace ID> pay-as-you-go | unlimited | none
+//	                       grant a workspace capacity without payment, or take it back: an operator's, never the
+//	                       workspace's own, recorded in its security log (docs/engineering/billing.md)
 //	harbinger healthcheck  ask the API on this machine for /livez, for a container's health check (the image has
 //	                       no shell or curl), and exit 0 if it answers 200
 package main
@@ -54,6 +57,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/storage"
 	"github.com/flagon-io/harbinger/services/apps"
 	appsclient "github.com/flagon-io/harbinger/services/apps/client"
+	"github.com/flagon-io/harbinger/services/billing"
 	"github.com/flagon-io/harbinger/services/identity"
 	identityclient "github.com/flagon-io/harbinger/services/identity/client"
 	"github.com/flagon-io/harbinger/services/tenants"
@@ -69,6 +73,7 @@ type platform struct {
 	tenants  *tenants.Service
 	webhooks *webhooks.Service
 	apps     *apps.Service
+	billing  *billing.Service
 	limits   *ratelimit.Limiter
 	// appsClient is the edge's way to the apps service: in process, unless APPS_URL says where it runs.
 	appsClient *appsclient.Client
@@ -79,7 +84,7 @@ type platform struct {
 
 func newPlatform(pool *pgxpool.Pool, sender mail.Sender, pwned identity.PwnedPasswords) platform {
 	p := platform{identity: identity.New(pool, sender, pwned), tenants: tenants.New(pool), webhooks: webhooks.New(),
-		apps: apps.New(pool), limits: ratelimit.New(pool, ratelimit.Default)}
+		apps: apps.New(pool), billing: billing.New(pool), limits: ratelimit.New(pool, ratelimit.Default)}
 	p.appsClient = appsclient.New(rpc.InProcess(p.apps.Internal()))
 	p.tenantsClient = tenantsclient.New(rpc.InProcess(p.tenants.Internal()))
 	p.identityClient = identityclient.New(rpc.InProcess(p.identity.Internal()))
@@ -91,10 +96,11 @@ func newPlatform(pool *pgxpool.Pool, sender mail.Sender, pwned identity.PwnedPas
 func (p platform) wire() {
 	p.apps.WithPeople(p.tenantsClient, teller{p.identityClient})
 	p.tenants.WithPeople(p.identityClient).WithApps(p.appsClient)
+	p.billing.WithTenants(p.tenantsClient)
 }
 
 func (p platform) services() []service.Service {
-	return []service.Service{p.identity, p.tenants, p.webhooks, p.apps}
+	return []service.Service{p.identity, p.tenants, p.webhooks, p.apps, p.billing}
 }
 
 // edge wires the services that answer the edge's questions into it, each through its client: who a credential is,
@@ -222,10 +228,12 @@ func command(cmd string) error {
 		return nil
 	case "import-client-document":
 		return importClientDocument(ctx, os.Getenv, os.Args[2:], os.Stdin, os.Stdout)
+	case "complimentary":
+		return runComplimentary(ctx, os.Getenv, os.Args[2:], os.Stdout)
 	case "healthcheck":
 		return healthcheck(ctx, os.Getenv("PORT"))
 	default:
-		return fmt.Errorf("unknown command %q: serve, migrate, seed, release, emails, database-hosts, "+
+		return fmt.Errorf("unknown command %q: serve, migrate, seed, release, emails, database-hosts, complimentary, "+
 			"import-client-document or healthcheck", cmd)
 	}
 }
@@ -335,6 +343,11 @@ func serve(ctx context.Context, getenv func(string) string, setDefault func(*slo
 	if cfg.InternalToken == "" && cfg.Env == config.EnvLocal {
 		cfg.InternalToken = config.LocalInternalToken
 	}
+	// Billing: required outside local, none included, so plans are never on or off because nobody said.
+	bill, err := config.LoadBilling(getenv, cfg.Env)
+	if err != nil {
+		return err
+	}
 	log := logger(cfg)
 	setDefault(log)
 	sender, err := mail.FromEnv(getenv, cfg.Env)
@@ -383,14 +396,16 @@ func serve(ctx context.Context, getenv func(string) string, setDefault func(*slo
 	p := newPlatform(pool, sender, pwned).connect(in)
 	p.identity.WithAvatars(avatars).WithLayout(layout)
 	p.apps.WithPublicURL(cfg.PublicURL, cfg.MCPPublicURL, cfg.Sites).WithLayout(layout)
-	p.tenants.WithMail(sender).WithLayout(layout)
+	p.tenants.WithMail(sender).WithLayout(layout).WithBilling(bill.On())
+	p.billing.WithProvider(provider(bill)).WithSites(cfg.Sites)
 	services := p.services()
 	names := make([]string, len(services))
 	for i, svc := range services {
 		names[i] = svc.Name()
 	}
 	// The kind of host the pool connects to (pooled, once the cluster has a pooler), never the URL.
-	log.InfoContext(ctx, "hosting", "services", names, "database_host", database.HostKind(dbURL))
+	log.InfoContext(ctx, "hosting", "services", names, "database_host", database.HostKind(dbURL),
+		"billing", string(bill.Provider))
 	return run(ctx, log, cfg, in, p, tracker, services)
 }
 

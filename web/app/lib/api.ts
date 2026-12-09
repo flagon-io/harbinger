@@ -45,7 +45,31 @@ export type Workspace = {
   name: string;
   role: "owner" | "admin" | "member";
   created_at: string;
+  /** its plan, where the install bills its workspaces; absent where it doesn't, and every workspace is unlimited */
+  plan?: WorkspacePlan;
 };
+
+/** A plan as the API names it. */
+export type PlanId = "free" | "pay_as_you_go";
+
+/**
+ * Where a workspace's plan stands: pending is Pay as you go chosen, its payment method not yet on file, with Free's
+ * capacity until it is. complimentary is capacity the install's operators granted it without payment.
+ */
+export type WorkspacePlan = {
+  id: PlanId;
+  status: "active" | "pending";
+  complimentary?: "pay_as_you_go" | "unlimited";
+};
+
+/** A plan the signed-in person may choose for a new workspace, or why not. */
+export type PlanChoice = { id: PlanId; available: boolean; reason?: string; needs_payment_method: boolean };
+
+/** A workspace's payment method, as its owners see it. */
+export type PaymentMethod = { id: string; brand: string; last4: string };
+
+/** One of a workspace's limits: its cap (null for none), and how much is in use where that's counted. */
+export type LimitValue = { id: string; limit: number | null; used?: number };
 
 /** Someone in a workspace, with what identity says of them, as everyone in it sees them. */
 export type Member = {
@@ -224,6 +248,29 @@ export async function myWorkspaces(): Promise<Workspace[]> {
 export const myInvitations = cache(async (): Promise<MyInvitation[]> => {
   const res = await api<MyInvitation[]>("GET", "/invitations");
   return res.ok ? res.data : [];
+});
+
+/**
+ * The provider's hosted page adding a payment method to the workspace (POST payment-method-setups), coming back to
+ * returnPath on the app. For the workspace's owners; the API refuses anyone else.
+ */
+export function paymentMethodSetup(workspaceId: string, returnPath: string): Promise<Result<{ url: string }>> {
+  return api<{ url: string }>("POST", `/workspaces/${encodeURIComponent(workspaceId)}/payment-method-setups`, {
+    return_path: returnPath,
+  });
+}
+
+/**
+ * The plans the signed-in person may choose for a new workspace (GET /plans), each available or saying why not: none
+ * where the install doesn't bill, which is how the app knows it doesn't. Throws ApiUnavailableError when the API can't
+ * say, so not knowing is never taken for billing being off.
+ */
+export const planChoices = cache(async (): Promise<PlanChoice[]> => {
+  const res = await api<PlanChoice[]>("GET", "/plans");
+  if (!res.ok) {
+    throw new ApiUnavailableError("/plans", res.status, res.requestId);
+  }
+  return res.data;
 });
 
 /**

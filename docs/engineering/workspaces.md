@@ -239,17 +239,30 @@ them and the query kept (`movedFromSettings`, in `web/app/lib/workspaces.ts`).
 Workspace settings are at `/<slug>/settings`, framed as [your settings](../../web/app/app/%28account%29/layout.tsx) are, with
 a sidebar of their own beside the page, in place of the workspace's. They hold only what configures the workspace:
 
-| Page             | Path                            | Who            | Shows                                                                      |
-| ---------------- | ------------------------------- | -------------- | -------------------------------------------------------------------------- |
-| General          | `/<slug>/settings`              | Any member     | The name and slug (editable by those who may), and the danger zone.        |
-| Apps with access | `/<slug>/settings/apps`         | Owners, admins | Listed, Soon, until [apps](apps.md#settings-and-admin-surfaces) builds it. |
-| Security log     | `/<slug>/settings/security-log` | Owners         | Listed, Soon, until the log's page is built.                               |
-| Billing          | `/<slug>/settings/billing`      | Owners         | Listed, Soon.                                                              |
+| Page             | Path                            | Who            | Shows                                                                                                                                                                        |
+| ---------------- | ------------------------------- | -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| General          | `/<slug>/settings`              | Any member     | The name and slug (editable by those who may), and the danger zone.                                                                                                          |
+| Apps with access | `/<slug>/settings/apps`         | Owners, admins | Listed, Soon, until [apps](apps.md#settings-and-admin-surfaces) builds it.                                                                                                   |
+| Security log     | `/<slug>/settings/security-log` | Owners         | Listed, Soon, until the log's page is built.                                                                                                                                 |
+| Billing          | `/<slug>/settings/billing`      | Any member     | Its plan and what it allows; for owners, its card, to add, replace or remove. Only where the install bills ([Billing](billing.md)): elsewhere it isn't listed, and is a 404. |
 
 The danger zone holds transferring ownership, leaving, and deleting, which asks for the slug typed out and, if the
 session is older than 10 minutes, for the person to confirm it's them, the way personal access tokens do.
 
 The accept page is `/invitations/{invitationId}`, outside any workspace.
+
+**Making a workspace** is one page, `/new`, outside every sidebar: one task, start to finish. Its frame holds only the
+wordmark, the way out (back to the workspace you came from, or to Your workspaces) and your account menu, with the
+install's fine print at the foot. The form is the name, the address under it, and, only where the install bills its
+workspaces, the plan, as cards to choose between; one you can't choose (Free, when you own a Free workspace already)
+is shown, disabled, saying why. `?plan=free` or `?plan=pay-as-you-go` chooses one to start, where it's open to you.
+Free, or no plan, makes the workspace and lands in it. Pay as you go makes it, then goes to the payment provider's
+hosted page to add a card; back in the workspace, a notice says the card is being confirmed, and that until it is the
+workspace has Free's limits. Your first workspace is welcomed as the step after signing up, and an invitation waiting
+for you is under the form.
+
+While a workspace waits for its card (Pay as you go, pending), every page of it says so over the page, with the way to
+Billing for its owners.
 
 A workspace's own sidebar lists the core's places, the same in every workspace before any module is installed
 (`web/app/app/[workspace]/nav.ts`): Overview; Modules, which says none are installed yet and that they come later;

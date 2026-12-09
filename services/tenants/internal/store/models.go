@@ -57,8 +57,11 @@ type TenantsSlugRedirect struct {
 }
 
 type TenantsWorkspace struct {
-	ID        uuid.UUID
-	Slug      string
-	Name      string
-	CreatedAt time.Time
+	ID            uuid.UUID
+	Slug          string
+	Name          string
+	CreatedAt     time.Time
+	Plan          string
+	PlanStatus    string
+	Complimentary *string
 }
