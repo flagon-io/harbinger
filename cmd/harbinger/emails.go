@@ -33,6 +33,7 @@ type galleryEmail struct {
 	To          string `json:"to"`
 	Subject     string `json:"subject"`
 	Text        string `json:"text"`
+	HTML        string `json:"html"`
 }
 
 // runEmails writes the email gallery (make generate): every hosted service's previews (mail.Previewer), rendered for
@@ -67,7 +68,8 @@ func gallery(services []service.Service) ([]galleryEmail, error) {
 		}
 		for _, pv := range previews {
 			emails = append(emails, galleryEmail{Service: svc.Name(), ID: pv.ID, Name: pv.Name,
-				Description: pv.Description, To: pv.Message.To, Subject: pv.Message.Subject, Text: pv.Message.Text})
+				Description: pv.Description, To: pv.Message.To, Subject: pv.Message.Subject, Text: pv.Message.Text,
+				HTML: pv.Message.HTML})
 		}
 	}
 	return emails, nil
@@ -76,7 +78,7 @@ func gallery(services []service.Service) ([]galleryEmail, error) {
 const generatedBy = "by make generate (harbinger emails), from each service's EmailPreviews: change them there, never here"
 
 // galleryFiles is the gallery's files, by their slash-separated paths from the docs site's root: the index, each
-// email's text as sent, and a page for each email in its service's folder.
+// email's text and HTML as sent, and a page for each email in its service's folder.
 func galleryFiles(emails []galleryEmail) map[string][]byte {
 	files := map[string][]byte{}
 	if emails == nil {
@@ -94,6 +96,7 @@ func galleryFiles(emails []galleryEmail) map[string][]byte {
 		}
 		pages[e.Service] = append(pages[e.Service], e.ID)
 		files[path.Join(galleryData, e.Service, e.ID+".txt")] = []byte(e.Text)
+		files[path.Join(galleryData, e.Service, e.ID+".html")] = []byte(e.HTML)
 		files[path.Join(galleryPages, e.Service, e.ID+".mdx")] = []byte("---\n" +
 			"title: " + quoted(e.Name) + "\n" +
 			"description: " + quoted(e.Description) + "\n" +
