@@ -1,0 +1,50 @@
+---
+title: NewTabLink
+description: A link that opens a new tab, and tells everyone it will.
+kind: reference
+owner: "@syntaqx"
+reviewed: 2026-12-09
+---
+
+<ComponentPreview name="new-tab-link/demo" />
+
+Ours. A NewTabLink opens its address in a new tab, and says so: an arrow after its label for the eye, and "(opens in a
+new tab)" for a screen reader, which would otherwise announce a plain link. The new page gets no handle on this one and
+no referrer (`rel="noopener noreferrer"`).
+
+Use it for a place someone goes and comes back from, such as the community chat, where they'd otherwise lose the page
+they were on.
+
+**Not for:** links in general. A link opens where it is, as the web's links do, and the reader decides when they want a
+new tab. Pages of ours never open in a new tab.
+
+```tsx
+import { NewTabLink } from "@harbinger/ui/components/new-tab-link";
+```
+
+In the docs, markdown links to the community chat render as one by themselves (`components/mdx-link.tsx`).
+
+## Props
+
+An anchor's props, but `target` and `rel`, which it always sets.
+
+<PropsTable
+  props={[
+    { name: "href", type: "string", description: "Where it goes." },
+    {
+      name: "className",
+      type: "string",
+      description: "The link's look, as a plain anchor's: the arrow takes its color.",
+    },
+  ]}
+/>
+
+## Accessibility
+
+- The hidden words are part of its accessible name, so a screen reader announces the new tab before it opens.
+- The arrow is `aria-hidden` and sized to the text, so it isn't read twice and scales with the text around it.
+
+## House rules
+
+- A link to the community chat is always a NewTabLink; a test in each app checks.
+- A link in a page's text that opens a new tab is a NewTabLink, so it says so.

@@ -3,6 +3,7 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 
 import { comingSoon, loadEnvironment, siteUrls } from "@harbinger/config";
+import { NewTabLink } from "@harbinger/ui/components/new-tab-link";
 import { Separator } from "@harbinger/ui/components/ui/separator";
 import { Wordmark } from "@harbinger/ui/components/wordmark";
 
@@ -45,7 +46,7 @@ function Copyright({ year }: { year?: number }) {
   );
 }
 
-type FooterLink = { label: string; href: string } | { label: string; docs: string };
+type FooterLink = { label: string; href: string; newTab?: true } | { label: string; docs: string };
 
 const linkClass = "text-foreground hover:text-brand";
 
@@ -76,7 +77,7 @@ function SiteFooter({ docs, year }: { docs?: string; year?: number }) {
       links: [
         { label: "About", href: "/about" },
         { label: "Contact", href: "/contact" },
-        { label: "Community", href: discordUrl },
+        { label: "Community", href: discordUrl, newTab: true },
         { label: "Flagon, Inc.", href: flagonUrl },
       ],
     },
@@ -129,7 +130,8 @@ function SiteFooter({ docs, year }: { docs?: string; year?: number }) {
   );
 }
 
-// A page here is a Link; another site, a plain anchor; the docs, an anchor once their address is known.
+// A page here is a Link; another site, a plain anchor, or one that opens a new tab and says so (the community chat, to
+// come back from); the docs, an anchor once their address is known.
 function FooterAnchor({ link, docs }: { link: FooterLink; docs?: string }) {
   if ("docs" in link) {
     return docs === undefined ? (
@@ -138,6 +140,13 @@ function FooterAnchor({ link, docs }: { link: FooterLink; docs?: string }) {
       <a href={`${docs}${link.docs}`} className={linkClass}>
         {link.label}
       </a>
+    );
+  }
+  if (link.newTab) {
+    return (
+      <NewTabLink href={link.href} className={linkClass}>
+        {link.label}
+      </NewTabLink>
     );
   }
   return link.href.startsWith("/") ? (

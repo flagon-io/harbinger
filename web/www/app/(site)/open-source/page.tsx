@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { Metadata } from "next";
 
 import { cta } from "@harbinger/ui/components/cta";
+import { NewTabLink } from "@harbinger/ui/components/new-tab-link";
 
 import { Checklist, Closer, DocsLink, MarketingPage, PageHero, Points, Section, textLink } from "../marketing";
 import { discordUrl, issuesUrl, licenseUrl, repoUrl } from "@/lib/marketing";
@@ -122,9 +123,9 @@ export default function OpenSource() {
               "You bring your own AI keys and email provider.",
               <>
                 Support comes from the community on{" "}
-                <a href={discordUrl} className={textLink}>
+                <NewTabLink href={discordUrl} className={textLink}>
                   Discord
-                </a>
+                </NewTabLink>
                 , where the team and other people running Harbinger help when they can, with no guarantees.
               </>,
               <>

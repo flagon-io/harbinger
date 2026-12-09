@@ -85,3 +85,34 @@ test("the header links only to public pages", () => {
     assert.ok(existsSync(join(app, "(site)", link.href.slice(1), "page.tsx")), `${link.href} has a page`);
   }
 });
+
+// The community chat is somewhere people go and come back from, so every link to it opens a new tab and says so: a
+// NewTabLink, or a footer link marked newTab, which the footer renders as one. Nothing links to it any other way.
+test("every link to the community chat opens a new tab", () => {
+  const www = fileURLToPath(new URL("..", import.meta.url));
+  const sources = readdirSync(www, { withFileTypes: true, recursive: true }).filter(
+    (entry) =>
+      entry.isFile() &&
+      /\.tsx?$/.test(entry.name) &&
+      !/\.test\.tsx?$/.test(entry.name) &&
+      !/(^|[\\/])(node_modules|\.next)([\\/]|$)/.test(relative(www, entry.parentPath)),
+  );
+  let links = 0;
+  for (const entry of sources) {
+    const file = join(entry.parentPath, entry.name);
+    const name = relative(www, file);
+    for (const line of readFileSync(file, "utf8").split("\n")) {
+      if (/discord\.gg/.test(line)) assert.equal(name, join("lib", "marketing.ts"), `${name} spells out the address`);
+      if (!/\bdiscordUrl\b/.test(line) || /^\s*(import|export const)\b/.test(line)) continue;
+      links++;
+      assert.match(line, /<NewTabLink href=\{discordUrl\}|href: discordUrl, newTab: true\b/, `${name}: ${line.trim()}`);
+    }
+  }
+  assert.ok(links >= 5, `the site links to the community chat (found ${links})`);
+  const footer = readFileSync(join(app, "(site)", "footer.tsx"), "utf8");
+  assert.match(
+    footer,
+    /if \(link\.newTab\) \{\s*return \(\s*<NewTabLink /,
+    "the footer renders newTab as a NewTabLink",
+  );
+});

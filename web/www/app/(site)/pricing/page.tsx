@@ -3,6 +3,7 @@ import Link from "next/link";
 import type { Metadata } from "next";
 
 import { cta } from "@harbinger/ui/components/cta";
+import { NewTabLink } from "@harbinger/ui/components/new-tab-link";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@harbinger/ui/components/ui/table";
 import { cn } from "@harbinger/ui/lib/utils";
 
@@ -159,9 +160,9 @@ const questions = [
     a: (
       <>
         Free gets the community on{" "}
-        <a href={discordUrl} className={textLink}>
+        <NewTabLink href={discordUrl} className={textLink}>
           Discord
-        </a>
+        </NewTabLink>
         , where the team and other people using Harbinger help each other, and security reports are always answered. Pay
         as you go adds email, with a reply within one business day. Response-time targets, a private channel and
         onboarding help are the Support package; Enterprise sets them in its contract.
@@ -181,9 +182,9 @@ const questions = [
           edition and nothing held back for Cloud: what we run is what you get. If you host it yourself, you run and pay
           for your own infrastructure, and bring your own AI keys and email provider. Support comes from the community
           on{" "}
-          <a href={discordUrl} className={textLink}>
+          <NewTabLink href={discordUrl} className={textLink}>
             Discord
-          </a>
+          </NewTabLink>
           , where the team and other people running Harbinger help when they can, with no guarantees. For most teams,
           Cloud&apos;s free allowance is the easier way to start.
         </p>
