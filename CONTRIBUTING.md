@@ -110,33 +110,9 @@ env -u APP_ENV make build-web
 - **One pull request per effort**, with its follow-ups folded in. Size is no reason to split one; split only what
   can land and be rolled back on its own.
 - **Fill in the template's four sections**: why, what, how it was verified, and its risk and rollout.
-- **Sign off every commit**, as the next section says.
-- **CI runs** the sign-off check, the Go checks (lint, vulnerability check, generated code, tests with the race
-  detector), the web checks (lint, tests, builds and their JavaScript budgets), each image's build, and the
-  accessibility checks. All of them pass before a change merges.
-
-### Sign off your commits
-
-Every commit in a pull request is signed off under the [Developer Certificate of Origin](https://developercertificate.org/)
-(DCO): a short statement that you wrote the change, or otherwise have the right to submit it under the project's
-license. Signing off is a `Signed-off-by:` line at the end of the commit message, with the same name and email as the
-commit's author, and `-s` writes it for you:
-
-```sh
-git commit -s -m "fix(tenants): keep a workspace's name on rename"
-```
-
-CI's **DCO** check fails a pull request with a commit that lacks it, and names each one. Merge commits from updating
-your branch are skipped. To sign off the commits already on a branch, rebase with `--signoff` and push again:
-
-```sh
-git fetch origin
-git rebase --signoff origin/main
-git push --force-with-lease
-```
-
-`bash scripts/dco.sh origin/main HEAD` runs the same check locally. Your commits don't need to be signed with a key:
-a pull request is squash-merged, and GitHub signs the commit it makes on main.
+- **CI runs** the Go checks (lint, vulnerability check, generated code, tests with the race detector), the web
+  checks (lint, tests, builds and their JavaScript budgets), each image's build, and the accessibility checks.
+  All of them pass before a change merges.
 
 ## Licensing
 

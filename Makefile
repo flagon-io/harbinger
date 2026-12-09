@@ -114,7 +114,7 @@ test-web-types:
 
 # Each script's tests (scripts/*.test.sh), each against fixtures it builds in a temporary directory.
 test-scripts:
-	@for t in scripts/*.test.sh; do bash "$$t" || exit 1; done
+	@for t in scripts/*.test.sh; do [ -e "$$t" ] || continue; bash "$$t" || exit 1; done
 
 ## lint: every check of style and correctness, changing nothing
 lint: lint-go lint-web lint-actions
