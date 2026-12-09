@@ -87,6 +87,7 @@ func TestUpRecordsHistoryInTheServicesSchema(t *testing.T) {
 
 // dropSchema runs in a cleanup, after t.Context() is canceled.
 func dropSchema(t *testing.T, schema string) {
+	t.Helper()
 	ctx := context.Background()
 	conn, err := pgx.Connect(ctx, databasetest.OwnerURL())
 	if err != nil {

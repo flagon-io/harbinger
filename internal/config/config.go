@@ -4,6 +4,7 @@
 package config
 
 import (
+	"errors"
 	"fmt"
 	"net"
 	"net/url"
@@ -14,6 +15,7 @@ import (
 // Env is the environment the API runs in, always written out in full ("production", never "prod").
 type Env string
 
+// The environments, every one there is: APP_ENV naming another stops the process.
 const (
 	EnvLocal      Env = "local"
 	EnvTest       Env = "test"
@@ -77,7 +79,7 @@ func Load(getenv func(string) string) (Config, error) {
 	}
 	if u, err := url.Parse(publicURL); err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" ||
 		strings.TrimSuffix(u.Path, "/") != "" || u.RawQuery != "" || u.Fragment != "" {
-		return Config{}, fmt.Errorf("PUBLIC_URL is not an origin, such as https://api.useharbinger.com")
+		return Config{}, errors.New("PUBLIC_URL is not an origin, such as https://api.useharbinger.com")
 	}
 	publicURL = strings.TrimSuffix(publicURL, "/")
 	mcpURL, err := loadMCPPublicURL(getenv, env, publicURL)
@@ -114,11 +116,11 @@ func loadMCPPublicURL(getenv func(string) string, env Env, publicURL string) (st
 	u, err := url.Parse(raw)
 	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" || u.User != nil ||
 		u.RawQuery != "" || u.ForceQuery || u.Fragment != "" {
-		return "", fmt.Errorf("MCP_PUBLIC_URL is not a URL without a query, such as https://mcp.useharbinger.com")
+		return "", errors.New("MCP_PUBLIC_URL is not a URL without a query, such as https://mcp.useharbinger.com")
 	}
 	u.Host, u.Path, u.RawPath = strings.ToLower(u.Host), strings.TrimSuffix(u.Path, "/"), ""
 	if api, _ := url.Parse(publicURL); strings.EqualFold(api.Host, u.Host) && u.Path == "" {
-		return "", fmt.Errorf("MCP_PUBLIC_URL is PUBLIC_URL's host without a path: give it a host of its own, or a path")
+		return "", errors.New("MCP_PUBLIC_URL is PUBLIC_URL's host without a path: give it a host of its own, or a path")
 	}
 	return u.String(), nil
 }
@@ -132,11 +134,11 @@ func loadComingSoon(getenv func(string) string, env Env) (bool, error) {
 		return false, nil
 	case "":
 		if env == EnvProduction {
-			return false, fmt.Errorf("COMING_SOON is not set: true until launch, then false")
+			return false, errors.New("COMING_SOON is not set: true until launch, then false")
 		}
 		return false, nil
 	default:
-		return false, fmt.Errorf("COMING_SOON is neither true nor false")
+		return false, errors.New("COMING_SOON is neither true nor false")
 	}
 }
 

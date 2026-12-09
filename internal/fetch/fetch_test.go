@@ -26,10 +26,10 @@ func TestPublic(t *testing.T) {
 	}
 }
 
-// local is a fetcher of the test server's plain HTTP, its name resolving to loopback, which the guard is told to
-// allow: everything else about it is as deployed.
-func local(maxBytes int64, timeout time.Duration) *Fetcher {
-	f := New(maxBytes, timeout)
+// local is a fetcher of the test server's plain HTTP, up to 100 bytes, its name resolving to loopback, which the
+// guard is told to allow: everything else about it is as deployed.
+func local(timeout time.Duration) *Fetcher {
+	f := New(100, timeout)
 	f.scheme = "http"
 	f.resolve = func(context.Context, string) ([]netip.Addr, error) {
 		return []netip.Addr{netip.MustParseAddr("127.0.0.1")}, nil
@@ -60,17 +60,17 @@ func TestGet(t *testing.T) {
 	port := srv.URL[strings.LastIndex(srv.URL, ":"):]
 	at := func(path string) string { return "http://client.example" + port + path }
 
-	res, err := local(100, time.Second).Get(t.Context(), at("/doc"))
+	res, err := local(time.Second).Get(t.Context(), at("/doc"))
 	if err != nil || res.Status != 200 || string(res.Body) != `{"ok":true}` || res.Header.Get("Cache-Control") == "" {
 		t.Fatalf("a document: %+v, %v", res, err)
 	}
-	if res, err := local(100, time.Second).Get(t.Context(), at("/redirect")); err != nil || res.Status != 302 {
+	if res, err := local(time.Second).Get(t.Context(), at("/redirect")); err != nil || res.Status != 302 {
 		t.Errorf("a redirect: %+v, %v, want its answer, never followed", res, err)
 	}
-	if _, err := local(100, time.Second).Get(t.Context(), at("/large")); !errors.Is(err, ErrTooLarge) {
+	if _, err := local(time.Second).Get(t.Context(), at("/large")); !errors.Is(err, ErrTooLarge) {
 		t.Errorf("past the limit: %v", err)
 	}
-	if _, err := local(100, 100*time.Millisecond).Get(t.Context(), at("/slow")); err == nil {
+	if _, err := local(100*time.Millisecond).Get(t.Context(), at("/slow")); err == nil {
 		t.Error("past the time limit: fetched")
 	}
 }

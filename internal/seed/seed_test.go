@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"unicode/utf8"
 
@@ -76,7 +77,7 @@ func TestRefusesProduction(t *testing.T) {
 func TestHolds(t *testing.T) {
 	for _, a := range seed.Accounts {
 		if got := seed.Holds(a); len(a.Memberships) == 0 && got != "No workspace" ||
-			len(a.Memberships) > 0 && !bytes.Contains([]byte(got), []byte(a.Memberships[0].Workspace.Name)) {
+			len(a.Memberships) > 0 && !strings.Contains(got, a.Memberships[0].Workspace.Name) {
 			t.Errorf("%s holds %q", a.Name, got)
 		}
 	}

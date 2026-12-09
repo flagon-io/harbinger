@@ -118,22 +118,22 @@ type call struct {
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store") // a person's own data, and refusals about this request
 	if origin := r.Header.Get("Origin"); origin != "" && !slices.Contains(s.Origins, origin) {
-		refuse(w, http.StatusForbidden, nil, "This origin may not call the MCP server.")
+		refuse(w, http.StatusForbidden, "This origin may not call the MCP server.")
 		return
 	}
 	p, status := s.authenticate(r)
 	if status == http.StatusUnauthorized {
 		w.Header().Set("WWW-Authenticate", s.challenge(r.Header.Get("Authorization") != ""))
-		refuse(w, status, nil, "Authorize an app for the MCP server: WWW-Authenticate says where.")
+		refuse(w, status, "Authorize an app for the MCP server: WWW-Authenticate says where.")
 		return
 	}
 	if status != 0 {
-		refuse(w, status, nil, "Something went wrong on our side. Try again in a moment.")
+		refuse(w, status, "Something went wrong on our side. Try again in a moment.")
 		return
 	}
 	ctx := auth.WithPrincipal(r.Context(), p)
 	if s.Limit != nil && !s.Limit(ctx, w.Header()) {
-		refuse(w, http.StatusTooManyRequests, nil, "Too many requests. Try again in a moment: Retry-After says when.")
+		refuse(w, http.StatusTooManyRequests, "Too many requests. Try again in a moment: Retry-After says when.")
 		return
 	}
 	c, status, e := read(ctx, r)
@@ -342,8 +342,8 @@ func serverInfo() map[string]any {
 }
 
 // refuse writes a refusal at the HTTP level: a JSON-RPC error without an id, its code the status.
-func refuse(w http.ResponseWriter, status int, id json.RawMessage, msg string) {
-	write(w, status, response{JSONRPC: "2.0", ID: id, Error: &rpcError{Code: status, Message: msg}})
+func refuse(w http.ResponseWriter, status int, msg string) {
+	write(w, status, response{JSONRPC: "2.0", Error: &rpcError{Code: status, Message: msg}})
 }
 
 func write(w http.ResponseWriter, status int, res response) {

@@ -99,7 +99,7 @@ func TestAddingAnotherAccountsAddress(t *testing.T) {
 		t.Fatalf("%d emails to bob, want 1", a.inbox.count(bob.User.Email)-before)
 	}
 	if m := a.inbox.last(t, bob.User.Email); !strings.Contains(m.Subject, "tried to add") ||
-		strings.Contains(m.Text, ada.User.Email) || len(a.inbox.code(t, bob.User.Email)) != 0 {
+		strings.Contains(m.Text, ada.User.Email) || a.inbox.code(t, bob.User.Email) != "" {
 		t.Errorf("bob's email: %s\n%s, want a notice with no code and nothing of ada", m.Subject, m.Text)
 	}
 	if list := a.emails(ada.Token); len(list) != 2 || list[1].VerifiedAt != nil {

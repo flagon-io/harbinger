@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/base64"
 	"html"
@@ -98,7 +99,7 @@ func TestLandingWearsTheSitesFavicon(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if string(site) != string(favicon) {
+	if !bytes.Equal(site, favicon) {
 		t.Error("favicon.svg isn't www's icon.svg: run make icons")
 	}
 	if !strings.Contains(string(favicon), "prefers-color-scheme:dark") {

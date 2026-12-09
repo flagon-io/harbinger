@@ -61,8 +61,11 @@ func TestPaginate(t *testing.T) {
 				t.Fatalf("Link %q", link)
 			}
 			path = next
-			cursor = next[strings.Index(next, "cursor="):]
-			cursor, _, _ = strings.Cut(cursor, "&")
+			i := strings.Index(next, "cursor=")
+			if i < 0 {
+				t.Fatalf("Link %q has no cursor", link)
+			}
+			cursor, _, _ = strings.Cut(next[i:], "&")
 		}
 	}
 	if got, _ := json.Marshal(walked); string(got) != "[1,3,5,7]" {
