@@ -49,6 +49,7 @@ func (a *api) tokens(sessionToken string) []identity.PersonalAccessToken {
 // A token is made, shown once, works for what it holds and nothing else, is listed by its hint alone, and once
 // revoked is 401 from the next request on; each person sees only their own.
 func TestMakeUseRevokeAToken(t *testing.T) {
+	t.Parallel()
 	a := newAPI(t)
 	ada, bob := a.person("ada"), a.person("bob")
 
@@ -123,6 +124,7 @@ func TestMakeUseRevokeAToken(t *testing.T) {
 
 // What's wrong with a new token is 422, field by field, and nothing is made.
 func TestTokenFieldsAreChecked(t *testing.T) {
+	t.Parallel()
 	a := newAPI(t)
 	ada := a.person("ada")
 	soon := func(d time.Duration) string { return time.Now().Add(d).UTC().Format(time.RFC3339) }
@@ -155,6 +157,7 @@ func TestTokenFieldsAreChecked(t *testing.T) {
 
 // An expired token is 401, and still listed, its expiry in the past.
 func TestExpiredTokens(t *testing.T) {
+	t.Parallel()
 	a := newAPI(t)
 	ada := a.person("ada")
 	_, made := a.makeToken(ada.Token, `{"name":"x","scopes":["user:read"],"expires_at":"`+
@@ -175,6 +178,7 @@ func TestExpiredTokens(t *testing.T) {
 // At most TokensPerUser of a person's work at once; one revoked, or expired, makes room. Another person's count is
 // their own.
 func TestTokensAreLimited(t *testing.T) {
+	t.Parallel()
 	a := newAPI(t)
 	ada, bob := a.person("ada"), a.person("bob")
 	var last madeToken
@@ -207,6 +211,7 @@ func TestTokensAreLimited(t *testing.T) {
 // Making a token asks for a recent sign-in: an older session is 401 with the step-up challenge and makes nothing,
 // and signing in again passes.
 func TestMakingATokenAsksForARecentSignIn(t *testing.T) {
+	t.Parallel()
 	a := newAPI(t)
 	ada := a.person("ada")
 	if _, err := a.pool.Exec(t.Context(), `UPDATE identity.sessions SET created_at = now() - interval '11 minutes'
@@ -234,6 +239,7 @@ func TestMakingATokenAsksForARecentSignIn(t *testing.T) {
 
 // A retried make, with its Idempotency-Key, gets the first answer again but never the token: it's shown once.
 func TestRetriedTokenNeverShowsTheSecretAgain(t *testing.T) {
+	t.Parallel()
 	a := newAPI(t)
 	ada := a.person("ada")
 	key := http.Header{"Idempotency-Key": {uuid.NewV4().String()}}
@@ -264,6 +270,7 @@ func TestRetriedTokenNeverShowsTheSecretAgain(t *testing.T) {
 
 // The scopes are anyone's to read, with how long a cache may keep them.
 func TestListScopes(t *testing.T) {
+	t.Parallel()
 	a := newAPI(t)
 	rec := a.do("", http.MethodGet, "/scopes", "")
 	var list []identity.Scope

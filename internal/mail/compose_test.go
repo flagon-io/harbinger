@@ -27,6 +27,7 @@ var sample = Email{
 // Compose builds both parts from the same blocks: the text says every word of the HTML's but the heading, and both
 // carry the footer.
 func TestComposeBothParts(t *testing.T) {
+	t.Parallel()
 	m := PreviewLayout.Compose("alex@example.com", "Your Harbinger code: 481729", sample)
 	if m.To != "alex@example.com" || m.Subject != "Your Harbinger code: 481729" || m.Text == "" || m.HTML == "" {
 		t.Fatalf("composed %+v", m)
@@ -51,6 +52,7 @@ func TestComposeBothParts(t *testing.T) {
 
 // Whatever someone chose to call a thing is text in the HTML, never markup.
 func TestComposeEscapes(t *testing.T) {
+	t.Parallel()
 	html := PreviewLayout.Compose("alex@example.com", "A <script> subject", sample).HTML
 	for _, s := range []string{"<script>", "<b>bold</b>", `"<b>`} {
 		if strings.Contains(html, s) {
@@ -69,6 +71,7 @@ var link = regexp.MustCompile(`(?:href|src)="([^"]*)"`)
 
 // Every link and image is absolute and https, on the layout's origin: the wordmark, home, and the button's.
 func TestComposeLinks(t *testing.T) {
+	t.Parallel()
 	staging, err := NewLayout("https://useharbinger.dev", config.EnvStaging)
 	if err != nil {
 		t.Fatal(err)
@@ -96,6 +99,7 @@ func TestComposeLinks(t *testing.T) {
 
 // A layout is https, but for a loopback www locally or in tests, and an origin alone.
 func TestNewLayout(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		origin string
 		env    config.Env
@@ -120,6 +124,7 @@ func TestNewLayout(t *testing.T) {
 
 // The zero Layout composes nothing: a service without one fails in its tests rather than sending links to nowhere.
 func TestComposeNeedsALayout(t *testing.T) {
+	t.Parallel()
 	defer func() {
 		if recover() == nil {
 			t.Error("the zero Layout composed an email")
@@ -131,6 +136,7 @@ func TestComposeNeedsALayout(t *testing.T) {
 // The wordmark's files on www are drawn at the size the template shows them: 1x at Width by Height, @2x at twice that,
 // so a redrawn logo that changes shape fails here rather than squashed in someone's inbox.
 func TestWordmarkFilesMatchTheirSize(t *testing.T) {
+	t.Parallel()
 	for _, file := range []string{wordmark.Light, wordmark.Dark} {
 		for _, f := range []struct {
 			name  string

@@ -47,6 +47,7 @@ func put(t *testing.T, up storage.Upload, body []byte, contentType string) int {
 // A presigned PUT puts exactly the object it was signed for: its size and type, at its key. What's put is read back,
 // in part, and anyone reads it at its public URL under avatars/, and nowhere else.
 func TestPresignedPut(t *testing.T) {
+	t.Parallel()
 	b := storagetest.Open(t)
 	key := "avatars/" + uuid.NewV7().String() + ".png"
 	body := []byte("\x89PNG\r\n\x1a\nnot really the rest of one")
@@ -116,6 +117,7 @@ func TestPresignedPut(t *testing.T) {
 // Locally every setting has compose.yml's value. Anywhere else, with neither credential set, storage isn't
 // configured; with one, every setting is required, and none's value is ever quoted.
 func TestFromEnv(t *testing.T) {
+	t.Parallel()
 	env := func(vars map[string]string) func(string) string { return func(k string) string { return vars[k] } }
 	if b, err := storage.FromEnv(env(nil), config.EnvLocal); err != nil || b.URL("avatars/a.png") !=
 		"http://127.0.0.1:9000/harbinger-avatars/avatars/a.png" {

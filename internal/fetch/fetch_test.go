@@ -12,6 +12,7 @@ import (
 )
 
 func TestPublic(t *testing.T) {
+	t.Parallel()
 	for addr, want := range map[string]bool{
 		"93.184.215.14": true, "2606:4700::1111": true,
 		"127.0.0.1": false, "::1": false, "10.1.2.3": false, "172.16.0.1": false, "192.168.1.1": false,
@@ -39,6 +40,7 @@ func local(timeout time.Duration) *Fetcher {
 }
 
 func TestGet(t *testing.T) {
+	t.Parallel()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/doc":
@@ -77,6 +79,7 @@ func TestGet(t *testing.T) {
 
 // The guard refuses before connecting: a URL not https on 443, and a name resolving to any address that isn't public.
 func TestGetRefuses(t *testing.T) {
+	t.Parallel()
 	resolving := func(addrs ...string) *Fetcher {
 		f := New(100, time.Second)
 		f.resolve = func(context.Context, string) ([]netip.Addr, error) {

@@ -10,6 +10,7 @@ import (
 // The email's colors, each text color on the ground it's drawn on, in light and in a client's dark mode: every pair is
 // WCAG AA's 4.5:1, and every color is in the template, so a pair can't be changed in one place and not the other.
 func TestEmailPaletteContrast(t *testing.T) {
+	t.Parallel()
 	tmpl, err := templates.ReadFile("email.tmpl")
 	if err != nil {
 		t.Fatal(err)

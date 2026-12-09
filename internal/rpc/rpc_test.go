@@ -34,6 +34,7 @@ func handler(hits *atomic.Int32, failFirst int32, status int) http.Handler {
 
 // In process, a request reaches the handler once and its answer comes back, whatever the status.
 func TestInProcess(t *testing.T) {
+	t.Parallel()
 	var hits atomic.Int32
 	var out echo
 	status, err := InProcess(handler(&hits, 0, http.StatusOK)).Post(t.Context(), "/x", echo{"hi"}, &out)
@@ -48,6 +49,7 @@ func TestInProcess(t *testing.T) {
 
 // Remotely, a 503 is retried until the service answers, and a 4xx is an answer.
 func TestRemote(t *testing.T) {
+	t.Parallel()
 	var hits atomic.Int32
 	srv := httptest.NewServer(handler(&hits, 2, http.StatusOK))
 	defer srv.Close()
@@ -93,6 +95,7 @@ func TestRemote(t *testing.T) {
 // Served remotely, each service is under its name, behind the internal token: a request without it, or with another,
 // never reaches the endpoint.
 func TestServeGuards(t *testing.T) {
+	t.Parallel()
 	token := strings.Repeat("t", MinTokenLength)
 	var hits atomic.Int32
 	ctx, cancel := context.WithCancel(t.Context())

@@ -17,6 +17,7 @@ import (
 // The client proves sessions and tells people as the service does, in process and remotely behind the internal token:
 // each of two people's sessions proves them alone, and a message to one reaches their primary address alone.
 func TestClient(t *testing.T) {
+	t.Parallel()
 	a := newAPI(t)
 	ada, bob := address("ada"), address("bob")
 	people := map[string]session{}

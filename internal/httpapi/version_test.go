@@ -10,6 +10,7 @@ import (
 // A request is served by the version it names, or by the oldest when it names none; the response says which, and
 // varies by it. A version the API doesn't have is 400, listing those it does, never echoing what was sent.
 func TestAPIVersion(t *testing.T) {
+	t.Parallel()
 	h := testAPI("")
 	oldest, newest := Versions[0], Versions[len(Versions)-1]
 	for sent, want := range map[string]struct {
@@ -42,6 +43,7 @@ func TestAPIVersion(t *testing.T) {
 
 // Every operation documents the header, with the versions it may name and the default.
 func TestAPIVersionIsDocumented(t *testing.T) {
+	t.Parallel()
 	api := New(http.NewServeMux(), "")
 	for _, item := range api.OpenAPI().Paths {
 		op := item.Get

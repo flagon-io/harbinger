@@ -25,6 +25,7 @@ import (
 // The API's house rules, checked over the document it serves (and the example's operations, which every service is
 // copied from), so a new operation can't quietly break one. They're the playbook's API conventions, as a test.
 func TestOpenAPIHouseRules(t *testing.T) {
+	t.Parallel()
 	services := append(hosted(), service.Service(example.New(nil)))
 	h := server.New(slog.New(slog.DiscardHandler), config.Config{Env: config.EnvTest},
 		server.Edge{}, services...)

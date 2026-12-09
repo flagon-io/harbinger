@@ -23,6 +23,7 @@ func caller() string { return "user:" + uuid.NewV7().String() }
 
 // A caller gets the quota at once, then is refused, told when one more comes back; another caller counts apart.
 func TestTake(t *testing.T) {
+	t.Parallel()
 	l := ratelimit.New(databasetest.Open(t, ratelimit.Source()), small)
 	alice, bob := caller(), caller()
 	for want := 2; want >= 0; want-- {
@@ -58,6 +59,7 @@ func TestTake(t *testing.T) {
 // Without Postgres the limiter still serves, counting in memory; a caller it refused stays refused without asking
 // Postgres again.
 func TestStoreDown(t *testing.T) {
+	t.Parallel()
 	databasetest.Open(t, ratelimit.Source())
 	pool, err := database.Open(t.Context(), databasetest.AppURL())
 	if err != nil {
@@ -87,6 +89,7 @@ func TestStoreDown(t *testing.T) {
 // Rows past their caller's window are cleared as other requests come. Only this test's own row is expired, a year
 // back so it's the first in line: tests run side by side in one database, and the others' rows are theirs.
 func TestExpiredCountsAreCleared(t *testing.T) {
+	t.Parallel()
 	pool := databasetest.Open(t, ratelimit.Source())
 	l := ratelimit.New(pool, small)
 	gone := caller()
@@ -110,6 +113,7 @@ func TestExpiredCountsAreCleared(t *testing.T) {
 // A request is counted against its user, by a session or a personal access token alike (so making tokens buys no
 // more), else its client network: an IPv6 client's whole /64.
 func TestCaller(t *testing.T) {
+	t.Parallel()
 	user := uuid.NewV7()
 	ctx := auth.WithClientIP(context.Background(), netip.MustParseAddr("2001:db8::1"))
 	other := auth.WithClientIP(context.Background(), netip.MustParseAddr("2001:db8::2"))

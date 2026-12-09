@@ -54,6 +54,7 @@ func (a *platformAPI) countLog(in func(func(pgx.Tx) error) error, table string) 
 // Every change to a workspace and its people is written to its security log, once, in the change's transaction, and
 // to the people it happened to: never to another workspace's log. A refused change writes nothing.
 func TestChangesAreWrittenToTheSecurityLog(t *testing.T) {
+	t.Parallel()
 	a := newPlatformAPI(t)
 	acme, globex := workspace("Acme"), workspace("Globex")
 	ps := a.seedPeople(t, map[string][]seed.Membership{

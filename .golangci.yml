@@ -61,6 +61,9 @@ linters:
     - nolintlint
     # A URL's host and port joined with Sprintf, which breaks on IPv6: net.JoinHostPort.
     - nosprintfhostport
+    # A test or subtest that doesn't call t.Parallel: every one runs beside the others. One that can't (it sets the
+    # environment, changes directory or other process-wide state) says why in its //nolint:paralleltest.
+    - paralleltest
     # A declaration shadowing a predeclared identifier (len, new, error).
     - predeclared
     # Another package's variable reassigned (io.EOF = ...).
@@ -78,6 +81,8 @@ linters:
     - sqlclosecheck
     # A test helper that calls t.Helper() first, so a failure points at its caller, and takes t first.
     - thelper
+    # A test parallel while its subtests aren't, or the other way round, which runs neither the way it reads.
+    - tparallel
     # A conversion to the type the value already has.
     - unconvert
     # A parameter every caller passes the same value, or a result none reads: a function saying more than it does.

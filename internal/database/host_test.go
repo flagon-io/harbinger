@@ -7,6 +7,7 @@ import (
 )
 
 func TestHostKind(t *testing.T) {
+	t.Parallel()
 	for u, want := range map[string]string{
 		"postgres://harbinger_app:pw@pgbouncer.abc123.flympg.net/fly-db":       database.HostPooled,
 		"postgresql://fly-user:pw@direct.abc123.flympg.net/fly-db":             database.HostDirect,

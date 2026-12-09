@@ -28,6 +28,7 @@ func (a *platformAPI) myInvitations(token string) []tenants.MyInvitation {
 // address waiting for its code included, gets 404. Accepting makes them a member with its role; declining takes it
 // away; neither touches another workspace's invitation to them.
 func TestOnlyTheInvitedAnswer(t *testing.T) {
+	t.Parallel()
 	a := newPlatformAPI(t)
 	acme, globex := workspace("Acme"), workspace("Globex")
 	ps := a.seedPeople(t, map[string][]seed.Membership{
@@ -122,6 +123,7 @@ func TestOnlyTheInvitedAnswer(t *testing.T) {
 
 // An expired invitation is still shown to its person, said to be expired, and can't be accepted until it's resent.
 func TestAnExpiredInvitation(t *testing.T) {
+	t.Parallel()
 	a := newPlatformAPI(t)
 	acme := workspace("Acme")
 	ps := a.seedPeople(t, map[string][]seed.Membership{"Alice": {{Workspace: acme, Role: auth.RoleOwner}}, "Eve": nil})

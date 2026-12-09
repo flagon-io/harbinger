@@ -31,6 +31,7 @@ func landing(t *testing.T, tools []Tool) *httptest.ResponseRecorder {
 
 // The page lists every tool the server serves, by name and title, saying which only read; escaped, as any text is.
 func TestLandingListsTheTools(t *testing.T) {
+	t.Parallel()
 	rec := landing(t, []Tool{
 		{Name: "list-workspaces", Title: "List your workspaces", Annotations: map[string]any{"readOnlyHint": true}},
 		{Name: "create-workspace", Title: "Create a <workspace>", Annotations: map[string]any{"readOnlyHint": false}},
@@ -65,6 +66,7 @@ func TestLandingListsTheTools(t *testing.T) {
 // The address and its Copy button stand alone, signing in instead of a key is said in the steps, and the masthead
 // draws Harbinger's mark from the same shape brand.ts does, so a redrawn mark that isn't carried here fails.
 func TestLandingShowsTheMarkAndTheSteps(t *testing.T) {
+	t.Parallel()
 	body := landing(t, nil).Body.String()
 	if strings.Contains(body, "Streamable HTTP") {
 		t.Error("the line under the address is back")
@@ -95,6 +97,7 @@ func TestLandingShowsTheMarkAndTheSteps(t *testing.T) {
 // The page's favicon is the sites' own (make icons writes favicon.svg beside the page), so a tab of it looks like a
 // tab of theirs, in either theme.
 func TestLandingWearsTheSitesFavicon(t *testing.T) {
+	t.Parallel()
 	site, err := os.ReadFile(filepath.Join("..", "..", "web", "www", "app", "icon.svg"))
 	if err != nil {
 		t.Fatal(err)
@@ -115,6 +118,7 @@ func TestLandingWearsTheSitesFavicon(t *testing.T) {
 
 // Its CSP allows nothing but its own inline style and script, by their hashes, which match what's on the page.
 func TestLandingCSPMatchesThePage(t *testing.T) {
+	t.Parallel()
 	rec := landing(t, nil)
 	csp, body := rec.Header().Get("Content-Security-Policy"), rec.Body.String()
 	for _, tag := range []string{"style", "script"} {
@@ -139,6 +143,7 @@ func TestLandingCSPMatchesThePage(t *testing.T) {
 
 // A GET asking only for an event stream is an MCP client of the earlier revision, not a person: 405.
 func TestLandingRefusesAnEventStream(t *testing.T) {
+	t.Parallel()
 	l, err := NewLanding(Page{URL: "https://mcp.example.test"})
 	if err != nil {
 		t.Fatal(err)
@@ -158,6 +163,7 @@ func TestLandingRefusesAnEventStream(t *testing.T) {
 // The headline's face is inlined, so the CSP allows fonts only as data: URLs, and every heading set in it is drawn by
 // the subset: a heading with a character the subset lacks would fall back mid-word.
 func TestLandingDisplayFace(t *testing.T) {
+	t.Parallel()
 	rec := landing(t, []Tool{{Name: "list-workspaces", Title: "List your workspaces"}})
 	csp, body := rec.Header().Get("Content-Security-Policy"), rec.Body.String()
 	if !strings.Contains(csp, "font-src data:") {
@@ -184,6 +190,7 @@ func TestLandingDisplayFace(t *testing.T) {
 // Flare with Acid, in both themes: every text color is AA's 4.5:1 on the grounds it sits on, the signal (which draws
 // the focus ring) included; and the old ember is gone.
 func TestLandingPaletteContrast(t *testing.T) {
+	t.Parallel()
 	light := cssVars(regexp.MustCompile(`(?s)\n:root \{(.*?)\n\}`).FindStringSubmatch(landingCSS)[1])
 	dark := map[string]string{}
 	maps.Copy(dark, light)

@@ -22,6 +22,7 @@ import (
 // It needs the pooler: the test database's app URL goes through compose.yml's PgBouncer, as CI's does. Straight to
 // Postgres, the two clients never share a backend, and it's skipped (failed in CI, which always has the pooler).
 func TestNothingATransactionSetsReachesTheNextClient(t *testing.T) {
+	t.Parallel()
 	pool := databasetest.Open(t)
 	ctx := t.Context()
 	first, second := acquire(t, pool), acquire(t, pool)

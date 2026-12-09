@@ -16,6 +16,7 @@ import (
 // The metadata documents are built from the API's public URL, whatever Host a request names: the authorization
 // server's, and each resource's, its resource exactly the URL a token is issued for.
 func TestMetadata(t *testing.T) {
+	t.Parallel()
 	const api = "https://api.example.test"
 	svc := apps.New(nil).WithPublicURL(api, "https://mcp.example.test")
 	h := server.New(slog.New(slog.DiscardHandler), config.Config{Env: config.EnvTest, PublicURL: api},

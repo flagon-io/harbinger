@@ -24,6 +24,7 @@ var clientDir = regexp.MustCompile(`^services/[^/]+/client/[^/]+$`)
 // service's contract, which itself imports nothing from services/, so it can't reach past the contract into the
 // service's Go package. Its tests may: they run it against the service it speaks to.
 func TestBoundaries(t *testing.T) {
+	t.Parallel()
 	root := filepath.Join("..", "..")
 	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {

@@ -18,6 +18,7 @@ import (
 // carol's grant to acme alone reaches nothing, so its tokens stop proving her. Each change is logged to the person and
 // to acme, by who removed them; bob's grant to acme, someone else's, is left alone, and saying it twice changes nothing.
 func TestDepartingTakesTheWorkspaceFromGrants(t *testing.T) {
+	t.Parallel()
 	c := newConsent(t)
 	token := strings.Repeat("t", rpc.MinTokenLength)
 	srv := httptest.NewServer(rpc.Guard(token, c.svc.Internal()))

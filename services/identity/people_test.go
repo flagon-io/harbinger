@@ -16,6 +16,7 @@ import (
 // the people it names, by ID, leaving out an ID that's nobody's; and a person's verified addresses alone, lowercased,
 // never one still waiting for its code.
 func TestTheClientFindsPeople(t *testing.T) {
+	t.Parallel()
 	a := newAPI(t)
 	ada, bea := a.person("Ada"), a.person("bea")
 	if rec, _ := a.addEmail(ada.Token, address("ada-waiting"), nil); rec.Code != http.StatusCreated {

@@ -10,6 +10,7 @@ import (
 // A GET's 200 carries a strong ETag over its body, and a request naming it in If-None-Match gets 304 with no body;
 // errors and other methods carry none.
 func TestETag(t *testing.T) {
+	t.Parallel()
 	h := testAPI("https://api.example.test")
 	get := func(path, ifNoneMatch string) *httptest.ResponseRecorder {
 		req := httptest.NewRequest(http.MethodGet, path, nil)

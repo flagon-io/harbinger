@@ -24,6 +24,7 @@ func near(got, want time.Time) bool { return got.Sub(want).Abs() < 5*time.Second
 // A session starts with SessionIdle to live, and each use, at most once a minute, rolls its end forward to SessionIdle
 // after that use: one in use lives on, without a cutoff a month in.
 func TestSessionsRollForwardWhileUsed(t *testing.T) {
+	t.Parallel()
 	a := newAPI(t)
 	ada := address("ada")
 	a.askCode(ada)
@@ -56,6 +57,7 @@ func TestSessionsRollForwardWhileUsed(t *testing.T) {
 
 // However much it's used, a session ends SessionLifetime after its sign-in: its end rolls forward only that far.
 func TestSessionsEndWithinTheirLifetime(t *testing.T) {
+	t.Parallel()
 	a := newAPI(t)
 	ada := address("ada")
 	a.askCode(ada)
@@ -86,6 +88,7 @@ func TestSessionsEndWithinTheirLifetime(t *testing.T) {
 
 // A session SessionIdle unused has ended, however recently it started.
 func TestIdleSessionsEnd(t *testing.T) {
+	t.Parallel()
 	a := newAPI(t)
 	ada := address("ada")
 	a.askCode(ada)

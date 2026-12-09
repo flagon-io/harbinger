@@ -60,6 +60,7 @@ func (a *platformAPI) appToken(session string, workspaces ...uuid.UUID) string {
 // 404 in Acme once he's removed, and still 404 after he's invited back and rejoins, while it goes on working in
 // Globex. Leaving Globex too leaves the grant reaching nothing, and the token stops proving him at all.
 func TestRemovalCutsAppAccessForGood(t *testing.T) {
+	t.Parallel()
 	a := newPlatformAPI(t)
 	acme, globex := workspace("Acme"), workspace("Globex")
 	ps := a.seedPeople(t, map[string][]seed.Membership{

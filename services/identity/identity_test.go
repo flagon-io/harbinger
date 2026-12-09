@@ -216,6 +216,7 @@ func (a *api) signIn(email, code string) (*httptest.ResponseRecorder, session) {
 // The whole flow, for two people: a code by email, traded for a session, which the edge then knows them by. A second
 // sign-in, however the address is cased, is the same person.
 func TestSignInBySignUp(t *testing.T) {
+	t.Parallel()
 	a := newAPI(t)
 	ada, bob := address("ada"), address("bob")
 	var users []string
@@ -258,6 +259,7 @@ func TestSignInBySignUp(t *testing.T) {
 
 // A code works once, for its own address, and only a few wrong tries: after them, even the right code fails.
 func TestCodesAreHardToGuess(t *testing.T) {
+	t.Parallel()
 	a := newAPI(t)
 	ada, eve := address("ada"), address("eve")
 	a.askCode(ada)
@@ -292,6 +294,7 @@ func TestCodesAreHardToGuess(t *testing.T) {
 
 // Asking again and again sends only so many codes, and the answer never changes.
 func TestCodesAreLimited(t *testing.T) {
+	t.Parallel()
 	a := newAPI(t)
 	ada := address("ada")
 	for range identity.CodesPerWindow + 3 {
@@ -304,6 +307,7 @@ func TestCodesAreLimited(t *testing.T) {
 
 // Asking at once, from many clients, sends no more: the limit counts and sends one request at a time per address.
 func TestCodesAreLimitedAtOnce(t *testing.T) {
+	t.Parallel()
 	a := newAPI(t)
 	ada := address("ada")
 	var wg sync.WaitGroup
@@ -330,6 +334,7 @@ func TestCodesAreLimitedAtOnce(t *testing.T) {
 // A session's token says what it is: hbs_, then 256 random bits. A token from before the prefix keeps working until its
 // session ends; one of neither shape is refused.
 func TestSessionTokensArePrefixed(t *testing.T) {
+	t.Parallel()
 	a := newAPI(t)
 	ada := address("ada")
 	a.askCode(ada)
@@ -359,6 +364,7 @@ func TestSessionTokensArePrefixed(t *testing.T) {
 
 // Signing out ends the session: its token never works again, for that person alone.
 func TestSignOut(t *testing.T) {
+	t.Parallel()
 	a := newAPI(t)
 	ada, bob := address("ada"), address("bob")
 	a.askCode(ada)
@@ -381,6 +387,7 @@ func TestSignOut(t *testing.T) {
 }
 
 func TestRefusesBadInput(t *testing.T) {
+	t.Parallel()
 	a := newAPI(t)
 	for body, field := range map[string]string{
 		`{"email":"not an address"}`: "email",
@@ -418,6 +425,7 @@ func (a *api) passwordSignIn(email, password string) (*httptest.ResponseRecorder
 // Signing up proves the address before the account exists: until the emailed code is traded, the password signs
 // nobody in. After it, the password does, for that person alone, and a wrong one for either address reads the same.
 func TestSignUpWithPassword(t *testing.T) {
+	t.Parallel()
 	a := newAPI(t)
 	ada, bob := address("ada"), address("bob")
 	if rec := a.signUp(ada, "correct horse battery staple", "Ada Lovelace"); rec.Code != http.StatusAccepted {
@@ -446,6 +454,7 @@ func TestSignUpWithPassword(t *testing.T) {
 
 // Signing up again to an address that has an account signs into it, and never changes its password.
 func TestSignUpNeverReplacesAPassword(t *testing.T) {
+	t.Parallel()
 	a := newAPI(t)
 	ada := address("ada")
 	a.signUp(ada, "correct horse battery staple", "Ada")
@@ -470,6 +479,7 @@ func TestSignUpNeverReplacesAPassword(t *testing.T) {
 // anyone's address, so were the sign-up's password added, Eve could sign up as Ada, get Ada to enter the code, and
 // have a password to Ada's account. The email says what the code is for, so Ada can tell.
 func TestSignUpNeverAddsAPassword(t *testing.T) {
+	t.Parallel()
 	a := newAPI(t)
 	ada := address("ada")
 	a.askCode(ada)
@@ -501,6 +511,7 @@ func TestSignUpNeverAddsAPassword(t *testing.T) {
 // even the right password is 429 with Retry-After, and the answer for an address with an account is exactly the one
 // for an address without. A code still signs in, and another address isn't held back.
 func TestPasswordsAreLimitedByAddress(t *testing.T) {
+	t.Parallel()
 	a := newAPI(t)
 	ada, nobody := address("ada"), address("nobody")
 	a.signUp(ada, "correct horse battery staple", "Ada")
@@ -546,6 +557,7 @@ func TestPasswordsAreLimitedByAddress(t *testing.T) {
 // When Pwned Passwords can't answer, a sign-up goes ahead on the rule alone: failing open, since a sign-up isn't
 // worth an outage of its own. The rule still holds.
 func TestSignUpFailsOpenWithoutPwnedPasswords(t *testing.T) {
+	t.Parallel()
 	a := newAPI(t)
 	a.pwned.setDown(true)
 	if rec := a.signUp(address("ada"), breachedPassword, "Ada"); rec.Code != http.StatusAccepted {
@@ -557,6 +569,7 @@ func TestSignUpFailsOpenWithoutPwnedPasswords(t *testing.T) {
 }
 
 func TestSessionNeedsCodeOrPassword(t *testing.T) {
+	t.Parallel()
 	a := newAPI(t)
 	rec := a.do("", http.MethodPost, "/sessions", `{"email":"a@example.test","code":"123456","password":"x"}`)
 	if rec.Code != http.StatusUnprocessableEntity {

@@ -20,6 +20,7 @@ func hashOf(password string) (prefix, suffix string) {
 // A match is a suffix in the password's range with a count; a padding line, counted 0, never is. Only the prefix is
 // sent, padded.
 func TestBreached(t *testing.T) {
+	t.Parallel()
 	prefix, suffix := hashOf("correct horse battery staple")
 	var answer string
 	var asked *http.Request
@@ -54,6 +55,7 @@ func TestBreached(t *testing.T) {
 // An answer the service couldn't give is an error, and the error never quotes the request, whose URL carries the
 // hash's prefix.
 func TestBreachedErrors(t *testing.T) {
+	t.Parallel()
 	prefix, _ := hashOf("correct horse battery staple")
 	status, answer := http.StatusOK, ""
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {

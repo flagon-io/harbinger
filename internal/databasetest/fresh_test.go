@@ -16,6 +16,7 @@ import (
 // A fresh database is empty each time, the owner's to build in and the app's to connect to, and it's never dropped
 // from under someone connected to it.
 func TestFresh(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	super, err := pgx.Connect(ctx, databasetest.SuperuserURL())
 	if err != nil {

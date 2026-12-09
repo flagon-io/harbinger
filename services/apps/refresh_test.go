@@ -64,6 +64,7 @@ func (c *consent) logged(user uuid.UUID, action string) int {
 // family, the same app on another device, working. A refresh only narrows, keeps its resource and its client, and
 // stops working unused.
 func TestRefresh(t *testing.T) {
+	t.Parallel()
 	c := newConsent(t)
 	alice := uuid.NewV7()
 	acme := databasetest.NewTenant()
@@ -131,6 +132,7 @@ func TestRefresh(t *testing.T) {
 // Revocation is 200 whatever the token; it revokes an access token alone, or a refresh token's whole family, and only
 // the client's own.
 func TestRevoke(t *testing.T) {
+	t.Parallel()
 	c := newConsent(t)
 	alice := uuid.NewV7()
 	tokens := c.pair(c.token(exchange(c.code(alice, nil, databasetest.NewTenant()), nil)))

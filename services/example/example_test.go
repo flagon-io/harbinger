@@ -90,6 +90,7 @@ func (a *api) create(tenant uuid.UUID, body string) example.Note {
 func workspace(tenant uuid.UUID) string { return "/workspaces/" + tenant.String() }
 
 func TestNotes(t *testing.T) {
+	t.Parallel()
 	a := newAPI(t)
 	tenant := databasetest.NewTenant()
 
@@ -127,6 +128,7 @@ func TestNotes(t *testing.T) {
 // A tenant never sees, changes or learns of another's notes: each answer is exactly a missing note's, 404 for GET and
 // 204 for the idempotent DELETE, which leaves the note be.
 func TestAnotherTenantsNotesAreNotFound(t *testing.T) {
+	t.Parallel()
 	a := newAPI(t)
 	owner, other := databasetest.NewTenant(), databasetest.NewTenant()
 	note := a.create(owner, "mine")
@@ -171,6 +173,7 @@ func (m members) Membership(_ context.Context, user, workspace uuid.UUID) (auth.
 // Through the edge, as the API serves it: a signed-in member's request acts in the workspace its path names, and
 // nobody else's does. The service as copied works there, not only in tests that hand it a tenant.
 func TestThroughTheEdge(t *testing.T) {
+	t.Parallel()
 	svc := example.New(nil)
 	pool := databasetest.Open(t, migrate.Source{Schema: svc.Name(), FS: svc.Migrations()})
 	alice, bob := uuid.NewV7(), uuid.NewV7()
@@ -231,6 +234,7 @@ func TestThroughTheEdge(t *testing.T) {
 
 // An empty list is [], never null.
 func TestEmptyListIsAnArray(t *testing.T) {
+	t.Parallel()
 	a := newAPI(t)
 	if rec := a.do(databasetest.NewTenant(), http.MethodGet, "/notes", ""); strings.TrimSpace(rec.Body.String()) != "[]" {
 		t.Errorf("empty list: %s", rec.Body)
@@ -240,6 +244,7 @@ func TestEmptyListIsAnArray(t *testing.T) {
 // A list comes a page at a time: Link names the next page until the last, which has none, and following it walks
 // every note once, newest first, while notes arriving at the top shift nothing.
 func TestNotesArePaged(t *testing.T) {
+	t.Parallel()
 	a := newAPI(t)
 	tenant, other := databasetest.NewTenant(), databasetest.NewTenant()
 	for _, body := range []string{"one", "two", "three", "four", "five"} {
@@ -304,6 +309,7 @@ func TestNotesArePaged(t *testing.T) {
 // alone: another tenant sending the same one makes its own note, and can't see the first's key, which row-level
 // security keeps as it keeps the note.
 func TestRetriedCreateIsReplayed(t *testing.T) {
+	t.Parallel()
 	a := newAPI(t)
 	owner, other := databasetest.NewTenant(), databasetest.NewTenant()
 	key := http.Header{"Idempotency-Key": {uuid.NewV4().String()}}
@@ -334,6 +340,7 @@ func TestRetriedCreateIsReplayed(t *testing.T) {
 
 // A request acting for no tenant is refused before it touches the database.
 func TestNoTenantIsUnauthorized(t *testing.T) {
+	t.Parallel()
 	a := newAPI(t)
 	for _, r := range []struct{ method, path, body string }{
 		{http.MethodPost, "/notes", `{"body":"x"}`},
@@ -348,6 +355,7 @@ func TestNoTenantIsUnauthorized(t *testing.T) {
 }
 
 func TestInvalidNotes(t *testing.T) {
+	t.Parallel()
 	a := newAPI(t)
 	tenant := databasetest.NewTenant()
 	secret := uuid.NewV7().String()
@@ -364,6 +372,7 @@ func TestInvalidNotes(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
 			rec := a.do(tenant, http.MethodPost, "/notes", c.body)
 			var e struct {
 				Message string              `json:"message"`
@@ -391,6 +400,7 @@ func TestInvalidNotes(t *testing.T) {
 // errors, rather than quietly seeing no rows, and can write nothing; with a tenant it sees only that tenant's. This is
 // what holds even when code forgets.
 func TestRowLevelSecurityFailsClosed(t *testing.T) {
+	t.Parallel()
 	a := newAPI(t)
 	owner, other := databasetest.NewTenant(), databasetest.NewTenant()
 	note := a.create(owner, "secret")

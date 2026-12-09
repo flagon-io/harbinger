@@ -57,6 +57,7 @@ func (a *api) lastUsed(id string) time.Time {
 // A working token acts for its person, within its scopes; a mistyped, revoked or expired one is 401 everywhere, a
 // public operation's included, and never anyone.
 func TestTokensAuthenticate(t *testing.T) {
+	t.Parallel()
 	a := newAPI(t)
 	ada, bob := a.person("ada"), a.person("bob")
 	reader, _ := a.plantToken(ada.User.ID, []string{"user:read"}, nil)
@@ -100,6 +101,7 @@ func TestTokensAuthenticate(t *testing.T) {
 
 // A token's last use is marked as it's used, at most once a minute.
 func TestTokensMarkTheirLastUse(t *testing.T) {
+	t.Parallel()
 	a := newAPI(t)
 	ada := a.person("ada")
 	token, id := a.plantToken(ada.User.ID, []string{"user:read"}, nil)

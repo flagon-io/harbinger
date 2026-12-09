@@ -9,6 +9,7 @@ import (
 // A sign-up retried with its Idempotency-Key gets the first answer again, and sends one email; the same key from
 // another network is that caller's own.
 func TestRetriedSignUpIsReplayed(t *testing.T) {
+	t.Parallel()
 	a := newAPI(t)
 	email := address("retry")
 	key := http.Header{"Idempotency-Key": {uuid.NewV4().String()}}

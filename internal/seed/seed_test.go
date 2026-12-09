@@ -14,6 +14,7 @@ import (
 
 // www's copy of the accounts is this list's: regenerate it when they differ.
 func TestJSONIsCurrent(t *testing.T) {
+	t.Parallel()
 	got, err := os.ReadFile(filepath.Join("..", "..", filepath.FromSlash(seed.JSONPath)))
 	if err != nil {
 		t.Fatal(err)
@@ -26,6 +27,7 @@ func TestJSONIsCurrent(t *testing.T) {
 // Each account is one of its own, and could have signed up: a password the API would take, on a domain nobody can
 // receive mail at, two workspaces between them.
 func TestAccounts(t *testing.T) {
+	t.Parallel()
 	ids, emails, workspaces := map[string]bool{}, map[string]bool{}, map[string]seed.Workspace{}
 	for _, a := range seed.Accounts {
 		if a.ID.String()[14] != '7' || ids[a.ID.String()] {
@@ -56,6 +58,7 @@ func TestAccounts(t *testing.T) {
 
 // Production never has them, nor an environment nobody named.
 func TestRefusesProduction(t *testing.T) {
+	t.Parallel()
 	for _, env := range []config.Env{config.EnvProduction, "", "prod", "preview"} {
 		if seed.Allowed(env) {
 			t.Errorf("%q allowed", env)
@@ -75,6 +78,7 @@ func TestRefusesProduction(t *testing.T) {
 }
 
 func TestHolds(t *testing.T) {
+	t.Parallel()
 	for _, a := range seed.Accounts {
 		if got := seed.Holds(a); len(a.Memberships) == 0 && got != "No workspace" ||
 			len(a.Memberships) > 0 && !strings.Contains(got, a.Memberships[0].Workspace.Name) {

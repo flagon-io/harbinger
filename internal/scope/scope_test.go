@@ -12,6 +12,7 @@ var name = regexp.MustCompile(`^[a-z][a-z0-9-]*:(read|write)$`)
 // Every scope is named <resource>:<action>, once, says what it allows, and may be held by a session, which holds
 // every scope.
 func TestCatalog(t *testing.T) {
+	t.Parallel()
 	seen := map[string]bool{}
 	all := All()
 	for i, s := range all {

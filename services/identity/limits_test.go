@@ -33,6 +33,7 @@ func wrongCode(email string) string { return `{"email":"` + email + `","code":"0
 // One client may try to sign in only so often, whichever accounts it names, each of which is under its own limit;
 // another client isn't held back by it.
 func TestSignInsAreLimitedByClient(t *testing.T) {
+	t.Parallel()
 	a := newAPI(t)
 	for i := range identity.SignInsPerClient {
 		if rec := a.do("", http.MethodPost, "/sessions", wrongCode(address("spray"))); rec.Code != http.StatusUnauthorized {
@@ -57,6 +58,7 @@ func TestSignInsAreLimitedByClient(t *testing.T) {
 
 // One client may have only so many codes sent, by sign-up and sign-in together, whatever the addresses.
 func TestCodesAreLimitedByClient(t *testing.T) {
+	t.Parallel()
 	a := newAPI(t)
 	for i := range identity.CodesPerClient {
 		path, body := "/sign-in-codes", `{"email":"`+address("many")+`"}`
@@ -82,6 +84,7 @@ func TestCodesAreLimitedByClient(t *testing.T) {
 // On Fly, a public client is its Fly-Client-IP: forging the header www forwards people's addresses in buys it nothing.
 // www, on the private network, is believed: each person it forwards is a client of their own.
 func TestForwardedClientIsBelievedOnlyFromThePrivateNetwork(t *testing.T) {
+	t.Parallel()
 	a := newAPIIn(t, config.EnvProduction)
 	public := http.Header{}
 	public.Set(server.FlyClientIPHeader, newClient())
@@ -123,6 +126,7 @@ func TestForwardedClientIsBelievedOnlyFromThePrivateNetwork(t *testing.T) {
 // A client whose allowance is full again needs no row: counting deletes such rows as it goes, so the table holds only
 // clients within their window.
 func TestClientLimitsClearAsTheyGo(t *testing.T) {
+	t.Parallel()
 	a := newAPI(t)
 	pool := databasetest.Open(t, migrate.Source{Schema: identity.Name, FS: identity.New(nil, nil, identity.PwnedPasswords{}).Migrations()})
 	stale := make([]byte, 32)

@@ -10,6 +10,7 @@ const docsRoot = "../../web/docs"
 
 // The committed gallery is what make generate writes now: no email missing, changed or left over.
 func TestEmailGalleryIsCurrent(t *testing.T) {
+	t.Parallel()
 	emails, err := gallery(hosted())
 	if err != nil {
 		t.Fatal(err)
@@ -35,6 +36,7 @@ func TestEmailGalleryIsCurrent(t *testing.T) {
 
 // Writing the gallery twice gives the same files, and removes an email's files once it's gone.
 func TestWriteGallery(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	emails, err := gallery(hosted())
 	if err != nil {

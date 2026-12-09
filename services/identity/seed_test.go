@@ -30,6 +30,7 @@ func (a *api) seed(mode seed.Mode, accounts []seed.Account) {
 // Seeded, each account signs in with its published password, as the person written, at the address written alone,
 // verified; and seeding only what's missing, again, changes nothing and signs nobody out.
 func TestSeedMissingTwiceIsANoOp(t *testing.T) {
+	t.Parallel()
 	a := newAPI(t)
 	accounts := seededAccounts()
 	a.seed(seed.Missing, accounts)
@@ -64,6 +65,7 @@ func TestSeedMissingTwiceIsANoOp(t *testing.T) {
 // Resetting puts each account back as written: a changed password and name restored, and every session ended, its
 // own alone: another account's sessions stay.
 func TestSeedResetRestoresAndSignsOut(t *testing.T) {
+	t.Parallel()
 	a := newAPI(t)
 	accounts := seededAccounts()
 	ada, bob := accounts[0], accounts[1]
@@ -103,6 +105,7 @@ func TestSeedResetRestoresAndSignsOut(t *testing.T) {
 
 // Two seedings at once, as a deploy's and one by hand might be, take turns and both finish.
 func TestSeedConcurrently(t *testing.T) {
+	t.Parallel()
 	a := newAPI(t)
 	accounts := seededAccounts()
 	svc := identity.New(a.pool, nil, identity.PwnedPasswords{})
@@ -131,6 +134,7 @@ func TestSeedConcurrently(t *testing.T) {
 // A password the API wouldn't take is refused before anything is written, and an address that's another account's is
 // never taken from it.
 func TestSeedRefuses(t *testing.T) {
+	t.Parallel()
 	a := newAPI(t)
 	short := seededAccounts()[:1]
 	short[0].Password = "too short"

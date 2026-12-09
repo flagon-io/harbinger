@@ -65,6 +65,7 @@ func (m members) Membership(_ context.Context, user, workspace uuid.UUID) (auth.
 // coding agent acme alone. Its API token reaches her and acme, never globex; her MCP token reaches neither; a token
 // whose family is revoked, or that was never issued, reaches nothing.
 func TestTheEdgeProvesAccessTokens(t *testing.T) {
+	t.Parallel()
 	c := newConsent(t)
 	alice := uuid.NewV7()
 	acme, globex := databasetest.NewTenant(), databasetest.NewTenant()

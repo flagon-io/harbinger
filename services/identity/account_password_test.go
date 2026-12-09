@@ -45,6 +45,7 @@ func (a *api) putPassword(token, body string) *httptest.ResponseRecorder {
 // Changing a password takes the current one, signs out every other session of the person's and keeps this one,
 // revokes their tokens, and emails their primary address; nobody else's sessions or tokens change.
 func TestChangeYourPassword(t *testing.T) {
+	t.Parallel()
 	a := newAPI(t)
 	ada, bob := a.passwordPerson("ada"), a.passwordPerson("bob")
 	if !ada.User.HasPassword {
@@ -103,6 +104,7 @@ func TestChangeYourPassword(t *testing.T) {
 
 // Changing a password asks for a recent sign-in, and only a session may: never a token.
 func TestChangingAPasswordNeedsARecentSignIn(t *testing.T) {
+	t.Parallel()
 	a := newAPI(t)
 	ada := a.passwordPerson("ada")
 	writer, _ := a.plantToken(ada.User.ID, []string{"user:read", "user:write"}, nil)
@@ -126,6 +128,7 @@ func TestChangingAPasswordNeedsARecentSignIn(t *testing.T) {
 
 // Wrong current passwords count against the address's limit on passwords, as signing in does: past it, 429.
 func TestCurrentPasswordsAreLimited(t *testing.T) {
+	t.Parallel()
 	a := newAPI(t)
 	ada := a.passwordPerson("ada")
 	wrong := `{"current_password":"wrong wrong wrong wrong","password":"plum kettle orbit lantern meadow"}`
@@ -143,6 +146,7 @@ func TestCurrentPasswordsAreLimited(t *testing.T) {
 // Someone who signs in by codes alone sets a password without a current one, and can remove it again: then their
 // password signs nobody in, and a code still does.
 func TestSetAndRemoveAPassword(t *testing.T) {
+	t.Parallel()
 	a := newAPI(t)
 	ada := a.person("ada")
 	if ada.User.HasPassword {

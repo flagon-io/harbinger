@@ -17,6 +17,7 @@ import (
 // its own returning a mail.Message, never inline beside a send, and its EmailPreviews calls every one of them; so a
 // new email shows up in the gallery, or this fails.
 func TestEveryEmailHasAPreview(t *testing.T) {
+	t.Parallel()
 	for _, svc := range hosted() {
 		builders, previewed, inline := mailBuilders(t, filepath.Join("..", "..", "services", svc.Name()))
 		for _, pos := range inline {
@@ -44,6 +45,7 @@ func TestEveryEmailHasAPreview(t *testing.T) {
 // Every email has both parts, a plain text and an HTML, and every link and image in its HTML is absolute and https,
 // on www (the previews' layout is production's).
 func TestEveryEmailHasBothParts(t *testing.T) {
+	t.Parallel()
 	link := regexp.MustCompile(`(?:href|src)="([^"]*)"`)
 	for _, svc := range hosted() {
 		p, ok := svc.(mail.Previewer)

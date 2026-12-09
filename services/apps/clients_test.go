@@ -110,6 +110,7 @@ func expire(t *testing.T, pool *pgxpool.Pool, clientID string) {
 
 // Both documents resolve: an unverified public client of an app of its own, with the document's redirect URIs.
 func TestMetadataDocumentClients(t *testing.T) {
+	t.Parallel()
 	s, d, pool := newService(t)
 	for u, want := range map[string]string{
 		agentCLI:    "http://127.0.0.1/callback http://localhost/callback",
@@ -139,6 +140,7 @@ func TestMetadataDocumentClients(t *testing.T) {
 // A document is kept for its max-age, within 5 minutes and a day, and fetched again after; a changed document is a
 // new version, its redirect URIs replacing the old, and one changed back is the version it was.
 func TestMetadataDocumentCache(t *testing.T) {
+	t.Parallel()
 	s, d, pool := newService(t)
 	u := "https://agent.example/" + strings.ReplaceAll(time.Now().Format("150405.000000000"), ".", "") + "/client.json"
 	doc := func(redirect string) string {
@@ -190,6 +192,7 @@ func TestMetadataDocumentCache(t *testing.T) {
 // A document that fails a check is refused, and recorded nowhere: the next request fetches it again. A client_id
 // that isn't a metadata document's URL, or names no one, is never fetched.
 func TestMetadataDocumentRefused(t *testing.T) {
+	t.Parallel()
 	s, d, _ := newService(t)
 	base := "https://agent.example/refused-" + strings.ReplaceAll(time.Now().Format("150405.000000000"), ".", "")
 	for name, body := range map[string]string{

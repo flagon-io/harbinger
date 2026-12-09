@@ -10,6 +10,7 @@ import (
 // A session or a personal access token reaches every workspace, for the membership to decide; an OAuth access token
 // those its grant does; and a kind that doesn't say how it reaches one reaches none.
 func TestInWorkspace(t *testing.T) {
+	t.Parallel()
 	acme, globex := uuid.NewV7(), uuid.NewV7()
 	for _, tc := range []struct {
 		name         string
@@ -37,6 +38,7 @@ func TestInWorkspace(t *testing.T) {
 
 // Whatever a personal access token may be asked for, an OAuth access token may be too, with the same scopes.
 func TestUserTakesOAuthAccessTokens(t *testing.T) {
+	t.Parallel()
 	req := Required(User("workspaces:read"))
 	if !req.Takes(credential.Session) || !req.Takes(credential.PersonalAccessToken) ||
 		!req.Takes(credential.OAuthAccessToken) {

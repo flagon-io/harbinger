@@ -64,6 +64,7 @@ func decode(t *testing.T, rec *httptest.ResponseRecorder) toolResult {
 // the edge as the token's person: in a workspace its grant reaches, the operation's answer, and in another, the 404
 // as a tool error. A tool the token lacks scopes for is 403 with the challenge the spec's step-up reads.
 func TestTools(t *testing.T) {
+	t.Parallel()
 	h := New(discard(), testConfig, Edge{Credentials: fakeSessions{}, Workspaces: fakeWorkspaces{}}, whoService{})
 
 	rec := rpc(h, "hba_mcp", "tools/list", map[string]any{})
@@ -118,6 +119,7 @@ func TestTools(t *testing.T) {
 // Each MCP request counts once against the person's rate limit, a tool call included: the call isn't counted again
 // as it's dispatched. The dispatched request's access log line names the tool, under the MCP request's request_id.
 func TestToolCallsAreCountedAndLogged(t *testing.T) {
+	t.Parallel()
 	pool := databasetest.Open(t, ratelimit.Source())
 	var logs bytes.Buffer
 	log := slog.New(LogHandler(slog.NewJSONHandler(&logs, nil)))
@@ -174,6 +176,7 @@ func (o oauthFor) Membership(_ context.Context, user, workspace uuid.UUID) (auth
 
 // No operation for sessions alone, or asking for a recent sign-in, can be a tool: the API refuses to start.
 func TestToolsTakeOAuthAccessTokens(t *testing.T) {
+	t.Parallel()
 	for name, op := range map[string]func(huma.API) huma.Operation{
 		"sessions alone": func(huma.API) huma.Operation {
 			return huma.Operation{Security: auth.SessionOnly(), Extensions: httpapi.Tool()}
