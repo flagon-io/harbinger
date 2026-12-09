@@ -1,0 +1,69 @@
+package identity
+
+import (
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"net/http"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/flagon-io/harbinger/internal/auth"
+	"github.com/flagon-io/harbinger/internal/mail"
+	identityclient "github.com/flagon-io/harbinger/services/identity/client"
+	"github.com/flagon-io/harbinger/services/identity/internal/store"
+)
+
+// Internal is the service's internal endpoints, for the edge and other services through its client
+// (services/identity/client), in process or over the private network: never on the public API.
+func (s *Service) Internal() http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST "+identityclient.AuthenticatePath, s.authenticateEndpoint)
+	mux.HandleFunc("POST "+identityclient.MessagesPath, s.messagesEndpoint)
+	return mux
+}
+
+func (s *Service) authenticateEndpoint(w http.ResponseWriter, r *http.Request) {
+	var in identityclient.AuthenticateRequest
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&in); err != nil {
+		w.WriteHeader(http.StatusBadRequest)
+		return
+	}
+	p, err := s.Authenticate(r.Context(), in.Token)
+	switch {
+	case errors.Is(err, auth.ErrNoCredential):
+		w.WriteHeader(http.StatusUnauthorized)
+		return
+	case err != nil:
+		slog.ErrorContext(r.Context(), "authenticating", "error", err.Error())
+		w.WriteHeader(http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(identityclient.FromPrincipal(p))
+}
+
+// messagesEndpoint emails a person at their primary address, which another service never learns: it says what, and
+// to whom by ID.
+func (s *Service) messagesEndpoint(w http.ResponseWriter, r *http.Request) {
+	var in identityclient.Message
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&in); err != nil || in.Subject == "" ||
+		in.Text == "" {
+		w.WriteHeader(http.StatusBadRequest)
+		return
+	}
+	u, err := store.New(s.pool).UserByID(r.Context(), in.User)
+	if errors.Is(err, pgx.ErrNoRows) {
+		w.WriteHeader(http.StatusNotFound)
+		return
+	}
+	if err == nil {
+		err = s.mail.Send(r.Context(), mail.Message{To: u.Email, Subject: in.Subject, Text: in.Text})
+	}
+	if err != nil {
+		slog.ErrorContext(r.Context(), "sending a message", "error", err.Error())
+		w.WriteHeader(http.StatusInternalServerError)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}

@@ -45,6 +45,7 @@ import (
 	"github.com/flagon-io/harbinger/services/apps"
 	appsclient "github.com/flagon-io/harbinger/services/apps/client"
 	"github.com/flagon-io/harbinger/services/identity"
+	identityclient "github.com/flagon-io/harbinger/services/identity/client"
 	"github.com/flagon-io/harbinger/services/tenants"
 	tenantsclient "github.com/flagon-io/harbinger/services/tenants/client"
 	"github.com/flagon-io/harbinger/services/webhooks"
@@ -61,8 +62,9 @@ type platform struct {
 	limits   *ratelimit.Limiter
 	// appsClient is the edge's way to the apps service: in process, unless APPS_URL says where it runs.
 	appsClient *appsclient.Client
-	// tenantsClient is the edge's way to the tenants service, the same way.
-	tenantsClient *tenantsclient.Client
+	// tenantsClient and identityClient are the edge's ways to the tenants and identity services, the same way.
+	tenantsClient  *tenantsclient.Client
+	identityClient *identityclient.Client
 }
 
 func newPlatform(pool *pgxpool.Pool, sender mail.Sender, pwned identity.PwnedPasswords) platform {
@@ -70,6 +72,7 @@ func newPlatform(pool *pgxpool.Pool, sender mail.Sender, pwned identity.PwnedPas
 		apps: apps.New(pool), limits: ratelimit.New(pool, ratelimit.Default)}
 	p.appsClient = appsclient.New(rpc.InProcess(p.apps.Internal()))
 	p.tenantsClient = tenantsclient.New(rpc.InProcess(p.tenants.Internal()))
+	p.identityClient = identityclient.New(rpc.InProcess(p.identity.Internal()))
 	return p
 }
 
@@ -77,10 +80,10 @@ func (p platform) services() []service.Service {
 	return []service.Service{p.identity, p.tenants, p.webhooks, p.apps}
 }
 
-// edge wires the services that answer the edge's questions into it: who a credential is, and whether its user is in
-// a workspace. The platform never imports a service; this is where they meet.
+// edge wires the services that answer the edge's questions into it, each through its client: who a credential is,
+// and whether its user is in a workspace. The platform never imports a service; this is where they meet.
 func (p platform) edge() server.Edge {
-	return server.Edge{Credentials: credentials{identity: p.identity, apps: p.appsClient},
+	return server.Edge{Credentials: credentials{identity: p.identityClient, apps: p.appsClient},
 		Workspaces: p.tenantsClient, Limits: p.limits}
 }
 
@@ -104,11 +107,15 @@ func (p *platform) connect(in config.Internal) {
 	if u := in.URLs["tenants"]; u != "" {
 		p.tenantsClient = tenantsclient.New(rpc.Remote(u, in.Token))
 	}
+	if u := in.URLs["identity"]; u != "" {
+		p.identityClient = identityclient.New(rpc.Remote(u, in.Token))
+	}
 }
 
 // internal is each service's internal handler, by name: what the internal listener serves (rpc.Serve).
 func (p platform) internal() map[string]http.Handler {
-	return map[string]http.Handler{"apps": p.apps.Internal(), "tenants": p.tenants.Internal()}
+	return map[string]http.Handler{"apps": p.apps.Internal(), "identity": p.identity.Internal(),
+		"tenants": p.tenants.Internal()}
 }
 
 // run serves the API on cfg's address and, when in.Port is set, the services' internal endpoints on theirs, until ctx
