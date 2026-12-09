@@ -32,8 +32,10 @@ Chosen so nobody's asked about cookies on the site or the docs, and nothing pers
   anyone; memory persistence keeps both, and fingerprints no one.
 - **People are their user ID.** Someone signed in is identified by their user's UUID alone (`Identify`, in the account
   menu), and forgotten as they sign out; never a name or an address. A page loaded signed in starts PostHog as them,
-  rather than as someone new merged into them on every load. A workspace is an event's `workspace_id`. An anonymous
-  visitor never becomes a person.
+  rather than as someone new merged into them on every load. Signing in on a page doesn't merge that page's anonymous
+  visitor into them either (`reuseAnonymousId`): what someone did signed out stays anonymous, and a person never
+  gathers a new ID each time they sign in. A workspace is an event's `workspace_id`. An anonymous visitor never becomes
+  a person.
 - **No address, no location.** The proxy passes on only what describes an event's body: never the cookie, an
   authorization, or the visitor's address (`X-Forwarded-For`, `Fly-Client-IP`), and every event says `$geoip_disable`.
   So no country or city in web analytics: the price of PostHog never knowing where anyone is.
