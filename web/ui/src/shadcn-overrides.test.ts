@@ -48,7 +48,7 @@ const overrides: Override[] = [
       {
         file: "components/ui/button-group.tsx",
         has: /rounded-r-none/,
-        because: "a group squares its buttons' inner corners itself, which a slant would undo",
+        because: "a group squares its buttons' inner corners itself, which a cut corner would undo",
       },
     ],
   },

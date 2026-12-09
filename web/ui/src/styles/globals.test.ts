@@ -240,17 +240,19 @@ test("a button's shape comes from the brand, shaped only where the browser can, 
   for (const v of ["shape", "case", "tracking"]) assert.match(cta, new RegExp(`--control-${v}: var\\(--cta-${v}\\);`));
 });
 
-test("flare's buttons slant forward, the marketing site's further, and are square where they can't", () => {
+test("flare's buttons cut two corners, the marketing site's deeper, and are square where they can't", () => {
   const flare = readFileSync(new URL("../themes/flare.css", import.meta.url), "utf8");
   assert.match(flare, /--control-radius: 0;/);
   assert.match(flare, /--control-corner-shape: bevel;/);
-  const slant = (token: string) => {
-    // The top-left and bottom-right corners, beveled the full height: one straight side each, leaning the same way.
-    const m = new RegExp(`${token}: ([\\d.]+)em 0 \\1em 0 / 100% 0 100% 0;`).exec(flare);
-    assert.ok(m, `${token} slants both sides alike`);
-    return Number(m[1]);
+  const cut = (token: string) => {
+    // The top-left and bottom-right corners, beveled as deep as they're wide: a 45° cut each, the sides left straight.
+    const m = new RegExp(`${token}: ([\\d.]+)em 0 \\1em 0;`).exec(flare);
+    assert.ok(m, `${token} cuts two opposite corners alike, at 45°`);
+    const depth = Number(m[1]);
+    assert.ok(depth < 1, `${token} cuts a corner, not a side`);
+    return depth;
   };
-  assert.ok(slant("--control-shape") < slant("--cta-shape"), "the app leans less than the marketing site");
+  assert.ok(cut("--control-shape") < cut("--cta-shape"), "the app's cut is slighter than the marketing site's");
   assert.match(flare, /--control-case: none;/, "the app's labels are in sentence case");
   assert.match(flare, /--cta-case: uppercase;/, "the marketing site's are in capitals");
 });

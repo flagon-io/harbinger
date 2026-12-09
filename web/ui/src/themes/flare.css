@@ -25,16 +25,16 @@
 
   /* The interface's corners. */
   --radius: 0.625rem;
-  /* The slant: a button is a parallelogram leaning forward, as the blade does, its two sides cut straight by beveling
-     the top-left and bottom-right corners the button's full height. Measured in the button's text size, so a smaller
-     button leans less. The app's lean is slight and its labels in sentence case; the marketing site's (cta) leans
-     about 20°, its labels in tracked capitals. Where a browser can't shape a corner, a button is square. */
+  /* The cut: a button's top-left and bottom-right corners are clipped at 45°, the blade's diagonal, its two sides
+     left straight. Measured in the button's text size, so a smaller button's cut is smaller. The app's cut is slight
+     and its labels in sentence case; the marketing site's (cta) is deeper, its labels in tracked capitals. Where a
+     browser can't shape a corner, a button is square. */
   --control-radius: 0;
-  --control-shape: 0.6em 0 0.6em 0 / 100% 0 100% 0;
+  --control-shape: 0.45em 0 0.45em 0;
   --control-corner-shape: bevel;
   --control-case: none;
   --control-tracking: normal;
-  --cta-shape: 1.15em 0 1.15em 0 / 100% 0 100% 0;
+  --cta-shape: 0.7em 0 0.7em 0;
   --cta-case: uppercase;
   --cta-tracking: 0.08em;
   /* The streak: the mark's blade drawn free of the H, a crescent that tapers to a point at its tail and runs to the
