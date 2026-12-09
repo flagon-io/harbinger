@@ -3,7 +3,7 @@ import { connection } from "next/server";
 import type { Metadata } from "next";
 import { Suspense } from "react";
 
-import { comingSoon, loadEnvironment } from "@harbinger/config";
+import { comingSoon } from "@harbinger/config";
 import { ComingSoon } from "@harbinger/ui/components/coming-soon";
 import { cta } from "@harbinger/ui/components/cta";
 
@@ -13,7 +13,6 @@ import { Closer, MarketingPage, PageHero, PageHeroSkeleton, Section } from "./ma
 import { AgentDrawing, ContactsMock, IsolationDrawing, LogDrawing, ModulesMock, PeopleDrawing } from "./mocks";
 import { AreaGrid, ToolKinds } from "./modules";
 import { publicPage } from "@harbinger/ui/lib/metadata";
-import { cornerLines } from "@/lib/corners";
 import { pages } from "@/lib/pages";
 
 export const metadata: Metadata = publicPage(pages.home);
@@ -74,7 +73,7 @@ function Landing() {
         lede="Sales, service, marketing, operations, work, people and finance, as modules you switch on, on one modern core. Use all of it, or just the parts you need: it works with what you already have."
         note="Free every month, then pay for what you use."
         aside={<ContactsMock />}
-        corners={cornerLines(loadEnvironment(process.env), process.env.FLY_REGION, new Date())}
+        corners
       >
         <AppLink path="/signup" className={cta()}>
           Get started free

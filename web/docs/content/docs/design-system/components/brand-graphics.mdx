@@ -13,13 +13,12 @@ Ours. The brand's graphics built from the module, a square as wide as the mark's
 
 - **`Module`**: one module, 18 pixels square unless `className` sizes it.
 - **`ModuleCorners`**: four modules framing their positioned parent, inset from its edges (10 pixels square, 12 in, on
-  a phone; 18 square, 40 in, from `lg` up), with `start` and `end`, the corner's lines of fact, between the bottom two.
-  The parent's padding keeps its content clear of them.
+  a phone; 18 square, 40 in, from `lg` up). The parent's padding keeps its content clear of them.
 - **`Signal`**: one module with four square rings spreading out from it, each thinner and fainter, the innermost in the
   mark's color. Static, square, sized by `className`; its rings' widths are pixels at any size.
 
-Each draws in the mark's color, `--mark`: Acid on void, its deep shade on bone, where Acid itself is about 1.2:1. The
-corners' lines are read by assistive technology; everything else is hidden from it.
+Each draws in the mark's color, `--mark`: Acid on void, its deep shade on bone, where Acid itself is about 1.2:1, and
+each is hidden from assistive technology.
 
 **Not for:** the signed-in app, which stays plain. They're for the marketing site's heroes and print. How they're used
 is the docs' [Brand](/brand/module) section.
@@ -30,6 +29,6 @@ import { Module, ModuleCorners, Signal } from "@harbinger/ui/components/brand-gr
 
 ## House rules
 
-- Only facts in the corners' lines, read as the page is served: never a made-up coordinate or version.
+- The corners are the frame alone: nothing written between them.
 - The signal is a background: behind the content, hidden where it would crowd a headline, never under text that has to
   be read.

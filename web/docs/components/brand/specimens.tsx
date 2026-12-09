@@ -272,11 +272,11 @@ export function ModuleFromMark() {
   );
 }
 
-/** A hero in small: the corners, their lines of fact, and the signal behind the line that matters. */
+/** A hero in small: the corners, and the signal behind the line that matters. */
 export function FramedHero() {
   return (
     <Themed className="flex h-96 items-center p-14">
-      <ModuleCorners start="staging · iad" end="MIT · ©2026 Flagon, Inc." />
+      <ModuleCorners />
       <Signal className="absolute top-1/2 right-0 -z-10 w-96 translate-x-1/4 -translate-y-1/2" />
       <p className="max-w-64 type-display text-5xl/display">The line that matters.</p>
     </Themed>

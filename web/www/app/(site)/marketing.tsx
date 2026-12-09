@@ -38,7 +38,7 @@ const heroStreak = "ms-16 h-28 bleed-end sm:h-36 lg:col-start-2 lg:row-start-1 l
 
 /**
  * A page's opening: its one heading, huge, the line under it, what to do next, and beside it what the page shows.
- * With `corners`, framed by the brand's modules, their lines of fact between the bottom two, and the signal behind.
+ * With `corners`, framed by the brand's modules, with the signal behind.
  */
 export function PageHero({
   eyebrow,
@@ -55,11 +55,11 @@ export function PageHero({
   children?: React.ReactNode;
   note?: React.ReactNode;
   aside?: React.ReactNode;
-  corners?: { start?: React.ReactNode; end?: React.ReactNode };
+  corners?: boolean;
 }) {
   return (
     <section className={cn("relative isolate", corners ? "overflow-clip" : "overflow-x-clip")}>
-      {corners && <ModuleCorners {...corners} />}
+      {corners && <ModuleCorners />}
       <div className={cn(heroGrid, corners ? heroFramed : heroPlain)}>
         {corners && (
           // In the streak's cell, behind everything: the streak goes up from the signal's middle.
