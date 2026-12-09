@@ -1,29 +1,81 @@
 import Link from "next/link";
 import { connection } from "next/server";
+import { Suspense } from "react";
 
 import { comingSoon, loadEnvironment, siteUrls } from "@harbinger/config";
 import { Separator } from "@harbinger/ui/components/ui/separator";
 
-// The site's footer: a little about Harbinger, then the fine print. Before launch, only the fine print's first line:
-// every other page redirects home. Rendered per request (Suspense in the layout): one image runs in every environment.
-export async function Footer() {
+import { flagonUrl, licenseUrl, repoUrl, trademarksUrl } from "@/lib/marketing";
+
+// The site's footer: a little about Harbinger, what else the site has, then the fine print. Before launch, only the
+// copyright: every other page redirects home.
+//
+// What's decided per request (one image runs in every environment) is only whether it's coming soon, the docs' address
+// and the year, so the footer streams in, but its fallback is the same footer with those left blank: the docs links as
+// their text, the year as invisible digits of the same width. Nothing moves when the real one lands.
+export function Footer() {
+  return (
+    <Suspense fallback={<SiteFooter />}>
+      <LiveFooter />
+    </Suspense>
+  );
+}
+
+async function LiveFooter() {
   await connection();
   const year = new Date().getFullYear();
-  const copyright = <p>&copy; {year} Flagon, Inc.</p>;
   if (comingSoon(process.env)) {
     return (
       <footer className="border-t">
-        <div className="mx-auto max-w-page px-4 py-6 text-sm text-muted-foreground md:px-6">{copyright}</div>
+        <div className="mx-auto max-w-page px-4 py-6 text-sm text-muted-foreground md:px-6">
+          <Copyright year={year} />
+        </div>
       </footer>
     );
   }
-  const { docs } = siteUrls(loadEnvironment(process.env));
-  const columns = [
+  return <SiteFooter docs={siteUrls(loadEnvironment(process.env)).docs} year={year} />;
+}
+
+function Copyright({ year }: { year?: number }) {
+  return (
+    <p>
+      &copy; <span className="tabular-nums">{year ?? <span className="invisible">0000</span>}</span> Flagon, Inc.
+    </p>
+  );
+}
+
+type FooterLink = { label: string; href: string } | { label: string; docs: string };
+
+const linkClass = "text-muted-foreground hover:text-foreground";
+
+// The open site's footer. Without docs (the fallback, before the address is known) a docs link is its text alone, at
+// the same place and size.
+function SiteFooter({ docs, year }: { docs?: string; year?: number }) {
+  const columns: { title: string; links: FooterLink[] }[] = [
     {
       title: "Product",
       links: [
-        { label: "Docs", href: docs },
-        { label: "API reference", href: `${docs}/api/reference` },
+        { label: "Platform", href: "/platform" },
+        { label: "Cloud", href: "/cloud" },
+        { label: "Pricing", href: "/pricing" },
+        { label: "Changelog", href: "/changelog" },
+      ],
+    },
+    {
+      title: "Open source",
+      links: [
+        { label: "GitHub", href: repoUrl },
+        { label: "Docs", docs: "" },
+        { label: "API reference", docs: "/api/reference" },
+        { label: "Contributing", href: "/open-source#contributing" },
+      ],
+    },
+    {
+      title: "Company",
+      links: [
+        { label: "About", href: "/about" },
+        { label: "Contact", href: "/contact" },
+        { label: "Flagon, Inc.", href: flagonUrl },
       ],
     },
     {
@@ -32,46 +84,67 @@ export async function Footer() {
         { label: "Terms", href: "/terms" },
         { label: "Privacy", href: "/privacy" },
         { label: "Security", href: "/security" },
+        { label: "Trademarks", href: trademarksUrl },
       ],
     },
   ];
   return (
     <footer className="border-t">
-      <div className="mx-auto flex max-w-page flex-col gap-10 px-4 py-12 md:flex-row md:justify-between md:px-6">
+      <div className="mx-auto flex max-w-page flex-col gap-10 px-4 py-12 md:px-6 lg:flex-row lg:justify-between">
         <div className="flex max-w-xs flex-col gap-2">
           <Link href="/" className="font-display text-xl">
             Harbinger
           </Link>
           <p className="text-sm text-muted-foreground">The platform a business runs on.</p>
         </div>
-        <div className="flex gap-16">
+        <nav aria-label="Footer" className="grid grid-cols-2 gap-x-8 gap-y-10 sm:grid-cols-4 lg:gap-x-16">
           {columns.map((column) => (
             <div key={column.title} className="flex flex-col gap-3 text-sm">
-              <p className="font-medium">{column.title}</p>
-              {column.links.map((link) => (
-                <a key={link.label} href={link.href} className="text-muted-foreground hover:text-foreground">
-                  {link.label}
-                </a>
-              ))}
+              <h2 className="font-medium">{column.title}</h2>
+              <ul className="flex flex-col gap-3">
+                {column.links.map((link) => (
+                  <li key={link.label}>
+                    <FooterAnchor link={link} docs={docs} />
+                  </li>
+                ))}
+              </ul>
             </div>
           ))}
-        </div>
+        </nav>
       </div>
       <Separator />
       <div className="mx-auto flex max-w-page flex-col gap-3 px-4 py-6 text-sm text-muted-foreground md:flex-row md:items-center md:justify-between md:px-6">
-        {copyright}
-        <nav className="flex flex-wrap gap-x-6 gap-y-2">
-          <Link href="/terms" className="hover:text-foreground">
-            Terms
-          </Link>
-          <Link href="/privacy" className="hover:text-foreground">
-            Privacy
-          </Link>
-          <Link href="/security" className="hover:text-foreground">
-            Security
-          </Link>
-        </nav>
+        <Copyright year={year} />
+        <p>
+          Open source under the{" "}
+          <a href={licenseUrl} className="underline underline-offset-4 hover:text-foreground">
+            MIT License
+          </a>
+          .
+        </p>
       </div>
     </footer>
+  );
+}
+
+// A page here is a Link; another site, a plain anchor; the docs, an anchor once their address is known.
+function FooterAnchor({ link, docs }: { link: FooterLink; docs?: string }) {
+  if ("docs" in link) {
+    return docs === undefined ? (
+      <span className={linkClass}>{link.label}</span>
+    ) : (
+      <a href={`${docs}${link.docs}`} className={linkClass}>
+        {link.label}
+      </a>
+    );
+  }
+  return link.href.startsWith("/") ? (
+    <Link href={link.href} className={linkClass}>
+      {link.label}
+    </Link>
+  ) : (
+    <a href={link.href} className={linkClass}>
+      {link.label}
+    </a>
   );
 }

@@ -15,3 +15,31 @@ export const trademarksUrl = `${repoUrl}/blob/main/TRADEMARKS.md`;
 
 /** Where a bug or a request goes. */
 export const issuesUrl = `${repoUrl}/issues`;
+
+/** What the header links to before the docs, which are on a site of their own. */
+export const mainLinks = [
+  { label: "Platform", href: "/platform" },
+  { label: "Pricing", href: "/pricing" },
+  { label: "Open source", href: "/open-source" },
+] as const;
+
+/**
+ * Every public page, in the order the sitemap lists them: what the site says about Harbinger, then signing up and
+ * in, then the fine print. Before launch only / is open (comingSoonRedirect sends the rest there), and the sitemap
+ * lists only it.
+ */
+export const publicPaths = [
+  "/",
+  "/platform",
+  "/cloud",
+  "/pricing",
+  "/open-source",
+  "/about",
+  "/changelog",
+  "/contact",
+  "/signup",
+  "/login",
+  "/privacy",
+  "/security",
+  "/terms",
+] as const;
