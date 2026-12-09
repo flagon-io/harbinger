@@ -109,6 +109,7 @@ export function SignupForm({ returnTo }: { returnTo?: string }) {
                     type="email"
                     autoComplete="email"
                     required
+                    // eslint-disable-next-line jsx-a11y/no-autofocus -- the page is this form: focus starts in its first field
                     autoFocus
                     className={tapHeight}
                     defaultValue={state.values?.email}

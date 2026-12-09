@@ -36,6 +36,10 @@ export function AddEmail({ disabled = false }: { disabled?: boolean }) {
   const [result, setResult] = useState<AddEmailResult>();
   const [added, setAdded] = useState<Email>();
   const form = useRef<HTMLFormElement>(null);
+  // Where focus goes back to on closing (the field's autoFocus takes it before the dialog notes where it came from),
+  // unless the address was added: then the verify dialog has it, and gives it back here itself.
+  const opener = useRef<HTMLButtonElement>(null);
+  const handedOn = useRef(false);
   const failed = result && !result.ok ? result : undefined;
   useFocusFirstInvalid(form, failed);
 
@@ -54,6 +58,7 @@ export function AddEmail({ disabled = false }: { disabled?: boolean }) {
     setResult(res);
     if (res.ok) {
       renew();
+      handedOn.current = true;
       setOpen(false);
       setAdded(res.email);
     }
@@ -63,8 +68,10 @@ export function AddEmail({ disabled = false }: { disabled?: boolean }) {
     <>
       <Button
         size="sm"
+        ref={opener}
         disabled={disabled}
         onClick={() => {
+          handedOn.current = false;
           setResult(undefined);
           setOpen(true);
         }}
@@ -73,7 +80,7 @@ export function AddEmail({ disabled = false }: { disabled?: boolean }) {
         Add an address
       </Button>
       <Dialog open={open} onOpenChange={(next) => !pending && setOpen(next)}>
-        <DialogContent className="sm:max-w-md">
+        <DialogContent className="sm:max-w-md" finalFocus={() => (handedOn.current ? false : opener.current)}>
           <form ref={form} onSubmit={submit} className="flex flex-col gap-4">
             <DialogHeader>
               <DialogTitle>Add an address</DialogTitle>
@@ -88,7 +95,16 @@ export function AddEmail({ disabled = false }: { disabled?: boolean }) {
             />
             <FormField id="add-email" label="Email" error={errorFor(failed?.errors, "email")}>
               {(control) => (
-                <Input {...control} type="email" name="email" autoComplete="email" required maxLength={254} autoFocus />
+                <Input
+                  {...control}
+                  type="email"
+                  name="email"
+                  autoComplete="email"
+                  required
+                  maxLength={254}
+                  // eslint-disable-next-line jsx-a11y/no-autofocus -- the dialog just opened: focus goes to its first field
+                  autoFocus
+                />
               )}
             </FormField>
             <DialogFooter>
@@ -103,7 +119,9 @@ export function AddEmail({ disabled = false }: { disabled?: boolean }) {
           </form>
         </DialogContent>
       </Dialog>
-      {added && <VerifyDialog key={added.id} email={added} open onOpenChange={() => setAdded(undefined)} />}
+      {added && (
+        <VerifyDialog key={added.id} email={added} open onOpenChange={() => setAdded(undefined)} finalFocus={opener} />
+      )}
     </>
   );
 }

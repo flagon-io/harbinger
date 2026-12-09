@@ -101,7 +101,6 @@ export function NewTokenForm({ scopes }: { scopes: readonly Scope[] }) {
               {...control}
               name="name"
               required
-              autoFocus
               maxLength={100}
               autoComplete="off"
               data-1p-ignore

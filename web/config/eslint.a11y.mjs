@@ -9,7 +9,6 @@ import jsxA11y from "eslint-plugin-jsx-a11y";
 // Two are off, as they can't see the content of an element passed as a component's `render` prop (Base UI's way of
 // making a menu item a link, <DropdownMenuItem render={<a href={docs} />}>Docs</DropdownMenuItem>), and would flag
 // every one. The axe scan (web/a11y) checks the same thing in the page itself: every link and heading has a name.
-// no-autofocus waits for where autofocus belongs to be settled, in its own change.
 export function a11y({ registered = false } = {}) {
   return {
     files: ["**/*.{ts,tsx}"],
@@ -18,7 +17,6 @@ export function a11y({ registered = false } = {}) {
       ...jsxA11y.flatConfigs.strict.rules,
       "jsx-a11y/anchor-has-content": "off",
       "jsx-a11y/heading-has-content": "off",
-      "jsx-a11y/no-autofocus": "off",
     },
   };
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { type FormEvent, useRef, useState } from "react";
+import { type FormEvent, type RefObject, useRef, useState } from "react";
 
 import { FormField } from "@harbinger/ui/components/form-field";
 import { Button } from "@harbinger/ui/components/ui/button";
@@ -32,10 +32,12 @@ export function StepUpDialog({
   account,
   open,
   onDone,
+  finalFocus,
 }: {
   account: Account;
   open: boolean;
   onDone: (confirmed: boolean) => void;
+  finalFocus: RefObject<HTMLElement | null>;
 }) {
   const [way, setWay] = useState<Way>("password");
   const [password, setPassword] = useState("");
@@ -82,7 +84,7 @@ export function StepUpDialog({
 
   return (
     <Dialog open={open} onOpenChange={(next) => !next && !pending && onDone(false)}>
-      <DialogContent className="sm:max-w-md" showCloseButton={!pending}>
+      <DialogContent className="sm:max-w-md" showCloseButton={!pending} finalFocus={finalFocus}>
         <DialogHeader>
           <DialogTitle>Confirm access</DialogTitle>
           <DialogDescription>
@@ -109,6 +111,7 @@ export function StepUpDialog({
                     type="password"
                     autoComplete="current-password"
                     required
+                    // eslint-disable-next-line jsx-a11y/no-autofocus -- the dialog just opened: focus goes to its first field
                     autoFocus
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
@@ -142,6 +145,7 @@ export function StepUpDialog({
                     inputMode="numeric"
                     pattern="^[0-9]*$"
                     autoComplete="one-time-code"
+                    // eslint-disable-next-line jsx-a11y/no-autofocus -- the dialog just opened: focus goes to its first field
                     autoFocus
                     disabled={pending || !sent}
                     value={code}

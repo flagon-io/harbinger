@@ -31,6 +31,8 @@ import { invite } from "./actions";
 export function InviteDialog({ workspaceId, roles }: { workspaceId: string; roles: string[] }) {
   const [stamp, renew] = useIdempotencyKey();
   const [open, setOpen] = useState(false);
+  // Where focus goes back to on closing: the field's autoFocus takes it before the dialog notes where it came from.
+  const opener = useRef<HTMLButtonElement>(null);
   const [pending, setPending] = useState(false);
   const [result, setResult] = useState<ActionResult>();
   const form = useRef<HTMLFormElement>(null);
@@ -55,6 +57,7 @@ export function InviteDialog({ workspaceId, roles }: { workspaceId: string; role
   return (
     <>
       <Button
+        ref={opener}
         size="sm"
         onClick={() => {
           setResult(undefined);
@@ -65,7 +68,7 @@ export function InviteDialog({ workspaceId, roles }: { workspaceId: string; role
         Invite someone
       </Button>
       <Dialog open={open} onOpenChange={(next) => !pending && setOpen(next)}>
-        <DialogContent className="sm:max-w-md">
+        <DialogContent className="sm:max-w-md" finalFocus={opener}>
           <form ref={form} onSubmit={submit} className="flex flex-col gap-4">
             <DialogHeader>
               <DialogTitle>Invite someone</DialogTitle>
@@ -81,7 +84,16 @@ export function InviteDialog({ workspaceId, roles }: { workspaceId: string; role
             />
             <FormField id="invite-email" label="Email" error={errorFor(failed?.errors, "email")}>
               {(control) => (
-                <Input {...control} type="email" name="email" autoComplete="off" required maxLength={254} autoFocus />
+                <Input
+                  {...control}
+                  type="email"
+                  name="email"
+                  autoComplete="off"
+                  required
+                  maxLength={254}
+                  // eslint-disable-next-line jsx-a11y/no-autofocus -- the dialog just opened: focus goes to its first field
+                  autoFocus
+                />
               )}
             </FormField>
             <FormField id="invite-role" label="Role" error={errorFor(failed?.errors, "role")}>

@@ -89,6 +89,7 @@ function PasswordForm({
               type: "email",
               autoComplete: "username",
               required: true,
+              // The page is this form: focus starts in its first field (spread, so no-autofocus can't see it).
               autoFocus: true,
               className: tapHeight,
               value: email,
@@ -182,6 +183,7 @@ function CodeForm({ email, setEmail, returnTo, onBack }: EmailProps & { onBack: 
               type="email"
               autoComplete="username"
               required
+              // eslint-disable-next-line jsx-a11y/no-autofocus -- the page is this form: focus starts in its first field
               autoFocus
               className={tapHeight}
               value={email}

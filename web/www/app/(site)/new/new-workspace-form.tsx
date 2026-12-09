@@ -59,6 +59,7 @@ export function NewWorkspaceForm({ first, host }: { first: boolean; host: string
                   placeholder="Acme Supply"
                   maxLength={100}
                   required
+                  // eslint-disable-next-line jsx-a11y/no-autofocus -- the page is this form: focus starts in its first field
                   autoFocus
                   value={name}
                   onChange={(e) => setName(e.target.value)}

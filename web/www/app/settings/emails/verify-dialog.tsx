@@ -1,6 +1,6 @@
 "use client";
 
-import { type FormEvent, useRef, useState } from "react";
+import { type FormEvent, type RefObject, useRef, useState } from "react";
 
 import { FormField } from "@harbinger/ui/components/form-field";
 import { Button } from "@harbinger/ui/components/ui/button";
@@ -29,10 +29,13 @@ export function VerifyDialog({
   email,
   open,
   onOpenChange,
+  finalFocus,
 }: {
   email: { id: string; email: string };
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  // What opened it, for focus to go back to: its field's autoFocus takes focus before the dialog notes where it came from.
+  finalFocus: RefObject<HTMLElement | null>;
 }) {
   const [code, setCode] = useState("");
   const [pending, setPending] = useState(false);
@@ -71,7 +74,7 @@ export function VerifyDialog({
   const codeError = errorFor(failed?.errors, "code");
   return (
     <Dialog open={open} onOpenChange={(next) => !pending && onOpenChange(next)}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="sm:max-w-md" finalFocus={finalFocus}>
         <form ref={form} onSubmit={submit} className="flex flex-col gap-4">
           <DialogHeader>
             <DialogTitle>Verify your address</DialogTitle>
@@ -94,6 +97,7 @@ export function VerifyDialog({
                 inputMode="numeric"
                 pattern="^[0-9]*$"
                 autoComplete="one-time-code"
+                // eslint-disable-next-line jsx-a11y/no-autofocus -- the dialog just opened: focus goes to its first field
                 autoFocus
                 disabled={pending}
                 value={code}
