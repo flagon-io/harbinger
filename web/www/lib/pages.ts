@@ -76,7 +76,14 @@ export const pages = {
     eyebrow: "Legal",
     ownImage: true,
   },
-  security: { title: "Security", path: "/security", eyebrow: "Legal", ownImage: true },
+  security: {
+    title: "Security",
+    description:
+      "A draft of how Harbinger keeps your data safe and each workspace apart, what's built and what's still to come, and how to report a vulnerability.",
+    path: "/security",
+    eyebrow: "Legal",
+    ownImage: true,
+  },
   terms: {
     title: "Terms of Service",
     description:

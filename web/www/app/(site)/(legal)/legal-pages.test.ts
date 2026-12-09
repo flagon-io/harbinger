@@ -72,6 +72,19 @@ const pages = {
       "contact",
     ],
   },
+  security: {
+    file: "./security/page.tsx",
+    sections: [
+      "report",
+      "workspaces-apart",
+      "signing-in",
+      "tokens-and-apps",
+      "security-log",
+      "in-transit",
+      "every-plan",
+      "open-source",
+    ],
+  },
 } as const;
 
 const html = Object.fromEntries(
@@ -148,4 +161,20 @@ test("terms: the plans as the pricing says them, from its own numbers", async ()
 test("terms: the code's license is separate, and no uptime guarantee is promised", () => {
   assert.match(section(html.terms, "open-source"), /MIT License/);
   assert.match(section(html.terms, "availability"), /No plan comes with an uptime guarantee/);
+});
+
+test("security: says first how to report a vulnerability privately, where security.txt points", () => {
+  const report = section(html.security, "report");
+  assert.ok(html.security.indexOf('id="report"') < html.security.indexOf('id="workspaces-apart"'));
+  assert.match(report, /href="https:\/\/github\.com\/flagon-io\/harbinger\/security\/advisories\/new"/);
+  assert.ok(report.indexOf("security/advisories/new") < report.indexOf("mailto:"), "GitHub first, email the fallback");
+  assert.match(report, /href="mailto:hello@useharbinger\.com"/);
+  assert.match(report, /href="\/\.well-known\/security\.txt"/);
+});
+
+test("security: says what's built, what's still to come, and claims no audit it hasn't had", () => {
+  assert.match(section(html.security, "workspaces-apart"), /row-level security turned on and forced/);
+  assert.match(section(html.security, "signing-in"), /passwords known from breaches/);
+  assert.match(section(html.security, "every-plan"), /two-factor authentication and passkeys come next/);
+  assert.match(section(html.security, "open-source"), /don&#x27;t hold security certifications or third-party audits/);
 });
