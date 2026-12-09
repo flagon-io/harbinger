@@ -1,0 +1,42 @@
+package tenants_test
+
+import (
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"uuid"
+
+	"github.com/flagon-io/harbinger/internal/auth"
+	"github.com/flagon-io/harbinger/internal/rpc"
+	tenantsclient "github.com/flagon-io/harbinger/services/tenants/client"
+)
+
+// The client answers the edge's question as the service does, in process and remotely behind the internal token:
+// alice owns acme, bob globex, and neither is in the other's.
+func TestClient(t *testing.T) {
+	a := newAPI(t)
+	alice, bob := uuid.NewV7(), uuid.NewV7()
+	acme := uuid.MustParse(a.create(alice, "Acme Supply", slug("acme")).ID)
+	globex := uuid.MustParse(a.create(bob, "Globex", slug("globex")).ID)
+
+	token := strings.Repeat("t", rpc.MinTokenLength)
+	srv := httptest.NewServer(rpc.Guard(token, a.svc.Internal()))
+	defer srv.Close()
+	for name, c := range map[string]*tenantsclient.Client{
+		"in process": tenantsclient.New(rpc.InProcess(a.svc.Internal())),
+		"remote":     tenantsclient.New(rpc.Remote(srv.URL, token)),
+	} {
+		if m, err := c.Membership(t.Context(), alice, acme); err != nil || m.Workspace != acme || m.Role != auth.RoleOwner {
+			t.Errorf("%s: alice in acme: %+v %v", name, m, err)
+		}
+		for _, tc := range []struct{ user, workspace uuid.UUID }{{alice, globex}, {bob, acme}, {alice, uuid.NewV7()}} {
+			if _, err := c.Membership(t.Context(), tc.user, tc.workspace); err != auth.ErrNoWorkspace {
+				t.Errorf("%s: %v in %v: %v, want ErrNoWorkspace", name, tc.user, tc.workspace, err)
+			}
+		}
+	}
+	if _, err := tenantsclient.New(rpc.Remote(srv.URL, strings.Repeat("u", rpc.MinTokenLength))).
+		Membership(t.Context(), alice, acme); err == nil || err == auth.ErrNoWorkspace {
+		t.Errorf("another token: %v, want a failure to tell", err)
+	}
+}
