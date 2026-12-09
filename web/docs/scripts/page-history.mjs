@@ -3,12 +3,14 @@
 // git and the whole history are: before `next dev`, `next build` and the typecheck, and in CI on a full clone before
 // the image is built. Where git can't say (no repository, as inside the Docker build, or a shallow clone, whose one
 // commit would claim every page), it leaves the file as it is, or writes an empty one if there's none, so the build
-// never fails for want of history.
+// never fails for want of history. Each change carries its commit, for a link to it and its subject, and its author's
+// GitHub username where GitHub can say (lib/git-history.ts), for a link to their profile.
 import { execFileSync } from "node:child_process";
 import { existsSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { credited, LOG_FORMAT, loginFinder, parseLog } from "../lib/git-history.ts";
 import { contentRoots } from "../lib/repo-docs.ts";
 
 const app = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -40,19 +42,13 @@ try {
 }
 
 const history = {};
+const findLogin = loginFinder();
 for (const file of files) {
-  // Newest first, followed through renames, so moving a page never makes the mover its writer. Names only: an
-  // author's email never leaves git.
-  const log = git("log", "--follow", "--no-merges", "--format=%cI%x1f%aN", "--", join(root, file))
-    .trim()
-    .split("\n")
-    .filter(Boolean)
-    .map((line) => {
-      const [date, author] = line.split("\x1f");
-      return { date, author };
-    });
+  // Newest first, followed through renames, so moving a page never makes the mover its writer. An author's email is
+  // only how their GitHub account is found: it never reaches the file.
+  const log = parseLog(git("log", "--follow", "--no-merges", `--format=${LOG_FORMAT}`, "--", join(root, file)));
   if (log.length === 0) continue; // written but never committed
-  history[file] = { created: log.at(-1), updated: log[0] };
+  history[file] = { created: credited(log.at(-1), findLogin), updated: credited(log[0], findLogin) };
 }
 writeFileSync(out, `${JSON.stringify(history, null, 2)}\n`);
 console.log(`page history: ${Object.keys(history).length} pages`);

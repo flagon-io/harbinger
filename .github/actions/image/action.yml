@@ -42,9 +42,13 @@ runs:
         fi
 
     # The docs credit each page's writer and last editor, from git: the caller checks out the whole history for them.
+    # The workflow's own token lets the GitHub CLI say who each author is on GitHub, for a link to their profile: no
+    # secret of ours, and without it the credits show names alone.
     - name: Write the docs' page history
       if: inputs.app == 'docs'
       shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
       run: node web/docs/scripts/page-history.mjs
 
     - uses: docker/setup-buildx-action@v4
