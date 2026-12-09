@@ -71,6 +71,18 @@ export function refreshesSession(request: {
   return !notPages.test(pathname) && !last.includes(".");
 }
 
+/**
+ * Where the proxy sends home (/) for someone with a session, before anything is drawn (app/home/route.ts): it answers
+ * with a redirect to where they land, so a signed-in person never sees the site's frame on the way to their workspace.
+ * Never seen in the address bar: the proxy rewrites to it. A reserved slug, so no workspace can shadow it.
+ */
+export const HOME_PATH = "/home";
+
+/** Whether the proxy hands a request to HOME_PATH: a page load of / (GET or HEAD) with a session cookie. */
+export function landsSignedIn(request: { method: string; pathname: string; hasSession: boolean }): boolean {
+  return request.hasSession && request.pathname === "/" && (request.method === "GET" || request.method === "HEAD");
+}
+
 /** Where someone lands once signed in: their first workspace, or making one if they have none. */
 export function landing(workspaces: readonly { slug: string }[]): string {
   return workspaces.length > 0 ? `/${workspaces[0].slug}` : "/new";

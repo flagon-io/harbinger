@@ -7,6 +7,7 @@ import {
   endedSessionCookie,
   fieldErrors,
   landing,
+  landsSignedIn,
   refreshesSession,
   sessionCookie,
   slugFrom,
@@ -65,6 +66,15 @@ test("nothing moves the cookie on without one, nor for anything that isn't someo
 test("signed in, you land in your first workspace, or make one", () => {
   assert.equal(landing([{ slug: "acme" }, { slug: "globex" }]), "/acme");
   assert.equal(landing([]), "/new");
+});
+
+test("home with a session is decided before it's drawn; nothing else is", () => {
+  assert.equal(landsSignedIn({ method: "GET", pathname: "/", hasSession: true }), true);
+  assert.equal(landsSignedIn({ method: "HEAD", pathname: "/", hasSession: true }), true);
+  assert.equal(landsSignedIn({ method: "GET", pathname: "/", hasSession: false }), false);
+  assert.equal(landsSignedIn({ method: "POST", pathname: "/", hasSession: true }), false);
+  assert.equal(landsSignedIn({ method: "GET", pathname: "/acme", hasSession: true }), false);
+  assert.equal(landsSignedIn({ method: "GET", pathname: "/new", hasSession: true }), false);
 });
 
 test("a name suggests a slug the API takes", () => {
