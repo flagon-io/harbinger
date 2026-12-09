@@ -11,7 +11,7 @@ import { Estimator } from "./estimator";
 import { formatAmount } from "@/lib/estimate";
 import { discordUrl, licenseUrl } from "@/lib/marketing";
 import { publicPage } from "@/lib/metadata";
-import { freeAllowance, markupLabel, markups, meters, platformFeeUsd, rateLabel } from "@/lib/pricing";
+import { freeAllowance, markupLabel, markups, meters, monthlyMinimumUsd, rateLabel } from "@/lib/pricing";
 
 export const metadata: Metadata = publicPage({
   title: "Pricing",
@@ -315,10 +315,11 @@ export default function Pricing() {
       >
         <ol className="grid gap-px overflow-hidden rounded-xl border bg-border md:grid-cols-3">
           <li className="flex flex-col gap-1 bg-background p-6">
-            <h3 className="font-medium">Platform fee</h3>
-            <p className="font-mono text-3xl">${platformFeeUsd} a month</p>
+            <h3 className="font-medium">Monthly minimum</h3>
+            <p className="font-mono text-3xl">${monthlyMinimumUsd} a month</p>
             <p className="text-sm text-pretty text-muted-foreground">
-              Per paid workspace: running and billing it, payment fees included. Not charged while you&apos;re free.
+              All of it usage credit: a month costs ${monthlyMinimumUsd} or your usage, whichever is more. Not charged
+              while you&apos;re free.
             </p>
           </li>
           <li className="flex flex-col gap-1 bg-background p-6">

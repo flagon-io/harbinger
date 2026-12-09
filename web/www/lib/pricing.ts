@@ -1,9 +1,10 @@
-// Harbinger Cloud's pricing, as the pricing page shows it (docs/product/pricing.md says the same, in words). There are
-// no plans: every workspace gets a free allowance each month; past it, a paid workspace pays a flat platform fee plus
-// its usage, metered at our cost times a markup we print. Every feature is on for everyone. Kept free of Next.js and
-// React so node --test runs it as it is.
+// Harbinger Cloud's pricing, as the pricing page shows it (docs/product/pricing.md says the same, in words). Two
+// plans, which differ in capacity, never in features: Free, the monthly allowance as a hard ceiling, and pay as you
+// go, the same allowance and then usage, metered at our cost times a markup we print, for a monthly minimum that is
+// all usage credit. Packages sell service and commitments on top, never features. Kept free of Next.js and React so
+// node --test runs it as it is.
 
-/** What every workspace gets free, every month. */
+/** What every workspace gets free, every month, on either plan. */
 export const freeAllowance: readonly { name: string; amount: string }[] = [
   { name: "Records", amount: "25k" },
   { name: "File storage", amount: "1 GB" },
@@ -15,11 +16,140 @@ export const freeAllowance: readonly { name: string; amount: string }[] = [
 ];
 
 /**
- * The flat fee a paid workspace pays each month, once it has a card and goes past the free allowance: running
- * and billing the workspace, payment fees included. It buys no support level: every workspace gets the same community
- * support, and dedicated support is Enterprise's.
+ * The least a pay-as-you-go month costs, all of it usage credit: a month's bill is this or the usage past the free
+ * allowance, whichever is more, never the two added up. It covers running and billing the workspace, payment fees
+ * included.
  */
-export const platformFeeUsd = 25;
+export const monthlyMinimumUsd = 25;
+
+/** The spend cap a new pay-as-you-go workspace starts with, so a mistake can't run up a surprise bill. */
+export const defaultSpendCapUsd = 100;
+
+export type PlanId = "free" | "payg";
+
+export type Plan = {
+  id: PlanId;
+  name: string;
+  /** The price, as the card heads it, and the line beside it. */
+  price: string;
+  priceNote: string;
+  summary: string;
+  /** The least a month costs on it, in US dollars. */
+  minimumUsd: number;
+  /** Whether it needs billing set up (a card). */
+  needsCard: boolean;
+  /** What happens to metered usage past the free allowance. */
+  pastAllowance: "pauses" | "billed";
+  points: readonly string[];
+  /** What starting on it takes, under its call to action. */
+  note: string;
+};
+
+export const plans: readonly Plan[] = [
+  {
+    id: "free",
+    name: "Free",
+    price: "$0",
+    priceNote: "a month",
+    summary: "The free allowance, as a ceiling. Nothing is ever billed.",
+    minimumUsd: 0,
+    needsCard: false,
+    pastAllowance: "pauses",
+    points: [
+      "The free allowance, every month",
+      "Every feature, unlimited members",
+      "At the ceiling, metered usage pauses until next month. Nothing is deleted.",
+    ],
+    note: "No card.",
+  },
+  {
+    id: "payg",
+    name: "Pay as you go",
+    price: `$${monthlyMinimumUsd}`,
+    priceNote: "a month, all of it usage credit",
+    summary: "The same allowance, then usage past it at the printed rates.",
+    minimumUsd: monthlyMinimumUsd,
+    needsCard: true,
+    pastAllowance: "billed",
+    points: [
+      "The free allowance, every month, then usage at the printed rates",
+      `A month costs $${monthlyMinimumUsd} or your usage, whichever is more, never both`,
+      `A spend cap from the start: $${defaultSpendCapUsd}, until you change it`,
+    ],
+    note: "Add a card when you want to go past the ceiling.",
+  },
+];
+
+/** Where the two plans differ: capacity and care, never features. The page and the doc print the same table. */
+export const planDifferences: readonly { name: string; free: string; payg: string }[] = [
+  { name: "Past the allowance", free: "Usage pauses at the ceiling", payg: "Keeps running, billed, within your cap" },
+  { name: "Audit log history", free: "90 days", payg: "90 days included, longer metered" },
+  { name: "API and MCP rate limit", free: "10 requests a second", payg: "100 a second, more on request" },
+  { name: "Automations running at once", free: "2", payg: "20" },
+  { name: "Backups", free: "Daily, restore from the last 7 days", payg: "Daily plus point-in-time, last 30 days" },
+  {
+    name: "Support",
+    free: "Community, on Discord; security reports always answered",
+    payg: "Email, a reply within one business day",
+  },
+];
+
+/** Every security feature, on every workspace, on every plan. */
+export const securityFeatures: readonly string[] = [
+  "single sign-on",
+  "SAML",
+  "two-factor authentication",
+  "SCIM",
+  "roles",
+  "approvals",
+  "the audit log",
+];
+
+/**
+ * Optional add-ons on top of pay as you go. They sell service and commitments, never features: everything Harbinger
+ * does is on every plan. Their prices are still to be set, so the page offers a conversation, or says they're
+ * coming, and never prints a number.
+ */
+export type Package = {
+  id: string;
+  name: string;
+  summary: string;
+  includes: readonly string[];
+  status: "Talk to us" | "Coming soon";
+};
+
+export const packages: readonly Package[] = [
+  {
+    id: "support",
+    name: "Support",
+    summary: "People who know your workspace, on times we commit to.",
+    includes: ["Response-time targets", "A private channel with the team", "Help with onboarding"],
+    status: "Talk to us",
+  },
+  {
+    id: "assurance",
+    name: "Assurance",
+    summary: "The paperwork and guarantees a regulated business needs.",
+    includes: [
+      "A BAA or DPA",
+      "Security questionnaires, answered",
+      "Compliance reports",
+      "An uptime SLA, with credits",
+    ],
+    status: "Talk to us",
+  },
+  {
+    id: "retention",
+    name: "Retention",
+    summary: "More history, kept longer, where you say.",
+    includes: [
+      "Longer audit and security log history",
+      "Backups kept longer than 30 days",
+      "Your data pinned to a region",
+    ],
+    status: "Coming soon",
+  },
+];
 
 /**
  * What we charge over our own cost, printed on the page. Platform usage, what we run ourselves, is our cost times
@@ -174,9 +304,14 @@ export function meterCost(meter: Meter, usage: number): number {
 
 export type Usage = Partial<Record<string, number>>;
 
-/** A month's bill for a paid workspace: the platform fee plus every meter. */
+/** What a month's usage past the free allowance comes to, every meter added up. */
+export function usageCost(usage: Usage): number {
+  return meters.reduce((sum, m) => sum + meterCost(m, usage[m.id] ?? 0), 0);
+}
+
+/** A pay-as-you-go month's bill: its usage past the allowance, or the monthly minimum if that's more. */
 export function monthlyCost(usage: Usage): number {
-  return platformFeeUsd + meters.reduce((sum, m) => sum + meterCost(m, usage[m.id] ?? 0), 0);
+  return Math.max(monthlyMinimumUsd, usageCost(usage));
 }
 
 /** Worked examples of a month's bill, computed from the rates: estimates, to show the shape, not quotes. */

@@ -10,7 +10,13 @@ import {
   meterCost,
   meters,
   monthlyCost,
-  platformFeeUsd,
+  monthlyMinimumUsd,
+  packages,
+  planDifferences,
+  plans,
+  securityFeatures,
+  usageCost,
+  defaultSpendCapUsd,
   rateLabel,
 } from "./pricing.ts";
 
@@ -26,8 +32,9 @@ test("every free allowance says how much, audit history and a taste of AI includ
   }
 });
 
-test("the fee and markups are the ones we print", () => {
-  assert.equal(platformFeeUsd, 25);
+test("the minimum and markups are the ones we print", () => {
+  assert.equal(monthlyMinimumUsd, 25);
+  assert.equal(defaultSpendCapUsd, 100);
   assert.deepEqual(markups.platform, [2.5, 2, 1.6]);
   assert.equal(markups.passThrough, 0.4);
   assert.equal(markupLabel("platform"), "2.5× our cost, stepping down to 2× and 1.6× at volume");
@@ -74,9 +81,73 @@ test("usage past the allowance is billed graduated, each tier at its own rate", 
   assert.equal(meterCost(meter("email"), 1_000 + 150_000), 100 + 50 * 0.8);
   // $0.50 free, then cost plus 40%.
   assert.ok(Math.abs(meterCost(meter("ai"), 10.5) - 14) < 1e-9);
-  assert.equal(monthlyCost({}), platformFeeUsd);
+  assert.equal(usageCost({}), 0);
+  assert.equal(monthlyCost({}), monthlyMinimumUsd);
 });
 
-test("the worked examples come to about $32, $75 and $400", () => {
-  assert.deepEqual(examples.map(exampleCost), [32, 75, 400]);
+test("a pay-as-you-go month is its usage or the minimum, whichever is more, never both", () => {
+  // 1k emails free, then $1 a thousand: $10 of usage pays $25, $80 pays $80.
+  assert.equal(monthlyCost({ email: 11_000 }), 25);
+  assert.equal(monthlyCost({ email: 81_000 }), 80);
+});
+
+test("the worked examples come to $25 (inside the minimum), about $50 and about $375", () => {
+  assert.deepEqual(examples.map(exampleCost), [25, 50, 375]);
+  assert.ok(usageCost(examples[0].usage) < monthlyMinimumUsd, "the small team uses less than its credit");
+});
+
+test("there are two plans, Free and pay as you go, and only pay as you go bills or needs a card", () => {
+  assert.deepEqual(
+    plans.map((p) => [p.id, p.name, p.minimumUsd, p.needsCard, p.pastAllowance]),
+    [
+      ["free", "Free", 0, false, "pauses"],
+      ["payg", "Pay as you go", monthlyMinimumUsd, true, "billed"],
+    ],
+  );
+  for (const p of plans) {
+    assert.ok(p.summary.trim() && p.note.trim() && p.points.length > 0, p.id);
+  }
+  assert.equal(plans[1].priceNote, "a month, all of it usage credit");
+});
+
+test("the plans differ in capacity and care, and each difference says what both plans get", () => {
+  assert.deepEqual(
+    planDifferences.map((d) => d.name),
+    [
+      "Past the allowance",
+      "Audit log history",
+      "API and MCP rate limit",
+      "Automations running at once",
+      "Backups",
+      "Support",
+    ],
+  );
+  for (const d of planDifferences) {
+    assert.ok(d.free.trim() && d.payg.trim() && d.free !== d.payg, d.name);
+  }
+});
+
+test("every security feature is named, so the page can promise them all on every plan", () => {
+  for (const f of [
+    "single sign-on",
+    "SAML",
+    "two-factor authentication",
+    "SCIM",
+    "roles",
+    "approvals",
+    "the audit log",
+  ]) {
+    assert.ok(securityFeatures.includes(f), f);
+  }
+});
+
+test("packages sell service and commitments, and print no price until one is set", () => {
+  assert.deepEqual(
+    packages.map((p) => p.id),
+    ["support", "assurance", "retention"],
+  );
+  for (const p of packages) {
+    assert.ok(p.summary.trim() && p.includes.length > 0, p.id);
+    assert.ok(!/\$\d/.test([p.summary, ...p.includes, p.status].join(" ")), `${p.id} prints no price`);
+  }
 });
