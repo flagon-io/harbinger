@@ -3,8 +3,9 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="color-scheme" content="dark" />
-    <meta name="theme-color" content="#0c0a09" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f4f0e8" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0b0a0c" />
     <title>Harbinger's MCP server</title>
     <meta name="description" content="Connect an agent to Harbinger. It works with your workspaces as you, only as you permit." />
     <link
@@ -17,10 +18,9 @@
     <a class="skip" href="#main">Skip to the address</a>
     <header class="masthead">
       <div class="omen" aria-hidden="true">
-        <span class="corona"></span>
-        <span class="sigil"></span>
-        <!-- Harbinger's mark, Reaper (web/ui/src/lib/brand.ts, mark), in bone. -->
+        <!-- Harbinger's mark, Reaper (web/ui/src/lib/brand.ts, mark), in the signal; then its blade let loose, a streak. -->
         <svg class="mark" viewBox="0 0 90 82" focusable="false"><path fill="currentColor" d="M0 6L18 0V82H0ZM52 6L70 0V82H52ZM18 32C41.4 20.6 69.3 9.5 90 2C77.8 18.8 36.7 36.9 18 46Z" /></svg>
+        <svg class="streak" viewBox="16 0 76 48" preserveAspectRatio="none" focusable="false"><path fill="currentColor" d="M18 32C41.4 20.6 69.3 9.5 90 2C77.8 18.8 36.7 36.9 18 46Z" /></svg>
       </div>
       <p class="eyebrow">Harbinger &middot; MCP server</p>
       <h1>Your agents were expected.</h1>

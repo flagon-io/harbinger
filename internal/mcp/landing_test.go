@@ -3,11 +3,13 @@ package mcp
 import (
 	"crypto/sha256"
 	"encoding/base64"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -127,4 +129,85 @@ func TestLandingRefusesAnEventStream(t *testing.T) {
 			t.Errorf("Accept %q: %d, want %d", accept, rec.Code, want)
 		}
 	}
+}
+
+// The headline's face is inlined, so the CSP allows fonts only as data: URLs, and every heading set in it is drawn by
+// the subset: a heading with a character the subset lacks would fall back mid-word.
+func TestLandingDisplayFace(t *testing.T) {
+	rec := landing(t, []Tool{{Name: "list-workspaces", Title: "List your workspaces"}})
+	csp, body := rec.Header().Get("Content-Security-Policy"), rec.Body.String()
+	if !strings.Contains(csp, "font-src data:") {
+		t.Errorf("CSP %q doesn't allow the inlined face", csp)
+	}
+	if !strings.Contains(body, "url(data:font/woff2;base64,"+base64.StdEncoding.EncodeToString(displayFont)+")") ||
+		strings.Contains(body, "url(display.woff2)") {
+		t.Error("the display face isn't inlined")
+	}
+	if len(displayFont) == 0 || len(displayFont) > 8<<10 || string(displayFont[:4]) != "wOF2" {
+		t.Errorf("display.woff2 is %d bytes, want a WOFF2 file under 8 KiB", len(displayFont))
+	}
+	for _, m := range regexp.MustCompile(`(?s)<(h1|h2|th)[^>]*>(.*?)</(?:h1|h2|th)>`).FindAllStringSubmatch(body, -1) {
+		text := regexp.MustCompile(`<[^>]+>`).ReplaceAllString(m[2], "")
+		text = strings.NewReplacer("&middot;", "·", "&#39;", "'", "&amp;", "&").Replace(text)
+		for _, r := range strings.ToUpper(strings.Join(strings.Fields(text), " ")) {
+			if !strings.ContainsRune(displayGlyphs, r) {
+				t.Errorf("<%s> %q has %q, which display.woff2 doesn't draw", m[1], text, r)
+			}
+		}
+	}
+}
+
+// Flare with Acid, in both themes: every text color is AA's 4.5:1 on the grounds it sits on, the signal (which draws
+// the focus ring) included; and the old ember is gone.
+func TestLandingPaletteContrast(t *testing.T) {
+	light := cssVars(regexp.MustCompile(`(?s)\n:root \{(.*?)\n\}`).FindStringSubmatch(landingCSS)[1])
+	dark := map[string]string{}
+	for k, v := range light {
+		dark[k] = v
+	}
+	for k, v := range cssVars(regexp.MustCompile(`(?s)prefers-color-scheme: dark\) \{\s*:root \{(.*?)\}`).
+		FindStringSubmatch(landingCSS)[1]) {
+		dark[k] = v
+	}
+	for name, theme := range map[string]map[string]string{"light": light, "dark": dark} {
+		for _, p := range [][2]string{{"--ink", "--bg"}, {"--ink", "--surface"}, {"--muted", "--bg"},
+			{"--muted", "--surface"}, {"--signal", "--bg"}, {"--signal", "--surface"}, {"--on-signal", "--signal"}} {
+			if r := ratio(theme[p[0]], theme[p[1]]); r < 4.5 {
+				t.Errorf("%s: %s on %s is %.2f:1, under 4.5:1", name, p[0], p[1], r)
+			}
+		}
+	}
+	if light["--signal"] != "#4e7300" || dark["--signal"] != "#c6ff3d" {
+		t.Errorf("the signal is %s and %s, want Acid's deep shade and Acid", light["--signal"], dark["--signal"])
+	}
+	if strings.Contains(landingCSS, "ember") || strings.Contains(landingCSS, "232 162 122") {
+		t.Error("the ember is still in the style sheet")
+	}
+}
+
+func cssVars(block string) map[string]string {
+	out := map[string]string{}
+	for _, m := range regexp.MustCompile(`(--[\w-]+):\s*(#[0-9a-f]{6});`).FindAllStringSubmatch(block, -1) {
+		out[m[1]] = m[2]
+	}
+	return out
+}
+
+func ratio(a, b string) float64 {
+	lum := func(hex string) float64 {
+		var sum float64
+		for i, w := range []float64{0.2126, 0.7152, 0.0722} {
+			v, _ := strconv.ParseUint(hex[1+2*i:3+2*i], 16, 8)
+			c := float64(v) / 255
+			if c <= 0.04045 {
+				c /= 12.92
+			} else {
+				c = math.Pow((c+0.055)/1.055, 2.4)
+			}
+			sum += w * c
+		}
+		return sum
+	}
+	x, y := lum(a), lum(b)
+	return (math.Max(x, y) + 0.05) / (math.Min(x, y) + 0.05)
 }

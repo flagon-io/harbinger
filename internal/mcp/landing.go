@@ -13,7 +13,8 @@ import (
 	"github.com/flagon-io/harbinger/internal/httpapi"
 )
 
-// The landing page's template, and its one style sheet and one script, inlined and allowed by their hashes.
+// The landing page's template, and its one style sheet and one script, inlined and allowed by their hashes; and its
+// display face, inlined into the style sheet.
 var (
 	//go:embed landing.gohtml
 	landingHTML string
@@ -21,7 +22,17 @@ var (
 	landingCSS string
 	//go:embed landing.js
 	landingJS string
+	//go:embed display.woff2
+	displayFont []byte
 )
+
+// displayGlyphs are the characters display.woff2 draws: Big Shoulders ExtraBold (the brand's display face, under the
+// SIL Open Font License), subset to these alone, so the headline is the brand's for under four kilobytes. Text set in
+// it is in capitals, so these cover it; landing_test.go checks every heading on the page against them. Made with
+// fontTools from the Google Fonts release, instanced at weight 800:
+//
+//	pyftsubset BigShoulders-800.ttf --text="$displayGlyphs" --flavor=woff2 --layout-features=kern --no-hinting
+const displayGlyphs = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 .,'’&·:-"
 
 var landingTemplate = template.Must(template.New("landing").Parse(landingHTML))
 
@@ -54,7 +65,7 @@ func NewLanding(p Page) (*Landing, error) {
 		Tools []tool
 		CSS   template.CSS
 		JS    template.JS
-	}{Page: p, CSS: template.CSS(landingCSS), JS: template.JS(landingJS)} // our own embedded files, trusted as they are
+	}{Page: p, CSS: template.CSS(withFont(landingCSS)), JS: template.JS(landingJS)} // our own embedded files, trusted
 	for _, t := range p.Tools {
 		readOnly, _ := t.Annotations["readOnlyHint"].(bool)
 		data.Tools = append(data.Tools, tool{Name: t.Name, Title: t.Title, ReadOnly: readOnly})
@@ -72,8 +83,14 @@ func NewLanding(p Page) (*Landing, error) {
 		return nil, err
 	}
 	csp := strings.Join([]string{"default-src 'none'", "style-src '" + style + "'", "script-src '" + script + "'",
-		"img-src data:", "base-uri 'none'", "form-action 'none'", "frame-ancestors 'none'"}, "; ")
+		"img-src data:", "font-src data:", "base-uri 'none'", "form-action 'none'", "frame-ancestors 'none'"}, "; ")
 	return &Landing{body: b.Bytes(), csp: csp}, nil
+}
+
+// withFont is the style sheet with its display face inlined, as a data: URL, where it names the file.
+func withFont(css string) string {
+	return strings.Replace(css, "url(display.woff2)",
+		"url(data:font/woff2;base64,"+base64.StdEncoding.EncodeToString(displayFont)+")", 1)
 }
 
 // hash is the CSP source allowing the page's one inline element of the tag: its content's SHA-256, taken from the

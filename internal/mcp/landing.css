@@ -1,18 +1,39 @@
-/* The MCP server's landing page (landing.gohtml): dark, one ember accent, the design system's faces' system
-   counterparts (a serif for titles, a sans for text, a mono for code), and one slow omen that stands still for
-   anyone who asks for less motion. Inlined, and allowed by its hash. */
+/* The MCP server's landing page (landing.gohtml), in Flare with Acid: bone in light and void in dark, one signal, Acid
+   (its deep shade on bone), and the headline in Big Shoulders capitals, the brand's display face. That face is the one
+   thing fetched: a subset of it, inlined below as a data: URL (landing.go fills it in), so the CSP still allows nothing
+   from elsewhere. Text and code are in the system's faces, after the brand's where they're installed. Inlined, and
+   allowed by its hash. */
+@font-face {
+  font-family: "Big Shoulders";
+  font-weight: 800;
+  font-display: swap;
+  src: url(display.woff2) format("woff2");
+}
+
 :root {
-  --bg: #0c0a09;
-  --surface: #171412;
-  --line: rgb(255 255 255 / 12%);
-  --text: #ede8e3;
-  --muted: #a8a29e;
-  --ember: #e8a27a;
-  --ember-glow: rgb(232 162 122 / 45%);
-  --serif: ui-serif, "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
-  --sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  --mono: ui-monospace, SFMono-Regular, "Cascadia Code", Menlo, Consolas, monospace;
-  color-scheme: dark;
+  --bg: #f4f0e8;
+  --surface: #ffffff;
+  --line: #d6cfc3;
+  --ink: #0b0a0c;
+  --muted: #655f58;
+  --signal: #4e7300;
+  --on-signal: #ffffff;
+  --display: "Big Shoulders", "Arial Narrow", "Roboto Condensed", Impact, sans-serif;
+  --sans: "Schibsted Grotesk", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --mono: "Azeret Mono", ui-monospace, SFMono-Regular, "Cascadia Code", Menlo, Consolas, monospace;
+  color-scheme: light dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0b0a0c;
+    --surface: #171518;
+    --line: #3a363b;
+    --ink: #ece6da;
+    --muted: #a39b91;
+    --signal: #c6ff3d;
+    --on-signal: #0b0a0c;
+  }
 }
 
 * {
@@ -20,30 +41,48 @@
 }
 
 html {
-  background: radial-gradient(56rem 30rem at 50% -6rem, rgb(232 162 122 / 10%), transparent 70%) no-repeat var(--bg);
+  background: var(--bg);
 }
 
+/* One column on a phone; on a wide screen, the masthead beside the address, the steps and the tools. */
 body {
+  display: grid;
+  gap: 3rem;
   margin: 0 auto;
-  max-width: 44rem;
+  max-width: 80rem;
   min-height: 100vh;
-  padding: 4rem 1.5rem 3rem;
-  color: var(--text);
-  font: 1rem/1.65 var(--sans);
+  padding: 3.5rem 1.5rem 3rem;
+  color: var(--ink);
+  font: 1rem/1.6 var(--sans);
   -webkit-font-smoothing: antialiased;
 }
 
+@media (min-width: 60rem) {
+  body {
+    grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+    column-gap: 4.5rem;
+    padding: 5rem 5rem 3rem;
+  }
+
+  footer {
+    grid-column: 1 / -1;
+  }
+}
+
 a {
-  color: var(--ember);
-  text-underline-offset: 0.2em;
+  color: var(--ink);
+  font-weight: 600;
+  text-decoration-color: var(--signal);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.25em;
 }
 
 a:hover {
-  text-decoration-thickness: 2px;
+  color: var(--signal);
 }
 
 :focus-visible {
-  outline: 2px solid var(--ember);
+  outline: 3px solid var(--signal);
   outline-offset: 3px;
   border-radius: 4px;
 }
@@ -75,125 +114,112 @@ code {
   white-space: nowrap;
 }
 
-/* The masthead, and its omen: Harbinger's mark in bone before an ember corona that breathes, inside a sigil that
-   turns. */
+/* The masthead: the mark in the signal, its blade let loose beside it as a streak, then the headline. */
 .masthead {
-  text-align: center;
-  animation: rise 1.2s ease-out both;
+  animation: rise 0.9s ease-out both;
 }
 
 .omen {
-  position: relative;
-  width: 9rem;
-  height: 9rem;
-  margin: 0 auto 2rem;
+  display: flex;
+  align-items: center;
+  height: 5.25rem;
+  margin-bottom: 2rem;
+  color: var(--signal);
 }
 
-.omen span,
 .omen .mark {
-  position: absolute;
-  inset: 0;
-  margin: auto;
-  border-radius: 50%;
+  flex: none;
+  width: 5.76rem;
+  height: 5.25rem;
 }
 
-.corona {
-  width: 8.5rem;
-  height: 8.5rem;
-  background: radial-gradient(circle, var(--ember-glow) 35%, rgb(232 162 122 / 14%) 55%, transparent 70%);
-  filter: blur(6px);
-  animation: breathe 7s ease-in-out infinite alternate;
-}
-
-.sigil {
-  width: 9rem;
-  height: 9rem;
-  border: 1px dashed rgb(232 162 122 / 35%);
-  animation: turn 120s linear infinite;
-}
-
-/* The mark is flat and crisp, never blurred: only a dark halo behind it, so it stands off the corona. */
-.omen .mark {
-  width: 4.1rem;
-  height: 3.73rem;
-  border-radius: 0;
-  color: #ece6da;
-  filter: drop-shadow(0 0 0.6rem var(--bg));
-  /* centered optically, as the app icon is: halfway to its area's middle, which the stems pull left */
-  translate: 0.2rem 0;
+/* The streak: the blade stretched long, from the mark's own blade, swept in once. */
+.omen .streak {
+  flex: 0 1 19rem;
+  height: 100%;
+  margin-left: -0.4rem;
+  animation: sweep 1.1s cubic-bezier(0.2, 0.7, 0.2, 1) 0.2s both;
 }
 
 .eyebrow {
-  margin: 0 0 0.75rem;
-  color: var(--ember);
-  font-size: 0.8rem;
+  margin: 0 0 1rem;
+  color: var(--muted);
+  font-size: 0.85rem;
   font-weight: 600;
-  letter-spacing: 0.16em;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+h1,
+h2,
+th,
+.steps li::before {
+  font-family: var(--display);
+  font-weight: 800;
   text-transform: uppercase;
 }
 
 h1 {
-  margin: 0 0 1rem;
-  font: 400 clamp(2.1rem, 7vw, 3.1rem) / 1.1 var(--serif);
-  letter-spacing: -0.01em;
+  margin: 0 0 1.5rem;
+  font-size: clamp(3.25rem, 11vw, 8.25rem);
+  line-height: 0.86;
+  letter-spacing: -0.005em;
 }
 
 .lead {
-  margin: 0 auto;
-  max-width: 34rem;
-  color: var(--muted);
-  font-size: 1.075rem;
-}
-
-main {
-  margin-top: 3.5rem;
+  margin: 0;
+  max-width: 35rem;
+  font-size: 1.15rem;
+  line-height: 1.55;
 }
 
 section + section {
-  margin-top: 2.75rem;
+  margin-top: 2.5rem;
 }
 
 h2 {
-  margin: 0 0 0.85rem;
-  font: 400 1.45rem/1.3 var(--serif);
+  margin: 0 0 0.75rem;
+  font-size: 1.35rem;
+  line-height: 1.1;
+  letter-spacing: 0.01em;
 }
 
-/* The address, and its copy button. */
+/* The address, and its copy button, in a box drawn with the text's own color. */
 .address {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.75rem;
-  padding: 0.85rem 0.85rem 0.85rem 1.1rem;
-  border: 1px solid var(--line);
-  border-radius: 0.75rem;
+  gap: 0.5rem 0.75rem;
+  padding: 0.4rem 0.4rem 0.4rem 1rem;
+  border: 2px solid var(--ink);
+  border-radius: 0.5rem;
   background: var(--surface);
-  box-shadow: 0 0 2.5rem -1rem var(--ember-glow);
 }
 
 /* On a narrow screen the address keeps its line, and the button goes under it. */
 .address code {
   flex: 1 1 16rem;
   min-width: 0;
-  color: var(--ember);
-  font-size: 1.02rem;
+  padding: 0.5rem 0;
+  font-size: 1rem;
   overflow-wrap: anywhere;
   user-select: all;
 }
 
 .copy {
   flex: none;
-  padding: 0.45rem 0.9rem;
-  border: 1px solid rgb(232 162 122 / 50%);
-  border-radius: 0.5rem;
-  background: transparent;
-  color: var(--text);
-  font: 500 0.875rem var(--sans);
+  height: 2.75rem;
+  padding: 0 1.25rem;
+  border: 0;
+  border-radius: 0.25rem;
+  background: var(--signal);
+  color: var(--on-signal);
+  font: 700 0.95rem var(--sans);
   cursor: pointer;
 }
 
 .copy:hover {
-  background: rgb(232 162 122 / 12%);
+  background: color-mix(in oklab, var(--signal) 85%, var(--ink));
 }
 
 .hint {
@@ -207,8 +233,11 @@ h2 {
   margin: 0;
 }
 
-/* The two steps, numbered in the ember. */
+/* The two steps, side by side on a surface each, numbered big in the signal. */
 .steps {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: 0.9rem;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -216,27 +245,25 @@ h2 {
 }
 
 .steps li {
-  position: relative;
-  padding-left: 2.75rem;
+  padding: 1.25rem;
+  border-radius: 0.75rem;
+  background: var(--surface);
+  color: var(--muted);
+  line-height: 1.5;
   counter-increment: step;
 }
 
-.steps li + li {
-  margin-top: 0.9rem;
+.steps li strong {
+  color: var(--ink);
 }
 
 .steps li::before {
   content: counter(step);
-  position: absolute;
-  top: 0.05rem;
-  left: 0;
-  width: 1.8rem;
-  height: 1.8rem;
-  border: 1px solid rgb(232 162 122 / 50%);
-  border-radius: 50%;
-  color: var(--ember);
-  font: 400 1rem/1.7rem var(--serif);
-  text-align: center;
+  display: block;
+  margin-bottom: 0.5rem;
+  color: var(--signal);
+  font-size: 3.25rem;
+  line-height: 0.9;
 }
 
 /* The tools. */
@@ -255,21 +282,20 @@ caption {
 
 th {
   padding: 0 0.75rem 0.5rem 0;
-  color: var(--muted);
-  font-size: 0.75rem;
-  font-weight: 600;
-  letter-spacing: 0.08em;
+  border-bottom: 3px solid var(--ink);
+  font-size: 1.1rem;
   text-align: left;
-  text-transform: uppercase;
 }
 
 td {
   padding: 0.7rem 0.75rem 0.7rem 0;
-  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
   vertical-align: top;
 }
 
 td code {
+  color: var(--signal);
+  font-weight: 500;
   overflow-wrap: anywhere;
 }
 
@@ -283,51 +309,45 @@ th:last-child {
   display: inline-block;
   padding: 0.05rem 0.55rem;
   border: 1px solid var(--line);
-  border-radius: 1rem;
+  border-radius: 0.25rem;
   color: var(--muted);
   font-size: 0.8rem;
   white-space: nowrap;
 }
 
 .tag.acts {
-  border-color: rgb(232 162 122 / 50%);
-  color: var(--ember);
+  border-color: var(--ink);
+  color: var(--ink);
 }
 
 footer {
-  margin-top: 4rem;
   padding-top: 1.5rem;
   border-top: 1px solid var(--line);
-  text-align: center;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem 2rem;
 }
 
 footer nav {
   display: flex;
   flex-wrap: wrap;
-  justify-content: center;
   gap: 0.5rem 1.75rem;
 }
 
 .whisper {
-  margin: 1.5rem 0 0;
+  margin: 0;
   color: var(--muted);
-  font: italic 0.95rem var(--serif);
+  font-size: 0.95rem;
 }
 
-@keyframes breathe {
+@keyframes sweep {
   from {
-    opacity: 0.55;
-    transform: scale(0.9);
+    clip-path: inset(0 100% 0 0);
   }
   to {
-    opacity: 1;
-    transform: scale(1.12);
-  }
-}
-
-@keyframes turn {
-  to {
-    transform: rotate(1turn);
+    clip-path: inset(0 0 0 0);
   }
 }
 
