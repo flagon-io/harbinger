@@ -22,11 +22,33 @@ How it looks lives in one place, `app/diagrams.css`. Each SVG carries a copy of 
 on GitHub or opened directly; the site leaves that copy out as it draws the SVG in, since its Content-Security-Policy
 refuses a style element without the page's nonce, and reads `app/diagrams.css` instead. So a diagram styles itself only
 through that file's classes: no `style` attributes, no rules of its own. To add a class, add its rule there and paste
-the file into every diagram's `<style>`; the tests fail on a copy that differs, or a class without a rule. Its colors
-are the site's tokens, with the same values as fallbacks for when it's shown alone.
+the file into every diagram's `<style>`; the tests fail on a copy that differs, or a class without a rule.
 
 The page sizes it: as wide as the text, at its `viewBox`'s proportions, framed. Below 36rem it stops shrinking and
-scrolls inside its frame, never the page, so draw it to read at that width.
+scrolls inside its frame, never the page, with a shadow at the edge and a line saying so. So draw it on a `viewBox` 640
+wide, with no text under 12px: at 36rem, its smallest text is still about 11px.
+
+**Color** comes only from the site's tokens, with the brand's values as fallbacks for when it's shown alone, and each
+has one role:
+
+- `foreground` and `muted-foreground`: text, and every line that isn't one of the two paths below.
+- `background`, `card`, `muted` and `border`: the canvas, boxes, groups and their outlines.
+- `brand`, the acid signal: the primary path (a person's request through the product), and nothing else. One path,
+  or one highlight, per diagram.
+- `agent`, ice: anything an agent does (its client, its path, the MCP server). The site has no `--agent` token yet,
+  so its fallback draws it everywhere until the design system adds one.
+
+**Shape** says what a thing is. Outermost first: the canvas (`canvas`, left clear on the site, which frames it); a
+region of the network (`region`, dashed, as the private network is), named in an `eyebrow`; a group such as one process
+(`group`), named by a pill on its outline (`tag`); a band inside it (`band`); and a box (`box`, `box more` for "and
+more", `box agent`). A public host is a `tag` on the region's outline, where its path crosses in. Glyphs (`glyph`) are
+small line drawings: a browser, an agent's spark, a database's cylinder.
+
+**Lines** say how a call travels, by their dash, and whose it is, by their color: `edge` is solid, over HTTPS;
+`edge private` is dashed, on the private network; `edge inproc` is dotted, within one process; add `primary` or `agent`
+for the two paths. Each ends in a `head` of the same color, drawn as a path (no markers), touching the box it reaches.
+Draw groups before lines and boxes after, so a line runs over a group into the box it reaches. A line's label is a
+short `note` beside it, never across it, and the diagram ends with a key to the dashes and colors it uses.
 
 <!-- BEGIN:nextjs-agent-rules -->
 

@@ -112,6 +112,22 @@ test("every class a diagram uses has a rule in app/diagrams.css", () => {
   }
 });
 
+// The page stops shrinking a diagram at 36rem (576px) and scrolls it instead: drawn no wider than 640 with no text
+// under 12px, its smallest text is still about 11px there.
+test("every diagram stays legible where the page stops shrinking it", () => {
+  for (const size of stylesheet.matchAll(/font-size: ([\d.]+)px/g)) {
+    assert.ok(Number(size[1]) >= 12, `app/diagrams.css sets text at ${size[1]}px, under 12px`);
+  }
+  for (const file of svgs(join(repo, "docs"))) {
+    const all = elements(raw(file));
+    for (const e of all) assert.equal(e.properties.fontSize, undefined, `${file}: size text with app/diagrams.css`);
+    const [, , width] = String(all[0].properties.viewBox)
+      .split(/[\s,]+/)
+      .map(Number);
+    assert.ok(width <= 640, `${file} is drawn ${width} wide: draw it on a viewBox 640 wide`);
+  }
+});
+
 // Unlayered, as the copy in an SVG is: in a layer, Tailwind's utilities would outrank it.
 test("the site's stylesheet reads app/diagrams.css outside any layer", () => {
   const global = readFileSync(join(import.meta.dirname, "..", "app", "global.css"), "utf8");
