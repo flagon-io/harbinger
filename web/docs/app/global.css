@@ -83,6 +83,15 @@ html {
       font-size: 0.875rem;
       line-height: 1.5rem;
     }
+    /* A diagram, drawn into the page (lib/remark-repo-diagrams.ts): as wide as the text, never wider than drawn. */
+    & figure.diagram {
+      margin: 2rem 0;
+    }
+    & figure.diagram svg {
+      width: 100%;
+      max-width: 48rem;
+      height: auto;
+    }
     /* A table scrolls in a box of its own (components/scroll-region.tsx), so it keeps a table's role. */
     & table {
       border-collapse: collapse;

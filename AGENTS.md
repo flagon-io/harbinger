@@ -74,5 +74,6 @@ One Go module at the root; one pnpm workspace over `web/*`.
   with a body saying why. Pull requests are squash-merged, titled as their commit, under about 400 lines, with the
   template's four sections.
 - **Never leave anything running.** Stop every dev server, container and watcher you started.
+- **Diagrams are SVG files**, never ASCII art: beside the doc, referenced as an image (`web/docs/AGENTS.md`).
 - **Name the pattern, never another product** in docs, copy, commits and pull requests.
 - **Go's race detector** needs cgo, which Windows machines here don't have: run `go test -race` on Linux (CI does).

@@ -7,6 +7,7 @@ import { defineDocs } from "fumadocs-mdx/macro";
 import { z } from "zod";
 
 import { kinds, ownerPattern } from "./freshness";
+import { remarkRepoDiagrams } from "./remark-repo-diagrams";
 import { remarkRepoLinks } from "./remark-repo-links";
 import { sections } from "./sections";
 
@@ -26,12 +27,21 @@ const site = defineDocs({
 });
 
 // The team's docs, in the repository's docs/ folder: a folder each section, plain markdown, and no meta.json, so
-// GitHub shows nothing but the docs (lib/repo-docs.ts). Their relative links are rewritten as each compiles.
+// GitHub shows nothing but the docs (lib/repo-docs.ts). Their relative links are rewritten as each compiles, and their
+// diagrams, SVG files beside them, are drawn into the page (lib/remark-repo-diagrams.ts).
 const repo = defineDocs({
   dir: "../../docs",
   docs: {
     schema: page,
-    mdxOptions: () => applyMdxPreset({ remarkPlugins: [[remarkRepoLinks, { repo: resolve("../..") }]] })(),
+    mdxOptions: () =>
+      applyMdxPreset({
+        // Ahead of Fumadocs' own, whose remarkImage would otherwise bundle each diagram as an image.
+        remarkPlugins: (plugins) => [
+          [remarkRepoDiagrams, { repo: resolve("../..") }],
+          [remarkRepoLinks, { repo: resolve("../..") }],
+          ...plugins,
+        ],
+      })(),
   },
   meta: { schema: metaSchema },
 });
