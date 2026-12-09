@@ -8,11 +8,50 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@harb
 import { FieldError, FieldGroup } from "@harbinger/ui/components/ui/field";
 import { Input } from "@harbinger/ui/components/ui/input";
 import { InputGroup, InputGroupAddon, InputGroupInput, InputGroupText } from "@harbinger/ui/components/ui/input-group";
+import { Skeleton } from "@harbinger/ui/components/ui/skeleton";
+import { SkeletonText } from "@harbinger/ui/components/loading";
 
 import { createWorkspace, type FormState } from "@/app/actions";
 import { formMessage } from "@/lib/forms";
 import { useIdempotencyKey } from "@/lib/use-idempotency-key";
 import { slugFrom } from "@/lib/session";
+
+const slugHint = (
+  <>
+    Lowercase letters, digits and hyphens, 3 to 40. It&apos;s where your workspace lives, and links to it rely on it, so
+    it can&apos;t change later.
+  </>
+);
+
+/**
+ * The form while it's asked whether this is your first workspace: the same card, its title and line as skeletons in
+ * their type (the first workspace's, the longer: three lines, four on a phone), its fields in their words, and its
+ * button.
+ */
+export function NewWorkspaceFormSkeleton() {
+  return (
+    <Card className="w-full max-w-md">
+      <CardHeader>
+        <SkeletonText className="w-64 font-display text-2xl" />
+        <div className="text-sm">
+          <SkeletonText className="w-full" />
+          <SkeletonText className="w-full" />
+          <SkeletonText className="w-full sm:hidden" />
+          <SkeletonText className="w-1/2" />
+        </div>
+      </CardHeader>
+      <CardContent>
+        <FieldGroup>
+          <FormField label="Name">{() => <Skeleton className="h-9 w-full" />}</FormField>
+          <FormField label="Workspace URL" description={slugHint}>
+            {() => <Skeleton className="h-9 w-full" />}
+          </FormField>
+          <Skeleton className="h-9 w-full" />
+        </FieldGroup>
+      </CardContent>
+    </Card>
+  );
+}
 
 // A workspace's name, and its URL's slug, suggested from the name until it's edited by hand. The slug is shown as
 // the URL it makes, on the host you're on, so it's plain that it's a URL being chosen.
@@ -66,17 +105,7 @@ export function NewWorkspaceForm({ first, host }: { first: boolean; host: string
                 />
               )}
             </FormField>
-            <FormField
-              id="slug"
-              label="Workspace URL"
-              description={
-                <>
-                  Lowercase letters, digits and hyphens, 3 to 40. It&apos;s where your workspace lives, and links to it
-                  rely on it, so it can&apos;t change later.
-                </>
-              }
-              error={state.errors?.slug}
-            >
+            <FormField id="slug" label="Workspace URL" description={slugHint} error={state.errors?.slug}>
               {(control) => (
                 <InputGroup>
                   <InputGroupAddon className="self-stretch rounded-s-md border-e bg-muted pe-3">

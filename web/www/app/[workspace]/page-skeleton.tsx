@@ -1,12 +1,16 @@
-import { Skeleton } from "@harbinger/ui/components/ui/skeleton";
+import { LoadingRegion, SkeletonText } from "@harbinger/ui/components/loading";
 
-// A workspace's page while it loads: its title and the line under it, where they'll be, at their sizes (the title's
-// text-3xl line is h-9, the line's text-base h-6), so nothing moves when they arrive.
+// A workspace's page while it loads: its title and the line under it, where they'll be, each in the type it will be
+// (the title's text-3xl, the line's text-base, which takes three lines on a phone), so nothing moves when they arrive.
 export function PageSkeleton() {
   return (
-    <div aria-hidden className="flex flex-col gap-2">
-      <Skeleton className="h-9 w-64 max-w-full" />
-      <Skeleton className="h-6 w-full max-w-md" />
-    </div>
+    <LoadingRegion className="flex flex-col gap-2">
+      <SkeletonText className="w-64 font-display text-3xl" />
+      <div>
+        <SkeletonText className="w-full max-w-md" />
+        <SkeletonText className="w-full sm:hidden" />
+        <SkeletonText className="w-1/2 sm:hidden" />
+      </div>
+    </LoadingRegion>
   );
 }

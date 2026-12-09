@@ -10,6 +10,11 @@ const linkClass = "relative after:absolute after:-inset-x-3 after:-inset-y-3.5 h
 // (Suspense in the layout), never at build, where there's no environment: one image runs in every environment.
 export async function FinePrint() {
   await connection();
+  return <FinePrintLinks docs={siteUrls(loadEnvironment(process.env)).docs} />;
+}
+
+/** The links themselves; until the docs' address is known (Suspense's fallback), Docs is its word alone. */
+export function FinePrintLinks({ docs }: { docs?: string }) {
   return (
     <nav className="flex flex-wrap justify-center gap-x-6 gap-y-2 text-xs text-muted-foreground">
       {[
@@ -21,9 +26,13 @@ export async function FinePrint() {
           {link.label}
         </Link>
       ))}
-      <a href={siteUrls(loadEnvironment(process.env)).docs} className={linkClass}>
-        Docs
-      </a>
+      {docs ? (
+        <a href={docs} className={linkClass}>
+          Docs
+        </a>
+      ) : (
+        <span>Docs</span>
+      )}
     </nav>
   );
 }

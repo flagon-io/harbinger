@@ -6,9 +6,8 @@ import { Suspense } from "react";
 import { comingSoon } from "@harbinger/config";
 import { ComingSoon } from "@harbinger/ui/components/coming-soon";
 import { buttonVariants } from "@harbinger/ui/components/ui/button";
-import { Skeleton } from "@harbinger/ui/components/ui/skeleton";
 
-import { Closer, MarketingPage, PageHero, Points, Section, Switchboard, textLink } from "./marketing";
+import { Closer, MarketingPage, PageHero, PageHeroSkeleton, Points, Section, Switchboard, textLink } from "./marketing";
 import { AreaGrid, ToolKinds } from "./modules";
 import { publicPage } from "@/lib/metadata";
 
@@ -25,11 +24,9 @@ export default function Home() {
   return (
     <Suspense
       fallback={
-        <main id="content" className="flex flex-1 flex-col items-center justify-center gap-4 p-16">
-          <Skeleton className="h-10 w-full max-w-lg" />
-          <Skeleton className="h-5 w-40" />
-          <Skeleton className="h-9 w-28" />
-        </main>
+        <MarketingPage>
+          <PageHeroSkeleton />
+        </MarketingPage>
       }
     >
       <HomeOrComingSoon />

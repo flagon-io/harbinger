@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 
+import { LoadingRegion, SkeletonText } from "@harbinger/ui/components/loading";
 import { LocalTime } from "@harbinger/ui/components/local-time";
 import { Skeleton } from "@harbinger/ui/components/ui/skeleton";
 
@@ -11,7 +12,7 @@ import { isInvitationId } from "@/lib/invitations";
 import { signedOut } from "@/lib/result";
 import { roleLabel } from "@/lib/workspaces";
 
-import { AuthFrame } from "../../_auth/auth-frame";
+import { AuthFrame, tapHeight } from "../../_auth/auth-frame";
 import { Answer, SignInAs } from "./answer";
 
 export const metadata: Metadata = { title: "Invitation", robots: { index: false } };
@@ -29,17 +30,31 @@ export default function InvitationPage({ params }: PageProps<"/invitations/[invi
   );
 }
 
+// The invitation while who's asking is read, drawn in the page's own frame and as the invitation itself, the likeliest
+// answer: its title and line, the workspace's mark and two lines, until when it works, and the two answers.
 function InvitationSkeleton() {
   return (
-    <div aria-busy className="flex flex-1 flex-col items-center px-4 pt-16 pb-8 sm:px-6">
-      <div className="flex w-full max-w-sm flex-col gap-6">
-        <div className="flex flex-col items-center gap-6">
-          <Skeleton className="size-10 rounded-full" />
-          <Skeleton className="h-8 w-56" />
+    <LoadingRegion className="flex flex-1 flex-col">
+      <AuthFrame title={<SkeletonText className="mx-auto w-56" />} subtitle={<SkeletonText className="mx-auto w-48" />}>
+        <div className="flex flex-col gap-6">
+          <div className="flex items-center gap-3">
+            <Skeleton className="size-8 shrink-0 rounded-lg" />
+            <div className="grid flex-1 text-sm">
+              <SkeletonText className="w-32" />
+              <SkeletonText className="w-44" />
+            </div>
+          </div>
+          <div className="text-sm">
+            <SkeletonText className="w-full" />
+            <SkeletonText className="w-1/3" />
+          </div>
+          <div className="flex flex-col gap-2">
+            <Skeleton className={`h-9 ${tapHeight}`} />
+            <Skeleton className={`h-9 ${tapHeight}`} />
+          </div>
         </div>
-        <Skeleton className="h-48 w-full rounded-xl" />
-      </div>
-    </div>
+      </AuthFrame>
+    </LoadingRegion>
   );
 }
 
