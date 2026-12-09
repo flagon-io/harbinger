@@ -24,6 +24,7 @@ func network() string {
 // Every operation is counted, per signed-in user, else per client network, and every answer says where the caller
 // stands; past the limit it's 429 before the operation runs, with Retry-After, in the error shape.
 func TestRateLimits(t *testing.T) {
+	t.Parallel()
 	pool := databasetest.Open(t, ratelimit.Source())
 	policy := ratelimit.Policy{Name: "test", Quota: 2, Window: time.Minute}
 	// A user of its own, not alice: the counts are in the shared test database, and outlive the test.

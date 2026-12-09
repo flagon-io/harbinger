@@ -19,6 +19,7 @@ import (
 
 // The API never runs as a role that would see every tenant's rows.
 func TestOpenRefusesRolesThatBypassRowLevelSecurity(t *testing.T) {
+	t.Parallel()
 	databasetest.Open(t) // skips without a test database
 	pool, err := database.Open(t.Context(), databasetest.SuperuserURL())
 	if err == nil {
@@ -32,6 +33,7 @@ func TestOpenRefusesRolesThatBypassRowLevelSecurity(t *testing.T) {
 
 // Every connection the API opens is bounded: no query runs, and no transaction sits idle, past its budget.
 func TestOpenSetsTimeouts(t *testing.T) {
+	t.Parallel()
 	pool := databasetest.Open(t)
 	for setting, want := range map[string]string{
 		"statement_timeout":                   database.StatementTimeout.String(),
@@ -48,6 +50,7 @@ func TestOpenSetsTimeouts(t *testing.T) {
 // A server's pool opens its warm connections from the start, unasked, so the first request after it starts finds
 // them open.
 func TestOpenWarmKeepsItsConnectionsOpen(t *testing.T) {
+	t.Parallel()
 	databasetest.Open(t) // skips without a test database
 	pool, err := database.OpenWarm(t.Context(), databasetest.AppURL())
 	if err != nil {
@@ -62,6 +65,7 @@ func TestOpenWarmKeepsItsConnectionsOpen(t *testing.T) {
 
 // Warm connections that break (a failover drops them all) are replaced without waiting for a request to need them.
 func TestOpenWarmReplacesBrokenConnections(t *testing.T) {
+	t.Parallel()
 	databasetest.Open(t)
 	pool, err := database.OpenWarm(t.Context(), databasetest.AppURL())
 	if err != nil {
@@ -87,6 +91,7 @@ func TestOpenWarmReplacesBrokenConnections(t *testing.T) {
 
 // A one-off command's pool keeps nothing open it isn't using; both rotate their connections at staggered times.
 func TestOpenSizesThePoolForItsUse(t *testing.T) {
+	t.Parallel()
 	databasetest.Open(t)
 	cold, err := database.Open(t.Context(), databasetest.AppURL())
 	if err != nil {
@@ -124,6 +129,7 @@ func TestOpenSizesThePoolForItsUse(t *testing.T) {
 // The locks are transactions', as everything the API holds is: through a pooler, a session's lock would stay on a
 // server connection the next client is handed.
 func TestATimedOutQueryIsCancelledAndKeepsItsConnection(t *testing.T) {
+	t.Parallel()
 	pool := databasetest.Open(t)
 	key := rand.Int64() //nolint:gosec // an advisory lock no other test takes: unique, not secret
 	holder, err := pool.Begin(t.Context())
@@ -175,6 +181,7 @@ func TestATimedOutQueryIsCancelledAndKeepsItsConnection(t *testing.T) {
 // server connection that never saw it. A query run again and again, with arguments, prepares nothing more on the
 // server connection its transaction holds (a pooler's may carry others' from before).
 func TestQueriesPrepareNothingByName(t *testing.T) {
+	t.Parallel()
 	pool := databasetest.Open(t)
 	if mode := pool.Config().ConnConfig.DefaultQueryExecMode; mode != database.ExecMode {
 		t.Errorf("exec mode %s, want %s", mode, database.ExecMode)
@@ -207,6 +214,7 @@ func TestQueriesPrepareNothingByName(t *testing.T) {
 // The app role carries its own timeouts, so they reach every connection a pooler opens for it: Open gives them to a
 // role that hasn't them. A role of the test's own, so no other test's connections go unbounded meanwhile.
 func TestOpenGivesTheRoleItsTimeouts(t *testing.T) {
+	t.Parallel()
 	databasetest.Open(t)
 	super, err := pgx.Connect(t.Context(), databasetest.SuperuserURL())
 	if err != nil {
@@ -271,6 +279,7 @@ func waitForConns(t *testing.T, pool *pgxpool.Pool, n int32) {
 }
 
 func TestOpenNeverPrintsTheURL(t *testing.T) {
+	t.Parallel()
 	_, err := database.Open(t.Context(), "postgres://someone:hunter2@[not a host/db")
 	if err == nil || strings.Contains(err.Error(), "hunter2") {
 		t.Errorf("Open: %v", err)
@@ -278,6 +287,7 @@ func TestOpenNeverPrintsTheURL(t *testing.T) {
 }
 
 func TestInTenantRefusesNoTenant(t *testing.T) {
+	t.Parallel()
 	pool := databasetest.Open(t)
 	called := false
 	err := database.InTenant(t.Context(), pool, uuid.Nil(), func(pgx.Tx) error { called = true; return nil })
@@ -289,6 +299,7 @@ func TestInTenantRefusesNoTenant(t *testing.T) {
 // The tenant is the transaction's alone: it's gone once the transaction ends, so the pooled connection never carries
 // it to the next caller.
 func TestInTenantSetsTheTenantForItsTransactionOnly(t *testing.T) {
+	t.Parallel()
 	pool := databasetest.Open(t)
 	conn, err := pool.Acquire(t.Context()) // the same connection, during and after
 	if err != nil {

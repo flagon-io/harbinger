@@ -79,6 +79,7 @@ func checkRule(t *testing.T, password, want string, code, ok int, body []byte) b
 
 // Signing up holds to the rule, and only the first five characters of a password's SHA-1 hash ever leave the API.
 func TestSignUpKeepsToThePasswordRule(t *testing.T) {
+	t.Parallel()
 	a := newAPI(t)
 	for _, c := range passwordCases {
 		a.client = newClient() // past codes' limit by network, which a refused sign-up counts toward too
@@ -102,6 +103,7 @@ func TestSignUpKeepsToThePasswordRule(t *testing.T) {
 
 // Changing a password holds the new one to the same rule; each one taken becomes the current one.
 func TestChangingAPasswordKeepsToTheRule(t *testing.T) {
+	t.Parallel()
 	a := newAPI(t)
 	ada := a.passwordPerson("ada")
 	current := firstPassword
@@ -120,6 +122,7 @@ func TestChangingAPasswordKeepsToTheRule(t *testing.T) {
 // Setting a first password, for someone who signs in by codes alone, holds it to the same rule. Each one taken is
 // removed again, so the next is a first password too.
 func TestSettingAFirstPasswordKeepsToTheRule(t *testing.T) {
+	t.Parallel()
 	a := newAPI(t)
 	ada := a.person("ada")
 	for _, c := range passwordCases {

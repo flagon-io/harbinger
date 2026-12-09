@@ -70,6 +70,7 @@ const minimal = `{"manifest_version": 1, "slug": "agent", "name": "An agent", "v
   "oauth": {"redirect_uris": ["http://localhost:53682/callback", "http://[::1]/cb"]}}`
 
 func TestValidManifests(t *testing.T) {
+	t.Parallel()
 	for name, tc := range map[string]struct {
 		json string
 		r    Registries
@@ -97,6 +98,7 @@ func TestValidManifests(t *testing.T) {
 
 // Parse refuses what isn't a version 1 manifest's shape, naming the field.
 func TestParseRefuses(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct{ name, json, field string }{
 		{"not JSON", `{"manifest_version":`, "manifest"},
 		{"an array", `[1]`, "manifest"},
@@ -119,6 +121,7 @@ func TestParseRefuses(t *testing.T) {
 
 // Validate refuses each rule broken, naming the field: every section is checked, whichever phase reads it.
 func TestValidateRefuses(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct{ name, from, to, field string }{
 		{"a slug with capitals", `"field-scheduler"`, `"Field"`, "slug"},
 		{"a double hyphen", `"field-scheduler"`, `"field--scheduler"`, "slug"},
@@ -174,6 +177,7 @@ func TestValidateRefuses(t *testing.T) {
 
 // An app asks for something; tools and extensions act within an installation.
 func TestValidateNeedsSections(t *testing.T) {
+	t.Parallel()
 	for doc, field := range map[string]string{
 		`{"manifest_version": 1, "slug": "nothing", "name": "Nothing", "version": "1"}`: "oauth",
 		`{"manifest_version": 1, "slug": "tooled", "name": "Tooled", "version": "1",

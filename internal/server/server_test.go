@@ -36,6 +36,7 @@ func get(h http.Handler, path string, header http.Header) *httptest.ResponseReco
 
 // A hosted service's routes are served, behind the request ID and the access log like every other.
 func TestHostsServices(t *testing.T) {
+	t.Parallel()
 	rec := get(New(discard(), testConfig, Edge{}, fakeService{}), "/fakes", nil)
 	if rec.Code != http.StatusTeapot || rec.Header().Get(RequestIDHeader) == "" {
 		t.Errorf("GET /fakes: %d %v", rec.Code, rec.Header())
@@ -44,6 +45,7 @@ func TestHostsServices(t *testing.T) {
 
 // Two services can't claim one route: the API refuses to start.
 func TestServicesSharingARoutePanics(t *testing.T) {
+	t.Parallel()
 	defer func() {
 		if recover() == nil {
 			t.Error("two services registered GET /fakes")
@@ -65,6 +67,7 @@ func (fakeService) Register(api huma.API) {
 
 // Every response, an error's included, carries the security headers, and noindex everywhere but production.
 func TestResponseHeaders(t *testing.T) {
+	t.Parallel()
 	for _, env := range []config.Env{config.EnvLocal, config.EnvTest, config.EnvStaging, config.EnvProduction} {
 		rec := get(New(discard(), config.Config{Env: env}, Edge{}), "/nope", nil)
 		if rec.Header().Get("X-Content-Type-Options") != "nosniff" || rec.Header().Get("Strict-Transport-Security") == "" {
@@ -79,6 +82,7 @@ func TestResponseHeaders(t *testing.T) {
 // Every response says how it may be cached: private, no-cache by default, no-store for an error or where an operation
 // says so, and the probes keep their own.
 func TestCacheControl(t *testing.T) {
+	t.Parallel()
 	h := New(discard(), testConfig, Edge{Credentials: fakeSessions{}}, whoService{}, fakeService{}, secretService{})
 	for path, want := range map[string]string{
 		"/who":          "private, no-cache",
@@ -115,6 +119,7 @@ func (secretService) Register(api huma.API) {
 // A path the API doesn't have is 404, and a method a path doesn't take is 405 with Allow, each in the error shape
 // with its request ID, like every other error.
 func TestUnmatchedRequests(t *testing.T) {
+	t.Parallel()
 	h := New(discard(), testConfig, Edge{}, fakeService{})
 	for _, c := range []struct {
 		method, path string
@@ -141,6 +146,7 @@ func TestUnmatchedRequests(t *testing.T) {
 
 // The root lists the hosted services' routes; the document is served, and no reference: that's the docs site's.
 func TestRootAndDocument(t *testing.T) {
+	t.Parallel()
 	h := New(discard(), testConfig, Edge{}, fakeService{})
 	var links map[string]string
 	rec := get(h, "/", nil)
@@ -158,6 +164,7 @@ func TestRootAndDocument(t *testing.T) {
 }
 
 func TestRequestID(t *testing.T) {
+	t.Parallel()
 	h := New(discard(), testConfig, Edge{})
 
 	// Every response has one, a UUIDv7 when the caller sent none, a new one each time.
@@ -184,6 +191,7 @@ func TestRequestID(t *testing.T) {
 // Each request is one JSON line with its request ID and route pattern, never its raw path or query string; the
 // probes aren't logged.
 func TestAccessLog(t *testing.T) {
+	t.Parallel()
 	var buf bytes.Buffer
 	h := New(slog.New(LogHandler(slog.NewJSONHandler(&buf, nil))), testConfig, Edge{})
 	get(h, LivePath, nil)
@@ -213,6 +221,7 @@ func TestAccessLog(t *testing.T) {
 
 // A request answered 5xx is logged at ERROR, so it's found; any other, a 4xx included, at INFO.
 func TestAccessLogLevel(t *testing.T) {
+	t.Parallel()
 	for path, want := range map[string]string{"/broken": "ERROR", "/fakes": "INFO", "/nope": "INFO", "/": "INFO"} {
 		var buf bytes.Buffer
 		h := New(slog.New(LogHandler(slog.NewJSONHandler(&buf, nil))), testConfig, Edge{}, fakeService{}, brokenService{})
@@ -242,6 +251,7 @@ func (brokenService) Register(api huma.API) {
 }
 
 func TestLogHandlerOutsideARequest(t *testing.T) {
+	t.Parallel()
 	var buf bytes.Buffer
 	slog.New(LogHandler(slog.NewJSONHandler(&buf, nil))).With("env", "test").InfoContext(context.Background(), "hi")
 	if bytes.Contains(buf.Bytes(), []byte("request_id")) || !bytes.Contains(buf.Bytes(), []byte(`"env":"test"`)) {
@@ -251,6 +261,7 @@ func TestLogHandlerOutsideARequest(t *testing.T) {
 
 // Run serves until its context ends, then returns nil once it has shut down.
 func TestRunShutsDownGracefully(t *testing.T) {
+	t.Parallel()
 	ln, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -295,6 +306,7 @@ func TestRunShutsDownGracefully(t *testing.T) {
 
 // Coming soon, the probes answer and nothing else does: not a service's routes, the root or the document.
 func TestComingSoonServesTheProbesAlone(t *testing.T) {
+	t.Parallel()
 	cfg := testConfig
 	cfg.ComingSoon = true
 	h := New(discard(), cfg, Edge{}, fakeService{})

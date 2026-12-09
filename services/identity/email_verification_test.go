@@ -51,6 +51,7 @@ func otherCode(code string) string {
 // The code sent to an added address verifies it: then it's listed as verified, signs its person in, and verifying it
 // again answers the same. Nobody else can verify it.
 func TestVerifyAnAddress(t *testing.T) {
+	t.Parallel()
 	a := newAPI(t)
 	ada, bob := a.person("ada"), a.person("bob")
 	work := address("ada-work")
@@ -88,6 +89,7 @@ func TestVerifyAnAddress(t *testing.T) {
 // A verification code works for CodeAttempts tries: after them, even the right one fails, until a new one is sent,
 // at most one a minute.
 func TestVerificationCodesAreHardToGuess(t *testing.T) {
+	t.Parallel()
 	a := newAPI(t)
 	ada := a.person("ada")
 	work := address("ada-work")
@@ -126,6 +128,7 @@ func TestVerificationCodesAreHardToGuess(t *testing.T) {
 // An address another account has verified is never verified here, even by the right code, and a new code for it
 // sends nothing.
 func TestAnotherAccountsAddressNeverVerifies(t *testing.T) {
+	t.Parallel()
 	a := newAPI(t)
 	ada, bob := a.person("ada"), a.person("bob")
 	_, added := a.addEmail(ada.Token, bob.User.Email, nil)
@@ -150,6 +153,7 @@ func TestAnotherAccountsAddressNeverVerifies(t *testing.T) {
 // A verified address can be made primary: the one before is told, and every token is revoked. One not verified is
 // 409, another's 404, and is_primary can only be set true.
 func TestMakeAnAddressPrimary(t *testing.T) {
+	t.Parallel()
 	a := newAPI(t)
 	ada, bob := a.person("ada"), a.person("bob")
 	_, token := a.makeToken(ada.Token, `{"name":"x","scopes":["user:read"]}`, nil)

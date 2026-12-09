@@ -17,6 +17,7 @@ import (
 )
 
 func TestFromEnvFailsClosed(t *testing.T) {
+	t.Parallel()
 	env := func(vars map[string]string) func(string) string { return func(k string) string { return vars[k] } }
 	if _, err := FromEnv(env(nil), config.EnvLocal); err != nil {
 		t.Errorf("local needs nothing: %v", err)
@@ -37,6 +38,7 @@ func TestFromEnvFailsClosed(t *testing.T) {
 // Resend gets the message as its API takes it; a failure names the status, never the body, which could quote the
 // message.
 func TestResend(t *testing.T) {
+	t.Parallel()
 	var got struct {
 		From, Subject, Text string
 		To                  []string
@@ -68,6 +70,7 @@ func TestResend(t *testing.T) {
 // Each message carries an Idempotency-Key: a retry's the same, any other message's different, and none says anything
 // of the message or the API key.
 func TestResendIdempotencyKey(t *testing.T) {
+	t.Parallel()
 	var keys []string
 	srv := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 		keys = append(keys, r.Header.Get("Idempotency-Key"))
@@ -99,6 +102,7 @@ func TestResendIdempotencyKey(t *testing.T) {
 // A message with HTML goes as multipart/alternative, its text first and its HTML second, each UTF-8 and
 // quoted-printable; one without goes as its text alone; one without text isn't sent at all.
 func TestSMTPMIME(t *testing.T) {
+	t.Parallel()
 	s := SMTP{From: "Harbinger <hello@x.test>"}
 	m := Message{To: "a@x.test", Subject: "Your code: 123456 — \r\nBcc: b@x.test", Text: "Your code is 123456.\n",
 		HTML: "<p>Your code is <b>123456</b>.</p>" + strings.Repeat("<span>long</span>", 100)}
@@ -156,6 +160,7 @@ func TestSMTPMIME(t *testing.T) {
 // Resend gets the HTML beside the text when there is some, and no html when there isn't; a message without text
 // isn't sent.
 func TestResendHTML(t *testing.T) {
+	t.Parallel()
 	var got []map[string]any
 	srv := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 		var body map[string]any

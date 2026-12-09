@@ -13,6 +13,7 @@ import (
 
 // Seeding refuses production, and any environment nobody named, before it reads where the database is.
 func TestSeedRefusesProduction(t *testing.T) {
+	t.Parallel()
 	for _, env := range []string{"production", "", "prod"} {
 		read := false
 		getenv := func(k string) string {
@@ -37,6 +38,7 @@ func TestSeedRefusesProduction(t *testing.T) {
 }
 
 func TestSeedFlags(t *testing.T) {
+	t.Parallel()
 	getenv := func(k string) string { return map[string]string{"APP_ENV": "test"}[k] }
 	for _, args := range [][]string{{"--missing", "--reset"}, {"--wipe"}, {"extra"}} {
 		if err := runSeed(t.Context(), getenv, args); err == nil || !strings.Contains(err.Error(), "seed") {
@@ -47,6 +49,7 @@ func TestSeedFlags(t *testing.T) {
 
 // Production's release migrates and never seeds: it never even asks where the app role's database is.
 func TestReleaseInProductionOnlyMigrates(t *testing.T) {
+	t.Parallel()
 	databasetest.Open(t) // skipped without a test database, as every test needing one is
 	env := map[string]string{"APP_ENV": "production", "PORT": "8080", "PUBLIC_URL": "https://api.example.test",
 		"MCP_PUBLIC_URL": "https://mcp.example.test", "COMING_SOON": "true", "DATABASE_OWNER_URL": databasetest.OwnerURL()}
@@ -65,6 +68,7 @@ func TestReleaseInProductionOnlyMigrates(t *testing.T) {
 // The seeded accounts themselves, through the command: released (migrated, then what's missing seeded) twice, then
 // reset, each is there with its workspaces, two of them, and nobody else's.
 func TestSeedTheAccounts(t *testing.T) {
+	t.Parallel()
 	pool := databasetest.Open(t, sources()...)
 	env := map[string]string{"APP_ENV": "test", "PORT": "8080", "PUBLIC_URL": "https://api.example.test",
 		"MCP_PUBLIC_URL":     "https://mcp.example.test",

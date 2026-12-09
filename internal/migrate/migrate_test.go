@@ -18,6 +18,7 @@ func discard() *slog.Logger { return slog.New(slog.DiscardHandler) }
 // A table with a tenant_id but without forced row-level security stops migrate, naming it; once it's isolated,
 // migrate passes. Each case gets its own schema, dropped afterwards.
 func TestUpRefusesUnprotectedTenantTables(t *testing.T) {
+	t.Parallel()
 	databasetest.Open(t) // skips without a test database
 
 	cases := []struct {
@@ -44,6 +45,7 @@ func TestUpRefusesUnprotectedTenantTables(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
 			t.Cleanup(func() { dropSchema(t, c.schema) })
 			src := migrate.Source{Schema: c.schema, FS: fstest.MapFS{
 				"00001_things.sql": {Data: []byte("-- +goose Up\n" + c.ddl + "\n")},
@@ -61,6 +63,7 @@ func TestUpRefusesUnprotectedTenantTables(t *testing.T) {
 
 // Migrations run once: a second Up applies nothing, and the history is the service's own, in its schema.
 func TestUpRecordsHistoryInTheServicesSchema(t *testing.T) {
+	t.Parallel()
 	databasetest.Open(t)
 	const schema = "migrate_test_history"
 	t.Cleanup(func() { dropSchema(t, schema) })

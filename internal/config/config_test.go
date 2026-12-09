@@ -18,6 +18,7 @@ func deployed(overrides map[string]string) map[string]string {
 }
 
 func TestLoadFailsClosed(t *testing.T) {
+	t.Parallel()
 	for name, vars := range map[string]map[string]string{
 		"no APP_ENV":                           {"PORT": "8080"},
 		"unknown APP_ENV":                      {"APP_ENV": "prod", "PORT": "8080"},
@@ -43,6 +44,7 @@ func TestLoadFailsClosed(t *testing.T) {
 }
 
 func TestLoadLocalDefaults(t *testing.T) {
+	t.Parallel()
 	c, err := Load(env(map[string]string{"APP_ENV": "local"}))
 	if err != nil {
 		t.Fatal(err)
@@ -55,6 +57,7 @@ func TestLoadLocalDefaults(t *testing.T) {
 
 // Under test the API listens on loopback alone, as it does locally: only a deployment is reached from elsewhere.
 func TestLoadTestListensOnLoopback(t *testing.T) {
+	t.Parallel()
 	c, err := Load(env(deployed(map[string]string{"APP_ENV": "test", "PORT": "9000",
 		"PUBLIC_URL": "http://127.0.0.1:9000", "MCP_PUBLIC_URL": "http://127.0.0.1:9000/mcp"})))
 	if err != nil {
@@ -66,6 +69,7 @@ func TestLoadTestListensOnLoopback(t *testing.T) {
 }
 
 func TestLoadDeployed(t *testing.T) {
+	t.Parallel()
 	for _, e := range []string{"staging", "production"} {
 		c, err := Load(env(deployed(map[string]string{"APP_ENV": e, "PORT": "9000", "VERSION": "abc123",
 			"PUBLIC_URL": "https://api.example.test/", "MCP_PUBLIC_URL": "https://MCP.example.test/",
@@ -82,6 +86,7 @@ func TestLoadDeployed(t *testing.T) {
 
 // The MCP server may share the API's host when it has a path of its own, as it does locally.
 func TestLoadMCPOnTheAPIsHost(t *testing.T) {
+	t.Parallel()
 	c, err := Load(env(deployed(map[string]string{"MCP_PUBLIC_URL": "https://api.example.test/mcp/"})))
 	if err != nil {
 		t.Fatal(err)
@@ -93,6 +98,7 @@ func TestLoadMCPOnTheAPIsHost(t *testing.T) {
 
 // Coming soon is off unless set, outside production; production states it either way.
 func TestLoadComingSoon(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		env, value string
 		want       bool

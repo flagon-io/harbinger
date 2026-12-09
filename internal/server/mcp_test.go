@@ -39,6 +39,7 @@ func pingBy(token string) http.Header {
 // 401 with the MCP server's resource metadata, built from MCP_PUBLIC_URL, and only an MCP token is let through. The
 // host matches in any case, with or without its default port.
 func TestMCPEndpoint(t *testing.T) {
+	t.Parallel()
 	h := New(discard(), testConfig, Edge{Credentials: fakeSessions{"alice-token": alice}, Workspaces: fakeWorkspaces{}})
 	want := `Bearer realm="harbinger", resource_metadata="https://mcp.example.test/.well-known/oauth-protected-resource"` +
 		`, scope="user:read workspaces:read"`
@@ -68,6 +69,7 @@ func TestMCPEndpoint(t *testing.T) {
 // API's routes, its probes included, are 404 there. On the API's host, /mcp is nothing, and neither is the MCP
 // server's metadata; a host that's neither is the API's.
 func TestMCPHostServesNothingElse(t *testing.T) {
+	t.Parallel()
 	h := New(discard(), testConfig, Edge{Credentials: fakeSessions{"alice-token": alice}, Workspaces: fakeWorkspaces{}},
 		fakeService{})
 	for _, path := range []string{"/fakes", "/healthz", "/readyz", "/openapi.json", "/mcp", "/docs", "/nope",
@@ -103,6 +105,7 @@ func TestMCPHostServesNothingElse(t *testing.T) {
 // A browser at the MCP server's address gets the landing page, under a CSP allowing its own style and script
 // alone; a client of the earlier revision looking for an event stream gets 405.
 func TestMCPLanding(t *testing.T) {
+	t.Parallel()
 	h := New(discard(), testConfig, Edge{}, whoService{})
 	rec := serve(h, http.MethodGet, "https://mcp.example.test/", "", http.Header{"Accept": {"text/html"}})
 	csp := rec.Header().Get("Content-Security-Policy")
@@ -125,6 +128,7 @@ func TestMCPLanding(t *testing.T) {
 // The MCP server's resource metadata is built from configuration: its resource is MCP_PUBLIC_URL and its
 // authorization server PUBLIC_URL, whatever the request says its host is.
 func TestMCPResourceMetadata(t *testing.T) {
+	t.Parallel()
 	h := New(discard(), testConfig, Edge{})
 	for _, url := range []string{"https://mcp.example.test", "https://MCP.EXAMPLE.TEST:443"} {
 		rec := serve(h, http.MethodGet, url+"/.well-known/oauth-protected-resource", "",
@@ -149,6 +153,7 @@ func TestMCPResourceMetadata(t *testing.T) {
 // With a path of its own, the MCP server can share the API's host, as it does locally: its routes join the API's,
 // its metadata is at the well-known path followed by its own, and the challenge says so.
 func TestMCPOnTheAPIsHost(t *testing.T) {
+	t.Parallel()
 	cfg := testConfig
 	cfg.MCPPublicURL = "https://api.example.test/mcp"
 	h := New(discard(), cfg, Edge{Credentials: fakeSessions{}}, fakeService{})
@@ -174,6 +179,7 @@ func TestMCPOnTheAPIsHost(t *testing.T) {
 
 // Coming soon closes the MCP server's host too: everything there is 404, with nothing about the probes.
 func TestMCPHostComingSoon(t *testing.T) {
+	t.Parallel()
 	cfg := testConfig
 	cfg.ComingSoon = true
 	h := New(discard(), cfg, Edge{})
@@ -190,6 +196,7 @@ func TestMCPHostComingSoon(t *testing.T) {
 
 // Without an MCP_PUBLIC_URL, as in a test that doesn't need one, there's no MCP server at all.
 func TestNoMCPServer(t *testing.T) {
+	t.Parallel()
 	h := New(discard(), config.Config{Env: config.EnvTest, PublicURL: "https://api.example.test"}, Edge{})
 	if rec := serve(h, http.MethodPost, "https://mcp.example.test/", ping, pingBy("hba_mcp")); rec.Code != 405 {
 		t.Errorf("POST /: %d, want the API's 405: its root takes GET alone", rec.Code)

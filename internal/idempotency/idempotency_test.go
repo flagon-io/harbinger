@@ -138,6 +138,7 @@ func (s *service) count(t *testing.T, name string) int {
 // A retry with the same key and body gets the first answer again, byte for byte, marked as a replay, and nothing is
 // made twice. The same key with another body is 400; another caller's same key is theirs alone.
 func TestReplay(t *testing.T) {
+	t.Parallel()
 	s, h := newAPI(t)
 	alice, bob := uuid.NewV7(), uuid.NewV7()
 	key, name := uuid.NewV4().String(), "thing-"+uuid.NewV7().String()
@@ -176,6 +177,7 @@ func TestReplay(t *testing.T) {
 
 // An answer kept WithoutField is replayed without that field, and the field is never kept: a secret shown once.
 func TestReplayWithoutField(t *testing.T) {
+	t.Parallel()
 	s, h := newAPI(t)
 	alice := uuid.NewV7()
 	key, name := uuid.NewV4().String(), "secret-"+uuid.NewV7().String()
@@ -209,6 +211,7 @@ func TestReplayWithoutField(t *testing.T) {
 
 // A request refused before it runs, or whose write fails, keeps nothing: the same key works once it's fixed.
 func TestNothingKeptWithoutTheWrite(t *testing.T) {
+	t.Parallel()
 	s, h := newAPI(t)
 	alice := uuid.NewV7()
 	key, name := uuid.NewV4().String(), "thing-"+uuid.NewV7().String()
@@ -236,6 +239,7 @@ func TestNothingKeptWithoutTheWrite(t *testing.T) {
 // the retry gets past the look-up before the first commits, and its claim waits on the first's: the unique key, not
 // the look-up, is what lets only one through.
 func TestInProgress(t *testing.T) {
+	t.Parallel()
 	s, h := newAPI(t)
 	s.hold, s.ready = make(chan struct{}), make(chan struct{})
 	alice := uuid.NewV7()
@@ -272,6 +276,7 @@ func TestInProgress(t *testing.T) {
 // Keys past Retention start anew, and are cleared as others are claimed. Only this test's own keys are aged, the
 // other a year back so it's the first in line to clear: tests run side by side in one database.
 func TestExpiredKeysStartAnew(t *testing.T) {
+	t.Parallel()
 	s, h := newAPI(t)
 	alice := uuid.NewV7()
 	key, other, name := uuid.NewV4().String(), uuid.NewV4().String(), "thing-"+uuid.NewV7().String()
@@ -310,6 +315,7 @@ func keyOf(user uuid.UUID, key string) []byte {
 
 // The operation documents the header.
 func TestDocumented(t *testing.T) {
+	t.Parallel()
 	api := httpapi.New(http.NewServeMux(), "")
 	keys := idempotency.New(nil, schema)
 	op := keys.Accept(api, huma.Operation{OperationID: "x", Method: http.MethodPost, Path: "/x", Summary: "x",

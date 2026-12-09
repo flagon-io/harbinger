@@ -13,6 +13,7 @@ import (
 // A workspace's members are its own: each member sees everyone in it, with what identity says of them, and someone
 // in another workspace sees none of it, nor can change it.
 func TestMembersAreTheirWorkspaces(t *testing.T) {
+	t.Parallel()
 	a := newPlatformAPI(t)
 	acme, globex := workspace("Acme"), workspace("Globex")
 	ps := a.seedPeople(t, map[string][]seed.Membership{
@@ -54,6 +55,7 @@ func TestMembersAreTheirWorkspaces(t *testing.T) {
 // owners. Anyone may lower their own role or leave, except the last owner, who first makes someone else an owner:
 // ownership is handed over in two steps.
 func TestRolesDecideWhoChangesWhom(t *testing.T) {
+	t.Parallel()
 	a := newPlatformAPI(t)
 	acme := workspace("Acme")
 	ps := a.seedPeople(t, map[string][]seed.Membership{
@@ -123,6 +125,7 @@ func TestRolesDecideWhoChangesWhom(t *testing.T) {
 // Removing someone takes the workspace from them at once, by every credential, and nothing else: their session still
 // works in their account and their other workspaces, and so does an app's token they granted, everywhere but here.
 func TestRemovingAMemberRevokesWhatReachesTheWorkspace(t *testing.T) {
+	t.Parallel()
 	a := newPlatformAPI(t)
 	acme, globex := workspace("Acme"), workspace("Globex")
 	ps := a.seedPeople(t, map[string][]seed.Membership{

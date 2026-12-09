@@ -21,6 +21,7 @@ func (i *issuer) Authenticate(_ context.Context, secret string) (auth.Principal,
 
 // An OAuth access token goes to apps; a session's token and a personal access token to identity.
 func TestCredentialsRouteByPrefix(t *testing.T) {
+	t.Parallel()
 	identity, apps := &issuer{kind: credential.Session}, &issuer{kind: credential.OAuthAccessToken}
 	c := credentials{identity: identity, apps: apps}
 	for secret, want := range map[string]credential.Kind{

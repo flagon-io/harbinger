@@ -8,6 +8,7 @@ import (
 // Each probe answers as the Kubernetes API server's do: "ok" while healthy, its checks with ?verbose, excluded ones
 // marked, and its checks alone at /<probe>/<check>.
 func TestProbesAnswerAsKubernetesDoes(t *testing.T) {
+	t.Parallel()
 	h := New(discard(), testConfig, Edge{})
 	for _, c := range []struct {
 		path, body string
@@ -41,6 +42,7 @@ func TestProbesAnswerAsKubernetesDoes(t *testing.T) {
 // Draining fails readiness, so no new traffic arrives, and leaves liveness alone, so the process isn't restarted. A
 // failing probe is verbose whether asked or not, and never says why but at the check's own path.
 func TestDrainFailsReadinessOnly(t *testing.T) {
+	t.Parallel()
 	h := New(discard(), testConfig, Edge{})
 	h.Drain()
 	for _, c := range []struct {

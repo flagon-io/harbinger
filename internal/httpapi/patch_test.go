@@ -13,6 +13,7 @@ import (
 // A merge patch tells a field left out from one sent as null and one sent with a value, takes the field's tags for
 // its value, and reads application/merge-patch+json as it reads JSON.
 func TestPatch(t *testing.T) {
+	t.Parallel()
 	type input struct {
 		Body struct {
 			Name Patch[string] `json:"name" required:"false" minLength:"1" maxLength:"5" doc:"A name." example:"Ada"`

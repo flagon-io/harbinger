@@ -43,6 +43,7 @@ func numbers(publicURL string) *http.ServeMux {
 // Link names the next page at the API's public URL, keeping the request's filters and limit; the last page has none.
 // A cursor is refused (422) under other filters, as one made up is.
 func TestPaginate(t *testing.T) {
+	t.Parallel()
 	h := numbers("https://api.example.test")
 	var walked []int
 	path := "/numbers?parity=odd&limit=2"

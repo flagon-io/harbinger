@@ -52,6 +52,7 @@ func manifestJSON(slug, version string) string {
 // The seeded local client is a public client of an unverified first-party app, on loopback alone, its published
 // manifest valid and saying the same.
 func TestLocalClientIsSeeded(t *testing.T) {
+	t.Parallel()
 	pool := open(t)
 	var source, kind, method, state string
 	var verified bool
@@ -91,6 +92,7 @@ func TestLocalClientIsSeeded(t *testing.T) {
 // Slugs, versions of an app, client IDs and a client's redirect URIs are each unique; a redirect URI is https, or
 // http on loopback, with no wildcard or fragment.
 func TestRegistryIsUnique(t *testing.T) {
+	t.Parallel()
 	pool := open(t)
 	ctx := t.Context()
 	app, slug := newApp(t, pool)
@@ -140,6 +142,7 @@ func TestRegistryIsUnique(t *testing.T) {
 // A draft changes freely, its manifest's hash and version following; once published, a version changes only by
 // retiring, and is never deleted.
 func TestPublishedVersionsAreImmutable(t *testing.T) {
+	t.Parallel()
 	pool := open(t)
 	ctx := t.Context()
 	app, slug := newApp(t, pool)

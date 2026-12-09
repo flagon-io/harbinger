@@ -117,6 +117,7 @@ func (whoService) Register(api huma.API) {
 }
 
 func TestEdge(t *testing.T) {
+	t.Parallel()
 	h := New(discard(), testConfig, Edge{
 		Credentials: fakeSessions{"alice-token": alice, "bob-token": bob},
 		Workspaces:  fakeWorkspaces{},
@@ -173,6 +174,7 @@ func TestEdge(t *testing.T) {
 // Every 401 says how to authenticate, and, when the request sent a token that isn't a live session's, that it's no
 // good; nothing but a 401 carries a challenge.
 func TestUnauthorizedChallenges(t *testing.T) {
+	t.Parallel()
 	h := New(discard(), testConfig, Edge{Credentials: fakeSessions{"alice-token": alice}, Workspaces: fakeWorkspaces{}},
 		whoService{}, refusingService{})
 	realm := `Bearer realm="harbinger", resource_metadata="https://api.example.test/.well-known/oauth-protected-resource"`
@@ -222,6 +224,7 @@ func (refusingService) Register(api huma.API) {
 // An operation under a workspace that doesn't declare it needs a session would be documented as open to anyone while
 // the edge refuses everyone signed out: the API refuses to start instead.
 func TestWorkspaceOperationsDeclareSecurity(t *testing.T) {
+	t.Parallel()
 	defer func() {
 		if recover() == nil {
 			t.Error("a workspace operation without Security was registered")
@@ -246,6 +249,7 @@ func (undeclaredService) Register(api huma.API) {
 // The document declares a scheme for each kind of credential, and which operations need a caller: those declaring
 // it, and no others, with the scopes a token needs.
 func TestDocumentDeclaresSecurity(t *testing.T) {
+	t.Parallel()
 	h := New(discard(), testConfig, Edge{}, whoService{})
 	doc := h.OpenAPI()
 	for name, format := range map[string]string{auth.SessionScheme: "hbs_…", auth.TokenScheme: "hbp_…"} {
@@ -283,6 +287,7 @@ func TestDocumentDeclaresSecurity(t *testing.T) {
 // scopes it needs. A refusal is 403, its challenge saying why and naming the scopes missing; a credential that can't
 // be checked is 503, never 401.
 func TestScopes(t *testing.T) {
+	t.Parallel()
 	h := New(discard(), testConfig, Edge{Credentials: fakeSessions{"alice-token": alice}, Workspaces: fakeWorkspaces{}},
 		whoService{})
 	kind := `Bearer realm="harbinger", resource_metadata="https://api.example.test/.well-known/oauth-protected-resource", error="insufficient_scope", error_description="This takes a signed-in ` +
@@ -329,6 +334,7 @@ func TestScopes(t *testing.T) {
 // globex. A grant to every workspace never adds one she isn't in. A token issued for the MCP server is refused at the
 // REST API, and a kind the edge doesn't know reaches no workspace.
 func TestOAuthAccessTokens(t *testing.T) {
+	t.Parallel()
 	h := New(discard(), testConfig, Edge{Credentials: fakeSessions{"alice-token": alice}, Workspaces: fakeWorkspaces{}},
 		whoService{})
 	invalid := `Bearer realm="harbinger", resource_metadata="https://api.example.test/.well-known/oauth-protected-resource", error="invalid_token"`
@@ -382,6 +388,7 @@ func str(id uuid.UUID) string {
 }
 
 func TestBearer(t *testing.T) {
+	t.Parallel()
 	for header, want := range map[string]string{
 		"Bearer abc": "abc", "bearer abc": "abc", "Bearer  abc ": "abc",
 		"": "", "Bearer": "", "Bearer ": "", "Basic abc": "", "abc": "",

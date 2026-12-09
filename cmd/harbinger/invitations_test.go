@@ -55,6 +55,7 @@ func address(name string) string { return name + "-" + uuid.NewV7().String() + "
 // Owners and admins invite, by address or account, and each invitation is emailed with its link; members can't, and
 // another workspace sees and touches none of it. Inviting an address answers alike whether or not it has an account.
 func TestInvitingPeople(t *testing.T) {
+	t.Parallel()
 	a := newPlatformAPI(t)
 	acme, globex := workspace("Acme"), workspace("Globex")
 	ps := a.seedPeople(t, map[string][]seed.Membership{
@@ -151,6 +152,7 @@ func TestInvitingPeople(t *testing.T) {
 // A workspace sends at most 50 invitations a day, resends counted: past that, 429. An address gets at most 5 a day:
 // past that it's answered the same and not emailed.
 func TestInvitationsAreLimited(t *testing.T) {
+	t.Parallel()
 	a := newPlatformAPI(t)
 	acme := workspace("Acme")
 	alice := a.seedPeople(t, map[string][]seed.Membership{"Alice": {{Workspace: acme, Role: auth.RoleOwner}}})["Alice"]

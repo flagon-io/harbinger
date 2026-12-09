@@ -22,6 +22,7 @@ import (
 // connection; one whose operation fails with a cause of ours is 500 too. Each is reported to error tracking with that
 // same request ID, so the error there finds the request's log lines.
 func TestPanicsAndFailuresAreReported(t *testing.T) {
+	t.Parallel()
 	var mu sync.Mutex
 	var bodies []string
 	posthog := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -68,6 +69,7 @@ func TestPanicsAndFailuresAreReported(t *testing.T) {
 
 // Without a tracker, a panic is still answered 500, and nothing is sent anywhere.
 func TestPanicsAreAnsweredWithoutATracker(t *testing.T) {
+	t.Parallel()
 	rec := get(New(discard(), testConfig, Edge{}, failingService{}), "/failures/panic", nil)
 	if rec.Code != http.StatusInternalServerError {
 		t.Errorf("GET /failures/panic: %d", rec.Code)
@@ -76,6 +78,7 @@ func TestPanicsAreAnsweredWithoutATracker(t *testing.T) {
 
 // A handler's deliberate abort still reaches net/http, which drops the connection as it's meant to.
 func TestAbortIsNotRecovered(t *testing.T) {
+	t.Parallel()
 	defer func() {
 		if v := recover(); v != http.ErrAbortHandler { //nolint:errorlint // by identity, as net/http matches it
 			t.Errorf("recovered %v, want http.ErrAbortHandler to go on", v)

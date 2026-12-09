@@ -103,6 +103,7 @@ func (a *api) uploaded(token string, body []byte) upload {
 // A picture is uploaded straight to the bucket by the URL the API gives, then set as the person's avatar, which
 // anyone can see at avatar_url; another replaces it, the one before deleted, and null removes it.
 func TestSetYourAvatar(t *testing.T) {
+	t.Parallel()
 	a, bucket := newAvatarAPI(t)
 	ada := a.person("ada")
 	status, up, body := a.startUpload(ada.Token, len(png))
@@ -165,6 +166,7 @@ func TestSetYourAvatar(t *testing.T) {
 // Only a picture's own person can set it; an upload of another type, size or content than it said is refused; and
 // what an upload says is checked when it's asked for.
 func TestAvatarsAreChecked(t *testing.T) {
+	t.Parallel()
 	a, _ := newAvatarAPI(t)
 	ada, bob := a.person("ada"), a.person("bob")
 	up := a.uploaded(ada.Token, png)
@@ -200,6 +202,7 @@ func TestAvatarsAreChecked(t *testing.T) {
 
 // A token holding user:write may upload and set an avatar; one without it may not.
 func TestAvatarsByToken(t *testing.T) {
+	t.Parallel()
 	a, _ := newAvatarAPI(t)
 	ada := a.person("ada")
 	reader, _ := a.plantToken(ada.User.ID, []string{"user:read"}, nil)
@@ -216,6 +219,7 @@ func TestAvatarsByToken(t *testing.T) {
 // Without a bucket, avatars are off: asking to upload, or setting one, is 503, saying so, and the rest of a profile
 // still changes.
 func TestAvatarsWithoutStorage(t *testing.T) {
+	t.Parallel()
 	a := newAPI(t)
 	ada := a.person("ada")
 	status, _, body := a.startUpload(ada.Token, 64)

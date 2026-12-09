@@ -23,6 +23,7 @@ func env(m map[string]string) func(string) string { return func(k string) string
 // Outside local and test, POSTHOG_KEY is required, and may say off; a key needs a host there. Locally, unset is
 // off; in test, it's off whatever's set. Errors name the setting, never its value.
 func TestFromEnvFailsClosed(t *testing.T) {
+	t.Parallel()
 	const key = "phc_secretlooking"
 	off := []struct {
 		env  config.Env
@@ -65,6 +66,7 @@ func TestFromEnvFailsClosed(t *testing.T) {
 
 // A nil Tracker, and a context without one, report nothing and never fail.
 func TestOffReportsNothing(t *testing.T) {
+	t.Parallel()
 	var tr *Tracker
 	ctx := WithRequest(context.Background(), tr, "r1", http.MethodGet)
 	Error(ctx, "/x", "failed", errors.New("cause"))
@@ -114,6 +116,7 @@ func newTestTracker(t *testing.T) (*Tracker, func() string) {
 // An error and a panic each arrive as an exception, with the request's ID, its route's template, the environment and
 // the build: the signed-in user's ID as who it's about, and with no one signed in, no person at all.
 func TestReportsCarryTheRequest(t *testing.T) {
+	t.Parallel()
 	tr, sent := newTestTracker(t)
 	user := uuid.NewV7()
 	ctx := WithRequest(context.Background(), tr, "request-1", http.MethodPost)

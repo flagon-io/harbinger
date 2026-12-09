@@ -141,6 +141,7 @@ func params(with map[string]any) map[string]any {
 // Until the client and redirect URI check out, a request is 422, to show; after, each refusal is the client's, by
 // redirect, with state and iss.
 func TestAuthorizationRequestChecks(t *testing.T) {
+	t.Parallel()
 	c := newConsent(t)
 	alice := session(uuid.NewV7(), time.Hour)
 	for _, tc := range []struct {
@@ -214,6 +215,7 @@ func TestAuthorizationRequestChecks(t *testing.T) {
 // A decision, start to finish, by two people across two workspaces: alice grants acme, then, asking again, a write
 // scope and globex, which a stale session can't approve until she signs in again; bob can't decide hers.
 func TestDecisions(t *testing.T) {
+	t.Parallel()
 	c := newConsent(t)
 	aliceID, bobID := uuid.NewV7(), uuid.NewV7()
 	acme, globex := databasetest.NewTenant(), databasetest.NewTenant()

@@ -53,6 +53,7 @@ func (f sessionsAt) Authenticate(_ context.Context, token string) (auth.Principa
 // An operation asking for a recent sign-in runs for a session started in the last ten minutes, and answers an older
 // one 401 with the step-up challenge, without running; a token never gets that far.
 func TestRecentSignIn(t *testing.T) {
+	t.Parallel()
 	ran := 0
 	h := New(discard(), testConfig, Edge{Credentials: sessionsAt{
 		"fresh": time.Now().Add(-time.Minute),
@@ -92,6 +93,7 @@ func TestRecentSignIn(t *testing.T) {
 
 // Asking for a recent sign-in on an operation a token may call stops the API from starting: a token never signs in.
 func TestRecentSignInIsForSessions(t *testing.T) {
+	t.Parallel()
 	defer func() {
 		if recover() == nil {
 			t.Error("an operation taking tokens asked for a recent sign-in")

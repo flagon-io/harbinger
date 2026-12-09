@@ -16,6 +16,7 @@ import (
 // someone who has verified the address it names; never from another workspace, by anyone else, or by no one at all.
 // The invited person sees the workspace's name through it, may decline it, and may write nothing else.
 func TestInvitationsAreTheirWorkspacesAndInvitees(t *testing.T) {
+	t.Parallel()
 	a := newAPI(t)
 	alice, bob, invitee, stranger := uuid.NewV7(), uuid.NewV7(), uuid.NewV7(), uuid.NewV7()
 	acme := uuid.MustParse(a.create(alice, "Acme", slug("acme")).ID)
@@ -143,6 +144,7 @@ func TestInvitationsAreTheirWorkspacesAndInvitees(t *testing.T) {
 // A workspace always has an owner: its last can't be demoted or removed, even by a query that skips the code's
 // checks; deleting the workspace takes its memberships, invitations and old slugs with it.
 func TestAWorkspaceKeepsAnOwner(t *testing.T) {
+	t.Parallel()
 	a := newAPI(t)
 	alice, bob := uuid.NewV7(), uuid.NewV7()
 	acme := uuid.MustParse(a.create(alice, "Acme", slug("acme")).ID)
@@ -210,6 +212,7 @@ func TestAWorkspaceKeepsAnOwner(t *testing.T) {
 
 // A workspace's old slugs are its own: another workspace sees none of them.
 func TestOldSlugsAreTheWorkspaces(t *testing.T) {
+	t.Parallel()
 	a := newAPI(t)
 	alice, bob := uuid.NewV7(), uuid.NewV7()
 	acme := uuid.MustParse(a.create(alice, "Acme", slug("acme")).ID)

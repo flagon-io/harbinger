@@ -25,6 +25,7 @@ func (a *api) patchMe(token, body string) (int, identity.User, string) {
 
 // A person changes their own name, trimmed, or removes it; a field left out stays as it is; nobody else's changes.
 func TestUpdateYourProfile(t *testing.T) {
+	t.Parallel()
 	a := newAPI(t)
 	ada, bob := a.person("ada"), a.person("bob")
 
@@ -58,6 +59,7 @@ func TestUpdateYourProfile(t *testing.T) {
 
 // A personal access token changes a profile only holding user:write.
 func TestUpdateYourProfileByToken(t *testing.T) {
+	t.Parallel()
 	a := newAPI(t)
 	ada := a.person("ada")
 	reader, _ := a.plantToken(ada.User.ID, []string{"user:read"}, nil)

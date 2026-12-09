@@ -44,6 +44,7 @@ func (a *api) emails(token string) []identity.Email {
 // the primary is told. Until it's verified it signs nobody into the account: its owner signing in by it gets an
 // account of their own, and the wait is cleared.
 func TestAddAnAddress(t *testing.T) {
+	t.Parallel()
 	a := newAPI(t)
 	ada := a.person("ada")
 	work := address("ada-work")
@@ -88,6 +89,7 @@ func TestAddAnAddress(t *testing.T) {
 // An address another account has verified is answered as any other, and nobody can tell: no code goes to it, its
 // owner is told someone tried, and it can't be verified.
 func TestAddingAnotherAccountsAddress(t *testing.T) {
+	t.Parallel()
 	a := newAPI(t)
 	ada, bob := a.person("ada"), a.person("bob")
 	before := a.inbox.count(bob.User.Email)
@@ -112,6 +114,7 @@ func TestAddingAnotherAccountsAddress(t *testing.T) {
 
 // A person has at most EmailsPerUser addresses, verified or not.
 func TestAddressesAreLimited(t *testing.T) {
+	t.Parallel()
 	a := newAPI(t)
 	ada := a.person("ada")
 	for i := 1; i < identity.EmailsPerUser; i++ {
@@ -130,6 +133,7 @@ func TestAddressesAreLimited(t *testing.T) {
 
 // Adding an address asks for a recent sign-in and a session; a retry with its Idempotency-Key sends nothing more.
 func TestAddingAnAddressIsGuarded(t *testing.T) {
+	t.Parallel()
 	a := newAPI(t)
 	ada := a.person("ada")
 	reader, _ := a.plantToken(ada.User.ID, []string{"user:read"}, nil)
@@ -158,6 +162,7 @@ func TestAddingAnAddressIsGuarded(t *testing.T) {
 
 // Removing an address takes it off the person's list, never their primary (409) and never another person's.
 func TestRemoveAnAddress(t *testing.T) {
+	t.Parallel()
 	a := newAPI(t)
 	ada, bob := a.person("ada"), a.person("bob")
 	_, work := a.addEmail(ada.Token, address("ada-work"), nil)

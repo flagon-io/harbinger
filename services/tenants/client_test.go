@@ -15,6 +15,7 @@ import (
 // The client answers the edge's question as the service does, in process and remotely behind the internal token:
 // alice owns acme, bob globex, and neither is in the other's.
 func TestClient(t *testing.T) {
+	t.Parallel()
 	a := newAPI(t)
 	alice, bob := uuid.NewV7(), uuid.NewV7()
 	acme := uuid.MustParse(a.create(alice, "Acme Supply", slug("acme")).ID)

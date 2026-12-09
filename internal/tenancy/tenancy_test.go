@@ -7,6 +7,7 @@ import (
 )
 
 func TestFromContext(t *testing.T) {
+	t.Parallel()
 	if _, ok := FromContext(context.Background()); ok {
 		t.Error("a context without a tenant acts for one")
 	}

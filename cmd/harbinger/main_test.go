@@ -13,6 +13,7 @@ func keepDefault(*slog.Logger) {}
 
 // Every service under services/ is hosted, under its directory's name, except the example, which no environment runs.
 func TestHostsEveryService(t *testing.T) {
+	t.Parallel()
 	entries, err := os.ReadDir("../../services")
 	if err != nil {
 		t.Fatal(err)
@@ -36,6 +37,7 @@ func TestHostsEveryService(t *testing.T) {
 // Outside local, migrate needs the owner's connection: without it the release fails before the new code starts,
 // rather than running code against a schema it expects but doesn't have.
 func TestMigrateFailsClosed(t *testing.T) {
+	t.Parallel()
 	env := map[string]string{"APP_ENV": "staging", "PORT": "8080", "PUBLIC_URL": "https://api.example.test",
 		"MCP_PUBLIC_URL": "https://mcp.example.test"}
 	err := runMigrate(t.Context(), func(k string) string { return env[k] })
@@ -47,6 +49,7 @@ func TestMigrateFailsClosed(t *testing.T) {
 // So does serving, without each setting it needs: the email it sends, where new passwords are checked against
 // breaches, error tracking (POSTHOG_KEY, a key or "off"), and the app role's connection.
 func TestServeFailsClosed(t *testing.T) {
+	t.Parallel()
 	env := map[string]string{"APP_ENV": "staging", "PORT": "8080", "PUBLIC_URL": "https://api.example.test",
 		"MCP_PUBLIC_URL": "https://mcp.example.test"}
 	for _, missing := range []string{"MAIL_FROM", "RESEND_API_KEY", "PWNED_PASSWORDS_URL", "POSTHOG_KEY", "DATABASE_URL"} {
@@ -67,6 +70,7 @@ func TestServeFailsClosed(t *testing.T) {
 // Storage is off, not refused, while no bucket's credentials are set (avatars answer 503); with either set, every
 // storage setting is required, and serving stops at the first missing.
 func TestServeChecksStorageWhenConfigured(t *testing.T) {
+	t.Parallel()
 	env := map[string]string{"APP_ENV": "staging", "PORT": "8080", "PUBLIC_URL": "https://api.example.test",
 		"MCP_PUBLIC_URL": "https://mcp.example.test", "MAIL_FROM": "set", "RESEND_API_KEY": "set", "PWNED_PASSWORDS_URL": "https://pwned.example.test",
 		"POSTHOG_KEY": "off"}
@@ -83,6 +87,7 @@ func TestServeChecksStorageWhenConfigured(t *testing.T) {
 
 // Where new passwords are checked is an origin, or the API doesn't start.
 func TestServeRefusesABadPwnedPasswordsURL(t *testing.T) {
+	t.Parallel()
 	for _, bad := range []string{"pwned.example.test", "ftp://pwned.example.test", "https://pwned.example.test/range"} {
 		env := map[string]string{"APP_ENV": "staging", "PORT": "8080", "PUBLIC_URL": "https://api.example.test",
 			"MCP_PUBLIC_URL": "https://mcp.example.test", "MAIL_FROM": "set", "RESEND_API_KEY": "set", "PWNED_PASSWORDS_URL": bad}

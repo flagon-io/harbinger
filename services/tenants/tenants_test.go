@@ -100,6 +100,7 @@ func decode(t *testing.T, rec *httptest.ResponseRecorder, v any) {
 
 // Two people, a workspace each: each sees their own, never the other's, through the API and in the database.
 func TestWorkspacesAreTheirMembersAlone(t *testing.T) {
+	t.Parallel()
 	a := newAPI(t)
 	alice, bob := uuid.NewV7(), uuid.NewV7()
 	acme := a.create(alice, "Acme", slug("acme"))
@@ -158,6 +159,7 @@ func TestWorkspacesAreTheirMembersAlone(t *testing.T) {
 
 // Someone in two workspaces lists both, by name, to switch between.
 func TestSeveralWorkspaces(t *testing.T) {
+	t.Parallel()
 	a := newAPI(t)
 	carol := uuid.NewV7()
 	b := a.create(carol, "Beta", slug("beta"))
@@ -176,6 +178,7 @@ func TestSeveralWorkspaces(t *testing.T) {
 // An app's token lists only the workspaces its grant reaches, among those its person belongs to: carol is in two, and
 // her token granted one lists that one.
 func TestAppsListTheWorkspacesTheyReach(t *testing.T) {
+	t.Parallel()
 	a := newAPI(t)
 	carol := uuid.NewV7()
 	b := a.create(carol, "Beta", slug("beta"))
@@ -194,6 +197,7 @@ func TestAppsListTheWorkspacesTheyReach(t *testing.T) {
 // A workspace is found by its slug among the caller's own alone: someone else's is never listed, whether or not it
 // exists, and the filter's cursor is the filter's.
 func TestWorkspacesBySlug(t *testing.T) {
+	t.Parallel()
 	a := newAPI(t)
 	ivy, jon := uuid.NewV7(), uuid.NewV7()
 	acme, umbrella := a.create(ivy, "Acme", slug("acme")), a.create(ivy, "Umbrella", slug("umbrella"))
@@ -250,6 +254,7 @@ func TestWorkspacesBySlug(t *testing.T) {
 // Creating a workspace retried with its Idempotency-Key gets the first answer again, and makes one workspace; the
 // same key from someone else is theirs alone.
 func TestRetriedCreateIsReplayed(t *testing.T) {
+	t.Parallel()
 	a := newAPI(t)
 	gina, hal := uuid.NewV7(), uuid.NewV7()
 	key := uuid.NewV4().String()
@@ -285,6 +290,7 @@ func TestRetriedCreateIsReplayed(t *testing.T) {
 // Someone's workspaces come a page at a time, by name: following Link walks each once, someone else's never among
 // them, and the last page has no Link.
 func TestWorkspacesArePaged(t *testing.T) {
+	t.Parallel()
 	a := newAPI(t)
 	erin, frank := uuid.NewV7(), uuid.NewV7()
 	for _, name := range []string{"Delta", "alpha", "Charlie", "bravo", "Echo"} {
@@ -322,6 +328,7 @@ func TestWorkspacesArePaged(t *testing.T) {
 }
 
 func TestCreateWorkspaceRefuses(t *testing.T) {
+	t.Parallel()
 	a := newAPI(t)
 	dave := uuid.NewV7()
 	taken := slug("taken")

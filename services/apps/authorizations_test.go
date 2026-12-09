@@ -54,6 +54,7 @@ func count(t *testing.T, run func(func(pgx.Tx) error) error, table string) (int,
 // workspaces, never the other's; each workspace sees the rows reaching it, never another's, and no person's grant
 // itself; with no one set, every query errors.
 func TestAuthorizationsAreEachSidesAlone(t *testing.T) {
+	t.Parallel()
 	pool := open(t)
 	ctx := t.Context()
 	alice, bob := uuid.NewV7(), uuid.NewV7()

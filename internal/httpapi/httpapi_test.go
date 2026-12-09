@@ -47,6 +47,7 @@ func op(id, method, path string) huma.Operation {
 
 // An operation without a summary or a description stops the API from starting.
 func TestOperationsAreDocumented(t *testing.T) {
+	t.Parallel()
 	defer func() {
 		if recover() == nil {
 			t.Error("registered an undocumented operation")
@@ -59,6 +60,7 @@ func TestOperationsAreDocumented(t *testing.T) {
 // Every body an operation takes or answers with has an example, on the media type or on every field, nested ones
 // included, or the API doesn't start.
 func TestBodiesHaveExamples(t *testing.T) {
+	t.Parallel()
 	type bare struct {
 		Name string `json:"name"`
 	}
@@ -119,6 +121,7 @@ func send(h http.Handler, method, path, body string) (*httptest.ResponseRecorder
 
 // Every error, whoever writes it, is {message, errors}: fields by dot path, never the values sent.
 func TestErrorShape(t *testing.T) {
+	t.Parallel()
 	h := testAPI("")
 	cases := []struct {
 		name, body string
@@ -138,6 +141,7 @@ func TestErrorShape(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
 			rec, e := send(h, http.MethodPost, "/widgets", c.body)
 			if rec.Code != c.status || e.Message == "" || !reflect.DeepEqual(e.Errors, c.errors) {
 				t.Errorf("%d %s, want %d with errors %v", rec.Code, rec.Body, c.status, c.errors)
@@ -154,6 +158,7 @@ func TestErrorShape(t *testing.T) {
 
 // A body that isn't an object is wrong as a whole: the message says so, with no field to name.
 func TestWholeBodyError(t *testing.T) {
+	t.Parallel()
 	rec, e := send(testAPI(""), http.MethodPost, "/widgets", `[]`)
 	if rec.Code != http.StatusUnprocessableEntity || e.Errors != nil || e.Message != "The request body must be an object." {
 		t.Errorf("%d %s", rec.Code, rec.Body)
@@ -162,6 +167,7 @@ func TestWholeBodyError(t *testing.T) {
 
 // A 500's cause is for our logs: the caller gets a generic message, and nothing of the cause.
 func TestServerErrorHidesItsCause(t *testing.T) {
+	t.Parallel()
 	rec, e := send(testAPI(""), http.MethodGet, "/widgets", "")
 	if rec.Code != http.StatusInternalServerError || e.Message == "" || e.Errors != nil ||
 		strings.Contains(rec.Body.String(), "10.0.0.7") || strings.Contains(rec.Body.String(), "harbinger_app") {
@@ -171,6 +177,7 @@ func TestServerErrorHidesItsCause(t *testing.T) {
 
 // An operation's own error is written as it was made.
 func TestOperationError(t *testing.T) {
+	t.Parallel()
 	rec, e := send(testAPI(""), http.MethodGet, "/widgets/abc", "")
 	if rec.Code != http.StatusNotFound || e.Message != "There's no such widget." {
 		t.Errorf("%d %s", rec.Code, rec.Body)
@@ -179,6 +186,7 @@ func TestOperationError(t *testing.T) {
 
 // The root links to every GET route by its operation's name, the document and the reference, at the public URL.
 func TestRoot(t *testing.T) {
+	t.Parallel()
 	rec := httptest.NewRecorder()
 	testAPI("https://api.example.test/").ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", nil))
 	var links map[string]string
@@ -198,6 +206,7 @@ func TestRoot(t *testing.T) {
 
 // The root is the root alone: the operation at / doesn't answer every other path.
 func TestRootIsOnlyTheRoot(t *testing.T) {
+	t.Parallel()
 	rec := httptest.NewRecorder()
 	testAPI("").ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/nope", nil))
 	if rec.Code != http.StatusNotFound {
@@ -207,6 +216,7 @@ func TestRootIsOnlyTheRoot(t *testing.T) {
 
 // The document is served, with the public URL as its server, and errors' schema is the API's shape.
 func TestOpenAPIDocument(t *testing.T) {
+	t.Parallel()
 	rec := httptest.NewRecorder()
 	testAPI("https://api.example.test").ServeHTTP(rec, httptest.NewRequest(http.MethodGet, OpenAPIPath+".json", nil))
 	var doc struct {
@@ -233,6 +243,7 @@ func TestOpenAPIDocument(t *testing.T) {
 }
 
 func TestFieldPath(t *testing.T) {
+	t.Parallel()
 	for in, want := range map[string]string{
 		"body.items[3].tags":     "items.3.tags",
 		"body.a[0].b[12].c":      "a.0.b.12.c",
@@ -249,6 +260,7 @@ func TestFieldPath(t *testing.T) {
 
 // Each message is a sentence naming its field, and never repeats a parser's error, which can quote the input.
 func TestSentences(t *testing.T) {
+	t.Parallel()
 	leak := errors.New(`invalid UUID "hunter2"`)
 	for _, c := range []struct{ field, msg, want string }{
 		{"items.0.quantity", fmt.Sprintf(validation.MsgExpectedMinimumNumber, 1), "The quantity must be at least 1."},
@@ -266,6 +278,7 @@ func TestSentences(t *testing.T) {
 
 // The reference is the docs site's, in the API's own environment.
 func TestReferenceURL(t *testing.T) {
+	t.Parallel()
 	for publicURL, want := range map[string]string{
 		"https://api.useharbinger.com":  "https://docs.useharbinger.com/api/reference",
 		"https://api.useharbinger.dev/": "https://docs.useharbinger.dev/api/reference",
@@ -279,6 +292,7 @@ func TestReferenceURL(t *testing.T) {
 
 // Without a resource there's no metadata to name, and a challenge names none.
 func TestChallengeWithoutMetadata(t *testing.T) {
+	t.Parallel()
 	if got := ResourceMetadataURL(""); got != "" {
 		t.Errorf("ResourceMetadataURL(\"\") = %q, want none", got)
 	}
@@ -289,6 +303,7 @@ func TestChallengeWithoutMetadata(t *testing.T) {
 
 // Consent is www's, in the API's own environment.
 func TestAuthorizeURL(t *testing.T) {
+	t.Parallel()
 	for publicURL, want := range map[string]string{
 		"https://api.useharbinger.com": "https://useharbinger.com/oauth/authorize",
 		"https://api.useharbinger.dev": "https://useharbinger.dev/oauth/authorize",
@@ -302,6 +317,7 @@ func TestAuthorizeURL(t *testing.T) {
 
 // A resource's metadata is at the well-known path on its own host, followed by its path, if it has one (RFC 9728).
 func TestResourceMetadataURL(t *testing.T) {
+	t.Parallel()
 	for resource, want := range map[string]string{
 		"https://mcp.useharbinger.com":  "https://mcp.useharbinger.com/.well-known/oauth-protected-resource",
 		"https://api.useharbinger.com/": "https://api.useharbinger.com/.well-known/oauth-protected-resource",
@@ -315,6 +331,7 @@ func TestResourceMetadataURL(t *testing.T) {
 
 // A query parameter the operation doesn't take is 422, naming it, never quietly ignored.
 func TestUnknownQueryParameters(t *testing.T) {
+	t.Parallel()
 	rec, e := send(testAPI(""), http.MethodGet, "/widgets/w1?colour=red", "")
 	if rec.Code != http.StatusUnprocessableEntity || len(e.Errors["colour"]) != 1 {
 		t.Errorf("an unknown query parameter: %d %s, want 422 naming colour", rec.Code, rec.Body)
@@ -326,6 +343,7 @@ func TestUnknownQueryParameters(t *testing.T) {
 
 // An Accept the API can't produce is 406, in the error shape as JSON; one that takes JSON, or anything, gets it.
 func TestAccept(t *testing.T) {
+	t.Parallel()
 	h := testAPI("")
 	for accept, want := range map[string]int{
 		"":                                   http.StatusNotFound,
@@ -357,6 +375,7 @@ func TestAccept(t *testing.T) {
 // InWorkspace declares the very parameter the edge reads, so an operation embedding it documents the path it's served
 // at: a struct tag can't name the constant, so this holds them together.
 func TestInWorkspaceDeclaresTheParam(t *testing.T) {
+	t.Parallel()
 	field, _ := reflect.TypeFor[InWorkspace]().FieldByName("WorkspaceID")
 	if got := field.Tag.Get("path"); got != WorkspaceParam {
 		t.Errorf("InWorkspace's path parameter is %q, want %q", got, WorkspaceParam)

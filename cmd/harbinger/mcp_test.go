@@ -46,6 +46,7 @@ func (m mcpTokens) Authenticate(ctx context.Context, secret string) (auth.Princi
 // The first tools, the person and their workspaces, against the real services: listed by the token's scopes, and
 // reaching only the workspaces its grant does, of the two its person is in.
 func TestFirstTools(t *testing.T) {
+	t.Parallel()
 	pool := databasetest.Open(t, sources()...)
 	p := newPlatform(pool, noMail{}, identity.PwnedPasswords{URL: "http://127.0.0.1:1"})
 	if err := seed.Run(t.Context(), config.EnvTest, seed.Reset, seed.Accounts, p.identity, p.tenants); err != nil {

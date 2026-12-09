@@ -17,6 +17,7 @@ import (
 // Two people and two workspaces: each log is its owner's alone, holds who acted, the subjects, the request and a hash
 // of the network, never the address, and nothing in it can be changed or removed.
 func TestLogsAreTheirOwnersAlone(t *testing.T) {
+	t.Parallel()
 	pool := databasetest.Open(t, securitylog.Source())
 	ctx := server.WithRequestID(auth.WithClientIP(t.Context(), netip.MustParseAddr("203.0.113.9")), "req-1")
 	alice, bob := uuid.NewV7(), uuid.NewV7()

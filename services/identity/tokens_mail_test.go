@@ -11,6 +11,7 @@ import (
 // Making a token emails the person's primary address its name, its scopes and when, with what to do if it wasn't
 // them, and never the token; a retry, replayed, sends nothing more.
 func TestMakingATokenSendsWord(t *testing.T) {
+	t.Parallel()
 	a := newAPI(t)
 	ada := a.person("ada")
 	before := a.inbox.count(ada.User.Email)
@@ -38,6 +39,7 @@ func TestMakingATokenSendsWord(t *testing.T) {
 
 // Setting a password revokes every personal access token of the person's, and nobody else's.
 func TestSettingAPasswordRevokesTokens(t *testing.T) {
+	t.Parallel()
 	a := newAPI(t)
 	accounts := seededAccounts()
 	a.seed(seed.Missing, accounts)

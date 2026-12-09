@@ -7,6 +7,7 @@ import (
 
 // A new secret has its prefix, its length and only base62 after the prefix, and its checksum matches; no two are alike.
 func TestNew(t *testing.T) {
+	t.Parallel()
 	seen := map[string]bool{}
 	for range 1000 {
 		s, err := New(TokenPrefix)
@@ -31,6 +32,7 @@ func TestNew(t *testing.T) {
 
 // Every character of the alphabet turns up, about as often as any other: rejection sampling favors none.
 func TestNewIsUniform(t *testing.T) {
+	t.Parallel()
 	counts := map[byte]int{}
 	const n = 4000
 	for range n {
@@ -55,6 +57,7 @@ func TestNewIsUniform(t *testing.T) {
 
 // A secret mistyped, cut short, with another prefix or a character outside the alphabet is refused, whatever it is.
 func TestValid(t *testing.T) {
+	t.Parallel()
 	s, err := New(TokenPrefix)
 	if err != nil {
 		t.Fatal(err)
@@ -92,6 +95,7 @@ func TestValid(t *testing.T) {
 
 // The checksum is CRC32 in six base62 characters, padded: CRC32 0 is six zeros.
 func TestChecksum(t *testing.T) {
+	t.Parallel()
 	if got := checksum(""); got != "000000" {
 		t.Errorf("checksum of nothing: %q, want 000000 (CRC32 0)", got)
 	}
@@ -102,6 +106,7 @@ func TestChecksum(t *testing.T) {
 
 // Every checksummed kind has a prefix of its own, hb and a letter, and a secret made with one is valid with it alone.
 func TestPrefixes(t *testing.T) {
+	t.Parallel()
 	prefixes := []string{TokenPrefix, AccessTokenPrefix, RefreshTokenPrefix, CodePrefix}
 	for _, p := range prefixes {
 		if len(p) != 4 || !strings.HasPrefix(p, "hb") || p[3] != '_' {

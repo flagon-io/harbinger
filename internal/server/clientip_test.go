@@ -13,6 +13,7 @@ import (
 )
 
 func TestClientIP(t *testing.T) {
+	t.Parallel()
 	const (
 		person  = "203.0.113.7"
 		forged  = "198.51.100.9"
@@ -71,6 +72,7 @@ func TestClientIP(t *testing.T) {
 }
 
 func TestClientNetwork(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct{ name, addr, want string }{
 		{"IPv4, alone", "203.0.113.7", "203.0.113.7/32"},
 		{"IPv6, by its /64", "2001:db8:5:6::7", "2001:db8:5:6::/64"},
@@ -89,6 +91,7 @@ func TestClientNetwork(t *testing.T) {
 
 // Every operation finds the client's address in its context, as the edge found it.
 func TestOperationsKnowTheClient(t *testing.T) {
+	t.Parallel()
 	h := New(discard(), config.Config{Env: config.EnvProduction}, Edge{}, addrService{})
 	header := http.Header{}
 	header.Set(FlyClientIPHeader, "203.0.113.7")

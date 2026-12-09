@@ -37,6 +37,7 @@ func (a *api) currentSession(token string) identity.Session {
 
 // A person sees their own sessions, never another's, and never a token: the current one, and every live one, marked.
 func TestSessionsAreTheirOwners(t *testing.T) {
+	t.Parallel()
 	a := newAPI(t)
 	ada, bob := address("ada"), address("bob")
 	a.signUp(ada, "correct horse battery staple", "Ada")
@@ -76,6 +77,7 @@ func TestSessionsAreTheirOwners(t *testing.T) {
 // Ending a session by its ID ends it wherever it is, for its owner alone: another person's is left alone, with the
 // answer the same as for one that never was, and ending one twice is 204 twice.
 func TestEndASession(t *testing.T) {
+	t.Parallel()
 	a := newAPI(t)
 	ada, bob := address("ada"), address("bob")
 	a.askCode(ada)
@@ -111,6 +113,7 @@ func TestEndASession(t *testing.T) {
 
 // Signing out everywhere else ends every other session of the caller's, keeps theirs, and touches nobody else's.
 func TestSignOutEverywhereElse(t *testing.T) {
+	t.Parallel()
 	a := newAPI(t)
 	ada, bob := address("ada"), address("bob")
 	var adas []session
@@ -145,6 +148,7 @@ func TestSignOutEverywhereElse(t *testing.T) {
 // Someone's sessions come a page at a time, the newest first: following Link walks each once, and the last page has
 // no Link. Past the maximum page is 422, never clamped.
 func TestSessionsArePaged(t *testing.T) {
+	t.Parallel()
 	a := newAPI(t)
 	ada := address("ada")
 	a.signUp(ada, "correct horse battery staple", "Ada")

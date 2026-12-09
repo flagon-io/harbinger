@@ -7,6 +7,7 @@ import (
 
 // Calling or serving internal endpoints over the network needs the internal token; in process needs nothing.
 func TestLoadInternal(t *testing.T) {
+	t.Parallel()
 	token := strings.Repeat("t", 32)
 	for name, vars := range map[string]map[string]string{
 		"a URL without a token":        {"APPS_URL": "http://harbinger.internal:8081/apps"},

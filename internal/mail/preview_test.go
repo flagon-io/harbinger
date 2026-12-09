@@ -6,6 +6,7 @@ import (
 )
 
 func TestCheck(t *testing.T) {
+	t.Parallel()
 	ok := Preview{ID: "sign-in-code", Name: "Sign-in code", Description: "When someone asks for a code.",
 		Message: Message{To: "alex@example.com", Subject: "Your code", Text: "123456\n"}}
 	if err := Check([]Preview{ok, {ID: "other", Name: "x", Description: "x",

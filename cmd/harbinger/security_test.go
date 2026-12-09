@@ -31,6 +31,7 @@ var pathParam = regexp.MustCompile(`\{[^}]+\}`)
 // code. A personal access token or an OAuth access token that proves no one is 401 on every operation, declared or
 // not.
 func TestEveryOperationDeclaresItsSecurity(t *testing.T) {
+	t.Parallel()
 	pool := databasetest.Open(t, sources()...)
 	p := newPlatform(pool, noMail{}, identity.PwnedPasswords{URL: "http://127.0.0.1:1"}) // never reached: no body passes
 	log := slog.New(slog.DiscardHandler)

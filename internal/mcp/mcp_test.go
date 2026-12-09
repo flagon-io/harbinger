@@ -84,6 +84,7 @@ func with(h map[string]string, kv ...string) map[string]string {
 // Each refusal, with its status and JSON-RPC code: who may call, from where, and requests whose headers don't say
 // what their bodies do.
 func TestRefusals(t *testing.T) {
+	t.Parallel()
 	list := body("tools/list", nil)
 	call := body("tools/call", map[string]any{"name": "list-workspaces"})
 	noMeta := `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`
@@ -129,6 +130,7 @@ func TestRefusals(t *testing.T) {
 
 // A 401 says where to authorize and what basic use needs; and that the token sent won't do, when one was.
 func TestChallenge(t *testing.T) {
+	t.Parallel()
 	list := body("tools/list", nil)
 	want := `Bearer realm="harbinger", resource_metadata="` + metadata + `", scope="user:read workspaces:read"`
 	if got := post(server(), with(headers("tools/list"), "Authorization", ""), list).Header().Get("WWW-Authenticate"); got != want {
@@ -144,6 +146,7 @@ func TestChallenge(t *testing.T) {
 // What's served: discovery, an empty tools/list, a Base64 Mcp-Name and an allowed origin let through, a notification
 // accepted, and the earlier revision's initialize answered without a session.
 func TestServes(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name   string
 		header map[string]string
@@ -175,6 +178,7 @@ func TestServes(t *testing.T) {
 // A tool's result: the body as structuredContent and text, a list text alone on 2025-11-25, a next page's cursor
 // said, a 4xx our error shape as an error result, and a 5xx only that something went wrong.
 func TestResult(t *testing.T) {
+	t.Parallel()
 	list := Response{Status: 200, Body: []byte(`[{"id":"a"}]`),
 		Header: http.Header{"Link": {`<https://api.example.test/workspaces?cursor=abc&limit=1>; rel="next"`}}}
 	for _, tc := range []struct {

@@ -71,6 +71,7 @@ func exchange(code string, with map[string]string) url.Values {
 // A code is exchanged once, by its client, with its redirect URI, verifier and resource: anything else is refused and
 // leaves the code to the right request; a second exchange revokes what the first issued.
 func TestCodeExchange(t *testing.T) {
+	t.Parallel()
 	c := newConsent(t)
 	alice := uuid.NewV7()
 	code := c.code(alice, nil, databasetest.NewTenant())

@@ -10,6 +10,7 @@ import (
 // The rule, alone: 15 characters of any kind, or 8 with a number and a lowercase letter, at most 1024, all counted in
 // code points. "Number" and "lowercase" are Unicode's, not only ASCII's.
 func TestPasswordRule(t *testing.T) {
+	t.Parallel()
 	for password, ok := range map[string]bool{
 		"plumkettleorbit":         true,  // 15 plain letters
 		"PLUM KETTLE ORB":         true,  // 15, spaces counted, no lowercase or number needed
@@ -38,6 +39,7 @@ func TestPasswordRule(t *testing.T) {
 
 // A hash carries its own salt and parameters: two hashes of one password differ, and each checks only that password.
 func TestPasswordHash(t *testing.T) {
+	t.Parallel()
 	a, err := hashPassword("correct horse battery staple")
 	if err != nil {
 		t.Fatal(err)

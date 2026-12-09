@@ -78,6 +78,7 @@ func (a *api) setRole(workspace, user uuid.UUID, role auth.Role) {
 // Seeded, each person is in the workspaces written, in the roles written, and sees the other workspace nowhere.
 // Seeding what's missing again leaves what's changed since as it is: a role, and a workspace someone made.
 func TestSeedMissingTwiceIsANoOp(t *testing.T) {
+	t.Parallel()
 	a := newAPI(t)
 	accounts, first := seededAccounts()
 	newcomer, member := accounts[0], accounts[2]
@@ -102,6 +103,7 @@ func TestSeedMissingTwiceIsANoOp(t *testing.T) {
 // Resetting puts every membership back as written: a changed role restored, someone added since taken out, and a
 // seeded person out of a workspace they made since, which stays, with nobody in it. Nobody else is touched.
 func TestSeedResetRestoresMemberships(t *testing.T) {
+	t.Parallel()
 	a := newAPI(t)
 	accounts, first := seededAccounts()
 	newcomer, member := accounts[0], accounts[2]
@@ -136,6 +138,7 @@ func TestSeedResetRestoresMemberships(t *testing.T) {
 // Resetting a seeded workspace that moved since puts it back at its written slug, though that slug was held for it
 // while it redirected, and leaves the slug it moved to free for anyone.
 func TestSeedResetTakesBackAMovedSlug(t *testing.T) {
+	t.Parallel()
 	a := newAPI(t)
 	accounts, first := seededAccounts()
 	owner := accounts[1]
@@ -156,6 +159,7 @@ func TestSeedResetTakesBackAMovedSlug(t *testing.T) {
 
 // Two seedings at once take turns and both finish; a slug that's another workspace's is never taken from it.
 func TestSeedConcurrentlyAndRefuses(t *testing.T) {
+	t.Parallel()
 	a := newAPI(t)
 	accounts, _ := seededAccounts()
 	var wg sync.WaitGroup

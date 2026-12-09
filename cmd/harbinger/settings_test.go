@@ -52,6 +52,7 @@ func (a *platformAPI) stale(token string) {
 // Owners and admins rename a workspace and only owners change its slug; the old slug still finds it for its members,
 // and nobody else, and no other workspace may take it meanwhile; someone in another workspace changes nothing of it.
 func TestRenamingAndReslugging(t *testing.T) {
+	t.Parallel()
 	a := newPlatformAPI(t)
 	acme, globex := workspace("Acme"), workspace("Globex")
 	ps := a.seedPeople(t, map[string][]seed.Membership{
@@ -116,6 +117,7 @@ func TestRenamingAndReslugging(t *testing.T) {
 // Only an owner deletes a workspace, with its slug typed out and a recent sign-in; then it's gone for everyone in
 // it, and other workspaces are untouched.
 func TestDeletingAWorkspace(t *testing.T) {
+	t.Parallel()
 	a := newPlatformAPI(t)
 	acme, globex := workspace("Acme"), workspace("Globex")
 	ps := a.seedPeople(t, map[string][]seed.Membership{
@@ -163,6 +165,7 @@ func TestDeletingAWorkspace(t *testing.T) {
 
 // A deleted workspace's slug, and the old ones it held, are free at once: nothing is left to redirect to.
 func TestADeletedWorkspacesSlugsAreFree(t *testing.T) {
+	t.Parallel()
 	a := newPlatformAPI(t)
 	acme, globex := workspace("Acme"), workspace("Globex")
 	ps := a.seedPeople(t, map[string][]seed.Membership{
