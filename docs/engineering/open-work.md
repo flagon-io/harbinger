@@ -39,7 +39,7 @@ For self-hosting: one setting runs Harbinger as a single workspace.
 - Paths stay `/<slug>/...`, so nothing else changes shape.
 - The self-hosting docs describe it.
 
-**Waits on:** nothing. It was approved, then queued behind membership, which has landed.
+**Waits on:** nothing: it's approved.
 
 ### Which archetype goes first
 
@@ -126,8 +126,7 @@ At 375 px, these pages are wider than the screen:
 - `/brand/typography` is 536 px wide;
 - the carousel page in the design system is 396 px wide.
 
-The architecture page had the same problem. A long inline code span was the cause, and inline code now wraps. Look
-for the widest element on each page.
+Inline code wraps, so it isn't the cause. Look for the widest element on each page.
 
 ### The email preview's theme toggle
 

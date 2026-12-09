@@ -37,10 +37,10 @@ changing.
 | Delete the workspace                                             |   ✓   |       |        |
 | Manage apps with access and installed apps ([apps](apps.md))     |   ✓   |   ✓   |        |
 
-**Why admin now.** A team of more than a few people needs someone who can add and remove colleagues without also
+**Why admin.** A team of more than a few people needs someone who can add and remove colleagues without also
 being able to delete the workspace or take it from its owners. That's the split code-hosting organizations draw
 between owners and those who manage people, and [Apps, authorization and MCP](apps.md) already speaks of "owners and
-admins". The role existed in the schema from the first migration; now it means something.
+admins".
 
 **The guarantees.**
 
@@ -228,8 +228,8 @@ something its members work with, not something they configure.
 | Members     | `/<slug>/members`             | Any member     | Members with role and joined date; changing roles, removing.                    |
 | Invitations | `/<slug>/members/invitations` | Owners, admins | Pending invitations; inviting, resending, revoking. Others are told who to ask. |
 
-They were settings' pages once: `/<slug>/settings/members` and `/<slug>/settings/invitations` redirect to them,
-permanently, with anything under them and the query kept (`movedFromSettings`, in `web/app/lib/workspaces.ts`).
+`/<slug>/settings/members` and `/<slug>/settings/invitations` redirect to them, permanently, with anything under
+them and the query kept (`movedFromSettings`, in `web/app/lib/workspaces.ts`).
 
 Workspace settings are at `/<slug>/settings`, framed as [your settings](../../web/app/app/settings/layout.tsx) are, with
 a sidebar of their own beside the page, in place of the workspace's. They hold only what configures the workspace:
