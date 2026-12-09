@@ -82,7 +82,8 @@ export function ingestTarget(pathname: string, search: string, settings: Analyti
 }
 
 // The only headers passed on to PostHog. Nothing else leaves: not the session's cookie, not an authorization, and not
-// the visitor's address (X-Forwarded-For, Fly-Client-IP), so PostHog never learns where anyone is.
+// the visitor's address (X-Forwarded-For, Fly-Client-IP, CF-Connecting-IP), so PostHog never learns where anyone is,
+// and not the origin secret Cloudflare sends (origin.ts).
 const ingestHeaderNames = ["accept", "accept-encoding", "content-encoding", "content-length", "content-type"];
 
 /** The headers a request to ingestPath is sent on with: the few that describe its body, and the target's host. */

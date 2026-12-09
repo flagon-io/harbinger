@@ -104,12 +104,14 @@ test("ingest is rewritten to PostHog, its scripts to the assets host, and nothin
   }
 });
 
-test("what's sent on to PostHog carries no cookie, credential or address", () => {
+test("what's sent on to PostHog carries no cookie, credential, address or origin secret", () => {
   const incoming = new Headers({
     cookie: "__Host-session=hbs_secret",
     authorization: "Bearer hbs_secret",
     "x-forwarded-for": "203.0.113.7",
     "fly-client-ip": "203.0.113.7",
+    "cf-connecting-ip": "203.0.113.7",
+    "harbinger-origin-secret": "the-edge's-secret",
     "content-type": "application/json",
     "content-encoding": "gzip",
     "user-agent": "Mozilla/5.0",

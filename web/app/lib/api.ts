@@ -5,6 +5,7 @@ import { cache } from "react";
 
 import { requestIdHeader } from "@harbinger/config";
 import { log } from "@harbinger/config/log";
+import { originLock } from "@harbinger/config/origin";
 
 import { apiCallFields, logsApiCalls } from "./api-log";
 import { forwardedClient } from "./client-ip";
@@ -129,7 +130,7 @@ export async function apiAs<T>(
   const headers: Record<string, string> = {
     ...extra,
     Accept: "application/json",
-    ...forwardedClient(incoming),
+    ...forwardedClient(incoming, originLock(process.env)),
   };
   if (body !== undefined) {
     headers["Content-Type"] = "application/json";

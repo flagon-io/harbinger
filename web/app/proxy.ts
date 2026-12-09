@@ -15,6 +15,7 @@ import {
   userContentOrigins,
 } from "@harbinger/config";
 import { analyticsSettings, ingestHeaders, ingestTarget, trailingSlashRedirect } from "@harbinger/config/analytics";
+import { originLock, originRefusal } from "@harbinger/config/origin";
 
 import {
   HOME_PATH,
@@ -44,6 +45,12 @@ import { movedFromSettings } from "./lib/workspaces";
 export default function proxy(request: NextRequest) {
   const environment = loadEnvironment(process.env);
   const { pathname, search } = request.nextUrl;
+  // Only through Cloudflare, by the origin secret it sends: around it, refused with enforce, logged with report. Fly's
+  // checks (the probes) are always served (@harbinger/config/origin).
+  const refused = originRefusal(request.headers, pathname, originLock(process.env));
+  if (refused) {
+    return refused;
+  }
   const analytics = analyticsSettings(process.env);
   const ingest = analytics && ingestTarget(pathname, search, analytics);
   if (ingest) {
