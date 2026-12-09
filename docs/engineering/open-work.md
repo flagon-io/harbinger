@@ -44,7 +44,9 @@ For self-hosting: one setting runs Harbinger as a single workspace.
 ### Which archetype goes first
 
 [Universal capabilities](../product/universal-capabilities.md#sequencing) puts the CRM first, since it's the
-archetype that's most the core. If field service goes first instead, scheduling, the portal and offline sync move up.
+archetype that's most the core. If field service goes first instead, scheduling, the portal and offline sync move up;
+if placement does, the portal, the time and invoicing building blocks, SMS, and text from files with search by
+meaning.
 Decide it, and change the sequence to match.
 
 **Waits on:** the owner's call.
