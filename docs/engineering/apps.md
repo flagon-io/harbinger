@@ -59,7 +59,7 @@ Every client is an app, even one we only know from its metadata document:
 | Source                 | How it enters the registry                                                                                                                                        | Phase |
 | ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----- |
 | Client ID Metadata     | The first authorization request naming its URL. We fetch the document and record it as an app with `source = metadata_document`, its version the document's hash. | 1     |
-| First-party, seeded    | A migration or seed: our own clients (a CLI, a desktop app), pre-registered.                                                                                      | 1     |
+| First-party, seeded    | A migration: our own clients, pre-registered. The first is `harbinger-local`, for agents and scripts that publish no metadata document (below).                   | 1     |
 | Registered by its team | The developer surface: an owner (a person, later a workspace) registers it and publishes versions.                                                                | 2     |
 
 ### The manifest
@@ -150,8 +150,8 @@ with row-level security forced and a policy, as every tenant-owned table does.
 
 | Table                            | Service    | Holds                                                                                                                                                          | Tenant-owned | Phase |
 | -------------------------------- | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------ | ----- |
-| `apps.apps`                      | `apps`     | An app: slug, name, owner (`platform`, `user` or `workspace`, and its ID), `source`, verified, status.                                                         | No           | 1     |
-| `apps.app_versions`              | `apps`     | A version: `manifest` (jsonb), `manifest_version`, its SHA-256, state (`draft`, `published`, `retired`).                                                       | No           | 1     |
+| `apps.apps`                      | `apps`     | An app: slug, name, owner (`platform`, `user` or `workspace`, and its ID), `source` (`first_party`, `metadata_document`, `registered`), verified, status.      | No           | 1     |
+| `apps.app_versions`              | `apps`     | A version: `manifest` (jsonb), `manifest_version`, its SHA-256 (of jsonb's canonical text), state (`draft`, `published`, `retired`), a trigger holding it.     | No           | 1     |
 | `apps.clients`                   | `apps`     | An OAuth client of an app: `client_id` (generated, or the metadata document's URL), public or confidential, auth method, the document's fetch and cache times. | No           | 1     |
 | `apps.redirect_uris`             | `apps`     | A registered client's exact redirect URIs. A metadata-document client's come from its document.                                                                | No           | 1     |
 | `apps.authorizations`            | `apps`     | A person's grant to a client, one per person and client: scopes, `workspace_mode` (`all` or `selected`), the app version accepted, last used, revoked.         | No, by user  | 1     |
@@ -280,6 +280,11 @@ describes the client. On an authorization request with such a `client_id`, the A
    shared-secret method, which the draft forbids;
 4. matches the request's `redirect_uri` against the document's;
 5. records or updates the app and its client. A changed document is a new app version, so consent shows what changed.
+
+A client that publishes no document, such as an agent on a person's computer, uses the pre-registered public client
+`harbinger-local`: its redirect URIs are `http://127.0.0.1/callback`, `http://localhost/callback` and
+`http://[::1]/callback`, any port. Anything on the device can claim it, so it's unverified, consent shows the loopback
+warning, and nothing is skipped for it.
 
 It caches documents per their HTTP cache headers, for at least 5 minutes and at most 24 hours. It never caches an
 error or an invalid document, and fetches a URL at most once a minute whatever the headers say. A metadata-document
