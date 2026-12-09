@@ -41,6 +41,8 @@ export type SocialLink = {
     | "facebook";
   /** The network's name, for the accessible name: "Harbinger on Discord". */
   label: string;
+  /** Whose account it is, when it isn't Harbinger's own: LinkedIn is Flagon's company page. */
+  owner?: string;
   /** Where it goes: none until the account is there. */
   href?: string;
   /**
@@ -67,7 +69,7 @@ export const socialLinks: readonly SocialLink[] = [
   { network: "bluesky", label: "Bluesky", enabled: false },
   { network: "threads", label: "Threads", enabled: false },
   { network: "mastodon", label: "Mastodon", enabled: false },
-  { network: "linkedin", label: "LinkedIn", href: linkedinUrl, enabled: true },
+  { network: "linkedin", label: "LinkedIn", owner: "Flagon", href: linkedinUrl, enabled: true },
   { network: "youtube", label: "YouTube", enabled: false },
   { network: "twitch", label: "Twitch", enabled: false },
   { network: "tiktok", label: "TikTok", enabled: false },
