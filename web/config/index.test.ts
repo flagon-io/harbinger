@@ -501,6 +501,10 @@ test("everything over HTTPS outside local and test", () => {
   assert.ok(directives(contentSecurityPolicy("production", "abc123==")).has("upgrade-insecure-requests"));
   assert.ok(!directives(contentSecurityPolicy("local", "abc123==")).has("upgrade-insecure-requests"));
   assert.ok(!directives(contentSecurityPolicy("test", "abc123==")).has("upgrade-insecure-requests"));
+  // A site at http://localhost, tried on one machine: upgrading would send its own links to an HTTPS it doesn't serve.
+  assert.ok(
+    !directives(contentSecurityPolicy("production", "abc123==", false, null, true)).has("upgrade-insecure-requests"),
+  );
 });
 
 test("people's pictures are shown, and uploaded, only from the origins configured", () => {

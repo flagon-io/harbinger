@@ -63,6 +63,8 @@ export default function proxy(request: NextRequest) {
     nonce,
     process.env.NODE_ENV === "development",
     userContentOrigins(process.env),
+    // Plain HTTP only at a loopback address (siteUrl), where an upgrade to HTTPS would break the app's own links.
+    siteUrl(process.env, "app").startsWith("http:"),
   );
   const forwarded = new Headers(request.headers);
   forwarded.set(nonceHeader, nonce);

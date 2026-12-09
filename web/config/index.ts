@@ -571,7 +571,8 @@ export function createNonce(): string {
  *
  * `next dev` alone (dev, and only locally) gets 'unsafe-eval', which React uses to rebuild server errors' stacks in
  * the browser, and inline style elements, which its error overlay and badge insert without the nonce. Outside local
- * and test, the browser is also told to fetch everything over HTTPS.
+ * and test, the browser is also told to fetch everything over HTTPS, but for a site served over plain HTTP (overHttp:
+ * its address is a loopback one, such as an install tried on one machine), where that would break its own links.
  *
  * userContent, from userContentOrigins, adds where people's pictures are shown from (img-src) and where the browser
  * uploads a file to (connect-src), and nothing else.
@@ -581,6 +582,7 @@ export function contentSecurityPolicy(
   nonce: string,
   dev = false,
   userContent: { content: string; upload: string } | null = null,
+  overHttp = false,
 ): string {
   if (!/^[A-Za-z0-9+/_-]+={0,2}$/.test(nonce)) {
     throw new Error("the nonce is not base64");
@@ -599,7 +601,7 @@ export function contentSecurityPolicy(
     "base-uri 'none'",
     "form-action 'self'",
     "frame-ancestors 'none'",
-    ...(environment === "local" || environment === "test" ? [] : ["upgrade-insecure-requests"]),
+    ...(environment === "local" || environment === "test" || overHttp ? [] : ["upgrade-insecure-requests"]),
   ].join("; ");
 }
 
