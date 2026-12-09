@@ -1,5 +1,3 @@
-import type { ReactNode } from "react";
-
 import { brandModule } from "@harbinger/ui/lib/brand";
 import { cn } from "@harbinger/ui/lib/utils";
 
@@ -18,12 +16,12 @@ const corner = "size-2.5 md:size-3.5 lg:size-4.5";
 
 /**
  * Four modules framing their positioned parent, inset from its edges: 10 pixels square 12 in on a phone, 18 square 40
- * in from lg up. Between the bottom two, the corner's metadata, `start` and `end`: short lines of fact in the mono
- * face's small capitals, muted. The parent keeps its content clear of them (its padding).
+ * in from lg up. The parent keeps its content clear of them (its padding).
  */
-export function ModuleCorners({ start, end, className }: { start?: ReactNode; end?: ReactNode; className?: string }) {
+export function ModuleCorners({ className }: { className?: string }) {
   return (
     <div
+      aria-hidden
       className={cn(
         "pointer-events-none absolute inset-3 flex flex-col justify-between md:inset-6 lg:inset-10",
         className,
@@ -33,14 +31,8 @@ export function ModuleCorners({ start, end, className }: { start?: ReactNode; en
         <Module className={corner} />
         <Module className={corner} />
       </div>
-      <div className="flex items-end justify-between gap-3 md:gap-4">
+      <div className="flex justify-between">
         <Module className={corner} />
-        {(start || end) && (
-          <div className="text-muted-foreground pointer-events-auto flex min-w-0 flex-1 flex-wrap justify-between gap-x-6 gap-y-1 font-mono text-xs/none tracking-wider uppercase">
-            <p>{start}</p>
-            <p>{end}</p>
-          </div>
-        )}
         <Module className={corner} />
       </div>
     </div>

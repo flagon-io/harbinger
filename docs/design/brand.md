@@ -97,9 +97,8 @@ The marketing site frames its hero with pieces measured from the mark, so the pa
 
 - **The module** is a square as wide as the mark's stem, 18 of its 82 units (`brandModule`): the frame repeats the
   mark's own stroke.
-- **The corners** are four modules inset from the hero's edges, with a line of fact between the bottom two in the mono
-  face: the environment, the region, the license, the year, read as the page is served. Facts only, because a line
-  that looks like information has to be information.
+- **The corners** are four modules inset from the hero's edges, and nothing between them: the frame, with no
+  information of its own.
 - **The signal** is a module with four rings spreading and fading out from it, the streak sweeping up from its middle:
   the flare going up, drawn as geometry.
 
