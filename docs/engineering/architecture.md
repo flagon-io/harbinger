@@ -49,6 +49,14 @@ and later through events. The platform in `internal/` never imports a service.
 [`internal/service`'s test](../../internal/service/boundaries_test.go) checks both on every change, so a boundary can't
 erode quietly.
 
+When one service needs another, even in the same process, it calls it over HTTP, through the callee's client package
+(`services/<name>/client`) and [`internal/rpc`](../../internal/rpc/rpc.go). The client is written against the callee's
+internal endpoints, which aren't on the public API, and has two transports. In process, the default, a request is
+handed straight to the service's internal handler, with no network and no retry. Remote, when `<NAME>_URL` is set, it
+goes to that URL, with a timeout on each attempt and retries when the service can't be reached. Internal endpoints are
+idempotent, so a retry is safe. The edge proves OAuth access tokens this way, through the apps client. Its two older
+questions, identity's sessions and tenants' memberships, are still Go calls, which their own clients will replace.
+
 That keeps every service movable. Any one can later run as its own deployable (a `cmd/` of its own, hosting just it) or
 move to its own database, without changing the others. We split one out only for a concrete reason: a different
 scaling profile, a compliance boundary, its own deploy cadence. "It would be cleaner" isn't one.

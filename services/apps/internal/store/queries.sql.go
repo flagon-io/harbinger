@@ -304,6 +304,38 @@ func (q *Queries) DeleteRedirectURIs(ctx context.Context, clientID uuid.UUID) er
 	return err
 }
 
+const liveAccessToken = `-- name: LiveAccessToken :one
+SELECT t.id, t.scopes, f.authorization_id, f.user_id, f.resource, c.app_id
+FROM apps.access_tokens t
+JOIN apps.token_families f ON f.id = t.family_id
+JOIN apps.clients c ON c.id = f.client_id
+WHERE t.token_hash = $1 AND t.expires_at > now() AND f.revoked_at IS NULL
+`
+
+type LiveAccessTokenRow struct {
+	ID              uuid.UUID
+	Scopes          []string
+	AuthorizationID uuid.UUID
+	UserID          uuid.UUID
+	Resource        string
+	AppID           uuid.UUID
+}
+
+// A live access token by its hash, whoever's it is: unexpired, its family not revoked.
+func (q *Queries) LiveAccessToken(ctx context.Context, tokenHash []byte) (LiveAccessTokenRow, error) {
+	row := q.db.QueryRow(ctx, liveAccessToken, tokenHash)
+	var i LiveAccessTokenRow
+	err := row.Scan(
+		&i.ID,
+		&i.Scopes,
+		&i.AuthorizationID,
+		&i.UserID,
+		&i.Resource,
+		&i.AppID,
+	)
+	return i, err
+}
+
 const liveAuthorization = `-- name: LiveAuthorization :one
 SELECT id, user_id, client_id, app_version_id, scopes, workspace_mode, created_at, updated_at, last_used_at, revoked_at FROM apps.authorizations
 WHERE user_id = $1 AND client_id = $2 AND revoked_at IS NULL

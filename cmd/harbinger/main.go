@@ -28,17 +28,21 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/flagon-io/harbinger/internal/auth"
 	"github.com/flagon-io/harbinger/internal/config"
+	"github.com/flagon-io/harbinger/internal/credential"
 	"github.com/flagon-io/harbinger/internal/database"
 	"github.com/flagon-io/harbinger/internal/mail"
 	"github.com/flagon-io/harbinger/internal/migrate"
 	"github.com/flagon-io/harbinger/internal/ratelimit"
+	"github.com/flagon-io/harbinger/internal/rpc"
 	"github.com/flagon-io/harbinger/internal/securitylog"
 	"github.com/flagon-io/harbinger/internal/seed"
 	"github.com/flagon-io/harbinger/internal/server"
 	"github.com/flagon-io/harbinger/internal/service"
 	"github.com/flagon-io/harbinger/internal/storage"
 	"github.com/flagon-io/harbinger/services/apps"
+	appsclient "github.com/flagon-io/harbinger/services/apps/client"
 	"github.com/flagon-io/harbinger/services/identity"
 	"github.com/flagon-io/harbinger/services/tenants"
 	"github.com/flagon-io/harbinger/services/webhooks"
@@ -53,21 +57,46 @@ type platform struct {
 	webhooks *webhooks.Service
 	apps     *apps.Service
 	limits   *ratelimit.Limiter
+	// appsClient is the edge's way to the apps service: in process, unless APPS_URL says where it runs.
+	appsClient *appsclient.Client
 }
 
 func newPlatform(pool *pgxpool.Pool, sender mail.Sender, pwned identity.PwnedPasswords) platform {
-	return platform{identity: identity.New(pool, sender, pwned), tenants: tenants.New(pool), webhooks: webhooks.New(),
+	p := platform{identity: identity.New(pool, sender, pwned), tenants: tenants.New(pool), webhooks: webhooks.New(),
 		apps: apps.New(pool), limits: ratelimit.New(pool, ratelimit.Default)}
+	p.appsClient = appsclient.New(rpc.InProcess(p.apps.Internal()))
+	return p
 }
 
 func (p platform) services() []service.Service {
 	return []service.Service{p.identity, p.tenants, p.webhooks, p.apps}
 }
 
-// edge wires the services that answer the edge's questions into it: who a session is, and whether its user is in a
-// workspace. The platform never imports a service; this is where they meet.
+// edge wires the services that answer the edge's questions into it: who a credential is, and whether its user is in
+// a workspace. The platform never imports a service; this is where they meet.
 func (p platform) edge() server.Edge {
-	return server.Edge{Credentials: p.identity, Workspaces: p.tenants, Limits: p.limits}
+	return server.Edge{Credentials: credentials{identity: p.identity, apps: p.appsClient}, Workspaces: p.tenants,
+		Limits: p.limits}
+}
+
+// credentials routes a secret to the service that issued it, by its prefix: an OAuth access token (hba_) to apps,
+// through its client; anything else, a session's token or a personal access token, to identity.
+type credentials struct{ identity, apps auth.Credentials }
+
+func (c credentials) Authenticate(ctx context.Context, secret string) (auth.Principal, error) {
+	if strings.HasPrefix(secret, credential.AccessTokenPrefix) {
+		return c.apps.Authenticate(ctx, secret)
+	}
+	return c.identity.Authenticate(ctx, secret)
+}
+
+// appsURL reads APPS_URL, where the apps service runs when not in this process: an http(s) URL, or unset.
+func appsURL(getenv func(string) string) (string, error) {
+	v := getenv("APPS_URL")
+	if u, err := url.Parse(v); v != "" && (err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "") {
+		return "", errors.New("APPS_URL is not an http(s) URL")
+	}
+	return v, nil
 }
 
 // hosted are the services the API runs, without a database: for what only needs their names and migrations.
@@ -231,6 +260,11 @@ func serve(ctx context.Context, getenv func(string) string) error {
 	}
 	defer pool.Close()
 	p := newPlatform(pool, sender, pwned)
+	if u, err := appsURL(getenv); err != nil {
+		return err
+	} else if u != "" {
+		p.appsClient = appsclient.New(rpc.Remote(u))
+	}
 	p.identity.WithAvatars(avatars)
 	p.apps.WithPublicURL(cfg.PublicURL, cfg.MCPPublicURL)
 	services := p.services()

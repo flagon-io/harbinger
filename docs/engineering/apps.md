@@ -487,6 +487,11 @@ What changes:
 | Challenges | Every 401 adds `resource_metadata` pointing at its resource's metadata (RFC 9728 §5.1), so an MCP client finds the authorization server, and a REST client can too.                                                                                                                                                                                                                                        |
 | How much   | Unchanged: 5,000 requests an hour per person, whichever their credential, apps and MCP included, so authorizing apps buys no more. A per-app share of that budget waits until it's needed ([decided](#decided-and-when-to-revisit)). Installations get budgets of their own in phase 2.                                                                                                                    |
 
+The router is `credentials` in `cmd/harbinger`. The apps client calls `POST /authenticate`, apps' one internal
+endpoint, in process unless `APPS_URL` says where apps runs. It answers the principal, with the scopes the token was
+issued that its grant still holds, and the grant's workspaces as they are now, or 401 for a token that's unknown,
+expired, or whose family or grant is revoked.
+
 A token's grant is consulted only to **narrow**: it can remove a workspace the person belongs to, never add one they
 don't. Tenancy is decided by Postgres-backed membership, every time.
 
