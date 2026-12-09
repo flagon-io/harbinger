@@ -177,7 +177,8 @@ A large or regulated tenant can then have a database of its own, and tenants can
   without its scopes, with `WWW-Authenticate` saying why (`error="insufficient_scope"`, and the scopes). A scope not in
   the catalog stops the API from starting. When identity can't answer whether a credential is good (its database is
   down), the answer is 503, never 401, which would tell the client to throw the credential away. Every 401, whatever
-  wrote it, carries `WWW-Authenticate: Bearer realm="harbinger"`, adding `error="invalid_token"` when the request sent
+  wrote it, carries `WWW-Authenticate: Bearer realm="harbinger"` and `resource_metadata`, the URL of its resource's OAuth
+  metadata (RFC 9728; on the MCP server's host, its own), adding `error="invalid_token"` when the request sent
   a token that isn't live. One under a workspace that doesn't declare it stops the API from starting, and a test calls
   every operation signed out to check that those answering 401 are exactly those that declare it.
 - **Confirming it's you.** What would let someone who isn't an account's owner keep or take it (making a personal

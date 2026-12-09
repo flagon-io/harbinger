@@ -277,6 +277,16 @@ func TestReferenceURL(t *testing.T) {
 	}
 }
 
+// Without a resource there's no metadata to name, and a challenge names none.
+func TestChallengeWithoutMetadata(t *testing.T) {
+	if got := ResourceMetadataURL(""); got != "" {
+		t.Errorf("ResourceMetadataURL(\"\") = %q, want none", got)
+	}
+	if Challenge("", true) != `Bearer realm="harbinger", error="invalid_token"` {
+		t.Errorf("without a public URL: %s", Challenge("", true))
+	}
+}
+
 // Consent is www's, in the API's own environment.
 func TestAuthorizeURL(t *testing.T) {
 	for publicURL, want := range map[string]string{

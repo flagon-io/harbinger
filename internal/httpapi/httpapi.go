@@ -43,11 +43,20 @@ const OpenAPIPath = "/openapi"
 // Realm is the protection space every 401's challenge names.
 const Realm = "harbinger"
 
-// Challenge is the WWW-Authenticate header every 401 carries (RFC 6750): how to authenticate, and, when the request
-// sent a credential that proves no one (unknown, malformed, expired, revoked or signed out), error="invalid_token",
-// so a client knows to drop it rather than retry with it. It never says which of those it was.
-func Challenge(invalidToken bool) string {
-	c := `Bearer realm="` + Realm + `"`
+// bearer begins a Bearer challenge: the realm, and the resource's metadata when there's one to name.
+func bearer(resourceMetadata string) string {
+	if resourceMetadata == "" {
+		return `Bearer realm="` + Realm + `"`
+	}
+	return `Bearer realm="` + Realm + `", resource_metadata="` + resourceMetadata + `"`
+}
+
+// Challenge is the WWW-Authenticate header every 401 carries (RFC 6750): how to authenticate, where the resource's
+// metadata is (RFC 9728), and, when the request sent a credential that proves no one (unknown, malformed, expired,
+// revoked or signed out), error="invalid_token", so a client knows to drop it rather than retry with it. It never says
+// which of those it was.
+func Challenge(resourceMetadata string, invalidToken bool) string {
+	c := bearer(resourceMetadata)
 	if invalidToken {
 		c += `, error="invalid_token"`
 	}
@@ -56,9 +65,9 @@ func Challenge(invalidToken bool) string {
 
 // ScopeChallenge is the WWW-Authenticate header of a 403 refusing a credential that proved who's calling but may not
 // do this (RFC 6750's insufficient_scope): description says why, for a person, and scopes, when there are any, are
-// those it lacks, space-separated, so a client knows which to ask for.
-func ScopeChallenge(description string, scopes ...string) string {
-	c := `Bearer realm="` + Realm + `", error="insufficient_scope", error_description="` + description + `"`
+// those it lacks, space-separated, so a client knows which to ask for (the MCP spec's step-up).
+func ScopeChallenge(resourceMetadata, description string, scopes ...string) string {
+	c := bearer(resourceMetadata) + `, error="insufficient_scope", error_description="` + description + `"`
 	if len(scopes) > 0 {
 		c += `, scope="` + strings.Join(scopes, " ") + `"`
 	}
@@ -132,8 +141,8 @@ func ResourceMetadataPath(resource string) string {
 // a client finds the authorization server from a refusal.
 func ResourceMetadataURL(resource string) string {
 	u, err := url.Parse(resource)
-	if err != nil {
-		return ""
+	if err != nil || u.Scheme == "" || u.Host == "" {
+		return "" // no resource (tests of a service alone): none to name
 	}
 	return u.Scheme + "://" + u.Host + ResourceMetadataPath(resource)
 }

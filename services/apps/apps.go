@@ -24,8 +24,10 @@ var migrations embed.FS
 
 // Service is the apps service.
 type Service struct {
-	pool  *pgxpool.Pool
-	fetch Getter
+	pool      *pgxpool.Pool
+	fetch     Getter
+	publicURL string
+	mcpURL    string
 }
 
 // New returns the service, querying through pool as the app role, and fetching clients' metadata documents through

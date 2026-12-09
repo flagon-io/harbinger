@@ -134,8 +134,8 @@ func TestChallenge(t *testing.T) {
 	if got := post(server(), with(headers("tools/list"), "Authorization", ""), list).Header().Get("WWW-Authenticate"); got != want {
 		t.Errorf("no token: %q, want %q", got, want)
 	}
-	want = `Bearer realm="harbinger", error="invalid_token", resource_metadata="` + metadata +
-		`", scope="user:read workspaces:read"`
+	want = `Bearer realm="harbinger", resource_metadata="` + metadata + `", error="invalid_token", ` +
+		`scope="user:read workspaces:read"`
 	if got := post(server(), with(headers("tools/list"), "Authorization", "Bearer hbs_session"), list).Header().Get("WWW-Authenticate"); got != want {
 		t.Errorf("a session: %q, want %q", got, want)
 	}

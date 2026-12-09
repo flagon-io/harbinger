@@ -231,6 +231,7 @@ func serve(ctx context.Context, getenv func(string) string) error {
 	defer pool.Close()
 	p := newPlatform(pool, sender, pwned)
 	p.identity.WithAvatars(avatars)
+	p.apps.WithPublicURL(cfg.PublicURL, cfg.MCPPublicURL)
 	services := p.services()
 	names := make([]string, len(services))
 	for i, svc := range services {

@@ -69,8 +69,8 @@ func TestRecentSignIn(t *testing.T) {
 	}{
 		{"fresh", 204, "", 1},
 		{"stale", 401, challenge, 1},
-		{"hbp_reader", 403, httpapi.ScopeChallenge("This takes a signed-in session: a token can't do it."), 1},
-		{"", 401, `Bearer realm="harbinger"`, 1},
+		{"hbp_reader", 403, httpapi.ScopeChallenge("https://api.example.test/.well-known/oauth-protected-resource", "This takes a signed-in session: a token can't do it."), 1},
+		{"", 401, `Bearer realm="harbinger", resource_metadata="https://api.example.test/.well-known/oauth-protected-resource"`, 1},
 	} {
 		header := http.Header{}
 		if tc.token != "" {

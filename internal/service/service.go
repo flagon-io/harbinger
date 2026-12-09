@@ -8,6 +8,7 @@ package service
 
 import (
 	"io/fs"
+	"net/http"
 
 	"github.com/danielgtaylor/huma/v2"
 )
@@ -22,4 +23,12 @@ type Service interface {
 	// API's OpenAPI document is written from. Each service owns its top-level collections (/notes): no two share a
 	// path.
 	Register(api huma.API)
+}
+
+// Router is a service that also serves plain handlers, outside Huma and the house rules, for endpoints whose wire
+// format a specification fixes: OAuth's form-encoded requests and {"error": …} answers, and its metadata documents.
+// They're served behind the same request ID, headers, access log and challenges as every operation, but aren't in the
+// OpenAPI document and never pass the edge: each authenticates its caller as its specification says.
+type Router interface {
+	Routes(mux *http.ServeMux)
 }
