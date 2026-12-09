@@ -1,4 +1,4 @@
-import type { FullResult, Reporter, TestCase, TestResult } from "@playwright/test/reporter";
+import type { Reporter, TestCase, TestResult } from "@playwright/test/reporter";
 
 import { loadAllowlist } from "./allowlist.ts";
 
@@ -6,6 +6,9 @@ import { loadAllowlist } from "./allowlist.ts";
 // reader's list of windows. Each page's scan (scan.spec.ts) notes its title; once every page is in, this fails the run
 // on a title two pages share, as the rule unique-title, which the allowlist can excuse for a page. The states of one
 // page (pages.ts) may share theirs.
+//
+// CI scans in shards, each seeing some of the pages, then merges their reports (playwright merge-reports), where this
+// sees every page. It fails by throwing: merge-reports ignores the status a reporter returns, and exits 0.
 export default class TitlesReporter implements Reporter {
   private titles = new Map<string, Set<string>>();
 
@@ -19,7 +22,7 @@ export default class TitlesReporter implements Reporter {
     }
   }
 
-  async onEnd(result: FullResult): Promise<{ status?: FullResult["status"] } | undefined> {
+  async onEnd(): Promise<void> {
     const excused = new Set(
       loadAllowlist()
         .filter((e) => e.rule === "unique-title")
@@ -27,10 +30,7 @@ export default class TitlesReporter implements Reporter {
     );
     const shared = [...this.titles].filter(([, pages]) => [...pages].filter((p) => !excused.has(p)).length > 1);
     if (shared.length === 0) return;
-    console.error("\nunique-title: pages that share a <title>:");
-    for (const [title, pages] of shared) {
-      console.error(`  "${title}": ${[...pages].join(", ")}`);
-    }
-    return { status: result.status === "passed" ? "failed" : result.status };
+    const lines = shared.map(([title, pages]) => `  "${title}": ${[...pages].join(", ")}`);
+    throw new Error(`unique-title: pages that share a <title>:\n${lines.join("\n")}`);
   }
 }

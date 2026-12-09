@@ -62,15 +62,17 @@ export default defineConfig({
   // The axe results of every failing page, and the run's report: CI uploads both when the scan fails.
   outputDir: "test-results",
   // list everywhere, since it prints what the servers write to stderr; github, for CI's annotations, drops it,
-  // so a server that died starting said nothing.
+  // so a server that died starting said nothing. CI runs the suite in shards (--shard), each keeping a blob report,
+  // and merges them in one job, which reports to GitHub and writes the HTML report (.github/workflows/ci.yml).
   reporter: [
     ["list"],
-    ...(ci ? [["github"] as const] : []),
-    ["html", { open: "never", outputFolder: "playwright-report" }],
+    ...(ci ? [["blob"] as const] : [["html", { open: "never", outputFolder: "playwright-report" }] as const]),
     ["./lib/titles-reporter.ts"],
   ],
   use: {
     ...devices["Desktop Chrome"],
+    // CI's runners come with Chrome: using it spares installing Playwright's Chromium and its system libraries.
+    ...(ci ? { channel: "chrome" } : {}),
     // No traces: they'd keep the session's cookie.
     trace: "off",
     screenshot: "only-on-failure",
