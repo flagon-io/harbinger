@@ -2,9 +2,11 @@ import { cookies } from "next/headers";
 import { Suspense } from "react";
 
 import { loadEnvironment, siteUrls } from "@harbinger/config";
-import { SidebarInset, SidebarMenu, SidebarMenuButton, SidebarProvider } from "@harbinger/ui/components/ui/sidebar";
+import { ResizableSidebarProvider } from "@harbinger/ui/components/resizable-sidebar";
+import { SidebarInset, SidebarMenu, SidebarMenuButton } from "@harbinger/ui/components/ui/sidebar";
 import { Skeleton } from "@harbinger/ui/components/ui/skeleton";
 import { Toaster } from "@harbinger/ui/components/ui/toast";
+import { parseSidebarWidth, SIDEBAR_WIDTH_COOKIE } from "@harbinger/ui/lib/sidebar-width";
 
 import { accountOf } from "@/lib/account";
 import { currentUser, myWorkspaces, toSignIn } from "@/lib/api";
@@ -27,7 +29,10 @@ export default async function SettingsLayout({ children }: LayoutProps<"/setting
   const jar = await cookies();
   const docs = siteUrls(loadEnvironment(process.env)).docs;
   return (
-    <SidebarProvider defaultOpen={sidebarOpen(jar.get(SIDEBAR_COOKIE)?.value)}>
+    <ResizableSidebarProvider
+      defaultOpen={sidebarOpen(jar.get(SIDEBAR_COOKIE)?.value)}
+      defaultWidth={parseSidebarWidth(jar.get(SIDEBAR_WIDTH_COOKIE)?.value)}
+    >
       <SettingsSidebar
         header={
           <Suspense fallback={<RowSkeleton large />}>
@@ -51,7 +56,7 @@ export default async function SettingsLayout({ children }: LayoutProps<"/setting
           </Suspense>
         </div>
       </SidebarInset>
-    </SidebarProvider>
+    </ResizableSidebarProvider>
   );
 }
 

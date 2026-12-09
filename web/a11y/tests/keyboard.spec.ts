@@ -208,4 +208,49 @@ test.describe("signed in", () => {
     await expect(sidebar).toHaveAttribute("data-state", "expanded");
     expect((await focused(page))?.name).toBe("Collapse sidebar");
   });
+
+  test("a workspace's sidebar resized by keyboard, from its edge", async ({ page, context }) => {
+    // Its own width, never one another test left.
+    await context.clearCookies({ name: "sidebar_width" });
+    await page.goto(`${origins.www}/${workspace}`);
+    const keys = new Keyboard(page);
+    const seen = await keys.tabTo(named("Resize sidebar"));
+    expect(seen.at(-1)?.role).toBe("separator");
+    await keys.checkCurrent();
+
+    const handle = page.getByRole("separator", { name: "Resize sidebar" });
+    const container = page.locator("[data-slot=sidebar-container]");
+    const width = async () => Math.round((await container.boundingBox())?.width ?? 0);
+    await expect(handle).toHaveAttribute("aria-orientation", "vertical");
+    await expect(handle).toHaveAttribute("aria-valuemin", "208");
+    await expect(handle).toHaveAttribute("aria-valuemax", "416");
+    await expect(handle).toHaveAttribute("aria-valuenow", "256");
+
+    await page.keyboard.press("ArrowRight");
+    await expect(handle).toHaveAttribute("aria-valuenow", "272");
+    await expect.poll(width).toBe(272);
+    await page.keyboard.press("Shift+ArrowLeft");
+    await expect(handle).toHaveAttribute("aria-valuenow", "208");
+    await page.keyboard.press("End");
+    await expect(handle).toHaveAttribute("aria-valuenow", "416");
+    await expect.poll(width).toBe(416);
+    await page.keyboard.press("Home");
+    await expect(handle).toHaveAttribute("aria-valuenow", "208");
+
+    // Enter collapses it, and focus stays on the handle; again, it opens at its width.
+    const sidebar = page.locator("[data-slot=sidebar][data-state]").first();
+    await page.keyboard.press("Enter");
+    await expect(sidebar).toHaveAttribute("data-state", "collapsed");
+    await expect(handle).toHaveAttribute("aria-valuetext", "Collapsed");
+    expect((await focused(page))?.name).toBe("Resize sidebar");
+    await page.keyboard.press("Enter");
+    await expect(sidebar).toHaveAttribute("data-state", "expanded");
+    await expect(handle).toHaveAttribute("aria-valuenow", "208");
+
+    // Kept: the next page is drawn at it by the server.
+    await page.keyboard.press("End");
+    await page.reload();
+    await expect(page.getByRole("separator", { name: "Resize sidebar" })).toHaveAttribute("aria-valuenow", "416");
+    expect(await width()).toBe(416);
+  });
 });
