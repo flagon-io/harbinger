@@ -290,6 +290,19 @@ func TestAuthorizeURL(t *testing.T) {
 	}
 }
 
+// A resource's metadata is at the well-known path on its own host, followed by its path, if it has one (RFC 9728).
+func TestResourceMetadataURL(t *testing.T) {
+	for resource, want := range map[string]string{
+		"https://mcp.useharbinger.com":  "https://mcp.useharbinger.com/.well-known/oauth-protected-resource",
+		"https://api.useharbinger.com/": "https://api.useharbinger.com/.well-known/oauth-protected-resource",
+		"http://localhost:8080/mcp":     "http://localhost:8080/.well-known/oauth-protected-resource/mcp",
+	} {
+		if got := ResourceMetadataURL(resource); got != want {
+			t.Errorf("ResourceMetadataURL(%q) = %q, want %q", resource, got, want)
+		}
+	}
+}
+
 // A query parameter the operation doesn't take is 422, naming it, never quietly ignored.
 func TestUnknownQueryParameters(t *testing.T) {
 	rec, e := send(testAPI(""), http.MethodGet, "/widgets/w1?colour=red", "")

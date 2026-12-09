@@ -32,7 +32,8 @@ func TestHostsEveryService(t *testing.T) {
 // Outside local, migrate needs the owner's connection: without it the release fails before the new code starts,
 // rather than running code against a schema it expects but doesn't have.
 func TestMigrateFailsClosed(t *testing.T) {
-	env := map[string]string{"APP_ENV": "staging", "PORT": "8080", "PUBLIC_URL": "https://api.example.test"}
+	env := map[string]string{"APP_ENV": "staging", "PORT": "8080", "PUBLIC_URL": "https://api.example.test",
+		"MCP_PUBLIC_URL": "https://mcp.example.test"}
 	err := runMigrate(t.Context(), func(k string) string { return env[k] })
 	if err == nil || !strings.Contains(err.Error(), "DATABASE_OWNER_URL") {
 		t.Errorf("migrate without DATABASE_OWNER_URL: %v, want it named", err)
@@ -42,7 +43,8 @@ func TestMigrateFailsClosed(t *testing.T) {
 // So does serving, without each setting it needs: the email it sends, where new passwords are checked against
 // breaches, and the app role's connection.
 func TestServeFailsClosed(t *testing.T) {
-	env := map[string]string{"APP_ENV": "staging", "PORT": "8080", "PUBLIC_URL": "https://api.example.test"}
+	env := map[string]string{"APP_ENV": "staging", "PORT": "8080", "PUBLIC_URL": "https://api.example.test",
+		"MCP_PUBLIC_URL": "https://mcp.example.test"}
 	for _, missing := range []string{"MAIL_FROM", "RESEND_API_KEY", "PWNED_PASSWORDS_URL", "DATABASE_URL"} {
 		err := serve(t.Context(), func(k string) string { return env[k] })
 		if err == nil || !strings.Contains(err.Error(), missing) {
@@ -59,7 +61,7 @@ func TestServeFailsClosed(t *testing.T) {
 // storage setting is required, and serving stops at the first missing.
 func TestServeChecksStorageWhenConfigured(t *testing.T) {
 	env := map[string]string{"APP_ENV": "staging", "PORT": "8080", "PUBLIC_URL": "https://api.example.test",
-		"MAIL_FROM": "set", "RESEND_API_KEY": "set", "PWNED_PASSWORDS_URL": "https://pwned.example.test"}
+		"MCP_PUBLIC_URL": "https://mcp.example.test", "MAIL_FROM": "set", "RESEND_API_KEY": "set", "PWNED_PASSWORDS_URL": "https://pwned.example.test"}
 	if err := serve(t.Context(), func(k string) string { return env[k] }); err == nil ||
 		!strings.Contains(err.Error(), "DATABASE_URL") {
 		t.Errorf("serve without storage: %v, want it past storage, stopping at DATABASE_URL", err)
@@ -75,7 +77,7 @@ func TestServeChecksStorageWhenConfigured(t *testing.T) {
 func TestServeRefusesABadPwnedPasswordsURL(t *testing.T) {
 	for _, bad := range []string{"pwned.example.test", "ftp://pwned.example.test", "https://pwned.example.test/range"} {
 		env := map[string]string{"APP_ENV": "staging", "PORT": "8080", "PUBLIC_URL": "https://api.example.test",
-			"MAIL_FROM": "set", "RESEND_API_KEY": "set", "PWNED_PASSWORDS_URL": bad}
+			"MCP_PUBLIC_URL": "https://mcp.example.test", "MAIL_FROM": "set", "RESEND_API_KEY": "set", "PWNED_PASSWORDS_URL": bad}
 		err := serve(t.Context(), func(k string) string { return env[k] })
 		if err == nil || !strings.Contains(err.Error(), "PWNED_PASSWORDS_URL") {
 			t.Errorf("serve with PWNED_PASSWORDS_URL %q: %v, want it named", bad, err)

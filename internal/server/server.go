@@ -26,7 +26,8 @@ type Handler struct {
 	log      *slog.Logger
 	env      config.Env
 	headers  map[string]string
-	closed   bool // coming soon: the probes alone are served
+	mcp      *mcpHost // the MCP server's own host, when it has one (registerMCP)
+	closed   bool     // coming soon: the probes alone are served
 	draining atomic.Bool
 }
 
@@ -68,15 +69,26 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	ctx := context.WithValue(auth.WithClientIP(WithRequestID(r.Context(), id), clientIP(h.env, r)), rejectedTokenKey{}, rejected)
 	r = r.WithContext(ctx)
 	rec := &statusRecorder{ResponseWriter: w, status: http.StatusOK, rejectedToken: rejected}
-	if h.closed && !isProbe(r.URL.Path) {
+	// The MCP server's host has its own routes, and nothing of the API's: chosen by the configured host, which a
+	// request can only match, never name.
+	mux, onMCP := h.mux, h.mcp != nil && h.mcp.serves(r.Host)
+	if onMCP {
+		mux = h.mcp.mux
+	}
+	probe := !onMCP && isProbe(r.URL.Path)
+	if h.closed && !probe {
 		// Before launch the API is there for the platform (Fly's checks, a deploy's smoke test), not for callers.
 		httpapi.WriteError(rec, http.StatusNotFound, "Harbinger isn't open yet.")
-	} else if _, pattern := h.mux.Handler(r); pattern == "" {
-		h.unmatched(rec, r)
+	} else if _, pattern := mux.Handler(r); pattern == "" {
+		h.unmatched(rec, r, mux, onMCP)
 	} else {
-		h.mux.ServeHTTP(rec, r)
+		mux.ServeHTTP(rec, r)
 	}
-	if isProbe(r.URL.Path) {
+	if probe {
+		return
+	}
+	if onMCP {
+		h.logRequest(r, rec.status, start, "host", "mcp")
 		return
 	}
 	h.logRequest(r, rec.status, start)
@@ -98,14 +110,18 @@ func (h *Handler) logRequest(r *http.Request, status int, start time.Time, attrs
 		"duration_ms", time.Since(start).Milliseconds()}, attrs...)...)
 }
 
-// unmatched answers a request no route takes, in the API's error shape: 405, with Allow, for a method the path
-// doesn't take, and 404 for a path the API doesn't have.
-func (h *Handler) unmatched(w http.ResponseWriter, r *http.Request) {
+// unmatched answers a request no route of mux takes, in the API's error shape: 405, with Allow, for a method the
+// path doesn't take, and 404 for a path it doesn't have.
+func (h *Handler) unmatched(w http.ResponseWriter, r *http.Request, mux *http.ServeMux, onMCP bool) {
 	probe := &headerRecorder{header: http.Header{}, status: http.StatusNotFound}
-	h.mux.ServeHTTP(probe, r) // the mux's own answer: 404, or 405 with Allow
+	mux.ServeHTTP(probe, r) // the mux's own answer: 404, or 405 with Allow
 	if probe.status == http.StatusMethodNotAllowed {
 		w.Header().Set("Allow", probe.header.Get("Allow"))
 		httpapi.WriteError(w, http.StatusMethodNotAllowed, "This path doesn't take "+r.Method+". Allow lists the methods it does.")
+		return
+	}
+	if onMCP {
+		httpapi.WriteError(w, http.StatusNotFound, "There's nothing here. The MCP server is at POST /.")
 		return
 	}
 	httpapi.WriteError(w, http.StatusNotFound, "There's nothing here. GET / lists the API's routes.")

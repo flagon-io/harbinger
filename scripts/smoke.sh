@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Smoke-tests a deployed environment from outside, as a visitor would: the API's probes and root, www (and its www.
-# redirect), and the docs. Run after every deploy (.github/workflows/deploy.yml): staging must pass before its images
-# are promoted to production, and production must pass after.
+# Smoke-tests a deployed environment from outside, as a visitor would: the API's probes and root, the MCP server's
+# host, www (and its www. redirect), and the docs. Run after every deploy (.github/workflows/deploy.yml): staging
+# must pass before its images are promoted to production, and production must pass after.
 #
 # Whether the environment should be open or coming soon is read from its own config (COMING_SOON in
 # .deploy/fly/<environment>/www.fly.toml), so while production is coming soon, every deploy proves it still is: the
@@ -31,6 +31,7 @@ fi
 
 www="https://$domain"
 api="https://api.$domain"
+mcp="https://mcp.$domain"
 docs="https://docs.$domain"
 
 body="$(mktemp)"
@@ -40,10 +41,10 @@ failures=0
 
 # fetch URL: the status, and the redirect's target if there is one ("307 https://…"), read from the response's
 # headers: curl's -w fails on some builds (Git Bash's, error 43). The body and headers are left in $body and $headers.
-# Retries while a stopped Machine starts.
+# Retries while a stopped Machine starts. Any further arguments are curl's.
 fetch() {
   : >"$headers"
-  if ! curl -sS -o "$body" -D "$headers" --retry 4 --retry-delay 5 --retry-all-errors --max-time 30 "$1" 2>/dev/null; then
+  if ! curl -sS -o "$body" -D "$headers" --retry 4 --retry-delay 5 --retry-all-errors --max-time 30 "$@" 2>/dev/null; then
     echo "000 "
     return
   fi
@@ -74,6 +75,21 @@ expect() {
     fail "$url: $got, but without \"$text\""
   else
     ok "$url: $got${text:+, \"$text\"}"
+  fi
+}
+
+# expect_post URL STATUS TEXT: an MCP ping, POSTed without a token, answers STATUS, its body containing TEXT.
+expect_post() {
+  local url="$1" want="$2" text="$3" got
+  got="$(fetch "$url" -X POST -H "Content-Type: application/json" -H "MCP-Protocol-Version: 2025-11-25" \
+    --data '{"jsonrpc":"2.0","id":1,"method":"ping"}')"
+  got="${got%% *}"
+  if [ "$got" != "$want" ]; then
+    fail "POST $url: $got, want $want"
+  elif ! grep -qF -- "$text" "$body"; then
+    fail "POST $url: $got, but without \"$text\""
+  else
+    ok "POST $url: $got, \"$text\""
   fi
 }
 
@@ -121,6 +137,7 @@ if [ "$closed" = true ]; then
   # Coming soon: nothing but the page, and the API closed past its probes.
   expect "$api/" 404 "isn't open yet"
   expect "$api/openapi.json" 404 "isn't open yet"
+  expect "$mcp/" 404 "isn't open yet"
   expect "$www/" 200 "data-coming-soon"
   expect_redirect "$www/anything" 307 "$www/"
   expect "$docs/" 200 "data-coming-soon"
@@ -131,6 +148,11 @@ else
   # Open: the API's routes, www reaching the API over the private network, and the docs' pages.
   expect "$api/" 200 openapi_url
   expect "$api/openapi.json" 200 '"openapi"'
+  # The MCP server on its own host: a challenge for a client without a token, its resource metadata, and nothing
+  # of the API's.
+  expect_post "$mcp/" 401 "WWW-Authenticate says where"
+  expect "$mcp/.well-known/oauth-protected-resource" 200 "\"resource\":\"$mcp\""
+  expect "$mcp/openapi.json" 404
   expect "$www/" 200 "The API is up."
   expect "$www/.well-known/security.txt" 200 "Canonical: $www/.well-known/security.txt"
   expect "$docs/" 200

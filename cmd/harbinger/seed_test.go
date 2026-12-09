@@ -49,7 +49,7 @@ func TestSeedFlags(t *testing.T) {
 func TestReleaseInProductionOnlyMigrates(t *testing.T) {
 	databasetest.Open(t) // skipped without a test database, as every test needing one is
 	env := map[string]string{"APP_ENV": "production", "PORT": "8080", "PUBLIC_URL": "https://api.example.test",
-		"COMING_SOON": "true", "DATABASE_OWNER_URL": databasetest.OwnerURL()}
+		"MCP_PUBLIC_URL": "https://mcp.example.test", "COMING_SOON": "true", "DATABASE_OWNER_URL": databasetest.OwnerURL()}
 	read := false
 	err := release(t.Context(), func(k string) string {
 		if k == "DATABASE_URL" {
@@ -67,6 +67,7 @@ func TestReleaseInProductionOnlyMigrates(t *testing.T) {
 func TestSeedTheAccounts(t *testing.T) {
 	pool := databasetest.Open(t, sources()...)
 	env := map[string]string{"APP_ENV": "test", "PORT": "8080", "PUBLIC_URL": "https://api.example.test",
+		"MCP_PUBLIC_URL":     "https://mcp.example.test",
 		"DATABASE_OWNER_URL": databasetest.OwnerURL(), "DATABASE_URL": databasetest.AppURL()}
 	getenv := func(k string) string { return env[k] }
 	for range 2 {

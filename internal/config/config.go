@@ -32,6 +32,12 @@ type Config struct {
 	// PublicURL is where callers reach the API (https://api.useharbinger.com): the root's links and the OpenAPI
 	// document's server. Configured, never read from a request's Host header, which the caller controls.
 	PublicURL string
+	// MCPPublicURL is the MCP server's address, and its resource identifier as OAuth names it (RFC 8707, RFC 9728):
+	// its own host's bare origin deployed (https://mcp.useharbinger.com), and locally the API's origin with the
+	// endpoint at /mcp (http://localhost:8080/mcp), so no name has to resolve. The one place it's built: the MCP
+	// server's routes, its resource metadata, its challenges and the tokens issued for it all read it. Configured,
+	// never read from a request's Host header.
+	MCPPublicURL string
 	// Version is the build's version (the commit it was built from), for logs and traces.
 	Version string
 	// ComingSoon keeps the API closed before launch: it answers its probes and nothing else. Production must say
@@ -55,7 +61,7 @@ func LoadEnv(getenv func(string) string) (Env, error) {
 	return env, nil
 }
 
-// Load reads APP_ENV, PORT, PUBLIC_URL, COMING_SOON and VERSION.
+// Load reads APP_ENV, PORT, PUBLIC_URL, MCP_PUBLIC_URL, COMING_SOON and VERSION.
 func Load(getenv func(string) string) (Config, error) {
 	env, err := LoadEnv(getenv)
 	if err != nil {
@@ -73,6 +79,11 @@ func Load(getenv func(string) string) (Config, error) {
 		strings.TrimSuffix(u.Path, "/") != "" || u.RawQuery != "" || u.Fragment != "" {
 		return Config{}, fmt.Errorf("PUBLIC_URL is not an origin, such as https://api.useharbinger.com")
 	}
+	publicURL = strings.TrimSuffix(publicURL, "/")
+	mcpURL, err := loadMCPPublicURL(getenv, env, publicURL)
+	if err != nil {
+		return Config{}, err
+	}
 	comingSoon, err := loadComingSoon(getenv, env)
 	if err != nil {
 		return Config{}, err
@@ -85,8 +96,28 @@ func Load(getenv func(string) string) (Config, error) {
 	if version == "" {
 		version = "dev"
 	}
-	return Config{Env: env, Host: host, Port: port, PublicURL: strings.TrimSuffix(publicURL, "/"), Version: version,
-		ComingSoon: comingSoon}, nil
+	return Config{Env: env, Host: host, Port: port, PublicURL: publicURL, MCPPublicURL: mcpURL,
+		Version: version, ComingSoon: comingSoon}, nil
+}
+
+// loadMCPPublicURL reads MCP_PUBLIC_URL: an http or https URL with no query or fragment, kept without a trailing
+// slash and with its host in lower case, so the resource is spelled one way. Locally it defaults to publicURL's /mcp.
+// On the API's own host it needs a path, or it would take the API's root.
+func loadMCPPublicURL(getenv func(string) string, env Env, publicURL string) (string, error) {
+	raw, err := LocalDefault(getenv, env, "MCP_PUBLIC_URL", publicURL+"/mcp")
+	if err != nil {
+		return "", err
+	}
+	u, err := url.Parse(raw)
+	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" || u.User != nil ||
+		u.RawQuery != "" || u.ForceQuery || u.Fragment != "" {
+		return "", fmt.Errorf("MCP_PUBLIC_URL is not a URL without a query, such as https://mcp.useharbinger.com")
+	}
+	u.Host, u.Path, u.RawPath = strings.ToLower(u.Host), strings.TrimSuffix(u.Path, "/"), ""
+	if api, _ := url.Parse(publicURL); strings.EqualFold(api.Host, u.Host) && u.Path == "" {
+		return "", fmt.Errorf("MCP_PUBLIC_URL is PUBLIC_URL's host without a path: give it a host of its own, or a path")
+	}
+	return u.String(), nil
 }
 
 // loadComingSoon reads COMING_SOON: "true" or "false", required in production, off elsewhere when unset.

@@ -39,7 +39,7 @@ func credentials(_ context.Context, secret string) (auth.Principal, error) {
 	return auth.Principal{}, auth.ErrNoCredential
 }
 
-const metadata = "https://api.example.test/.well-known/oauth-protected-resource/mcp"
+const metadata = "https://mcp.example.test/.well-known/oauth-protected-resource"
 
 func server() *Server {
 	return &Server{Authenticate: credentials, ResourceMetadata: metadata, Origins: []string{"https://ok.example.test"}}
@@ -61,7 +61,7 @@ func headers(method string) map[string]string {
 }
 
 func post(s *Server, header map[string]string, b string) *httptest.ResponseRecorder {
-	req := httptest.NewRequest(http.MethodPost, Path, strings.NewReader(b))
+	req := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(b))
 	for k, v := range header {
 		req.Header.Set(k, v)
 	}
