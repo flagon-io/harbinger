@@ -14,3 +14,6 @@ web/ui/src/components/ui/
 web/ui/src/hooks/
 web/ui/src/lib/utils.ts
 web/ui/src/lib/highlighter.tsx
+
+# The Contributor Covenant, as its stewards publish it, with only its placeholders filled in.
+CODE_OF_CONDUCT.md
