@@ -5,8 +5,9 @@ packages:
   - web/*
 
 # pnpm runs no dependency's install script unless it's allowed here. None needs one: sharp and unrs-resolver ship
-# prebuilt binaries.
+# prebuilt binaries, and core-js's only asks for donations.
 allowBuilds:
+  core-js: false
   sharp: false
   unrs-resolver: false
 
@@ -18,3 +19,8 @@ minimumReleaseAge: 4320
 minimumReleaseAgeExclude:
   - fumadocs-core@16.20.0
   - fumadocs-mdx@16.0.0
+
+# Nor does a dependency add agent skills to the workspace: posthog-js ships some, which we don't use.
+permissions:
+  posthog-js:
+    skills: false
