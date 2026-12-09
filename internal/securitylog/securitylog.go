@@ -1,0 +1,97 @@
+// Package securitylog is the security log (docs/engineering/apps.md#the-security-log): what happened to a person's
+// account, and what happened in a workspace, for the person and the workspace's owners and admins to read. It's the
+// platform's, in its own schema, the way the rate limiter's counts are: what it records comes from every service.
+//
+// A person's log is read and written as them (database.AsUser), a workspace's in its tenant (database.InTenant), each
+// under row-level security, and neither is ever changed: it's append-only. An entry holds who acted, what they did,
+// the IDs of what they did it to, the request's ID and a hash of the client's network: never an address, a token or
+// personal data.
+package securitylog
+
+import (
+	"context"
+	"crypto/sha256"
+	"embed"
+	"encoding/json"
+	"io/fs"
+	"uuid"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/flagon-io/harbinger/internal/auth"
+	"github.com/flagon-io/harbinger/internal/database"
+	"github.com/flagon-io/harbinger/internal/migrate"
+	"github.com/flagon-io/harbinger/internal/server"
+)
+
+// Schema is the log's schema.
+const Schema = "securitylog"
+
+//go:embed migrations/*.sql
+var migrations embed.FS
+
+// Source is the log's migrations, applied by `harbinger migrate` beside the services'.
+func Source() migrate.Source {
+	sub, err := fs.Sub(migrations, "migrations")
+	if err != nil {
+		panic(err) // the directory is embedded above: it's there
+	}
+	return migrate.Source{Schema: Schema, FS: sub}
+}
+
+// The actions recorded so far.
+const (
+	AuthorizationCreated  = "oauth.authorization.created"
+	AuthorizationExpanded = "oauth.authorization.expanded"
+	RefreshTokenReused    = "oauth.refresh_token.reused"
+	TokenRevoked          = "oauth.token.revoked"
+)
+
+// Event is one entry: an action, who did it, and the IDs of what it was done to, by name (authorization_id).
+type Event struct {
+	Action string
+	// User and App are who acted: a person, an app acting as one, or both. Zero for none.
+	User, App uuid.UUID
+	Subjects  map[string]uuid.UUID
+}
+
+// ForUser records e in user's log, in its own transaction as them.
+func ForUser(ctx context.Context, db database.Beginner, user uuid.UUID, e Event) error {
+	return database.AsUser(ctx, db, user, func(tx pgx.Tx) error {
+		return insert(ctx, tx, "securitylog.user_events", e)
+	})
+}
+
+// ForWorkspace records e in the workspace's log, in its own transaction in its tenant.
+func ForWorkspace(ctx context.Context, db database.Beginner, workspace uuid.UUID, e Event) error {
+	return database.InTenant(ctx, db, workspace, func(tx pgx.Tx) error {
+		return insert(ctx, tx, "securitylog.workspace_events", e)
+	})
+}
+
+func insert(ctx context.Context, tx pgx.Tx, table string, e Event) error {
+	subjects := map[string]string{}
+	for name, id := range e.Subjects {
+		subjects[name] = id.String()
+	}
+	raw, err := json.Marshal(subjects)
+	if err != nil {
+		return err
+	}
+	var network []byte
+	if addr, ok := auth.ClientIPFrom(ctx); ok {
+		sum := sha256.Sum256([]byte(auth.ClientNetwork(addr)))
+		network = sum[:]
+	}
+	_, err = tx.Exec(ctx, `INSERT INTO `+table+` (action, actor_user_id, actor_app_id, subjects, request_id,
+		client_network) VALUES ($1, $2, $3, $4, $5, $6)`, e.Action, nilIfZero(e.User), nilIfZero(e.App), raw,
+		server.RequestID(ctx), network)
+	return err
+}
+
+func nilIfZero(id uuid.UUID) *uuid.UUID {
+	if id == uuid.Nil() {
+		return nil
+	}
+	return &id
+}

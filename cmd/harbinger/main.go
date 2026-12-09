@@ -33,6 +33,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/mail"
 	"github.com/flagon-io/harbinger/internal/migrate"
 	"github.com/flagon-io/harbinger/internal/ratelimit"
+	"github.com/flagon-io/harbinger/internal/securitylog"
 	"github.com/flagon-io/harbinger/internal/seed"
 	"github.com/flagon-io/harbinger/internal/server"
 	"github.com/flagon-io/harbinger/internal/service"
@@ -72,10 +73,10 @@ func (p platform) edge() server.Edge {
 // hosted are the services the API runs, without a database: for what only needs their names and migrations.
 func hosted() []service.Service { return newPlatform(nil, nil, identity.PwnedPasswords{}).services() }
 
-// sources are the migrations `harbinger migrate` applies: the platform's own (the rate limit's counts), then each
-// hosted service's.
+// sources are the migrations `harbinger migrate` applies: the platform's own (the rate limit's counts and the
+// security log), then each hosted service's.
 func sources() []migrate.Source {
-	srcs := []migrate.Source{ratelimit.Source()}
+	srcs := []migrate.Source{ratelimit.Source(), securitylog.Source()}
 	for _, svc := range hosted() {
 		if m := svc.Migrations(); m != nil {
 			srcs = append(srcs, migrate.Source{Schema: svc.Name(), FS: m})

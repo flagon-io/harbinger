@@ -674,11 +674,12 @@ Their operations: `GET /authorized-apps`, `GET`, `PATCH` and `DELETE /authorized
 
 ## The security log
 
-There isn't one yet. Phase 1 adds it as a platform package, `internal/securitylog`, with its own schema, the way the
-rate limiter has: what it records comes from every service and belongs to none. It has two tables. `user_events` is
-a person's, read under `database.AsUser`. `workspace_events` is a workspace's, tenant-owned, read in its tenant.
-Each row holds who acted (the person, the app, the installation), the action, the subjects' IDs, the request's
-`Request-Id`, and the client network's hash. Never an address, a token or personal data.
+A platform package, `internal/securitylog`, with its own schema, the way the rate limiter has: what it records comes
+from every service and belongs to none. It has two tables. `user_events` is a person's, read and written under
+`database.AsUser`. `workspace_events` is a workspace's, tenant-owned, read and written in its tenant. Each row holds
+who acted (the person, the app; the installation arrives with phase 2), the action, the subjects' IDs, the request's
+`Request-Id`, and the client network's hash. Never an address, a token or personal data. Both are append-only: their
+policies let a row be read and added, never changed or removed.
 
 | Action                                                                                                                                  | Written when                                                   | Log                               | Email                           |
 | --------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- | --------------------------------- | ------------------------------- |
