@@ -14,10 +14,11 @@ kill_timeout = 15
   # Closed until launch: www and the docs show the coming-soon page, the API answers its probes alone. Launching
   # is this line set to "false" (docs/engineering/deployment.md#launching).
   COMING_SOON = "true"
-  # The origin lock (docs/engineering/deployment.md): only requests through Cloudflare, which sends the
-  # environment's ORIGIN_SECRET (a secret) in Harbinger-Origin-Secret, are served. report serves the rest too and
-  # logs each with origin_lock; enforce refuses them, 403. Fly's checks (the probes) are let through either way.
+  # The origin lock (docs/engineering/deployment.md#the-edge): only requests through Cloudflare, which sends the
+  # environment's ORIGIN_SECRET (a secret) in ORIGIN_SECRET_HEADER, are served. report serves the rest too and logs
+  # each with origin_lock; enforce refuses them, 403. The probes are let through either way.
   ORIGIN_LOCK = "report"
+  ORIGIN_SECRET_HEADER = "Harbinger-Origin-Secret"
   # Where error tracking and analytics go: PostHog's US cloud, with the project's key in POSTHOG_KEY, a secret
   # (docs/engineering/observability.md).
   POSTHOG_HOST = "https://us.i.posthog.com"

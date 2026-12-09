@@ -45,8 +45,8 @@ import { movedFromSettings } from "./lib/workspaces";
 export default function proxy(request: NextRequest) {
   const environment = loadEnvironment(process.env);
   const { pathname, search } = request.nextUrl;
-  // Only through Cloudflare, by the origin secret it sends: around it, refused with enforce, logged with report. Fly's
-  // checks (the probes) are always served (@harbinger/config/origin).
+  // Only through the proxy in front, by the origin secret it adds: without it, refused with enforce, logged with
+  // report, served with off. The probes are always served (@harbinger/config/origin).
   const refused = originRefusal(request.headers, pathname, originLock(process.env));
   if (refused) {
     return refused;

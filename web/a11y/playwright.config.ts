@@ -57,7 +57,8 @@ const apiEnv = {
   PWNED_PASSWORDS_URL: closedPort,
 };
 
-const webEnv = { APP_ENV: "test", API_ORIGIN: origins.api, NEXT_TELEMETRY_DISABLED: "1" };
+// Nothing in front of the apps: nothing is locked.
+const webEnv = { APP_ENV: "test", API_ORIGIN: origins.api, NEXT_TELEMETRY_DISABLED: "1", ORIGIN_LOCK: "off" };
 
 export default defineConfig({
   testDir: "tests",
@@ -129,9 +130,8 @@ export default defineConfig({
       name: "docs (production)",
       command: `pnpm exec next start --port ${ports.docsProduction} --hostname 127.0.0.1`,
       cwd: join(repo, "web", "docs"),
-      // Production asks for a PostHog key and an origin lock, each or "off": off here, so the suite sends nothing anywhere
-      // and has nothing in front of it.
-      env: { ...webEnv, APP_ENV: "production", COMING_SOON: "false", POSTHOG_KEY: "off", ORIGIN_LOCK: "off" },
+      // Production asks for a PostHog key, or "off": off here, so the suite sends nothing anywhere.
+      env: { ...webEnv, APP_ENV: "production", COMING_SOON: "false", POSTHOG_KEY: "off" },
       url: `${docsProductionOrigin}/livez`,
       timeout: 60_000,
       reuseExistingServer: false,

@@ -6,8 +6,8 @@ import type { OriginLock } from "@harbinger/config/origin";
 import { CLIENT_IP_HEADER, forwardedClient } from "./client-ip.ts";
 
 const secret = "the-edge's-secret-0123456789abcdefghij";
-const locked: OriginLock = { mode: "enforce", secret };
-const off: OriginLock = { mode: "off", secret: "" };
+const locked: OriginLock = { mode: "enforce", secret, header: "Harbinger-Origin-Secret" };
+const off: OriginLock = { mode: "off", secret: "", header: "" };
 
 test("the person's address, as Fly's proxy found it, goes to the API", () => {
   assert.deepEqual(forwardedClient(new Headers({ "Fly-Client-IP": "203.0.113.7" }), off), {
