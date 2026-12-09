@@ -30,7 +30,7 @@ setup: install up seed-missing
 install:
 	pnpm install --frozen-lockfile
 
-## up: start local Postgres, Mailpit and RustFS (compose.yml) and wait until they're ready
+## up: start local Postgres, its pooler (PgBouncer), Mailpit and RustFS (compose.yml) and wait until they're ready
 up:
 	docker compose up -d --wait
 

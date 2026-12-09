@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -35,12 +36,23 @@ func Fresh(ctx context.Context, name string) error {
 		return err
 	}
 	defer func() { _ = conn.Close(ctx) }()
-	var connected int
-	if err := conn.QueryRow(ctx, `SELECT count(*) FROM pg_stat_activity WHERE datname = $1`, name).Scan(&connected); err != nil {
+	clients, pooled, err := pooler(ctx, name)
+	if err != nil {
 		return err
 	}
-	if connected > 0 {
+	var connected int
+	err = conn.QueryRow(ctx, `SELECT count(*) FROM pg_stat_activity WHERE datname = $1 AND NOT pid = ANY($2)`,
+		name, pooled).Scan(&connected)
+	if err != nil {
+		return err
+	}
+	if clients > 0 || connected > 0 {
 		return fmt.Errorf("%s: %w", name, ErrInUse)
+	}
+	// Nobody is connected through the pooler: the server connections it keeps open there are idle, and go.
+	if _, err := conn.Exec(ctx, `SELECT pg_terminate_backend(pid, 5000) FROM pg_stat_activity
+		WHERE datname = $1 AND pid = ANY($2)`, name, pooled); err != nil {
+		return err
 	}
 	db := pgx.Identifier{name}.Sanitize()
 	if _, err := conn.Exec(ctx, "DROP DATABASE IF EXISTS "+db); err != nil {
@@ -77,6 +89,59 @@ func OnDatabase(u, name string) string {
 	}
 	parsed.Path = "/" + name
 	return parsed.String()
+}
+
+// pooler asks the connection pooler the app's URL goes through (compose.yml's PgBouncer), on its own console, how
+// many clients are connected to the database name, and which Postgres backends it keeps open there for them. Postgres
+// alone can't tell: the pooler's server connections stay open, idle, after its clients leave, and stay idle between a
+// connected client's transactions. Straight to Postgres, which has no database called pgbouncer, there's no pooler:
+// no clients and no backends of its own.
+func pooler(ctx context.Context, name string) (clients int, backends []int32, err error) {
+	cfg, err := pgx.ParseConfig(OnDatabase(AppURL(), "pgbouncer"))
+	if err != nil {
+		return 0, nil, errors.New("the app's database URL doesn't parse")
+	}
+	cfg.DefaultQueryExecMode = pgx.QueryExecModeSimpleProtocol // all its console speaks
+	console, err := pgx.ConnectConfig(ctx, cfg)
+	if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok && pgErr.Code == "3D000" { // invalid_catalog_name
+		return 0, []int32{}, nil
+	}
+	if err != nil {
+		return 0, nil, fmt.Errorf("the pooler's console: %w", err)
+	}
+	defer func() { _ = console.Close(ctx) }()
+	backends = []int32{}
+	for _, show := range []string{"CLIENTS", "SERVERS"} {
+		rows, err := console.Query(ctx, "SHOW "+show)
+		if err != nil {
+			return 0, nil, fmt.Errorf("the pooler's SHOW %s: %w", show, err)
+		}
+		fields := rows.FieldDescriptions()
+		for rows.Next() {
+			values, err := rows.Values()
+			if err != nil {
+				rows.Close()
+				return 0, nil, err
+			}
+			row := map[string]string{}
+			for i, f := range fields {
+				row[f.Name] = fmt.Sprint(values[i])
+			}
+			if row["database"] != name {
+				continue
+			}
+			if show == "CLIENTS" {
+				clients++
+			} else if pid, err := strconv.ParseInt(row["remote_pid"], 10, 32); err == nil {
+				backends = append(backends, int32(pid))
+			}
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			return 0, nil, err
+		}
+	}
+	return clients, backends, nil
 }
 
 // DatabaseName is the test database's name, as the app's URL gives it.

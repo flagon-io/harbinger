@@ -33,15 +33,8 @@ jobs:
     name: Go
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    # Real Postgres, as locally: the database tests fail here when it's missing (CI is set), never skip.
+    # Real S3-compatible storage beside it; Postgres and its pooler come from compose.yml, below.
     services:
-      postgres:
-        image: postgres:18-alpine
-        env:
-          POSTGRES_PASSWORD: postgres
-        ports: ["5432:5432"]
-        options: >-
-          --health-cmd "pg_isready -U postgres" --health-interval 2s --health-timeout 5s --health-retries 30
       # Real S3-compatible storage, as compose.yml's: the storage tests make their own bucket (internal/storagetest).
       rustfs:
         image: rustfs/rustfs:1.0.7
@@ -63,13 +56,11 @@ jobs:
         with:
           version: v2.15.0
           install-only: true
-      # The roles and databases compose.yml's Postgres has (harbinger_owner, harbinger_app, harbinger_test).
-      - name: Create the database's roles
-        run: psql -v ON_ERROR_STOP=1 --quiet -f compose/postgres/init.sql
-        env:
-          PGHOST: localhost
-          PGUSER: postgres
-          PGPASSWORD: postgres
+      # Real Postgres and PgBouncer in transaction mode in front of it, compose.yml's own, as locally and as hosted: the
+      # tests connect through the pooler as the app role and straight to Postgres to migrate. The database tests fail
+      # here when they're missing (CI is set), never skip.
+      - name: Start Postgres and its pooler
+        run: docker compose up -d --wait postgres pgbouncer
       - run: make lint-go
       # A known vulnerability the code calls fails it; the weekly run catches one published since the last change.
       - run: make vulncheck
@@ -116,19 +107,11 @@ jobs:
 
   # The accessibility checks (web/a11y): every page through axe and the structure checks, light and dark, wide and
   # narrow, and the keyboard's paths, in Chromium, against both apps' production builds and the API on its own
-  # Postgres, seeded. Beside Web rather than in it, so neither waits on the other. A failure uploads the report.
+  # Postgres, behind its pooler, seeded. Beside Web rather than in it, so neither waits on the other. A failure uploads the report.
   a11y:
     name: Accessibility
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    services:
-      postgres:
-        image: postgres:18-alpine
-        env:
-          POSTGRES_PASSWORD: postgres
-        ports: ["5432:5432"]
-        options: >-
-          --health-cmd "pg_isready -U postgres" --health-interval 2s --health-timeout 5s --health-retries 30
     steps:
       - uses: actions/checkout@v7
         with:
@@ -142,12 +125,9 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: make install
-      - name: Create the database's roles
-        run: psql -v ON_ERROR_STOP=1 --quiet -f compose/postgres/init.sql
-        env:
-          PGHOST: localhost
-          PGUSER: postgres
-          PGPASSWORD: postgres
+      # compose.yml's Postgres and PgBouncer: the API serves through the pooler and migrates straight to Postgres.
+      - name: Start Postgres and its pooler
+        run: docker compose up -d --wait postgres pgbouncer
       # Chromium, kept between runs for the Playwright version that needs it; the system libraries it runs on are
       # installed every time, since the cache can't hold them.
       - name: Find the Playwright version
