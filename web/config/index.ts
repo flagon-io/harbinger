@@ -183,17 +183,17 @@ export const securityTxtLifetimeDays = 360;
 
 /**
  * /.well-known/security.txt (RFC 9116), for a site at origin, as of now: where to report a vulnerability (Contact),
- * the policy for doing so (Policy, www's security page), and the file's own address in this environment (Canonical),
- * so a copy served anywhere else is known for one. Expires is counted from the start of today (UTC) as it's served,
- * so it never lapses and changes once a day, not with every request. Unsigned.
+ * the policy for doing so (Policy, the install's security policy, left out where it has none), and the file's own
+ * address (Canonical), so a copy served anywhere else is known for one. Expires is counted from the start of today
+ * (UTC) as it's served, so it never lapses and changes once a day, not with every request. Unsigned.
  */
-export function securityTxt(environment: Environment, origin: string, now: Date = new Date()): string {
+export function securityTxt(policy: string | null, origin: string, now: Date = new Date()): string {
   const today = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
   const expires = new Date(today + securityTxtLifetimeDays * 24 * 60 * 60 * 1000);
   return [
     `Contact: ${vulnerabilityReportUrl}`,
     `Expires: ${expires.toISOString().replace(".000Z", "Z")}`,
-    `Policy: ${siteUrls(environment).www}/security`,
+    ...(policy ? [`Policy: ${policy}`] : []),
     "Preferred-Languages: en",
     `Canonical: ${origin}/.well-known/security.txt`,
     "",
@@ -201,44 +201,10 @@ export function securityTxt(environment: Environment, origin: string, now: Date 
 }
 
 /**
- * What each environment serves: the public site (www), the signed-in product (app), its API, the API's MCP server and
- * the docs.
+ * What an install serves: the public site (www), the signed-in product (app), its API, the API's MCP server and the
+ * docs. The API, its MCP server and the app are Harbinger; the site and the docs are optional.
  */
 export type Site = "www" | "app" | "api" | "mcp" | "docs";
-
-/**
- * Each environment's addresses: production on useharbinger.com, staging on useharbinger.dev, local on localhost, where
- * the MCP server is the API's /mcp, as the API serves it there (internal/config). Links between the sites come from
- * here, by the environment the server runs in, never written into a page.
- */
-export function siteUrls(environment: Environment): Record<Site, string> {
-  switch (environment) {
-    case "production":
-      return {
-        www: "https://useharbinger.com",
-        app: "https://app.useharbinger.com",
-        api: "https://api.useharbinger.com",
-        mcp: "https://mcp.useharbinger.com",
-        docs: "https://docs.useharbinger.com",
-      };
-    case "staging":
-      return {
-        www: "https://useharbinger.dev",
-        app: "https://app.useharbinger.dev",
-        api: "https://api.useharbinger.dev",
-        mcp: "https://mcp.useharbinger.dev",
-        docs: "https://docs.useharbinger.dev",
-      };
-    default:
-      return {
-        www: "http://localhost:3000",
-        app: "http://localhost:3002",
-        api: "http://localhost:8080",
-        mcp: "http://localhost:8080/mcp",
-        docs: "http://localhost:3001",
-      };
-  }
-}
 
 /** An install's addresses: the site's and the docs' are null where the install has none. */
 export type SiteUrls = { www: string | null; app: string; api: string; mcp: string; docs: string | null };
@@ -315,6 +281,17 @@ export function siteUrl(env: Env, site: Site): string | null {
     return null;
   }
   return addressSetting(name, raw, environment, site === "mcp", takes);
+}
+
+/** Every address of the install, for a process that names all five, as the docs do. */
+export function siteUrls(env: Env): SiteUrls {
+  return {
+    www: siteUrl(env, "www"),
+    app: siteUrl(env, "app"),
+    api: siteUrl(env, "api"),
+    mcp: siteUrl(env, "mcp"),
+    docs: siteUrl(env, "docs"),
+  };
 }
 
 /** The install's policies, which the sign-up form and the sign-in pages link to. */
@@ -430,21 +407,22 @@ export function signedInHintCookie(app: string, maxAge: number) {
 }
 
 /**
- * A link written to one of production's sites, pointed at the same page on this environment's: content links to
- * production's addresses, and staging's pages lead to staging, never to production. Any other link is unchanged.
+ * A link written to one of production's sites, pointed at the same page on this install's (here): content links to
+ * production's addresses, and staging's pages lead to staging, never to production. A link to a site the install
+ * doesn't have, and any other link, is unchanged.
  */
-export function localizeUrl(href: string, environment: Environment): string {
-  const production = siteUrls("production");
-  const here = siteUrls(environment);
+export function localizeUrl(href: string, here: SiteUrls): string {
   for (const site of ["app", "api", "mcp", "docs", "www"] as const) {
-    const origin = production[site];
+    const origin = productionUrls[site];
+    const local = here[site];
     if (
-      href === origin ||
-      href.startsWith(origin + "/") ||
-      href.startsWith(origin + "?") ||
-      href.startsWith(origin + "#")
+      local &&
+      (href === origin ||
+        href.startsWith(origin + "/") ||
+        href.startsWith(origin + "?") ||
+        href.startsWith(origin + "#"))
     ) {
-      return here[site] + href.slice(origin.length);
+      return local + href.slice(origin.length);
     }
   }
   return href;
@@ -458,39 +436,45 @@ export function localizeUrl(href: string, environment: Environment): string {
  */
 export const productionHost = /(?<![\w.@/-])(https:\/\/)?(?:(app|api|mcp|docs)\.)?useharbinger\.com(?![\w-]|\.\w)/g;
 
+const bare = (origin: string) => origin.replace(/^https?:\/\//, "");
+
 /**
- * Text naming production's addresses, naming this environment's instead, wherever it is, a sentence or a curl
+ * Text naming production's addresses, naming this install's (here) instead, wherever it is, a sentence or a curl
  * command: on staging, api.useharbinger.dev; locally, http://localhost:8080. A bare host stays bare
- * (localhost:3000/acme). Production's text is unchanged.
+ * (localhost:3000/acme). A site the install doesn't have keeps production's address, and production's text is
+ * unchanged.
  */
-export function localizeText(text: string, environment: Environment): string {
-  const here = siteUrls(environment);
-  return text.replace(productionHost, (_match, scheme: string | undefined, sub: string | undefined) => {
+export function localizeText(text: string, here: SiteUrls): string {
+  return text.replace(productionHost, (match: string, scheme: string | undefined, sub: string | undefined) => {
     const origin = here[(sub ?? "www") as Site];
-    return scheme ? origin : origin.replace(/^https?:\/\//, "");
+    if (!origin) return match;
+    return scheme ? origin : bare(origin);
   });
 }
 
 /**
- * localizeText's inverse: text naming this environment's addresses, naming production's instead, as the docs are
+ * localizeText's inverse: text naming this install's addresses (here), naming production's instead, as the docs are
  * written, so what someone types where they are (api.useharbinger.dev, localhost:8080) finds what production's names.
- * An origin stays an origin and a bare host bare; on local, the API's /mcp is the MCP server. Anything else, and
- * production's text, is unchanged.
+ * An origin stays an origin, in its own scheme alone, and a bare host bare; locally, the API's /mcp is the MCP server.
+ * Anything else, and production's text, is unchanged.
  */
-export function productionText(text: string, environment: Environment): string {
-  if (environment === "production") return text;
-  const production = siteUrls("production");
-  const here = siteUrls(environment);
-  const bare = (origin: string) => origin.replace(/^https?:\/\//, "");
+export function productionText(text: string, here: SiteUrls): string {
   // Longest first, so the MCP server's localhost:8080/mcp is never read as the API's localhost:8080.
-  const sites = (Object.keys(here) as Site[]).sort((a, b) => here[b].length - here[a].length);
+  const sites = (Object.keys(here) as Site[])
+    .filter((site) => here[site] && here[site] !== productionUrls[site])
+    .sort((a, b) => here[b]!.length - here[a]!.length);
+  if (sites.length === 0) return text;
   const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const scheme = escape(here.www.slice(0, here.www.indexOf("//") + 2));
-  const hosts = sites.map((site) => `(${escape(bare(here[site]))})`).join("|");
-  const pattern = new RegExp(`(?<![\\w.@/-])(${scheme})?(?:${hosts})(?![\\w-]|\\.\\w)`, "gi");
+  const alternatives = sites.map((site) => {
+    const origin = here[site]!;
+    return `(${escape(origin.slice(0, origin.indexOf("//") + 2))})?(${escape(bare(origin))})`;
+  });
+  const pattern = new RegExp(`(?<![\\w.@/-])(?:${alternatives.join("|")})(?![\\w-]|\\.\\w)`, "gi");
   return text.replace(pattern, (...groups: (string | undefined)[]) => {
-    const site = sites[groups.slice(2, 2 + sites.length).findIndex((g) => g !== undefined)];
-    return groups[1] ? production[site] : bare(production[site]);
+    const found = groups.slice(1, 1 + 2 * sites.length);
+    const i = found.findIndex((g, j) => j % 2 === 1 && g !== undefined);
+    const site = sites[(i - 1) / 2];
+    return found[i - 1] ? productionUrls[site] : bare(productionUrls[site]);
   });
 }
 

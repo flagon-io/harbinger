@@ -3,7 +3,7 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense, type ReactNode } from "react";
 
-import { comingSoon, loadEnvironment, signedInHintName, signedInHintValue, siteUrls } from "@harbinger/config";
+import { comingSoon, signedInHintName, signedInHintValue } from "@harbinger/config";
 import { ThemeToggle } from "@harbinger/ui/components/theme-toggle";
 import { cta } from "@harbinger/ui/components/cta";
 import { buttonVariants } from "@harbinger/ui/components/ui/button";
@@ -13,6 +13,7 @@ import { Footer } from "./footer";
 import { SiteLogo } from "./site-logo";
 import { SiteMenu } from "./site-menu";
 import { mainLinks } from "@/lib/marketing";
+import { appUrl, docsUrl } from "@/lib/site";
 
 // The pages around the product: what Harbinger is, and the fine print. The product itself, signing up and in
 // included, is the app's (web/app), on a host of its own.
@@ -61,10 +62,11 @@ async function Header() {
   if (comingSoon(process.env)) {
     return <HeaderRow actions={<ThemeToggle />} />;
   }
-  const { docs: docsUrl, app } = siteUrls(loadEnvironment(process.env));
+  const docsHref = docsUrl();
+  const app = appUrl();
   const signedIn = (await cookies()).get(signedInHintName)?.value === signedInHintValue;
   const docs = (className?: string) => (
-    <a href={docsUrl} className={buttonVariants({ variant: "ghost", className })}>
+    <a href={docsHref} className={buttonVariants({ variant: "ghost", className })}>
       Docs
     </a>
   );
@@ -99,7 +101,7 @@ async function Header() {
           )}
           <span aria-hidden className="ms-3 h-5 w-px bg-border max-lg:hidden" />
           <ThemeToggle className="max-lg:hidden" />
-          <SiteMenu docs={docsUrl} app={app} signedIn={signedIn} />
+          <SiteMenu docs={docsHref} app={app} signedIn={signedIn} />
         </>
       }
     />

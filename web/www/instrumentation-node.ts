@@ -3,16 +3,21 @@ import { analyticsSettings } from "@harbinger/config/analytics";
 import { jsonConsole, log } from "@harbinger/config/log";
 import { originLock } from "@harbinger/config/origin";
 
+import { appUrl, docsUrl, ownUrl } from "./lib/site";
+
 // Every server-side log line is JSON on stdout, Next's own included (@harbinger/config/log).
 jsonConsole();
 
 // A missing or unknown setting stops the process here, as it starts. Logging it and serving on would leave a server up
 // that can't do its job, where a stopped one is noticed and restarted. www is the public site alone: it never calls
-// the API (the app does, web/app).
+// the API (the app does, web/app). It links to its own address, the app's and the docs' (lib/site.ts).
 try {
   loadEnvironment(process.env);
   analyticsSettings(process.env);
   originLock(process.env);
+  ownUrl();
+  appUrl();
+  docsUrl();
 } catch (err) {
   log("ERROR", "the environment is incomplete", { error: err instanceof Error ? err.message : String(err) });
   process.exit(1);

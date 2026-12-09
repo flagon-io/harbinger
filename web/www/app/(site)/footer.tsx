@@ -2,7 +2,7 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { type CSSProperties, Suspense } from "react";
 
-import { comingSoon, loadEnvironment, siteUrls } from "@harbinger/config";
+import { comingSoon } from "@harbinger/config";
 import { CompactFooter } from "@harbinger/ui/components/compact-footer";
 import { NewTabLink } from "@harbinger/ui/components/new-tab-link";
 import { SocialIcon } from "@harbinger/ui/components/social-icon";
@@ -10,6 +10,7 @@ import { brandColor, hasSocialIcon } from "@harbinger/ui/lib/social-icons";
 import { Wordmark } from "@harbinger/ui/components/wordmark";
 
 import { flagonUrl, licenseUrl, repoUrl, socialLinks, trademarksUrl } from "@/lib/marketing";
+import { docsUrl } from "@/lib/site";
 
 // The site's footer: a little about Harbinger and where to find the people building it, what else the site has, then
 // the design system's compact footer, signed with the mark, for the copyright and the fine print. Before launch, only
@@ -40,7 +41,7 @@ async function LiveFooter() {
       </footer>
     );
   }
-  return <SiteFooter docs={siteUrls(loadEnvironment(process.env)).docs} year={year} />;
+  return <SiteFooter docs={docsUrl()} year={year} />;
 }
 
 type FooterLink = { label: string; href: string } | { label: string; docs: string };

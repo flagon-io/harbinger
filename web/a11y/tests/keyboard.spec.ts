@@ -1,6 +1,5 @@
 import { expect, type Locator, test } from "@playwright/test";
 
-import { siteUrls } from "../../config/index.ts";
 import { Keyboard, focused } from "../lib/keyboard.ts";
 import { workspace } from "../lib/pages.ts";
 import { memberState, origins } from "../lib/servers.ts";
@@ -176,8 +175,8 @@ test.describe("signed in", () => {
     expect(names).not.toContain("Sign in");
     expect(names).not.toContain("Sign up");
     await keys.checkCurrent();
-    // The test environment's app, as www links it (siteUrls), not the address this run serves it at.
-    expect(await page.getByRole("link", { name: "Open app" }).getAttribute("href")).toBe(`${siteUrls("test").app}/`);
+    // The install's app, as www links it (APP_PUBLIC_URL, this run's app).
+    expect(await page.getByRole("link", { name: "Open app" }).getAttribute("href")).toBe(`${origins.app}/`);
   });
 
   test("a workspace's sidebar opens the account menu, and Escape gives focus back", async ({ page }) => {

@@ -1,7 +1,9 @@
 import Link from "next/link";
 import type { ComponentProps } from "react";
 
-import { loadEnvironment, localizeUrl } from "@harbinger/config";
+import { localizeUrl } from "@harbinger/config";
+
+import { urls } from "../lib/site";
 import { NewTabLink } from "@harbinger/ui/components/new-tab-link";
 
 import { opensInNewTab } from "../lib/new-tab";
@@ -11,5 +13,5 @@ import { opensInNewTab } from "../lib/new-tab";
 export function MdxLink({ href = "", ...props }: ComponentProps<"a">) {
   if (href.startsWith("/")) return <Link href={href} {...props} />;
   if (opensInNewTab(href)) return <NewTabLink href={href} {...props} />;
-  return <a href={localizeUrl(href, loadEnvironment(process.env))} {...props} />;
+  return <a href={localizeUrl(href, urls())} {...props} />;
 }

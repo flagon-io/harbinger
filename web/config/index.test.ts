@@ -153,7 +153,7 @@ test("robots.txt lets crawlers read every page everywhere, and only production o
 test("security.txt says where to report a vulnerability, by RFC 9116, from the site serving it", () => {
   const now = new Date(Date.UTC(2026, 11, 8, 14, 23, 45));
   assert.equal(
-    securityTxt("staging", "https://docs.useharbinger.dev", now),
+    securityTxt("https://useharbinger.dev/security", "https://docs.useharbinger.dev", now),
     [
       "Contact: https://github.com/flagon-io/harbinger/security/advisories/new",
       "Expires: 2027-12-03T00:00:00Z",
@@ -163,13 +163,15 @@ test("security.txt says where to report a vulnerability, by RFC 9116, from the s
       "",
     ].join("\n"),
   );
+  // An install with no security policy of its own leaves the optional field out.
+  assert.doesNotMatch(securityTxt(null, "https://docs.example.com", now), /Policy/);
 });
 
 test("security.txt's fields are RFC 9116's, each once, and its Expires is ahead and under a year", () => {
   const now = new Date();
-  for (const environment of ["local", "test", "staging", "production"] as const) {
-    for (const origin of [siteUrls(environment).www, siteUrls(environment).docs]) {
-      const text = securityTxt(environment, origin, now);
+  for (const policy of ["https://example.com/security", null]) {
+    for (const origin of ["https://example.com", "http://localhost:3001"]) {
+      const text = securityTxt(policy, origin, now);
       // Lines end in LF (or CRLF), the last one too, and each is a field: a name, ": " and a value.
       assert.match(text, /\n$/);
       const lines = text.replace(/\r?\n$/, "").split(/\r?\n/);
@@ -180,9 +182,10 @@ test("security.txt's fields are RFC 9116's, each once, and its Expires is ahead 
         assert.ok(!fields.has(field[1]), `${field[1]} appears once`);
         fields.set(field[1], field[2]);
       }
-      assert.deepEqual([...fields.keys()].sort(), ["Canonical", "Contact", "Expires", "Policy", "Preferred-Languages"]);
+      const expected = ["Canonical", "Contact", "Expires", ...(policy ? ["Policy"] : []), "Preferred-Languages"];
+      assert.deepEqual([...fields.keys()].sort(), expected);
       assert.match(fields.get("Contact")!, /^https:\/\//);
-      assert.equal(fields.get("Policy"), `${siteUrls(environment).www}/security`);
+      assert.equal(fields.get("Policy"), policy ?? undefined);
       assert.equal(fields.get("Canonical"), `${origin}/.well-known/security.txt`);
       assert.equal(fields.get("Preferred-Languages"), "en");
       // An RFC 3339 time in UTC, ahead of now and less than a year away.
@@ -195,15 +198,6 @@ test("security.txt's fields are RFC 9116's, each once, and its Expires is ahead 
   }
 });
 
-test("each environment links to its own sites", () => {
-  assert.equal(siteUrls("production").docs, "https://docs.useharbinger.com");
-  assert.equal(siteUrls("staging").www, "https://useharbinger.dev");
-  assert.equal(siteUrls("local").docs, "http://localhost:3001");
-  assert.equal(siteUrls("production").app, "https://app.useharbinger.com");
-  assert.equal(siteUrls("staging").app, "https://app.useharbinger.dev");
-  assert.equal(siteUrls("local").app, "http://localhost:3002");
-});
-
 const cloud = {
   APP_ENV: "production",
   SITE_PUBLIC_URL: "https://useharbinger.com",
@@ -212,11 +206,19 @@ const cloud = {
   MCP_PUBLIC_URL: "https://mcp.useharbinger.com",
   DOCS_PUBLIC_URL: "https://docs.useharbinger.com",
 };
+const staging = siteUrls({
+  APP_ENV: "staging",
+  SITE_PUBLIC_URL: "https://useharbinger.dev",
+  APP_PUBLIC_URL: "https://app.useharbinger.dev",
+  API_PUBLIC_URL: "https://api.useharbinger.dev",
+  MCP_PUBLIC_URL: "https://mcp.useharbinger.dev",
+  DOCS_PUBLIC_URL: "https://docs.useharbinger.dev",
+});
+const local = siteUrls({ APP_ENV: "local" });
+
 test("an install's addresses are its settings, never assumed from its environment", () => {
-  for (const site of ["www", "app", "api", "mcp", "docs"] as const) {
-    assert.equal(siteUrl(cloud, site), productionUrls[site]);
-    assert.equal(siteUrl({ APP_ENV: "local" }, site), localUrls[site]);
-  }
+  assert.deepEqual(siteUrls(cloud), productionUrls);
+  assert.deepEqual(local, localUrls);
   // Kept as origins: a trailing slash goes, and a host is lower case.
   assert.equal(siteUrl({ ...cloud, APP_PUBLIC_URL: "https://App.Example.com/" }, "app"), "https://app.example.com");
   assert.equal(
@@ -233,9 +235,7 @@ test("an install's addresses are its settings, never assumed from its environmen
 
 test("the site and the docs may be none, said outright; the app, the API and the MCP server may not", () => {
   const none = { ...cloud, SITE_PUBLIC_URL: "none", DOCS_PUBLIC_URL: "none" };
-  assert.equal(siteUrl(none, "www"), null);
-  assert.equal(siteUrl(none, "docs"), null);
-  assert.equal(siteUrl(none, "app"), productionUrls.app);
+  assert.deepEqual(siteUrls(none), { ...productionUrls, www: null, docs: null });
   for (const site of ["app", "api", "mcp"] as const) {
     assert.throws(() => siteUrl({ ...cloud, [siteSettings[site]]: "none" }, site), /can't be none/);
   }
@@ -315,7 +315,7 @@ test("the signed-in hint is shared by the environment's sites, and is never the 
   assert.equal(signedInHintName, "harbinger-signed-in");
   assert.equal(signedInHintValue, "1");
   assert.doesNotMatch(signedInHintName, /^__Host-|session/);
-  assert.deepEqual(signedInHintCookie("https://app.useharbinger.dev", 60), {
+  assert.deepEqual(signedInHintCookie(staging.app, 60), {
     httpOnly: false,
     secure: true,
     sameSite: "lax",
@@ -323,9 +323,9 @@ test("the signed-in hint is shared by the environment's sites, and is never the 
     maxAge: 60,
     domain: "useharbinger.dev",
   });
-  assert.equal(signedInHintCookie("https://app.useharbinger.com", 0).domain, "useharbinger.com");
+  assert.equal(signedInHintCookie(productionUrls.app, 0).domain, "useharbinger.com");
   // Locally, localhost's cookies are every port's: www on :3000 reads what the app on :3002 set.
-  assert.deepEqual(signedInHintCookie("http://localhost:3002", 60), {
+  assert.deepEqual(signedInHintCookie(local.app, 60), {
     httpOnly: false,
     secure: false,
     sameSite: "lax",
@@ -336,22 +336,19 @@ test("the signed-in hint is shared by the environment's sites, and is never the 
 
 test("a link to production leads to the same page in this environment", () => {
   assert.equal(
-    localizeUrl("https://api.useharbinger.com/openapi.json", "staging"),
+    localizeUrl("https://api.useharbinger.com/openapi.json", staging),
     "https://api.useharbinger.dev/openapi.json",
   );
-  assert.equal(localizeUrl("https://useharbinger.com/signup", "local"), "http://localhost:3000/signup");
-  assert.equal(localizeUrl("https://docs.useharbinger.com", "staging"), "https://docs.useharbinger.dev");
-  assert.equal(localizeUrl("https://api.useharbinger.com/x", "production"), "https://api.useharbinger.com/x");
-  assert.equal(localizeUrl("https://useharbinger.community/", "staging"), "https://useharbinger.community/");
-  assert.equal(localizeUrl("/get-started", "staging"), "/get-started");
-  assert.equal(localizeUrl("https://mcp.useharbinger.com", "staging"), "https://mcp.useharbinger.dev");
-  assert.equal(localizeUrl("https://mcp.useharbinger.com", "local"), "http://localhost:8080/mcp");
-  assert.equal(
-    localizeUrl("https://app.useharbinger.com/settings", "staging"),
-    "https://app.useharbinger.dev/settings",
-  );
-  assert.equal(localizeUrl("https://app.useharbinger.com/login", "local"), "http://localhost:3002/login");
-  assert.equal(localizeText("Open app.useharbinger.com/settings.", "staging"), "Open app.useharbinger.dev/settings.");
+  assert.equal(localizeUrl("https://useharbinger.com/signup", local), "http://localhost:3000/signup");
+  assert.equal(localizeUrl("https://docs.useharbinger.com", staging), "https://docs.useharbinger.dev");
+  assert.equal(localizeUrl("https://api.useharbinger.com/x", productionUrls), "https://api.useharbinger.com/x");
+  assert.equal(localizeUrl("https://useharbinger.community/", staging), "https://useharbinger.community/");
+  assert.equal(localizeUrl("/get-started", staging), "/get-started");
+  assert.equal(localizeUrl("https://mcp.useharbinger.com", staging), "https://mcp.useharbinger.dev");
+  assert.equal(localizeUrl("https://mcp.useharbinger.com", local), "http://localhost:8080/mcp");
+  assert.equal(localizeUrl("https://app.useharbinger.com/settings", staging), "https://app.useharbinger.dev/settings");
+  assert.equal(localizeUrl("https://app.useharbinger.com/login", local), "http://localhost:3002/login");
+  assert.equal(localizeText("Open app.useharbinger.com/settings.", staging), "Open app.useharbinger.dev/settings.");
 });
 
 test("text naming production's addresses names this environment's", () => {
@@ -360,9 +357,9 @@ test("text naming production's addresses names this environment's", () => {
     "curl https://api.useharbinger.com/users/me",
     "Sign up at useharbinger.com/signup, or read docs.useharbinger.com/api.",
   ].join("\n");
-  assert.equal(localizeText(text, "production"), text);
+  assert.equal(localizeText(text, productionUrls), text);
   assert.equal(
-    localizeText(text, "staging"),
+    localizeText(text, staging),
     [
       "The API is at `https://api.useharbinger.dev`; its MCP server, `https://mcp.useharbinger.dev`.",
       "curl https://api.useharbinger.dev/users/me",
@@ -370,7 +367,7 @@ test("text naming production's addresses names this environment's", () => {
     ].join("\n"),
   );
   assert.equal(
-    localizeText(text, "local"),
+    localizeText(text, local),
     [
       "The API is at `http://localhost:8080`; its MCP server, `http://localhost:8080/mcp`.",
       "curl http://localhost:8080/users/me",
@@ -378,10 +375,20 @@ test("text naming production's addresses names this environment's", () => {
     ].join("\n"),
   );
   assert.equal(
-    localizeText('{"issuer":"https://api.useharbinger.com"}', "staging"),
+    localizeText('{"issuer":"https://api.useharbinger.com"}', staging),
     '{"issuer":"https://api.useharbinger.dev"}',
   );
-  assert.equal(localizeText("It's useharbinger.com.", "staging"), "It's useharbinger.dev.");
+  assert.equal(localizeText("It's useharbinger.com.", staging), "It's useharbinger.dev.");
+});
+
+test("a site the install doesn't have keeps production's address", () => {
+  const here = { ...productionUrls, www: null, docs: null, app: "https://harbinger.example.com" };
+  assert.equal(localizeUrl("https://useharbinger.com/pricing", here), "https://useharbinger.com/pricing");
+  assert.equal(localizeUrl("https://app.useharbinger.com/login", here), "https://harbinger.example.com/login");
+  assert.equal(
+    localizeText("Sign up at useharbinger.com, then open app.useharbinger.com.", here),
+    "Sign up at useharbinger.com, then open harbinger.example.com.",
+  );
 });
 
 test("text names production's addresses only, never part of a longer name", () => {
@@ -394,7 +401,7 @@ test("text names production's addresses only, never part of a longer name", () =
     "notuseharbinger.com",
     "https://api.useharbinger.dev",
   ]) {
-    assert.equal(localizeText(text, "staging"), text, text);
+    assert.equal(localizeText(text, staging), text, text);
   }
 });
 
@@ -405,18 +412,24 @@ test("text naming this environment's addresses names production's, as the docs a
     "Sign up at useharbinger.com/signup, or read docs.useharbinger.com/api.",
     "api.useharbinger.com mcp.useharbinger.com useharbinger.com",
   ].join("\n");
-  for (const env of ["production", "staging", "local", "test"] as const) {
-    assert.equal(productionText(localizeText(text, env), env), text, env);
+  const selfHosted = {
+    ...productionUrls,
+    www: null,
+    app: "https://harbinger.example.com",
+    api: "http://localhost:8080",
+  };
+  for (const [env, here] of Object.entries({ production: productionUrls, staging, local, selfHosted })) {
+    assert.equal(productionText(localizeText(text, here), here), text, env);
   }
-  assert.equal(productionText("api.useharbinger.dev", "staging"), "api.useharbinger.com");
-  assert.equal(productionText("API.useharbinger.DEV", "staging"), "api.useharbinger.com");
-  assert.equal(productionText("localhost:8080", "local"), "api.useharbinger.com");
-  assert.equal(productionText("localhost:8080/mcp", "local"), "mcp.useharbinger.com");
-  assert.equal(productionText("http://localhost:3001/api", "local"), "https://docs.useharbinger.com/api");
+  assert.equal(productionText("api.useharbinger.dev", staging), "api.useharbinger.com");
+  assert.equal(productionText("API.useharbinger.DEV", staging), "api.useharbinger.com");
+  assert.equal(productionText("localhost:8080", local), "api.useharbinger.com");
+  assert.equal(productionText("localhost:8080/mcp", local), "mcp.useharbinger.com");
+  assert.equal(productionText("http://localhost:3001/api", local), "https://docs.useharbinger.com/api");
   // Production's own addresses, and another environment's, are left as typed.
-  assert.equal(productionText("api.useharbinger.dev", "production"), "api.useharbinger.dev");
-  assert.equal(productionText("api.useharbinger.com", "staging"), "api.useharbinger.com");
-  assert.equal(productionText("localhost:8080", "staging"), "localhost:8080");
+  assert.equal(productionText("api.useharbinger.dev", productionUrls), "api.useharbinger.dev");
+  assert.equal(productionText("api.useharbinger.com", staging), "api.useharbinger.com");
+  assert.equal(productionText("localhost:8080", staging), "localhost:8080");
 });
 
 test("text that isn't one of this environment's addresses is untouched", () => {
@@ -429,10 +442,10 @@ test("text that isn't one of this environment's addresses is untouched", () => {
     "notuseharbinger.dev",
     "useharbinger.dev.au",
   ]) {
-    assert.equal(productionText(text, "staging"), text, text);
+    assert.equal(productionText(text, staging), text, text);
   }
   for (const text of ["localhost:80800", "mylocalhost:3000", "localhost:5432", "https://localhost:8080"]) {
-    assert.equal(productionText(text, "local"), text, text);
+    assert.equal(productionText(text, local), text, text);
   }
 });
 

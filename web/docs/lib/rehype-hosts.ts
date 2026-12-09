@@ -1,13 +1,13 @@
 import { relative } from "node:path";
 
-import { type Environment, localizeText, productionHost } from "@harbinger/config";
+import { localizeText, productionHost, type SiteUrls } from "@harbinger/config";
 
 // The rehype plugin that lets a page name this environment's addresses. Pages are written with production's
 // (https://api.useharbinger.com, useharbinger.com/signup), as their links already are, so they read the same on
 // GitHub, in an editor and as markdown. Pages are compiled once, at build, and one image runs in every environment,
 // so the host can't be written in then: each address in the page's text becomes a <Host> element instead, rendered
-// as the page is served, from APP_ENV (components/mdx.tsx). It runs after the code blocks are highlighted, so it finds
-// an address in a curl command or a JSON example as it does in a sentence or inline code.
+// as the page is served, from the install's addresses (components/mdx.tsx). It runs after the code blocks are
+// highlighted, so it finds an address in a curl command or a JSON example as it does in a sentence or inline code.
 //
 // A page that says which environment lives where (production on useharbinger.com, staging on useharbinger.dev) keeps
 // its addresses as written: it's in literalHostPages. Headings keep theirs too, since the table of contents is read
@@ -77,8 +77,8 @@ export function localizeHosts(tree: Node): void {
  * A page's markdown, as /<page>.md and llms-full.txt serve it, with this environment's addresses, as its page shows
  * them. path is its file's, from the repository's root.
  */
-export function localizeMarkdown(markdown: string, path: string, environment: Environment): string {
-  return literalHostPages.has(path) ? markdown : localizeText(markdown, environment);
+export function localizeMarkdown(markdown: string, path: string, here: SiteUrls): string {
+  return literalHostPages.has(path) ? markdown : localizeText(markdown, here);
 }
 
 /** The plugin: repo is the repository's root, which literalHostPages's paths are from. */

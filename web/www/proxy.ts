@@ -9,13 +9,13 @@ import {
   nonceHeader,
   requestIdHeader,
   responseHeaders,
-  siteUrls,
   wwwRedirect,
 } from "@harbinger/config";
 import { analyticsSettings, ingestHeaders, ingestTarget, trailingSlashRedirect } from "@harbinger/config/analytics";
 import { originLock, originRefusal } from "@harbinger/config/origin";
 
 import { movedToApp } from "./lib/moved";
+import { appUrl } from "./lib/site";
 
 // www. redirects to the bare domain, permanently (308 keeps the method and body). Coming soon, every other page
 // redirects to /, for now (307). Open, a page that isn't www's own is the app's (signing in and up, a workspace, a
@@ -54,7 +54,7 @@ export default function proxy(request: NextRequest) {
     wwwRedirect(request.headers.get("host"), (slashless ?? pathname) + search) ??
     (slashless && new URL(slashless + search, request.nextUrl).toString());
   const closed = comingSoon(process.env) ? comingSoonRedirect(pathname) : null;
-  const moved = closed ? null : movedToApp(slashless ?? pathname, search, siteUrls(environment).app);
+  const moved = closed ? null : movedToApp(slashless ?? pathname, search, appUrl());
   let res: NextResponse;
   if (target) {
     res = NextResponse.redirect(target, 308);

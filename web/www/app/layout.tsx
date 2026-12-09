@@ -2,8 +2,10 @@ import type { Metadata, Viewport } from "next";
 import { cookies, headers } from "next/headers";
 import { connection } from "next/server";
 
-import { loadEnvironment, nonceHeader, siteUrls } from "@harbinger/config";
+import { nonceHeader } from "@harbinger/config";
 import { browserAnalytics } from "@harbinger/config/analytics";
+
+import { ownUrl } from "@/lib/site";
 
 import { Analytics } from "@harbinger/ui/lib/analytics-react";
 import { CSPProvider } from "@harbinger/ui/components/csp-provider";
@@ -23,7 +25,7 @@ import "./globals.css";
 // served, never at build time, since one image runs in every environment.
 export async function generateMetadata(): Promise<Metadata> {
   await connection();
-  return siteMetadata(siteUrls(loadEnvironment(process.env)).www);
+  return siteMetadata(ownUrl());
 }
 
 // The browser's own chrome in the page's background color, light or dark as the system is, and the schemes the page

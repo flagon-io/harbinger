@@ -18,7 +18,9 @@ import { SectionTabs } from "./section-tabs";
 // (Design system > Baselines). Its controls are all one height, shadcn's default (2.25rem), sized for a 4rem row.
 export function Header() {
   const sections = visibleSections();
-  const { www } = urls();
+  // "Open Harbinger" goes to the install's site, or with none, straight to the app.
+  const { www: site, app } = urls();
+  const www = site ?? app;
   // The docs' lockup, the mark / Docs (ProductLockup): a link home here, and the title of the phone's menu, drawn here
   // on the server and handed to it, so the mark's drawing never ships in the menu's script. Each is called
   // "Harbinger Docs" whole.

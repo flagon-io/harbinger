@@ -1,6 +1,6 @@
 import { connection } from "next/server";
 
-import { loadEnvironment } from "@harbinger/config";
+import { urls } from "@/lib/site";
 import { ogContentType, ogImage, ogSize } from "@harbinger/ui/lib/og-image";
 
 import { cardHeaders, memo, siteCard } from "@/lib/cards";
@@ -16,6 +16,6 @@ const drawn = memo<ArrayBuffer>();
 
 export default async function Image() {
   await connection();
-  const card = siteCard(loadEnvironment(process.env));
+  const card = siteCard(urls().docs);
   return new Response(await drawn("/", async () => (await ogImage(card)).arrayBuffer()), { headers: cardHeaders });
 }
