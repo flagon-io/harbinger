@@ -3,6 +3,7 @@ import { test } from "node:test";
 
 import {
   clampSidebarWidth,
+  cookieValue,
   DOUBLE_CLICK_MS,
   dragResult,
   keyResult,
@@ -142,4 +143,14 @@ test("a drag between two clicks breaks the double-click; a cancelled press is no
   assert.equal(g.isDragging, false);
   assert.equal(g.up(1200), null, "nothing was pressed");
   assert.equal(g.move(200), false);
+});
+
+test("a cookie's value is found by its whole name, as written; one that isn't there is undefined", () => {
+  const cookies = "theme=dark; sidebar_state=false; sidebar_width=320";
+  assert.equal(cookieValue(cookies, "sidebar_state"), "false");
+  assert.equal(cookieValue(cookies, SIDEBAR_WIDTH_COOKIE), "320");
+  assert.equal(cookieValue("sidebar_state=true", "sidebar_state"), "true");
+  assert.equal(cookieValue("xsidebar_state=false; sidebar_stately=1", "sidebar_state"), undefined);
+  assert.equal(cookieValue("", "sidebar_state"), undefined);
+  assert.equal(cookieValue("sidebar_width=", SIDEBAR_WIDTH_COOKIE), "");
 });

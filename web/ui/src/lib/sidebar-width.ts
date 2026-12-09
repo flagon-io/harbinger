@@ -56,6 +56,24 @@ export function sidebarWidthCookie(width: number | undefined): string {
   return `${SIDEBAR_WIDTH_COOKIE}=${value}; path=/; max-age=${maxAge}; samesite=lax`;
 }
 
+/** shadcn's cookie for open or collapsed: "false" once someone collapses it. */
+export const SIDEBAR_STATE_COOKIE = "sidebar_state";
+
+/**
+ * One cookie's value from a Cookie header or document.cookie, as it's written there; undefined when it isn't. How the
+ * provider reads what the sidebar was last left as, on the client, where a layout may mount with a server's answer
+ * from before it changed.
+ */
+export function cookieValue(cookies: string, name: string): string | undefined {
+  for (const part of cookies.split(";")) {
+    const at = part.indexOf("=");
+    if (at !== -1 && part.slice(0, at).trim() === name) {
+      return part.slice(at + 1).trim();
+    }
+  }
+  return undefined;
+}
+
 /** Where a drag leaves the sidebar: collapsed to its icons, or open at a width within the bounds. */
 export type DragResult = { collapsed: true } | { collapsed: false; width: number };
 
