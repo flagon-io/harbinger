@@ -443,10 +443,13 @@ Two settings on each bucket, once, in Tigris's dashboard or with any S3 client h
 The app's Content-Security-Policy must allow both: uploads to the S3 endpoint (`connect-src`) and pictures from
 `STORAGE_PUBLIC_URL`'s origin (`img-src`).
 
-What's verified: the presigned upload, its size and type enforced, the checks, publishing as a call the bucket takes,
-and reading by the public URL, all against RustFS (which takes an object's ACL but ignores it, so locally the bucket
-lets anyone read `avatars/` instead). Not verified until it runs on staging: that Tigris serves a published object at
-`https://<bucket>.fly.storage.tigris.dev/<key>`, and the two settings above.
+Tigris serves a published object only at its public address, `https://<bucket>.t3.tigrisbucket.io/<key>`: its S3
+endpoint (`fly.storage.tigris.dev`) answers 403 to anyone without the key, published or not. So `STORAGE_PUBLIC_URL`
+is the public address, and uploads go to the S3 endpoint.
+
+What's verified: on staging, the presigned upload, publishing, and reading a published avatar at its public address;
+against RustFS, the upload's size and type enforced and the checks (RustFS takes an object's ACL but ignores it, so
+locally the bucket lets anyone read `avatars/` instead).
 
 **Storage is optional, so an environment without a bucket has avatars off.** With neither credential set, the API
 starts anyway, says at INFO as it starts that avatars are off, and answers 503 "Avatars aren't available yet." to
@@ -460,14 +463,15 @@ User files are to move to a domain of their own (`harbingerusercontent.dev`, `ha
 the product's, so nothing uploaded is ever served from a domain with its cookies. It's a configuration change, since
 nothing stores a URL:
 
-1. Point a CNAME for the domain at the bucket (`harbinger-staging-avatars.fly.storage.tigris.dev`), DNS only.
-2. Attach the domain to the bucket in Tigris (its custom domains), which issues its certificate.
+1. Point a CNAME for the domain at the bucket's public address (`harbinger-staging-avatars.t3.tigrisbucket.io`), DNS
+   only: Tigris issues the domain's certificate itself, so nothing may terminate TLS in front of it.
+2. Attach the domain to the bucket in Tigris (its settings, Custom Domains), which issues its certificate. The CNAME
+   stays: Tigris renews the certificate through it.
 3. Set `STORAGE_PUBLIC_URL` to `https://harbingerusercontent.dev` in the API's fly.toml, and deploy: every
    `avatar_url` changes with it.
 4. Change the app's `img-src` to the new origin. Uploads are unchanged: they still go to the S3 endpoint.
 
-None of it is verified yet: the domains aren't bought. Tigris's steps for a custom domain may differ in detail; check
-its documentation when doing it.
+None of it is verified yet: the domains aren't bought.
 
 ### 5. The domains
 

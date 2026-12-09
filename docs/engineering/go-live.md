@@ -15,7 +15,7 @@ When something is left for later, add it here, saying what to do and why it wait
 ## Files on their own domain
 
 Avatars are served from the bucket's own address today (`STORAGE_PUBLIC_URL`, an address under
-`fly.storage.tigris.dev`). Before real users, files people upload move to a domain of their own:
+`t3.tigrisbucket.io`). Before real users, files people upload move to a domain of their own:
 `harbingerusercontent.dev` for staging and `harbingerusercontent.com` for production, a subdomain for each kind of
 file:
 
@@ -39,8 +39,8 @@ code.
 **To do it:**
 
 1. Buy `harbingerusercontent.dev` and `harbingerusercontent.com`.
-2. For each environment, point `avatars.` at its bucket with a CNAME, and attach the domain to the bucket in Tigris.
-   Follow Tigris's steps for a custom domain as they stand then.
+2. For each environment, point `avatars.` at its bucket's public address with a CNAME, DNS only, and attach the domain
+   to the bucket in Tigris ([Moving files to their own domain](deployment.md#moving-files-to-their-own-domain)).
 3. Set `STORAGE_PUBLIC_URL` to `https://avatars.harbingerusercontent.<tld>` in the API's fly.toml.
 4. Set the app's allowed image origin to the same address, and deploy.
 5. Check that an avatar loads from the new address, and that no page's content security policy blocks it.

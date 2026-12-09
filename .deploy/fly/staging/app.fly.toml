@@ -41,7 +41,7 @@ kill_timeout = 15
   # Where people's pictures are read from (the avatars bucket's public address, as the API's STORAGE_PUBLIC_URL) and
   # where the browser uploads them to (Tigris's S3 endpoint): origins the Content-Security-Policy allows. Both or
   # neither; a new domain for them is a change here alone.
-  USER_CONTENT_ORIGIN = "https://harbinger-staging-avatars.fly.storage.tigris.dev"
+  USER_CONTENT_ORIGIN = "https://harbinger-staging-avatars.t3.tigrisbucket.io"
   USER_CONTENT_UPLOAD_ORIGIN = "https://fly.storage.tigris.dev"
 
 # One Machine always runs, so nobody waits for one to start after a quiet spell: a cold start on the app and then the
