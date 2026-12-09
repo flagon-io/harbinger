@@ -19,20 +19,35 @@ site.
 
 ```tsx
 import { SocialIcon } from "@harbinger/ui/components/social-icon";
-import { brandColor } from "@harbinger/ui/lib/social-icons";
+import { brandColor, socialIcons } from "@harbinger/ui/lib/social-icons";
 ```
 
 The networks it has a logo for are `lib/social-icons`' `socialIcons`, each imported from simple-icons by name, so only
-those are shipped. A network is added there when a site first links to it. `brandColor(network)` gives its color for
-the hover, or `undefined` for a near-black logo, which would vanish on a dark page: the link then keeps the text's
-color.
+those are shipped. A network is added there when a site first links to it, or shows where it will be. SocialIcon takes
+the logo itself (`socialIcons.discord`), not a network's name, so a page ships only the logos it draws. The footer
+renders on the server, so its logos are in the page and in no JavaScript; something drawn in the browser, as this
+page's example is, imports its one logo by name (`siDiscord`). `brandColor(logo)` gives its color for the hover, or
+`undefined` for a near-black logo, which would vanish on a dark page: the link then keeps the text's color.
+
+A network simple-icons doesn't cover gets a file of its own in `lib/`, exporting a `SocialLogo`: its title, color and
+one path, with the drawing's `viewBox` when it isn't 24 units. It's drawn from the company's own brand kit, to its
+official single-color logo's exact shape, and only from there. Then it's an entry in `socialIcons`. LinkedIn's is
+`lib/linkedin-logo`: the [in] bug from LinkedIn's kit, without the registered mark, in the blue of LinkedIn's file.
+
+A company that allows its logo only in its own colors (LinkedIn: its blue, black or white) sets `ownColorsOnly`, and
+the link draws it in the text's full color rather than muted.
 
 ## Props
 
 <PropsTable
   of="SocialIcon"
   props={[
-    { name: "network", type: "SocialNetwork", description: "Which logo: a key of socialIcons, such as discord." },
+    {
+      name: "logo",
+      type: "SocialLogo",
+      description:
+        "Which logo: one of socialIcons, such as socialIcons.discord, or one imported by name, such as siDiscord.",
+    },
     {
       name: "size",
       type: "string | number",
@@ -47,14 +62,18 @@ color.
 - The logo is `aria-hidden` and has no title, so it's never read: the link carries the name, in words, such as
   "Harbinger on Discord", hidden with `sr-only`.
 - A social link opens a new tab, so it's a [NewTabLink](/design-system/components/new-tab-link): its hidden words make
-  the name "Harbinger on Discord (opens in a new tab)", and its arrow follows the logo.
+  the name "Harbinger on Discord (opens in a new tab)". It shows no arrow (`arrow={false}`): another company's logo is
+  plainly another site.
 - The link is at least 44 pixels square, with the focus ring, and the logo takes the network's color on focus as well
   as hover.
+- A network Harbinger isn't on yet shows where it will be: its logo dimmed, in the same box, in a `span` with
+  `role="img"` and a name such as "Harbinger on TikTok, coming soon". It isn't a link, so it's never focused or
+  clicked, and it doesn't change on hover.
 
 ## House rules
 
-- Each logo is used as its company draws it: never recolored beyond the text's color and the company's own, never
-  redrawn or combined with another. simple-icons asks its users to follow each brand's guidelines, linked from the
+- Each logo is used as its company draws it: never recolored beyond the text's color and the company's own (and only
+  the company's own colors, for one that says so), never altered or combined with another. simple-icons asks its users to follow each brand's guidelines, linked from the
   icon's data; check them before adding a network.
 - simple-icons is released under CC0, but a logo stays its company's trademark: it's shown only to link to Harbinger
   on that network, never to suggest the company endorses Harbinger.
