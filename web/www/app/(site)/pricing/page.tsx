@@ -7,6 +7,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { cn } from "@harbinger/ui/lib/utils";
 
 import { Checklist, Closer, Faq, MarketingPage, PageHero, Points, Section, textLink } from "../marketing";
+import { Band, display } from "../flare";
 import { Estimator } from "./estimator";
 import { discordUrl, licenseUrl } from "@/lib/marketing";
 import { publicPage } from "@/lib/metadata";
@@ -40,6 +41,15 @@ const shortMarkup = {
   platform: `${markups.platform[0]}× our cost, less at volume`,
   passThrough: markupLabel("passThrough").toLowerCase(),
 } as const;
+
+// What's billed at the pass-through markup, by name: "notification email and AI".
+const lowered = (s: string) => (s === s.toUpperCase() ? s : s[0].toLowerCase() + s.slice(1));
+const resold = listed(meters.filter((m) => m.markup === "passThrough").map((m) => lowered(m.name)));
+const auditHistory = freeAllowance.find((a) => a.name === "Audit log history")?.amount;
+
+// The minimum, worked both ways: a month whose usage is under it, and one over.
+const under = monthlyMinimumUsd * 0.4;
+const over = monthlyMinimumUsd * 3.2;
 
 const perSeat = [
   {
@@ -122,7 +132,7 @@ const questions = [
   },
   {
     q: `What does the $${monthlyMinimumUsd} buy?`,
-    a: `Usage. It's pay as you go's monthly minimum, and all of it is usage credit: a month costs $${monthlyMinimumUsd} or your usage past the allowance, whichever is more, never both. Use $10 and you pay $${monthlyMinimumUsd}; use $80 and you pay $80.`,
+    a: `Usage. It's pay as you go's monthly minimum, and all of it is usage credit: a month costs $${monthlyMinimumUsd} or your usage past the allowance, whichever is more, never both. Use $${under} and you pay $${monthlyMinimumUsd}; use $${over} and you pay $${over}.`,
   },
   {
     q: "How many free workspaces can I have?",
@@ -138,11 +148,11 @@ const questions = [
   },
   {
     q: "Why only a little AI for free?",
-    a: "Because AI costs us real money every time it's used. The free taste lets you try it; past that, it's our model cost plus 40%, and you see the cost in dollars.",
+    a: `Because AI costs us real money every time it's used. The free taste lets you try it; past that, it's our model cost plus ${Math.round(markups.passThrough * 100)}%, and you see the cost in dollars.`,
   },
   {
-    q: "Why is audit history 90 days?",
-    a: "Keeping history costs storage. Both plans keep 90 days; on pay as you go, older history is metered as stored history, so you keep exactly as much as your own compliance rules need.",
+    q: `Why is audit history ${auditHistory}?`,
+    a: `Keeping history costs storage. Both plans keep ${auditHistory}; on pay as you go, older history is metered as stored history, so you keep exactly as much as your own compliance rules need.`,
   },
   {
     q: "What support comes with each plan?",
@@ -201,7 +211,7 @@ function SignUp({ label = "Make a workspace", note }: { label?: string; note?: s
 
 const reassurance = ["Free every month", "No card to start", "No per-seat pricing"];
 
-const cell = "h-auto px-4 py-3 align-top whitespace-normal";
+const cell = "h-auto px-3 py-3 align-top whitespace-normal md:px-4";
 
 export default function Pricing() {
   return (
@@ -211,25 +221,23 @@ export default function Pricing() {
         title="Free to start. Fair as you grow."
         lede={`Every workspace gets a free allowance every month, with every feature, for up to ${freeMemberCap} people. When you outgrow it, pay as you go: $${monthlyMinimumUsd} a month, all of it usage credit, at our cost plus a markup we print.`}
         aside={
-          <div>
-            <div className="relative flex flex-col gap-5 rounded-xl border bg-background p-6 shadow-sm md:p-8">
-              <div className="flex flex-col gap-1">
-                <p className="text-sm font-medium text-muted-foreground">Free, every month</p>
-                <p>
-                  <span className="font-mono text-6xl tracking-tight">$0</span>{" "}
-                  <span className="text-muted-foreground">a month</span>
-                </p>
-              </div>
-              <ul className="flex flex-col gap-2 text-sm">
-                {freeAllowance.map((a) => (
-                  <li key={a.name} className="flex justify-between gap-4 border-b pb-2 last:border-b-0 last:pb-0">
-                    <span className="text-muted-foreground">{a.name}</span>
-                    <span className="text-right font-mono">{a.amount}</span>
-                  </li>
-                ))}
-              </ul>
-              <p className="text-sm font-medium">Every feature. Up to {freeMemberCap} members.</p>
+          <div className="dark flex flex-col gap-6 rounded-2xl bg-card p-6 text-card-foreground scheme-dark md:p-8">
+            <div className="flex items-end justify-between gap-4">
+              <p className="flex items-baseline gap-2">
+                <span className={cn(display.card, "text-8xl")}>$0</span>
+                <span className="text-muted-foreground">a month</span>
+              </p>
+              <p className="pb-2 font-mono text-xs text-brand">free allowance</p>
             </div>
+            <ul aria-label="The free allowance, every month" className="flex flex-col text-sm">
+              {freeAllowance.map((a) => (
+                <li key={a.name} className="flex justify-between gap-4 border-t py-2.5">
+                  <span className="text-muted-foreground">{a.name}</span>
+                  <span className="text-right font-mono">{a.amount}</span>
+                </li>
+              ))}
+            </ul>
+            <p className={cn(display.card, "text-2xl")}>Every feature. Up to {freeMemberCap} members.</p>
           </div>
         }
       >
@@ -259,17 +267,18 @@ export default function Pricing() {
             <li
               key={plan.id}
               className={cn(
-                "flex flex-col gap-5 rounded-xl border bg-background p-6 md:p-8",
-                plan.needsCard && "border-brand",
+                "flex flex-col gap-6 rounded-2xl border-2 border-transparent bg-card p-6 text-card-foreground md:p-8",
+                // Pay as you go on a dark panel whatever the theme, edged in the signal: where a workspace goes next.
+                plan.needsCard && "dark border-brand scheme-dark",
               )}
             >
-              <div className="flex flex-col gap-1">
-                <h3 className="text-lg font-medium">{plan.name}</h3>
-                <p>
-                  <span className="font-mono text-4xl tracking-tight">{plan.price}</span>{" "}
+              <div className="flex flex-col gap-4">
+                <h3 className={display.card}>{plan.name}</h3>
+                <p className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                  <span className={cn(display.card, "text-8xl")}>{plan.price}</span>
                   <span className="text-muted-foreground">{plan.priceNote}</span>
                 </p>
-                <p className="text-pretty text-muted-foreground">{plan.summary}</p>
+                <p className="text-lg text-pretty">{plan.summary}</p>
               </div>
               <Checklist items={plan.points} />
               {plan.needsCard && (
@@ -317,13 +326,26 @@ export default function Pricing() {
             </TableBody>
           </Table>
         </div>
-        <p id="security" className="max-w-measure text-lg text-pretty">
-          <span className="font-medium">Security is on every plan.</span>{" "}
-          <span className="text-muted-foreground">
-            {capitalized(listed(securityFeatures))}: every workspace has them all, Free included. Account and security
-            email is always free.
-          </span>
-        </p>
+        <div
+          id="security"
+          className="grid gap-6 rounded-2xl bg-card p-6 text-card-foreground md:p-8 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:gap-12"
+        >
+          <div className="flex flex-col gap-3">
+            <h3 className={display.card}>Security is on every plan.</h3>
+            <p className="text-pretty text-muted-foreground">
+              Every workspace has them all, Free included: never a higher plan, never an add-on. Account and security
+              email is always free.
+            </p>
+          </div>
+          <ul aria-label="On every plan" className="flex flex-wrap content-center gap-2">
+            {securityFeatures.map((f) => (
+              <li key={f} className="flex items-center gap-2 rounded-md border-2 px-3 py-2 font-mono text-sm">
+                <CheckIcon aria-hidden strokeWidth={3} className="size-4 text-brand" />
+                {capitalized(f.replace(/^the /, ""))}
+              </li>
+            ))}
+          </ul>
+        </div>
       </Section>
       <Section
         id="packages"
@@ -331,18 +353,18 @@ export default function Pricing() {
         title="Care and commitments, on top."
         lede="Optional, on top of pay as you go. Packages sell service and guarantees, never features."
       >
-        <ul className="grid gap-px overflow-hidden rounded-xl border bg-border md:grid-cols-3">
+        <ul className="grid gap-4 md:grid-cols-3 lg:gap-5">
           {packages.map((p) => (
-            <li key={p.id} className="flex flex-col gap-3 bg-background p-6">
-              <div className="flex items-baseline justify-between gap-3">
-                <h3 className="text-lg font-medium">{p.name}</h3>
+            <li key={p.id} className="flex flex-col gap-5 rounded-2xl bg-card p-6 text-card-foreground md:p-8">
+              <div className="flex flex-col gap-3">
                 <p className="font-mono text-xs text-muted-foreground">{p.status}</p>
+                <h3 className={display.card}>{p.name}</h3>
+                <p className="text-pretty text-muted-foreground">{p.summary}</p>
               </div>
-              <p className="text-pretty text-muted-foreground">{p.summary}</p>
-              <ul className="flex flex-col gap-1.5 text-sm">
+              <ul className="flex flex-col gap-2 border-t-2 pt-5 text-sm">
                 {p.includes.map((item) => (
                   <li key={item} className="flex gap-2">
-                    <CheckIcon aria-hidden className="mt-0.5 size-4 shrink-0 text-brand" />
+                    <CheckIcon aria-hidden strokeWidth={3} className="mt-0.5 size-4 shrink-0 text-brand" />
                     {item}
                   </li>
                 ))}
@@ -391,39 +413,33 @@ export default function Pricing() {
           </Table>
         </div>
       </Section>
-      <section id="estimate" aria-labelledby="estimate-title" className="border-b bg-brand text-brand-foreground">
-        <div className="mx-auto flex max-w-page flex-col gap-10 px-4 py-16 md:px-6 md:py-20">
-          <div className="flex max-w-measure flex-col gap-4">
-            <p className="text-sm font-medium tracking-widest uppercase">Estimate</p>
-            <h2 id="estimate-title" className="type-display text-3xl text-balance md:text-5xl">
-              What would your month cost?
-            </h2>
-            <p className="text-lg text-pretty">
-              Move the sliders to your business. The total uses the rates printed on this page, and says which plan
-              fits: Free while you&apos;re inside the allowance, then pay as you go, at ${monthlyMinimumUsd} or your
-              usage, whichever is more, with the volume steps and your cap applied.
-            </p>
-          </div>
+      <Band
+        id="estimate"
+        title="What would your month cost?"
+        lede={`Move the sliders to your business. The total uses the rates printed on this page, and says which plan fits: Free while you're inside the allowance, then pay as you go, at $${monthlyMinimumUsd} or your usage, whichever is more, with the volume steps and your cap applied.`}
+      >
+        {/* Marked dark, so the estimator reads the dark theme's colors on the band in either theme. */}
+        <div className="dark pt-4 text-base scheme-dark">
           <Estimator />
-          <p className="text-sm text-pretty">Estimates, not quotes: your own usage decides your bill.</p>
         </div>
-      </section>
+        <p className="text-sm text-pretty">Estimates, not quotes: your own usage decides your bill.</p>
+      </Band>
       <Section
         id="rates"
         eyebrow="Rates"
         title="Every rate, printed."
         lede="Usage past the free allowance, by volume: every tier starts past the allowance, and each is billed at its own rate. Rates follow our measured cost, so when it goes down, they do."
       >
-        <ul className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+        <ul className="grid gap-4 md:grid-cols-2 lg:gap-5 xl:grid-cols-4">
           {meters.map((m) => (
-            <li key={m.name} className="flex flex-col gap-3 rounded-xl border p-5">
-              <div className="flex flex-col gap-0.5">
-                <h3 className="font-medium">{m.name}</h3>
-                <p className="text-sm text-muted-foreground">
+            <li key={m.name} className="flex flex-col gap-5 rounded-2xl bg-card p-6 text-card-foreground">
+              <div className="flex flex-col gap-2">
+                <h3 className={cn(display.card, "text-2xl")}>{m.name}</h3>
+                <p className="text-sm text-pretty text-muted-foreground">
                   {m.unit}, at {shortMarkup[m.markup]}
                 </p>
               </div>
-              <table className="w-full text-sm">
+              <table className="mt-auto w-full text-sm">
                 <thead className="sr-only">
                   <tr>
                     <th scope="col">Usage</th>
@@ -443,6 +459,19 @@ export default function Pricing() {
               </table>
             </li>
           ))}
+          <li className="dark flex flex-col gap-5 rounded-2xl border-2 border-brand bg-card p-6 text-card-foreground scheme-dark">
+            <h3 className={cn(display.card, "text-2xl")}>The markup, printed</h3>
+            <dl className="flex flex-col gap-4 text-sm">
+              <div className="flex flex-col gap-1">
+                <dt className="text-muted-foreground">What we run ourselves</dt>
+                <dd className="font-medium text-pretty">{markupLabel("platform")}</dd>
+              </div>
+              <div className="flex flex-col gap-1">
+                <dt className="text-muted-foreground">What we buy and resell as it is: {resold}</dt>
+                <dd className="font-medium">{markupLabel("passThrough")}</dd>
+              </div>
+            </dl>
+          </li>
         </ul>
       </Section>
       <Section
@@ -460,9 +489,9 @@ export default function Pricing() {
         title="A fixed bill, at the published rates."
         lede="For when you need one predictable cost a year, and people on call for it. Never a private price, never a feature."
       >
-        <div className="grid gap-10 lg:grid-cols-2">
-          <div className="flex flex-col gap-4">
-            <h3 className="font-medium">A fixed annual cost</h3>
+        <div className="grid gap-4 lg:grid-cols-2 lg:gap-5">
+          <div className="flex flex-col gap-6 rounded-2xl bg-card p-6 text-card-foreground md:p-8">
+            <h3 className={display.card}>A fixed annual cost</h3>
             <Checklist
               items={[
                 "Commit to a year of expected usage at the published rates, with a published commitment discount if you like.",
@@ -471,8 +500,8 @@ export default function Pricing() {
               ]}
             />
           </div>
-          <div className="flex flex-col gap-4">
-            <h3 className="font-medium">Care, by contract</h3>
+          <div className="flex flex-col gap-6 rounded-2xl bg-card p-6 text-card-foreground md:p-8">
+            <h3 className={display.card}>Care, by contract</h3>
             <Checklist
               items={[
                 "Every package, Support, Assurance and Retention, on terms set in your contract",
