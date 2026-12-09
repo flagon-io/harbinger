@@ -121,7 +121,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		refuse(w, http.StatusForbidden, nil, "This origin may not call the MCP server.")
 		return
 	}
-	ctx, status := s.authenticate(r)
+	p, status := s.authenticate(r)
 	if status == http.StatusUnauthorized {
 		w.Header().Set("WWW-Authenticate", s.challenge(r.Header.Get("Authorization") != ""))
 		refuse(w, status, nil, "Authorize an app for the MCP server: WWW-Authenticate says where.")
@@ -131,6 +131,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		refuse(w, status, nil, "Something went wrong on our side. Try again in a moment.")
 		return
 	}
+	ctx := auth.WithPrincipal(r.Context(), p)
 	if s.Limit != nil && !s.Limit(ctx, w.Header()) {
 		refuse(w, http.StatusTooManyRequests, nil, "Too many requests. Try again in a moment: Retry-After says when.")
 		return
@@ -150,25 +151,25 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// authenticate returns r's context acting for the principal its token proves, or the status refusing it: 401 for no
-// token, one that proves no one, or one that isn't an OAuth access token for the MCP server (a session, a personal
-// access token, a token for the REST API); 503 when it can't be told.
-func (s *Server) authenticate(r *http.Request) (context.Context, int) {
+// authenticate returns the principal r's token proves, or the status refusing it: 401 for no token, one that proves
+// no one, or one that isn't an OAuth access token for the MCP server (a session, a personal access token, a token for
+// the REST API); 503 when it can't be told.
+func (s *Server) authenticate(r *http.Request) (auth.Principal, int) {
 	scheme, secret, _ := strings.Cut(r.Header.Get("Authorization"), " ")
 	secret = strings.TrimSpace(secret)
 	if !strings.EqualFold(scheme, "Bearer") || secret == "" || s.Authenticate == nil {
-		return r.Context(), http.StatusUnauthorized
+		return auth.Principal{}, http.StatusUnauthorized
 	}
 	p, err := s.Authenticate(r.Context(), secret)
 	switch {
 	case errors.Is(err, auth.ErrNoCredential):
-		return r.Context(), http.StatusUnauthorized
+		return auth.Principal{}, http.StatusUnauthorized
 	case err != nil:
-		return r.Context(), http.StatusServiceUnavailable
+		return auth.Principal{}, http.StatusServiceUnavailable
 	case p.Kind != credential.OAuthAccessToken || p.Resource != auth.ResourceMCP:
-		return r.Context(), http.StatusUnauthorized
+		return auth.Principal{}, http.StatusUnauthorized
 	}
-	return auth.WithPrincipal(r.Context(), p), 0
+	return p, 0
 }
 
 // challenge is a 401's WWW-Authenticate: where the resource's metadata is, and the scopes basic use needs; with

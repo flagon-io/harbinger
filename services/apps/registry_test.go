@@ -6,6 +6,7 @@ import (
 	"testing"
 	"uuid"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -76,13 +77,9 @@ func TestLocalClientIsSeeded(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var uris []string
-	for rows.Next() {
-		var u string
-		if err := rows.Scan(&u); err != nil {
-			t.Fatal(err)
-		}
-		uris = append(uris, u)
+	uris, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		t.Fatal(err)
 	}
 	if strings.Join(uris, " ") != "http://127.0.0.1/callback http://[::1]/callback http://localhost/callback" ||
 		len(m.OAuth.RedirectURIs) != len(uris) {

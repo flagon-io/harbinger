@@ -35,7 +35,10 @@ for.
   raising the Go version brings its idioms with it.
 - **The module**: `go mod tidy -diff` fails when `go.mod` or `go.sum` lists too much or too little, and
   `go mod verify` when a module in the cache isn't what `go.sum` says it is.
-- **go vet**, then **golangci-lint**.
+- **go vet**, then **golangci-lint**, with every analyzer vet has but `fieldalignment` and `shadow`, and the linters
+  [`.golangci.yml`](../../.golangci.yml) enables, each with its reason beside it. A finding is fixed, not silenced:
+  where the code is right as it is, a `//nolint:<linter>` on that line says why, and `nolintlint` fails one that
+  doesn't, or that suppresses nothing.
 
 ## Merge when ready
 

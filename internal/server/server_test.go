@@ -252,7 +252,7 @@ func TestLogHandlerOutsideARequest(t *testing.T) {
 
 // Run serves until its context ends, then returns nil once it has shut down.
 func TestRunShutsDownGracefully(t *testing.T) {
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	ln, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -261,11 +261,16 @@ func TestRunShutsDownGracefully(t *testing.T) {
 
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan error, 1)
-	go func() { done <- Run(ctx, discard(), addr, New(discard(), testConfig, Edge{})) }()
+	h := New(discard(), testConfig, Edge{})
+	go func() { done <- Run(ctx, discard(), addr, h) }()
 
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "http://"+addr+ReadyPath, http.NoBody)
+	if err != nil {
+		t.Fatal(err)
+	}
 	var res *http.Response
 	for range 50 {
-		if res, err = http.Get("http://" + addr + ReadyPath); err == nil {
+		if res, err = http.DefaultClient.Do(req); err == nil {
 			break
 		}
 		time.Sleep(20 * time.Millisecond)

@@ -685,7 +685,7 @@ func (s *Service) deleteSession(ctx context.Context, in *sessionInput) (*struct{
 	}
 	id, err := uuid.Parse(in.SessionID)
 	if err != nil {
-		return nil, nil // not an ID: no session of theirs, so none to end
+		return nil, nil //nolint:nilerr // not an ID: no session of theirs to delete, so 204 all the same
 	}
 	return nil, store.New(s.pool).DeleteUserSession(ctx, store.DeleteUserSessionParams{ID: id, UserID: user})
 }

@@ -1,0 +1,94 @@
+# golangci-lint's checks, run by `make lint-go` locally and in CI (docs/engineering/landing-changes.md#the-go-checks).
+# Each linter is here for a reason, written beside it; one that isn't is in the docs, with why. An exclusion is as
+# narrow as it can be, with its reason: never a whole path.
+version: "2"
+
+linters:
+  # errcheck, govet, ineffassign, staticcheck and unused, then those below.
+  default: standard
+  enable:
+    # A []any passed as one argument to a ...any, such as a logger's: almost always a missing "...".
+    - asasalint
+    # Unicode that reads differently than it runs (Trojan Source).
+    - bidichk
+    # An HTTP response's body left open, which holds its connection until the garbage collector finds it.
+    - bodyclose
+    # A function handed a context that makes a new one, or calls on without it, cutting off the caller's deadline and
+    # cancellation.
+    - contextcheck
+    # A loop variable copied for Go 1.21's sake, which Go 1.22 made needless.
+    - copyloopvar
+    # Two durations multiplied together, which is never a duration.
+    - durationcheck
+    # Sentinel errors named ErrX and error types XError, as the standard library does.
+    - errname
+    # An error compared with == or asserted to a type, which misses it once it's wrapped: errors.Is and errors.As.
+    - errorlint
+    # A switch over an enum's type (config.Env, auth.Role) that misses one of its values and has no default.
+    - exhaustive
+    # A context wrapped again on every turn of a loop, growing a chain that never shrinks.
+    - fatcontext
+    # A type assertion without its ok, which panics on the wrong type.
+    - forcetypeassert
+    # A //go: directive that's misspelled or spaced, and so silently ignored.
+    - gocheckcompilerdirectives
+    # A counting loop that range over an int says more plainly.
+    - intrange
+    # An iota const block mixing in values that aren't iota's, which shifts them.
+    - iotamixing
+    # A slice made with a length, then appended to, leaving zero values at its front.
+    - makezero
+    # Misspelled English in comments and strings.
+    - misspell
+    # The modernize analyzers, as go fix runs them, here so an editor shows them as you write.
+    - modernize
+    # An error checked, then nil returned in its place, as though it had passed.
+    - nilerr
+    # A request, listener or query made without a context (http.Get, net.Listen, httptest.NewRequest), so nothing can
+    # cancel it or carry its deadline: a test's from t.Context(), so it ends with the test.
+    - noctx
+    # A //nolint must name its linter and say why; one that suppresses nothing is reported.
+    - nolintlint
+    # A URL's host and port joined with Sprintf, which breaks on IPv6: net.JoinHostPort.
+    - nosprintfhostport
+    # A declaration shadowing a predeclared identifier (len, new, error).
+    - predeclared
+    # Another package's variable reassigned (io.EOF = ...).
+    - reassign
+    # pgx's rows: Err checked after the loop, so a failure mid-read isn't taken for the end.
+    - rowserrcheck
+    # pgx's rows closed, so the connection goes back to the pool.
+    - sqlclosecheck
+    # A conversion to the type the value already has.
+    - unconvert
+    # The standard library's names for methods and statuses (http.MethodGet, http.StatusOK), not literals.
+    - usestdlibvars
+    # An assignment whose value is overwritten before it's read.
+    - wastedassign
+
+  settings:
+    exhaustive:
+      # A default says what the values not named get, which is a decision made: it counts.
+      default-signifies-exhaustive: true
+    govet:
+      # Every analyzer vet has, not only go vet's defaults, but two:
+      # - fieldalignment orders struct fields for size, not for reading, and none of ours is hot enough to need it.
+      # - shadow reports every `err :=` in an inner scope, the idiom, far more often than a mistake.
+      enable-all: true
+      disable:
+        - fieldalignment
+        - shadow
+    nolintlint:
+      require-explanation: true
+      require-specific: true
+    rowserrcheck:
+      packages:
+        - github.com/jackc/pgx/v5
+
+  # Each exclusion is one message of one linter, with why it doesn't apply.
+  exclusions:
+    rules:
+      # httptest.NewRequest is the testing package's request, handed straight to a handler in the test's process with
+      # nothing on the network to cancel; noctx's other reports (http.Get, net.Listen) still apply to tests.
+      - linters: [noctx]
+        text: "net/http/httptest.NewRequest must not be called"

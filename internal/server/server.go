@@ -114,17 +114,18 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // the response has begun, answered 500 in the API's error shape. http.ErrAbortHandler, a handler's deliberate abort,
 // goes on to net/http as it's meant to.
 func (h *Handler) serve(rec *statusRecorder, r *http.Request, mux *http.ServeMux, onMCP, probe bool) {
+	ctx := r.Context()
 	defer func() {
 		v := recover()
 		if v == nil {
 			return
 		}
-		if v == http.ErrAbortHandler {
+		if v == http.ErrAbortHandler { //nolint:errorlint // net/http matches the panic by identity, so this must too
 			panic(v)
 		}
-		h.log.ErrorContext(r.Context(), "request panicked", "route", r.Pattern, "panic", fmt.Sprint(v),
+		h.log.ErrorContext(ctx, "request panicked", "route", r.Pattern, "panic", fmt.Sprint(v),
 			"stack", string(debug.Stack()))
-		errortracking.Panic(r.Context(), r.Pattern, v)
+		errortracking.Panic(ctx, r.Pattern, v)
 		if !rec.wrote {
 			httpapi.WriteError(rec, http.StatusInternalServerError, "Something went wrong on our side. Try again in a moment.")
 		}
@@ -243,7 +244,7 @@ func Run(ctx context.Context, log *slog.Logger, addr string, h *Handler) error {
 		ReadHeaderTimeout: 10 * time.Second,
 		BaseContext:       func(net.Listener) context.Context { return context.WithoutCancel(ctx) },
 	}
-	ln, err := net.Listen("tcp", addr)
+	ln, err := (&net.ListenConfig{}).Listen(ctx, "tcp", addr)
 	if err != nil {
 		return err
 	}

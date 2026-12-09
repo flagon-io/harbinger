@@ -135,8 +135,9 @@ func Allowed(env config.Env) bool {
 	switch env {
 	case config.EnvLocal, config.EnvTest, config.EnvStaging:
 		return true
+	default: // production, and any environment it doesn't know
+		return false
 	}
-	return false
 }
 
 // Run seeds accounts with each seeder in turn, in env, refusing an environment that may not have them.
@@ -176,6 +177,7 @@ func roleName(r auth.Role) string {
 		return "Owner"
 	case auth.RoleAdmin:
 		return "Admin"
+	default:
+		return "Member"
 	}
-	return "Member"
 }

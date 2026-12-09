@@ -115,7 +115,11 @@ func TestSetYourAvatar(t *testing.T) {
 		t.Fatalf("setting it: %d %s", status, body)
 	}
 	first := *u.AvatarURL
-	res, err := http.Get(first)
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, first, http.NoBody)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := http.DefaultClient.Do(req)
 	if err != nil || res.StatusCode != http.StatusOK {
 		t.Fatalf("seeing it, signed out: %v %v", res, err)
 	}

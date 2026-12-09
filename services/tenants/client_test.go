@@ -1,6 +1,7 @@
 package tenants_test
 
 import (
+	"errors"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -30,13 +31,13 @@ func TestClient(t *testing.T) {
 			t.Errorf("%s: alice in acme: %+v %v", name, m, err)
 		}
 		for _, tc := range []struct{ user, workspace uuid.UUID }{{alice, globex}, {bob, acme}, {alice, uuid.NewV7()}} {
-			if _, err := c.Membership(t.Context(), tc.user, tc.workspace); err != auth.ErrNoWorkspace {
+			if _, err := c.Membership(t.Context(), tc.user, tc.workspace); !errors.Is(err, auth.ErrNoWorkspace) {
 				t.Errorf("%s: %v in %v: %v, want ErrNoWorkspace", name, tc.user, tc.workspace, err)
 			}
 		}
 	}
 	if _, err := tenantsclient.New(rpc.Remote(srv.URL, strings.Repeat("u", rpc.MinTokenLength))).
-		Membership(t.Context(), alice, acme); err == nil || err == auth.ErrNoWorkspace {
+		Membership(t.Context(), alice, acme); err == nil || errors.Is(err, auth.ErrNoWorkspace) {
 		t.Errorf("another token: %v, want a failure to tell", err)
 	}
 }
