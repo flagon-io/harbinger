@@ -46,5 +46,6 @@ smoke-tests that. Rolling back is a revert, or redeploying an earlier image:
 - [docs/engineering/architecture.md](docs/engineering/architecture.md): how it's built, and why.
 - [docs/engineering/deployment.md](docs/engineering/deployment.md): how staging and production run on Fly.io, the smoke
   tests, launching, and rolling back.
-- [docs/engineering/adr/](docs/engineering/adr/): where we depart from the playbook, and why.
+- [docs/engineering/apps.md](docs/engineering/apps.md): how apps reach a person's workspaces, by OAuth and the MCP
+  server.
 - [services/example](services/example/README.md): the reference every service is copied from.

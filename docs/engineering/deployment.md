@@ -13,6 +13,23 @@ tokens' names), so the two are the same apps under different names.
 Production is coming soon until launch (`COMING_SOON = "true"` in its fly.toml): www and the docs show the coming-soon
 page and send every other page to it, and the API answers its probes and nothing else. Staging is open.
 
+## Staging, not previews
+
+There's one long-lived staging, deployed from `main` on every push that passes CI, and no environment per pull request.
+Harbinger has no production traffic yet and a team of a few, and every cost counts. Staging keeps to the terms that make
+a long-lived environment trustworthy: only the pipeline changes it, never a hand; its configuration is code
+(`.deploy/fly/staging/`); and it's redeployed from `main` with every change.
+
+What that costs:
+
+- A change is seen running only after it merges. Until then, `make dev` and CI are the checks.
+- Two changes merged close together reach staging together; a problem is bisected by reverting.
+- Staging's data is shared by everyone testing on it.
+
+Revisit when several people change things at once, or once production has real users and staging becomes the last stop
+before it. The pipeline is already parameterized by environment, so a preview is a new environment name, its apps, and
+a workflow to create and destroy them per pull request.
+
 ## What runs where
 
 | App                         | What                   | Address                                             |
@@ -85,6 +102,22 @@ Base images are pinned to a major or minor version, so their patches arrive with
 when nothing changes too, CI runs on `main` every Monday at 06:00 UTC: it tests, rebuilds and scans the images again (a
 critical vulnerability found since the last build fails it) and deploys them to staging alone. Production gets them
 with the next change to `main`, through staging as always.
+
+### Images: scanned and deployed by digest, not yet signed
+
+Each image lives only in its app's repository in Fly's registry, and is neither signed nor attested.
+
+- **What holds:** what's deployed is exactly what was scanned. The job that built and scanned an image pushes it only
+  after the scan passes, the deploy runs it by the digest that job pushed, never by a tag, and the registry accepts
+  pushes only with that app's deploy token.
+- **What doesn't:** nothing proves later where an image came from. Someone holding an app's deploy token could push
+  and deploy an image of their own. The tokens are scoped to one app each and kept only in GitHub's secrets.
+- **Why Fly's registry:** the pipeline builds one image per app per deploy, about 300 MB for each web app, and Fly's
+  registry keeps them beside the apps that run them, which is all deploying and rolling back need.
+
+Revisit before launch: sign each image with cosign (keyless) and verify the signature before deploying, and attest its
+build provenance. The public repository makes both possible on the free plan
+([what GitHub's free plan gives us](#what-githubs-free-plan-gives-us)).
 
 ## Seeded accounts
 
@@ -199,9 +232,10 @@ fly tokens create deploy --app harbinger-staging-api -x 8760h | gh secret set FL
 
 They expire after a year (`-x 8760h`): put the renewal in the calendar. A missing token fails the deploy, naming it.
 
-They're repository secrets, not environment secrets: the organization is on GitHub's free plan, which has no
-deployment environments for private repositories. When it moves to a paid plan, they move into a `staging`
-environment, which a deploy job can be limited to.
+They're repository secrets, so any workflow in the repository can read them. The repository is public, so GitHub's
+free plan gives it deployment environments: moving each environment's tokens into a `staging` or `production`
+environment, which only that environment's deploy jobs can read, is a follow-up
+([what GitHub's free plan gives us](#what-githubs-free-plan-gives-us)).
 
 The apps' own secrets are set on Fly, never in a file. Each is listed in [`.env.example`](../../.env.example). The
 API's two database connections, `DATABASE_URL` and `DATABASE_OWNER_URL`, are set by attaching its
@@ -343,12 +377,15 @@ Every response from www and the docs outside production carries `X-Robots-Tag: n
 app runs. robots.txt never disallows crawling, since a crawler that can't fetch a page never reads its `noindex`.
 Signing up on staging will be by invitation only, once there's sign-up.
 
-## What the free GitHub plan doesn't give us
+## What GitHub's free plan gives us
 
-The organization is on GitHub's free plan, and the repository is private. That plan has none of these for private
-repositories, and we should turn each on when the plan changes:
+The organization is on GitHub's free plan, and the repository is public. GitHub gives public repositories on every
+plan the features it keeps from private ones on the free plan, so each of these is available to us now. None is turned
+on yet; each is a follow-up:
 
-- **Branch protection or rulesets** on `main`: requiring a pull request, CI passing and a code owner's review
-  (`CODEOWNERS`). Until then, push to `main` only through a reviewed pull request, by agreement.
-- **Deployment environments**, with their own secrets and required reviewers (see [Secrets](#2-secrets)).
-- **Artifact attestations**, for signed build provenance ([ADR 0002](adr/0002-images-in-flys-registry-unsigned.md)).
+| Feature                         | What it would give us                                                                                                                                                                                                                                                     |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Rulesets** on `main`          | A pull request, CI passing and a code owner's review (`CODEOWNERS`) required to change it. Until then, `main` changes only through a reviewed pull request, by agreement.                                                                                                 |
+| **Deployment environments**     | `staging` and `production`, each holding its own deploy tokens as environment secrets, readable only by its deploy jobs ([Secrets](#2-secrets)), and production's able to ask for a required reviewer or a wait before it deploys.                                        |
+| **Artifact attestations**       | Signed build provenance for each image (`actions/attest-build-provenance`), recorded in the public Sigstore instance, and checked before deploying ([Images](#images-scanned-and-deployed-by-digest-not-yet-signed)).                                                     |
+| **GitHub's container registry** | Free storage and transfer for public packages, so images could also be kept, signed, in `ghcr.io`. A public package can be pulled by anyone: the images hold only what the public repository already does, but check that before publishing them, since they'd be public. |

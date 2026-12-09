@@ -6,8 +6,9 @@ owner: "@syntaqx"
 reviewed: 2026-12-08
 ---
 
-The rules every change follows are in [AGENTS.md](../../AGENTS.md); where we depart from the playbook is in
-[the decisions](adr/README.md).
+Harbinger is a modular monolith: one Go API hosting every service, two Next.js apps in front of it, Postgres keeping
+tenants apart. The rules every change follows are in [AGENTS.md](../../AGENTS.md); this page says how the system is
+built and why.
 
 ## What it is
 
@@ -233,12 +234,44 @@ Both are Next.js on the App Router, in one pnpm workspace (`web/*`), with `web/c
   permissions policy, same-origin opener and resource policies). Everywhere but production it adds
   `X-Robots-Tag: noindex`, set from `APP_ENV` at runtime, never from a file someone has to remember to change.
   robots.txt never disallows crawling, since that would stop crawlers from reading the `noindex`.
-- **A Content-Security-Policy** on every response, in every environment, with a nonce of its own: a script runs only
-  if it carries the nonce (`'strict-dynamic'` then trusts what it loads), and the page loads from, talks to and posts
-  forms to its own site only, and can't be framed (`contentSecurityPolicy` in `web/config`). Each app's proxy makes
-  the nonce and hands it to the page on the request: Next puts it on its own scripts, and the root layout passes it to
-  the theme's. So every page renders per request, www's included, whose root layout says no part is static
-  (`instant = false`). Where this departs from the playbook: [ADR 0004](adr/0004-content-security-policy-enforced-without-report-only.md).
+- **A Content-Security-Policy** on every response, enforced: [below](#the-content-security-policy).
+
+### The Content-Security-Policy
+
+**Both apps enforce one strict policy on every response, in every environment, with no `Report-Only` phase**
+(`contentSecurityPolicy` in [`web/config`](../../web/config/index.ts)). An injected script doesn't run, nor does an
+inline event handler; the pages can't be framed; a form can't post anywhere else.
+
+| Directive                                                        | What it allows                                                                                                 |
+| ---------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `script-src 'nonce-…' 'strict-dynamic'`                          | Only a script carrying this response's nonce, and what it loads (Next's chunks). No inline allowance at all.   |
+| `style-src 'self' 'nonce-…'`                                     | Stylesheets from the site, and style elements carrying the nonce.                                              |
+| `style-src-attr 'unsafe-inline'`                                 | Style attributes: code blocks color each token with one, and React writes `style` props as attributes.         |
+| `default-src`, `font-src`, `img-src`, `connect-src`              | The site itself; for www, also where people's pictures are shown from and where the browser uploads a file to. |
+| `object-src 'none'`, `base-uri 'none'`, `frame-ancestors 'none'` | No plugins, no changing the base URL, no framing.                                                              |
+| `form-action 'self'`                                             | Forms post only to the site.                                                                                   |
+| `upgrade-insecure-requests`                                      | Everything over HTTPS, outside local and test.                                                                 |
+
+Each app's proxy makes the nonce and hands it to the page on the request: Next puts it on its own scripts, and the
+root layout passes it to the theme's. A nonce must be fresh on every response, so every page renders per request, www's
+included, whose root layout says no part is static (`instant = false`): a page built ahead of any request couldn't
+carry one.
+
+Why it's built this way:
+
+- **Enforced, with no `Report-Only` phase.** The policy is short, since the apps load almost nothing
+  from another site, and there's no reporting endpoint, nor traffic but our own to report on. A violation shows only
+  in the browser's console: a script or style added without the nonce breaks the page rather than raising a report, so
+  a change to a page is checked in a browser.
+- **Style attributes are the one inline allowance.** An attribute styles only its own element: it can't run script or
+  load anything outside what `default-src`, `img-src` and `font-src` already allow. Style elements still need the
+  nonce.
+- **The local dev server is looser.** `next dev` alone, and only with `APP_ENV=local`, may `eval` (React rebuilds
+  server errors' stacks in the browser with it) and insert style elements without the nonce (its error overlay does).
+- **Every other origin is reviewed like code.** Anything that loads from another site (analytics, a payment widget,
+  user content on a storage host) adds its origin to the policy in a change of its own.
+
+Revisit when error tracking arrives: it brings a reporting endpoint, and with it `report-to`.
 
 ## Data
 
