@@ -1,6 +1,7 @@
 {
   "firstLoadJsGzipKb": {
     "/[workspace]": 275,
+    "/[workspace]/[...missing]": 275,
     "/[workspace]/members": 285,
     "/[workspace]/members/invitations": 290,
     "/[workspace]/settings": 295,
@@ -10,6 +11,7 @@
     "/new": 200,
     "/oauth/authorize": 210,
     "/settings": 295,
+    "/settings/[...missing]": 285,
     "/settings/appearance": 290,
     "/settings/emails": 290,
     "/settings/security": 290,

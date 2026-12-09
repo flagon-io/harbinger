@@ -1,5 +1,20 @@
 [
   {
+    "page": "app /[workspace]/[...missing]",
+    "rule": "unique-title",
+    "reason": "Every 404 is titled Page not found, on purpose: it's the same page wherever an address leads nowhere, and its title says so. The workspace's is told apart by the frame around it."
+  },
+  {
+    "page": "app /[workspace]",
+    "rule": "unique-title",
+    "reason": "Every 404 is titled Page not found, on purpose: it's the same page wherever an address leads nowhere, and its title says so. A workspace you're not in (this route's state, not yours) is one of them, never named."
+  },
+  {
+    "page": "app /settings/[...missing]",
+    "rule": "unique-title",
+    "reason": "Every 404 is titled Page not found, on purpose: it's the same page wherever an address leads nowhere, and its title says so. The settings' is told apart by the frame around it."
+  },
+  {
     "page": "docs /design-system/components/accordion",
     "rule": "heading-order",
     "reason": "Base UI's Accordion.Header, which shadcn's AccordionTrigger renders, is an h3: right under a section's h2 in the product, but here the first preview sits straight under the page's h1. shadcn's file isn't ours to change."
@@ -31,6 +46,11 @@
   },
   {
     "page": "docs /design-system/components/error-state",
+    "rule": "one-main",
+    "reason": "ErrorState is a page's whole content, in a main landmark of its own, shown here three times as previews inside the docs page's own main. Wherever it's used for real, it's the only one."
+  },
+  {
+    "page": "docs /design-system/components/error-state",
     "rule": "heading-order",
     "reason": "ErrorState's title is its page's h1, and a preview of it sits just before the docs page's next h3 (Without a retry), which then follows an h1. Wherever it's used for real, nothing follows it."
   },
@@ -38,11 +58,6 @@
     "page": "docs /design-system/components/error-state",
     "rule": "one-h1",
     "reason": "ErrorState's title is its page's h1, shown here three times as previews under the docs page's own h1. Wherever it's used for real, it's the only one."
-  },
-  {
-    "page": "docs /design-system/components/error-state",
-    "rule": "one-main",
-    "reason": "ErrorState is a page's whole content, in a main landmark of its own, shown here three times as previews inside the docs page's own main. Wherever it's used for real, it's the only one."
   },
   {
     "page": "docs /design-system/components/not-found",
