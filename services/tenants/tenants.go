@@ -26,6 +26,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/database"
 	"github.com/flagon-io/harbinger/internal/httpapi"
 	"github.com/flagon-io/harbinger/internal/idempotency"
+	"github.com/flagon-io/harbinger/internal/mail"
 	"github.com/flagon-io/harbinger/internal/scope"
 	"github.com/flagon-io/harbinger/services/identity/client"
 	"github.com/flagon-io/harbinger/services/tenants/internal/store"
@@ -45,6 +46,10 @@ type Service struct {
 	people *client.Client
 	// log is the security log, or nil, recording nothing.
 	log SecurityLog
+	// mail sends invitations, composed on layout (WithLayout), which links them to www in its environment.
+	mail      mail.Sender
+	layout    mail.Layout
+	hasLayout bool
 }
 
 // New returns the service, querying through pool as the app role.
@@ -113,6 +118,9 @@ func (s *Service) Register(api huma.API) {
 	api.OpenAPI().Tags = append(api.OpenAPI().Tags, &huma.Tag{Name: "Members",
 		Description: "Who's in a workspace, with what role: owners run it, admins manage its people, members work in it."})
 	s.registerMembers(api, []string{"Members"})
+	api.OpenAPI().Tags = append(api.OpenAPI().Tags, &huma.Tag{Name: "Invitations",
+		Description: "How people join a workspace: invited by its owners and admins, and accepting."})
+	s.registerInvitations(api, []string{"Invitations"})
 }
 
 // Workspace is a workspace as the API shows it, with the caller's role in it.

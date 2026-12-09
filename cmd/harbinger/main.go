@@ -335,6 +335,7 @@ func serve(ctx context.Context, getenv func(string) string) error {
 	p.connect(in)
 	p.identity.WithAvatars(avatars).WithLayout(layout)
 	p.apps.WithPublicURL(cfg.PublicURL, cfg.MCPPublicURL).WithLayout(layout)
+	p.tenants.WithMail(sender).WithLayout(layout)
 	services := p.services()
 	names := make([]string, len(services))
 	for i, svc := range services {

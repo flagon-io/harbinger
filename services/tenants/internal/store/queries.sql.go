@@ -151,6 +151,23 @@ func (q *Queries) CreateWorkspace(ctx context.Context, arg CreateWorkspaceParams
 	return i, err
 }
 
+const currentWorkspace = `-- name: CurrentWorkspace :one
+SELECT id, slug, name, created_at FROM tenants.workspaces WHERE id = tenants.current_tenant()
+`
+
+// The transaction's workspace.
+func (q *Queries) CurrentWorkspace(ctx context.Context) (TenantsWorkspace, error) {
+	row := q.db.QueryRow(ctx, currentWorkspace)
+	var i TenantsWorkspace
+	err := row.Scan(
+		&i.ID,
+		&i.Slug,
+		&i.Name,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
 const deleteInvitation = `-- name: DeleteInvitation :execrows
 DELETE FROM tenants.invitations WHERE id = $1
 `

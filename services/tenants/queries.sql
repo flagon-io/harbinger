@@ -180,3 +180,7 @@ ON CONFLICT (tenant_id, slug) DO UPDATE SET created_at = now();
 -- name: DeleteWorkspace :execrows
 -- The transaction's workspace, and with it its memberships, invitations and old slugs.
 DELETE FROM tenants.workspaces WHERE id = tenants.current_tenant();
+
+-- name: CurrentWorkspace :one
+-- The transaction's workspace.
+SELECT * FROM tenants.workspaces WHERE id = tenants.current_tenant();

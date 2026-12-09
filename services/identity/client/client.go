@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 	"uuid"
@@ -103,7 +104,7 @@ func (c *Client) Tell(ctx context.Context, m Message) error {
 	return nil
 }
 
-// MaxPeople is the most people one call of People may ask for: a page of a list, at most.
+// MaxPeople is the most people identity answers for in one request; People asks in requests of up to that many.
 const MaxPeople = 100
 
 // PeopleRequest names the people by ID.
@@ -125,25 +126,30 @@ type VerifiedEmailsRequest struct {
 	User uuid.UUID `json:"user_id"`
 }
 
-// People returns the people with these IDs, by ID; an ID that's nobody's is left out.
+// People returns the people with these IDs, by ID; an ID that's nobody's is left out. Asked for in requests of up to
+// MaxPeople, each ID once.
 func (c *Client) People(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]Person, error) {
 	out := make(map[uuid.UUID]Person, len(ids))
-	if len(ids) == 0 {
-		return out, nil
+	var unique []uuid.UUID
+	seen := map[uuid.UUID]bool{}
+	for _, id := range ids {
+		if !seen[id] {
+			seen[id] = true
+			unique = append(unique, id)
+		}
 	}
-	if len(ids) > MaxPeople {
-		return nil, fmt.Errorf("identity: %d people asked for, at most %d", len(ids), MaxPeople)
-	}
-	var people []Person
-	status, err := c.rpc.Post(ctx, PeoplePath, PeopleRequest{IDs: ids}, &people)
-	switch {
-	case err != nil:
-		return nil, err
-	case status != http.StatusOK:
-		return nil, fmt.Errorf("identity: people: %d", status)
-	}
-	for _, p := range people {
-		out[p.ID] = p
+	for chunk := range slices.Chunk(unique, MaxPeople) {
+		var people []Person
+		status, err := c.rpc.Post(ctx, PeoplePath, PeopleRequest{IDs: chunk}, &people)
+		switch {
+		case err != nil:
+			return nil, err
+		case status != http.StatusOK:
+			return nil, fmt.Errorf("identity: people: %d", status)
+		}
+		for _, p := range people {
+			out[p.ID] = p
+		}
 	}
 	return out, nil
 }

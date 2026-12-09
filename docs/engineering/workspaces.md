@@ -90,7 +90,7 @@ Nobody is added to a workspace without accepting. Owners and admins invite; the 
   anyone.
 - **It's emailed** to the address, or to the person's primary address, through `internal/mail`, as identity sends its
   mail. The email says who invited them, to which workspace, as what, and until when, and links to
-  `/invitations/{invitationId}` on www (`WWW_URL`).
+  `/invitations/{invitationId}` on www, beside the API, in the same layout as every other email.
 - **Accepting needs the right account.** The invitation is shown to, and accepted by, only someone signed in as the
   person invited: for an address, an account that has verified it; for an account, that account. Someone without an
   account signs up with the address, which proves it, and comes back to the invitation. Nothing in the link is a

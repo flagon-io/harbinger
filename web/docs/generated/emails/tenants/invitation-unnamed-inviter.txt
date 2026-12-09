@@ -1,0 +1,15 @@
+Someone invited you to join the workspace Acme Supply on Harbinger, as an admin.
+
+Workspace: Acme Supply
+Role: admin
+Works until: Saturday 21 March 2026, 09:30 UTC
+
+See the invitation: https://useharbinger.com/invitations/019b0a4e-0000-7000-8000-0000000000b1
+
+To accept it, sign in with this address, or sign up with it if you don't have an account yet.
+
+If you weren't expecting it, you can ignore this email: nobody joins a workspace without accepting.
+
+-- 
+You got this email because someone invited this address to a workspace on Harbinger.
+Harbinger is made by Flagon, Inc. https://useharbinger.com/
