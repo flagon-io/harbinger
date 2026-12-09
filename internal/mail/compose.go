@@ -142,12 +142,16 @@ func (l Layout) text(e Email) string {
 var templates embed.FS
 
 var page = template.Must(template.New("").Funcs(template.FuncMap{
+	// The brand's faces, named first for the few clients that have them installed, then the system's: a mail client
+	// loads no web font reliably, so the fallbacks are what most people see, and the layout holds with any of them.
 	"sans": func() template.CSS {
-		return `-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif`
+		return `'Schibsted Grotesk',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif`
 	},
-	"serif": func() template.CSS { return `Georgia,'Times New Roman',Times,serif` },
+	"display": func() template.CSS {
+		return `'Big Shoulders','Arial Narrow','Roboto Condensed','Helvetica Neue',Arial,sans-serif`
+	},
 	"mono": func() template.CSS {
-		return `ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace`
+		return `'Azeret Mono',ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace`
 	},
 	// Outlook on Windows draws with Word, which ignores max-width: a fixed 600-pixel table, in comments only it
 	// reads, holds the message to it. html/template drops a template's comments, so they're written by these.
