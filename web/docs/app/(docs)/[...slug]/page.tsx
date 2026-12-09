@@ -10,6 +10,7 @@ import { Content } from "@/components/site/columns";
 import { PageActions } from "@/components/site/page-actions";
 import { PageCredits } from "@/components/site/page-credits";
 import { Toc } from "@/components/site/toc";
+import { cardUrl } from "@/lib/cards";
 import { docsPage } from "@/lib/metadata";
 import { historyOf } from "@/lib/page-history";
 import { sectionOf } from "@/lib/sections";
@@ -69,5 +70,10 @@ export async function generateMetadata(props: PageProps<"/[...slug]">): Promise<
   const { slug } = await props.params;
   const page = source.getPage(slug);
   if (!page || !isVisible(page.url)) notFound();
-  return docsPage({ title: page.data.title, description: page.data.description, path: page.url });
+  return docsPage({
+    title: page.data.title,
+    description: page.data.description,
+    path: page.url,
+    image: cardUrl(page.url),
+  });
 }

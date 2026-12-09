@@ -70,5 +70,6 @@ export async function generateMetadata(props: PageProps<"/api/reference/[group]"
     title: group ? `${group.name} · API reference` : "API reference",
     description: group?.description,
     path: `/api/reference/${encodeURIComponent(slug)}`,
+    ownImage: true,
   });
 }
