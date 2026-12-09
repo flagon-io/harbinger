@@ -104,7 +104,7 @@ func (s *Service) setPassword(ctx context.Context, in *setPasswordInput) (*struc
 	if err != nil {
 		return nil, err
 	}
-	s.tell(ctx, "telling of a changed password", passwordChangedMessage(u.Email, time.Now(), u.HasPassword))
+	s.tell(ctx, "telling of a changed password", passwordChangedMessage(s.layout, u.Email, time.Now(), u.HasPassword))
 	return nil, nil
 }
 
@@ -144,7 +144,7 @@ func (s *Service) deletePassword(ctx context.Context, _ *struct{}) (*struct{}, e
 	if err := q.DeletePassword(ctx, id); err != nil {
 		return nil, err
 	}
-	s.tell(ctx, "telling of a removed password", passwordRemovedMessage(u.Email, time.Now()))
+	s.tell(ctx, "telling of a removed password", passwordRemovedMessage(s.layout, u.Email, time.Now()))
 	return nil, nil
 }
 
@@ -160,31 +160,42 @@ func (s *Service) tell(ctx context.Context, what string, m mail.Message) {
 func when(t time.Time) string { return t.UTC().Format("Monday 2 January 2006 at 15:04 UTC") }
 
 // passwordChangedMessage is the email saying a password was changed, or set for the first time.
-func passwordChangedMessage(email string, at time.Time, changed bool) mail.Message {
-	what, subject := "changed", "Your Harbinger password was changed"
+func passwordChangedMessage(l mail.Layout, email string, at time.Time, changed bool) mail.Message {
+	what, subject, heading := "changed", "Your Harbinger password was changed", "Your password was changed"
 	if !changed {
-		what, subject = "set", "A password was set on your Harbinger account"
+		what, subject, heading = "set", "A password was set on your Harbinger account", "A password was set"
 	}
-	return mail.Message{
-		To:      email,
-		Subject: subject,
-		Text: "The password for your Harbinger account was " + what + " on " + when(at) + ".\n\n" +
-			"Every other session was signed out, and every personal access token revoked.\n\n" +
-			"If this was you, there's nothing more to do.\n\n" +
-			"If it wasn't you, someone else may be signed in as you: sign in with a code sent to this address, " +
-			"change your password, and sign out everywhere else from your account's sessions.\n",
-	}
+	return l.Compose(email, subject, mail.Email{
+		Blocks: []mail.Block{
+			mail.Heading(heading),
+			mail.Paragraph("The password for your Harbinger account was " + what + ". Every other session was " +
+				"signed out, and every personal access token revoked."),
+			mail.Details(mail.Row{Label: "When", Value: when(at)}),
+			mail.Paragraph("If this was you, there's nothing more to do."),
+			mail.Paragraph("If it wasn't you, someone else may be signed in as you: sign in with a code sent to " +
+				"this address, change your password, and sign out everywhere else from your account's sessions."),
+			mail.Button("Review your sessions", "/settings/sessions"),
+		},
+		Reason: accountReason,
+	})
 }
 
 // passwordRemovedMessage is the email saying a password was removed.
-func passwordRemovedMessage(email string, at time.Time) mail.Message {
-	return mail.Message{
-		To:      email,
-		Subject: "Your Harbinger password was removed",
-		Text: "The password for your Harbinger account was removed on " + when(at) + ". You sign in with a code " +
-			"sent by email now.\n\n" +
-			"If this was you, there's nothing more to do.\n\n" +
-			"If it wasn't you, someone else may be signed in as you: sign in with a code sent to this address, " +
-			"set a password, and sign out everywhere else from your account's sessions.\n",
-	}
+func passwordRemovedMessage(l mail.Layout, email string, at time.Time) mail.Message {
+	return l.Compose(email, "Your Harbinger password was removed", mail.Email{
+		Blocks: []mail.Block{
+			mail.Heading("Your password was removed"),
+			mail.Paragraph("The password for your Harbinger account was removed. You sign in with a code sent by " +
+				"email now."),
+			mail.Details(mail.Row{Label: "When", Value: when(at)}),
+			mail.Paragraph("If this was you, there's nothing more to do."),
+			mail.Paragraph("If it wasn't you, someone else may be signed in as you: sign in with a code sent to " +
+				"this address, set a password, and sign out everywhere else from your account's sessions."),
+			mail.Button("Review your sessions", "/settings/sessions"),
+		},
+		Reason: accountReason,
+	})
 }
+
+// accountReason is the footer of an email about a change to a person's account, sent to its address.
+const accountReason = "You got this email because it's about your Harbinger account."

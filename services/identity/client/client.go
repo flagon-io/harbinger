@@ -45,11 +45,13 @@ func FromPrincipal(p auth.Principal) Principal {
 		SignedInAt: p.SignedInAt}
 }
 
-// Message is an email to a person: plain text, its words the sender's.
+// Message is an email to a person, its words the sender's: its plain text, and the HTML beside it (mail.Layout.Compose
+// builds both), which identity sends as they are.
 type Message struct {
 	User    uuid.UUID `json:"user_id"`
 	Subject string    `json:"subject"`
 	Text    string    `json:"text"`
+	HTML    string    `json:"html,omitempty"`
 }
 
 // ErrNoPerson is a message to someone identity doesn't know.

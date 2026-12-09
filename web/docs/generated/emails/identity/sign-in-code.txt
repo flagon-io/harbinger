@@ -1,3 +1,11 @@
-Your code to sign in to Harbinger is 481729.
+Your code to sign in to Harbinger is:
 
-It works once, for the next 10 minutes. If you didn't ask for it, you can ignore this email: nobody can use it without seeing it.
+481729
+
+It works once, for the next 10 minutes.
+
+If you didn't ask for it, you can ignore this email: nobody can use it without seeing it.
+
+-- 
+You got this email because someone asked to sign in to Harbinger with this address.
+Harbinger is made by Flagon, Inc. https://useharbinger.com/

@@ -15,6 +15,7 @@ import (
 
 	"github.com/flagon-io/harbinger/internal/auth"
 	"github.com/flagon-io/harbinger/internal/fetch"
+	"github.com/flagon-io/harbinger/internal/mail"
 )
 
 // Name is the service's name and its schema's.
@@ -31,6 +32,14 @@ type Service struct {
 	mcpURL    string
 	members   auth.Workspaces
 	teller    Teller
+	// layout is where its emails link to (WithLayout): until it's set, composing one panics.
+	layout mail.Layout
+}
+
+// WithLayout returns the service composing its emails on l: their links and wordmark on www in its environment.
+func (s *Service) WithLayout(l mail.Layout) *Service {
+	s.layout = l
+	return s
 }
 
 // New returns the service, querying through pool as the app role, and fetching clients' metadata documents through

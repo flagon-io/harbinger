@@ -36,6 +36,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/config"
 	"github.com/flagon-io/harbinger/internal/credential"
 	"github.com/flagon-io/harbinger/internal/database"
+	"github.com/flagon-io/harbinger/internal/httpapi"
 	"github.com/flagon-io/harbinger/internal/mail"
 	"github.com/flagon-io/harbinger/internal/migrate"
 	"github.com/flagon-io/harbinger/internal/ratelimit"
@@ -95,7 +96,7 @@ func (p platform) edge() server.Edge {
 type teller struct{ identity *identityclient.Client }
 
 func (t teller) Tell(ctx context.Context, user uuid.UUID, m mail.Message) error {
-	return t.identity.Tell(ctx, identityclient.Message{User: user, Subject: m.Subject, Text: m.Text})
+	return t.identity.Tell(ctx, identityclient.Message{User: user, Subject: m.Subject, Text: m.Text, HTML: m.HTML})
 }
 
 // credentials routes a secret to the service that issued it, by its prefix: an OAuth access token (hba_) to apps,
@@ -294,6 +295,11 @@ func serve(ctx context.Context, getenv func(string) string) error {
 	if err != nil {
 		return err
 	}
+	// Emails link to www beside the API (api.useharbinger.com's is useharbinger.com), and show its wordmark.
+	layout, err := mail.NewLayout(httpapi.WWWURL(cfg.PublicURL, ""), cfg.Env)
+	if err != nil {
+		return err
+	}
 	pwned, err := pwnedPasswords(getenv, cfg.Env)
 	if err != nil {
 		return err
@@ -321,8 +327,8 @@ func serve(ctx context.Context, getenv func(string) string) error {
 	defer pool.Close()
 	p := newPlatform(pool, sender, pwned)
 	p.connect(in)
-	p.identity.WithAvatars(avatars)
-	p.apps.WithPublicURL(cfg.PublicURL, cfg.MCPPublicURL)
+	p.identity.WithAvatars(avatars).WithLayout(layout)
+	p.apps.WithPublicURL(cfg.PublicURL, cfg.MCPPublicURL).WithLayout(layout)
 	services := p.services()
 	names := make([]string, len(services))
 	for i, svc := range services {

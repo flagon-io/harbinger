@@ -49,7 +49,7 @@ func newConsent(t *testing.T) *consent {
 	mux := http.NewServeMux()
 	outsider, box := uuid.NewV7(), &letters{}
 	svc := New(pool).WithFetcher(newDocuments(t)).WithPublicURL(testAPI, testMCP).
-		WithPeople(directory{outsider: outsider}, box)
+		WithPeople(directory{outsider: outsider}, box).WithLayout(mail.PreviewLayout)
 	svc.Register(httpapi.New(mux, testAPI))
 	svc.Routes(mux)
 	return &consent{t: t, pool: pool, mux: mux, svc: svc, outsider: outsider, letters: box}

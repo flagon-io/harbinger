@@ -6,6 +6,7 @@ import (
 	"go/token"
 	"io/fs"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -35,6 +36,30 @@ func TestEveryEmailHasAPreview(t *testing.T) {
 		for _, b := range builders {
 			if !previewed[b] {
 				t.Errorf("%s: %s builds an email that EmailPreviews never calls: add its preview", svc.Name(), b)
+			}
+		}
+	}
+}
+
+// Every email has both parts, a plain text and an HTML, and every link and image in its HTML is absolute and https,
+// on www (the previews' layout is production's).
+func TestEveryEmailHasBothParts(t *testing.T) {
+	link := regexp.MustCompile(`(?:href|src)="([^"]*)"`)
+	for _, svc := range hosted() {
+		p, ok := svc.(mail.Previewer)
+		if !ok {
+			continue
+		}
+		for _, pv := range p.EmailPreviews() {
+			name := svc.Name() + "/" + pv.ID
+			if pv.Message.Text == "" || !strings.HasPrefix(pv.Message.HTML, "<!DOCTYPE html>") {
+				t.Errorf("%s: want a text and an HTML part", name)
+				continue
+			}
+			for _, l := range link.FindAllStringSubmatch(pv.Message.HTML, -1) {
+				if !strings.HasPrefix(l[1], "https://useharbinger.com/") {
+					t.Errorf("%s links %q: want an absolute https link to www", name, l[1])
+				}
 			}
 		}
 	}

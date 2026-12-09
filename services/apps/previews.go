@@ -21,14 +21,14 @@ func (s *Service) EmailPreviews() []mail.Preview {
 	to := func(m mail.Message) mail.Message { m.To = sampleEmail; return m }
 	return []mail.Preview{
 		{ID: "app-access-granted", Name: "App access granted",
-			Message:     to(grantedEmail(sampleApp, []string{scope.UserRead, scope.WorkspacesRead}, sampleAt)),
+			Message:     to(grantedEmail(mail.PreviewLayout, sampleApp, []string{scope.UserRead, scope.WorkspacesRead}, sampleAt)),
 			Description: "Sent when a person first authorizes an app to act as them."},
 		{ID: "app-access-grown", Name: "App access grew",
-			Message: to(grownEmail(sampleApp, []string{scope.UserRead, scope.WorkspacesRead, scope.WorkspacesWrite},
+			Message: to(grownEmail(mail.PreviewLayout, sampleApp, []string{scope.UserRead, scope.WorkspacesRead, scope.WorkspacesWrite},
 				sampleAt)),
 			Description: "Sent when a person authorizes an app they'd already authorized to do more."},
 		{ID: "app-signed-out", Name: "App signed out",
-			Message:     to(reusedEmail(sampleApp, sampleAt)),
+			Message:     to(reusedEmail(mail.PreviewLayout, sampleApp, sampleAt)),
 			Description: "Sent when a replaced refresh token of an app is used again, and the app is signed out."},
 	}
 }

@@ -1,5 +1,14 @@
-The address alex@acme-supply.example.com was added to your Harbinger account on Saturday 14 March 2026 at 09:30 UTC. Once it's verified, it signs you in too.
+The address alex@acme-supply.example.com was added to your Harbinger account. Once it's verified, it signs you in too.
+
+Address: alex@acme-supply.example.com
+When: Saturday 14 March 2026 at 09:30 UTC
 
 If this was you, there's nothing more to do.
 
 If it wasn't you, remove it from your account's addresses, change your password, and sign out everywhere else: someone else may be signed in as you.
+
+Review your addresses: https://useharbinger.com/settings/emails
+
+-- 
+You got this email because it's about your Harbinger account.
+Harbinger is made by Flagon, Inc. https://useharbinger.com/
