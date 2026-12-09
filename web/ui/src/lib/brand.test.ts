@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { iconLayout, iconSmall, lockup, mark, markColors, markSmall, palette } from "./brand.ts";
+import { iconLayout, iconSmall, lockup, mark, markColors, markSmall, palette, productLockup } from "./brand.ts";
 
 const repo = new URL("../../../../", import.meta.url);
 const read = (path: string) => readFileSync(new URL(path, repo), "utf8");
@@ -91,6 +91,16 @@ test("the wordmark sets the name in the wordmark's capitals, ExtraBold", () => {
   const source = read("web/ui/src/components/wordmark.tsx");
   for (const cls of ["font-wordmark", "font-extrabold", "uppercase"]) assert.ok(source.includes(cls), cls);
   assert.ok(!existsSync(new URL("brand/harbinger-mark-blood.svg", repo)), "the retired accent's files are gone");
+});
+
+// Big Shoulders' slash runs from a quarter of a cap height under the baseline to the cap height (its outline, -400 to
+// 1600 of its 1600-unit cap): lifted, it overshoots the mark's peak and its feet by the same.
+test("the product lockup's slash, lifted, overshoots the mark's top and its feet evenly", () => {
+  const [bottom, top] = [-0.25 + productLockup.lift, 1 + productLockup.lift];
+  const over = top - lockup.markHeight;
+  const under = -bottom;
+  assert.ok(over > 0 && under > 0, "the slash reaches past the mark both ways");
+  assert.ok(Math.abs(over - under) < 0.01, `over the top by ${over.toFixed(3)}, under the feet by ${under.toFixed(3)}`);
 });
 
 test("the app icon's mark sits inside its tile, nudged right of center, the same size in any tile", () => {

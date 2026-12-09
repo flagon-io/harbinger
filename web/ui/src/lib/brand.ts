@@ -78,7 +78,7 @@ export const lockup = { markHeight: 1.06, gap: 0.28 } as const;
  * - lift: the slash raised, in cap heights, since the face's slash drops below the baseline further than it rises
  *   over the mark: raised, it overshoots the mark's top and its feet by the same.
  */
-export const productLockup = { space: 0.12, nudge: 0.065, lift: 0.1 } as const;
+export const productLockup = { space: 0.12, nudge: 0.065, lift: 0.155 } as const;
 
 /**
  * The app icon's geometry on a square of side size: the mark 60% of the tile wide (less inset on both sides), and
