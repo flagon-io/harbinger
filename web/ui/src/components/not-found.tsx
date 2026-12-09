@@ -9,7 +9,7 @@ export function NotFound({ home = "/" }: { home?: string }) {
       <Empty>
         <EmptyHeader>
           <p className="text-muted-foreground text-sm font-medium tracking-widest uppercase">404</p>
-          <EmptyTitle className="font-display text-3xl">There&apos;s nothing here</EmptyTitle>
+          <EmptyTitle className="type-heading text-3xl">There&apos;s nothing here</EmptyTitle>
           <EmptyDescription>The page doesn&apos;t exist, or you don&apos;t have access to it.</EmptyDescription>
         </EmptyHeader>
         <EmptyContent>

@@ -31,7 +31,7 @@ export default async function ReferenceGroup(props: PageProps<"/api/reference/[g
         </div>
       ) : (
         <>
-          <h1 className="mt-2 font-display text-4xl">{group.name}</h1>
+          <h1 className="mt-2 type-heading text-4xl">{group.name}</h1>
           {group.description && (
             <p className="mt-3 max-w-measure text-lg text-muted-foreground">
               <Inline text={group.description} />

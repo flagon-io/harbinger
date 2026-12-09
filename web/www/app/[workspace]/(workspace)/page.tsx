@@ -20,7 +20,7 @@ export default async function WorkspaceHome({ params }: PageProps<"/[workspace]"
   }
   return (
     <div className="flex flex-col gap-2">
-      <h1 className="font-display text-3xl">{res.data.name}</h1>
+      <h1 className="type-heading text-3xl">{res.data.name}</h1>
       <p className="text-muted-foreground">
         You&apos;re its {res.data.role}. Nothing&apos;s here yet: modules will add what a business works with.
       </p>

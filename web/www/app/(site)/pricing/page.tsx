@@ -398,7 +398,7 @@ export default function Pricing() {
         <div className="mx-auto flex max-w-page flex-col gap-10 px-4 py-16 md:px-6 md:py-20">
           <div className="flex max-w-measure flex-col gap-4">
             <p className="text-sm font-medium tracking-widest uppercase">Estimate</p>
-            <h2 id="estimate-title" className="font-display text-3xl text-balance md:text-5xl">
+            <h2 id="estimate-title" className="type-display text-3xl text-balance md:text-5xl">
               What would your month cost?
             </h2>
             <p className="text-lg text-pretty">

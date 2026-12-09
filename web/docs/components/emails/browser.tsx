@@ -117,7 +117,7 @@ export function EmailBrowser({
           Showing {email.name}
         </p>
         <header className="flex flex-col gap-3">
-          <h2 id="email-shown" className="font-display text-2xl text-foreground">
+          <h2 id="email-shown" className="type-heading text-2xl text-foreground">
             {email.name}
           </h2>
           <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-6 gap-y-2 rounded-xl border p-4 text-sm">

@@ -43,7 +43,7 @@ export default async function Page(props: PageProps<"/[...slug]">) {
         <header className="border-b pb-6">
           {section && <p className="text-sm font-semibold tracking-wide text-brand uppercase">{section.title}</p>}
           <div className="mt-2 flex items-start justify-between gap-3 sm:gap-6">
-            <h1 className="min-w-0 font-display text-3xl text-balance sm:text-4xl">{page.data.title}</h1>
+            <h1 className="min-w-0 type-heading text-3xl text-balance sm:text-4xl">{page.data.title}</h1>
             <div className="shrink-0 pt-0.5 sm:pt-1">
               <PageActions markdownUrl={`${page.url}.md`} pageUrl={`${urls().docs}${page.url}`} file={file} />
             </div>

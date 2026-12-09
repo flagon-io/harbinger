@@ -17,7 +17,7 @@ export default function Loading() {
             API reference
           </Link>
         </p>
-        <SkeletonText className="mt-2 w-48 font-display text-4xl" />
+        <SkeletonText className="mt-2 w-48 type-heading text-4xl" />
         <SkeletonText className="mt-3 w-full max-w-md text-lg" />
         <div className="mt-8 mb-4 flex max-w-measure flex-col rounded-xl border p-2">
           {[0, 1, 2].map((row) => (

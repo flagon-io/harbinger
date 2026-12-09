@@ -1,9 +1,11 @@
 /* Harbinger's design tokens, Flare with Acid: shadcn/ui's token names, every one set to the brand's colors, plus what's
    ours, each marked below: the brand's signal (`brand`), the agents' color (`agent`), success (`success`), the band
-   (`band`), four faces (`font-sans` for text, `font-display` for marketing's headlines, `font-mono` for code and IDs,
-   `font-wordmark` for the wordmark) and the layout's measures. An app imports this file once
-   (@import "@harbinger/ui/globals.css"), adds `@source` for its own files, and loads the faces with next/font into
-   --font-sans-face, --font-display-face, --font-mono-face and --font-wordmark-face.
+   (`band`), the faces (`font-sans` for text, `font-display` for marketing's headlines, `font-heading` for a reading
+   surface's titles, `font-mono` for code and IDs, `font-wordmark` for the wordmark), the two kinds of title
+   (`type-heading`, `type-display`) and the layout's measures. An app imports this file once
+   (@import "@harbinger/ui/globals.css"), adds `@source` for its own files, and loads the faces with next/font
+   (lib/fonts) into --font-sans-face, --font-display-face and --font-mono-face, and --font-wordmark-face if the
+   wordmark ever has a face of its own.
 
    Components read only variables, so a theme is a selector that sets some of them: dark mode is the `dark` variant,
    below. An explicit choice is `.light` or `.dark` on <html>, from the server (the theme's cookie) and next-themes
@@ -152,11 +154,15 @@
 
 @theme inline {
   --font-sans: var(--font-sans-face), ui-sans-serif, system-ui, sans-serif;
-  --font-display: var(--font-display-face), ui-serif, Georgia, serif;
+  /* The loud face, Big Shoulders in capitals (type-display, below): marketing's headlines, the wordmark and the MCP
+     page's. Reading surfaces (the docs, the app) never use it: their titles are type-heading. */
+  --font-display: var(--font-display-face), "Arial Narrow", ui-sans-serif, sans-serif;
+  /* The calm face for a reading surface's titles: the text's own, at a strong weight (type-heading, below). */
+  --font-heading: var(--font-sans-face), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-mono-face), ui-monospace, SFMono-Regular, Menlo, monospace;
   /* The wordmark's face, the one place to change it: Wordmark sets the name in it and sizes the mark from its cap
-     height. Without its own face it falls back to the display face. */
-  --font-wordmark: var(--font-wordmark-face, var(--font-display-face)), ui-serif, Georgia, serif;
+     height. Without its own face it is the display face. */
+  --font-wordmark: var(--font-wordmark-face, var(--font-display-face)), "Arial Narrow", ui-sans-serif, sans-serif;
 
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -233,6 +239,22 @@
   body {
     @apply bg-background text-foreground font-sans antialiased;
   }
+}
+
+/* Ours: the two kinds of title, so a page picks one by name rather than a face and a weight. `type-heading` is a reading
+   surface's (a docs page, the app): the text's face at a strong weight, calm. `type-display` is marketing's and the
+   wordmark's: Big Shoulders in capitals, loud, a headline that reads as a sign. Size and leading stay with the page
+   (text-*, leading-*), so they never conflict. */
+@utility type-heading {
+  font-family: var(--font-heading);
+  font-weight: 700;
+  letter-spacing: -0.015em;
+}
+@utility type-display {
+  font-family: var(--font-display);
+  font-weight: 800;
+  letter-spacing: 0.005em;
+  text-transform: uppercase;
 }
 
 /* Ours: what can be clicked shows the pointer. Tailwind v4's preflight dropped it from buttons, and shadcn's components

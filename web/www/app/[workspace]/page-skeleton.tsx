@@ -5,7 +5,7 @@ import { LoadingRegion, SkeletonText } from "@harbinger/ui/components/loading";
 export function PageSkeleton() {
   return (
     <LoadingRegion className="flex flex-col gap-2">
-      <SkeletonText className="w-64 font-display text-3xl" />
+      <SkeletonText className="w-64 type-heading text-3xl" />
       <div>
         <SkeletonText className="w-full max-w-md" />
         <SkeletonText className="w-full sm:hidden" />
