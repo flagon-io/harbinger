@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { SettingsSection } from "@harbinger/ui/components/settings-section";
 
 import { SettingsHeader } from "@/app/settings/_settings/settings-header";
-import { workspaceBySlug } from "@/lib/api";
+import { api, type Member, workspaceBySlug } from "@/lib/api";
 import { can } from "@/lib/workspaces";
 
 import { DangerZone } from "./danger-zone";
@@ -21,6 +21,12 @@ export default async function GeneralPage({ params }: PageProps<"/[workspace]/se
   }
   const workspace = res.data;
   const editable = can(workspace.role, "rename") || can(workspace.role, "administer");
+  // Who an owner can hand it to: anyone in it who isn't an owner already, of its first 100.
+  let candidates: Member[] | undefined;
+  if (can(workspace.role, "manageOwners")) {
+    const members = await api<Member[]>("GET", `/workspaces/${workspace.id}/members?limit=100`);
+    candidates = members.ok ? members.data.filter((m) => m.role !== "owner") : undefined;
+  }
   return (
     <>
       <SettingsHeader title="General">
@@ -38,7 +44,7 @@ export default async function GeneralPage({ params }: PageProps<"/[workspace]/se
         >
           <WorkspaceForm workspace={workspace} />
         </SettingsSection>
-        <DangerZone workspace={workspace} />
+        <DangerZone workspace={workspace} candidates={candidates} />
       </div>
     </>
   );

@@ -45,6 +45,43 @@ export type Workspace = {
   created_at: string;
 };
 
+/** Someone in a workspace, with what identity says of them, as everyone in it sees them. */
+export type Member = {
+  id: string;
+  name: string | null;
+  email: string;
+  avatar_url: string | null;
+  role: Workspace["role"];
+  joined_at: string;
+};
+
+/** An invitation to a workspace waiting for its answer, as its owners and admins see it: to an address or an account. */
+export type Invitation = {
+  id: string;
+  email: string | null;
+  user_id: string | null;
+  invitee_name: string | null;
+  role: Workspace["role"];
+  invited_by: string;
+  invited_by_name: string | null;
+  created_at: string;
+  sent_at: string;
+  expires_at: string;
+};
+
+/** An invitation as the person it's for sees it: to what, as what, from whom, until when. */
+export type MyInvitation = {
+  id: string;
+  workspace_id: string;
+  workspace_name: string;
+  workspace_slug: string;
+  role: Workspace["role"];
+  email: string | null;
+  invited_by_name: string | null;
+  invited_by_email: string | null;
+  expires_at: string;
+};
+
 export type Session = { token: string; expires_at: string; user: User };
 
 function origin(): string {

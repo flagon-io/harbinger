@@ -1,6 +1,6 @@
 "use client";
 
-import { LogOutIcon, Trash2Icon } from "lucide-react";
+import { CrownIcon, LogOutIcon, Trash2Icon } from "lucide-react";
 import { type FormEvent, useState } from "react";
 
 import { ConfirmButton } from "@harbinger/ui/components/confirm-button";
@@ -22,18 +22,31 @@ import type { ActionResult } from "@/app/settings/_settings/action-result";
 import { FailedAlert } from "@/app/settings/_settings/failed-alert";
 import { ListRow, SettingsList } from "@/app/settings/_settings/list-row";
 import { useStepUp } from "@/app/settings/_settings/step-up";
-import type { Workspace } from "@/lib/api";
+import type { Member, Workspace } from "@/lib/api";
 import { errorFor, formMessage } from "@/lib/forms";
 import { can } from "@/lib/workspaces";
 
 import { deleteWorkspace, leaveWorkspace } from "./actions";
+import { TransferOwnership } from "./transfer-ownership";
 
-// What can't be undone: leaving the workspace (anyone, but never its last owner, who makes someone else an owner
-// first), and deleting it (its owners alone).
-export function DangerZone({ workspace }: { workspace: Workspace }) {
+// What can't be undone: handing the workspace over (its owners, to another member), leaving it (anyone, but never
+// its last owner, who hands it over first), and deleting it (its owners alone). candidates are who it can go to.
+export function DangerZone({ workspace, candidates }: { workspace: Workspace; candidates?: Member[] }) {
   return (
     <SettingsSection id="danger" title="Danger zone" destructive>
       <SettingsList label="Danger zone">
+        {candidates && (
+          <ListRow
+            icon={<CrownIcon />}
+            title="Transfer ownership"
+            description={
+              candidates.length > 0
+                ? "Make another member an owner, and become an admin yourself."
+                : "There's nobody else in it to hand it to yet: invite someone first."
+            }
+            actions={<TransferOwnership workspace={workspace} candidates={candidates} />}
+          />
+        )}
         <ListRow
           icon={<LogOutIcon />}
           title="Leave this workspace"
