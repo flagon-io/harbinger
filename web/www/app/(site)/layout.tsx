@@ -10,6 +10,7 @@ import { buttonVariants } from "@harbinger/ui/components/ui/button";
 import { Skeleton } from "@harbinger/ui/components/ui/skeleton";
 
 import { Footer } from "./footer";
+import { NavLink } from "./nav-link";
 import { SiteLogo } from "./site-logo";
 import { SiteMenu } from "./site-menu";
 import { mainLinks } from "@/lib/marketing";
@@ -71,9 +72,9 @@ async function Header() {
   const nav = (
     <nav aria-label="Main" className="flex items-center gap-1 max-lg:hidden">
       {mainLinks.map((link) => (
-        <Link key={link.href} href={link.href} className={buttonVariants({ variant: "ghost" })}>
+        <NavLink key={link.href} href={link.href} className={buttonVariants({ variant: "ghost" })}>
           {link.label}
-        </Link>
+        </NavLink>
       ))}
       {docs()}
     </nav>
