@@ -392,6 +392,55 @@ test.describe("signed in", () => {
     await page.getByRole("button", { name: "Expand sidebar" }).click();
   });
 
+  // The workspace and its settings share one frame: going between them changes the sidebar's pages, never its foot.
+  // Your account there is the same element all the way, never loaded again behind its skeleton.
+  test("going to the workspace's settings and back keeps the sidebar's account as it was", async ({ page }) => {
+    await visit(page, `${origins.app}/${workspace}`);
+    const footer = page.locator("[data-sidebar=footer]").filter({ visible: true });
+    const account = footer.locator("[data-sidebar-account] [aria-haspopup=menu]");
+    await expect(account).toBeVisible();
+    await account.evaluate((el) => (el.dataset.kept = "yes"));
+    // Any skeleton drawn in the foot from here on.
+    await footer.evaluate((el) => {
+      const seen: string[] = [];
+      (window as unknown as { footSkeletons: string[] }).footSkeletons = seen;
+      new MutationObserver(() => {
+        if (el.querySelector("[data-skeleton]")) seen.push("skeleton");
+      }).observe(el, { childList: true, subtree: true });
+    });
+    const resources = page.getByRole("navigation", { name: "Resources" });
+    await expect(resources.getByRole("link", { name: "Status, on the status page" })).toBeVisible();
+    await resources.evaluate((el) => (el.dataset.kept = "yes"));
+
+    await page.getByRole("link", { name: "Settings", exact: true }).click();
+    await expect(page).toHaveURL(`${origins.app}/${workspace}/settings`);
+    await expect(page.getByRole("navigation", { name: "Workspace settings" })).toBeVisible();
+    await page.getByRole("link", { name: /Back to the workspace/ }).click();
+    await expect(page).toHaveURL(`${origins.app}/${workspace}`);
+    await expect(page.getByRole("navigation", { name: "Workspace" })).toBeVisible();
+
+    expect(await account.evaluate((el) => el.dataset.kept), "the same account, not a new one").toBe("yes");
+    expect(await resources.evaluate((el) => el.dataset.kept), "the same resources, not new ones").toBe("yes");
+    expect(await page.evaluate(() => (window as unknown as { footSkeletons: string[] }).footSkeletons)).toEqual([]);
+  });
+
+  // The product's resources sit in every sidebar's foot, each leaving the app and saying where for; collapsed, their
+  // tooltips name them.
+  test("every sidebar has the product's resources at its foot", async ({ page }) => {
+    for (const path of [`/${workspace}`, `/${workspace}/settings`, "/settings"]) {
+      await visit(page, origins.app + path);
+      const resources = page.getByRole("navigation", { name: "Resources" });
+      for (const name of ["Docs, on the docs site", "Status, on the status page", "Help, by email"]) {
+        await expect(resources.getByRole("link", { name, exact: true })).toBeVisible();
+      }
+      await expect(resources.locator("[data-status=unknown]")).toHaveCount(1);
+    }
+    await page.getByRole("button", { name: "Collapse sidebar" }).click();
+    await page.getByRole("link", { name: "Status, on the status page" }).hover();
+    await expect(page.locator("[data-slot=tooltip-content]", { hasText: /^Status$/ })).toBeVisible();
+    await page.getByRole("button", { name: "Expand sidebar" }).click();
+  });
+
   // A workspace and a person's own settings never mix: the workspace's sidebar and its settings' link only under the
   // workspace's address, or to the docs, never to anyone's own settings (/settings) or elsewhere in the app; and your
   // settings link only to your own, never into a workspace. The account menu is the way between them.

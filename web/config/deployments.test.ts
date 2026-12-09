@@ -3,12 +3,12 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { comingSoon, cookieDomain, securityContact } from "./index.ts";
+import { comingSoon, cookieDomain, resourceUrl, securityContact } from "./index.ts";
 
 // What an install may leave out, our own deployments (.deploy/fly) say outright: the launch switch, the domain their
-// sites share cookies on, where to report a vulnerability, and who makes Harbinger, in every email's footer. Left out
-// of one of ours, each would quietly take an install's default (open, host-only cookies, the policy page, no
-// attribution), so each is held here.
+// sites share cookies on, where to report a vulnerability, where to ask for help, and who makes Harbinger, in every
+// email's footer. Left out of one of ours, each would quietly take an install's default (open, host-only cookies, the
+// policy page, no Help, no attribution), so each is held here.
 
 const fly = join(import.meta.dirname, "..", "..", ".deploy", "fly");
 
@@ -43,6 +43,14 @@ test("every deployed site names the domain its cookies are shared on, and where 
       assert.ok(env.SECURITY_CONTACT, `${environment}'s ${app} sets SECURITY_CONTACT`);
       assert.equal(securityContact(env, null), env.SECURITY_CONTACT);
     }
+  }
+});
+
+test("every deployed app says where to ask for help", () => {
+  for (const environment of environments) {
+    const env = flyEnv(environment, "app");
+    assert.ok(env.SUPPORT_URL, `${environment}'s app sets SUPPORT_URL`);
+    assert.equal(resourceUrl(env, "support"), env.SUPPORT_URL);
   }
 });
 

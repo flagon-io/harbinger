@@ -22,6 +22,8 @@ kill_timeout = 15
   TERMS_OF_SERVICE_URL = "https://useharbinger.com/terms"
   PRIVACY_POLICY_URL = "https://useharbinger.com/privacy"
   SECURITY_POLICY_URL = "https://useharbinger.com/security"
+  # Where the sidebars' Help leads: Flagon's address for anything without one of its own (www's contact page).
+  SUPPORT_URL = "mailto:hey@useharbinger.com"
   # Closed until launch: every page of the app goes to www's coming-soon page, and only its probes answer. Launching
   # is this line set to "false" (docs/engineering/deployment.md#launching).
   COMING_SOON = "true"

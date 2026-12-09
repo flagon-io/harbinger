@@ -21,6 +21,8 @@ kill_timeout = 15
   TERMS_OF_SERVICE_URL = "https://useharbinger.dev/terms"
   PRIVACY_POLICY_URL = "https://useharbinger.dev/privacy"
   SECURITY_POLICY_URL = "https://useharbinger.dev/security"
+  # Where the sidebars' Help leads: Flagon's address for anything without one of its own (www's contact page).
+  SUPPORT_URL = "mailto:hey@useharbinger.com"
   # Open: staging is where everything is tried, launched or not.
   COMING_SOON = "false"
   # The origin lock (docs/engineering/deployment.md#the-edge): only requests through Cloudflare, which sends the

@@ -19,6 +19,8 @@ import {
   policyUrl,
   productionText,
   productionUrls,
+  resourceSettings,
+  resourceUrl,
   responseHeaders,
   robotsRules,
   securityContact,
@@ -211,6 +213,58 @@ test("security.txt's contact is the install's own: its SECURITY_CONTACT, else it
       () => securityContact({ ...env, SECURITY_CONTACT: contact }, policy),
       (err: Error) => err.message.startsWith("SECURITY_CONTACT is ") && !err.message.includes(contact),
       contact,
+    );
+  }
+});
+
+test("the status page and support are optional: unset or blank, there's none, and no link to one", () => {
+  for (const env of [{ APP_ENV: "production" }, { APP_ENV: "local" }]) {
+    for (const resource of ["status", "support"] as const) {
+      assert.equal(resourceUrl(env, resource), null);
+      assert.equal(resourceUrl({ ...env, [resourceSettings[resource]]: " " }, resource), null);
+    }
+  }
+  assert.throws(() => resourceUrl({}, "status"), /APP_ENV is not set/);
+});
+
+test("the status page is a URL, path and all, and HTTPS outside local and test", () => {
+  const env = { APP_ENV: "production" };
+  assert.equal(
+    resourceUrl({ ...env, STATUS_PAGE_URL: "https://status.example.com" }, "status"),
+    "https://status.example.com",
+  );
+  assert.equal(
+    resourceUrl({ ...env, STATUS_PAGE_URL: "https://example.com/status/" }, "status"),
+    "https://example.com/status",
+  );
+  assert.equal(
+    resourceUrl({ APP_ENV: "local", STATUS_PAGE_URL: "http://status.test" }, "status"),
+    "http://status.test",
+  );
+  for (const value of [
+    "status.example.com",
+    "http://status.example.com",
+    "https://status.example.com/?q=1",
+    "mailto:status@example.com",
+    "none",
+  ]) {
+    assert.throws(
+      () => resourceUrl({ ...env, STATUS_PAGE_URL: value }, "status"),
+      (err: Error) => err.message.startsWith("STATUS_PAGE_URL is ") && !err.message.includes(value),
+      value,
+    );
+  }
+});
+
+test("support is an https URL or a mailto: address", () => {
+  const env = { APP_ENV: "production" };
+  assert.equal(resourceUrl({ ...env, SUPPORT_URL: "https://example.com/help" }, "support"), "https://example.com/help");
+  assert.equal(resourceUrl({ ...env, SUPPORT_URL: "mailto:help@example.com" }, "support"), "mailto:help@example.com");
+  for (const value of ["help@example.com", "mailto:nobody", "http://example.com/help", "ftp://example.com"]) {
+    assert.throws(
+      () => resourceUrl({ ...env, SUPPORT_URL: value }, "support"),
+      (err: Error) => err.message.startsWith("SUPPORT_URL is ") && !err.message.includes(value),
+      value,
     );
   }
 });

@@ -6,7 +6,6 @@ import {
   CreditCardIcon,
   HistoryIcon,
   SlidersHorizontalIcon,
-  XIcon,
   type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
@@ -21,15 +20,10 @@ import {
   BreadcrumbPage,
   BreadcrumbSeparator,
 } from "@harbinger/ui/components/ui/breadcrumb";
-import { Button } from "@harbinger/ui/components/ui/button";
 import { Separator } from "@harbinger/ui/components/ui/separator";
-import { SidebarResizeHandle } from "@harbinger/ui/components/resizable-sidebar";
 import {
-  Sidebar,
-  SidebarFooter,
   SidebarGroup,
   SidebarGroupLabel,
-  SidebarHeader,
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
@@ -37,10 +31,7 @@ import {
   useSidebar,
 } from "@harbinger/ui/components/ui/sidebar";
 
-import { CollapseButton } from "@/app/_shell/collapse-button";
 import { HomeCrumb } from "@/app/_shell/home-crumb";
-import { useRememberWorkspace } from "@/app/_shell/remember-workspace";
-import { SidebarScroll } from "@/app/_shell/sidebar-scroll";
 import { SoonItem } from "@/app/_shell/soon";
 import { currentSection, type SectionGroup } from "@/lib/sections";
 
@@ -79,77 +70,57 @@ function useSlug(): string {
 const row = "max-md:h-11";
 const active = "data-active:bg-brand-tint data-active:text-brand data-active:hover:text-brand";
 
-// A workspace's settings' sidebar, in place of the workspace's own, as your settings have theirs: the way back to
-// the workspace at the top, the pages in their groups, and you at the foot. It notes the workspace as the one you were
-// last in, as the workspace's own sidebar does. header and footer are the server's; so is billing, streamed in where
-// the install bills (BillingNav), since only the API knows.
-export function WorkspaceSettingsSidebar({
-  header,
-  footer,
+// A workspace's settings' pages in its sidebar, in place of the workspace's own (WorkspaceSidebar draws the rest: the
+// way back at its top, and its foot, unchanged), as your settings have theirs. Going to a page calls onNavigate, which
+// closes a phone's sheet. billing is the server's, streamed in where the install bills (BillingNav), since only the API
+// knows.
+export function WorkspaceSettingsNav({
+  slug,
+  pathname,
+  onNavigate,
   billing,
 }: {
-  header: ReactNode;
-  footer: ReactNode;
+  slug: string;
+  pathname: string;
+  onNavigate: () => void;
   billing?: ReactNode;
 }) {
-  const slug = useSlug();
-  useRememberWorkspace(slug);
-  const pathname = usePathname();
-  const { isMobile, setOpenMobile } = useSidebar();
   const groups = workspaceSettingsGroups(slug);
   const current = currentSection(groups, `/${slug}/settings`, pathname);
-  const close = () => isMobile && setOpenMobile(false);
   return (
-    <Sidebar collapsible="icon" variant="inset">
-      <SidebarHeader className="max-md:flex-row max-md:items-center">
-        <div className="min-w-0 flex-1">{header}</div>
-        {isMobile && (
-          <Button variant="ghost" size="icon" className="size-11" aria-label="Close menu" onClick={close}>
-            <XIcon />
-          </Button>
-        )}
-      </SidebarHeader>
-      <SidebarScroll>
-        <nav aria-label="Workspace settings">
-          {groups.map((group, i) => (
-            <SidebarGroup key={group.title ?? i}>
-              {group.title && <SidebarGroupLabel render={<h2 />}>{group.title}</SidebarGroupLabel>}
-              <SidebarMenu>
-                {group.sections.map((section) =>
-                  section.href ? (
-                    <SidebarMenuItem key={section.label}>
-                      <SidebarMenuButton
-                        isActive={section === current}
-                        tooltip={section.label}
-                        className={`${row} ${active}`}
-                        render={
-                          <Link
-                            href={section.href}
-                            aria-current={section === current ? "page" : undefined}
-                            onClick={close}
-                          />
-                        }
-                      >
-                        <section.icon />
-                        <span>{section.label}</span>
-                      </SidebarMenuButton>
-                    </SidebarMenuItem>
-                  ) : (
-                    <SoonItem key={section.label} label={section.label} icon={section.icon} />
-                  ),
-                )}
-              </SidebarMenu>
-            </SidebarGroup>
-          ))}
-          {billing}
-        </nav>
-      </SidebarScroll>
-      <SidebarFooter>
-        <CollapseButton />
-        {footer}
-      </SidebarFooter>
-      <SidebarResizeHandle />
-    </Sidebar>
+    <nav aria-label="Workspace settings">
+      {groups.map((group, i) => (
+        <SidebarGroup key={group.title ?? i}>
+          {group.title && <SidebarGroupLabel render={<h2 />}>{group.title}</SidebarGroupLabel>}
+          <SidebarMenu>
+            {group.sections.map((section) =>
+              section.href ? (
+                <SidebarMenuItem key={section.label}>
+                  <SidebarMenuButton
+                    isActive={section === current}
+                    tooltip={section.label}
+                    className={`${row} ${active}`}
+                    render={
+                      <Link
+                        href={section.href}
+                        aria-current={section === current ? "page" : undefined}
+                        onClick={onNavigate}
+                      />
+                    }
+                  >
+                    <section.icon />
+                    <span>{section.label}</span>
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
+              ) : (
+                <SoonItem key={section.label} label={section.label} icon={section.icon} />
+              ),
+            )}
+          </SidebarMenu>
+        </SidebarGroup>
+      ))}
+      {billing}
+    </nav>
   );
 }
 
