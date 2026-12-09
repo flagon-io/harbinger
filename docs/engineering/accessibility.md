@@ -3,11 +3,12 @@ title: Accessibility checks
 description: What checks each page's accessibility, how to run the checks locally, and how to allow a known exception.
 kind: how-to
 owner: "@syntaqx"
-reviewed: 2026-12-08
+reviewed: 2026-12-09
 ---
 
 Accessibility is checked twice on every pull request: in the code, by lint, and in the browser, by the Accessibility
-job, which is `make a11y`.
+job, which is `make a11y`. What we promise the people who use Harbinger, and how they report a barrier, is in
+[ACCESSIBILITY.md](../../ACCESSIBILITY.md): keep it true to what these checks do.
 
 ## In the code
 
