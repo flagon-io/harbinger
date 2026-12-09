@@ -54,6 +54,12 @@ const WidthContext = createContext<SidebarWidthContext | null>(null);
  * before the sidebar changed in another (a page prefetched, or kept from before): collapse the workspace's sidebar,
  * go to its settings, and theirs was open. The first render still takes the server's values, which the cookies gave,
  * so hydration matches.
+ *
+ * Put right that way, the sidebar changes at once, never easing. A layout shown again is shown as it was, and the
+ * commit that shows it reads the page's layout before the cookies' state is drawn (React keeping focus on the link
+ * you followed, the router scrolling), so the browser has already styled the stale sidebar and would ease from it:
+ * collapsing, or opening, as you arrive. While it's put right, `data-settling` turns the sidebar's transitions off
+ * (globals.css), its new styles are applied, and they come back with nothing left to ease.
  */
 export function ResizableSidebarProvider({
   defaultWidth,
@@ -62,7 +68,7 @@ export function ResizableSidebarProvider({
   onOpenChange,
   style,
   ...props
-}: ComponentProps<typeof SidebarProvider> & {
+}: Omit<ComponentProps<typeof SidebarProvider>, "ref"> & {
   /** The width it starts at, in pixels, from the cookie; undefined for shadcn's 16rem. */
   defaultWidth?: number;
 }) {
@@ -76,14 +82,33 @@ export function ResizableSidebarProvider({
     },
     [onOpenChange],
   );
+  // What's drawn. A layout shown again isn't rendered again, so the effect below compares the cookies with this.
+  const drawn = useRef({ open, width });
+  useLayoutEffect(() => {
+    drawn.current = { open, width };
+  }, [open, width]);
+  const wrapper = useRef<HTMLDivElement>(null);
+  const [settling, setSettling] = useState(false);
   // What the cookies say now, whatever the server said when this layout was drawn.
   useLayoutEffect(() => {
     const state = cookieValue(document.cookie, SIDEBAR_STATE_COOKIE);
-    if (state !== undefined) {
-      setOpenState(state !== "false");
+    const nextOpen = state === undefined ? drawn.current.open : state !== "false";
+    const nextWidth = parseSidebarWidth(cookieValue(document.cookie, SIDEBAR_WIDTH_COOKIE));
+    if (nextOpen === drawn.current.open && nextWidth === drawn.current.width) {
+      return;
     }
-    setWidthState(parseSidebarWidth(cookieValue(document.cookie, SIDEBAR_WIDTH_COOKIE)));
+    setSettling(true);
+    setOpenState(nextOpen);
+    setWidthState(nextWidth);
   }, []);
+  // Put right with the transitions off: reading the layout applies the new styles now, before they're back on.
+  useLayoutEffect(() => {
+    if (!settling) {
+      return;
+    }
+    wrapper.current?.getBoundingClientRect();
+    setSettling(false);
+  }, [settling]);
   const [resizing, setResizing] = useState(false);
   const setWidth = useCallback((next: number | undefined, persist = true) => {
     setWidthState(next);
@@ -97,7 +122,9 @@ export function ResizableSidebarProvider({
       <SidebarProvider
         open={open}
         onOpenChange={setOpen}
+        ref={wrapper}
         data-resizing={resizing || undefined}
+        data-settling={settling || undefined}
         // Only a chosen width: shadcn's provider puts its own first, and an undefined one here would unset it.
         style={(width === undefined ? style : { "--sidebar-width": `${width}px`, ...style }) as CSSProperties}
         {...props}
