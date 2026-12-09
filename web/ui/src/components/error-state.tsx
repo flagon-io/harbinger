@@ -16,6 +16,7 @@ export function ErrorState({
   reference,
   details,
   onRetry,
+  retryLabel = "Try again",
   home = "/",
   homeLabel = "Go home",
   display = false,
@@ -28,6 +29,7 @@ export function ErrorState({
   /** the error itself, for a developer: errorDetails gives it only where APP_ENV is local */
   details?: ErrorDetails;
   onRetry?: () => void;
+  retryLabel?: string;
   /** where the way home leads; null leaves the link out */
   home?: string | null;
   homeLabel?: string;
@@ -57,7 +59,7 @@ export function ErrorState({
           {onRetry && (
             <Button onClick={onRetry}>
               <RotateCwIcon data-icon="inline-start" />
-              Try again
+              {retryLabel}
             </Button>
           )}
           {home !== null && (
@@ -131,6 +133,15 @@ export function errorDetails(error: unknown, appEnv: string | undefined): ErrorD
   return { message: String(error) };
 }
 
+/**
+ * Whether what was thrown is Next.js's UnrecognizedActionError: the server has no Server Action by the name the page
+ * called. Read by its name, as next/navigation's unstable_isUnrecognizedActionError reads its class, so the design
+ * system needn't load Next.js to check.
+ */
+export function unrecognizedAction(error: unknown): boolean {
+  return error instanceof Error && error.name === "UnrecognizedActionError";
+}
+
 const AppEnv = createContext<string | undefined>(undefined);
 
 /**
@@ -145,6 +156,10 @@ export function ErrorEnvironment({ appEnv, children }: { appEnv: string | undefi
  * An app's error.tsx: reports what it caught to error tracking (PostHog's exceptions, scrubbed as every event is),
  * then shows ErrorState with the error's reference and the way to try again. React logs the error to the console
  * itself, and in `next dev` the overlay shows it with its stack: this neither catches nor logs it again.
+ *
+ * A Server Action the server doesn't have is no fault: the page was loaded before a deploy that renamed, moved or
+ * removed it, and only loading the page again brings the new one (docs/engineering/deployment.md#across-a-deploy).
+ * That says so, and reloads rather than retries, and isn't reported.
  */
 export function ErrorBoundaryPage({
   error,
@@ -152,12 +167,24 @@ export function ErrorBoundaryPage({
   ...props
 }: { error: unknown; retry: () => void } & Omit<
   ComponentProps<typeof ErrorState>,
-  "reference" | "details" | "onRetry"
+  "reference" | "details" | "onRetry" | "retryLabel"
 >) {
   const appEnv = useContext(AppEnv);
+  const updated = unrecognizedAction(error);
   useEffect(() => {
-    analytics.captureException(error);
-  }, [error]);
+    if (!updated) analytics.captureException(error);
+  }, [error, updated]);
+  if (updated) {
+    return (
+      <ErrorState
+        title="Harbinger was just updated"
+        description="This page is from the version before. Reload it, then try again."
+        onRetry={() => window.location.reload()}
+        retryLabel="Reload"
+        {...props}
+      />
+    );
+  }
   return (
     <ErrorState reference={errorReference(error)} details={errorDetails(error, appEnv)} onRetry={retry} {...props} />
   );

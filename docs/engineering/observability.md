@@ -81,7 +81,7 @@ page), but it's kept with the secrets anyway, so it's set in one place and never
 
 The browser's exceptions are minified until PostHog has the source maps. On `main`, CI builds each web app with them
 and uploads them with PostHog's CLI, then deletes them, so they're never served
-([`web/config/sourcemaps.sh`](../../web/config/sourcemaps.sh)). The upload needs a personal API key with PostHog's
+([`web/config/build.sh`](../../web/config/build.sh)). The upload needs a personal API key with PostHog's
 "Source map upload" scope alone, as the GitHub Actions secret `POSTHOG_PERSONAL_API_KEY`; without it (a fork, a pull
 request, a self-hoster) the build is the same, with no maps. The project (802872) and PostHog's host are build
 arguments in [`.github/actions/image`](../../.github/actions/image/action.yml).

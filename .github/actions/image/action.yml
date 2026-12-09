@@ -26,6 +26,11 @@ inputs:
       A web app's: the PostHog personal API key its browser source maps are uploaded with
       (docs/engineering/observability.md#source-maps). Without it, none are made or uploaded.
     default: ""
+  server-actions-key:
+    description: >-
+      A web app's: the Server Actions key it's built with, the same on every build, so a form opened before a deploy
+      still submits after it (docs/engineering/deployment.md#across-a-deploy). Needed to push a web app.
+    default: ""
 
 outputs:
   image:
@@ -43,6 +48,19 @@ runs:
       run: |
         if [ -z "$FLY_API_TOKEN" ]; then
           echo "::error::No deploy token for harbinger-staging-${{ inputs.app }}: see docs/engineering/deployment.md#secrets"
+          exit 1
+        fi
+
+    # A web app built with a key of its own would rename every Server Action, and each form open as it deploys would
+    # fail: one that ships is never built without the shared key.
+    - name: Check the Server Actions key is set
+      if: inputs.push == 'true' && inputs.app != 'api'
+      shell: bash
+      env:
+        SERVER_ACTIONS_KEY: ${{ inputs.server-actions-key }}
+      run: |
+        if [ -z "$SERVER_ACTIONS_KEY" ]; then
+          echo "::error::No Server Actions key for ${{ inputs.app }}: see docs/engineering/deployment.md#secrets"
           exit 1
         fi
 
@@ -65,13 +83,14 @@ runs:
         file: ${{ inputs.dockerfile }}
         target: ${{ inputs.target }}
         # The web apps' source maps go to Flagon's PostHog project, on its US cloud, when there's a key
-        # (web/config/sourcemaps.sh); the API's Dockerfile has no use for these.
+        # (web/config/build.sh); the API's Dockerfile has no use for these.
         build-args: |
           VERSION=${{ github.sha }}
           POSTHOG_CLI_PROJECT_ID=802872
           POSTHOG_CLI_HOST=https://us.posthog.com
         secrets: |
           posthog_cli_api_key=${{ inputs.posthog-api-key }}
+          server_actions_key=${{ inputs.server-actions-key }}
         tags: registry.fly.io/harbinger-staging-${{ inputs.app }}:${{ github.sha }}
         load: true
         provenance: false

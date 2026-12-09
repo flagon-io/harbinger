@@ -108,6 +108,26 @@ when nothing changes too, CI runs on `main` every Monday at 06:00 UTC: it tests,
 critical vulnerability found since the last build fails it) and deploys them to staging alone. Production gets them
 with the next change to `main`, through staging as always.
 
+### Across a deploy
+
+A page loaded before a deploy keeps running the old build's code in the browser while the server runs the new one, and
+during a rolling deploy each request may reach either. Next.js handles a page's navigations itself: when the server's
+build isn't the page's, it loads the next page in full. Server Actions, which every form in the app submits through,
+are called by a name Next.js makes from a key, and unless it's given one, each build makes its own: every deploy
+would rename every action, and any form open as it landed would fail.
+
+So every image that ships is built with one key, `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY`, the same for every build and
+every environment ([`web/config/build.sh`](../../web/config/build.sh), from the GitHub Actions secret of that name). An
+action keeps its name from one deploy to the next, even when its code changes, so a form opened before a deploy submits
+to the new build as it would have to the old one. The key also encrypts the values an action closes over on their way
+through the browser, so every server must hold the same one; it's in the build's output, never in a setting at runtime.
+CI refuses to push a web app's image without it.
+
+Only an action that's renamed, moved to another file or removed is gone for the pages loaded before: submitting one
+says "Harbinger was just updated" and offers to reload the page (`ErrorBoundaryPage` in
+[`web/ui`](../../web/ui/src/components/error-state.tsx)), rather than the error page. What was typed into that form is
+lost on reload, so a change that renames or moves an action the app's forms call lands knowing it.
+
 ### Images: scanned and deployed by digest, not yet signed
 
 Each image lives only in its app's repository in Fly's registry, and is neither signed nor attested.
@@ -274,6 +294,14 @@ done
 
 `POSTHOG_PERSONAL_API_KEY` is a GitHub Actions secret, not Fly's: a PostHog personal API key with the "Source map
 upload" scope alone, which CI uploads the web apps' source maps with ([observability](observability.md#source-maps)).
+
+`NEXT_SERVER_ACTIONS_ENCRYPTION_KEY` is a GitHub Actions secret too: the key every web app that ships is built with
+([across a deploy](#across-a-deploy)), 32 random bytes in base64, made once and never printed. Changing it renames
+every Server Action, as a build without it would, so it's changed only when it must be:
+
+```sh
+openssl rand -base64 32 | gh secret set NEXT_SERVER_ACTIONS_ENCRYPTION_KEY --repo flagon-io/harbinger
+```
 
 ### 3. Postgres
 

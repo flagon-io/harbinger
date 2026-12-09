@@ -26,22 +26,23 @@ COPY web web
 # The team's docs, which the docs site compiles into its pages (web/docs/lib/source.ts).
 COPY docs docs
 ENV NEXT_TELEMETRY_DISABLED=1
-# Each build uploads its browser source maps to PostHog, then deletes them, only when it's given a key to upload them
-# with: the BuildKit secret posthog_cli_api_key, which CI passes on main and nothing else does
-# (web/config/sourcemaps.sh). The project and PostHog's host are build arguments, the same on every build, so the
-# build's cache holds.
+# Each build is web/config/build.sh, given two BuildKit secrets, which CI passes on main and nothing else does:
+# server_actions_key, the Server Actions key that keeps a form open across a deploy working
+# (docs/engineering/deployment.md#across-a-deploy), and posthog_cli_api_key, which its browser source maps are uploaded
+# to PostHog with, then deleted. Without them, it's a plain build. The project and PostHog's host are build arguments,
+# the same on every build, so the build's cache holds.
 
 FROM deps AS build-www
 ARG POSTHOG_CLI_PROJECT_ID="" POSTHOG_CLI_HOST=""
-RUN --mount=type=secret,id=posthog_cli_api_key,env=POSTHOG_CLI_API_KEY web/config/sourcemaps.sh www
+RUN --mount=type=secret,id=server_actions_key,env=NEXT_SERVER_ACTIONS_ENCRYPTION_KEY --mount=type=secret,id=posthog_cli_api_key,env=POSTHOG_CLI_API_KEY web/config/build.sh www
 
 FROM deps AS build-app
 ARG POSTHOG_CLI_PROJECT_ID="" POSTHOG_CLI_HOST=""
-RUN --mount=type=secret,id=posthog_cli_api_key,env=POSTHOG_CLI_API_KEY web/config/sourcemaps.sh app
+RUN --mount=type=secret,id=server_actions_key,env=NEXT_SERVER_ACTIONS_ENCRYPTION_KEY --mount=type=secret,id=posthog_cli_api_key,env=POSTHOG_CLI_API_KEY web/config/build.sh app
 
 FROM deps AS build-docs
 ARG POSTHOG_CLI_PROJECT_ID="" POSTHOG_CLI_HOST=""
-RUN --mount=type=secret,id=posthog_cli_api_key,env=POSTHOG_CLI_API_KEY web/config/sourcemaps.sh docs
+RUN --mount=type=secret,id=server_actions_key,env=NEXT_SERVER_ACTIONS_ENCRYPTION_KEY --mount=type=secret,id=posthog_cli_api_key,env=POSTHOG_CLI_API_KEY web/config/build.sh docs
 
 FROM gcr.io/distroless/nodejs26-debian13:nonroot AS runtime
 ARG VERSION=dev
