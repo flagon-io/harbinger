@@ -26,6 +26,7 @@ import (
 	"strings"
 	"syscall"
 	"time"
+	"uuid"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -73,6 +74,7 @@ func newPlatform(pool *pgxpool.Pool, sender mail.Sender, pwned identity.PwnedPas
 	p.appsClient = appsclient.New(rpc.InProcess(p.apps.Internal()))
 	p.tenantsClient = tenantsclient.New(rpc.InProcess(p.tenants.Internal()))
 	p.identityClient = identityclient.New(rpc.InProcess(p.identity.Internal()))
+	p.apps.WithPeople(p.tenantsClient, teller{p.identityClient})
 	return p
 }
 
@@ -85,6 +87,13 @@ func (p platform) services() []service.Service {
 func (p platform) edge() server.Edge {
 	return server.Edge{Credentials: credentials{identity: p.identityClient, apps: p.appsClient},
 		Workspaces: p.tenantsClient, Limits: p.limits}
+}
+
+// teller is apps' way to email a person (apps.Teller): the identity client.
+type teller struct{ identity *identityclient.Client }
+
+func (t teller) Tell(ctx context.Context, user uuid.UUID, m mail.Message) error {
+	return t.identity.Tell(ctx, identityclient.Message{User: user, Subject: m.Subject, Text: m.Text})
 }
 
 // credentials routes a secret to the service that issued it, by its prefix: an OAuth access token (hba_) to apps,
@@ -110,6 +119,7 @@ func (p *platform) connect(in config.Internal) {
 	if u := in.URLs["identity"]; u != "" {
 		p.identityClient = identityclient.New(rpc.Remote(u, in.Token))
 	}
+	p.apps.WithPeople(p.tenantsClient, teller{p.identityClient})
 }
 
 // internal is each service's internal handler, by name: what the internal listener serves (rpc.Serve).

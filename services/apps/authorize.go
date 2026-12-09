@@ -223,8 +223,16 @@ func (s *Service) decideAuthorizationRequest(ctx context.Context, in *decideInpu
 	if approve && in.Body.WorkspaceMode == "" {
 		return nil, invalid("body.workspace_mode", "is required to approve")
 	}
+	if approve {
+		if err := s.checkMemberships(ctx, p.User, picked); err != nil {
+			return nil, err
+		}
+	}
 
 	var out Decision
+	var client uuid.UUID
+	var action string
+	var scopes []string
 	err = database.AsUser(ctx, s.pool, p.User, func(tx pgx.Tx) error {
 		q := store.New(tx)
 		req, err := q.LockAuthorizationRequest(ctx, id)
@@ -238,24 +246,28 @@ func (s *Service) decideAuthorizationRequest(ctx context.Context, in *decideInpu
 				"error_description": {"The person denied the request."}})
 			return q.DeleteAuthorizationRequest(ctx, id)
 		}
-		redirect, err := s.approve(ctx, tx, p, req, in.Body.WorkspaceMode, picked)
-		out.RedirectTo = redirect
+		client = req.ClientID
+		out.RedirectTo, action, scopes, err = s.approve(ctx, tx, p, req, in.Body.WorkspaceMode, picked)
 		return err
 	})
 	if err != nil {
 		return nil, err
 	}
+	if action != "" {
+		s.tell(ctx, p.User, client, action, scopes)
+	}
 	return &decisionOutput{Body: out}, nil
 }
 
 // approve records req's grant, or adds to the person's, uses req up, mints its code and logs a grant that's new or
-// grew, all in tx, and returns where to send the browser.
+// grew, in the person's log and each newly reached workspace's, all in tx. It returns where to send the browser, and,
+// when the grant is new or grew, which (a securitylog action) and its scopes now.
 func (s *Service) approve(ctx context.Context, tx pgx.Tx, p auth.Principal, req store.AppsAuthorizationRequest,
-	mode string, picked []uuid.UUID) (string, error) {
+	mode string, picked []uuid.UUID) (redirect, action string, scopes []string, err error) {
 	q := store.New(tx)
 	g, workspaces, err := liveGrant(ctx, q, p.User, req.ClientID)
 	if err != nil {
-		return "", err
+		return "", "", nil, err
 	}
 	var held []string
 	if g != nil {
@@ -269,18 +281,17 @@ func (s *Service) approve(ctx context.Context, tx pgx.Tx, p auth.Principal, req 
 		return slices.Contains(workspaces, w)
 	})
 	if mode == "selected" && len(workspaces)+len(newWorkspaces) == 0 {
-		return "", invalid("body.workspaces", "needs at least one workspace to approve")
+		return "", "", nil, invalid("body.workspaces", "needs at least one workspace to approve")
 	}
 	widened := mode == "all" && (g == nil || g.WorkspaceMode != "all")
 	if needsRecentSignIn(added, widened) && !signedInRecently(p) {
-		return "", huma.ErrorWithHeaders(huma.Error401Unauthorized("Confirm it's you to continue."),
+		return "", "", nil, huma.ErrorWithHeaders(huma.Error401Unauthorized("Confirm it's you to continue."),
 			http.Header{"WWW-Authenticate": {httpapi.RecentSignInChallenge}})
 	}
 	if err := q.DeleteAuthorizationRequest(ctx, req.ID); err != nil {
-		return "", err
+		return "", "", nil, err
 	}
 	var grantID uuid.UUID
-	action := ""
 	if g == nil {
 		action = securitylog.AuthorizationCreated
 		grantID, err = q.CreateAuthorization(ctx, store.CreateAuthorizationParams{ClientID: req.ClientID,
@@ -294,29 +305,39 @@ func (s *Service) approve(ctx context.Context, tx pgx.Tx, p auth.Principal, req 
 			WorkspaceMode: mode, AppVersionID: req.AppVersionID})
 	}
 	if err != nil {
-		return "", err
+		return "", "", nil, err
 	}
 	for _, w := range newWorkspaces {
 		if _, err := q.AddAuthorizationWorkspace(ctx, store.AddAuthorizationWorkspaceParams{TenantID: w,
 			AuthorizationID: grantID, UserID: p.User, ClientID: req.ClientID}); err != nil {
-			return "", err
+			return "", "", nil, err
 		}
 	}
 	code, err := credential.New(credential.CodePrefix)
 	if err != nil {
-		return "", err
+		return "", "", nil, err
 	}
 	if err := q.CreateAuthorizationCode(ctx, store.CreateAuthorizationCodeParams{CodeHash: hash(code),
 		AuthorizationID: grantID, UserID: p.User, ClientID: req.ClientID, RedirectUri: req.RedirectUri,
 		CodeChallenge: req.CodeChallenge, Scopes: req.Scopes, Resource: req.Resource}); err != nil {
-		return "", err
+		return "", "", nil, err
 	}
-	if action != "" {
-		// In the grant's transaction (a savepoint of it): the grant and its entry are recorded together, or neither.
-		err = securitylog.ForUser(ctx, tx, p.User, securitylog.Event{Action: action, User: p.User,
-			Subjects: map[string]uuid.UUID{"authorization_id": grantID, "client_id": req.ClientID}})
+	redirect = s.redirectTo(req.RedirectUri, req.State, url.Values{"code": {code}})
+	if action == "" {
+		return redirect, "", nil, nil
 	}
-	return s.redirectTo(req.RedirectUri, req.State, url.Values{"code": {code}}), err
+	// In the grant's transaction (a savepoint of it): the grant and its entries are recorded together, or none.
+	e := securitylog.Event{Action: action, User: p.User,
+		Subjects: map[string]uuid.UUID{"authorization_id": grantID, "client_id": req.ClientID}}
+	if err := securitylog.ForUser(ctx, tx, p.User, e); err != nil {
+		return "", "", nil, err
+	}
+	for _, w := range newWorkspaces { // last: each sets the transaction's tenant
+		if err := securitylog.ForWorkspace(ctx, tx, w, e); err != nil {
+			return "", "", nil, err
+		}
+	}
+	return redirect, action, union(held, req.Scopes), nil
 }
 
 // liveGrant is the person's live grant to a client, locked, with its workspaces, or nil.

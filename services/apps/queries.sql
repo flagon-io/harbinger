@@ -115,7 +115,7 @@ INSERT INTO apps.access_tokens (token_hash, family_id, scopes) VALUES (@token_ha
 INSERT INTO apps.refresh_tokens (token_hash, family_id, scopes) VALUES (@token_hash, @family_id, @scopes);
 
 -- name: ClientByID :one
-SELECT client_id, client_type FROM apps.clients WHERE id = @id;
+SELECT c.client_id, c.client_type, a.name FROM apps.clients c JOIN apps.apps a ON a.id = c.app_id WHERE c.id = @id;
 
 -- name: LiveAccessToken :one
 -- A live access token by its hash, whoever's it is: unexpired, its family not revoked.

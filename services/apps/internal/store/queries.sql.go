@@ -149,18 +149,19 @@ func (q *Queries) ClientByClientID(ctx context.Context, clientID string) (Client
 }
 
 const clientByID = `-- name: ClientByID :one
-SELECT client_id, client_type FROM apps.clients WHERE id = $1
+SELECT c.client_id, c.client_type, a.name FROM apps.clients c JOIN apps.apps a ON a.id = c.app_id WHERE c.id = $1
 `
 
 type ClientByIDRow struct {
 	ClientID   string
 	ClientType string
+	Name       string
 }
 
 func (q *Queries) ClientByID(ctx context.Context, id uuid.UUID) (ClientByIDRow, error) {
 	row := q.db.QueryRow(ctx, clientByID, id)
 	var i ClientByIDRow
-	err := row.Scan(&i.ClientID, &i.ClientType)
+	err := row.Scan(&i.ClientID, &i.ClientType, &i.Name)
 	return i, err
 }
 

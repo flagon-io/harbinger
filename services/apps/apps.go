@@ -13,6 +13,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/flagon-io/harbinger/internal/auth"
 	"github.com/flagon-io/harbinger/internal/fetch"
 )
 
@@ -28,6 +29,8 @@ type Service struct {
 	fetch     Getter
 	publicURL string
 	mcpURL    string
+	members   auth.Workspaces
+	teller    Teller
 }
 
 // New returns the service, querying through pool as the app role, and fetching clients' metadata documents through

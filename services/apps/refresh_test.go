@@ -86,6 +86,9 @@ func TestRefresh(t *testing.T) {
 	if c.logged(alice, securitylog.RefreshTokenReused) != 1 {
 		t.Errorf("the reuse isn't in alice's security log")
 	}
+	if told := c.letters.to(alice); len(told) == 0 || told[len(told)-1] != "An app was signed out of your Harbinger account" {
+		t.Errorf("alice wasn't told of the reuse: %v", told)
+	}
 	if !c.live(desktop.access) {
 		t.Errorf("reuse on the laptop revoked the desktop's family")
 	}
