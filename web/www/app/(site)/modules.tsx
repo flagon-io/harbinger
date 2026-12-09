@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 
+import { NewTabLink } from "@harbinger/ui/components/new-tab-link";
 import { Badge } from "@harbinger/ui/components/ui/badge";
 
 import { GridFiller } from "./grid-filler";
@@ -90,9 +91,9 @@ function Suggestion() {
       <p className="font-medium text-foreground">Something missing?</p>
       <p>
         Suggest a module in the{" "}
-        <a href={discordUrl} className="underline underline-offset-4 hover:text-foreground">
+        <NewTabLink href={discordUrl} className="underline underline-offset-4 hover:text-foreground">
           community Discord
-        </a>
+        </NewTabLink>
         .
       </p>
     </>

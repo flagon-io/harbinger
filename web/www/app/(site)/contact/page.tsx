@@ -1,6 +1,8 @@
 import Link from "next/link";
 import type { Metadata } from "next";
 
+import { NewTabLink } from "@harbinger/ui/components/new-tab-link";
+
 import { DocsLink, MarketingPage, PageHero, Points, Section, textLink } from "../marketing";
 import { contactEmail, discordUrl, issuesUrl } from "@/lib/marketing";
 import { publicPage } from "@/lib/metadata";
@@ -10,9 +12,9 @@ export const metadata: Metadata = publicPage(pages.contact);
 
 function Discord() {
   return (
-    <a href={discordUrl} className={textLink}>
+    <NewTabLink href={discordUrl} className={textLink}>
       Join the Discord
-    </a>
+    </NewTabLink>
   );
 }
 
