@@ -10,8 +10,9 @@ import { mainLinks, publicPaths } from "./marketing.ts";
 
 const app = fileURLToPath(new URL("../app", import.meta.url));
 
-// The pages that need you signed in, though they're in the site's groups: they're nobody's search result.
-const signedIn = new Set(["/new"]);
+// The pages in the site's groups that are nobody's search result: those that need you signed in, and the
+// authorization page, which only an app's request opens (and which tells crawlers not to index it).
+const signedIn = new Set(["/new", "/oauth/authorize"]);
 
 // The address of every page.tsx under dir, route groups ("(site)") left out of it, as Next.js does.
 function pagesUnder(dir: string): string[] {
