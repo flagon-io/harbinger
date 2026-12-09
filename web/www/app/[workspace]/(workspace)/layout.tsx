@@ -1,19 +1,18 @@
 import { cookies } from "next/headers";
-import { notFound } from "next/navigation";
-import { type ReactNode, Suspense } from "react";
+import { Suspense } from "react";
 
 import { loadEnvironment, siteUrls } from "@harbinger/config";
 import { SidebarInset, SidebarMenu, SidebarMenuButton, SidebarProvider } from "@harbinger/ui/components/ui/sidebar";
 import { Skeleton } from "@harbinger/ui/components/ui/skeleton";
 
 import { accountOf } from "@/lib/account";
-import { currentUser, myWorkspaces, toSignIn, workspaceBySlug } from "@/lib/api";
+import { currentUser, myWorkspaces, workspaceBySlug } from "@/lib/api";
 import { SIDEBAR_COOKIE, sidebarOpen } from "@/lib/nav";
 
-import { PageSkeleton } from "./page-skeleton";
-import { WorkspaceUnavailable } from "./unavailable";
-import { SidebarAccount, WorkspaceHeader, WorkspaceSidebar } from "./workspace-sidebar";
-import { WorkspaceSwitcher } from "./workspace-switcher";
+import { MembersOnly } from "../members-only";
+import { PageSkeleton } from "../page-skeleton";
+import { SidebarAccount, WorkspaceHeader, WorkspaceSidebar } from "../workspace-sidebar";
+import { WorkspaceSwitcher } from "../workspace-switcher";
 
 // A workspace, at /<slug>, for people; the API knows it by its ID, which the slug is mapped to (workspaceBySlug). The
 // API decides whether you're in it: no such workspace and someone else's are the same 404. Anything else that goes
@@ -54,28 +53,12 @@ export default async function WorkspaceLayout({ children, params }: LayoutProps<
         />
         <div id="content" className="mx-auto flex w-full max-w-page flex-1 flex-col p-4 md:p-6">
           <Suspense fallback={<PageSkeleton />}>
-            <Members slug={slug}>{children}</Members>
+            <MembersOnly slug={slug}>{children}</MembersOnly>
           </Suspense>
         </div>
       </SidebarInset>
     </SidebarProvider>
   );
-}
-
-// The page, for the workspace's members only: anyone else gets the same 404 as for no workspace at all, a refused
-// session goes to sign in, and an outage says so where the page would be.
-async function Members({ slug, children }: { slug: Promise<string>; children: ReactNode }) {
-  const [user, res] = await Promise.all([currentUser(), workspaceBySlug(await slug)]);
-  if (!user || res.status === 401) {
-    return toSignIn();
-  }
-  if (res.status === 404) {
-    notFound();
-  }
-  if (!res.ok) {
-    return <WorkspaceUnavailable requestId={res.requestId} />;
-  }
-  return children;
 }
 
 // The sidebar's top: the workspace, and the others you can switch to. Nothing when the workspace can't be shown:
