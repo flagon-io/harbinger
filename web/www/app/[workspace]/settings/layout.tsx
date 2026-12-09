@@ -2,9 +2,11 @@ import { cookies } from "next/headers";
 import { type ReactNode, Suspense } from "react";
 
 import { loadEnvironment, siteUrls } from "@harbinger/config";
-import { SidebarInset, SidebarMenu, SidebarMenuButton, SidebarProvider } from "@harbinger/ui/components/ui/sidebar";
+import { ResizableSidebarProvider } from "@harbinger/ui/components/resizable-sidebar";
+import { SidebarInset, SidebarMenu, SidebarMenuButton } from "@harbinger/ui/components/ui/sidebar";
 import { Skeleton } from "@harbinger/ui/components/ui/skeleton";
 import { Toaster } from "@harbinger/ui/components/ui/toast";
+import { parseSidebarWidth, SIDEBAR_WIDTH_COOKIE } from "@harbinger/ui/lib/sidebar-width";
 
 import { SidebarAccount } from "@/app/[workspace]/workspace-sidebar";
 import { StepUpProvider } from "@/app/settings/_settings/step-up";
@@ -28,7 +30,10 @@ export default async function WorkspaceSettingsLayout({ children, params }: Layo
   const slug = params.then((p) => p.workspace);
   const docs = siteUrls(loadEnvironment(process.env)).docs;
   return (
-    <SidebarProvider defaultOpen={sidebarOpen(jar.get(SIDEBAR_COOKIE)?.value)}>
+    <ResizableSidebarProvider
+      defaultOpen={sidebarOpen(jar.get(SIDEBAR_COOKIE)?.value)}
+      defaultWidth={parseSidebarWidth(jar.get(SIDEBAR_WIDTH_COOKIE)?.value)}
+    >
       <WorkspaceSettingsSidebar
         header={<BackToWorkspace name={<WorkspaceName slug={slug} fallback={<Skeleton className="h-3.5 w-28" />} />} />}
         footer={
@@ -45,7 +50,7 @@ export default async function WorkspaceSettingsLayout({ children, params }: Layo
           </Toaster>
         </div>
       </SidebarInset>
-    </SidebarProvider>
+    </ResizableSidebarProvider>
   );
 }
 

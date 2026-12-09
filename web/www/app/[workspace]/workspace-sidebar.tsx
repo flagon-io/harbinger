@@ -15,6 +15,7 @@ import {
 } from "@harbinger/ui/components/ui/breadcrumb";
 import { Button } from "@harbinger/ui/components/ui/button";
 import { Separator } from "@harbinger/ui/components/ui/separator";
+import { SidebarResizeHandle } from "@harbinger/ui/components/resizable-sidebar";
 import {
   Sidebar,
   SidebarFooter,
@@ -23,7 +24,6 @@ import {
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
-  SidebarRail,
   SidebarTrigger,
   useSidebar,
 } from "@harbinger/ui/components/ui/sidebar";
@@ -43,8 +43,9 @@ function useWorkspaceSlug(): string {
 }
 
 // A workspace's sidebar (shadcn's, as it ships): the workspace you're in at the top, its pages, and your account at
-// the foot. Collapsible to its icons on a desktop (the rail, the button at its foot, or Ctrl/⌘+B), a sheet on a phone;
-// its state kept in shadcn's cookie, which the layout reads, so it's drawn as it was left. header and footer are the
+// the foot. On a desktop its edge drags it wider or narrower (SidebarResizeHandle), and it collapses to its icons (a
+// click on that edge, the button at its foot, or Ctrl/⌘+B); a sheet on a phone. Its width and state are kept in
+// cookies, which the layout reads, so it's drawn as it was left. header and footer are the
 // server's, streamed in: the sidebar itself needs nothing but the workspace's address, which it reads from the router. As a phone's sheet it has the
 // same switcher, pages and account, a way to close it beside the switcher, and rows tall enough for a thumb; going to
 // a page closes it.
@@ -119,7 +120,7 @@ export function WorkspaceSidebar({ header, footer }: { header: ReactNode; footer
         {!isMobile && <CollapseButton />}
         {footer}
       </SidebarFooter>
-      <SidebarRail />
+      <SidebarResizeHandle />
     </Sidebar>
   );
 }

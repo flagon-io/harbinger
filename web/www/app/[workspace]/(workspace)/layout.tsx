@@ -2,8 +2,10 @@ import { cookies } from "next/headers";
 import { Suspense } from "react";
 
 import { loadEnvironment, siteUrls } from "@harbinger/config";
-import { SidebarInset, SidebarMenu, SidebarMenuButton, SidebarProvider } from "@harbinger/ui/components/ui/sidebar";
+import { ResizableSidebarProvider } from "@harbinger/ui/components/resizable-sidebar";
+import { SidebarInset, SidebarMenu, SidebarMenuButton } from "@harbinger/ui/components/ui/sidebar";
 import { Skeleton } from "@harbinger/ui/components/ui/skeleton";
+import { parseSidebarWidth, SIDEBAR_WIDTH_COOKIE } from "@harbinger/ui/lib/sidebar-width";
 
 import { accountOf } from "@/lib/account";
 import { currentUser, myWorkspaces, workspaceBySlug } from "@/lib/api";
@@ -30,7 +32,10 @@ export default async function WorkspaceLayout({ children, params }: LayoutProps<
   const slug = params.then((p) => p.workspace);
   const docs = siteUrls(loadEnvironment(process.env)).docs;
   return (
-    <SidebarProvider defaultOpen={sidebarOpen(jar.get(SIDEBAR_COOKIE)?.value)}>
+    <ResizableSidebarProvider
+      defaultOpen={sidebarOpen(jar.get(SIDEBAR_COOKIE)?.value)}
+      defaultWidth={parseSidebarWidth(jar.get(SIDEBAR_WIDTH_COOKIE)?.value)}
+    >
       <WorkspaceSidebar
         header={
           <Suspense fallback={<SidebarRowSkeleton square />}>
@@ -57,7 +62,7 @@ export default async function WorkspaceLayout({ children, params }: LayoutProps<
           </Suspense>
         </div>
       </SidebarInset>
-    </SidebarProvider>
+    </ResizableSidebarProvider>
   );
 }
 

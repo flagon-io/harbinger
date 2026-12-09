@@ -39,6 +39,7 @@ import {
   DropdownMenuTrigger,
 } from "@harbinger/ui/components/ui/dropdown-menu";
 import { Separator } from "@harbinger/ui/components/ui/separator";
+import { SidebarResizeHandle } from "@harbinger/ui/components/resizable-sidebar";
 import {
   Sidebar,
   SidebarFooter,
@@ -49,7 +50,6 @@ import {
   SidebarMenuBadge,
   SidebarMenuButton,
   SidebarMenuItem,
-  SidebarRail,
   SidebarTrigger,
   useSidebar,
 } from "@harbinger/ui/components/ui/sidebar";
@@ -166,7 +166,7 @@ export function SettingsSidebar({ header, footer }: { header: ReactNode; footer:
         </nav>
       </SidebarScroll>
       <SidebarFooter>{footer}</SidebarFooter>
-      <SidebarRail />
+      <SidebarResizeHandle />
     </Sidebar>
   );
 }
