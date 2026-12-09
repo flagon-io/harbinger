@@ -3,7 +3,7 @@ title: Positioning
 description: "What we lead with: Harbinger Cloud first, open source as a plain fact, no gated features, and support by plan."
 kind: explanation
 owner: "@syntaqx"
-reviewed: 2026-12-08
+reviewed: 2026-12-09
 ---
 
 Harbinger is a product of Flagon, Inc. People use it in one of two ways: on **Harbinger Cloud**, which Flagon runs, or
@@ -53,6 +53,23 @@ or only on Enterprise. If a feature exists, everyone has it.
 
 Support is one of the ways the plans differ, with capacity; features never are. Faster, committed support is sold as
 service (the Support package, or Enterprise's contract), never by holding a feature back.
+
+## What it can be
+
+Breadth is what sets Harbinger apart: one core under very different software, so a business doesn't outgrow it when
+it changes. We show that breadth by the patterns a business runs, the archetypes in
+[Universal capabilities](universal-capabilities.md#the-archetypes):
+
+- a marketing-and-sales suite;
+- field-service operations;
+- a general CRM;
+- customer journeys across channels;
+- ERP-style operations;
+- filling openings from a pool of people.
+
+Copy names the pattern, never an industry that runs it or another product that serves it. And it says what can be
+built on the core, never that an archetype ships: what's being built is the modules on the site, each saying how far
+along it is.
 
 ## How each surface says it
 
