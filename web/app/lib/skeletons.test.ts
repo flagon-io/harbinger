@@ -18,7 +18,7 @@ function pagesUnder(dir: string): string[] {
 // Every signed-in page asks the API for what it shows: each has a loading state of its own, or its folder's nearest.
 // A catch-all ([...missing]) only calls notFound(), asking nothing.
 test("every signed-in page has a loading state", () => {
-  const missing = ["settings", "[workspace]"].flatMap((root) =>
+  const missing = ["(account)/settings", "[workspace]"].flatMap((root) =>
     pagesUnder(root).filter((page) => {
       if (page.includes("[...missing]")) return false;
       for (let dir = dirname(page); ; dir = dirname(dir)) {
@@ -34,7 +34,7 @@ test("every signed-in page has a loading state", () => {
 // them the loading state draws, the page draws too.
 test("a settings loading state draws the words its page does", () => {
   const problems: string[] = [];
-  for (const page of [...pagesUnder("settings"), ...pagesUnder("[workspace]/settings")]) {
+  for (const page of [...pagesUnder("(account)/settings"), ...pagesUnder("[workspace]/settings")]) {
     const loading = join(dirname(page), "loading.tsx");
     if (!existsSync(join(app, loading))) continue;
     const shared = [...read(loading).matchAll(/import \{([^}]+)\} from "\.\.?\/([^"/]+)"/g)]
@@ -51,7 +51,7 @@ test("a settings loading state draws the words its page does", () => {
 // a client module) would ship that form's JavaScript to all of them: those stand beside their one page, in a group.
 test("a loading state drawn from a client module covers only its own page", () => {
   const problems: string[] = [];
-  for (const root of ["settings", "[workspace]"]) {
+  for (const root of ["(account)/settings", "[workspace]"]) {
     const loadings = readdirSync(join(app, root), { recursive: true, encoding: "utf8" })
       .filter((f) => f.endsWith("loading.tsx"))
       .map((f) => join(root, f));
@@ -69,7 +69,7 @@ test("a loading state drawn from a client module covers only its own page", () =
 });
 
 // The facts a skeleton names (FactsSkeleton's terms) are the page's, in its order.
-for (const dir of ["settings/sessions/[sessionId]", "settings/tokens/[tokenId]"]) {
+for (const dir of ["(account)/settings/sessions/[sessionId]", "(account)/settings/tokens/[tokenId]"]) {
   test(`${dir}'s skeleton names the page's facts, in order`, () => {
     const terms = /terms=\{\[([^\]]+)\]\}/.exec(read(dir, "loading.tsx"))?.[1] ?? "";
     const named = [...terms.matchAll(/"([^"]+)"/g)].map((m) => m[1]);
@@ -84,10 +84,10 @@ for (const dir of ["settings/sessions/[sessionId]", "settings/tokens/[tokenId]"]
 // sits beside its form (form-skeleton.tsx), which takes the words from it, or from lib/ when other forms say them
 // too; or in the form's file, for one that only the form's own page draws.
 for (const [file, skeleton, words] of [
-  ["settings/name-form.tsx", "NameFormSkeleton", "description"],
-  ["settings/security/password-form.tsx", "PasswordFormSkeleton", "PASSWORD_RULE"],
-  ["settings/avatar-editor.tsx", "AvatarEditorSkeleton", "hint"],
-  ["(auth)/new/new-workspace-form.tsx", "NewWorkspaceFormSkeleton", "slugHint"],
+  ["(account)/settings/name-form.tsx", "NameFormSkeleton", "description"],
+  ["(account)/settings/security/password-form.tsx", "PasswordFormSkeleton", "PASSWORD_RULE"],
+  ["(account)/settings/avatar-editor.tsx", "AvatarEditorSkeleton", "hint"],
+  ["(account)/new/new-workspace-form.tsx", "NewWorkspaceFormSkeleton", "slugHint"],
 ] as const) {
   test(`${skeleton} draws the words its form does`, () => {
     const beside = file.replace(/\.tsx$/, "-skeleton.tsx");

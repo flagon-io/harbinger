@@ -4,7 +4,7 @@ import { Suspense } from "react";
 
 import { Skeleton } from "@harbinger/ui/components/ui/skeleton";
 
-import { StepUpProvider } from "@/app/settings/_settings/step-up";
+import { StepUpProvider } from "@/app/(account)/settings/_settings/step-up";
 import { accountOf } from "@/lib/account";
 import { api, currentUser, myWorkspaces, scopeCatalog, toSignIn } from "@/lib/api";
 import { authorizeParams, authorizePath, navigable } from "@/lib/authorize";

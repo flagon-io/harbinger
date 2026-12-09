@@ -9,7 +9,7 @@ import { Toaster } from "@harbinger/ui/components/ui/toast";
 import { parseSidebarWidth, SIDEBAR_WIDTH_COOKIE } from "@harbinger/ui/lib/sidebar-width";
 
 import { SidebarAccount } from "@/app/[workspace]/workspace-sidebar";
-import { StepUpProvider } from "@/app/settings/_settings/step-up";
+import { StepUpProvider } from "@/app/(account)/settings/_settings/step-up";
 import { accountOf } from "@/lib/account";
 import { currentUser, workspaceBySlug } from "@/lib/api";
 import { SIDEBAR_COOKIE, sidebarOpen } from "@/lib/nav";

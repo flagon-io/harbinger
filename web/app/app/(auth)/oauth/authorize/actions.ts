@@ -9,7 +9,7 @@ import { signedOut } from "@/lib/result";
 import { withReturnTo } from "@/lib/return-to";
 import { SESSION_REFUSED_PATH, fieldErrors } from "@/lib/session";
 
-import type { ActionResult } from "@/app/settings/_settings/action-result";
+import type { ActionResult } from "@/app/(account)/settings/_settings/action-result";
 
 /** Where to send the browser with the person's answer, or what went wrong: stepUp when it needs a recent sign-in. */
 export type DecideResult = { ok: true; redirectTo: string } | (ActionResult & { ok: false });

@@ -9,7 +9,7 @@ import { FieldDescription, FieldError, FieldLegend, FieldSeparator, FieldSet } f
 import { Spinner } from "@harbinger/ui/components/ui/spinner";
 
 import { signOut } from "@/app/actions";
-import { useStepUp } from "@/app/settings/_settings/step-up";
+import { useStepUp } from "@/app/(account)/settings/_settings/step-up";
 import {
   type AuthorizationRequest,
   type Consent as ConsentShown,

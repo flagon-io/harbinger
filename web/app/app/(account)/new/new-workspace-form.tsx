@@ -15,7 +15,7 @@ import { formMessage } from "@/lib/forms";
 import { useIdempotencyKey } from "@/lib/use-idempotency-key";
 import { slugFrom } from "@/lib/session";
 
-import { tapHeight } from "../_auth/auth-frame";
+import { tapHeight } from "@/app/(auth)/_auth/auth-frame";
 
 const slugHint = (
   <>

@@ -319,12 +319,17 @@ test.describe("signed in", () => {
         `${nav} links outside the workspace`,
       ).toEqual([]);
     }
+    // Your pages: your settings, and making a workspace, which is yours until it's made.
+    const yours = (href: string) => {
+      const { pathname } = new URL(href);
+      return pathname === "/new" || pathname === "/settings" || pathname.startsWith("/settings/");
+    };
     await visit(page, `${origins.app}/settings`);
     const own = await links("Settings");
     expect(own.length).toBeGreaterThan(0);
     expect(
-      own.filter(({ href }) => !app(href) || !new URL(href).pathname.startsWith("/settings")).map((link) => link.href),
-      "your settings link outside your settings",
+      own.filter(({ href }) => !app(href) || !yours(href)).map((link) => link.href),
+      "your settings link outside your pages",
     ).toEqual([]);
   });
 

@@ -6,7 +6,7 @@ import {
   ListSkeleton,
   SettingsHeader,
   SettingsLoading,
-} from "@/app/settings/_settings/settings-header";
+} from "@/app/(account)/settings/_settings/settings-header";
 
 // The invitations while they load, as an owner or admin sees them: the page's title, its line (which names the
 // workspace) in its type, and the section in its words with the invite button and two rows, each to resend and revoke.

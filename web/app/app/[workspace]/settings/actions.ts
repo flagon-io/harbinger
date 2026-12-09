@@ -3,7 +3,7 @@
 import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 
-import { type ActionResult, failure } from "@/app/settings/_settings/action-result";
+import { type ActionResult, failure } from "@/app/(account)/settings/_settings/action-result";
 import { api, currentUser, toSignIn, type Workspace } from "@/lib/api";
 
 // A workspace's own changes, from its General page: its name and slug, leaving it, and deleting it. The API decides
