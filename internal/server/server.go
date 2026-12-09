@@ -5,9 +5,11 @@ package server
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net"
 	"net/http"
+	"runtime/debug"
 	"sync/atomic"
 	"time"
 
@@ -15,6 +17,7 @@ import (
 
 	"github.com/flagon-io/harbinger/internal/auth"
 	"github.com/flagon-io/harbinger/internal/config"
+	"github.com/flagon-io/harbinger/internal/errortracking"
 	"github.com/flagon-io/harbinger/internal/httpapi"
 	"github.com/flagon-io/harbinger/internal/service"
 )
@@ -31,6 +34,13 @@ type Handler struct {
 	// The metadata (RFC 9728) a 401's challenge names: the REST API's, and on the MCP server's host, its own.
 	apiMetadata, mcpMetadata string
 	draining                 atomic.Bool
+	tracker                  *errortracking.Tracker // where a panic or a 5xx's cause is reported, or nil: nowhere
+}
+
+// ReportTo sends each request's panic, and each 5xx's cause, to t (internal/errortracking), with its request's ID.
+func (h *Handler) ReportTo(t *errortracking.Tracker) *Handler {
+	h.tracker = t
+	return h
 }
 
 // New returns the API's handler for cfg's environment and public URL, hosting services, logging each request to log.
@@ -74,6 +84,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", CacheDefault)
 	rejected := new(bool) // set by the edge when the request's token isn't a live session's
 	ctx := context.WithValue(auth.WithClientIP(WithRequestID(r.Context(), id), clientIP(h.env, r)), rejectedTokenKey{}, rejected)
+	ctx = errortracking.WithRequest(ctx, h.tracker, id, r.Method)
 	r = r.WithContext(ctx)
 	// The MCP server's host has its own routes, and nothing of the API's: chosen by the configured host, which a
 	// request can only match, never name.
@@ -87,14 +98,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		rec.resourceMetadata = h.mcpMetadata
 	}
 	probe := !onMCP && isProbe(r.URL.Path)
-	if h.closed && !probe {
-		// Before launch the API is there for the platform (Fly's checks, a deploy's smoke test), not for callers.
-		httpapi.WriteError(rec, http.StatusNotFound, "Harbinger isn't open yet.")
-	} else if _, pattern := mux.Handler(r); pattern == "" {
-		h.unmatched(rec, r, mux, onMCP)
-	} else {
-		mux.ServeHTTP(rec, r)
-	}
+	h.serve(rec, r, mux, onMCP, probe)
 	if probe {
 		return
 	}
@@ -103,6 +107,37 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.logRequest(r, rec.status, start)
+}
+
+// serve answers the request with mux. A panic is recovered here, not by net/http, which would drop the connection
+// with no answer and no access log line: it's logged with its stack, reported (internal/errortracking) and, unless
+// the response has begun, answered 500 in the API's error shape. http.ErrAbortHandler, a handler's deliberate abort,
+// goes on to net/http as it's meant to.
+func (h *Handler) serve(rec *statusRecorder, r *http.Request, mux *http.ServeMux, onMCP, probe bool) {
+	defer func() {
+		v := recover()
+		if v == nil {
+			return
+		}
+		if v == http.ErrAbortHandler {
+			panic(v)
+		}
+		h.log.ErrorContext(r.Context(), "request panicked", "route", r.Pattern, "panic", fmt.Sprint(v),
+			"stack", string(debug.Stack()))
+		errortracking.Panic(r.Context(), r.Pattern, v)
+		if !rec.wrote {
+			httpapi.WriteError(rec, http.StatusInternalServerError, "Something went wrong on our side. Try again in a moment.")
+		}
+		rec.status = http.StatusInternalServerError
+	}()
+	if h.closed && !probe {
+		// Before launch the API is there for the platform (Fly's checks, a deploy's smoke test), not for callers.
+		httpapi.WriteError(rec, http.StatusNotFound, "Harbinger isn't open yet.")
+	} else if _, pattern := mux.Handler(r); pattern == "" {
+		h.unmatched(rec, r, mux, onMCP)
+	} else {
+		mux.ServeHTTP(rec, r)
+	}
 }
 
 // logRequest writes a request's access log line, with attrs after what every line has.
@@ -175,10 +210,16 @@ type statusRecorder struct {
 	status           int
 	rejectedToken    *bool
 	resourceMetadata string
+	wrote            bool // whether the response has begun: a panic after it can't be answered 500
+}
+
+func (r *statusRecorder) Write(b []byte) (int, error) {
+	r.wrote = true
+	return r.ResponseWriter.Write(b)
 }
 
 func (r *statusRecorder) WriteHeader(code int) {
-	r.status = code
+	r.status, r.wrote = code, true
 	if code >= http.StatusBadRequest {
 		r.Header().Set("Cache-Control", CacheError) // an error is about this request: never kept, never reused
 	}

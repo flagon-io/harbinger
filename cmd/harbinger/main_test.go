@@ -41,16 +41,19 @@ func TestMigrateFailsClosed(t *testing.T) {
 }
 
 // So does serving, without each setting it needs: the email it sends, where new passwords are checked against
-// breaches, and the app role's connection.
+// breaches, error tracking (POSTHOG_KEY, a key or "off"), and the app role's connection.
 func TestServeFailsClosed(t *testing.T) {
 	env := map[string]string{"APP_ENV": "staging", "PORT": "8080", "PUBLIC_URL": "https://api.example.test",
 		"MCP_PUBLIC_URL": "https://mcp.example.test"}
-	for _, missing := range []string{"MAIL_FROM", "RESEND_API_KEY", "PWNED_PASSWORDS_URL", "DATABASE_URL"} {
+	for _, missing := range []string{"MAIL_FROM", "RESEND_API_KEY", "PWNED_PASSWORDS_URL", "POSTHOG_KEY", "DATABASE_URL"} {
 		err := serve(t.Context(), func(k string) string { return env[k] })
 		if err == nil || !strings.Contains(err.Error(), missing) {
 			t.Errorf("serve without %s: %v, want it named", missing, err)
 		}
 		env[missing] = "set"
+		if missing == "POSTHOG_KEY" {
+			env[missing] = "off"
+		}
 		if missing == "PWNED_PASSWORDS_URL" {
 			env[missing] = "https://pwned.example.test"
 		}
@@ -61,7 +64,8 @@ func TestServeFailsClosed(t *testing.T) {
 // storage setting is required, and serving stops at the first missing.
 func TestServeChecksStorageWhenConfigured(t *testing.T) {
 	env := map[string]string{"APP_ENV": "staging", "PORT": "8080", "PUBLIC_URL": "https://api.example.test",
-		"MCP_PUBLIC_URL": "https://mcp.example.test", "MAIL_FROM": "set", "RESEND_API_KEY": "set", "PWNED_PASSWORDS_URL": "https://pwned.example.test"}
+		"MCP_PUBLIC_URL": "https://mcp.example.test", "MAIL_FROM": "set", "RESEND_API_KEY": "set", "PWNED_PASSWORDS_URL": "https://pwned.example.test",
+		"POSTHOG_KEY": "off"}
 	if err := serve(t.Context(), func(k string) string { return env[k] }); err == nil ||
 		!strings.Contains(err.Error(), "DATABASE_URL") {
 		t.Errorf("serve without storage: %v, want it past storage, stopping at DATABASE_URL", err)

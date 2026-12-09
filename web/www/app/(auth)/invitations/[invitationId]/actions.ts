@@ -8,6 +8,7 @@ import { api, type Workspace } from "@/lib/api";
 import { idempotencyHeader } from "@/lib/forms";
 import { isInvitationId } from "@/lib/invitations";
 import { withReturnTo } from "@/lib/return-to";
+import { track } from "@/lib/track";
 import { SESSION_COOKIE, endedSessionCookie } from "@/lib/session";
 
 // An invitation's page's actions: answering it, for the person it's for, and, for anyone else, signing in as them.
@@ -36,6 +37,7 @@ export async function accept(invitationId: string, key: string): Promise<ActionR
   if (!res.ok) {
     return failure(res);
   }
+  await track("invitation_accepted", { workspace_id: res.data.id });
   redirect(`/${res.data.slug}`);
 }
 
