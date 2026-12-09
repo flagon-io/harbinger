@@ -37,6 +37,8 @@ One Go module at the root; one pnpm workspace over `web/*`.
   default values, apply only with `APP_ENV=local`. Anywhere else a missing setting stops the process from starting,
   the web apps' included.
 - **Environment names are written out in full**: `production`, never `prod`.
+- **No cloud-only features.** Everything Harbinger Cloud runs is in this repository under the MIT License: no
+  enterprise edition, no separately licensed code, no feature held back for Cloud. Cloud differs only in who runs it.
 - **Tenants are isolated by Postgres, not by code.** Every tenant-owned table has `tenant_id`, leading its indexes, and
   row-level security enabled and forced with a policy; `harbinger migrate` refuses to finish otherwise. Queries never
   name a tenant: they run in `database.InTenant`. People call a tenant a workspace, and may belong to several: a

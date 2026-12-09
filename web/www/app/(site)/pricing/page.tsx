@@ -88,9 +88,10 @@ const questions = [
     a: (
       <>
         <p>
-          Yes. It&apos;s open source under the MIT License, with every feature included. If you host it yourself, you
-          run and pay for your own infrastructure, and bring your own AI keys and email provider. Support comes from the
-          community on{" "}
+          Yes. It&apos;s open source under the MIT License, with every feature included. There&apos;s no enterprise
+          edition and nothing held back for Cloud: what we run is what you get. If you host it yourself, you run and pay
+          for your own infrastructure, and bring your own AI keys and email provider. Support comes from the community
+          on{" "}
           <a href={discordUrl} className={textLink}>
             Discord
           </a>

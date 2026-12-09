@@ -73,6 +73,7 @@ export default function OpenSource() {
             items={[
               "The code Cloud runs is the code in the repository. There is no private, better version.",
               "Self-hosting has every module and every feature, single sign-on and audit logs included. What Cloud adds is that we run it.",
+              "There's no enterprise edition, no separately licensed code and nothing held back for Cloud: what we run is what you get.",
               <>
                 The name and the mark are trademarks, so a fork goes by its own name. The{" "}
                 <a href={licenseUrl} className={textLink}>

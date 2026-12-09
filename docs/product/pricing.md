@@ -97,10 +97,13 @@ Discounts and credits for startups, non-profits, education and open-source proje
 
 ## Self-hosted
 
-Free and complete under the MIT License: every module and every feature, with no allowances. A self-hosted
-installation runs on, and pays for, its own infrastructure, brings its own AI keys and email provider, and gets
-community support on Discord with no guarantees. The site leads with Cloud: self-hosting is answered in the pricing
-page's questions and on the open source page, never pitched beside Cloud's pricing.
+Free and complete under the MIT License: every module and every feature, with no allowances. There are no cloud-only
+features, ever: no enterprise edition, no separately licensed code, nothing held back for Cloud. Everything Cloud runs
+is in the repository, and Cloud differs only in who runs it; Enterprise sells care and a fixed bill, never code.
+
+A self-hosted installation runs on, and pays for, its own infrastructure, brings its own AI keys and email provider,
+and gets community support on Discord with no guarantees. The site leads with Cloud: self-hosting is answered in the
+pricing page's questions and on the open source page, never pitched beside Cloud's pricing.
 
 ## Why it's shaped this way
 
