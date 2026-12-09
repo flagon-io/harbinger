@@ -1,0 +1,118 @@
+// The fine print, rendered: each page is marked as a draft not yet in effect, with the day it last changed, has its
+// sections under headings in order, and says what it must (the privacy policy names every processor).
+import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
+import { registerHooks } from "node:module";
+import { test } from "node:test";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+
+import "@harbinger/ui/testing/tsx";
+
+// Next.js resolves the app's "@/" alias, imports without an extension and its own entry points ("next/link"); Node
+// needs each spelled out.
+const root = new URL("../../../", import.meta.url);
+registerHooks({
+  resolve(specifier, context, nextResolve) {
+    if (/^next\/[\w-]+$/.test(specifier)) return nextResolve(`${specifier}.js`, context);
+    const local = specifier.startsWith("@/")
+      ? new URL(specifier.slice(2), root)
+      : specifier.startsWith(".") && context.parentURL?.startsWith("file:")
+        ? new URL(specifier, context.parentURL)
+        : null;
+    if (local && !/\.[cm]?[jt]sx?$/.test(local.pathname)) {
+      for (const ext of [".tsx", ".ts"]) {
+        const file = fileURLToPath(local) + ext;
+        if (existsSync(file)) return { url: pathToFileURL(file).href, shortCircuit: true };
+      }
+    }
+    return nextResolve(specifier, context);
+  },
+});
+
+async function render(path: string): Promise<string> {
+  const { default: Page } = await import(path);
+  return renderToStaticMarkup(createElement(Page));
+}
+
+// Each page, and the sections it must have, by id, in order.
+const pages = {
+  privacy: {
+    file: "./privacy/page.tsx",
+    sections: [
+      "who-we-are",
+      "what-we-collect",
+      "audit-log",
+      "cookies",
+      "analytics",
+      "what-we-dont-do",
+      "where",
+      "processors",
+      "how-long",
+      "your-rights",
+      "contact",
+    ],
+  },
+} as const;
+
+const html = Object.fromEntries(
+  await Promise.all(Object.entries(pages).map(async ([name, page]) => [name, await render(page.file)] as const)),
+) as Record<keyof typeof pages, string>;
+
+// A section's markup, by its id, up to the next section.
+function section(page: string, id: string): string {
+  const start = page.indexOf(`id="${id}"`);
+  assert.ok(start >= 0, `the page has #${id}`);
+  const next = page.indexOf("<section", start);
+  return page.slice(start, next === -1 ? undefined : next);
+}
+
+for (const [name, page] of Object.entries(pages)) {
+  const markup = html[name as keyof typeof pages];
+
+  test(`${name}: a note at the top says it's a draft, not in effect yet, and when it last changed`, () => {
+    const notice = markup.indexOf('role="note"');
+    assert.ok(notice >= 0, "the notice is a note");
+    assert.ok(notice < markup.indexOf("<section"), "the notice comes before the first section");
+    assert.match(markup, /aria-labelledby="draft-notice"/);
+    assert.match(markup, /A draft, not in effect yet/);
+    assert.match(markup, /before Harbinger\s+opens to customers/);
+    assert.match(markup, /Last updated <time dateTime="2026-12-09">December 9, 2026<\/time>/);
+    assert.doesNotMatch(markup, /role="alert"/, "it's no alarm");
+    assert.doesNotMatch(markup, /destructive/, "it isn't a danger");
+    assert.doesNotMatch(markup, /Not yet published|is being written/, "no placeholder is left");
+  });
+
+  test(`${name}: one h1, then its sections, each under an h2, in order`, () => {
+    assert.equal(markup.match(/<h1\b/g)?.length, 1);
+    assert.doesNotMatch(markup, /<h[3-6]\b/, "no heading skips a level");
+    const ids = [...markup.matchAll(/<section id="([^"]+)" aria-labelledby="\1-title"/g)].map((m) => m[1]);
+    assert.deepEqual(ids, page.sections);
+    for (const id of page.sections) assert.match(section(markup, id), new RegExp(`<h2 id="${id}-title"`));
+  });
+}
+
+test("privacy: names each processor, and what each does for us", () => {
+  const processors = section(html.privacy, "processors");
+  for (const name of ["Fly.io", "Tigris", "Resend", "PostHog"]) {
+    assert.match(processors, new RegExp(`<strong[^>]*>${name.replace(".", "\\.")}</strong>: \\w`), name);
+  }
+});
+
+test("privacy: describes PostHog as it's set up", () => {
+  const analytics = section(html.privacy, "analytics");
+  assert.match(analytics, /no cookie/);
+  assert.match(analytics, /discard IP data/);
+  assert.match(analytics, /by their user ID alone/);
+  assert.match(analytics, /no heatmaps/);
+  assert.match(analytics, /utm_\*/);
+  assert.match(analytics, /masks every input/);
+});
+
+test("privacy: says how to reach us, by email and through the contact page", () => {
+  const contact = section(html.privacy, "contact");
+  assert.match(contact, /href="mailto:hello@useharbinger\.com"/);
+  assert.match(contact, /href="\/contact"/);
+});
