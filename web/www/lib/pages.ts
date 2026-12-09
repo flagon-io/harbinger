@@ -68,7 +68,14 @@ export const pages = {
     path: "/pricing",
     ownImage: true,
   },
-  privacy: { title: "Privacy Policy", path: "/privacy", eyebrow: "Legal", ownImage: true },
+  privacy: {
+    title: "Privacy Policy",
+    description:
+      "A draft of how Flagon, Inc. handles your data in Harbinger: what we collect and why, what we never do, where it's kept, and who processes it for us.",
+    path: "/privacy",
+    eyebrow: "Legal",
+    ownImage: true,
+  },
   security: { title: "Security", path: "/security", eyebrow: "Legal", ownImage: true },
   terms: { title: "Terms of Service", path: "/terms", eyebrow: "Legal", ownImage: true },
 } as const satisfies Record<string, PublicPage>;

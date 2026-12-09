@@ -45,7 +45,7 @@ Chosen so nobody's asked about cookies on the site or the docs, and nothing pers
   everywhere for someone who loaded the page signed in. The marketing pages and the docs show their own text.
 - **No autocapture.** No clicks, no form contents, no heatmaps: only the events above.
 
-The privacy policy doesn't list processors yet; PostHog goes on it with the others when it's written.
+The privacy policy lists PostHog among its processors, with how it's set up ([/privacy](https://useharbinger.com/privacy)).
 
 ## How the browser reaches PostHog
 
