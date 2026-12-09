@@ -14,6 +14,7 @@ import {
   teamDocsEnabled,
 } from "@harbinger/config";
 
+import { pageOfCard } from "@/lib/cards";
 import { getDocument } from "@/lib/reference/document";
 import { isReferencePage } from "@/lib/reference/pages";
 import { isTeamUrl, sectionOf } from "@/lib/sections";
@@ -32,9 +33,9 @@ export default async function proxy(request: NextRequest) {
   const requestId = createRequestId();
   forwarded.set(requestIdHeader, requestId);
   const { pathname } = request.nextUrl;
-  // A page's markdown (/get-started.md, served from /llms.mdx/...): where the team's sections don't show, theirs are
-  // 404 as their pages are.
-  const page = pathname.replace(/^\/llms\.mdx/, "").replace(/\.(md|txt)$/, "");
+  // A page's markdown (/get-started.md, served from /llms.mdx/...) and its card (/og/get-started): where the team's
+  // sections don't show, theirs are 404 as their pages are.
+  const page = (pageOfCard(pathname) ?? pathname).replace(/^\/llms\.mdx/, "").replace(/\.(md|txt)$/, "");
   const closed = comingSoon(process.env) ? comingSoonRedirect(pathname) : null;
   let res: NextResponse;
   if (closed) {

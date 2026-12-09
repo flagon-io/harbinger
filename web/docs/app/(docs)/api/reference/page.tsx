@@ -8,13 +8,10 @@ import { ReferenceShell } from "@/components/reference/shell";
 import { ReferenceUnavailable } from "@/components/reference/unavailable";
 import { docsPage } from "@/lib/metadata";
 import { loadReference } from "@/lib/reference/load";
+import { referenceOverview } from "@/lib/reference/pages";
 import { urls } from "@/lib/site";
 
-export const metadata: Metadata = docsPage({
-  title: "API reference",
-  description: "Every operation the API has: what it takes, what it returns, and an example of each.",
-  path: "/api/reference",
-});
+export const metadata: Metadata = docsPage({ ...referenceOverview, ownImage: true });
 
 // The reference's front page: where the API is, how to call it, and every operation it has, by group. Rendered from
 // the running API's OpenAPI document as each request comes in, so it's always what the API does.
