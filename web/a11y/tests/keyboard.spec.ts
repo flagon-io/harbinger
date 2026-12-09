@@ -8,7 +8,7 @@ import { visit } from "../lib/streamed.ts";
 
 // The paths someone takes without a mouse, on a desktop's width: the skip link, the site's header signed out and in,
 // a docs page's actions and credits, search, signing in, dialogs and a workspace's sidebar. Every step checks that
-// what focus left showed it had it.
+// what focus left showed it had it. On a phone's width, the header's controls are checked for a finger instead.
 test.use({ viewport: { width: 1280, height: 800 }, reducedMotion: "reduce" });
 
 const named = (name: string | RegExp) => (f: { name: string }) =>
@@ -48,6 +48,25 @@ test.describe("signed out", () => {
     const theme = await keys.press("Tab");
     expect(theme?.name).toMatch(/theme/i);
     await keys.checkCurrent();
+  });
+
+  // Below lg the header keeps the logo, its one button and the menu: each a finger's 44 pixels, at least, each way.
+  test.describe("on a phone", () => {
+    test.use({ viewport: { width: 390, height: 844 } });
+
+    test("the site's header's controls are big enough to tap", async ({ page }) => {
+      await visit(page, `${origins.www}/pricing`);
+      const header = page.locator("header");
+      for (const control of [
+        header.getByRole("link", { name: "Harbinger home" }),
+        header.getByRole("link", { name: "Sign up" }),
+        header.getByRole("button", { name: "Menu" }),
+      ]) {
+        const box = await control.boundingBox();
+        expect(box, `${control}`).not.toBeNull();
+        expect(Math.min(box!.width, box!.height), `${control}`).toBeGreaterThanOrEqual(44);
+      }
+    });
   });
 
   test("a docs page's actions: Edit, Copy page, and the menu of more, which gives focus back", async ({ page }) => {
