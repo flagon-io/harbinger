@@ -296,7 +296,9 @@ which hands it to the components that write their own: Base UI's, through its CS
 indicator's script before hydration), and input-otp's style element, through our `InputOTP`, which the apps' lint
 makes them import instead of shadcn's. Base UI's one style element, which hides a Scroll Area's and a Select's
 scrollbars, is turned off, its rule in `globals.css` instead: React hoists such an element into the head, and on the
-server it does so without the nonce. A nonce must be fresh on every response, so every page renders per request, www's
+server it does so without the nonce. Our `ChartContainer` sets a chart's series colors on its style attribute, light
+and dark through `light-dark()`, where shadcn's writes a style element without the nonce; the lint makes the apps
+import it too. A nonce must be fresh on every response, so every page renders per request, www's
 included, whose root layout says no part is static (`instant = false`): a page built ahead of any request couldn't
 carry one.
 

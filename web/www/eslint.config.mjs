@@ -4,7 +4,8 @@ import nextTs from "eslint-config-next/typescript";
 import { tailwind } from "@harbinger/config/eslint.tailwind";
 
 // Next's rules (React, hooks, accessibility, Core Web Vitals) and its TypeScript set, with Tailwind's (web/config).
-// shadcn's InputOTP is imported through ours, which gives it the Content-Security-Policy's nonce.
+// shadcn's InputOTP and Chart are imported through ours, which keep within the Content-Security-Policy: InputOTP is
+// given the nonce, and Chart sets its colors without a style element.
 export default defineConfig([
   ...nextVitals,
   ...nextTs,
@@ -18,6 +19,10 @@ export default defineConfig([
             {
               name: "@harbinger/ui/components/ui/input-otp",
               message: "Import from @harbinger/ui/components/input-otp, which passes the nonce.",
+            },
+            {
+              name: "@harbinger/ui/components/ui/chart",
+              message: "Import from @harbinger/ui/components/chart, which sets the colors without a style element.",
             },
           ],
         },

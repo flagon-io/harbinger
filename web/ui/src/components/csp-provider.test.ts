@@ -1,28 +1,13 @@
 // CSPProvider, rendered on the server as a page is: Base UI's inline script carries the nonce it's given, and Base UI
 // writes no style element of its own (React would hoist it without the nonce; globals.css has its rule).
-//
-// Node runs TypeScript but not JSX, so .tsx files are compiled as they load, with TypeScript's own API.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { registerHooks } from "node:module";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
 
 import { createElement, type ReactNode } from "react";
 import { renderToString } from "react-dom/server";
-import ts from "typescript";
 
-registerHooks({
-  load(url, context, nextLoad) {
-    if (!url.startsWith("file:") || !url.endsWith(".tsx")) {
-      return nextLoad(url, context);
-    }
-    const { outputText } = ts.transpileModule(readFileSync(fileURLToPath(url), "utf8"), {
-      compilerOptions: { jsx: ts.JsxEmit.ReactJSX, module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
-    });
-    return { format: "module", source: outputText, shortCircuit: true };
-  },
-});
+import "../testing/tsx.ts";
 
 const { CSPProvider } = await import("./csp-provider.tsx");
 const { Slider } = await import("./ui/slider.tsx");
