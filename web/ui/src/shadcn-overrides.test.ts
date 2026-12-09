@@ -179,6 +179,11 @@ const overrides: Override[] = [
         has: /transition-\[left,right,width\] duration-200/,
         because: "the sidebar eases every change of its width",
       },
+      {
+        file: "components/ui/sidebar.tsx",
+        has: /transition-\[width,height,padding\]/,
+        because: "the sidebar's rows ease as it collapses or opens",
+      },
     ],
   },
   {

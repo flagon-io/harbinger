@@ -368,6 +368,71 @@ test.describe("signed in", () => {
     expect(mismatches).toEqual([]);
   });
 
+  test.describe(() => {
+    // Its transitions run, as they do for anyone who hasn't asked for less motion.
+    test.use({ reducedMotion: "no-preference" });
+
+    // A layout the router shows again comes back with its sidebar as it was when it was left, which the provider puts
+    // right before it's painted: arriving, the sidebar is as it was last left, at once, never easing into it.
+    test("a layout shown again has the sidebar as it was left, without easing into it", async ({ page }) => {
+      // Every transition of the sidebar's size, or its rows', from the moment it's cleared.
+      await page.addInitScript(() => {
+        const runs: string[] = [];
+        (window as unknown as { sidebarTransitions: string[] }).sidebarTransitions = runs;
+        document.addEventListener("transitionrun", (e) => {
+          const target = e.target as Element;
+          if (target.closest("[data-slot=sidebar]") && /width|left|right|height|padding|margin/.test(e.propertyName)) {
+            runs.push(`${target.getAttribute("data-slot") ?? target.tagName} ${e.propertyName}`);
+          }
+        });
+      });
+      const transitions = () =>
+        page.evaluate(() => (window as unknown as { sidebarTransitions: string[] }).sidebarTransitions.splice(0));
+      // Two frames, for any transition the last change started to have started.
+      const frames = () =>
+        page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+      const sidebar = page.locator("[data-slot=sidebar]").filter({ visible: true });
+      const arrive = async (go: () => Promise<unknown>, url: string, state: "collapsed" | "expanded") => {
+        await frames();
+        await transitions();
+        await go();
+        await expect(page).toHaveURL(url);
+        await expect(sidebar).toHaveAttribute("data-state", state);
+        await frames();
+        expect(await transitions(), `arriving at ${url}`).toEqual([]);
+      };
+      const toSettings = async () => {
+        const item = page.getByRole("menuitem", { name: "Settings" });
+        await expect(async () => {
+          await page.locator("[data-sidebar=footer] [aria-haspopup=menu]").filter({ visible: true }).click();
+          await expect(item).toBeVisible({ timeout: 1_000 });
+        }).toPass();
+        await item.click();
+      };
+
+      // All three layouts, drawn open.
+      await visit(page, `${origins.app}/${workspace}`);
+      await page.getByRole("link", { name: "Settings", exact: true }).click();
+      await expect(page).toHaveURL(`${origins.app}/${workspace}/settings`);
+      await toSettings();
+      await expect(page).toHaveURL(`${origins.app}/settings`);
+      await expect(sidebar).toHaveAttribute("data-state", "expanded");
+
+      // Collapsed in your settings, then back to the workspace's settings and the workspace, each left open.
+      await page.getByRole("button", { name: "Collapse sidebar" }).click();
+      await arrive(() => page.goBack(), `${origins.app}/${workspace}/settings`, "collapsed");
+      await arrive(
+        () => page.getByRole("link", { name: /Back to the workspace/ }).click(),
+        `${origins.app}/${workspace}`,
+        "collapsed",
+      );
+
+      // Expanded in the workspace, then to your settings, left collapsed.
+      await page.getByRole("button", { name: "Expand sidebar" }).click();
+      await arrive(toSettings, `${origins.app}/settings`, "expanded");
+    });
+  });
+
   // A workspace's people are its pages, in its own sidebar, never its settings': the settings' sidebar lists only
   // what configures it, and their addresses under settings redirect to them, their query kept.
   test("members and invitations are workspace pages, and their settings addresses redirect to them", async ({

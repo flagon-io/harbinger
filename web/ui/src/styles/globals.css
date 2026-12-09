@@ -382,9 +382,12 @@
 
 /* Ours: a sidebar being dragged to a new width (components/resizable-sidebar) follows the pointer at once, where
    shadcn's eases every change of its width; and while it's dragged, the resize cursor holds and nothing is selected,
-   wherever the pointer goes. Important, to outrank the pointer cursor above and any element's own.
+   wherever the pointer goes. Important, to outrank the pointer cursor above and any element's own. A sidebar put
+   right from its cookies as its layout is shown (data-settling) changes at once too, its rows with it: it arrives as
+   it was left, rather than collapsing or opening.
    shadcn override: sidebar-resize */
-[data-slot="sidebar-wrapper"][data-resizing] :is([data-slot="sidebar-gap"], [data-slot="sidebar-container"]) {
+[data-slot="sidebar-wrapper"][data-resizing] :is([data-slot="sidebar-gap"], [data-slot="sidebar-container"]),
+[data-slot="sidebar-wrapper"][data-settling] [data-slot="sidebar"] * {
   transition: none;
 }
 html[data-sidebar-resizing],
