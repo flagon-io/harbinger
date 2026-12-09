@@ -248,3 +248,23 @@ export function groupResults(
     })
     .filter((g) => g.hits.length > 0);
 }
+
+/**
+ * The results naming this environment's addresses: the index is built from the pages as written, naming
+ * production's, and each page shows this environment's (lib/rehype-hosts.ts). localize is given a text and the page
+ * its hit is on, so a page that keeps its addresses as written keeps them in its hits too.
+ */
+export function localizeGroups(groups: SearchGroup[], localize: (text: string, page: string) => string): SearchGroup[] {
+  return groups.map((g) => ({
+    ...g,
+    hits: g.hits.map((hit) => {
+      const words = (text: string) => localize(text, hit.url.split(/[#?]/)[0]);
+      return {
+        ...hit,
+        title: words(hit.title),
+        breadcrumbs: hit.breadcrumbs.map(words),
+        ...(hit.snippet === undefined ? {} : { snippet: words(hit.snippet) }),
+      };
+    }),
+  }));
+}
