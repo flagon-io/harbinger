@@ -23,7 +23,9 @@ an `autoFocus` on a page that has just loaded. shadcn's files aren't linted, so 
 as `APP_ENV=test`, on their own ports (the API on 18780, www on 13780, the docs on 13781), so `make dev` can run beside
 them. The seeded workspace owner signs in once, through the sign-in form, and invites the seeded account new to
 Harbinger, who signs in too; the signed-in pages reuse their sessions. Inviting tries to send an email, so the API runs
-with `HTTPS_PROXY` on a closed port: nothing leaves the machine.
+with `HTTPS_PROXY` on a closed port: nothing leaves the machine. Go's toolchain, which builds it, stays online, to fetch
+any module its cache lacks ([`lib/api.ts`](../../web/a11y/lib/api.ts)). In CI, a server that fails to start says why in
+the log: the list reporter prints what the servers write to stderr.
 
 - **The scan** visits every page in [`lib/pages.ts`](../../web/a11y/lib/pages.ts): every www route, an invitation's
   page as each of the people who might open it, the docs' home, the API reference, and every page the docs serve, the
