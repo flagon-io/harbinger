@@ -1,12 +1,12 @@
 import Link from "next/link";
 import type { Metadata } from "next";
 
-import { repoUrl, reportVulnerabilityUrl } from "@/lib/marketing";
+import { repoUrl, reportVulnerabilityUrl, securityEmail } from "@/lib/marketing";
 import { publicPage } from "@/lib/metadata";
 import { pages } from "@/lib/pages";
 
 import { textLink } from "../../marketing";
-import { LegalList, LegalPage, LegalSection, legalEmail } from "../legal-page";
+import { LegalList, LegalPage, LegalSection } from "../legal-page";
 
 export const metadata: Metadata = publicPage(pages.security);
 
@@ -21,8 +21,8 @@ export default function Security() {
           </a>
           , through the repository&apos;s private vulnerability reporting, with what you found and how to see it, and
           we&apos;ll take it from there. Without a GitHub account, write to{" "}
-          <a href={`mailto:${legalEmail}`} className={textLink}>
-            {legalEmail}
+          <a href={`mailto:${securityEmail}`} className={textLink}>
+            {securityEmail}
           </a>{" "}
           instead. Security reports are always answered, on every plan. Don&apos;t reach anyone else&apos;s data while
           you look: use accounts and workspaces of your own.

@@ -4,7 +4,7 @@ Please don't report a vulnerability in a public issue, discussion or pull reques
 
 Report it privately through this repository's
 [private vulnerability reporting](https://github.com/flagon-io/harbinger/security/advisories/new), with what you found
-and how to see it. Without a GitHub account, write to hello@useharbinger.com instead. Every report is answered.
+and how to see it. Without a GitHub account, write to security@useharbinger.com instead. Every report is answered.
 
 While you look, don't reach anyone else's data: use accounts and workspaces of your own.
 

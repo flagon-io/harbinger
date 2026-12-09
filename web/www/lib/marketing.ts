@@ -22,6 +22,18 @@ export const reportVulnerabilityUrl = `${repoUrl}/security/advisories/new`;
  */
 export const discordUrl = "https://discord.gg/dtYQs6rPXN";
 
+// The addresses people write to, one for each kind of question, so each reaches the people who answer it. Mail we send
+// comes from elsewhere (MAIL_FROM); these are only for writing to us.
+
+/** Anything that has no address of its own. */
+export const contactEmail = "hey@useharbinger.com";
+/** Questions about the data we hold, and requests about it. */
+export const privacyEmail = "privacy@useharbinger.com";
+/** The terms, and legal notices. */
+export const legalEmail = "legal@useharbinger.com";
+/** A vulnerability, from someone without a GitHub account: private vulnerability reporting comes first. */
+export const securityEmail = "security@useharbinger.com";
+
 /** Where a bug or a request goes. */
 export const issuesUrl = `${repoUrl}/issues`;
 

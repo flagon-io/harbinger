@@ -54,6 +54,3 @@ export function LegalSection({ id, title, children }: { id: string; title: strin
 export function LegalList({ children }: { children: React.ReactNode }) {
   return <ul className="flex list-disc flex-col gap-2 pl-5 marker:text-brand">{children}</ul>;
 }
-
-/** Where to write to us about the fine print, until an address of its own exists. */
-export const legalEmail = "hello@useharbinger.com";
