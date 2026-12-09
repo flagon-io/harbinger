@@ -3,7 +3,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { test } from "node:test";
 
-import { defaultImage, publicPage, siteDescription } from "./metadata.ts";
+import { defaultImage, publicPage, siteDescription } from "@harbinger/ui/lib/metadata";
 import { card, cardAlt, cardSite, pages } from "./pages.ts";
 
 const app = join(import.meta.dirname, "..", "app");

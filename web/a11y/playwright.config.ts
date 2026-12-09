@@ -7,7 +7,7 @@ import { docsProductionOrigin, origins, ports } from "./lib/servers.ts";
 
 // The accessibility checks, in Chromium, against the apps as they're deployed: production builds (`make build-web`
 // first), served by `next start` with their real Content-Security-Policy, and the API beside them, so signed-in pages
-// are real ones. Playwright starts all three and stops them when it's done.
+// are real ones. Playwright starts them all and stops them when it's done.
 //
 // They run as APP_ENV=test, said here for each process, never assumed. The API has a database of its own,
 // harbinger_a11y_<API port>, on the test database's server (HARBINGER_TEST_DATABASE_URL and
@@ -111,13 +111,13 @@ export default defineConfig({
       stdout: "ignore",
       stderr: "pipe",
     },
-    ...(["www", "docs"] as const).map((app) => ({
+    ...(["www", "app", "docs"] as const).map((app) => ({
       name: app,
       command: `pnpm exec next start --port ${ports[app]} --hostname 127.0.0.1`,
       cwd: join(repo, "web", app),
       env: webEnv,
-      // www's readiness says it reaches the API too, so the scan never starts against a www that can't.
-      url: `${origins[app]}/${app === "www" ? "readyz" : "livez"}`,
+      // The app's readiness says it reaches the API too, so the scan never starts against an app that can't.
+      url: `${origins[app]}/${app === "app" ? "readyz" : "livez"}`,
       timeout: 60_000,
       reuseExistingServer: false,
       stdout: "ignore" as const,

@@ -1,11 +1,11 @@
-// Every page the scan visits (scan.spec.ts), and how. www's routes each have their say here, by the pattern Next.js
-// gives them (routes.ts): one or more visits, or why there's none. The docs' are their home, the API reference, and
-// every page of theirs: the site's own, from its meta.json files, the design system's gallery among them, and the
-// team's, from docs/. pages.test.ts fails when a route has no say, or a say has no route, so a new page is either
-// scanned or excused, never forgotten.
+// Every page the scan visits (scan.spec.ts), and how. www's and the app's routes each have their say here, by the
+// pattern Next.js gives them (routes.ts): one or more visits, or why there's none. The docs' are their home, the API
+// reference, and every page of theirs: the site's own, from its meta.json files, the design system's gallery among
+// them, and the team's, from docs/. pages.test.ts fails when a route has no say, or a say has no route, so a new
+// page is either scanned or excused, never forgotten.
 import { docsPages, repoDocs } from "./routes.ts";
 
-export type App = "www" | "docs";
+export type App = "www" | "app" | "docs";
 
 /**
  * Who's looking: someone signed out; a seeded workspace owner, the member; or the seeded account new to Harbinger,
@@ -46,14 +46,14 @@ export const wwwRoutes: Record<string, Say> = {
   "/contact": visit("/contact"),
   "/open-source": visit("/open-source"),
   "/platform": visit("/platform"),
-  // Once signed out, and once signed in: the header's account menu in place of signing in and up.
-  "/pricing": [
-    { path: "/pricing", as: "visitor" },
-    { path: "/pricing", as: "member", state: "signed in" },
-  ],
+  "/pricing": visit("/pricing"),
   "/privacy": visit("/privacy"),
   "/security": visit("/security"),
   "/terms": visit("/terms"),
+};
+
+/** The app's routes, the signed-in product's, signing in and up among them: each with its visits, or why it has none. */
+export const productRoutes: Record<string, Say> = {
   "/login": visit("/login"),
   "/signup": visit("/signup"),
   // Its error states: a link that isn't a request, and a request from an app Harbinger doesn't know. Consent itself
@@ -134,6 +134,7 @@ export function pages(): Page[] {
   const out: Page[] = [];
   for (const [app, routes] of [
     ["www", wwwRoutes],
+    ["app", productRoutes],
     ["docs", docsRoutes],
   ] as const) {
     for (const [route, say] of Object.entries(routes)) {

@@ -14,8 +14,9 @@ import {
   Section,
   Switchboard,
 } from "../marketing";
+import { AppLink } from "../app-link";
 import { ModuleCatalog } from "../modules";
-import { publicPage } from "@/lib/metadata";
+import { publicPage } from "@harbinger/ui/lib/metadata";
 import { pages } from "@/lib/pages";
 
 export const metadata: Metadata = publicPage(pages.platform);
@@ -50,9 +51,9 @@ export default function Product() {
         lede="Modules for every part of a business, built by us and switched on per workspace, on one core that makes them agree. Turn on what you need today. Extend it when you need more."
         aside={<Switchboard />}
       >
-        <Link href="/signup" className={cta()}>
+        <AppLink path="/signup" className={cta()}>
           Get started on Cloud
-        </Link>
+        </AppLink>
         <Link href="/pricing" className={cta("secondary")}>
           See pricing
         </Link>
@@ -110,9 +111,9 @@ export default function Product() {
         ]}
       />
       <Closer title="Start with one module." body="Make a workspace on Cloud in a minute, and switch on what you need.">
-        <Link href="/signup" className={cta()}>
+        <AppLink path="/signup" className={cta()}>
           Get started on Cloud
-        </Link>
+        </AppLink>
       </Closer>
     </MarketingPage>
   );

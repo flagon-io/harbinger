@@ -87,7 +87,7 @@ service. A module reaches the core in five ways, and only these:
   the core's, as [Apps, authorization and MCP](../engineering/apps.md#one-vocabulary) already has it for scopes.
 - **Platform packages.** The libraries in `internal/` every service uses: field types and validation, the filter
   language, the outbox, sequences, money, templates.
-- **UI slots.** www draws a module's objects (lists, boards, record pages) from their registered schemas, and the
+- **UI slots.** The app draws a module's objects (lists, boards, record pages) from their registered schemas, and the
   module adds pages and panels at extension points.
 
 **The core never depends on a module.** It imports none, holds no client of one, and learns about modules' records
@@ -388,7 +388,7 @@ A filter, a sort, columns and grouping, personal or shared, laid out as a list, 
 field), a calendar (by a date), a map (by an address or a point) or a timeline (by a range of dates).
 
 - **Needed by:** all five: dispatch boards, pipelines, delivery calendars, territory maps.
-- **In Harbinger:** views stored in `search`; www draws each layout from the object's schema. A view lists records
+- **In Harbinger:** views stored in `search`; the app draws each layout from the object's schema. A view lists records
   from the owner's list operation with the filter, so it's fresh and exactly as permitted; search's projection is for
   text and for queries across objects.
 - **Status:** New.

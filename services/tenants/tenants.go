@@ -96,7 +96,7 @@ func (s *Service) Register(api huma.API) {
 		DefaultStatus: http.StatusCreated,
 		Summary:       "Create a workspace",
 		Description: "Creates a workspace with the caller as its owner. The API addresses it by its `id`; its slug is " +
-			"its address for people (useharbinger.com/acme), unique, and for now unchangeable: 3 to 40 lowercase " +
+			"its address for people (app.useharbinger.com/acme), unique, and for now unchangeable: 3 to 40 lowercase " +
 			"letters, digits and single hyphens. `Location` is its path. " +
 			"Send an `Idempotency-Key` to retry safely: a retry with the same key gets the first answer again.",
 	}), s.createWorkspace)
@@ -129,7 +129,7 @@ func (s *Service) Register(api huma.API) {
 // Workspace is a workspace as the API shows it, with the caller's role in it.
 type Workspace struct {
 	ID        string    `json:"id" format:"uuid" doc:"The workspace's ID, a UUIDv7." example:"019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9b"`
-	Slug      string    `json:"slug" doc:"Its address for people, unique: useharbinger.com/{slug}. The API addresses it by its id." example:"acme"`
+	Slug      string    `json:"slug" doc:"Its address for people, unique: app.useharbinger.com/{slug}. The API addresses it by its id." example:"acme"`
 	Name      string    `json:"name" doc:"Its name, as people see it." example:"Acme Supply"`
 	Role      auth.Role `json:"role" enum:"owner,admin,member" doc:"The caller's role in it." example:"owner"`
 	CreatedAt time.Time `json:"created_at" doc:"When it was created, in UTC." example:"2026-12-08T09:30:00Z"`
@@ -168,8 +168,8 @@ type workspaceInput struct {
 }
 
 // reserved are slugs no workspace may take: they're, or may be, the platform's own addresses. A slug is a path today
-// (useharbinger.com/acme) and is to be a subdomain too (acme.useharbinger.com), so neither may ever shadow one of the
-// platform's: its hosts (api., app., docs., mcp., www.) and what mail and certificates ask a domain for, and the
+// (app.useharbinger.com/acme) and is to be a subdomain too (acme.useharbinger.com), so neither may ever shadow one of
+// the platform's: its hosts (api., app., docs., mcp., www.) and what mail and certificates ask a domain for, and the
 // sites' own pages (/sign-in, /pricing). Add a name here before anything is served at it.
 var reserved = []string{
 	// The platform's hosts, and those it may yet have.

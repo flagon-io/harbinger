@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 export type Exception = {
-  /** The page, by its name in the report (pages.ts's pageName): "www /settings", "docs /design-system/components/sidebar". */
+  /** The page, by its name in the report (pageName): "app /settings", "docs /design-system/components/sidebar". */
   page: string;
   /** The axe rule's ID ("color-contrast"), or the structure check's ("one-main"). */
   rule: string;
@@ -29,8 +29,8 @@ export function loadAllowlist(file = allowlistFile): Exception[] {
     if (Object.keys(rest).length > 0) {
       throw new Error(`${where} has fields it shouldn't: ${Object.keys(rest).join(", ")}`);
     }
-    if (typeof page !== "string" || !/^(www|docs) \//.test(page)) {
-      throw new Error(`${where} names no page: "www /route" or "docs /route"`);
+    if (typeof page !== "string" || !/^(www|app|docs) \//.test(page)) {
+      throw new Error(`${where} names no page: "www /route", "app /route" or "docs /route"`);
     }
     if (typeof rule !== "string" || !/^[a-z0-9-]+$/.test(rule)) {
       throw new Error(`${where} names no rule`);

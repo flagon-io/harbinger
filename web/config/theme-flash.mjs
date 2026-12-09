@@ -11,10 +11,11 @@
 //   env -u APP_ENV make build-web
 //   pnpm --filter @harbinger/config exec playwright install chromium
 //   APP_ENV=local PORT=18680 go run ./cmd/harbinger serve
-//   cd web/www && APP_ENV=local API_ORIGIN=http://127.0.0.1:18680 pnpm exec next start -p 13680
+//   cd web/www && APP_ENV=local pnpm exec next start -p 13680
+//   cd web/app && APP_ENV=local API_ORIGIN=http://127.0.0.1:18680 pnpm exec next start -p 13682
 //   cd web/docs && APP_ENV=local pnpm exec next start -p 13681
 //   make theme-flash
-// WWW_URL and DOCS_URL change where it looks, THEME_FLASH_OUT where it saves the frames (the system's temp folder).
+// WWW_URL, APP_URL and DOCS_URL change where it looks, THEME_FLASH_OUT where it saves the frames (the system's temp folder).
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -22,18 +23,19 @@ import { join } from "node:path";
 import { chromium } from "playwright";
 
 const www = process.env.WWW_URL ?? "http://localhost:13680";
+const app = process.env.APP_URL ?? "http://localhost:13682";
 const docs = process.env.DOCS_URL ?? "http://localhost:13681";
 const out = process.env.THEME_FLASH_OUT ?? join(tmpdir(), "theme-flash");
 mkdirSync(out, { recursive: true });
 
 // A seeded account with a workspace, signed in through the login page as a person would.
-const seeded = JSON.parse(readFileSync(new URL("../www/lib/seeded-accounts.json", import.meta.url), "utf8"));
+const seeded = JSON.parse(readFileSync(new URL("../app/lib/seeded-accounts.json", import.meta.url), "utf8"));
 const owner = seeded.accounts.find((a) => a.holds.startsWith("Owner of"));
 
 const pages = [
   { name: "www-home", url: `${www}/` },
-  { name: "www-login", url: `${www}/login` },
-  { name: "www-workspace", url: null, signedIn: true },
+  { name: "app-login", url: `${app}/login` },
+  { name: "app-workspace", url: null, signedIn: true },
   { name: "docs-home", url: `${docs}/` },
   { name: "docs-page", url: `${docs}/get-started` },
 ];
@@ -127,7 +129,7 @@ const browser = await chromium.launch();
 async function signIn() {
   const context = await browser.newContext();
   const page = await context.newPage();
-  await page.goto(`${www}/login`);
+  await page.goto(`${app}/login`);
   await page.getByLabel("Email address").fill(owner.email);
   await page.getByLabel("Password").fill(owner.password);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();

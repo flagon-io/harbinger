@@ -46,9 +46,9 @@ a workflow to create and destroy them per pull request.
 
 Each app's config is `.deploy/fly/<environment>/<app>.fly.toml`.
 
-The API is public, for its own callers. www and the app don't use that address: their servers call the API on Flycast
-(`API_ORIGIN`), Fly's private load balancer inside the organization's WireGuard network, so their requests never leave
-Fly. The browser never calls the API for either.
+The API is public, for its own callers. The app doesn't use that address: its server calls the API on Flycast
+(`API_ORIGIN`), Fly's private load balancer inside the organization's WireGuard network, so its requests never leave
+Fly. The browser never calls the API for it, and www doesn't call it at all.
 
 Everything runs in `iad` on the smallest Machines (`shared-cpu-1x`: 256 MB for the API, 512 MB for each web app),
 stopped when idle and started on the next request: one Machine each in staging, two in production. At rest both cost
@@ -128,7 +128,7 @@ build provenance. The public repository makes both possible on the free plan
 
 Staging has the seeded accounts ([`internal/seed`](../../internal/seed/seed.go)): people to sign in as while trying
 things, each in a situation worth trying (new, a workspace's owner, a member of one, someone in two), with fixed IDs,
-addresses on `.test` and published passwords. www's sign-in page offers them from a menu in the email field, locally
+addresses on `.test` and published passwords. The app's sign-in page offers them from a menu in the email field, locally
 and on staging, never in production.
 
 Staging is public, with no gate in front of it, so their passwords sign anyone into staging as them. That's by choice:
@@ -156,8 +156,8 @@ production. Then, by whether the
 environment's fly.toml says it's coming soon:
 
 - **Open** (staging): the API's root and OpenAPI document; the MCP server's host, with its landing page, its 401
-  challenge, its resource metadata and none of the API's routes; www reaching the API over Flycast (its /readyz, checked coming soon or not), the
-  docs' pages and `llms.txt`, and, on staging, the team's own docs.
+  challenge, its resource metadata and none of the API's routes; the app reaching the API over Flycast (its /readyz, checked coming soon or not),
+  its `/` sending you to sign in, its sign-in page, and www sending an old signed-in address there (308); the docs' pages and `llms.txt`, and, on staging, the team's own docs.
 - **Coming soon** (production, until launch): the API answers 404 "Harbinger isn't open yet." past its probes, and so does the MCP
   server's host, everywhere; www
   and the docs show the coming-soon page at `/` and redirect everything else there, the docs' search, markdown and
@@ -211,7 +211,7 @@ fly apps create harbinger-staging-app --org flagon
 fly apps create harbinger-staging-docs --org flagon
 ```
 
-Then the API's addresses: public ones for `api.useharbinger.dev`, and a Flycast one for www (its deploys pass
+Then the API's addresses: public ones for `api.useharbinger.dev`, and a Flycast one for the app (its deploys pass
 `--flycast` too, which allocates it if it's missing):
 
 ```sh
@@ -298,7 +298,7 @@ The API keeps its connections warm. Opening one costs a TLS handshake, SCRAM aut
 backend, on small shared CPUs at both ends: on staging, a request that had to open one took about 190ms where its
 neighbours took 30. So `harbinger serve` opens its pool with
 [`database.OpenWarm`](../../internal/database/database.go), which keeps three connections open however quiet it gets
-(what one page of www asks for at once) and one spare beside those in use, replacing any that break within a second.
+(what one page of the app asks for at once) and one spare beside those in use, replacing any that break within a second.
 Connections are replaced after an hour, give or take ten minutes, so they don't all close at once and leave the pool
 cold. A query whose caller stops waiting (the rate limiter gives Postgres a second) is cancelled on the server, and its
 connection kept: dropping it, pgx's default, left the query holding its locks and the next requests opening
@@ -383,15 +383,15 @@ Two settings on each bucket, once, in Tigris's dashboard or with any S3 client h
 
 1. **Object ACLs on.** Tigris ignores an object's ACL until the bucket allows them, a setting in its dashboard
    (console.storage.dev, the bucket's settings). Without it, publishing does nothing and avatars don't show.
-2. **CORS for www**, so its pages can upload from the browser: `PUT`, the `Content-Type` header, from www's origin
-   alone (the AWS CLI shown):
+2. **CORS for the app**, so its pages can upload from the browser: `PUT`, the `Content-Type` header, from the app's
+   origin alone (the AWS CLI shown):
 
    ```sh
    aws s3api put-bucket-cors --endpoint-url https://fly.storage.tigris.dev --bucket harbinger-staging-avatars \
-     --cors-configuration '{"CORSRules":[{"AllowedOrigins":["https://useharbinger.dev"],"AllowedMethods":["PUT"],"AllowedHeaders":["Content-Type"],"MaxAgeSeconds":3600}]}'
+     --cors-configuration '{"CORSRules":[{"AllowedOrigins":["https://app.useharbinger.dev"],"AllowedMethods":["PUT"],"AllowedHeaders":["Content-Type"],"MaxAgeSeconds":3600}]}'
    ```
 
-www's Content-Security-Policy must allow both: uploads to the S3 endpoint (`connect-src`) and pictures from
+The app's Content-Security-Policy must allow both: uploads to the S3 endpoint (`connect-src`) and pictures from
 `STORAGE_PUBLIC_URL`'s origin (`img-src`).
 
 What's verified: the presigned upload, its size and type enforced, the checks, publishing as a call the bucket takes,
@@ -417,7 +417,7 @@ nothing stores a URL:
 2. Attach the domain to the bucket in Tigris (its custom domains), which issues its certificate.
 3. Set `STORAGE_PUBLIC_URL` to `https://harbingerusercontent.dev` in the API's fly.toml, and deploy: every
    `avatar_url` changes with it.
-4. Change www's `img-src` to the new origin. Uploads are unchanged: they still go to the S3 endpoint.
+4. Change the app's `img-src` to the new origin. Uploads are unchanged: they still go to the S3 endpoint.
 
 None of it is verified yet: the domains aren't bought. Tigris's steps for a custom domain may differ in detail; check
 its documentation when doing it.

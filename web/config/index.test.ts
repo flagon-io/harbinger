@@ -185,6 +185,8 @@ test("each environment links to its own sites", () => {
 test("a preference is shared by every site of an environment", () => {
   assert.equal(preferenceDomain("useharbinger.com"), "useharbinger.com");
   assert.equal(preferenceDomain("docs.useharbinger.dev"), "useharbinger.dev");
+  assert.equal(preferenceDomain("app.useharbinger.dev"), "useharbinger.dev");
+  assert.equal(preferenceDomain("app.useharbinger.com"), "useharbinger.com");
   assert.equal(preferenceDomain("acme.useharbinger.com"), "useharbinger.com");
   assert.equal(preferenceDomain("localhost"), undefined);
   assert.equal(preferenceDomain("127.0.0.1"), undefined);

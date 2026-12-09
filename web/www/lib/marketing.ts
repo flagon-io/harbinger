@@ -44,9 +44,9 @@ export const mainLinks = [
 ] as const;
 
 /**
- * Every public page, in the order the sitemap lists them: what the site says about Harbinger, then signing up and
- * in, then the fine print. Before launch only / is open (comingSoonRedirect sends the rest there), and the sitemap
- * lists only it.
+ * Every page of www's, in the order the sitemap lists them: what the site says about Harbinger, then the fine print.
+ * Signing up and in are the app's (web/app). Before launch only / is open (comingSoonRedirect sends the rest there),
+ * and the sitemap lists only it.
  */
 export const publicPaths = [
   "/",
@@ -57,8 +57,6 @@ export const publicPaths = [
   "/about",
   "/changelog",
   "/contact",
-  "/signup",
-  "/login",
   "/privacy",
   "/security",
   "/terms",

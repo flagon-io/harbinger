@@ -1,6 +1,6 @@
 //go:build ignore
 
-// gen writes www's copy of the seeded accounts (seed.JSONPath), for its sign-in menu: go generate ./internal/seed.
+// gen writes the app's copy of the seeded accounts (seed.JSONPath), for its sign-in menu: go generate ./internal/seed.
 package main
 
 import (

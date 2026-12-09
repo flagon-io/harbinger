@@ -10,10 +10,6 @@ import { contactEmail, legalEmail, mainLinks, privacyEmail, publicPaths, securit
 
 const app = fileURLToPath(new URL("../app", import.meta.url));
 
-// The pages in the site's groups that are nobody's search result: those that need you signed in, and the
-// authorization page, which only an app's request opens (and which tells crawlers not to index it).
-const signedIn = new Set(["/new", "/oauth/authorize"]);
-
 // The address of every page.tsx under dir, route groups ("(site)") left out of it, as Next.js does.
 function pagesUnder(dir: string): string[] {
   const found: string[] = [];
@@ -28,11 +24,10 @@ function pagesUnder(dir: string): string[] {
   return found;
 }
 
-test("the sitemap lists every page of the site and of signing up and in, and nothing that isn't a page", () => {
-  // A page per thing ("/invitations/[invitationId]") is no one address to list, and each is someone's alone.
-  const pages = [...pagesUnder(join(app, "(site)")), ...pagesUnder(join(app, "(auth)"))].filter(
-    (path) => !signedIn.has(path) && !path.includes("["),
-  );
+// Signing up and in, and every signed-in page, are the app's (web/app), so www's pages are all the site's: each is in
+// the sitemap, and stays on www (lib/moved.ts).
+test("the sitemap lists every page of the site, and nothing that isn't a page", () => {
+  const pages = pagesUnder(app);
   assert.deepEqual([...pages].sort(), [...publicPaths].sort());
   assert.equal(new Set(publicPaths).size, publicPaths.length, "no page is listed twice");
 });

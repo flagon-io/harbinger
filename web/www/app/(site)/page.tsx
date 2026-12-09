@@ -7,11 +7,12 @@ import { comingSoon } from "@harbinger/config";
 import { ComingSoon } from "@harbinger/ui/components/coming-soon";
 import { cta } from "@harbinger/ui/components/cta";
 
+import { AppLink } from "./app-link";
 import { Band, Checks, FeatureCard } from "./flare";
 import { Closer, MarketingPage, PageHero, PageHeroSkeleton, Section } from "./marketing";
 import { AgentDrawing, ContactsMock, IsolationDrawing, LogDrawing, ModulesMock, PeopleDrawing } from "./mocks";
 import { AreaGrid, ToolKinds } from "./modules";
-import { publicPage } from "@/lib/metadata";
+import { publicPage } from "@harbinger/ui/lib/metadata";
 import { pages } from "@/lib/pages";
 
 export const metadata: Metadata = publicPage(pages.home);
@@ -73,9 +74,9 @@ function Landing() {
         note="Free every month, then pay for what you use."
         aside={<ContactsMock />}
       >
-        <Link href="/signup" className={cta()}>
+        <AppLink path="/signup" className={cta()}>
           Get started free
-        </Link>
+        </AppLink>
         <Link href="/platform" className={cta("secondary")}>
           See the modules
         </Link>
@@ -134,9 +135,9 @@ function Landing() {
         title="What's coming, first."
         body="Harbinger is early, and building fast. Start a workspace on Cloud: there's a free allowance every month, and beyond it you pay only for what you use."
       >
-        <Link href="/signup" className={cta()}>
+        <AppLink path="/signup" className={cta()}>
           Get started free
-        </Link>
+        </AppLink>
         <Link href="/pricing" className={cta("secondary")}>
           See pricing
         </Link>

@@ -39,7 +39,8 @@ const (
 )
 
 // passwordRuleProblem is the problem with a password that breaks the rule on what it's made of, in one sentence once
-// the API's errors finish it ("The password <problem>."). www says the same under the field (web/www/lib/password.ts).
+// the API's errors finish it ("The password <problem>."). The app says the same under the field
+// (web/app/lib/password.ts).
 var passwordRuleProblem = fmt.Sprintf("must be at least %d characters, or %d with a number and a lowercase letter",
 	PasswordMinLength, PasswordShortMinLength)
 

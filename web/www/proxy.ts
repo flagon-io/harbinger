@@ -9,24 +9,21 @@ import {
   nonceHeader,
   requestIdHeader,
   responseHeaders,
-  userContentOrigins,
+  siteUrls,
   wwwRedirect,
 } from "@harbinger/config";
 import { analyticsSettings, ingestHeaders, ingestTarget, trailingSlashRedirect } from "@harbinger/config/analytics";
 
-import { HOME_PATH, SESSION_COOKIE, landsSignedIn, refreshesSession, sessionCookie } from "./lib/session";
-import { movedFromSettings } from "./lib/workspaces";
+import { movedToApp } from "./lib/moved";
 
-// www. redirects to the bare domain, permanently (308 keeps the method and body), and so do a workspace's members and
-// invitations from their old addresses under its settings (movedFromSettings). Coming soon, every other page
-// redirects to /, for now (307). Every response, the redirects included, carries the headers for this environment:
-// noindex everywhere but production, and a Content-Security-Policy with a nonce of its own, allowing people's pictures
-// and their uploads from where they're kept (userContentOrigins). The page is handed the
-// nonce and the policy on the request: Next puts the nonce on its scripts, and the root layout on ours. A page used
-// with a session sets its cookie again, its lifetime moved on (lib/session.ts). Home with a session is rewritten to
-// HOME_PATH, which redirects to where they land before anything is drawn. The browser's analytics, at /ingest, are
-// passed on to PostHog first, with nothing of the visitor's but what describes their body
-// (@harbinger/config/analytics).
+// www. redirects to the bare domain, permanently (308 keeps the method and body). Coming soon, every other page
+// redirects to /, for now (307). Open, a page that isn't www's own moved to the app (signing in and up, a workspace,
+// a person's settings, an invitation): it redirects permanently (308) to the same path and query there, so an old link
+// or bookmark still lands (lib/moved.ts). Every response, the redirects included, carries the headers for this
+// environment: noindex everywhere but production, and a Content-Security-Policy with a nonce of its own. The page is
+// handed the nonce and the policy on the request: Next puts the nonce on its scripts, and the root layout on ours. The
+// browser's analytics, at /ingest, are passed on to PostHog first, with nothing of the visitor's but what describes
+// their body (@harbinger/config/analytics).
 export default function proxy(request: NextRequest) {
   const environment = loadEnvironment(process.env);
   const { pathname, search } = request.nextUrl;
@@ -36,12 +33,7 @@ export default function proxy(request: NextRequest) {
     return NextResponse.rewrite(ingest, { request: { headers: ingestHeaders(request.headers, ingest) } });
   }
   const nonce = createNonce();
-  const csp = contentSecurityPolicy(
-    environment,
-    nonce,
-    process.env.NODE_ENV === "development",
-    userContentOrigins(process.env),
-  );
+  const csp = contentSecurityPolicy(environment, nonce, process.env.NODE_ENV === "development");
   const forwarded = new Headers(request.headers);
   forwarded.set(nonceHeader, nonce);
   forwarded.set("Content-Security-Policy", csp);
@@ -51,34 +43,20 @@ export default function proxy(request: NextRequest) {
   forwarded.set(requestIdHeader, requestId);
   // www. to the bare domain; a path ending in a slash to the path without it (Next's own redirect is off, for /ingest).
   const slashless = trailingSlashRedirect(pathname);
-  // A page that moved out of a workspace's settings, to where it is now.
-  const elsewhere = movedFromSettings(slashless ?? pathname) ?? slashless;
   const target =
-    wwwRedirect(request.headers.get("host"), (elsewhere ?? pathname) + search) ??
-    (elsewhere && new URL(elsewhere + search, request.nextUrl).toString());
-  const isComingSoon = comingSoon(process.env);
-  const closed = isComingSoon ? comingSoonRedirect(pathname) : null;
+    wwwRedirect(request.headers.get("host"), (slashless ?? pathname) + search) ??
+    (slashless && new URL(slashless + search, request.nextUrl).toString());
+  const closed = comingSoon(process.env) ? comingSoonRedirect(pathname) : null;
+  const moved = closed ? null : movedToApp(slashless ?? pathname, search, siteUrls(environment).app);
   let res: NextResponse;
   if (target) {
     res = NextResponse.redirect(target, 308);
   } else if (closed) {
     res = NextResponse.redirect(new URL(closed, request.nextUrl), 307);
+  } else if (moved) {
+    res = NextResponse.redirect(moved, 308);
   } else {
-    const session = request.cookies.get(SESSION_COOKIE)?.value;
-    // Coming soon, home is the notice for everyone, signed in or not.
-    const lands = !isComingSoon && landsSignedIn({ method: request.method, pathname, hasSession: Boolean(session) });
-    res = lands
-      ? NextResponse.rewrite(new URL(HOME_PATH, request.nextUrl), { request: { headers: forwarded } })
-      : NextResponse.next({ request: { headers: forwarded } });
-    // Someone using a page with their session: the cookie's lifetime moves on with the API's, as it is otherwise. Not
-    // on the way home: HOME_PATH may be clearing a refused session, and the page it sends them to moves it on anyway.
-    if (
-      session &&
-      !lands &&
-      refreshesSession({ method: request.method, pathname, headers: request.headers, hasSession: true })
-    ) {
-      res.cookies.set(SESSION_COOKIE, session, sessionCookie());
-    }
+    res = NextResponse.next({ request: { headers: forwarded } });
   }
   for (const [name, value] of Object.entries(responseHeaders(environment))) {
     res.headers.set(name, value);

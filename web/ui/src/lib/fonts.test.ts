@@ -51,14 +51,7 @@ function files(dir: string): string[] {
 }
 
 test("the display face stays off the reading surfaces: the docs, the app and its settings", () => {
-  const reading = [
-    "web/docs/app",
-    "web/docs/components",
-    "web/www/app/[workspace]",
-    "web/www/app/settings",
-    "web/www/app/(auth)",
-    "web/www/app/_shell",
-  ];
+  const reading = ["web/docs/app", "web/docs/components", "web/app/app"];
   for (const dir of reading) {
     for (const file of files(join(repo, dir))) {
       if (file.includes(join("components", "brand"))) continue; // the brand's own pages show the wordmark's face

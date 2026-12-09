@@ -87,10 +87,10 @@ test("in production, a team page's card is 404 as the page is, and a public page
 test("a workspace's pages show only the site's own card, never one of the workspace", async ({ browser }) => {
   const context = await browser.newContext({ storageState: memberState });
   for (const path of [`/${workspace}`, `/${workspace}/settings`, `/${workspace}/members`, "/settings"]) {
-    const res = await context.request.get(origins.www + path);
+    const res = await context.request.get(origins.app + path);
     expect(res.status(), path).toBe(200);
     const html = await res.text();
-    expect(await card(context.request, "www", html, `www ${path}`), path).toBe("/opengraph-image");
+    expect(await card(context.request, "app", html, `app ${path}`), path).toBe("/opengraph-image");
     for (const tag of ["og:image:alt", "og:title", "og:description"]) {
       for (const content of metaContents(html, tag)) {
         expect(content.toLowerCase(), `${path}: ${tag}`).not.toContain("northwind");

@@ -12,12 +12,12 @@ events tagged with the `environment` that sent them, so staging's and production
 
 ## What goes to PostHog
 
-| From                  | What                                                                                                                                                                                                                                  |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| The API               | A request that panicked, and a 5xx's cause: the same causes its log line has, with its `request_id`, its route's template, the environment and the build ([`internal/errortracking`](../../internal/errortracking/errortracking.go)). |
-| The web apps' servers | A request that failed as it rendered (`onRequestError` in each app's `instrumentation.ts`), with the proxy's `request_id` and the route's template.                                                                                   |
-| www's server actions  | `signed_up`, `signed_in` (with `method`: code or password), `workspace_created` and `invitation_accepted` (with `workspace_id`) ([`web/www/lib/track.ts`](../../web/www/lib/track.ts)).                                               |
-| The browser           | Each page viewed, once per path; leaving a page; exceptions, uncaught and those the error boundaries catch; session replay, masked ([below](#privacy)).                                                                               |
+| From                     | What                                                                                                                                                                                                                                  |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The API                  | A request that panicked, and a 5xx's cause: the same causes its log line has, with its `request_id`, its route's template, the environment and the build ([`internal/errortracking`](../../internal/errortracking/errortracking.go)). |
+| The web apps' servers    | A request that failed as it rendered (`onRequestError` in each app's `instrumentation.ts`), with the proxy's `request_id` and the route's template.                                                                                   |
+| The app's server actions | `signed_up`, `signed_in` (with `method`: code or password), `workspace_created` and `invitation_accepted` (with `workspace_id`) ([`web/app/lib/track.ts`](../../web/app/lib/track.ts)).                                               |
+| The browser              | Each page viewed, once per path; leaving a page; exceptions, uncaught and those the error boundaries catch; session replay, masked ([below](#privacy)).                                                                               |
 
 An error in PostHog carries the `request_id` its log lines do: search the logs for it to see the whole request.
 

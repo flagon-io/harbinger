@@ -128,8 +128,8 @@ done
 expect "$www/livez" 200 ok
 expect "$app/livez" 200 ok
 expect "$docs/livez" 200 ok
-# www reaching the API over the private network, open even while it's coming soon.
-expect "$www/readyz" 200 ok
+# The app reaching the API over the private network, open even while it's coming soon.
+expect "$app/readyz" 200 ok
 expect_redirect "https://www.$domain/somewhere?x=1" 308 "$www/somewhere?x=1"
 if [ "$environment" = production ]; then
   expect_header "$www/" X-Robots-Tag absent
@@ -154,7 +154,7 @@ if [ "$closed" = true ]; then
     expect_redirect "$docs/$path" 307 "$docs/"
   done
 else
-  # Open: the API's routes, www reaching the API over the private network, and the docs' pages.
+  # Open: the API's routes, the signed-in product on the app, www's old links to it, and the docs' pages.
   expect "$api/" 200 openapi_url
   expect "$api/openapi.json" 200 '"openapi"'
   # The MCP server on its own host: the landing page for a browser, a challenge for a client without a token, and
@@ -167,6 +167,10 @@ else
   expect_post "$api/mcp" 404 ""
   expect "$api/.well-known/oauth-protected-resource/mcp" 404
   expect "$www/.well-known/security.txt" 200 "Canonical: $www/.well-known/security.txt"
+  # Signing in is the app's, which is home for someone signed out; www sends a signed-in page's old address there.
+  expect_redirect "$app/" 307 "$app/login"
+  expect "$app/login" 200 "Sign in"
+  expect_redirect "$www/settings?x=1" 308 "$app/settings?x=1"
   expect "$docs/" 200
   expect "$docs/get-started" 200
   # The reference, rendered from the API's document, read over the private network.

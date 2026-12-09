@@ -14,19 +14,17 @@ import { brandCookieName, chosenBrand } from "@harbinger/ui/lib/brands";
 import { fontVariables } from "@harbinger/ui/lib/fonts";
 import { chosenTheme, themeCookieName } from "@harbinger/ui/lib/theme";
 
+import { siteMetadata } from "@harbinger/ui/lib/metadata";
+
+import { SESSION_COOKIE } from "@/lib/session";
+
 import "./globals.css";
 
-const name = "Harbinger";
-
-// The app's defaults, every address resolved against this environment's app: read as the page is served, never at
-// build time, since one image runs in every environment. A page's title is its own; the template adds the name.
+// The app's defaults (@harbinger/ui/lib/metadata), every address resolved against this environment's app: read as the
+// page is served, never at build time, since one image runs in every environment.
 export async function generateMetadata(): Promise<Metadata> {
   await connection();
-  return {
-    metadataBase: new URL(siteUrls(loadEnvironment(process.env)).app),
-    title: { default: name, template: `%s · ${name}` },
-    applicationName: name,
-  };
+  return siteMetadata(siteUrls(loadEnvironment(process.env)).app);
 }
 
 // The browser's own chrome in the page's background color, light or dark as the system is, and the schemes the page
@@ -42,8 +40,7 @@ export const viewport: Viewport = {
 // The signed-in product's root, as www's is the site's (web/www/app/layout.tsx), and for the same reasons: the brand
 // and the chosen theme on <html> from the server, so the first frame is that choice before any script runs; each page
 // rendered per request, from the top, for its Content-Security-Policy's nonce (proxy.ts), which `instant = false`
-// says; and analytics once the page is idle, every word masked in session replay, since every page here is someone's
-// own.
+// says; and analytics once the page is idle, every word masked in session replay for someone signed in.
 export const instant = false;
 
 export default async function RootLayout({ children }: LayoutProps<"/">) {
@@ -62,7 +59,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
         <SkipLink />
         <ThemeProvider nonce={nonce}>
           <CSPProvider nonce={nonce}>
-            <Analytics settings={browserAnalytics(process.env)} maskAllText />
+            <Analytics settings={browserAnalytics(process.env)} maskAllText={jar.has(SESSION_COOKIE)} />
             {children}
           </CSPProvider>
         </ThemeProvider>

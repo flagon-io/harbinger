@@ -5,12 +5,16 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { loadAllowlist } from "./allowlist.ts";
-import { docsRoutes, docsSitePages, gallery, pageName, pages, wwwRoutes } from "./pages.ts";
+import { docsRoutes, docsSitePages, gallery, pageName, pages, productRoutes, wwwRoutes } from "./pages.ts";
 import { appRoutes, docsFiles, repoDocs } from "./routes.ts";
 
-// A new page in either app has to be scanned, or excused with a reason, before this passes.
+// A new page in any app has to be scanned, or excused with a reason, before this passes.
 test("every www route has its say in pages.ts, and every say has its route", () => {
   assert.deepEqual(Object.keys(wwwRoutes).sort(), appRoutes("www"));
+});
+
+test("every route of the app's has its say in pages.ts, and every say has its route", () => {
+  assert.deepEqual(Object.keys(productRoutes).sort(), appRoutes("app"));
 });
 
 test("every docs route has its say in pages.ts, and every say has its route", () => {
@@ -18,7 +22,7 @@ test("every docs route has its say in pages.ts, and every say has its route", ()
 });
 
 test("an excused route says why", () => {
-  for (const [route, say] of Object.entries({ ...wwwRoutes, ...docsRoutes })) {
+  for (const [route, say] of Object.entries({ ...wwwRoutes, ...productRoutes, ...docsRoutes })) {
     if (!Array.isArray(say)) assert.ok(say.skip.trim().length >= 20, `${route} doesn't say why it isn't scanned`);
   }
 });
@@ -47,11 +51,12 @@ test("every page of the docs is visited: the site's own, none left out of its me
 });
 
 test("routes are read as Next.js reads them: groups left out of the path, private folders left out", () => {
-  const routes = appRoutes("www");
-  assert.ok(routes.includes("/login"), "(auth)/login");
-  assert.ok(routes.includes("/privacy"), "(site)/(legal)/privacy");
-  assert.ok(routes.includes("/settings/tokens/[tokenId]"));
-  assert.ok(!routes.some((r) => r.includes("(") || r.includes("/_")));
+  const www = appRoutes("www");
+  const app = appRoutes("app");
+  assert.ok(app.includes("/login"), "(auth)/login");
+  assert.ok(www.includes("/privacy"), "(site)/(legal)/privacy");
+  assert.ok(app.includes("/settings/tokens/[tokenId]"));
+  assert.ok(![...www, ...app].some((r) => r.includes("(") || r.includes("/_")));
 });
 
 test("each page is named once", () => {
@@ -74,7 +79,7 @@ test("the allowlist refuses an entry without a page, a rule or a reason, and a r
     return () => loadAllowlist(file);
   };
   const ok = {
-    page: "www /login",
+    page: "app /login",
     rule: "color-contrast",
     reason: "The brand's red on white, until the palette changes.",
   };

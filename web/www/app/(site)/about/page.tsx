@@ -5,7 +5,7 @@ import { cta } from "@harbinger/ui/components/cta";
 
 import { Closer, MarketingPage, PageHero, Section, textLink } from "../marketing";
 import { flagonUrl, repoUrl } from "@/lib/marketing";
-import { publicPage } from "@/lib/metadata";
+import { publicPage } from "@harbinger/ui/lib/metadata";
 import { pages } from "@/lib/pages";
 
 export const metadata: Metadata = publicPage(pages.about);
