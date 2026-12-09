@@ -1,0 +1,99 @@
+---
+title: Message Scroller
+description: A conversation's scrolling log, which follows new messages and keeps your place.
+kind: reference
+owner: "@syntaqx"
+reviewed: 2026-12-08
+---
+
+<ComponentPreview name="message-scroller/demo" align="start" />
+
+Part of shadcn's chat set, for conversational UI inside a workspace. A message scroller holds a thread in a box of its
+own height: it opens at the newest message, follows new ones while you're at the end, stays put when you've scrolled up
+to read, keeps your place when older messages load above, and offers a button back to the end.
+
+**Not for:** a page that scrolls as a whole, or a short list; that's the page, or a
+[Scroll Area](/design-system/components/scroll-area).
+
+```tsx
+import {
+  MessageScroller,
+  MessageScrollerButton,
+  MessageScrollerContent,
+  MessageScrollerItem,
+  MessageScrollerProvider,
+  MessageScrollerViewport,
+  useMessageScroller,
+} from "@harbinger/ui/components/ui/message-scroller";
+```
+
+## Props
+
+<PropsTable
+  of="MessageScrollerProvider"
+  props={[
+    {
+      name: "autoScroll",
+      type: "boolean",
+      default: "false",
+      description: "Follows new messages while you're at the end.",
+    },
+    {
+      name: "defaultScrollPosition",
+      type: '"start" | "end" | "last-anchor"',
+      default: '"end"',
+      description: "Where it opens: the oldest, the newest, or the last item marked scrollAnchor.",
+    },
+    {
+      name: "scrollEdgeThreshold",
+      type: "number",
+      default: "8",
+      description: "How near an edge, in pixels, counts as at it.",
+    },
+  ]}
+/>
+
+<PropsTable
+  of="MessageScrollerItem"
+  props={[
+    {
+      name: "messageId",
+      type: "string",
+      description: "Its id, to scroll to it (scrollToMessage) and know when it's seen.",
+    },
+    {
+      name: "scrollAnchor",
+      type: "boolean",
+      default: "false",
+      description: "Scrolls to its top as it arrives: a new turn, not every line.",
+    },
+  ]}
+/>
+
+<PropsTable
+  of="MessageScrollerButton"
+  props={[
+    {
+      name: "direction",
+      type: '"start" | "end"',
+      default: '"end"',
+      description: "Which edge it scrolls to; it shows only away from it.",
+    },
+  ]}
+/>
+
+`useMessageScroller()` returns `scrollToEnd`, `scrollToStart` and `scrollToMessage`, from inside the provider.
+`MessageScrollerViewport`'s `preserveScrollOnPrepend` (on by default) keeps your place as history loads above.
+
+## Accessibility
+
+- The viewport is a focusable region (named "Messages" unless you give it an `aria-label`, as you should), so the
+  keyboard scrolls it.
+- The content is a log (`role="log"`, `aria-relevant="additions"`): a screen reader announces messages as they're
+  added.
+- The button back to the end is named "Scroll to end", and leaves the tab order while it's hidden.
+
+## House rules
+
+- The provider wraps the scroller and anything that calls `useMessageScroller`, such as the box you type in.
+- Give the scroller a height from its container; it fills it.

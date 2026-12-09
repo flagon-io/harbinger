@@ -1,0 +1,72 @@
+---
+title: Message
+description: One message in a conversation, its author, content and when it was sent.
+kind: reference
+owner: "@syntaqx"
+reviewed: 2026-12-08
+---
+
+<ComponentPreview name="message/demo" align="start" />
+
+Part of shadcn's chat set, for conversational UI: an assistant's thread, or the comments on a record inside a
+workspace. A message lays out one turn: an avatar, a header (who), the content (usually
+[Bubbles](/design-system/components/bubble)) and a footer (when, or its state). Someone else's messages start at the
+start; your own align to the end.
+
+**Not for:** an activity feed of changes; those are [Markers](/design-system/components/marker) between messages, or a
+list of [Items](/design-system/components/item). A notice from the product is an [Alert](/design-system/components/alert)
+or a [toast](/design-system/components/toast).
+
+```tsx
+import {
+  Message,
+  MessageAvatar,
+  MessageContent,
+  MessageFooter,
+  MessageGroup,
+  MessageHeader,
+} from "@harbinger/ui/components/ui/message";
+```
+
+## Alignment
+
+<VariantsGrid>
+  <ComponentPreview name="message/start" title="Start" />
+  <ComponentPreview name="message/end" title="End" />
+</VariantsGrid>
+
+## Examples
+
+### An assistant's answer
+
+<ComponentPreview name="message/assistant" align="start" />
+
+## Props
+
+<PropsTable
+  of="Message"
+  props={[
+    {
+      name: "align",
+      type: '"start" | "end"',
+      default: '"start"',
+      description: "Where it sits: others' at the start, your own at the end.",
+    },
+  ]}
+/>
+
+The other parts are `<div>`s. `MessageGroup` stacks messages; `MessageAvatar` sits at the bottom of the turn, beside
+its last bubble. shadcn's chat set is documented with its [components](https://ui.shadcn.com/docs/components).
+
+## Accessibility
+
+- Say who wrote each message in text (the header, or a visually hidden name for your own), not only by its side or
+  color.
+- A thread that grows lives in a [Message Scroller](/design-system/components/message-scroller), a log that announces
+  new messages.
+- Times in the footer are [LocalTime](/design-system/components/local-time).
+
+## House rules
+
+- Your own messages align to the end, in the default bubble; others' at the start, muted.
+- An assistant's answers are the ghost bubble, at full width, so they read as text.

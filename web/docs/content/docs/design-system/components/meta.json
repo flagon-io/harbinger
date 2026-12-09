@@ -73,6 +73,14 @@
     "scroll-area",
     "separator",
     "direction",
-    "settings-section"
+    "settings-section",
+    "---Chat---",
+    "message",
+    "bubble",
+    "marker",
+    "attachment",
+    "message-scroller",
+    "questionnaire",
+    "trace"
   ]
 }

@@ -1,0 +1,90 @@
+---
+title: Questionnaire
+description: Questions asked a step at a time, with choices or a free answer.
+kind: reference
+owner: "@syntaqx"
+reviewed: 2026-12-08
+---
+
+<ComponentPreview name="questionnaire/demo" align="start" />
+
+Part of shadcn's chat set, for conversational UI inside a workspace: an assistant asking what it needs before it acts,
+a question at a time. It's a form: each `QuestionnaireItem` is a question (a fieldset), with choices (one or several),
+or a free answer; it steps through them with Previous, Skip and Next, shows its progress, and submits them together.
+Choices have letter or number shortcuts.
+
+**Not for:** a form in the product, which shows its fields at once; that's [FormField](/design-system/components/form-field)s
+in a form. A yes-or-no before an action is a [ConfirmButton](/design-system/components/confirm-button).
+
+```tsx
+import {
+  Questionnaire,
+  QuestionnaireActions,
+  QuestionnaireChoice,
+  QuestionnaireChoiceDescription,
+  QuestionnaireChoices,
+  QuestionnaireDescription,
+  QuestionnaireError,
+  QuestionnaireInput,
+  QuestionnaireItem,
+  QuestionnaireNext,
+  QuestionnairePrevious,
+  QuestionnaireProgress,
+  QuestionnaireSkip,
+  QuestionnaireSubmit,
+  QuestionnaireTitle,
+} from "@harbinger/ui/components/ui/questionnaire";
+```
+
+## Examples
+
+### A free answer
+
+<ComponentPreview name="questionnaire/with-input" align="start" />
+
+## Props
+
+<PropsTable
+  of="Questionnaire"
+  props={[
+    {
+      name: "onSubmit",
+      type: "FormEventHandler",
+      description: "The form's submit, once every question is answered or skipped.",
+    },
+    { name: "item", type: "string", description: "The question showing, by name, when you control it." },
+    { name: "defaultItem", type: "string", description: "The question it starts on." },
+    { name: "onItemChange", type: "(item: string) => void", description: "Called as it steps." },
+    { name: "shortcuts", type: '"letters" | "numbers"', description: "Keys that pick a choice." },
+  ]}
+/>
+
+<PropsTable
+  of="QuestionnaireItem"
+  props={[
+    { name: "name", type: "string", description: "The answer's field name in the submitted form." },
+    { name: "multiple", type: "boolean", default: "false", description: "Checkboxes rather than radios." },
+    {
+      name: "required",
+      type: "boolean",
+      default: "false",
+      description: "Can't be skipped; its error shows if it's left empty.",
+    },
+    { name: "onStatusChange", type: "(status) => void", description: "Called as it's answered or skipped." },
+  ]}
+/>
+
+`QuestionnaireChoice` takes a `value`; `QuestionnaireInput` an input's props and `type`. The navigation buttons take
+Button's `variant` and `size`, and show only where they apply.
+
+## Accessibility
+
+- Each question is a `<fieldset>` with its title as the `<legend>`, so a screen reader reads the question with each
+  choice.
+- Choices are real radios or checkboxes under their labels; arrow keys and Space work as they do in any form.
+- The progress ("Question 1 of 2") and the error are text, tied to the question.
+
+## House rules
+
+- Two to five questions; more is a form.
+- Every question says why it's asked, in its description, when it isn't obvious.
