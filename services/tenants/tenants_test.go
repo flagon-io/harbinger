@@ -3,6 +3,7 @@ package tenants_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
@@ -126,7 +127,7 @@ func TestWorkspacesAreTheirMembersAlone(t *testing.T) {
 				t.Errorf("/workspaces/%s: %d %s, want 404", id, rec.Code, rec.Body)
 			}
 		}
-		if _, err := a.svc.Membership(t.Context(), tc.user, uuid.MustParse(tc.other.ID)); err != auth.ErrNoWorkspace {
+		if _, err := a.svc.Membership(t.Context(), tc.user, uuid.MustParse(tc.other.ID)); !errors.Is(err, auth.ErrNoWorkspace) {
 			t.Errorf("membership of the other's: %v, want ErrNoWorkspace", err)
 		}
 	}

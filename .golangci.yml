@@ -17,6 +17,10 @@ linters:
     - durationcheck
     # Sentinel errors named ErrX and error types XError, as the standard library does.
     - errname
+    # An error compared with == or asserted to a type, which misses it once it's wrapped: errors.Is and errors.As.
+    - errorlint
+    # A switch over an enum's type (config.Env, auth.Role) that misses one of its values and has no default.
+    - exhaustive
     # A context wrapped again on every turn of a loop, growing a chain that never shrinks.
     - fatcontext
     # A type assertion without its ok, which panics on the wrong type.
@@ -33,6 +37,8 @@ linters:
     - misspell
     # The modernize analyzers, as go fix runs them, here so an editor shows them as you write.
     - modernize
+    # An error checked, then nil returned in its place, as though it had passed.
+    - nilerr
     # A //nolint must name its linter and say why; one that suppresses nothing is reported.
     - nolintlint
     # A URL's host and port joined with Sprintf, which breaks on IPv6: net.JoinHostPort.
@@ -53,6 +59,9 @@ linters:
     - wastedassign
 
   settings:
+    exhaustive:
+      # A default says what the values not named get, which is a decision made: it counts.
+      default-signifies-exhaustive: true
     govet:
       # Every analyzer vet has, not only go vet's defaults, but two:
       # - fieldalignment orders struct fields for size, not for reading, and none of ours is hot enough to need it.

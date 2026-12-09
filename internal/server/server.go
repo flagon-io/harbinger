@@ -119,7 +119,7 @@ func (h *Handler) serve(rec *statusRecorder, r *http.Request, mux *http.ServeMux
 		if v == nil {
 			return
 		}
-		if v == http.ErrAbortHandler {
+		if v == http.ErrAbortHandler { //nolint:errorlint // net/http matches the panic by identity, so this must too
 			panic(v)
 		}
 		h.log.ErrorContext(r.Context(), "request panicked", "route", r.Pattern, "panic", fmt.Sprint(v),

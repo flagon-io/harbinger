@@ -1,6 +1,7 @@
 package identity_test
 
 import (
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -41,7 +42,7 @@ func TestClient(t *testing.T) {
 				t.Errorf("%s: %s's session: %+v %v", name, email, p, err)
 			}
 		}
-		if _, err := c.Authenticate(t.Context(), "hbs_unknown"); err != auth.ErrNoCredential {
+		if _, err := c.Authenticate(t.Context(), "hbs_unknown"); !errors.Is(err, auth.ErrNoCredential) {
 			t.Errorf("%s: an unknown session: %v", name, err)
 		}
 
@@ -55,13 +56,13 @@ func TestClient(t *testing.T) {
 		if a.inbox.count(bob) != 1 { // the sign-in code alone
 			t.Errorf("%s: bob got ada's message", name)
 		}
-		if err := c.Tell(t.Context(), identityclient.Message{User: uuid.NewV7(), Subject: "s", Text: "t"}); err !=
-			identityclient.ErrNoPerson {
+		if err := c.Tell(t.Context(), identityclient.Message{User: uuid.NewV7(), Subject: "s", Text: "t"}); !errors.Is(err,
+			identityclient.ErrNoPerson) {
 			t.Errorf("%s: telling no one: %v", name, err)
 		}
 	}
 	if _, err := identityclient.New(rpc.Remote(srv.URL, "")).Authenticate(t.Context(), people[ada].Token); err == nil ||
-		err == auth.ErrNoCredential {
+		errors.Is(err, auth.ErrNoCredential) {
 		t.Errorf("without the internal token: %v, want a failure to tell", err)
 	}
 }

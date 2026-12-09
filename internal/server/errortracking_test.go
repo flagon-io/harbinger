@@ -77,7 +77,7 @@ func TestPanicsAreAnsweredWithoutATracker(t *testing.T) {
 // A handler's deliberate abort still reaches net/http, which drops the connection as it's meant to.
 func TestAbortIsNotRecovered(t *testing.T) {
 	defer func() {
-		if v := recover(); v != http.ErrAbortHandler {
+		if v := recover(); v != http.ErrAbortHandler { //nolint:errorlint // by identity, as net/http matches it
 			t.Errorf("recovered %v, want http.ErrAbortHandler to go on", v)
 		}
 	}()

@@ -321,7 +321,7 @@ func (s *Service) deleteToken(ctx context.Context, in *tokenInput) (*struct{}, e
 	}
 	id, err := uuid.Parse(in.TokenID)
 	if err != nil {
-		return nil, nil // not an ID: no token of theirs, so none to revoke
+		return nil, nil //nolint:nilerr // not an ID: no token of theirs to delete, so 204 all the same
 	}
 	return nil, store.New(s.pool).RevokePersonalAccessToken(ctx,
 		store.RevokePersonalAccessTokenParams{ID: id, UserID: user})

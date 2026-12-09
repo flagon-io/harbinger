@@ -248,7 +248,7 @@ func (s *Service) deleteEmail(ctx context.Context, in *emailInput) (*struct{}, e
 	}
 	id, err := uuid.Parse(in.EmailID)
 	if err != nil {
-		return nil, nil // not an ID: no address of theirs, so none to remove
+		return nil, nil //nolint:nilerr // not an ID: no address of theirs to delete, so 204 all the same
 	}
 	q := store.New(s.pool)
 	e, err := q.UserEmail(ctx, store.UserEmailParams{ID: id, UserID: user})
