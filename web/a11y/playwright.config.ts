@@ -2,6 +2,7 @@ import { join } from "node:path";
 
 import { defineConfig, devices } from "@playwright/test";
 
+import { closedPort } from "./lib/api.ts";
 import { docsProductionOrigin, origins, ports } from "./lib/servers.ts";
 
 // The accessibility checks, in Chromium, against the apps as they're deployed: production builds (`make build-web`
@@ -14,8 +15,8 @@ import { docsProductionOrigin, origins, ports } from "./lib/servers.ts";
 // (internal/databasetest/freshdb), then migrated and seeded. Sharing harbinger_test made runs flaky: `make test` and
 // every other run reset the seeded accounts there, signing this run's people out mid-run, and the limits, tokens and
 // invitations earlier runs left behind changed what this one met. Mail and the breached-password check are given
-// values that go nowhere, and HTTPS_PROXY points at a closed port, so no request leaves the machine: inviting someone
-// (auth.setup.ts) tries to email them, fails, and the API logs it; nothing is sent.
+// values that go nowhere, and the API runs behind a proxy on a closed port (lib/api.ts), so no request leaves the
+// machine: inviting someone (auth.setup.ts) tries to email them, fails, and the API logs it; nothing is sent.
 const repo = join(import.meta.dirname, "..", "..");
 const ci = Boolean(process.env.CI);
 const exe = process.platform === "win32" ? ".exe" : "";
@@ -44,8 +45,7 @@ const apiEnv = {
   ),
   MAIL_FROM: "Harbinger <hello@harbinger.test>",
   RESEND_API_KEY: "never-reaches-resend",
-  PWNED_PASSWORDS_URL: "http://127.0.0.1:9",
-  HTTPS_PROXY: "http://127.0.0.1:9",
+  PWNED_PASSWORDS_URL: closedPort,
 };
 
 const webEnv = { APP_ENV: "test", API_ORIGIN: origins.api, NEXT_TELEMETRY_DISABLED: "1" };
@@ -60,8 +60,11 @@ export default defineConfig({
   expect: { timeout: 10_000 },
   // The axe results of every failing page, and the run's report: CI uploads both when the scan fails.
   outputDir: "test-results",
+  // list everywhere, since it prints what the servers write to stderr; github, for CI's annotations, drops it,
+  // so a server that died starting said nothing.
   reporter: [
-    [ci ? "github" : "list"],
+    ["list"],
+    ...(ci ? [["github"] as const] : []),
     ["html", { open: "never", outputFolder: "playwright-report" }],
     ["./lib/titles-reporter.ts"],
   ],
@@ -85,7 +88,8 @@ export default defineConfig({
   webServer: [
     {
       name: "api",
-      command: `go run ./internal/databasetest/freshdb ${database} && go build -o ${harbinger} ./cmd/harbinger && ${harbinger} migrate && ${harbinger} seed --reset && ${harbinger} serve`,
+      // Built and started by lib/api.ts, which keeps Go's toolchain online and the API itself offline.
+      command: `node web/a11y/lib/api.ts ${database} ${harbinger}`,
       cwd: repo,
       env: apiEnv,
       url: `${origins.api}/readyz`,
