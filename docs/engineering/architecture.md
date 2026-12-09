@@ -54,7 +54,13 @@ When one service needs another, even in the same process, it calls it over HTTP,
 internal endpoints, which aren't on the public API, and has two transports. In process, the default, a request is
 handed straight to the service's internal handler, with no network and no retry. Remote, when `<NAME>_URL` is set, it
 goes to that URL, with a timeout on each attempt and retries when the service can't be reached. Internal endpoints are
-idempotent, so a retry is safe. The edge proves OAuth access tokens this way, through the apps client. Its two older
+idempotent, so a retry is safe. A process serves its services' internal endpoints to others only on `INTERNAL_PORT`,
+each under its name (`/apps/authenticate`), meant for the private network and never routed publicly. Every call must
+carry the environment's `INTERNAL_TOKEN` as a bearer, compared in constant time, or it's 403 before the endpoint
+runs: never 401, which an endpoint answers about the credential it was asked to prove.
+The process won't start with a port or a service URL set and no token of at least 32 characters. A shared secret was
+chosen over mutual TLS: it's one Fly secret per environment, and the private network already encrypts traffic between
+machines. The edge proves OAuth access tokens this way, through the apps client. Its two older
 questions, identity's sessions and tenants' memberships, are still Go calls, which their own clients will replace.
 
 That keeps every service movable. Any one can later run as its own deployable (a `cmd/` of its own, hosting just it) or
