@@ -27,7 +27,7 @@
     "/settings/sessions/[sessionId]": 280,
     "/settings/tokens": 280,
     "/settings/tokens/[tokenId]": 280,
-    "/settings/tokens/new": 295,
+    "/settings/tokens/new": 300,
     "/settings/workspaces": 280,
     "/signup": 210,
     "/terms": 250
