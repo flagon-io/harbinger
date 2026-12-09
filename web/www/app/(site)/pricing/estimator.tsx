@@ -27,7 +27,7 @@ export function Estimator() {
   const plan = plans.find((p) => p.id === month.plan) ?? plans[0];
 
   return (
-    <div className="grid overflow-hidden rounded-xl border bg-background text-foreground shadow-sm lg:grid-cols-[minmax(0,1fr)_minmax(0,24rem)]">
+    <div className="grid overflow-hidden rounded-2xl bg-background text-foreground lg:grid-cols-[minmax(0,1fr)_minmax(0,24rem)]">
       <div className="flex flex-col gap-8 p-6 md:p-8">
         <fieldset>
           <legend className="mb-3 text-sm font-medium">Start from an example</legend>
@@ -85,17 +85,47 @@ export function Estimator() {
               </div>
             );
           })}
+          <div className="flex flex-col gap-2">
+            <label htmlFor={`${id}-cap`} className="text-sm font-medium">
+              Spend cap, in dollars a month
+            </label>
+            <input
+              id={`${id}-cap`}
+              type="number"
+              inputMode="numeric"
+              min={0}
+              step={1}
+              placeholder="No cap"
+              value={cap}
+              aria-describedby={`${id}-cap-note`}
+              onChange={(event) => setCap(event.target.value)}
+              className="h-10 w-full rounded-md border border-input bg-background px-3 font-mono text-base outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+            />
+            <p id={`${id}-cap-note`} className="text-xs text-pretty text-muted-foreground">
+              {month.plan === "free"
+                ? "Free bills nothing, so there's nothing to cap: at the ceiling, metered usage pauses."
+                : capValue === null || applied === null
+                  ? `No cap, so the month is all you use. Pay as you go starts at $${defaultSpendCapUsd}; this one is lifted.`
+                  : applied > capValue
+                    ? `A cap can't go below the $${monthlyMinimumUsd} minimum, so this one counts as $${monthlyMinimumUsd}.`
+                    : paused
+                      ? "The metered extras pause at your cap; your data stays readable, editable and exportable. Clear the cap to lift it."
+                      : `You'd be told at ${usd(applied * 0.8)} and again at ${usd(applied)}. Clear the cap to lift it.`}
+            </p>
+          </div>
         </div>
       </div>
-      <div className="flex flex-col gap-6 border-t bg-muted/40 p-6 md:p-8 lg:border-t-0 lg:border-l">
+      <div className="flex flex-col gap-6 border-t bg-card p-6 md:p-8 lg:border-t-0 lg:border-l">
         <div className="flex flex-col gap-2">
           <p id={`${id}-total`} className="text-sm font-medium text-muted-foreground">
             Your month
           </p>
           <output aria-labelledby={`${id}-total`} aria-live="polite" aria-atomic="true" className="block">
-            <span className="font-mono text-5xl tracking-tight">{usd(bill)}</span>{" "}
+            <span className="type-display text-8xl leading-none tabular-nums">{usd(bill)}</span>{" "}
             <span className="text-muted-foreground">a month{paused && ", at your cap"}</span>
-            <span className="mt-2 block text-sm font-medium">{plan.name} works</span>
+            <span className="mt-3 block w-fit bg-brand px-2 py-0.5 text-sm font-semibold text-brand-foreground">
+              {plan.name} works
+            </span>
           </output>
           <p className="text-sm text-pretty text-muted-foreground">
             {month.plan === "free"
@@ -125,34 +155,6 @@ export function Estimator() {
             </div>
           )}
         </dl>
-        <div className="flex flex-col gap-2">
-          <label htmlFor={`${id}-cap`} className="text-sm font-medium">
-            Spend cap, in dollars a month
-          </label>
-          <input
-            id={`${id}-cap`}
-            type="number"
-            inputMode="numeric"
-            min={0}
-            step={1}
-            placeholder="No cap"
-            value={cap}
-            aria-describedby={`${id}-cap-note`}
-            onChange={(event) => setCap(event.target.value)}
-            className="h-10 w-full rounded-md border border-input bg-background px-3 font-mono text-base outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
-          />
-          <p id={`${id}-cap-note`} className="text-xs text-pretty text-muted-foreground">
-            {month.plan === "free"
-              ? "Free bills nothing, so there's nothing to cap: at the ceiling, metered usage pauses."
-              : capValue === null || applied === null
-                ? `No cap, so the month is all you use. Pay as you go starts at $${defaultSpendCapUsd}; this one is lifted.`
-                : applied > capValue
-                  ? `A cap can't go below the $${monthlyMinimumUsd} minimum, so this one counts as $${monthlyMinimumUsd}.`
-                  : paused
-                    ? "The metered extras pause at your cap; your data stays readable, editable and exportable. Clear the cap to lift it."
-                    : `You'd be told at ${usd(applied * 0.8)} and again at ${usd(applied)}. Clear the cap to lift it.`}
-          </p>
-        </div>
         <div className="mt-auto flex flex-col gap-2">
           <Link href="/signup" className={cta("primary", "w-full")}>
             Make a workspace
