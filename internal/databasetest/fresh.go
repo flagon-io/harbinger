@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/url"
 	"regexp"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -76,6 +77,15 @@ func OnDatabase(u, name string) string {
 	}
 	parsed.Path = "/" + name
 	return parsed.String()
+}
+
+// DatabaseName is the test database's name, as the app's URL gives it.
+func DatabaseName() string {
+	parsed, err := url.Parse(AppURL())
+	if err != nil {
+		return ""
+	}
+	return strings.TrimPrefix(parsed.Path, "/")
 }
 
 // role is the user a database URL connects as, or "" when it names none.

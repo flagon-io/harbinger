@@ -10,6 +10,11 @@
 CREATE ROLE harbinger_owner LOGIN PASSWORD 'harbinger_owner' NOSUPERUSER NOBYPASSRLS;
 CREATE ROLE harbinger_app LOGIN PASSWORD 'harbinger_app' NOSUPERUSER NOBYPASSRLS;
 
+-- The app role's timeouts, which database.Open makes sure of too (it may set its own): a role's defaults reach every
+-- connection a pooler opens for it, where a setting sent as a connection starts would be refused.
+ALTER ROLE harbinger_app SET statement_timeout = 5000;
+ALTER ROLE harbinger_app SET idle_in_transaction_session_timeout = 15000;
+
 CREATE DATABASE harbinger OWNER harbinger_owner;
 CREATE DATABASE harbinger_test OWNER harbinger_owner;
 
