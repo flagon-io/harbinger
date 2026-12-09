@@ -10,12 +10,9 @@ import { buttonVariants } from "@harbinger/ui/components/ui/button";
 import { Closer, MarketingPage, PageHero, PageHeroSkeleton, Points, Section, Switchboard, textLink } from "./marketing";
 import { AreaGrid, ToolKinds } from "./modules";
 import { publicPage } from "@/lib/metadata";
+import { pages } from "@/lib/pages";
 
-export const metadata: Metadata = publicPage({
-  path: "/",
-  description:
-    "Everything a business runs on: sales, service, marketing, operations, work, people, finance and insight, as modules you switch on. It works with the tools you already have, and Harbinger Cloud runs it for you, free to start.",
-});
+export const metadata: Metadata = publicPage(pages.home);
 
 // Whether it's coming soon is decided as the page is served, never at build time (one image runs in every
 // environment), so it's read inside Suspense, and the rest of the page streams in around it. Someone signed in never

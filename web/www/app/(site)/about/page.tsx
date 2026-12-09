@@ -6,12 +6,9 @@ import { buttonVariants } from "@harbinger/ui/components/ui/button";
 import { Closer, MarketingPage, PageHero, Section, textLink } from "../marketing";
 import { flagonUrl, repoUrl } from "@/lib/marketing";
 import { publicPage } from "@/lib/metadata";
+import { pages } from "@/lib/pages";
 
-export const metadata: Metadata = publicPage({
-  title: "About",
-  description: "Harbinger is a product of Flagon, Inc.: why it exists, what the name means, and who builds it.",
-  path: "/about",
-});
+export const metadata: Metadata = publicPage(pages.about);
 
 export default function About() {
   return (

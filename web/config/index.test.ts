@@ -77,6 +77,7 @@ test("coming soon, every page goes to /, but not / or its assets", () => {
     "/manifest.webmanifest",
     "/icon.svg",
     "/apple-icon.png",
+    "/opengraph-image",
     "/icons/192.png",
     "/brand/email/wordmark-void-on-bone@2x.png",
   ]) {
@@ -90,6 +91,7 @@ test("coming soon, every page goes to /, but not / or its assets", () => {
     "/livez/x",
     "/readyz/x",
     "/sitemap.xml/x",
+    "/pricing/opengraph-image",
   ]) {
     assert.equal(comingSoonRedirect(path), "/");
   }

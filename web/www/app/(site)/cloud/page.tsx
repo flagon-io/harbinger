@@ -5,13 +5,9 @@ import { buttonVariants } from "@harbinger/ui/components/ui/button";
 
 import { Checklist, Closer, MarketingPage, PageHero, Points, Related, Section } from "../marketing";
 import { publicPage } from "@/lib/metadata";
+import { pages } from "@/lib/pages";
 
-export const metadata: Metadata = publicPage({
-  title: "Harbinger Cloud",
-  description:
-    "Harbinger, hosted by the people who build it. Hosting, upgrades, backups and security handled for you. Free every month, then pay for what you use.",
-  path: "/cloud",
-});
+export const metadata: Metadata = publicPage(pages.cloud);
 
 const handled = [
   {

@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
 
 import { publicPage } from "@/lib/metadata";
+import { pages } from "@/lib/pages";
 
 import { LegalPage } from "../legal-page";
 
-export const metadata: Metadata = publicPage({ title: "Privacy Policy", path: "/privacy" });
+export const metadata: Metadata = publicPage(pages.privacy);
 
 export default function PrivacyPolicy() {
   return (

@@ -10,6 +10,7 @@ import { Checklist, Closer, Faq, MarketingPage, PageHero, Points, Section, Strea
 import { Estimator } from "./estimator";
 import { discordUrl, licenseUrl } from "@/lib/marketing";
 import { publicPage } from "@/lib/metadata";
+import { pages } from "@/lib/pages";
 import {
   defaultSpendCapUsd,
   freeAllowance,
@@ -25,11 +26,7 @@ import {
   securityFeatures,
 } from "@/lib/pricing";
 
-export const metadata: Metadata = publicPage({
-  title: "Pricing",
-  description: `Free every month, or pay as you go: $${monthlyMinimumUsd} a month, all of it usage credit, at cost plus a markup we print. Every feature on every plan, and never a per-seat price.`,
-  path: "/pricing",
-});
+export const metadata: Metadata = publicPage(pages.pricing);
 
 /** Where every call to sign up goes. */
 const signup = "/signup";
