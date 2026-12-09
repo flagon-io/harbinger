@@ -284,6 +284,29 @@ export function localizeText(text: string, environment: Environment): string {
 }
 
 /**
+ * localizeText's inverse: text naming this environment's addresses, naming production's instead, as the docs are
+ * written, so what someone types where they are (api.useharbinger.dev, localhost:8080) finds what production's names.
+ * An origin stays an origin and a bare host bare; on local, the API's /mcp is the MCP server. Anything else, and
+ * production's text, is unchanged.
+ */
+export function productionText(text: string, environment: Environment): string {
+  if (environment === "production") return text;
+  const production = siteUrls("production");
+  const here = siteUrls(environment);
+  const bare = (origin: string) => origin.replace(/^https?:\/\//, "");
+  // Longest first, so the MCP server's localhost:8080/mcp is never read as the API's localhost:8080.
+  const sites = (Object.keys(here) as Site[]).sort((a, b) => here[b].length - here[a].length);
+  const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const scheme = escape(here.www.slice(0, here.www.indexOf("//") + 2));
+  const hosts = sites.map((site) => `(${escape(bare(here[site]))})`).join("|");
+  const pattern = new RegExp(`(?<![\\w.@/-])(${scheme})?(?:${hosts})(?![\\w-]|\\.\\w)`, "gi");
+  return text.replace(pattern, (...groups: (string | undefined)[]) => {
+    const site = sites[groups.slice(2, 2 + sites.length).findIndex((g) => g !== undefined)];
+    return groups[1] ? production[site] : bare(production[site]);
+  });
+}
+
+/**
  * Where people's own files are kept (avatars, for now): the origin pictures are read from (USER_CONTENT_ORIGIN, the
  * bucket's public address) and the origin the browser uploads a file straight to (USER_CONTENT_UPLOAD_ORIGIN, its
  * S3 endpoint), each an origin alone, for the Content-Security-Policy to allow. www builds no URL from them: a

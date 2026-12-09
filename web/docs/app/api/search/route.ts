@@ -1,11 +1,13 @@
+import { loadEnvironment, localizeText, productionText } from "@harbinger/config";
 import { createFromSource } from "fumadocs-core/search/server";
 
 import gallery from "@/generated/emails/index.json";
 import { emailRecords } from "@/lib/emails";
 import { loadReference } from "@/lib/reference/load";
 import { searchReference } from "@/lib/reference/search";
-import { groupResults, type IndexRecord, type PageInfo } from "@/lib/search";
-import { source } from "@/lib/source";
+import { literalHostPages } from "@/lib/rehype-hosts";
+import { groupResults, type IndexRecord, localizeGroups, type PageInfo } from "@/lib/search";
+import { repoPath, source } from "@/lib/source";
 import { isVisible } from "@/lib/team";
 
 const search = createFromSource(source);
@@ -27,12 +29,29 @@ function pageInfo(): Promise<Map<string, PageInfo>> {
   return pages;
 }
 
+// The pages that keep their addresses as written (lib/rehype-hosts.ts), by their URL.
+let literal: Set<string> | undefined;
+function literalUrls(): Set<string> {
+  literal ??= new Set(
+    source
+      .getPages()
+      .filter((p) => literalHostPages.has(repoPath(p)))
+      .map((p) => p.url),
+  );
+  return literal;
+}
+
 // The site's search, grouped by section as the dialog shows it (lib/search.ts): its pages, leaving out what this
 // environment doesn't show (the team's sections in production), and the emails, each the gallery's page showing it;
 // then the API reference's groups and operations, read from the running API. Without the API, the pages alone.
+//
+// It speaks this environment's addresses, as the pages do. The index holds production's, as the pages are written, so
+// the query is searched with production's in place of this environment's, and the results name this environment's.
 export async function GET(request: Request) {
-  const query = (new URL(request.url).searchParams.get("query") ?? "").trim();
-  if (!query) return Response.json({ query, groups: [] });
+  const environment = loadEnvironment(process.env);
+  const typed = (new URL(request.url).searchParams.get("query") ?? "").trim();
+  if (!typed) return Response.json({ query: typed, groups: [] });
+  const query = productionText(typed, environment);
   const [records, info, reference] = await Promise.all([
     search.search(query, { limit: 60 }) as Promise<IndexRecord[]>,
     pageInfo(),
@@ -40,5 +59,10 @@ export async function GET(request: Request) {
   ]);
   const visible = [...records.filter((r) => isVisible(r.url.split("#")[0])), ...emailRecords(gallery.emails, query)];
   const operations = reference ? searchReference(reference.groups, query) : [];
-  return Response.json({ query, groups: groupResults(visible, operations, query, (url) => info.get(url)) });
+  const groups = groupResults(visible, operations, query, (url) => info.get(url));
+  const literals = literalUrls();
+  return Response.json({
+    query: typed,
+    groups: localizeGroups(groups, (text, page) => (literals.has(page) ? text : localizeText(text, environment))),
+  });
 }

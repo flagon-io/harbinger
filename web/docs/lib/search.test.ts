@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { localizeText, productionText } from "@harbinger/config";
+
 import { emailRecords } from "./emails.ts";
 import type { OperationResult } from "./reference/search.ts";
 import {
@@ -8,6 +10,7 @@ import {
   highlightParts,
   type IndexRecord,
   limits,
+  localizeGroups,
   looksLikeEndpoint,
   type PageInfo,
   referenceSection,
@@ -235,4 +238,131 @@ test("highlighting marks each word of the query, whatever its case", () => {
     { text: ")", match: false },
   ]);
   assert.deepEqual(highlightParts("text", "  "), [{ text: "text", match: false }]);
+});
+
+// The index as the pages are written, naming production's addresses: a page whose addresses follow the environment,
+// and one that keeps them as written (lib/rehype-hosts.ts's literalHostPages).
+const hosts: IndexRecord[] = [
+  { id: "/api", type: "page", content: "The API", breadcrumbs: ["Docs", "API"], url: "/api" },
+  {
+    id: "/api#1",
+    type: "text",
+    content: "Every request goes to `https://api.useharbinger.com`, as `curl https://api.useharbinger.com/users/me`.",
+    url: "/api#requests",
+  },
+  {
+    id: "/engineering/deployment",
+    type: "page",
+    content: "Deployment",
+    breadcrumbs: ["Docs", "Engineering"],
+    url: "/engineering/deployment",
+  },
+  {
+    id: "/engineering/deployment#1",
+    type: "text",
+    content: "Production's API is api.useharbinger.com; staging's, api.useharbinger.dev.",
+    url: "/engineering/deployment#environments",
+  },
+];
+const hostPages: Record<string, PageInfo> = {
+  "/api": { title: "The API", headings: { requests: "Requests" } },
+  "/engineering/deployment": { title: "Deployment", headings: { environments: "Environments" } },
+};
+const hostOperations: OperationResult[] = [
+  {
+    id: "/api/reference/oauth#token",
+    type: "heading",
+    content: "Get a token · POST /oauth/token",
+    breadcrumbs: ["API reference", "OAuth"],
+    url: "/api/reference/oauth#token",
+    description: "A token for https://api.useharbinger.com.",
+    method: "post",
+    path: "/oauth/token",
+  },
+];
+
+// The route's search, as it runs in an environment: the query in production's addresses, the results in this one's.
+function searchIn(environment: "production" | "staging" | "local", typed: string) {
+  const query = productionText(typed, environment);
+  // The index's search: each record holding every word of the query.
+  const words = query.toLowerCase().split(/\s+/);
+  const found = hosts.filter((r) => r.type === "page" || words.every((w) => r.content.toLowerCase().includes(w)));
+  const groups = groupResults(found, hostOperations, query, (url) => hostPages[url]);
+  return localizeGroups(groups, (text, page) =>
+    page === "/engineering/deployment" ? text : localizeText(text, environment),
+  );
+}
+
+const snippets = (groups: ReturnType<typeof searchIn>) =>
+  groups.flatMap((g) => g.hits.filter((h) => h.snippet).map((h) => [h.url, h.snippet]));
+
+test("each environment's address finds what production's does, and the results name that environment's", () => {
+  const production = snippets(searchIn("production", "api.useharbinger.com"));
+  assert.deepEqual(production, [
+    [
+      "/api#requests",
+      "Every request goes to https://api.useharbinger.com, as curl https://api.useharbinger.com/users/me.",
+    ],
+    [
+      "/engineering/deployment#environments",
+      "Production's API is api.useharbinger.com; staging's, api.useharbinger.dev.",
+    ],
+    ["/api/reference/oauth#token", "A token for https://api.useharbinger.com."],
+  ]);
+  // On staging, its address finds the same hits; a page that keeps its addresses as written still shows production's.
+  assert.deepEqual(snippets(searchIn("staging", "api.useharbinger.dev")), [
+    [
+      "/api#requests",
+      "Every request goes to https://api.useharbinger.dev, as curl https://api.useharbinger.dev/users/me.",
+    ],
+    [
+      "/engineering/deployment#environments",
+      "Production's API is api.useharbinger.com; staging's, api.useharbinger.dev.",
+    ],
+    ["/api/reference/oauth#token", "A token for https://api.useharbinger.dev."],
+  ]);
+  // Locally, too.
+  assert.deepEqual(snippets(searchIn("local", "localhost:8080")), [
+    ["/api#requests", "Every request goes to http://localhost:8080, as curl http://localhost:8080/users/me."],
+    [
+      "/engineering/deployment#environments",
+      "Production's API is api.useharbinger.com; staging's, api.useharbinger.dev.",
+    ],
+    ["/api/reference/oauth#token", "A token for http://localhost:8080."],
+  ]);
+});
+
+test("a hit's title and breadcrumbs name this environment's addresses too, its other fields as they were", () => {
+  const groups: Parameters<typeof localizeGroups>[0] = [
+    {
+      section: "Get started",
+      hits: [
+        { id: "/a", kind: "page", title: "Calling api.useharbinger.com", url: "/a", breadcrumbs: ["Get started"] },
+        {
+          id: "/a#b",
+          kind: "heading",
+          title: "Tokens",
+          url: "/a#b",
+          breadcrumbs: ["Get started", "Calling api.useharbinger.com"],
+        },
+      ],
+    },
+  ];
+  const seen: string[] = [];
+  const localized = localizeGroups(groups, (text, page) => {
+    seen.push(page);
+    return localizeText(text, "staging");
+  });
+  assert.deepEqual(localized[0].hits, [
+    { id: "/a", kind: "page", title: "Calling api.useharbinger.dev", url: "/a", breadcrumbs: ["Get started"] },
+    {
+      id: "/a#b",
+      kind: "heading",
+      title: "Tokens",
+      url: "/a#b",
+      breadcrumbs: ["Get started", "Calling api.useharbinger.dev"],
+    },
+  ]);
+  // Each text is localized by its page, without its anchor.
+  assert.deepEqual([...new Set(seen)], ["/a"]);
 });

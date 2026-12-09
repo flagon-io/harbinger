@@ -11,6 +11,7 @@ import {
   localizeUrl,
   preferenceCookie,
   preferenceDomain,
+  productionText,
   responseHeaders,
   robotsRules,
   securityTxt,
@@ -238,6 +239,44 @@ test("text names production's addresses only, never part of a longer name", () =
     "https://api.useharbinger.dev",
   ]) {
     assert.equal(localizeText(text, "staging"), text, text);
+  }
+});
+
+test("text naming this environment's addresses names production's, as the docs are written", () => {
+  const text = [
+    "The API is at `https://api.useharbinger.com`; its MCP server, `https://mcp.useharbinger.com`.",
+    "curl https://api.useharbinger.com/users/me",
+    "Sign up at useharbinger.com/signup, or read docs.useharbinger.com/api.",
+    "api.useharbinger.com mcp.useharbinger.com useharbinger.com",
+  ].join("\n");
+  for (const env of ["production", "staging", "local", "test"] as const) {
+    assert.equal(productionText(localizeText(text, env), env), text, env);
+  }
+  assert.equal(productionText("api.useharbinger.dev", "staging"), "api.useharbinger.com");
+  assert.equal(productionText("API.useharbinger.DEV", "staging"), "api.useharbinger.com");
+  assert.equal(productionText("localhost:8080", "local"), "api.useharbinger.com");
+  assert.equal(productionText("localhost:8080/mcp", "local"), "mcp.useharbinger.com");
+  assert.equal(productionText("http://localhost:3001/api", "local"), "https://docs.useharbinger.com/api");
+  // Production's own addresses, and another environment's, are left as typed.
+  assert.equal(productionText("api.useharbinger.dev", "production"), "api.useharbinger.dev");
+  assert.equal(productionText("api.useharbinger.com", "staging"), "api.useharbinger.com");
+  assert.equal(productionText("localhost:8080", "staging"), "localhost:8080");
+});
+
+test("text that isn't one of this environment's addresses is untouched", () => {
+  for (const text of [
+    "tenant isolation",
+    "support@useharbinger.dev",
+    "www.useharbinger.dev",
+    "acme.useharbinger.dev",
+    "useharbinger.devices",
+    "notuseharbinger.dev",
+    "useharbinger.dev.au",
+  ]) {
+    assert.equal(productionText(text, "staging"), text, text);
+  }
+  for (const text of ["localhost:80800", "mylocalhost:3000", "localhost:5432", "https://localhost:8080"]) {
+    assert.equal(productionText(text, "local"), text, text);
   }
 });
 
