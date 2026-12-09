@@ -14,7 +14,7 @@ const templates = ["Contacts", "Tasks", "Projects", "Files", "Notes", "Requests"
 // Several to a view: basis-1/3 on each item. align "start" keeps the first flush with the edge.
 export default function CarouselSeveral() {
   return (
-    <Carousel opts={{ align: "start" }} aria-label="Templates" className="w-full max-w-sm">
+    <Carousel opts={{ align: "start" }} aria-label="Templates" className="w-[calc(100%-6rem)] max-w-sm">
       <CarouselContent>
         {templates.map((t, i) => (
           <CarouselItem key={t} className="basis-1/3" aria-label={`${i + 1} of ${templates.length}`}>

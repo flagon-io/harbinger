@@ -12,7 +12,10 @@ export default function CSPProviderDemo() {
       <p>
         The nonce: <strong className="font-medium">{nonce ? "handed down" : "missing"}</strong>
       </p>
-      <Slider defaultValue={[40]} aria-label="A slider, its thumb placed by an inline script" />
+      <p id="csp-provider-slider" className="text-sm text-muted-foreground">
+        A slider, its thumb placed by an inline script
+      </p>
+      <Slider defaultValue={[40]} aria-labelledby="csp-provider-slider" />
     </div>
   );
 }

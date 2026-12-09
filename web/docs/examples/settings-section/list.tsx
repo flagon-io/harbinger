@@ -27,7 +27,7 @@ export default function SettingsSectionList() {
                 <ItemDescription>{m.role}</ItemDescription>
               </ItemContent>
               <ItemActions>
-                <Button variant="outline" size="sm" aria-label={`Change ${m.name}'s role`}>
+                <Button variant="outline" size="sm" aria-label={`Change role for ${m.name}`}>
                   Change role
                 </Button>
               </ItemActions>

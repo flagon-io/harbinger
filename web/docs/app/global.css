@@ -71,6 +71,8 @@ html {
       padding: 0.125rem 0.25rem;
       font-family: var(--font-mono);
       font-size: 0.875em;
+      /* A long header, URL or path breaks where it must, rather than widening a phone's page. */
+      overflow-wrap: anywhere;
     }
     & pre:not(:where(.not-prose, .not-prose *)) {
       overflow-x: auto;

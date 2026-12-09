@@ -12,7 +12,7 @@ export default function CollapsibleDemo() {
   return (
     <Collapsible open={open} onOpenChange={setOpen} className="flex w-full max-w-sm flex-col gap-2">
       <div className="flex items-center justify-between gap-4">
-        <h4 className="font-medium">Recent activity</h4>
+        <h2 className="font-medium">Recent activity</h2>
         <CollapsibleTrigger render={<Button variant="ghost" size="icon-sm" />} aria-label="Show all activity">
           <ChevronsUpDownIcon />
         </CollapsibleTrigger>

@@ -15,7 +15,10 @@ export default function DirectionDemo() {
             <TabsTrigger value="three">الثالث</TabsTrigger>
           </TabsList>
         </Tabs>
-        <Slider defaultValue={[30]} aria-label="المستوى" className="w-full" />
+        <p id="direction-slider" className="text-sm">
+          المستوى
+        </p>
+        <Slider defaultValue={[30]} aria-labelledby="direction-slider" className="w-full" />
       </div>
     </DirectionProvider>
   );

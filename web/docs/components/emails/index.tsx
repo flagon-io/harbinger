@@ -73,7 +73,7 @@ export async function EmailFrame({ service, id }: EmailRef) {
 /** An email's body exactly as sent. */
 export function EmailText({ service, id }: EmailRef) {
   return (
-    <pre className="rounded-xl border bg-muted p-4 font-mono text-sm whitespace-pre-wrap text-foreground">
+    <pre className="rounded-xl border bg-muted p-4 font-mono text-sm wrap-break-word whitespace-pre-wrap text-foreground">
       {emailOf(service, id).text}
     </pre>
   );
@@ -86,7 +86,8 @@ export function EmailIndex() {
       {byService(emails).map(([service, list]) => (
         <section key={service} aria-labelledby={`emails-${service}`}>
           <h3 id={`emails-${service}`}>{serviceTitle(service)}</h3>
-          <table className="mt-3">
+          {/* A long subject breaks where it must, so the table fits a phone. */}
+          <table className="mt-3 wrap-anywhere">
             <thead>
               <tr>
                 <th scope="col">Email</th>

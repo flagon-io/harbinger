@@ -31,7 +31,7 @@ export default function CarouselWithCount() {
   }, [api]);
   return (
     <div className="flex flex-col items-center gap-3">
-      <Carousel setApi={setApi} aria-label="Attachments" className="w-full max-w-xs">
+      <Carousel setApi={setApi} aria-label="Attachments" className="w-[calc(100%-6rem)] max-w-xs">
         <CarouselContent>
           {files.map((f) => (
             <CarouselItem key={f}>

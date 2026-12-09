@@ -8,7 +8,7 @@ export default function ScrollAreaDemo() {
   return (
     <ScrollArea className="h-64 w-56 rounded-md border">
       <div className="p-4">
-        <h4 className="mb-4 font-medium">Acme Supply&apos;s members</h4>
+        <h2 className="mb-4 font-medium">Acme Supply&apos;s members</h2>
         {members.map((name) => (
           <div key={name}>
             <div className="py-2">{name}</div>
