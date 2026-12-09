@@ -44,8 +44,8 @@ export async function GET(_request: Request, { params }: RouteContext<"/icons/[i
 - **square**: opaque to the edges, for a home screen that rounds the corners itself and fills transparent ones.
 - **maskable**: opaque too, the mark kept well inside the middle 80% that a platform's crop never reaches.
 
-The mark is 60% of the tile's width, nudged a little right of center so the stems, not the blade's empty reach, sit in
-the middle.
+The mark is 60% of the tile's width, centered optically: halfway between its box's middle and its area's, so the stems
+sit in the middle and the blade's point reaches out of it.
 
 ## API
 

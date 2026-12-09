@@ -1,6 +1,6 @@
 ---
 title: Lockups
-description: The mark as the H of Harbinger, the mark beside the word, and when to use each.
+description: The mark beside the name, and the mark alone.
 kind: reference
 owner: "@syntaqx"
 reviewed: 2026-12-08
@@ -8,24 +8,27 @@ reviewed: 2026-12-08
 
 import { Labeled, Specimen, Wordmark } from "@/components/brand/specimens";
 
-There are two ways to set the name with the mark, and the mark alone. Each is drawn, never typed: the letters are
-outlines of Cormorant Garamond Bold, so they look the same everywhere and need no font.
+There's one way to set the name with the mark, the mark beside the word, and the mark alone. Nothing shares a letter,
+so the name always reads cleanly and the two separate cleanly: the mark alone for icons, the name alone in running
+text.
 
-## The mark as the H
+## The mark beside the name
 
-The default. The mark takes the place of the H, and "arbinger" follows in Cormorant Garamond Bold, so the whole reads
-as one word rather than a logo and some letters.
+The mark, then "Harbinger" in the wordmark's face, Cormorant Garamond SemiBold, on one baseline.
 
-<Specimen ground="bone">
-  <Wordmark size={112} />
+<Specimen ground="bone" className="justify-center">
+  <Wordmark className="text-6xl sm:text-8xl" />
 </Specimen>
 
-What makes it one word:
+How it's set:
 
-- **The same metrics.** The mark stands on the face's baseline at its cap height, with the stems at its H's weight.
-- **The a under the blade.** The a starts 76 units past the right stem, closer than the face would set it after its
-  own H, and tucks under the blade's point, which sits above the x-height.
-- **Even spacing.** The letters are tracked +6 units, a little open, to match the mark's sturdier stems.
+- **One baseline.** The stems stand on the word's baseline, as its letters do.
+- **A little over the cap height.** The mark is 1.12 cap heights tall: its left stem's top stands just over the H, and
+  the sloped peak a little higher, the overshoot a slanted top needs to look level with a flat one.
+- **A gap of 0.3 of the mark's width**, from the blade's point to the H. The point reaches toward the word without
+  touching it.
+- **Sized in the face's own units.** The mark's height and the gap are measured in cap heights (CSS's `cap` unit), so
+  they hold whatever face the wordmark is set in.
 
 Use it in headers, on the sign-in and sign-up pages, in the docs, and anywhere the name is said once.
 
@@ -43,24 +46,21 @@ import { Wordmark } from "@harbinger/ui/components/wordmark";
 <Wordmark className="text-3xl" />; // sized and colored like text, on the text's baseline
 ```
 
-## The mark beside the word
-
-The mark a cap height and a half tall, centered on the cap height, then the whole word, a third of the mark's width
-away.
+Beside another label, such as the docs' header, the label sits on the same baseline, in the interface's face:
 
 <Specimen>
-  <Wordmark variant="beside" size={72} />
+  <span className="flex items-baseline gap-2">
+    <Wordmark className="text-3xl" />
+    <span className="text-lg opacity-70">Docs</span>
+  </span>
 </Specimen>
 
-Use it where the mark as the H would read wrong:
+## The face
 
-- beside another name, as in a partnership or an integration's listing, where the word must be spelled plainly;
-- where the mark also appears on its own nearby and the two should visibly match;
-- where the rest of the page sets "Harbinger" in running text, so the logo spells it the same way.
-
-```tsx
-<Wordmark variant="beside" className="text-2xl" />
-```
+The word is set live, not outlined, in the face the `--font-wordmark` token names (the design system's `globals.css`),
+loaded by `lib/fonts`. That's the one place to change it: the mark follows the new face's cap height on its own. The
+files in [Downloads](/brand/downloads) and the emails' logo are drawn from the same face, outlined, and are redrawn
+with it.
 
 ## The mark alone
 

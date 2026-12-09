@@ -6,11 +6,10 @@ owner: "@syntaqx"
 reviewed: 2026-12-08
 ---
 
-import { AppIcon, Labeled, LogoMark, MarkSizes, Specimen, Wordmark } from "@/components/brand/specimens";
+import { AppIcon, Labeled, MarkSizes, Specimen, Wordmark } from "@/components/brand/specimens";
 
-<Specimen className="justify-between">
-  <LogoMark size={160} title="" />
-  <Wordmark size={88} />
+<Specimen className="justify-center py-14">
+  <Wordmark className="text-5xl sm:text-7xl" />
 </Specimen>
 
 A harbinger is the sign that comes before the thing itself: the first swallow before the summer, the raven before the
@@ -19,30 +18,32 @@ it will need. The mark carries that in one letter.
 
 ## Reaper
 
-The mark is an H whose crossbar is a scythe blade. The blade starts at the left stem, arches over the right one and
-reaches past it, its point hooking down. It's a letter first, so it reads as the name; the blade is the omen, the part
-that goes further than the frame it's in.
+The mark is an H whose crossbar is a scythe blade, raised mid-swing. The blade sweeps up from low on the left stem,
+past the right one, to a point level with the top of the letter. It's a letter first, so it reads as the name; the
+blade is the omen, the part that goes further than the frame it's in.
 
-It's drawn in Cormorant Garamond's own units, so it can stand in for that face's H:
+It's drawn on its own grid, 90 units wide and 82 tall:
 
-- **The stems** are 112 units wide, the weight of Cormorant Garamond Bold's H, on a 625-unit cap height.
-- **The tops are chiseled**: each rises 56 units from left to right, the same wedge the face cuts into the tops of its
-  b and i.
-- **The blade** is 106 units thick at its heel and tapers to a needle point. Its back is a convex arch; its edge is
-  hollow, as a scythe's is.
-- **The point** reaches 180 units past the right stem, at 476 units, above the x-height, so the a of Harbinger tucks
-  under it.
+- **The stems** are 18 units wide and stand 34 apart. Their tops slope up to the right, 6 units across a stem, echoing
+  the blade's rise.
+- **The blade** is one arc. Its back leaves the left stem at about 40 degrees and flattens to about 20 at the point;
+  its edge follows it, tapering from 14 units at the heel. It crosses the right stem still thick enough to read, and
+  its belly past the stem keeps the point visible at small sizes.
+- **The point** is sharp, 2 units under the stems' tops, and is the mark's right edge: nothing reaches past it, so
+  it's never clipped.
 
 ## At every size
 
 The mark is one flat shape, so it holds from a billboard to a browser tab. Under 24 pixels it switches to a drawing
-hinted to a 16-pixel grid: whole-pixel stems, a slightly heavier blade, the point kept clear of the stem.
+hinted to a 16-pixel grid: stems three whole pixels wide with five between them, and the blade thickened past the
+right stem so its point still shows.
 
 <MarkSizes />
 <MarkSizes ground="bone" />
 
-As an app icon it's bone on a void tile, its corners 22.5% of the tile's side, nudged a little right of center so the
-stems, not the blade's empty reach, sit in the middle.
+As an app icon it's bone on a void tile, its corners 22.5% of the tile's side. It's centered optically, not by its
+box: halfway between the box's middle and the middle of its area, so the stems sit in the middle and the blade's point
+reaches out of it.
 
 <Specimen ground="bone">
   {[180, 96, 48, 32].map((size) => (
@@ -52,8 +53,8 @@ stems, not the blade's empty reach, sit in the middle.
   ))}
 </Specimen>
 
-In code, the design system draws all of it: `LogoMark` for the mark and `Wordmark` for the name, both in the text's
-color (`@harbinger/ui`). The rest of this section is how to use them: the [lockups](/brand/lockups),
+In code, the design system draws all of it: `LogoMark` for the mark and `Wordmark` for the mark beside the name, both
+in the text's color (`@harbinger/ui`). The rest of this section is how to use them: the [lockups](/brand/lockups),
 [clear space](/brand/clear-space), [color](/brand/color), [type](/brand/typography), [voice](/brand/voice),
 [what not to do](/brand/do-and-dont), and the [files](/brand/downloads). The name and marks are Flagon, Inc.'s
 trademarks; [TRADEMARKS.md](https://github.com/flagon-io/harbinger/blob/main/TRADEMARKS.md) says what's fine to do

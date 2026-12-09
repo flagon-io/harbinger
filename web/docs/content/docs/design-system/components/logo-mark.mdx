@@ -8,7 +8,7 @@ reviewed: 2026-12-08
 
 <ComponentPreview name="logo-mark/demo" />
 
-Ours. LogoMark is the mark: an H whose crossbar is a scythe blade, reaching past the right stem. It's one flat shape
+Ours. LogoMark is the mark: an H whose crossbar is a scythe blade, sweeping up past the right stem to a point. It's one flat shape
 in the text's color (`currentColor`), so it takes the theme with the words around it. It's for where there's room for
 one letter: an empty workspace, a loading screen, beside another name.
 
@@ -25,7 +25,9 @@ import { LogoMark } from "@harbinger/ui/components/logo-mark";
 <ComponentPreview name="logo-mark/sizes" />
 
 `size` is its height, in pixels or any CSS length; 1em by default, so it follows the text around it. Under 24 pixels
-it draws a version hinted to a 16-pixel grid, with whole-pixel stems and a heavier blade, where the full drawing blurs.
+it draws a version hinted to a 16-pixel grid, with whole-pixel stems and a blade thickened past the right stem, where
+the full drawing blurs. Its box is tight to the shape, its bottom edge the stems' feet, so in a row aligned to
+baselines it stands on the text's baseline.
 
 ## Examples
 

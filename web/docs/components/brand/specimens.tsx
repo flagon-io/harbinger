@@ -3,7 +3,7 @@ import type { CSSProperties, ReactNode } from "react";
 
 import { LogoMark } from "@harbinger/ui/components/logo-mark";
 import { Wordmark } from "@harbinger/ui/components/wordmark";
-import { mark, palette } from "@harbinger/ui/lib/brand";
+import { iconLayout, mark, markColors, palette } from "@harbinger/ui/lib/brand";
 
 // The Brand section's specimens: the mark and the lockups drawn live from the design system's components, on the
 // brand's own grounds (void, bone, blood), which stay the same in either theme.
@@ -64,21 +64,20 @@ export function MarkSizes({ ground = "void" }: { ground?: Ground }) {
   );
 }
 
-/** The app icon: the bone mark on a void tile, its corners 22.5% of its side. */
+/** The app icon: the bone mark on a void tile, its corners 22.5% of its side, placed as brandIcon places it. */
 export function AppIcon({ size }: { size: number }) {
+  const { scale, x, y, radius } = iconLayout(size);
   return (
-    <span
-      className="flex items-center justify-center"
-      style={{ ...grounds.void, width: size, height: size, borderRadius: size * 0.225, paddingLeft: size * 0.024 }}
-    >
-      <LogoMark size={(size * 0.6 * mark.height) / mark.width} title="" />
-    </span>
+    <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden="true">
+      <rect width={size} height={size} rx={radius} fill={markColors.tile} />
+      <path transform={`translate(${x} ${y}) scale(${scale})`} d={mark.d} fill={markColors.mark} />
+    </svg>
   );
 }
 
 /**
- * The clear space around a lockup: x, the gap between the H's stems (324 of the mark's 653 units, about half its
- * height), drawn as a dashed frame.
+ * The clear space around a lockup: x, the gap between the H's stems (34 of the mark's 82 units, about two fifths of
+ * its height), drawn as a dashed frame.
  */
 export function ClearSpace({ children, x }: { children: ReactNode; x: string }) {
   return (
@@ -161,10 +160,41 @@ export function Donts() {
     {
       label: "Don't turn or flip the blade.",
       drawing: (
-        <svg viewBox={box} height={72} width={(72 * mark.width) / mark.height} fill="currentColor" aria-hidden="true">
+        <svg
+          viewBox={box}
+          height={72}
+          width={(72 * mark.width) / mark.height}
+          overflow="visible"
+          fill="currentColor"
+          aria-hidden="true"
+        >
           <path d={stems} />
-          <path d={blade} transform="rotate(28 56 300)" />
+          <path d={blade} transform="rotate(34 18 55)" />
         </svg>
+      ),
+    },
+    {
+      label: "Don't put the mark in place of the word's H.",
+      drawing: (
+        <span
+          className="inline-flex items-baseline font-wordmark text-5xl leading-none font-semibold"
+          aria-hidden="true"
+        >
+          <LogoMark size="1.12cap" title="" />
+          arbinger
+        </span>
+      ),
+    },
+    {
+      label: "Don't put the mark after the word.",
+      drawing: (
+        <span
+          className="inline-flex items-baseline font-wordmark text-4xl leading-none font-semibold"
+          aria-hidden="true"
+        >
+          Harbinger
+          <LogoMark size="1.12cap" title="" style={{ marginInlineStart: "0.37cap" }} />
+        </span>
       ),
     },
   ];
