@@ -261,7 +261,8 @@
    don't add it back (its menu, select and command items even set cursor-default). Outside any layer on purpose: plain
    CSS outranks every Tailwind utility, so this wins without editing shadcn's files, which stay as its CLI writes them.
    Buttons, selects, menu and list items, tabs, toggles, checkboxes, radios, switches and sliders, and labels that
-   point at a control. A disabled one keeps the default; a combobox you type in (an input) keeps the text cursor. */
+   point at a control. A disabled one keeps the default; a combobox you type in (an input) keeps the text cursor.
+   shadcn override: pointer-cursor */
 :is(
   button,
   select,
@@ -286,7 +287,8 @@
 /* Ours: a danger button or badge is solid, the danger color with its foreground on it, as the brand draws it. shadcn's
    puts danger's text on its own tint (destructive/10), which on bone is 4.3:1, under AA's 4.5:1; solid, it's 5.7:1 in
    light and 6.7:1 in dark (globals.test.ts). Matched by the tint's class, so this follows shadcn's variant without
-   editing it; the test fails if shadcn renames the class. Hovered, it leans toward the text's color. */
+   editing it; the test fails if shadcn renames the class. Hovered, it leans toward the text's color.
+   shadcn override: solid-danger */
 :is([data-slot="button"], [data-slot="badge"]).bg-destructive\/10 {
   background-color: var(--destructive);
   color: var(--destructive-foreground);
@@ -296,7 +298,8 @@
 }
 
 /* Ours: a partly checked checkbox (Base UI's indeterminate: some of what it stands for, not all) looks chosen and
-   shows a dash. shadcn's draws its check for both states, and paints only a checked one, so "some" read as "all". */
+   shows a dash. shadcn's draws its check for both states, and paints only a checked one, so "some" read as "all".
+   shadcn override: checkbox-indeterminate */
 [data-slot="checkbox"][data-indeterminate] {
   border-color: var(--primary);
   background-color: var(--primary);
@@ -349,7 +352,8 @@
 
 /* Ours: a trace's lines at full strength. shadcn's dims a step's description to 70% and a waiting step to 60%, which
    puts muted text under the 4.5:1 WCAG AA asks of it (2.7:1 in dark mode); a waiting step still says so by its icon.
-   Plain CSS, outside any layer, outranks the utilities, as above. */
+   Plain CSS, outside any layer, outranks the utilities, as above.
+   shadcn override: trace-contrast */
 [data-slot="trace-description"] {
   color: var(--muted-foreground);
 }
@@ -359,7 +363,8 @@
 
 /* Ours: the command palette's search box at the standard height, an input's (h-9), where shadcn's sets it smaller with
    an important h-8!. Important rules reverse the order of layers, so plain CSS, outside any layer, can't outrank an
-   important utility; an important rule in the base layer, which comes before Tailwind's utilities, does. */
+   important utility; an important rule in the base layer, which comes before Tailwind's utilities, does.
+   shadcn override: command-input-height */
 @layer base {
   [data-slot="command-input-wrapper"] > [data-slot="input-group"] {
     height: --spacing(9) !important;
@@ -396,7 +401,8 @@
 }
 
 /* Ours: a Scroll Area's thumb (ScrollPanel's, or shadcn's own) the same color, a little stronger under the pointer or
-   while it scrolls. Plain CSS outranks the bg-border shadcn gives it. */
+   while it scrolls. Plain CSS outranks the bg-border shadcn gives it.
+   shadcn override: scroll-area-thumb */
 [data-slot="scroll-area-thumb"] {
   background-color: color-mix(in oklch, var(--muted-foreground) 40%, transparent);
   transition: background-color 150ms;

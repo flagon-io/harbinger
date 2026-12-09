@@ -20,6 +20,8 @@ it's built.
 ## Pages
 
 - [Brand decisions](brand.md): why the mark is Reaper beside the name, what we dropped, and the open typeface question.
+- [Building on shadcn](shadcn.md): shadcn's files never edited, every override of ours marked with why, and an update
+  that takes shadcn's latest and drops what it has since fixed.
 
 The components every site is built from, and the measures, type and color they start from, are the
 [design system](../../web/docs/content/docs/design-system/index.mdx)'s: `@harbinger/ui`, in `web/ui`.
