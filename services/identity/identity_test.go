@@ -10,10 +10,12 @@ import (
 	"encoding/json"
 	"io"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -50,9 +52,9 @@ func (i *inbox) code(t *testing.T, address string) string {
 	t.Helper()
 	i.mu.Lock()
 	defer i.mu.Unlock()
-	for j := len(i.sent) - 1; j >= 0; j-- {
-		if strings.EqualFold(i.sent[j].To, address) {
-			return codePattern.FindString(i.sent[j].Text)
+	for _, v := range slices.Backward(i.sent) {
+		if strings.EqualFold(v.To, address) {
+			return codePattern.FindString(v.Text)
 		}
 	}
 	t.Fatalf("no mail to %s", address)
@@ -64,9 +66,9 @@ func (i *inbox) last(t *testing.T, address string) mail.Message {
 	t.Helper()
 	i.mu.Lock()
 	defer i.mu.Unlock()
-	for j := len(i.sent) - 1; j >= 0; j-- {
-		if strings.EqualFold(i.sent[j].To, address) {
-			return i.sent[j]
+	for _, v := range slices.Backward(i.sent) {
+		if strings.EqualFold(v.To, address) {
+			return v
 		}
 	}
 	t.Fatalf("no mail to %s", address)
@@ -170,9 +172,7 @@ func (a *api) doWith(header http.Header, token, method, path, body string) *http
 	a.t.Helper()
 	req := httptest.NewRequest(method, path, strings.NewReader(body))
 	req.RemoteAddr = netip.AddrPortFrom(netip.MustParseAddr(a.client), 40000).String()
-	for k, v := range header {
-		req.Header[k] = v
-	}
+	maps.Copy(req.Header, header)
 	req.Header.Set("Content-Type", "application/json")
 	if token != "" {
 		req.Header.Set("Authorization", "Bearer "+token)

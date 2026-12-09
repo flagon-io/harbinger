@@ -17,6 +17,7 @@ package seed
 import (
 	"context"
 	"fmt"
+	"strings"
 	"uuid"
 
 	"github.com/flagon-io/harbinger/internal/auth"
@@ -159,14 +160,14 @@ func Holds(a Account) string {
 	if len(a.Memberships) == 0 {
 		return "No workspace"
 	}
-	s := ""
+	var s strings.Builder
 	for i, m := range a.Memberships {
 		if i > 0 {
-			s += "; "
+			s.WriteString("; ")
 		}
-		s += roleName(m.Role) + " of " + m.Workspace.Name
+		s.WriteString(roleName(m.Role) + " of " + m.Workspace.Name)
 	}
-	return s
+	return s.String()
 }
 
 func roleName(r auth.Role) string {

@@ -214,7 +214,7 @@ func metadataSlug(clientID string) string {
 // no-cache or no max-age at all keep it the least.
 func cacheFor(h http.Header) time.Duration {
 	d := MinCache
-	for _, directive := range strings.Split(h.Get("Cache-Control"), ",") {
+	for directive := range strings.SplitSeq(h.Get("Cache-Control"), ",") {
 		name, value, _ := strings.Cut(strings.TrimSpace(strings.ToLower(directive)), "=")
 		switch name {
 		case "no-store", "no-cache":

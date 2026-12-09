@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"errors"
+	"maps"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -370,9 +371,7 @@ func (s *Service) redirectTo(redirectURI string, state *string, params url.Value
 		return redirectURI // checked against the client's before this is ever reached
 	}
 	q := u.Query()
-	for k, v := range params {
-		q[k] = v
-	}
+	maps.Copy(q, params)
 	if state != nil {
 		q.Set("state", *state)
 	}

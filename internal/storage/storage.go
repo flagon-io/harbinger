@@ -203,8 +203,7 @@ func (b *Bucket) URL(key string) string { return b.publicURL + "/" + key }
 
 // notFound is ErrNoObject for an answer saying there's nothing at the key, and err, as what failed, for any other.
 func notFound(err error, what string) error {
-	var api smithy.APIError
-	if errors.As(err, &api) {
+	if api, ok := errors.AsType[smithy.APIError](err); ok {
 		switch api.ErrorCode() {
 		case "NotFound", "NoSuchKey":
 			return ErrNoObject

@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"io/fs"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -31,9 +32,7 @@ func (s sensitiveService) Register(api huma.API) {
 func send(h http.Handler, method, path string, header http.Header) *httptest.ResponseRecorder {
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest(method, path, nil)
-	for k, v := range header {
-		req.Header[k] = v
-	}
+	maps.Copy(req.Header, header)
 	h.ServeHTTP(rec, req)
 	return rec
 }

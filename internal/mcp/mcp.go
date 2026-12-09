@@ -263,7 +263,7 @@ type answer struct {
 
 // serve answers c's method, with its HTTP status.
 func (s *Server) serve(c call) (int, answer) {
-	res := answer{response: response{JSONRPC: "2.0", ID: c.req.ID}}
+	res := answer{JSONRPC: "2.0", ID: c.req.ID}
 	var result map[string]any
 	switch {
 	case c.req.Method == "server/discover":
