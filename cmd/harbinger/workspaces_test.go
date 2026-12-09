@@ -85,7 +85,7 @@ func newPlatformAPI(t *testing.T) *platformAPI {
 	p := newPlatform(pool, box, identity.PwnedPasswords{URL: "http://127.0.0.1:1"})
 	p.identity.WithLayout(mail.PreviewLayout)
 	p.tenants.WithMail(box).WithLayout(mail.PreviewLayout)
-	p.apps.WithPublicURL(testAPIURL, "https://mcp.test").WithLayout(mail.PreviewLayout)
+	p.apps.WithPublicURL(testAPIURL, "https://mcp.test", config.Sites{App: "https://app.test", Docs: "https://docs.test"}).WithLayout(mail.PreviewLayout)
 	log := slog.New(slog.DiscardHandler)
 	edge := server.Edge{Credentials: withApps{identity: p.identity, apps: p.appsClient}, Workspaces: p.tenants}
 	return &platformAPI{t: t, client: newClient(), h: server.New(log, config.Config{Env: config.EnvTest}, edge, p.services()...), p: p, db: pool,

@@ -19,6 +19,11 @@ kill_timeout = 15
 
 [env]
   APP_ENV = "staging"
+  # The rest of the install, which the API links to: emails' buttons and OAuth consent on the app, the wordmark
+  # and home on the site, the reference on the docs (.env.example).
+  APP_PUBLIC_URL = "https://app.useharbinger.dev"
+  SITE_PUBLIC_URL = "https://useharbinger.dev"
+  DOCS_PUBLIC_URL = "https://docs.useharbinger.dev"
   # Open: staging is where everything is tried, launched or not.
   COMING_SOON = "false"
   # Where error tracking goes: PostHog's US cloud, with the project's key in POSTHOG_KEY, a secret

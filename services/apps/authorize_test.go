@@ -16,6 +16,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/flagon-io/harbinger/internal/auth"
+	"github.com/flagon-io/harbinger/internal/config"
 	"github.com/flagon-io/harbinger/internal/credential"
 	"github.com/flagon-io/harbinger/internal/database"
 	"github.com/flagon-io/harbinger/internal/databasetest"
@@ -44,14 +45,17 @@ type consent struct {
 	letters  *letters
 }
 
+// testSites is the rest of the test's install: its app, whose consent page authorizes, and its docs.
+var testSites = config.Sites{App: "https://app.example.test", Docs: "https://docs.example.test"}
+
 func newConsent(t *testing.T) *consent {
 	t.Helper()
 	pool := databasetest.Open(t, migrate.Source{Schema: Name, FS: New(nil).Migrations()}, securitylog.Source())
 	mux := http.NewServeMux()
 	outsider, box, docs := uuid.NewV7(), &letters{}, newDocuments(t)
-	svc := New(pool).WithFetcher(docs).WithPublicURL(testAPI, testMCP).
+	svc := New(pool).WithFetcher(docs).WithPublicURL(testAPI, testMCP, testSites).
 		WithPeople(directory{outsider: outsider}, box).WithLayout(mail.PreviewLayout)
-	svc.Register(httpapi.New(mux, testAPI))
+	svc.Register(httpapi.New(mux, testAPI, testSites))
 	svc.Routes(mux)
 	return &consent{t: t, pool: pool, mux: mux, svc: svc, outsider: outsider, docs: docs, letters: box}
 }

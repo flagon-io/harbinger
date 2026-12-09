@@ -43,7 +43,6 @@ import (
 	"github.com/flagon-io/harbinger/internal/credential"
 	"github.com/flagon-io/harbinger/internal/database"
 	"github.com/flagon-io/harbinger/internal/errortracking"
-	"github.com/flagon-io/harbinger/internal/httpapi"
 	"github.com/flagon-io/harbinger/internal/mail"
 	"github.com/flagon-io/harbinger/internal/migrate"
 	"github.com/flagon-io/harbinger/internal/ratelimit"
@@ -319,6 +318,10 @@ func serve(ctx context.Context, getenv func(string) string, setDefault func(*slo
 	if err != nil {
 		return err
 	}
+	// The rest of the install, which the API links to: the app, and the site and the docs, each "none" if there's none.
+	if cfg.Sites, err = config.LoadSites(getenv, cfg.Env); err != nil {
+		return err
+	}
 	// The origin lock: required outside local and test, as enforce, report or off.
 	if cfg.Origin, err = config.LoadOrigin(getenv, cfg.Env); err != nil {
 		return err
@@ -329,9 +332,8 @@ func serve(ctx context.Context, getenv func(string) string, setDefault func(*slo
 	if err != nil {
 		return err
 	}
-	// Emails' buttons go to the app beside the API (api.useharbinger.com's is app.useharbinger.com); their wordmark
-	// and home are www's (useharbinger.com).
-	layout, err := mail.NewLayout(httpapi.WWWURL(cfg.PublicURL, ""), httpapi.AppURL(cfg.PublicURL, ""), cfg.Env)
+	// Emails' buttons go to the app; their wordmark and home to the site.
+	layout, err := mail.NewLayout(cfg.Sites.Home(), cfg.Sites.App, cfg.Env)
 	if err != nil {
 		return err
 	}
@@ -369,7 +371,7 @@ func serve(ctx context.Context, getenv func(string) string, setDefault func(*slo
 	defer pool.Close()
 	p := newPlatform(pool, sender, pwned).connect(in)
 	p.identity.WithAvatars(avatars).WithLayout(layout)
-	p.apps.WithPublicURL(cfg.PublicURL, cfg.MCPPublicURL).WithLayout(layout)
+	p.apps.WithPublicURL(cfg.PublicURL, cfg.MCPPublicURL, cfg.Sites).WithLayout(layout)
 	p.tenants.WithMail(sender).WithLayout(layout)
 	services := p.services()
 	names := make([]string, len(services))

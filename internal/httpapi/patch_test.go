@@ -21,7 +21,7 @@ func TestPatch(t *testing.T) {
 	}
 	var got Patch[string]
 	mux := http.NewServeMux()
-	api := New(mux, "")
+	api := New(mux, "", testSites)
 	huma.Register(api, op("update-widget", http.MethodPatch, "/widgets"),
 		func(_ context.Context, in *input) (*struct{}, error) { got = in.Body.Name; return nil, nil })
 	s := api.OpenAPI().Paths["/widgets"].Patch.RequestBody.Content[MergePatch].Schema

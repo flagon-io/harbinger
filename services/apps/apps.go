@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/flagon-io/harbinger/internal/auth"
+	"github.com/flagon-io/harbinger/internal/config"
 	"github.com/flagon-io/harbinger/internal/fetch"
 	"github.com/flagon-io/harbinger/internal/mail"
 )
@@ -30,6 +31,7 @@ type Service struct {
 	fetch     Getter
 	publicURL string
 	mcpURL    string
+	sites     config.Sites
 	members   auth.Workspaces
 	teller    Teller
 	// layout is where its emails link to (WithLayout): until it's set, composing one panics.

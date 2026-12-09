@@ -22,7 +22,8 @@ import (
 )
 
 var testConfig = config.Config{Env: config.EnvTest, PublicURL: "https://api.example.test",
-	MCPPublicURL: "https://mcp.example.test"}
+	MCPPublicURL: "https://mcp.example.test", Sites: config.Sites{App: "https://app.example.test",
+		Docs: "https://docs.example.test"}}
 
 func discard() *slog.Logger { return slog.New(slog.DiscardHandler) }
 

@@ -52,7 +52,8 @@ func TestMigrateFailsClosed(t *testing.T) {
 func TestServeFailsClosed(t *testing.T) {
 	t.Parallel()
 	env := map[string]string{"APP_ENV": "staging", "PORT": "8080", "PUBLIC_URL": "https://api.example.test",
-		"MCP_PUBLIC_URL": "https://mcp.example.test"}
+		"MCP_PUBLIC_URL": "https://mcp.example.test", "APP_PUBLIC_URL": "https://app.example.test",
+		"SITE_PUBLIC_URL": "none", "DOCS_PUBLIC_URL": "none"}
 	for _, missing := range []string{"ORIGIN_LOCK", "MAIL_FROM", "RESEND_API_KEY", "PWNED_PASSWORDS_URL", "POSTHOG_KEY", "DATABASE_URL"} {
 		err := serve(t.Context(), func(k string) string { return env[k] }, keepDefault)
 		if err == nil || !strings.Contains(err.Error(), missing) {
@@ -73,7 +74,8 @@ func TestServeFailsClosed(t *testing.T) {
 func TestServeChecksStorageWhenConfigured(t *testing.T) {
 	t.Parallel()
 	env := map[string]string{"APP_ENV": "staging", "PORT": "8080", "PUBLIC_URL": "https://api.example.test",
-		"MCP_PUBLIC_URL": "https://mcp.example.test", "MAIL_FROM": "set", "RESEND_API_KEY": "set", "PWNED_PASSWORDS_URL": "https://pwned.example.test",
+		"MCP_PUBLIC_URL": "https://mcp.example.test", "APP_PUBLIC_URL": "https://app.example.test",
+		"SITE_PUBLIC_URL": "none", "DOCS_PUBLIC_URL": "none", "MAIL_FROM": "set", "RESEND_API_KEY": "set", "PWNED_PASSWORDS_URL": "https://pwned.example.test",
 		"POSTHOG_KEY": "off", "ORIGIN_LOCK": "off"}
 	if err := serve(t.Context(), func(k string) string { return env[k] }, keepDefault); err == nil ||
 		!strings.Contains(err.Error(), "DATABASE_URL") {
@@ -91,7 +93,8 @@ func TestServeRefusesABadPwnedPasswordsURL(t *testing.T) {
 	t.Parallel()
 	for _, bad := range []string{"pwned.example.test", "ftp://pwned.example.test", "https://pwned.example.test/range"} {
 		env := map[string]string{"APP_ENV": "staging", "PORT": "8080", "PUBLIC_URL": "https://api.example.test",
-			"MCP_PUBLIC_URL": "https://mcp.example.test", "MAIL_FROM": "set", "RESEND_API_KEY": "set", "PWNED_PASSWORDS_URL": bad,
+			"MCP_PUBLIC_URL": "https://mcp.example.test", "APP_PUBLIC_URL": "https://app.example.test",
+			"SITE_PUBLIC_URL": "none", "DOCS_PUBLIC_URL": "none", "MAIL_FROM": "set", "RESEND_API_KEY": "set", "PWNED_PASSWORDS_URL": bad,
 			"ORIGIN_LOCK": "off"}
 		err := serve(t.Context(), func(k string) string { return env[k] }, keepDefault)
 		if err == nil || !strings.Contains(err.Error(), "PWNED_PASSWORDS_URL") {

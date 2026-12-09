@@ -44,7 +44,8 @@ var landingTemplate = template.Must(template.New("landing").Parse(landingHTML))
 type Page struct {
 	// URL is the MCP server's address (config.MCPPublicURL).
 	URL string
-	// Docs is the docs site's page on connecting a client; SignIn and Settings are the app's.
+	// Docs is the docs site's page on connecting a client, or empty where the install has no docs; SignIn and Settings
+	// are the app's.
 	Docs, SignIn, Settings string
 	// Tools are the MCP server's, as ToolsFrom derived them from the API's operations.
 	Tools []Tool

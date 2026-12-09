@@ -46,6 +46,8 @@ type Config struct {
 	// which (COMING_SOON, true or false) and has no default, so it never opens by a setting someone forgot; elsewhere
 	// it's off unless set.
 	ComingSoon bool
+	// Sites is the rest of the install, which the API links to (LoadSites): read only by serve, as Origin is.
+	Sites Sites
 	// Origin is the origin lock (LoadOrigin): read only by serve, since nothing but serving takes requests. Zero: off.
 	Origin Origin
 }

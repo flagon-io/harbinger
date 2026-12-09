@@ -18,8 +18,9 @@ import (
 func TestMetadata(t *testing.T) {
 	t.Parallel()
 	const api = "https://api.example.test"
-	svc := apps.New(nil).WithPublicURL(api, "https://mcp.example.test")
-	h := server.New(slog.New(slog.DiscardHandler), config.Config{Env: config.EnvTest, PublicURL: api},
+	sites := config.Sites{App: "https://app.example.test", Docs: "https://docs.example.test"}
+	svc := apps.New(nil).WithPublicURL(api, "https://mcp.example.test", sites)
+	h := server.New(slog.New(slog.DiscardHandler), config.Config{Env: config.EnvTest, PublicURL: api, Sites: sites},
 		server.Edge{}, svc)
 	get := func(path string) map[string]any {
 		t.Helper()
@@ -46,6 +47,7 @@ func TestMetadata(t *testing.T) {
 		"token_endpoint":                                 api + "/oauth/token",
 		"revocation_endpoint":                            api + "/oauth/revoke",
 		"client_id_metadata_document_supported":          true,
+		"service_documentation":                          "https://docs.example.test/api/reference",
 		"authorization_response_iss_parameter_supported": true,
 	} {
 		if as[field] != want {
@@ -61,5 +63,36 @@ func TestMetadata(t *testing.T) {
 	if doc["resource"] != api || !has(doc, "authorization_servers", api) ||
 		!has(doc, "bearer_methods_supported", "header") {
 		t.Errorf("the REST API's: %v, want the resource %s", doc, api)
+	}
+	if doc["resource_documentation"] != "https://docs.example.test/api/reference" {
+		t.Errorf("the REST API's documentation: %v", doc["resource_documentation"])
+	}
+}
+
+// An install without docs names no documentation: both fields are optional, and none is better than nowhere.
+func TestMetadataWithoutDocs(t *testing.T) {
+	t.Parallel()
+	const api = "https://api.example.test"
+	sites := config.Sites{App: "https://harbinger.example.test"}
+	svc := apps.New(nil).WithPublicURL(api, "https://mcp.example.test", sites)
+	h := server.New(slog.New(slog.DiscardHandler), config.Config{Env: config.EnvTest, PublicURL: api, Sites: sites},
+		server.Edge{}, svc)
+	for path, field := range map[string]string{
+		"/.well-known/oauth-authorization-server": "service_documentation",
+		"/.well-known/oauth-protected-resource":   "resource_documentation",
+	} {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		var doc map[string]any
+		if err := json.Unmarshal(rec.Body.Bytes(), &doc); err != nil {
+			t.Fatalf("GET %s: %d %s", path, rec.Code, rec.Body)
+		}
+		if _, ok := doc[field]; ok {
+			t.Errorf("GET %s names %s without docs", path, field)
+		}
+		if path == "/.well-known/oauth-authorization-server" &&
+			doc["authorization_endpoint"] != "https://harbinger.example.test/oauth/authorize" {
+			t.Errorf("consent: %v, want the configured app's", doc["authorization_endpoint"])
+		}
 	}
 }
