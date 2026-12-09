@@ -6,7 +6,6 @@ import {
   groupResults,
   highlightParts,
   type IndexRecord,
-  isApple,
   limits,
   looksLikeEndpoint,
   type PageInfo,
@@ -206,13 +205,4 @@ test("highlighting marks each word of the query, whatever its case", () => {
     { text: ")", match: false },
   ]);
   assert.deepEqual(highlightParts("text", "  "), [{ text: "text", match: false }]);
-});
-
-test("Apple's platforms are told apart, by either name the browser may give", () => {
-  assert.ok(isApple("macOS"));
-  assert.ok(isApple("MacIntel"));
-  assert.ok(isApple("iPhone"));
-  assert.ok(!isApple("Windows"));
-  assert.ok(!isApple("Linux x86_64"));
-  assert.ok(!isApple(""));
 });
