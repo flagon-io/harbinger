@@ -13,6 +13,9 @@ const nextConfig: NextConfig = {
   // long way, to a path PostHog doesn't name, so it's off, and the proxy redirects every other path instead
   // (trailingSlashRedirect in @harbinger/config/analytics).
   skipTrailingSlashRedirect: true,
+  // Browser source maps, only for a build that uploads them to PostHog and then deletes them (web/config/sourcemaps.sh):
+  // never served.
+  productionBrowserSourceMaps: process.env.SOURCE_MAPS === "true",
   turbopack: {
     rules: {
       "*.css": {
