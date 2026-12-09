@@ -49,6 +49,35 @@ type AppsAuthorization struct {
 	RevokedAt     *time.Time
 }
 
+type AppsAuthorizationCode struct {
+	ID              uuid.UUID
+	CodeHash        []byte
+	AuthorizationID uuid.UUID
+	UserID          uuid.UUID
+	ClientID        uuid.UUID
+	RedirectUri     string
+	CodeChallenge   string
+	Scopes          []string
+	Resource        string
+	CreatedAt       time.Time
+	ExpiresAt       time.Time
+	UsedAt          *time.Time
+}
+
+type AppsAuthorizationRequest struct {
+	ID            uuid.UUID
+	UserID        uuid.UUID
+	ClientID      uuid.UUID
+	AppVersionID  uuid.UUID
+	RedirectUri   string
+	Scopes        []string
+	Resource      string
+	State         *string
+	CodeChallenge string
+	CreatedAt     time.Time
+	ExpiresAt     time.Time
+}
+
 type AppsAuthorizationWorkspace struct {
 	TenantID        uuid.UUID
 	AuthorizationID uuid.UUID

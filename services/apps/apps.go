@@ -54,5 +54,5 @@ func (s *Service) Migrations() fs.FS {
 	return sub
 }
 
-// Register implements service.Service: no routes yet.
-func (s *Service) Register(huma.API) {}
+// Register implements service.Service.
+func (s *Service) Register(api huma.API) { s.registerConsent(api) }
