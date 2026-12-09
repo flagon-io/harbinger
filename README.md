@@ -17,7 +17,7 @@ support, for Cloud and self-hosting alike, are on [Discord](https://discord.gg/d
 You need Go 1.27, Node 26 (`.nvmrc`), pnpm 12 and Docker.
 
 ```sh
-make setup   # once: the dependencies, local Postgres, Mailpit and RustFS, the migrations and the seeded accounts
+make setup   # once: the dependencies, local Postgres and its pooler, Mailpit and RustFS, the migrations, the seeded accounts
 make dev     # the API on :8080, www on http://localhost:3000, the docs on http://localhost:3001
 ```
 
