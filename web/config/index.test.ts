@@ -77,6 +77,7 @@ test("coming soon, every page goes to /, but not / or its assets", () => {
     "/icon.svg",
     "/apple-icon",
     "/icons/192.png",
+    "/brand/email/wordmark-void-on-bone@2x.png",
   ]) {
     assert.equal(comingSoonRedirect(path), null, `${path} is the site's own, coming soon or not`);
   }

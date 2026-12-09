@@ -1,0 +1,126 @@
+package mail
+
+import (
+	"regexp"
+	"strings"
+	"testing"
+
+	"github.com/flagon-io/harbinger/internal/config"
+)
+
+var sample = Email{
+	Preheader: "It works once.",
+	Reason:    "You got this because someone asked to sign in with this address.",
+	Blocks: []Block{
+		Heading("Sign in to Harbinger"),
+		Paragraph("Your code to sign in to <script>alert(1)</script> is:"),
+		Code("481729"),
+		Details(Row{"Workspace", `Acme "<b>bold</b>" & co`}, Row{"When", "Saturday 14 March 2026 at 09:30 UTC"}),
+		Button("Review your sessions", "/settings/sessions"),
+		Note("If it wasn't you, there's nothing to do."),
+	},
+}
+
+// Compose builds both parts from the same blocks: the text says every word of the HTML's but the heading, and both
+// carry the footer.
+func TestComposeBothParts(t *testing.T) {
+	m := PreviewLayout.Compose("alex@example.com", "Your Harbinger code: 481729", sample)
+	if m.To != "alex@example.com" || m.Subject != "Your Harbinger code: 481729" || m.Text == "" || m.HTML == "" {
+		t.Fatalf("composed %+v", m)
+	}
+	want := "Your code to sign in to <script>alert(1)</script> is:\n\n481729\n\n" +
+		"Workspace: Acme \"<b>bold</b>\" & co\nWhen: Saturday 14 March 2026 at 09:30 UTC\n\n" +
+		"Review your sessions: https://useharbinger.com/settings/sessions\n\n" +
+		"If it wasn't you, there's nothing to do.\n\n" +
+		"-- \nYou got this because someone asked to sign in with this address.\n" +
+		"Harbinger is made by Flagon, Inc. https://useharbinger.com/\n"
+	if m.Text != want {
+		t.Errorf("text:\n%s\nwant:\n%s", m.Text, want)
+	}
+	for _, s := range []string{"Sign in to Harbinger", ">481729<", "Review your sessions", "It works once.",
+		"someone asked to sign in", "Flagon, Inc.", `alt="Harbinger"`, "<!--[if mso]>", "prefers-color-scheme: dark",
+		`<meta name="color-scheme" content="light dark">`, "max-width:600px"} {
+		if !strings.Contains(m.HTML, s) {
+			t.Errorf("the HTML doesn't have %q", s)
+		}
+	}
+}
+
+// Whatever someone chose to call a thing is text in the HTML, never markup.
+func TestComposeEscapes(t *testing.T) {
+	html := PreviewLayout.Compose("alex@example.com", "A <script> subject", sample).HTML
+	for _, s := range []string{"<script>", "<b>bold</b>", `"<b>`} {
+		if strings.Contains(html, s) {
+			t.Errorf("the HTML carries %q unescaped", s)
+		}
+	}
+	for _, s := range []string{"&lt;script&gt;alert(1)&lt;/script&gt;", "Acme &#34;&lt;b&gt;bold&lt;/b&gt;&#34; &amp; co",
+		"<title>A &lt;script&gt; subject</title>"} {
+		if !strings.Contains(html, s) {
+			t.Errorf("the HTML doesn't have %q", s)
+		}
+	}
+}
+
+var link = regexp.MustCompile(`(?:href|src)="([^"]*)"`)
+
+// Every link and image is absolute and https, on the layout's origin: the wordmark, home, and the button's.
+func TestComposeLinks(t *testing.T) {
+	staging, err := NewLayout("https://useharbinger.dev", config.EnvStaging)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := staging.Compose("alex@example.com", "Subject", sample)
+	links := link.FindAllStringSubmatch(m.HTML, -1)
+	if len(links) < 5 {
+		t.Fatalf("%d links, want the wordmark's two, home's two and the button's two", len(links))
+	}
+	for _, l := range links {
+		if !strings.HasPrefix(l[1], "https://useharbinger.dev/") {
+			t.Errorf("a link to %q: want https on staging's www", l[1])
+		}
+	}
+	for _, s := range []string{"https://useharbinger.dev/brand/email/wordmark-void-on-bone@2x.png",
+		"https://useharbinger.dev/brand/email/wordmark-bone-on-void@2x.png", "https://useharbinger.dev/settings/sessions"} {
+		if !strings.Contains(m.HTML, s) {
+			t.Errorf("the HTML doesn't link %q", s)
+		}
+	}
+	if !strings.Contains(m.Text, "https://useharbinger.dev/settings/sessions") {
+		t.Errorf("the text doesn't link the button's page: %s", m.Text)
+	}
+}
+
+// A layout is https, but for a loopback www locally or in tests, and an origin alone.
+func TestNewLayout(t *testing.T) {
+	for _, c := range []struct {
+		origin string
+		env    config.Env
+		ok     bool
+	}{
+		{"https://useharbinger.com", config.EnvProduction, true},
+		{"https://useharbinger.dev/", config.EnvStaging, true},
+		{"http://localhost:3000", config.EnvLocal, true},
+		{"http://127.0.0.1:3000", config.EnvTest, true},
+		{"http://localhost:3000", config.EnvProduction, false},
+		{"http://useharbinger.dev", config.EnvStaging, false},
+		{"http://useharbinger.test", config.EnvLocal, false},
+		{"https://useharbinger.com/app", config.EnvProduction, false},
+		{"useharbinger.com", config.EnvProduction, false},
+		{"", config.EnvLocal, false},
+	} {
+		if _, err := NewLayout(c.origin, c.env); (err == nil) != c.ok {
+			t.Errorf("NewLayout(%q, %s): %v, want ok %v", c.origin, c.env, err, c.ok)
+		}
+	}
+}
+
+// The zero Layout composes nothing: a service without one fails in its tests rather than sending links to nowhere.
+func TestComposeNeedsALayout(t *testing.T) {
+	defer func() {
+		if recover() == nil {
+			t.Error("the zero Layout composed an email")
+		}
+	}()
+	Layout{}.Compose("alex@example.com", "Subject", sample)
+}
