@@ -31,8 +31,8 @@ import { movedFromSettings } from "./lib/workspaces";
 // Content-Security-Policy with a nonce of its own, allowing people's pictures and their uploads from where they're kept
 // (userContentOrigins). The page is handed the nonce and the policy on the request: Next puts the nonce on its scripts,
 // and the root layout on ours. A path ending in a slash redirects to the path without it (Next's own redirect is off,
-// for /ingest), and a workspace's members and invitations from their old addresses under its settings to where they
-// are now (movedFromSettings), permanently (308 keeps the method and body). Coming soon, the app has nothing to show:
+// for /ingest), and a workspace's members and invitations from their addresses under its settings to the workspace's
+// own (movedFromSettings), permanently (308 keeps the method and body). Coming soon, the app has nothing to show:
 // every page goes to www's coming-soon page (307).
 //
 // The app's home (/) is never a page: it's rewritten to HOME_PATH, which redirects to where someone lands, signed in or
@@ -64,7 +64,7 @@ export default function proxy(request: NextRequest) {
   const requestId = createRequestId();
   forwarded.set(requestIdHeader, requestId);
   const slashless = trailingSlashRedirect(pathname);
-  // A page that moved out of a workspace's settings, to where it is now.
+  // A workspace's members or invitations under its settings, to the workspace's own page.
   const elsewhere = movedFromSettings(slashless ?? pathname) ?? slashless;
   const closed = comingSoon(process.env) ? appComingSoonRedirect(pathname, environment) : null;
   let res: NextResponse;

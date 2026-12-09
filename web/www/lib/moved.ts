@@ -1,5 +1,5 @@
-// What www serves, and what moved to the app: signing in and up, a workspace, a person's settings, an invitation, an
-// app's authorization, every signed-in page, now on a host of its own (siteUrls' app). Kept free of Next.js so node
+// What www serves, and what's the app's: signing in and up, a workspace, a person's settings, an invitation, an app's
+// authorization, every signed-in page, on a host of its own (siteUrls' app). Kept free of Next.js so node
 // --test runs it as it is.
 
 import { comingSoonRedirect } from "@harbinger/config";
@@ -19,8 +19,8 @@ export function isWwwPath(pathname: string): boolean {
 }
 
 /**
- * Where a request for a page that moved to the app goes: the same path and query on the app, whose address app is
- * (https://app.useharbinger.com), so an old link, a bookmark or an email sent before the move still lands. Any path
+ * Where a request for a page that's the app's goes: the same path and query on the app, whose address app is
+ * (https://app.useharbinger.com), so a link, a bookmark or an email with www's address for it still lands. Any path
  * that isn't www's is the app's, a workspace's (/acme) included; one the app doesn't have is its 404. Null for www's
  * own.
  */
