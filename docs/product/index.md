@@ -20,6 +20,8 @@ means: who it's for, what each module does for them, and what comes first.
 
 - [Positioning](positioning.md): what we lead with, open source as a fact, no gated features, and support by tier.
 - [Pricing](pricing.md): how Harbinger Cloud is priced, and why.
+- [Universal capabilities](universal-capabilities.md): what the core gives every module, where the line between core
+  and module falls, and what to build first.
 
 A page here describes intent. Once something ships, its public page goes in the docs site's public sections.
 

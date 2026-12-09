@@ -41,6 +41,42 @@ For self-hosting: one setting runs Harbinger as a single workspace.
 
 **Waits on:** nothing. It was approved, then queued behind membership, which has landed.
 
+### Which archetype goes first
+
+[Universal capabilities](../product/universal-capabilities.md#sequencing) puts the CRM first, since it's the
+archetype that's most the core. If field service goes first instead, scheduling, the portal and offline sync move up.
+Decide it, and change the sequence to match.
+
+**Waits on:** the owner's call.
+
+## Platform
+
+What [Universal capabilities](../product/universal-capabilities.md) found the core needs before its first module.
+Each is a design of its own first, in the engineering docs, then pull requests under about 400 lines.
+
+### The foundation's designs
+
+Four designs, in this order, each following the page's
+[decisions](../product/universal-capabilities.md#the-decisions-to-get-right-early):
+
+1. **Objects and fields:** the `objects` registry, `internal/fields` and its types, custom fields on any object,
+   references and the directory in `records`, numbering.
+2. **The event spine:** the envelope, `internal/outbox`, the relay and the bus, the event registry, change events.
+3. **Permissions:** module permissions, custom roles and teams, and the object, record and field levels, the record
+   level as a Postgres policy.
+4. **The filter language:** its JSON form, its operators by field type, and every list operation taking it.
+
+**Waits on:** nothing. Configuration as versioned data is decided with the first, since it shapes how every
+definition is stored.
+
+### Each service's own outbox
+
+[The apps design's data model](apps.md#the-data-model) has `webhooks.outbox`, but a service can't write in another's
+schema in its own transaction. Each service gets its own outbox, as each has its own idempotency keys, and webhooks
+becomes one consumer of the bus. Change the apps design when the event spine's design lands.
+
+**Waits on:** the event spine's design.
+
 ## Engineering
 
 ### An end-to-end MCP test on staging
