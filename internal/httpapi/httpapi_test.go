@@ -301,16 +301,33 @@ func TestChallengeWithoutMetadata(t *testing.T) {
 	}
 }
 
-// Consent is www's, in the API's own environment.
+// Consent is the app's, in the API's own environment: never www's, which holds no session.
 func TestAuthorizeURL(t *testing.T) {
 	t.Parallel()
 	for publicURL, want := range map[string]string{
-		"https://api.useharbinger.com": "https://useharbinger.com/oauth/authorize",
-		"https://api.useharbinger.dev": "https://useharbinger.dev/oauth/authorize",
-		"http://localhost:8080":        "http://localhost:3000/oauth/authorize",
+		"https://api.useharbinger.com": "https://app.useharbinger.com/oauth/authorize",
+		"https://api.useharbinger.dev": "https://app.useharbinger.dev/oauth/authorize",
+		"http://localhost:8080":        "http://localhost:3002/oauth/authorize",
 	} {
 		if got := AuthorizeURL(publicURL); got != want {
 			t.Errorf("AuthorizeURL(%q) = %q, want %q", publicURL, got, want)
+		}
+	}
+}
+
+// The app and www are each the API's environment's own: the app on its app. host, www at the bare domain.
+func TestSiteURLs(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct{ publicURL, app, www string }{
+		{"https://api.useharbinger.com", "https://app.useharbinger.com/settings", "https://useharbinger.com/settings"},
+		{"https://api.useharbinger.dev", "https://app.useharbinger.dev/settings", "https://useharbinger.dev/settings"},
+		{"http://localhost:8080", "http://localhost:3002/settings", "http://localhost:3000/settings"},
+	} {
+		if got := AppURL(c.publicURL, "/settings"); got != c.app {
+			t.Errorf("AppURL(%q) = %q, want %q", c.publicURL, got, c.app)
+		}
+		if got := WWWURL(c.publicURL, "/settings"); got != c.www {
+			t.Errorf("WWWURL(%q) = %q, want %q", c.publicURL, got, c.www)
 		}
 	}
 }

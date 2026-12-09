@@ -3,7 +3,6 @@ package mail
 import (
 	"bytes"
 	"embed"
-	"errors"
 	"fmt"
 	"html/template"
 	"net"
@@ -44,8 +43,8 @@ func Paragraph(text string) Block { return Block{Kind: "paragraph", Text: text} 
 func Code(code string) Block { return Block{Kind: "code", Text: code} }
 
 // Button is the email's action: a button in the HTML, its link written out below it for a client that hides the
-// button, and the label and link in the plain text. link is a path of www's, such as /settings/security, which the
-// layout makes absolute in the environment sending it.
+// button, and the label and link in the plain text. link is a path of the app's, such as /settings/security, which
+// the layout makes absolute in the environment sending it.
 func Button(label, link string) Block { return Block{Kind: "button", Text: label, URL: link} }
 
 // Details is a table of what happened: "When", "Where", "Device".
@@ -54,29 +53,47 @@ func Details(rows ...Row) Block { return Block{Kind: "details", Rows: rows} }
 // Note is a muted aside.
 func Note(text string) Block { return Block{Kind: "note", Text: text} }
 
-// Layout is where an email's links and wordmark point: www's origin in the environment sending it, so staging's
-// emails link to staging. Made by NewLayout from configuration; the zero Layout composes nothing.
-type Layout struct{ www string }
+// Layout is where an email's links and wordmark point, in the environment sending it, so staging's emails link to
+// staging: its buttons to the app, the signed-in product, where what they open is; its wordmark and home to www, the
+// public site. Made by NewLayout from configuration; the zero Layout composes nothing.
+type Layout struct{ www, app string }
 
 // PreviewLayout is production's, for the email gallery's previews, which come out the same wherever they're made.
-var PreviewLayout = Layout{www: "https://useharbinger.com"}
+var PreviewLayout = Layout{www: "https://useharbinger.com", app: "https://app.useharbinger.com"}
 
-// NewLayout returns the layout for www at origin (https://useharbinger.com). It's https, but for a loopback host
-// locally or in tests (http://localhost:3000), as a link in an email crosses the internet.
-func NewLayout(origin string, env config.Env) (Layout, error) {
-	u, err := url.Parse(origin)
+// NewLayout returns the layout for www and the app at their origins (https://useharbinger.com and
+// https://app.useharbinger.com). Each is https, but for a loopback host locally or in tests (http://localhost:3000),
+// as a link in an email crosses the internet.
+func NewLayout(www, app string, env config.Env) (Layout, error) {
+	w, err := origin("www", www, env)
+	if err != nil {
+		return Layout{}, err
+	}
+	a, err := origin("the app", app, env)
+	if err != nil {
+		return Layout{}, err
+	}
+	return Layout{www: w, app: a}, nil
+}
+
+// origin is raw as an origin an email may link to, or why it can't be.
+func origin(name, raw string, env config.Env) (string, error) {
+	u, err := url.Parse(raw)
 	if err != nil || u.Host == "" || strings.TrimSuffix(u.Path, "/") != "" || u.RawQuery != "" || u.Fragment != "" {
-		return Layout{}, errors.New("mail: www's origin is not an origin, such as https://useharbinger.com")
+		return "", fmt.Errorf("mail: %s's origin is not an origin, such as https://useharbinger.com", name)
 	}
 	loopback := u.Hostname() == "localhost" || net.ParseIP(u.Hostname()).IsLoopback()
 	if u.Scheme != "https" && (u.Scheme != "http" || !loopback || (env != config.EnvLocal && env != config.EnvTest)) {
-		return Layout{}, fmt.Errorf("mail: www's origin must be https in %s", env)
+		return "", fmt.Errorf("mail: %s's origin must be https in %s", name, env)
 	}
-	return Layout{www: u.Scheme + "://" + u.Host}, nil
+	return u.Scheme + "://" + u.Host, nil
 }
 
-// URL is www's page at path, absolute.
-func (l Layout) URL(path string) string { return l.www + path }
+// URL is the app's page at path, absolute: where an email's button goes.
+func (l Layout) URL(path string) string { return l.app + path }
+
+// site is www's page at path, absolute: the wordmark, and home.
+func (l Layout) site(path string) string { return l.www + path }
 
 // logo is the wordmark's two PNGs, each on its own ground so it reads whatever a client does to the colors around it:
 // void on bone for a light client, bone on void for a dark one. Drawn at 2x, shown at Width by Height.
@@ -98,7 +115,7 @@ var wordmark = logo{
 // Compose builds the message to to: its plain text and its HTML, both from e. It panics on the zero Layout, as a
 // service sending email without one is a mistake to catch in its tests, never a reason to send links to nowhere.
 func (l Layout) Compose(to, subject string, e Email) Message {
-	if l.www == "" {
+	if l.www == "" || l.app == "" {
 		panic("mail: an email composed without a layout (mail.NewLayout)")
 	}
 	blocks := make([]Block, len(e.Blocks))
@@ -134,7 +151,7 @@ func (l Layout) text(e Email) string {
 	if e.Reason != "" {
 		b.WriteString(e.Reason + "\n")
 	}
-	b.WriteString("Harbinger is made by Flagon, Inc. " + l.URL("/") + "\n")
+	b.WriteString("Harbinger is made by Flagon, Inc. " + l.site("/") + "\n")
 	return b.String()
 }
 
@@ -171,8 +188,8 @@ func (l Layout) html(subject string, e Email) string {
 		Subject string
 		Home    string
 		Logo    logo
-	}{e, subject, l.URL("/"), logo{Light: l.URL(wordmark.Light),
-		Dark: l.URL(wordmark.Dark), Width: wordmark.Width, Height: wordmark.Height}})
+	}{e, subject, l.site("/"), logo{Light: l.site(wordmark.Light),
+		Dark: l.site(wordmark.Dark), Width: wordmark.Width, Height: wordmark.Height}})
 	if err != nil {
 		panic(fmt.Sprintf("mail: the email template: %v", err)) // the template and its data are ours alone
 	}

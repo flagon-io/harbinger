@@ -299,7 +299,7 @@ Metadata (`/.well-known/oauth-authorization-server`), in phase 1:
 ```json
 {
   "issuer": "https://api.useharbinger.com",
-  "authorization_endpoint": "https://useharbinger.com/oauth/authorize",
+  "authorization_endpoint": "https://app.useharbinger.com/oauth/authorize",
   "token_endpoint": "https://api.useharbinger.com/oauth/token",
   "revocation_endpoint": "https://api.useharbinger.com/oauth/revoke",
   "response_types_supported": ["code"],
@@ -417,7 +417,7 @@ The runbook, for a client whose host refuses cloud addresses:
 realm="harbinger", resource_metadata="https://mcp.useharbinger.com/.well-known/oauth-protected-resource",
 scope="user:read workspaces:read"`.
 2. It reads the resource metadata, then the authorization server's.
-3. It sends the browser to `https://useharbinger.com/oauth/authorize` with `response_type=code`, `client_id`,
+3. It sends the browser to `https://app.useharbinger.com/oauth/authorize` with `response_type=code`, `client_id`,
    `redirect_uri`, `scope`, `state`, `code_challenge` (S256) and `resource=https://mcp.useharbinger.com`.
 4. The product passes the parameters to `POST /authorization-requests`. Until the client and redirect URI check out, it's 422,
    an error shown by the product, and the browser is never sent to an unverified `redirect_uri`. After that, errors go back to

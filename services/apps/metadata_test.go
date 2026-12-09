@@ -42,7 +42,7 @@ func TestMetadata(t *testing.T) {
 	as := get("/.well-known/oauth-authorization-server")
 	for field, want := range map[string]any{
 		"issuer":                                         api,
-		"authorization_endpoint":                         "https://example.test/oauth/authorize",
+		"authorization_endpoint":                         "https://app.example.test/oauth/authorize",
 		"token_endpoint":                                 api + "/oauth/token",
 		"revocation_endpoint":                            api + "/oauth/revoke",
 		"client_id_metadata_document_supported":          true,
