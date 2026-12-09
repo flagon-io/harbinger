@@ -332,8 +332,8 @@ func serve(ctx context.Context, getenv func(string) string, setDefault func(*slo
 	if err != nil {
 		return err
 	}
-	// Emails' buttons go to the app; their wordmark and home to the site.
-	layout, err := mail.NewLayout(cfg.Sites.Home(), cfg.Sites.App, cfg.Env)
+	// Emails' buttons go to the app; their wordmark and home to the site, or with none, the app.
+	layout, err := mail.NewLayout(cfg.Sites)
 	if err != nil {
 		return err
 	}
