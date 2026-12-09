@@ -85,7 +85,7 @@ export function SignupForm({ returnTo }: { returnTo?: string }) {
         />
       ) : (
         <FieldGroup>
-          <SocialButtons sideBySide />
+          <SocialButtons />
           <FieldSeparator>or</FieldSeparator>
           <form
             ref={form}
