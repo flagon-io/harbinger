@@ -1,0 +1,15 @@
+{
+  "title": "Identity",
+  "pages": [
+    "sign-in-code",
+    "sign-up-code",
+    "address-verification-code",
+    "address-added",
+    "address-taken",
+    "primary-address-changed",
+    "password-changed",
+    "password-set",
+    "password-removed",
+    "personal-access-token-added"
+  ]
+}

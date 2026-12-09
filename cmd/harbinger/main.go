@@ -7,6 +7,8 @@
 //	                       default), or only those missing (--missing); never in production
 //	harbinger release      migrate, then, where seeded accounts belong (staging), seed --missing: staging's release
 //	                       command
+//	harbinger emails       write the design system's email gallery (web/docs) from every hosted service's previews:
+//	                       make generate
 //	harbinger healthcheck  ask the API on this machine for /livez, for a container's health check (the image has
 //	                       no shell or curl), and exit 0 if it answers 200
 package main
@@ -187,10 +189,12 @@ func main() {
 		err = runSeed(ctx, os.Getenv, os.Args[2:])
 	case "release":
 		err = release(ctx, os.Getenv)
+	case "emails":
+		err = runEmails(os.Args[2:])
 	case "healthcheck":
 		err = healthcheck(os.Getenv("PORT"))
 	default:
-		err = fmt.Errorf("unknown command %q: serve, migrate, seed, release or healthcheck", cmd)
+		err = fmt.Errorf("unknown command %q: serve, migrate, seed, release, emails or healthcheck", cmd)
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "harbinger:", err)

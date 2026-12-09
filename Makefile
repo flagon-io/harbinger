@@ -64,16 +64,20 @@ seed: migrate
 seed-missing: migrate
 	APP_ENV=local go run ./cmd/harbinger seed --missing
 
-## generate: regenerate each service's sqlc queries (services/*/internal/store) from its migrations and queries.sql, and
-## www's copy of the seeded accounts (web/www/lib/seeded-accounts.json) from internal/seed
+## generate: regenerate each service's sqlc queries (services/*/internal/store) from its migrations and queries.sql,
+## www's copy of the seeded accounts (web/www/lib/seeded-accounts.json) from internal/seed, and the design system's
+## email gallery (web/docs/generated/emails, and a page each) from each service's email previews
 generate:
 	@for dir in $(SQLC_DIRS); do echo "sqlc generate $$dir"; (cd $$dir && $(SQLC) generate) || exit 1; done
 	go generate ./internal/seed
+	go run ./cmd/harbinger emails
 
-## generate-check: fail if any service's generated queries, or www's copy of the seeded accounts, are out of date
+## generate-check: fail if any service's generated queries, www's copy of the seeded accounts, or the email gallery
+## are out of date
 generate-check:
 	@for dir in $(SQLC_DIRS); do echo "sqlc diff $$dir"; (cd $$dir && $(SQLC) diff) || { echo "run make generate"; exit 1; }; done
 	@go test ./internal/seed -run TestJSONIsCurrent -count=1 >/dev/null || { echo "run make generate"; exit 1; }
+	@go test ./cmd/harbinger -run TestEmailGalleryIsCurrent -count=1 >/dev/null || { echo "run make generate"; exit 1; }
 
 ## test: every test (the database's and storage's need `make up`; without it they skip, except in CI, where they fail)
 test: test-go test-web

@@ -5,6 +5,9 @@ pnpm-lock.yaml
 next-env.d.ts
 node_modules/
 bin/
+# The email gallery, written by make generate (harbinger emails).
+web/docs/generated/
+web/docs/content/docs/design-system/emails/*/
 
 # shadcn/ui's files, exactly as its CLI writes them, so `shadcn add --overwrite` updates them cleanly (web/ui/README.md).
 web/ui/src/components/ui/

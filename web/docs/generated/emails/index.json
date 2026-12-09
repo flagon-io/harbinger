@@ -1,0 +1,95 @@
+{
+  "generated": "by make generate (harbinger emails), from each service's EmailPreviews: change them there, never here",
+  "emails": [
+    {
+      "service": "identity",
+      "id": "sign-in-code",
+      "name": "Sign-in code",
+      "description": "Sent when someone asks to sign in with a code (POST /sign-in-codes).",
+      "to": "alex@example.com",
+      "subject": "Your Harbinger code: 481729",
+      "text": "Your code to sign in to Harbinger is 481729.\n\nIt works once, for the next 10 minutes. If you didn't ask for it, you can ignore this email: nobody can use it without seeing it.\n"
+    },
+    {
+      "service": "identity",
+      "id": "sign-up-code",
+      "name": "Sign-up code",
+      "description": "Sent when someone signs up, to prove the address before the account is made (POST /sign-ups).",
+      "to": "alex@example.com",
+      "subject": "Your Harbinger code: 481729",
+      "text": "Your code to create your Harbinger account is 481729.\n\nIt works once, for the next 10 minutes. If you didn't ask for it, you can ignore this email: nobody can use it without seeing it.\n"
+    },
+    {
+      "service": "identity",
+      "id": "address-verification-code",
+      "name": "Address verification code",
+      "description": "Sent to an address someone adds to their account, or asks a new code for, to prove it's theirs.",
+      "to": "alex@acme-supply.example.com",
+      "subject": "Your Harbinger code: 481729",
+      "text": "Your code to add this address to your Harbinger account is 481729.\n\nIt works for the next 10 minutes. If you didn't ask for it, you can ignore this email: the address isn't added to anyone's account without it, and nobody can use it without seeing it.\n"
+    },
+    {
+      "service": "identity",
+      "id": "address-added",
+      "name": "Address added",
+      "description": "Sent to the primary address when another address is added to the account.",
+      "to": "alex@example.com",
+      "subject": "An address was added to your Harbinger account",
+      "text": "The address alex@acme-supply.example.com was added to your Harbinger account on Saturday 14 March 2026 at 09:30 UTC. Once it's verified, it signs you in too.\n\nIf this was you, there's nothing more to do.\n\nIf it wasn't you, remove it from your account's addresses, change your password, and sign out everywhere else: someone else may be signed in as you.\n"
+    },
+    {
+      "service": "identity",
+      "id": "address-taken",
+      "name": "Address already taken",
+      "description": "Sent to an address someone tried to add to their account while another account has it. It never says who tried.",
+      "to": "alex@acme-supply.example.com",
+      "subject": "Someone tried to add your address to a Harbinger account",
+      "text": "Someone signed in to Harbinger tried to add this address to their account. It's already your account's, so it wasn't added, and nothing about your account changed.\n\nIf this was you, you may have more than one account: sign in with this address to use the one it belongs to.\n\nIf it wasn't you, there's nothing to do.\n"
+    },
+    {
+      "service": "identity",
+      "id": "primary-address-changed",
+      "name": "Primary address changed",
+      "description": "Sent to the address that was primary when another is made primary.",
+      "to": "alex@example.com",
+      "subject": "Your Harbinger account's primary address was changed",
+      "text": "Your Harbinger account's primary address was changed from this one to alex@acme-supply.example.com on Saturday 14 March 2026 at 09:30 UTC. Your account's mail goes there now, and every personal access token was revoked.\n\nIf this was you, there's nothing more to do.\n\nIf it wasn't you, someone else may be signed in as you: sign in with a code sent to this address, make it primary again, change your password, and sign out everywhere else.\n"
+    },
+    {
+      "service": "identity",
+      "id": "password-changed",
+      "name": "Password changed",
+      "description": "Sent when the account's password is changed.",
+      "to": "alex@example.com",
+      "subject": "Your Harbinger password was changed",
+      "text": "The password for your Harbinger account was changed on Saturday 14 March 2026 at 09:30 UTC.\n\nEvery other session was signed out, and every personal access token revoked.\n\nIf this was you, there's nothing more to do.\n\nIf it wasn't you, someone else may be signed in as you: sign in with a code sent to this address, change your password, and sign out everywhere else from your account's sessions.\n"
+    },
+    {
+      "service": "identity",
+      "id": "password-set",
+      "name": "Password set",
+      "description": "Sent when an account that signed in by code alone sets its first password.",
+      "to": "alex@example.com",
+      "subject": "A password was set on your Harbinger account",
+      "text": "The password for your Harbinger account was set on Saturday 14 March 2026 at 09:30 UTC.\n\nEvery other session was signed out, and every personal access token revoked.\n\nIf this was you, there's nothing more to do.\n\nIf it wasn't you, someone else may be signed in as you: sign in with a code sent to this address, change your password, and sign out everywhere else from your account's sessions.\n"
+    },
+    {
+      "service": "identity",
+      "id": "password-removed",
+      "name": "Password removed",
+      "description": "Sent when the account's password is removed, leaving sign-in by code.",
+      "to": "alex@example.com",
+      "subject": "Your Harbinger password was removed",
+      "text": "The password for your Harbinger account was removed on Saturday 14 March 2026 at 09:30 UTC. You sign in with a code sent by email now.\n\nIf this was you, there's nothing more to do.\n\nIf it wasn't you, someone else may be signed in as you: sign in with a code sent to this address, set a password, and sign out everywhere else from your account's sessions.\n"
+    },
+    {
+      "service": "identity",
+      "id": "personal-access-token-added",
+      "name": "Personal access token added",
+      "description": "Sent to the primary address when a personal access token is made. It never carries the token.",
+      "to": "alex@example.com",
+      "subject": "A personal access token was added to your Harbinger account",
+      "text": "A personal access token named \"Acme Supply inventory sync\" was added to your Harbinger account on Saturday 14 March 2026 at 09:30 UTC.\n\nIt can: user:read, workspaces:read.\nIt works until Friday 12 June 2026, 09:30 UTC.\n\nIf this was you, there's nothing more to do.\n\nIf it wasn't you, revoke it now from your account's personal access tokens, and change your password: someone else may be able to sign in as you.\n"
+    }
+  ]
+}
