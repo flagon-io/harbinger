@@ -206,7 +206,7 @@ export function Donts() {
           aria-hidden="true"
         >
           Harbinger
-          <LogoMark size="1.06cap" title="" style={{ marginInlineStart: "0.33cap" }} />
+          <LogoMark size="1.06cap" title="" style={{ marginInlineStart: "0.29cap" }} />
         </span>
       ),
     },

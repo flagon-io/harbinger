@@ -3,7 +3,7 @@ title: Brand
 description: Harbinger's mark, Reaper, what it stands for, and how it's drawn.
 kind: explanation
 owner: "@syntaqx"
-reviewed: 2026-12-08
+reviewed: 2026-12-09
 ---
 
 import { AppIcon, Labeled, MarkSizes, Specimen, Wordmark } from "@/components/brand/specimens";
@@ -19,27 +19,29 @@ read from far off, and the signal, Acid, is a flare sent up so nobody misses it.
 
 ## Reaper
 
-The mark is an H whose crossbar is a scythe blade, raised mid-swing. The blade leaves the left stem where an H's
-crossbar sits and sweeps up past the right one to a point level with the top of the letter, leaving the H's open
-bottom clear under it. It's a letter first, so it reads as the name; the
-blade is the omen, the part that goes further than the frame it's in.
+The mark is an H whose crossbar is a scythe blade. The blade leaves the left stem where an H's crossbar sits, sweeps
+up past the right one and hooks down to a needle tip, leaving the H's open bottom clear under it. It's a letter first,
+so it reads as the name; the blade is the omen, the part that goes further than the frame it's in.
 
-It's drawn on its own grid, 90 units wide and 82 tall:
+It's drawn on its own grid, 108 units wide and 82 tall:
 
 - **The stems** are 18 units wide and stand 34 apart. Their tops slope up to the right, 6 units across a stem, echoing
   the blade's rise.
-- **The blade** is one arc. Its underside meets the left stem 46 units down, just below the middle, as a crossbar
-  would; its back leaves the stem at about 26 degrees and flattens to about 20 at the point, and its edge follows it,
-  tapering from 14 units at the heel. It crosses the right stem still thick enough to read, and
-  its belly past the stem keeps the point visible at small sizes.
-- **The point** is sharp, 2 units under the stems' tops, and is the mark's right edge: nothing reaches past it, so
-  it's never clipped.
+- **The blade** is a crescent: a convex back and a concave edge. Its heel is 24 units deep where it leaves the left
+  stem, from 27.5 to 51.5 units down, its middle at the letter's, as a crossbar's would be. The edge curves up fast
+  from the heel, so the depth flares at the root instead of filling the H's upper counter, and the blade thins as it
+  crosses the right stem, still 12 to 15 units deep there.
+- **The hook.** Past the right stem the back crests 8 units under the top, then hooks down to a needle tip 28 units
+  down, 20 below the crest. The tip is the mark's right edge: nothing reaches past it, so it's never clipped.
+- **The nick** is one triangular bite in the edge, halfway between the stems: about 11 units across and 7.5 deep, its
+  apex pointing up into the blade.
 
 ## At every size
 
 The mark is one flat shape, so it holds from a billboard to a browser tab. Under 24 pixels it switches to a drawing
-hinted to a 16-pixel grid: stems three whole pixels wide with five between them, the open bottom kept clear, and the
-blade thickened past the right stem so its point still shows. The browser's tab icon is the mark hinted the same way
+hinted to a 16-pixel grid: stems three whole pixels wide with five between them, the heel 5.6 pixels deep, the open
+bottom kept clear, and the hook thickened past the right stem so its tip still shows. It leaves the nick out: that
+small, it would be a smudge, not a bite. The browser's tab icon is the mark hinted the same way
 on its tile, as large as the tile allows: acid on void on a light tab strip, and void on an acid tile on a dark one, so
 the tile never sinks into the strip. The icon file for browsers that read no SVG, which can't follow a theme, is the
 light one, its acid mark still clear on a dark strip.
@@ -48,7 +50,7 @@ light one, its acid mark still clear on a dark strip.
 <MarkSizes ground="bone" />
 
 As an app icon it's acid on a void tile, its corners 22.5% of the tile's side. It's centered optically, not by its
-box: halfway between the box's middle and the middle of its area, so the stems sit in the middle and the blade's point
+box: halfway between the box's middle and the middle of its area, so the stems sit in the middle and the blade's hook
 reaches out of it.
 
 <Specimen ground="bone">

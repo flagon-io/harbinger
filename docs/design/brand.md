@@ -11,11 +11,18 @@ type. This page is why they're what they are.
 
 ## The mark: Reaper
 
-The mark is **Reaper**: an H whose crossbar is a scythe blade, raised mid-swing. The blade leaves the left stem where an
-H's crossbar sits, just below the middle, and sweeps up past the right stem to a sharp point level with the stems'
-tops. It's a letter first, so it reads as the name: the two stems and the open bottom read first. The blade going
-further than the letter's frame is the omen a harbinger brings. The blade's heel stays at the crossbar's height: lower,
-and the shape reads as a diagonal, a mirrored N, rather than an H.
+The mark is **Reaper**: an H whose crossbar is a scythe blade. The blade is a crescent, with a convex back and a
+concave edge. Its heel leaves the left stem 24 units deep, where an H's crossbar sits; it sweeps up past the right stem,
+crests, and hooks down to a needle tip, with one triangular nick in its edge. It's a letter first, so it reads as the
+name: the two stems and the open bottom read first. The blade going further than the letter's frame is the omen a
+harbinger brings.
+
+The heel is deep, so the blade reads as a heavy blade root that thins into the crescent and the hook, the shape of a
+real scythe. The depth comes from both sides: the back starts higher and the edge drops lower at the stem, then curves
+up fast, so the H's upper counter stays open and the crossbar still reads as one stroke. Deeper, and the crossbar turns
+into a wedge and the letter leans toward an N. The hook gives the blade its end without a point at the corner of the
+box: the tip hangs below the crest, so it never pokes past the stems' tops. Under 24 pixels the hinted drawing keeps
+the heel and the hook and leaves the nick out, which that small is a smudge, not a bite.
 
 It stands beside the name as a **lockup**: the mark, then "HARBINGER" set as a word. That's the name wherever it's
 read at ordinary sizes: the headers, the footer, the sign-in pages, the emails, a product's lockup, and anything set
@@ -24,7 +31,7 @@ without the other. The smaller footer (`CompactFooter`, at the foot of the docs 
 site's footer) is signed with the mark alone, the name in its link's label: the lockup above has already said it.
 
 At display sizes it may also be the name's H, in the **lead lockup**: the mark as a lead letter, 1.3 cap heights tall
-on the name's baseline, then "ARBINGER", the A tucked under the blade. It's for the biggest moments only: the social
+on the name's baseline, then "ARBINGER", the A set clear past the blade's tip. It's for the biggest moments only: the social
 cards, a hero, slides and print, never with a cap height under 24 pixels (about 30-pixel type), where the blade closes
 up and the H stops reading as a letter. `Wordmark`'s `lead` sets it, and `brand/` has it as files. In the page the
 name is still the one word "Harbinger": the H is there, transparent, with the mark drawn over it, so it's read, copied,
@@ -32,15 +39,17 @@ found and indexed as the word, never as "arbinger".
 
 The lead lockup holds because:
 
-- **The blade clears the next letter.** At 1.3 cap heights, the blade's underside leaves the right stem at the cap
-  height itself and only rises from there, so the A stands under it, at the face's own spacing after an H, never against
-  it. Tests check the gap, in the geometry and on the rendered card.
+- **The A keeps the face's rhythm past the hook.** The A's left side, at the height of the blade's tip, stands the
+  face's own space between an H and an A past the tip. The hook overhangs the gap before the A and never reaches over
+  it, so the word reads on from its lead letter with no letter crowded under the blade. Tests check the gap, in the geometry
+  and on the rendered card.
 - **It's the mark as drawn.** Nothing is redrawn to sit among the letters: the mark is larger than the capitals, as a
   lead letter is, so its weight and width read as intended rather than as a letter from another face.
 - **It's for display sizes only.** Small, the blade blurs into the stem and the word reads as a blob and "ARBINGER";
   the lockup, with the name written in full, holds down to 18 pixels.
 
-Only the A's position depends on the face (its side bearing and the H's advance, measured in `brand.ts`): another face
+Only the A's position depends on the face (its side bearing, its shoulder's slope and the H's advance, measured in
+`brand.ts`): another face
 means measuring those again, not redrawing the mark.
 
 ## The system: Flare with Acid

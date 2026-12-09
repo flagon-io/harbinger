@@ -34,20 +34,20 @@ beside it sit on the same line, whatever their face or size.
 
 <ComponentPreview name="wordmark/lead" />
 
-`lead` makes the mark the name's H, 1.3 cap heights tall, a lead letter on the name's baseline, the A tucked under its
-blade. It's for display sizes only: a hero, social cards, slides and print, with a cap height
+`lead` makes the mark the name's H, 1.3 cap heights tall, a lead letter on the name's baseline, the A set clear past
+its blade's tip by the face's own space between an H and an A. It's for display sizes only: a hero, social cards, slides and print, with a cap height
 of 24 pixels or more (about 30-pixel type). Under that the blade closes up and the H stops reading as a letter: use the
 lockup.
 
-The name is still the one word "Harbinger" in the page: its H is there but transparent, widened to set the A where the
-face would after an H, and the mark is drawn over it. A link around it is called "Harbinger", and copying, finding in
+The name is still the one word "Harbinger" in the page: its H is there but transparent, widened to set the A past the
+tip, and the mark is drawn over it. A link around it is called "Harbinger", and copying, finding in
 the page and search engines all get the word.
 
 ## The face
 
 The word is set in the face the `--font-wordmark` token names (`globals.css`): Big Shoulders ExtraBold, in capitals,
 loaded by `lib/fonts`. It's the display face, as the wordmark has no face of its own. The mark's height (1.06 cap
-heights, so its sloped tops straddle the capitals' flat ones) and the gap after it (0.28 of the mark's width) are
+heights, so its sloped tops straddle the capitals' flat ones) and the gap after it (0.21 of the mark's width) are
 measured in the face's cap height, CSS's `cap` unit, so changing the token changes the face and the mark follows.
 `markColor` colors the mark apart from the name: `var(--mark)`, the brand's green, wherever the interface sets it.
 

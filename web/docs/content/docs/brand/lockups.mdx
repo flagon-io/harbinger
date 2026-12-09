@@ -39,7 +39,7 @@ How it's set:
 - **One baseline.** The stems stand on the word's baseline, as its letters do.
 - **Straddling the cap height.** The mark is 1.06 cap heights tall: its stems' sloped tops start just under the
   capitals' flat tops and peak just over them, the overshoot a slanted top needs to look level with a flat one.
-- **A gap of 0.28 of the mark's width**, from the blade's point to the H. The point reaches toward the word without
+- **A gap of 0.21 of the mark's width**, from the blade's tip to the H. The hook reaches toward the word without
   touching it.
 - **Sized in the face's own units.** The mark's height and the gap are measured in cap heights (CSS's `cap` unit), so
   they hold whatever face the wordmark is set in.
@@ -63,7 +63,7 @@ import { Wordmark } from "@harbinger/ui/components/wordmark";
 ## The lead lockup
 
 At display sizes the mark may be the name's H: a lead letter, 1.3 cap heights tall on the name's baseline, then
-"ARBINGER", the A tucked under the blade.
+"ARBINGER", the A set clear past the blade's tip.
 
 <Specimen ground="void" className="justify-center">
   <Wordmark lead markColor={palette.acid} className="text-6xl sm:text-8xl" />
@@ -73,8 +73,9 @@ How it's set:
 
 - **The mark as drawn**, bigger than the capitals as a lead letter is, so its weight reads as meant, not as a letter
   from another face.
-- **The A under the blade.** At 1.3 cap heights the blade's underside leaves the right stem at the cap height and
-  rises from there, so the A clears it, set at the face's own spacing after an H.
+- **The A clear of the hook.** The A's left side, at the height of the blade's tip, stands the face's own space
+  between an H and an A (190 of its 1600-unit cap height) past the tip, so the word keeps its rhythm. The hook
+  overhangs the gap before the A and never reaches over it.
 - **One word underneath.** In the page the name is still "Harbinger": its H is there, transparent, with the mark drawn
   over it, so it's read, copied, found and indexed as the word.
 - **Display sizes only.** Under a 24-pixel cap height (about 30-pixel type) the blade blurs into the stem and the word
@@ -128,7 +129,7 @@ How it's set:
 - **The mark is green** (`markColor`), as in the lockup; the name is the text's color.
 - **The slash is muted**: the text's color at half strength.
 - **Even either side, by eye.** The slash is raised so it overshoots the mark's top and its feet by the same, and nudged
-  toward the mark, since the blade reaches past the right stem only at the top.
+  toward the mark, since the blade's hook reaches past the right stem only at the top.
 - **Seen, never read or copied.** The slash is hidden from assistive technology and can't be selected: copying the
   header gives "Docs", never "/ Docs", and the link's name is "Harbinger Docs".
 
