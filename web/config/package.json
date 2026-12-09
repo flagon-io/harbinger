@@ -6,13 +6,15 @@
   "exports": {
     ".": "./index.ts",
     "./log": "./log.ts",
-    "./eslint.tailwind": "./eslint.tailwind.mjs"
+    "./eslint.tailwind": "./eslint.tailwind.mjs",
+    "./eslint.a11y": "./eslint.a11y.mjs"
   },
   "scripts": {
     "test": "node --test"
   },
   "dependencies": {
-    "eslint-plugin-better-tailwindcss": "^4.11.0"
+    "eslint-plugin-better-tailwindcss": "^4.11.0",
+    "eslint-plugin-jsx-a11y": "^6.10.2"
   },
   "peerDependencies": {
     "eslint": ">=10"

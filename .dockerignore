@@ -10,3 +10,5 @@ bin
 .claude
 .vscode
 compose
+# The accessibility checks, which never run in an image, and the sessions they sign in with.
+web/a11y

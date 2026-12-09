@@ -47,6 +47,7 @@ export function CodeStep({
               inputMode="numeric"
               pattern="^[0-9]*$"
               autoComplete="one-time-code"
+              // eslint-disable-next-line jsx-a11y/no-autofocus -- the code was just sent: focus goes to where it's typed
               autoFocus
               disabled={verifying}
               onComplete={() => form.current?.requestSubmit()}

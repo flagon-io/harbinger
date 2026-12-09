@@ -1,0 +1,18 @@
+{
+  "name": "@harbinger/a11y",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "The accessibility checks: axe, the pages' structure and the keyboard, in a browser, against both apps' production builds.",
+  "scripts": {
+    "a11y": "playwright test",
+    "test": "node --test",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "^1.65.2",
+    "@types/node": "^26.6.11",
+    "@typescript/native": "npm:typescript@^7.0.2"
+  }
+}

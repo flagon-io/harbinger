@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import { ConfirmButton } from "@harbinger/ui/components/confirm-button";
 import { Button } from "@harbinger/ui/components/ui/button";
@@ -18,9 +18,11 @@ import { VerifyDialog } from "./verify-dialog";
 
 export function VerifyEmail({ email, titleId }: { email: Email; titleId: string }) {
   const [open, setOpen] = useState(false);
+  const opener = useRef<HTMLButtonElement>(null);
   return (
     <>
       <Button
+        ref={opener}
         size="sm"
         id={`verify-${email.id}`}
         aria-labelledby={`verify-${email.id} ${titleId}`}
@@ -28,7 +30,7 @@ export function VerifyEmail({ email, titleId }: { email: Email; titleId: string 
       >
         Verify
       </Button>
-      {open && <VerifyDialog email={email} open={open} onOpenChange={setOpen} />}
+      {open && <VerifyDialog email={email} open={open} onOpenChange={setOpen} finalFocus={opener} />}
     </>
   );
 }

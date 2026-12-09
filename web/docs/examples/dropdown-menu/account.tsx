@@ -13,12 +13,13 @@ import {
   DropdownMenuTrigger,
 } from "@harbinger/ui/components/ui/dropdown-menu";
 
-// The account menu: who's signed in, their settings, the theme as a submenu, and signing out.
+// The account menu: who's signed in, their settings, the theme as a submenu, and signing out. The trigger's name
+// carries the initials it shows, so "click SR" said aloud reaches it too.
 export default function DropdownMenuAccount() {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
-        render={<Button variant="ghost" size="icon" className="rounded-full" aria-label="Account" />}
+        render={<Button variant="ghost" size="icon" className="rounded-full" aria-label="Account, SR" />}
       >
         <Avatar>
           <AvatarFallback>SR</AvatarFallback>

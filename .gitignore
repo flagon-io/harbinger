@@ -25,3 +25,8 @@ coverage.out
 
 # Fumadocs' generated content
 .source/
+
+# The accessibility checks' report and results, and the signed-in member's session (web/a11y)
+web/a11y/playwright-report/
+web/a11y/test-results/
+web/a11y/.auth/

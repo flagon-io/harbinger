@@ -22,11 +22,16 @@ export function StepUpProvider({ account, children }: { account: Account; childr
   // How many times it's been asked for: none yet, and the dialog isn't loaded; each asking a fresh dialog.
   const [asked, setAsked] = useState(0);
   const resolve = useRef<((confirmed: boolean) => void) | null>(null);
+  // What had focus when it was asked (the button that submitted what needs it), for focus to go back to: the dialog's
+  // field takes focus, by autoFocus, before the dialog notes where it came from.
+  const opener = useRef<HTMLElement | null>(null);
   const ask = useCallback(
     () =>
       new Promise<boolean>((done) => {
         resolve.current?.(false);
         resolve.current = done;
+        const el = document.activeElement;
+        opener.current = el instanceof HTMLElement && el !== document.body ? el : null;
         setAsked((n) => n + 1);
         setOpen(true);
       }),
@@ -40,7 +45,7 @@ export function StepUpProvider({ account, children }: { account: Account; childr
   return (
     <StepUp value={ask}>
       {children}
-      {asked > 0 && <StepUpDialog key={asked} account={account} open={open} onDone={finish} />}
+      {asked > 0 && <StepUpDialog key={asked} account={account} open={open} onDone={finish} finalFocus={opener} />}
     </StepUp>
   );
 }

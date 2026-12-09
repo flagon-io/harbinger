@@ -11,10 +11,11 @@ import {
 
 const steps = ["Name your workspace", "Invite your people", "Bring in your records"];
 
-// A short run of slides, one at a time: here, getting started. The buttons sit outside it, so it needs room either side.
+// A short run of slides, one at a time: here, getting started. The buttons sit outside it, so it leaves room either
+// side for them (6rem), or a phone would scroll sideways.
 export default function CarouselDemo() {
   return (
-    <Carousel aria-label="Getting started" className="w-full max-w-xs">
+    <Carousel aria-label="Getting started" className="w-[calc(100%-6rem)] max-w-xs">
       <CarouselContent>
         {steps.map((step, i) => (
           <CarouselItem key={step} aria-label={`${i + 1} of ${steps.length}`}>

@@ -54,7 +54,7 @@ export default function SidebarDemo() {
                       isActive={i === 1}
                       tooltip={label}
                       className="data-active:bg-brand-tint data-active:text-brand data-active:hover:text-brand"
-                      render={<a href="#" aria-current={i === 1 ? "page" : undefined} />}
+                      render={<a href={`#${label.toLowerCase()}`} aria-current={i === 1 ? "page" : undefined} />}
                     >
                       <Icon />
                       <span>{label}</span>

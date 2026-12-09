@@ -60,10 +60,18 @@ export function Search({ sections }: { sections: readonly Section[] }) {
       () => {}, // the stand-in stays; the next open tries again
     );
   };
+  // What had focus as it opened, for focus to go back to on closing: the panel's field takes focus as it mounts, before
+  // the dialog notes where focus came from.
+  const opener = useRef<HTMLElement | null>(null);
+  const noteOpener = () => {
+    const el = document.activeElement;
+    opener.current = el instanceof HTMLElement && el !== document.body ? el : null;
+  };
   // Each opening starts from an empty box. It's cleared as the dialog opens, never as it closes, so its last results
   // stay put while it fades out.
   const onOpenChange = (next: boolean) => {
     if (next) {
+      noteOpener();
       preload();
       setSearch("");
     }
@@ -79,6 +87,7 @@ export function Search({ sections }: { sections: readonly Section[] }) {
       if (e.key.toLowerCase() === "k" && (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey) {
         e.preventDefault();
         if (isOpen.current) return setOpen(false);
+        noteOpener();
         loadPanel().then(
           (p) => setPanel(() => p),
           () => {},
@@ -95,10 +104,10 @@ export function Search({ sections }: { sections: readonly Section[] }) {
   const close = () => onOpenChange(false);
   return (
     <>
-      {/* A field's width where there's room for one; on a phone, beside the menu, its icon alone. */}
+      {/* A field's width where there's room for one; on a phone, beside the menu, its icon alone. Named by its words,
+          which a phone keeps for screen readers, so its name is what it shows; the shortcut is aria-keyshortcuts'. */}
       <Button
         variant="outline"
-        aria-label="Search the docs"
         aria-keyshortcuts={apple ? "Meta+K" : "Control+K"}
         className="size-9 text-muted-foreground sm:w-full sm:max-w-md sm:justify-between"
         onClick={() => onOpenChange(true)}
@@ -106,9 +115,9 @@ export function Search({ sections }: { sections: readonly Section[] }) {
         onFocus={preload}
       >
         <span className="flex items-center gap-2">
-          <SearchIcon /> <span className="hidden sm:inline">Search the docs…</span>
+          <SearchIcon aria-hidden /> <span className="max-sm:sr-only">Search the docs…</span>
         </span>
-        <KbdGroup className={cn("hidden sm:flex", apple === null && "invisible")}>
+        <KbdGroup aria-hidden className={cn("hidden sm:flex", apple === null && "invisible")}>
           <Kbd>{mod}</Kbd>
           <Kbd>K</Kbd>
         </KbdGroup>
@@ -118,6 +127,7 @@ export function Search({ sections }: { sections: readonly Section[] }) {
         <DialogContent
           data-docs-search=""
           showCloseButton={false}
+          finalFocus={opener}
           className="top-0 left-0 flex h-dvh max-w-none translate-0 flex-col gap-0 overflow-hidden rounded-none p-0 shadow-2xl sm:top-[12vh] sm:left-1/2 sm:h-[min(36rem,76vh)] sm:max-w-2xl sm:-translate-x-1/2 sm:rounded-xl"
         >
           <DialogTitle className="sr-only">Search the docs</DialogTitle>

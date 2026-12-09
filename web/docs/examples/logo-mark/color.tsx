@@ -4,7 +4,7 @@ import { LogoMark } from "@harbinger/ui/components/logo-mark";
 // is hidden from screen readers (title="").
 export default function LogoMarkColor() {
   return (
-    <a href="#" aria-label="Harbinger" className="text-muted-foreground transition-colors hover:text-foreground">
+    <a href="#top" aria-label="Harbinger" className="text-muted-foreground transition-colors hover:text-foreground">
       <LogoMark size={48} title="" />
     </a>
   );

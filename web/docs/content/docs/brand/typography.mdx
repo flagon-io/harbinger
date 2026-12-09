@@ -14,7 +14,8 @@ The name beside the mark is set in **Cormorant Garamond SemiBold**: a sharp, hig
 and wedge-cut ascenders answer the blade.
 
 <Specimen ground="bone">
-  <Wordmark size={96} />
+  {/* Its largest where there's room, and narrower than a phone's screen on one. */}
+  <Wordmark size="min(96px, 12vw)" />
 </Specimen>
 
 `Wordmark` sets the word live in the face the `--font-wordmark` token names, and sizes the mark from that face's cap

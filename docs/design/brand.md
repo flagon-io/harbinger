@@ -1,5 +1,5 @@
 ---
-title: Brand
+title: Brand decisions
 description: Why the mark is Reaper beside the name, what was wrong with the integrated H, and the open typeface question.
 kind: explanation
 owner: "@syntaqx"

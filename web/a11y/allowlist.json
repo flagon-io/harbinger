@@ -1,0 +1,52 @@
+[
+  {
+    "page": "docs /design-system/components/accordion",
+    "rule": "heading-order",
+    "reason": "Base UI's Accordion.Header, which shadcn's AccordionTrigger renders, is an h3: right under a section's h2 in the product, but here the first preview sits straight under the page's h1. shadcn's file isn't ours to change."
+  },
+  {
+    "page": "docs /design-system/components/calendar",
+    "rule": "label-content-name-mismatch",
+    "reason": "react-day-picker names each day in full (\"Sunday, November 29th, 2026\") where it shows \"29\", and axe matches whole words, so \"29\" isn't found in \"29th\". Screen readers hear the whole date. Nothing in the product uses Calendar yet: when something does, a wrapper of ours passes day labels without the ordinal."
+  },
+  {
+    "page": "docs /design-system/components/combobox",
+    "rule": "button-name",
+    "reason": "shadcn's ComboboxInput draws its trigger, its clear button and a chip's remove button as icons with no name, and takes none from props. Nothing in the product uses Combobox yet: a wrapper of ours names them before anything does."
+  },
+  {
+    "page": "docs /design-system/components/command",
+    "rule": "aria-required-children",
+    "reason": "cmdk, under shadcn's Command, puts its separators inside the listbox, and leaves a listbox with no options while nothing matches. Its markup, not ours; the docs' search, the one use, works with a screen reader all the same."
+  },
+  {
+    "page": "docs /design-system/components/coming-soon",
+    "rule": "one-main",
+    "reason": "ComingSoon is a whole page, with its own main landmark and h1, shown here as a preview inside the docs page's own main. Wherever it's used for real, it's the only one."
+  },
+  {
+    "page": "docs /design-system/components/coming-soon",
+    "rule": "one-h1",
+    "reason": "ComingSoon is a whole page, with its own main landmark and h1, shown here as a preview under the docs page's own h1. Wherever it's used for real, it's the only one."
+  },
+  {
+    "page": "docs /design-system/components/error-state",
+    "rule": "one-main",
+    "reason": "ErrorState is a page's whole content, in a main landmark of its own, shown here three times as previews inside the docs page's own main. Wherever it's used for real, it's the only one."
+  },
+  {
+    "page": "docs /design-system/components/not-found",
+    "rule": "one-main",
+    "reason": "NotFound is a whole page, in a main landmark of its own, shown here as a preview inside the docs page's own main. Wherever it's used for real, it's the only one."
+  },
+  {
+    "page": "docs /design-system/components/sidebar",
+    "rule": "one-main",
+    "reason": "Each of the sidebar's previews draws a workspace's whole frame, whose SidebarInset is a main landmark, as the product's is: here four of them sit inside the docs page's own main. In the product, the frame's is the only one."
+  },
+  {
+    "page": "docs /design-system/components/table",
+    "rule": "scrollable-region-focusable",
+    "reason": "shadcn's Table scrolls sideways in a container that takes no focus, so at 375 pixels the demo's columns past the edge can't be reached by keyboard. The product's one table (pricing) fits; the docs' own tables become a focusable region when they overflow (ScrollingTable), and a product table that could overflow is to be wrapped the same way."
+  }
+]

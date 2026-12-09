@@ -128,6 +128,23 @@ for (const [name, theme] of Object.entries(themes)) {
     }
   });
 
+  // shadcn draws destructive text on its own tint (a badge's and a ghost button's bg-destructive/10, /20 in dark mode)
+  // and at 90% and 80% (an alert's description, an attachment's error), and white on it (a destructive button).
+  test(`${name}: destructive text is 4.5:1 on every surface, on its tint and at the strengths shadcn draws it`, () => {
+    const destructive = color(theme, "--destructive");
+    for (const s of surfaces) {
+      const bg = surface(s);
+      check(`destructive on ${s}`, contrast(destructive.rgb, bg), 4.5);
+      check(`destructive/90 on ${s}`, contrast(over(destructive, bg, 0.9), bg), 4.5);
+      check(`destructive/80 on ${s}`, contrast(over(destructive, bg, 0.8), bg), 4.5);
+      const tint = over(destructive, bg, name === "dark" ? 0.2 : 0.1);
+      check(`destructive on its tint over ${s}`, contrast(destructive.rgb, tint), 4.5);
+    }
+    if (name === "light") {
+      check("white on destructive", contrast([1, 1, 1], destructive.rgb), 4.5);
+    }
+  });
+
   test(`${name}: text and muted text are 4.5:1 on every surface`, () => {
     for (const s of [...surfaces, "--muted"]) {
       check(`foreground on ${s}`, contrast(color(theme, "--foreground").rgb, surface(s)), 4.5);

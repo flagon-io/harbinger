@@ -1,7 +1,7 @@
 "use client";
 
 import { CrownIcon, LogOutIcon, Trash2Icon } from "lucide-react";
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useRef, useState } from "react";
 
 import { ConfirmButton } from "@harbinger/ui/components/confirm-button";
 import { FormField } from "@harbinger/ui/components/form-field";
@@ -87,6 +87,8 @@ function LeaveWorkspace({ workspace }: { workspace: Workspace }) {
 function DeleteWorkspace({ workspace }: { workspace: Workspace }) {
   const withStepUp = useStepUp();
   const [open, setOpen] = useState(false);
+  // Where focus goes back to on closing: the field's autoFocus takes it before the dialog notes where it came from.
+  const opener = useRef<HTMLButtonElement>(null);
   const [typed, setTyped] = useState("");
   const [pending, setPending] = useState(false);
   const [result, setResult] = useState<ActionResult>();
@@ -103,6 +105,7 @@ function DeleteWorkspace({ workspace }: { workspace: Workspace }) {
   return (
     <>
       <Button
+        ref={opener}
         variant="destructive"
         size="sm"
         onClick={() => {
@@ -114,7 +117,7 @@ function DeleteWorkspace({ workspace }: { workspace: Workspace }) {
         Delete
       </Button>
       <Dialog open={open} onOpenChange={(next) => !pending && setOpen(next)}>
-        <DialogContent className="sm:max-w-md">
+        <DialogContent className="sm:max-w-md" finalFocus={opener}>
           <form onSubmit={submit} className="flex flex-col gap-4">
             <DialogHeader>
               <DialogTitle>Delete {workspace.name}?</DialogTitle>
@@ -146,6 +149,7 @@ function DeleteWorkspace({ workspace }: { workspace: Workspace }) {
                   className="font-mono"
                   value={typed}
                   onChange={(e) => setTyped(e.target.value)}
+                  // eslint-disable-next-line jsx-a11y/no-autofocus -- the dialog just opened: focus goes to its first field
                   autoFocus
                 />
               )}

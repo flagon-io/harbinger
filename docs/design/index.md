@@ -19,7 +19,7 @@ it's built.
 
 ## Pages
 
-- [Brand](brand.md): why the mark is Reaper beside the name, what we dropped, and the open typeface question.
+- [Brand decisions](brand.md): why the mark is Reaper beside the name, what we dropped, and the open typeface question.
 
 The components every site is built from, and the measures, type and color they start from, are the
 [design system](../../web/docs/content/docs/design-system/index.mdx)'s: `@harbinger/ui`, in `web/ui`.

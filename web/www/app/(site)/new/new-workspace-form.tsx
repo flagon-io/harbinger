@@ -29,7 +29,10 @@ export function NewWorkspaceForm({ first, host }: { first: boolean; host: string
   return (
     <Card className="w-full max-w-md">
       <CardHeader>
-        <CardTitle className="font-display text-2xl">{first ? "Make your first workspace" : "New workspace"}</CardTitle>
+        {/* The page's heading: the card is all there is on it. */}
+        <CardTitle className="font-display text-2xl">
+          <h1>{first ? "Make your first workspace" : "New workspace"}</h1>
+        </CardTitle>
         <CardDescription>
           {first
             ? "Everything in Harbinger happens in a workspace: a business's people, data and settings. Make yours, or ask to be invited to one."
@@ -56,6 +59,7 @@ export function NewWorkspaceForm({ first, host }: { first: boolean; host: string
                   placeholder="Acme Supply"
                   maxLength={100}
                   required
+                  // eslint-disable-next-line jsx-a11y/no-autofocus -- the page is this form: focus starts in its first field
                   autoFocus
                   value={name}
                   onChange={(e) => setName(e.target.value)}
