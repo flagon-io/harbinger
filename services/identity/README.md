@@ -21,11 +21,14 @@ knows the memberships. None of its tables is tenant-owned: a person exists befor
   together, whatever the addresses: one client can't spread its tries across many accounts. Past either, 429 with
   `Retry-After`. Counted in Postgres (`client_limits`), so every Machine counts the same, by a hash of the network or
   address, kept only while it matters.
-- **A password** is 15 to 1024 characters, any of them, with no rules about which kinds (NIST SP 800-63B-4), and never
-  one known from a breach: a new one is checked against Have I Been Pwned's Pwned Passwords (`breached.go`,
-  `PWNED_PASSWORDS_URL`) by k-anonymity, so only the first five characters of its SHA-1 hash leave the API. If the
-  service can't answer within two seconds, the sign-up goes ahead on length alone and the miss is logged: it fails open,
-  since a sign-up isn't worth an outage of its own. Kept only as its Argon2id hash (OWASP's parameters, written into
+- **A password** is at least 15 characters, any of them, or at least 8 with a number and a lowercase letter among them;
+  at most 1024 either way, counted in Unicode code points, spaces included (`password.go`, the rule in one function).
+  We chose it to be secure without being a pain: following NIST SP 800-63B-4, length is what makes a password hard to
+  guess, so 15 or more needs nothing else, and a shorter one needs only a little variety, since the breach check and
+  the limits on tries do most of the work. It's never one known from a breach: a new one is checked against Have I
+  Been Pwned's Pwned Passwords (`breached.go`, `PWNED_PASSWORDS_URL`) by k-anonymity, so only the first five
+  characters of its SHA-1 hash leave the API. If the service can't answer within two seconds, the sign-up goes ahead on
+  the rule alone and the miss is logged: it fails open, since a sign-up isn't worth an outage of its own. Kept only as its Argon2id hash (OWASP's parameters, written into
   each hash so they can rise later).
 - **A session** is an opaque token, `hbs_` and 256 random bits, stored only as its SHA-256 hash. The prefix says what
   it is, so secret scanners recognize one that leaks; tokens from before it keep working until their sessions end. It ends after 14 days unused, 90 days after its sign-in at most however much it's used (each use rolls its end forward, within the 90), or

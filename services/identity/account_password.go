@@ -30,7 +30,8 @@ func (s *Service) registerPassword(api huma.API) {
 			"codes (`has_password` on `GET /users/me` says which). With a password, `current_password` is needed, " +
 			"and a wrong one is 422 on it; each try counts against your primary address's limit on passwords, 10 " +
 			"in 15 minutes, right or wrong, as signing in does (429 past it, with Retry-After). The new password " +
-			"follows the rule at sign-up: 15 to 1024 characters, and none known from a data breach (checked by " +
+			"follows the rule at sign-up: at least 15 characters, or 8 with a number and a lowercase letter, at " +
+			"most 1024, and none known from a data breach (checked by " +
 			"k-anonymity, failing open if that check can't answer in two seconds). It signs out every other " +
 			"session of yours, keeping this one, revokes every personal access token of yours, and emails your " +
 			"primary address that it changed. Only a session can do it, never a token.",
@@ -51,7 +52,7 @@ func (s *Service) registerPassword(api huma.API) {
 type setPasswordInput struct {
 	Body struct {
 		CurrentPassword string `json:"current_password,omitempty" required:"false" maxLength:"1024" doc:"Your password now: needed when you have one." example:"correct horse battery staple"`
-		Password        string `json:"password" minLength:"15" maxLength:"1024" doc:"Your new password: at least 15 characters, and none known from a data breach." example:"plum kettle orbit lantern meadow"`
+		Password        string `json:"password" minLength:"8" maxLength:"1024" doc:"Your new password: at least 15 characters, or 8 with a number and a lowercase letter, and none known from a data breach." example:"plum kettle orbit lantern meadow"`
 	}
 }
 
@@ -81,7 +82,7 @@ func (s *Service) setPassword(ctx context.Context, in *setPasswordInput) (*struc
 			return nil, err
 		}
 	}
-	// Failing open, as at sign-up: the length rule still holds.
+	// Failing open, as at sign-up: the rule still holds.
 	breached, err := s.pwned.Breached(ctx, in.Body.Password)
 	if err != nil {
 		slog.WarnContext(ctx, "a new password went unchecked against known breaches", "error", err.Error())

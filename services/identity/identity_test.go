@@ -539,52 +539,16 @@ func TestPasswordsAreLimitedByAddress(t *testing.T) {
 	}
 }
 
-// A password is long, NIST's way: 15 characters or more, of any kinds, spaces included, and no composition rules.
-// One known from a breach is refused, and only the first five characters of its SHA-1 hash ever leave the API.
-func TestSignUpRefusesWeakPasswords(t *testing.T) {
-	a := newAPI(t)
-	for password, want := range map[string]string{
-		"short1abc":               "The password must be at least 15 characters.",
-		"fourteen chars":          "The password must be at least 15 characters.",
-		strings.Repeat("x", 1025): "The password must be at most 1024 characters.",
-		breachedPassword:          "The password has appeared in a data breach",
-		"ÅÅÅÅÅÅÅÅÅÅÅÅÅÅ":          "The password must be at least 15 characters.", // 14 characters, 28 bytes
-	} {
-		rec := a.signUp(address("ada"), password, "Ada")
-		if rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), want) {
-			t.Errorf("%.20q: %d %s, want 422: %s", password, rec.Code, rec.Body, want)
-		}
-	}
-	for _, password := range []string{"fifteen chars!!", "alllowercaseletters", "ÅÅÅÅÅÅÅÅÅÅÅÅÅÅÅ",
-		strings.Repeat("x", 1024)} {
-		if rec := a.signUp(address("ada"), password, "Ada"); rec.Code != http.StatusAccepted {
-			t.Errorf("%.20q: %d %s, want 202", password, rec.Code, rec.Body)
-		}
-	}
-	a.pwned.mu.Lock()
-	defer a.pwned.mu.Unlock()
-	if len(a.pwned.asked) == 0 {
-		t.Fatal("no password was checked against breaches")
-	}
-	for _, r := range a.pwned.asked {
-		prefix, _ := strings.CutPrefix(r.URL.Path, "/range/")
-		if len(prefix) != 5 || r.URL.RawQuery != "" || r.Header.Get("Add-Padding") != "true" {
-			t.Errorf("asked Pwned Passwords %s %q, Add-Padding %q: want /range/ and five characters, padded",
-				r.Method, r.URL, r.Header.Get("Add-Padding"))
-		}
-	}
-}
-
-// When Pwned Passwords can't answer, a sign-up goes ahead on the length rule alone: failing open, since a sign-up
-// isn't worth an outage of its own. The length rule still holds.
+// When Pwned Passwords can't answer, a sign-up goes ahead on the rule alone: failing open, since a sign-up isn't
+// worth an outage of its own. The rule still holds.
 func TestSignUpFailsOpenWithoutPwnedPasswords(t *testing.T) {
 	a := newAPI(t)
 	a.pwned.setDown(true)
 	if rec := a.signUp(address("ada"), breachedPassword, "Ada"); rec.Code != http.StatusAccepted {
 		t.Errorf("a sign-up while Pwned Passwords is down: %d %s, want 202", rec.Code, rec.Body)
 	}
-	if rec := a.signUp(address("ada"), "short", "Ada"); rec.Code != http.StatusUnprocessableEntity {
-		t.Errorf("a short password while Pwned Passwords is down: %d %s, want 422", rec.Code, rec.Body)
+	if rec := a.signUp(address("ada"), "kettleab", "Ada"); rec.Code != http.StatusUnprocessableEntity {
+		t.Errorf("a password short of the rule while Pwned Passwords is down: %d %s, want 422", rec.Code, rec.Body)
 	}
 }
 

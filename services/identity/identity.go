@@ -177,14 +177,14 @@ func (s *Service) Register(api huma.API) {
 			"Trading the code for a session creates the account, so an address is proven before it has one. The " +
 			"answer is the same whether or not the address has an account: if it has, the code signs into it, and " +
 			"its password and name stay as they were: a sign-up never adds either to an account that exists. A " +
-			"password is 15 to 1024 characters, any of them, spaces included, with no rules about which kinds, and " +
-			"never one known from a data breach: it's checked against Have I Been Pwned's Pwned Passwords by " +
-			"k-anonymity, so only the first five characters of its SHA-1 hash leave the API. If that service " +
-			"can't answer within two seconds, the password is taken on its length alone (failing open, since a " +
-			"sign-up isn't worth an outage of its own; the miss is logged), and a breached one is refused (422). " +
-			"Codes are " +
-			"limited as at /sign-in-codes: 5 in 15 minutes to an address, and 10 in 15 minutes from one network, " +
-			"the two operations together (429, with Retry-After).",
+			"password is at least 15 characters, any of them, or at least 8 with a number and a lowercase letter " +
+			"among them; at most 1024 either way, counted as Unicode code points, spaces included (422 otherwise, " +
+			"saying the rule); and never one known from a data breach: it's checked against Have I Been Pwned's " +
+			"Pwned Passwords by k-anonymity, so only the first five characters of its SHA-1 hash leave the API. If " +
+			"that service can't answer within two seconds, the password is taken on the rule alone (failing open, " +
+			"since a sign-up isn't worth an outage of its own; the miss is logged), and a breached one is refused " +
+			"(422). Codes are limited as at /sign-in-codes: 5 in 15 minutes to an address, and 10 in 15 minutes " +
+			"from one network, the two operations together (429, with Retry-After).",
 	}), s.createSignUp)
 	huma.Register(api, huma.Operation{
 		OperationID: "create-session", Method: http.MethodPost, Path: "/sessions", Tags: tags,
@@ -346,7 +346,7 @@ type messageOutput struct {
 type createSignUpInput struct {
 	Body struct {
 		Email    string `json:"email" format:"email" maxLength:"254" doc:"The address to send the code to, and the account's." example:"ada@example.com"`
-		Password string `json:"password" minLength:"15" maxLength:"1024" doc:"The account's password: at least 15 characters, and none known from a data breach." example:"plum kettle orbit lantern meadow"`
+		Password string `json:"password" minLength:"8" maxLength:"1024" doc:"The account's password: at least 15 characters, or 8 with a number and a lowercase letter, and none known from a data breach." example:"plum kettle orbit lantern meadow"`
 		Name     string `json:"name" minLength:"1" maxLength:"100" doc:"Their name, as people in their workspaces see it." example:"Ada Lovelace"`
 	}
 }
@@ -395,7 +395,7 @@ func (s *Service) createSignUp(ctx context.Context, in *createSignUpInput) (*mes
 		return nil, huma.Error422UnprocessableEntity("The given data was invalid.",
 			&huma.ErrorDetail{Location: "body.password", Message: problem})
 	}
-	// Failing open: a sign-up is worth less than an outage of its own, and the length rule still holds.
+	// Failing open: a sign-up is worth less than an outage of its own, and the rule still holds.
 	breached, err := s.pwned.Breached(ctx, in.Body.Password)
 	if err != nil {
 		slog.WarnContext(ctx, "a new password went unchecked against known breaches", "error", err.Error())

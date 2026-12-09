@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"golang.org/x/crypto/argon2"
@@ -22,29 +23,45 @@ const (
 	argonSaltLen = 16
 )
 
-// The rule for a password, NIST's (SP 800-63B-4) for a password that's the only factor: at least 15 characters, any of
-// them, spaces included, and no rules about which kinds; never one known from a breach (breached.go). The upper bound
-// is generous, well past the 64 NIST asks verifiers to accept, and only keeps one request from asking for an unbounded
-// hash. Characters are Unicode code points.
+// The rule for a password: at least 15 characters, any of them; or at least 8 with a number and a lowercase letter
+// among them; at most 1024 either way; and never one known from a breach (breached.go). Following NIST (SP 800-63B-4),
+// length is what makes a password hard to guess, so 15 or more needs nothing else. A shorter one needs a little
+// variety, so the most obvious short ones aren't taken, but no more than that: the breach check and the limits on
+// tries do most of the work. The upper bound is generous, well past the 64 NIST asks verifiers to accept, and only
+// keeps one request from asking for an unbounded hash.
+//
+// Characters are Unicode code points, never bytes: "Å" is one, and spaces count. A number is any Unicode digit
+// (unicode.IsDigit), a lowercase letter any Unicode lowercase letter (unicode.IsLower).
 const (
-	PasswordMinLength = 15
-	PasswordMaxLength = 1024
+	PasswordMinLength      = 15   // a password this long needs nothing else
+	PasswordShortMinLength = 8    // one this long needs a number and a lowercase letter
+	PasswordMaxLength      = 1024 // the most of any password
 )
 
-// passwordProblem says what's wrong with a password's length, as the API's errors put it ("The password
-// <problem>."), or "" when it's long enough. Whether it's known from a breach is the service's to check.
+// passwordRuleProblem is the problem with a password that breaks the rule on what it's made of, in one sentence once
+// the API's errors finish it ("The password <problem>."). www says the same under the field (web/www/lib/password.ts).
+var passwordRuleProblem = fmt.Sprintf("must be at least %d characters, or %d with a number and a lowercase letter",
+	PasswordMinLength, PasswordShortMinLength)
+
+// passwordProblem says what's wrong with a password by the rule, as the API's errors put it ("The password
+// <problem>."), or "" when it keeps to it. It's the one place the rule is held, for signing up, changing a password,
+// setting a first one and seeding alike. Whether it's known from a breach is the service's to check.
 func passwordProblem(password string) string {
-	switch n := utf8.RuneCountInString(password); {
+	n := utf8.RuneCountInString(password) // code points, not bytes
+	switch {
 	case n > PasswordMaxLength:
 		return fmt.Sprintf("must be at most %d characters", PasswordMaxLength)
-	case n < PasswordMinLength:
-		return fmt.Sprintf("must be at least %d characters", PasswordMinLength)
+	case n >= PasswordMinLength:
+		return ""
+	case n >= PasswordShortMinLength && strings.ContainsFunc(password, unicode.IsDigit) &&
+		strings.ContainsFunc(password, unicode.IsLower):
+		return ""
 	}
-	return ""
+	return passwordRuleProblem
 }
 
 // breachedProblem is the problem with a password known from a breach.
-const breachedProblem = "has appeared in a data breach, so it's among the first anyone would try: choose another"
+const breachedProblem = "has appeared in a data breach. Choose another"
 
 // hashPassword is the password's Argon2id hash as a PHC string, with a fresh salt.
 func hashPassword(password string) (string, error) {
