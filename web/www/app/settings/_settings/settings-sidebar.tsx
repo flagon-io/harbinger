@@ -41,7 +41,6 @@ import {
 import { Separator } from "@harbinger/ui/components/ui/separator";
 import {
   Sidebar,
-  SidebarContent,
   SidebarFooter,
   SidebarGroup,
   SidebarGroupLabel,
@@ -57,6 +56,7 @@ import {
 
 import { type Account, AccountAvatar, AccountMenuRoot, AccountName } from "@/app/_shell/account-menu";
 import { HomeCrumb } from "@/app/_shell/home-crumb";
+import { SidebarScroll } from "@/app/_shell/sidebar-scroll";
 import { WorkspaceMark } from "@/app/_shell/workspace-mark";
 import type { Workspace } from "@/lib/api";
 import { currentSection, type SectionGroup } from "@/lib/sections";
@@ -123,7 +123,7 @@ export function SettingsSidebar({ header, footer }: { header: ReactNode; footer:
           </Button>
         )}
       </SidebarHeader>
-      <SidebarContent>
+      <SidebarScroll>
         <nav aria-label="Settings">
           {settingsGroups.map((group, i) => (
             <SidebarGroup key={group.title ?? i}>
@@ -164,7 +164,7 @@ export function SettingsSidebar({ header, footer }: { header: ReactNode; footer:
             </SidebarGroup>
           ))}
         </nav>
-      </SidebarContent>
+      </SidebarScroll>
       <SidebarFooter>{footer}</SidebarFooter>
       <SidebarRail />
     </Sidebar>

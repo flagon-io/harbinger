@@ -1,7 +1,7 @@
 {
   "firstLoadJsGzipKb": {
     "/": 250,
-    "/[workspace]": 260,
+    "/[workspace]": 265,
     "/[workspace]/settings": 290,
     "/[workspace]/settings/invitations": 285,
     "/[workspace]/settings/members": 285,
@@ -20,14 +20,14 @@
     "/privacy": 250,
     "/security": 250,
     "/settings": 290,
-    "/settings/appearance": 280,
+    "/settings/appearance": 285,
     "/settings/emails": 290,
     "/settings/security": 285,
     "/settings/sessions": 280,
     "/settings/sessions/[sessionId]": 280,
     "/settings/tokens": 280,
     "/settings/tokens/[tokenId]": 280,
-    "/settings/tokens/new": 295,
+    "/settings/tokens/new": 300,
     "/settings/workspaces": 280,
     "/signup": 210,
     "/terms": 250

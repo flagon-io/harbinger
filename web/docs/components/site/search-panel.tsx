@@ -19,6 +19,7 @@ import {
 import { useRouter } from "next/navigation";
 import { type KeyboardEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
 
+import { ScrollPanel } from "@harbinger/ui/components/scroll-panel";
 import {
   Command,
   CommandGroup,
@@ -208,86 +209,90 @@ export function SearchPanel({
           className="text-base sm:text-sm"
         />
       </SearchRow>
-      <CommandList
-        aria-busy={view === "loading" || (view === "results" && !current)}
-        onClickCapture={(e) => {
-          newTab.current = e.metaKey || e.ctrlKey;
-        }}
-        className={cn(
-          "max-h-none min-h-0 flex-1 scroll-py-2 p-2 transition-opacity",
-          view === "results" && !current && "opacity-60",
-        )}
-      >
-        {view === "start" && (
-          <>
-            {recent.length > 0 && (
-              <div className="relative">
-                <CommandGroup heading="Recent">
-                  {recent.map((r) => (
-                    <HitItem key={r.url} hit={r} query="" onSelect={() => go(r.url, r)} />
-                  ))}
-                </CommandGroup>
-                <button
-                  type="button"
-                  className="absolute top-1.5 right-2 rounded-sm px-1.5 py-0.5 text-xs text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-                  onClick={() => {
-                    writeRecent([]);
-                    setRecent([]);
-                  }}
-                >
-                  Clear
-                </button>
-              </div>
-            )}
-            <SectionLinks links={links} heading="Browse the docs" onSelect={(url) => go(url)} />
-          </>
-        )}
-        {view === "results" &&
-          shown?.groups.map((g) => (
-            <CommandGroup key={g.section} heading={g.section}>
-              {g.hits.map((h) => (
-                <HitItem
-                  key={h.url}
-                  hit={h}
-                  query={shown.query}
-                  onSelect={() => go(h.url, h)}
-                  onAuxClick={() => {
-                    newTab.current = true;
-                    go(h.url, h);
-                  }}
-                />
-              ))}
-            </CommandGroup>
-          ))}
-        {view === "loading" && <ResultsSkeleton />}
-        {(view === "empty" || view === "failed") && (
-          <>
-            <div role="status" className="flex flex-col items-center px-6 pt-8 pb-6 text-center">
-              <div className="mb-3 flex size-10 items-center justify-center rounded-full bg-muted">
-                <SearchXIcon className="size-5 text-muted-foreground" />
-              </div>
-              {view === "empty" ? (
-                <>
-                  <p className="font-medium text-foreground">
-                    No results for <span className="break-all">“{query}”</span>
-                  </p>
-                  <p className="mt-1 max-w-sm text-sm text-muted-foreground">
-                    Check the spelling, try a shorter or broader word, or browse a section.
-                  </p>
-                </>
-              ) : (
-                <>
-                  <p className="font-medium text-foreground">Search isn’t available just now</p>
-                  <p className="mt-1 max-w-sm text-sm text-muted-foreground">
-                    Try again in a moment, or browse a section.
-                  </p>
-                </>
+      {/* The list grows with what's in it, and the panel around it scrolls: the selected hit, moved to with the arrow
+          keys, is scrolled into view, clear of the panel's edge. */}
+      <ScrollPanel className="min-h-0 flex-1 *:data-[slot=scroll-area-viewport]:scroll-py-2">
+        <CommandList
+          aria-busy={view === "loading" || (view === "results" && !current)}
+          onClickCapture={(e) => {
+            newTab.current = e.metaKey || e.ctrlKey;
+          }}
+          className={cn(
+            "max-h-none overflow-visible p-2 transition-opacity",
+            view === "results" && !current && "opacity-60",
+          )}
+        >
+          {view === "start" && (
+            <>
+              {recent.length > 0 && (
+                <div className="relative">
+                  <CommandGroup heading="Recent">
+                    {recent.map((r) => (
+                      <HitItem key={r.url} hit={r} query="" onSelect={() => go(r.url, r)} />
+                    ))}
+                  </CommandGroup>
+                  <button
+                    type="button"
+                    className="absolute top-1.5 right-2 rounded-sm px-1.5 py-0.5 text-xs text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                    onClick={() => {
+                      writeRecent([]);
+                      setRecent([]);
+                    }}
+                  >
+                    Clear
+                  </button>
+                </div>
               )}
-            </div>
-            <SectionLinks links={links} heading="Browse the docs" onSelect={(url) => go(url)} />
-          </>
-        )}
-      </CommandList>
+              <SectionLinks links={links} heading="Browse the docs" onSelect={(url) => go(url)} />
+            </>
+          )}
+          {view === "results" &&
+            shown?.groups.map((g) => (
+              <CommandGroup key={g.section} heading={g.section}>
+                {g.hits.map((h) => (
+                  <HitItem
+                    key={h.url}
+                    hit={h}
+                    query={shown.query}
+                    onSelect={() => go(h.url, h)}
+                    onAuxClick={() => {
+                      newTab.current = true;
+                      go(h.url, h);
+                    }}
+                  />
+                ))}
+              </CommandGroup>
+            ))}
+          {view === "loading" && <ResultsSkeleton />}
+          {(view === "empty" || view === "failed") && (
+            <>
+              <div role="status" className="flex flex-col items-center px-6 pt-8 pb-6 text-center">
+                <div className="mb-3 flex size-10 items-center justify-center rounded-full bg-muted">
+                  <SearchXIcon className="size-5 text-muted-foreground" />
+                </div>
+                {view === "empty" ? (
+                  <>
+                    <p className="font-medium text-foreground">
+                      No results for <span className="break-all">“{query}”</span>
+                    </p>
+                    <p className="mt-1 max-w-sm text-sm text-muted-foreground">
+                      Check the spelling, try a shorter or broader word, or browse a section.
+                    </p>
+                  </>
+                ) : (
+                  <>
+                    <p className="font-medium text-foreground">Search isn’t available just now</p>
+                    <p className="mt-1 max-w-sm text-sm text-muted-foreground">
+                      Try again in a moment, or browse a section.
+                    </p>
+                  </>
+                )}
+              </div>
+              <SectionLinks links={links} heading="Browse the docs" onSelect={(url) => go(url)} />
+            </>
+          )}
+        </CommandList>
+      </ScrollPanel>
     </Command>
   );
 }

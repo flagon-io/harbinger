@@ -17,7 +17,6 @@ import { Button } from "@harbinger/ui/components/ui/button";
 import { Separator } from "@harbinger/ui/components/ui/separator";
 import {
   Sidebar,
-  SidebarContent,
   SidebarFooter,
   SidebarGroup,
   SidebarHeader,
@@ -31,6 +30,7 @@ import {
 
 import { type Account, AccountAvatar, AccountMenuRoot, AccountName } from "@/app/_shell/account-menu";
 import { HomeCrumb } from "@/app/_shell/home-crumb";
+import { SidebarScroll } from "@/app/_shell/sidebar-scroll";
 import { activeNavItem, navHref } from "@/lib/nav";
 
 import { settingsNav, workspaceNav } from "./nav";
@@ -69,7 +69,7 @@ export function WorkspaceSidebar({ header, footer }: { header: ReactNode; footer
           </Button>
         )}
       </SidebarHeader>
-      <SidebarContent>
+      <SidebarScroll>
         <SidebarGroup>
           <nav aria-label="Workspace">
             <SidebarMenu>
@@ -114,7 +114,7 @@ export function WorkspaceSidebar({ header, footer }: { header: ReactNode; footer
             </SidebarMenuItem>
           </SidebarMenu>
         </SidebarGroup>
-      </SidebarContent>
+      </SidebarScroll>
       <SidebarFooter>
         {!isMobile && <CollapseButton />}
         {footer}

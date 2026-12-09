@@ -71,6 +71,7 @@
     "aspect-ratio",
     "resizable",
     "scroll-area",
+    "scroll-panel",
     "separator",
     "direction",
     "settings-section",
