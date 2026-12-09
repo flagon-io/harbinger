@@ -2,14 +2,15 @@ import { readFile } from "node:fs/promises";
 
 import { ImageResponse } from "next/og";
 
-import { lockup, mark, palette } from "@harbinger/ui/lib/brand";
+import { leadLayout, mark, palette } from "@harbinger/ui/lib/brand";
 import { clip, ogContentType, ogSize, titleSize } from "@harbinger/ui/lib/og";
 
 export { ogContentType, ogSize };
 
-// A page's Open Graph image: the card a link to it unfurls into. Void ground; the mark in acid, the one accent, beside
-// the name; the page's section; its title in Big Shoulders capitals; a line on it in Schibsted Grotesk; and the site,
-// with the mark again, large and in char, cut off at the right edge. 1200 by 630, what every network crops from.
+// A page's Open Graph image: the card a link to it unfurls into. Void ground; the lead lockup, the mark in acid, the one
+// accent, standing in for the name's H; the page's section; its title in Big Shoulders capitals; a line on it in
+// Schibsted Grotesk; and the site, with the mark again, large and in char, cut off at the right edge. 1200 by 630,
+// what every network crops from.
 //
 // The faces are files in the repository (src/fonts, under the SIL Open Font License), read once per server, never
 // fetched as the image renders. ImageResponse runs on the server and ships nothing to the browser.
@@ -48,7 +49,12 @@ function Mark({ size, fill }: { size: number; fill: string }) {
 }
 
 const wordmarkSize = 46;
-const markWidth = (lockup.markHeight * 0.8 * wordmarkSize * mark.width) / mark.height;
+// The lead lockup, as Wordmark's lead sets it, in pixels: the face's cap height is 0.8 of its em. The mark's box runs
+// out to the blade's point, so the name starts back under it, where the hidden H's margin puts the A in the page.
+const cap = 0.8 * wordmarkSize;
+const lead = leadLayout();
+const markWidth = lead.markWidth * cap;
+const wordGap = (lead.aOrigin - lead.markWidth) * cap;
 // How far the name's line box (at a line height of 1) reaches below its baseline, in ems of Big Shoulders: the mark
 // stands on the box's bottom, so it's raised by this much to stand on the baseline, as Wordmark sets it. Measured from
 // the rendered card (og-image.test.ts checks the two bottoms meet).
@@ -74,12 +80,11 @@ export async function ogImage({ title, description, eyebrow, site }: OgCard): Pr
       <div style={{ position: "absolute", right: -150, bottom: -70, display: "flex" }}>
         <Mark size={640} fill={palette.char} />
       </div>
-      {/* The lockup, as Wordmark sets it: the mark lockup.markHeight cap heights tall (the face's cap height is 0.8 of
-          its em), a gap of lockup.gap mark widths, both on the name's baseline. */}
+      {/* The lead lockup, as Wordmark's lead sets it: the mark 1.3 cap heights tall, standing in for the name's H on its
+          baseline, and the name's A, tucked under the blade, where the face would set it after an H. The card is an
+          image, its name said by its alt text, so the H is simply not drawn. */}
       <div style={{ display: "flex", alignItems: "flex-end" }}>
-        <div
-          style={{ display: "flex", marginRight: lockup.gap * markWidth, marginBottom: belowBaseline * wordmarkSize }}
-        >
+        <div style={{ display: "flex", marginRight: wordGap, marginBottom: belowBaseline * wordmarkSize }}>
           <Mark size={markWidth} fill={palette.acid} />
         </div>
         <div
@@ -91,7 +96,7 @@ export async function ogImage({ title, description, eyebrow, site }: OgCard): Pr
             letterSpacing: wordmarkSize * 0.025,
           }}
         >
-          HARBINGER
+          ARBINGER
         </div>
       </div>
       <div style={{ display: "flex", flexDirection: "column", flexGrow: 1, justifyContent: "center", maxWidth: 940 }}>
