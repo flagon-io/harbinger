@@ -128,11 +128,13 @@ const socialClass = "inline-flex h-11 min-w-11 items-center justify-center round
 // will be: its logo dimmed in the same box, not a link, so it's neither focusable nor clickable, and named as coming
 // soon for a screen reader. A network without a logo shows nothing.
 function Community() {
-  const entries = socialLinks.flatMap(({ network, label, href, enabled }) => {
+  const entries = socialLinks.flatMap(({ network, label, owner = "Harbinger", href, enabled }) => {
     if (!hasSocialIcon(network)) return [];
     const logo: SocialLogo = socialIcons[network];
     const rest = logo.ownColorsOnly ? "text-foreground" : "text-muted-foreground";
-    return [{ network, label, href: enabled ? href : undefined, logo, rest, color: brandColor(logo) }];
+    return [
+      { network, name: `${owner} on ${label}`, href: enabled ? href : undefined, logo, rest, color: brandColor(logo) },
+    ];
   });
   if (!entries.some(({ href }) => href)) return null;
   return (
@@ -141,7 +143,7 @@ function Community() {
         Join the community: questions, the roadmap and release notes, in the open.
       </p>
       <ul className="-ms-2 flex flex-wrap gap-1">
-        {entries.map(({ network, label, href, logo, rest, color }) => (
+        {entries.map(({ network, name, href, logo, rest, color }) => (
           <li key={network}>
             {href ? (
               <NewTabLink
@@ -151,14 +153,10 @@ function Community() {
                 className={`${socialClass} ${rest} transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50 ${color ? "hover:text-(--social) focus-visible:text-(--social)" : "hover:text-foreground focus-visible:text-foreground"}`}
               >
                 <SocialIcon logo={logo} size="1.5rem" />
-                <span className="sr-only">Harbinger on {label}</span>
+                <span className="sr-only">{name}</span>
               </NewTabLink>
             ) : (
-              <span
-                role="img"
-                aria-label={`Harbinger on ${label}, coming soon`}
-                className={`${socialClass} ${rest} opacity-50`}
-              >
+              <span role="img" aria-label={`${name}, coming soon`} className={`${socialClass} ${rest} opacity-50`}>
                 <SocialIcon logo={logo} size="1.5rem" />
               </span>
             )}

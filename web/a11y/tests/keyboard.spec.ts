@@ -82,7 +82,7 @@ test.describe("signed out", () => {
     const row = footer.getByRole("list").filter({ has: page.getByRole("img", { name: /coming soon$/ }) });
     const links = row.getByRole("link");
     const soon = row.getByRole("img", { name: /^Harbinger on .+, coming soon$/ });
-    const on = ["Harbinger on Discord (opens in a new tab)", "Harbinger on LinkedIn (opens in a new tab)"];
+    const on = ["Harbinger on Discord (opens in a new tab)", "Flagon on LinkedIn (opens in a new tab)"];
     await expect(links).toHaveCount(on.length);
     for (const [i, name] of on.entries()) await expect(links.nth(i)).toHaveAccessibleName(name);
     expect(await soon.count()).toBeGreaterThan(0);
@@ -153,7 +153,7 @@ test.describe("signed out", () => {
       await visit(page, `${origins.www}/pricing`);
       const links = await page
         .locator("footer")
-        .getByRole("link", { name: /^Harbinger on / })
+        .getByRole("link", { name: /^(Harbinger|Flagon) on / })
         .all();
       expect(links.length).toBeGreaterThan(0);
       for (const link of links) {

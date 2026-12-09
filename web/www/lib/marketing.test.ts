@@ -123,8 +123,13 @@ test("every link to the community chat opens a new tab", () => {
   const footer = readFileSync(join(app, "(site)", "footer.tsx"), "utf8");
   assert.match(
     footer,
-    /socialLinks\.flatMap\([\s\S]*?<NewTabLink\s+href=\{href\}\s+arrow=\{false\}[\s\S]*?<SocialIcon logo=\{logo\}[^>]*\/>\s*<span className="sr-only">Harbinger on \{label\}<\/span>\s*<\/NewTabLink>/,
-    "the footer renders each social link that's on as a NewTabLink named Harbinger on its network, a logo without the arrow",
+    /socialLinks\.flatMap\([\s\S]*?<NewTabLink\s+href=\{href\}\s+arrow=\{false\}[\s\S]*?<SocialIcon logo=\{logo\}[^>]*\/>\s*<span className="sr-only">\{name\}<\/span>\s*<\/NewTabLink>/,
+    "the footer renders each social link that's on as a NewTabLink named for its account, a logo without the arrow",
+  );
+  assert.match(
+    footer,
+    /owner = "Harbinger"[\s\S]*?name: `\$\{owner\} on \$\{label\}`/,
+    "a link is named Harbinger on its network, or its owner's when the account isn't Harbinger's",
   );
   assert.doesNotMatch(footer, /<a [^>]*target=/, "the footer opens a new tab only through NewTabLink");
 });
@@ -136,7 +141,7 @@ test("the footer shows a social link that's off as a named image that isn't a li
   assert.match(footer, /href: enabled \? href : undefined/, "only a link that's on gets its address");
   assert.match(
     footer,
-    /\{href \? \(\s*<NewTabLink[\s\S]*?<\/NewTabLink>\s*\) : \(\s*<span\s+role="img"\s+aria-label=\{`Harbinger on \$\{label\}, coming soon`\}\s+className=\{`\$\{socialClass\} \$\{rest\} opacity-50`\}\s*>\s*<SocialIcon logo=\{logo\}[^>]*\/>\s*<\/span>\s*\)\}/,
+    /\{href \? \(\s*<NewTabLink[\s\S]*?<\/NewTabLink>\s*\) : \(\s*<span\s+role="img"\s+aria-label=\{`\$\{name\}, coming soon`\}\s+className=\{`\$\{socialClass\} \$\{rest\} opacity-50`\}\s*>\s*<SocialIcon logo=\{logo\}[^>]*\/>\s*<\/span>\s*\)\}/,
   );
   const start = footer.indexOf('role="img"');
   assert.ok(start > 0);
@@ -173,6 +178,12 @@ test("every social network has a logo, and LinkedIn is Flagon's page", () => {
     assert.ok(hasSocialIcon(link.network), `${link.label} has no logo`);
   }
   const linkedin = socialLinks.find((link) => link.network === "linkedin");
-  assert.deepEqual(linkedin, { network: "linkedin", label: "LinkedIn", href: linkedinUrl, enabled: true });
+  assert.deepEqual(linkedin, {
+    network: "linkedin",
+    label: "LinkedIn",
+    owner: "Flagon",
+    href: linkedinUrl,
+    enabled: true,
+  });
   assert.equal(linkedinUrl, "https://www.linkedin.com/company/flagon-io");
 });
