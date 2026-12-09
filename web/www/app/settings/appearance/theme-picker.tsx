@@ -6,6 +6,7 @@ import { SettingsSection } from "@harbinger/ui/components/settings-section";
 import { useThemeChoice } from "@harbinger/ui/components/theme-toggle";
 import { FieldLabel } from "@harbinger/ui/components/ui/field";
 import { RadioGroup, RadioGroupItem } from "@harbinger/ui/components/ui/radio-group";
+import { pageColors, palette } from "@harbinger/ui/lib/brand";
 
 // The same three as the theme menu, with the same names: auto, the default, follows the device.
 const themes = [
@@ -56,15 +57,27 @@ export function ThemePicker() {
   );
 }
 
-// A page in the theme, in fixed colors whatever the theme now: half light and half dark for auto.
+// A page in the theme, in the brand's own colors whatever the theme now (a drawing of the other theme can't take the
+// page's tokens): its ground, two lines of text and its main button, its top-left and bottom-right corners cut at 45°
+// as the brand's buttons' are (flare's --control-shape). Half light and half dark for auto.
+const buttonCut = "polygon(4px 0, 100% 0, 100% calc(100% - 4px), calc(100% - 4px) 100%, 0 100%, 0 4px)";
+
+const shades = {
+  light: { ground: pageColors.light, line: palette.parchment, button: palette.acidDeep },
+  dark: { ground: pageColors.dark, line: palette.smoke, button: palette.acid },
+};
+
 function Preview({ value }: { value: Theme }) {
-  const page = (dark: boolean) => (
-    <span className={`flex h-full flex-1 flex-col gap-1.5 p-3 ${dark ? "bg-neutral-900" : "bg-neutral-100"}`}>
-      <span className={`block h-2 w-1/2 rounded-sm ${dark ? "bg-neutral-600" : "bg-neutral-300"}`} />
-      <span className={`block h-2 w-3/4 rounded-sm ${dark ? "bg-neutral-700" : "bg-neutral-200"}`} />
-      <span className={`mt-auto block h-4 w-1/3 rounded-sm ${dark ? "bg-neutral-200" : "bg-neutral-800"}`} />
-    </span>
-  );
+  const page = (dark: boolean) => {
+    const { ground, line, button } = shades[dark ? "dark" : "light"];
+    return (
+      <span className="flex h-full flex-1 flex-col gap-1.5 p-3" style={{ backgroundColor: ground }}>
+        <span className="block h-2 w-1/2 rounded-sm" style={{ backgroundColor: line }} />
+        <span className="block h-2 w-3/4 rounded-sm opacity-60" style={{ backgroundColor: line }} />
+        <span className="mt-auto block h-4 w-1/3" style={{ backgroundColor: button, clipPath: buttonCut }} />
+      </span>
+    );
+  };
   return (
     <span aria-hidden className="flex h-24">
       {value === "system" ? (
