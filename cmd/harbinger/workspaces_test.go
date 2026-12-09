@@ -70,11 +70,12 @@ func (c withApps) Authenticate(ctx context.Context, secret string) (auth.Princip
 const testAPIURL = "https://api.test"
 
 type platformAPI struct {
-	t     *testing.T
-	h     http.Handler
-	p     platform
-	db    database.Beginner
-	inbox *inbox
+	t      *testing.T
+	client string // the address its requests come from: a network of its own, as the limits count by network
+	h      http.Handler
+	p      platform
+	db     database.Beginner
+	inbox  *inbox
 }
 
 func newPlatformAPI(t *testing.T) *platformAPI {
@@ -87,7 +88,7 @@ func newPlatformAPI(t *testing.T) *platformAPI {
 	p.apps.WithPublicURL(testAPIURL, "https://mcp.test").WithLayout(mail.PreviewLayout)
 	log := slog.New(slog.DiscardHandler)
 	edge := server.Edge{Credentials: withApps{identity: p.identity, apps: p.appsClient}, Workspaces: p.tenants}
-	return &platformAPI{t: t, h: server.New(log, config.Config{Env: config.EnvTest}, edge, p.services()...), p: p, db: pool,
+	return &platformAPI{t: t, client: newClient(), h: server.New(log, config.Config{Env: config.EnvTest}, edge, p.services()...), p: p, db: pool,
 		inbox: box}
 }
 
@@ -140,10 +141,10 @@ func newClient() string {
 		0, 2}).String()
 }
 
-// do sends a request with token, or none.
+// do sends a request with token, or none, from the API's own client.
 func (a *platformAPI) do(token, method, path, body string) *httptest.ResponseRecorder {
 	a.t.Helper()
-	return a.from("2001:db8::1", token, method, path, body)
+	return a.from(a.client, token, method, path, body)
 }
 
 func (a *platformAPI) from(client, token, method, path, body string) *httptest.ResponseRecorder {

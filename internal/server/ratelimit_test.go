@@ -26,8 +26,9 @@ func network() string {
 func TestRateLimits(t *testing.T) {
 	pool := databasetest.Open(t, ratelimit.Source())
 	policy := ratelimit.Policy{Name: "test", Quota: 2, Window: time.Minute}
-	token := uuid.NewV7().String()
-	h := New(discard(), testConfig, Edge{Credentials: fakeSessions{token: alice}, Limits: ratelimit.New(pool, policy)},
+	// A user of its own, not alice: the counts are in the shared test database, and outlive the test.
+	token, user := uuid.NewV7().String(), uuid.NewV7()
+	h := New(discard(), testConfig, Edge{Credentials: fakeSessions{token: user}, Limits: ratelimit.New(pool, policy)},
 		whoService{})
 	send := func(from, token string) *httptest.ResponseRecorder {
 		req := httptest.NewRequest(http.MethodGet, "/who", nil)

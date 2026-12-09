@@ -143,10 +143,6 @@ func TestATimedOutQueryIsCancelledAndKeepsItsConnection(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var pid int32
-	if err := tx.QueryRow(t.Context(), `SELECT pg_backend_pid()`).Scan(&pid); err != nil {
-		t.Fatal(err)
-	}
 	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
 	_, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock($1)`, key)
 	cancel()
@@ -162,9 +158,10 @@ func TestATimedOutQueryIsCancelledAndKeepsItsConnection(t *testing.T) {
 	if err := holder.Rollback(t.Context()); err != nil {
 		t.Fatal(err)
 	}
+	// By the lock's key, not the backend: behind the pooler, the backend is someone else's once rolled back.
 	var held bool
-	err = pool.QueryRow(t.Context(), `SELECT EXISTS (SELECT 1 FROM pg_locks WHERE locktype = 'advisory' AND pid = $1)`,
-		pid).Scan(&held)
+	err = pool.QueryRow(t.Context(), `SELECT EXISTS (SELECT 1 FROM pg_locks WHERE locktype = 'advisory'
+		AND objsubid = 1 AND (classid::bigint << 32 | objid::bigint) = $1)`, key).Scan(&held)
 	if err != nil || held {
 		t.Errorf("the cancelled query took the lock once it was free: %v (%v)", held, err)
 	}

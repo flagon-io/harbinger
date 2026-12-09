@@ -1,11 +1,15 @@
 package main
 
 import (
+	"log/slog"
 	"os"
 	"slices"
 	"strings"
 	"testing"
 )
+
+// keepDefault leaves the process's default logger be: serve, in a test, mustn't change it under the tests beside it.
+func keepDefault(*slog.Logger) {}
 
 // Every service under services/ is hosted, under its directory's name, except the example, which no environment runs.
 func TestHostsEveryService(t *testing.T) {
@@ -46,7 +50,7 @@ func TestServeFailsClosed(t *testing.T) {
 	env := map[string]string{"APP_ENV": "staging", "PORT": "8080", "PUBLIC_URL": "https://api.example.test",
 		"MCP_PUBLIC_URL": "https://mcp.example.test"}
 	for _, missing := range []string{"MAIL_FROM", "RESEND_API_KEY", "PWNED_PASSWORDS_URL", "POSTHOG_KEY", "DATABASE_URL"} {
-		err := serve(t.Context(), func(k string) string { return env[k] })
+		err := serve(t.Context(), func(k string) string { return env[k] }, keepDefault)
 		if err == nil || !strings.Contains(err.Error(), missing) {
 			t.Errorf("serve without %s: %v, want it named", missing, err)
 		}
@@ -66,12 +70,12 @@ func TestServeChecksStorageWhenConfigured(t *testing.T) {
 	env := map[string]string{"APP_ENV": "staging", "PORT": "8080", "PUBLIC_URL": "https://api.example.test",
 		"MCP_PUBLIC_URL": "https://mcp.example.test", "MAIL_FROM": "set", "RESEND_API_KEY": "set", "PWNED_PASSWORDS_URL": "https://pwned.example.test",
 		"POSTHOG_KEY": "off"}
-	if err := serve(t.Context(), func(k string) string { return env[k] }); err == nil ||
+	if err := serve(t.Context(), func(k string) string { return env[k] }, keepDefault); err == nil ||
 		!strings.Contains(err.Error(), "DATABASE_URL") {
 		t.Errorf("serve without storage: %v, want it past storage, stopping at DATABASE_URL", err)
 	}
 	env["AWS_ACCESS_KEY_ID"] = "set"
-	if err := serve(t.Context(), func(k string) string { return env[k] }); err == nil ||
+	if err := serve(t.Context(), func(k string) string { return env[k] }, keepDefault); err == nil ||
 		!strings.Contains(err.Error(), "AWS_ENDPOINT_URL_S3") {
 		t.Errorf("serve with a credential and nothing else: %v, want AWS_ENDPOINT_URL_S3 named", err)
 	}
@@ -82,7 +86,7 @@ func TestServeRefusesABadPwnedPasswordsURL(t *testing.T) {
 	for _, bad := range []string{"pwned.example.test", "ftp://pwned.example.test", "https://pwned.example.test/range"} {
 		env := map[string]string{"APP_ENV": "staging", "PORT": "8080", "PUBLIC_URL": "https://api.example.test",
 			"MCP_PUBLIC_URL": "https://mcp.example.test", "MAIL_FROM": "set", "RESEND_API_KEY": "set", "PWNED_PASSWORDS_URL": bad}
-		err := serve(t.Context(), func(k string) string { return env[k] })
+		err := serve(t.Context(), func(k string) string { return env[k] }, keepDefault)
 		if err == nil || !strings.Contains(err.Error(), "PWNED_PASSWORDS_URL") {
 			t.Errorf("serve with PWNED_PASSWORDS_URL %q: %v, want it named", bad, err)
 		}
