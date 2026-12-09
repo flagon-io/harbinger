@@ -79,6 +79,11 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if isProbe(r.URL.Path) {
 		return
 	}
+	h.logRequest(r, rec.status, start)
+}
+
+// logRequest writes a request's access log line, with attrs after what every line has.
+func (h *Handler) logRequest(r *http.Request, status int, start time.Time, attrs ...any) {
 	// The route's pattern, never the raw path or its query string: those are data, and unbounded.
 	route := r.Pattern
 	if route == "" {
@@ -86,11 +91,11 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	// A 5xx is ours to fix: it's logged as an error, so alerting on errors finds it. A 4xx is the caller's, and info.
 	level := slog.LevelInfo
-	if rec.status >= http.StatusInternalServerError {
+	if status >= http.StatusInternalServerError {
 		level = slog.LevelError
 	}
-	h.log.Log(r.Context(), level, "request",
-		"method", r.Method, "route", route, "status", rec.status, "duration_ms", time.Since(start).Milliseconds())
+	h.log.Log(r.Context(), level, "request", append([]any{"method", r.Method, "route", route, "status", status,
+		"duration_ms", time.Since(start).Milliseconds()}, attrs...)...)
 }
 
 // unmatched answers a request no route takes, in the API's error shape: 405, with Allow, for a method the path

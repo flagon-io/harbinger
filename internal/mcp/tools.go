@@ -1,0 +1,243 @@
+package mcp
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/url"
+	"regexp"
+	"slices"
+	"strings"
+
+	"github.com/danielgtaylor/huma/v2"
+
+	"github.com/flagon-io/harbinger/internal/auth"
+	"github.com/flagon-io/harbinger/internal/credential"
+	"github.com/flagon-io/harbinger/internal/httpapi"
+)
+
+// Tool is an operation that opted in as a tool (httpapi.Tool), as the MCP server lists and calls it.
+type Tool struct {
+	Name, Title, Description  string
+	InputSchema, OutputSchema map[string]any
+	Annotations               map[string]any
+	// Scopes are those an OAuth access token needs to call it: it's listed only to a token holding them all.
+	Scopes []string
+
+	method, path, contentType string
+	params                    map[string]param // by argument name
+}
+
+// param is where an argument goes in the operation's request: a path or query parameter's name, or the body.
+type param struct{ in, name string }
+
+// Dispatch serves a tool's request through the API's router as p, and returns the response.
+type Dispatch func(ctx context.Context, p auth.Principal, tool string, r *http.Request) Response
+
+// Response is an operation's answer to a tool's request.
+type Response struct {
+	Status int
+	Header http.Header
+	Body   []byte
+}
+
+// ToolsFrom derives the tools from the document's operations that opted in, by name: each tool's fields from its
+// operation's, its arguments its path parameters, its query parameters and its body, as body.
+func ToolsFrom(doc *huma.OpenAPI) []Tool {
+	var tools []Tool
+	for path, item := range doc.Paths {
+		for method, op := range map[string]*huma.Operation{http.MethodGet: item.Get, http.MethodPost: item.Post,
+			http.MethodPut: item.Put, http.MethodPatch: item.Patch, http.MethodDelete: item.Delete} {
+			if op != nil && httpapi.IsTool(op) {
+				tools = append(tools, tool(doc.Components.Schemas, method, path, op))
+			}
+		}
+	}
+	slices.SortFunc(tools, func(a, b Tool) int { return strings.Compare(a.Name, b.Name) })
+	return tools
+}
+
+func tool(reg huma.Registry, method, path string, op *huma.Operation) Tool {
+	t := Tool{Name: op.OperationID, Title: op.Summary, Description: op.Description, method: method, path: path,
+		params: map[string]param{}, Scopes: auth.Required(op.Security).Scopes[credential.OAuthAccessToken],
+		Annotations: map[string]any{
+			"readOnlyHint":    method == http.MethodGet,
+			"idempotentHint":  method == http.MethodGet || method == http.MethodPut || method == http.MethodDelete,
+			"destructiveHint": method == http.MethodDelete,
+			"openWorldHint":   false,
+		}}
+	properties, required := map[string]any{}, []string{}
+	for _, p := range op.Parameters {
+		if p.In != "path" && p.In != "query" {
+			continue
+		}
+		arg := snake(p.Name)
+		s := inline(reg, p.Schema)
+		if _, ok := s["description"]; !ok && p.Description != "" {
+			s["description"] = p.Description
+		}
+		properties[arg], t.params[arg] = s, param{in: p.In, name: p.Name}
+		if p.Required || p.In == "path" {
+			required = append(required, arg)
+		}
+	}
+	if op.RequestBody != nil {
+		for ct, mt := range op.RequestBody.Content {
+			t.contentType = ct
+			properties["body"], t.params["body"] = inline(reg, mt.Schema), param{in: "body"}
+		}
+		if op.RequestBody.Required {
+			required = append(required, "body")
+		}
+	}
+	slices.Sort(required)
+	t.InputSchema = map[string]any{"type": "object", "properties": properties, "required": required,
+		"additionalProperties": false}
+	for _, status := range []string{"200", "201"} {
+		if res, ok := op.Responses[status]; ok && res.Content["application/json"] != nil {
+			t.OutputSchema = inline(reg, res.Content["application/json"].Schema)
+			break
+		}
+	}
+	return t
+}
+
+// inline is s as JSON, every $ref to the document's schemas replaced by the schema, so a tool's schema stands alone.
+func inline(reg huma.Registry, s *huma.Schema) map[string]any {
+	if m, ok := resolve(reg, asJSON(s), 0).(map[string]any); ok {
+		return m
+	}
+	return map[string]any{}
+}
+
+// resolve replaces each {"$ref": …} in v by the schema it names, to a depth: a type containing itself ends in {}.
+func resolve(reg huma.Registry, v any, depth int) any {
+	switch x := v.(type) {
+	case map[string]any:
+		if ref, ok := x["$ref"].(string); ok {
+			s := reg.SchemaFromRef(ref)
+			if s == nil || depth >= 8 {
+				return map[string]any{}
+			}
+			return resolve(reg, asJSON(s), depth+1)
+		}
+		for k, sub := range x {
+			x[k] = resolve(reg, sub, depth)
+		}
+	case []any:
+		for i, sub := range x {
+			x[i] = resolve(reg, sub, depth)
+		}
+	}
+	return v
+}
+
+func asJSON(s *huma.Schema) any {
+	var v any
+	if b, err := json.Marshal(s); err == nil && s != nil {
+		_ = json.Unmarshal(b, &v)
+	}
+	return v
+}
+
+var upper = regexp.MustCompile(`([a-z0-9])([A-Z])`)
+
+// snake is a parameter's name as an argument's: workspaceId is workspace_id.
+func snake(name string) string { return strings.ToLower(upper.ReplaceAllString(name, "${1}_${2}")) }
+
+// listed is t as tools/list shows it in version: 2025-11-25's output schema is an object's alone.
+func (t Tool) listed(version string) map[string]any {
+	m := map[string]any{"name": t.Name, "title": t.Title, "description": t.Description,
+		"inputSchema": t.InputSchema, "annotations": t.Annotations}
+	if t.OutputSchema != nil && (version == Version || t.OutputSchema["type"] == "object") {
+		m["outputSchema"] = t.OutputSchema
+	}
+	return m
+}
+
+// request builds the operation's request from a call's arguments, or says what's wrong with them.
+func (t Tool) request(ctx context.Context, args map[string]any) (*http.Request, error) {
+	path, query, body := t.path, url.Values{}, []byte(nil)
+	for arg, value := range args {
+		p, ok := t.params[arg]
+		switch {
+		case !ok:
+			return nil, fmt.Errorf("%s takes no argument %s", t.Name, arg)
+		case p.in == "body":
+			body, _ = json.Marshal(value)
+		case p.in == "path":
+			path = strings.ReplaceAll(path, "{"+p.name+"}", url.PathEscape(text(value)))
+		default:
+			query.Set(p.name, text(value))
+		}
+	}
+	if strings.Contains(path, "{") {
+		return nil, fmt.Errorf("%s needs each of its path's arguments", t.Name)
+	}
+	if len(query) > 0 {
+		path += "?" + query.Encode()
+	}
+	r, err := http.NewRequestWithContext(ctx, t.method, path, bytes.NewReader(body))
+	if err != nil {
+		return nil, err
+	}
+	r.Header.Set("Accept", "application/json")
+	if body != nil {
+		r.Header.Set("Content-Type", t.contentType)
+	}
+	return r, nil
+}
+
+// text is an argument as a parameter's value: a list comma-separated, as the API's lists are.
+func text(v any) string {
+	if list, ok := v.([]any); ok {
+		parts := make([]string, len(list))
+		for i, item := range list {
+			parts[i] = text(item)
+		}
+		return strings.Join(parts, ",")
+	}
+	if s, ok := v.(string); ok {
+		return s
+	}
+	b, _ := json.Marshal(v)
+	return string(b)
+}
+
+var nextLink = regexp.MustCompile(`<([^>]*)>;\s*rel="next"`)
+
+// result is a tool call's result from the operation's response, in version: its body as structuredContent and as
+// text, or, for a 4xx, our error shape as an error result; for a 5xx, only that something went wrong. A list with
+// more says how to ask for the next page.
+func result(version string, res Response) map[string]any {
+	if res.Status >= http.StatusInternalServerError {
+		return errorResult(`{"message":"Something went wrong on our side. Try again in a moment."}`)
+	}
+	if res.Status >= http.StatusBadRequest {
+		return errorResult(strings.TrimSpace(string(res.Body)))
+	}
+	body := bytes.TrimSpace(res.Body)
+	if len(body) == 0 {
+		body = []byte("null")
+	}
+	content := []any{map[string]any{"type": "text", "text": string(body)}}
+	if m := nextLink.FindStringSubmatch(res.Header.Get("Link")); m != nil {
+		if u, err := url.Parse(m[1]); err == nil && u.Query().Get("cursor") != "" {
+			content = append(content, map[string]any{"type": "text",
+				"text": "There are more: call again with the same arguments and cursor " + u.Query().Get("cursor") + "."})
+		}
+	}
+	out := map[string]any{"content": content, "isError": false}
+	var structured any
+	_ = json.Unmarshal(body, &structured)
+	if _, isObject := structured.(map[string]any); version == Version || isObject {
+		out["structuredContent"] = structured
+	}
+	return out
+}
+
+func errorResult(text string) map[string]any {
+	return map[string]any{"content": []any{map[string]any{"type": "text", "text": text}}, "isError": true}
+}

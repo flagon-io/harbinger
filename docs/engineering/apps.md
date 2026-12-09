@@ -510,24 +510,26 @@ library: the surface is a handful of methods. Every answer is JSON, never an SSE
 
 The documented Huma operations are the contract, so tools are generated from them, not written beside them:
 
-- **Opt-in.** An operation becomes a tool when it says so (`httpapi.Tool()`, an extension on the operation). Never
-  `auth.SessionOnly()` operations, and never those asking for a recent sign-in: the API refuses to start if one opts
-  in.
+- **Opt-in.** An operation becomes a tool when it says so (`Extensions: httpapi.Tool()`, which the OpenAPI document
+  shows as `x-mcp-tool`). Only an operation an OAuth access token may call (`auth.User`): never an
+  `auth.SessionOnly()` one, one asking for a recent sign-in, or a hidden one. The API refuses to start if one opts in.
 - **Derived, not duplicated.**
 
-  | Tool field     | Comes from                                                                                                |
-  | -------------- | --------------------------------------------------------------------------------------------------------- |
-  | Name           | The operation's ID (`list-workspaces`).                                                                   |
-  | Title          | Its summary.                                                                                              |
-  | Description    | Its description.                                                                                          |
-  | `inputSchema`  | Its path parameters (`workspace_id`), its query parameters, and its body as `body`.                       |
-  | `outputSchema` | Its response's schema.                                                                                    |
-  | Annotations    | Its method: GET is `readOnlyHint`; GET, PUT and DELETE are `idempotentHint`; DELETE is `destructiveHint`. |
+  | Tool field     | Comes from                                                                                                                                                                                                                                        |
+  | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | Name           | The operation's ID (`list-workspaces`).                                                                                                                                                                                                           |
+  | Title          | Its summary.                                                                                                                                                                                                                                      |
+  | Description    | Its description.                                                                                                                                                                                                                                  |
+  | `inputSchema`  | An object of its path parameters, in snake case (`workspace_id`), its query parameters, and its body as `body`; nothing else (`additionalProperties: false`).                                                                                     |
+  | `outputSchema` | Its 200 or 201 response's schema. On 2025-11-25, which allows only an object's, a list's is left out.                                                                                                                                             |
+  | Annotations    | Its method: GET is `readOnlyHint`; GET, PUT and DELETE are `idempotentHint`; DELETE is `destructiveHint`. Each is said, true or false, since a missing `destructiveHint` means true; and `openWorldHint` is false: a tool reaches only Harbinger. |
 
-  Since every operation must have examples, so does every tool.
+  Every `$ref` is inlined, so a tool's schemas stand alone. Since every operation must have examples, so does every
+  tool. Tools are listed by name, the same order every time.
 
 - **Listed by reach.** `tools/list` shows only the tools the token's scopes allow, so a client never offers what it
-  can't do.
+  can't do. Any tool can still be called, and one beyond the token's scopes is refused for them (below), never
+  hidden as unknown. A name that's no tool is -32602.
 - **Modules contribute.** A module's operations become tools the same way, with no change to the core. A module may
   also register a hand-written tool (`service.Tools`, optional), when one tool should do what several operations do.
   It's held to the same rules: summary, description, examples, scopes in the catalog.
@@ -539,17 +541,22 @@ operation's request (method, path, query, body) and serves it through the same h
 the edge the principal it has already proved, through an unexported context key that only `internal/server`'s
 dispatcher sets. No header can carry it, so nothing from outside can forge it. From there, it's an ordinary request:
 
-- **the rate limit** counts it: one count per tool call, and one per other MCP request;
-- **`permit`** checks its scopes. A missing scope is HTTP 403 with `error="insufficient_scope"`, the scopes it needs
-  and `resource_metadata`, which the spec's step-up flow reads;
+- **the rate limit** counts it once, as the MCP request that carried it, and not again as it's dispatched;
+- **`permit`** checks its scopes. A missing scope makes the MCP request itself HTTP 403, with the edge's
+  `error="insufficient_scope"` challenge, the scopes it needs, and `resource_metadata` added, which the spec's step-up
+  flow reads; its body is a JSON-RPC error, code 403, with the edge's message;
 - **`inWorkspaceAs`** requires the membership and the grant. Another workspace is the tool error "There's no such
   workspace.", the same as a 404;
 - **the access log** writes its route template, status and duration, plus the tool's name, under the outer request's
   `Request-Id`;
 - **the operation** runs in `database.InTenant`, as always.
 
-The result is the operation's body as `structuredContent`, with its JSON as text content. A 4xx is a tool result with
-`isError: true` and our one error shape. A 5xx says only that something went wrong.
+The edge takes a dispatched principal only for an operation that's a tool: anything else is 404.
+
+The result is the operation's body as `structuredContent`, with its JSON as text content; on 2025-11-25, a list is
+text alone, since `structuredContent` must be an object there. When the response's `Link` names a next page, a
+second text says to call again with its `cursor`. A 4xx is a tool result with `isError: true` and our one error shape
+as its text, and so is an argument the tool doesn't take. A 5xx says only that something went wrong.
 
 ## Installable apps
 

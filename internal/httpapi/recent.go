@@ -39,6 +39,10 @@ func RecentSignIn(api huma.API, op huma.Operation) huma.Operation {
 	op.Description += " Asks for a recent sign-in: from a session started more than 10 minutes ago it's 401, with " +
 		"`WWW-Authenticate` saying `error=\"insufficient_user_authentication\"` and `max_age=600`, and the session " +
 		"stays signed in. Sign in again (`POST /sessions`) and retry with the new session."
+	if op.Metadata == nil {
+		op.Metadata = map[string]any{}
+	}
+	op.Metadata[recentSignIn] = true // never a tool (requireTool)
 	op.Middlewares = append(huma.Middlewares{func(ctx huma.Context, next func(huma.Context)) {
 		p, ok := auth.PrincipalFrom(ctx.Context())
 		if !ok || p.Kind != credential.Session || time.Since(p.SignedInAt) > RecentSignInAge {

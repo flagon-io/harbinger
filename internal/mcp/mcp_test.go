@@ -171,3 +171,35 @@ func TestServes(t *testing.T) {
 		}
 	}
 }
+
+// A tool's result: the body as structuredContent and text, a list text alone on 2025-11-25, a next page's cursor
+// said, a 4xx our error shape as an error result, and a 5xx only that something went wrong.
+func TestResult(t *testing.T) {
+	list := Response{Status: 200, Body: []byte(`[{"id":"a"}]`),
+		Header: http.Header{"Link": {`<https://api.example.test/workspaces?cursor=abc&limit=1>; rel="next"`}}}
+	for _, tc := range []struct {
+		name, version string
+		res           Response
+		want          string
+	}{
+		{"an object", Version, Response{Status: 200, Body: []byte(`{"id":"a"}`)},
+			`{"content":[{"text":"{\"id\":\"a\"}","type":"text"}],"isError":false,"structuredContent":{"id":"a"}}`},
+		{"a list", Version, list, `{"content":[{"text":"[{\"id\":\"a\"}]","type":"text"},{"text":"There are more: ` +
+			`call again with the same arguments and cursor abc.","type":"text"}],"isError":false,` +
+			`"structuredContent":[{"id":"a"}]}`},
+		{"a list, earlier", LegacyVersion, Response{Status: 200, Body: []byte(`[]`)},
+			`{"content":[{"text":"[]","type":"text"}],"isError":false}`},
+		{"a 404", Version, Response{Status: 404, Body: []byte(`{"message":"There's no such workspace."}` + "\n")},
+			`{"content":[{"text":"{\"message\":\"There's no such workspace.\"}","type":"text"}],"isError":true}`},
+		{"a 500", Version, Response{Status: 500, Body: []byte(`{"message":"the database is down"}`)},
+			`{"content":[{"text":"{\"message\":\"Something went wrong on our side. Try again in a moment.\"}",` +
+				`"type":"text"}],"isError":true}`},
+	} {
+		if tc.res.Header == nil {
+			tc.res.Header = http.Header{}
+		}
+		if got, _ := json.Marshal(result(tc.version, tc.res)); string(got) != tc.want {
+			t.Errorf("%s:\n%s\nwant\n%s", tc.name, got, tc.want)
+		}
+	}
+}

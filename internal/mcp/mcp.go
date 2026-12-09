@@ -6,6 +6,10 @@
 // Every request is refused before its body is read unless it carries no Origin, or one on Origins (DNS rebinding),
 // and an app's OAuth access token issued for the MCP server: no token, or any other, is 401 with a challenge naming
 // the resource's metadata, which is how a client finds where to authorize.
+//
+// Its tools are the API's operations that opted in (httpapi.Tool, ToolsFrom), listed to a token holding their
+// scopes. A call is served through the API's own router, edge included, as the token's person (Dispatch): the edge's
+// answer is the tool's result, a 4xx an error result in the API's error shape.
 package mcp
 
 import (
@@ -72,6 +76,9 @@ type Server struct {
 	Limit func(ctx context.Context, header http.Header) bool
 	// ResourceMetadata is the MCP server's resource metadata URL (httpapi.ResourceMetadataURL).
 	ResourceMetadata string
+	// Tools are the operations that opted in (ToolsFrom), and Dispatch serves a call to one.
+	Tools    []Tool
+	Dispatch Dispatch
 }
 
 type request struct {
@@ -137,7 +144,10 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusAccepted)
 	default:
 		status, res := s.serve(c)
-		write(w, status, res)
+		if status == http.StatusForbidden { // a tool call without the scopes it needs: the spec's step-up challenge
+			w.Header().Set("WWW-Authenticate", res.challenge+`, resource_metadata="`+s.ResourceMetadata+`"`)
+		}
+		write(w, status, res.response)
 	}
 }
 
@@ -247,9 +257,15 @@ func decodeHeader(v string) (string, bool) {
 
 func mismatch(msg string) *rpcError { return &rpcError{Code: codeHeaderMismatch, Message: msg} }
 
+// answer is a response, and the challenge of a tool call refused for its scopes.
+type answer struct {
+	response
+	challenge string
+}
+
 // serve answers c's method, with its HTTP status.
-func (s *Server) serve(c call) (int, response) {
-	res := response{JSONRPC: "2.0", ID: c.req.ID}
+func (s *Server) serve(c call) (int, answer) {
+	res := answer{response: response{JSONRPC: "2.0", ID: c.req.ID}}
 	var result map[string]any
 	switch {
 	case c.req.Method == "server/discover":
@@ -261,10 +277,12 @@ func (s *Server) serve(c call) (int, response) {
 	case c.req.Method == "ping":
 		result = map[string]any{}
 	case c.req.Method == "tools/list":
-		result = map[string]any{"tools": []any{}}
+		result = map[string]any{"tools": s.listed(c)}
 	case c.req.Method == "tools/call":
-		res.Error = &rpcError{Code: codeInvalidParams, Message: "There's no tool named " + c.params.Name + "."}
-		return http.StatusOK, res
+		var status int
+		if result, status = s.call(c, &res); result == nil {
+			return status, res
+		}
 	default:
 		res.Error = &rpcError{Code: codeMethodNotFound, Message: "Method not found: " + c.req.Method + "."}
 		return http.StatusNotFound, res
@@ -275,6 +293,44 @@ func (s *Server) serve(c call) (int, response) {
 	}
 	res.Result = result
 	return http.StatusOK, res
+}
+
+// listed are the tools c's token holds the scopes for, as c's version shows them.
+func (s *Server) listed(c call) []any {
+	p, _ := auth.PrincipalFrom(c.ctx)
+	tools := []any{}
+	for _, t := range s.Tools {
+		if !slices.ContainsFunc(t.Scopes, func(name string) bool { return !p.Has(name) }) {
+			tools = append(tools, t.listed(c.version))
+		}
+	}
+	return tools
+}
+
+// call serves a tools/call through the API's router, edge included, as c's principal, and returns its result; or
+// nil, with res's error and its status: an unknown tool, or one the token lacks the scopes for, which is 403 with
+// the edge's challenge. Every tool can be called, listed or not, so a missing scope is said, never hidden.
+func (s *Server) call(c call, res *answer) (map[string]any, int) {
+	i := slices.IndexFunc(s.Tools, func(t Tool) bool { return t.Name == c.params.Name })
+	if i < 0 || s.Dispatch == nil {
+		res.Error = &rpcError{Code: codeInvalidParams, Message: "There's no tool named " + c.params.Name + "."}
+		return nil, http.StatusOK
+	}
+	r, err := s.Tools[i].request(c.ctx, c.params.Arguments)
+	if err != nil {
+		b, _ := json.Marshal(httpapi.Error{Message: err.Error() + "."})
+		return errorResult(string(b)), 0
+	}
+	p, _ := auth.PrincipalFrom(c.ctx)
+	out := s.Dispatch(c.ctx, p, s.Tools[i].Name, r)
+	if challenge := out.Header.Get("WWW-Authenticate"); out.Status == http.StatusForbidden &&
+		strings.Contains(challenge, `error="insufficient_scope"`) {
+		var e httpapi.Error
+		_ = json.Unmarshal(out.Body, &e)
+		res.Error, res.challenge = &rpcError{Code: http.StatusForbidden, Message: e.Message}, challenge
+		return nil, http.StatusForbidden
+	}
+	return result(c.version, out), 0
 }
 
 const instructions = "Harbinger's tools act as the person who authorized you, in the workspaces they chose, with " +

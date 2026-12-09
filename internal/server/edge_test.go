@@ -41,6 +41,8 @@ var fakeTokens = map[string]auth.Principal{
 		Resource: auth.ResourceAPI, AllWorkspaces: true},
 	"hba_mcp": {User: alice, Kind: credential.OAuthAccessToken, Scopes: []string{scope.WorkspacesRead},
 		Resource: auth.ResourceMCP, AllWorkspaces: true},
+	"hba_mcp_acme": {User: alice, Kind: credential.OAuthAccessToken, Scopes: []string{scope.WorkspacesRead},
+		Resource: auth.ResourceMCP, Workspaces: []uuid.UUID{acme}},
 	"hbi_bot": {User: alice, Kind: "installation_token", Scopes: []string{scope.WorkspacesRead}},
 }
 
@@ -107,10 +109,10 @@ func (whoService) Register(api huma.API) {
 		Security: auth.SessionOnly(), Summary: "Who, signed in", Description: "For a test."}, who)
 	huma.Register(api, huma.Operation{OperationID: "get-scoped-who", Method: http.MethodGet, Path: "/scoped/who",
 		Security: auth.User(scope.UserRead, scope.WorkspacesRead), Summary: "Who, by a token with scopes",
-		Description: "For a test."}, who)
+		Description: "For a test.", Extensions: httpapi.Tool()}, who)
 	huma.Register(api, huma.Operation{OperationID: "get-workspace-who", Method: http.MethodGet,
 		Path: "/workspaces/{workspaceId}/who", Security: auth.User(scope.WorkspacesRead), Summary: "Who, in a workspace",
-		Description: "For a test."},
+		Description: "For a test.", Extensions: httpapi.Tool()},
 		func(ctx context.Context, _ *wsInput) (*whoOutput, error) { return who(ctx, nil) })
 }
 
