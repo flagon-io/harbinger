@@ -21,8 +21,8 @@ type Status string
 const (
 	// Active is in force: Free, or Pay as you go with a payment method on file.
 	Active Status = "active"
-	// Pending is Pay as you go chosen, its payment method not yet on file: Free's capacity, and nothing billed,
-	// until it is.
+	// Pending is Pay as you go chosen, its payment method not yet on file: Waiting's entitlements, just enough to add
+	// one, and nothing billed, until it is.
 	Pending Status = "pending"
 )
 
@@ -58,6 +58,19 @@ func ForPlan(id PlanID) Entitlements {
 	return e
 }
 
+// Waiting is a pending workspace's entitlements: enough for its owner to open it and add a payment method, and no
+// more. Its owner alone, no automations, no allowance of any meter (nothing metered runs, and nothing is billed), and
+// Free's rate limit. Never a way to Free's capacity around Free's one per owner.
+func Waiting() Entitlements {
+	e := ForPlan(Free)
+	e.Limits["members"] = new(int64(1))
+	e.Limits["automations_at_once"] = new(int64(0))
+	for id := range e.Allowances {
+		e.Allowances[id] = "0"
+	}
+	return e
+}
+
 // Workspace is what decides a workspace's entitlements.
 type Workspace struct {
 	// Billing says whether the installation bills its workspaces at all.
@@ -72,7 +85,8 @@ type Workspace struct {
 //   - an installation without billing: unlimited, whatever is stored;
 //   - an operator's grant: unlimited, or Pay as you go's capacity, never billed;
 //   - Pay as you go with its payment method on file: Pay as you go's;
-//   - anything else (Free, or Pay as you go still pending): Free's.
+//   - Pay as you go still pending: Waiting's, enough to add the payment method and no more;
+//   - anything else (Free, or a plan it doesn't know): Free's.
 func For(w Workspace) Entitlements {
 	switch {
 	case !w.Billing || w.Grant == GrantUnlimited:
@@ -83,6 +97,8 @@ func For(w Workspace) Entitlements {
 		return e
 	case w.Plan == PayAsYouGo && w.Status == Active:
 		return ForPlan(PayAsYouGo)
+	case w.Plan == PayAsYouGo && w.Status == Pending:
+		return Waiting()
 	default:
 		return ForPlan(Free)
 	}

@@ -9,6 +9,9 @@ CREATE TABLE billing.accounts (
   payment_method_id text,
   card_brand text,
   card_last4 text,
+  -- When the provider made the setup that put the latest payment method on file, by the provider's clock: an event
+  -- about an older setup, late or replayed, is never believed over it. Kept when the method comes off.
+  payment_method_at timestamptz,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
   CONSTRAINT accounts_pkey PRIMARY KEY (tenant_id),

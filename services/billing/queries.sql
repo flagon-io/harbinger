@@ -12,9 +12,10 @@ INSERT INTO billing.accounts (customer_id) VALUES (@customer_id)
 RETURNING *;
 
 -- name: SetPaymentMethod :one
--- The payment method on file for the transaction's workspace.
+-- The payment method on file for the transaction's workspace, and when the provider made its setup.
 UPDATE billing.accounts
-SET payment_method_id = @payment_method_id, card_brand = @card_brand, card_last4 = @card_last4, updated_at = now()
+SET payment_method_id = @payment_method_id, card_brand = @card_brand, card_last4 = @card_last4,
+  payment_method_at = @payment_method_at, updated_at = now()
 WHERE tenant_id = current_setting('app.tenant_id')::uuid
 RETURNING *;
 
@@ -23,3 +24,8 @@ RETURNING *;
 UPDATE billing.accounts
 SET payment_method_id = NULL, card_brand = NULL, card_last4 = NULL, updated_at = now()
 WHERE tenant_id = current_setting('app.tenant_id')::uuid AND payment_method_id = @payment_method_id;
+
+-- name: DeleteAccount :execrows
+-- The transaction's workspace's account, gone with its workspace, if it's still this customer's.
+DELETE FROM billing.accounts
+WHERE tenant_id = current_setting('app.tenant_id')::uuid AND customer_id = @customer_id;

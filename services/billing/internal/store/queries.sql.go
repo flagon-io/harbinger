@@ -7,10 +7,11 @@ package store
 
 import (
 	"context"
+	"time"
 )
 
 const account = `-- name: Account :one
-SELECT tenant_id, customer_id, payment_method_id, card_brand, card_last4, created_at, updated_at FROM billing.accounts WHERE tenant_id = current_setting('app.tenant_id')::uuid
+SELECT tenant_id, customer_id, payment_method_id, card_brand, card_last4, payment_method_at, created_at, updated_at FROM billing.accounts WHERE tenant_id = current_setting('app.tenant_id')::uuid
 `
 
 // The transaction's workspace's account.
@@ -23,6 +24,7 @@ func (q *Queries) Account(ctx context.Context) (BillingAccount, error) {
 		&i.PaymentMethodID,
 		&i.CardBrand,
 		&i.CardLast4,
+		&i.PaymentMethodAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
@@ -46,7 +48,7 @@ func (q *Queries) ClearPaymentMethod(ctx context.Context, paymentMethodID *strin
 
 const createAccount = `-- name: CreateAccount :one
 INSERT INTO billing.accounts (customer_id) VALUES ($1)
-RETURNING tenant_id, customer_id, payment_method_id, card_brand, card_last4, created_at, updated_at
+RETURNING tenant_id, customer_id, payment_method_id, card_brand, card_last4, payment_method_at, created_at, updated_at
 `
 
 // The transaction's workspace's account, with its customer at the provider.
@@ -59,10 +61,25 @@ func (q *Queries) CreateAccount(ctx context.Context, customerID string) (Billing
 		&i.PaymentMethodID,
 		&i.CardBrand,
 		&i.CardLast4,
+		&i.PaymentMethodAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
 	return i, err
+}
+
+const deleteAccount = `-- name: DeleteAccount :execrows
+DELETE FROM billing.accounts
+WHERE tenant_id = current_setting('app.tenant_id')::uuid AND customer_id = $1
+`
+
+// The transaction's workspace's account, gone with its workspace, if it's still this customer's.
+func (q *Queries) DeleteAccount(ctx context.Context, customerID string) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteAccount, customerID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const lockAccount = `-- name: LockAccount :exec
@@ -77,20 +94,27 @@ func (q *Queries) LockAccount(ctx context.Context) error {
 
 const setPaymentMethod = `-- name: SetPaymentMethod :one
 UPDATE billing.accounts
-SET payment_method_id = $1, card_brand = $2, card_last4 = $3, updated_at = now()
+SET payment_method_id = $1, card_brand = $2, card_last4 = $3,
+  payment_method_at = $4, updated_at = now()
 WHERE tenant_id = current_setting('app.tenant_id')::uuid
-RETURNING tenant_id, customer_id, payment_method_id, card_brand, card_last4, created_at, updated_at
+RETURNING tenant_id, customer_id, payment_method_id, card_brand, card_last4, payment_method_at, created_at, updated_at
 `
 
 type SetPaymentMethodParams struct {
 	PaymentMethodID *string
 	CardBrand       *string
 	CardLast4       *string
+	PaymentMethodAt *time.Time
 }
 
-// The payment method on file for the transaction's workspace.
+// The payment method on file for the transaction's workspace, and when the provider made its setup.
 func (q *Queries) SetPaymentMethod(ctx context.Context, arg SetPaymentMethodParams) (BillingAccount, error) {
-	row := q.db.QueryRow(ctx, setPaymentMethod, arg.PaymentMethodID, arg.CardBrand, arg.CardLast4)
+	row := q.db.QueryRow(ctx, setPaymentMethod,
+		arg.PaymentMethodID,
+		arg.CardBrand,
+		arg.CardLast4,
+		arg.PaymentMethodAt,
+	)
 	var i BillingAccount
 	err := row.Scan(
 		&i.TenantID,
@@ -98,6 +122,7 @@ func (q *Queries) SetPaymentMethod(ctx context.Context, arg SetPaymentMethodPara
 		&i.PaymentMethodID,
 		&i.CardBrand,
 		&i.CardLast4,
+		&i.PaymentMethodAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)

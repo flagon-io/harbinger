@@ -3,6 +3,7 @@ package billing
 import (
 	"context"
 	"errors"
+	"time"
 	"uuid"
 )
 
@@ -19,8 +20,12 @@ type Provider interface {
 	UseByDefault(ctx context.Context, customer, paymentMethod string) error
 	// Detach takes a payment method off its customer. One already detached is no error.
 	Detach(ctx context.Context, paymentMethod string) error
+	// DeleteCustomer deletes a customer, with every payment method it has, for a workspace that's gone: nothing of it
+	// is ever charged again. One already gone is no error.
+	DeleteCustomer(ctx context.Context, customer string) error
 	// ParseEvent checks an event the provider sent is signed with the webhook's secret, recently, and reads it:
-	// ErrSignature if it isn't. An event the service has no use for is EventIgnored.
+	// ErrSignature if it isn't. An event the service has no use for is EventIgnored: so is a finished setup whose
+	// payment method isn't its customer's any more (replaced or removed since: a late or replayed event).
 	ParseEvent(ctx context.Context, payload []byte, signature string) (Event, error)
 }
 
@@ -55,4 +60,7 @@ type Event struct {
 	Customer      string
 	PaymentMethod string
 	Card          Card
+	// At is when the provider made the setup, by its clock: of two setups, the later one's payment method is the one
+	// on file, whatever order their events arrive in.
+	At time.Time
 }

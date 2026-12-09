@@ -70,6 +70,7 @@ async function Billing({ slug, returned }: { slug: Promise<string>; returned: Pr
               workspace={pick(workspace)}
               methods={methods.ok ? methods.data : []}
               confirming={(await returned) && waitingForCard(workspace.plan)}
+              waiting={waitingForCard(workspace.plan)}
             />
           )}
         </SettingsSection>

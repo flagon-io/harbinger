@@ -17,15 +17,17 @@ import { addPaymentMethod, removePaymentMethod } from "./actions";
 
 // The card on file, with the ways to replace it and remove it; or none, and the way to add one. Adding goes to the
 // payment provider's hosted page, so no card number ever passes through Harbinger. Back from it (confirming), the card
-// is on its way: the provider's word comes a moment later.
+// is on its way: the provider's word comes a moment later. A workspace waiting for its card starts once one is added.
 export function PaymentMethods({
   workspace,
   methods,
   confirming,
+  waiting,
 }: {
   workspace: { id: string; slug: string; name: string };
   methods: PaymentMethod[];
   confirming: boolean;
+  waiting: boolean;
 }) {
   const [pending, start] = useTransition();
   const [result, setResult] = useState<ActionResult>();
@@ -52,7 +54,9 @@ export function PaymentMethods({
             description={
               confirming
                 ? "The payment provider confirms it in a moment, usually within a minute. Refresh to see it."
-                : "Add one to move the workspace to Pay as you go: unlimited members, and usage past the allowance billed within your spend cap."
+                : waiting
+                  ? "Add a card to start this workspace on Pay as you go. Until then, it's yours alone, and nothing runs."
+                  : "Add one to move the workspace to Pay as you go: unlimited members, and usage past the allowance billed within your spend cap."
             }
             actions={add("Add a card")}
           />

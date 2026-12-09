@@ -55,7 +55,9 @@ a test keeps current; the pricing page, its estimator and the app's plan choice 
 1. Billing off, or a complimentary `unlimited` grant: **unlimited**, nothing capped.
 2. A complimentary `pay_as_you_go` grant: Pay as you go's limits, with nothing billed past the allowance.
 3. Pay as you go, active: Pay as you go's limits; usage past the allowance is billed.
-4. Anything else, Free and Pay as you go **pending** included: Free's limits; usage past the allowance pauses.
+4. Pay as you go **pending**, waiting for its card: just enough to add one (`entitlements.Waiting`). Its owner alone,
+   no automations, no allowance of any meter, so nothing metered runs and nothing is billed, and Free's rate limit.
+5. Anything else, Free and a plan it doesn't know: Free's limits; usage past the allowance pauses.
 
 Every check asks the entitlements, never the plan: `Allows("members", n)`. Today that's the member cap, checked as
 someone is invited (members and open invitations counted, under a lock on the workspace's members) and as an invitation
@@ -67,9 +69,10 @@ say how many seats are left.
 - **Free**, one per person, counted by ownership, never by membership. It's checked as a workspace is made, as a
   workspace moves to Free, and as someone is made an owner (by role or by invitation): each is refused when someone
   would own a second. A complimentary workspace isn't on Free, whatever its plan says, so it doesn't count.
-- **Pay as you go** needs a payment method on file. Chosen without one, a workspace is **pending**: it has Free's
-  capacity, isn't billed, and isn't counted as a Free workspace. The provider's word that the card is saved makes it
-  active.
+- **Pay as you go** needs a payment method on file. Chosen without one, a workspace is **pending**: it isn't billed,
+  isn't counted as a Free workspace, and has only what it takes to add a card, so making pending workspaces is never a
+  way to Free's capacity around its one per person. The app says so on every page of it: add a card to start. The
+  provider's word that the card is saved makes it active.
 - Making a workspace with no plan named (an older client, the API used directly) gives Free where it's open to you,
   else Pay as you go pending. Naming a plan where the install doesn't bill is refused (422), never ignored.
 
@@ -82,7 +85,8 @@ rule is about ownership, which is tenants'. The billing service keeps the provid
 ## The payment provider
 
 [`services/billing`](../../services/billing/README.md) talks to the provider through one interface, `Provider`: make
-the customer, start a hosted page to add a card, make a card the default, detach a card, and read a signed event.
+the customer, start a hosted page to add a card, make a card the default, detach a card, delete the customer, and read
+a signed event.
 Stripe's implementation (`stripe.go`) uses stripe-go; a test provider stands in for it in the API's tests, and
 stripe-mock answers the Stripe implementation's own.
 
@@ -90,12 +94,12 @@ stripe-mock answers the Stripe implementation's own.
 makes the workspace's customer once (idempotent by the workspace's ID) and a Checkout session in setup mode, which
 comes back to a path on the app. The workspace stays pending until the provider says otherwise.
 
-**The webhook**, `POST /billing-events` on the API, is public and checked by signature alone: an event whose
-signature, timestamp (five minutes' tolerance) or payload doesn't match `STRIPE_WEBHOOK_SECRET` is refused, 400. The
-workspace an event is about comes from the provider's own metadata, and the customer must be the one billing stored
-for it, so a forged or replayed event can't move another workspace. Handling is idempotent by state, not by event ID:
-each event sets where things stand, so a retry, a duplicate or an out-of-order event lands in the same place. Events
-acted on:
+**The webhook**, `POST /billing-events` on the API, is public and checked by signature alone, over the body's bytes
+as sent, before anything reads them: an event whose signature, timestamp (five minutes' tolerance) or payload doesn't
+match `STRIPE_WEBHOOK_SECRET` is refused, 400, whatever its body, so someone who can't sign learns nothing of what an
+event looks like. The workspace an event is about comes from the provider's own metadata, and the customer must be the
+one billing stored for it, so a forged event can't move another workspace. Handling is idempotent by state, not by
+event ID: the same event twice leaves things as once. Events acted on:
 
 | Event                     | What happens                                                                                                |
 | ------------------------- | ----------------------------------------------------------------------------------------------------------- |
@@ -104,9 +108,32 @@ acted on:
 
 Every other event is acknowledged and ignored.
 
-**Removing a card** (`DELETE /workspaces/{workspaceId}/payment-methods/{paymentMethodId}`, owners) moves the workspace
-to Free first, and is refused, keeping the card, when an owner already has a Free workspace: they move one of them
-first.
+**A late or replayed setup never displaces a newer card.** Two guards, either enough alone:
+
+- **Still attached.** The provider is asked for the setup's payment method, and it's believed only while that method
+  is still the setup's customer's. A card replaced or removed since was detached, so its event changes nothing.
+- **Not older than the card on file.** `billing.accounts.payment_method_at` keeps when the provider made the setup
+  behind the card on file, by the provider's clock, and keeps it when the card comes off. A setup made no later than
+  that one is ignored: an older setup's event arriving late, or the last setup's again after its card was removed.
+
+Two setups' events at once settle the same way. The decision and the write are one short transaction under the
+account's lock, which tells tenants of the plan inside it, so a removal can't land between them. The provider is
+called only after it commits: the replaced card is detached, and the card on file is made the default by reading
+what's on file, setting it, and reading again until it held still across the call. The last to finish has read the
+latest card, so the default ends as the card on file. A call that fails answers the event 500, and the provider's
+retry comes through the same way.
+
+**Removing a card** (`DELETE /workspaces/{workspaceId}/payment-methods/{paymentMethodId}`, owners) holds the account's
+lock throughout, and checks the card is still the one on file. It moves the workspace to Free first, and is refused,
+keeping the card, when an owner already has a Free workspace: they move one of them first. Then the card is detached
+at the provider. If that fails, the workspace goes back to Pay as you go with its card on file, and the request fails,
+to be tried again: a workspace is never on Free with a card kept. Only then is the card forgotten.
+
+**Deleting a workspace** deletes its customer at the provider, which takes every card with it, and its account, so
+nothing of it is charged again. tenants tells billing through billing's client (`POST /forgotten-workspaces`, an
+internal endpoint) before the deletion commits, so a failure keeps the workspace, to be deleted again, and before it
+takes the members' lock, since billing holds its account's lock while it moves a plan, which takes the members' lock.
+A card whose setup finishes after its workspace is gone is detached when its event arrives, and the event is answered 204.
 
 ### Setting it up in Stripe
 
@@ -129,7 +156,9 @@ harbinger complimentary <workspace ID> pay-as-you-go | unlimited | none
 ```
 
 Each grant and its removal is in the workspace's security log (`workspace.complimentary_granted` and `_removed`), with
-no person as the actor. Nothing is billed while a grant stands.
+no person as the actor. Nothing is billed while a grant stands. Taking a grant back from a workspace on Free makes it
+count toward its owners' one Free workspace again, checked as a move to Free is, under the same locks: where an owner
+has another on Free already, it moves to Pay as you go pending instead, and the command prints the plan it's left on.
 
 ## Billing correctly
 

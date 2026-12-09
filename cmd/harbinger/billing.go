@@ -64,6 +64,7 @@ func runComplimentary(ctx context.Context, getenv func(string) string, args []st
 	if w.Complimentary != nil {
 		grant = *w.Complimentary
 	}
-	_, err = fmt.Fprintf(out, "%s (%s): complimentary %s\n", w.Slug, w.ID, grant)
+	// The plan too: taking a grant back can move it to Pay as you go pending, where an owner has Free already.
+	_, err = fmt.Fprintf(out, "%s (%s): complimentary %s, plan %s %s\n", w.Slug, w.ID, grant, w.Plan, w.PlanStatus)
 	return err
 }

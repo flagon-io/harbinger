@@ -61,7 +61,7 @@ func members(e entitlements.Entitlements) string {
 }
 
 // One place decides: billing off is unlimited whatever is stored; an operator's grant wins over the plan; Pay as you
-// go is in force only with its payment method on file, Free's capacity until then.
+// go is in force only with its payment method on file, and until then it's Waiting's: its owner alone, nothing metered.
 func TestFor(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -79,7 +79,7 @@ func TestFor(t *testing.T) {
 		{"Pay as you go, card on file", entitlements.Workspace{Billing: true, Plan: entitlements.PayAsYouGo,
 			Status: entitlements.Active}, "unlimited", entitlements.Billed},
 		{"Pay as you go, no card yet", entitlements.Workspace{Billing: true, Plan: entitlements.PayAsYouGo,
-			Status: entitlements.Pending}, "3", entitlements.Pause},
+			Status: entitlements.Pending}, "1", entitlements.Pause},
 		{"complimentary Pay as you go", entitlements.Workspace{Billing: true, Plan: entitlements.Free,
 			Status: entitlements.Active, Grant: entitlements.GrantPayAsYouGo}, "unlimited", entitlements.Unlimited},
 		{"complimentary unlimited", entitlements.Workspace{Billing: true, Plan: entitlements.Free,
@@ -97,6 +97,19 @@ func TestFor(t *testing.T) {
 	free := entitlements.ForPlan(entitlements.Free)
 	if !free.Allows("members", 3) || free.Allows("members", 4) || !entitlements.None().Allows("members", 1e9) {
 		t.Error("Allows: Free takes a third member and not a fourth; unlimited takes any number")
+	}
+	// Waiting is no way to Free's capacity: the owner alone, no automations, and no allowance of anything.
+	waiting := entitlements.Waiting()
+	if !waiting.Allows("members", 1) || waiting.Allows("members", 2) || waiting.Allows("automations_at_once", 1) {
+		t.Error("Waiting: its owner and no one more, and no automations")
+	}
+	for _, m := range entitlements.Catalog.Meters {
+		if a := waiting.Allowances[m.ID]; a != "0" {
+			t.Errorf("Waiting's %s allowance: %s, want 0", m.ID, a)
+		}
+	}
+	if fa := entitlements.ForPlan(entitlements.Free).Allowances["records"]; fa != "25000" {
+		t.Errorf("Waiting changed Free's own allowance: %s", fa)
 	}
 	if rps, ok := entitlements.ForPlan(entitlements.PayAsYouGo).Limit("requests_per_second"); !ok || rps != 100 {
 		t.Errorf("Pay as you go's rate limit: %d, %v", rps, ok)

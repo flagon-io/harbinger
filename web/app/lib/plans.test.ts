@@ -36,7 +36,7 @@ test("the address chooses a plan when it's open to you, else the first open one"
 test("a plan is said in a few words, complimentary and waiting included", () => {
   assert.equal(planLabel({ id: "free", status: "active" }), "Free");
   assert.equal(planLabel({ id: "pay_as_you_go", status: "active" }), "Pay as you go");
-  assert.equal(planLabel({ id: "pay_as_you_go", status: "pending" }), "Pay as you go, waiting for a payment method");
+  assert.equal(planLabel({ id: "pay_as_you_go", status: "pending" }), "Pay as you go: add a card to start");
   assert.equal(planLabel({ id: "free", status: "active", complimentary: "unlimited" }), "Unlimited, complimentary");
   assert.equal(
     planLabel({ id: "free", status: "active", complimentary: "pay_as_you_go" }),

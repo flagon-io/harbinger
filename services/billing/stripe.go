@@ -92,10 +92,24 @@ func (s *Stripe) Detach(ctx context.Context, paymentMethod string) error {
 	return nil
 }
 
-// setupIntent is what's read of a setup intent, as an event carries it: its customer and payment method by ID.
+// DeleteCustomer implements Provider: deleting a Stripe customer takes every payment method off it too.
+func (s *Stripe) DeleteCustomer(ctx context.Context, customer string) error {
+	_, err := s.client.V1Customers.Delete(ctx, customer, nil)
+	if stripeErr, ok := errors.AsType[*stripe.Error](err); ok && stripeErr.Code == stripe.ErrorCodeResourceMissing {
+		return nil // gone already
+	}
+	if err != nil {
+		return fmt.Errorf("stripe: deleting a customer: %w", err)
+	}
+	return nil
+}
+
+// setupIntent is what's read of a setup intent, as an event carries it: its customer and payment method by ID, and
+// when it was made.
 type setupIntent struct {
 	Customer      string            `json:"customer"`
 	PaymentMethod string            `json:"payment_method"`
+	Created       int64             `json:"created"`
 	Metadata      map[string]string `json:"metadata"`
 }
 
@@ -125,7 +139,13 @@ func (s *Stripe) ParseEvent(ctx context.Context, payload []byte, signature strin
 		if err != nil {
 			return Event{}, fmt.Errorf("stripe: reading a payment method: %w", err)
 		}
+		// Believed only while the payment method is still its customer's: one replaced or removed since was detached,
+		// so a late or replayed event about it puts nothing back on file.
+		if pm.Customer == nil || pm.Customer.ID != si.Customer {
+			return ev, nil
+		}
 		ev.Kind, ev.Workspace, ev.Customer, ev.PaymentMethod = EventSetupCompleted, workspace, si.Customer, si.PaymentMethod
+		ev.At = time.Unix(si.Created, 0).UTC()
 		if pm.Card != nil {
 			ev.Card = Card{Brand: string(pm.Card.Brand), Last4: pm.Card.Last4}
 		}

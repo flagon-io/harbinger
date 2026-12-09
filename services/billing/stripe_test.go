@@ -1,12 +1,18 @@
 package billing_test
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net"
+	"net/http"
+	"net/http/httptest"
+	"net/http/httputil"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -96,20 +102,68 @@ func TestEventSignatures(t *testing.T) {
 	}
 }
 
-// A finished setup, signed, is read through the provider's own records: the setup's payment method, and its card.
+// attachedTo is stripe-mock with every payment method it returns attached to customer. stripe-mock answers each as
+// detached (customer null), as Stripe does a payment method replaced or removed since: this is the one still on file.
+func attachedTo(t *testing.T, customer string) *billing.Stripe {
+	t.Helper()
+	stripeMock(t) // skips, or fails in CI, without it
+	base := os.Getenv("HARBINGER_TEST_STRIPE_URL")
+	if base == "" {
+		base = "http://127.0.0.1:12111"
+	}
+	target, err := url.Parse(base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	proxy := httputil.NewSingleHostReverseProxy(target) //nolint:gosec // the test's own stripe-mock, from its environment
+	proxy.ModifyResponse = func(r *http.Response) error {
+		if !strings.HasPrefix(r.Request.URL.Path, "/v1/payment_methods/") {
+			return nil
+		}
+		var pm map[string]any
+		if err := json.NewDecoder(r.Body).Decode(&pm); err != nil {
+			return err
+		}
+		_ = r.Body.Close()
+		pm["customer"] = customer
+		b, err := json.Marshal(pm)
+		if err != nil {
+			return err
+		}
+		r.Body, r.ContentLength = io.NopCloser(bytes.NewReader(b)), int64(len(b))
+		r.Header.Set("Content-Length", strconv.Itoa(len(b)))
+		return nil
+	}
+	srv := httptest.NewServer(proxy)
+	t.Cleanup(srv.Close)
+	return billing.NewStripe("sk_test_123", webhookSecret, srv.URL)
+}
+
+// A finished setup, signed, is read through the provider's own records: the setup's payment method, its card, and
+// when the setup was made. Only while the payment method is still the setup's customer's: one detached since, or on
+// another customer, is a late or replayed event, and ignored.
 func TestSetupCompletedEvent(t *testing.T) {
 	t.Parallel()
-	p := stripeMock(t)
 	workspace := uuid.NewV7()
+	made := time.Now().Add(-time.Minute).Truncate(time.Second)
 	completed := event("setup_intent.succeeded", map[string]any{"id": "seti_123", "object": "setup_intent",
-		"status": "succeeded", "customer": "cus_123", "payment_method": "pm_123",
+		"status": "succeeded", "customer": "cus_123", "payment_method": "pm_123", "created": made.Unix(),
 		"metadata": map[string]string{"workspace_id": workspace.String()}}, nil)
 	payload, header := signed(t, completed, webhookSecret, time.Now())
-	ev, err := p.ParseEvent(t.Context(), payload, header)
+	ev, err := attachedTo(t, "cus_123").ParseEvent(t.Context(), payload, header)
 	if err != nil || ev.Kind != billing.EventSetupCompleted || ev.Workspace != workspace || ev.Customer != "cus_123" ||
-		ev.PaymentMethod != "pm_123" || len(ev.Card.Last4) != 4 {
+		ev.PaymentMethod != "pm_123" || len(ev.Card.Last4) != 4 || !ev.At.Equal(made) {
 		t.Errorf("a finished setup: %+v, %v", ev, err)
 	}
+	for name, p := range map[string]*billing.Stripe{
+		"its payment method detached since":      stripeMock(t),
+		"its payment method on another customer": attachedTo(t, "cus_someone_else"),
+	} {
+		if ev, err := p.ParseEvent(t.Context(), payload, header); err != nil || ev.Kind != billing.EventIgnored {
+			t.Errorf("a finished setup, %s: %+v, %v; want it ignored", name, ev, err)
+		}
+	}
+	p := stripeMock(t)
 	// A setup with no workspace of ours, or no customer, is no setup of ours.
 	for name, object := range map[string]map[string]any{
 		"not one of ours": {"id": "seti_1", "object": "setup_intent", "customer": "cus_123", "payment_method": "pm_1"},
@@ -150,5 +204,8 @@ func TestStripeCalls(t *testing.T) {
 	}
 	if err := p.Detach(ctx, "pm_123"); err != nil {
 		t.Errorf("detaching a payment method: %v", err)
+	}
+	if err := p.DeleteCustomer(ctx, customer); err != nil {
+		t.Errorf("deleting a customer: %v", err)
 	}
 }

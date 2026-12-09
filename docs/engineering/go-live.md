@@ -86,6 +86,9 @@ until the provider's account and keys exist.
   someone an owner, which is refused while it would give them a second.
 - Free's three members, pending invitations included, checked on inviting and on accepting, never by removing anyone.
   At the cap, inviting says why and points the owners to Pay as you go in the workspace's billing settings.
+- A workspace waiting for its card has its owner alone and nothing metered, so pending is no way around one Free per
+  person.
+- Deleting a workspace deletes its customer at the provider, with its cards.
 - The operator's complimentary override, by command, in the security log.
 - The invoice arithmetic, max($25, usage) with the $25 as credit, tested against worked examples.
 
@@ -98,7 +101,9 @@ until the provider's account and keys exist.
    metered prices, and its metered prices. End it when the card is removed.
 3. Meter usage against the free allowance each month, our count the source of truth, and report it to the provider's
    meters with an identifier on each report, so a retry never counts twice.
-4. Enforce the Free ceiling: metered extras pause, and nothing is deleted. Reads, edits and export keep working.
+4. Enforce the Free ceiling: metered extras pause, and nothing is deleted. Reads, edits and export keep working. A
+   pending workspace's allowance is none, so its metered extras pause from the start; its settings and billing, where
+   the card is added, are never metered.
 5. Add spend caps, $100 by default for a new Pay as you go workspace, and never below $25, enforced by us.
 6. Handle `invoice.paid` and `invoice.payment_failed`: two weeks' grace on a failed payment, then Free's caps until a
    card works.

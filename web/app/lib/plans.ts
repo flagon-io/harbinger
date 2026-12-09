@@ -44,7 +44,7 @@ export function planCard(id: PlanId): PlanCard {
     name: plan.name,
     price: `$${plan.minimum_usd}`,
     priceNote: "a month, all of it usage credit",
-    summary: "The same allowance, then usage at the printed rates. Needs a card.",
+    summary: "The same allowance, then usage at the printed rates. Starts once you add a card.",
     facts: [members(id), perSecond(id), `A $${plan.default_spend_cap_usd} spend cap to start`],
   };
 }
@@ -71,10 +71,10 @@ export function planLabel(plan: WorkspacePlan): string {
     return `${catalogPlan("pay_as_you_go").name}, complimentary`;
   }
   const name = catalogPlan(plan.id).name;
-  return plan.status === "pending" ? `${name}, waiting for a payment method` : name;
+  return plan.status === "pending" ? `${name}: add a card to start` : name;
 }
 
-/** Whether the workspace is waiting for a payment method: Pay as you go chosen, Free's capacity until it's on file. */
+/** Whether the workspace is waiting for a payment method: Pay as you go chosen, nothing but adding one until it's on file. */
 export function waitingForCard(plan: WorkspacePlan | undefined): boolean {
   return plan?.status === "pending" && !plan.complimentary;
 }

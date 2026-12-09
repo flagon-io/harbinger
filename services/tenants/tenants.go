@@ -30,6 +30,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/mail"
 	"github.com/flagon-io/harbinger/internal/scope"
 	appsclient "github.com/flagon-io/harbinger/services/apps/client"
+	billingclient "github.com/flagon-io/harbinger/services/billing/client"
 	"github.com/flagon-io/harbinger/services/identity/client"
 	"github.com/flagon-io/harbinger/services/tenants/internal/store"
 )
@@ -55,6 +56,8 @@ type Service struct {
 	// billing says whether the installation bills its workspaces (WithBilling): without it, every workspace is
 	// unlimited, and no plan is offered or shown.
 	billing bool
+	// payments is billing's client: told when a workspace is deleted, so nothing of it is billed again.
+	payments *billingclient.Client
 }
 
 // New returns the service, querying through pool as the app role.

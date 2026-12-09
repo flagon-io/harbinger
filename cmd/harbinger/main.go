@@ -58,6 +58,7 @@ import (
 	"github.com/flagon-io/harbinger/services/apps"
 	appsclient "github.com/flagon-io/harbinger/services/apps/client"
 	"github.com/flagon-io/harbinger/services/billing"
+	billingclient "github.com/flagon-io/harbinger/services/billing/client"
 	"github.com/flagon-io/harbinger/services/identity"
 	identityclient "github.com/flagon-io/harbinger/services/identity/client"
 	"github.com/flagon-io/harbinger/services/tenants"
@@ -80,6 +81,8 @@ type platform struct {
 	// tenantsClient and identityClient are the edge's ways to the tenants and identity services, the same way.
 	tenantsClient  *tenantsclient.Client
 	identityClient *identityclient.Client
+	// billingClient is tenants' way to the billing service, the same way.
+	billingClient *billingclient.Client
 }
 
 func newPlatform(pool *pgxpool.Pool, sender mail.Sender, pwned identity.PwnedPasswords) platform {
@@ -88,6 +91,7 @@ func newPlatform(pool *pgxpool.Pool, sender mail.Sender, pwned identity.PwnedPas
 	p.appsClient = appsclient.New(rpc.InProcess(p.apps.Internal()))
 	p.tenantsClient = tenantsclient.New(rpc.InProcess(p.tenants.Internal()))
 	p.identityClient = identityclient.New(rpc.InProcess(p.identity.Internal()))
+	p.billingClient = billingclient.New(rpc.InProcess(p.billing.Internal()))
 	p.wire()
 	return p
 }
@@ -95,7 +99,7 @@ func newPlatform(pool *pgxpool.Pool, sender mail.Sender, pwned identity.PwnedPas
 // wire hands each service the clients of those it calls.
 func (p platform) wire() {
 	p.apps.WithPeople(p.tenantsClient, teller{p.identityClient})
-	p.tenants.WithPeople(p.identityClient).WithApps(p.appsClient)
+	p.tenants.WithPeople(p.identityClient).WithApps(p.appsClient).WithPayments(p.billingClient)
 	p.billing.WithTenants(p.tenantsClient)
 }
 
@@ -140,6 +144,9 @@ func (p platform) connect(in config.Internal) platform {
 	if u := in.URLs["identity"]; u != "" {
 		p.identityClient = identityclient.New(rpc.Remote(u, in.Token))
 	}
+	if u := in.URLs["billing"]; u != "" {
+		p.billingClient = billingclient.New(rpc.Remote(u, in.Token))
+	}
 	p.wire()
 	return p
 }
@@ -147,7 +154,7 @@ func (p platform) connect(in config.Internal) platform {
 // internal is each service's internal handler, by name: what the internal listener serves (rpc.Serve).
 func (p platform) internal() map[string]http.Handler {
 	return map[string]http.Handler{"apps": p.apps.Internal(), "identity": p.identity.Internal(),
-		"tenants": p.tenants.Internal()}
+		"tenants": p.tenants.Internal(), "billing": p.billing.Internal()}
 }
 
 // run serves the API on cfg's address and, when in.Port is set, the services' internal endpoints on theirs, until ctx

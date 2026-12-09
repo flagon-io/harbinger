@@ -257,12 +257,13 @@ install's fine print at the foot. The form is the name, the address under it, an
 workspaces, the plan, as cards to choose between; one you can't choose (Free, when you own a Free workspace already)
 is shown, disabled, saying why. `?plan=free` or `?plan=pay-as-you-go` chooses one to start, where it's open to you.
 Free, or no plan, makes the workspace and lands in it. Pay as you go makes it, then goes to the payment provider's
-hosted page to add a card; back in the workspace, a notice says the card is being confirmed, and that until it is the
-workspace has Free's limits. Your first workspace is welcomed as the step after signing up, and an invitation waiting
+hosted page to add a card; back in the workspace, a notice says the card is being confirmed, and that the workspace
+starts once it is. Until then it has just enough to add a card: its owner alone, and nothing metered. Your first
+workspace is welcomed as the step after signing up, and an invitation waiting
 for you is under the form.
 
-While a workspace waits for its card (Pay as you go, pending), every page of it says so over the page, with the way to
-Billing for its owners.
+While a workspace waits for its card (Pay as you go, pending), every page of it says so over the page: add a card to
+start, with the way to Billing for its owners. Inviting someone to it is refused, saying the same.
 
 A workspace's own sidebar lists the core's places, the same in every workspace before any module is installed
 (`web/app/app/[workspace]/nav.ts`): Overview; Modules, which says none are installed yet and that they come later;

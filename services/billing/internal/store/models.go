@@ -16,6 +16,7 @@ type BillingAccount struct {
 	PaymentMethodID *string
 	CardBrand       *string
 	CardLast4       *string
+	PaymentMethodAt *time.Time
 	CreatedAt       time.Time
 	UpdatedAt       time.Time
 }

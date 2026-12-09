@@ -53,8 +53,8 @@ export type Workspace = {
 export type PlanId = "free" | "pay_as_you_go";
 
 /**
- * Where a workspace's plan stands: pending is Pay as you go chosen, its payment method not yet on file, with Free's
- * capacity until it is. complimentary is capacity the install's operators granted it without payment.
+ * Where a workspace's plan stands: pending is Pay as you go chosen, its payment method not yet on file, with just enough
+ * to add one until it is (its owner alone, nothing metered). complimentary is capacity the install's operators granted it without payment.
  */
 export type WorkspacePlan = {
   id: PlanId;

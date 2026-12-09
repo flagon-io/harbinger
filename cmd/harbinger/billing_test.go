@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -11,6 +12,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 	"uuid"
 
 	"github.com/jackc/pgx/v5"
@@ -34,7 +36,10 @@ type fakeProvider struct {
 	customers map[string]uuid.UUID
 	defaults  map[string]string
 	detached  []string
+	deleted   []string
 	events    map[string]billing.Event
+	// detachFails makes Detach fail, as the provider being down would.
+	detachFails bool
 }
 
 func newFakeProvider() *fakeProvider {
@@ -64,8 +69,37 @@ func (f *fakeProvider) UseByDefault(_ context.Context, customer, pm string) erro
 func (f *fakeProvider) Detach(_ context.Context, pm string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.detachFails {
+		return errors.New("the provider is down")
+	}
 	f.detached = append(f.detached, pm)
 	return nil
+}
+
+func (f *fakeProvider) DeleteCustomer(_ context.Context, customer string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.deleted = append(f.deleted, customer)
+	return nil
+}
+
+func (f *fakeProvider) defaultOf(customer string) string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.defaults[customer]
+}
+
+func (f *fakeProvider) wasDetached(pm string) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Contains(f.detached, pm)
+}
+
+// setup is a finished setup's event for w's customer, putting pm on file, made at the provider at when.
+func (f *fakeProvider) setup(w tenants.Workspace, pm string, when time.Time) billing.Event {
+	id := uuid.MustParse(w.ID)
+	return billing.Event{Kind: billing.EventSetupCompleted, Workspace: id, Customer: f.customerOf(id),
+		PaymentMethod: pm, Card: billing.Card{Brand: "visa", Last4: "4242"}, At: when.UTC().Truncate(time.Second)}
 }
 
 func (f *fakeProvider) ParseEvent(_ context.Context, payload []byte, signature string) (billing.Event, error) {
@@ -277,16 +311,63 @@ func TestFreeIsOnePerOwner(t *testing.T) {
 	}
 }
 
+// A workspace waiting for its card is no way around Free's one per owner: however many someone makes, each has its
+// owner alone and no allowance of anything, and says to add a card to start. Its card on file, it's Pay as you go's.
+func TestPendingIsNoFreeWorkspace(t *testing.T) {
+	t.Parallel()
+	a, f := billed(t)
+	ps := a.seedPeople(t, map[string][]seed.Membership{"Alice": nil})
+	alice := ps["Alice"].Token
+	_, _ = a.create(alice, "Free", "")
+	var waiting []tenants.Workspace
+	for _, name := range []string{"One", "Two", "Three"} {
+		code, w := a.create(alice, name, "")
+		if code != 201 || w.Plan.Status != entitlements.Pending {
+			t.Fatalf("%s: %d %+v; want Pay as you go pending", name, code, w.Plan)
+		}
+		waiting = append(waiting, w)
+	}
+	for _, w := range waiting {
+		e := a.entitlementsOf(alice, w)
+		if limit, used := membersLimit(e); limit != "1" || used != 1 || e.PastAllowance != entitlements.Pause {
+			t.Errorf("%s, pending: members %s, used %d, past the allowance %s; want 1, 1, pause", w.Name, limit, used,
+				e.PastAllowance)
+		}
+		for _, al := range e.Allowances {
+			if al.Monthly == nil || *al.Monthly != 0 {
+				t.Errorf("%s, pending: %s allowance %v, want 0", w.Name, al.Meter, al.Monthly)
+			}
+		}
+		rec := a.do(alice, http.MethodPost, "/workspaces/"+w.ID+"/invitations",
+			`{"email":"`+address("p")+`","role":"member"}`)
+		if rec.Code != 422 || !strings.Contains(rec.Body.String(), "waiting for a payment method") {
+			t.Errorf("%s, pending: inviting someone: %d %s; want 422, add a card to start", w.Name, rec.Code, rec.Body)
+		}
+	}
+	// One of them gets its card: Pay as you go's, and the others still wait.
+	if code := a.startSetup(alice, waiting[0]); code != 201 {
+		t.Fatalf("starting a setup: %d", code)
+	}
+	if code := a.send(f, f.setup(waiting[0], "pm_one", time.Now()), "signed"); code != 204 {
+		t.Fatalf("the setup's event: %d", code)
+	}
+	if limit, _ := membersLimit(a.entitlementsOf(alice, waiting[0])); limit != "none" {
+		t.Errorf("with its card on file: members %s, want none", limit)
+	}
+	if limit, _ := membersLimit(a.entitlementsOf(alice, waiting[1])); limit != "1" {
+		t.Errorf("beside it, still pending: members %s, want 1", limit)
+	}
+}
+
 // The members limit, at its edges, under every kind of entitlements, with two workspaces side by side: three people
-// on Free (and Pay as you go still pending), members and open invitations counted together; none on Pay as you go,
-// complimentary or without billing. Accepting counts only members. Workspaces never count each other's people.
+// on Free, members and open invitations counted together; none on Pay as you go, complimentary or without billing.
+// Accepting counts only members. Workspaces never count each other's people.
 func TestMembersLimit(t *testing.T) {
 	t.Parallel()
 	a, f := billed(t)
 	ps := a.seedPeople(t, map[string][]seed.Membership{"Alice": nil, "Bob": nil})
 	alice := ps["Alice"].Token
 	_, free := a.create(alice, "Free", "")
-	_, pending := a.create(alice, "Pending", "pay_as_you_go")
 	_, paying := a.create(alice, "Paying", "pay_as_you_go")
 	_, comp := a.create(alice, "Comp", "pay_as_you_go")
 	_, unlimited := a.create(alice, "Unlimited", "pay_as_you_go")
@@ -309,7 +390,7 @@ func TestMembersLimit(t *testing.T) {
 	for _, tc := range []struct {
 		w     tenants.Workspace
 		limit string
-	}{{free, "3"}, {pending, "3"}, {paying, "none"}, {comp, "none"}, {unlimited, "none"}} {
+	}{{free, "3"}, {paying, "none"}, {comp, "none"}, {unlimited, "none"}} {
 		if limit, used := membersLimit(a.entitlementsOf(alice, tc.w)); limit != tc.limit || used != 1 {
 			t.Errorf("%s: members limit %s, used %d; want %s, 1", tc.w.Name, limit, used, tc.limit)
 		}
@@ -388,6 +469,21 @@ func (a *platformAPI) startSetup(token string, w tenants.Workspace) int {
 		`{"return_path":"/`+w.Slug+`"}`).Code
 }
 
+// onFile is the payment method on file for w, as its owner lists it: its ID, or "" for none.
+func (a *platformAPI) onFile(token string, w tenants.Workspace) string {
+	a.t.Helper()
+	var methods []billing.PaymentMethod
+	rec := a.do(token, http.MethodGet, "/workspaces/"+w.ID+"/payment-methods", "")
+	if rec.Code != http.StatusOK {
+		a.t.Fatalf("listing %s's payment methods: %d %s", w.Name, rec.Code, rec.Body)
+	}
+	decodeJSON(a.t, rec, &methods)
+	if len(methods) == 0 {
+		return ""
+	}
+	return methods[0].ID
+}
+
 func (a *platformAPI) planOf(token string, w tenants.Workspace) *tenants.WorkspacePlan {
 	a.t.Helper()
 	var got tenants.Workspace
@@ -406,9 +502,17 @@ func TestPaymentMethods(t *testing.T) {
 	_, acme := a.create(alice, "Acme", "pay_as_you_go")
 	_, globex := a.create(bob, "Globex", "")
 	acmeID := uuid.MustParse(acme.ID)
+	// Pending, Acme has room for Alice alone: an operator's grant, given and taken back, lets Dan in as a member, and
+	// Acme keeps him, waiting for its card.
+	if _, err := a.p.tenants.SetComplimentary(t.Context(), acmeID, entitlements.GrantUnlimited); err != nil {
+		t.Fatal(err)
+	}
 	code, inv := a.invite(alice, asSeed(acme), `{"user_id":"`+ps["Dan"].ID.String()+`","role":"member"}`)
 	if code != 201 || a.do(ps["Dan"].Token, http.MethodPost, "/invitations/"+inv.ID+"/acceptances", "").Code != 201 {
 		t.Fatal("Dan joining Acme")
+	}
+	if _, err := a.p.tenants.SetComplimentary(t.Context(), acmeID, entitlements.GrantNone); err != nil {
+		t.Fatal(err)
 	}
 
 	for name, tc := range map[string]struct {
@@ -444,7 +548,7 @@ func TestPaymentMethods(t *testing.T) {
 	}
 
 	onFile := billing.Event{Kind: billing.EventSetupCompleted, Workspace: acmeID, Customer: customer,
-		PaymentMethod: "pm_one", Card: billing.Card{Brand: "visa", Last4: "4242"}}
+		PaymentMethod: "pm_one", Card: billing.Card{Brand: "visa", Last4: "4242"}, At: time.Now().Add(-time.Hour).UTC().Truncate(time.Second)}
 	if code := a.send(f, onFile, "forged"); code != http.StatusBadRequest {
 		t.Errorf("an unsigned event: %d, want 400", code)
 	}
@@ -476,9 +580,15 @@ func TestPaymentMethods(t *testing.T) {
 	}
 	// A replacement detaches the one before.
 	replaced := onFile
-	replaced.PaymentMethod, replaced.Card.Last4 = "pm_two", "1881"
+	replaced.PaymentMethod, replaced.Card.Last4, replaced.At = "pm_two", "1881", onFile.At.Add(time.Minute)
 	if code := a.send(f, replaced, "signed"); code != 204 || !slices.Contains(f.detached, "pm_one") {
 		t.Errorf("a replacement: %d, detached %v", code, f.detached)
+	}
+	// The first setup's event, late or replayed after the replacement: answered, and believed of nothing.
+	if code := a.send(f, onFile, "signed"); code != 204 || a.onFile(alice, acme) != "pm_two" ||
+		f.defaultOf(customer) != "pm_two" {
+		t.Errorf("the replaced setup's event again: %d, on file %q, default %q; want pm_two kept", code,
+			a.onFile(alice, acme), f.defaultOf(customer))
 	}
 	// Alice owns no Free workspace, so removing it moves Acme to Free.
 	if rec := a.do(ps["Dan"].Token, http.MethodDelete, "/workspaces/"+acme.ID+"/payment-methods/pm_two", ""); rec.Code != 403 {
@@ -490,9 +600,15 @@ func TestPaymentMethods(t *testing.T) {
 	if p := a.planOf(alice, acme); p.ID != entitlements.Free || !slices.Contains(f.detached, "pm_two") {
 		t.Errorf("after removing it: %+v, detached %v", p, f.detached)
 	}
+	// The removed card's own event, replayed: it stays off, and Acme stays on Free.
+	if code := a.send(f, replaced, "signed"); code != 204 || a.onFile(alice, acme) != "" ||
+		a.planOf(alice, acme).ID != entitlements.Free {
+		t.Errorf("the removed card's event again: %d, on file %q, %+v", code, a.onFile(alice, acme),
+			a.planOf(alice, acme))
+	}
 	// Back on file, and a second workspace of Alice's on Free: removing Acme's is refused, and the card stays.
 	again := onFile
-	again.PaymentMethod = "pm_three"
+	again.PaymentMethod, again.At = "pm_three", onFile.At.Add(2*time.Minute)
 	if code := a.send(f, again, "signed"); code != 204 {
 		t.Fatalf("on file again: %d", code)
 	}
@@ -555,8 +671,8 @@ func TestComplimentary(t *testing.T) {
 	if limit, _ := membersLimit(a.entitlementsOf(alice, acme)); limit != "none" {
 		t.Errorf("granted unlimited: members limit %s", limit)
 	}
-	if limit, _ := membersLimit(a.entitlementsOf(alice, globex)); limit != "3" {
-		t.Errorf("the workspace beside it: members limit %s, want 3", limit)
+	if limit, _ := membersLimit(a.entitlementsOf(alice, globex)); limit != "1" {
+		t.Errorf("the workspace beside it: members limit %s, want 1, pending its card", limit)
 	}
 	// Complimentary isn't Free: Alice may own a Free workspace beside it.
 	if got := a.plans(alice); !got[0].Available {
@@ -584,5 +700,199 @@ func TestComplimentary(t *testing.T) {
 	}
 	if _, err := a.p.tenants.SetComplimentary(t.Context(), uuid.NewV7(), entitlements.GrantUnlimited); err == nil {
 		t.Error("granting a workspace that isn't there: no error")
+	}
+}
+
+// sendRaw delivers body to the events endpoint as it is, with signature as its signature header, or none when nil:
+// the answer's status.
+func (a *platformAPI) sendRaw(body string, signature *string) int {
+	a.t.Helper()
+	req := httptest.NewRequest(http.MethodPost, "/billing-events", strings.NewReader(body))
+	req.RemoteAddr = netip.AddrPortFrom(netip.MustParseAddr(newClient()), 40000).String()
+	req.Header.Set("Content-Type", "application/json")
+	if signature != nil {
+		req.Header.Set("Stripe-Signature", *signature)
+	}
+	rec := httptest.NewRecorder()
+	a.h.ServeHTTP(rec, req)
+	return rec.Code
+}
+
+// The signature is checked before anything is read: unsigned or forged is 400 whatever the body, never a schema's
+// 422 telling someone who can't sign what a valid event looks like.
+func TestEventsSignedFirst(t *testing.T) {
+	t.Parallel()
+	a, _ := billed(t)
+	forged := "t=1,v1=00"
+	for name, tc := range map[string]struct {
+		body      string
+		signature *string
+	}{
+		"malformed, unsigned":       {`{"id":`, nil},
+		"malformed, forged":         {`{"id":`, &forged},
+		"the wrong shape, unsigned": {`{"id":42,"type":["x"],"data":"nope"}`, nil},
+		"the wrong shape, forged":   {`{"id":42,"type":["x"],"data":"nope"}`, &forged},
+		"empty, unsigned":           {``, nil},
+		"well formed, unsigned":     {`{"id":"evt_1","type":"setup_intent.succeeded","data":{"object":{}}}`, nil},
+	} {
+		if code := a.sendRaw(tc.body, tc.signature); code != http.StatusBadRequest {
+			t.Errorf("%s: %d, want 400", name, code)
+		}
+	}
+}
+
+// A removal that can't take the card off at the provider leaves the workspace on Pay as you go with its card on
+// file, never on Free with a card kept; tried again, it goes through.
+func TestCardRemovalFailsSafe(t *testing.T) {
+	t.Parallel()
+	a, f := billed(t)
+	ps := a.seedPeople(t, map[string][]seed.Membership{"Alice": nil, "Bob": nil})
+	alice, bob := ps["Alice"].Token, ps["Bob"].Token
+	_, acme := a.create(alice, "Acme", "pay_as_you_go")
+	_, globex := a.create(bob, "Globex", "pay_as_you_go")
+	for _, c := range []struct {
+		token, pm string
+		w         tenants.Workspace
+	}{{alice, "pm_acme", acme}, {bob, "pm_globex", globex}} {
+		a.startSetup(c.token, c.w)
+		if code := a.send(f, f.setup(c.w, c.pm, time.Now()), "signed"); code != 204 {
+			t.Fatalf("%s's card: %d", c.w.Name, code)
+		}
+	}
+	f.mu.Lock()
+	f.detachFails = true
+	f.mu.Unlock()
+	if rec := a.do(alice, http.MethodDelete, "/workspaces/"+acme.ID+"/payment-methods/pm_acme", ""); rec.Code < 500 {
+		t.Errorf("removing it with the provider down: %d, want 5xx", rec.Code)
+	}
+	if p := a.planOf(alice, acme); p.ID != entitlements.PayAsYouGo || p.Status != entitlements.Active ||
+		a.onFile(alice, acme) != "pm_acme" {
+		t.Errorf("after a failed removal: %+v, on file %q; want Pay as you go, its card kept", p, a.onFile(alice, acme))
+	}
+	f.mu.Lock()
+	f.detachFails = false
+	f.mu.Unlock()
+	if rec := a.do(alice, http.MethodDelete, "/workspaces/"+acme.ID+"/payment-methods/pm_acme", ""); rec.Code != 204 {
+		t.Fatalf("removing it again: %d %s", rec.Code, rec.Body)
+	}
+	if p := a.planOf(alice, acme); p.ID != entitlements.Free || a.onFile(alice, acme) != "" || !f.wasDetached("pm_acme") {
+		t.Errorf("after removing it: %+v, on file %q", p, a.onFile(alice, acme))
+	}
+	// Bob's, beside it, never moved.
+	if p := a.planOf(bob, globex); p.ID != entitlements.PayAsYouGo || a.onFile(bob, globex) != "pm_globex" {
+		t.Errorf("Bob's workspace: %+v", p)
+	}
+}
+
+// Two setups' events for one workspace, at once and in either order, leave the later setup's card on file, the
+// customer's default, and the workspace on Pay as you go: the provider is called outside the account's lock, and
+// converges on what's on file.
+func TestSetupsAtOnce(t *testing.T) {
+	t.Parallel()
+	a, f := billed(t)
+	ps := a.seedPeople(t, map[string][]seed.Membership{"Alice": nil})
+	alice := ps["Alice"].Token
+	for i := range 6 {
+		_, w := a.create(alice, fmt.Sprintf("Ws%d", i), "pay_as_you_go")
+		a.startSetup(alice, w)
+		older, newer := f.setup(w, "pm_older", time.Now().Add(-time.Minute)), f.setup(w, "pm_newer", time.Now())
+		codes := make([]int, 2)
+		var wg sync.WaitGroup
+		for j, ev := range []billing.Event{older, newer} {
+			wg.Go(func() { codes[j] = a.send(f, ev, "signed") })
+		}
+		wg.Wait()
+		customer := f.customerOf(uuid.MustParse(w.ID))
+		if codes[0] != 204 || codes[1] != 204 || a.onFile(alice, w) != "pm_newer" ||
+			f.defaultOf(customer) != "pm_newer" || a.planOf(alice, w).Status != entitlements.Active {
+			t.Errorf("%s: %v, on file %q, default %q, %+v; want the newer card everywhere", w.Name, codes,
+				a.onFile(alice, w), f.defaultOf(customer), a.planOf(alice, w))
+		}
+	}
+}
+
+// Deleting a workspace deletes its customer at the provider, with its card, and its account; a card added to a
+// workspace that's gone comes off at once, and the event is answered 204. Another workspace's billing is untouched.
+func TestDeletingForgetsBilling(t *testing.T) {
+	t.Parallel()
+	a, f := billed(t)
+	ps := a.seedPeople(t, map[string][]seed.Membership{"Alice": nil})
+	alice := ps["Alice"].Token
+	_, acme := a.create(alice, "Acme", "pay_as_you_go")
+	_, globex := a.create(alice, "Globex", "pay_as_you_go")
+	for _, w := range []tenants.Workspace{acme, globex} {
+		a.startSetup(alice, w)
+		if code := a.send(f, f.setup(w, "pm_"+w.Name, time.Now()), "signed"); code != 204 {
+			t.Fatalf("%s's card: %d", w.Name, code)
+		}
+	}
+	acmeCustomer := f.customerOf(uuid.MustParse(acme.ID))
+	if rec := a.do(alice, http.MethodDelete, "/workspaces/"+acme.ID+"?confirm="+acme.Slug, ""); rec.Code != 204 {
+		t.Fatalf("deleting Acme: %d %s", rec.Code, rec.Body)
+	}
+	f.mu.Lock()
+	deleted := slices.Clone(f.deleted)
+	f.mu.Unlock()
+	if !slices.Equal(deleted, []string{acmeCustomer}) {
+		t.Errorf("customers deleted: %v, want Acme's alone", deleted)
+	}
+	var accounts int
+	err := database.InTenant(t.Context(), a.db, uuid.MustParse(acme.ID), func(tx pgx.Tx) error {
+		return tx.QueryRow(t.Context(), `SELECT count(*) FROM billing.accounts`).Scan(&accounts)
+	})
+	if err != nil || accounts != 0 {
+		t.Errorf("Acme's account after deleting it: %d (%v), want gone", accounts, err)
+	}
+	if a.onFile(alice, globex) != "pm_Globex" {
+		t.Error("Globex's card went with Acme")
+	}
+
+	// A workspace deleted while billing was off keeps its account; its card's late event finds the workspace gone.
+	_, initech := a.create(alice, "Initech", "pay_as_you_go")
+	a.startSetup(alice, initech)
+	late := f.setup(initech, "pm_late", time.Now())
+	a.p.billing.WithProvider(nil)
+	if rec := a.do(alice, http.MethodDelete, "/workspaces/"+initech.ID+"?confirm="+initech.Slug, ""); rec.Code != 204 {
+		t.Fatalf("deleting Initech: %d %s", rec.Code, rec.Body)
+	}
+	a.p.billing.WithProvider(f)
+	if code := a.send(f, late, "signed"); code != 204 || !f.wasDetached("pm_late") {
+		t.Errorf("a card for a workspace that's gone: %d, detached %v; want 204, and it detached", code,
+			f.wasDetached("pm_late"))
+	}
+}
+
+// Taking an operator's grant back from a workspace on Free makes it count toward its owners' one again: where one owns
+// another on Free, it goes to Pay as you go pending instead, so no one owns two. Where none does, it stays on Free.
+func TestComplimentaryTakenBack(t *testing.T) {
+	t.Parallel()
+	a, _ := billed(t)
+	ps := a.seedPeople(t, map[string][]seed.Membership{"Alice": nil, "Bob": nil})
+	alice, bob := ps["Alice"].Token, ps["Bob"].Token
+	_, comp := a.create(alice, "Comp", "")
+	if _, err := a.p.tenants.SetComplimentary(t.Context(), uuid.MustParse(comp.ID),
+		entitlements.GrantUnlimited); err != nil {
+		t.Fatal(err)
+	}
+	if code, w := a.create(alice, "Second", "free"); code != 201 || w.Plan.ID != entitlements.Free {
+		t.Fatalf("Alice's Free workspace beside the complimentary one: %d", code)
+	}
+	w, err := a.p.tenants.SetComplimentary(t.Context(), uuid.MustParse(comp.ID), entitlements.GrantNone)
+	if err != nil || w.Plan != string(entitlements.PayAsYouGo) || w.PlanStatus != string(entitlements.Pending) {
+		t.Errorf("taking the grant back with Free taken: %s %s (%v); want Pay as you go pending", w.Plan,
+			w.PlanStatus, err)
+	}
+	if limit, _ := membersLimit(a.entitlementsOf(alice, comp)); limit != "1" {
+		t.Errorf("after the grant is taken back: members %s, want 1, waiting for a card", limit)
+	}
+	// Bob owns no other: his stays on Free.
+	_, bobs := a.create(bob, "Bobs", "")
+	if _, err := a.p.tenants.SetComplimentary(t.Context(), uuid.MustParse(bobs.ID),
+		entitlements.GrantPayAsYouGo); err != nil {
+		t.Fatal(err)
+	}
+	w, err = a.p.tenants.SetComplimentary(t.Context(), uuid.MustParse(bobs.ID), entitlements.GrantNone)
+	if err != nil || w.Plan != string(entitlements.Free) || w.PlanStatus != string(entitlements.Active) {
+		t.Errorf("taking Bob's grant back: %s %s (%v); want Free", w.Plan, w.PlanStatus, err)
 	}
 }

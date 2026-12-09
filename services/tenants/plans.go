@@ -17,6 +17,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/httpapi"
 	"github.com/flagon-io/harbinger/internal/scope"
 	"github.com/flagon-io/harbinger/internal/securitylog"
+	billingclient "github.com/flagon-io/harbinger/services/billing/client"
 	"github.com/flagon-io/harbinger/services/tenants/internal/store"
 )
 
@@ -25,6 +26,12 @@ import (
 // capped: what a self-hosted installation gets.
 func (s *Service) WithBilling(on bool) *Service {
 	s.billing = on
+	return s
+}
+
+// WithPayments is the service telling billing, through its client, when a workspace is deleted.
+func (s *Service) WithPayments(c *billingclient.Client) *Service {
+	s.payments = c
 	return s
 }
 
@@ -45,7 +52,7 @@ func (s *Service) standing(plan, status string, complimentary *string) entitleme
 // WorkspacePlan is a workspace's plan, as the API shows it where the installation bills.
 type WorkspacePlan struct {
 	ID     entitlements.PlanID `json:"id" enum:"free,pay_as_you_go" doc:"The plan: free, or pay_as_you_go." example:"pay_as_you_go"`
-	Status entitlements.Status `json:"status" enum:"active,pending" doc:"Where it stands: active, or pending, Pay as you go chosen and its payment method not yet on file, which has Free's capacity until it is." example:"active"`
+	Status entitlements.Status `json:"status" enum:"active,pending" doc:"Where it stands: active, or pending, Pay as you go chosen and its payment method not yet on file. A pending workspace has just enough to add one: its owner alone, and nothing metered." example:"active"`
 	// Complimentary is an operator's grant, which wins over the plan.
 	Complimentary entitlements.Grant `json:"complimentary,omitempty" required:"false" enum:"pay_as_you_go,unlimited" doc:"Capacity the installation's operators granted it without payment, over its plan: pay_as_you_go, or unlimited. Absent when there's none." example:"unlimited"`
 }
@@ -253,6 +260,12 @@ func (s *Service) onFree(w store.TenantsWorkspace) bool {
 	return s.billing && w.Plan == string(entitlements.Free) && w.Complimentary == nil
 }
 
+// waiting says whether a workspace is waiting for its payment method, with only Waiting's entitlements: where the
+// installation bills, Pay as you go pending, with no operator's grant.
+func (s *Service) waiting(w store.TenantsWorkspace) bool {
+	return s.billing && w.PlanStatus == string(entitlements.Pending) && w.Complimentary == nil
+}
+
 // checkNewOwner refuses making someone an owner of a workspace on Free when they own one on Free already: one of the
 // two moves to Pay as you go first. In the members' transaction, last before the change.
 func (s *Service) checkNewOwner(ctx context.Context, q *store.Queries, w store.TenantsWorkspace, user uuid.UUID) error {
@@ -287,6 +300,10 @@ func (s *Service) checkHeadcount(ctx context.Context, q *store.Queries, w store.
 	if e.Allows("members", used+1) {
 		return nil
 	}
+	if s.waiting(w) {
+		return huma.Error422UnprocessableEntity("This workspace is waiting for a payment method: its owners can add " +
+			"one in its billing settings to start it, and then invite people.")
+	}
 	return huma.Error422UnprocessableEntity(fmt.Sprintf("This workspace has room for %d members, open invitations "+
 		"included, and it's full. Its owners can add a payment method in its billing settings for unlimited "+
 		"members.", limit))
@@ -294,8 +311,8 @@ func (s *Service) checkHeadcount(ctx context.Context, q *store.Queries, w store.
 
 // MovePlan moves a workspace's plan, or where it stands: the billing service's, through the internal endpoint, when a
 // payment method goes on file or comes off. Moving to Free checks each owner may own one more on Free; when one owns
-// one already, it's errFreeTaken, unless orPending, when it moves to Pay as you go pending instead: no card, so
-// Free's capacity, and nothing lost. by is who asked, or nil for the provider's word. The workspace as it is after.
+// one already, it's errFreeTaken, unless orPending, when it moves to Pay as you go pending instead: no card, so just
+// enough to add one, and nothing lost. by is who asked, or nil for the provider's word. The workspace as it is after.
 func (s *Service) MovePlan(ctx context.Context, workspace uuid.UUID, plan entitlements.PlanID,
 	status entitlements.Status, orPending bool, by uuid.UUID) (store.TenantsWorkspace, error) {
 	if _, ok := entitlements.PlanByID(plan); !ok || (status != entitlements.Active && status != entitlements.Pending) ||
@@ -313,22 +330,15 @@ func (s *Service) MovePlan(ctx context.Context, workspace uuid.UUID, plan entitl
 			return err
 		}
 		if plan == entitlements.Free && before.Complimentary == nil {
-			owners, err := q.Owners(ctx)
+			open, err := freeOpenToOwners(ctx, q, workspace)
 			if err != nil {
 				return err
 			}
-			for _, owner := range owners {
-				slug, err := claimFree(ctx, q, owner, workspace)
-				if err != nil {
-					return err
-				}
-				if slug != "" && !orPending {
-					return errFreeTaken
-				}
-				if slug != "" {
-					plan, status = entitlements.PayAsYouGo, entitlements.Pending
-					break
-				}
+			if !open && !orPending {
+				return errFreeTaken
+			}
+			if !open {
+				plan, status = entitlements.PayAsYouGo, entitlements.Pending
 			}
 		}
 		after, err = q.SetPlan(ctx, store.SetPlanParams{Plan: string(plan), PlanStatus: string(status)})
@@ -340,9 +350,27 @@ func (s *Service) MovePlan(ctx context.Context, workspace uuid.UUID, plan entitl
 	return after, err
 }
 
+// freeOpenToOwners says whether every owner of the transaction's workspace may own it on Free: none owns another on
+// Free. Under the members' lock (the caller's) and each owner's (claimFree's), so two moves at once can't both pass.
+func freeOpenToOwners(ctx context.Context, q *store.Queries, workspace uuid.UUID) (bool, error) {
+	owners, err := q.Owners(ctx)
+	if err != nil {
+		return false, err
+	}
+	for _, owner := range owners {
+		slug, err := claimFree(ctx, q, owner, workspace)
+		if err != nil || slug != "" {
+			return false, err
+		}
+	}
+	return true, nil
+}
+
 // SetComplimentary grants a workspace capacity without payment, or takes it back (entitlements.GrantNone): an
 // installation's operator's, from the command line (harbinger complimentary), never the workspace's own. Recorded in
-// its security log with no person as the actor. The workspace as it is after.
+// its security log with no person as the actor. Taking a grant back from a workspace on Free makes it count toward
+// its owners' one again: where one of them owns another on Free already, it moves to Pay as you go pending instead,
+// as MovePlan does, so no one is left owning two. The workspace as it is after.
 func (s *Service) SetComplimentary(ctx context.Context, workspace uuid.UUID, g entitlements.Grant) (
 	store.TenantsWorkspace, error) {
 	if g != entitlements.GrantNone && g != entitlements.GrantPayAsYouGo && g != entitlements.GrantUnlimited {
@@ -357,14 +385,32 @@ func (s *Service) SetComplimentary(ctx context.Context, workspace uuid.UUID, g e
 	var after store.TenantsWorkspace
 	err := database.InTenant(ctx, s.pool, workspace, func(tx pgx.Tx) (err error) {
 		q := store.New(tx)
-		if _, err = q.CurrentWorkspace(ctx); err != nil {
+		if err := q.LockMembers(ctx); err != nil {
+			return err
+		}
+		before, err := q.CurrentWorkspace(ctx)
+		if err != nil {
 			return err
 		}
 		if after, err = q.SetComplimentary(ctx, value); err != nil {
 			return err
 		}
-		return record(ctx, tx, workspace, securitylog.Event{Action: action,
-			Subjects: map[string]uuid.UUID{"workspace_id": workspace}})
+		if err := record(ctx, tx, workspace, securitylog.Event{Action: action,
+			Subjects: map[string]uuid.UUID{"workspace_id": workspace}}); err != nil {
+			return err
+		}
+		if value != nil || before.Complimentary == nil || before.Plan != string(entitlements.Free) {
+			return nil
+		}
+		open, err := freeOpenToOwners(ctx, q, workspace)
+		if err != nil || open {
+			return err
+		}
+		if after, err = q.SetPlan(ctx, store.SetPlanParams{Plan: string(entitlements.PayAsYouGo),
+			PlanStatus: string(entitlements.Pending)}); err != nil {
+			return err
+		}
+		return record(ctx, tx, workspace, securitylog.Event{Action: securitylog.PlanChanged})
 	})
 	return after, err
 }
