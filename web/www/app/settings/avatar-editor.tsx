@@ -179,14 +179,9 @@ function Preview({ source, zoom }: { source: ImageBitmap; zoom: number }) {
   }, [source, zoom]);
   return (
     <div className="flex justify-center">
-      <canvas
-        ref={canvas}
-        width={256}
-        height={256}
-        role="img"
-        aria-label="Your new picture, as it will be shown"
-        className="size-48 rounded-full border bg-muted"
-      />
+      <div role="img" aria-label="Your new picture, as it will be shown">
+        <canvas ref={canvas} width={256} height={256} aria-hidden className="size-48 rounded-full border bg-muted" />
+      </div>
     </div>
   );
 }
