@@ -110,7 +110,7 @@ export default function Product() {
       <Related
         links={[
           { href: "/cloud", title: "Harbinger Cloud", line: "The suite, run for you." },
-          { href: "/open-source", title: "Open source", line: "Every module, on your own servers." },
+          { href: "/pricing", title: "Pricing", line: "Free every month, then pay for what you use." },
           { href: "/changelog", title: "Changelog", line: "What's arrived so far." },
         ]}
       />

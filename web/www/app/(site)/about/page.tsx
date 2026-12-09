@@ -9,8 +9,7 @@ import { publicPage } from "@/lib/metadata";
 
 export const metadata: Metadata = publicPage({
   title: "About",
-  description:
-    "Harbinger is a product of Flagon, Inc.: why it exists, what the name means, and how an open source business suite and a hosted cloud fit together.",
+  description: "Harbinger is a product of Flagon, Inc.: why it exists, what the name means, and who builds it.",
   path: "/about",
 });
 
@@ -35,9 +34,8 @@ export default function About() {
             when you need more, and keep your other tools connected until you&apos;re ready to let them go.
           </p>
           <p>
-            It&apos;s open source because a business shouldn&apos;t have to trust a black box with how it runs, and
-            every feature is on every plan because security shouldn&apos;t be an upsell. It has a hosted cloud because
-            most businesses would rather not run servers, and because that&apos;s what pays for the work.
+            Every feature is on every workspace because security shouldn&apos;t be an upsell, and it runs on Harbinger
+            Cloud because a business should spend its time on its customers, not on servers.
           </p>
         </div>
       </Section>

@@ -26,7 +26,6 @@ export const issuesUrl = `${repoUrl}/issues`;
 export const mainLinks = [
   { label: "Product", href: "/platform" },
   { label: "Pricing", href: "/pricing" },
-  { label: "Open source", href: "/open-source" },
 ] as const;
 
 /**
