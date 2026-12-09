@@ -8,11 +8,11 @@ import { log } from "@harbinger/config/log";
 
 import { apiCallFields, logsApiCalls } from "./api-log";
 import { forwardedClient } from "./client-ip";
-import { ApiUnavailableError, only, settle, signedInUser, type Result } from "./result";
+import { ApiUnavailableError, settle, signedInUser, type Result } from "./result";
 import { withReturnTo } from "./return-to";
 import { SESSION_COOKIE, SESSION_REFUSED_PATH } from "./session";
 import type { Scope } from "./tokens";
-import { workspaceFromList } from "./workspaces";
+import { workspaceFound, workspaceFromList } from "./workspaces";
 
 export type { Result };
 
@@ -43,6 +43,43 @@ export type Workspace = {
   name: string;
   role: "owner" | "admin" | "member";
   created_at: string;
+};
+
+/** Someone in a workspace, with what identity says of them, as everyone in it sees them. */
+export type Member = {
+  id: string;
+  name: string | null;
+  email: string;
+  avatar_url: string | null;
+  role: Workspace["role"];
+  joined_at: string;
+};
+
+/** An invitation to a workspace waiting for its answer, as its owners and admins see it: to an address or an account. */
+export type Invitation = {
+  id: string;
+  email: string | null;
+  user_id: string | null;
+  invitee_name: string | null;
+  role: Workspace["role"];
+  invited_by: string;
+  invited_by_name: string | null;
+  created_at: string;
+  sent_at: string;
+  expires_at: string;
+};
+
+/** An invitation as the person it's for sees it: to what, as what, from whom, until when. */
+export type MyInvitation = {
+  id: string;
+  workspace_id: string;
+  workspace_name: string;
+  workspace_slug: string;
+  role: Workspace["role"];
+  email: string | null;
+  invited_by_name: string | null;
+  invited_by_email: string | null;
+  expires_at: string;
 };
 
 export type Session = { token: string; expires_at: string; user: User };
@@ -174,12 +211,13 @@ export async function myWorkspaces(): Promise<Workspace[]> {
 /**
  * The signed-in person's workspace at www's address for it, /<slug>, or 404 when they have none there, so someone
  * else's is the same 404 as one that doesn't exist. Found in their list (workspaceFromList), which a workspace's
- * sidebar asks for anyway: the page costs one call to the API, not two. Only someone in more than a page of
- * workspaces may need its own (GET /workspaces?slug=). The API addresses a workspace by its ID: what's in it is at
- * /workspaces/{id}/... .
+ * sidebar asks for anyway: the page costs one call to the API, not two. A slug not in it is asked for by itself
+ * (GET /workspaces?slug=), which also finds a workspace by a slug it had in the last 90 days: then the workspace's
+ * slug isn't the one asked for, and its pages redirect to it. The API addresses a workspace by its ID: what's in it
+ * is at /workspaces/{id}/... .
  */
 export const workspaceBySlug = cache(
   async (slug: string): Promise<Result<Workspace>> =>
     workspaceFromList(await workspaceList(), slug) ??
-    only(await api<Workspace[]>("GET", `/workspaces?slug=${encodeURIComponent(slug)}`), (w) => w.slug === slug),
+    workspaceFound(await api<Workspace[]>("GET", `/workspaces?slug=${encodeURIComponent(slug)}`), slug),
 );

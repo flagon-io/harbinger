@@ -1,4 +1,4 @@
-import { LayoutDashboardIcon, type LucideIcon } from "lucide-react";
+import { LayoutDashboardIcon, type LucideIcon, SettingsIcon } from "lucide-react";
 
 import type { NavItem } from "@/lib/nav";
 
@@ -7,3 +7,11 @@ import type { NavItem } from "@/lib/nav";
 export const workspaceNav: readonly NavItem<LucideIcon>[] = [
   { id: "overview", label: "Overview", path: "", icon: LayoutDashboardIcon },
 ];
+
+// The way into the workspace's settings, below its pages: settings have a sidebar of their own (settings/layout.tsx).
+export const settingsNav: NavItem<LucideIcon> = {
+  id: "settings",
+  label: "Settings",
+  path: "settings",
+  icon: SettingsIcon,
+};

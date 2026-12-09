@@ -32,7 +32,7 @@ import {
 import { type Account, AccountAvatar, AccountMenuRoot, AccountName } from "@/app/_shell/account-menu";
 import { activeNavItem, navHref } from "@/lib/nav";
 
-import { workspaceNav } from "./nav";
+import { settingsNav, workspaceNav } from "./nav";
 
 // The workspace's slug, from the address, read here in the browser's router rather than passed down from the layout:
 // the layout never waits on the address itself, so its frame is drawn the moment you navigate, before the server has
@@ -96,6 +96,22 @@ export function WorkspaceSidebar({ header, footer }: { header: ReactNode; footer
               })}
             </SidebarMenu>
           </nav>
+        </SidebarGroup>
+        <SidebarGroup className="mt-auto">
+          <SidebarMenu>
+            <SidebarMenuItem>
+              <SidebarMenuButton
+                tooltip={settingsNav.label}
+                className="max-md:h-11"
+                render={
+                  <Link href={navHref(slug, settingsNav.path)} onClick={() => isMobile && setOpenMobile(false)} />
+                }
+              >
+                <settingsNav.icon />
+                <span>{settingsNav.label}</span>
+              </SidebarMenuButton>
+            </SidebarMenuItem>
+          </SidebarMenu>
         </SidebarGroup>
       </SidebarContent>
       <SidebarFooter>

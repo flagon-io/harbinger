@@ -32,7 +32,7 @@ export const viewport: Viewport = {
 };
 
 // Each part of the app brings its own frame: the site's header ((site)/layout.tsx), a workspace's sidebar
-// ([workspace]/layout.tsx), the same account menu in both.
+// ([workspace]/(workspace)/layout.tsx), the same account menu in both.
 // Each page's content carries id="content", which the skip link, first on every page, points at.
 //
 // suppressHydrationWarning: the theme's class is set on <html> before React hydrates (ThemeProvider), so the server's
