@@ -156,7 +156,7 @@ if [ "$closed" = true ]; then
     expect_redirect "$docs/$path" 307 "$docs/"
   done
 else
-  # Open: the API's routes, the signed-in product on the app, www's old links to it, and the docs' pages.
+  # Open: the API's routes, the signed-in product on the app, www's redirects to it, and the docs' pages.
   expect "$api/" 200 openapi_url
   expect "$api/openapi.json" 200 '"openapi"'
   # The MCP server on its own host: the landing page for a browser, a challenge for a client without a token, and
@@ -171,7 +171,7 @@ else
   # Consent is the app's, the one host holding a person's session.
   expect "$api/.well-known/oauth-authorization-server" 200 "\"authorization_endpoint\":\"$app/oauth/authorize\""
   expect "$www/.well-known/security.txt" 200 "Canonical: $www/.well-known/security.txt"
-  # Signing in is the app's, which is home for someone signed out; www sends a signed-in page's old address there.
+  # Signing in is the app's, which is home for someone signed out; www sends a signed-in page's address there.
   expect_redirect "$app/" 307 "$app/login"
   expect "$app/login" 200 "Sign in"
   expect_redirect "$www/settings?x=1" 308 "$app/settings?x=1"

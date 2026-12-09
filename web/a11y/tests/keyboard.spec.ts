@@ -369,8 +369,8 @@ test.describe("signed in", () => {
   });
 
   // A workspace's people are its pages, in its own sidebar, never its settings': the settings' sidebar lists only
-  // what configures it, and the old addresses under settings arrive at the new ones, their query kept.
-  test("members and invitations are workspace pages, and their old settings addresses follow them", async ({
+  // what configures it, and their addresses under settings redirect to them, their query kept.
+  test("members and invitations are workspace pages, and their settings addresses redirect to them", async ({
     page,
   }) => {
     for (const [from, to, current] of [

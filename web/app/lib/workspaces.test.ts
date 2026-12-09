@@ -93,7 +93,7 @@ test("the roles a menu offers: what you may give, and for yourself any below you
   assert.deepEqual(rolesFor("admin", "owner", false), ["owner"]);
 });
 
-test("a workspace's members and invitations moved out of its settings, and their old addresses follow", () => {
+test("a workspace's members and invitations under its settings go to the workspace's own pages", () => {
   assert.equal(movedFromSettings("/acme/settings/members"), "/acme/members");
   assert.equal(movedFromSettings("/acme/settings/invitations"), "/acme/members/invitations");
   assert.equal(movedFromSettings("/acme/settings/members/more"), "/acme/members/more");

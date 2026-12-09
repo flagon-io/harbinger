@@ -17,9 +17,9 @@ import { analyticsSettings, ingestHeaders, ingestTarget, trailingSlashRedirect }
 import { movedToApp } from "./lib/moved";
 
 // www. redirects to the bare domain, permanently (308 keeps the method and body). Coming soon, every other page
-// redirects to /, for now (307). Open, a page that isn't www's own moved to the app (signing in and up, a workspace,
-// a person's settings, an invitation): it redirects permanently (308) to the same path and query there, so an old link
-// or bookmark still lands (lib/moved.ts). Every response, the redirects included, carries the headers for this
+// redirects to /, for now (307). Open, a page that isn't www's own is the app's (signing in and up, a workspace, a
+// person's settings, an invitation): it redirects permanently (308) to the same path and query there, so a link or
+// bookmark with www's address still lands (lib/moved.ts). Every response, the redirects included, carries the headers for this
 // environment: noindex everywhere but production, and a Content-Security-Policy with a nonce of its own. The page is
 // handed the nonce and the policy on the request: Next puts the nonce on its scripts, and the root layout on ours. The
 // browser's analytics, at /ingest, are passed on to PostHog first, with nothing of the visitor's but what describes

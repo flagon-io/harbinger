@@ -47,10 +47,10 @@ export function movedPath(path: string, from: string, to: string): string | null
 }
 
 /**
- * Where a page that moved out of a workspace's settings is now, or null: its members and invitations were settings'
- * pages (/<slug>/settings/members, /<slug>/settings/invitations) and are the workspace's own (/<slug>/members,
- * /<slug>/members/invitations), so the old addresses, bookmarked or in an email, still arrive. Anything under them
- * moves with them; anything else stays where it is.
+ * Where a workspace's members or invitations under its settings (/<slug>/settings/members,
+ * /<slug>/settings/invitations) go, or null: to the workspace's own pages (/<slug>/members,
+ * /<slug>/members/invitations), so those addresses, bookmarked or in an email, arrive. Anything under them goes with
+ * them; anything else stays where it is.
  */
 export function movedFromSettings(pathname: string): string | null {
   const match = /^\/([^/]+)\/settings\/(members|invitations)(\/.*)?$/.exec(pathname);
