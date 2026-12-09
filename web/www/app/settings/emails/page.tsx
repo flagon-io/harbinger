@@ -11,9 +11,9 @@ import { cursorOf, listPath } from "@/lib/when";
 
 import { ListRow, Pager, SettingsList } from "../_settings/list-row";
 import { LoadError } from "../_settings/load-error";
-import { SettingsHeader } from "../_settings/settings-header";
 import { AddEmail } from "./add-email";
 import { MakePrimary, RemoveEmail, VerifyEmail } from "./email-actions";
+import { EmailsHeader, emailsSection } from "./emails-header";
 
 export const metadata: Metadata = { title: "Emails" };
 
@@ -28,12 +28,7 @@ export default async function EmailsPage({ searchParams }: PageProps<"/settings/
   }
   return (
     <>
-      <SettingsHeader title="Emails">
-        <p>
-          Any verified address signs you in with a code. Your primary address is where your account&apos;s own mail
-          goes: sign-in codes and security notices.
-        </p>
-      </SettingsHeader>
+      <EmailsHeader />
       {res.ok ? (
         <Emails emails={res.data} cursor={typeof cursor === "string" ? cursor : undefined} next={cursorOf(res.next)} />
       ) : (
@@ -47,8 +42,7 @@ function Emails({ emails, cursor, next }: { emails: Email[]; cursor?: string; ne
   const full = !cursor && !next && emails.length >= MAX_EMAILS;
   return (
     <SettingsSection
-      id="emails"
-      title="Your addresses"
+      {...emailsSection}
       description={
         full ? `You have ${MAX_EMAILS}, the most anyone may. Remove one to add another.` : `Up to ${MAX_EMAILS}.`
       }

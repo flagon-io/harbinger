@@ -1,10 +1,23 @@
-import { SectionSkeleton, SettingsSkeleton } from "../_settings/settings-header";
+import { SettingsSection } from "@harbinger/ui/components/settings-section";
 
-// Your workspaces while they load: the header's two lines, then the section with its button and two rows.
+import { ButtonSkeleton, ListSkeleton, SettingsLoading } from "../_settings/settings-header";
+import { WorkspacesHeader, workspacesSection } from "./workspaces-header";
+
+// Your workspaces while they load: the page's words, the new workspace button, and two rows, each with its Open and
+// its square menu button.
 export default function Loading() {
   return (
-    <SettingsSkeleton lines={2}>
-      <SectionSkeleton rows={2} action />
-    </SettingsSkeleton>
+    <SettingsLoading header={<WorkspacesHeader />}>
+      <SettingsSection {...workspacesSection} action={<ButtonSkeleton className="w-36" />}>
+        <ListSkeleton
+          label={workspacesSection.title}
+          rows={[
+            ["w-16", "w-8"],
+            ["w-16", "w-8"],
+          ]}
+          icon="size-5"
+        />
+      </SettingsSection>
+    </SettingsLoading>
   );
 }

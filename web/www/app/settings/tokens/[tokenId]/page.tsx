@@ -13,6 +13,7 @@ import { LoadError } from "../../_settings/load-error";
 import { SettingsHeader } from "../../_settings/settings-header";
 import { RevokeToken } from "../revoke-token";
 import { ExpiryWarning } from "../token-status";
+import { scopesSection, tokenSection } from "./token-sections";
 
 // Titled by the token's name, for its owner: anyone else's is the same 404 as none.
 export async function generateMetadata({ params }: PageProps<"/settings/tokens/[tokenId]">): Promise<Metadata> {
@@ -49,12 +50,7 @@ export default async function TokenPage({ params }: PageProps<"/settings/tokens/
     <>
       <SettingsHeader title={t.name} />
       <div className="flex flex-col gap-10">
-        <SettingsSection
-          id="token"
-          title="Token"
-          description="Only the end of a token is ever shown again: the whole of it was shown once, when it was made."
-          action={<RevokeToken id={t.id} name={t.name} back />}
-        >
+        <SettingsSection {...tokenSection} action={<RevokeToken id={t.id} name={t.name} back />}>
           <ExpiryWarning expiresAt={t.expires_at} now={now} />
           <FactList
             facts={[
@@ -81,7 +77,7 @@ export default async function TokenPage({ params }: PageProps<"/settings/tokens/
             ]}
           />
         </SettingsSection>
-        <SettingsSection id="token-scopes" title="Scopes" description="What this token may do as you.">
+        <SettingsSection {...scopesSection}>
           <ul aria-label="Scopes" className="flex flex-col rounded-lg border">
             {t.scopes.map((scope) => (
               <li key={scope} className="flex flex-col gap-1 border-b px-4 py-3 last:border-b-0 sm:flex-row sm:gap-4">

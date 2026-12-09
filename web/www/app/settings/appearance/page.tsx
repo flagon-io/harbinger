@@ -1,8 +1,7 @@
 import type { Metadata } from "next";
 import { connection } from "next/server";
 
-import { SettingsHeader } from "../_settings/settings-header";
-import { ThemePicker } from "./theme-picker";
+import { Appearance } from "./appearance";
 
 export const metadata: Metadata = { title: "Appearance" };
 
@@ -11,12 +10,5 @@ export const metadata: Metadata = { title: "Appearance" };
 // waits for the request): with nothing else that waits, Next would block the page on its metadata.
 export default async function AppearancePage() {
   await connection();
-  return (
-    <>
-      <SettingsHeader title="Appearance">
-        <p>Choose how Harbinger looks on this device. It follows your device&apos;s setting until you pick one.</p>
-      </SettingsHeader>
-      <ThemePicker />
-    </>
-  );
+  return <Appearance />;
 }

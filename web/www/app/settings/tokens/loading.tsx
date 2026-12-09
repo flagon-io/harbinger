@@ -1,10 +1,15 @@
-import { SectionSkeleton, SettingsSkeleton } from "../_settings/settings-header";
+import { SettingsSection } from "@harbinger/ui/components/settings-section";
 
-// Your tokens while they load: the header's two lines, then the section with its button and two rows.
+import { ButtonSkeleton, ListSkeleton, SettingsLoading } from "../_settings/settings-header";
+import { TokensHeader, tokensSection } from "./tokens-header";
+
+// Your tokens while they load: the page's words, the generate button, and two rows, each with its Revoke.
 export default function Loading() {
   return (
-    <SettingsSkeleton lines={2}>
-      <SectionSkeleton rows={2} action />
-    </SettingsSkeleton>
+    <SettingsLoading header={<TokensHeader />}>
+      <SettingsSection {...tokensSection} action={<ButtonSkeleton className="w-44" />}>
+        <ListSkeleton label={tokensSection.title} rows={[["w-18"], ["w-18"]]} />
+      </SettingsSection>
+    </SettingsLoading>
   );
 }

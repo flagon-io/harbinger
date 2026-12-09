@@ -1,7 +1,10 @@
 import type { ReactNode } from "react";
 
-import { Item, ItemActions, ItemContent, ItemMedia } from "@harbinger/ui/components/ui/item";
+import { LoadingRegion, SkeletonText } from "@harbinger/ui/components/loading";
+import { FactList } from "@harbinger/ui/components/settings-section";
 import { Skeleton } from "@harbinger/ui/components/ui/skeleton";
+
+import { ListRow, SettingsList } from "./list-row";
 
 // The top of a settings page: its title and a line on what it's for, over a rule. The settings layout gives the
 // column; the page gives the rest, starting with this.
@@ -14,99 +17,73 @@ export function SettingsHeader({ title, children }: { title: ReactNode; children
   );
 }
 
-// The skeletons draw a page's shapes at their sizes, so nothing moves when it arrives: the title's text-3xl line is
-// h-9, a line of the description's text-base h-6; a section's heading (text-base) h-6 and its line (text-sm) h-5.
+// A settings page while it loads (its loading.tsx) is drawn with the page's own parts: its header and its sections'
+// headings, in their words wherever they're known before the API answers, and its lists and facts with the same rows,
+// a skeleton where each value will be. So every line is its real height, at any width, and nothing moves when the page
+// arrives. A page's words are written once, beside it, for the page and its loading.tsx alike.
 
-/** A settings page while it loads: its header's shape (lines of description), then whatever the page has. */
-export function SettingsSkeleton({ lines = 1, children }: { lines?: number; children?: ReactNode }) {
+/** A settings page while it loads: its header, then its sections, spaced as the page spaces them. */
+export function SettingsLoading({ header, children }: { header: ReactNode; children: ReactNode }) {
   return (
-    <div aria-busy className="flex flex-col">
-      <span className="sr-only">Loading…</span>
-      <div aria-hidden className="mb-8 flex flex-col gap-2 border-b pb-6">
-        <Skeleton className="h-9 w-64 max-w-full" />
-        {Array.from({ length: lines }, (_, i) => (
-          <div key={i} className="flex h-6 items-center">
-            <Skeleton className={i === lines - 1 ? "h-4 w-2/3" : "h-4 w-full"} />
-          </div>
-        ))}
-      </div>
-      <div aria-hidden className="flex flex-col gap-10">
-        {children}
-      </div>
-    </div>
+    <LoadingRegion className="flex flex-col">
+      {header}
+      <div className="flex flex-col gap-10">{children}</div>
+    </LoadingRegion>
   );
 }
 
-/** A section while it loads: its heading and line, a button at the right if it has one, and its list's rows. */
-export function SectionSkeleton({ rows = 2, action = false }: { rows?: number; action?: boolean }) {
+/** A page's title while it loads, where it's the API's (a token's name): the h1's own line, a bar in it. */
+export function TitleSkeleton() {
+  return <SkeletonText className="w-64" />;
+}
+
+/** A button while what it acts on loads: a small one (an action at a section's heading, or a row's), at its width. */
+export function ButtonSkeleton({ className = "w-20" }: { className?: string }) {
+  return <Skeleton className={`h-8 ${className}`} />;
+}
+
+/**
+ * A settings list while it loads: the same bordered list of the same rows (ListRow), each its icon, its title's line
+ * and its description's, and its buttons at their widths (none, for a row that has none, such as the primary email).
+ * The icon is a lucide icon's size, or a workspace's mark (size-5). `wrap` is the line that takes two on a phone.
+ */
+export function ListSkeleton({
+  label,
+  rows,
+  icon = "size-4",
+  wrap,
+}: {
+  label: string;
+  rows: readonly (readonly string[])[];
+  icon?: string;
+  wrap?: "title" | "description";
+}) {
   return (
-    <div className="flex flex-col gap-4">
-      <SectionHeadingSkeleton action={action} />
-      <ul className="flex flex-col rounded-lg border">
-        {Array.from({ length: rows }, (_, i) => (
-          <ListRowSkeleton key={i} />
-        ))}
-      </ul>
-    </div>
+    <SettingsList label={label}>
+      {rows.map((actions, i) => (
+        <ListRow
+          key={i}
+          icon={<Skeleton className={`${icon} rounded-sm`} />}
+          title={
+            <span className="flex flex-col gap-1">
+              <SkeletonText className="w-48" />
+              {wrap === "title" && <SkeletonText className="w-24 sm:hidden" />}
+            </span>
+          }
+          description={
+            <>
+              <SkeletonText className="w-64" />
+              {wrap === "description" && <SkeletonText className="w-32 sm:hidden" />}
+            </>
+          }
+          actions={actions.length > 0 && actions.map((width, j) => <ButtonSkeleton key={j} className={width} />)}
+        />
+      ))}
+    </SettingsList>
   );
 }
 
-/** A section of facts while it loads (a session's, a token's; a token's scopes): its heading, line and button, then the rows. */
-export function FactsSkeleton({ facts, action = true }: { facts: number; action?: boolean }) {
-  return (
-    <div className="flex flex-col gap-4">
-      <SectionHeadingSkeleton action={action} />
-      <div className="flex flex-col rounded-lg border">
-        {Array.from({ length: facts }, (_, i) => (
-          <div key={i} className="flex flex-col gap-1 border-b px-4 py-3 last:border-b-0 sm:flex-row sm:gap-4">
-            <div className="flex h-5 items-center sm:w-48 sm:shrink-0">
-              <Skeleton className="h-3.5 w-28" />
-            </div>
-            <div className="flex h-5 items-center">
-              <Skeleton className="h-3.5 w-44" />
-            </div>
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-export function SectionHeadingSkeleton({ action }: { action: boolean }) {
-  return (
-    <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-      <div className="flex flex-col gap-1">
-        <div className="flex h-6 items-center">
-          <Skeleton className="h-4 w-48" />
-        </div>
-        <div className="flex h-5 items-center">
-          <Skeleton className="h-3.5 w-80 max-w-full" />
-        </div>
-      </div>
-      {action && <Skeleton className="h-8 w-40" />}
-    </div>
-  );
-}
-
-// A row of a settings list (ListRow) while it loads, drawn with the same Item, so it's the row's height: the title's
-// line (a badge's h-5) and the description's (text-sm, leading-normal: 21px).
-function ListRowSkeleton() {
-  return (
-    <Item render={<li />} className="rounded-none border-b-border last:border-b-transparent">
-      <ItemMedia variant="icon" className="hidden sm:flex">
-        <Skeleton className="size-4" />
-      </ItemMedia>
-      <ItemContent>
-        <div className="flex h-5 items-center">
-          <Skeleton className="h-3.5 w-48 max-w-full" />
-        </div>
-        <div className="flex h-5.25 items-center">
-          <Skeleton className="h-3.5 w-64 max-w-full" />
-        </div>
-      </ItemContent>
-      <ItemActions>
-        <Skeleton className="h-8 w-20" />
-      </ItemActions>
-    </Item>
-  );
+/** Facts while they load: the same list (FactList), each term in its words, a line where its value will be. */
+export function FactsSkeleton({ terms }: { terms: readonly string[] }) {
+  return <FactList facts={terms.map((term) => [term, <SkeletonText key={term} className="w-44" />])} />;
 }
