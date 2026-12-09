@@ -4,6 +4,7 @@ import { Suspense, type ReactNode } from "react";
 
 import { comingSoon, loadEnvironment, siteUrls } from "@harbinger/config";
 import { ThemeToggle } from "@harbinger/ui/components/theme-toggle";
+import { cta } from "@harbinger/ui/components/cta";
 import { buttonVariants } from "@harbinger/ui/components/ui/button";
 import { Skeleton } from "@harbinger/ui/components/ui/skeleton";
 
@@ -54,7 +55,8 @@ function HeaderRow({ nav, actions }: { nav?: ReactNode; actions: ReactNode }) {
 // is the same on every page you're signed in on, making a workspace included. Only the theme before launch. Read as
 // the page is served: one image runs in every environment.
 //
-// The site's links show from lg up. Below it, signed out, Sign up and a menu of the rest (SiteMenu), which is what
+// Signing up is the site's call to action (cta), so it's the one solid button in the header. The site's links show
+// from lg up. Below it, signed out, Sign up and a menu of the rest (SiteMenu), which is what
 // fits at 320px; signed in, the docs and the theme down to sm, and below that the account menu alone, which has them
 // too.
 async function Header() {
@@ -120,7 +122,7 @@ async function Header() {
           <Link href="/login" className={buttonVariants({ variant: "ghost", className: "max-lg:hidden" })}>
             Sign in
           </Link>
-          <Link href="/signup" className={buttonVariants({ variant: "outline" })}>
+          <Link href="/signup" className={cta()}>
             Sign up
           </Link>
           <ThemeToggle className="max-lg:hidden" />

@@ -47,7 +47,11 @@ function Copyright({ year }: { year?: number }) {
 
 type FooterLink = { label: string; href: string } | { label: string; docs: string };
 
-const linkClass = "text-muted-foreground hover:text-foreground";
+const linkClass = "text-foreground hover:text-brand";
+
+// The lockup's font size, in hundredths of its container's width, that makes it as wide as the container: the name and
+// the mark together are 5.65 times their font size wide in the wordmark's face, so a little under 100 / 5.65.
+const wordmarkFill = 17.6;
 
 // The open site's footer. Without docs (the fallback, before the address is known) a docs link is its text alone, at
 // the same place and size.
@@ -92,17 +96,12 @@ function SiteFooter({ docs, year }: { docs?: string; year?: number }) {
   ];
   return (
     <footer className="border-t">
-      <div className="mx-auto flex max-w-page flex-col gap-10 px-4 py-12 md:px-6 lg:flex-row lg:justify-between">
-        <div className="flex max-w-xs flex-col gap-2">
-          <Link href="/" className="flex self-start text-2xl">
-            <Wordmark />
-          </Link>
-          <p className="text-sm text-muted-foreground">The platform a business runs on.</p>
-        </div>
+      <div className="mx-auto flex max-w-page flex-col gap-12 px-4 pt-14 pb-10 md:px-6 lg:flex-row lg:justify-between">
+        <p className="max-w-2xs type-display text-4xl/display">The platform a business runs on.</p>
         <nav aria-label="Footer" className="grid grid-cols-2 gap-x-8 gap-y-10 sm:grid-cols-4 lg:gap-x-16">
           {columns.map((column) => (
-            <div key={column.title} className="flex flex-col gap-3 text-sm">
-              <h2 className="font-medium">{column.title}</h2>
+            <div key={column.title} className="flex flex-col gap-4 text-sm">
+              <h2 className="text-xs font-bold tracking-widest text-muted-foreground uppercase">{column.title}</h2>
               <ul className="flex flex-col gap-3">
                 {column.links.map((link) => (
                   <li key={link.label}>
@@ -114,7 +113,13 @@ function SiteFooter({ docs, year }: { docs?: string; year?: number }) {
           ))}
         </nav>
       </div>
-      <Separator />
+      {/* The lockup, the page's width: the name sized to its container (cqi), so it fills it at every width. */}
+      <div className="@container mx-auto max-w-page px-4 md:px-6">
+        <Link href="/" className="flex">
+          <Wordmark markColor="var(--mark)" size={`${wordmarkFill}cqi`} />
+        </Link>
+      </div>
+      <Separator className="mt-8" />
       <div className="mx-auto flex max-w-page flex-col gap-3 px-4 py-6 text-sm text-muted-foreground md:flex-row md:items-center md:justify-between md:px-6">
         <Copyright year={year} />
         <p>
