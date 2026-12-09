@@ -113,7 +113,7 @@ async function open(tab: Tab, page: Page) {
   // Where it was asked for, not sent on: a member signed out lands on sign-in, which isn't the page to scan.
   expect(new URL(tab.url()).pathname, `${path} sent the browser elsewhere`).toBe(path.split("?")[0]);
   await tab.waitForLoadState("networkidle");
-  // Every streamed part in place, so the page scanned is the page, not its skeleton.
+  // Every streamed part in place and hydrated, so the page scanned is the page, not its skeleton or bare HTML.
   await streamed(tab);
   // Fonts drawn, so contrast is measured on the text people see.
   await tab.evaluate(() => document.fonts.ready);
