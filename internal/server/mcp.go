@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"net/http"
+	"net/url"
+	"strings"
 	"time"
 
 	"github.com/flagon-io/harbinger/internal/auth"
@@ -13,13 +15,35 @@ import (
 	"github.com/flagon-io/harbinger/internal/ratelimit"
 )
 
-// registerMCP serves the MCP server at POST /mcp (internal/mcp), proving its callers with the edge's credentials and
-// counting each request against the same rate limit, once. Its tools are the operations that opted in, each call
-// dispatched through the API's own router. GET and DELETE are 405, as for any method a route doesn't take
-// (unmatched).
+// registerMCP serves the MCP server (internal/mcp) at cfg.MCPPublicURL: POST to it is the endpoint, and its resource
+// metadata is at the well-known path on its host. On a host of its own, as deployed, it gets a router of its own
+// (h.mcp), which ServeHTTP picks by the request's Host, compared with the configured one: every other path there is
+// 404, so the REST API can't be reached through it. On the API's host, as locally, its routes join the API's. Unset, as in tests that don't need it, there's no MCP server.
+//
+// Callers are proved with the edge's credentials, and each request counts once against the same rate limit. Its
+// tools are the operations that opted in, each call dispatched through the API's own router. A method a route
+// doesn't take is 405 (unmatched).
 func (h *Handler) registerMCP(cfg config.Config, edge Edge) {
-	s := &mcp.Server{ResourceMetadata: httpapi.ResourceMetadataURL(cfg.PublicURL, auth.ResourceMCP),
-		Tools: mcp.ToolsFrom(h.api.OpenAPI()), Dispatch: h.dispatch}
+	if cfg.MCPPublicURL == "" {
+		return
+	}
+	u, err := url.Parse(cfg.MCPPublicURL)
+	if err != nil {
+		panic("server: MCPPublicURL " + err.Error()) // config.Load checked it
+	}
+	mux := h.mux
+	if api, _ := url.Parse(cfg.PublicURL); !strings.EqualFold(u.Host, api.Host) {
+		h.mcp = &mcpHost{mux: http.NewServeMux(), host: strings.ToLower(u.Host), scheme: u.Scheme}
+		mux = h.mcp.mux
+	}
+	endpoint := u.Path
+	if endpoint == "" {
+		endpoint = "/{$}"
+	}
+	tools := mcp.ToolsFrom(h.api.OpenAPI())
+	docs := httpapi.DocsURL(cfg.PublicURL, "/api/mcp")
+	s := &mcp.Server{ResourceMetadata: httpapi.ResourceMetadataURL(cfg.MCPPublicURL), Tools: tools,
+		Dispatch: h.dispatch}
 	if edge.Credentials != nil {
 		s.Authenticate = edge.Credentials.Authenticate
 	}
@@ -32,7 +56,29 @@ func (h *Handler) registerMCP(cfg config.Config, edge Edge) {
 			return r.Allowed
 		}
 	}
-	h.mux.Handle(http.MethodPost+" "+mcp.Path, s)
+	mux.Handle(http.MethodPost+" "+endpoint, s)
+	mux.Handle(http.MethodGet+" "+httpapi.ResourceMetadataPath(cfg.MCPPublicURL),
+		mcp.NewResourceMetadata(cfg.MCPPublicURL, cfg.PublicURL, docs))
+}
+
+// mcpHost is the MCP server's own host, and its router.
+type mcpHost struct {
+	mux          *http.ServeMux
+	host, scheme string
+}
+
+// serves reports whether a request for host (its Host header) is the MCP server's: the configured host, in any case,
+// with or without its scheme's default port. Any other host is the API's, Fly's checks and the private network's
+// included.
+func (m *mcpHost) serves(host string) bool {
+	host = strings.ToLower(host)
+	switch m.scheme {
+	case "https":
+		host = strings.TrimSuffix(host, ":443")
+	case "http":
+		host = strings.TrimSuffix(host, ":80")
+	}
+	return host == m.host
 }
 
 // dispatchedKey carries a tool call's principal to the edge. Unexported, and set only by dispatch: nothing from

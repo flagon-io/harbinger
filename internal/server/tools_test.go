@@ -26,7 +26,7 @@ func rpc(h http.Handler, token, method string, params map[string]any) *httptest.
 	params["_meta"] = map[string]any{"io.modelcontextprotocol/protocolVersion": "2026-07-28",
 		"io.modelcontextprotocol/clientCapabilities": map[string]any{}}
 	b, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": 1, "method": method, "params": params})
-	req := httptest.NewRequest(http.MethodPost, "/mcp", bytes.NewReader(b))
+	req := httptest.NewRequest(http.MethodPost, "https://mcp.example.test/", bytes.NewReader(b))
 	req.Header.Set("Authorization", "Bearer "+token)
 	req.Header.Set("MCP-Protocol-Version", "2026-07-28")
 	req.Header.Set("Mcp-Method", method)
@@ -101,8 +101,8 @@ func TestTools(t *testing.T) {
 
 	rec = callTool(h, "hba_mcp", "get-scoped-who", map[string]any{})
 	want := `Bearer realm="harbinger", error="insufficient_scope", error_description="This token lacks the scopes ` +
-		`this needs.", scope="user:read", resource_metadata="https://api.example.test/.well-known/` +
-		`oauth-protected-resource/mcp"`
+		`this needs.", scope="user:read", resource_metadata="https://mcp.example.test/.well-known/` +
+		`oauth-protected-resource"`
 	if rec.Code != http.StatusForbidden || rec.Header().Get("WWW-Authenticate") != want ||
 		!strings.Contains(decode(t, rec).Error.Message, "user:read") {
 		t.Errorf("without its scopes: %d %q %s, want 403 with %q", rec.Code, rec.Header().Get("WWW-Authenticate"),

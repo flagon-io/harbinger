@@ -89,34 +89,53 @@ func NoStore() huma.Middlewares {
 
 // ReferenceURL is the API's reference for the API at publicURL: on the docs site of the same environment
 // (api.useharbinger.dev's is docs.useharbinger.dev's), and locally the docs on :3001.
-func ReferenceURL(publicURL string) string {
+func ReferenceURL(publicURL string) string { return DocsURL(publicURL, "/api/reference") }
+
+// DocsURL is a page of the docs site in the same environment as the API at publicURL (api.useharbinger.dev's is
+// docs.useharbinger.dev's), and locally the docs on :3001.
+func DocsURL(publicURL, page string) string {
 	u, err := url.Parse(publicURL)
 	if err != nil || !strings.HasPrefix(u.Host, "api.") {
-		return "http://localhost:3001/api/reference"
+		return "http://localhost:3001" + page
 	}
-	return u.Scheme + "://docs." + strings.TrimPrefix(u.Host, "api.") + "/api/reference"
+	return u.Scheme + "://docs." + strings.TrimPrefix(u.Host, "api.") + page
 }
 
 // AuthorizeURL is where an app sends a person to authorize it, for the API at publicURL: www's consent page, on www's
 // origin in the same environment (api.useharbinger.com's is useharbinger.com's), and locally www on :3000. Consent
 // needs the person's session, which only www holds.
-func AuthorizeURL(publicURL string) string {
+func AuthorizeURL(publicURL string) string { return WWWURL(publicURL, "/oauth/authorize") }
+
+// WWWURL is a page of www in the same environment as the API at publicURL (api.useharbinger.com's is
+// useharbinger.com's), and locally www on :3000.
+func WWWURL(publicURL, page string) string {
 	u, err := url.Parse(publicURL)
 	if err != nil || !strings.HasPrefix(u.Host, "api.") {
-		return "http://localhost:3000/oauth/authorize"
+		return "http://localhost:3000" + page
 	}
-	return u.Scheme + "://" + strings.TrimPrefix(u.Host, "api.") + "/oauth/authorize"
+	return u.Scheme + "://" + strings.TrimPrefix(u.Host, "api.") + page
 }
 
-// ResourceMetadataURL is where the API at publicURL serves the metadata of resource (RFC 9728): the REST API's at
-// /.well-known/oauth-protected-resource, the MCP server's under it at /mcp. A challenge names it as
-// resource_metadata, so a client finds the authorization server from a refusal.
-func ResourceMetadataURL(publicURL string, resource auth.Resource) string {
-	u := strings.TrimSuffix(publicURL, "/") + "/.well-known/oauth-protected-resource"
-	if resource == auth.ResourceMCP {
-		u += "/mcp"
+// ResourceMetadataPath is where a resource's metadata is served on its own host (RFC 9728 §3.1): the well-known
+// path, followed by the resource's path, if it has one.
+func ResourceMetadataPath(resource string) string {
+	u, err := url.Parse(resource)
+	if err != nil {
+		return "/.well-known/oauth-protected-resource"
 	}
-	return u
+	return "/.well-known/oauth-protected-resource" + strings.TrimSuffix(u.Path, "/")
+}
+
+// ResourceMetadataURL is the URL of resource's metadata (RFC 9728 §3.1), the resource being its identifier (the MCP
+// server's is https://mcp.useharbinger.com, whose metadata is at
+// https://mcp.useharbinger.com/.well-known/oauth-protected-resource). A challenge names it as resource_metadata, so
+// a client finds the authorization server from a refusal.
+func ResourceMetadataURL(resource string) string {
+	u, err := url.Parse(resource)
+	if err != nil {
+		return ""
+	}
+	return u.Scheme + "://" + u.Host + ResourceMetadataPath(resource)
 }
 
 // oauthScopes is the catalog (internal/scope) as an OAuth flow lists it: the scopes an OAuth access token may hold,

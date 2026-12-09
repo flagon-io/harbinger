@@ -25,6 +25,9 @@ kill_timeout = 15
   # Where new passwords are checked against known breaches (Have I Been Pwned's Pwned Passwords, by k-anonymity).
   PWNED_PASSWORDS_URL = "https://api.pwnedpasswords.com"
   PUBLIC_URL = "https://api.useharbinger.com"
+  # The MCP server's own host, served by this app (docs/engineering/apps.md#the-mcp-server): its address and its
+  # resource identifier. Its certificate and DNS record are set up as docs/engineering/deployment.md says.
+  MCP_PUBLIC_URL = "https://mcp.useharbinger.com"
   # Where avatars are read (internal/storage), once production's bucket exists: until its secrets are set
   # by `fly storage create` (docs/engineering/deployment.md), avatars are off (503) and the rest runs. Set
   # it with the bucket.

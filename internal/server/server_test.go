@@ -21,7 +21,8 @@ import (
 	"github.com/flagon-io/harbinger/internal/httpapi"
 )
 
-var testConfig = config.Config{Env: config.EnvTest, PublicURL: "https://api.example.test"}
+var testConfig = config.Config{Env: config.EnvTest, PublicURL: "https://api.example.test",
+	MCPPublicURL: "https://mcp.example.test"}
 
 func discard() *slog.Logger { return slog.New(slog.NewTextHandler(io.Discard, nil)) }
 

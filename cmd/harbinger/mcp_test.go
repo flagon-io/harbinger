@@ -55,7 +55,8 @@ func TestFirstTools(t *testing.T) {
 	edge := p.edge()
 	edge.Credentials, edge.Limits = mcpTokens{p.identity}, nil
 	h := server.New(slog.New(slog.NewTextHandler(io.Discard, nil)),
-		config.Config{Env: config.EnvTest, PublicURL: "https://api.example.test"}, edge, p.services()...)
+		config.Config{Env: config.EnvTest, PublicURL: "https://api.example.test",
+			MCPPublicURL: "https://mcp.example.test"}, edge, p.services()...)
 
 	for token, want := range map[string][]string{
 		"hba_basic":      {"get-current-user", "get-workspace", "list-workspaces"},
@@ -108,7 +109,7 @@ func mcpCall(h http.Handler, token, method string, params map[string]any) *httpt
 	params["_meta"] = map[string]any{"io.modelcontextprotocol/protocolVersion": "2026-07-28",
 		"io.modelcontextprotocol/clientCapabilities": map[string]any{}}
 	b, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": 1, "method": method, "params": params})
-	req := httptest.NewRequest(http.MethodPost, "/mcp", bytes.NewReader(b))
+	req := httptest.NewRequest(http.MethodPost, "https://mcp.example.test/", bytes.NewReader(b))
 	req.Header.Set("Authorization", "Bearer "+token)
 	req.Header.Set("MCP-Protocol-Version", "2026-07-28")
 	req.Header.Set("Mcp-Method", method)
