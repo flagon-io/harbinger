@@ -12,6 +12,33 @@ import (
 	"uuid"
 )
 
+const accessTokenFamily = `-- name: AccessTokenFamily :one
+SELECT t.id, f.id AS family_id, f.user_id, f.client_id
+FROM apps.access_tokens t
+JOIN apps.token_families f ON f.id = t.family_id
+WHERE t.token_hash = $1
+`
+
+type AccessTokenFamilyRow struct {
+	ID       uuid.UUID
+	FamilyID uuid.UUID
+	UserID   uuid.UUID
+	ClientID uuid.UUID
+}
+
+// An access token by its hash, live or not, with whose it is.
+func (q *Queries) AccessTokenFamily(ctx context.Context, tokenHash []byte) (AccessTokenFamilyRow, error) {
+	row := q.db.QueryRow(ctx, accessTokenFamily, tokenHash)
+	var i AccessTokenFamilyRow
+	err := row.Scan(
+		&i.ID,
+		&i.FamilyID,
+		&i.UserID,
+		&i.ClientID,
+	)
+	return i, err
+}
+
 const addAuthorizationWorkspace = `-- name: AddAuthorizationWorkspace :execrows
 INSERT INTO apps.authorization_workspaces (tenant_id, authorization_id, user_id, client_id)
 VALUES ($1, $2, $3, $4)
@@ -304,6 +331,18 @@ func (q *Queries) DeleteRedirectURIs(ctx context.Context, clientID uuid.UUID) er
 	return err
 }
 
+const expireAccessToken = `-- name: ExpireAccessToken :execrows
+UPDATE apps.access_tokens SET expires_at = now() WHERE id = $1 AND expires_at > now()
+`
+
+func (q *Queries) ExpireAccessToken(ctx context.Context, id uuid.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, expireAccessToken, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const liveAccessToken = `-- name: LiveAccessToken :one
 SELECT t.id, t.scopes, f.authorization_id, f.user_id, f.resource, c.app_id
 FROM apps.access_tokens t
@@ -435,6 +474,47 @@ func (q *Queries) LockCode(ctx context.Context, codeHash []byte) (AppsAuthorizat
 		&i.ExpiresAt,
 		&i.UsedAt,
 		&i.FamilyID,
+	)
+	return i, err
+}
+
+const lockRefreshToken = `-- name: LockRefreshToken :one
+SELECT r.id, r.scopes, r.expires_at, r.used_at, f.id AS family_id, f.authorization_id, f.user_id, f.client_id,
+       f.resource, f.revoked_at
+FROM apps.refresh_tokens r
+JOIN apps.token_families f ON f.id = r.family_id
+WHERE r.token_hash = $1
+FOR UPDATE OF r, f
+`
+
+type LockRefreshTokenRow struct {
+	ID              uuid.UUID
+	Scopes          []string
+	ExpiresAt       time.Time
+	UsedAt          *time.Time
+	FamilyID        uuid.UUID
+	AuthorizationID uuid.UUID
+	UserID          uuid.UUID
+	ClientID        uuid.UUID
+	Resource        string
+	RevokedAt       *time.Time
+}
+
+// A refresh token by its hash, whoever's it is, with its family, both held until the transaction ends.
+func (q *Queries) LockRefreshToken(ctx context.Context, tokenHash []byte) (LockRefreshTokenRow, error) {
+	row := q.db.QueryRow(ctx, lockRefreshToken, tokenHash)
+	var i LockRefreshTokenRow
+	err := row.Scan(
+		&i.ID,
+		&i.Scopes,
+		&i.ExpiresAt,
+		&i.UsedAt,
+		&i.FamilyID,
+		&i.AuthorizationID,
+		&i.UserID,
+		&i.ClientID,
+		&i.Resource,
+		&i.RevokedAt,
 	)
 	return i, err
 }
@@ -575,5 +655,14 @@ type UseCodeParams struct {
 
 func (q *Queries) UseCode(ctx context.Context, arg UseCodeParams) error {
 	_, err := q.db.Exec(ctx, useCode, arg.FamilyID, arg.ID)
+	return err
+}
+
+const useRefreshToken = `-- name: UseRefreshToken :exec
+UPDATE apps.refresh_tokens SET used_at = now() WHERE id = $1
+`
+
+func (q *Queries) UseRefreshToken(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, useRefreshToken, id)
 	return err
 }

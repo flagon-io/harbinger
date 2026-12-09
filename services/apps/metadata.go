@@ -43,6 +43,7 @@ func (s *Service) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET "+AuthorizationServerMetadataPath, s.authorizationServerMetadata)
 	mux.HandleFunc("GET "+httpapi.ResourceMetadataPath(s.publicURL), s.resourceMetadata(auth.ResourceAPI))
 	mux.HandleFunc("POST "+TokenPath, s.token)
+	mux.HandleFunc("POST "+RevokePath, s.revoke)
 }
 
 // oauthScopes are the scopes an OAuth access token may hold, by name.

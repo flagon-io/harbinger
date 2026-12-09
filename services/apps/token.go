@@ -63,22 +63,34 @@ func (s *Service) token(w http.ResponseWriter, r *http.Request) {
 		switch form.Get("grant_type") {
 		case "authorization_code":
 			res, oerr = s.exchangeCode(r.Context(), form)
+		case "refresh_token":
+			res, oerr = s.refresh(r.Context(), form)
 		case "":
 			oerr = badRequest("invalid_request", "Send grant_type.")
 		default:
 			oerr = badRequest("unsupported_grant_type", "The grant types are authorization_code and refresh_token.")
 		}
 	}
-	w.Header().Set("Content-Type", "application/json")
 	if oerr != nil {
-		if oerr.status == http.StatusUnauthorized {
-			w.Header().Set("WWW-Authenticate", `Basic realm="harbinger"`)
-		}
-		w.WriteHeader(oerr.status)
-		_ = json.NewEncoder(w).Encode(oerr)
+		writeOAuthError(w, oerr)
 		return
 	}
+	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(res)
+}
+
+func writeOAuthError(w http.ResponseWriter, oerr *oauthError) {
+	if oerr.status == http.StatusUnauthorized {
+		w.Header().Set("WWW-Authenticate", `Basic realm="harbinger"`)
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(oerr.status)
+	_ = json.NewEncoder(w).Encode(oerr)
+}
+
+func serverError() *oauthError {
+	return &oauthError{status: http.StatusInternalServerError, Code: "server_error",
+		Description: "Something went wrong on our side. Try again in a moment."}
 }
 
 // tokenForm reads a token request: form-encoded, each parameter once (resource aside), from a client that doesn't
@@ -183,8 +195,7 @@ func (s *Service) exchangeCode(ctx context.Context, form url.Values) (tokenRespo
 	})
 	if err != nil {
 		slog.ErrorContext(ctx, "exchanging a code", "error", err.Error())
-		return tokenResponse{}, &oauthError{status: http.StatusInternalServerError, Code: "server_error",
-			Description: "Something went wrong on our side. Try again in a moment."}
+		return tokenResponse{}, serverError()
 	}
 	return res, oerr
 }
