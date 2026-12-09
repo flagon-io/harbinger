@@ -73,6 +73,13 @@ jobs:
       - run: make lint-go
       # A known vulnerability the code calls fails it; the weekly run catches one published since the last change.
       - run: make vulncheck
+      # generate-check draws the icons again too (web/ui/scripts/icons.ts), which needs the web workspace.
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: make install
       - run: make generate-check
       # Every test, with the race detector (it needs cgo, which Linux has).
       - run: make test-race

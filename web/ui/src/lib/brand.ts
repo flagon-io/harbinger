@@ -22,8 +22,8 @@ export const palette = {
   verd: "#7fd7a0",
 } as const;
 
-/** The app icon's: a void tile and a bone mark, whatever the theme, since a home screen puts its own ground behind it. */
-export const markColors = { tile: palette.void, mark: palette.bone } as const;
+/** The app icon's: a void tile and an acid mark, whatever the theme, since a home screen puts its own ground behind it. */
+export const markColors = { tile: palette.void, mark: palette.acid } as const;
 
 /**
  * Reaper, raised: an H whose crossbar is a scythe blade mid-swing. Two stems, their tops sloping up to the right, then
@@ -49,14 +49,15 @@ export const markSmall = {
 } as const;
 
 /**
- * The app icon hinted to a 16-pixel grid, for favicon.ico, which can't follow a theme: the tile (void, its corners
- * radius) and the mark on it (bone), its stems two whole pixels wide inside a margin of three. Doubled, it's the
- * 32-pixel icon, its stems four pixels wide.
+ * The favicon hinted to a 16-pixel grid (icons.ts, favicon): the tile, its corners radius, and the mark on it as large
+ * as the tile allows, so it still reads in a tab: stems three whole pixels wide with a gap of four, two pixels in from
+ * the left and the bottom, and the blade thickened past the right stem so its point still shows. Doubled, it's the
+ * 32-pixel icon, its stems six pixels wide.
  */
 export const iconSmall = {
   size: 16,
-  radius: 3.6,
-  d: "M3 13V5L5 4.3V13ZM8 13V5L10 4.3V13ZM5 7.4C7.4 6.4 10.6 4.9 13.4 4C12.5 5.4 10.7 6.4 9.2 7.1C7.8 7.8 6.3 8.5 5 9.4Z",
+  radius: 3.4,
+  d: "M2 14V3.8L5 3V14ZM9 14V3.8L12 3V14ZM5 7.3C7.6 6 11.3 4.4 14.6 3.3C13.6 5 11.8 6.3 10 7.2C8.4 8 6.6 8.7 5 9.6Z",
 } as const;
 
 /**

@@ -65,7 +65,7 @@ export function MarkSizes({ ground = "void" }: { ground?: Ground }) {
   );
 }
 
-/** The app icon: the bone mark on a void tile, its corners 22.5% of its side, placed as brandIcon places it. */
+/** The app icon: the acid mark on a void tile, its corners 22.5% of its side, placed as the app icon files are (`make icons`). */
 export function AppIcon({ size }: { size: number }) {
   const { scale, x, y, radius } = iconLayout(size);
   return (

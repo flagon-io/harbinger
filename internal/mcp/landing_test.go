@@ -3,6 +3,7 @@ package mcp
 import (
 	"crypto/sha256"
 	"encoding/base64"
+	"html"
 	"math"
 	"net/http"
 	"net/http/httptest"
@@ -86,6 +87,27 @@ func TestLandingShowsTheMarkAndTheSteps(t *testing.T) {
 		if !strings.Contains(body, want) {
 			t.Errorf("the masthead's mark lacks %s", want)
 		}
+	}
+}
+
+// The page's favicon is the sites' own (make icons writes favicon.svg beside the page), so a tab of it looks like a
+// tab of theirs, in either theme.
+func TestLandingWearsTheSitesFavicon(t *testing.T) {
+	site, err := os.ReadFile(filepath.Join("..", "..", "web", "www", "app", "icon.svg"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(site) != string(favicon) {
+		t.Error("favicon.svg isn't www's icon.svg: run make icons")
+	}
+	if !strings.Contains(string(favicon), "prefers-color-scheme:dark") {
+		t.Error("the favicon doesn't follow the browser's theme")
+	}
+	want := `<link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,` +
+		base64.StdEncoding.EncodeToString(favicon) + `" />`
+	// As the browser reads the attribute: the template writes the URL's + as &#43;.
+	if !strings.Contains(html.UnescapeString(landing(t, nil).Body.String()), want) {
+		t.Error("the page doesn't link its favicon")
 	}
 }
 

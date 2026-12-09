@@ -24,6 +24,10 @@ var (
 	landingJS string
 	//go:embed display.woff2
 	displayFont []byte
+	// The sites' favicon, the same file, written by make icons (web/ui/scripts/icons.ts): it follows the browser's
+	// theme, as theirs does.
+	//go:embed favicon.svg
+	favicon []byte
 )
 
 // displayGlyphs are the characters display.woff2 draws: Big Shoulders ExtraBold (the brand's display face, under the
@@ -65,7 +69,15 @@ func NewLanding(p Page) (*Landing, error) {
 		Tools []tool
 		CSS   template.CSS
 		JS    template.JS
-	}{Page: p, CSS: template.CSS(withFont(landingCSS)), JS: template.JS(landingJS)} // our own embedded files, trusted
+		Icon  template.URL
+	}{
+		Page: p,
+		// Our own embedded files, trusted as they are. The favicon is base64, so its style element never reads as the
+		// page's own.
+		CSS:  template.CSS(withFont(landingCSS)),
+		JS:   template.JS(landingJS),
+		Icon: template.URL("data:image/svg+xml;base64," + base64.StdEncoding.EncodeToString(favicon)),
+	}
 	for _, t := range p.Tools {
 		readOnly, _ := t.Annotations["readOnlyHint"].(bool)
 		data.Tools = append(data.Tools, tool{Name: t.Name, Title: t.Title, ReadOnly: readOnly})

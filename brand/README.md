@@ -5,12 +5,12 @@ right one, to a sharp point. A harbinger is the sign that
 comes before the thing itself; the mark is the letter and the omen at once. The full guide, with every rule drawn, is
 the docs' Brand section (`docs.useharbinger.com/brand`). These are the files.
 
-| File                     | What                                                                    |
-| ------------------------ | ----------------------------------------------------------------------- |
-| `harbinger-mark-*.svg`   | The mark alone.                                                         |
-| `harbinger-lockup-*.svg` | The mark beside the name, on one baseline. Wherever the name is a logo. |
-| `harbinger-app-icon.svg` | The bone mark on a void tile with rounded corners, for app icons.       |
-| `harbinger-favicon.svg`  | The mark hinted to 16 pixels, void, or bone in a dark theme.            |
+| File                     | What                                                                                  |
+| ------------------------ | ------------------------------------------------------------------------------------- |
+| `harbinger-mark-*.svg`   | The mark alone.                                                                       |
+| `harbinger-lockup-*.svg` | The mark beside the name, on one baseline. Wherever the name is a logo.               |
+| `harbinger-app-icon.svg` | The acid mark on a void tile with rounded corners, for app icons.                     |
+| `harbinger-favicon.svg`  | The mark hinted to 16 pixels on its tile: acid on void, void on acid in a dark theme. |
 
 Each comes in `void` (`#0b0a0c`), for light grounds; `bone` (`#ece6da`), for dark ones; and `acid` (`#c6ff3d`), the
 signal, for void grounds only.
