@@ -1,7 +1,9 @@
 // Package mail sends the platform's email: Resend's API where it's deployed, and Mailpit's SMTP locally (compose.yml),
 // where every message lands in its inbox at http://localhost:8025 and nothing leaves the machine.
 //
-// A message's body can carry a secret, such as a sign-in code: it's never logged, and an error never quotes it.
+// Every message has a plain-text part, and most an HTML part beside it, sent together as multipart/alternative so
+// each client shows what it can best. A message's body can carry a secret, such as a sign-in code: it's never logged,
+// and an error never quotes it.
 package mail
 
 import (
@@ -13,20 +15,30 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"mime"
+	"mime/multipart"
+	"mime/quotedprintable"
 	"net/http"
 	"net/smtp"
+	"net/textproto"
 	"strings"
 	"time"
 
 	"github.com/flagon-io/harbinger/internal/config"
 )
 
-// Message is one email, as plain text.
+// Message is one email: its plain text, which every email has, and its HTML, which most have too. A sender sends both
+// as multipart/alternative when there's HTML, and the text alone when there isn't; a message without text isn't sent.
 type Message struct {
 	To      string
 	Subject string
 	Text    string
+	HTML    string
 }
+
+// errNoText is a message without its plain-text part: refused, as every email has one.
+var errNoText = errors.New("mail: a message needs its plain text")
 
 // Sender sends email.
 type Sender interface {
@@ -69,7 +81,14 @@ func (r Resend) Send(ctx context.Context, m Message) error {
 	if endpoint == "" {
 		endpoint = "https://api.resend.com/emails"
 	}
-	body, err := json.Marshal(map[string]any{"from": r.From, "to": []string{m.To}, "subject": m.Subject, "text": m.Text})
+	if m.Text == "" {
+		return errNoText
+	}
+	payload := map[string]any{"from": r.From, "to": []string{m.To}, "subject": m.Subject, "text": m.Text}
+	if m.HTML != "" {
+		payload["html"] = m.HTML
+	}
+	body, err := json.Marshal(payload)
 	if err != nil {
 		return err
 	}
@@ -97,7 +116,7 @@ func (r Resend) Send(ctx context.Context, m Message) error {
 // keyed with the API key, so it says nothing of the message (a code, say) to anyone who sees it. Never logged.
 func (r Resend) idempotencyKey(m Message) string {
 	mac := hmac.New(sha256.New, []byte(r.Key))
-	for _, part := range []string{r.From, m.To, m.Subject, m.Text} {
+	for _, part := range []string{r.From, m.To, m.Subject, m.Text, m.HTML} {
 		mac.Write([]byte(part))
 		mac.Write([]byte{0})
 	}
@@ -112,11 +131,55 @@ type SMTP struct {
 
 // Send implements Sender.
 func (s SMTP) Send(_ context.Context, m Message) error {
+	msg, err := s.mime(m)
+	if err != nil {
+		return err
+	}
 	from := s.From
 	if _, addr, ok := strings.Cut(from, "<"); ok {
 		from = strings.TrimSuffix(addr, ">")
 	}
-	msg := "From: " + s.From + "\r\nTo: " + m.To + "\r\nSubject: " + m.Subject +
-		"\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n" + strings.ReplaceAll(m.Text, "\n", "\r\n")
-	return smtp.SendMail(s.Addr, nil, from, []string{m.To}, []byte(msg))
+	return smtp.SendMail(s.Addr, nil, from, []string{m.To}, msg)
+}
+
+// mime is m as an RFC 5322 message: its text alone, or its text and HTML as multipart/alternative, the text first so
+// a client that can show HTML picks it. Every part is UTF-8 and quoted-printable, so no line runs past SMTP's limit.
+func (s SMTP) mime(m Message) ([]byte, error) {
+	if m.Text == "" {
+		return nil, errNoText
+	}
+	var b bytes.Buffer
+	b.WriteString("From: " + s.From + "\r\nTo: " + m.To + "\r\nSubject: " + mime.QEncoding.Encode("utf-8", m.Subject) +
+		"\r\nMIME-Version: 1.0\r\n")
+	if m.HTML == "" {
+		b.WriteString("Content-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n")
+		err := quoted(&b, m.Text)
+		return b.Bytes(), err
+	}
+	parts := multipart.NewWriter(&b)
+	b.WriteString("Content-Type: multipart/alternative; boundary=" + parts.Boundary() + "\r\n\r\n")
+	for _, p := range []struct{ kind, body string }{{"text/plain", m.Text}, {"text/html", m.HTML}} {
+		w, err := parts.CreatePart(textproto.MIMEHeader{"Content-Type": {p.kind + "; charset=utf-8"},
+			"Content-Transfer-Encoding": {"quoted-printable"}})
+		if err != nil {
+			return nil, err
+		}
+		if err := quoted(w, p.body); err != nil {
+			return nil, err
+		}
+	}
+	if err := parts.Close(); err != nil {
+		return nil, err
+	}
+	return b.Bytes(), nil
+}
+
+// quoted writes body to w, quoted-printable, its lines ending in CRLF.
+func quoted(w io.Writer, body string) error {
+	q := quotedprintable.NewWriter(w)
+	body = strings.ReplaceAll(strings.ReplaceAll(body, "\r\n", "\n"), "\n", "\r\n")
+	if _, err := io.WriteString(q, body); err != nil {
+		return err
+	}
+	return q.Close()
 }
