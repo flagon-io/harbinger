@@ -135,6 +135,7 @@ type api struct {
 	inbox  *inbox
 	pwned  *pwned
 	client string // the address its requests come from
+	svc    *identity.Service
 }
 
 // newAPI is the API as tests run it, its requests from a client of their own (newClient): the client limits count
@@ -149,7 +150,7 @@ func newAPIIn(t *testing.T, env config.Env) *api {
 	svc := identity.New(pool, box, pwnedPasswords)
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	h := server.New(log, config.Config{Env: env}, server.Edge{Credentials: svc}, svc)
-	return &api{t: t, h: h, pool: pool, inbox: box, pwned: fake, client: newClient()}
+	return &api{t: t, h: h, pool: pool, inbox: box, pwned: fake, client: newClient(), svc: svc}
 }
 
 // newClient is an address in IPv6's documentation range, in a /64 no other test or run uses.

@@ -60,9 +60,13 @@ carry the environment's `INTERNAL_TOKEN` as a bearer, compared in constant time,
 runs: never 401, which an endpoint answers about the credential it was asked to prove.
 The process won't start with a port or a service URL set and no token of at least 32 characters. A shared secret was
 chosen over mutual TLS: it's one Fly secret per environment, and the private network already encrypts traffic between
-machines. The edge proves OAuth access tokens this way, through the apps client, and asks whether a person belongs
-to a workspace through the tenants client (`POST /memberships`). Its one question left as a Go call, identity's
-sessions and personal access tokens, waits for identity's client.
+machines.
+
+No service is called as Go, by the edge or another service. The edge proves a session's token or a
+personal access token through the identity client, an OAuth access token through the apps client (`cmd/harbinger`
+routes each by its prefix), and asks whether a person belongs to a workspace through the tenants client
+(`POST /memberships`). identity also emails a person at their primary address for another service
+(`POST /messages`), so the address never leaves it.
 
 That keeps every service movable. Any one can later run as its own deployable (a `cmd/` of its own, hosting just it) or
 move to its own database, without changing the others. We split one out only for a concrete reason: a different
