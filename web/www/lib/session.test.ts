@@ -51,6 +51,7 @@ test("nothing moves the cookie on without one, nor for anything that isn't someo
     "/icons/192",
     "/apple-icon",
     "/livez",
+    "/readyz",
     "/.well-known/security.txt",
     "/login",
     "/login/expired",

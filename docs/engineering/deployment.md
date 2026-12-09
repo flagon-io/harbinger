@@ -150,7 +150,7 @@ the API's probes, `www.` redirecting to the bare domain, and `noindex` everywher
 environment's fly.toml says it's coming soon:
 
 - **Open** (staging): the API's root and OpenAPI document; the MCP server's host, with its landing page, its 401
-  challenge, its resource metadata and none of the API's routes; www reaching the API over Flycast ("The API is up."), the
+  challenge, its resource metadata and none of the API's routes; www reaching the API over Flycast (its /readyz, checked coming soon or not), the
   docs' pages and `llms.txt`, and, on staging, the team's own docs.
 - **Coming soon** (production, until launch): the API answers 404 "Harbinger isn't open yet." past its probes, and so does the MCP
   server's host, everywhere; www

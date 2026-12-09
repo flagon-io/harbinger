@@ -125,6 +125,8 @@ done
 # The web apps' liveness probe, their health check on Fly, open even while they're coming soon.
 expect "$www/livez" 200 ok
 expect "$docs/livez" 200 ok
+# www reaching the API over the private network, open even while it's coming soon.
+expect "$www/readyz" 200 ok
 expect_redirect "https://www.$domain/somewhere?x=1" 308 "$www/somewhere?x=1"
 if [ "$environment" = production ]; then
   expect_header "$www/" X-Robots-Tag absent
@@ -154,7 +156,6 @@ else
   expect_post "$mcp/" 401 "WWW-Authenticate says where"
   expect "$mcp/.well-known/oauth-protected-resource" 200 "\"resource\":\"$mcp\""
   expect "$mcp/openapi.json" 404
-  expect "$www/" 200 "The API is up."
   expect "$www/.well-known/security.txt" 200 "Canonical: $www/.well-known/security.txt"
   expect "$docs/" 200
   expect "$docs/get-started" 200
