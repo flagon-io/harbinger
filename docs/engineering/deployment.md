@@ -254,6 +254,19 @@ fly secrets set --stage --app harbinger-staging-api "RESEND_API_KEY=$(cat /dev/c
 
 `--stage` leaves the running Machines alone; the next deploy picks it up.
 
+`POSTHOG_KEY` is PostHog's project key, on all three apps of each environment, for error tracking and analytics
+([observability](observability.md)); each refuses to start without it, so it's set before the change that reads it
+deploys. Set it from a file, never on screen:
+
+```sh
+for app in api www docs; do
+  fly secrets set --stage --app "harbinger-staging-$app" POSTHOG_KEY="$(cat posthog-project-token)" > /dev/null
+done
+```
+
+`POSTHOG_PERSONAL_API_KEY` is a GitHub Actions secret, not Fly's: a PostHog personal API key with the "Source map
+upload" scope alone, which CI uploads the web apps' source maps with ([observability](observability.md#source-maps)).
+
 ### 3. Postgres
 
 Each environment has a Managed Postgres cluster, `harbinger-staging` and `harbinger-production`, on Postgres 18 in

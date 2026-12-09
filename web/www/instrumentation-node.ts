@@ -1,4 +1,5 @@
 import { loadEnvironment, userContentOrigins } from "@harbinger/config";
+import { analyticsSettings } from "@harbinger/config/analytics";
 import { jsonConsole, log } from "@harbinger/config/log";
 
 // Every server-side log line is JSON on stdout, Next's own included (@harbinger/config/log).
@@ -8,6 +9,7 @@ jsonConsole();
 // that can't do its job, where a stopped one is noticed and restarted.
 try {
   loadEnvironment(process.env, ["API_ORIGIN"]);
+  analyticsSettings(process.env);
   userContentOrigins(process.env);
 } catch (err) {
   log("ERROR", "the environment is incomplete", { error: err instanceof Error ? err.message : String(err) });
