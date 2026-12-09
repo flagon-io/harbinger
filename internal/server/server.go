@@ -53,7 +53,7 @@ func New(log *slog.Logger, cfg config.Config, edge Edge, services ...service.Ser
 		origin: newOriginLock(cfg.Origin), clients: clientSource{ClientIP: cfg.ClientIP, internalToken: []byte(cfg.InternalToken)},
 		apiMetadata: httpapi.ResourceMetadataURL(cfg.PublicURL), mcpMetadata: httpapi.ResourceMetadataURL(cfg.MCPPublicURL)}
 	edge.apiMetadata, edge.mcpMetadata = h.apiMetadata, h.mcpMetadata
-	h.api = httpapi.New(h.mux, cfg.PublicURL)
+	h.api = httpapi.New(h.mux, cfg.PublicURL, cfg.Sites)
 	h.api.OpenAPI().OnAddOperation = append(h.api.OpenAPI().OnAddOperation, requireSecurity)
 	h.api.UseMiddleware(edge.middleware(h.api))
 	for _, svc := range services {

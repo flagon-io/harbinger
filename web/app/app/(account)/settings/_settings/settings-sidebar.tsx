@@ -212,7 +212,7 @@ export function BackToWorkspaces({ workspaces, last }: { workspaces: Workspace[]
 const noSubscription = () => () => {};
 
 // You, under the way back, opening the same account menu as everywhere else.
-export function SettingsAccount({ account, docs }: { account: Account; docs: string }) {
+export function SettingsAccount({ account, docs }: { account: Account; docs: string | null }) {
   const { isMobile } = useSidebar();
   return (
     <SidebarMenu>

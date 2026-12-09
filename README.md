@@ -12,13 +12,28 @@ Open source under the [MIT License](LICENSE).
 To use Harbinger rather than build it, Harbinger Cloud is at <https://useharbinger.com>, run by Flagon. Questions and
 support, for Cloud and self-hosting alike, are on [Discord](https://discord.gg/dtYQs6rPXN).
 
-## Run it
+## Host it yourself
+
+What a self-hosted install runs is the API, Postgres and the app; the docs site and the public site are there if you
+want them. To try it on one machine, with Docker:
+
+```sh
+cd .deploy/compose
+cp example.env .env   # three passwords, and how email is sent
+docker compose up --build --wait
+```
+
+The [self-hosting guide](web/docs/content/docs/get-started/self-hosting/index.mdx) covers installing it on your own
+servers behind any reverse proxy, and [every setting](web/docs/content/docs/get-started/self-hosting/settings.mdx).
+`make self-host-check` proves the example still runs.
+
+## Develop it
 
 You need Go 1.27, Node 26 (`.nvmrc`), pnpm 12 and Docker.
 
 ```sh
 make setup   # once: the dependencies, local Postgres and its pooler, Mailpit and RustFS, the migrations, the seeded accounts
-make dev     # the API on :8080, www on http://localhost:3000, the docs on http://localhost:3001
+make dev     # the API on :8080, the app on http://localhost:3002, www on :3000 and the docs on :3001
 ```
 
 `make down` stops them when you're done. `make help` lists every target. Mail the API sends lands in Mailpit
@@ -49,8 +64,8 @@ smoke-tests that. Rolling back is a revert, or redeploying an earlier image:
 - [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md): how everyone here treats each other, the Contributor Covenant.
 - [AGENTS.md](AGENTS.md): the rules every change follows, for people and agents alike.
 - [docs/engineering/architecture.md](docs/engineering/architecture.md): how it's built, and why.
-- [docs/engineering/deployment.md](docs/engineering/deployment.md): how staging and production run on Fly.io, the smoke
-  tests, launching, and rolling back.
+- [docs/engineering/deployment.md](docs/engineering/deployment.md): how our own staging and production run on Fly.io,
+  the smoke tests, launching, and rolling back. Self-hosting needs none of it.
 - [docs/engineering/apps.md](docs/engineering/apps.md): how apps reach a person's workspaces, by OAuth and the MCP
   server.
 - [services/example](services/example/README.md): the reference every service is copied from.

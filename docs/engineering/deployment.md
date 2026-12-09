@@ -6,6 +6,11 @@ owner: "@syntaqx"
 reviewed: 2026-12-09
 ---
 
+This is how Flagon runs Harbinger: one worked example, not a requirement. Self-hosting needs none of it: the
+[self-hosting guide](../../web/docs/content/docs/get-started/self-hosting/index.mdx) installs it on any servers, behind
+any reverse proxy, and its [settings reference](../../web/docs/content/docs/get-started/self-hosting/settings.mdx) has
+every setting below.
+
 Staging and production run on Fly.io, in the `flagon` organization: staging on `useharbinger.dev`, production on
 `useharbinger.com`. Every environment is a parameter (`.deploy/fly/<environment>/`, the apps' names, the deploy
 tokens' names), so the two are the same apps under different names.
@@ -268,7 +273,8 @@ free plan gives it deployment environments: moving each environment's tokens int
 environment, which only that environment's deploy jobs can read, is a follow-up
 ([what GitHub's free plan gives us](#what-githubs-free-plan-gives-us)).
 
-The apps' own secrets are set on Fly, never in a file. Each is listed in [`.env.example`](../../.env.example). The
+The apps' own secrets are set on Fly, never in a file. Each is described in the
+[settings reference](../../web/docs/content/docs/get-started/self-hosting/settings.mdx). The
 API's two database connections, `DATABASE_URL` and `DATABASE_OWNER_URL`, are set by attaching its
 [Postgres](#3-postgres), or by [`scripts/database-secrets.sh`](#behind-the-pooler), never by hand.
 
@@ -598,7 +604,7 @@ network, so every connection is trusted (`0.0.0.0/0,::/0`), and the header is on
 
 The API and the app read it; the app forwards the address to the API in `Harbinger-Client-IP`, with `INTERNAL_TOKEN`.
 Every setting, and the other setups a self-hoster may run, is in
-[Proxies](../../web/docs/content/docs/get-started/proxies.mdx).
+[Proxies](../../web/docs/content/docs/get-started/self-hosting/proxies.mdx).
 
 ### Caching
 

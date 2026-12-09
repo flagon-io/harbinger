@@ -44,7 +44,7 @@ func TestAPIVersion(t *testing.T) {
 // Every operation documents the header, with the versions it may name and the default.
 func TestAPIVersionIsDocumented(t *testing.T) {
 	t.Parallel()
-	api := New(http.NewServeMux(), "")
+	api := New(http.NewServeMux(), "", testSites)
 	for _, item := range api.OpenAPI().Paths {
 		op := item.Get
 		var found bool

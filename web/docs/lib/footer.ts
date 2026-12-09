@@ -1,14 +1,19 @@
-import { type Environment, siteUrls } from "@harbinger/config";
+import { policyUrl, siteUrl } from "@harbinger/config";
 
-/** The docs' footer: home is this environment's www, and the fine print is its pages there, as at the foot of www. */
-export function footer(environment: Environment) {
-  const { www } = siteUrls(environment);
+import { urls } from "./site.ts";
+
+/**
+ * The docs' footer: home is the install's site, or with none, the app; and the fine print is the install's policies,
+ * each left out where it has none.
+ */
+export function footer(env: Record<string, string | undefined>) {
+  const links = [
+    { label: "Terms", href: policyUrl(env, "terms") },
+    { label: "Privacy", href: policyUrl(env, "privacy") },
+    { label: "Security", href: policyUrl(env, "security") },
+  ];
   return {
-    home: www,
-    links: [
-      { label: "Terms", href: `${www}/terms` },
-      { label: "Privacy", href: `${www}/privacy` },
-      { label: "Security", href: `${www}/security` },
-    ],
+    home: siteUrl(env, "www") ?? urls(env).app,
+    links: links.filter((link): link is { label: string; href: string } => link.href !== null),
   };
 }

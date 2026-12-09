@@ -13,6 +13,7 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/validation"
+	"github.com/flagon-io/harbinger/internal/config"
 )
 
 type widget struct {
@@ -22,10 +23,15 @@ type widget struct {
 	} `json:"parts"`
 }
 
+// testSites is the rest of a test's install: an app, and docs.
+var testSites = config.Sites{App: "https://app.example.test", Docs: "https://docs.example.test"}
+
 // testAPI has one operation that validates a body, and one that fails with a cause the caller mustn't see.
-func testAPI(publicURL string) *http.ServeMux {
+func testAPI(publicURL string) *http.ServeMux { return testAPIIn(publicURL, testSites) }
+
+func testAPIIn(publicURL string, sites config.Sites) *http.ServeMux {
 	mux := http.NewServeMux()
-	api := New(mux, publicURL)
+	api := New(mux, publicURL, sites)
 	huma.Register(api, op("create-widget", http.MethodPost, "/widgets"),
 		func(context.Context, *struct{ Body widget }) (*struct{}, error) { return nil, nil })
 	huma.Register(api, op("list-widgets", http.MethodGet, "/widgets"),
@@ -53,7 +59,7 @@ func TestOperationsAreDocumented(t *testing.T) {
 			t.Error("registered an undocumented operation")
 		}
 	}()
-	huma.Register(New(http.NewServeMux(), ""), huma.Operation{OperationID: "x", Method: http.MethodGet, Path: "/x"},
+	huma.Register(New(http.NewServeMux(), "", testSites), huma.Operation{OperationID: "x", Method: http.MethodGet, Path: "/x"},
 		func(context.Context, *struct{}) (*struct{}, error) { return nil, nil })
 }
 
@@ -71,7 +77,7 @@ func TestBodiesHaveExamples(t *testing.T) {
 	registers := func(register func(huma.API)) bool {
 		t.Helper()
 		defer func() { _ = recover() }()
-		register(New(http.NewServeMux(), ""))
+		register(New(http.NewServeMux(), "", testSites))
 		return true
 	}
 	for name, c := range map[string]struct {
@@ -204,6 +210,21 @@ func TestRoot(t *testing.T) {
 	}
 }
 
+// An install without docs has no reference to link: the OpenAPI document is it, and the root names nothing else.
+func TestRootWithoutDocs(t *testing.T) {
+	t.Parallel()
+	rec := httptest.NewRecorder()
+	testAPIIn("https://api.example.test", config.Sites{App: "https://app.example.test"}).
+		ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", nil))
+	var links map[string]string
+	if err := json.Unmarshal(rec.Body.Bytes(), &links); err != nil || rec.Code != http.StatusOK {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+	if _, ok := links["docs_url"]; ok || links["openapi_url"] != "https://api.example.test/openapi.json" {
+		t.Errorf("GET / without docs: %v", links)
+	}
+}
+
 // The root is the root alone: the operation at / doesn't answer every other path.
 func TestRootIsOnlyTheRoot(t *testing.T) {
 	t.Parallel()
@@ -276,20 +297,6 @@ func TestSentences(t *testing.T) {
 	}
 }
 
-// The reference is the docs site's, in the API's own environment.
-func TestReferenceURL(t *testing.T) {
-	t.Parallel()
-	for publicURL, want := range map[string]string{
-		"https://api.useharbinger.com":  "https://docs.useharbinger.com/api/reference",
-		"https://api.useharbinger.dev/": "https://docs.useharbinger.dev/api/reference",
-		"http://localhost:8080":         "http://localhost:3001/api/reference",
-	} {
-		if got := ReferenceURL(publicURL); got != want {
-			t.Errorf("ReferenceURL(%q) = %q, want %q", publicURL, got, want)
-		}
-	}
-}
-
 // Without a resource there's no metadata to name, and a challenge names none.
 func TestChallengeWithoutMetadata(t *testing.T) {
 	t.Parallel()
@@ -298,37 +305,6 @@ func TestChallengeWithoutMetadata(t *testing.T) {
 	}
 	if Challenge("", true) != `Bearer realm="harbinger", error="invalid_token"` {
 		t.Errorf("without a public URL: %s", Challenge("", true))
-	}
-}
-
-// Consent is the app's, in the API's own environment: never www's, which holds no session.
-func TestAuthorizeURL(t *testing.T) {
-	t.Parallel()
-	for publicURL, want := range map[string]string{
-		"https://api.useharbinger.com": "https://app.useharbinger.com/oauth/authorize",
-		"https://api.useharbinger.dev": "https://app.useharbinger.dev/oauth/authorize",
-		"http://localhost:8080":        "http://localhost:3002/oauth/authorize",
-	} {
-		if got := AuthorizeURL(publicURL); got != want {
-			t.Errorf("AuthorizeURL(%q) = %q, want %q", publicURL, got, want)
-		}
-	}
-}
-
-// The app and www are each the API's environment's own: the app on its app. host, www at the bare domain.
-func TestSiteURLs(t *testing.T) {
-	t.Parallel()
-	for _, c := range []struct{ publicURL, app, www string }{
-		{"https://api.useharbinger.com", "https://app.useharbinger.com/settings", "https://useharbinger.com/settings"},
-		{"https://api.useharbinger.dev", "https://app.useharbinger.dev/settings", "https://useharbinger.dev/settings"},
-		{"http://localhost:8080", "http://localhost:3002/settings", "http://localhost:3000/settings"},
-	} {
-		if got := AppURL(c.publicURL, "/settings"); got != c.app {
-			t.Errorf("AppURL(%q) = %q, want %q", c.publicURL, got, c.app)
-		}
-		if got := WWWURL(c.publicURL, "/settings"); got != c.www {
-			t.Errorf("WWWURL(%q) = %q, want %q", c.publicURL, got, c.www)
-		}
 	}
 }
 

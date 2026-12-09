@@ -39,7 +39,7 @@ func newAPI(t *testing.T) *api {
 	svc := example.New(nil)
 	pool := databasetest.Open(t, migrate.Source{Schema: svc.Name(), FS: svc.Migrations()})
 	mux := http.NewServeMux()
-	example.New(pool).Register(httpapi.New(mux, ""))
+	example.New(pool).Register(httpapi.New(mux, "", config.Sites{}))
 	return &api{t: t, pool: pool, mux: mux}
 }
 

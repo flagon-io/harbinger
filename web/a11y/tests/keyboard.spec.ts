@@ -1,6 +1,5 @@
 import { expect, type Locator, test } from "@playwright/test";
 
-import { siteUrls } from "../../config/index.ts";
 import { Keyboard, focused } from "../lib/keyboard.ts";
 import { workspace } from "../lib/pages.ts";
 import { inviteeState, memberState, origins } from "../lib/servers.ts";
@@ -257,8 +256,8 @@ test.describe("signed out", () => {
         .locator("main a")
         .filter({ has: page.locator("svg") })
         .first();
-      // The test environment's site, as the app links it (siteUrls), not the address this run serves it at.
-      await expect(wordmark).toHaveAttribute("href", siteUrls("test").www);
+      // The install's site, as the app links it (SITE_PUBLIC_URL, this run's www).
+      await expect(wordmark).toHaveAttribute("href", origins.www);
     });
   }
 });
@@ -283,8 +282,8 @@ test.describe("signed in", () => {
     expect(names).not.toContain("Sign in");
     expect(names).not.toContain("Sign up");
     await keys.checkCurrent();
-    // The test environment's app, as www links it (siteUrls), not the address this run serves it at.
-    expect(await page.getByRole("link", { name: "Open app" }).getAttribute("href")).toBe(`${siteUrls("test").app}/`);
+    // The install's app, as www links it (APP_PUBLIC_URL, this run's app).
+    expect(await page.getByRole("link", { name: "Open app" }).getAttribute("href")).toBe(`${origins.app}/`);
   });
 
   test("the docs' header, signed in on the app, offers it as the site's does", async ({ page }) => {

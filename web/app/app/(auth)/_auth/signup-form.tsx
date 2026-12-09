@@ -1,7 +1,7 @@
 "use client";
 
 import { CheckIcon, ChevronRightIcon, CircleIcon, EyeIcon, EyeOffIcon } from "lucide-react";
-import { useActionState, useRef, useState } from "react";
+import { Fragment, useActionState, useRef, useState } from "react";
 
 import { FormField, useFocusFirstInvalid } from "@harbinger/ui/components/form-field";
 import { Button } from "@harbinger/ui/components/ui/button";
@@ -36,8 +36,9 @@ import { SocialButtons } from "./social";
 // fields have room; the code step keeps it, so the two steps read as one page.
 //
 // Sent here by a page to come back to (returnTo, a path on the app already checked), it goes back there instead. The
-// policies it names are www's (www, this environment's, once the request is read; until then, their names alone).
-export function SignupForm({ returnTo, www }: { returnTo?: string; www?: string }) {
+// wordmark goes to the site (home), and the policies it names are the install's own (policies, once the request is
+// read; until then, their names alone). One the install has none of isn't named at all.
+export function SignupForm({ returnTo, home, policies }: { returnTo?: string; home?: string; policies?: Policies }) {
   const [state, submit, submitting] = useActionState<FormState, FormData>(signUp, {});
   const [changing, setChanging] = useState(false);
   const form = useRef<HTMLFormElement>(null);
@@ -57,7 +58,7 @@ export function SignupForm({ returnTo, www }: { returnTo?: string; www?: string 
   const verifying = state.step === "code" && state.email && !changing;
   return (
     <AuthFrame
-      home={www}
+      home={home}
       width="wide"
       title={verifying ? "Check your email" : "Create your account"}
       subtitle={
@@ -191,9 +192,8 @@ export function SignupForm({ returnTo, www }: { returnTo?: string; www?: string 
                   )}
                 </Button>
                 <p className="text-center text-xs/relaxed text-balance text-muted-foreground">
-                  By creating an account, you agree to the <Policy www={www} path="/terms" label="Terms of Service" />{" "}
-                  and the <Policy www={www} path="/privacy" label="Privacy Policy" />. We&apos;ll send you
-                  account-related emails.
+                  <Consent policies={policies} />
+                  We&apos;ll send you account-related emails.
                 </p>
               </div>
             </FieldGroup>
@@ -223,13 +223,37 @@ function PasswordHintLine({ hint }: { hint: PasswordHint }) {
   );
 }
 
-// One of www's policies, linked once www's address is known, its name alone until then.
-function Policy({ www, path, label }: { www?: string; path: string; label: string }) {
-  return www ? (
-    <a href={www + path} className="underline underline-offset-4 hover:text-foreground">
-      {label}
-    </a>
-  ) : (
-    <>{label}</>
+/** The install's policies a new account agrees to: each its address, or null where the install has none. */
+export type Policies = { terms: string | null; privacy: string | null };
+
+// What creating an account agrees to: the install's Terms of Service and Privacy Policy, each linked once its address
+// is known (its name alone until then), and left out where the install has none. Nothing at all with neither. Ends in
+// a space, before the sentence after it.
+function Consent({ policies }: { policies?: Policies }) {
+  const named = [
+    { label: "Terms of Service", href: policies ? policies.terms : undefined },
+    { label: "Privacy Policy", href: policies ? policies.privacy : undefined },
+  ].filter((p) => p.href !== null);
+  if (named.length === 0) {
+    return null;
+  }
+  return (
+    <>
+      By creating an account, you agree to{" "}
+      {named.map((p, i) => (
+        <Fragment key={p.label}>
+          {i > 0 && " and "}
+          the{" "}
+          {p.href ? (
+            <a href={p.href} className="underline underline-offset-4 hover:text-foreground">
+              {p.label}
+            </a>
+          ) : (
+            p.label
+          )}
+        </Fragment>
+      ))}
+      .{" "}
+    </>
   );
 }

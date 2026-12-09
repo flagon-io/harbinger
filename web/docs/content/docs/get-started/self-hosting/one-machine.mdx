@@ -1,0 +1,69 @@
+---
+title: Try it on one machine
+description: Postgres, the API and the app from the repository's compose file, with a handful of values.
+kind: tutorial
+owner: "@syntaqx"
+---
+
+The repository has a compose file that runs a whole install on one machine: Postgres, the API and the app, built from
+your checkout. It's the quickest way to see Harbinger running, and a working example of every piece the
+[install guide](/get-started/self-hosting/install) describes.
+
+You need [Git](https://git-scm.com) and [Docker](https://docs.docker.com/get-started/get-docker/) with Compose.
+
+## 1. Get the code
+
+```sh
+git clone https://github.com/flagon-io/harbinger.git
+cd harbinger/.deploy/compose
+cp example.env .env
+```
+
+## 2. Fill in `.env`
+
+`example.env` asks only for what's yours to choose. Fill in:
+
+- **Three passwords and a token**: `POSTGRES_PASSWORD`, `HARBINGER_OWNER_PASSWORD`, `HARBINGER_APP_PASSWORD` and
+  `HARBINGER_INTERNAL_TOKEN`, each its own. `openssl rand -hex 32` makes one with nothing to escape.
+- **Email**: `MAIL_FROM`, the address it's from, and `SMTP_URL`, your SMTP server. Without one, use the Mailpit the
+  compose file brings along, which catches every email instead of sending it: `SMTP_URL=smtp://mailpit:1025`, with any
+  `MAIL_FROM`, such as `Harbinger <hello@example.com>`.
+
+The rest are filled in for one machine: the API at `http://localhost:8080`, the app at `http://localhost:3002`, no
+public site, no docs, and no policies (`none`). Leave them, for now.
+
+## 3. Start it
+
+```sh
+docker compose up --build --wait
+```
+
+With Mailpit, add its profile:
+
+```sh
+docker compose --profile mailpit up --build --wait
+```
+
+The first build takes a few minutes. Compose stops at once, naming the setting, if `.env` is missing one. Then
+Postgres starts and makes Harbinger's roles and database, `migrate` brings the database up to date, and the API and
+the app start once each answers its health check.
+
+## 4. Sign up
+
+Open `http://localhost:3002` and sign up. The code arrives by email; with Mailpit, read it at `http://localhost:8025`.
+Then make a workspace.
+
+## What's next
+
+- **Your own domain.** Put a reverse proxy in front, on HTTPS, and set `API_PUBLIC_URL` and `APP_PUBLIC_URL` in
+  `.env` to the addresses people use, such as `https://api.example.com` and `https://app.example.com`. The
+  [install guide's reverse proxy](/get-started/self-hosting/install#6-put-a-reverse-proxy-in-front) has an example:
+  the compose file already believes the `X-Forwarded-For` it sets.
+  Outside this machine, every address is HTTPS.
+- **Your site and policies.** Set `SITE_PUBLIC_URL`, `TERMS_OF_SERVICE_URL`, `PRIVACY_POLICY_URL` and
+  `SECURITY_POLICY_URL` to yours ([settings](/get-started/self-hosting/settings)).
+- **Stopping it.** `docker compose down` stops everything and keeps the database; `docker compose down --volumes`
+  deletes it too.
+
+The compose file is `.deploy/compose/compose.yml`. It's small, and each setting it sets is in the
+[settings reference](/get-started/self-hosting/settings), so it's a fair start for your own.

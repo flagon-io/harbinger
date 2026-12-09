@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	"github.com/flagon-io/harbinger/internal/auth"
+	"github.com/flagon-io/harbinger/internal/config"
 	"github.com/flagon-io/harbinger/internal/credential"
 	"github.com/flagon-io/harbinger/internal/httpapi"
 	"github.com/flagon-io/harbinger/internal/scope"
@@ -25,9 +26,10 @@ const (
 
 // WithPublicURL returns the service at the API's public URL (https://api.useharbinger.com), the issuer and the base
 // of every URL its metadata names, with the MCP server at mcpURL (config.MCPPublicURL), the resource its tokens are
-// issued for.
-func (s *Service) WithPublicURL(publicURL, mcpURL string) *Service {
-	s.publicURL, s.mcpURL = publicURL, mcpURL
+// issued for, and the rest of the install at sites: the app, whose consent page authorizes, and the docs, where it has
+// them, which document it.
+func (s *Service) WithPublicURL(publicURL, mcpURL string, sites config.Sites) *Service {
+	s.publicURL, s.mcpURL, s.sites = publicURL, mcpURL, sites
 	return s
 }
 
@@ -60,9 +62,9 @@ func oauthScopes() []string {
 }
 
 func (s *Service) authorizationServerMetadata(w http.ResponseWriter, _ *http.Request) {
-	writeMetadata(w, map[string]any{
+	writeMetadata(w, s.documented("service_documentation", map[string]any{
 		"issuer":                                         s.publicURL,
-		"authorization_endpoint":                         httpapi.AuthorizeURL(s.publicURL),
+		"authorization_endpoint":                         s.sites.AuthorizeURL(),
 		"token_endpoint":                                 s.publicURL + TokenPath,
 		"revocation_endpoint":                            s.publicURL + RevokePath,
 		"response_types_supported":                       []string{"code"},
@@ -74,19 +76,26 @@ func (s *Service) authorizationServerMetadata(w http.ResponseWriter, _ *http.Req
 		"scopes_supported":                               oauthScopes(),
 		"client_id_metadata_document_supported":          true,
 		"authorization_response_iss_parameter_supported": true,
-		"service_documentation":                          httpapi.ReferenceURL(s.publicURL),
-	})
+	}))
+}
+
+// documented is doc with the API's reference as its field, where the install has docs: the field is optional (RFC
+// 8414, RFC 9728), so without them it's left out rather than naming nowhere.
+func (s *Service) documented(field string, doc map[string]any) map[string]any {
+	if reference := s.sites.ReferenceURL(); reference != "" {
+		doc[field] = reference
+	}
+	return doc
 }
 
 func (s *Service) resourceMetadata(r auth.Resource) http.HandlerFunc {
 	return func(w http.ResponseWriter, _ *http.Request) {
-		writeMetadata(w, map[string]any{
+		writeMetadata(w, s.documented("resource_documentation", map[string]any{
 			"resource":                 s.resourceURL(r),
 			"authorization_servers":    []string{s.publicURL},
 			"scopes_supported":         oauthScopes(),
 			"bearer_methods_supported": []string{"header"},
-			"resource_documentation":   httpapi.ReferenceURL(s.publicURL),
-		})
+		}))
 	}
 }
 

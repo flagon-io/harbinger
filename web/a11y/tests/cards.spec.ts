@@ -1,15 +1,14 @@
 import { expect, test, type APIRequestContext } from "@playwright/test";
 
-import { siteUrls } from "../../config/index.ts";
 import { isTeamUrl } from "../../docs/lib/sections.ts";
 import { metaContents, pngSize } from "../lib/cards.ts";
 import { pages, workspace, type App } from "../lib/pages.ts";
 import { docsProductionOrigin, memberState, origins } from "../lib/servers.ts";
 
-// Every page's link card: its metadata names one image, at this environment's own address (metadataBase, from
-// APP_ENV), as a large Twitter card, and that image is a 1200 by 630 PNG. In production, a team page's card is 404,
-// as the page is; and a signed-in workspace page only ever shows the site's own card, drawn before any workspace was.
-const environment = siteUrls("test");
+// Every page's link card: its metadata names one image, at its own site's address (metadataBase, from the site's
+// setting: SITE_PUBLIC_URL, APP_PUBLIC_URL or DOCS_PUBLIC_URL, this run's origins), as a large Twitter card, and that
+// image is a 1200 by 630 PNG. In production, a team page's card is 404, as the page is; and a signed-in workspace
+// page only ever shows the site's own card, drawn before any workspace was.
 
 // Each card is fetched once, however many pages share it.
 const checked = new Map<string, Promise<void>>();
@@ -19,7 +18,7 @@ async function card(request: APIRequestContext, app: App, html: string, where: s
   expect(images, `${where}: one og:image`).toHaveLength(1);
   expect(metaContents(html, "twitter:card"), `${where}: a large card`).toEqual(["summary_large_image"]);
   const url = new URL(images[0]);
-  expect(url.origin, `${where}: the card's address is this environment's`).toBe(environment[app]);
+  expect(url.origin, `${where}: the card's address is the site's own`).toBe(origins[app]);
   const path = url.pathname + url.search;
   if (!checked.has(path)) {
     checked.set(

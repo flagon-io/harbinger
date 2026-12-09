@@ -2,11 +2,12 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
 
-import { loadEnvironment, siteUrls } from "@harbinger/config";
 import { ModuleCorners, Signal } from "@harbinger/ui/components/brand-graphics";
 import { LoadingRegion, SkeletonText } from "@harbinger/ui/components/loading";
 import { Skeleton } from "@harbinger/ui/components/ui/skeleton";
 import { cn } from "@harbinger/ui/lib/utils";
+
+import { docsUrl } from "@/lib/site";
 
 import { Checks, display, Streak } from "./flare";
 
@@ -275,7 +276,7 @@ async function DocsAnchor({
   children: React.ReactNode;
 }) {
   await connection();
-  const { docs } = siteUrls(loadEnvironment(process.env));
+  const docs = docsUrl();
   return (
     <a href={`${docs}${path}`} className={className}>
       {children}

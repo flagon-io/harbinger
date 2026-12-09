@@ -23,9 +23,14 @@ const repo = [
     body: "Every module is a service here, with its own routes, schema and migrations. There's an example to copy.",
   },
   {
+    label: "web/app/",
+    title: "The app",
+    body: "The product you sign up and work in. Next.js and TypeScript.",
+  },
+  {
     label: "web/www/",
-    title: "The web app",
-    body: "What you're reading, and the product you sign in to. Next.js and TypeScript.",
+    title: "The site",
+    body: "What you're reading: our public site, which your install doesn't need.",
   },
   {
     label: "web/docs/",
@@ -40,7 +45,7 @@ const repo = [
   {
     label: ".docker/, .deploy/",
     title: "How it ships",
-    body: "The images and the deploy configuration we use ourselves. Nothing hidden.",
+    body: "The images, a compose file that runs a whole install on one machine, and the deploy configuration we use ourselves.",
   },
 ];
 
@@ -94,7 +99,7 @@ export default function OpenSource() {
         id="self-host"
         eyebrow="Self-host"
         title="Run it yourself."
-        lede="You'll need Postgres and somewhere to run a Go binary and two Node apps. The docs walk you through the rest."
+        lede="An install is three things: the API, Postgres and the app. The docs and a public site are there if you want them. Run it from containers or binaries, on any host, behind any reverse proxy."
       >
         <ol className="flex max-w-measure list-decimal flex-col gap-3 pl-5 marker:text-muted-foreground">
           <li>
@@ -105,14 +110,15 @@ export default function OpenSource() {
             .
           </li>
           <li>
-            Point it at a Postgres database and set the environment it runs in. A missing setting stops it, on purpose.
+            Point it at Postgres and an email server, and give it its addresses. A missing setting stops it, naming what
+            it takes.
           </li>
           <li>
-            Run the migrations, then the server and the web app. The{" "}
-            <DocsLink path="/get-started" className={textLink}>
-              docs
+            Run the migrations, then the API and the app. The{" "}
+            <DocsLink path="/get-started/self-hosting" className={textLink}>
+              self-hosting guide
             </DocsLink>{" "}
-            have the details.
+            has the details, and a compose file to try it on one machine.
           </li>
         </ol>
         <div className="flex max-w-measure flex-col gap-4">
@@ -120,7 +126,7 @@ export default function OpenSource() {
           <Checklist
             items={[
               "You run and pay for your own infrastructure: the database, the servers, backups, upgrades and security.",
-              "You bring your own AI keys and email provider.",
+              "You bring your own email provider, and HTTPS in front.",
               <>
                 Support comes from the community on{" "}
                 <NewTabLink href={discordUrl} className={textLink}>

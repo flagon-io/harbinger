@@ -1,7 +1,7 @@
 import { cookies } from "next/headers";
 import { type ReactNode, Suspense } from "react";
 
-import { loadEnvironment, siteUrls } from "@harbinger/config";
+import { siteUrl } from "@harbinger/config";
 import { ResizableSidebarProvider } from "@harbinger/ui/components/resizable-sidebar";
 import { SidebarInset, SidebarMenu, SidebarMenuButton } from "@harbinger/ui/components/ui/sidebar";
 import { Skeleton } from "@harbinger/ui/components/ui/skeleton";
@@ -28,7 +28,7 @@ import {
 export default async function WorkspaceSettingsLayout({ children, params }: LayoutProps<"/[workspace]/settings">) {
   const jar = await cookies();
   const slug = params.then((p) => p.workspace);
-  const docs = siteUrls(loadEnvironment(process.env)).docs;
+  const docs = siteUrl(process.env, "docs");
   return (
     <ResizableSidebarProvider
       defaultOpen={sidebarOpen(jar.get(SIDEBAR_COOKIE)?.value)}
@@ -69,7 +69,7 @@ async function Name({ slug }: { slug: Promise<string> }) {
   return res.ok ? res.data.name : null;
 }
 
-async function Account({ docs }: { docs: string }) {
+async function Account({ docs }: { docs: string | null }) {
   const user = await currentUser();
   return user ? <SidebarAccount account={accountOf(user)} docs={docs} /> : null;
 }

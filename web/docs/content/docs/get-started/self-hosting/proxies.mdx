@@ -22,19 +22,10 @@ until `ORIGIN_LOCK` is set, and the API and the app until `CLIENT_IP_HEADER` is 
 
 ## The settings
 
-Set them on the processes named under "Read by": the API (`harbinger serve`), the app (the product people sign in to),
-the docs, and www. A value that's missing or isn't valid stops the process as it starts, with an error naming the
-setting and what it takes; a valid one that doesn't match what's in front of you starts fine, and the last column says
-how that shows.
-
-| Setting                | Read by             | Required                               | Accepted values                                                                              | Example                    | When it's wrong                                                                                                                                                                                                                                   |
-| ---------------------- | ------------------- | -------------------------------------- | -------------------------------------------------------------------------------------------- | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `CLIENT_IP_HEADER`     | API, app            | Yes, outside local (local: `none`)     | `none` (the connection's own address), or the name of the header your proxy sets             | `X-Forwarded-For`          | Missing or not a header name: the process doesn't start, and says so. Naming a header your proxy doesn't set: every client is the proxy, and everyone shares one limit.                                                                           |
-| `TRUSTED_PROXIES`      | API, app            | With a header; never with `none`       | Comma-separated CIDRs or addresses, IPv4 or IPv6                                             | `10.0.0.0/8,127.0.0.1,::1` | Missing, or an entry that isn't a CIDR or an address: the process doesn't start. Too narrow: the header is ignored, and the proxy's address counted. Too wide: a client that reaches the process directly picks its own.                          |
-| `ORIGIN_LOCK`          | API, app, docs, www | Yes, outside local (local: `off`)      | `enforce` (refuse requests without the secret), `report` (serve and log them), `off`         | `enforce`                  | Missing or another word: the process doesn't start. `enforce` before your proxy sends the secret: every request is 403. Roll out with `report` first.                                                                                             |
-| `ORIGIN_SECRET`        | API, app, docs, www | With `enforce` or `report`             | At least 32 characters, the same in every process, and in your proxy: `openssl rand -hex 32` | (a secret)                 | Missing or shorter: the process doesn't start. Its value is never printed, in errors or logs.                                                                                                                                                     |
-| `ORIGIN_SECRET_HEADER` | API, app, docs, www | With `enforce` or `report`             | The name of the header your proxy sends the secret in                                        | `X-Origin-Secret`          | Missing or not a header name: the process doesn't start.                                                                                                                                                                                          |
-| `INTERNAL_TOKEN`       | API, app, docs      | In the app and the docs, outside local | At least 32 characters, the same in all three: `openssl rand -hex 32`                        | (a secret)                 | Missing or shorter in the app or the docs: it doesn't start. Missing on the API: it ignores the addresses the app forwards, so everyone signing in through the app shares one limit, and with the lock on, refuses the app's and the docs' calls. |
+Six settings say it: `CLIENT_IP_HEADER` and `TRUSTED_PROXIES` on the API and the app; `ORIGIN_LOCK`, `ORIGIN_SECRET`
+and `ORIGIN_SECRET_HEADER` on every process; and `INTERNAL_TOKEN` on the API, the app and the docs. The
+[settings reference](/get-started/self-hosting/settings) has each, with what it takes and what happens when it's
+wrong. Below is how they work together, and the setups they serve.
 
 The header names are matched in any case. `Harbinger-Client-IP` can't be your `CLIENT_IP_HEADER`: it's the app's own,
 below.
@@ -64,14 +55,14 @@ app.
 
 ## Behind a reverse proxy
 
-A reverse proxy on the same machine as Harbinger, here nginx, the API on port 8080 and the app on 3000, and a firewall
+A reverse proxy on the same machine as Harbinger, here nginx, the API on port 8080 and the app on 3002, and a firewall
 letting nothing else reach those ports. nginx appends the address it took the connection from to `X-Forwarded-For`:
 
 ```nginx
 server {
   server_name app.example.com;
   location / {
-    proxy_pass http://127.0.0.1:3000;
+    proxy_pass http://127.0.0.1:3002;
     proxy_set_header Host $host;
     proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
   }
@@ -86,7 +77,7 @@ TRUSTED_PROXIES=127.0.0.1,::1
 ORIGIN_LOCK=off
 ```
 
-`ORIGIN_LOCK=off` on the docs and www too, and `INTERNAL_TOKEN` on the API, the app and the docs, as the table says.
+`ORIGIN_LOCK=off` on the docs and www too, and `INTERNAL_TOKEN` on the API, the app and the docs, as the [settings reference](/get-started/self-hosting/settings) says.
 
 A load balancer on another machine, or several proxies in a row, is the same: `TRUSTED_PROXIES` lists the networks
 they all connect from (`10.0.0.0/8`), and the walk from the right skips each of them. If someone could reach the

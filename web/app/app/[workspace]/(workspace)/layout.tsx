@@ -1,7 +1,7 @@
 import { cookies } from "next/headers";
 import { Suspense } from "react";
 
-import { loadEnvironment, siteUrls } from "@harbinger/config";
+import { siteUrl } from "@harbinger/config";
 import { ResizableSidebarProvider } from "@harbinger/ui/components/resizable-sidebar";
 import { SidebarInset, SidebarMenu, SidebarMenuButton } from "@harbinger/ui/components/ui/sidebar";
 import { Skeleton } from "@harbinger/ui/components/ui/skeleton";
@@ -30,7 +30,7 @@ import { WorkspaceSwitcher } from "../workspace-switcher";
 export default async function WorkspaceLayout({ children, params }: LayoutProps<"/[workspace]">) {
   const jar = await cookies();
   const slug = params.then((p) => p.workspace);
-  const docs = siteUrls(loadEnvironment(process.env)).docs;
+  const docs = siteUrl(process.env, "docs");
   return (
     <ResizableSidebarProvider
       defaultOpen={sidebarOpen(jar.get(SIDEBAR_COOKIE)?.value)}
@@ -85,7 +85,7 @@ async function WorkspaceName({ slug }: { slug: Promise<string> }) {
 }
 
 // The sidebar's foot: you, and your account menu.
-async function Account({ docs }: { docs: string }) {
+async function Account({ docs }: { docs: string | null }) {
   const user = await currentUser();
   if (!user) {
     return null;

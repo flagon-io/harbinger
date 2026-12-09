@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { localizeText, productionText } from "@harbinger/config";
 
 import { emailRecords } from "./emails.ts";
+import { installs } from "./sites.fixture.ts";
 import type { OperationResult } from "./reference/search.ts";
 import {
   groupResults,
@@ -283,13 +284,13 @@ const hostOperations: OperationResult[] = [
 
 // The route's search, as it runs in an environment: the query in production's addresses, the results in this one's.
 function searchIn(environment: "production" | "staging" | "local", typed: string) {
-  const query = productionText(typed, environment);
+  const query = productionText(typed, installs[environment]);
   // The index's search: each record holding every word of the query.
   const words = query.toLowerCase().split(/\s+/);
   const found = hosts.filter((r) => r.type === "page" || words.every((w) => r.content.toLowerCase().includes(w)));
   const groups = groupResults(found, hostOperations, query, (url) => hostPages[url]);
   return localizeGroups(groups, (text, page) =>
-    page === "/engineering/deployment" ? text : localizeText(text, environment),
+    page === "/engineering/deployment" ? text : localizeText(text, installs[environment]),
   );
 }
 
@@ -351,7 +352,7 @@ test("a hit's title and breadcrumbs name this environment's addresses too, its o
   const seen: string[] = [];
   const localized = localizeGroups(groups, (text, page) => {
     seen.push(page);
-    return localizeText(text, "staging");
+    return localizeText(text, installs.staging);
   });
   assert.deepEqual(localized[0].hits, [
     { id: "/a", kind: "page", title: "Calling api.useharbinger.dev", url: "/a", breadcrumbs: ["Get started"] },

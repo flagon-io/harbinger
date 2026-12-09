@@ -19,17 +19,23 @@ export function loadEnvironment(
     throw new Error(`APP_ENV is not set: one of ${environments.join(", ")}`);
   }
   if (!(environments as readonly string[]).includes(appEnv)) {
-    throw new Error(`APP_ENV "${appEnv}" is not one of ${environments.join(", ")}`);
+    throw new Error(`APP_ENV is not one of ${environments.join(", ")}`);
   }
   if (appEnv !== "local") {
-    const missing = required.filter((name) => !env[name]);
-    if (missing.length > 0) {
-      // Names only: a setting's value is never printed.
-      throw new Error(`not set in ${appEnv}: ${missing.join(", ")}`);
+    const missing = required.find((name) => !env[name]);
+    if (missing) {
+      // The name, and what it takes: a setting's value is never printed.
+      const takes = requiredSettings[missing];
+      throw new Error(`${missing} is not set in ${appEnv}${takes ? `: it takes ${takes}` : ""}`);
     }
   }
   return appEnv as Environment;
 }
+
+/** What each setting loadEnvironment may require takes, for the error that stops the process without it. */
+export const requiredSettings: Record<string, string> = {
+  API_ORIGIN: "where this server reaches the API, an origin such as http://api.internal:8080",
+};
 
 /**
  * The headers on every response. The security baseline goes everywhere. Everywhere but production also gets
@@ -134,14 +140,29 @@ export function comingSoonRedirect(pathname: string): string | null {
 
 /**
  * Where a request to the app (the signed-in product) goes while it's coming soon: it has no page of its own to show
- * until launch, so every page, its / included, goes to www's coming-soon page (307, so nothing remembers it). Null,
- * as comingSoonRedirect says, for the probes and what a page is built from.
+ * until launch, so every page, its / included, goes to the site's coming-soon page at www (307, so nothing remembers
+ * it). Null, as comingSoonRedirect says, for the probes and what a page is built from.
  */
-export function appComingSoonRedirect(pathname: string, environment: Environment): string | null {
+export function appComingSoonRedirect(pathname: string, www: string): string | null {
   if (pathname !== "/" && comingSoonRedirect(pathname) === null) {
     return null;
   }
-  return `${siteUrls(environment).www}/`;
+  return `${www}/`;
+}
+
+/**
+ * Whether the app is closed until launch (comingSoon), and the site it then sends everyone to. Closed needs a site:
+ * with SITE_PUBLIC_URL=none there's no coming-soon page to send anyone to, so that throws, naming both settings.
+ */
+export function appComingSoon(env: Record<string, string | undefined>): string | null {
+  if (!comingSoon(env)) {
+    return null;
+  }
+  const www = siteUrl(env, "www");
+  if (!www) {
+    throw new Error(`COMING_SOON is true, but ${siteSettings.www} is ${noAddress}: closing the app needs a site`);
+  }
+  return www;
 }
 
 /**
@@ -168,17 +189,17 @@ export const securityTxtLifetimeDays = 360;
 
 /**
  * /.well-known/security.txt (RFC 9116), for a site at origin, as of now: where to report a vulnerability (Contact),
- * the policy for doing so (Policy, www's security page), and the file's own address in this environment (Canonical),
- * so a copy served anywhere else is known for one. Expires is counted from the start of today (UTC) as it's served,
- * so it never lapses and changes once a day, not with every request. Unsigned.
+ * the policy for doing so (Policy, the install's security policy, left out where it has none), and the file's own
+ * address (Canonical), so a copy served anywhere else is known for one. Expires is counted from the start of today
+ * (UTC) as it's served, so it never lapses and changes once a day, not with every request. Unsigned.
  */
-export function securityTxt(environment: Environment, origin: string, now: Date = new Date()): string {
+export function securityTxt(policy: string | null, origin: string, now: Date = new Date()): string {
   const today = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
   const expires = new Date(today + securityTxtLifetimeDays * 24 * 60 * 60 * 1000);
   return [
     `Contact: ${vulnerabilityReportUrl}`,
     `Expires: ${expires.toISOString().replace(".000Z", "Z")}`,
-    `Policy: ${siteUrls(environment).www}/security`,
+    ...(policy ? [`Policy: ${policy}`] : []),
     "Preferred-Languages: en",
     `Canonical: ${origin}/.well-known/security.txt`,
     "",
@@ -186,43 +207,146 @@ export function securityTxt(environment: Environment, origin: string, now: Date 
 }
 
 /**
- * What each environment serves: the public site (www), the signed-in product (app), its API, the API's MCP server and
- * the docs.
+ * What an install serves: the public site (www), the signed-in product (app), its API, the API's MCP server and the
+ * docs. The API, its MCP server and the app are Harbinger; the site and the docs are optional.
  */
 export type Site = "www" | "app" | "api" | "mcp" | "docs";
 
+/** An install's addresses: the site's and the docs' are null where the install has none. */
+export type SiteUrls = { www: string | null; app: string; api: string; mcp: string; docs: string | null };
+
 /**
- * Each environment's addresses: production on useharbinger.com, staging on useharbinger.dev, local on localhost, where
- * the MCP server is the API's /mcp, as the API serves it there (internal/config). Links between the sites come from
- * here, by the environment the server runs in, never written into a page.
+ * The setting each address is read from, named the same in every process that reads it. The API reads the MCP
+ * server's as MCP_PUBLIC_URL too, and its own as PUBLIC_URL.
  */
-export function siteUrls(environment: Environment): Record<Site, string> {
-  switch (environment) {
-    case "production":
-      return {
-        www: "https://useharbinger.com",
-        app: "https://app.useharbinger.com",
-        api: "https://api.useharbinger.com",
-        mcp: "https://mcp.useharbinger.com",
-        docs: "https://docs.useharbinger.com",
-      };
-    case "staging":
-      return {
-        www: "https://useharbinger.dev",
-        app: "https://app.useharbinger.dev",
-        api: "https://api.useharbinger.dev",
-        mcp: "https://mcp.useharbinger.dev",
-        docs: "https://docs.useharbinger.dev",
-      };
-    default:
-      return {
-        www: "http://localhost:3000",
-        app: "http://localhost:3002",
-        api: "http://localhost:8080",
-        mcp: "http://localhost:8080/mcp",
-        docs: "http://localhost:3001",
-      };
+export const siteSettings = {
+  www: "SITE_PUBLIC_URL",
+  app: "APP_PUBLIC_URL",
+  api: "API_PUBLIC_URL",
+  mcp: "MCP_PUBLIC_URL",
+  docs: "DOCS_PUBLIC_URL",
+} as const satisfies Record<Site, string>;
+
+/** What a setting that may name no address says instead: that the install has none. */
+export const noAddress = "none";
+
+/** Harbinger Cloud's production addresses: what the docs are written with, and what localizeText rewrites. */
+export const productionUrls = {
+  www: "https://useharbinger.com",
+  app: "https://app.useharbinger.com",
+  api: "https://api.useharbinger.com",
+  mcp: "https://mcp.useharbinger.com",
+  docs: "https://docs.useharbinger.com",
+} as const satisfies Record<Site, string>;
+
+/** Each address with APP_ENV=local, where every setting has a default: `make dev`'s ports, and the API's /mcp. */
+export const localUrls = {
+  www: "http://localhost:3000",
+  app: "http://localhost:3002",
+  api: "http://localhost:8080",
+  mcp: "http://localhost:8080/mcp",
+  docs: "http://localhost:3001",
+} as const satisfies Record<Site, string>;
+
+const examples: Record<Site, string> = {
+  www: "https://example.com",
+  app: "https://app.example.com",
+  api: "https://api.example.com",
+  mcp: "https://mcp.example.com",
+  docs: "https://docs.example.com",
+};
+
+type Env = Record<string, string | undefined>;
+
+/**
+ * One of the install's addresses, from its setting (siteSettings): never from a request's Host header, and never
+ * assumed from APP_ENV, so an install links only to its own. Required outside local, where it defaults to localUrls.
+ * The site and the docs are optional: their setting may say "none", and has to, so neither is ever left out by a
+ * setting someone forgot. Null then.
+ *
+ * Each is an origin (scheme and host, and a port if it has one), but the MCP server's, which may have a path. HTTPS
+ * outside local and test, but for a loopback host (http://localhost:3002), whose traffic never leaves the machine.
+ * Throws on anything else, naming the setting and what it takes, never its value.
+ */
+export function siteUrl(env: Env, site: "app" | "api" | "mcp"): string;
+export function siteUrl(env: Env, site: Site): string | null;
+export function siteUrl(env: Env, site: Site): string | null {
+  const environment = loadEnvironment(env);
+  const name = siteSettings[site];
+  const optional = site === "www" || site === "docs";
+  const takes =
+    `${site === "mcp" ? "a URL" : "an origin"}, such as ${examples[site]}` + (optional ? `, or ${noAddress}` : "");
+  const raw = env[name] || (environment === "local" ? localUrls[site] : undefined);
+  if (!raw) {
+    throw new Error(`${name} is not set in ${environment}: it takes ${takes}`);
   }
+  if (raw === noAddress) {
+    if (!optional) {
+      throw new Error(`${name} can't be ${noAddress}: it takes ${takes}`);
+    }
+    return null;
+  }
+  return addressSetting(name, raw, environment, site === "mcp", takes);
+}
+
+/** Every address of the install, for a process that names all five, as the docs do. */
+export function siteUrls(env: Env): SiteUrls {
+  return {
+    www: siteUrl(env, "www"),
+    app: siteUrl(env, "app"),
+    api: siteUrl(env, "api"),
+    mcp: siteUrl(env, "mcp"),
+    docs: siteUrl(env, "docs"),
+  };
+}
+
+/** The install's policies, which the sign-up form and the sign-in pages link to. */
+export type Policy = "terms" | "privacy" | "security";
+
+/** The setting each policy's address is read from. */
+export const policySettings = {
+  terms: "TERMS_OF_SERVICE_URL",
+  privacy: "PRIVACY_POLICY_URL",
+  security: "SECURITY_POLICY_URL",
+} as const satisfies Record<Policy, string>;
+
+/**
+ * A policy's address, from its setting (policySettings), or null where the install has none. They're the operator's
+ * own: whoever signs up agrees to the policies of whoever runs the install. Required outside local, where each is the
+ * local site's page (/terms, /privacy, /security); "none" leaves it out, said rather than assumed, so a policy is never
+ * dropped by a setting someone forgot. A URL, path and all, HTTPS outside local and test but for a loopback host.
+ */
+export function policyUrl(env: Env, policy: Policy): string | null {
+  const environment = loadEnvironment(env);
+  const name = policySettings[policy];
+  const takes = `a URL, such as https://example.com/${policy}, or ${noAddress}`;
+  const raw = env[name] || (environment === "local" ? `${localUrls.www}/${policy}` : undefined);
+  if (!raw) {
+    throw new Error(`${name} is not set in ${environment}: it takes ${takes}`);
+  }
+  return raw === noAddress ? null : addressSetting(name, raw, environment, true, takes);
+}
+
+/**
+ * An address setting's value, checked: an origin, or with path, a URL without a query or fragment, kept without its
+ * trailing slash. The error names the setting and what it takes, never its value.
+ */
+function addressSetting(name: string, raw: string, environment: Environment, path: boolean, takes: string): string {
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    throw new Error(`${name} is not a URL: it takes ${takes}`);
+  }
+  const loopback = url.hostname === "localhost" || url.hostname === "127.0.0.1" || url.hostname === "[::1]";
+  const http = environment === "local" || environment === "test" || loopback;
+  if (url.protocol !== "https:" && !(http && url.protocol === "http:")) {
+    throw new Error(`${name} is not https (http is for localhost alone): it takes ${takes}`);
+  }
+  if (url.search || url.hash || url.username || url.password || (!path && url.pathname !== "/")) {
+    throw new Error(`${name} is more than ${path ? "a URL without a query" : "an origin"}: it takes ${takes}`);
+  }
+  return path ? url.origin + url.pathname.replace(/\/+$/, "") : url.origin;
 }
 
 /** The cookie a preference is kept in: harbinger-<name>. */
@@ -280,15 +404,15 @@ export function signedInHinted(cookies: { get(name: string): { value: string } |
 }
 
 /**
- * The hint's attributes in environment, kept maxAge seconds (0 ends it): readable by www's server, on the parent
- * domain of the app's host, over HTTPS where the app is.
+ * The hint's attributes for the app at app (its address), kept maxAge seconds (0 ends it): readable by the site's
+ * server, on the parent domain of the app's host, over HTTPS where the app is.
  */
-export function signedInHintCookie(environment: Environment, maxAge: number) {
-  const app = new URL(siteUrls(environment).app);
-  const domain = preferenceDomain(app.hostname);
+export function signedInHintCookie(app: string, maxAge: number) {
+  const url = new URL(app);
+  const domain = preferenceDomain(url.hostname);
   return {
     httpOnly: false,
-    secure: app.protocol === "https:",
+    secure: url.protocol === "https:",
     sameSite: "lax" as const,
     path: "/",
     maxAge,
@@ -297,21 +421,22 @@ export function signedInHintCookie(environment: Environment, maxAge: number) {
 }
 
 /**
- * A link written to one of production's sites, pointed at the same page on this environment's: content links to
- * production's addresses, and staging's pages lead to staging, never to production. Any other link is unchanged.
+ * A link written to one of production's sites, pointed at the same page on this install's (here): content links to
+ * production's addresses, and staging's pages lead to staging, never to production. A link to a site the install
+ * doesn't have, and any other link, is unchanged.
  */
-export function localizeUrl(href: string, environment: Environment): string {
-  const production = siteUrls("production");
-  const here = siteUrls(environment);
+export function localizeUrl(href: string, here: SiteUrls): string {
   for (const site of ["app", "api", "mcp", "docs", "www"] as const) {
-    const origin = production[site];
+    const origin = productionUrls[site];
+    const local = here[site];
     if (
-      href === origin ||
-      href.startsWith(origin + "/") ||
-      href.startsWith(origin + "?") ||
-      href.startsWith(origin + "#")
+      local &&
+      (href === origin ||
+        href.startsWith(origin + "/") ||
+        href.startsWith(origin + "?") ||
+        href.startsWith(origin + "#"))
     ) {
-      return here[site] + href.slice(origin.length);
+      return local + href.slice(origin.length);
     }
   }
   return href;
@@ -325,39 +450,45 @@ export function localizeUrl(href: string, environment: Environment): string {
  */
 export const productionHost = /(?<![\w.@/-])(https:\/\/)?(?:(app|api|mcp|docs)\.)?useharbinger\.com(?![\w-]|\.\w)/g;
 
+const bare = (origin: string) => origin.replace(/^https?:\/\//, "");
+
 /**
- * Text naming production's addresses, naming this environment's instead, wherever it is, a sentence or a curl
+ * Text naming production's addresses, naming this install's (here) instead, wherever it is, a sentence or a curl
  * command: on staging, api.useharbinger.dev; locally, http://localhost:8080. A bare host stays bare
- * (localhost:3000/acme). Production's text is unchanged.
+ * (localhost:3000/acme). A site the install doesn't have keeps production's address, and production's text is
+ * unchanged.
  */
-export function localizeText(text: string, environment: Environment): string {
-  const here = siteUrls(environment);
-  return text.replace(productionHost, (_match, scheme: string | undefined, sub: string | undefined) => {
+export function localizeText(text: string, here: SiteUrls): string {
+  return text.replace(productionHost, (match: string, scheme: string | undefined, sub: string | undefined) => {
     const origin = here[(sub ?? "www") as Site];
-    return scheme ? origin : origin.replace(/^https?:\/\//, "");
+    if (!origin) return match;
+    return scheme ? origin : bare(origin);
   });
 }
 
 /**
- * localizeText's inverse: text naming this environment's addresses, naming production's instead, as the docs are
+ * localizeText's inverse: text naming this install's addresses (here), naming production's instead, as the docs are
  * written, so what someone types where they are (api.useharbinger.dev, localhost:8080) finds what production's names.
- * An origin stays an origin and a bare host bare; on local, the API's /mcp is the MCP server. Anything else, and
- * production's text, is unchanged.
+ * An origin stays an origin, in its own scheme alone, and a bare host bare; locally, the API's /mcp is the MCP server.
+ * Anything else, and production's text, is unchanged.
  */
-export function productionText(text: string, environment: Environment): string {
-  if (environment === "production") return text;
-  const production = siteUrls("production");
-  const here = siteUrls(environment);
-  const bare = (origin: string) => origin.replace(/^https?:\/\//, "");
+export function productionText(text: string, here: SiteUrls): string {
   // Longest first, so the MCP server's localhost:8080/mcp is never read as the API's localhost:8080.
-  const sites = (Object.keys(here) as Site[]).sort((a, b) => here[b].length - here[a].length);
+  const sites = (Object.keys(here) as Site[])
+    .filter((site) => here[site] && here[site] !== productionUrls[site])
+    .sort((a, b) => here[b]!.length - here[a]!.length);
+  if (sites.length === 0) return text;
   const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const scheme = escape(here.www.slice(0, here.www.indexOf("//") + 2));
-  const hosts = sites.map((site) => `(${escape(bare(here[site]))})`).join("|");
-  const pattern = new RegExp(`(?<![\\w.@/-])(${scheme})?(?:${hosts})(?![\\w-]|\\.\\w)`, "gi");
+  const alternatives = sites.map((site) => {
+    const origin = here[site]!;
+    return `(${escape(origin.slice(0, origin.indexOf("//") + 2))})?(${escape(bare(origin))})`;
+  });
+  const pattern = new RegExp(`(?<![\\w.@/-])(?:${alternatives.join("|")})(?![\\w-]|\\.\\w)`, "gi");
   return text.replace(pattern, (...groups: (string | undefined)[]) => {
-    const site = sites[groups.slice(2, 2 + sites.length).findIndex((g) => g !== undefined)];
-    return groups[1] ? production[site] : bare(production[site]);
+    const found = groups.slice(1, 1 + 2 * sites.length);
+    const i = found.findIndex((g, j) => j % 2 === 1 && g !== undefined);
+    const site = sites[(i - 1) / 2];
+    return found[i - 1] ? productionUrls[site] : bare(productionUrls[site]);
   });
 }
 
@@ -403,15 +534,20 @@ export function originSetting(name: string, value: string, secure: boolean): str
   try {
     url = new URL(value);
   } catch {
-    throw new Error(`${name} is not a URL`);
+    throw new Error(`${name} is not a URL: it takes ${originTakes(secure)}`);
   }
   if (url.protocol !== "https:" && (secure || url.protocol !== "http:")) {
-    throw new Error(`${name} is not ${secure ? "an https" : "an http(s)"} origin`);
+    throw new Error(`${name} is not ${secure ? "an https" : "an http(s)"} origin: it takes ${originTakes(secure)}`);
   }
   if ((url.pathname !== "/" && url.pathname !== "") || url.search || url.hash || url.username || url.password) {
-    throw new Error(`${name} is more than an origin`);
+    throw new Error(`${name} is more than an origin: it takes ${originTakes(secure)}`);
   }
   return url.origin;
+}
+
+/** What an origin setting takes, as its error says. */
+function originTakes(secure: boolean): string {
+  return `${secure ? "an https" : "an http(s)"} origin (a scheme, a host and a port, nothing after), such as https://example.com`;
 }
 
 /** The request header the proxy hands a request's nonce to the page in, for the inline scripts the page renders. */
@@ -438,7 +574,8 @@ export function createNonce(): string {
  *
  * `next dev` alone (dev, and only locally) gets 'unsafe-eval', which React uses to rebuild server errors' stacks in
  * the browser, and inline style elements, which its error overlay and badge insert without the nonce. Outside local
- * and test, the browser is also told to fetch everything over HTTPS.
+ * and test, the browser is also told to fetch everything over HTTPS, but for a site served over plain HTTP (overHttp:
+ * its address is a loopback one, such as an install tried on one machine), where that would break its own links.
  *
  * userContent, from userContentOrigins, adds where people's pictures are shown from (img-src) and where the browser
  * uploads a file to (connect-src), and nothing else.
@@ -448,6 +585,7 @@ export function contentSecurityPolicy(
   nonce: string,
   dev = false,
   userContent: { content: string; upload: string } | null = null,
+  overHttp = false,
 ): string {
   if (!/^[A-Za-z0-9+/_-]+={0,2}$/.test(nonce)) {
     throw new Error("the nonce is not base64");
@@ -466,7 +604,7 @@ export function contentSecurityPolicy(
     "base-uri 'none'",
     "form-action 'self'",
     "frame-ancestors 'none'",
-    ...(environment === "local" || environment === "test" ? [] : ["upgrade-insecure-requests"]),
+    ...(environment === "local" || environment === "test" || overHttp ? [] : ["upgrade-insecure-requests"]),
   ].join("; ");
 }
 

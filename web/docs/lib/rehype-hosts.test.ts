@@ -6,6 +6,7 @@ import { test } from "node:test";
 import { localizeText } from "@harbinger/config";
 
 import { literalHostPages, localizeHosts, localizeMarkdown, rehypeHosts } from "./rehype-hosts.ts";
+import { installs } from "./sites.fixture.ts";
 
 const repo = join(import.meta.dirname, "..", "..", "..");
 
@@ -72,16 +73,16 @@ test("a page describing the environments keeps its addresses as written", () => 
 test("a page's markdown names the environment's addresses, unless it describes the environments", () => {
   const markdown = "```sh\ncurl https://api.useharbinger.com/\n```\nSign up at useharbinger.com/signup.";
   const path = "web/docs/content/docs/api/index.mdx";
-  assert.equal(localizeMarkdown(markdown, path, "production"), markdown);
+  assert.equal(localizeMarkdown(markdown, path, installs.production), markdown);
   assert.equal(
-    localizeMarkdown(markdown, path, "staging"),
+    localizeMarkdown(markdown, path, installs.staging),
     "```sh\ncurl https://api.useharbinger.dev/\n```\nSign up at useharbinger.dev/signup.",
   );
   assert.equal(
-    localizeMarkdown(markdown, path, "local"),
+    localizeMarkdown(markdown, path, installs.local),
     "```sh\ncurl http://localhost:8080/\n```\nSign up at localhost:3000/signup.",
   );
-  assert.equal(localizeMarkdown(markdown, "docs/engineering/deployment.md", "staging"), markdown);
+  assert.equal(localizeMarkdown(markdown, "docs/engineering/deployment.md", installs.staging), markdown);
 });
 
 // Every page's file, from the repository's root: the site's own, and the team's docs.
@@ -106,7 +107,7 @@ test("every address a page names follows the environment, but on the pages descr
     assert.doesNotMatch(source, /useharbinger\.dev/, `${path} names staging: write production's address instead`);
     // An address the page can't localize (www., a workspace's subdomain) would show production's everywhere. An email
     // address is the one that stays.
-    const left = localizeText(source, "staging").replace(/[\w.+-]+@useharbinger\.com/g, "");
+    const left = localizeText(source, installs.staging).replace(/[\w.+-]+@useharbinger\.com/g, "");
     assert.doesNotMatch(
       left,
       /useharbinger\.com/,

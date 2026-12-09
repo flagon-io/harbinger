@@ -54,8 +54,16 @@ function useWorkspaceSlug(): string {
 // same switcher, pages and account, a way to close it beside the switcher, and rows tall enough for a thumb; going to
 // a page closes it. It notes the workspace as the one you were last in, for your settings' way back. Its pages are the core's, in groups (nav.ts): those built link to their page, and those to come say
 // Soon; the modules' group, with none installed, says they come later. docs is the docs' origin, for the API's
-// reference.
-export function WorkspaceSidebar({ header, footer, docs }: { header: ReactNode; footer: ReactNode; docs: string }) {
+// reference, or null where the install has none: the entries that lead there are left out.
+export function WorkspaceSidebar({
+  header,
+  footer,
+  docs,
+}: {
+  header: ReactNode;
+  footer: ReactNode;
+  docs: string | null;
+}) {
   const slug = useWorkspaceSlug();
   useRememberWorkspace(slug);
   const pathname = usePathname();
@@ -85,20 +93,22 @@ export function WorkspaceSidebar({ header, footer, docs }: { header: ReactNode; 
               <SidebarGroup>
                 {group.label && <SidebarGroupLabel render={<h2 />}>{group.label}</SidebarGroupLabel>}
                 <SidebarMenu>
-                  {group.entries.map((entry) =>
-                    entry.to ? (
+                  {group.entries.map((entry) => {
+                    if (!entry.to) {
+                      return <SoonItem key={entry.id} label={entry.label} icon={entry.icon} />;
+                    }
+                    const href = entryHref(entry.to, slug, docs);
+                    return href === null ? null : (
                       <SidebarMenuItem key={entry.id}>
                         <EntryLink
                           entry={entry}
-                          href={entryHref(entry.to, slug, docs)}
+                          href={href}
                           current={"path" in entry.to && active?.id === entry.id}
                           onClick={close}
                         />
                       </SidebarMenuItem>
-                    ) : (
-                      <SoonItem key={entry.id} label={entry.label} icon={entry.icon} />
-                    ),
-                  )}
+                    );
+                  })}
                 </SidebarMenu>
               </SidebarGroup>
               {i === 0 && <ModulesEmpty />}
@@ -192,7 +202,7 @@ const keepsHeight = "group-data-[collapsible=icon]:h-12!";
 
 // Your account at the sidebar's foot, opening the same account menu as your settings' sidebar: beside the sidebar on a
 // desktop, above it on a phone.
-export function SidebarAccount({ account, docs }: { account: Account; docs: string }) {
+export function SidebarAccount({ account, docs }: { account: Account; docs: string | null }) {
   const { isMobile } = useSidebar();
   return (
     <SidebarMenu>

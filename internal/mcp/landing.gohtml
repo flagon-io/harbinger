@@ -82,7 +82,9 @@
 
     <footer>
       <nav aria-label="Where next">
+        {{- if .Docs}}
         <a href="{{.Docs}}">Read the guide</a>
+        {{- end}}
         <a href="{{.SignIn}}">Sign in to Harbinger</a>
         <a href="{{.Settings}}">Your settings</a>
       </nav>

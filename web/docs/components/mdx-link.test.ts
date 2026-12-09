@@ -18,12 +18,20 @@ import { newTabHosts, opensInNewTab } from "../lib/new-tab.ts";
 registerHooks({
   resolve(specifier, context, nextResolve) {
     if (/^next\/[\w-]+$/.test(specifier)) return nextResolve(`${specifier}.js`, context);
-    if (specifier === "../lib/new-tab") return nextResolve(`${specifier}.ts`, context);
+    if (/^\.\.\/lib\/[\w-]+$/.test(specifier)) return nextResolve(`${specifier}.ts`, context);
     return nextResolve(specifier, context);
   },
 });
 
-process.env.APP_ENV ??= "test";
+// Rendered as Harbinger Cloud's production names its addresses, so a link to one is left as it's written.
+Object.assign(process.env, {
+  APP_ENV: "test",
+  SITE_PUBLIC_URL: "https://useharbinger.com",
+  APP_PUBLIC_URL: "https://app.useharbinger.com",
+  API_PUBLIC_URL: "https://api.useharbinger.com",
+  MCP_PUBLIC_URL: "https://mcp.useharbinger.com",
+  DOCS_PUBLIC_URL: "https://docs.useharbinger.com",
+});
 const { MdxLink } = await import("./mdx-link.tsx");
 
 const app = join(import.meta.dirname, "..");

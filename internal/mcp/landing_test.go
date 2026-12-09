@@ -144,6 +144,25 @@ func TestLandingCSPMatchesThePage(t *testing.T) {
 	}
 }
 
+// An install without docs has no guide to link: the page leaves it out, rather than a link to nowhere.
+func TestLandingWithoutDocs(t *testing.T) {
+	t.Parallel()
+	l, err := NewLanding(Page{URL: "https://mcp.example.test", SignIn: "https://example.test/login",
+		Settings: "https://example.test/settings"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec := httptest.NewRecorder()
+	l.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", nil))
+	body := rec.Body.String()
+	if strings.Contains(body, "Read the guide") || strings.Contains(body, `href=""`) {
+		t.Error("the page links a guide the install doesn't have")
+	}
+	if !strings.Contains(body, `href="https://example.test/login"`) {
+		t.Error("the page doesn't link signing in")
+	}
+}
+
 // A GET asking only for an event stream is an MCP client of the earlier revision, not a person: 405.
 func TestLandingRefusesAnEventStream(t *testing.T) {
 	t.Parallel()

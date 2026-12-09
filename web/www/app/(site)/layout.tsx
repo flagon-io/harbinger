@@ -3,7 +3,7 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense, type ReactNode } from "react";
 
-import { comingSoon, loadEnvironment, signedInHinted, siteUrls } from "@harbinger/config";
+import { comingSoon, signedInHinted } from "@harbinger/config";
 import {
   HeaderActions,
   HeaderLogo,
@@ -17,6 +17,7 @@ import { Footer } from "./footer";
 import { NavLink } from "./nav-link";
 import { SiteMenu } from "./site-menu";
 import { mainLinks } from "@/lib/marketing";
+import { appUrl, docsUrl } from "@/lib/site";
 
 // The pages around the product: what Harbinger is, and the fine print. The product itself, signing up and in
 // included, is the app's (web/app), on a host of its own.
@@ -61,7 +62,8 @@ async function Header() {
   if (comingSoon(process.env)) {
     return <HeaderRow actions={<HeaderActions />} />;
   }
-  const { docs: docsUrl, app } = siteUrls(loadEnvironment(process.env));
+  const docs = docsUrl();
+  const app = appUrl();
   const signedIn = signedInHinted(await cookies());
   const nav = (
     <nav aria-label="Main" className="flex items-center gap-1 max-lg:hidden">
@@ -70,7 +72,7 @@ async function Header() {
           {link.label}
         </NavLink>
       ))}
-      <a href={docsUrl} className={headerLink()}>
+      <a href={docs} className={headerLink()}>
         Docs
       </a>
     </nav>
@@ -79,7 +81,7 @@ async function Header() {
     <HeaderRow
       nav={nav}
       actions={
-        <HeaderActions app={app} signedIn={signedIn} menu={<SiteMenu docs={docsUrl} app={app} signedIn={signedIn} />} />
+        <HeaderActions app={app} signedIn={signedIn} menu={<SiteMenu docs={docs} app={app} signedIn={signedIn} />} />
       }
     />
   );

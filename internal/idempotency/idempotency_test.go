@@ -17,6 +17,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/flagon-io/harbinger/internal/auth"
+	"github.com/flagon-io/harbinger/internal/config"
 	"github.com/flagon-io/harbinger/internal/database"
 	"github.com/flagon-io/harbinger/internal/databasetest"
 	"github.com/flagon-io/harbinger/internal/httpapi"
@@ -76,7 +77,7 @@ func newAPI(t *testing.T) (*service, http.Handler) {
 	pool := databasetest.Open(t, migrate.Source{Schema: schema, FS: migrations})
 	s := &service{pool: pool}
 	mux := http.NewServeMux()
-	api := httpapi.New(mux, "")
+	api := httpapi.New(mux, "", config.Sites{})
 	keys := idempotency.New(pool, schema)
 	huma.Register(api, keys.Accept(api, huma.Operation{
 		OperationID: "create-thing", Method: http.MethodPost, Path: "/things", DefaultStatus: http.StatusCreated,
@@ -316,7 +317,7 @@ func keyOf(user uuid.UUID, key string) []byte {
 // The operation documents the header.
 func TestDocumented(t *testing.T) {
 	t.Parallel()
-	api := httpapi.New(http.NewServeMux(), "")
+	api := httpapi.New(http.NewServeMux(), "", config.Sites{})
 	keys := idempotency.New(nil, schema)
 	op := keys.Accept(api, huma.Operation{OperationID: "x", Method: http.MethodPost, Path: "/x", Summary: "x",
 		Description: "x"})

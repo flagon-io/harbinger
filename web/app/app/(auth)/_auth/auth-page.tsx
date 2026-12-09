@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
 
-import { loadEnvironment, siteUrls } from "@harbinger/config";
+import { loadEnvironment, policyUrl, siteUrl } from "@harbinger/config";
 
 import { currentUser, myWorkspaces } from "@/lib/api";
 import { knownSignedIn } from "@/lib/result";
@@ -44,10 +44,13 @@ async function AuthForm({ mode, searchParams }: { mode: "login" | "signup"; sear
   const returnTo = safeReturnTo((await searchParams)[RETURN_TO]) ?? undefined;
   await connection();
   const environment = loadEnvironment(process.env);
+  // The wordmark goes to the site, or with none, the app's own /.
+  const home = siteUrl(process.env, "www") ?? undefined;
   if (mode === "signup") {
-    return <SignupForm returnTo={returnTo} www={siteUrls(environment).www} />;
+    const policies = { terms: policyUrl(process.env, "terms"), privacy: policyUrl(process.env, "privacy") };
+    return <SignupForm returnTo={returnTo} home={home} policies={policies} />;
   }
-  return <LoginForm seeded={seededAccountsFor(environment)} returnTo={returnTo} www={siteUrls(environment).www} />;
+  return <LoginForm seeded={seededAccountsFor(environment)} returnTo={returnTo} home={home} />;
 }
 
 async function SignedOutOnly({ searchParams }: { searchParams: SearchParams }) {
