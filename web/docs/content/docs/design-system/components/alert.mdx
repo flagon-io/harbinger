@@ -1,0 +1,75 @@
+---
+title: Alert
+description: A message that stays on the page, about the page or the form it's on.
+kind: reference
+owner: "@syntaqx"
+reviewed: 2026-12-08
+---
+
+<ComponentPreview name="alert/demo" />
+
+An alert is a message that stays where it is until what it's about changes: a form's error that belongs to no one
+field, a setting's consequence, something to do before carrying on. It sits in the flow of the page, beside what it's
+about.
+
+**Not for:** confirming that something worked, which is a [toast](/design-system/components/toast) and goes by itself.
+A field's own error goes on the field, through [FormField](/design-system/components/form-field). A secret shown once
+is [NewSecret](/design-system/components/new-secret). A whole page that failed is
+[ErrorState](/design-system/components/error-state).
+
+```tsx
+import { Alert, AlertAction, AlertDescription, AlertTitle } from "@harbinger/ui/components/ui/alert";
+```
+
+## Variants
+
+<VariantsGrid>
+  <ComponentPreview name="alert/default" title="Default" />
+  <ComponentPreview name="alert/destructive" title="Destructive" />
+</VariantsGrid>
+
+- **Default**: something to know, neutral.
+- **Destructive**: something went wrong, or will if it's ignored.
+
+## Examples
+
+### A title alone
+
+<ComponentPreview name="alert/title-only" />
+
+### With an action
+
+`AlertAction` puts a small button at the alert's top right, and leaves room for it.
+
+<ComponentPreview name="alert/with-action" />
+
+### A form's error
+
+An error that belongs to the whole form, over it, with the request ID support asks for.
+
+<ComponentPreview name="alert/form-error" />
+
+## Props
+
+<PropsTable
+  of="Alert"
+  props={[
+    { name: "variant", type: '"default" | "destructive"', default: '"default"', description: "Neutral, or an error." },
+  ]}
+/>
+
+`AlertTitle`, `AlertDescription` and `AlertAction` are `<div>`s. An icon as the alert's first child takes its own
+column. shadcn's [Alert](https://ui.shadcn.com/docs/components/base/alert) has the rest.
+
+## Accessibility
+
+- Every alert is `role="alert"`: a screen reader announces it as soon as it appears. Render one when there's something
+  to say, rather than an empty one waiting, and don't put an alert that's there from the start on every page load.
+- The icon is decoration; the title says it in words.
+- An alert that appears after a submit is announced, but focus stays put: move focus to the first invalid field
+  (`useFocusFirstInvalid`), not to the alert.
+
+## House rules
+
+- An error says what happened and what to do, and carries the request ID when there is one.
+- Never a success message in an alert: that's a toast.

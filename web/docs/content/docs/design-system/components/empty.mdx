@@ -1,0 +1,69 @@
+---
+title: Empty
+description: What a list or a page shows when there's nothing in it yet, and what to do about it.
+kind: reference
+owner: "@syntaqx"
+reviewed: 2026-12-08
+---
+
+<ComponentPreview name="empty/demo" />
+
+An empty state stands in for a list, a table or a page with nothing to show: no records yet, no members, a search that
+matched nothing. It says why it's empty and, where there's one, offers the action that fills it.
+
+**Not for:** content still loading, which is a [Skeleton](/design-system/components/skeleton). Something that failed is
+[ErrorState](/design-system/components/error-state) or an [Alert](/design-system/components/alert). A page that
+doesn't exist is [NotFound](/design-system/components/not-found), itself built on Empty.
+
+```tsx
+import {
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@harbinger/ui/components/ui/empty";
+```
+
+## Variants
+
+<VariantsGrid>
+  <ComponentPreview name="empty/icon" title="With an icon" />
+  <ComponentPreview name="empty/plain" title="Plain" />
+</VariantsGrid>
+
+`EmptyMedia variant="icon"` puts the icon on a tile; without a variant, it's the icon or picture as it is. Add `border`
+to frame it where it stands in for a bordered list.
+
+## Examples
+
+### No results
+
+<ComponentPreview name="empty/no-results" />
+
+## Props
+
+<PropsTable
+  of="EmptyMedia"
+  props={[
+    {
+      name: "variant",
+      type: '"default" | "icon"',
+      default: '"default"',
+      description: "The media as it is, or an icon on a tile.",
+    },
+  ]}
+/>
+
+The other parts are `<div>`s. shadcn's [Empty](https://ui.shadcn.com/docs/components/base/empty) has the rest.
+
+## Accessibility
+
+- `EmptyTitle` is a `<div>`. Where the empty state is a section of its own, render the title as the heading it is.
+- The icon is decoration.
+
+## House rules
+
+- Say what would be here, not that it's empty: "No records yet", then where they come from.
+- One action at most: the one that fills it.

@@ -53,6 +53,17 @@
     "chart",
     "code-block",
     "carousel",
-    "local-time"
+    "local-time",
+    "---Feedback---",
+    "alert",
+    "toast",
+    "progress",
+    "spinner",
+    "skeleton",
+    "empty",
+    "error-state",
+    "not-found",
+    "coming-soon",
+    "new-secret"
   ]
 }

@@ -1,0 +1,61 @@
+---
+title: Progress
+description: How far along a task is, as a bar.
+kind: reference
+owner: "@syntaqx"
+reviewed: 2026-12-08
+---
+
+<ComponentPreview name="progress/demo" />
+
+A progress bar shows how much of a task is done: an import, an upload, an export being prepared. Use it when the task
+takes long enough to watch and its progress is known, or to say it's running when it isn't.
+
+**Not for:** a wait of a second or two, which is a [Spinner](/design-system/components/spinner). Content on its way is a
+[Skeleton](/design-system/components/skeleton). A measure that isn't a task (storage used of a plan's) is a meter, drawn
+the same way but never announced as progress.
+
+```tsx
+import { Progress, ProgressLabel, ProgressValue } from "@harbinger/ui/components/ui/progress";
+```
+
+## Values
+
+<VariantsGrid>
+  <ComponentPreview name="progress/values" title="Known" />
+  <ComponentPreview name="progress/indeterminate" title="Indeterminate" />
+</VariantsGrid>
+
+## Examples
+
+### An upload
+
+<ComponentPreview name="progress/upload" />
+
+## Props
+
+<PropsTable
+  of="Progress"
+  props={[
+    { name: "value", type: "number | null", description: "How far along, from min to max; null when it isn't known." },
+    { name: "min", type: "number", default: "0", description: "The value at the start." },
+    { name: "max", type: "number", default: "100", description: "The value when it's done." },
+    {
+      name: "getAriaValueText",
+      type: "(formatted, value) => string",
+      description: "What a screen reader says for the value.",
+    },
+  ]}
+/>
+
+`ProgressLabel` names it, and `ProgressValue` shows the value, formatted. Base UI's
+[Progress](https://base-ui.com/react/components/progress) has the rest.
+
+## Accessibility
+
+- It's `role="progressbar"` with its value. Name it with `ProgressLabel`, or `aria-label` when there's no visible label.
+- A screen reader doesn't announce every change. Say when it's done, in text or a toast.
+
+## House rules
+
+- The label says what's in progress ("Importing contacts"), not "Loading".
