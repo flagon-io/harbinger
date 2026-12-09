@@ -22,7 +22,7 @@ export default async function ReferenceOverview() {
   const reference = await loadReference();
   const { api } = urls();
   return (
-    <ReferenceShell reference={reference}>
+    <ReferenceShell>
       <div className="mx-auto max-w-measure">
         <p className="text-sm font-semibold tracking-wide text-brand uppercase">API</p>
         <h1 className="mt-2 font-display text-4xl">API reference</h1>

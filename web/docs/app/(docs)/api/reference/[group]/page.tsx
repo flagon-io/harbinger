@@ -19,7 +19,7 @@ export default async function ReferenceGroup(props: PageProps<"/api/reference/[g
   if (reference && !group) notFound();
   const { api } = urls();
   return (
-    <ReferenceShell reference={reference}>
+    <ReferenceShell>
       <p className="text-sm font-semibold tracking-wide text-brand uppercase">
         <Link href="/api/reference" className="hover:underline hover:underline-offset-4">
           API reference

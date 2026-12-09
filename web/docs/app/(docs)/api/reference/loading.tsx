@@ -9,7 +9,7 @@ import { ReferenceShell } from "@/components/reference/shell";
 // and its operations' rows. The sidebar lists the section's pages, the reference's own once it's read.
 export default function Loading() {
   return (
-    <ReferenceShell reference={null}>
+    <ReferenceShell>
       <LoadingRegion className="mx-auto max-w-measure">
         <p className="text-sm font-semibold tracking-wide text-brand uppercase">API</p>
         <h1 className="mt-2 font-display text-4xl">API reference</h1>

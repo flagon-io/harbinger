@@ -3,11 +3,16 @@
 import type * as PageTree from "fumadocs-core/page-tree";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import type { ReactNode } from "react";
+import { type ReactNode, Suspense, use, useEffect, useMemo, useRef } from "react";
 
 import { cn } from "@harbinger/ui/lib/utils";
 
+import { revealInScrollArea } from "@/lib/reveal";
+import { sectionOf } from "@/lib/sections";
+
+import { SideScroll } from "./columns";
 import { useShareMenuPages } from "./menu-pages";
+import { sectionNodes } from "./tree";
 
 // A section's pages: its folders as groups, each under its name, and its pages as links. The current page is the
 // brand's color on a tint of it (Design system > Baselines).
@@ -20,10 +25,43 @@ export function SidebarNav({ nodes, onNavigate }: { nodes: PageTree.Node[]; onNa
   );
 }
 
-// A page's sidebar, at its left from md up, and handed to the phone's menu (menu-pages.ts) so it lists the same pages.
-export function PageSidebar({ section, nodes }: { section: string; nodes: PageTree.Node[] }) {
+// The docs' sidebar, at the left of every page in a section from md up: the section's pages, picked by the address. It's
+// the docs' layout's (app/(docs)/layout.tsx), never a page's, so going from page to page within a section keeps it as
+// it is, scrolled where it was; going to another section starts that section's list afresh. A page loaded afresh
+// (opened, or reloaded) shows its own link, scrolled to the middle of the list if it's further down, moving only the
+// list, never the page. The API's pages list the reference's too, read from the running API without holding the page
+// up. Each section's list is handed to the phone's menu (menu-pages.ts), so it lists the same pages.
+export function DocsRail({ tree, api }: { tree: PageTree.Root; api: Promise<PageTree.Node[]> }) {
+  const section = sectionOf(usePathname())?.url;
+  const nodes = useMemo(() => (section ? sectionNodes(tree, section) : []), [tree, section]);
+  if (!section || nodes.length === 0) return null;
+  return (
+    <SideScroll key={section}>
+      {section === "/api" ? (
+        <Suspense fallback={<SectionPages section={section} nodes={nodes} />}>
+          <ApiPages api={api} />
+        </Suspense>
+      ) : (
+        <SectionPages section={section} nodes={nodes} />
+      )}
+    </SideScroll>
+  );
+}
+
+function ApiPages({ api }: { api: Promise<PageTree.Node[]> }) {
+  return <SectionPages section="/api" nodes={use(api)} />;
+}
+
+function SectionPages({ section, nodes }: { section: string; nodes: PageTree.Node[] }) {
+  const ref = useRef<HTMLDivElement>(null);
   useShareMenuPages(section, nodes);
-  return <SidebarNav nodes={nodes} />;
+  // Once, as the list first shows: within a section it's never drawn afresh, so where it's scrolled is the reader's.
+  useEffect(() => revealInScrollArea(ref.current?.querySelector('[aria-current="page"]') ?? null), []);
+  return (
+    <div ref={ref}>
+      <SidebarNav nodes={nodes} />
+    </div>
+  );
 }
 
 function Group({ nodes, pathname, onNavigate }: { nodes: PageTree.Node[]; pathname: string; onNavigate?: () => void }) {

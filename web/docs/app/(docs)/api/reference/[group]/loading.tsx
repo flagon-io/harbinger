@@ -10,7 +10,7 @@ import { ReferenceShell } from "@/components/reference/shell";
 // operation's place.
 export default function Loading() {
   return (
-    <ReferenceShell reference={null}>
+    <ReferenceShell>
       <LoadingRegion>
         <p className="text-sm font-semibold tracking-wide text-brand uppercase">
           <Link href="/api/reference" className="hover:underline hover:underline-offset-4">

@@ -5,17 +5,21 @@ import { TextAlignStartIcon } from "lucide-react";
 
 import { cn } from "@harbinger/ui/lib/utils";
 
-// "On this page": the page's headings, the one in view in the brand's color.
+import { SideScroll } from "./columns";
+
+// "On this page": the page's headings, the one in view in the brand's color; a long list scrolls on its own.
 export function Toc({ toc }: { toc: TableOfContents }) {
   if (toc.length === 0) return null;
   return (
     <AnchorProvider toc={toc} single>
-      <nav aria-label="On this page" className="flex flex-col gap-3 text-sm">
-        <p className="flex items-center gap-2 font-medium text-foreground">
-          <TextAlignStartIcon className="size-4" /> On this page
-        </p>
-        <Items toc={toc} />
-      </nav>
+      <SideScroll>
+        <nav aria-label="On this page" className="flex flex-col gap-3 text-sm">
+          <p className="flex items-center gap-2 font-medium text-foreground">
+            <TextAlignStartIcon className="size-4" /> On this page
+          </p>
+          <Items toc={toc} />
+        </nav>
+      </SideScroll>
     </AnchorProvider>
   );
 }
