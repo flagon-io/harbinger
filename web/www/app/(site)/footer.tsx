@@ -4,6 +4,7 @@ import { Suspense } from "react";
 
 import { comingSoon, loadEnvironment, siteUrls } from "@harbinger/config";
 import { Separator } from "@harbinger/ui/components/ui/separator";
+import { Wordmark } from "@harbinger/ui/components/wordmark";
 
 import { flagonUrl, licenseUrl, repoUrl, trademarksUrl } from "@/lib/marketing";
 
@@ -92,8 +93,8 @@ function SiteFooter({ docs, year }: { docs?: string; year?: number }) {
     <footer className="border-t">
       <div className="mx-auto flex max-w-page flex-col gap-10 px-4 py-12 md:px-6 lg:flex-row lg:justify-between">
         <div className="flex max-w-xs flex-col gap-2">
-          <Link href="/" className="font-display text-xl">
-            Harbinger
+          <Link href="/" className="flex self-start text-2xl">
+            <Wordmark />
           </Link>
           <p className="text-sm text-muted-foreground">The platform a business runs on.</p>
         </div>

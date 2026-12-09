@@ -4,6 +4,7 @@ import { Suspense } from "react";
 
 import { comingSoon, loadEnvironment, siteUrls } from "@harbinger/config";
 import { ThemeToggle } from "@harbinger/ui/components/theme-toggle";
+import { Wordmark } from "@harbinger/ui/components/wordmark";
 import { buttonVariants } from "@harbinger/ui/components/ui/button";
 import { Skeleton } from "@harbinger/ui/components/ui/skeleton";
 
@@ -22,8 +23,8 @@ export default function SiteLayout({ children }: LayoutProps<"/">) {
     <>
       <header className="border-b">
         <div className="mx-auto flex h-header-row max-w-page items-center justify-between px-4 md:px-6">
-          <Link href="/" className="font-display text-xl">
-            Harbinger
+          <Link href="/" className="flex text-3xl">
+            <Wordmark />
           </Link>
           <div className="flex items-center gap-2">
             <Suspense fallback={<Skeleton className="h-9 w-44" />}>
