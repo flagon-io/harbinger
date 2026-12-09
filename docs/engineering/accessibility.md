@@ -21,21 +21,24 @@ an `autoFocus` on a page that has just loaded. shadcn's files aren't linted, so 
 [`web/a11y`](../../web/a11y) runs in Chromium, with Playwright, against both apps' production builds, served by
 `next start` with their real Content-Security-Policy, and the API on the test database, migrated and seeded. All run
 as `APP_ENV=test`, on their own ports (the API on 18780, www on 13780, the docs on 13781), so `make dev` can run beside
-them. The seeded workspace owner signs in once, through the sign-in form, and the signed-in pages reuse that session.
+them. The seeded workspace owner signs in once, through the sign-in form, and invites the seeded account new to
+Harbinger, who signs in too; the signed-in pages reuse their sessions. Inviting tries to send an email, so the API runs
+with `HTTPS_PROXY` on a closed port: nothing leaves the machine.
 
-- **The scan** visits every page in [`lib/pages.ts`](../../web/a11y/lib/pages.ts): every www route, the docs' home, a
-  page of prose, the API reference and the whole design system gallery, components and emails. Each is seen light and
-  dark, at 1280 and 375 pixels wide. It fails on a serious or critical violation of axe's WCAG 2.2 A and AA rules and
-  its best practices, and on the page's structure: exactly one h1, headings that never skip a level, one main
-  landmark, a `<title>` no other page has, `lang` on `<html>`, and nothing that scrolls sideways at 375.
+- **The scan** visits every page in [`lib/pages.ts`](../../web/a11y/lib/pages.ts): every www route, an invitation's
+  page as each of the people who might open it, the docs' home, the API reference, and every page the docs serve, the
+  design system's gallery and the team's docs included. Search and a settings dialog are also scanned open. Each is
+  seen light and dark, at 1280 and 375 pixels wide. It fails on a serious or critical violation of axe's WCAG 2.2 A and
+  AA rules and its best practices, and on the page's structure: exactly one h1, headings that never skip a level, one
+  main landmark, a `<title>` no other page has, `lang` on `<html>`, and nothing that scrolls sideways at 375.
 - **The keyboard** checks the paths someone takes without a mouse: the skip link, the site's header signed out and
-  signed in with its account menu, signing in, a dialog (focus goes in, stays in, and comes back to what opened it on
-  Escape) and a workspace's sidebar, collapsed and expanded. Wherever focus lands, it has to show: each element focus
-  leaves must have looked different while it had it.
+  signed in with its account menu, a docs page's actions and its credits' tooltip, search, signing in, dialogs (focus
+  goes in, stays in, and comes back to what opened it on Escape) and a workspace's sidebar, collapsed and expanded.
+  Wherever focus lands, it has to show: each element focus leaves must have looked different while it had it.
 
-Which pages there are comes from the apps themselves: www's and the docs' routes from their `app/` folders, the gallery
-from its `meta.json` files. Each route has its say in `lib/pages.ts`, a visit or a reason it has none, and
-`make test-web` fails while one hasn't, so a new page is scanned from the start.
+Which pages there are comes from the apps themselves: www's and the docs' routes from their `app/` folders, the docs'
+pages from their `meta.json` files and the repository's `docs/` folder. Each route has its say in `lib/pages.ts`, a
+visit or a reason it has none, and `make test-web` fails while one hasn't, so a new page is scanned from the start.
 
 ## Running it
 

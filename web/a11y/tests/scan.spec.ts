@@ -1,11 +1,11 @@
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page as Tab } from "@playwright/test";
 
 import { loadAllowlist } from "../lib/allowlist.ts";
 import { pageName, pages, type Page } from "../lib/pages.ts";
-import { memberState, origins } from "../lib/servers.ts";
+import { invitationFile, inviteeState, memberState, origins } from "../lib/servers.ts";
 import { structure } from "../lib/structure.ts";
 
 // Every page (pages.ts), light and dark, at 1280 and 375 pixels wide: axe's WCAG 2.2 A and AA rules and its best
@@ -28,7 +28,7 @@ for (const page of pages()) {
     // Less motion: every animation ends at once (globals.css), so nothing is measured halfway through fading in.
     const context = await browser.newContext({
       reducedMotion: "reduce",
-      ...(page.as === "member" ? { storageState: memberState } : {}),
+      ...(page.as === "visitor" ? {} : { storageState: page.as === "member" ? memberState : inviteeState }),
     });
     const tab = await context.newPage();
     const allowed = allowlist.filter((e) => e.page === name);
@@ -45,6 +45,8 @@ for (const page of pages()) {
       for (const p of drawn.problems) {
         findings.push({ rule: p.rule, where: `${size.width}px`, detail: p.detail });
       }
+      // A modal dialog hides the page under it from assistive technology, so the structure is checked before it opens.
+      await openDialog(tab, page);
       for (const scheme of schemes) {
         await tab.emulateMedia({ colorScheme: scheme });
         await expect(tab.locator("html")).toHaveClass(scheme === "dark" ? /\bdark\b/ : /^(?!.*\bdark\b)/);
@@ -85,16 +87,25 @@ for (const page of pages()) {
   });
 }
 
-/** Goes to the page, its [param] found from the page that links to it, and waits for it to settle. */
+/**
+ * Goes to the page, its [param] found from the page that links to it (or the invitation sent at sign-in), and waits
+ * for it to settle.
+ */
 async function open(tab: Tab, page: Page) {
   let path = page.path;
-  if (path.includes("[")) {
+  if (page.from === "invitation") {
+    const { id } = JSON.parse(readFileSync(invitationFile, "utf8")) as { id: string };
+    path = path.replace(/\[[^\]]+\]/, id);
+  } else if (path.includes("[")) {
     await tab.goto(origins[page.app] + page.from);
     const pattern = new RegExp(`^${path.replace(/\[[^\]]+\]/g, "[^/?#]+")}$`);
-    const hrefs = await tab.locator("a[href]").evaluateAll((as) => as.map((a) => a.getAttribute("href") ?? ""));
-    const href = hrefs.find((h) => pattern.test(h.replace(/^https?:\/\/[^/]+/, "")) && !h.endsWith("/new"));
-    expect(href, `${page.from} has no link to ${path}`).toBeTruthy();
-    path = href!.replace(/^https?:\/\/[^/]+/, "");
+    const link = async () => {
+      const hrefs = await tab.locator("a[href]").evaluateAll((as) => as.map((a) => a.getAttribute("href") ?? ""));
+      return hrefs.map((h) => h.replace(/^https?:\/\/[^/]+/, "")).find((h) => pattern.test(h) && !h.endsWith("/new"));
+    };
+    // Asked for until it's there: the list streams in behind its skeleton.
+    await expect.poll(link, { message: `${page.from} has no link to ${path}` }).toBeTruthy();
+    path = (await link())!;
   }
   const res = await tab.goto(origins[page.app] + path);
   expect(res?.status(), `${path} answered ${res?.status()}`).toBeLessThan(400);
@@ -106,4 +117,12 @@ async function open(tab: Tab, page: Page) {
   if (page.heading) {
     await expect(tab.getByRole("heading", { level: 1 })).toHaveText(page.heading);
   }
+}
+
+/** Opens the page's dialog, if it has one to scan: what's under it is the page's own visit's to check. */
+async function openDialog(tab: Tab, page: Page) {
+  if (!page.open) return;
+  await tab.getByRole("button", { name: page.open, exact: true }).click();
+  await expect(tab.locator("[data-slot=dialog-content][data-open]")).toBeVisible();
+  await tab.waitForLoadState("networkidle");
 }

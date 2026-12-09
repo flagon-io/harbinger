@@ -1,13 +1,17 @@
 // Every page the scan visits (scan.spec.ts), and how. www's routes each have their say here, by the pattern Next.js
-// gives them (routes.ts): one or more visits, or why there's none. The docs' are their home, a page of prose, and the
-// whole design system's gallery, components and emails, from its meta.json files. pages.test.ts fails when a route has
-// no say, or a say has no route, so a new page is either scanned or excused, never forgotten.
-import { docsPages } from "./routes.ts";
+// gives them (routes.ts): one or more visits, or why there's none. The docs' are their home, the API reference, and
+// every page of theirs: the site's own, from its meta.json files, the design system's gallery among them, and the
+// team's, from docs/. pages.test.ts fails when a route has no say, or a say has no route, so a new page is either
+// scanned or excused, never forgotten.
+import { docsPages, repoDocs } from "./routes.ts";
 
 export type App = "www" | "docs";
 
-/** Who's looking: someone signed out, or a seeded workspace owner, signed in through the sign-in form (auth.setup.ts). */
-export type Visitor = "visitor" | "member";
+/**
+ * Who's looking: someone signed out; a seeded workspace owner, the member; or the seeded account new to Harbinger,
+ * whom the member invites, the invitee. Both sign in through the sign-in form (auth.setup.ts).
+ */
+export type Visitor = "visitor" | "member" | "invitee";
 
 export type Page = {
   app: App;
@@ -18,10 +22,12 @@ export type Page = {
   as: Visitor;
   /** A page whose route has more than one state worth seeing: what this one is. */
   state?: string;
-  /** For a path with a [param]: the page that links to one. */
+  /** For a path with a [param]: the page that links to one, or "invitation", the one the member sends at sign-in. */
   from?: string;
   /** The page's h1, when it says which state it is: a visit that lands elsewhere fails rather than scanning it. */
   heading?: RegExp;
+  /** A button to press once the page is in, whose dialog is then scanned with the page under it. */
+  open?: string;
 };
 
 /** The seeded workspace the member owns (internal/seed). */
@@ -61,11 +67,37 @@ export const wwwRoutes: Record<string, Say> = {
       heading: /can't connect this app/,
     },
   ],
+  // An invitation's page, from its email's link: signed out, it asks who you are; signed in as the one invited, it's
+  // the invitation, to accept or decline; as anyone else, it isn't there.
+  "/invitations/[invitationId]": [
+    {
+      path: "/invitations/[invitationId]",
+      as: "visitor",
+      state: "signed out",
+      from: "invitation",
+      heading: /You've been invited/,
+    },
+    { path: "/invitations/[invitationId]", as: "invitee", state: "for you", from: "invitation", heading: /^Join / },
+    {
+      path: "/invitations/[invitationId]",
+      as: "member",
+      state: "for someone else",
+      from: "invitation",
+      heading: /isn't here/,
+    },
+  ],
   "/new": visit("/new", "member"),
   "/[workspace]": visit(`/${workspace}`, "member"),
+  "/[workspace]/settings": visit(`/${workspace}/settings`, "member"),
+  "/[workspace]/settings/members": visit(`/${workspace}/settings/members`, "member"),
+  "/[workspace]/settings/invitations": visit(`/${workspace}/settings/invitations`, "member"),
   "/settings": visit("/settings", "member"),
   "/settings/appearance": visit("/settings/appearance", "member"),
-  "/settings/emails": visit("/settings/emails", "member"),
+  // And with a dialog open over it.
+  "/settings/emails": [
+    { path: "/settings/emails", as: "member" },
+    { path: "/settings/emails", as: "member", state: "adding an address", open: "Add an address" },
+  ],
   "/settings/security": visit("/settings/security", "member"),
   "/settings/sessions": visit("/settings/sessions", "member"),
   "/settings/sessions/[sessionId]": visit("/settings/sessions/[sessionId]", "member", { from: "/settings/sessions" }),
@@ -78,15 +110,24 @@ export const wwwRoutes: Record<string, Say> = {
 
 /** The docs' routes: each is scanned through the pages below, or says why not. */
 export const docsRoutes: Record<string, Say> = {
-  "/": visit("/"),
-  // Every page of the docs is this route: a page of prose, and the gallery's, below.
-  "/[...slug]": visit("/get-started"),
+  // And with search open, as every page has it.
+  "/": [
+    { path: "/", as: "visitor" },
+    { path: "/", as: "visitor", state: "searching", open: "Search the docs…" },
+  ],
+  "/[...slug]": { skip: "every page it serves is visited one by one: the site's own and the team's (docsSitePages)" },
   "/api/reference": visit("/api/reference"),
   "/api/reference/[group]": visit("/api/reference/[group]", "visitor", { from: "/api/reference" }),
 };
 
 /** The design system's gallery: every component's page and every email's, in the sidebar's order. */
 export const gallery = [...docsPages("/design-system/components"), ...docsPages("/design-system/emails")];
+
+/**
+ * Every page the docs' [...slug] serves: the site's own, in the sidebar's order (the gallery's among them), then the
+ * team's docs from the repository's docs/ folder.
+ */
+export const docsSitePages = [...docsPages(""), ...repoDocs()];
 
 /** Every visit the scan makes. */
 export function pages(): Page[] {
@@ -100,7 +141,7 @@ export function pages(): Page[] {
       for (const v of say) out.push({ app, route, ...v });
     }
   }
-  for (const path of gallery) {
+  for (const path of docsSitePages) {
     out.push({ app: "docs", route: path, path, as: "visitor" });
   }
   return out;

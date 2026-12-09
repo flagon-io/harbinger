@@ -1,19 +1,31 @@
-import { expect, test as setup } from "@playwright/test";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
+
+import { expect, type Page, test as setup } from "@playwright/test";
 
 import { workspace } from "../lib/pages.ts";
-import { memberState, origins } from "../lib/servers.ts";
+import { invitationFile, inviteeState, memberState, origins } from "../lib/servers.ts";
 
-// The member signs in once, through the sign-in form as anyone would, and every signed-in page reuses the session the
-// API gave them: signing in for each would soon meet the API's limit on passwords tried for one address. They're the
-// seeded owner of Northwind Supply (internal/seed), put back as written before the API started.
+// The member and the invitee each sign in once, through the sign-in form as anyone would, and every signed-in page
+// reuses the session the API gave them: signing in for each would soon meet the API's limit on passwords tried for one
+// address. The member is the seeded owner of Northwind Supply, the invitee the seeded account new to Harbinger
+// (internal/seed), both put back as written before the API started.
 export const member = { email: "sam@harbinger.test", password: "sam-seeded-harbinger" };
+const invitee = { email: "riley@harbinger.test", name: "Riley Chen", password: "riley-seeded-harbinger" };
 
-setup("the member signs in, and has a token to show", async ({ page }) => {
+async function signIn(page: Page, who: { email: string; password: string }) {
   await page.goto(`${origins.www}/login`);
-  await page.getByLabel("Email address").fill(member.email);
-  await page.getByLabel("Password", { exact: true }).fill(member.password);
+  await page.getByLabel("Email address").fill(who.email);
+  await page.getByLabel("Password", { exact: true }).fill(who.password);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
-  await page.waitForURL(`${origins.www}/${workspace}`);
+  await page.waitForURL((url) => url.pathname !== "/login");
+}
+
+setup("the member signs in, has a token to show, and invites the invitee, who signs in too", async ({ browser }) => {
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  await signIn(page, member);
+  await expect(page).toHaveURL(`${origins.www}/${workspace}`);
 
   // A token's own page needs a token: made through the form, as they'd make one, unless an earlier run left one.
   const tokens = page.locator('main a[href^="/settings/tokens/"]:not([href="/settings/tokens/new"])');
@@ -30,5 +42,31 @@ setup("the member signs in, and has a token to show", async ({ page }) => {
     await expect(tokens.first()).toBeVisible();
   }
 
-  await page.context().storageState({ path: memberState });
+  // An invitation's page needs an invitation: the member sends the invitee one through the dialog, unless an earlier
+  // run left one. The list names it by the address, or by the invitee's name, as they have an account; its ID is the
+  // row's title's.
+  const invited = page
+    .locator('span[id^="invitation-"]')
+    .filter({ hasText: new RegExp(`${invitee.email}|${invitee.name}`) });
+  await page.goto(`${origins.www}/${workspace}/settings/invitations`);
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  if ((await invited.count()) === 0) {
+    const dialog = page.getByRole("dialog", { name: "Invite someone" });
+    await page.getByRole("button", { name: "Invite someone" }).click();
+    await dialog.getByLabel("Email").fill(invitee.email);
+    await dialog.getByRole("button", { name: "Send invitation" }).click();
+    await expect(dialog).toBeHidden();
+    await page.reload();
+  }
+  const id = (await invited.first().getAttribute("id"))?.replace(/^invitation-/, "");
+  expect(id, "the invitation's row has no ID").toMatch(/^[0-9a-f-]{36}$/);
+  mkdirSync(dirname(invitationFile), { recursive: true });
+  writeFileSync(invitationFile, JSON.stringify({ id }));
+  await context.storageState({ path: memberState });
+  await context.close();
+
+  const theirs = await browser.newContext();
+  await signIn(await theirs.newPage(), invitee);
+  await theirs.storageState({ path: inviteeState });
+  await theirs.close();
 });

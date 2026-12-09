@@ -1,6 +1,6 @@
-// Where the pages come from: each app's routes, read from its app/ folder as Next.js reads them, and the design
-// system's gallery, read from its meta.json files as Fumadocs does. pages.ts says how to visit each, and its test fails
-// when a route or a gallery page has no say there, so a new page can't go unscanned without anyone noticing.
+// Where the pages come from: each app's routes, read from its app/ folder as Next.js reads them; the docs site's own
+// pages, read from its meta.json files as Fumadocs does; and the team's docs, from docs/. pages.ts says how to visit
+// each, and its test fails when a route or a page has no say there, so a new page can't go unscanned unnoticed.
 // Dependency-free, so node --test runs it as it is.
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -59,11 +59,12 @@ export function docsPages(folder: string): string[] {
   const walk = (url: string) => {
     const dir = join(docsContent, url);
     for (const name of metaPages(dir)) {
-      if (existsSync(join(dir, name)) && !existsSync(join(dir, `${name}.mdx`))) {
-        walk(`${url}/${name}`);
-      } else {
+      if (existsSync(join(dir, `${name}.mdx`))) {
         pages.push(name === "index" ? url : `${url}/${name}`);
+      } else if (existsSync(join(dir, name))) {
+        walk(`${url}/${name}`);
       }
+      // Neither: a section of the team's docs (repoDocs), which the root's meta.json lists among its own.
     }
   };
   walk(folder);
@@ -85,4 +86,22 @@ export function docsFiles(folder: string): string[] {
   };
   walk(folder);
   return files.sort();
+}
+
+/**
+ * The team's docs, the repository's docs/ folder, as the docs site serves them (web/docs/lib/source.ts): a folder each
+ * section, its pages at /section/page, and its index (or README) at the section's own URL. Sorted.
+ */
+export function repoDocs(): string[] {
+  const root = join(web, "..", "docs");
+  const pages: string[] = [];
+  for (const section of readdirSync(root, { withFileTypes: true })) {
+    if (!section.isDirectory()) continue;
+    for (const file of readdirSync(join(root, section.name))) {
+      const name = file.match(/^(.+)\.mdx?$/)?.[1];
+      if (!name) continue;
+      pages.push(name === "index" || name === "README" ? `/${section.name}` : `/${section.name}/${name}`);
+    }
+  }
+  return pages.sort();
 }

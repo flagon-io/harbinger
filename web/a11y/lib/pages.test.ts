@@ -5,8 +5,8 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { loadAllowlist } from "./allowlist.ts";
-import { docsRoutes, gallery, pageName, pages, wwwRoutes } from "./pages.ts";
-import { appRoutes, docsFiles } from "./routes.ts";
+import { docsRoutes, docsSitePages, gallery, pageName, pages, wwwRoutes } from "./pages.ts";
+import { appRoutes, docsFiles, repoDocs } from "./routes.ts";
 
 // A new page in either app has to be scanned, or excused with a reason, before this passes.
 test("every www route has its say in pages.ts, and every say has its route", () => {
@@ -29,6 +29,21 @@ test("the gallery is every component's page and every email's, none left out of 
   assert.deepEqual([...gallery].sort(), files);
   assert.ok(gallery.includes("/design-system/components/button"));
   assert.ok(gallery.includes("/design-system/emails/identity/sign-in-code"));
+});
+
+// So are the rest of the site's pages; the team's come from their files, so none can be left out of them.
+test("every page of the docs is visited: the site's own, none left out of its meta.json, and the team's", () => {
+  const site = docsSitePages.filter((p) => !repoDocs().includes(p));
+  assert.deepEqual([...site].sort(), docsFiles(""));
+  for (const path of [
+    "/get-started",
+    "/platform/workspaces",
+    "/brand/color",
+    gallery[0],
+    "/engineering/accessibility",
+  ]) {
+    assert.ok(docsSitePages.includes(path), path);
+  }
 });
 
 test("routes are read as Next.js reads them: groups left out of the path, private folders left out", () => {

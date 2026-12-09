@@ -10,8 +10,9 @@ import { origins, ports } from "./lib/servers.ts";
 //
 // They run as APP_ENV=test, said here for each process, never assumed. The API uses the test database, as `make test`
 // does (HARBINGER_TEST_DATABASE_URL and HARBINGER_TEST_DATABASE_OWNER_URL, or compose.yml's harbinger_test), migrated
-// and its seeded accounts put back as written before it starts. Settings it requires but the scan never uses (mail,
-// the breached-password check) are given values that go nowhere; no email is sent.
+// and its seeded accounts put back as written before it starts. Mail and the breached-password check are given
+// values that go nowhere, and HTTPS_PROXY points at a closed port, so no request leaves the machine: inviting someone
+// (auth.setup.ts) tries to email them, fails, and the API logs it; nothing is sent.
 const repo = join(import.meta.dirname, "..", "..");
 const ci = Boolean(process.env.CI);
 const exe = process.platform === "win32" ? ".exe" : "";
@@ -28,8 +29,9 @@ const apiEnv = {
     process.env.HARBINGER_TEST_DATABASE_OWNER_URL ||
     "postgres://harbinger_owner:harbinger_owner@127.0.0.1:5432/harbinger_test",
   MAIL_FROM: "Harbinger <hello@harbinger.test>",
-  RESEND_API_KEY: "unused-by-the-accessibility-checks",
+  RESEND_API_KEY: "never-reaches-resend",
   PWNED_PASSWORDS_URL: "http://127.0.0.1:9",
+  HTTPS_PROXY: "http://127.0.0.1:9",
 };
 
 const webEnv = { APP_ENV: "test", API_ORIGIN: origins.api, NEXT_TELEMETRY_DISABLED: "1" };
@@ -77,7 +79,8 @@ export default defineConfig({
       command: `pnpm exec next start --port ${ports[app]} --hostname 127.0.0.1`,
       cwd: join(repo, "web", app),
       env: webEnv,
-      url: `${origins[app]}/livez`,
+      // www's readiness says it reaches the API too, so the scan never starts against a www that can't.
+      url: `${origins[app]}/${app === "www" ? "readyz" : "livez"}`,
       timeout: 60_000,
       reuseExistingServer: !ci,
       stdout: "ignore" as const,

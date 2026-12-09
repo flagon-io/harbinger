@@ -19,5 +19,13 @@ export const origins: Record<App | "api", string> = {
   docs: `http://127.0.0.1:${ports.docs}`,
 };
 
+const auth = join(import.meta.dirname, "..", ".auth");
+
 /** Where the signed-in member's session is kept between the sign-in (auth.setup.ts) and the pages that use it. */
-export const memberState = join(import.meta.dirname, "..", ".auth", "member.json");
+export const memberState = join(auth, "member.json");
+
+/** The invitee's session, kept the same way. */
+export const inviteeState = join(auth, "invitee.json");
+
+/** The invitation the member sends the invitee as they sign in (auth.setup.ts): its ID, for its page. */
+export const invitationFile = join(auth, "invitation.json");
