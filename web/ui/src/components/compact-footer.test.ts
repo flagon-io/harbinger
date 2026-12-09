@@ -9,6 +9,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import "../testing/tsx.ts";
 
 const { CompactFooter } = await import("./compact-footer.tsx");
+const { mark } = await import("../lib/brand.ts");
 
 const links = [
   { label: "Terms", href: "https://example.test/terms" },
@@ -28,7 +29,8 @@ test("the mark links home and is named Harbinger once", () => {
 
 test("the mark is the full drawing, muted, in the brand's color on hover and focus, with a ring", () => {
   // A CSS length, never a number under 24, which would draw the 16-pixel hinted version.
-  assert.match(html, /<svg viewBox="0 0 90 82"[^>]*style="width:calc\(1\.25rem/);
+  assert.ok(html.includes(`<svg viewBox="0 0 ${mark.width} ${mark.height}"`), html);
+  assert.match(html, /<svg viewBox="[^"]*"[^>]*style="width:calc\(1\.25rem/);
   assert.match(html, /<a href="https:\/\/example\.test"[^>]*class="[^"]*\bhover:text-brand\b[^"]*"/);
   assert.match(html, /<a href="https:\/\/example\.test"[^>]*class="[^"]*\bfocus-visible:text-brand\b[^"]*"/);
   assert.match(html, /<a href="https:\/\/example\.test"[^>]*class="[^"]*\bfocus-visible:ring-3\b[^"]*"/);

@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 
 import { ImageResponse } from "next/og";
 
-import { leadLayout, mark, palette } from "@harbinger/ui/lib/brand";
+import { leadLayout, leadLockup, mark, palette } from "@harbinger/ui/lib/brand";
 import { clip, ogContentType, ogSize, titleSize } from "@harbinger/ui/lib/og";
 
 export { ogContentType, ogSize };
@@ -40,9 +40,9 @@ function loadFonts() {
   ]);
 }
 
-function Mark({ size, fill }: { size: number; fill: string }) {
+function Mark({ height, fill }: { height: number; fill: string }) {
   return (
-    <svg width={size} height={(size * mark.height) / mark.width} viewBox={`0 0 ${mark.width} ${mark.height}`}>
+    <svg width={(height * mark.width) / mark.height} height={height} viewBox={`0 0 ${mark.width} ${mark.height}`}>
       <path d={mark.d} fill={fill} />
     </svg>
   );
@@ -50,10 +50,10 @@ function Mark({ size, fill }: { size: number; fill: string }) {
 
 const wordmarkSize = 46;
 // The lead lockup, as Wordmark's lead sets it, in pixels: the face's cap height is 0.8 of its em. The mark's box runs
-// out to the blade's point, so the name starts back under it, where the hidden H's margin puts the A in the page.
+// out to the blade's tip, and the name starts where the hidden H's margin puts the A in the page.
 const cap = 0.8 * wordmarkSize;
 const lead = leadLayout();
-const markWidth = lead.markWidth * cap;
+const markHeight = leadLockup.markHeight * cap;
 const wordGap = (lead.aOrigin - lead.markWidth) * cap;
 // How far the name's line box (at a line height of 1) reaches below its baseline, in ems of Big Shoulders: the mark
 // stands on the box's bottom, so it's raised by this much to stand on the baseline, as Wordmark sets it. Measured from
@@ -77,15 +77,16 @@ export async function ogImage({ title, description, eyebrow, site }: OgCard): Pr
         fontFamily: text,
       }}
     >
-      <div style={{ position: "absolute", right: -150, bottom: -70, display: "flex" }}>
-        <Mark size={640} fill={palette.char} />
+      {/* The stems from x 710, so the blade sweeps off the card's right edge. */}
+      <div style={{ position: "absolute", left: 710, bottom: -70, display: "flex" }}>
+        <Mark height={584} fill={palette.char} />
       </div>
       {/* The lead lockup, as Wordmark's lead sets it: the mark 1.3 cap heights tall, standing in for the name's H on its
-          baseline, and the name's A, tucked under the blade, where the face would set it after an H. The card is an
-          image, its name said by its alt text, so the H is simply not drawn. */}
+          baseline, and the name's A set clear past the blade's tip, by the space the face sets between an H and an A.
+          The card is an image, its name said by its alt text, so the H is simply not drawn. */}
       <div style={{ display: "flex", alignItems: "flex-end" }}>
         <div style={{ display: "flex", marginRight: wordGap, marginBottom: belowBaseline * wordmarkSize }}>
-          <Mark size={markWidth} fill={palette.acid} />
+          <Mark height={markHeight} fill={palette.acid} />
         </div>
         <div
           style={{

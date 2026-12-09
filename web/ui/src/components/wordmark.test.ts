@@ -32,7 +32,7 @@ for (const lead of [false, true]) {
   });
 }
 
-test("the lead lockup's H is there to read but not to see, its margin setting the A under the blade", () => {
+test("the lead lockup's H is there to read but not to see, its margin setting the A past the blade's tip", () => {
   const html = renderToStaticMarkup(createElement(Wordmark, { lead: true }));
   assert.match(html, /^<span[^>]*data-lead="true"/);
   const word = /<span data-slot="wordmark-word" class="([^"]*)" style="([^"]*)">Harbinger<\/span>/.exec(html);

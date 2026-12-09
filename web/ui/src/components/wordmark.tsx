@@ -13,7 +13,7 @@ type WordmarkProps = Omit<ComponentProps<"span">, "children"> & {
   markColor?: string;
   /**
    * The lead lockup, for display sizes only (a cap height of 24 pixels or more, about 30-pixel type): the mark stands
-   * in for the name's H as a lead letter, 1.3 cap heights tall, the A tucked under its blade.
+   * in for the name's H as a lead letter, 1.3 cap heights tall, the A set clear past its blade's tip.
    */
   lead?: boolean;
 };
