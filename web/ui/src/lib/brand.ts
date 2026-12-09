@@ -1,15 +1,15 @@
+import { defaultBrand, type Brand } from "@harbinger/ui/lib/brands";
+
 // Harbinger's brand, drawn as data: the mark, the palette, and the page's colors, for what's drawn outside a page's CSS
 // (the icons, the manifest, the browser's own chrome) and for LogoMark and Wordmark. The mark and its lockups are
 // documented in the docs' Brand section; brand/ at the repository's root has them as files.
+//
+// The colors are each brand's (brandColors), and what's exported is the default brand's, since the icons and the
+// manifest are built once for every visitor. The mark and its lockups are shared by every brand: they're Harbinger's
+// name, a trademark, the same shape in the files, the emails and the icons, so a brand colors and sets them, never
+// redraws them.
 
-/** The page's background in each theme: --background, light and dark (globals.test.ts checks they still match). */
-export const pageColors = { light: "#f4f0e8", dark: "#0b0a0c" } as const;
-
-/**
- * The brand's palette, Flare with Acid: void, bone and Acid, the signal, and the neutrals between them; Acid's deep
- * shade for text on a light ground; Ice, the agents' color, and Verd, success. The mark is only ever void, bone or Acid.
- */
-export const palette = {
+const flarePalette = {
   void: "#0b0a0c",
   char: "#171518",
   smoke: "#3a363b",
@@ -22,8 +22,23 @@ export const palette = {
   verd: "#7fd7a0",
 } as const;
 
-/** The app icon's: a void tile and an acid mark, whatever the theme, since a home screen puts its own ground behind it. */
-export const markColors = { tile: palette.void, mark: palette.acid } as const;
+/** Each brand's colors drawn outside the CSS. */
+export const brandColors = {
+  flare: {
+    /**
+     * Flare with Acid: void, bone and Acid, the signal, and the neutrals between them; Acid's deep shade for text on a
+     * light ground; Ice, the agents' color, and Verd, success. The mark is only ever void, bone or Acid.
+     */
+    palette: flarePalette,
+    /** The page's background in each theme: --background, light and dark (globals.test.ts checks they match). */
+    pageColors: { light: "#f4f0e8", dark: "#0b0a0c" },
+    /** The app icon's: a void tile and an acid mark, whatever the theme, since a home screen puts its own ground behind it. */
+    markColors: { tile: flarePalette.void, mark: flarePalette.acid },
+  },
+} as const satisfies Record<Brand, unknown>;
+
+/** The default brand's palette, page colors and app icon colors. */
+export const { palette, pageColors, markColors } = brandColors[defaultBrand];
 
 /**
  * Reaper, raised: an H whose crossbar is a scythe blade mid-swing. Two stems, their tops sloping up to the right, then

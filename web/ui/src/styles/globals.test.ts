@@ -1,12 +1,13 @@
-// The tokens' contrast, checked from globals.css itself, so a change to a token can't quietly fall under WCAG AA: 4.5:1
-// for text, 3:1 for a control's edge and its focus indicator. Each pair is checked in both themes, on every surface it
-// sits on (the page, a card, a popover, the sidebar), with a translucent color composited over the surface first, as
-// the browser draws it.
+// The tokens' contrast, checked from each brand's file (themes/) itself, so a change to a token can't quietly fall
+// under WCAG AA: 4.5:1 for text, 3:1 for a control's edge and its focus indicator. Each pair is checked in both themes
+// of every brand, on every surface it sits on (the page, a card, a popover, the sidebar), with a translucent color
+// composited over the surface first, as the browser draws it.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import { markColors, pageColors } from "../lib/brand.ts";
+import { brands } from "../lib/brands.ts";
 
 const css = readFileSync(new URL("./globals.css", import.meta.url), "utf8");
 
@@ -16,7 +17,7 @@ type Color = { rgb: RGB; alpha: number };
 // The body of the block that opens at `opener`, without the blocks nested in it.
 function block(source: string, opener: string): string {
   const start = source.indexOf(opener);
-  assert.notEqual(start, -1, `globals.css has no ${opener}`);
+  assert.notEqual(start, -1, `no ${opener}`);
   let depth = 0;
   let body = "";
   for (let i = start + opener.length; i < source.length; i++) {
@@ -80,12 +81,24 @@ function tokens(body: string): Map<string, string> {
   return out;
 }
 
-const light = tokens(block(css, ":root {"));
-// Dark mode redefines some tokens; the rest keep their light values.
-const themes = {
-  light,
-  dark: new Map([...light, ...tokens(block(css, "@variant dark {"))]),
-};
+// A brand's two themes, from its file. Dark mode redefines some tokens; the rest keep their light values.
+function brandThemes(brand: string) {
+  const source = readFileSync(new URL(`../themes/${brand}.css`, import.meta.url), "utf8");
+  const light = tokens(block(source, `[data-brand="${brand}"] {`));
+  return { light, dark: new Map([...light, ...tokens(block(source, "@variant dark {"))]) };
+}
+
+// Flare's, which the tests of its own colors below name; and every brand's, each pairing checked in both themes.
+const themes = brandThemes("flare");
+const everyTheme = Object.fromEntries(
+  brands.flatMap((brand) => {
+    const { light, dark } = brandThemes(brand);
+    return [
+      [`${brand} light`, light],
+      [`${brand} dark`, dark],
+    ];
+  }),
+);
 
 function color(theme: Map<string, string>, name: string): Color {
   const value = theme.get(name);
@@ -96,7 +109,7 @@ function color(theme: Map<string, string>, name: string): Color {
 // The surfaces a control or text sits on.
 const surfaces = ["--background", "--card", "--popover", "--sidebar"];
 
-for (const [name, theme] of Object.entries(themes)) {
+for (const [name, theme] of Object.entries(everyTheme)) {
   const surface = (token: string) => {
     const c = color(theme, token);
     assert.equal(c.alpha, 1, `${token} is a surface, so it's opaque`);
@@ -137,10 +150,10 @@ for (const [name, theme] of Object.entries(themes)) {
       check(`destructive on ${s}`, contrast(destructive.rgb, bg), 4.5);
       check(`destructive/90 on ${s}`, contrast(over(destructive, bg, 0.9), bg), 4.5);
       check(`destructive/80 on ${s}`, contrast(over(destructive, bg, 0.8), bg), 4.5);
-      const tint = over(destructive, bg, name === "dark" ? 0.2 : 0.1);
+      const tint = over(destructive, bg, name.endsWith("dark") ? 0.2 : 0.1);
       check(`destructive on its tint over ${s}`, contrast(destructive.rgb, tint), 4.5);
     }
-    if (name === "light") {
+    if (name.endsWith("light")) {
       check("white on destructive", contrast([1, 1, 1], destructive.rgb), 4.5);
     }
   });
@@ -179,7 +192,7 @@ for (const [name, theme] of Object.entries(themes)) {
       contrast(color(theme, "--destructive-foreground").rgb, hover),
       4.5,
     );
-    const tint = over(color(theme, "--destructive"), surface("--popover"), name === "dark" ? 0.2 : 0.1);
+    const tint = over(color(theme, "--destructive"), surface("--popover"), name.endsWith("dark") ? 0.2 : 0.1);
     check("destructive on its tint over --popover", contrast(color(theme, "--destructive").rgb, tint), 4.5);
   });
 

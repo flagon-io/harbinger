@@ -63,3 +63,25 @@ when it does. The choice is kept in the browser, so it holds across visits and b
 applied before the page paints, so there's never a flash of the wrong one, and nothing animates while it switches.
 Without JavaScript, the system's setting decides, in CSS alone.
 The switcher is `ThemeToggle`, a button in the header opening a menu: light, dark and auto.
+
+A part of a page can be dark whatever the theme, such as a product's mock on the marketing site: mark it `dark`, and
+everything inside reads the dark theme's tokens.
+
+## Brands
+
+The tokens' names are the design system's structure; their values are a brand's. Each brand is one file in
+`web/ui/src/themes/`, setting every token for light and dark under its name on `<html>` (`data-brand`): the colors, the
+faces, the two kinds of title, the corners, the marketing site's buttons and its streak. Flare is the one both sites
+wear (`defaultBrand` in `lib/brands`), and the server puts it on `<html>`, as it does the theme, so the first frame
+already wears it. The mark and its lockups are shared by every brand: they're Harbinger's name, so a brand colors and
+sets them, never redraws them.
+
+To build another beside Flare, without touching it:
+
+1. Copy `themes/flare.css` to `themes/<name>.css`, scope it to `[data-brand="<name>"]`, and import it in `globals.css`.
+2. Add the name to `brands` in `lib/brands`, its faces to `lib/fonts`, and its colors drawn outside the CSS (the
+   icons, the manifest) to `brandColors` in `lib/brand`.
+3. Preview it on your own machine: set the `harbinger-brand` cookie to its name and reload. Only `APP_ENV=local`
+   honors the cookie; anywhere else a site wears the default.
+
+The design system's tests fail if a brand misses a token, in light or dark, or one of its pairings falls under WCAG AA.
