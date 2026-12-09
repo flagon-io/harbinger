@@ -319,6 +319,10 @@ func serve(ctx context.Context, getenv func(string) string, setDefault func(*slo
 	if err != nil {
 		return err
 	}
+	// The origin lock: required outside local and test, as enforce, report or off.
+	if cfg.Origin, err = config.LoadOrigin(getenv, cfg.Env); err != nil {
+		return err
+	}
 	log := logger(cfg)
 	setDefault(log)
 	sender, err := mail.FromEnv(getenv, cfg.Env)
