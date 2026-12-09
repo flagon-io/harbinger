@@ -6,6 +6,10 @@ import (
 	"net/url"
 )
 
+// LocalInternalToken is the internal token locally, where INTERNAL_TOKEN is unset: the API and the app both use it,
+// so the app's forwarded addresses are believed as deployed. Never used anywhere else.
+const LocalInternalToken = "local-internal-token-never-used-when-deployed"
+
 // Services are those another may call over the network, each at <NAME>_URL when it runs elsewhere.
 var Services = []string{"apps", "identity", "tenants"}
 
@@ -23,7 +27,8 @@ type Internal struct {
 }
 
 // LoadInternal reads INTERNAL_TOKEN, INTERNAL_PORT and each service's <NAME>_URL. It fails closed: serving or
-// calling internal endpoints over the network without a token of at least 32 characters is an error.
+// calling internal endpoints over the network without a token of at least 32 characters is an error, and so is a
+// shorter one set for anything else.
 func LoadInternal(getenv func(string) string) (Internal, error) {
 	in := Internal{Token: getenv("INTERNAL_TOKEN"), Port: getenv("INTERNAL_PORT"), URLs: map[string]string{}}
 	remote := in.Port != ""
@@ -39,9 +44,9 @@ func LoadInternal(getenv func(string) string) (Internal, error) {
 		}
 		in.URLs[name], remote = v, true
 	}
-	if remote && len(in.Token) < 32 {
+	if (remote || in.Token != "") && len(in.Token) < 32 {
 		return Internal{}, errors.New("INTERNAL_TOKEN is not set, or shorter than 32 characters: it's required with " +
-			"INTERNAL_PORT or any service's URL")
+			"INTERNAL_PORT or any service's URL, and with the app forwarding people's addresses to the API")
 	}
 	return in, nil
 }

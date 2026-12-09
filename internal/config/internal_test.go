@@ -13,6 +13,7 @@ func TestLoadInternal(t *testing.T) {
 		"a URL without a token":        {"APPS_URL": "http://harbinger.internal:8081/apps"},
 		"a port without a token":       {"INTERNAL_PORT": "8081"},
 		"a short token":                {"TENANTS_URL": "http://harbinger.internal:8081/tenants", "INTERNAL_TOKEN": "short"},
+		"a short token alone":          {"INTERNAL_TOKEN": "short"},
 		"a URL that isn't one":         {"IDENTITY_URL": "harbinger.internal:8081", "INTERNAL_TOKEN": token},
 		"a URL with a query":           {"APPS_URL": "http://h/apps?x=1", "INTERNAL_TOKEN": token},
 		"a URL with credentials in it": {"APPS_URL": "http://a:b@h/apps", "INTERNAL_TOKEN": token},

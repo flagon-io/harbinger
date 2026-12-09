@@ -59,6 +59,9 @@ const apiEnv = {
   RESEND_API_KEY: "never-reaches-resend",
   PWNED_PASSWORDS_URL: closedPort,
   INTERNAL_TOKEN: internalToken,
+  // Nothing in front: each request's client is its connection, and nothing is locked.
+  CLIENT_IP_HEADER: "none",
+  ORIGIN_LOCK: "off",
 };
 
 // Nothing in front of the apps: no header names the client, and nothing is locked.
