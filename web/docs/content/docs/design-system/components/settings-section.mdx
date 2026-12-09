@@ -1,0 +1,82 @@
+---
+title: SettingsSection
+description: A part of a settings page, its heading and line, with its content on the page.
+kind: reference
+owner: "@syntaqx"
+reviewed: 2026-12-08
+---
+
+<ComponentPreview name="settings-section/demo" align="start" />
+
+Ours. A SettingsSection is one part of a settings page: a heading, a line on what it's for, an action at the heading's
+right when there is one, then its content on the page itself, never in a filled card. In it goes a bordered list (rows
+of shadcn's [Item](/design-system/components/item)), a `FactList` of a thing's facts, or a form with its submit at the
+bottom right over a rule. Every page under settings is built from them.
+
+The heading takes focus when what it held is gone (the row whose button was pressed, revoked), so focus is never lost
+to the top of the page: `document.getElementById(id)?.focus()`.
+
+**Not for:** a group of fields inside one form, which is a fieldset ([Field](/design-system/components/field)); a
+summary on a dashboard, which is a [Card](/design-system/components/card).
+
+```tsx
+import { FactList, SettingsSection } from "@harbinger/ui/components/settings-section";
+```
+
+## Examples
+
+### A bordered list
+
+<ComponentPreview name="settings-section/list" align="start" />
+
+### A form
+
+<ComponentPreview name="settings-section/form" align="start" />
+
+### Danger zone
+
+What can't be undone goes last, in a section with `destructive`, each action a
+[ConfirmButton](/design-system/components/confirm-button). Once it's done, focus moves to the section's heading.
+
+<ComponentPreview name="settings-section/danger-zone" align="start" />
+
+## Props
+
+<PropsTable
+  of="SettingsSection"
+  props={[
+    { name: "id", type: "string", description: "The heading's id: it names the section, and is where focus goes." },
+    { name: "title", type: "ReactNode", description: "The heading." },
+    { name: "description", type: "ReactNode", description: "One line on what the section is for." },
+    {
+      name: "action",
+      type: "ReactNode",
+      description: "At the heading's right (under it on a phone): the section's own action.",
+    },
+    { name: "destructive", type: "boolean", default: "false", description: "The heading in the destructive color." },
+    { name: "children", type: "ReactNode", description: "The content: a list, a FactList or a form." },
+  ]}
+/>
+
+<PropsTable
+  of="FactList"
+  props={[
+    {
+      name: "facts",
+      type: "[term: string, value: ReactNode][]",
+      description: "A term and its value a row, in a bordered list (a <dl>).",
+    },
+  ]}
+/>
+
+## Accessibility
+
+- A `<section>` labeled by its heading (`aria-labelledby`), so it's a region a screen reader can jump to.
+- The heading is an `<h2>` with `tabIndex={-1}`: it takes focus from code, never from Tab.
+- `FactList` is a description list: each value is read with its term.
+
+## House rules
+
+- Content on the page, never in a filled card.
+- A form's submit at the bottom right over a rule; a list's action at the heading's right.
+- What can't be undone in its own section, last, with `destructive`.

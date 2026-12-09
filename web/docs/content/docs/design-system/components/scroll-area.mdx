@@ -1,0 +1,58 @@
+---
+title: Scroll Area
+description: A box that scrolls its own content, with a scrollbar in the design system's colors.
+kind: reference
+owner: "@syntaqx"
+reviewed: 2026-12-08
+---
+
+<ComponentPreview name="scroll-area/demo" />
+
+A scroll area lets content taller or wider than its box scroll inside it, with a thin scrollbar drawn in the design
+system's colors rather than the system's. Use it where a fixed-size part of a page holds a long list: a menu, a
+panel, a row of cards.
+
+**Not for:** the page itself, which scrolls as a page does. A long list of records pages
+([Pagination](/design-system/components/pagination)) rather than scrolling forever in a box.
+
+```tsx
+import { ScrollArea, ScrollBar } from "@harbinger/ui/components/ui/scroll-area";
+```
+
+## Examples
+
+### Sideways
+
+<ComponentPreview name="scroll-area/horizontal" />
+
+## Props
+
+<PropsTable
+  of="ScrollArea"
+  props={[
+    { name: "className", type: "string", description: "Its size: give it a height (or a width) to scroll within." },
+  ]}
+/>
+
+<PropsTable
+  of="ScrollBar"
+  props={[
+    {
+      name: "orientation",
+      type: '"vertical" | "horizontal"',
+      default: '"vertical"',
+      description: "Which bar; the vertical one is built in.",
+    },
+  ]}
+/>
+
+Base UI's [Scroll Area](https://base-ui.com/react/components/scroll-area) has the rest.
+
+## Accessibility
+
+- The viewport takes focus, so the arrow keys and Page Up and Down scroll it without a mouse. Keep its focus ring.
+- A scrolling region needs a name when it holds more than a list: a heading inside it, or `aria-label`.
+
+## House rules
+
+- Give it a fixed height; a scroll area that grows with its content never scrolls.

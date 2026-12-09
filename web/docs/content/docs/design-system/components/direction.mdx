@@ -1,0 +1,50 @@
+---
+title: Direction
+description: Tells Base UI's components which way the text runs, left to right or right to left.
+kind: reference
+owner: "@syntaqx"
+reviewed: 2026-12-08
+---
+
+<ComponentPreview name="direction/demo" />
+
+`DirectionProvider` tells every Base UI component inside it which way text runs, so their arrow keys, positions and
+fills follow: in right to left, a slider fills from the right and the right arrow moves to the previous tab. It goes
+alongside `dir` on the element, which lays the page out; Base UI can't read `dir` on its own.
+
+Harbinger is in English today, so no page sets it yet. It's here so a right-to-left language needs no change to the
+components.
+
+**Not for:** a page's layout alone, which is `dir="rtl"` and logical classes (`ms-*`, `ps-*`, `start-*`), never
+`ml-*` or `left-*`.
+
+```tsx
+import { DirectionProvider, useDirection } from "@harbinger/ui/components/ui/direction";
+```
+
+## Examples
+
+### Reading it
+
+<ComponentPreview name="direction/use-direction" />
+
+## Props
+
+<PropsTable
+  of="DirectionProvider"
+  props={[
+    { name: "direction", type: '"ltr" | "rtl"', default: '"ltr"', description: "Which way the text inside runs." },
+  ]}
+/>
+
+`useDirection()` returns the nearest provider's direction. Base UI's
+[Direction Provider](https://base-ui.com/react/utils/direction-provider) has the rest.
+
+## Accessibility
+
+- Set `dir` and `lang` together on the root of the content, so a screen reader reads it in the right language and
+  order; the provider only tells the components.
+
+## House rules
+
+- Logical classes everywhere (`ms-auto`, `ps-4`, `text-start`), so right to left is a change of `dir` and nothing else.

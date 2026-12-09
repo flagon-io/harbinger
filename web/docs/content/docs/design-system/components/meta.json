@@ -64,6 +64,15 @@
     "error-state",
     "not-found",
     "coming-soon",
-    "new-secret"
+    "new-secret",
+    "---Layout---",
+    "accordion",
+    "collapsible",
+    "aspect-ratio",
+    "resizable",
+    "scroll-area",
+    "separator",
+    "direction",
+    "settings-section"
   ]
 }

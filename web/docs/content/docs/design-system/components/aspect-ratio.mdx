@@ -1,0 +1,48 @@
+---
+title: Aspect Ratio
+description: A box that keeps its shape as its width changes.
+kind: reference
+owner: "@syntaqx"
+reviewed: 2026-12-08
+---
+
+<ComponentPreview name="aspect-ratio/demo" />
+
+An aspect ratio box keeps a width-to-height ratio at any width, so an image, a video or a chart holds its place before
+it loads and never shifts the page.
+
+**Not for:** a fixed size, which is `size-*` or `h-*`; an avatar, which is an [Avatar](/design-system/components/avatar).
+Tailwind's `aspect-video` or `aspect-square` does the same where the ratio is fixed in the class.
+
+```tsx
+import { AspectRatio } from "@harbinger/ui/components/ui/aspect-ratio";
+```
+
+## Examples
+
+### Ratios
+
+<ComponentPreview name="aspect-ratio/ratios" />
+
+### An image
+
+<ComponentPreview name="aspect-ratio/image" />
+
+## Props
+
+<PropsTable
+  props={[
+    { name: "ratio", type: "number", description: "Width over height: 16 / 9, 4 / 3, 1." },
+    { name: "className", type: "string", description: "Classes for the box; it's relative, for content laid over it." },
+  ]}
+/>
+
+shadcn's [Aspect Ratio](https://ui.shadcn.com/docs/components/base/aspect-ratio) has the rest.
+
+## Accessibility
+
+- It's a `<div>` and says nothing itself. An image in it still needs its `alt`; decoration gets `alt=""`.
+
+## House rules
+
+- Images fill the box with `object-cover`, never stretched.
