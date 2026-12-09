@@ -19,6 +19,9 @@ kill_timeout = 15
   # Closed until launch: www and the docs show the coming-soon page, the API answers its probes alone. Launching
   # is this line set to "false" (docs/engineering/deployment.md#launching).
   COMING_SOON = "true"
+  # Where error tracking goes: PostHog's US cloud, with the project's key in POSTHOG_KEY, a secret
+  # (docs/engineering/observability.md).
+  POSTHOG_HOST = "https://us.i.posthog.com"
   PORT = "8080"
   # Resend sends it (RESEND_API_KEY, a secret), from a domain verified there.
   MAIL_FROM = "Harbinger <hello@useharbinger.com>"
