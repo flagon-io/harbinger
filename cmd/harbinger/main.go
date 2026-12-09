@@ -37,6 +37,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/server"
 	"github.com/flagon-io/harbinger/internal/service"
 	"github.com/flagon-io/harbinger/internal/storage"
+	"github.com/flagon-io/harbinger/services/apps"
 	"github.com/flagon-io/harbinger/services/identity"
 	"github.com/flagon-io/harbinger/services/tenants"
 	"github.com/flagon-io/harbinger/services/webhooks"
@@ -49,16 +50,17 @@ type platform struct {
 	identity *identity.Service
 	tenants  *tenants.Service
 	webhooks *webhooks.Service
+	apps     *apps.Service
 	limits   *ratelimit.Limiter
 }
 
 func newPlatform(pool *pgxpool.Pool, sender mail.Sender, pwned identity.PwnedPasswords) platform {
 	return platform{identity: identity.New(pool, sender, pwned), tenants: tenants.New(pool), webhooks: webhooks.New(),
-		limits: ratelimit.New(pool, ratelimit.Default)}
+		apps: apps.New(), limits: ratelimit.New(pool, ratelimit.Default)}
 }
 
 func (p platform) services() []service.Service {
-	return []service.Service{p.identity, p.tenants, p.webhooks}
+	return []service.Service{p.identity, p.tenants, p.webhooks, p.apps}
 }
 
 // edge wires the services that answer the edge's questions into it: who a session is, and whether its user is in a

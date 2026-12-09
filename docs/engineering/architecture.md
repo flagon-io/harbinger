@@ -73,6 +73,7 @@ a service does once, the way every service does it, and is never deployed.
 | `identity` | Who people are and how they sign in: their addresses, passwords, sessions, codes, tokens and avatars. | Users, sessions, tokens, avatars |
 | `tenants`  | The control plane: workspaces (tenants), who belongs to each with what role.                          | Workspaces                       |
 | `webhooks` | Delivering events to the endpoints a tenant registers, from the outbox.                               | Stub                             |
+| `apps`     | The registry of apps and their manifests, and the OAuth 2.1 authorization server ([apps](apps.md)).   | Manifests                        |
 | `example`  | Notes: the reference, never deployed.                                                                 | Complete, tested                 |
 
 ## Tenancy

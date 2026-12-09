@@ -87,7 +87,6 @@ by its team may ask for no scope beyond its manifest's; the authorization server
   },
   "installation": {
     "scopes": [
-      { "name": "workspaces:read", "reason": "Knows which workspace it's working in." },
       { "name": "crm.deals:read", "reason": "Reads open deals to plan visits." },
       { "name": "crm.deals:write", "reason": "Notes the planned visit on the deal." }
     ],
@@ -132,11 +131,15 @@ What validation enforces, at publish and again at load:
   subset of its app's, never a way around them.
 - Every event and extension point exists in its registry. Tool names are unique within the app, and are exposed as
   `<app slug>.<tool name>`.
-- URLs are `https`, except loopback redirect URIs. Redirect URIs have no wildcards and no fragments.
+- URLs are `https`, except loopback redirect URIs, whose port isn't matched. Redirect URIs have no wildcards and no
+  fragments. Custom schemes wait for registered native apps (phase 2), which will say so in the manifest.
+- An app asks for `oauth`, `installation` or both. Tools and extensions need `installation`, since they act within
+  one. An extension has a `bundle` (a relative path inside it) or a `url`, never both.
 - `connect_origins` lists every origin an extension may talk to. It's shown at install, and it becomes the bundle's
   `connect-src` ([Hosted UI extensions](#hosted-ui-extensions)).
 
-Phase 1 reads only `manifest_version`, `slug`, `name`, `oauth` and the links. The rest of the schema is defined now,
+The `crm.*` scopes, events and extension points above are a module's, which phase 3 registers: until then a manifest
+naming them is refused. Phase 1 reads only `manifest_version`, `slug`, `name`, `oauth` and the links. The rest of the schema is defined now,
 so manifests written later don't need a new version for these sections. A manifest with a section its
 `manifest_version` doesn't define is refused.
 
