@@ -11,9 +11,10 @@ import { InputGroup, InputGroupInput } from "@harbinger/ui/components/ui/input-g
 
 import { sendCode, signInWithPassword, type FormState } from "@/app/actions";
 import { formMessage } from "@/lib/forms";
+import { RETURN_TO, withReturnTo } from "@/lib/return-to";
 import type { SeededAccount } from "@/lib/seeded-accounts";
 
-import { AuthFrame, AuthSwitch, tapHeight } from "./auth-frame";
+import { AuthFrame, AuthSwitch, ReturnToField, tapHeight } from "./auth-frame";
 import { CodeStep } from "./code-step";
 import { SocialButtons } from "./social";
 
@@ -23,8 +24,9 @@ const SeededAccountMenu = dynamic(() => import("./seeded-account-menu").then((m)
 
 // Signing in: by password, or by a code emailed to the address, which is also the way in for someone who's forgotten
 // their password. The address carries over between the two. Where there are seeded accounts (never production), the
-// email field offers them from a menu, which fills in the address and the password.
-export function LoginForm({ seeded }: { seeded: readonly SeededAccount[] }) {
+// email field offers them from a menu, which fills in the address and the password. returnTo, a path on www already
+// checked, rides along to the action, which goes back there once signed in (and checks it again).
+export function LoginForm({ seeded, returnTo }: { seeded: readonly SeededAccount[]; returnTo?: string }) {
   const [mode, setMode] = useState<"password" | "code">("password");
   const [email, setEmail] = useState("");
   return (
@@ -32,7 +34,7 @@ export function LoginForm({ seeded }: { seeded: readonly SeededAccount[] }) {
       title="Sign in to Harbinger"
       footer={
         <>
-          <AuthSwitch prompt="New to Harbinger?" href="/signup">
+          <AuthSwitch prompt="New to Harbinger?" href={withReturnTo("/signup", returnTo)}>
             Create an account
           </AuthSwitch>
           {mode === "password" && (
@@ -48,20 +50,27 @@ export function LoginForm({ seeded }: { seeded: readonly SeededAccount[] }) {
       }
     >
       {mode === "password" ? (
-        <PasswordForm email={email} setEmail={setEmail} seeded={seeded} onForgot={() => setMode("code")} />
+        <PasswordForm
+          email={email}
+          setEmail={setEmail}
+          seeded={seeded}
+          returnTo={returnTo}
+          onForgot={() => setMode("code")}
+        />
       ) : (
-        <CodeForm email={email} setEmail={setEmail} onBack={() => setMode("password")} />
+        <CodeForm email={email} setEmail={setEmail} returnTo={returnTo} onBack={() => setMode("password")} />
       )}
     </AuthFrame>
   );
 }
 
-type EmailProps = { email: string; setEmail: (email: string) => void };
+type EmailProps = { email: string; setEmail: (email: string) => void; returnTo?: string };
 
 function PasswordForm({
   email,
   setEmail,
   seeded,
+  returnTo,
   onForgot,
 }: EmailProps & { seeded: readonly SeededAccount[]; onForgot: () => void }) {
   const [state, signIn, signingIn] = useActionState<FormState, FormData>(signInWithPassword, {});
@@ -70,6 +79,7 @@ function PasswordForm({
   useFocusFirstInvalid(form, state);
   return (
     <form ref={form} action={signIn}>
+      <ReturnToField returnTo={returnTo} />
       <FieldGroup>
         <FormField id="email" label="Email address" error={state.errors?.email}>
           {(control) => {
@@ -99,6 +109,9 @@ function PasswordForm({
                     const fields = new FormData();
                     fields.set("email", a.email);
                     fields.set("password", a.password);
+                    if (returnTo) {
+                      fields.set(RETURN_TO, returnTo);
+                    }
                     startTransition(() => signIn(fields));
                   }}
                 />
@@ -144,13 +157,13 @@ function PasswordForm({
   );
 }
 
-function CodeForm({ email, setEmail, onBack }: EmailProps & { onBack: () => void }) {
+function CodeForm({ email, setEmail, returnTo, onBack }: EmailProps & { onBack: () => void }) {
   const [state, send, sending] = useActionState<FormState, FormData>(sendCode, {});
   const [changing, setChanging] = useState(false);
   const form = useRef<HTMLFormElement>(null);
   useFocusFirstInvalid(form, state);
   if (state.step === "code" && state.email && !changing) {
-    return <CodeStep email={state.email} submit="Sign in" onBack={() => setChanging(true)} />;
+    return <CodeStep email={state.email} submit="Sign in" returnTo={returnTo} onBack={() => setChanging(true)} />;
   }
   return (
     <form

@@ -9,6 +9,7 @@ import { log } from "@harbinger/config/log";
 import { apiCallFields, logsApiCalls } from "./api-log";
 import { forwardedClient } from "./client-ip";
 import { ApiUnavailableError, only, settle, signedInUser, type Result } from "./result";
+import { withReturnTo } from "./return-to";
 import { SESSION_COOKIE, SESSION_REFUSED_PATH } from "./session";
 import type { Scope } from "./tokens";
 import { workspaceFromList } from "./workspaces";
@@ -146,10 +147,11 @@ export const currentUser = cache(async (): Promise<User | null> => {
 
 /**
  * Sends someone who isn't signed in to sign in: straight there without a session, or, when the API refused the one
- * they have, by way of SESSION_REFUSED_PATH, which clears it first.
+ * they have, by way of SESSION_REFUSED_PATH, which clears it first. Signed in, they come back to returnTo, when it's a
+ * path on www (lib/return-to.ts).
  */
-export async function toSignIn(): Promise<never> {
-  redirect((await cookies()).has(SESSION_COOKIE) ? SESSION_REFUSED_PATH : "/login");
+export async function toSignIn(returnTo?: string): Promise<never> {
+  redirect(withReturnTo((await cookies()).has(SESSION_COOKIE) ? SESSION_REFUSED_PATH : "/login", returnTo));
 }
 
 /** Every scope a credential can hold (GET /scopes, public): what each allows, and which credentials may hold it. */

@@ -7,6 +7,7 @@ import { Skeleton } from "@harbinger/ui/components/ui/skeleton";
 
 import { currentUser, myWorkspaces } from "@/lib/api";
 import { knownSignedIn } from "@/lib/result";
+import { RETURN_TO, safeReturnTo } from "@/lib/return-to";
 import { seededAccountsFor } from "@/lib/seeded-accounts";
 import { landing } from "@/lib/session";
 
@@ -18,10 +19,19 @@ import { SignupForm } from "./signup-form";
 // signed in goes home, to their workspace. With the API down, the form shows all the same (knownSignedIn): submitting
 // it says what's wrong, where an error page would leave nothing to try. Signing up asks for more, so its column is
 // wider (AuthFrame).
-export function AuthPage({ mode }: { mode: "login" | "signup" }) {
+//
+// A page that sent someone here to sign in names itself in ?return_to= (lib/return-to.ts): signing in, or up, goes
+// back there instead of home, and so does arriving already signed in. Only a path on www is ever followed.
+export function AuthPage({
+  mode,
+  searchParams,
+}: {
+  mode: "login" | "signup";
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   return (
     <Suspense fallback={<AuthSkeleton width={mode === "signup" ? "wide" : "narrow"} />}>
-      <SignedOutOnly mode={mode} />
+      <SignedOutOnly mode={mode} searchParams={searchParams} />
     </Suspense>
   );
 }
@@ -43,15 +53,22 @@ function AuthSkeleton({ width }: { width: AuthWidth }) {
 
 // The seeded accounts sign-in offers are decided per request, from the environment the server runs in, never at
 // build: one image runs in every environment, and production's never offers them.
-async function SignedOutOnly({ mode }: { mode: "login" | "signup" }) {
+async function SignedOutOnly({
+  mode,
+  searchParams,
+}: {
+  mode: "login" | "signup";
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const returnTo = safeReturnTo((await searchParams)[RETURN_TO]) ?? undefined;
   if (await knownSignedIn(currentUser)) {
     // Straight to where they land: a redirect to / would leave / in the address bar over their workspace.
     // Should the list fail, home decides instead.
-    redirect(await myWorkspaces().then(landing, () => "/"));
+    redirect(returnTo ?? (await myWorkspaces().then(landing, () => "/")));
   }
   if (mode === "signup") {
-    return <SignupForm />;
+    return <SignupForm returnTo={returnTo} />;
   }
   await connection();
-  return <LoginForm seeded={seededAccountsFor(loadEnvironment(process.env))} />;
+  return <LoginForm seeded={seededAccountsFor(loadEnvironment(process.env))} returnTo={returnTo} />;
 }
