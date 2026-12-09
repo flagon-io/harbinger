@@ -115,7 +115,7 @@ export function ModuleCatalog() {
           >
             <div className="flex flex-col gap-2">
               <Icon aria-hidden className="size-5 text-brand" />
-              <h3 id={`${area.slug}-title`} className="font-display text-2xl">
+              <h3 id={`${area.slug}-title`} className="type-display text-3xl leading-none">
                 {area.name}
               </h3>
               <p className="text-pretty text-muted-foreground">{area.summary}</p>

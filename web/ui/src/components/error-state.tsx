@@ -29,7 +29,7 @@ export function ErrorState({
     <main className="flex flex-1 items-center justify-center p-6">
       <Empty>
         <EmptyHeader>
-          <EmptyTitle className="font-display text-3xl">{title}</EmptyTitle>
+          <EmptyTitle className="type-heading text-3xl">{title}</EmptyTitle>
           <EmptyDescription>{description}</EmptyDescription>
         </EmptyHeader>
         <EmptyContent>

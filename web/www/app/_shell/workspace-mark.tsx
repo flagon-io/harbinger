@@ -7,7 +7,7 @@ export function WorkspaceMark({ name, small = false }: { name: string; small?: b
     <span
       aria-hidden
       className={cn(
-        "flex shrink-0 items-center justify-center bg-brand font-display text-brand-foreground",
+        "flex shrink-0 items-center justify-center bg-brand type-heading text-brand-foreground",
         small ? "size-5 rounded-sm text-xs" : "size-8 rounded-lg text-base",
       )}
     >

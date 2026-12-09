@@ -8,7 +8,9 @@ export function ComingSoon() {
       className="flex flex-1 flex-col items-center justify-center gap-6 p-16 text-center"
     >
       <p className="text-brand text-sm font-medium tracking-widest uppercase">Coming soon</p>
-      <h1 className="max-w-measure font-display text-4xl text-balance md:text-5xl">The platform a business runs on.</h1>
+      <h1 className="max-w-measure type-display text-5xl leading-none text-balance md:text-7xl">
+        The platform a business runs on.
+      </h1>
       <p className="max-w-measure text-muted-foreground text-pretty">
         Harbinger is being built. It isn&apos;t open yet.
       </p>

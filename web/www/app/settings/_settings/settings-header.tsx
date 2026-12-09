@@ -11,7 +11,7 @@ import { ListRow, SettingsList } from "./list-row";
 export function SettingsHeader({ title, children }: { title: ReactNode; children?: ReactNode }) {
   return (
     <header className="mb-8 flex flex-col gap-2 border-b pb-6">
-      <h1 className="font-display text-3xl wrap-break-word">{title}</h1>
+      <h1 className="type-heading text-3xl wrap-break-word">{title}</h1>
       {children && <div className="text-pretty text-muted-foreground">{children}</div>}
     </header>
   );

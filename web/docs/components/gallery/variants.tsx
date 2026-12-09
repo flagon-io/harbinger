@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 // frames shorter than a page's lead example (components/gallery/preview.tsx reads data-slot).
 export function VariantsGrid({ children }: { children: ReactNode }) {
   return (
-    <div data-slot="variants" className="grid gap-6 sm:grid-cols-2">
+    <div data-slot="variants" className="grid grid-cols-1 gap-6 sm:grid-cols-2">
       {children}
     </div>
   );

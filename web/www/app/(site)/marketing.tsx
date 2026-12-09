@@ -46,7 +46,7 @@ export function PageHero({
       >
         <div className="flex flex-col gap-6">
           <Eyebrow>{eyebrow}</Eyebrow>
-          <h1 className="max-w-3xl font-display text-4xl text-balance sm:text-5xl md:text-6xl">{title}</h1>
+          <h1 className="max-w-3xl type-display text-5xl leading-none text-balance sm:text-6xl md:text-7xl">{title}</h1>
           <p className="max-w-measure text-lg text-pretty text-muted-foreground">{lede}</p>
           {children && <div className="flex flex-wrap gap-3">{children}</div>}
         </div>
@@ -67,7 +67,7 @@ export function PageHeroSkeleton() {
       <div className="mx-auto grid max-w-page gap-12 px-4 py-16 md:px-6 md:py-24 lg:grid-cols-[minmax(0,1fr)_minmax(0,26rem)] lg:items-center">
         <div className="flex flex-col gap-6">
           <SkeletonText className="w-36 text-sm" />
-          <div className="max-w-3xl font-display text-4xl sm:text-5xl md:text-6xl">
+          <div className="max-w-3xl type-display text-5xl leading-none sm:text-6xl md:text-7xl">
             <SkeletonText className="w-full" />
             <SkeletonText className="w-2/3" />
           </div>
@@ -115,7 +115,7 @@ export function Section({
       <div className="mx-auto flex max-w-page flex-col gap-10 px-4 py-16 md:px-6 md:py-20">
         <div className="flex max-w-measure flex-col gap-4">
           {eyebrow && <Eyebrow>{eyebrow}</Eyebrow>}
-          <h2 id={`${id}-title`} className="font-display text-3xl text-balance md:text-4xl">
+          <h2 id={`${id}-title`} className="type-display text-4xl leading-none text-balance md:text-5xl">
             {title}
           </h2>
           {lede && <p className="text-lg text-pretty text-muted-foreground">{lede}</p>}
@@ -245,7 +245,7 @@ export function Closer({ title, body, children }: { title: string; body: React.R
   return (
     <section aria-labelledby="closer-title">
       <div className="mx-auto flex max-w-page flex-col items-start gap-6 px-4 py-16 md:px-6 md:py-24">
-        <h2 id="closer-title" className="max-w-2xl font-display text-3xl text-balance md:text-4xl">
+        <h2 id="closer-title" className="max-w-2xl type-display text-4xl leading-none text-balance md:text-5xl">
           {title}
         </h2>
         <p className="max-w-measure text-lg text-pretty text-muted-foreground">{body}</p>

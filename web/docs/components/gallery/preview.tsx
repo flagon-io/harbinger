@@ -54,7 +54,8 @@ export function ComponentPreview({
       <TabsContent
         value="preview"
         className={cn(
-          "flex min-h-32 w-full flex-wrap gap-4 rounded-xl border bg-background p-4 text-sm not-prose not-in-data-[slot=variants]:min-h-56 not-in-data-[slot=variants]:p-6 sm:not-in-data-[slot=variants]:p-10",
+          // An example is never wider than its box (*:max-w-full): code in it scrolls on a phone, as it would in the product.
+          "flex min-h-32 w-full flex-wrap gap-4 rounded-xl border bg-background p-4 text-sm not-prose *:max-w-full not-in-data-[slot=variants]:min-h-56 not-in-data-[slot=variants]:p-6 sm:not-in-data-[slot=variants]:p-10",
           align === "center" ? "items-center justify-center" : "flex-col items-stretch",
         )}
       >
