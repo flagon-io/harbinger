@@ -128,6 +128,22 @@ const overrides: Override[] = [
     ],
   },
   {
+    id: "sidebar-collapsed-label",
+    ours: "styles/globals.css",
+    canaries: [
+      {
+        file: "components/ui/sidebar.tsx",
+        has: /group-data-\[collapsible=icon\]:-mt-8 group-data-\[collapsible=icon\]:opacity-0/,
+        because: "a collapsed sidebar's group label is faded out over its group's first row",
+      },
+      {
+        file: "components/ui/sidebar.tsx",
+        lacks: /group-data-\[collapsible=icon\]:pointer-events-none/,
+        because: "that hidden label still takes the pointer",
+      },
+    ],
+  },
+  {
     id: "tile-colors",
     ours: "styles/globals.css",
     canaries: [

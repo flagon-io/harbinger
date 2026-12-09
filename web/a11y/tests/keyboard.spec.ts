@@ -213,6 +213,32 @@ test.describe("signed in", () => {
     });
   }
 
+  // What's built is a link; what isn't says it's coming, to a screen reader too, and can't be reached or followed.
+  // Collapsed to icons, each row, the first under a group's hidden label included, still names itself when pointed at.
+  test("a workspace's sidebar links what's built and lists what's coming", async ({ page }) => {
+    await visit(page, `${origins.www}/${workspace}`);
+    const nav = page.getByRole("navigation", { name: "Workspace" });
+    for (const name of ["Overview", "Members", "Invitations", "Access tokens", "API reference, in the docs"]) {
+      await expect(nav.getByRole("link", { name, exact: true })).toBeVisible();
+    }
+    const soon = nav.locator("[data-soon]");
+    expect(await soon.count()).toBeGreaterThan(3);
+    for (const item of await soon.all()) {
+      await expect(item).toContainText(/, coming soon/);
+      await expect(item.locator("a, button, [tabindex]")).toHaveCount(0);
+      expect(await item.evaluate((el) => el.tagName)).toBe("SPAN");
+    }
+    await expect(nav.getByRole("heading", { name: "Modules" })).toBeVisible();
+    await expect(nav.getByText("No modules yet, coming soon")).toBeVisible();
+
+    await page.getByRole("button", { name: "Collapse sidebar" }).click();
+    await page.getByRole("link", { name: "Members", exact: true }).hover();
+    await expect(page.locator("[data-slot=tooltip-content]", { hasText: /^Members$/ })).toBeVisible();
+    await nav.locator("[data-soon]").filter({ hasText: "Teams" }).hover();
+    await expect(page.locator("[data-slot=tooltip-content]", { hasText: "Teams, coming soon" })).toBeVisible();
+    await page.getByRole("button", { name: "Expand sidebar" }).click();
+  });
+
   test("a workspace's sidebar, collapsed and expanded, by keyboard", async ({ page }) => {
     await visit(page, `${origins.www}/${workspace}`);
     const keys = new Keyboard(page);

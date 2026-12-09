@@ -5,7 +5,7 @@ description: >-
   later fits.
 kind: explanation
 owner: "@syntaqx"
-reviewed: 2026-12-08
+reviewed: 2026-12-09
 ---
 
 A workspace is a tenant, as people see it: a business's data, and the people who work in it. It's modeled on how
@@ -236,3 +236,9 @@ The danger zone holds transferring ownership, leaving, and deleting, which asks 
 session is older than 10 minutes, for the person to confirm it's them, the way personal access tokens do.
 
 The accept page is `/invitations/{invitationId}`, outside any workspace.
+
+A workspace's own sidebar lists the core's places, the same in every workspace before any module is installed
+(`web/www/app/[workspace]/nav.ts`): Overview; Modules, which says none are installed yet and that they come later;
+People (Members, Invitations, Teams); Apps and API (Apps, Agents and MCP, Webhooks, Access tokens, the API's reference
+in the docs); and Security (Security log, Single sign-on, Directory sync). What's built links to its page; what isn't is
+listed with Soon, not a link, and read as "coming soon". A module adds its own group, in its own words.

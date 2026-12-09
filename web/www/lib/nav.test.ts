@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { activeNavItem, navHref, sidebarOpen, type NavItem } from "./nav.ts";
+import { activeNavItem, entryHref, navHref, sidebarOpen, workspacePages, type NavGroup, type NavItem } from "./nav.ts";
 
 const overview: NavItem = { id: "overview", label: "Overview", path: "", icon: null };
 const reports: NavItem = { id: "reports", label: "Reports", path: "reports", icon: null };
@@ -36,4 +36,35 @@ test("the sidebar starts open until someone collapses it", () => {
   assert.equal(sidebarOpen(undefined), true);
   assert.equal(sidebarOpen("true"), true);
   assert.equal(sidebarOpen("false"), false);
+});
+
+test("an entry goes under its workspace, elsewhere in the app, or to the docs", () => {
+  const docs = "https://docs.example.test";
+  assert.equal(entryHref({ path: "" }, "acme", docs), "/acme");
+  assert.equal(entryHref({ path: "settings/members" }, "acme", docs), "/acme/settings/members");
+  assert.equal(entryHref({ app: "/settings/tokens" }, "acme", docs), "/settings/tokens");
+  assert.equal(entryHref({ docs: "/api/reference" }, "acme", `${docs}/`), `${docs}/api/reference`);
+});
+
+test("only entries under the workspace can be the page you're on; one not built yet is none", () => {
+  const groups: NavGroup[] = [
+    { id: "workspace", entries: [{ id: "overview", label: "Overview", icon: null, to: { path: "" } }] },
+    {
+      id: "more",
+      label: "More",
+      entries: [
+        { id: "tokens", label: "Tokens", icon: null, to: { app: "/settings/tokens" } },
+        { id: "api", label: "API", icon: null, to: { docs: "/api/reference" } },
+        { id: "later", label: "Later", icon: null },
+        { id: "members", label: "Members", icon: null, to: { path: "settings/members" } },
+      ],
+    },
+  ];
+  assert.deepEqual(
+    workspacePages(groups).map((p) => [p.id, p.path]),
+    [
+      ["overview", ""],
+      ["members", "settings/members"],
+    ],
+  );
 });

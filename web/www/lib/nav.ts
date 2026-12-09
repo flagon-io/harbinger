@@ -43,6 +43,36 @@ export function activeNavItem<T extends Pick<NavItem, "path">>(
   return best;
 }
 
+/**
+ * Where a sidebar's entry goes: a page under the workspace (path, as NavItem's, the one kind that can be the page
+ * you're on), a page of the app outside any workspace (app, such as /settings/tokens), or a page of the docs (docs,
+ * such as /api/reference).
+ */
+export type NavDestination = { path: string } | { app: string } | { docs: string };
+
+/** One row of a workspace's sidebar. Without `to`, it isn't built yet: listed, with Soon, going nowhere. */
+export type NavEntry<Icon = unknown> = { id: string; label: string; icon: Icon; to?: NavDestination };
+
+/** The sidebar's rows under a heading; the first group, the workspace's own, has none. */
+export type NavGroup<Icon = unknown> = { id: string; label?: string; entries: readonly NavEntry<Icon>[] };
+
+/** An entry's address, from the workspace at slug; the docs' are on the docs' origin. */
+export function entryHref(to: NavDestination, slug: string, docs: string): string {
+  if ("path" in to) {
+    return navHref(slug, to.path);
+  }
+  return "app" in to ? to.app : `${docs.replace(/\/+$/, "")}${to.docs}`;
+}
+
+/** The entries that are pages under the workspace, as NavItems: what can be the page you're on, and its breadcrumb. */
+export function workspacePages<Icon>(groups: readonly NavGroup<Icon>[]): NavItem<Icon>[] {
+  return groups.flatMap((g) =>
+    g.entries.flatMap((e) =>
+      e.to && "path" in e.to ? [{ id: e.id, label: e.label, path: e.to.path, icon: e.icon }] : [],
+    ),
+  );
+}
+
 /** The cookie the sidebar keeps its state in (shadcn's sidebar writes it): "false" once someone collapses it. */
 export const SIDEBAR_COOKIE = "sidebar_state";
 

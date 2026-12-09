@@ -38,6 +38,7 @@ export default async function WorkspaceLayout({ children, params }: LayoutProps<
       data-private
     >
       <WorkspaceSidebar
+        docs={docs}
         header={
           <Suspense fallback={<SidebarRowSkeleton square />}>
             <Switcher slug={slug} />
