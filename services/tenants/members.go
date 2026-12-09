@@ -18,6 +18,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/httpapi"
 	"github.com/flagon-io/harbinger/internal/scope"
 	"github.com/flagon-io/harbinger/internal/securitylog"
+	appsclient "github.com/flagon-io/harbinger/services/apps/client"
 	"github.com/flagon-io/harbinger/services/identity/client"
 	"github.com/flagon-io/harbinger/services/tenants/internal/store"
 )
@@ -26,6 +27,13 @@ import (
 // addresses and avatars, and a person's verified addresses. Without it, what needs them fails.
 func (s *Service) WithPeople(people *client.Client) *Service {
 	s.people = people
+	return s
+}
+
+// WithApps returns the service telling apps, through its client, when someone leaves a workspace or is removed, so
+// their app grants stop reaching it for good. Without it, removing a member fails.
+func (s *Service) WithApps(apps *appsclient.Client) *Service {
+	s.apps = apps
 	return s
 }
 
@@ -55,7 +63,8 @@ func (s *Service) registerMembers(api huma.API, tags []string) {
 		Description: "Takes someone out of the workspace: owners and admins remove admins and members, and only an " +
 			"owner removes an owner. Your own ID is leaving, which anyone may do, except the last owner (422). " +
 			"From their next request on, they reach nothing in the workspace, by any credential, an app's included; " +
-			"their account and their other workspaces are as they were.",
+			"their account and their other workspaces are as they were. Their apps lose the workspace for good: " +
+			"should they join again, no app reaches it until they grant it anew.",
 	}, s.deleteMember)
 }
 
@@ -214,6 +223,15 @@ func (s *Service) deleteMember(ctx context.Context, in *MemberPath) (*struct{}, 
 			return err
 		}
 		if _, err := q.RemoveMember(ctx, target); err != nil {
+			return err
+		}
+		// Before the removal commits, so a failure to tell apps keeps them a member, to be removed again: apps' change
+		// is the one that stands should this transaction fail after it, and a lost grant is the safe way to be wrong.
+		if s.apps == nil {
+			return errors.New("tenants: no apps client to tell of a departure (WithApps)")
+		}
+		if err := s.apps.Depart(ctx, appsclient.Departure{User: target, Workspace: caller.Workspace,
+			By: user}); err != nil {
 			return err
 		}
 		e := securitylog.Event{Action: securitylog.MemberRemoved, User: user,

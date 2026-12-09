@@ -28,6 +28,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/idempotency"
 	"github.com/flagon-io/harbinger/internal/mail"
 	"github.com/flagon-io/harbinger/internal/scope"
+	appsclient "github.com/flagon-io/harbinger/services/apps/client"
 	"github.com/flagon-io/harbinger/services/identity/client"
 	"github.com/flagon-io/harbinger/services/tenants/internal/store"
 )
@@ -44,6 +45,8 @@ type Service struct {
 	keys *idempotency.Keys
 	// people is identity's client: who members are, and the addresses a person has verified.
 	people *client.Client
+	// apps is apps' client: told when someone leaves a workspace, so no app grant of theirs reaches it again.
+	apps *appsclient.Client
 	// mail sends invitations, composed on layout (WithLayout), which links them to www in its environment.
 	mail      mail.Sender
 	layout    mail.Layout

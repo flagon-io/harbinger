@@ -43,10 +43,10 @@ func (i *inbox) Send(_ context.Context, m mail.Message) error {
 	return nil
 }
 
-// withApps proves sessions and personal access tokens by identity, and stands in for apps (whose tokens aren't built
-// yet): hba_<user> is an app's OAuth access token acting as the user, granted every scope a token may hold in every
-// workspace they're in, now or later.
-type withApps struct{ identity auth.Credentials }
+// withApps proves sessions and personal access tokens by identity, and real OAuth access tokens by apps, and stands
+// in for apps for brevity: hba_<user> is an app's OAuth access token acting as the user, granted every scope a token
+// may hold in every workspace they're in, now or later.
+type withApps struct{ identity, apps auth.Credentials }
 
 func (c withApps) Authenticate(ctx context.Context, secret string) (auth.Principal, error) {
 	user, ok := strings.CutPrefix(secret, credential.AccessTokenPrefix)
@@ -55,7 +55,7 @@ func (c withApps) Authenticate(ctx context.Context, secret string) (auth.Princip
 	}
 	id, err := uuid.Parse(user)
 	if err != nil {
-		return auth.Principal{}, auth.ErrNoCredential
+		return c.apps.Authenticate(ctx, secret)
 	}
 	var scopes []string
 	for _, s := range scope.All() {
@@ -66,6 +66,9 @@ func (c withApps) Authenticate(ctx context.Context, secret string) (auth.Princip
 	return auth.Principal{User: id, Kind: credential.OAuthAccessToken, Scopes: scopes, Resource: auth.ResourceAPI,
 		AllWorkspaces: true}, nil
 }
+
+// testAPIURL is the API's public URL in tests: the resource its OAuth access tokens are for.
+const testAPIURL = "https://api.test"
 
 type platformAPI struct {
 	t     *testing.T
@@ -82,8 +85,9 @@ func newPlatformAPI(t *testing.T) *platformAPI {
 	p := newPlatform(pool, box, identity.PwnedPasswords{URL: "http://127.0.0.1:1"})
 	p.identity.WithLayout(mail.PreviewLayout)
 	p.tenants.WithMail(box).WithLayout(mail.PreviewLayout)
+	p.apps.WithPublicURL(testAPIURL, "https://mcp.test").WithLayout(mail.PreviewLayout)
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
-	edge := server.Edge{Credentials: withApps{identity: p.identity}, Workspaces: p.tenants}
+	edge := server.Edge{Credentials: withApps{identity: p.identity, apps: p.appsClient}, Workspaces: p.tenants}
 	return &platformAPI{t: t, h: server.New(log, config.Config{Env: config.EnvTest}, edge, p.services()...), p: p, db: pool,
 		inbox: box}
 }
