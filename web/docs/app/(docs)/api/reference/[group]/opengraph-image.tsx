@@ -1,5 +1,6 @@
 import { connection } from "next/server";
 
+import { loadEnvironment } from "@harbinger/config";
 import { ogContentType, ogImage, ogSize } from "@harbinger/ui/lib/og-image";
 
 import { cardHeaders, memo, pageCard, plainText } from "@/lib/cards";
@@ -18,13 +19,17 @@ const drawn = memo<ArrayBuffer>();
 export default async function Image({ params }: { params: Promise<{ group: string }> }) {
   await connection();
   const { group: slug } = await params;
+  const environment = loadEnvironment(process.env);
   const reference = await loadReference();
   if (!reference) {
-    return ogImage(pageCard({ ...referenceOverview, section: "API" }));
+    return ogImage(pageCard({ ...referenceOverview, section: "API" }, environment));
   }
   const group = reference.groups.find((g) => g.slug === slug);
   if (!group) return new Response("Not found", { status: 404 });
-  const card = pageCard({ title: group.name, description: plainText(group.description), section: "API reference" });
+  const card = pageCard(
+    { title: group.name, description: plainText(group.description), section: "API reference" },
+    environment,
+  );
   // Kept by what it says, not its address alone: the API can be deployed, and its groups change, under a running site.
   const key = JSON.stringify(card);
   return new Response(await drawn(key, async () => (await ogImage(card)).arrayBuffer()), {
