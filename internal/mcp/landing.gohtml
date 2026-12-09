@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#0c0a09" />
+    <title>Harbinger's MCP server</title>
+    <meta name="description" content="Connect an agent to Harbinger. It works with your workspaces as you, only as you permit." />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%230c0a09'/%3E%3Cpath d='M9 8h3.5v6.5h7V8H23v16h-3.5v-6.5h-7V24H9z' fill='%23e8a27a'/%3E%3C/svg%3E"
+    />
+    <style>{{.CSS}}</style>
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to the address</a>
+    <header class="masthead">
+      <div class="omen" aria-hidden="true">
+        <span class="corona"></span>
+        <span class="sigil"></span>
+        <span class="disc"></span>
+      </div>
+      <p class="eyebrow">Harbinger &middot; MCP server</p>
+      <h1>Your agents were expected.</h1>
+      <p class="lead">
+        This is Harbinger's MCP server. Connect an agent and it works with your workspaces as you: only the ones you
+        choose, only in the ways you allow, and only until you say otherwise.
+      </p>
+    </header>
+
+    <main id="main">
+      <section aria-labelledby="address">
+        <h2 id="address">The address</h2>
+        <div class="address">
+          <code id="url">{{.URL}}</code>
+          <button type="button" class="copy" data-copy="{{.URL}}" hidden>Copy</button>
+        </div>
+        <p class="hint" id="copied" role="status"></p>
+        <p class="hint">Streamable HTTP. No key to paste, no header to set: it asks you to sign in instead.</p>
+      </section>
+
+      <section aria-labelledby="summon">
+        <h2 id="summon">Summon it in two steps</h2>
+        <ol class="steps">
+          <li>
+            <strong>Add an MCP server of the HTTP kind</strong> in your client, at the address above.
+          </li>
+          <li>
+            <strong>Sign in when your client asks.</strong> You choose the workspaces it may enter and what it may do
+            there, and you can send it away at any time.
+          </li>
+        </ol>
+      </section>
+
+      <section aria-labelledby="tools">
+        <h2 id="tools">What it can do</h2>
+        {{- if .Tools}}
+        <table>
+          <caption>
+            Each tool is one of Harbinger's own API operations. A client sees only the ones you've permitted.
+          </caption>
+          <thead>
+            <tr>
+              <th scope="col">Tool</th>
+              <th scope="col">Does</th>
+              <th scope="col"><span class="sr-only">Reads or changes</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            {{- range .Tools}}
+            <tr>
+              <td><code>{{.Name}}</code></td>
+              <td>{{.Title}}</td>
+              <td>{{if .ReadOnly}}<span class="tag">reads</span>{{else}}<span class="tag acts">changes</span>{{end}}</td>
+            </tr>
+            {{- end}}
+          </tbody>
+        </table>
+        {{- else}}
+        <p>No tools yet. They arrive as the API grows.</p>
+        {{- end}}
+      </section>
+    </main>
+
+    <footer>
+      <nav aria-label="Where next">
+        <a href="{{.Docs}}">Read the guide</a>
+        <a href="{{.SignIn}}">Sign in to Harbinger</a>
+        <a href="{{.Settings}}">Your settings</a>
+      </nav>
+      <p class="whisper">It enters only where it's invited.</p>
+    </footer>
+    <script>{{.JS}}</script>
+  </body>
+</html>

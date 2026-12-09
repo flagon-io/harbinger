@@ -1,0 +1,342 @@
+/* The MCP server's landing page (landing.gohtml): dark, one ember accent, the design system's faces' system
+   counterparts (a serif for titles, a sans for text, a mono for code), and one slow omen that stands still for
+   anyone who asks for less motion. Inlined, and allowed by its hash. */
+:root {
+  --bg: #0c0a09;
+  --surface: #171412;
+  --line: rgb(255 255 255 / 12%);
+  --text: #ede8e3;
+  --muted: #a8a29e;
+  --ember: #e8a27a;
+  --ember-glow: rgb(232 162 122 / 45%);
+  --serif: ui-serif, "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+  --sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --mono: ui-monospace, SFMono-Regular, "Cascadia Code", Menlo, Consolas, monospace;
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  background: radial-gradient(56rem 30rem at 50% -6rem, rgb(232 162 122 / 10%), transparent 70%) no-repeat var(--bg);
+}
+
+body {
+  margin: 0 auto;
+  max-width: 44rem;
+  min-height: 100vh;
+  padding: 4rem 1.5rem 3rem;
+  color: var(--text);
+  font: 1rem/1.65 var(--sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+a {
+  color: var(--ember);
+  text-underline-offset: 0.2em;
+}
+
+a:hover {
+  text-decoration-thickness: 2px;
+}
+
+:focus-visible {
+  outline: 2px solid var(--ember);
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+
+code {
+  font-family: var(--mono);
+  font-size: 0.9em;
+}
+
+.skip {
+  position: absolute;
+  top: 0.75rem;
+  left: 0.75rem;
+  padding: 0.5rem 0.75rem;
+  background: var(--surface);
+  transform: translateY(-200%);
+}
+
+.skip:focus {
+  transform: none;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* The masthead, and its omen: a dark disc eclipsing an ember corona that breathes, inside a sigil that turns. */
+.masthead {
+  text-align: center;
+  animation: rise 1.2s ease-out both;
+}
+
+.omen {
+  position: relative;
+  width: 9rem;
+  height: 9rem;
+  margin: 0 auto 2rem;
+}
+
+.omen span {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  border-radius: 50%;
+}
+
+.corona {
+  width: 8.5rem;
+  height: 8.5rem;
+  background: radial-gradient(circle, var(--ember-glow) 35%, rgb(232 162 122 / 14%) 55%, transparent 70%);
+  filter: blur(6px);
+  animation: breathe 7s ease-in-out infinite alternate;
+}
+
+.sigil {
+  width: 9rem;
+  height: 9rem;
+  border: 1px dashed rgb(232 162 122 / 35%);
+  animation: turn 120s linear infinite;
+}
+
+.disc {
+  width: 4.75rem;
+  height: 4.75rem;
+  background: var(--bg);
+  box-shadow:
+    0 0 0 1px rgb(232 162 122 / 55%),
+    inset -0.4rem 0.25rem 0.9rem rgb(232 162 122 / 18%);
+}
+
+.eyebrow {
+  margin: 0 0 0.75rem;
+  color: var(--ember);
+  font-size: 0.8rem;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+h1 {
+  margin: 0 0 1rem;
+  font: 400 clamp(2.1rem, 7vw, 3.1rem) / 1.1 var(--serif);
+  letter-spacing: -0.01em;
+}
+
+.lead {
+  margin: 0 auto;
+  max-width: 34rem;
+  color: var(--muted);
+  font-size: 1.075rem;
+}
+
+main {
+  margin-top: 3.5rem;
+}
+
+section + section {
+  margin-top: 2.75rem;
+}
+
+h2 {
+  margin: 0 0 0.85rem;
+  font: 400 1.45rem/1.3 var(--serif);
+}
+
+/* The address, and its copy button. */
+.address {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.85rem 0.85rem 0.85rem 1.1rem;
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+  background: var(--surface);
+  box-shadow: 0 0 2.5rem -1rem var(--ember-glow);
+}
+
+/* On a narrow screen the address keeps its line, and the button goes under it. */
+.address code {
+  flex: 1 1 16rem;
+  min-width: 0;
+  color: var(--ember);
+  font-size: 1.02rem;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+.copy {
+  flex: none;
+  padding: 0.45rem 0.9rem;
+  border: 1px solid rgb(232 162 122 / 50%);
+  border-radius: 0.5rem;
+  background: transparent;
+  color: var(--text);
+  font: 500 0.875rem var(--sans);
+  cursor: pointer;
+}
+
+.copy:hover {
+  background: rgb(232 162 122 / 12%);
+}
+
+.hint {
+  margin: 0.6rem 0 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+/* The copy button's status, empty until it speaks: still rendered, so a screen reader hears it when it does. */
+.hint:empty {
+  margin: 0;
+}
+
+/* The two steps, numbered in the ember. */
+.steps {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+}
+
+.steps li {
+  position: relative;
+  padding-left: 2.75rem;
+  counter-increment: step;
+}
+
+.steps li + li {
+  margin-top: 0.9rem;
+}
+
+.steps li::before {
+  content: counter(step);
+  position: absolute;
+  top: 0.05rem;
+  left: 0;
+  width: 1.8rem;
+  height: 1.8rem;
+  border: 1px solid rgb(232 162 122 / 50%);
+  border-radius: 50%;
+  color: var(--ember);
+  font: 400 1rem/1.7rem var(--serif);
+  text-align: center;
+}
+
+/* The tools. */
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.95rem;
+}
+
+caption {
+  margin-bottom: 0.75rem;
+  color: var(--muted);
+  font-size: 0.9rem;
+  text-align: left;
+}
+
+th {
+  padding: 0 0.75rem 0.5rem 0;
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-align: left;
+  text-transform: uppercase;
+}
+
+td {
+  padding: 0.7rem 0.75rem 0.7rem 0;
+  border-top: 1px solid var(--line);
+  vertical-align: top;
+}
+
+td code {
+  overflow-wrap: anywhere;
+}
+
+td:last-child,
+th:last-child {
+  padding-right: 0;
+  text-align: right;
+}
+
+.tag {
+  display: inline-block;
+  padding: 0.05rem 0.55rem;
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  color: var(--muted);
+  font-size: 0.8rem;
+  white-space: nowrap;
+}
+
+.tag.acts {
+  border-color: rgb(232 162 122 / 50%);
+  color: var(--ember);
+}
+
+footer {
+  margin-top: 4rem;
+  padding-top: 1.5rem;
+  border-top: 1px solid var(--line);
+  text-align: center;
+}
+
+footer nav {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.5rem 1.75rem;
+}
+
+.whisper {
+  margin: 1.5rem 0 0;
+  color: var(--muted);
+  font: italic 0.95rem var(--serif);
+}
+
+@keyframes breathe {
+  from {
+    opacity: 0.55;
+    transform: scale(0.9);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1.12);
+  }
+}
+
+@keyframes turn {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(0.5rem);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before {
+    animation: none !important;
+  }
+}
