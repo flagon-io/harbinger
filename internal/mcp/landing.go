@@ -64,6 +64,8 @@ func NewLanding(p Page) (*Landing, error) {
 		Name, Title string
 		ReadOnly    bool
 	}
+	// The CSS, JS and icon are our own embedded files, so not escaping them is the point.
+	//nolint:gosec // see above: no input reaches them
 	data := struct {
 		Page
 		Tools []tool

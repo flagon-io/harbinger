@@ -125,7 +125,7 @@ func TestOpenSizesThePoolForItsUse(t *testing.T) {
 // server connection the next client is handed.
 func TestATimedOutQueryIsCancelledAndKeepsItsConnection(t *testing.T) {
 	pool := databasetest.Open(t)
-	key := rand.Int64() // an advisory lock no other test takes
+	key := rand.Int64() //nolint:gosec // an advisory lock no other test takes: unique, not secret
 	holder, err := pool.Begin(t.Context())
 	if err != nil {
 		t.Fatal(err)

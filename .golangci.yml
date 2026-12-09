@@ -32,6 +32,9 @@ linters:
     - forcetypeassert
     # A //go: directive that's misspelled or spaced, and so silently ignored.
     - gocheckcompilerdirectives
+    # Security mistakes: unchecked integer conversions, paths from input, weak crypto, HTML that skips escaping. Its
+    # exclusions, below, are each for one rule where it can't tell our case from the mistake.
+    - gosec
     # A counting loop that range over an int says more plainly.
     - intrange
     # An iota const block mixing in values that aren't iota's, which shifts them.
@@ -92,3 +95,13 @@ linters:
       # nothing on the network to cancel; noctx's other reports (http.Get, net.Listen) still apply to tests.
       - linters: [noctx]
         text: "net/http/httptest.NewRequest must not be called"
+      # G101 guesses a secret from a name. Every one it finds is a name and nothing more: token kinds and prefixes,
+      # OAuth's routes, audit events, and the local and test databases' fixed URLs. Secrets come from the environment
+      # (internal/config), never from source.
+      - linters: [gosec]
+        text: "^G101:"
+      # Pwned Passwords' range API is keyed by the first characters of a password's SHA-1, so the check, and the tests'
+      # stand-in for it, must use SHA-1. It hashes for the lookup, never to store a password: those are Argon2id.
+      - linters: [gosec]
+        path: services/identity/(breached|breached_test|identity_test)\.go
+        text: "^G(401|505):"

@@ -7,6 +7,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path"
 	"path/filepath"
@@ -122,20 +123,17 @@ func galleryOnDisk(root string) (map[string][]byte, error) {
 		return nil, err
 	}
 	files := map[string][]byte{}
+	fsys := os.DirFS(root)
 	for _, dir := range dirs {
-		err := filepath.WalkDir(filepath.Join(root, dir), func(p string, d os.DirEntry, err error) error {
+		err := fs.WalkDir(fsys, dir, func(p string, d fs.DirEntry, err error) error {
 			if err != nil || d.IsDir() {
 				return err
 			}
-			b, err := os.ReadFile(p)
+			b, err := fs.ReadFile(fsys, p)
 			if err != nil {
 				return err
 			}
-			rel, err := filepath.Rel(root, p)
-			if err != nil {
-				return err
-			}
-			files[filepath.ToSlash(rel)] = bytes.ReplaceAll(b, []byte("\r\n"), []byte("\n"))
+			files[p] = bytes.ReplaceAll(b, []byte("\r\n"), []byte("\n"))
 			return nil
 		})
 		if err != nil {
@@ -159,10 +157,10 @@ func writeGallery(root string, files map[string][]byte) error {
 	}
 	for p, b := range files {
 		full := filepath.Join(root, filepath.FromSlash(p))
-		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil { //nolint:gosec // checked in, so readable by all
 			return err
 		}
-		if err := os.WriteFile(full, b, 0o644); err != nil {
+		if err := os.WriteFile(full, b, 0o644); err != nil { //nolint:gosec // checked in, so readable by all
 			return err
 		}
 	}

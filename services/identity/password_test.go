@@ -1,6 +1,8 @@
 package identity
 
 import (
+	"encoding/base64"
+	"errors"
 	"strings"
 	"testing"
 )
@@ -52,5 +54,10 @@ func TestPasswordHash(t *testing.T) {
 	}
 	if _, err := passwordMatches("$2a$10$notargon", "x"); err == nil {
 		t.Error("a hash of another kind: want an error")
+	}
+	parts := strings.Split(a, "$")
+	parts[5] = base64.RawStdEncoding.EncodeToString(make([]byte, maxKeyLen+1))
+	if _, err := passwordMatches(strings.Join(parts, "$"), "x"); !errors.Is(err, errBadHash) {
+		t.Errorf("a key longer than any hash of ours: %v, want errBadHash", err)
 	}
 }

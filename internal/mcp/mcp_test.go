@@ -71,7 +71,7 @@ func post(s *Server, header map[string]string, b string) *httptest.ResponseRecor
 }
 
 func with(h map[string]string, kv ...string) map[string]string {
-	for i := 0; i < len(kv); i += 2 {
+	for i := 0; i+1 < len(kv); i += 2 {
 		if kv[i+1] == "" {
 			delete(h, kv[i])
 		} else {
