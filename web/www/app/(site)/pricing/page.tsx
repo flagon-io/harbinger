@@ -3,103 +3,66 @@ import Link from "next/link";
 import type { Metadata } from "next";
 
 import { buttonVariants } from "@harbinger/ui/components/ui/button";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@harbinger/ui/components/ui/table";
+import { Table, TableBody, TableCell, TableHead, TableRow } from "@harbinger/ui/components/ui/table";
 import { cn } from "@harbinger/ui/lib/utils";
 
-import { Checklist, Closer, Faq, MarketingPage, PageHero, Section } from "../marketing";
+import { Checklist, Closer, Faq, MarketingPage, PageHero, Points, Section } from "../marketing";
 import { repoUrl } from "@/lib/marketing";
 import { publicPage } from "@/lib/metadata";
+import { examples, freeAllowance, markupLabel, meters, platformFeeUsd, type Tier } from "@/lib/pricing";
 
 export const metadata: Metadata = publicPage({
   title: "Pricing",
   description:
-    "Every feature on every plan, single sign-on included. Harbinger Cloud is priced per workspace, with prices coming soon; self-hosting is free under the MIT License.",
+    "Free every month, then pay for what you use, at cost plus a markup we print. Every feature for everyone, unlimited members, no per-seat pricing. Self-hosting is free under the MIT License.",
   path: "/pricing",
 });
 
-type Plan = {
-  name: string;
-  price: string;
-  line: string;
-  features: string[];
-  cta: { label: string; href: string };
-  featured?: boolean;
-};
+// What a tier covers, from the one before it: "Up to 250k", then "250k to 2M", then "Past 2M".
+function tierLabel(tiers: readonly Tier[], i: number): string {
+  const tier = tiers[i];
+  const previous = i > 0 ? tiers[i - 1].upTo : null;
+  if (tier.upTo === null) {
+    return previous ? `Past ${previous}` : "Any amount";
+  }
+  return previous ? `${previous} to ${tier.upTo}` : `Up to ${tier.upTo}`;
+}
 
-// Cloud's plans, priced per workspace: placeholders until the numbers are settled. Whatever they become, they differ by
-// usage and the care you get, never by what the software does: every plan has every module and every feature, and
-// Enterprise is care, not functionality.
-const plans: Plan[] = [
-  {
-    name: "Free",
-    price: "$0",
-    line: "Per workspace. For trying Harbinger, and for getting started for real.",
-    features: ["Every module and every feature", "Community support on Discord"],
-    cta: { label: "Get started", href: "/signup" },
-  },
-  {
-    name: "Paid",
-    price: "Coming soon",
-    line: "Per workspace. For a business running on Harbinger day to day.",
-    features: ["Every module and every feature", "Room to grow beyond Free", "Priority help on Discord"],
-    cta: { label: "Get started", href: "/signup" },
-    featured: true,
-  },
-  {
-    name: "Enterprise",
-    price: "Let's talk",
-    line: "For when you need special care, not special features.",
-    features: [
-      "Dedicated support channels and onboarding help",
-      "Custom SLAs and terms",
-      "Compliance and contractual paperwork",
-      "Data residency and hosting arrangements",
-    ],
-    cta: { label: "Talk to us", href: "/contact" },
-  },
-];
-
-// Cloud against self-hosted, a row a concern. Every feature is included on both; only who runs it, and the care you
-// get, differ.
-const included = "Included";
-const comparison: { concern: string; cloud: string; self: string }[] = [
-  { concern: "Every module", cloud: included, self: included },
-  { concern: "Integrations", cloud: included, self: included },
-  { concern: "API and MCP", cloud: included, self: included },
-  { concern: "Single sign-on (SAML, OIDC)", cloud: included, self: included },
-  { concern: "SCIM provisioning", cloud: included, self: included },
-  { concern: "Audit logs", cloud: included, self: included },
-  { concern: "Every security feature", cloud: included, self: included },
-  { concern: "Price", cloud: "Per workspace, coming soon", self: "Free, MIT" },
-  { concern: "Hosting, upgrades, backups", cloud: "Handled for you", self: "Yours to run" },
-  { concern: "Support", cloud: "Discord, up to dedicated channels", self: "Community, on Discord and GitHub" },
-  { concern: "SLA", cloud: "On Enterprise", self: "Yours to set" },
+const programs = [
+  { title: "Startups", body: "Young companies building on Harbinger from the start." },
+  { title: "Non-profits", body: "Organizations doing good on tight budgets." },
+  { title: "Education", body: "Schools, teachers and students." },
+  { title: "Open-source projects", body: "Projects that run in the open, as Harbinger does." },
 ];
 
 const questions = [
   {
+    q: "Do you charge per seat?",
+    a: "No, and we never will. Every workspace has unlimited members. Invite the whole business; you pay for what the business uses, not for who uses it.",
+  },
+  {
+    q: "Why don't big companies get a flat plan?",
+    a: "Because a plan is a guess, and someone always pays for it. Big companies pay the same published rates as everyone else. If you want a fixed bill, Enterprise lets you commit to a year of expected usage at those rates and pay a fixed invoice.",
+  },
+  {
+    q: "Why only a little AI for free?",
+    a: "Because AI costs us real money every time it's used. The free taste lets you try it; past that, it's our model cost plus 40%, and you see the cost in dollars.",
+  },
+  {
+    q: "Why is audit history 90 days for free?",
+    a: "Keeping history costs storage. Past 90 days it's metered as stored history, so you keep exactly as much as your own compliance rules need, and pay only for that.",
+  },
+  {
     q: "Is single sign-on extra?",
-    a: "No, and it never will be. Single sign-on, SCIM, audit logs and every other security feature come with every plan, Free and self-hosted included. Keeping your business secure isn't an upsell.",
+    a: "No. Single sign-on, SAML, SCIM, audit logs and every other feature are on for everyone, free workspaces and self-hosted included.",
   },
   {
-    q: "What am I paying for?",
-    a: "A workspace. Every plan includes every module and every integration; plans differ by how much you use and the care you get. The details come before Cloud opens to everyone.",
+    q: "Does sign-in email count against my allowance?",
+    a: "Never. Account email, such as sign-in codes, invitations and security notices, is always free and never counted.",
   },
   {
-    q: "What is Enterprise for, then?",
-    a: "Care, not features: dedicated support channels, help getting started, custom SLAs and terms, the compliance paperwork your auditors ask for, and arrangements for where your data lives.",
-  },
-  {
-    q: "When will prices be published?",
-    a: "Before Cloud opens to everyone. Until then the Free plan is the one you can use, and nobody is charged.",
-  },
-  {
-    q: "Is self-hosting really free?",
-    a: "Yes. The code is under the MIT License: run it, change it and use it commercially, at no cost. Every module and every feature is in it. What you pay for is your own servers.",
-  },
-  {
-    q: "Can I move between Cloud and self-hosting?",
-    a: "That's the intent, and why both run the same code and the same schema. The tools to move a workspace either way will be documented before Cloud opens to everyone.",
+    q: "What if running Harbinger gets cheaper?",
+    a: "Then the rates come down. Prices follow our cost, at the markups printed on this page.",
   },
 ];
 
@@ -110,119 +73,207 @@ export default function Pricing() {
     <MarketingPage>
       <PageHero
         eyebrow="Pricing"
-        title="Pay us to run it, or run it yourself."
-        lede="Harbinger Cloud is priced per workspace, with prices coming soon. Self-hosting is free, forever, under the MIT License."
+        title="Free every month, then pay for what you use."
+        lede="At our cost, plus a markup we print. Every workspace gets a free allowance each month; past it, a paid workspace pays a flat platform fee and its usage. No plans to outgrow, no seats to count."
       >
         <div className="flex max-w-measure items-start gap-4 rounded-xl border border-brand/40 bg-brand-tint p-5">
           <ShieldCheckIcon aria-hidden className="mt-0.5 size-5 shrink-0 text-brand" />
           <div className="flex flex-col gap-1">
-            <p className="font-medium">Every feature on every plan. Single sign-on included.</p>
+            <p className="font-medium">Every feature for everyone. Unlimited members.</p>
             <p className="text-sm text-pretty text-muted-foreground">
-              SAML and OIDC sign-on, SCIM, audit logs and every security feature, on Free, on Enterprise and when you
-              host it yourself. No feature is held back for a bigger plan.
+              Single sign-on, SAML, SCIM, the API and MCP, integrations and every module, on every workspace and when
+              you host it yourself. No per-seat pricing, ever.
             </p>
           </div>
         </div>
       </PageHero>
       <Section
-        id="cloud"
-        eyebrow="Harbinger Cloud"
-        title="Cloud's plans."
-        lede="Pricing coming soon. The shape is here; the numbers follow."
+        id="free"
+        eyebrow="Free every month"
+        title="The free allowance."
+        lede="Every workspace, every month. Plenty for a small business to run on, and no card needed."
       >
-        <ul className="grid gap-4 lg:grid-cols-3">
-          {plans.map((plan) => (
-            <li
-              key={plan.name}
-              className={cn(
-                "flex flex-col gap-6 rounded-xl border bg-card p-6 text-card-foreground",
-                plan.featured && "border-brand",
-              )}
-            >
-              <div className="flex flex-col gap-2">
-                <h3 className="text-lg font-medium">{plan.name}</h3>
-                <p className="font-display text-3xl">{plan.price}</p>
-                <p className="text-sm text-pretty text-muted-foreground">{plan.line}</p>
-              </div>
-              <Checklist items={plan.features} />
-              <Link
-                href={plan.cta.href}
-                className={cn(buttonVariants({ variant: plan.featured ? "default" : "outline" }), "mt-auto")}
-              >
-                {plan.cta.label}
-              </Link>
-            </li>
-          ))}
-        </ul>
-      </Section>
-      <Section
-        id="self-hosted"
-        eyebrow="Self-hosted"
-        title="Free, under the MIT License."
-        lede="The whole suite on your own servers, at no cost: every module, every feature. You run it; the community, and we when we can, help on Discord and GitHub."
-        muted
-      >
-        <div className="flex flex-col gap-6">
-          <div className="max-w-measure">
-            <Checklist
-              items={[
-                "Every module and every feature, the same code Cloud runs",
-                "Your servers, your data, your rules",
-                "Community support on Discord and GitHub",
-              ]}
-            />
-          </div>
-          <div className="flex flex-wrap gap-3">
-            <a href={repoUrl} className={buttonVariants({ variant: "outline" })}>
-              Self-host on GitHub
-            </a>
-            <Link href="/open-source" className={buttonVariants({ variant: "ghost" })}>
-              About open source
-            </Link>
-          </div>
-        </div>
-      </Section>
-      <Section
-        id="compare"
-        eyebrow="Compare"
-        title="Cloud or self-hosted."
-        lede="The features are the same on both. What differs is who runs it, and the care you get."
-      >
-        <div className="rounded-xl border">
+        <div className="max-w-2xl rounded-xl border">
           <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead scope="col" className={cell}>
-                  <span className="sr-only">Concern</span>
-                </TableHead>
-                <TableHead scope="col" className={cell}>
-                  Cloud, every plan
-                </TableHead>
-                <TableHead scope="col" className={cell}>
-                  Self-hosted
-                </TableHead>
-              </TableRow>
-            </TableHeader>
             <TableBody>
-              {comparison.map((row) => (
-                <TableRow key={row.concern}>
+              {freeAllowance.map((a) => (
+                <TableRow key={a.name}>
                   <TableHead scope="row" className={cn(cell, "font-medium")}>
-                    {row.concern}
+                    {a.name}
                   </TableHead>
-                  <TableCell className={cn(cell, "text-muted-foreground")}>{row.cloud}</TableCell>
-                  <TableCell className={cn(cell, "text-muted-foreground")}>{row.self}</TableCell>
+                  <TableCell className={cn(cell, "text-muted-foreground")}>{a.amount}</TableCell>
                 </TableRow>
               ))}
             </TableBody>
           </Table>
         </div>
+        <p className="text-sm text-muted-foreground">One free workspace per person.</p>
       </Section>
-      <Section id="faq" eyebrow="Questions" title="What people ask." muted>
+      <Section
+        id="paid"
+        eyebrow="Past the allowance"
+        title="A platform fee, and your usage at a printed markup."
+        lede="Once a workspace adds a card and goes past the free allowance, here's what it pays. Rates drop at volume, and they follow our cost: if running it gets cheaper, they come down."
+        muted
+      >
+        <ul className="grid gap-px overflow-hidden rounded-xl border bg-border md:grid-cols-3">
+          <li className="flex flex-col gap-1 bg-background p-6">
+            <h3 className="font-medium">Platform fee</h3>
+            <p className="font-display text-3xl">${platformFeeUsd} a month</p>
+            <p className="text-sm text-pretty text-muted-foreground">
+              Per paid workspace: support, billing and payment fees.
+            </p>
+          </li>
+          <li className="flex flex-col gap-1 bg-background p-6">
+            <h3 className="font-medium">Platform usage</h3>
+            <p className="font-display text-3xl">{markupLabel("platform")}</p>
+            <p className="text-sm text-pretty text-muted-foreground">
+              Records, files, requests, runs, email and history.
+            </p>
+          </li>
+          <li className="flex flex-col gap-1 bg-background p-6">
+            <h3 className="font-medium">AI</h3>
+            <p className="font-display text-3xl">{markupLabel("ai")}</p>
+            <p className="text-sm text-pretty text-muted-foreground">
+              Shown as dollar credits, so you see what it costs.
+            </p>
+          </li>
+        </ul>
+      </Section>
+      <Section
+        id="rates"
+        eyebrow="Rates"
+        title="What each meter costs."
+        lede="Usage past the free allowance, by volume. The rates are being finalized from our costs and will be published here; until then they read $X."
+      >
+        <ul className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+          {meters.map((m) => (
+            <li key={m.name} className="flex flex-col gap-3 rounded-xl border p-5">
+              <div className="flex flex-col gap-0.5">
+                <h3 className="font-medium">{m.name}</h3>
+                <p className="text-sm text-muted-foreground">
+                  {m.unit}, at {markupLabel(m.markup).toLowerCase()}
+                </p>
+              </div>
+              <table className="w-full text-sm">
+                <thead className="sr-only">
+                  <tr>
+                    <th scope="col">Usage</th>
+                    <th scope="col">Rate</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y">
+                  {m.tiers.map((tier, i) => (
+                    <tr key={i}>
+                      <th scope="row" className="py-2 text-left font-normal text-muted-foreground">
+                        {tierLabel(m.tiers, i)}
+                      </th>
+                      <td className="py-2 text-right font-mono">{tier.rate}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </li>
+          ))}
+        </ul>
+      </Section>
+      <Section
+        id="examples"
+        eyebrow="Examples"
+        title="What a month might cost."
+        lede="Worked examples, to show the shape of a bill. Estimates, not quotes: your own usage decides yours."
+        muted
+      >
+        <ul className="grid gap-4 md:grid-cols-3">
+          {examples.map((e) => (
+            <li key={e.name} className="flex flex-col gap-2 rounded-xl border bg-background p-6">
+              <p className="text-xs font-medium tracking-widest text-muted-foreground uppercase">Example</p>
+              <h3 className="text-lg font-medium">{e.name}</h3>
+              <p>
+                <span className="font-display text-4xl">about ${e.monthlyUsd}</span>{" "}
+                <span className="text-sm text-muted-foreground">a month</span>
+              </p>
+              <p className="text-sm text-pretty text-muted-foreground">{e.usage}</p>
+            </li>
+          ))}
+        </ul>
+      </Section>
+      <Section
+        id="caps"
+        eyebrow="Spend caps"
+        title="You decide the most a month can cost."
+        lede="Set a cap on each workspace. You're told at 80% and again at 100%."
+      >
+        <div className="max-w-measure">
+          <Checklist
+            items={[
+              "A cap pauses only the metered extras: usage past the free allowance, and AI past its taste.",
+              "It never locks your data. Everything you have stays readable, editable and exportable.",
+              "Raise it, lower it or lift it whenever you like.",
+            ]}
+          />
+        </div>
+      </Section>
+      <Section
+        id="enterprise"
+        eyebrow="Enterprise"
+        title="A fixed bill, at the published rates."
+        lede="Enterprise is for when you need cost without volatility, and care. Never a private price, never a feature."
+        muted
+      >
+        <div className="grid gap-10 lg:grid-cols-2">
+          <Checklist
+            items={[
+              "Commit to a year of expected usage at the published rates, with a published commitment discount if you like.",
+              "Pay a fixed monthly or annual invoice.",
+              "Past the commitment, usage is billed at the same published rates, or rolled into next year's commitment.",
+            ]}
+          />
+          <Checklist
+            items={[
+              "Custom SLAs",
+              "A dedicated channel to the people who build it",
+              "Contracts and procurement, and the compliance paperwork your auditors ask for",
+              "Data residency: where your workspace's data lives",
+            ]}
+          />
+        </div>
+        <div>
+          <Link href="/contact" className={buttonVariants({ variant: "outline" })}>
+            Talk to us about a commitment
+          </Link>
+        </div>
+      </Section>
+      <Section
+        id="programs"
+        eyebrow="Programs"
+        title="Help for those building something worth it."
+        lede="Discounts and credits for startups, non-profits, education and open-source projects. Ask us about them."
+      >
+        <Points items={programs} columns={2} />
+      </Section>
+      <Section
+        id="self-hosted"
+        eyebrow="Self-hosted"
+        title="Free and complete, under the MIT License."
+        lede="The whole suite on your own servers, at no cost: every module, every feature, no allowances. Bring your own AI keys and email provider."
+        muted
+      >
+        <div className="flex flex-wrap gap-3">
+          <a href={repoUrl} className={buttonVariants({ variant: "outline" })}>
+            Self-host on GitHub
+          </a>
+          <Link href="/open-source" className={buttonVariants({ variant: "ghost" })}>
+            About open source
+          </Link>
+        </div>
+      </Section>
+      <Section id="faq" eyebrow="Questions" title="What people ask.">
         <Faq items={questions} />
       </Section>
       <Closer
         title="Start free."
-        body="Make a workspace on Cloud's Free plan, with every feature, or clone the repository and run it yourself."
+        body="Make a workspace and use the free allowance every month, with every feature and unlimited members. Or clone the repository and run it yourself."
       >
         <Link href="/signup" className={buttonVariants({ size: "lg" })}>
           Get started on Cloud
