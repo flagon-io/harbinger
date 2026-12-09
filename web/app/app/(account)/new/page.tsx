@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 
+import { siteUrl } from "@harbinger/config";
+
 import { AuthFrame, AuthSwitch } from "@/app/(auth)/_auth/auth-frame";
 import { currentUser, type MyInvitation, myInvitations, myWorkspaces, toSignIn } from "@/lib/api";
 
@@ -20,9 +22,9 @@ export default async function NewWorkspace() {
   }
   const [workspaces, invitations] = await Promise.all([myWorkspaces(), myInvitations()]);
   const first = workspaces.length === 0;
-  // The host this page was reached on, so the address reads as the URL it'll be: localhost:3002/,
-  // app.useharbinger.dev/, app.useharbinger.com/. Only shown, never trusted.
-  const host = (await headers()).get("host") ?? "app.useharbinger.com";
+  // The host this page was reached on, so the address reads as the URL it'll be, or else the install's app
+  // (APP_PUBLIC_URL). Only shown, never trusted.
+  const host = (await headers()).get("host") ?? new URL(siteUrl(process.env, "app")).host;
   return (
     <AuthFrame
       inShell

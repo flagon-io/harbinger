@@ -187,7 +187,7 @@ async function main() {
   for (const path of ["/", "/login", "/signup", "/no-such-page"]) await page(path);
   console.log("The app, signed in");
   const cookie = `__Host-session=${session.token}`;
-  for (const path of ["/", `/${made.id}`, `/${made.id}/settings`, "/settings", "/no-such-page"]) {
+  for (const path of ["/", "/new", `/${made.id}`, `/${made.id}/settings`, "/settings", "/no-such-page"]) {
     await page(path, cookie);
   }
 }
