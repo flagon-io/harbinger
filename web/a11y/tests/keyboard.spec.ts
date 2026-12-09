@@ -239,6 +239,78 @@ test.describe("signed in", () => {
     await page.getByRole("button", { name: "Expand sidebar" }).click();
   });
 
+  // The workspace, its settings and yours are three layouts with one sidebar between them: collapsed or expanded,
+  // and its width, carry from each to the others, by link, back and forward, and a reload, whatever the router held
+  // of a page from before the change.
+  test("the sidebar's state and width carry between the workspace, its settings and yours", async ({ page }) => {
+    // Nothing that differs from the server's page as it hydrates (React's errors 418 and 423, minified in a build).
+    const mismatches: string[] = [];
+    page.on("console", (m) => {
+      if (m.type() === "error" && /hydrat|#418|#423/i.test(m.text())) {
+        mismatches.push(m.text());
+      }
+    });
+    // The router keeps a layout it left, hidden, to show again: only what's shown counts.
+    const sidebar = page.locator("[data-slot=sidebar]").filter({ visible: true });
+    const wrapper = page.locator("[data-slot=sidebar-wrapper]").filter({ visible: true });
+    const toSettings = async () => {
+      // The account streams into the sidebar's foot: open its menu once it's there to open.
+      const item = page.getByRole("menuitem", { name: "Settings" });
+      await expect(async () => {
+        await page.locator("[data-sidebar=footer] [aria-haspopup=menu]").filter({ visible: true }).click();
+        await expect(item).toBeVisible({ timeout: 1_000 });
+      }).toPass();
+      await item.click();
+      await expect(page).toHaveURL(`${origins.www}/settings`);
+    };
+    const toWorkspaceSettings = async () => {
+      await page.getByRole("link", { name: "Settings", exact: true }).click();
+      await expect(page).toHaveURL(`${origins.www}/${workspace}/settings`);
+    };
+    const expectState = async (state: "collapsed" | "expanded", width?: string) => {
+      await expect(sidebar).toHaveAttribute("data-state", state);
+      if (width) {
+        await expect.poll(() => wrapper.evaluate((el) => el.style.getPropertyValue("--sidebar-width"))).toBe(width);
+      }
+    };
+
+    await visit(page, `${origins.www}/${workspace}`);
+    await expectState("expanded");
+    await page.getByRole("button", { name: "Collapse sidebar" }).click();
+    await expectState("collapsed");
+    await toWorkspaceSettings();
+    await expectState("collapsed");
+    await toSettings();
+    await expectState("collapsed");
+    await page.getByRole("button", { name: "Expand sidebar" }).click();
+    await expectState("expanded");
+    await page.goBack();
+    await expect(page).toHaveURL(`${origins.www}/${workspace}/settings`);
+    await expectState("expanded");
+    await page.goBack();
+    await expect(page).toHaveURL(`${origins.www}/${workspace}`);
+    await expectState("expanded");
+    await page.goForward();
+    await expectState("expanded");
+    await page.reload();
+    await expectState("expanded");
+
+    // Its width, the same way: widest in the workspace's settings, narrowest in yours.
+    await page.getByRole("separator", { name: "Resize sidebar" }).press("End");
+    await expectState("expanded", "416px");
+    await toSettings();
+    await expectState("expanded", "416px");
+    await page.getByRole("separator", { name: "Resize sidebar" }).press("Home");
+    await expectState("expanded", "208px");
+    await page.goBack();
+    await expectState("expanded", "208px");
+    await page.goBack();
+    await expectState("expanded", "208px");
+    await page.reload();
+    await expectState("expanded", "208px");
+    expect(mismatches).toEqual([]);
+  });
+
   test("a workspace's sidebar, collapsed and expanded, by keyboard", async ({ page }) => {
     await visit(page, `${origins.www}/${workspace}`);
     const keys = new Keyboard(page);

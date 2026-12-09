@@ -5,6 +5,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -16,13 +17,17 @@ import {
 
 import { cn } from "@harbinger/ui/lib/utils";
 import {
+  cookieValue,
   DOUBLE_CLICK_MS,
   dragResult,
   keyResult,
   ResizeGesture,
   SIDEBAR_WIDTH_DEFAULT,
   SIDEBAR_WIDTH_MAX,
+  SIDEBAR_STATE_COOKIE,
+  SIDEBAR_WIDTH_COOKIE,
   SIDEBAR_WIDTH_MIN,
+  parseSidebarWidth,
   sidebarWidthCookie,
 } from "@harbinger/ui/lib/sidebar-width";
 import { SidebarProvider, useSidebar } from "@harbinger/ui/components/ui/sidebar";
@@ -43,9 +48,18 @@ const WidthContext = createContext<SidebarWidthContext | null>(null);
  * in a cookie (lib/sidebar-width). The server reads the cookie (parseSidebarWidth) and passes it as `defaultWidth`, so
  * the sidebar is drawn at its width from the first frame. Put a SidebarResizeHandle in the sidebar, where shadcn's
  * SidebarRail would go.
+ *
+ * Open or collapsed, and the width, are read again from their cookies each time the provider is shown, before it's
+ * painted. Each of the app's layouts has a provider of its own, and the router may show one with what the server said
+ * before the sidebar changed in another (a page prefetched, or kept from before): collapse the workspace's sidebar,
+ * go to its settings, and theirs was open. The first render still takes the server's values, which the cookies gave,
+ * so hydration matches.
  */
 export function ResizableSidebarProvider({
   defaultWidth,
+  defaultOpen = true,
+  open: openProp,
+  onOpenChange,
   style,
   ...props
 }: ComponentProps<typeof SidebarProvider> & {
@@ -53,6 +67,23 @@ export function ResizableSidebarProvider({
   defaultWidth?: number;
 }) {
   const [width, setWidthState] = useState(defaultWidth);
+  const [openState, setOpenState] = useState(defaultOpen);
+  const open = openProp ?? openState;
+  const setOpen = useCallback(
+    (next: boolean) => {
+      setOpenState(next);
+      onOpenChange?.(next);
+    },
+    [onOpenChange],
+  );
+  // What the cookies say now, whatever the server said when this layout was drawn.
+  useLayoutEffect(() => {
+    const state = cookieValue(document.cookie, SIDEBAR_STATE_COOKIE);
+    if (state !== undefined) {
+      setOpenState(state !== "false");
+    }
+    setWidthState(parseSidebarWidth(cookieValue(document.cookie, SIDEBAR_WIDTH_COOKIE)));
+  }, []);
   const [resizing, setResizing] = useState(false);
   const setWidth = useCallback((next: number | undefined, persist = true) => {
     setWidthState(next);
@@ -64,6 +95,8 @@ export function ResizableSidebarProvider({
   return (
     <WidthContext.Provider value={context}>
       <SidebarProvider
+        open={open}
+        onOpenChange={setOpen}
         data-resizing={resizing || undefined}
         // Only a chosen width: shadcn's provider puts its own first, and an undefined one here would unset it.
         style={(width === undefined ? style : { "--sidebar-width": `${width}px`, ...style }) as CSSProperties}
