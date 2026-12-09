@@ -55,7 +55,7 @@ kill_timeout = 15
   # Where avatars are read (internal/storage), once production's bucket exists: until its secrets are set
   # by `fly storage create` (docs/engineering/deployment.md), avatars are off (503) and the rest runs. Set
   # it with the bucket.
-  # STORAGE_PUBLIC_URL = "https://harbinger-production-avatars.fly.storage.tigris.dev"
+  # STORAGE_PUBLIC_URL = "https://harbinger-production-avatars.t3.tigrisbucket.io"
 
 # Public over HTTPS, and on Flycast at http://harbinger-production-api.flycast, port 80, plain HTTP inside Fly's private
 # WireGuard network. force_https stays off: Fly would redirect Flycast's plain HTTP too, to an HTTPS address that

@@ -54,7 +54,7 @@ kill_timeout = 15
   # Where avatars are read (internal/storage): the Tigris bucket's public address. The rest of the bucket's
   # settings are the secrets `fly storage create` set (AWS_ENDPOINT_URL_S3, BUCKET_NAME, AWS_REGION and its
   # key, docs/engineering/deployment.md).
-  STORAGE_PUBLIC_URL = "https://harbinger-staging-avatars.fly.storage.tigris.dev"
+  STORAGE_PUBLIC_URL = "https://harbinger-staging-avatars.t3.tigrisbucket.io"
 
 # Public over HTTPS, and on Flycast at http://harbinger-staging-api.flycast, port 80, plain HTTP inside Fly's private
 # WireGuard network. force_https stays off: Fly would redirect Flycast's plain HTTP too, to an HTTPS address that
