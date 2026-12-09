@@ -41,6 +41,9 @@ kill_timeout = 15
   # them, 403. The probes and the app's calls, with INTERNAL_TOKEN, are let through either way.
   ORIGIN_LOCK = "enforce"
   ORIGIN_SECRET_HEADER = "Harbinger-Origin-Secret"
+  # Billing (docs/engineering/billing.md): none until the environment's Stripe account, its webhook endpoint and its
+  # keys exist. Then stripe, with STRIPE_SECRET_KEY and STRIPE_WEBHOOK_SECRET set as secrets.
+  BILLING_PROVIDER = "none"
   # Resend sends it (RESEND_API_KEY, a secret), from a domain verified there, as the contact address, so a reply
   # reaches someone (web/www/lib/marketing.ts).
   MAIL_FROM = "Harbinger <hey@useharbinger.com>"

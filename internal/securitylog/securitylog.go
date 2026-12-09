@@ -60,6 +60,15 @@ const (
 	WorkspaceRenamed   = "workspace.renamed"
 	SlugChanged        = "workspace.slug_changed"
 	WorkspaceDeleted   = "workspace.deleted"
+	// PlanChanged is a workspace's plan moving, or where it stands: by an owner, or by the payment provider's word.
+	PlanChanged = "workspace.plan_changed"
+	// ComplimentaryGranted and ComplimentaryRemoved are an installation's operator granting a workspace capacity
+	// without payment, or taking it back: from the command line, so no person or app is the actor.
+	ComplimentaryGranted = "workspace.complimentary_granted"
+	ComplimentaryRemoved = "workspace.complimentary_removed"
+	// PaymentMethodAdded and PaymentMethodRemoved are a workspace's payment method going on file, or coming off.
+	PaymentMethodAdded   = "workspace.payment_method.added"
+	PaymentMethodRemoved = "workspace.payment_method.removed"
 )
 
 // Event is one entry: an action, who did it, and the IDs of what it was done to, by name (authorization_id).

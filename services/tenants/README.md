@@ -15,6 +15,12 @@ tenant-owned: a workspace is the thing the others are owned by, and its ID is th
   invitations (`invitations.go`, rate limited in `limits.go`); and, for the person invited, their invitations,
   accepting and declining (`invitee.go`); rename it, change its slug or delete it (`settings.go`). How it all works for a team: [Workspaces and their
   members](../../docs/engineering/workspaces.md).
+- **Each workspace's plan** (`plans.go`), where the install bills: Free or Pay as you go, pending until a card is on
+  file (its owner alone, nothing metered), and an operator's complimentary grant. The plans a person may choose
+  (`GET /plans`), a workspace's entitlements, the one-Free-per-owner rule and Free's member cap; billing moves a plan
+  through the internal `/plans` endpoint. Deleting a workspace tells billing first, through its client
+  (`services/billing/client`), so nothing of it is billed again ([Billing and
+  entitlements](../../docs/engineering/billing.md)).
 - **Who people are** it asks identity, through identity's client (`services/identity/client`), over HTTP: never its
   tables or its Go package.
 - **What changes** it records to the security log (`internal/securitylog`, through `log.go`), in each change's own

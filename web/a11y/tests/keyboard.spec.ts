@@ -687,24 +687,27 @@ test.describe("signed in", () => {
 });
 
 // Someone in no workspace, the seeded account new to Harbinger, whom the member invited as they signed in
-// (auth.setup.ts): where they land, making their first workspace, is in their account's frame, with their settings,
-// the invitation, and no way back into a workspace they don't have.
+// (auth.setup.ts): where they land, making their first workspace, is a focused page, outside every sidebar: the form,
+// the invitation under it, and only the way out to their workspaces and their account menu beside the wordmark. In
+// their settings, with no workspace to go back to, the way back is making one.
 test.describe("signed in, in no workspace", () => {
   test.use({ storageState: inviteeState });
 
-  test("making your first workspace is in your account's frame, and reaches your settings by keyboard", async ({
-    page,
-  }) => {
+  test("making your first workspace is one focused page, the form first, then the way out", async ({ page }) => {
     await visit(page, `${origins.app}/new`);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Make your first workspace");
-    const nav = page.getByRole("navigation", { name: "Settings", exact: true });
-    // Making a workspace is part of Your workspaces, which is current here; it has no entry of its own.
-    await expect(nav.getByRole("link", { name: "Your workspaces" })).toHaveAttribute("aria-current", "page");
-    await expect(nav.getByRole("link", { name: "New workspace" })).toHaveCount(0);
-    // The way back is making one, never home, which would only come back here; nothing to open at the foot.
-    await expect(page.getByRole("link", { name: "Make a workspace", exact: true })).toHaveAttribute("href", "/new");
-    await expect(page.getByRole("link", { name: /^Back to/ })).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Open a workspace" })).toHaveCount(0);
+    // No sidebar, no settings' nav: one task.
+    await expect(page.getByRole("navigation", { name: "Settings", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Toggle Sidebar" })).toHaveCount(0);
+    // The way out: their workspaces, where their invitations are, never home, which would only come back here.
+    await expect(page.getByRole("link", { name: "Your workspaces", exact: true })).toHaveAttribute(
+      "href",
+      "/settings/workspaces",
+    );
+    // Billing is on in this run: the plan, Free chosen, the first workspace's to have.
+    const plan = page.getByRole("radiogroup");
+    await expect(plan.getByRole("radio", { name: /^Free/ })).toBeChecked();
+    await expect(plan.getByRole("radio", { name: /^Pay as you go/ })).toBeEnabled();
     // The invitation, under the form.
     await expect(page.getByText("Northwind Supply invited you.")).toBeVisible();
     await expect(page.getByRole("link", { name: "See the invitation" })).toHaveAttribute(
@@ -712,37 +715,61 @@ test.describe("signed in, in no workspace", () => {
       /^\/invitations\/[0-9a-f-]{36}$/,
     );
 
+    // Focus starts in the name; then the address, the plan, and the button, each showing it has focus.
     const keys = new Keyboard(page);
-    for (const [name, path] of [
-      ["Profile", "/settings"],
-      ["Emails", "/settings/emails"],
-      ["Sessions", "/settings/sessions"],
-      ["Password and security", "/settings/security"],
-    ]) {
-      await keys.tabTo(named(name), 60);
-      await keys.checkCurrent();
-      await page.keyboard.press("Enter");
-      await expect(page).toHaveURL(origins.app + path);
-      await expect(nav.getByRole("link", { name })).toHaveAttribute("aria-current", "page");
-    }
+    expect((await focused(page))?.name).toBe("Name");
+    expect((await keys.press("Tab"))?.name).toMatch(/^Address/);
+    expect((await keys.press("Tab"))?.role).toBe("radio");
+    // Arrows move the choice, as a radio group's do; the button says what it'll do.
+    await keys.press("ArrowRight");
+    await expect(plan.getByRole("radio", { name: /^Pay as you go/ })).toBeChecked();
+    await expect(page.getByRole("button", { name: "Create and add a card" })).toBeVisible();
+    await keys.press("ArrowLeft");
+    await expect(page.getByRole("button", { name: "Create workspace" })).toBeVisible();
+    expect((await keys.press("Tab"))?.name).toBe("Create workspace");
+    await keys.checkCurrent();
+
+    // The way out, by keyboard, from the top of the page.
+    await page.keyboard.press("Shift+Tab");
+    await keys.tabTo(named("Your workspaces"), 60, "Shift+Tab");
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(`${origins.app}/settings/workspaces`);
+  });
+
+  test("the address can ask for a plan, and gets it where it's open", async ({ page }) => {
+    await visit(page, `${origins.app}/new?plan=pay-as-you-go`);
+    await expect(page.getByRole("radio", { name: /^Pay as you go/ })).toBeChecked();
+    await expect(page.getByRole("button", { name: "Create and add a card" })).toBeVisible();
+  });
+
+  test("in your settings, with no workspace to go back to, the way back is making one", async ({ page }) => {
+    await visit(page, `${origins.app}/settings`);
+    await expect(page.getByRole("link", { name: "Make a workspace", exact: true })).toHaveAttribute("href", "/new");
+    await expect(page.getByRole("link", { name: /^Back to/ })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Open a workspace" })).toHaveCount(0);
   });
 
   test.describe(() => {
     test.use({ viewport: { width: 390, height: 844 } });
 
-    test("on a phone, the sidebar's button opens your pages, and takes you to your settings", async ({ page }) => {
+    test("on a phone, the page fits, its controls take a finger, and the way out keeps its name", async ({ page }) => {
       await visit(page, `${origins.app}/new`);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+      const out = page.getByRole("link", { name: "Your workspaces", exact: true });
+      await expect(out).toBeVisible();
+      for (const control of [
+        out,
+        page.getByRole("button", { name: "Your account" }),
+        page.getByRole("textbox", { name: "Name" }),
+        page.getByRole("button", { name: "Create workspace" }),
+      ]) {
+        expect((await control.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
+      }
       const keys = new Keyboard(page);
-      await keys.tabTo(named("Toggle Sidebar"));
+      await keys.tabTo(named("Your workspaces"), 20, "Shift+Tab");
       await keys.checkCurrent();
       await page.keyboard.press("Enter");
-      const sheet = page.getByRole("dialog");
-      await expect(sheet).toBeVisible();
-      await expect(sheet.getByRole("link", { name: "Make a workspace", exact: true })).toBeVisible();
-      await keys.tabTo(named("Profile"), 20);
-      await page.keyboard.press("Enter");
-      await expect(page).toHaveURL(`${origins.app}/settings`);
-      await expect(sheet).toBeHidden();
+      await expect(page).toHaveURL(`${origins.app}/settings/workspaces`);
     });
   });
 });

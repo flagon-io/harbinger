@@ -161,6 +161,19 @@ func (s *Service) acceptInvitation(ctx context.Context, in *myInvitationInput) (
 			role = m.Role // in it already: their role stands
 		} else if errors.Is(err, pgx.ErrNoRows) {
 			role, joined = inv.Role, true
+			current, err := q.CurrentWorkspace(ctx)
+			if err != nil {
+				return err
+			}
+			// The invitation was counted when it was sent: joining counts only the members.
+			if err := s.checkHeadcount(ctx, q, current, false); err != nil {
+				return err
+			}
+			if auth.Role(inv.Role) == auth.RoleOwner {
+				if err := s.checkNewOwner(ctx, q, current, user); err != nil {
+					return err
+				}
+			}
 			if err := q.AddMember(ctx, store.AddMemberParams{UserID: user, Role: inv.Role}); err != nil {
 				return err
 			}
@@ -185,7 +198,8 @@ func (s *Service) acceptInvitation(ctx context.Context, in *myInvitationInput) (
 		return nil, err
 	}
 	return &workspaceOutput{Location: "/workspaces/" + w.ID.String(), Body: Workspace{ID: w.ID.String(),
-		Slug: w.Slug, Name: w.Name, Role: auth.Role(role), CreatedAt: w.CreatedAt.UTC()}}, nil
+		Slug: w.Slug, Name: w.Name, Role: auth.Role(role), CreatedAt: w.CreatedAt.UTC(),
+		Plan: s.planOf(w.Plan, w.PlanStatus, w.Complimentary)}}, nil
 }
 
 func (s *Service) declineInvitation(ctx context.Context, in *myInvitationInput) (*struct{}, error) {

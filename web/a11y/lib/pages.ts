@@ -107,8 +107,9 @@ export const productRoutes: Record<string, Say> = {
     },
   ],
   // Another workspace, for the member; the first, for the invitee, who's in none and has the member's invitation.
+  // Billing is on in this run (playwright.config.ts), so both choose a plan.
   "/new": [
-    { path: "/new", as: "member", heading: /^New workspace$/ },
+    { path: "/new", as: "member", heading: /^Make a workspace$/ },
     { path: "/new", as: "invitee", state: "the first, invited", heading: /^Make your first workspace$/ },
   ],
   // A workspace's home, and a workspace its visitor isn't in: the app's 404, answered with a 404, with their
@@ -126,6 +127,8 @@ export const productRoutes: Record<string, Say> = {
   // An address under the workspace that matches no page: its 404, inside its sidebar.
   "/[workspace]/[...missing]": visit(`/${workspace}/no-such-page`, "member", { heading: /^This page isn't here$/ }),
   "/[workspace]/settings": visit(`/${workspace}/settings`, "member"),
+  // Its plan and its card, for its owner, the member: billing is on in this run.
+  "/[workspace]/settings/billing": visit(`/${workspace}/settings/billing`, "member"),
   "/[workspace]/members": visit(`/${workspace}/members`, "member"),
   "/[workspace]/members/invitations": visit(`/${workspace}/members/invitations`, "member"),
   "/settings": visit("/settings", "member"),

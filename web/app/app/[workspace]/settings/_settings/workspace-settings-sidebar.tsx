@@ -45,9 +45,9 @@ import { SoonItem } from "@/app/_shell/soon";
 import { currentSection, type SectionGroup } from "@/lib/sections";
 
 // A workspace's settings' pages, as groups, at its address: the workspace itself first, then who and what else reaches
-// it, then what it pays. Only what configures the workspace: its people are workspace pages (/<slug>/members), in the
-// workspace's own sidebar. A page gets its href when it exists; until then it's listed dimmed, with Soon, as your own
-// settings list theirs.
+// it. Only what configures the workspace: its people are workspace pages (/<slug>/members), in the workspace's own
+// sidebar. A page gets its href when it exists; until then it's listed dimmed, with Soon, as your own settings list
+// theirs. What it pays is its own group (billingGroup), only where the install bills.
 export function workspaceSettingsGroups(slug: string): SectionGroup<LucideIcon>[] {
   const base = `/${slug}/settings`;
   return [
@@ -61,8 +61,15 @@ export function workspaceSettingsGroups(slug: string): SectionGroup<LucideIcon>[
         { label: "Security log", icon: HistoryIcon },
       ],
     },
-    { title: "Billing", sections: [{ label: "Billing", icon: CreditCardIcon }] },
   ];
+}
+
+/** What the workspace pays: its plan and its card. Listed only where the install bills its workspaces. */
+export function billingGroup(slug: string): SectionGroup<LucideIcon> {
+  return {
+    title: "Billing",
+    sections: [{ label: "Billing", icon: CreditCardIcon, href: `/${slug}/settings/billing` }],
+  };
 }
 
 function useSlug(): string {
@@ -74,8 +81,17 @@ const active = "data-active:bg-brand-tint data-active:text-brand data-active:hov
 
 // A workspace's settings' sidebar, in place of the workspace's own, as your settings have theirs: the way back to
 // the workspace at the top, the pages in their groups, and you at the foot. It notes the workspace as the one you were
-// last in, as the workspace's own sidebar does. header and footer are the server's.
-export function WorkspaceSettingsSidebar({ header, footer }: { header: ReactNode; footer: ReactNode }) {
+// last in, as the workspace's own sidebar does. header and footer are the server's; so is billing, streamed in where
+// the install bills (BillingNav), since only the API knows.
+export function WorkspaceSettingsSidebar({
+  header,
+  footer,
+  billing,
+}: {
+  header: ReactNode;
+  footer: ReactNode;
+  billing?: ReactNode;
+}) {
   const slug = useSlug();
   useRememberWorkspace(slug);
   const pathname = usePathname();
@@ -125,6 +141,7 @@ export function WorkspaceSettingsSidebar({ header, footer }: { header: ReactNode
               </SidebarMenu>
             </SidebarGroup>
           ))}
+          {billing}
         </nav>
       </SidebarScroll>
       <SidebarFooter>
@@ -133,6 +150,43 @@ export function WorkspaceSettingsSidebar({ header, footer }: { header: ReactNode
       </SidebarFooter>
       <SidebarResizeHandle />
     </Sidebar>
+  );
+}
+
+// The Billing group, in the sidebar, where the install bills its workspaces: its one page, current on it.
+export function BillingNav() {
+  const slug = useSlug();
+  const pathname = usePathname();
+  const { isMobile, setOpenMobile } = useSidebar();
+  const group = billingGroup(slug);
+  return (
+    <SidebarGroup>
+      <SidebarGroupLabel render={<h2 />}>{group.title}</SidebarGroupLabel>
+      <SidebarMenu>
+        {group.sections.map((section) => {
+          const current = section.href !== undefined && pathname.startsWith(section.href);
+          return (
+            <SidebarMenuItem key={section.label}>
+              <SidebarMenuButton
+                isActive={current}
+                tooltip={section.label}
+                className={`${row} ${active}`}
+                render={
+                  <Link
+                    href={section.href ?? ""}
+                    aria-current={current ? "page" : undefined}
+                    onClick={() => isMobile && setOpenMobile(false)}
+                  />
+                }
+              >
+                <section.icon />
+                <span>{section.label}</span>
+              </SidebarMenuButton>
+            </SidebarMenuItem>
+          );
+        })}
+      </SidebarMenu>
+    </SidebarGroup>
   );
 }
 
@@ -164,7 +218,7 @@ export function BackToWorkspace({ name }: { name: ReactNode }) {
 export function WorkspaceSettingsBar({ workspace }: { workspace: ReactNode }) {
   const slug = useSlug();
   const pathname = usePathname();
-  const section = currentSection(workspaceSettingsGroups(slug), `/${slug}/settings`, pathname);
+  const section = currentSection([...workspaceSettingsGroups(slug), billingGroup(slug)], `/${slug}/settings`, pathname);
   return (
     <header className="flex h-header-row shrink-0 items-center gap-2 border-b px-4 md:px-6">
       <SidebarTrigger className="-ms-2.5 size-11 md:hidden" />

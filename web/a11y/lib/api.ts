@@ -14,6 +14,13 @@ export const closedPort = "http://127.0.0.1:9";
 /** One command the API's start runs, and whether it runs offline. */
 export type Step = { command: string; args: string[]; offline: boolean };
 
+/**
+ * The seeded workspace the member owns, Northwind Supply (internal/seed): its three members fill Free's cap, and billing
+ * is on in this run, so the member couldn't invite the invitee. It's granted unlimited capacity, as an install's
+ * operators would (harbinger complimentary).
+ */
+export const memberWorkspaceId = "019b0000-5eed-7000-8000-000000000101";
+
 /** What starting the API runs, in order: Go's toolchain online, the API itself offline. The last one serves. */
 export function apiSteps(database: string, binary: string): Step[] {
   return [
@@ -21,6 +28,7 @@ export function apiSteps(database: string, binary: string): Step[] {
     { command: "go", args: ["build", "-o", binary, "./cmd/harbinger"], offline: false },
     { command: binary, args: ["migrate"], offline: true },
     { command: binary, args: ["seed", "--reset"], offline: true },
+    { command: binary, args: ["complimentary", memberWorkspaceId, "unlimited"], offline: true },
     { command: binary, args: ["serve"], offline: true },
   ];
 }

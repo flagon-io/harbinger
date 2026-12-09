@@ -13,6 +13,17 @@ import (
 	"uuid"
 )
 
+const actAsUser = `-- name: ActAsUser :exec
+SELECT set_config('app.user_id', $1::uuid::text, true)
+`
+
+// The person the transaction also acts for, beside its tenant: what shows it their own memberships, in every
+// workspace, as database.AsUser does.
+func (q *Queries) ActAsUser(ctx context.Context, userID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, actAsUser, userID)
+	return err
+}
+
 const addMember = `-- name: AddMember :exec
 INSERT INTO tenants.memberships (user_id, role) VALUES ($1, $2)
 `
@@ -128,31 +139,42 @@ func (q *Queries) CreateInvitation(ctx context.Context, arg CreateInvitationPara
 }
 
 const createWorkspace = `-- name: CreateWorkspace :one
-INSERT INTO tenants.workspaces (id, slug, name) VALUES ($1, $2, $3)
-RETURNING id, slug, name, created_at
+INSERT INTO tenants.workspaces (id, slug, name, plan, plan_status) VALUES ($1, $2, $3, $4, $5)
+RETURNING id, slug, name, created_at, plan, plan_status, complimentary
 `
 
 type CreateWorkspaceParams struct {
-	ID   uuid.UUID
-	Slug string
-	Name string
+	ID         uuid.UUID
+	Slug       string
+	Name       string
+	Plan       string
+	PlanStatus string
 }
 
 // Run in the new workspace's own tenant (database.InTenant), which the policy requires of an insert.
 func (q *Queries) CreateWorkspace(ctx context.Context, arg CreateWorkspaceParams) (TenantsWorkspace, error) {
-	row := q.db.QueryRow(ctx, createWorkspace, arg.ID, arg.Slug, arg.Name)
+	row := q.db.QueryRow(ctx, createWorkspace,
+		arg.ID,
+		arg.Slug,
+		arg.Name,
+		arg.Plan,
+		arg.PlanStatus,
+	)
 	var i TenantsWorkspace
 	err := row.Scan(
 		&i.ID,
 		&i.Slug,
 		&i.Name,
 		&i.CreatedAt,
+		&i.Plan,
+		&i.PlanStatus,
+		&i.Complimentary,
 	)
 	return i, err
 }
 
 const currentWorkspace = `-- name: CurrentWorkspace :one
-SELECT id, slug, name, created_at FROM tenants.workspaces WHERE id = tenants.current_tenant()
+SELECT id, slug, name, created_at, plan, plan_status, complimentary FROM tenants.workspaces WHERE id = tenants.current_tenant()
 `
 
 // The transaction's workspace.
@@ -164,6 +186,9 @@ func (q *Queries) CurrentWorkspace(ctx context.Context) (TenantsWorkspace, error
 		&i.Slug,
 		&i.Name,
 		&i.CreatedAt,
+		&i.Plan,
+		&i.PlanStatus,
+		&i.Complimentary,
 	)
 	return i, err
 }
@@ -213,6 +238,25 @@ DELETE FROM tenants.slug_redirects WHERE tenant_id = tenants.current_tenant()
 func (q *Queries) ForgetOldSlugs(ctx context.Context) error {
 	_, err := q.db.Exec(ctx, forgetOldSlugs)
 	return err
+}
+
+const headcount = `-- name: Headcount :one
+SELECT (SELECT count(*) FROM tenants.memberships m WHERE m.tenant_id = tenants.current_tenant())::bigint AS members,
+       (SELECT count(*) FROM tenants.invitations i
+        WHERE i.tenant_id = tenants.current_tenant() AND i.expires_at > now())::bigint AS invitations
+`
+
+type HeadcountRow struct {
+	Members     int64
+	Invitations int64
+}
+
+// How many people the transaction's workspace has or has asked: its members, and its invitations still open.
+func (q *Queries) Headcount(ctx context.Context) (HeadcountRow, error) {
+	row := q.db.QueryRow(ctx, headcount)
+	var i HeadcountRow
+	err := row.Scan(&i.Members, &i.Invitations)
+	return i, err
 }
 
 const holdSlug = `-- name: HoldSlug :exec
@@ -437,6 +481,17 @@ func (q *Queries) LockMembers(ctx context.Context) error {
 	return err
 }
 
+const lockOwnerPlans = `-- name: LockOwnerPlans :exec
+SELECT pg_advisory_xact_lock(hashtextextended('tenants.free:' || $1::uuid::text, 0))
+`
+
+// Holds a person's plans until the transaction ends: making a workspace, or moving one to Free, takes it first, so two
+// at once can't each find they own no Free workspace and both make one.
+func (q *Queries) LockOwnerPlans(ctx context.Context, userID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, lockOwnerPlans, userID)
+	return err
+}
+
 const lockSeededWorkspace = `-- name: LockSeededWorkspace :exec
 SELECT pg_advisory_xact_lock(hashtextextended('tenants.seed:' || $1::text, 0))
 `
@@ -467,7 +522,7 @@ func (q *Queries) Member(ctx context.Context, userID uuid.UUID) (MemberRow, erro
 }
 
 const memberWorkspace = `-- name: MemberWorkspace :one
-SELECT w.id, w.slug, w.name, w.created_at, m.role
+SELECT w.id, w.slug, w.name, w.created_at, m.role, w.plan, w.plan_status, w.complimentary
 FROM tenants.workspaces w
 JOIN tenants.memberships m ON m.tenant_id = w.id
 WHERE w.id = $1 AND m.user_id = $2
@@ -479,11 +534,14 @@ type MemberWorkspaceParams struct {
 }
 
 type MemberWorkspaceRow struct {
-	ID        uuid.UUID
-	Slug      string
-	Name      string
-	CreatedAt time.Time
-	Role      string
+	ID            uuid.UUID
+	Slug          string
+	Name          string
+	CreatedAt     time.Time
+	Role          string
+	Plan          string
+	PlanStatus    string
+	Complimentary *string
 }
 
 // One workspace, by its ID, with the person's role in it: no row if there's no such workspace or they aren't in it.
@@ -496,12 +554,16 @@ func (q *Queries) MemberWorkspace(ctx context.Context, arg MemberWorkspaceParams
 		&i.Name,
 		&i.CreatedAt,
 		&i.Role,
+		&i.Plan,
+		&i.PlanStatus,
+		&i.Complimentary,
 	)
 	return i, err
 }
 
 const memberWorkspaces = `-- name: MemberWorkspaces :many
-SELECT w.id, w.slug, w.name, w.created_at, m.role, lower(w.name)::text AS sort_name
+SELECT w.id, w.slug, w.name, w.created_at, m.role, lower(w.name)::text AS sort_name, w.plan, w.plan_status,
+       w.complimentary
 FROM tenants.workspaces w
 JOIN tenants.memberships m ON m.tenant_id = w.id
 WHERE m.user_id = $1
@@ -526,12 +588,15 @@ type MemberWorkspacesParams struct {
 }
 
 type MemberWorkspacesRow struct {
-	ID        uuid.UUID
-	Slug      string
-	Name      string
-	CreatedAt time.Time
-	Role      string
-	SortName  string
+	ID            uuid.UUID
+	Slug          string
+	Name          string
+	CreatedAt     time.Time
+	Role          string
+	SortName      string
+	Plan          string
+	PlanStatus    string
+	Complimentary *string
 }
 
 // The workspaces a person belongs to, with their role in each, by name: run as that person (database.AsUser). A page
@@ -563,6 +628,9 @@ func (q *Queries) MemberWorkspaces(ctx context.Context, arg MemberWorkspacesPara
 			&i.CreatedAt,
 			&i.Role,
 			&i.SortName,
+			&i.Plan,
+			&i.PlanStatus,
+			&i.Complimentary,
 		); err != nil {
 			return nil, err
 		}
@@ -617,6 +685,42 @@ func (q *Queries) Members(ctx context.Context, arg MembersParams) ([]MembersRow,
 	return items, nil
 }
 
+const ownedFreeWorkspaces = `-- name: OwnedFreeWorkspaces :many
+SELECT w.slug
+FROM tenants.workspaces w
+JOIN tenants.memberships m ON m.tenant_id = w.id
+WHERE m.user_id = $1 AND m.role = 'owner' AND w.plan = 'free' AND w.complimentary IS NULL
+  AND w.id <> $2::uuid
+ORDER BY w.slug
+`
+
+type OwnedFreeWorkspacesParams struct {
+	UserID    uuid.UUID
+	OtherThan uuid.UUID
+}
+
+// The workspaces a person owns on Free, but the one named, by slug: as that person (database.AsUser, or ActAsUser). A
+// complimentary workspace isn't on Free, whatever its plan says.
+func (q *Queries) OwnedFreeWorkspaces(ctx context.Context, arg OwnedFreeWorkspacesParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, ownedFreeWorkspaces, arg.UserID, arg.OtherThan)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var slug string
+		if err := rows.Scan(&slug); err != nil {
+			return nil, err
+		}
+		items = append(items, slug)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const ownerCount = `-- name: OwnerCount :one
 SELECT count(*) FROM tenants.memberships WHERE tenant_id = tenants.current_tenant() AND role = 'owner'
 `
@@ -627,6 +731,32 @@ func (q *Queries) OwnerCount(ctx context.Context) (int64, error) {
 	var count int64
 	err := row.Scan(&count)
 	return count, err
+}
+
+const owners = `-- name: Owners :many
+SELECT user_id FROM tenants.memberships WHERE tenant_id = tenants.current_tenant() AND role = 'owner'
+ORDER BY user_id
+`
+
+// The transaction's workspace's owners.
+func (q *Queries) Owners(ctx context.Context) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, owners)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var user_id uuid.UUID
+		if err := rows.Scan(&user_id); err != nil {
+			return nil, err
+		}
+		items = append(items, user_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const putSeededWorkspace = `-- name: PutSeededWorkspace :exec
@@ -697,6 +827,55 @@ func (q *Queries) ResendInvitation(ctx context.Context, id uuid.UUID) (TenantsIn
 	return i, err
 }
 
+const setComplimentary = `-- name: SetComplimentary :one
+UPDATE tenants.workspaces SET complimentary = $1
+WHERE id = tenants.current_tenant()
+RETURNING id, slug, name, created_at, plan, plan_status, complimentary
+`
+
+// An operator's grant to the transaction's workspace, or none (null).
+func (q *Queries) SetComplimentary(ctx context.Context, complimentary *string) (TenantsWorkspace, error) {
+	row := q.db.QueryRow(ctx, setComplimentary, complimentary)
+	var i TenantsWorkspace
+	err := row.Scan(
+		&i.ID,
+		&i.Slug,
+		&i.Name,
+		&i.CreatedAt,
+		&i.Plan,
+		&i.PlanStatus,
+		&i.Complimentary,
+	)
+	return i, err
+}
+
+const setPlan = `-- name: SetPlan :one
+UPDATE tenants.workspaces SET plan = $1, plan_status = $2
+WHERE id = tenants.current_tenant()
+RETURNING id, slug, name, created_at, plan, plan_status, complimentary
+`
+
+type SetPlanParams struct {
+	Plan       string
+	PlanStatus string
+}
+
+// The transaction's workspace's plan, and where it stands.
+func (q *Queries) SetPlan(ctx context.Context, arg SetPlanParams) (TenantsWorkspace, error) {
+	row := q.db.QueryRow(ctx, setPlan, arg.Plan, arg.PlanStatus)
+	var i TenantsWorkspace
+	err := row.Scan(
+		&i.ID,
+		&i.Slug,
+		&i.Name,
+		&i.CreatedAt,
+		&i.Plan,
+		&i.PlanStatus,
+		&i.Complimentary,
+	)
+	return i, err
+}
+
 const setRole = `-- name: SetRole :one
 UPDATE tenants.memberships SET role = $1
 WHERE tenant_id = tenants.current_tenant() AND user_id = $2
@@ -736,7 +915,7 @@ func (q *Queries) SetUserEmails(ctx context.Context, emails []string) error {
 const updateWorkspace = `-- name: UpdateWorkspace :one
 UPDATE tenants.workspaces SET name = coalesce($1, name), slug = coalesce($2, slug)
 WHERE id = tenants.current_tenant()
-RETURNING id, slug, name, created_at
+RETURNING id, slug, name, created_at, plan, plan_status, complimentary
 `
 
 type UpdateWorkspaceParams struct {
@@ -753,6 +932,9 @@ func (q *Queries) UpdateWorkspace(ctx context.Context, arg UpdateWorkspaceParams
 		&i.Slug,
 		&i.Name,
 		&i.CreatedAt,
+		&i.Plan,
+		&i.PlanStatus,
+		&i.Complimentary,
 	)
 	return i, err
 }

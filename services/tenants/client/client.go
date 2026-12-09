@@ -4,6 +4,7 @@ package client
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"uuid"
@@ -28,6 +29,32 @@ type Membership struct {
 	Role      string    `json:"role"`
 }
 
+// PlanPath is the endpoint moving a workspace's plan, or where it stands: PlanMove in; Plan out, 200; 404 when
+// there's no such workspace; 409 when moving to Free and an owner has a Free workspace already (and OrPending isn't
+// set).
+const PlanPath = "/plans"
+
+// PlanMove says where a workspace's plan goes.
+type PlanMove struct {
+	Workspace uuid.UUID `json:"workspace_id"`
+	// Plan is free or pay_as_you_go; Status active or pending.
+	Plan   string `json:"plan"`
+	Status string `json:"status"`
+	// OrPending moves it to Pay as you go pending, rather than refusing, when Free isn't open to an owner.
+	OrPending bool `json:"or_pending"`
+	// By is who asked: a person, or the zero UUID for the payment provider's word.
+	By uuid.UUID `json:"by"`
+}
+
+// Plan is where a workspace's plan stands after a move.
+type Plan struct {
+	Plan   string `json:"plan"`
+	Status string `json:"status"`
+}
+
+// ErrFreeTaken is a move to Free refused: an owner has a Free workspace already.
+var ErrFreeTaken = errors.New("tenants: an owner has a Free workspace already")
+
 // Client calls the tenants service.
 type Client struct{ rpc *rpc.Client }
 
@@ -48,4 +75,21 @@ func (c *Client) Membership(ctx context.Context, user, workspace uuid.UUID) (aut
 		return auth.Membership{}, fmt.Errorf("tenants: membership: %d", status)
 	}
 	return auth.Membership{Workspace: m.Workspace, Role: auth.Role(m.Role)}, nil
+}
+
+// MovePlan moves a workspace's plan.
+func (c *Client) MovePlan(ctx context.Context, m PlanMove) (Plan, error) {
+	var p Plan
+	status, err := c.rpc.Post(ctx, PlanPath, m, &p)
+	switch {
+	case err != nil:
+		return Plan{}, err
+	case status == http.StatusConflict:
+		return Plan{}, ErrFreeTaken
+	case status == http.StatusNotFound:
+		return Plan{}, auth.ErrNoWorkspace
+	case status != http.StatusOK:
+		return Plan{}, fmt.Errorf("tenants: plan: %d", status)
+	}
+	return p, nil
 }

@@ -30,7 +30,8 @@ setup: install up seed-missing
 install:
 	pnpm install --frozen-lockfile
 
-## up: start local Postgres, its pooler (PgBouncer), Mailpit and RustFS (compose.yml) and wait until they're ready
+## up: start local Postgres, its pooler (PgBouncer), Mailpit, RustFS and stripe-mock (compose.yml) and wait until
+## they're ready
 up:
 	docker compose up -d --wait
 
@@ -68,12 +69,12 @@ seed-missing: migrate
 	APP_ENV=local go run ./cmd/harbinger seed --missing
 
 ## generate: regenerate each service's sqlc queries (services/*/internal/store) from its migrations and queries.sql,
-## the app's copy of the seeded accounts (web/app/lib/seeded-accounts.json) from internal/seed, and the design system's
-## email gallery (web/docs/generated/emails, which its one page lists) from each service's email previews, and the
-## icons (make icons)
+## the app's copy of the seeded accounts (web/app/lib/seeded-accounts.json) from internal/seed, the web apps' copy of
+## the pricing catalog (web/config/pricing.json) from internal/entitlements, and the design system's email gallery
+## (web/docs/generated/emails, which its one page lists) from each service's email previews, and the icons (make icons)
 generate: icons
 	@for dir in $(SQLC_DIRS); do echo "sqlc generate $$dir"; (cd $$dir && $(SQLC) generate) || exit 1; done
-	go generate ./internal/seed
+	go generate ./internal/seed ./internal/entitlements
 	go run ./cmd/harbinger emails
 
 ## icons: draw every icon file from the mark (web/ui/src/lib/icons.ts): each site's favicons, its home screen and
@@ -81,12 +82,12 @@ generate: icons
 icons:
 	node web/ui/scripts/icons.ts
 
-## generate-check: fail if any service's generated queries, the app's copy of the seeded accounts, the email gallery or
-## the icons are out of date
+## generate-check: fail if any service's generated queries, the app's copy of the seeded accounts, the pricing catalog's
+## copy, the email gallery or the icons are out of date
 generate-check:
 	@node web/ui/scripts/icons.ts --check || { echo "run make generate"; exit 1; }
 	@for dir in $(SQLC_DIRS); do echo "sqlc diff $$dir"; (cd $$dir && $(SQLC) diff) || { echo "run make generate"; exit 1; }; done
-	@go test ./internal/seed -run TestJSONIsCurrent -count=1 >/dev/null || { echo "run make generate"; exit 1; }
+	@go test ./internal/seed ./internal/entitlements -run TestJSONIsCurrent -count=1 >/dev/null || { echo "run make generate"; exit 1; }
 	@go test ./cmd/harbinger -run TestEmailGalleryIsCurrent -count=1 >/dev/null || { echo "run make generate"; exit 1; }
 
 ## test: every test (the database's and storage's need `make up`; without it they skip, except in CI, where they fail)

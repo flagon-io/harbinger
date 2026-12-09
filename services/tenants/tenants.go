@@ -24,11 +24,13 @@ import (
 
 	"github.com/flagon-io/harbinger/internal/auth"
 	"github.com/flagon-io/harbinger/internal/database"
+	"github.com/flagon-io/harbinger/internal/entitlements"
 	"github.com/flagon-io/harbinger/internal/httpapi"
 	"github.com/flagon-io/harbinger/internal/idempotency"
 	"github.com/flagon-io/harbinger/internal/mail"
 	"github.com/flagon-io/harbinger/internal/scope"
 	appsclient "github.com/flagon-io/harbinger/services/apps/client"
+	billingclient "github.com/flagon-io/harbinger/services/billing/client"
 	"github.com/flagon-io/harbinger/services/identity/client"
 	"github.com/flagon-io/harbinger/services/tenants/internal/store"
 )
@@ -51,6 +53,11 @@ type Service struct {
 	mail      mail.Sender
 	layout    mail.Layout
 	hasLayout bool
+	// billing says whether the installation bills its workspaces (WithBilling): without it, every workspace is
+	// unlimited, and no plan is offered or shown.
+	billing bool
+	// payments is billing's client: told when a workspace is deleted, so nothing of it is billed again.
+	payments *billingclient.Client
 }
 
 // New returns the service, querying through pool as the app role.
@@ -124,6 +131,10 @@ func (s *Service) Register(api huma.API) {
 	s.registerInvitations(api, []string{"Invitations"})
 	s.registerInvitee(api, []string{"Invitations"})
 	s.registerSettings(api, tags)
+	api.OpenAPI().Tags = append(api.OpenAPI().Tags, &huma.Tag{Name: "Plans",
+		Description: "What a workspace may do, and how much: its plan, where the installation bills, and its " +
+			"entitlements, which every check asks."})
+	s.registerPlans(api, []string{"Plans"})
 }
 
 // Workspace is a workspace as the API shows it, with the caller's role in it.
@@ -133,12 +144,15 @@ type Workspace struct {
 	Name      string    `json:"name" doc:"Its name, as people see it." example:"Acme Supply"`
 	Role      auth.Role `json:"role" enum:"owner,admin,member" doc:"The caller's role in it." example:"owner"`
 	CreatedAt time.Time `json:"created_at" doc:"When it was created, in UTC." example:"2026-12-08T09:30:00Z"`
+	// Plan is absent where the installation doesn't bill.
+	Plan *WorkspacePlan `json:"plan,omitempty" required:"false" doc:"Its plan, where the installation bills; absent where it doesn't, and every workspace is unlimited."`
 }
 
 type createWorkspaceInput struct {
 	Body struct {
 		Name string `json:"name" minLength:"1" maxLength:"100" doc:"Its name, 1 to 100 characters." example:"Acme Supply"`
 		Slug string `json:"slug" minLength:"3" maxLength:"40" pattern:"^[a-z0-9][a-z0-9-]*[a-z0-9]$" patternDescription:"lowercase letters, digits and hyphens, starting and ending with a letter or digit" doc:"Its address: 3 to 40 lowercase letters, digits and single hyphens." example:"acme"`
+		Plan string `json:"plan,omitempty" required:"false" enum:"free,pay_as_you_go" doc:"Its plan, where the installation bills (GET /plans): free, one per person, or pay_as_you_go, pending until its payment method is on file. Left out, Free if it's open to the caller, Pay as you go if not. Where the installation doesn't bill, it's refused: there are no plans." example:"free"`
 	}
 }
 
@@ -201,15 +215,31 @@ func (s *Service) createWorkspace(ctx context.Context, in *createWorkspaceInput)
 	if strings.Contains(slug, "--") || slices.Contains(reserved, slug) {
 		return nil, slugTaken()
 	}
+	plan, status, err := s.newPlan(in.Body.Plan)
+	if err != nil {
+		return nil, err
+	}
 	id := uuid.NewV7()
 	var w store.TenantsWorkspace
 	// In the new workspace's own tenant: it's created, and its creator added as its owner, in one transaction.
-	err := database.InTenant(ctx, s.pool, id, func(tx pgx.Tx) (err error) {
+	err = database.InTenant(ctx, s.pool, id, func(tx pgx.Tx) (err error) {
 		if err := idempotency.Claim(ctx, tx); err != nil {
 			return err // a retry of a request still running
 		}
 		q := store.New(tx)
-		if w, err = q.CreateWorkspace(ctx, store.CreateWorkspaceParams{ID: id, Slug: slug, Name: name}); err != nil {
+		if s.billing && plan == entitlements.Free {
+			owned, err := claimFree(ctx, q, user, id)
+			switch {
+			case err != nil:
+				return err
+			case owned != "" && in.Body.Plan == "":
+				plan, status = entitlements.PayAsYouGo, entitlements.Pending // a second one starts on Pay as you go
+			case owned != "":
+				return invalid("body.plan", "isn't open to you: "+freeTakenReason(owned)+" Choose pay_as_you_go.")
+			}
+		}
+		if w, err = q.CreateWorkspace(ctx, store.CreateWorkspaceParams{ID: id, Slug: slug, Name: name,
+			Plan: string(plan), PlanStatus: string(status)}); err != nil {
 			return err
 		}
 		return q.AddMember(ctx, store.AddMemberParams{UserID: user, Role: string(auth.RoleOwner)})
@@ -222,7 +252,8 @@ func (s *Service) createWorkspace(ctx context.Context, in *createWorkspaceInput)
 	}
 	return &workspaceOutput{
 		Location: "/workspaces/" + w.ID.String(),
-		Body:     Workspace{ID: w.ID.String(), Slug: w.Slug, Name: w.Name, Role: auth.RoleOwner, CreatedAt: w.CreatedAt.UTC()},
+		Body: Workspace{ID: w.ID.String(), Slug: w.Slug, Name: w.Name, Role: auth.RoleOwner,
+			CreatedAt: w.CreatedAt.UTC(), Plan: s.planOf(w.Plan, w.PlanStatus, w.Complimentary)},
 	}, nil
 }
 
@@ -265,7 +296,7 @@ func (s *Service) listWorkspaces(ctx context.Context, in *listWorkspacesInput) (
 	out := make([]Workspace, 0, len(rows)) // an empty list is [], never null
 	for _, r := range rows {
 		out = append(out, Workspace{ID: r.ID.String(), Slug: r.Slug, Name: r.Name, Role: auth.Role(r.Role),
-			CreatedAt: r.CreatedAt.UTC()})
+			CreatedAt: r.CreatedAt.UTC(), Plan: s.planOf(r.Plan, r.PlanStatus, r.Complimentary)})
 	}
 	return &listWorkspacesOutput{Link: link, Body: out}, nil
 }
@@ -289,5 +320,6 @@ func (s *Service) getWorkspace(ctx context.Context, _ *workspaceInput) (*workspa
 		return nil, err
 	}
 	return &workspaceOutput{Body: Workspace{ID: row.ID.String(), Slug: row.Slug, Name: row.Name,
-		Role: auth.Role(row.Role), CreatedAt: row.CreatedAt.UTC()}}, nil
+		Role: auth.Role(row.Role), CreatedAt: row.CreatedAt.UTC(),
+		Plan: s.planOf(row.Plan, row.PlanStatus, row.Complimentary)}}, nil
 }

@@ -72,6 +72,11 @@ var postsWithoutKeys = map[string]bool{
 	// Its answer carries a code, which a key would keep, to replay; and the first decision uses its request up, so a
 	// retry is 404.
 	"create-authorization-request-decision": true,
+	// The payment provider's event carries its own ID, and handling it twice leaves things as once.
+	"create-billing-event": true,
+	// A retry opens another of the provider's hosted pages, harmless: only one finished puts a payment method on file,
+	// and its answer, the page's address, isn't worth keeping.
+	"create-workspace-payment-method-setup": true,
 }
 
 // publicOperations are those anyone may call, declaring no Security, and why. Every other operation declares the
@@ -82,6 +87,8 @@ var publicOperations = map[string]bool{
 	"create-sign-up":      true,
 	"create-session":      true,
 	"list-scopes":         true, // what a token can hold, before anyone makes one
+	// The payment provider's, proven by its signature over the event, not by a credential.
+	"create-billing-event": true,
 }
 
 // checkSecurity: every operation declares who may call it, or is public by name; each scheme it names is the

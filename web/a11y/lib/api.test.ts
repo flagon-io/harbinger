@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { apiSteps, closedPort, stepEnv } from "./api.ts";
+import { apiSteps, closedPort, memberWorkspaceId, stepEnv } from "./api.ts";
 
 const proxies = ["HTTPS_PROXY", "HTTP_PROXY", "https_proxy", "http_proxy"];
 
@@ -22,7 +22,7 @@ test("the API runs offline at every step, through to serving", () => {
   const steps = apiSteps("harbinger_a11y_1", "bin/harbinger-a11y").filter((s) => s.command !== "go");
   assert.deepEqual(
     steps.map((s) => s.args.join(" ")),
-    ["migrate", "seed --reset", "serve"],
+    ["migrate", "seed --reset", `complimentary ${memberWorkspaceId} unlimited`, "serve"],
   );
   for (const step of steps) {
     const env = stepEnv({ PATH: "/bin", https_proxy: "http://proxy.example.test:3128" }, step.offline);

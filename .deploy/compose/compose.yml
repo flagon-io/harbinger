@@ -48,6 +48,8 @@ x-api: &api
     # Nothing in front proves itself with a secret, and nothing is sent to PostHog.
     ORIGIN_LOCK: "off"
     POSTHOG_KEY: "off"
+    # No billing: no plans, and every workspace unlimited.
+    BILLING_PROVIDER: none
 
 services:
   # Postgres 18. On its first start, postgres-init.sh makes the two roles and the database, with your passwords.

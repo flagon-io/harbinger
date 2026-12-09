@@ -38,7 +38,9 @@ func (s *Service) registerSettings(api huma.API, tags []string) {
 		Summary:       "Delete a workspace",
 		Description: "Deletes the workspace, for its owners, with its slug typed out in `confirm` (422 if it isn't " +
 			"the slug). Its memberships, invitations and old slugs go at once, and the slug is free; nobody reaches " +
-			"anything else of it from that moment, and every service's data for it is purged. It can't be undone.",
+			"anything else of it from that moment, and every service's data for it is purged. Where the installation " +
+			"bills, its payment method and its customer at the payment provider are deleted first, so nothing of it is " +
+			"charged again. It can't be undone.",
 	}), s.deleteWorkspace)
 }
 
@@ -125,7 +127,7 @@ func (s *Service) updateWorkspace(ctx context.Context, in *updateWorkspaceInput)
 		return nil, err
 	}
 	return &workspaceOutput{Body: Workspace{ID: after.ID.String(), Slug: after.Slug, Name: after.Name, Role: m.Role,
-		CreatedAt: after.CreatedAt.UTC()}}, nil
+		CreatedAt: after.CreatedAt.UTC(), Plan: s.planOf(after.Plan, after.PlanStatus, after.Complimentary)}}, nil
 }
 
 func (s *Service) deleteWorkspace(ctx context.Context, in *deleteWorkspaceInput) (*struct{}, error) {
@@ -137,17 +139,34 @@ func (s *Service) deleteWorkspace(ctx context.Context, in *deleteWorkspaceInput)
 	if !can(m.Role, administer) {
 		return nil, errForbidden("delete it")
 	}
+	if s.payments == nil {
+		return nil, errors.New("tenants: no billing client to tell of a deletion (WithPayments)")
+	}
 	err := database.InTenant(ctx, s.pool, m.Workspace, func(tx pgx.Tx) error {
 		q := store.New(tx)
+		confirmed := func() error {
+			w, err := q.CurrentWorkspace(ctx)
+			if err == nil && in.Confirm != w.Slug {
+				return invalid("confirm", "isn't the workspace's slug: type it out to delete it")
+			}
+			return err
+		}
+		if err := confirmed(); err != nil {
+			return err
+		}
+		// Billing is told before the deletion commits, so a failure to tell it keeps the workspace, to be deleted
+		// again: billing's change is the one that stands should this transaction fail after it, and a workspace with
+		// nothing to bill is the safe way to be wrong. And before the members' lock: billing holds its account's lock
+		// while it moves a plan here, which takes the members' lock, so waiting on billing while holding that one
+		// could wait forever.
+		if err := s.payments.Forget(ctx, m.Workspace); err != nil {
+			return err
+		}
 		if err := q.LockMembers(ctx); err != nil {
 			return err
 		}
-		w, err := q.CurrentWorkspace(ctx)
-		if err != nil {
+		if err := confirmed(); err != nil { // its slug may have changed meanwhile
 			return err
-		}
-		if in.Confirm != w.Slug {
-			return invalid("confirm", "isn't the workspace's slug: type it out to delete it")
 		}
 		if err := q.ReleaseOwnSlugs(ctx, nil); err != nil { // its old slugs are free, as its slug is
 			return err

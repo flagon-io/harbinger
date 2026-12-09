@@ -11,7 +11,7 @@ import (
 const LocalInternalToken = "local-internal-token-never-used-when-deployed"
 
 // Services are those another may call over the network, each at <NAME>_URL when it runs elsewhere.
-var Services = []string{"apps", "identity", "tenants"}
+var Services = []string{"apps", "identity", "tenants", "billing"}
 
 // Internal is how services reach each other's internal endpoints (internal/rpc).
 type Internal struct {

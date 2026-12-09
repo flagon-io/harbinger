@@ -94,11 +94,12 @@ jobs:
         with:
           version: v2.15.0
           install-only: true
-      # Real Postgres and PgBouncer in transaction mode in front of it, compose.yml's own, as locally and as hosted: the
-      # tests connect through the pooler as the app role and straight to Postgres to migrate. The database tests fail
-      # here when they're missing (CI is set), never skip.
-      - name: Start Postgres and its pooler
-        run: docker compose up -d --wait postgres pgbouncer
+      # Real Postgres and PgBouncer in transaction mode in front of it, compose.yml's own, as locally and as hosted, and
+      # stripe-mock, which the billing provider's tests call (services/billing): the tests connect through the pooler
+      # as the app role and straight to Postgres to migrate. The database and stripe-mock tests fail here when they're
+      # missing (CI is set), never skip.
+      - name: Start Postgres, its pooler and stripe-mock
+        run: docker compose up -d --wait postgres pgbouncer stripe-mock
       - run: make lint-go
       # A known vulnerability the code calls fails it; the weekly run catches one published since the last change.
       - run: make vulncheck
@@ -186,7 +187,7 @@ jobs:
           cache: pnpm
       - run: make install
       # compose.yml's Postgres and PgBouncer: the API serves through the pooler and migrates straight to Postgres.
-      - name: Start Postgres and its pooler
+      - name: Start Postgres, its pooler and stripe-mock
         run: docker compose up -d --wait postgres pgbouncer
       # Next's build cache, by the lockfile and the apps' sources, else the latest for the lockfile: a page nothing
       # changed isn't compiled again.

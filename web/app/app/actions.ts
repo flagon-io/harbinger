@@ -4,7 +4,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 
 import { isSignUp } from "@/lib/account";
-import { api, apiAs, type Session, type Workspace } from "@/lib/api";
+import { api, apiAs, paymentMethodSetup, type Session, type Workspace } from "@/lib/api";
 import { IDEMPOTENCY_FIELD, formValues, idempotencyHeader } from "@/lib/forms";
 import { RETURN_TO, safeReturnTo, withReturnTo } from "@/lib/return-to";
 import {
@@ -114,10 +114,21 @@ export async function signOut(returnTo?: string): Promise<void> {
   redirect(withReturnTo("/login", returnTo));
 }
 
-/** Makes a workspace, its maker its owner, and goes there. */
+/**
+ * Makes a workspace, its maker its owner, on the plan chosen where the install bills (none sent where it doesn't), and
+ * goes there. On a plan that needs a payment method, it goes on to the provider's hosted page to add one, coming back
+ * to the workspace, which waits for the provider's word (its plan pending) until the card is on file. Should the page
+ * fail to open, the workspace is made all the same: it lands there, pending, and says how to add a card.
+ */
 export async function createWorkspace(_: FormState, form: FormData): Promise<FormState> {
-  const values = formValues(form, "name", "slug");
-  const res = await api<Workspace>("POST", "/workspaces", values, idempotencyHeader(form.get(IDEMPOTENCY_FIELD)));
+  const values = formValues(form, "name", "slug", "plan");
+  const { plan, ...body } = values;
+  const res = await api<Workspace>(
+    "POST",
+    "/workspaces",
+    plan ? { ...body, plan } : body,
+    idempotencyHeader(form.get(IDEMPOTENCY_FIELD)),
+  );
   if (res.status === 401) {
     redirect(SESSION_REFUSED_PATH);
   }
@@ -125,5 +136,10 @@ export async function createWorkspace(_: FormState, form: FormData): Promise<For
     return { values, message: res.error.message, errors: fieldErrors(res.error) };
   }
   await track("workspace_created", { workspace_id: res.data.id });
-  redirect(`/${res.data.slug}`);
+  const workspace = `/${res.data.slug}`;
+  if (res.data.plan?.status === "pending") {
+    const setup = await paymentMethodSetup(res.data.id, `${workspace}?billing=returned`);
+    redirect(setup.ok ? setup.data.url : workspace);
+  }
+  redirect(workspace);
 }
