@@ -218,7 +218,7 @@ test.describe("signed in", () => {
   test("a workspace's sidebar links what's built and lists what's coming", async ({ page }) => {
     await visit(page, `${origins.www}/${workspace}`);
     const nav = page.getByRole("navigation", { name: "Workspace" });
-    for (const name of ["Overview", "Members", "Invitations", "Access tokens", "API reference, in the docs"]) {
+    for (const name of ["Overview", "Members", "Invitations", "Personal access tokens", "API reference, in the docs"]) {
       await expect(nav.getByRole("link", { name, exact: true })).toBeVisible();
     }
     const soon = nav.locator("[data-soon]");
