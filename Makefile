@@ -16,7 +16,7 @@ ACTIONLINT ?= MSYS_NO_PATHCONV=1 docker run --rm -v "$$(pwd -W 2>/dev/null || pw
 GOVULNCHECK ?= go run golang.org/x/vuln/cmd/govulncheck@v1.10.0
 
 .PHONY: help setup install up down dev dev-api dev-www dev-app dev-docs migrate seed seed-missing generate generate-check \
-	test test-go test-race test-web test-web-node test-web-types lint lint-go lint-web lint-actions vulncheck fmt build build-go build-web budgets theme-flash a11y stale-docs actions-lock smoke
+	test test-go test-race test-web test-scripts test-web-node test-web-types lint lint-go lint-web lint-actions vulncheck fmt build build-go build-web budgets theme-flash a11y stale-docs actions-lock smoke
 
 ## help: list the targets
 help:
@@ -90,7 +90,7 @@ generate-check:
 	@go test ./cmd/harbinger -run TestEmailGalleryIsCurrent -count=1 >/dev/null || { echo "run make generate"; exit 1; }
 
 ## test: every test (the database's and storage's need `make up`; without it they skip, except in CI, where they fail)
-test: test-go test-web
+test: test-go test-web test-scripts
 
 # -shuffle=on runs each package's tests in a new order every time, so one that leans on another having run first fails
 # here, not by chance later. A failure prints its seed: -shuffle=<seed> runs that order again.
@@ -111,6 +111,10 @@ test-web-node:
 
 test-web-types:
 	pnpm -r --if-present --no-sort --workspace-concurrency=Infinity typecheck
+
+# Each script's tests (scripts/*.test.sh), each against fixtures it builds in a temporary directory.
+test-scripts:
+	@for t in scripts/*.test.sh; do bash "$$t" || exit 1; done
 
 ## lint: every check of style and correctness, changing nothing
 lint: lint-go lint-web lint-actions
