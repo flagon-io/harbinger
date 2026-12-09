@@ -13,7 +13,7 @@
 
 FROM node:26-slim AS deps
 # pnpm, at the version package.json's packageManager names.
-RUN npm install --global --ignore-scripts pnpm@12.26.0
+RUN npm install --global --ignore-scripts pnpm@12.27.0
 WORKDIR /src
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY web/www/package.json web/www/
