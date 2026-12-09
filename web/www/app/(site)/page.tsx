@@ -113,7 +113,6 @@ function Landing() {
         eyebrow="Bring what you already use"
         title="Start with one module. Keep the rest."
         lede="Nobody switches everything at once. Integrations keep Harbinger in step with the tools you have today, so you adopt it where it helps and move the rest over when you're ready, if ever."
-        muted
       >
         <ToolKinds />
       </Section>
@@ -125,7 +124,6 @@ function Landing() {
         eyebrow="Underneath"
         title="One core, so it all fits together."
         lede="Every module stands on the same foundation. That's why they agree with each other, and why yours will too."
-        muted
       >
         <Points items={core} />
         <p className="text-sm text-muted-foreground">

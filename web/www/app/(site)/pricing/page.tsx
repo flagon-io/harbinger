@@ -6,7 +6,7 @@ import { cta } from "@harbinger/ui/components/cta";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@harbinger/ui/components/ui/table";
 import { cn } from "@harbinger/ui/lib/utils";
 
-import { Checklist, Closer, Faq, MarketingPage, PageHero, Points, Section, Streak, textLink } from "../marketing";
+import { Checklist, Closer, Faq, MarketingPage, PageHero, Points, Section, textLink } from "../marketing";
 import { Estimator } from "./estimator";
 import { discordUrl, licenseUrl } from "@/lib/marketing";
 import { publicPage } from "@/lib/metadata";
@@ -211,8 +211,7 @@ export default function Pricing() {
         title="Free to start. Fair as you grow."
         lede={`Every workspace gets a free allowance every month, with every feature, for up to ${freeMemberCap} people. When you outgrow it, pay as you go: $${monthlyMinimumUsd} a month, all of it usage credit, at our cost plus a markup we print.`}
         aside={
-          <div className="relative pt-14 lg:pt-20">
-            <Streak className="pointer-events-none absolute inset-x-0 top-0 h-16 lg:-left-16 lg:h-24" />
+          <div>
             <div className="relative flex flex-col gap-5 rounded-xl border bg-background p-6 shadow-sm md:p-8">
               <div className="flex flex-col gap-1">
                 <p className="text-sm font-medium text-muted-foreground">Free, every month</p>
@@ -331,7 +330,6 @@ export default function Pricing() {
         eyebrow="Packages"
         title="Care and commitments, on top."
         lede="Optional, on top of pay as you go. Packages sell service and guarantees, never features."
-        muted
       >
         <ul className="grid gap-px overflow-hidden rounded-xl border bg-border md:grid-cols-3">
           {packages.map((p) => (
@@ -452,7 +450,6 @@ export default function Pricing() {
         eyebrow="No surprises"
         title="What we promise, in writing."
         lede="The things people worry about with usage pricing, and how this page answers them."
-        muted
       >
         <Points items={promises} />
         <SignUp note="Free to start. No card until you want to go past the ceiling." />
@@ -496,7 +493,6 @@ export default function Pricing() {
         eyebrow="Programs"
         title="Help for those building something worth it."
         lede="Discounts and credits for startups, non-profits, education and open-source projects. Ask us about them."
-        muted
       >
         <Points items={programs} columns={2} />
       </Section>
