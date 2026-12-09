@@ -91,7 +91,7 @@ test("the plans are two cards, Free and pay as you go, each starting at sign-up"
   const plans = section("plans");
   const cards = plans
     .slice(0, plans.indexOf("<table"))
-    .split(/<li\b[^>]*rounded-xl/)
+    .split(/<li\b[^>]*rounded-2xl/)
     .slice(1);
   assert.equal(cards.length, plans_.length);
   cards.forEach((card, i) => {

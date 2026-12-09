@@ -7,6 +7,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { cn } from "@harbinger/ui/lib/utils";
 
 import { Checklist, Closer, Faq, MarketingPage, PageHero, Points, Section, textLink } from "../marketing";
+import { Band, display } from "../flare";
 import { Estimator } from "./estimator";
 import { discordUrl, licenseUrl } from "@/lib/marketing";
 import { publicPage } from "@/lib/metadata";
@@ -212,11 +213,11 @@ export default function Pricing() {
         lede={`Every workspace gets a free allowance every month, with every feature, for up to ${freeMemberCap} people. When you outgrow it, pay as you go: $${monthlyMinimumUsd} a month, all of it usage credit, at our cost plus a markup we print.`}
         aside={
           <div>
-            <div className="relative flex flex-col gap-5 rounded-xl border bg-background p-6 shadow-sm md:p-8">
+            <div className="dark flex flex-col gap-5 rounded-xl bg-card p-6 text-card-foreground scheme-dark md:p-8">
               <div className="flex flex-col gap-1">
                 <p className="text-sm font-medium text-muted-foreground">Free, every month</p>
                 <p>
-                  <span className="font-mono text-6xl tracking-tight">$0</span>{" "}
+                  <span className={cn(display.card, "text-8xl")}>$0</span>{" "}
                   <span className="text-muted-foreground">a month</span>
                 </p>
               </div>
@@ -259,14 +260,14 @@ export default function Pricing() {
             <li
               key={plan.id}
               className={cn(
-                "flex flex-col gap-5 rounded-xl border bg-background p-6 md:p-8",
+                "flex flex-col gap-5 rounded-2xl border-2 border-transparent bg-card p-6 text-card-foreground md:p-8",
                 plan.needsCard && "border-brand",
               )}
             >
               <div className="flex flex-col gap-1">
-                <h3 className="text-lg font-medium">{plan.name}</h3>
+                <h3 className={display.card}>{plan.name}</h3>
                 <p>
-                  <span className="font-mono text-4xl tracking-tight">{plan.price}</span>{" "}
+                  <span className={cn(display.card, "text-6xl")}>{plan.price}</span>{" "}
                   <span className="text-muted-foreground">{plan.priceNote}</span>
                 </p>
                 <p className="text-pretty text-muted-foreground">{plan.summary}</p>
@@ -335,7 +336,7 @@ export default function Pricing() {
           {packages.map((p) => (
             <li key={p.id} className="flex flex-col gap-3 bg-background p-6">
               <div className="flex items-baseline justify-between gap-3">
-                <h3 className="text-lg font-medium">{p.name}</h3>
+                <h3 className={display.card}>{p.name}</h3>
                 <p className="font-mono text-xs text-muted-foreground">{p.status}</p>
               </div>
               <p className="text-pretty text-muted-foreground">{p.summary}</p>
@@ -391,23 +392,17 @@ export default function Pricing() {
           </Table>
         </div>
       </Section>
-      <section id="estimate" aria-labelledby="estimate-title" className="border-b bg-brand text-brand-foreground">
-        <div className="mx-auto flex max-w-page flex-col gap-10 px-4 py-16 md:px-6 md:py-20">
-          <div className="flex max-w-measure flex-col gap-4">
-            <p className="text-sm font-medium tracking-widest uppercase">Estimate</p>
-            <h2 id="estimate-title" className="type-display text-3xl text-balance md:text-5xl">
-              What would your month cost?
-            </h2>
-            <p className="text-lg text-pretty">
-              Move the sliders to your business. The total uses the rates printed on this page, and says which plan
-              fits: Free while you&apos;re inside the allowance, then pay as you go, at ${monthlyMinimumUsd} or your
-              usage, whichever is more, with the volume steps and your cap applied.
-            </p>
-          </div>
+      <Band
+        id="estimate"
+        title="What would your month cost?"
+        lede={`Move the sliders to your business. The total uses the rates printed on this page, and says which plan fits: Free while you're inside the allowance, then pay as you go, at $${monthlyMinimumUsd} or your usage, whichever is more, with the volume steps and your cap applied.`}
+      >
+        {/* Marked dark, so the estimator reads the dark theme's colors on the band in either theme. */}
+        <div className="dark pt-4 text-base scheme-dark">
           <Estimator />
-          <p className="text-sm text-pretty">Estimates, not quotes: your own usage decides your bill.</p>
         </div>
-      </section>
+        <p className="text-sm text-pretty">Estimates, not quotes: your own usage decides your bill.</p>
+      </Band>
       <Section
         id="rates"
         eyebrow="Rates"
