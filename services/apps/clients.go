@@ -94,7 +94,8 @@ func (u *unreachable) Is(target error) bool { return target == errClientUnreacha
 
 // resolveClient finds the client a client_id names: one registered, or seeded, or, for an https URL, the client its
 // metadata document describes, fetched when it isn't fresh, and recorded as an app with a version. A refresh its host
-// refuses, or doesn't answer, leaves the last good copy standing in, for StaleFor past its fetch.
+// refuses, or doesn't answer, leaves the last good copy standing in, for StaleFor past its fetch, or, imported by an
+// operator (ImportDocument), for as long as its host refuses us.
 func (s *Service) resolveClient(ctx context.Context, clientID string) (client, error) {
 	q := store.New(s.pool)
 	row, err := q.ClientByClientID(ctx, clientID)
@@ -113,7 +114,8 @@ func (s *Service) resolveClient(ctx context.Context, clientID string) (client, e
 		return client{}, errUnknownClient
 	}
 	now := time.Now()
-	stale := found && row.MetadataFetchedAt != nil && now.Sub(*row.MetadataFetchedAt) < StaleFor
+	imported := found && row.MetadataImported
+	stale := imported || (found && row.MetadataFetchedAt != nil && now.Sub(*row.MetadataFetchedAt) < StaleFor)
 	if stale && row.MetadataAttemptedAt != nil && now.Sub(*row.MetadataAttemptedAt) < MinRefetch {
 		return s.toClient(ctx, row) // its host turned us away under a minute ago: not asked again yet
 	}
@@ -124,12 +126,15 @@ func (s *Service) resolveClient(ctx context.Context, clientID string) (client, e
 	case errors.As(err, &turnedAway):
 		slog.WarnContext(ctx, "a client's metadata document can't be fetched", "client_id", clientID,
 			"status", turnedAway.status, "challenged", turnedAway.challenged, "stale_copy", stale,
-			"error", err.Error())
+			"imported", imported, "error", err.Error())
 		if !stale {
 			return client{}, err
 		}
 		if err := q.MarkMetadataAttempt(ctx, clientID); err != nil {
 			return client{}, err
+		}
+		if imported {
+			slog.WarnContext(ctx, "an imported metadata document stands in", "client_id", clientID)
 		}
 		return s.toClient(ctx, row)
 	case errors.Is(err, errUnknownClient):
@@ -151,11 +156,11 @@ func (s *Service) resolveClient(ctx context.Context, clientID string) (client, e
 }
 
 // fresh reports whether a metadata-document client's record may be used without fetching: its document is within
-// its cache lifetime, or was fetched under MinRefetch ago.
+// its cache lifetime, or was fetched under MinRefetch ago. An imported copy never is: its host is always asked first.
 func fresh(row store.ClientByClientIDRow) bool {
 	now := time.Now()
-	return (row.MetadataExpiresAt != nil && now.Before(*row.MetadataExpiresAt)) ||
-		(row.MetadataFetchedAt != nil && now.Sub(*row.MetadataFetchedAt) < MinRefetch)
+	return !row.MetadataImported && ((row.MetadataExpiresAt != nil && now.Before(*row.MetadataExpiresAt)) ||
+		(row.MetadataFetchedAt != nil && now.Sub(*row.MetadataFetchedAt) < MinRefetch))
 }
 
 // transient reports whether an HTTP status turns our request away, or fails it, rather than saying anything about the
@@ -227,11 +232,47 @@ func (s *Service) fetchDocument(ctx context.Context, clientID string) error {
 	if err != nil {
 		return fmt.Errorf("%w: %w", errUnknownClient, err)
 	}
+	expires := time.Now().Add(cacheFor(res.Header))
+	return s.recordDocument(ctx, clientID, doc, m, &expires, false)
+}
+
+// ImportDocument records a client's metadata document as an operator brought it in, for a client whose host refuses
+// our servers even on first contact (harbinger import-client-document): checked as a fetched one is, at most
+// MaxDocument, and marked imported. It stands in only while a live fetch is refused or fails, for as long as it does;
+// a live fetch that succeeds replaces it, and a document gone or invalid ends it. It returns the client's name.
+func (s *Service) ImportDocument(ctx context.Context, clientID string, body []byte) (string, error) {
+	if !metadataURL(clientID) {
+		return "", errors.New("the client_id isn't a metadata document's URL: https, with a path, and no query or " +
+			"fragment")
+	}
+	if len(body) > MaxDocument {
+		return "", fmt.Errorf("the document is over %d bytes, the most a fetched one may be", MaxDocument)
+	}
+	row, err := store.New(s.pool).ClientByClientID(ctx, clientID)
+	switch {
+	case err == nil && row.Status != "active":
+		return "", errors.New("the client's app isn't active: an imported document would never stand in")
+	case err != nil && !errors.Is(err, pgx.ErrNoRows):
+		return "", err
+	}
+	doc, m, err := checkDocument(clientID, body)
+	if err != nil {
+		return "", err
+	}
+	if err := s.recordDocument(ctx, clientID, doc, m, nil, true); err != nil {
+		return "", err
+	}
+	return m.Name, nil
+}
+
+// recordDocument records a checked document's client: its app, its version, the client, kept until expires (nil for
+// an imported copy, which is never fresh), and its redirect URIs.
+func (s *Service) recordDocument(ctx context.Context, clientID string, doc document, m manifest.Manifest,
+	expires *time.Time, imported bool) error {
 	raw, err := json.Marshal(m)
 	if err != nil {
 		return err
 	}
-	expires := time.Now().Add(cacheFor(res.Header))
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		q := store.New(tx)
 		app, err := q.PutMetadataApp(ctx, store.PutMetadataAppParams{Slug: m.Slug, Name: m.Name})
@@ -243,7 +284,7 @@ func (s *Service) fetchDocument(ctx context.Context, clientID string) error {
 			return err
 		}
 		id, err := q.PutMetadataClient(ctx, store.PutMetadataClientParams{AppID: app, ClientID: clientID,
-			ExpiresAt: &expires})
+			ExpiresAt: expires, Imported: imported})
 		if err != nil {
 			return err
 		}

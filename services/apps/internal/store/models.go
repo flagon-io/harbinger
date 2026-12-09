@@ -107,6 +107,7 @@ type AppsClient struct {
 	CreatedAt               time.Time
 	UpdatedAt               time.Time
 	MetadataAttemptedAt     *time.Time
+	MetadataImported        bool
 }
 
 type AppsRedirectUri struct {
