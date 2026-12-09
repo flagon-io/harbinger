@@ -40,3 +40,27 @@ export function ScrollingTable(props: ComponentProps<"table">) {
     </div>
   );
 }
+
+/** A figure. A diagram's (lib/remark-repo-diagrams.ts) is in a box that scrolls once the page is too narrow to read it
+ * whole, with a line under it saying so, which the page's stylesheet shows only then (app/global.css). */
+export function ScrollingFigure({ className, children, ...props }: ComponentProps<"figure">) {
+  const ref = useRef<HTMLDivElement>(null);
+  const overflows = useOverflows(ref);
+  if (!className?.split(" ").includes("diagram")) {
+    return (
+      <figure className={className} {...props}>
+        {children}
+      </figure>
+    );
+  }
+  return (
+    <figure className={className} {...props}>
+      <div ref={ref} data-slot="diagram-scroll" {...region(overflows, "Diagram")}>
+        {children}
+      </div>
+      <p data-slot="diagram-hint" aria-hidden="true">
+        Scroll sideways to see all of it.
+      </p>
+    </figure>
+  );
+}
