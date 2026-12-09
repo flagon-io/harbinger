@@ -1,0 +1,5 @@
+Your Harbinger account's primary address was changed from this one to alex@acme-supply.example.com on Saturday 14 March 2026 at 09:30 UTC. Your account's mail goes there now, and every personal access token was revoked.
+
+If this was you, there's nothing more to do.
+
+If it wasn't you, someone else may be signed in as you: sign in with a code sent to this address, make it primary again, change your password, and sign out everywhere else.

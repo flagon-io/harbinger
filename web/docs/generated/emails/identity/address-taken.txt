@@ -1,0 +1,5 @@
+Someone signed in to Harbinger tried to add this address to their account. It's already your account's, so it wasn't added, and nothing about your account changed.
+
+If this was you, you may have more than one account: sign in with this address to use the one it belongs to.
+
+If it wasn't you, there's nothing to do.

@@ -4,6 +4,7 @@ import type { ComponentProps } from "react";
 
 import { loadEnvironment, localizeUrl } from "@harbinger/config";
 
+import { emailComponents } from "./emails";
 import { ComponentGrid } from "./gallery/component-grid";
 import { ComponentPreview } from "./gallery/preview";
 import { PropsTable } from "./gallery/props-table";
@@ -28,6 +29,7 @@ export function getMDXComponents(components?: MDXComponents) {
     ComponentPreview,
     PropsTable,
     VariantsGrid,
+    ...emailComponents,
     ...components,
   } satisfies MDXComponents;
 }

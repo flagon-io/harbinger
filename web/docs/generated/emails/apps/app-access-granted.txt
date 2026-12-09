@@ -1,0 +1,7 @@
+"Acme Supply assistant" was granted access to your Harbinger account on Saturday 14 March 2026 at 09:30 UTC.
+
+It can: user:read, workspaces:read.
+
+If this was you, there's nothing more to do.
+
+If it wasn't you, revoke the app's access in your account's settings, and change your password: someone else may be able to sign in as you.
