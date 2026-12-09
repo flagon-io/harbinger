@@ -5,6 +5,8 @@ import { Suspense } from "react";
 import { loadEnvironment, siteUrls } from "@harbinger/config";
 import { cn } from "@harbinger/ui/lib/utils";
 
+import { GridFiller } from "./grid-filler";
+
 // The pieces the pages about Harbinger are made of: a page's opening, its sections, a grid of points, the switchboard
 // and the closing call to action. Server components only, so a page about Harbinger ships no JavaScript of its own.
 
@@ -106,6 +108,7 @@ export function Points({ items, columns = 3 }: { items: readonly Point[]; column
           <div className="flex flex-col gap-3 text-pretty text-muted-foreground">{item.body}</div>
         </li>
       ))}
+      <GridFiller count={items.length} columns={columns === 3 ? { md: 2, lg: 3 } : { md: 2 }} />
     </ul>
   );
 }
