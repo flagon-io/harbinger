@@ -35,14 +35,17 @@ type consent struct {
 	t    *testing.T
 	pool *pgxpool.Pool
 	mux  *http.ServeMux
+	svc  *Service
 }
 
 func newConsent(t *testing.T) *consent {
 	t.Helper()
 	pool := databasetest.Open(t, migrate.Source{Schema: Name, FS: New(nil).Migrations()}, securitylog.Source())
 	mux := http.NewServeMux()
-	New(pool).WithFetcher(newDocuments(t)).WithPublicURL(testAPI, testMCP).Register(httpapi.New(mux, testAPI))
-	return &consent{t: t, pool: pool, mux: mux}
+	svc := New(pool).WithFetcher(newDocuments(t)).WithPublicURL(testAPI, testMCP)
+	svc.Register(httpapi.New(mux, testAPI))
+	svc.Routes(mux)
+	return &consent{t: t, pool: pool, mux: mux, svc: svc}
 }
 
 // session is a person's session, started ago.

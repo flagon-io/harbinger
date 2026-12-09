@@ -10,6 +10,15 @@ import (
 	"uuid"
 )
 
+type AppsAccessToken struct {
+	ID        uuid.UUID
+	TokenHash []byte
+	FamilyID  uuid.UUID
+	Scopes    []string
+	CreatedAt time.Time
+	ExpiresAt time.Time
+}
+
 type AppsApp struct {
 	ID               uuid.UUID
 	Slug             string
@@ -62,6 +71,7 @@ type AppsAuthorizationCode struct {
 	CreatedAt       time.Time
 	ExpiresAt       time.Time
 	UsedAt          *time.Time
+	FamilyID        *uuid.UUID
 }
 
 type AppsAuthorizationRequest struct {
@@ -102,4 +112,24 @@ type AppsRedirectUri struct {
 	ClientID  uuid.UUID
 	Uri       string
 	CreatedAt time.Time
+}
+
+type AppsRefreshToken struct {
+	ID        uuid.UUID
+	TokenHash []byte
+	FamilyID  uuid.UUID
+	Scopes    []string
+	CreatedAt time.Time
+	ExpiresAt time.Time
+	UsedAt    *time.Time
+}
+
+type AppsTokenFamily struct {
+	ID              uuid.UUID
+	AuthorizationID uuid.UUID
+	UserID          uuid.UUID
+	ClientID        uuid.UUID
+	Resource        string
+	CreatedAt       time.Time
+	RevokedAt       *time.Time
 }

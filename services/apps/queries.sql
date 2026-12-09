@@ -88,3 +88,31 @@ ON CONFLICT DO NOTHING;
 INSERT INTO apps.authorization_codes (code_hash, authorization_id, user_id, client_id, redirect_uri, code_challenge,
                                       scopes, resource)
 VALUES (@code_hash, @authorization_id, @user_id, @client_id, @redirect_uri, @code_challenge, @scopes, @resource);
+
+-- name: LockCode :one
+-- A code by its hash, whoever's it is, held until the exchange's transaction ends.
+SELECT * FROM apps.authorization_codes WHERE code_hash = @code_hash FOR UPDATE;
+
+-- name: UseCode :exec
+UPDATE apps.authorization_codes SET used_at = now(), family_id = @family_id WHERE id = @id;
+
+-- name: LiveAuthorizationByID :one
+-- As its person (database.AsUser).
+SELECT * FROM apps.authorizations WHERE id = @id AND revoked_at IS NULL;
+
+-- name: CreateTokenFamily :one
+INSERT INTO apps.token_families (authorization_id, user_id, client_id, resource)
+VALUES (@authorization_id, @user_id, @client_id, @resource)
+RETURNING id;
+
+-- name: RevokeTokenFamily :exec
+UPDATE apps.token_families SET revoked_at = now() WHERE id = @id AND revoked_at IS NULL;
+
+-- name: CreateAccessToken :exec
+INSERT INTO apps.access_tokens (token_hash, family_id, scopes) VALUES (@token_hash, @family_id, @scopes);
+
+-- name: CreateRefreshToken :exec
+INSERT INTO apps.refresh_tokens (token_hash, family_id, scopes) VALUES (@token_hash, @family_id, @scopes);
+
+-- name: ClientByID :one
+SELECT client_id, client_type FROM apps.clients WHERE id = @id;
