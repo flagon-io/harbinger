@@ -60,6 +60,8 @@ linters:
     - reassign
     # pgx's rows: Err checked after the loop, so a failure mid-read isn't taken for the end.
     - rowserrcheck
+    # log/slog written one way, ours (settings below), so every line can be found and read alike.
+    - sloglint
     # pgx's rows closed, so the connection goes back to the pool.
     - sqlclosecheck
     # A conversion to the type the value already has.
@@ -87,6 +89,17 @@ linters:
     rowserrcheck:
       packages:
         - github.com/jackc/pgx/v5
+    sloglint:
+      # Key-value pairs, as every call writes them ("error", err.Error()), never slog.Attr values among them.
+      kv-only: true
+      # Where there's a context, the *Context call, so the line carries its request_id (internal/server).
+      context: scope
+      # A message is a constant, the event; what varies goes in its keys, so a search for the message finds them all.
+      static-msg: true
+      # Keys in snake_case, as the API's fields are (request_id).
+      key-naming-case: snake
+      # The keys every record already has, which another would repeat or hide.
+      forbidden-keys: [time, level, msg, source]
 
   # Each exclusion is one message of one linter, with why it doesn't apply.
   exclusions:

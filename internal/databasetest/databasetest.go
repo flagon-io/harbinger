@@ -13,7 +13,6 @@ package databasetest
 
 import (
 	"context"
-	"io"
 	"log/slog"
 	"os"
 	"testing"
@@ -58,7 +57,7 @@ func Open(t testing.TB, sources ...migrate.Source) *pgxpool.Pool {
 		t.Skipf("no test database (run make up): %v", err)
 	}
 	t.Cleanup(pool.Close)
-	if err := migrate.Up(ctx, slog.New(slog.NewTextHandler(io.Discard, nil)), OwnerURL(), sources); err != nil {
+	if err := migrate.Up(ctx, slog.New(slog.DiscardHandler), OwnerURL(), sources); err != nil {
 		t.Fatalf("migrating: %v", err)
 	}
 	return pool

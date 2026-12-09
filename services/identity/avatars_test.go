@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
-	"io"
 	"log/slog"
 	"net/http"
 	"strconv"
@@ -32,7 +31,7 @@ func newAvatarAPI(t *testing.T) (*api, *storage.Bucket) {
 		FS: identity.New(nil, nil, identity.PwnedPasswords{}).Migrations()})
 	fake, pwnedPasswords := newPwned(t, breachedPassword)
 	svc := identity.New(pool, box, pwnedPasswords).WithAvatars(bucket).WithLayout(mail.PreviewLayout)
-	h := server.New(slog.New(slog.NewTextHandler(io.Discard, nil)), config.Config{Env: config.EnvTest},
+	h := server.New(slog.New(slog.DiscardHandler), config.Config{Env: config.EnvTest},
 		server.Edge{Credentials: svc}, svc)
 	return &api{t: t, h: h, pool: pool, inbox: box, pwned: fake, client: newClient()}, bucket
 }

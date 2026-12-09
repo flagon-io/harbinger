@@ -3,7 +3,6 @@ package rpc
 import (
 	"context"
 	"encoding/json"
-	"io"
 	"log/slog"
 	"net"
 	"net/http"
@@ -102,7 +101,7 @@ func TestServeGuards(t *testing.T) {
 	_ = ln.Close()
 	done := make(chan error, 1)
 	go func() {
-		done <- Serve(ctx, slog.New(slog.NewTextHandler(io.Discard, nil)), addr, token,
+		done <- Serve(ctx, slog.New(slog.DiscardHandler), addr, token,
 			map[string]http.Handler{"apps": handler(&hits, 0, http.StatusOK)})
 	}()
 	base := "http://" + addr + "/apps"

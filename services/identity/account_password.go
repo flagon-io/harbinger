@@ -150,10 +150,10 @@ func (s *Service) deletePassword(ctx context.Context, _ *struct{}) (*struct{}, e
 }
 
 // tell sends a security email once what it tells of is done: whether or not it goes, the change stands, and a miss
-// is logged, as what.
+// is logged, with what it was telling of.
 func (s *Service) tell(ctx context.Context, what string, m mail.Message) {
 	if err := s.mail.Send(ctx, m); err != nil {
-		slog.ErrorContext(ctx, what, "error", err.Error())
+		slog.ErrorContext(ctx, "sending a security email", "what", what, "error", err.Error())
 	}
 }
 

@@ -2,7 +2,6 @@ package apps_test
 
 import (
 	"encoding/json"
-	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -19,7 +18,7 @@ import (
 func TestMetadata(t *testing.T) {
 	const api = "https://api.example.test"
 	svc := apps.New(nil).WithPublicURL(api, "https://mcp.example.test")
-	h := server.New(slog.New(slog.NewTextHandler(io.Discard, nil)), config.Config{Env: config.EnvTest, PublicURL: api},
+	h := server.New(slog.New(slog.DiscardHandler), config.Config{Env: config.EnvTest, PublicURL: api},
 		server.Edge{}, svc)
 	get := func(path string) map[string]any {
 		t.Helper()

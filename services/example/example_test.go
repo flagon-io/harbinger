@@ -3,7 +3,6 @@ package example_test
 import (
 	"context"
 	"encoding/json"
-	"io"
 	"log/slog"
 	"maps"
 	"net/http"
@@ -177,7 +176,7 @@ func TestThroughTheEdge(t *testing.T) {
 	alice, bob := uuid.NewV7(), uuid.NewV7()
 	acme, globex := databasetest.NewTenant(), databasetest.NewTenant()
 	edge := members{alice: acme, bob: globex}
-	h := server.New(slog.New(slog.NewTextHandler(io.Discard, nil)), config.Config{Env: config.EnvTest},
+	h := server.New(slog.New(slog.DiscardHandler), config.Config{Env: config.EnvTest},
 		server.Edge{Credentials: edge, Workspaces: edge}, example.New(pool))
 	send := func(user uuid.UUID, method, path, body string) *httptest.ResponseRecorder {
 		t.Helper()
