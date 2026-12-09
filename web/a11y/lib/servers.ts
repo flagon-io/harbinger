@@ -1,0 +1,23 @@
+// Where the scan finds the apps: the API, www and the docs, each on a port of its own, away from `make dev`'s (8080,
+// 3000 and 3001), so both can run at once. A11Y_API_PORT, A11Y_WWW_PORT and A11Y_DOCS_PORT move them.
+import { join } from "node:path";
+
+import type { App } from "./pages.ts";
+
+const port = (name: string, fallback: number) => Number(process.env[name] || fallback);
+
+export const ports = {
+  api: port("A11Y_API_PORT", 18780),
+  www: port("A11Y_WWW_PORT", 13780),
+  docs: port("A11Y_DOCS_PORT", 13781),
+};
+
+/** Each app's origin, on 127.0.0.1: a secure context, as localhost is, so the session's __Host- cookie is kept. */
+export const origins: Record<App | "api", string> = {
+  api: `http://127.0.0.1:${ports.api}`,
+  www: `http://127.0.0.1:${ports.www}`,
+  docs: `http://127.0.0.1:${ports.docs}`,
+};
+
+/** Where the signed-in member's session is kept between the sign-in (auth.setup.ts) and the pages that use it. */
+export const memberState = join(import.meta.dirname, "..", ".auth", "member.json");
