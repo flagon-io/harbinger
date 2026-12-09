@@ -1,0 +1,120 @@
+---
+title: Button
+description: Starts an action where it is, from saving a form to opening a menu.
+kind: reference
+owner: "@syntaqx"
+reviewed: 2026-12-08
+---
+
+<ComponentPreview name="button/demo" />
+
+A button does something here: submits a form, opens a dialog or a menu, runs an action. Every page has at most one
+main action, in the default variant; the others step down to outline, ghost or link.
+
+**Not for:** going somewhere. Something that leads to another page is a link, styled as a button with
+`buttonVariants` when it has to look like one (see [As a link](#as-a-link)). Something that can't be undone is a
+[ConfirmButton](/design-system/components/confirm-button), never a button that acts on the first click. An on and off
+state is a [Toggle](/design-system/components/toggle) or a Switch.
+
+```tsx
+import { Button, buttonVariants } from "@harbinger/ui/components/ui/button";
+```
+
+## Variants
+
+<VariantsGrid>
+  <ComponentPreview name="button/default" title="Default" />
+  <ComponentPreview name="button/secondary" title="Secondary" />
+  <ComponentPreview name="button/outline" title="Outline" />
+  <ComponentPreview name="button/ghost" title="Ghost" />
+  <ComponentPreview name="button/destructive" title="Destructive" />
+  <ComponentPreview name="button/link" title="Link" />
+</VariantsGrid>
+
+- **Default**: the page's or the form's main action. One per view.
+- **Secondary** and **outline**: the actions beside it, and toolbars. Outline is the usual second button.
+- **Ghost**: quiet actions in dense places: a row's menu, a header's icon.
+- **Destructive**: the confirm button of something that destroys, inside a ConfirmButton's dialog. It colors an
+  action; it never replaces asking first.
+- **Link**: an action that reads as text, inline with it.
+
+## Sizes
+
+<ComponentPreview name="button/sizes" />
+
+Icon-only buttons have their own square sizes. Each needs an `aria-label`, since there's no text to name it.
+
+<ComponentPreview name="button/icon-sizes" />
+
+## Examples
+
+### With an icon
+
+An icon before or after the label marks it with `data-icon="inline-start"` or `"inline-end"`, so the padding on that
+side tightens to match.
+
+<ComponentPreview name="button/with-icon" />
+
+### Pending
+
+While its action runs, a button is disabled, so it can't be sent twice, and shows a spinner. The label says what's
+happening.
+
+<ComponentPreview name="button/pending" />
+
+### As a link
+
+A link that has to look like a button takes `buttonVariants`. It stays a link: it opens in a new tab, and a screen
+reader announces it as one.
+
+<ComponentPreview name="button/as-link" />
+
+### A form's actions
+
+At the bottom right of the form, over a rule, the main action last. Only the main one is `type="submit"`; the rest are
+`type="button"`, so Enter in a field never cancels.
+
+<ComponentPreview name="button/form-footer" />
+
+## Props
+
+<PropsTable
+  props={[
+    {
+      name: "variant",
+      type: '"default" | "secondary" | "outline" | "ghost" | "destructive" | "link"',
+      default: '"default"',
+      description: "How much it stands out.",
+    },
+    {
+      name: "size",
+      type: '"xs" | "sm" | "default" | "lg" | "icon-xs" | "icon-sm" | "icon" | "icon-lg"',
+      default: '"default"',
+      description: "Its height; the icon sizes are square.",
+    },
+    { name: "disabled", type: "boolean", default: "false", description: "Can't be pressed, and says so." },
+    {
+      name: "render",
+      type: "ReactElement",
+      description:
+        "Renders it as another element, keeping its behavior (Base UI). Pass nativeButton={false} for one that isn't a <button>.",
+    },
+  ]}
+/>
+
+Everything else is a `<button>`'s, through Base UI's [Button](https://base-ui.com/react/components/button).
+`buttonVariants({ variant, size })` returns the classes alone, for a link.
+
+## Accessibility
+
+- A `<button>`: Enter and Space press it, and it's in the tab order. Focus shows a ring.
+- An icon-only button needs `aria-label` ("Settings", "Copy token"); its icon is decoration.
+- Where every row has the same button ("Remove"), name each for its row: `aria-label="Remove Acme Supply"`.
+- A disabled button can't take focus. When people need to know why it's disabled, say so next to it.
+
+## House rules
+
+- One main (default) action per view.
+- Destructive actions go through [ConfirmButton](/design-system/components/confirm-button).
+- Navigation is a link, never a button with `router.push` in its `onClick`.
+- Every clickable thing gets the pointer cursor, from `globals.css`; don't add `cursor-pointer`.

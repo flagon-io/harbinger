@@ -1,0 +1,80 @@
+---
+title: Toggle Group
+description: A set of toggles where one, or several, stay pressed.
+kind: reference
+owner: "@syntaqx"
+reviewed: 2026-12-08
+---
+
+<ComponentPreview name="toggle-group/demo" />
+
+A toggle group picks one of a few options, or several, and shows the choice as pressed buttons: a list's layout, a
+range, which columns show. Like a toggle, it applies as it's pressed.
+
+**Not for:** a choice in a form; that's a Radio Group, or a
+Select past five or so options. Switching between panels of content is
+Tabs.
+
+```tsx
+import { ToggleGroup, ToggleGroupItem } from "@harbinger/ui/components/ui/toggle-group";
+```
+
+## Variants
+
+<VariantsGrid>
+  <ComponentPreview name="toggle-group/default" title="Default" />
+  <ComponentPreview name="toggle-group/outline" title="Outline" />
+</VariantsGrid>
+
+## Sizes
+
+<ComponentPreview name="toggle-group/sizes" />
+
+## Examples
+
+### Joined
+
+<ComponentPreview name="toggle-group/joined" />
+
+### Several at once
+
+<ComponentPreview name="toggle-group/multiple" />
+
+## Props
+
+<PropsTable
+  of="ToggleGroup"
+  props={[
+    { name: "value", type: "string[]", description: "The pressed items' values, when you control it." },
+    { name: "defaultValue", type: "string[]", description: "The items pressed to begin with." },
+    { name: "onValueChange", type: "(value: string[]) => void", description: "Called as the choice changes." },
+    { name: "multiple", type: "boolean", default: "false", description: "Whether several can be pressed at once." },
+    { name: "variant", type: '"default" | "outline"', default: '"default"', description: "Every item's look." },
+    { name: "size", type: '"sm" | "default" | "lg"', default: '"default"', description: "Every item's height." },
+    {
+      name: "spacing",
+      type: "number",
+      default: "2",
+      description: "The gap between items, in spacing units; 0 joins them.",
+    },
+    {
+      name: "orientation",
+      type: '"horizontal" | "vertical"',
+      default: '"horizontal"',
+      description: "Which way they run, and which arrow keys move between them.",
+    },
+  ]}
+/>
+
+Each `ToggleGroupItem` takes a `value`, and `disabled`. Base UI's
+[Toggle Group](https://base-ui.com/react/components/toggle-group) has the rest.
+
+## Accessibility
+
+- One tab stop for the group; the arrow keys move between items, and Enter or Space presses one.
+- Give the group an `aria-label` ("Layout"), and every icon-only item its own.
+
+## House rules
+
+- Two to five options. More is a Select.
+- The value is always an array, even for a single choice.

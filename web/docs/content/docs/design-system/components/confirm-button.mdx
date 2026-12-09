@@ -1,0 +1,100 @@
+---
+title: ConfirmButton
+description: A button for what can't be undone, which asks first and reports what went wrong.
+kind: reference
+owner: "@syntaqx"
+reviewed: 2026-12-08
+---
+
+<ComponentPreview name="confirm-button/demo" />
+
+Ours. A ConfirmButton asks before it acts, in shadcn's Alert Dialog, then runs
+its `action` with the dialog still open and its button busy. It closes only once the action has worked, then calls
+`onConfirmed`: a toast, and focus somewhere that still exists. If the action fails, the dialog shows why, with the
+request ID, to try again or cancel.
+
+Use it for revoking, removing, deleting, signing out others: anything that can't be undone, or that interrupts someone
+else.
+
+**Not for:** what can be undone; act at once and offer the undo in a toast. A
+choice that needs more than yes or no is a Dialog with a form.
+
+```tsx
+import { ConfirmButton, type ActionError } from "@harbinger/ui/components/confirm-button";
+```
+
+## Variants
+
+<ComponentPreview name="confirm-button/variants" />
+
+The trigger takes Button's `variant` and `size`, outline and small by default, to sit at the end of a row. The confirm
+button in the dialog is destructive, unless `destructive={false}`.
+
+## Examples
+
+### When it fails
+
+The action returns what went wrong, or `undefined` once it's done. The dialog stays open and says so.
+
+<ComponentPreview name="confirm-button/failure" />
+
+### Worth confirming, destroying nothing
+
+<ComponentPreview name="confirm-button/not-destructive" />
+
+### One per row
+
+<ComponentPreview name="confirm-button/in-a-row" />
+
+## Props
+
+<PropsTable
+  props={[
+    { name: "label", type: "string", description: 'The button\'s text: the verb ("Revoke").' },
+    { name: "title", type: "string", description: "The dialog's question, naming the thing: Revoke “Deploy script”?" },
+    { name: "description", type: "string", description: "What happens, and that it can't be undone." },
+    { name: "confirm", type: "string", description: 'The dialog\'s button: the verb and the thing ("Revoke token").' },
+    {
+      name: "action",
+      type: "() => Promise<ActionError | undefined>",
+      description: "Does it. Returns { message, requestId? } on failure, undefined once it's done.",
+    },
+    {
+      name: "onConfirmed",
+      type: "() => void",
+      description: "After it worked and the dialog closed: a toast, and focus.",
+    },
+    {
+      name: "destructive",
+      type: "boolean",
+      default: "true",
+      description: "Whether the confirm button is destructive.",
+    },
+    { name: "variant", type: "Button's variant", default: '"outline"', description: "The trigger's variant." },
+    { name: "size", type: "Button's size", default: '"sm"', description: "The trigger's size." },
+    {
+      name: "ariaLabel",
+      type: "string",
+      description: 'The trigger\'s name, starting with its label: "Revoke Deploy script".',
+    },
+    { name: "id", type: "string", description: "The trigger's id, for ariaLabelledBy." },
+    { name: "ariaLabelledBy", type: "string", description: "The trigger's own id, then the row's title's." },
+  ]}
+/>
+
+## Accessibility
+
+- The dialog is an alert dialog: focus moves into it, Escape cancels (unless the action is running), and focus goes
+  back to the trigger when it's cancelled.
+- When the action works, the trigger is often gone with its row. Move focus in `onConfirmed` to something that's still
+  there, such as the list's heading (SettingsSection's takes focus).
+- Where every row reads "Revoke", name each for its row with `ariaLabel`, or `id` and `ariaLabelledBy`, keeping the
+  visible label first so speaking it still finds the button.
+- The error is `role="alert"`, so it's announced as it appears.
+
+## House rules
+
+- Every destructive action goes through ConfirmButton. Never a plain button that acts on the first click.
+- The title names the thing; the description says what happens and that it can't be undone; the confirm button
+  repeats the verb.
+- Confirmation is a toast after it closes, never text in the dialog.

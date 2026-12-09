@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
+import { GalleryToaster } from "@/components/gallery/toaster";
 import { getMDXComponents } from "@/components/mdx";
 import { Columns } from "@/components/site/columns";
 import { PageActions } from "@/components/site/page-actions";
@@ -46,6 +47,8 @@ export default async function Page(props: PageProps<"/[...slug]">) {
           <MDX components={getMDXComponents()} />
         </div>
       </article>
+      {/* The design system's live examples raise toasts, as the product's pages do. */}
+      {section?.url === "/design-system" && <GalleryToaster />}
     </Columns>
   );
 }

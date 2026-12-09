@@ -1,0 +1,71 @@
+---
+title: Toggle
+description: A button that stays pressed, for an on or off state that applies at once.
+kind: reference
+owner: "@syntaqx"
+reviewed: 2026-12-08
+---
+
+<ComponentPreview name="toggle/demo" />
+
+A toggle is a button with two states, pressed or not, that takes effect as it's pressed: pin to the sidebar, show
+archived records, bold. It reads as a tool, not a setting.
+
+**Not for:** a setting saved with a form or applied as a preference; that's a
+Switch or a Checkbox. One choice of several
+is a [Toggle Group](/design-system/components/toggle-group).
+
+```tsx
+import { Toggle } from "@harbinger/ui/components/ui/toggle";
+```
+
+## Variants
+
+<VariantsGrid>
+  <ComponentPreview name="toggle/default" title="Default" />
+  <ComponentPreview name="toggle/outline" title="Outline" />
+</VariantsGrid>
+
+## Sizes
+
+<ComponentPreview name="toggle/sizes" />
+
+## Examples
+
+### With text, controlled
+
+<ComponentPreview name="toggle/with-text" />
+
+### Disabled
+
+<ComponentPreview name="toggle/disabled" />
+
+## Props
+
+<PropsTable
+  props={[
+    { name: "variant", type: '"default" | "outline"', default: '"default"', description: "With a border, or without." },
+    { name: "size", type: '"sm" | "default" | "lg"', default: '"default"', description: "Its height." },
+    { name: "pressed", type: "boolean", description: "Whether it's pressed, when you control it." },
+    { name: "defaultPressed", type: "boolean", default: "false", description: "Whether it starts pressed." },
+    {
+      name: "onPressedChange",
+      type: "(pressed: boolean) => void",
+      description: "Called as it's pressed or released.",
+    },
+    { name: "disabled", type: "boolean", default: "false", description: "Can't be pressed." },
+  ]}
+/>
+
+Base UI's [Toggle](https://base-ui.com/react/components/toggle) has the rest.
+
+## Accessibility
+
+- A `<button>` with `aria-pressed`: Enter and Space toggle it, and a screen reader says "pressed" or "not pressed".
+- Its name doesn't change with its state: "Pin to sidebar", pressed or not. Never a label that flips ("Pin", "Unpin"),
+  which would read as "Unpin, pressed".
+- Icon-only toggles need an `aria-label`.
+
+## House rules
+
+- A toggle acts at once. If the change needs saving, it's a field in a form, not a toggle.

@@ -1,0 +1,75 @@
+---
+title: Button Group
+description: Buttons that belong together, joined into one control.
+kind: reference
+owner: "@syntaqx"
+reviewed: 2026-12-08
+---
+
+<ComponentPreview name="button-group/demo" />
+
+A button group joins related actions so they read as one control: a split button, a toolbar's set, an input and its
+button. It only lays them out; each button is still its own.
+
+**Not for:** choosing one of several, where the choice stays pressed; that's a
+[Toggle Group](/design-system/components/toggle-group). Unrelated actions sit apart, with a gap.
+
+```tsx
+import { ButtonGroup, ButtonGroupSeparator, ButtonGroupText } from "@harbinger/ui/components/ui/button-group";
+```
+
+## Orientation
+
+<VariantsGrid>
+  <ComponentPreview name="button-group/horizontal" title="Horizontal" />
+  <ComponentPreview name="button-group/vertical" title="Vertical" />
+</VariantsGrid>
+
+## Examples
+
+### Split button
+
+The usual action, and a menu of the rest. Between solid buttons, `ButtonGroupSeparator` draws the line a border would.
+
+<ComponentPreview name="button-group/split" />
+
+### With an input
+
+<ComponentPreview name="button-group/with-input" />
+
+### With text
+
+`ButtonGroupText` holds a label or a count inside the group.
+
+<ComponentPreview name="button-group/with-text" />
+
+## Props
+
+<PropsTable
+  of="ButtonGroup"
+  props={[
+    {
+      name: "orientation",
+      type: '"horizontal" | "vertical"',
+      default: '"horizontal"',
+      description: "Which way the buttons run.",
+    },
+    { name: "aria-label", type: "string", description: "What the group is, when it isn't clear from its buttons." },
+  ]}
+/>
+
+`ButtonGroupText` takes a `render` prop (Base UI) to be a `<label>` or another element; `ButtonGroupSeparator` is a
+Separator. shadcn's
+[Button Group](https://ui.shadcn.com/docs/components/base/button-group) has the rest.
+
+## Accessibility
+
+- The group is `role="group"`. Give it an `aria-label` when its purpose isn't obvious from its buttons ("Record
+  actions").
+- Each button is in the tab order on its own. For one tab stop and arrow keys between items, use a Toggle Group.
+- An input in a group still needs its own name, a label or `aria-label`.
+
+## House rules
+
+- Only related actions; a group of one is a button.
+- A group's buttons share a variant. Mixing default and outline inside one reads as two controls.

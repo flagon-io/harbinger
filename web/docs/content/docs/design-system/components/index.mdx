@@ -1,0 +1,52 @@
+---
+title: Components
+description: Every component in the design system, live, grouped by what it's for, and how to add to them.
+kind: reference
+owner: "@syntaqx"
+reviewed: 2026-12-08
+---
+
+`@harbinger/ui` holds every shadcn/ui component, on Base UI, added ahead of need so a feature never waits on one, and
+ours beside them where shadcn has none. Each has a page: what it's for and what to use instead, a live preview with its
+code, its variants, examples from Harbinger's own screens, the props that matter and what it needs to be accessible.
+Import each from its own path:
+
+```tsx
+import { Button } from "@harbinger/ui/components/ui/button"; // shadcn's
+import { FormField } from "@harbinger/ui/components/form-field"; // ours
+```
+
+## Actions
+
+<ComponentGrid group="Actions" />
+
+## shadcn's stay shadcn's
+
+shadcn's files are never edited: `components/ui/`, `src/hooks/`, `lib/utils` and `lib/highlighter` stay exactly as
+its CLI writes them, so updating is `shadcn add --all --overwrite` and nothing of ours is lost or argued over again.
+Prettier and our lint skip them. What we want different goes on top, never inside:
+
+- **A look**: a token in `globals.css` (every component reads only variables), or a rule there. Plain CSS outside any
+  layer outranks Tailwind's utilities, which is how every clickable thing gets the pointer cursor shadcn leaves off.
+- **A behavior or a default**: a component of ours in `@harbinger/ui/components` that wraps shadcn's.
+- **A component shadcn has none of**: ours, in `@harbinger/ui/components`, in the same style.
+
+## Adding or updating
+
+From `web/ui`, with shadcn's CLI (a pinned dependency):
+
+```sh
+pnpm exec shadcn add <component>              # one more
+pnpm exec shadcn add --all --overwrite --yes  # every one, to shadcn's latest
+```
+
+Overwriting touches only shadcn's files; check that `package.json` and `globals.css`, which are ours, come out unchanged.
+
+A new component, shadcn's or ours, needs its page here in the same change; the docs' tests fail without one:
+
+1. Its examples, a file each, in `web/docs/examples/<component>/`: a default export that renders it, written as
+   product code would be, since the file is both what the preview draws and the code shown beside it.
+2. Its page, `content/docs/design-system/components/<component>.mdx`, showing each example with
+   `<ComponentPreview name="<component>/<example>" />`, and its variants side by side in a `<VariantsGrid>`. The
+   props that matter go in a `<PropsTable>`; link to Base UI's or shadcn's docs for the rest.
+3. Its place in this folder's `meta.json`, under its group, which puts it in the sidebar and on this page.
