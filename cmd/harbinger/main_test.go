@@ -46,9 +46,9 @@ func TestMigrateFailsClosed(t *testing.T) {
 	}
 }
 
-// So does serving, without each setting it needs: the origin lock (ORIGIN_LOCK, a mode or "off"), the email it sends,
-// where new passwords are checked against breaches, error tracking (POSTHOG_KEY, a key or "off"), and the app role's
-// connection.
+// So does serving, without each setting it needs: the origin lock (ORIGIN_LOCK, a mode or "off"), the email it sends
+// (MAIL_FROM, and RESEND_API_KEY here, where SMTP_URL would do), where new passwords are checked against breaches,
+// error tracking (POSTHOG_KEY, a key or "off"), and the app role's connection.
 func TestServeFailsClosed(t *testing.T) {
 	t.Parallel()
 	env := map[string]string{"APP_ENV": "staging", "PORT": "8080", "PUBLIC_URL": "https://api.example.test",
@@ -65,6 +65,9 @@ func TestServeFailsClosed(t *testing.T) {
 		if missing == "PWNED_PASSWORDS_URL" {
 			env[missing] = "https://pwned.example.test"
 		}
+		if missing == "MAIL_FROM" {
+			env[missing] = "hello@example.test"
+		}
 	}
 }
 
@@ -73,7 +76,7 @@ func TestServeFailsClosed(t *testing.T) {
 func TestServeChecksStorageWhenConfigured(t *testing.T) {
 	t.Parallel()
 	env := map[string]string{"APP_ENV": "staging", "PORT": "8080", "PUBLIC_URL": "https://api.example.test",
-		"MCP_PUBLIC_URL": "https://mcp.example.test", "MAIL_FROM": "set", "RESEND_API_KEY": "set", "PWNED_PASSWORDS_URL": "https://pwned.example.test",
+		"MCP_PUBLIC_URL": "https://mcp.example.test", "MAIL_FROM": "hello@example.test", "RESEND_API_KEY": "set", "PWNED_PASSWORDS_URL": "https://pwned.example.test",
 		"POSTHOG_KEY": "off", "ORIGIN_LOCK": "off"}
 	if err := serve(t.Context(), func(k string) string { return env[k] }, keepDefault); err == nil ||
 		!strings.Contains(err.Error(), "DATABASE_URL") {
@@ -91,7 +94,7 @@ func TestServeRefusesABadPwnedPasswordsURL(t *testing.T) {
 	t.Parallel()
 	for _, bad := range []string{"pwned.example.test", "ftp://pwned.example.test", "https://pwned.example.test/range"} {
 		env := map[string]string{"APP_ENV": "staging", "PORT": "8080", "PUBLIC_URL": "https://api.example.test",
-			"MCP_PUBLIC_URL": "https://mcp.example.test", "MAIL_FROM": "set", "RESEND_API_KEY": "set", "PWNED_PASSWORDS_URL": bad,
+			"MCP_PUBLIC_URL": "https://mcp.example.test", "MAIL_FROM": "hello@example.test", "RESEND_API_KEY": "set", "PWNED_PASSWORDS_URL": bad,
 			"ORIGIN_LOCK": "off"}
 		err := serve(t.Context(), func(k string) string { return env[k] }, keepDefault)
 		if err == nil || !strings.Contains(err.Error(), "PWNED_PASSWORDS_URL") {

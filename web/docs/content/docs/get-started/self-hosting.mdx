@@ -20,7 +20,8 @@ enterprise edition. Harbinger Cloud is the same code, run by us.
 ## What you bring
 
 - **AI keys**, from the model providers you choose.
-- **A [Resend](https://resend.com) account** (`RESEND_API_KEY`, and `MAIL_FROM` on a domain verified there), for sign-in codes, invitations and notifications.
+- **A way to send email**, for sign-in codes, invitations and notifications: any SMTP server (`SMTP_URL`), or a
+  [Resend](https://resend.com) account (`RESEND_API_KEY`), with `MAIL_FROM` on a domain it may send from.
 - **Storage compatible with S3** for files such as avatars (`AWS_ENDPOINT_URL_S3`, `BUCKET_NAME` and its keys). Without it, avatars are off and everything else works.
 - **A [PostHog](https://posthog.com) project, or none.** Error tracking, analytics and session replay go to PostHog: set
   `POSTHOG_KEY` to the project's key and `POSTHOG_HOST` to where it is (`https://us.i.posthog.com`,

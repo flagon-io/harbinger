@@ -7,9 +7,11 @@ import (
 	"mime"
 	"mime/multipart"
 	"mime/quotedprintable"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	netmail "net/mail"
+	"net/textproto"
 	"strings"
 	"testing"
 
@@ -19,19 +21,162 @@ import (
 func TestFromEnvFailsClosed(t *testing.T) {
 	t.Parallel()
 	env := func(vars map[string]string) func(string) string { return func(k string) string { return vars[k] } }
-	if _, err := FromEnv(env(nil), config.EnvLocal); err != nil {
-		t.Errorf("local needs nothing: %v", err)
+	s, err := FromEnv(env(nil), config.EnvLocal)
+	if smtp, ok := s.(SMTP); err != nil || !ok || smtp.Addr != "127.0.0.1:1025" {
+		t.Errorf("local needs nothing, and sends to Mailpit: %v %v", s, err)
+	}
+	s, err = FromEnv(env(map[string]string{"SMTP_URL": "smtp://mail.test:2525"}), config.EnvLocal)
+	if smtp, ok := s.(SMTP); err != nil || !ok || smtp.Addr != "mail.test:2525" {
+		t.Errorf("local with SMTP_URL: %v %v", s, err)
 	}
 	if _, err := FromEnv(env(map[string]string{"RESEND_API_KEY": "k"}), config.EnvStaging); err == nil {
 		t.Error("staging without MAIL_FROM: want an error")
 	}
-	_, err := FromEnv(env(map[string]string{"MAIL_FROM": "a@b.test"}), config.EnvProduction)
-	if err == nil || !strings.Contains(err.Error(), "RESEND_API_KEY") {
-		t.Errorf("production without RESEND_API_KEY: %v", err)
+	_, err = FromEnv(env(map[string]string{"MAIL_FROM": "a@b.test"}), config.EnvProduction)
+	if err == nil || !strings.Contains(err.Error(), "RESEND_API_KEY") || !strings.Contains(err.Error(), "SMTP_URL") {
+		t.Errorf("production with neither RESEND_API_KEY nor SMTP_URL: %v", err)
 	}
-	s, err := FromEnv(env(map[string]string{"MAIL_FROM": "a@b.test", "RESEND_API_KEY": "k"}), config.EnvStaging)
+	both := map[string]string{"MAIL_FROM": "a@b.test", "RESEND_API_KEY": "k", "SMTP_URL": "smtp://mail.test"}
+	if _, err := FromEnv(env(both), config.EnvProduction); err == nil {
+		t.Error("both: want an error, as it can't say which was meant")
+	}
+	_, err = FromEnv(env(map[string]string{"MAIL_FROM": "not an address", "RESEND_API_KEY": "k"}), config.EnvProduction)
+	if err == nil || !strings.Contains(err.Error(), "MAIL_FROM") {
+		t.Errorf("a MAIL_FROM that isn't an address: %v", err)
+	}
+	s, err = FromEnv(env(map[string]string{"MAIL_FROM": "a@b.test", "RESEND_API_KEY": "k"}), config.EnvStaging)
 	if _, ok := s.(Resend); err != nil || !ok {
 		t.Errorf("staging: %T %v, want Resend", s, err)
+	}
+	s, err = FromEnv(env(map[string]string{"MAIL_FROM": "a@b.test", "SMTP_URL": "smtps://mail.test"}), config.EnvProduction)
+	if smtp, ok := s.(SMTP); err != nil || !ok || smtp.Addr != "mail.test:465" || !smtp.TLS {
+		t.Errorf("production with SMTP_URL: %#v %v, want SMTP over TLS", s, err)
+	}
+}
+
+// SMTP_URL takes smtp:// or smtps://, a host, a port that defaults by scheme, and a user and password; anything else is
+// refused by an error that names the setting and what it takes, never the value, which can hold a password.
+func TestParseSMTPURL(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		raw, addr string
+		tls, auth bool
+	}{
+		{"smtp://mail.test", "mail.test:587", false, false},
+		{"smtp://mail.test:2525", "mail.test:2525", false, false},
+		{"smtps://mail.test", "mail.test:465", true, false},
+		{"smtp://user%40x.test:p%40ss@mail.test/", "mail.test:587", false, true},
+		{"smtp://[::1]:1025", "[::1]:1025", false, false},
+	} {
+		s, err := ParseSMTPURL(c.raw, "a@x.test")
+		if err != nil || s.Addr != c.addr || s.TLS != c.tls || (s.Auth != nil) != c.auth {
+			t.Errorf("%s: %#v %v", c.raw, s, err)
+		}
+	}
+	for _, raw := range []string{"mail.test", "http://hunter2@mail.test", "smtp://hunter2@", "smtp://u:hunter2@mail.test/x",
+		"smtp://u:hunter2@mail.test?x=1", "smtp://u:hunter2@mail.test:%zz", ":hunter2"} {
+		_, err := ParseSMTPURL(raw, "a@x.test")
+		if err == nil || !strings.HasPrefix(err.Error(), "SMTP_URL ") || strings.Contains(err.Error(), "hunter2") {
+			t.Errorf("%s: %v, want an error naming SMTP_URL alone", raw, err)
+		}
+	}
+}
+
+// An SMTP server that takes one message: no TLS, and AUTH PLAIN when auth is true. It returns its address and what
+// it was sent, once the client has quit.
+func fakeSMTP(t *testing.T, auth bool) (string, <-chan string) {
+	t.Helper()
+	l, err := new(net.ListenConfig).Listen(t.Context(), "tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = l.Close() })
+	got := make(chan string, 1)
+	go func() {
+		conn, err := l.Accept()
+		if err != nil {
+			return
+		}
+		defer func() { _ = conn.Close() }()
+		tp := textproto.NewConn(conn)
+		var log strings.Builder
+		_ = tp.PrintfLine("220 fake ESMTP")
+		for {
+			line, err := tp.ReadLine()
+			if err != nil {
+				got <- log.String()
+				return
+			}
+			log.WriteString(line + "\n")
+			switch verb := strings.ToUpper(strings.SplitN(line, " ", 2)[0]); verb {
+			case "EHLO":
+				if auth {
+					_ = tp.PrintfLine("250-fake\r\n250 AUTH PLAIN")
+				} else {
+					_ = tp.PrintfLine("250 fake")
+				}
+			case "AUTH":
+				_ = tp.PrintfLine("235 ok")
+			case "DATA":
+				_ = tp.PrintfLine("354 go on")
+				data, _ := tp.ReadDotBytes()
+				log.Write(data)
+				_ = tp.PrintfLine("250 queued")
+			case "QUIT":
+				_ = tp.PrintfLine("221 bye")
+				got <- log.String()
+				return
+			default:
+				_ = tp.PrintfLine("250 ok")
+			}
+		}
+	}()
+	return l.Addr().String(), got
+}
+
+// A message goes to the server from MAIL_FROM's address to its recipient, with a Date and a Message-ID on the
+// sender's domain; with a user, it signs in first.
+func TestSMTPSend(t *testing.T) {
+	t.Parallel()
+	for _, auth := range []bool{false, true} {
+		addr, got := fakeSMTP(t, auth)
+		raw := "smtp://" + addr
+		if auth {
+			raw = "smtp://user:secret@" + addr
+		}
+		s, err := ParseSMTPURL(raw, "Harbinger <hello@x.test>")
+		if err != nil {
+			t.Fatal(err)
+		}
+		// PLAIN, over a connection without TLS, only to this machine: the fake server's 127.0.0.1.
+		if err := s.Send(t.Context(), Message{To: "a@x.test", Subject: "Hi", Text: "Hello.\n"}); err != nil {
+			t.Fatalf("auth %v: %v", auth, err)
+		}
+		log := <-got
+		for _, want := range []string{"MAIL FROM:<hello@x.test>", "RCPT TO:<a@x.test>", "Message-ID: <", "@x.test>",
+			"Date: ", "Hello."} {
+			if !strings.Contains(log, want) {
+				t.Errorf("auth %v: sent %q, want %q in it", auth, log, want)
+			}
+		}
+		if strings.Contains(log, "AUTH PLAIN") != auth {
+			t.Errorf("auth %v: sent %q", auth, log)
+		}
+	}
+}
+
+// With a user, a server that doesn't offer AUTH is refused rather than sent to unsigned; the error never quotes the
+// password.
+func TestSMTPAuthMissing(t *testing.T) {
+	t.Parallel()
+	addr, _ := fakeSMTP(t, false)
+	s, err := ParseSMTPURL("smtp://user:hunter2@"+addr, "hello@x.test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = s.Send(t.Context(), Message{To: "a@x.test", Subject: "Hi", Text: "Hello."})
+	if err == nil || !strings.Contains(err.Error(), "AUTH") || strings.Contains(err.Error(), "hunter2") {
+		t.Errorf("%v, want a refusal without the password", err)
 	}
 }
 
