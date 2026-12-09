@@ -1,0 +1,54 @@
+---
+title: LocalTime
+description: A moment, shown in the reader's own time zone and words.
+kind: reference
+owner: "@syntaqx"
+reviewed: 2026-12-08
+---
+
+<ComponentPreview name="local-time/demo" />
+
+Ours. LocalTime shows a moment the API sent (UTC, RFC 3339) in the reader's own time zone and locale: "Dec 8, 2026,
+9:30 AM". The server can't know either, so it renders the moment in UTC, saying so, and the browser puts it in local
+time as it hydrates, at about the same width, so nothing moves. The `<time>` carries the exact moment for machines, and
+its full form as a title for anyone who hovers.
+
+**Not for:** a date someone picks; that's a [Calendar](/design-system/components/calendar). A date without a time zone
+(a birthday, a due date that's a day) is a plain date, not a moment.
+
+```tsx
+import { LocalTime } from "@harbinger/ui/components/local-time";
+```
+
+## Variants
+
+<VariantsGrid>
+  <ComponentPreview name="local-time/date" title="Date" />
+  <ComponentPreview name="local-time/with-time" title="With the time" />
+</VariantsGrid>
+
+## Examples
+
+### In a list of facts
+
+<ComponentPreview name="local-time/in-a-fact-list" />
+
+## Props
+
+<PropsTable
+  props={[
+    { name: "value", type: "string", description: "The moment, as the API sends it: RFC 3339, in UTC." },
+    { name: "withTime", type: "boolean", default: "false", description: "Shows the time of day as well as the date." },
+  ]}
+/>
+
+## Accessibility
+
+- It's a `<time dateTime>`: the exact moment is in the markup.
+- The title gives the full date and time with its zone, on hover. It isn't the only way to get it: anything that
+  matters to the minute is shown `withTime`.
+
+## House rules
+
+- Every moment on a page is a LocalTime, never a string formatted on the server, which would be in the server's zone.
+- Medium dates ("Dec 8, 2026"); add the time where the hour matters (last active, signed in).

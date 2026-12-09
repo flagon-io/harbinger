@@ -1,0 +1,46 @@
+---
+title: Kbd
+description: A key, or a combination of keys, as someone would press it.
+kind: reference
+owner: "@syntaqx"
+reviewed: 2026-12-08
+---
+
+<ComponentPreview name="kbd/demo" />
+
+Kbd shows a keyboard shortcut: in help text, a tooltip, or on the button it presses. `KbdGroup` holds a combination.
+
+**Not for:** code or a value to copy; that's inline `<code>` or a [Code Block](/design-system/components/code-block).
+
+```tsx
+import { Kbd, KbdGroup } from "@harbinger/ui/components/ui/kbd";
+```
+
+## Examples
+
+### One key
+
+<ComponentPreview name="kbd/single" />
+
+### On a button
+
+<ComponentPreview name="kbd/in-a-button" />
+
+### In a tooltip
+
+<ComponentPreview name="kbd/in-a-tooltip" />
+
+## Props
+
+Both are `<kbd>` elements and take its props. Inside a [Tooltip](/design-system/components/tooltip) it inverts to
+match. shadcn's [Kbd](https://ui.shadcn.com/docs/components/base/kbd) has the rest.
+
+## Accessibility
+
+- A shortcut shown on a control is announced through `aria-keyshortcuts` on the control ("Control+K"); hide the visual
+  keys from screen readers there (`aria-hidden`), so they aren't read twice.
+- Name keys as they're printed on the platform: Ctrl on Windows and Linux, ⌘ on a Mac.
+
+## House rules
+
+- Only for shortcuts that exist; a shortcut is never the only way to do something.

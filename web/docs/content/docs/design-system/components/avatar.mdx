@@ -1,0 +1,75 @@
+---
+title: Avatar
+description: A person's picture, or their initials when there's none.
+kind: reference
+owner: "@syntaqx"
+reviewed: 2026-12-08
+---
+
+<ComponentPreview name="avatar/demo" />
+
+An avatar shows who: a member in a list, a message's author, the account menu. It shows the picture someone uploaded,
+and their initials until it loads or when there isn't one.
+
+**Not for:** a workspace, which has its own mark; or an icon for a thing, which is just the icon.
+
+```tsx
+import {
+  Avatar,
+  AvatarBadge,
+  AvatarFallback,
+  AvatarGroup,
+  AvatarGroupCount,
+  AvatarImage,
+} from "@harbinger/ui/components/ui/avatar";
+```
+
+## Sizes
+
+<ComponentPreview name="avatar/sizes" />
+
+## Examples
+
+### With a picture
+
+<ComponentPreview name="avatar/with-image" />
+
+### With a badge
+
+<ComponentPreview name="avatar/with-badge" />
+
+### A group
+
+<ComponentPreview name="avatar/group" />
+
+## Props
+
+<PropsTable
+  of="Avatar"
+  props={[
+    { name: "size", type: '"sm" | "default" | "lg"', default: '"default"', description: "24, 32 or 40 pixels across." },
+  ]}
+/>
+
+<PropsTable
+  of="AvatarImage"
+  props={[
+    { name: "src", type: "string", description: "The picture. Until it loads, or if it fails, the fallback shows." },
+    { name: "alt", type: "string", description: "The person's name, or empty when it's written beside the avatar." },
+  ]}
+/>
+
+Base UI's [Avatar](https://base-ui.com/react/components/avatar) has the rest, such as the fallback's `delay`.
+
+## Accessibility
+
+- Beside the person's name, the avatar is decoration: `alt=""` on the image, and the initials are read as letters, so
+  nothing is lost if they're skipped.
+- Alone, it needs the name: `alt` on the image, or a label on what it's in.
+- A group says who's in it in one label (`role="img"` and `aria-label`), not a list of initials.
+- A badge's meaning (online, away) is said in text too; the dot is only a second signal.
+
+## House rules
+
+- Initials are two letters at most, from the person's name.
+- Pictures come from our own storage, never a hotlinked address.

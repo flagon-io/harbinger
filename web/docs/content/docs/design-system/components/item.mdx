@@ -1,0 +1,100 @@
+---
+title: Item
+description: A row for one thing in a list, its name, a line about it and its actions.
+kind: reference
+owner: "@syntaqx"
+reviewed: 2026-12-08
+---
+
+<ComponentPreview name="item/demo" />
+
+An item is one row of a list: a token, a session, a workspace, a member. It has room for media (an icon, an avatar),
+a title, a description and actions at its end, and it wraps well on a phone. The settings pages' lists are built from
+it.
+
+**Not for:** records compared field by field; that's a [Table](/design-system/components/table). A menu's entries are
+[Dropdown Menu](/design-system/components/dropdown-menu) items.
+
+```tsx
+import {
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemDescription,
+  ItemFooter,
+  ItemGroup,
+  ItemHeader,
+  ItemMedia,
+  ItemSeparator,
+  ItemTitle,
+} from "@harbinger/ui/components/ui/item";
+```
+
+## Variants
+
+<VariantsGrid>
+  <ComponentPreview name="item/default" title="Default" />
+  <ComponentPreview name="item/outline" title="Outline" />
+  <ComponentPreview name="item/muted" title="Muted" />
+</VariantsGrid>
+
+## Sizes
+
+<ComponentPreview name="item/sizes" />
+
+## Examples
+
+### A list
+
+<ComponentPreview name="item/group" align="start" />
+
+### A row that's a link
+
+<ComponentPreview name="item/as-link" align="start" />
+
+## Props
+
+<PropsTable
+  of="Item"
+  props={[
+    {
+      name: "variant",
+      type: '"default" | "outline" | "muted"',
+      default: '"default"',
+      description: "Its border and fill.",
+    },
+    { name: "size", type: '"default" | "sm" | "xs"', default: '"default"', description: "Its padding and gaps." },
+    {
+      name: "render",
+      type: "ReactElement",
+      description: "Renders it as another element (a link), keeping its look (Base UI).",
+    },
+  ]}
+/>
+
+<PropsTable
+  of="ItemMedia"
+  props={[
+    {
+      name: "variant",
+      type: '"default" | "icon" | "image"',
+      default: '"default"',
+      description: "An icon sized to the text, or an image cropped to a square.",
+    },
+  ]}
+/>
+
+shadcn's [Item](https://ui.shadcn.com/docs/components/base/item) has the rest.
+
+## Accessibility
+
+- `ItemGroup` is `role="list"`; each row inside it needs `role="listitem"` (or a wrapper with it), as in the list above.
+- A row whose actions read the same on every row names them for the row: `ariaLabelledBy` on a
+  [ConfirmButton](/design-system/components/confirm-button), the button's id then the title's.
+- A row that's a link renders the Item as the link, so the whole row is one target with one name; don't put buttons
+  inside it.
+
+## House rules
+
+- Settings lists are Items in a bordered list under a SettingsSection.
+- Destructive actions at a row's end are ConfirmButtons.

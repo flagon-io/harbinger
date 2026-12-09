@@ -1,0 +1,101 @@
+---
+title: Code Block
+description: Code or data shown to read and copy, with a title, actions and line marks.
+kind: reference
+owner: "@syntaqx"
+reviewed: 2026-12-08
+---
+
+<ComponentPreview name="code-block/demo" />
+
+A code block shows code someone will read or copy inside the product: a request to try, an app's configuration, the
+JSON a webhook sends. It has an optional header with a title and actions (a copy button), line numbers, and lines
+marked as added, removed or highlighted. It shows text as given; it doesn't highlight syntax itself.
+
+**Not for:** a secret shown once; that's NewSecret. A single value to copy is
+inline `<code>` with a [CopyButton](/design-system/components/copy-button). These docs' own code blocks are the site's,
+highlighted as they compile.
+
+```tsx
+import {
+  CodeBlock,
+  CodeBlockActions,
+  CodeBlockContent,
+  CodeBlockCopyButton,
+  CodeBlockFooter,
+  CodeBlockHeader,
+  CodeBlockLine,
+  CodeBlockTitle,
+} from "@harbinger/ui/components/ui/code-block";
+```
+
+## Variants
+
+<VariantsGrid>
+  <ComponentPreview name="code-block/default" title="Default" />
+  <ComponentPreview name="code-block/destructive" title="Destructive" />
+</VariantsGrid>
+
+## Sizes
+
+<ComponentPreview name="code-block/size-sm" />
+
+## Examples
+
+### Line numbers
+
+<ComponentPreview name="code-block/line-numbers" />
+
+### A change
+
+<ComponentPreview name="code-block/diff" />
+
+## Props
+
+<PropsTable
+  of="CodeBlock"
+  props={[
+    {
+      name: "variant",
+      type: '"default" | "destructive"',
+      default: '"default"',
+      description: "Destructive for an error's output.",
+    },
+    { name: "size", type: '"default" | "sm"', default: '"default"', description: "Its text and padding." },
+  ]}
+/>
+
+<PropsTable
+  of="CodeBlockContent"
+  props={[
+    { name: "lineNumbers", type: "boolean", default: "false", description: "Numbers each line of a string child." },
+    { name: "startLine", type: "number", default: "1", description: "The first line's number." },
+    { name: "wrap", type: "boolean", default: "false", description: "Wraps long lines instead of scrolling sideways." },
+  ]}
+/>
+
+<PropsTable
+  of="CodeBlockLine"
+  props={[
+    {
+      name: "variant",
+      type: '"default" | "added" | "removed" | "highlighted"',
+      default: '"default"',
+      description: "How the line is marked; added and removed carry a + or − too.",
+    },
+  ]}
+/>
+
+`CodeBlockCopyButton` takes `value`, what it copies, and Button's props. shadcn's
+[Code Block](https://ui.shadcn.com/docs/components/base/code-block) has the rest.
+
+## Accessibility
+
+- The content is focusable (`tabIndex={0}`), so a keyboard can scroll it sideways; its focus ring is drawn on the block.
+- The copy button says "Copied" in a live region once it's done.
+- Added and removed lines carry a + or − as well as their color.
+
+## House rules
+
+- Copy goes through `CodeBlockCopyButton`, never a toast.
+- Examples use the real address and `$HARBINGER_TOKEN` in place of a token, never a real one.

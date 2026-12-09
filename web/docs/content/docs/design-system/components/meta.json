@@ -42,6 +42,17 @@
     "menubar",
     "pagination",
     "tabs",
-    "sidebar"
+    "sidebar",
+    "---Data display---",
+    "table",
+    "card",
+    "item",
+    "avatar",
+    "badge",
+    "kbd",
+    "chart",
+    "code-block",
+    "carousel",
+    "local-time"
   ]
 }

@@ -1,0 +1,63 @@
+---
+title: Table
+description: Rows and columns of records, to scan and compare.
+kind: reference
+owner: "@syntaqx"
+reviewed: 2026-12-08
+---
+
+<ComponentPreview name="table/demo" align="start" />
+
+A table lays out records that share the same fields, a row each, so they can be scanned down a column and compared
+across: a workspace's members, records by status, a list someone will sort and act on. It's a real `<table>`, so its
+headers name its cells for a screen reader.
+
+**Not for:** a list where each row is one thing with a name, a line and an action, such as tokens, sessions or
+workspaces; that's an [Item](/design-system/components/item) list, which reads better on a phone. Facts about a single
+thing are a `FactList` (see SettingsSection). Layout is never a table.
+
+```tsx
+import {
+  Table,
+  TableBody,
+  TableCaption,
+  TableCell,
+  TableFooter,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@harbinger/ui/components/ui/table";
+```
+
+## Examples
+
+### Totals in a footer
+
+<ComponentPreview name="table/with-footer" align="start" />
+
+### Row actions
+
+<ComponentPreview name="table/row-actions" align="start" />
+
+## Props
+
+Every part is the HTML element it's named for, styled, and takes that element's props: `Table` a `<table>` (in a
+container that scrolls sideways), `TableHead` a `<th>`, `TableCell` a `<td>`. A row with `data-state="selected"` is
+drawn as selected. shadcn's [Table](https://ui.shadcn.com/docs/components/base/table) has the rest, and its data table
+guide adds sorting and filtering with a table library when a list needs them.
+
+## Accessibility
+
+- Header cells are `<th>`; give a row header `scope="row"` when the first column names the row.
+- A caption (`TableCaption`) says what the table is. Where the page's heading already does, use `aria-labelledby` on the
+  table instead.
+- A column with no visible header (row actions) still has one for screen readers: `<span className="sr-only">`.
+- Each row's action button is named for its row ("Actions for Quarterly review").
+- On a narrow screen the table scrolls sideways in its container; keep the first column the one that names the row.
+
+## House rules
+
+- Times are [LocalTime](/design-system/components/local-time), never a formatted string.
+- Numbers align to the end of their column, with `tabular-nums`.
+- An empty table is an Empty state in its place, never a table with no rows.
+- Loading is a Skeleton drawn at the table's own size.
