@@ -1,0 +1,56 @@
+---
+title: Connect an MCP client
+description: Let an AI assistant work in Harbinger as you, in the workspaces you choose.
+kind: how-to
+owner: "@syntaqx"
+reviewed: 2026-12-08
+---
+
+Harbinger runs an MCP server, so an AI assistant or agent that speaks the Model Context Protocol can read and act in
+Harbinger as you. It's at `https://api.useharbinger.com/mcp` (once Harbinger is open; staging's is
+`https://api.useharbinger.dev/mcp`), over Streamable HTTP, protocol versions `2026-07-28` and `2025-11-25`.
+
+You never paste a token into the client. It signs you in the way any app does: you approve it in Harbinger, choose the
+workspaces it may reach, and can take it back at any time.
+
+## Add the server
+
+Any MCP client that takes a remote server over HTTP, and signs in with OAuth, connects the same way:
+
+1. Add a server of the HTTP (Streamable HTTP) kind, with the URL above. There's no key or header to set.
+2. Ask the client to sign in, or call any tool. The server answers `401`, telling the client where to authorize, and
+   the client opens Harbinger in your browser.
+3. Sign in to Harbinger if you aren't already, and review what the client asks for: its name and where it's from,
+   the [scopes](/api/reference/personal-access-tokens#list-scopes) it wants, and which of your workspaces it may
+   reach, some of them or all, including ones you join later. Nothing is ticked for you.
+4. Approve, and your browser goes back to the client, which can now call Harbinger's tools.
+
+In most clients that's two steps: add an HTTP MCP server named `harbinger` at `https://api.useharbinger.com/mcp`,
+then sign in when it asks.
+
+A client on your own computer that publishes no description of itself signs in as a generic local client. Harbinger
+says so when you approve it, since any program on the computer could claim that name: approve only what you just
+started.
+
+## What it can do
+
+The tools are Harbinger's own API operations, so each does exactly what its operation does, checked the same way:
+
+| Tool                                                           | Does                                        | Needs             |
+| -------------------------------------------------------------- | ------------------------------------------- | ----------------- |
+| `get-current-user`                                             | Reads you: your name and your addresses.    | `user:read`       |
+| [`list-workspaces`](/api/reference/workspaces#list-workspaces) | Lists the workspaces it may reach, by name. | `workspaces:read` |
+| [`get-workspace`](/api/reference/workspaces#get-workspace)     | Reads one of them, with your role in it.    | `workspaces:read` |
+
+A client sees only the tools its scopes allow. One that asks for a tool beyond them is told which scopes it needs, and
+can ask you to approve them. A workspace you didn't give it is answered as if it didn't exist, and so is one you've
+left. More tools arrive as the API grows.
+
+## Limits and taking it back
+
+Every request the client sends counts against the same limit as your own API requests: 5,000 an hour, whichever app
+or token makes them, so connecting assistants buys no more. Past it, the answer is `429`, with `Retry-After`.
+
+The client's access lasts an hour at a time and renews itself while you leave it approved. To take it back, revoke
+the app in Settings: its access ends at its next request. Narrowing what you gave it, a scope or a workspace, applies at
+once too.

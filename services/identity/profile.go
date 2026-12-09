@@ -26,7 +26,7 @@ func (s *Service) registerProfile(api huma.API) {
 	tags := []string{accountTag}
 	noStore := httpapi.NoStore()
 	huma.Register(api, huma.Operation{
-		OperationID: "get-current-user", Security: auth.User(scope.UserRead),
+		OperationID: "get-current-user", Security: auth.User(scope.UserRead), Extensions: httpapi.Tool(),
 		Method: http.MethodGet, Path: "/users/me", Tags: tags,
 		Middlewares: noStore,
 		Summary:     "Get yourself",
