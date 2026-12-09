@@ -1,6 +1,6 @@
 ---
 title: Typography
-description: Cormorant Garamond for the wordmark, and the product's own faces for everything else.
+description: Big Shoulders in capitals for display and the wordmark, Schibsted Grotesk for text, Azeret Mono for code.
 kind: reference
 owner: "@syntaqx"
 reviewed: 2026-12-08
@@ -8,10 +8,24 @@ reviewed: 2026-12-08
 
 import { Specimen, Wordmark } from "@/components/brand/specimens";
 
-## The wordmark's face
+Three faces, each with one job, all under the SIL Open Font License and loaded by the design system (`lib/fonts`):
 
-The name beside the mark is set in **Cormorant Garamond SemiBold**: a sharp, high-contrast serif whose fine hairlines
-and wedge-cut ascenders answer the blade.
+| Role                                     | Face                       | Token          |
+| ---------------------------------------- | -------------------------- | -------------- |
+| Display: marketing's headlines, the name | Big Shoulders, in capitals | `font-display` |
+| Text, the interface, a page's titles     | Schibsted Grotesk          | `font-sans`    |
+| Code and IDs                             | Azeret Mono                | `font-mono`    |
+
+## Display and the wordmark
+
+**Big Shoulders** is a condensed face drawn from street signage: tall, narrow and legible from far off. Set in capitals,
+ExtraBold, a headline reads as a sign, not a sentence.
+
+<Specimen>
+  <span className="type-display text-7xl leading-none">Your agents were expected.</span>
+</Specimen>
+
+The name beside the mark is set in it too, "HARBINGER" in ExtraBold capitals, a little open (0.025em).
 
 <Specimen ground="bone">
   {/* Its largest where there's room, and narrower than a phone's screen on one. */}
@@ -19,22 +33,34 @@ and wedge-cut ascenders answer the blade.
 </Specimen>
 
 `Wordmark` sets the word live in the face the `--font-wordmark` token names, and sizes the mark from that face's cap
-height, so changing the token is the whole of changing the face. The face is provisional; the files in
-[Downloads](/brand/downloads) and the emails' logo are outlined from it and are redrawn with it. Cormorant Garamond is
-under the SIL Open Font License.
+height, so changing the token is the whole of changing the face. The files in [Downloads](/brand/downloads) and the
+emails' logo are outlined from it.
 
-Don't set headlines or text in Cormorant Garamond to echo the wordmark; it's the logo's face, and using it elsewhere
-dilutes it.
+It's loud, so it's kept to the places meant to be loud: the marketing site's headlines, the wordmark, and the MCP
+page's headline. A reading surface, the docs or the app, never titles in it.
 
-## Everything else
+## Text and the interface
 
-Everything around the brand uses the product's faces, from the design system (`lib/fonts`):
+**Schibsted Grotesk** is a newspaper's grotesk, sturdy and slightly warm, with a real italic. It sets everything people
+read and use, and the titles of reading surfaces too, at a strong weight (`type-heading`), so a docs page or a settings
+page stays calm under the loud headline the marketing site wears.
 
-| Role                | Face           |
-| ------------------- | -------------- |
-| Titles and headings | Source Serif 4 |
-| Text and interface  | Inter          |
-| Code                | JetBrains Mono |
+<Specimen ground="bone">
+  <div className="flex max-w-xl flex-col gap-3">
+    <span className="type-heading text-4xl">Workspaces</span>
+    <span className="text-lg">
+      Everything in Harbinger happens in a workspace: its members, its modules and its data, kept apart from every
+      other.
+    </span>
+  </div>
+</Specimen>
+
+## Code and IDs
+
+**Azeret Mono** is wide and even, with the display face's square shoulders, for code, routes, IDs and status codes:
+`GET /workspaces/{workspaceId}/members`.
+
+## The name in text
 
 Write the name as **Harbinger**: one word, a capital H, never all capitals or lowercase in running text, and never
-with the mark standing in for its H.
+with the mark standing in for its H. The capitals are the wordmark's, not the name's.
