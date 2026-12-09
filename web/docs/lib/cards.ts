@@ -1,18 +1,27 @@
 // The docs' Open Graph cards: what each page's image says (its opengraph-image.tsx draws it with ogImage). Kept free
 // of Next.js, so node --test runs it as it is.
 
+import { type Environment, siteUrls } from "@harbinger/config";
+
 import { siteDescription } from "./metadata.ts";
 
-/** Where the cards say they're from: production's docs, whichever environment drew them. */
-export const cardSite = "docs.useharbinger.com";
+/**
+ * Where the cards say they're from: the docs of the environment drawing them (docs.useharbinger.dev on staging), so a
+ * link unfurls saying where it leads. Drawn as they're asked for, never at build: one image runs in every environment.
+ */
+export function cardSite(environment: Environment): string {
+  return new URL(siteUrls(environment).docs).host;
+}
 
 /** The site's card: the home page's, and every page's without one of its own. */
-export const siteCard = {
-  eyebrow: "Docs",
-  title: siteDescription.slice(0, siteDescription.indexOf(":")),
-  description: "How to use it, build on it and reach it from your code.",
-  site: cardSite,
-};
+export function siteCard(environment: Environment) {
+  return {
+    eyebrow: "Docs",
+    title: siteDescription.slice(0, siteDescription.indexOf(":")),
+    description: "How to use it, build on it and reach it from your code.",
+    site: cardSite(environment),
+  };
+}
 
 /** Where a page's card is drawn (app/og/[...slug]): /og, then the page's own path. */
 export function cardUrl(pageUrl: string): string {
@@ -25,8 +34,13 @@ export function pageOfCard(pathname: string): string | null {
 }
 
 /** A page's card: its section above its title, and its description under it. */
-export function pageCard(page: { title: string; description?: string; section?: string }) {
-  return { eyebrow: page.section, title: page.title, description: page.description, site: cardSite };
+export function pageCard(page: { title: string; description?: string; section?: string }, environment: Environment) {
+  return {
+    eyebrow: page.section,
+    title: page.title,
+    description: page.description,
+    site: cardSite(environment),
+  };
 }
 
 /** Markdown's inline marks taken off, as a card sets plain text: a link's text alone, code without its backticks. */

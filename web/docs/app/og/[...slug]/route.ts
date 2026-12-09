@@ -1,5 +1,6 @@
 import { connection } from "next/server";
 
+import { loadEnvironment } from "@harbinger/config";
 import { ogImage } from "@harbinger/ui/lib/og-image";
 
 import { cardHeaders, memo, pageCard } from "@/lib/cards";
@@ -17,11 +18,14 @@ export async function GET(_request: Request, { params }: RouteContext<"/og/[...s
   await connection();
   const page = source.getPage((await params).slug);
   if (!page || !isVisible(page.url)) return new Response("Not found", { status: 404 });
-  const card = pageCard({
-    title: page.data.title,
-    description: page.data.description,
-    section: sectionOf(page.url)?.title,
-  });
+  const card = pageCard(
+    {
+      title: page.data.title,
+      description: page.data.description,
+      section: sectionOf(page.url)?.title,
+    },
+    loadEnvironment(process.env),
+  );
   return new Response(await drawn(page.url, async () => (await ogImage(card)).arrayBuffer()), {
     headers: cardHeaders,
   });
