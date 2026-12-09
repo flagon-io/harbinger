@@ -5,7 +5,20 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { iconLayout, iconSmall, lockup, mark, markColors, markSmall, palette, productLockup } from "./brand.ts";
+import {
+  iconLayout,
+  iconSmall,
+  leadLayout,
+  leadLockup,
+  lockup,
+  mark,
+  markColors,
+  markSmall,
+  markStemRight,
+  palette,
+  productLockup,
+  wordmarkFace,
+} from "./brand.ts";
 
 const repo = new URL("../../../../", import.meta.url);
 const read = (path: string) => readFileSync(new URL(path, repo), "utf8");
@@ -96,6 +109,55 @@ test("the lockup's stems straddle the word's cap height", () => {
   const low = ((mark.height - Number(stem[1])) / mark.height) * lockup.markHeight;
   assert.ok(low > 0.95 && low < 1, `the stems' low corners at ${low.toFixed(3)} cap heights`);
   assert.ok(lockup.markHeight > 1 && lockup.markHeight < 1.1, `the peaks at ${lockup.markHeight} cap heights`);
+});
+
+// The blade's underside, from its point back to the left stem: the mark's last curve, sampled, in the mark's units.
+function bladeUnderside(steps = 200) {
+  const curve = /C[\d. ]+ ([\d.]+) ([\d.]+)C([\d. ]+)Z$/.exec(mark.d);
+  assert.ok(curve, "the blade's two curves");
+  const [x0, y0] = [Number(curve[1]), Number(curve[2])];
+  const [x1, y1, x2, y2, x3, y3] = curve[3].trim().split(/\s+/).map(Number);
+  return Array.from({ length: steps + 1 }, (_, i) => {
+    const t = i / steps;
+    const u = 1 - t;
+    return [
+      u ** 3 * x0 + 3 * u ** 2 * t * x1 + 3 * u * t ** 2 * x2 + t ** 3 * x3,
+      u ** 3 * y0 + 3 * u ** 2 * t * y1 + 3 * u * t ** 2 * y2 + t ** 3 * y3,
+    ];
+  });
+}
+
+test("the lead lockup's mark is the mark as drawn, a lead letter over the cap height", () => {
+  assert.ok(leadLockup.markHeight >= 1.2 && leadLockup.markHeight <= 1.4, `${leadLockup.markHeight} cap heights`);
+  const stem = new RegExp(`M52 6L${markStemRight} 0V${mark.height}H52Z`);
+  assert.match(mark.d, stem, "the right stem's outer edge is where the lead lockup measures from");
+  // The face's own space between an H and an A, so the word keeps its rhythm.
+  assert.ok(leadLockup.space > 0.1 && leadLockup.space < 0.14);
+  const { aOrigin, hMargin, stemRight } = leadLayout();
+  assert.ok(Math.abs(aOrigin + wordmarkFace.aBearing - stemRight - leadLockup.space) < 1e-9);
+  assert.ok(Math.abs(hMargin + wordmarkFace.hAdvance - aOrigin) < 1e-9);
+});
+
+// Past the right stem the blade's underside rises from the cap height: the A, set after it at the face's own spacing,
+// sits under it with room to spare. The A's outline, in cap heights from its foot: its left edge leaning in by the
+// shoulder at the cap height, then its flat top.
+test("the lead lockup's blade clears the A", () => {
+  const scale = leadLockup.markHeight / mark.height;
+  const foot = markStemRight * scale + leadLockup.space;
+  const aEdge = (h: number) => foot + wordmarkFace.aShoulder * Math.min(h, 1);
+  let nearest = Infinity;
+  for (const [x, y] of bladeUnderside()) {
+    const [bx, bh] = [x * scale, (mark.height - y) * scale];
+    if (x < markStemRight) continue;
+    assert.ok(bh > 0.99, `the blade's underside past the stem, ${bh.toFixed(3)} cap heights up, is over the A's top`);
+    // The nearest point of the A's left edge and top, sampled.
+    for (let i = 0; i <= 100; i++) {
+      const h = i / 100;
+      nearest = Math.min(nearest, Math.hypot(bx - aEdge(h), bh - h));
+      nearest = Math.min(nearest, Math.hypot(bx - (aEdge(1) + h * 0.3), bh - 1));
+    }
+  }
+  assert.ok(nearest > 0.1, `the blade clears the A by ${nearest.toFixed(3)} cap heights`);
 });
 
 test("the wordmark sets the name in the wordmark's capitals, ExtraBold", () => {
