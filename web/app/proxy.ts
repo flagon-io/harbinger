@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import {
+  appComingSoon,
   appComingSoonRedirect,
-  comingSoon,
   contentSecurityPolicy,
   createNonce,
   createRequestId,
@@ -12,6 +12,7 @@ import {
   signedInHintCookie,
   signedInHintName,
   signedInHintValue,
+  siteUrl,
   userContentOrigins,
 } from "@harbinger/config";
 import { analyticsSettings, ingestHeaders, ingestTarget, trailingSlashRedirect } from "@harbinger/config/analytics";
@@ -73,7 +74,8 @@ export default function proxy(request: NextRequest) {
   const slashless = trailingSlashRedirect(pathname);
   // A workspace's members or invitations under its settings, to the workspace's own page.
   const elsewhere = movedFromSettings(slashless ?? pathname) ?? slashless;
-  const closed = comingSoon(process.env) ? appComingSoonRedirect(pathname, environment) : null;
+  const closedTo = appComingSoon(process.env);
+  const closed = closedTo ? appComingSoonRedirect(pathname, closedTo) : null;
   let res: NextResponse;
   if (closed) {
     res = NextResponse.redirect(closed, 307);
@@ -94,15 +96,22 @@ export default function proxy(request: NextRequest) {
     if (session && refreshes) {
       res.cookies.set(SESSION_COOKIE, session, sessionCookie());
     }
-    const hint = signedInHint({
-      hasSession: Boolean(session),
-      hinted: request.cookies.has(signedInHintName),
-      refreshes,
-    });
+    // The hint is for the site alone: an install without one (SITE_PUBLIC_URL=none) has nothing to read it.
+    const hint =
+      siteUrl(process.env, "www") &&
+      signedInHint({
+        hasSession: Boolean(session),
+        hinted: request.cookies.has(signedInHintName),
+        refreshes,
+      });
     if (hint === "set") {
-      res.cookies.set(signedInHintName, signedInHintValue, signedInHintCookie(environment, SESSION_IDLE));
+      res.cookies.set(
+        signedInHintName,
+        signedInHintValue,
+        signedInHintCookie(siteUrl(process.env, "app"), SESSION_IDLE),
+      );
     } else if (hint === "end") {
-      res.cookies.delete({ name: signedInHintName, ...signedInHintCookie(environment, 0) });
+      res.cookies.delete({ name: signedInHintName, ...signedInHintCookie(siteUrl(process.env, "app"), 0) });
     }
   }
   for (const [name, value] of Object.entries(responseHeaders(environment))) {

@@ -28,7 +28,7 @@ export type { Account };
 type Placement = Pick<ComponentProps<typeof DropdownMenuContent>, "side" | "align">;
 
 // Your account, the same menu on every page you're signed in on, whatever opens it: who you are, your settings, the
-// theme, the docs, and signing out. A sidebar opens it from its footer (render and children, there). Wherever it
+// theme, the docs (where the install has them), and signing out. A sidebar opens it from its footer (render and children, there). Wherever it
 // is, it tells analytics who you are, by your ID alone, and forgets you as you sign out; what it shows of you is
 // private (data-private), masked in session replay.
 export function AccountMenuRoot({
@@ -38,7 +38,7 @@ export function AccountMenuRoot({
   children,
   side = "bottom",
   align = "end",
-}: { account: Account; docs: string; render: ReactElement; children: ReactNode } & Placement) {
+}: { account: Account; docs: string | null; render: ReactElement; children: ReactNode } & Placement) {
   const [pending, start] = useTransition();
   return (
     <DropdownMenu>
@@ -59,10 +59,12 @@ export function AccountMenuRoot({
             Settings
           </DropdownMenuItem>
           <ThemeSubmenu />
-          <DropdownMenuItem render={<a href={docs} />}>
-            <BookOpenIcon />
-            Docs
-          </DropdownMenuItem>
+          {docs && (
+            <DropdownMenuItem render={<a href={docs} />}>
+              <BookOpenIcon />
+              Docs
+            </DropdownMenuItem>
+          )}
         </DropdownMenuGroup>
         <DropdownMenuSeparator />
         <DropdownMenuItem

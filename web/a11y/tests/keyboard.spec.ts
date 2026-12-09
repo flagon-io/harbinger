@@ -150,8 +150,8 @@ test.describe("signed out", () => {
         .locator("main a")
         .filter({ has: page.locator("svg") })
         .first();
-      // The test environment's site, as the app links it (siteUrls), not the address this run serves it at.
-      await expect(wordmark).toHaveAttribute("href", siteUrls("test").www);
+      // The install's site, as the app links it (SITE_PUBLIC_URL, this run's www).
+      await expect(wordmark).toHaveAttribute("href", origins.www);
     });
   }
 });

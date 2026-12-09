@@ -134,14 +134,14 @@ export function comingSoonRedirect(pathname: string): string | null {
 
 /**
  * Where a request to the app (the signed-in product) goes while it's coming soon: it has no page of its own to show
- * until launch, so every page, its / included, goes to www's coming-soon page (307, so nothing remembers it). Null,
- * as comingSoonRedirect says, for the probes and what a page is built from.
+ * until launch, so every page, its / included, goes to the site's coming-soon page at www (307, so nothing remembers
+ * it). Null, as comingSoonRedirect says, for the probes and what a page is built from.
  */
-export function appComingSoonRedirect(pathname: string, environment: Environment): string | null {
+export function appComingSoonRedirect(pathname: string, www: string): string | null {
   if (pathname !== "/" && comingSoonRedirect(pathname) === null) {
     return null;
   }
-  return `${siteUrls(environment).www}/`;
+  return `${www}/`;
 }
 
 /**
@@ -413,15 +413,15 @@ export const signedInHintName = preferenceCookieName("signed-in");
 export const signedInHintValue = "1";
 
 /**
- * The hint's attributes in environment, kept maxAge seconds (0 ends it): readable by www's server, on the parent
- * domain of the app's host, over HTTPS where the app is.
+ * The hint's attributes for the app at app (its address), kept maxAge seconds (0 ends it): readable by the site's
+ * server, on the parent domain of the app's host, over HTTPS where the app is.
  */
-export function signedInHintCookie(environment: Environment, maxAge: number) {
-  const app = new URL(siteUrls(environment).app);
-  const domain = preferenceDomain(app.hostname);
+export function signedInHintCookie(app: string, maxAge: number) {
+  const url = new URL(app);
+  const domain = preferenceDomain(url.hostname);
   return {
     httpOnly: false,
-    secure: app.protocol === "https:",
+    secure: url.protocol === "https:",
     sameSite: "lax" as const,
     path: "/",
     maxAge,

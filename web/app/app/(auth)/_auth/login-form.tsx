@@ -29,17 +29,17 @@ const SeededAccountMenu = dynamic(() => import("./seeded-account-menu").then((m)
 export function LoginForm({
   seeded,
   returnTo,
-  www,
+  home,
 }: {
   seeded: readonly SeededAccount[];
   returnTo?: string;
-  www?: string;
+  home?: string;
 }) {
   const [mode, setMode] = useState<"password" | "code">("password");
   const [email, setEmail] = useState("");
   return (
     <AuthFrame
-      home={www}
+      home={home}
       title="Sign in to Harbinger"
       footer={
         <>

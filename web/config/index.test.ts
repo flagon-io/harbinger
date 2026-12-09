@@ -116,11 +116,10 @@ test("coming soon, every page goes to /, but not / or its assets", () => {
 
 test("coming soon, every page of the app goes to www's coming-soon page, but not its probes or assets", () => {
   for (const path of ["/", "/login", "/acme/settings", "/settings/tokens"]) {
-    assert.equal(appComingSoonRedirect(path, "production"), "https://useharbinger.com/");
+    assert.equal(appComingSoonRedirect(path, "https://example.com"), "https://example.com/");
   }
-  assert.equal(appComingSoonRedirect("/login", "local"), "http://localhost:3000/");
   for (const path of ["/livez", "/readyz", "/_next/static/chunks/main.js", "/favicon.ico", "/icon.svg"]) {
-    assert.equal(appComingSoonRedirect(path, "production"), null, `${path} answers, coming soon or not`);
+    assert.equal(appComingSoonRedirect(path, "https://example.com"), null, `${path} answers, coming soon or not`);
   }
 });
 
@@ -316,7 +315,7 @@ test("the signed-in hint is shared by the environment's sites, and is never the 
   assert.equal(signedInHintName, "harbinger-signed-in");
   assert.equal(signedInHintValue, "1");
   assert.doesNotMatch(signedInHintName, /^__Host-|session/);
-  assert.deepEqual(signedInHintCookie("staging", 60), {
+  assert.deepEqual(signedInHintCookie("https://app.useharbinger.dev", 60), {
     httpOnly: false,
     secure: true,
     sameSite: "lax",
@@ -324,9 +323,9 @@ test("the signed-in hint is shared by the environment's sites, and is never the 
     maxAge: 60,
     domain: "useharbinger.dev",
   });
-  assert.equal(signedInHintCookie("production", 0).domain, "useharbinger.com");
+  assert.equal(signedInHintCookie("https://app.useharbinger.com", 0).domain, "useharbinger.com");
   // Locally, localhost's cookies are every port's: www on :3000 reads what the app on :3002 set.
-  assert.deepEqual(signedInHintCookie("local", 60), {
+  assert.deepEqual(signedInHintCookie("http://localhost:3002", 60), {
     httpOnly: false,
     secure: false,
     sameSite: "lax",

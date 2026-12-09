@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import { Suspense } from "react";
 
-import { loadEnvironment, siteUrls } from "@harbinger/config";
+import { siteUrl } from "@harbinger/config";
 import { ResizableSidebarProvider } from "@harbinger/ui/components/resizable-sidebar";
 import { SidebarInset, SidebarMenu, SidebarMenuButton } from "@harbinger/ui/components/ui/sidebar";
 import { Skeleton } from "@harbinger/ui/components/ui/skeleton";
@@ -44,7 +44,7 @@ export const metadata: Metadata = {
 // are mounted here, so one said as a page is left ("revoked") is still shown on the next.
 export default async function SettingsLayout({ children }: LayoutProps<"/settings">) {
   const jar = await cookies();
-  const docs = siteUrls(loadEnvironment(process.env)).docs;
+  const docs = siteUrl(process.env, "docs");
   return (
     <ResizableSidebarProvider
       defaultOpen={sidebarOpen(jar.get(SIDEBAR_COOKIE)?.value)}
@@ -95,7 +95,7 @@ async function SignedInOnly() {
 }
 
 // The sidebar's top: you, and your account menu. Nothing while signed out: the page sends you to sign in.
-async function Account({ docs }: { docs: string }) {
+async function Account({ docs }: { docs: string | null }) {
   const user = await currentUser();
   return user ? <SettingsAccount account={accountOf(user)} docs={docs} /> : null;
 }

@@ -57,12 +57,15 @@ export type NavEntry<Icon = unknown> = { id: string; label: string; icon: Icon; 
 /** The sidebar's rows under a heading; the first group, the workspace's own, has none. */
 export type NavGroup<Icon = unknown> = { id: string; label?: string; entries: readonly NavEntry<Icon>[] };
 
-/** An entry's address, from the workspace at slug; the docs' are on the docs' origin. */
-export function entryHref(to: NavDestination, slug: string, docs: string): string {
+/**
+ * An entry's address, from the workspace at slug; the docs' are on the docs' origin, and null where the install has no
+ * docs (docs null), so the entry is left out.
+ */
+export function entryHref(to: NavDestination, slug: string, docs: string | null): string | null {
   if ("path" in to) {
     return navHref(slug, to.path);
   }
-  return `${docs.replace(/\/+$/, "")}${to.docs}`;
+  return docs === null ? null : `${docs.replace(/\/+$/, "")}${to.docs}`;
 }
 
 /** The entries that are pages under the workspace, as NavItems: what can be the page you're on, and its breadcrumb. */

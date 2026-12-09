@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { connection } from "next/server";
 
-import { loadEnvironment, siteUrls } from "@harbinger/config";
+import { siteUrl } from "@harbinger/config";
 import { NotFound } from "@harbinger/ui/components/not-found";
 import { buttonVariants } from "@harbinger/ui/components/ui/button";
 import { Wordmark } from "@harbinger/ui/components/wordmark";
@@ -42,7 +42,7 @@ export default async function AppNotFound() {
       </div>
     );
   }
-  const { docs } = siteUrls(loadEnvironment(process.env));
+  const docs = siteUrl(process.env, "docs");
   return (
     <div className="flex min-h-svh flex-col">
       <header className="border-b">
@@ -51,9 +51,11 @@ export default async function AppNotFound() {
             <Wordmark markColor="var(--mark)" />
           </Link>
           <nav aria-label="Your account" className="flex items-center gap-1">
-            <a href={docs} className={buttonVariants({ variant: "ghost" })}>
-              Docs
-            </a>
+            {docs && (
+              <a href={docs} className={buttonVariants({ variant: "ghost" })}>
+                Docs
+              </a>
+            )}
             <Link href="/settings" className={buttonVariants({ variant: "ghost" })}>
               Settings
             </Link>

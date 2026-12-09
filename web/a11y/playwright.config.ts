@@ -60,7 +60,20 @@ const apiEnv = {
   PWNED_PASSWORDS_URL: closedPort,
 };
 
-const webEnv = { APP_ENV: "test", API_ORIGIN: origins.api, NEXT_TELEMETRY_DISABLED: "1" };
+// The install's addresses, which every web app links by: this run's own, so every link leads to what it serves, and its
+// policies, www's pages.
+const addresses = {
+  SITE_PUBLIC_URL: origins.www,
+  APP_PUBLIC_URL: origins.app,
+  API_PUBLIC_URL: origins.api,
+  MCP_PUBLIC_URL: `${origins.api}/mcp`,
+  DOCS_PUBLIC_URL: origins.docs,
+  TERMS_OF_SERVICE_URL: `${origins.www}/terms`,
+  PRIVACY_POLICY_URL: `${origins.www}/privacy`,
+  SECURITY_POLICY_URL: `${origins.www}/security`,
+};
+
+const webEnv = { APP_ENV: "test", API_ORIGIN: origins.api, NEXT_TELEMETRY_DISABLED: "1", ...addresses };
 
 export default defineConfig({
   testDir: "tests",

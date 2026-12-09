@@ -54,6 +54,11 @@ test("an entry goes under its workspace, or to the docs", () => {
   assert.equal(entryHref({ docs: "/api/reference" }, "acme", `${docs}/`), `${docs}/api/reference`);
 });
 
+test("an install without docs leaves out the entries that lead there, and only those", () => {
+  assert.equal(entryHref({ docs: "/api/reference" }, "acme", null), null);
+  assert.equal(entryHref({ path: "members" }, "acme", null), "/acme/members");
+});
+
 test("only entries under the workspace can be the page you're on; one not built yet is none", () => {
   const groups: NavGroup[] = [
     { id: "workspace", entries: [{ id: "overview", label: "Overview", icon: null, to: { path: "" } }] },

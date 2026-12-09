@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { cookies, headers } from "next/headers";
 import { connection } from "next/server";
 
-import { loadEnvironment, nonceHeader, siteUrls } from "@harbinger/config";
+import { nonceHeader, siteUrl } from "@harbinger/config";
 import { browserAnalytics } from "@harbinger/config/analytics";
 
 import { Analytics } from "@harbinger/ui/lib/analytics-react";
@@ -21,11 +21,11 @@ import { SESSION_COOKIE } from "@/lib/session";
 
 import "./globals.css";
 
-// The app's defaults (@harbinger/ui/lib/metadata), every address resolved against this environment's app: read as the
-// page is served, never at build time, since one image runs in every environment.
+// The app's defaults (@harbinger/ui/lib/metadata), every address resolved against the app's own (APP_PUBLIC_URL):
+// read as the page is served, never at build time, since one image runs in every install.
 export async function generateMetadata(): Promise<Metadata> {
   await connection();
-  return siteMetadata(siteUrls(loadEnvironment(process.env)).app);
+  return siteMetadata(siteUrl(process.env, "app"));
 }
 
 // The browser's own chrome in the page's background color, light or dark as the system is, and the schemes the page
