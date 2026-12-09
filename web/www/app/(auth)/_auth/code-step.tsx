@@ -14,16 +14,19 @@ import { formMessage } from "@/lib/forms";
 import { ReturnToField, tapHeight } from "./auth-frame";
 
 // The code emailed to an address, traded for a session: signing in without a password, and the last step of signing
-// up. It submits itself once all six digits are in, and goes back to returnTo, when there's one, once signed in.
+// up (signUp, which says so to the action, for analytics alone). It submits itself once all six digits are in, and goes
+// back to returnTo, when there's one, once signed in.
 export function CodeStep({
   email,
   submit,
   returnTo,
+  signUp = false,
   onBack,
 }: {
   email: string;
   submit: string;
   returnTo?: string;
+  signUp?: boolean;
   onBack: () => void;
 }) {
   const [state, verify, verifying] = useActionState<FormState, FormData>(signInWithCode, {});
@@ -33,6 +36,7 @@ export function CodeStep({
     <form ref={form} action={verify}>
       <input type="hidden" name="email" value={email} />
       <ReturnToField returnTo={returnTo} />
+      {signUp && <input type="hidden" name="intent" value="signup" />}
       <FieldGroup>
         <FieldDescription>
           We sent a six-digit code to <span className="font-medium text-foreground">{email}</span>. It works for 10

@@ -18,15 +18,32 @@ export function displayName(name: string | null, email: string): string {
   return name?.trim() || email;
 }
 
-/** Who's signed in, as the account menu, the sidebars and the confirm dialog show them. */
-export type Account = { name: string | null; email: string; avatar_url: string | null };
+/**
+ * Who's signed in, as the account menu, the sidebars and the confirm dialog show them; their ID says who they are to
+ * analytics, which never get their name or address.
+ */
+export type Account = { id: string; name: string | null; email: string; avatar_url: string | null };
 
 /**
  * Someone, from the API's user, as they're shown: their picture's URL exactly as the API gave it, never one made
  * here, so where pictures are kept can change without www knowing. Only an http(s) URL is shown; anything else is no
  * picture, and their initials stand in.
  */
-export function accountOf(user: { name: string | null; email: string; avatar_url?: string | null }): Account {
+export function accountOf(user: {
+  id: string;
+  name: string | null;
+  email: string;
+  avatar_url?: string | null;
+}): Account {
   const url = user.avatar_url ?? null;
-  return { name: user.name, email: user.email, avatar_url: url && /^https?:\/\//i.test(url) ? url : null };
+  return { id: user.id, name: user.name, email: user.email, avatar_url: url && /^https?:\/\//i.test(url) ? url : null };
+}
+
+/**
+ * Whether a sign-in from the sign-up form is the account's first, for analytics: it was made in the last hour, as a
+ * sign-up's code lasts ten minutes. A sign-up with an address that already had an account is a sign-in like any other.
+ */
+export function isSignUp(fromSignUp: boolean, createdAt: string, now: number = Date.now()): boolean {
+  const made = Date.parse(createdAt);
+  return fromSignUp && Number.isFinite(made) && now - made < 60 * 60 * 1000;
 }
