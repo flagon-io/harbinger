@@ -49,10 +49,6 @@ type FooterLink = { label: string; href: string } | { label: string; docs: strin
 
 const linkClass = "text-foreground hover:text-brand";
 
-// The lockup's font size, in hundredths of its container's width, that makes it as wide as the container: the name and
-// the mark together are 5.65 times their font size wide in the wordmark's face, so a little under 100 / 5.65.
-const wordmarkFill = 17.6;
-
 // The open site's footer. Without docs (the fallback, before the address is known) a docs link is its text alone, at
 // the same place and size.
 function SiteFooter({ docs, year }: { docs?: string; year?: number }) {
@@ -97,7 +93,12 @@ function SiteFooter({ docs, year }: { docs?: string; year?: number }) {
   return (
     <footer className="border-t">
       <div className="mx-auto flex max-w-page flex-col gap-12 px-4 pt-14 pb-10 md:px-6 lg:flex-row lg:justify-between">
-        <p className="max-w-2xs type-display text-4xl/display">The platform a business runs on.</p>
+        <div className="flex flex-col gap-6">
+          <Link href="/" className="flex w-fit">
+            <Wordmark markColor="var(--mark)" size="1.75rem" />
+          </Link>
+          <p className="max-w-2xs type-display text-4xl/display">The platform a business runs on.</p>
+        </div>
         <nav aria-label="Footer" className="grid grid-cols-2 gap-x-8 gap-y-10 sm:grid-cols-4 lg:gap-x-16">
           {columns.map((column) => (
             <div key={column.title} className="flex flex-col gap-4 text-sm">
@@ -113,13 +114,7 @@ function SiteFooter({ docs, year }: { docs?: string; year?: number }) {
           ))}
         </nav>
       </div>
-      {/* The lockup, the page's width: the name sized to its container (cqi), so it fills it at every width. */}
-      <div className="@container mx-auto max-w-page px-4 md:px-6">
-        <Link href="/" className="flex">
-          <Wordmark markColor="var(--mark)" size={`${wordmarkFill}cqi`} />
-        </Link>
-      </div>
-      <Separator className="mt-8" />
+      <Separator />
       <div className="mx-auto flex max-w-page flex-col gap-3 px-4 py-6 text-sm text-muted-foreground md:flex-row md:items-center md:justify-between md:px-6">
         <Copyright year={year} />
         <p>
