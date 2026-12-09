@@ -42,16 +42,20 @@ visit or a reason it has none, and `make test-web` fails while one hasn't, so a 
 
 ## Running it
 
-With local Postgres up (`make up`), and the test database it already has for `make test`:
+With local Postgres up (`make up`):
 
 ```sh
 make a11y
 ```
 
 It builds both apps, installs Chromium if it's missing, and runs everything, starting the API, www and the docs and
-stopping them at the end. It shares the test database with `make test`, whose seeding test signs the seeded accounts
-out, so run one at a time, or the signed-in pages land on sign-in. Set `HARBINGER_TEST_DATABASE_URL` and `HARBINGER_TEST_DATABASE_OWNER_URL` to use another
-database, and `A11Y_API_PORT`, `A11Y_WWW_PORT` or `A11Y_DOCS_PORT` to move a server.
+stopping them at the end. The API gets a database of its own, `harbinger_a11y_<API port>`, dropped and made again,
+empty, as each run starts: nothing `make test` or an earlier run did (seeding, which signs the seeded accounts out;
+limits spent; tokens and invitations left behind) reaches it. Its servers are never shared: while another run holds
+the ports, a run stops at once, saying so. Set `A11Y_API_PORT`, `A11Y_WWW_PORT` and `A11Y_DOCS_PORT` to run two at
+once, each on its own ports and so its own database. The database's server is the test database's
+(`HARBINGER_TEST_DATABASE_URL`, `HARBINGER_TEST_DATABASE_OWNER_URL` and, to make databases,
+`HARBINGER_TEST_DATABASE_SUPERUSER_URL`).
 
 Once the apps are built, the checks run on their own, faster, from `web/a11y`:
 
