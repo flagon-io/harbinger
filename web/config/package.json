@@ -6,6 +6,7 @@
   "exports": {
     ".": "./index.ts",
     "./analytics": "./analytics.ts",
+    "./analytics-server": "./analytics-server.ts",
     "./log": "./log.ts",
     "./eslint.tailwind": "./eslint.tailwind.mjs",
     "./eslint.a11y": "./eslint.a11y.mjs"
@@ -15,7 +16,8 @@
   },
   "dependencies": {
     "eslint-plugin-better-tailwindcss": "^4.11.0",
-    "eslint-plugin-jsx-a11y": "^6.10.2"
+    "eslint-plugin-jsx-a11y": "^6.10.2",
+    "posthog-node": "^6.7.0"
   },
   "peerDependencies": {
     "eslint": ">=10"
