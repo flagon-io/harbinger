@@ -1,0 +1,262 @@
+import Link from "next/link";
+import { connection } from "next/server";
+import { Suspense } from "react";
+
+import { loadEnvironment, siteUrls } from "@harbinger/config";
+import { cn } from "@harbinger/ui/lib/utils";
+
+// The pieces the pages about Harbinger are made of: a page's opening, its sections, a grid of points, the module stack
+// and the closing call to action. Server components only, so a page about Harbinger ships no JavaScript of its own.
+
+/** A page about Harbinger: its main landmark, the skip link's target. */
+export function MarketingPage({ children }: { children: React.ReactNode }) {
+  return (
+    <main id="content" className="flex flex-1 flex-col">
+      {children}
+    </main>
+  );
+}
+
+/** A page's opening: a small label, its one heading, the line under it, and what to do next. */
+export function PageHero({
+  eyebrow,
+  title,
+  lede,
+  children,
+  aside,
+}: {
+  eyebrow: string;
+  title: React.ReactNode;
+  lede: React.ReactNode;
+  children?: React.ReactNode;
+  aside?: React.ReactNode;
+}) {
+  return (
+    <section className="border-b">
+      <div
+        className={cn(
+          "mx-auto grid max-w-page gap-12 px-4 py-16 md:px-6 md:py-24",
+          aside && "lg:grid-cols-[minmax(0,1fr)_minmax(0,26rem)] lg:items-center",
+        )}
+      >
+        <div className="flex flex-col gap-6">
+          <Eyebrow>{eyebrow}</Eyebrow>
+          <h1 className="max-w-3xl font-display text-4xl text-balance sm:text-5xl md:text-6xl">{title}</h1>
+          <p className="max-w-measure text-lg text-pretty text-muted-foreground">{lede}</p>
+          {children && <div className="flex flex-wrap gap-3">{children}</div>}
+        </div>
+        {aside}
+      </div>
+    </section>
+  );
+}
+
+/** The small label above a heading, in the brand's ember. */
+export function Eyebrow({ children }: { children: React.ReactNode }) {
+  return <p className="text-sm font-medium tracking-widest text-brand uppercase">{children}</p>;
+}
+
+/** A section of a page, under its own heading. */
+export function Section({
+  id,
+  eyebrow,
+  title,
+  lede,
+  children,
+  muted = false,
+}: {
+  id: string;
+  eyebrow?: string;
+  title: string;
+  lede?: React.ReactNode;
+  children?: React.ReactNode;
+  muted?: boolean;
+}) {
+  return (
+    <section id={id} aria-labelledby={`${id}-title`} className={cn("border-b", muted && "bg-muted/40")}>
+      <div className="mx-auto flex max-w-page flex-col gap-10 px-4 py-16 md:px-6 md:py-20">
+        <div className="flex max-w-measure flex-col gap-4">
+          {eyebrow && <Eyebrow>{eyebrow}</Eyebrow>}
+          <h2 id={`${id}-title`} className="font-display text-3xl text-balance md:text-4xl">
+            {title}
+          </h2>
+          {lede && <p className="text-lg text-pretty text-muted-foreground">{lede}</p>}
+        </div>
+        {children}
+      </div>
+    </section>
+  );
+}
+
+export type Point = { title: string; body: React.ReactNode; label?: string };
+
+/** Points side by side, each under its own heading: one column on a phone, up to three on a wide screen. */
+export function Points({ items, columns = 3 }: { items: readonly Point[]; columns?: 2 | 3 }) {
+  return (
+    <ul
+      className={cn(
+        "grid gap-px overflow-hidden rounded-xl border bg-border",
+        columns === 3 ? "md:grid-cols-2 lg:grid-cols-3" : "md:grid-cols-2",
+      )}
+    >
+      {items.map((item) => (
+        <li key={item.title} className="flex flex-col gap-3 bg-background p-6 md:p-8">
+          {item.label && <p className="font-mono text-xs text-muted-foreground">{item.label}</p>}
+          <h3 className="text-lg font-medium">{item.title}</h3>
+          <div className="flex flex-col gap-3 text-pretty text-muted-foreground">{item.body}</div>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** A list of short statements, each marked with the brand's ember. */
+export function Checklist({ items }: { items: readonly React.ReactNode[] }) {
+  return (
+    <ul className="flex flex-col gap-3">
+      {items.map((item, i) => (
+        <li key={i} className="flex gap-3 text-pretty">
+          <span aria-hidden className="mt-2.5 size-1.5 shrink-0 rounded-full bg-brand" />
+          <span>{item}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/**
+ * The platform's shape, drawn in boxes: modules on top, the core under them. A figure, so it's read as one, with a
+ * caption saying what it shows.
+ */
+export function ModuleStack({ className }: { className?: string }) {
+  const modules = ["CRM", "ERP", "Yours"];
+  return (
+    <figure className={cn("flex flex-col gap-3", className)}>
+      <div className="flex flex-col gap-2 rounded-xl border bg-muted/40 p-3 font-mono text-sm sm:p-4">
+        <div className="grid grid-cols-3 gap-2">
+          {modules.map((name) => (
+            <div
+              key={name}
+              className={cn(
+                "flex h-16 items-center justify-center rounded-lg border bg-background",
+                name === "Yours" && "border-dashed text-muted-foreground",
+              )}
+            >
+              {name}
+            </div>
+          ))}
+        </div>
+        <div className="flex h-12 items-center justify-center rounded-lg bg-brand-tint text-foreground">
+          Apps · API · MCP
+        </div>
+        <div className="flex h-20 flex-col items-center justify-center gap-1 rounded-lg bg-foreground text-background">
+          <span>Core</span>
+          <span className="text-xs opacity-70">workspaces · people · permissions · data</span>
+        </div>
+      </div>
+      <figcaption className="text-sm text-muted-foreground">
+        Modules sit on one core. The core knows no domain; each module brings its own.
+      </figcaption>
+    </figure>
+  );
+}
+
+/**
+ * Questions and their answers, each opening in place. Native details and summary: keyboard and screen reader ready,
+ * and no JavaScript.
+ */
+export function Faq({ items }: { items: readonly { q: string; a: React.ReactNode }[] }) {
+  return (
+    <div className="max-w-3xl divide-y border-y">
+      {items.map((item) => (
+        <details key={item.q} className="group">
+          <summary className="flex list-none items-center justify-between gap-4 py-5 font-medium [&::-webkit-details-marker]:hidden">
+            <h3>{item.q}</h3>
+            <span aria-hidden className="text-xl text-muted-foreground transition-transform group-open:rotate-45">
+              +
+            </span>
+          </summary>
+          <div className="pb-5 text-pretty text-muted-foreground">{item.a}</div>
+        </details>
+      ))}
+    </div>
+  );
+}
+
+/** The closing call to action: one heading, one line, and what to do. */
+export function Closer({ title, body, children }: { title: string; body: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <section aria-labelledby="closer-title">
+      <div className="mx-auto flex max-w-page flex-col items-start gap-6 px-4 py-16 md:px-6 md:py-24">
+        <h2 id="closer-title" className="max-w-2xl font-display text-3xl text-balance md:text-4xl">
+          {title}
+        </h2>
+        <p className="max-w-measure text-lg text-pretty text-muted-foreground">{body}</p>
+        <div className="flex flex-wrap gap-3">{children}</div>
+      </div>
+    </section>
+  );
+}
+
+/** Pages elsewhere on the site, each with a line on why you'd go. */
+export function Related({ links }: { links: readonly { href: string; title: string; line: string }[] }) {
+  return (
+    <nav aria-label="Related pages" className="border-b">
+      <ul className="mx-auto grid max-w-page gap-2 px-4 py-12 sm:grid-cols-2 md:px-6 lg:grid-cols-3">
+        {links.map((link) => (
+          <li key={link.href}>
+            <Link href={link.href} className="group flex flex-col gap-1 rounded-lg p-4 hover:bg-muted/60">
+              <span className="font-medium">
+                {link.title} <span aria-hidden>&rarr;</span>
+              </span>
+              <span className="text-sm text-pretty text-muted-foreground">{link.line}</span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </nav>
+  );
+}
+
+/**
+ * A link to a page of the docs, on this environment's docs site. Which site that is is read as the page is served,
+ * never at build time (one image runs in every environment), so until it's known the link's text shows alone.
+ */
+export function DocsLink({
+  path = "",
+  className,
+  children,
+}: {
+  path?: string;
+  className?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <Suspense fallback={<span className={className}>{children}</span>}>
+      <DocsAnchor path={path} className={className}>
+        {children}
+      </DocsAnchor>
+    </Suspense>
+  );
+}
+
+async function DocsAnchor({
+  path,
+  className,
+  children,
+}: {
+  path: string;
+  className?: string;
+  children: React.ReactNode;
+}) {
+  await connection();
+  const { docs } = siteUrls(loadEnvironment(process.env));
+  return (
+    <a href={`${docs}${path}`} className={className}>
+      {children}
+    </a>
+  );
+}
+
+/** A link in running text. */
+export const textLink = "font-medium text-foreground underline underline-offset-4 hover:text-brand";
