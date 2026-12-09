@@ -253,14 +253,15 @@ export function userContentOrigins(
   }
   const secure = environment !== "local" && environment !== "test";
   return {
-    content: origin("USER_CONTENT_ORIGIN", content, secure),
-    upload: origin("USER_CONTENT_UPLOAD_ORIGIN", upload, secure),
+    content: originSetting("USER_CONTENT_ORIGIN", content, secure),
+    upload: originSetting("USER_CONTENT_UPLOAD_ORIGIN", upload, secure),
   };
 }
 
-// A setting that must be an origin (scheme, host and port, nothing after): returned as one. Its value is never
-// printed, as no setting's is.
-function origin(name: string, value: string, secure: boolean): string {
+/** A setting that must be an origin (scheme, host and port, nothing after): returned as one. Its value is never
+ * printed, as no setting's is.
+ */
+export function originSetting(name: string, value: string, secure: boolean): string {
   let url: URL;
   try {
     url = new URL(value);

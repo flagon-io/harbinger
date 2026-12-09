@@ -76,6 +76,7 @@ export function SignupForm({ returnTo }: { returnTo?: string }) {
         <CodeStep
           email={state.email!}
           submit="Create account"
+          signUp
           returnTo={returnTo}
           onBack={() => {
             // Back to the form is a new sign-up: submitting again sends a fresh code.

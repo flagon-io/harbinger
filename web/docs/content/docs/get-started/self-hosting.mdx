@@ -22,6 +22,11 @@ enterprise edition. Harbinger Cloud is the same code, run by us.
 - **AI keys**, from the model providers you choose.
 - **A [Resend](https://resend.com) account** (`RESEND_API_KEY`, and `MAIL_FROM` on a domain verified there), for sign-in codes, invitations and notifications.
 - **Storage compatible with S3** for files such as avatars (`AWS_ENDPOINT_URL_S3`, `BUCKET_NAME` and its keys). Without it, avatars are off and everything else works.
+- **A [PostHog](https://posthog.com) project, or none.** Error tracking, analytics and session replay go to PostHog: set
+  `POSTHOG_KEY` to the project's key and `POSTHOG_HOST` to where it is (`https://us.i.posthog.com`,
+  `https://eu.i.posthog.com`, or your own PostHog) on the API and both web apps. To run without it, set
+  `POSTHOG_KEY=off`: it has to be said, so it's never off by accident. Nothing is sent, and the browser never loads
+  PostHog's script.
 - **The rest of running it**: servers, backups, upgrades, monitoring and security.
 
 Every setting is required outside local development: a missing one stops the process from starting, rather than

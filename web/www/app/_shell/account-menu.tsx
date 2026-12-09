@@ -4,6 +4,7 @@ import { BookOpenIcon, LogOutIcon, SettingsIcon } from "lucide-react";
 import Link from "next/link";
 import { type ComponentProps, type ReactElement, type ReactNode, useTransition } from "react";
 
+import { Identify } from "@harbinger/ui/lib/analytics-react";
 import { ThemeSubmenu } from "@harbinger/ui/components/theme-toggle";
 import { Avatar, AvatarFallback, AvatarImage } from "@harbinger/ui/components/ui/avatar";
 import { Button } from "@harbinger/ui/components/ui/button";
@@ -17,6 +18,7 @@ import {
   DropdownMenuTrigger,
 } from "@harbinger/ui/components/ui/dropdown-menu";
 
+import { analytics } from "@harbinger/ui/lib/analytics";
 import { cn } from "@harbinger/ui/lib/utils";
 
 import { signOut } from "@/app/actions";
@@ -28,7 +30,8 @@ type Placement = Pick<ComponentProps<typeof DropdownMenuContent>, "side" | "alig
 
 // Your account, the same menu on every page you're signed in on, whatever opens it: who you are, your settings, the
 // theme, the docs, and signing out. The site's header opens it from your avatar (AccountMenu); a workspace's sidebar
-// from its footer (render and children, there).
+// from its footer (render and children, there). Wherever it is, it tells analytics who you are, by your ID alone, and
+// forgets you as you sign out; what it shows of you is private (data-private), masked in session replay.
 export function AccountMenuRoot({
   account,
   docs,
@@ -40,8 +43,9 @@ export function AccountMenuRoot({
   const [pending, start] = useTransition();
   return (
     <DropdownMenu>
+      <Identify userId={account.id} />
       <DropdownMenuTrigger render={render}>{children}</DropdownMenuTrigger>
-      <DropdownMenuContent side={side} align={align} sideOffset={8} className="min-w-60">
+      <DropdownMenuContent side={side} align={align} sideOffset={8} className="min-w-60" data-private>
         <DropdownMenuGroup>
           <DropdownMenuLabel className="flex items-center gap-2 font-normal">
             <AccountAvatar account={account} />
@@ -62,7 +66,13 @@ export function AccountMenuRoot({
           </DropdownMenuItem>
         </DropdownMenuGroup>
         <DropdownMenuSeparator />
-        <DropdownMenuItem disabled={pending} onClick={() => start(() => signOut())}>
+        <DropdownMenuItem
+          disabled={pending}
+          onClick={() => {
+            analytics.reset();
+            start(() => signOut());
+          }}
+        >
           <LogOutIcon />
           Sign out
         </DropdownMenuItem>
@@ -104,7 +114,7 @@ export function AccountAvatar({
   large?: boolean;
 }) {
   return (
-    <Avatar className={className}>
+    <Avatar className={className} data-private>
       {account.avatar_url && <AvatarImage src={account.avatar_url} alt="" />}
       <AvatarFallback className={cn("bg-brand-tint font-medium text-brand", large ? "text-3xl" : "text-xs")}>
         {initials(account.name, account.email)}
@@ -116,7 +126,7 @@ export function AccountAvatar({
 // Your name over your email, each cut short rather than wrapped; just the email when you've given no name.
 export function AccountName({ account }: { account: Account }) {
   return (
-    <span className="grid min-w-0 flex-1 text-left text-sm/tight">
+    <span className="grid min-w-0 flex-1 text-left text-sm/tight" data-private>
       {account.name && <span className="truncate font-medium text-foreground">{account.name}</span>}
       <span className="truncate text-xs text-muted-foreground">{account.email}</span>
     </span>

@@ -15,6 +15,9 @@ kill_timeout = 15
   API_ORIGIN = "http://harbinger-staging-api.flycast"
   # Open: staging is where everything is tried, launched or not.
   COMING_SOON = "false"
+  # Where error tracking and analytics go: PostHog's US cloud, with the project's key in POSTHOG_KEY, a secret
+  # (docs/engineering/observability.md).
+  POSTHOG_HOST = "https://us.i.posthog.com"
 
 # Fly stops the Machine when it's idle and starts it on the next request, so staging costs nothing at rest; the first
 # request after a quiet spell waits a few seconds for it.
