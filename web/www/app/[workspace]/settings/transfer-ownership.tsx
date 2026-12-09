@@ -21,7 +21,7 @@ import { FailedAlert } from "@/app/settings/_settings/failed-alert";
 import { displayName } from "@/lib/account";
 import type { Member, Workspace } from "@/lib/api";
 
-import { transferOwnership } from "./members/actions";
+import { transferOwnership } from "@/app/[workspace]/(workspace)/members/actions";
 
 // Handing the workspace over, in one dialog: the member chosen becomes an owner, and you an admin. Two of the API's
 // ordinary role changes, so it's never left without an owner in between.

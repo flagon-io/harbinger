@@ -89,8 +89,8 @@ export const wwwRoutes: Record<string, Say> = {
   "/new": visit("/new", "member"),
   "/[workspace]": visit(`/${workspace}`, "member"),
   "/[workspace]/settings": visit(`/${workspace}/settings`, "member"),
-  "/[workspace]/settings/members": visit(`/${workspace}/settings/members`, "member"),
-  "/[workspace]/settings/invitations": visit(`/${workspace}/settings/invitations`, "member"),
+  "/[workspace]/members": visit(`/${workspace}/members`, "member"),
+  "/[workspace]/members/invitations": visit(`/${workspace}/members/invitations`, "member"),
   "/settings": visit("/settings", "member"),
   "/settings/appearance": visit("/settings/appearance", "member"),
   // And with a dialog open over it.

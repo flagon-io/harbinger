@@ -39,13 +39,13 @@ setup("the member signs in, has a token to show, and invites the invitee, who si
 
   // An invitation's page needs an invitation: the member sends the invitee one through the dialog. The list names it
   // by the address, or by the invitee's name, as they have an account; its ID is the row's title's.
-  await visit(page, `${origins.www}/${workspace}/settings/invitations`);
+  await visit(page, `${origins.www}/${workspace}/members/invitations`);
   const dialog = page.getByRole("dialog", { name: "Invite someone" });
   await page.getByRole("button", { name: "Invite someone" }).click();
   await dialog.getByLabel("Email").fill(invitee.email);
   await dialog.getByRole("button", { name: "Send invitation" }).click();
   await expect(dialog).toBeHidden();
-  await visit(page, `${origins.www}/${workspace}/settings/invitations`);
+  await visit(page, `${origins.www}/${workspace}/members/invitations`);
   const invited = page
     .locator('span[id^="invitation-"]')
     .filter({ hasText: new RegExp(`${invitee.email}|${invitee.name}`) });

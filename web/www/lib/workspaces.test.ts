@@ -2,7 +2,16 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { Result } from "./result.ts";
-import { can, canManage, movedPath, roleLabel, rolesFor, workspaceFound, workspaceFromList } from "./workspaces.ts";
+import {
+  can,
+  canManage,
+  movedFromSettings,
+  movedPath,
+  roleLabel,
+  rolesFor,
+  workspaceFound,
+  workspaceFromList,
+} from "./workspaces.ts";
 
 type W = { slug: string; name: string };
 const acme: W = { slug: "acme", name: "Acme" };
@@ -45,7 +54,7 @@ test("asked for by its slug: the workspace whose slug it is, then one that had i
 
 test("a moved workspace's page is the same page at its new slug", () => {
   assert.equal(movedPath("/acme", "acme", "acme-supply"), "/acme-supply");
-  assert.equal(movedPath("/acme/settings/members", "acme", "acme-supply"), "/acme-supply/settings/members");
+  assert.equal(movedPath("/acme/members", "acme", "acme-supply"), "/acme-supply/members");
   assert.equal(movedPath("/acme?tab=1", "acme", "acme-supply"), "/acme-supply?tab=1");
   assert.equal(movedPath("/acmes/settings", "acme", "acme-supply"), null);
   assert.equal(movedPath("/settings", "acme", "acme-supply"), null);
@@ -82,4 +91,14 @@ test("the roles a menu offers: what you may give, and for yourself any below you
   assert.deepEqual(rolesFor("admin", "admin", true), ["admin", "member"]);
   assert.deepEqual(rolesFor("member", "member", true), ["member"]);
   assert.deepEqual(rolesFor("admin", "owner", false), ["owner"]);
+});
+
+test("a workspace's members and invitations moved out of its settings, and their old addresses follow", () => {
+  assert.equal(movedFromSettings("/acme/settings/members"), "/acme/members");
+  assert.equal(movedFromSettings("/acme/settings/invitations"), "/acme/members/invitations");
+  assert.equal(movedFromSettings("/acme/settings/members/more"), "/acme/members/more");
+  assert.equal(movedFromSettings("/acme/settings"), null);
+  assert.equal(movedFromSettings("/acme/settings/membersx"), null);
+  assert.equal(movedFromSettings("/acme/members"), null);
+  assert.equal(movedFromSettings("/settings/tokens"), null);
 });

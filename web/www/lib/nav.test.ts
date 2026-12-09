@@ -41,7 +41,7 @@ test("the sidebar starts open until someone collapses it", () => {
 test("an entry goes under its workspace, elsewhere in the app, or to the docs", () => {
   const docs = "https://docs.example.test";
   assert.equal(entryHref({ path: "" }, "acme", docs), "/acme");
-  assert.equal(entryHref({ path: "settings/members" }, "acme", docs), "/acme/settings/members");
+  assert.equal(entryHref({ path: "members" }, "acme", docs), "/acme/members");
   assert.equal(entryHref({ app: "/settings/tokens" }, "acme", docs), "/settings/tokens");
   assert.equal(entryHref({ docs: "/api/reference" }, "acme", `${docs}/`), `${docs}/api/reference`);
 });
@@ -56,7 +56,7 @@ test("only entries under the workspace can be the page you're on; one not built 
         { id: "tokens", label: "Tokens", icon: null, to: { app: "/settings/tokens" } },
         { id: "api", label: "API", icon: null, to: { docs: "/api/reference" } },
         { id: "later", label: "Later", icon: null },
-        { id: "members", label: "Members", icon: null, to: { path: "settings/members" } },
+        { id: "members", label: "Members", icon: null, to: { path: "members" } },
       ],
     },
   ];
@@ -64,7 +64,7 @@ test("only entries under the workspace can be the page you're on; one not built 
     workspacePages(groups).map((p) => [p.id, p.path]),
     [
       ["overview", ""],
-      ["members", "settings/members"],
+      ["members", "members"],
     ],
   );
 });
