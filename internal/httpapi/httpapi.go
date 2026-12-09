@@ -27,6 +27,7 @@ import (
 
 	"github.com/flagon-io/harbinger/internal/auth"
 	"github.com/flagon-io/harbinger/internal/credential"
+	"github.com/flagon-io/harbinger/internal/errortracking"
 	"github.com/flagon-io/harbinger/internal/scope"
 )
 
@@ -488,7 +489,7 @@ func fieldPath(location string) string {
 func init() {
 	huma.NewError = NewError
 	// Errors at 5xx are logged here, with the request's context (so the line carries its request_id), since the
-	// caller never sees their cause.
+	// caller never sees their cause, and reported to error tracking with the same causes and request_id.
 	huma.NewErrorWithContext = func(ctx huma.Context, status int, msg string, errs ...error) huma.StatusError {
 		if status >= http.StatusInternalServerError {
 			causes := make([]string, 0, len(errs))
@@ -498,6 +499,11 @@ func init() {
 				}
 			}
 			slog.ErrorContext(ctx.Context(), "request failed", "error", msg, "causes", causes)
+			route := ""
+			if op := ctx.Operation(); op != nil {
+				route = op.Path
+			}
+			errortracking.Error(ctx.Context(), route, msg, errs...)
 		}
 		return NewError(status, msg, errs...)
 	}

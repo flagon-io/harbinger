@@ -20,6 +20,9 @@ kill_timeout = 15
   APP_ENV = "staging"
   # Open: staging is where everything is tried, launched or not.
   COMING_SOON = "false"
+  # Where error tracking goes: PostHog's US cloud, with the project's key in POSTHOG_KEY, a secret
+  # (docs/engineering/observability.md).
+  POSTHOG_HOST = "https://us.i.posthog.com"
   PORT = "8080"
   # Resend sends it (RESEND_API_KEY, a secret), from a domain verified there.
   MAIL_FROM = "Harbinger <hello@useharbinger.dev>"
