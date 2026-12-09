@@ -1,0 +1,147 @@
+package tenants
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"slices"
+	"strings"
+	"uuid"
+
+	"github.com/danielgtaylor/huma/v2"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+
+	"github.com/flagon-io/harbinger/internal/auth"
+	"github.com/flagon-io/harbinger/internal/database"
+	"github.com/flagon-io/harbinger/internal/httpapi"
+	"github.com/flagon-io/harbinger/services/tenants/internal/store"
+)
+
+// A workspace's settings: its name, its slug, and deleting it. A session alone: no app renames or deletes a
+// workspace as someone, whatever it was granted.
+func (s *Service) registerSettings(api huma.API, tags []string) {
+	huma.Register(api, huma.Operation{
+		OperationID: "update-workspace", Security: auth.SessionOnly(),
+		Method: http.MethodPatch, Path: "/workspaces/{workspaceId}", Tags: tags,
+		Summary: "Change a workspace's name or slug",
+		Description: "Changes what's sent, as a JSON merge patch: `name` (owners and admins), 1 to 100 characters, " +
+			"and `slug` (owners), by the rules a new workspace's follows (422 if it's taken). For 90 days, the old " +
+			"slug still finds the workspace for its members (`GET /workspaces?slug=`), so their links keep working; " +
+			"it isn't held, and another workspace may take it at once. Answers with the workspace.",
+	}, s.updateWorkspace)
+	huma.Register(api, httpapi.RecentSignIn(api, huma.Operation{
+		OperationID: "delete-workspace", Security: auth.SessionOnly(),
+		Method: http.MethodDelete, Path: "/workspaces/{workspaceId}", Tags: tags,
+		DefaultStatus: http.StatusNoContent,
+		Summary:       "Delete a workspace",
+		Description: "Deletes the workspace, for its owners, with its slug typed out in `confirm` (422 if it isn't " +
+			"the slug). Its memberships, invitations and old slugs go at once, and the slug is free; nobody reaches " +
+			"anything else of it from that moment, and every service's data for it is purged. It can't be undone.",
+	}), s.deleteWorkspace)
+}
+
+type updateWorkspaceInput struct {
+	httpapi.InWorkspace
+	Body struct {
+		Name httpapi.Patch[string] `json:"name" required:"false" minLength:"1" maxLength:"100" doc:"Its new name, 1 to 100 characters." example:"Acme Supply"`
+		Slug httpapi.Patch[string] `json:"slug" required:"false" minLength:"3" maxLength:"40" pattern:"^[a-z0-9][a-z0-9-]*[a-z0-9]$" patternDescription:"lowercase letters, digits and hyphens, starting and ending with a letter or digit" doc:"Its new address: 3 to 40 lowercase letters, digits and single hyphens." example:"acme-supply"`
+	} `contentType:"application/merge-patch+json"`
+}
+
+type deleteWorkspaceInput struct {
+	httpapi.InWorkspace
+	Confirm string `query:"confirm" required:"true" maxLength:"40" doc:"The workspace's slug, typed out: what it takes to delete it." example:"acme"`
+}
+
+func (s *Service) updateWorkspace(ctx context.Context, in *updateWorkspaceInput) (*workspaceOutput, error) {
+	user, ok := auth.UserFrom(ctx)
+	m, inWorkspace := auth.MembershipFrom(ctx)
+	if !ok || !inWorkspace {
+		return nil, errSignIn
+	}
+	var params store.UpdateWorkspaceParams
+	if in.Body.Name.Sent {
+		name := strings.TrimSpace(in.Body.Name.Value)
+		if in.Body.Name.Null || name == "" {
+			return nil, invalid("body.name", "is required: 1 to 100 characters")
+		}
+		if !can(m.Role, renameWorkspace) {
+			return nil, errForbidden("rename it")
+		}
+		params.Name = &name
+	}
+	if in.Body.Slug.Sent {
+		slug := in.Body.Slug.Value
+		if in.Body.Slug.Null {
+			return nil, invalid("body.slug", "is required")
+		}
+		if !can(m.Role, administer) {
+			return nil, errForbidden("change its slug")
+		}
+		if strings.Contains(slug, "--") || slices.Contains(reserved, slug) {
+			return nil, slugTaken()
+		}
+		params.Slug = &slug
+	}
+	var before, after store.TenantsWorkspace
+	err := database.InTenant(ctx, s.pool, m.Workspace, func(tx pgx.Tx) (err error) {
+		q := store.New(tx)
+		if before, err = q.CurrentWorkspace(ctx); err != nil {
+			return err
+		}
+		if after, err = q.UpdateWorkspace(ctx, params); err != nil {
+			return err
+		}
+		if after.Slug == before.Slug {
+			return nil
+		}
+		return q.KeepSlug(ctx, store.KeepSlugParams{OldSlug: before.Slug, CurrentSlug: after.Slug})
+	})
+	if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok && pgErr.ConstraintName == "workspaces_slug_key" {
+		return nil, slugTaken()
+	}
+	if err != nil {
+		return nil, err
+	}
+	if after.Name != before.Name {
+		s.record(ctx, m.Workspace, LogEvent{Action: ActionRenamed, User: user})
+	}
+	if after.Slug != before.Slug {
+		s.record(ctx, m.Workspace, LogEvent{Action: ActionSlugChanged, User: user})
+	}
+	return &workspaceOutput{Body: Workspace{ID: after.ID.String(), Slug: after.Slug, Name: after.Name, Role: m.Role,
+		CreatedAt: after.CreatedAt.UTC()}}, nil
+}
+
+func (s *Service) deleteWorkspace(ctx context.Context, in *deleteWorkspaceInput) (*struct{}, error) {
+	user, ok := auth.UserFrom(ctx)
+	m, inWorkspace := auth.MembershipFrom(ctx)
+	if !ok || !inWorkspace {
+		return nil, errSignIn
+	}
+	if !can(m.Role, administer) {
+		return nil, errForbidden("delete it")
+	}
+	err := database.InTenant(ctx, s.pool, m.Workspace, func(tx pgx.Tx) error {
+		q := store.New(tx)
+		if err := q.LockMembers(ctx); err != nil {
+			return err
+		}
+		w, err := q.CurrentWorkspace(ctx)
+		if err != nil {
+			return err
+		}
+		if in.Confirm != w.Slug {
+			return invalid("confirm", "isn't the workspace's slug: type it out to delete it")
+		}
+		_, err = q.DeleteWorkspace(ctx)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	s.record(ctx, uuid.Nil(), LogEvent{Action: ActionDeleted, User: user,
+		Subjects: map[string]uuid.UUID{"workspace_id": m.Workspace}}, user)
+	return nil, nil
+}

@@ -1,0 +1,58 @@
+package tenants
+
+import (
+	"slices"
+
+	"github.com/danielgtaylor/huma/v2"
+
+	"github.com/flagon-io/harbinger/internal/auth"
+)
+
+// permission is something a member may do in a workspace. Operations ask whether a membership has one (can), never
+// which role it is, so roles a workspace defines, and permissions a module registers, can come later without the
+// operations changing (docs/engineering/workspaces.md#roles).
+type permission string
+
+const (
+	// manageMembers is inviting people as admins or members, and changing or removing admins and members.
+	manageMembers permission = "members:manage"
+	// manageOwners is inviting owners, making anyone an owner, and demoting or removing an owner.
+	manageOwners permission = "owners:manage"
+	// renameWorkspace is changing the workspace's name.
+	renameWorkspace permission = "workspace:rename"
+	// administer is changing the workspace's slug, and deleting it.
+	administer permission = "workspace:administer"
+)
+
+// roles are the built-in roles' permissions. Every member may see the workspace and its members, and leave it.
+var roles = map[auth.Role][]permission{
+	auth.RoleOwner:  {manageMembers, manageOwners, renameWorkspace, administer},
+	auth.RoleAdmin:  {manageMembers, renameWorkspace},
+	auth.RoleMember: {},
+}
+
+// can reports whether a member with role has p.
+func can(role auth.Role, p permission) bool { return slices.Contains(roles[role], p) }
+
+// canManage reports whether a member with role may give someone the role to, or change or remove someone who has
+// the role from: owners need manageOwners, anyone else manageMembers.
+func canManage(role, from, to auth.Role) bool {
+	for _, r := range []auth.Role{from, to} {
+		if r == auth.RoleOwner && !can(role, manageOwners) || !can(role, manageMembers) {
+			return false
+		}
+	}
+	return true
+}
+
+// validRole reports whether r is one of the built-in roles.
+func validRole(r auth.Role) bool { _, ok := roles[r]; return ok }
+
+// errForbidden is a member asking for what their role doesn't allow: 403, since they know the workspace exists.
+func errForbidden(what string) error {
+	return huma.Error403Forbidden("Your role in this workspace doesn't let you " + what + ".")
+}
+
+// errLastOwner refuses leaving a workspace without an owner.
+var errLastOwner = huma.Error422UnprocessableEntity("A workspace needs an owner, and this is its last: make " +
+	"someone else an owner first.")
