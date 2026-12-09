@@ -275,7 +275,8 @@ export function createNonce(): string {
  * is on it ('strict-dynamic' then trusts what that script loads, Next's chunks): an injected script, inline or not,
  * never runs. The page loads styles, fonts and images from its own site only, talks only to its own site (www to its
  * server actions, the docs to their search), posts forms only to itself, can't be framed and can't change its base
- * URL. Every page is rendered per request, so each gets its own nonce, which Next reads from this header and puts on
+ * URL. Where it navigates isn't restricted: the authorization page sends the browser to an app's redirect URI by a
+ * navigation of its own, since form-action would block a form's redirect to another origin. Every page is rendered per request, so each gets its own nonce, which Next reads from this header and puts on
  * its own scripts.
  *
  * Style elements need the nonce too; style attributes don't, as the HTML carries them: code blocks color each token
