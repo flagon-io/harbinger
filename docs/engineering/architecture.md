@@ -3,7 +3,7 @@ title: Architecture
 description: How Harbinger is built, and why.
 kind: explanation
 owner: "@syntaqx"
-reviewed: 2026-12-08
+reviewed: 2026-12-09
 ---
 
 Harbinger is a modular monolith: one Go API hosting every service, two Next.js apps in front of it, Postgres keeping
@@ -337,6 +337,16 @@ Migrations are forward-only and run before the code that needs them, as Fly's re
 old code still running: a change that isn't backward-compatible is split into expand and contract, a deploy apart.
 Migration sessions have a 5-second `lock_timeout`, so a migration stuck behind a long transaction fails fast instead of
 queueing every query behind it. The API's own connections bound each query to 5 seconds (`statement_timeout`) and a transaction left idle to 15 (`idle_in_transaction_session_timeout`), so nothing stuck holds a connection or its locks.
+Both are the app role's defaults, which reach every connection a pooler opens for it.
+
+The API reaches Postgres through a connection pooler in transaction mode (PgBouncer: hosted, and locally in
+`compose.yml`), so consecutive transactions may run on different server connections, shared with other clients.
+Nothing it runs may need a session: what a request sets is the transaction's (`SET LOCAL`, `set_config(..., true)`),
+locks are transactions' (`pg_advisory_xact_lock`), and no statement is prepared by name. Never `SET` without `LOCAL`,
+`LISTEN`, a temporary table, a cursor `WITH HOLD` or `pg_advisory_lock` on the app's pool: through the pooler, each
+either vanishes or reaches another client. Migrations, which do need a session, connect straight to Postgres. The tests
+run through the same pooler, and one checks that nothing a transaction sets reaches the next client
+([deployment](deployment.md#behind-the-pooler)).
 
 Files live in an S3-compatible bucket ([`internal/storage`](../../internal/storage/storage.go)): RustFS locally (in
 `compose.yml`), Tigris on Fly. A client uploads straight to it by a presigned `PUT`, which signs the type and size the
