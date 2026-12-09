@@ -19,8 +19,9 @@ import {
 import Link from "next/link";
 
 import { Badge } from "@harbinger/ui/components/ui/badge";
-import { cn } from "@harbinger/ui/lib/utils";
 
+import { GridFiller } from "./grid-filler";
+import { discordUrl } from "@/lib/marketing";
 import { areas, modulesIn, statusLabels, type AreaSlug, type ModuleStatus } from "@/lib/modules";
 
 // The suite, drawn from lib/modules.ts: the areas as a grid (home), and every module under its area (the product
@@ -75,7 +76,26 @@ export function AreaGrid() {
           </li>
         );
       })}
+      <GridFiller count={areas.length} columns={{ sm: 2, xl: 5 }}>
+        <Suggestion />
+      </GridFiller>
     </ul>
+  );
+}
+
+/** What fills a module grid's short row: an invitation to say what's missing. */
+function Suggestion() {
+  return (
+    <>
+      <p className="font-medium text-foreground">Something missing?</p>
+      <p>
+        Suggest a module in the{" "}
+        <a href={discordUrl} className="underline underline-offset-4 hover:text-foreground">
+          community Discord
+        </a>
+        .
+      </p>
+    </>
   );
 }
 
@@ -85,6 +105,7 @@ export function ModuleCatalog() {
     <div className="flex flex-col gap-12">
       {areas.map((area) => {
         const Icon = icons[area.slug];
+        const modules = modulesIn(area.slug);
         return (
           <section
             key={area.slug}
@@ -100,15 +121,8 @@ export function ModuleCatalog() {
               <p className="text-pretty text-muted-foreground">{area.summary}</p>
             </div>
             <ul className="grid gap-px overflow-hidden rounded-xl border bg-border md:grid-cols-2">
-              {modulesIn(area.slug).map((m, i, all) => (
-                <li
-                  key={m.slug}
-                  className={cn(
-                    "flex flex-col gap-2 bg-background p-5",
-                    // An odd last module spans the row, so the grid has no empty cell.
-                    i === all.length - 1 && all.length % 2 === 1 && "md:col-span-2",
-                  )}
-                >
+              {modules.map((m) => (
+                <li key={m.slug} className="flex flex-col gap-2 bg-background p-5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <h4 className="font-medium">{m.name}</h4>
                     <StatusBadge status={m.status} />
@@ -116,6 +130,9 @@ export function ModuleCatalog() {
                   <p className="text-sm text-pretty text-muted-foreground">{m.summary}</p>
                 </li>
               ))}
+              <GridFiller count={modules.length} columns={{ md: 2 }}>
+                <Suggestion />
+              </GridFiller>
             </ul>
           </section>
         );
