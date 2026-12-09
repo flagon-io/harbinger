@@ -1,7 +1,17 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { clientAddress, originLock, originRefusal, proven, type OriginLock } from "./origin.ts";
+import {
+  clientAddress,
+  clientSource,
+  internalToken,
+  localInternalToken,
+  originLock,
+  originRefusal,
+  parseAddress,
+  proven,
+  type OriginLock,
+} from "./origin.ts";
 
 const secret = "the-proxy's-secret-0123456789abcdefghij";
 const locked = (mode: string) => ({
@@ -85,16 +95,87 @@ test("reported, a request without the secret is served and logged, without the s
   assert.ok(!lines[0].includes("a-guess") && !lines[0].includes(secret) && !lines[0].includes("/private/path"));
 });
 
-test("the client is the edge's only from a request with the secret, else Fly's, never one the client wrote", () => {
-  const viaEdge = (client = "203.0.113.7") =>
-    new Headers({ "X-Origin-Secret": secret, "CF-Connecting-IP": client, "Fly-Client-IP": "172.70.1.2" });
-  assert.equal(clientAddress(viaEdge(), enforced), "203.0.113.7");
-  assert.equal(clientAddress(viaEdge("2001:db8::7"), reported), "2001:db8::7");
-  const forged = new Headers({ "CF-Connecting-IP": "198.51.100.9", "Fly-Client-IP": "203.0.113.7" });
-  assert.equal(clientAddress(forged, enforced), "203.0.113.7");
-  assert.equal(clientAddress(viaEdge("198.51.100.9"), off), "172.70.1.2");
-  const two = viaEdge();
-  two.append("CF-Connecting-IP", "198.51.100.9");
-  assert.equal(clientAddress(two, enforced), "172.70.1.2");
-  assert.equal(clientAddress(new Headers({ "X-Forwarded-For": "198.51.100.9" }), enforced), null);
+test("where the client's address comes from is required outside local, and checked", () => {
+  for (const APP_ENV of ["test", "staging", "production"]) {
+    assert.throws(() => clientSource({ APP_ENV }), /^Error: CLIENT_IP_HEADER is not set: none/);
+  }
+  const bad: [Record<string, string>, RegExp][] = [
+    [{ CLIENT_IP_HEADER: "X-Forwarded-For" }, /^Error: TRUSTED_PROXIES is not set/],
+    [{ CLIENT_IP_HEADER: "X-Real IP", TRUSTED_PROXIES: "10.0.0.0/8" }, /^Error: CLIENT_IP_HEADER "X-Real IP" is not/],
+    [{ CLIENT_IP_HEADER: "harbinger-client-ip", TRUSTED_PROXIES: "10.0.0.0/8" }, /^Error: CLIENT_IP_HEADER can't be/],
+    [{ CLIENT_IP_HEADER: "X-Real-IP", TRUSTED_PROXIES: "10.0.0.0/8,proxy.internal" }, /^Error: TRUSTED_PROXIES entry/],
+    [{ CLIENT_IP_HEADER: "X-Real-IP", TRUSTED_PROXIES: "10.0.0.0/33" }, /^Error: TRUSTED_PROXIES entry/],
+    [{ CLIENT_IP_HEADER: "X-Real-IP", TRUSTED_PROXIES: "10.0.0.0/8," }, /^Error: TRUSTED_PROXIES entry/],
+    [{ CLIENT_IP_HEADER: "none", TRUSTED_PROXIES: "10.0.0.0/8" }, /^Error: TRUSTED_PROXIES is set, but/],
+  ];
+  for (const [vars, want] of bad) {
+    assert.throws(() => clientSource({ APP_ENV: "production", ...vars }), want, JSON.stringify(vars));
+  }
+  assert.deepEqual(clientSource({ APP_ENV: "local" }), { header: null, trustedProxies: [] });
+  assert.deepEqual(clientSource({ APP_ENV: "production", CLIENT_IP_HEADER: "None" }), {
+    header: null,
+    trustedProxies: [],
+  });
+});
+
+test("addresses parse as the API's do, IPv4-mapped ones as IPv4", () => {
+  for (const good of ["203.0.113.7", "2001:db8::7", "::1", "::", "fe80::1%eth0", "1:2:3:4:5:6:7:8", "::ffff:1.2.3.4"]) {
+    assert.ok(parseAddress(good), good);
+  }
+  assert.deepEqual(parseAddress("::ffff:192.0.2.1"), parseAddress("192.0.2.1"));
+  for (const bad of ["", "nope", "1.2.3", "1.2.3.256", "01.2.3.4", "1::2::3", "1:2:3:4:5:6:7:8:9", "12345::", "::g"]) {
+    assert.equal(parseAddress(bad), null, bad);
+  }
+});
+
+test("each documented setup names the client it should", () => {
+  const source = (CLIENT_IP_HEADER: string, TRUSTED_PROXIES?: string) =>
+    clientSource({ APP_ENV: "production", CLIENT_IP_HEADER, TRUSTED_PROXIES });
+  const xff = source("X-Forwarded-For", "10.0.0.0/8, 2001:db8:ff::/48");
+  const cases: [string, ReturnType<typeof clientSource>, Record<string, string>, string | null][] = [
+    ["none: never a header", source("none"), { "X-Forwarded-For": "198.51.100.9" }, null],
+    ["a single header", source("X-Real-IP", "0.0.0.0/0,::/0"), { "X-Real-IP": " 203.0.113.7 " }, "203.0.113.7"],
+    [
+      "a single header, IPv6",
+      source("CF-Connecting-IP", "0.0.0.0/0,::/0"),
+      { "CF-Connecting-IP": "2001:db8::7" },
+      "2001:db8::7",
+    ],
+    ["a single header that isn't an address", source("X-Real-IP", "0.0.0.0/0"), { "X-Real-IP": "nope" }, null],
+    ["a single header, missing", source("X-Real-IP", "0.0.0.0/0"), {}, null],
+    [
+      "X-Forwarded-For: the right-most untrusted hop",
+      xff,
+      { "X-Forwarded-For": "198.51.100.9, 203.0.113.7, 10.0.0.9" },
+      "203.0.113.7",
+    ],
+    ["X-Forwarded-For, every hop trusted: the left-most", xff, { "X-Forwarded-For": "10.0.0.9, 10.1.1.1" }, "10.0.0.9"],
+    [
+      "X-Forwarded-For, an IPv6 client behind an IPv6 proxy",
+      xff,
+      { "X-Forwarded-For": "2001:db8:5::7, 2001:db8:ff:1::1" },
+      "2001:db8:5::7",
+    ],
+    ["X-Forwarded-For, garbage stops the walk", xff, { "X-Forwarded-For": "198.51.100.9, nope, 10.0.0.9" }, "10.0.0.9"],
+  ];
+  for (const [name, src, headers, want] of cases) {
+    assert.equal(clientAddress(new Headers(headers), src), want, name);
+  }
+  const twice = new Headers();
+  twice.append("X-Real-IP", "203.0.113.7");
+  twice.append("X-Real-IP", "198.51.100.9");
+  assert.equal(clientAddress(twice, source("X-Real-IP", "0.0.0.0/0")), null, "a single header, sent twice");
+});
+
+test("the internal token is required outside local, and never printed", () => {
+  const token = "internal-token-0123456789abcdefghijkl";
+  assert.equal(internalToken({ APP_ENV: "local" }), localInternalToken);
+  assert.equal(internalToken({ APP_ENV: "production", INTERNAL_TOKEN: token }), token);
+  for (const INTERNAL_TOKEN of [undefined, "", "short-token"]) {
+    assert.throws(
+      () => internalToken({ APP_ENV: "staging", INTERNAL_TOKEN }),
+      (err: Error) =>
+        /^INTERNAL_TOKEN is not set, or shorter than 32/.test(err.message) && !err.message.includes("short-"),
+    );
+  }
 });

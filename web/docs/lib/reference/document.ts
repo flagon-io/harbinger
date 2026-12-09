@@ -1,8 +1,10 @@
 import { readFile } from "node:fs/promises";
 
+import { internalToken, internalTokenHeader } from "@harbinger/config/origin";
+
 // The API's OpenAPI document, which the reference is rendered from. It's generated from the API's code as the API
-// starts and never committed, so it's read from the running API (API_ORIGIN/openapi.json), over Fly's private network
-// where it's hosted, or from a file (OPENAPI_FILE) where the API isn't running. Only APP_ENV=local falls back to a
+// starts and never committed, so it's read from the running API (API_ORIGIN/openapi.json), with the internal token so
+// the API's origin lock lets it through, or from a file (OPENAPI_FILE) where the API isn't running. Only APP_ENV=local falls back to a
 // local API; elsewhere instrumentation-node.ts stops the server when API_ORIGIN is missing.
 function apiOrigin(): string {
   const origin = process.env.API_ORIGIN ?? (process.env.APP_ENV === "local" ? "http://localhost:8080" : undefined);
@@ -98,7 +100,10 @@ async function load(): Promise<Document> {
   const attempts = process.env.APP_ENV === "local" ? 30 : 3;
   for (let i = 1; ; i++) {
     try {
-      const res = await fetch(url, { headers: { Accept: "application/json" }, cache: "no-store" });
+      const res = await fetch(url, {
+        headers: { Accept: "application/json", [internalTokenHeader]: internalToken(process.env) },
+        cache: "no-store",
+      });
       if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
       return (await res.json()) as Document;
     } catch (err) {
