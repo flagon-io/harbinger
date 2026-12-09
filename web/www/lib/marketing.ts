@@ -13,6 +13,9 @@ export const licenseUrl = `${repoUrl}/blob/main/LICENSE`;
 /** How the name and the mark may be used. */
 export const trademarksUrl = `${repoUrl}/blob/main/TRADEMARKS.md`;
 
+/** Where to report a vulnerability privately: the repository's private vulnerability reporting. */
+export const reportVulnerabilityUrl = `${repoUrl}/security/advisories/new`;
+
 /**
  * The community's Discord, where support happens: the people who build Harbinger are in it, and so are the people
  * using it.
