@@ -125,7 +125,7 @@ func TestReportsCarryTheRequest(t *testing.T) {
 	body := sent()
 	for _, want := range []string{`"$exception"`, `"request_id":"request-1"`, `"route":"/workspaces/{workspaceId}"`,
 		`"distinct_id":"` + user.String() + `"`, `"the database is down"`, `"*errors.errorString"`,
-		`"request_id":"request-2"`, `"type":"panic"`, `"value":"boom"`, `"$process_person_profile":false`,
+		`"request_id":"request-2"`, `"type":"panic"`, `"value":"boom"`, `"process_person_profile":false`,
 		`"environment":"local"`, `"version":"v1"`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("sent %s, want %s", body, want)
