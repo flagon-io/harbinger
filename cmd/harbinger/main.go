@@ -426,12 +426,14 @@ func healthcheck(ctx context.Context, port string) error {
 	if port == "" {
 		port = "8080"
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://127.0.0.1:"+port+server.LivePath, http.NoBody)
+	// gosec's G704 takes PORT for a request to anywhere: it's only ever this process's, on loopback.
+	live := "http://127.0.0.1:" + port + server.LivePath
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, live, http.NoBody) //nolint:gosec // loopback only
 	if err != nil {
 		return fmt.Errorf("unhealthy: %w", err)
 	}
 	c := http.Client{Timeout: 2 * time.Second}
-	res, err := c.Do(req)
+	res, err := c.Do(req) //nolint:gosec // loopback only
 	if err != nil {
 		return fmt.Errorf("unhealthy: %w", err)
 	}

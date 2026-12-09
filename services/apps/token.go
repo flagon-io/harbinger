@@ -76,7 +76,7 @@ func (s *Service) token(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(res)
+	_ = json.NewEncoder(w).Encode(res) //nolint:gosec // the token response (RFC 6749, 5.1) is where a token is sent
 }
 
 func writeOAuthError(w http.ResponseWriter, oerr *oauthError) {

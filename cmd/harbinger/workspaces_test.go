@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"encoding/json"
-	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -86,7 +85,7 @@ func newPlatformAPI(t *testing.T) *platformAPI {
 	p.identity.WithLayout(mail.PreviewLayout)
 	p.tenants.WithMail(box).WithLayout(mail.PreviewLayout)
 	p.apps.WithPublicURL(testAPIURL, "https://mcp.test").WithLayout(mail.PreviewLayout)
-	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	log := slog.New(slog.DiscardHandler)
 	edge := server.Edge{Credentials: withApps{identity: p.identity, apps: p.appsClient}, Workspaces: p.tenants}
 	return &platformAPI{t: t, h: server.New(log, config.Config{Env: config.EnvTest}, edge, p.services()...), p: p, db: pool,
 		inbox: box}

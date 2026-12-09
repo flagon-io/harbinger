@@ -2,7 +2,6 @@ package main
 
 import (
 	"encoding/json"
-	"io"
 	"log/slog"
 	"maps"
 	"net/http"
@@ -27,7 +26,7 @@ import (
 // copied from), so a new operation can't quietly break one. They're the playbook's API conventions, as a test.
 func TestOpenAPIHouseRules(t *testing.T) {
 	services := append(hosted(), service.Service(example.New(nil)))
-	h := server.New(slog.New(slog.NewTextHandler(io.Discard, nil)), config.Config{Env: config.EnvTest},
+	h := server.New(slog.New(slog.DiscardHandler), config.Config{Env: config.EnvTest},
 		server.Edge{}, services...)
 	doc := h.OpenAPI()
 	reg := doc.Components.Schemas

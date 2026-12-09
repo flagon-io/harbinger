@@ -155,7 +155,9 @@ var page = template.Must(template.New("").Funcs(template.FuncMap{
 	},
 	// Outlook on Windows draws with Word, which ignores max-width: a fixed 600-pixel table, in comments only it
 	// reads, holds the message to it. html/template drops a template's comments, so they're written by these.
-	"outlook":         func(s string) template.HTML { return template.HTML("<!--[if mso]>" + s + "<![endif]-->") },
+	"outlook": func(s string) template.HTML {
+		return template.HTML("<!--[if mso]>" + s + "<![endif]-->") //nolint:gosec // s is email.tmpl's own literal
+	},
 	"notOutlookStart": func() template.HTML { return "<!--[if !mso]><!-->" },
 	"notOutlookEnd":   func() template.HTML { return "<!--<![endif]-->" },
 }).ParseFS(templates, "email.tmpl"))

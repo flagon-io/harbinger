@@ -2,7 +2,6 @@ package apps
 
 import (
 	"context"
-	"io"
 	"io/fs"
 	"log/slog"
 	"net/http"
@@ -71,7 +70,7 @@ func TestTheEdgeProvesAccessTokens(t *testing.T) {
 	acme, globex := databasetest.NewTenant(), databasetest.NewTenant()
 	edge := server.Edge{Credentials: appsclient.New(rpc.InProcess(c.svc.Internal())),
 		Workspaces: members{user: alice, workspaces: []uuid.UUID{acme, globex}}}
-	h := server.New(slog.New(slog.NewTextHandler(io.Discard, nil)), config.Config{Env: config.EnvTest,
+	h := server.New(slog.New(slog.DiscardHandler), config.Config{Env: config.EnvTest,
 		PublicURL: testAPI}, edge, probe{})
 	get := func(token, path string) *httptest.ResponseRecorder {
 		t.Helper()

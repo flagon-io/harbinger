@@ -16,7 +16,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/config"
 )
 
-func discard() *slog.Logger { return slog.New(slog.NewTextHandler(io.Discard, nil)) }
+func discard() *slog.Logger { return slog.New(slog.DiscardHandler) }
 
 func env(m map[string]string) func(string) string { return func(k string) string { return m[k] } }
 

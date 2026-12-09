@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"io"
 	"io/fs"
 	"log/slog"
 	"maps"
@@ -25,7 +24,7 @@ import (
 var testConfig = config.Config{Env: config.EnvTest, PublicURL: "https://api.example.test",
 	MCPPublicURL: "https://mcp.example.test"}
 
-func discard() *slog.Logger { return slog.New(slog.NewTextHandler(io.Discard, nil)) }
+func discard() *slog.Logger { return slog.New(slog.DiscardHandler) }
 
 func get(h http.Handler, path string, header http.Header) *httptest.ResponseRecorder {
 	rec := httptest.NewRecorder()

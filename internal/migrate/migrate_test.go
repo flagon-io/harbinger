@@ -2,7 +2,6 @@ package migrate_test
 
 import (
 	"context"
-	"io"
 	"log/slog"
 	"strings"
 	"testing"
@@ -14,7 +13,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/migrate"
 )
 
-func discard() *slog.Logger { return slog.New(slog.NewTextHandler(io.Discard, nil)) }
+func discard() *slog.Logger { return slog.New(slog.DiscardHandler) }
 
 // A table with a tenant_id but without forced row-level security stops migrate, naming it; once it's isolated,
 // migrate passes. Each case gets its own schema, dropped afterwards.

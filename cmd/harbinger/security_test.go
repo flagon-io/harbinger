@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -34,7 +33,7 @@ var pathParam = regexp.MustCompile(`\{[^}]+\}`)
 func TestEveryOperationDeclaresItsSecurity(t *testing.T) {
 	pool := databasetest.Open(t, sources()...)
 	p := newPlatform(pool, noMail{}, identity.PwnedPasswords{URL: "http://127.0.0.1:1"}) // never reached: no body passes
-	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	log := slog.New(slog.DiscardHandler)
 	h := server.New(log, config.Config{Env: config.EnvTest}, p.edge(), p.services()...)
 	for path, item := range h.OpenAPI().Paths {
 		for _, op := range []*huma.Operation{item.Get, item.Put, item.Post, item.Delete, item.Patch} {

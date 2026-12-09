@@ -76,6 +76,9 @@ func hashPassword(password string) (string, error) {
 
 var errBadHash = errors.New("not an argon2id hash")
 
+// maxKeyLen bounds the key a hash may carry, far past the argonKeyLen this makes: anything longer is no hash of ours.
+const maxKeyLen = 1024
+
 // passwordMatches says whether password is the one encoded, by the parameters the hash itself carries.
 func passwordMatches(encoded, password string) (bool, error) {
 	parts := strings.Split(encoded, "$")
@@ -99,7 +102,11 @@ func passwordMatches(encoded, password string) (bool, error) {
 	if err != nil {
 		return false, errBadHash
 	}
-	got := argon2.IDKey([]byte(password), salt, time, memory, threads, uint32(len(want)))
+	keyLen := len(want)
+	if keyLen > maxKeyLen {
+		return false, errBadHash
+	}
+	got := argon2.IDKey([]byte(password), salt, time, memory, threads, uint32(keyLen))
 	return subtle.ConstantTimeCompare(got, want) == 1, nil
 }
 
