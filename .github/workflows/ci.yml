@@ -106,12 +106,21 @@ jobs:
       - run: make budgets
 
   # The accessibility checks (web/a11y): every page through axe and the structure checks, light and dark, wide and
-  # narrow, and the keyboard's paths, in Chromium, against both apps' production builds and the API on its own
-  # Postgres, behind its pooler, seeded. Beside Web rather than in it, so neither waits on the other. A failure uploads the report.
-  a11y:
-    name: Accessibility
+  # narrow, and the keyboard's paths, in Chrome, against both apps' production builds and the API on its own
+  # Postgres, behind its pooler, seeded. Beside Web rather than in it, so neither waits on the other.
+  #
+  # Axe is bound by the CPU, so the suite runs in four shards, a runner each, every one building the apps and starting
+  # its own servers on its own database; the job after them merges their reports: GitHub's annotations, the HTML report
+  # (uploaded when anything failed), and the check that no two pages share a title, which needs every page. Chrome is
+  # the runner's own: installing Playwright's Chromium and its system libraries took 15 seconds to over three minutes.
+  a11y-shard:
+    name: Accessibility (${{ matrix.shard }}/4)
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v7
         with:
@@ -128,31 +137,71 @@ jobs:
       # compose.yml's Postgres and PgBouncer: the API serves through the pooler and migrates straight to Postgres.
       - name: Start Postgres and its pooler
         run: docker compose up -d --wait postgres pgbouncer
-      # Chromium, kept between runs for the Playwright version that needs it; the system libraries it runs on are
-      # installed every time, since the cache can't hold them.
-      - name: Find the Playwright version
-        id: playwright
-        run: echo "version=$(pnpm --filter @harbinger/a11y exec playwright --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"
+      # Next's build cache, by the lockfile and the apps' sources, else the latest for the lockfile: a page nothing
+      # changed isn't compiled again.
       - uses: actions/cache@v6
-        id: browsers
         with:
-          path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
-      - name: Install Chromium
-        if: steps.browsers.outputs.cache-hit != 'true'
-        run: pnpm --filter @harbinger/a11y exec playwright install --with-deps chromium
-      - name: Install Chromium's system libraries
-        if: steps.browsers.outputs.cache-hit == 'true'
-        run: pnpm --filter @harbinger/a11y exec playwright install-deps chromium
-      - run: make a11y
+          path: |
+            web/www/.next/cache
+            web/docs/.next/cache
+          key: next-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ hashFiles('web/**/*.ts', 'web/**/*.tsx', 'web/**/*.css', 'web/**/*.mdx', 'docs/**') }}
+          restore-keys: |
+            next-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-
+      - run: make build-web
+      - name: Run shard ${{ matrix.shard }} of 4
+        run: pnpm --filter @harbinger/a11y exec playwright test --shard=${{ matrix.shard }}/4
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: accessibility-blob-${{ matrix.shard }}
+          path: web/a11y/blob-report/
+          retention-days: 1
+      # The axe results of each failing page, beside the merged report.
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
-          name: accessibility-report
-          path: |
-            web/a11y/playwright-report/
-            web/a11y/test-results/
+          name: accessibility-results-${{ matrix.shard }}
+          path: web/a11y/test-results/
           retention-days: 14
+
+  a11y:
+    name: Accessibility
+    needs: a11y-shard
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: make install
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: accessibility-blob-*
+          path: web/a11y/blob-reports
+          merge-multiple: true
+      - name: Merge the shards' reports
+        working-directory: web/a11y
+        run: pnpm exec playwright merge-reports --reporter github,html,./lib/titles-reporter.ts blob-reports
+      - uses: actions/upload-artifact@v7
+        if: ${{ failure() || needs.a11y-shard.result != 'success' }}
+        with:
+          name: accessibility-report
+          path: web/a11y/playwright-report/
+          retention-days: 14
+      # Merging passes whatever the shards found, so a shard that failed fails this too.
+      - name: Every shard passed
+        if: ${{ needs.a11y-shard.result != 'success' }}
+        env:
+          RESULT: ${{ needs.a11y-shard.result }}
+        run: |
+          echo "the accessibility shards: $RESULT"
+          exit 1
 
   # Each app's image, built and scanned beside the tests rather than after them. On main (a push, or Run workflow),
   # it's also pushed to the staging app's own Fly registry, which deploys nothing: the deploy below waits for the
