@@ -27,30 +27,42 @@ export function PageSidebar({ section, nodes }: { section: string; nodes: PageTr
 }
 
 function Group({ nodes, pathname, onNavigate }: { nodes: PageTree.Node[]; pathname: string; onNavigate?: () => void }) {
-  const items: ReactNode[] = [];
+  // A heading (a separator's, or a folder's) opens a new run of pages, so its item takes the space above it, except at
+  // the top of the list. On the item, not the heading: the heading is always its item's first child.
+  const items: { key: string; heading: boolean; content: ReactNode }[] = [];
   for (const node of nodes) {
     if (node.type === "page") {
-      items.push(<PageLink key={node.url} node={node} current={node.url === pathname} onNavigate={onNavigate} />);
+      items.push({
+        key: node.url,
+        heading: false,
+        content: <PageLink node={node} current={node.url === pathname} onNavigate={onNavigate} />,
+      });
     } else if (node.type === "separator") {
-      items.push(
-        <p key={node.$id ?? String(node.name)} className="mt-4 px-3 font-semibold text-foreground first:mt-0">
-          {node.name}
-        </p>,
-      );
+      items.push({
+        key: node.$id ?? String(node.name),
+        heading: true,
+        content: <p className="px-3 pb-1 font-semibold text-foreground">{node.name}</p>,
+      });
     } else {
-      items.push(
-        <div key={node.$id ?? String(node.name)} className="mt-4 flex flex-col first:mt-0">
-          <p className="px-3 pb-1 font-semibold text-foreground">{node.name}</p>
-          {node.index && <PageLink node={node.index} current={node.index.url === pathname} onNavigate={onNavigate} />}
-          <Group nodes={node.children} pathname={pathname} onNavigate={onNavigate} />
-        </div>,
-      );
+      items.push({
+        key: node.$id ?? String(node.name),
+        heading: true,
+        content: (
+          <div className="flex flex-col">
+            <p className="px-3 pb-1 font-semibold text-foreground">{node.name}</p>
+            {node.index && <PageLink node={node.index} current={node.index.url === pathname} onNavigate={onNavigate} />}
+            <Group nodes={node.children} pathname={pathname} onNavigate={onNavigate} />
+          </div>
+        ),
+      });
     }
   }
   return (
     <ul className="flex flex-col gap-0.5">
-      {items.map((item, i) => (
-        <li key={i}>{item}</li>
+      {items.map((item) => (
+        <li key={item.key} className={cn(item.heading && "mt-4 first:mt-0")}>
+          {item.content}
+        </li>
       ))}
     </ul>
   );
