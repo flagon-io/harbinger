@@ -1,24 +1,23 @@
-import { Skeleton } from "@harbinger/ui/components/ui/skeleton";
+import { SkeletonText } from "@harbinger/ui/components/loading";
+import { SettingsSection } from "@harbinger/ui/components/settings-section";
 
-import { SectionHeadingSkeleton, SectionSkeleton, SettingsSkeleton } from "@/app/settings/_settings/settings-header";
+import { ListSkeleton, SettingsLoading } from "@/app/settings/_settings/settings-header";
 
-// The workspace's General page while it loads: the name and address fields with their button, then the danger zone.
+import { GeneralHeader } from "./general-header";
+import { WorkspaceFormSkeleton } from "./workspace-form";
+
+// The workspace's General page while it loads: the page's words, the name and address form drawn by its own
+// skeleton (what's said of it depends on your role), then the danger zone in its words, with an owner's two rows
+// (leaving, deleting) whose words also wait on your role.
 export default function Loading() {
   return (
-    <SettingsSkeleton>
-      <div className="flex flex-col gap-4">
-        <SectionHeadingSkeleton action={false} />
-        {[0, 1].map((i) => (
-          <div key={i} className="flex flex-col gap-3">
-            <Skeleton className="h-3.5 w-16" />
-            <Skeleton className="h-9 w-full max-w-md" />
-          </div>
-        ))}
-        <div className="flex justify-end border-t pt-4">
-          <Skeleton className="h-9 w-20" />
-        </div>
-      </div>
-      <SectionSkeleton rows={2} />
-    </SettingsSkeleton>
+    <SettingsLoading header={<GeneralHeader />}>
+      <SettingsSection id="workspace" title="Name and address" description={<SkeletonText className="w-80" />}>
+        <WorkspaceFormSkeleton />
+      </SettingsSection>
+      <SettingsSection id="danger" title="Danger zone" destructive>
+        <ListSkeleton label="Danger zone" rows={[["w-16"], ["w-18"]]} wrap="description" />
+      </SettingsSection>
+    </SettingsLoading>
   );
 }

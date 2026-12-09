@@ -2,20 +2,30 @@ import type { Metadata } from "next";
 
 import { SettingsSection } from "@harbinger/ui/components/settings-section";
 
-import { SettingsHeader } from "@/app/settings/_settings/settings-header";
 import { api, type Member, workspaceBySlug } from "@/lib/api";
 import { can } from "@/lib/workspaces";
 
+import { MembersOnly } from "../members-only";
 import { DangerZone } from "./danger-zone";
+import { GeneralHeader } from "./general-header";
 import { WorkspaceForm } from "./workspace-form";
 
 export const metadata: Metadata = { title: "Workspace settings" };
 
 // The workspace itself: its name and address, editable by those whose role allows it and shown to everyone else, and
-// what can't be undone: leaving it, and, for its owners, deleting it. The layout has turned away anyone not in it.
-export default async function GeneralPage({ params }: PageProps<"/[workspace]/settings">) {
-  const { workspace: slug } = await params;
-  const res = await workspaceBySlug(slug);
+// what can't be undone: leaving it, and, for its owners, deleting it. For its members only (MembersOnly, inside the
+// page, so its loading.tsx stands in while that's asked).
+export default function GeneralPage({ params }: PageProps<"/[workspace]/settings">) {
+  const slug = params.then((p) => p.workspace);
+  return (
+    <MembersOnly slug={slug}>
+      <General slug={slug} />
+    </MembersOnly>
+  );
+}
+
+async function General({ slug }: { slug: Promise<string> }) {
+  const res = await workspaceBySlug(await slug);
   if (!res.ok) {
     return null;
   }
@@ -29,9 +39,7 @@ export default async function GeneralPage({ params }: PageProps<"/[workspace]/se
   }
   return (
     <>
-      <SettingsHeader title="General">
-        <p>What the workspace is called and where it is, for everyone in it.</p>
-      </SettingsHeader>
+      <GeneralHeader />
       <div className="flex flex-col gap-10">
         <SettingsSection
           id="workspace"

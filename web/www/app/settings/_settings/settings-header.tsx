@@ -45,12 +45,12 @@ export function ButtonSkeleton({ className = "w-20" }: { className?: string }) {
 /**
  * A settings list while it loads: the same bordered list of the same rows (ListRow), each its icon, its title's line
  * and its description's, and its buttons at their widths (none, for a row that has none, such as the primary email).
- * The icon is a lucide icon's size, or a workspace's mark (size-5). `wrap` is the line that takes two on a phone.
+ * The icon is a lucide icon's shape, a workspace's mark (size-5 rounded-sm) or an avatar (size-8 rounded-full). `wrap` is the line that takes two on a phone.
  */
 export function ListSkeleton({
   label,
   rows,
-  icon = "size-4",
+  icon = "size-4 rounded-sm",
   wrap,
 }: {
   label: string;
@@ -63,7 +63,7 @@ export function ListSkeleton({
       {rows.map((actions, i) => (
         <ListRow
           key={i}
-          icon={<Skeleton className={`${icon} rounded-sm`} />}
+          icon={<Skeleton className={icon} />}
           title={
             <span className="flex flex-col gap-1">
               <SkeletonText className="w-48" />

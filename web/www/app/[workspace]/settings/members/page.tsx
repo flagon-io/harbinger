@@ -14,6 +14,7 @@ import { signedOut } from "@/lib/result";
 import { cursorOf, listPath } from "@/lib/when";
 import { roleLabel } from "@/lib/workspaces";
 
+import { MembersOnly } from "../../members-only";
 import { MemberActions } from "./member-actions";
 
 export const metadata: Metadata = { title: "Members" };
@@ -21,7 +22,16 @@ export const metadata: Metadata = { title: "Members" };
 // Everyone in the workspace (GET /workspaces/{id}/members), longest-standing first, a page at a time: who they are,
 // their role and when they joined, for every member to see. What the caller may change, each row offers: a role, and
 // removing someone. Leaving is the General page's.
-export default async function MembersPage({ params, searchParams }: PageProps<"/[workspace]/settings/members">) {
+export default function MembersPage(props: PageProps<"/[workspace]/settings/members">) {
+  return (
+    <MembersOnly slug={props.params.then((p) => p.workspace)}>
+      <Members {...props} />
+    </MembersOnly>
+  );
+}
+
+// Inside the page, so its loading.tsx stands in while MembersOnly asks.
+async function Members({ params, searchParams }: PageProps<"/[workspace]/settings/members">) {
   const [{ workspace: slug }, { cursor }] = await Promise.all([params, searchParams]);
   const [workspace, user] = await Promise.all([workspaceBySlug(slug), currentUser()]);
   if (!workspace.ok || !user) {

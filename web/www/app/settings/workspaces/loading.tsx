@@ -15,7 +15,7 @@ export default function Loading() {
             ["w-16", "w-8"],
             ["w-16", "w-8"],
           ]}
-          icon="size-5"
+          icon="size-5 rounded-sm"
         />
       </SettingsSection>
     </SettingsLoading>
