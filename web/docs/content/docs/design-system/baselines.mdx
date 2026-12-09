@@ -77,6 +77,13 @@ button's cut is smaller. It's drawn with CSS's `corner-shape`, so the border and
 nothing is clipped; a browser without it draws a square button. In a button group the buttons join square. Inputs,
 badges and cards keep the rounded corners of `--radius`: the cut is what you press.
 
+A call to action also stands on an edge (`--cta-offset`, `--cta-edge`): a hard copy of its shape, unblurred, offset
+down and to the left, so it reads as a slab a few pixels thick. Flare's is about 4 pixels, measured in the text like
+the shape: void under the signal in light, Acid's deep shade under it in dark, and an outlined button's own outline
+color. Hovered, the button sinks halfway onto it; pressed, all the way. It's a box-shadow, so it follows the shape,
+takes no space and leaves the focus ring drawn over it. The app's buttons have none: the app stays calm, and a
+toolbar or a table full of slabs would be noise. A brand without an edge sets `--cta-offset` to 0.
+
 ## Brands
 
 The tokens' names are the design system's structure; their values are a brand's. Each brand is one file in

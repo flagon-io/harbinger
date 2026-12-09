@@ -69,6 +69,22 @@ const overrides: Override[] = [
     ],
   },
   {
+    id: "cta-edge",
+    ours: "styles/globals.css",
+    canaries: [
+      {
+        file: "components/ui/button.tsx",
+        has: /focus-visible:ring-3/,
+        because: "the focus ring is a box-shadow, which the edge's box-shadow has to keep",
+      },
+      {
+        file: "components/ui/button.tsx",
+        has: /active:not-aria-\[haspopup\]:translate-y-px/,
+        because: "a pressed button nudges a pixel down, which the edge's press replaces",
+      },
+    ],
+  },
+  {
     id: "checkbox-indeterminate",
     ours: "styles/globals.css",
     canaries: [

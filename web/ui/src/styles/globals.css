@@ -241,6 +241,50 @@
   --control-tracking: var(--cta-tracking);
 }
 
+/* Ours: a call to action stands on an edge, a hard copy of its own shape (no blur, no spread) offset down and to the
+   left by --cta-offset in --cta-edge, so it reads as a slab a few pixels thick under the button. A box-shadow follows
+   the corners a browser shapes (the cut) and is square where it can't; it takes no space, so nothing moves around it.
+   Hovered, the button sinks halfway onto its edge; pressed, all the way, the edge gone under it: it moves exactly as
+   far as the edge shrinks, so the edge's far side never moves. Each offset is rounded to a whole pixel, so the label
+   never lands between two. Disabled, it has no edge. The ring is a box-shadow too (shadcn's focus-visible:ring-3), so
+   each declaration keeps Tailwind's ring layers first, drawn over the edge; and shadcn's own press, a pixel down,
+   gives way to this one. With reduced motion, it moves without animating. A brand without an edge sets the offset
+   to 0. shadcn override: cta-edge */
+.group\/button.cta {
+  box-shadow:
+    var(--tw-ring-offset-shadow, 0 0 #0000),
+    var(--tw-ring-shadow, 0 0 #0000),
+    round(calc(-1 * var(--cta-offset)), 1px) round(var(--cta-offset), 1px) var(--cta-edge);
+  translate: 0 0;
+}
+@media (hover: hover) {
+  .group\/button.cta:hover {
+    box-shadow:
+      var(--tw-ring-offset-shadow, 0 0 #0000),
+      var(--tw-ring-shadow, 0 0 #0000),
+      calc(round(calc(0.5 * var(--cta-offset)), 1px) - round(var(--cta-offset), 1px))
+        calc(round(var(--cta-offset), 1px) - round(calc(0.5 * var(--cta-offset)), 1px)) var(--cta-edge);
+    translate: calc(-1 * round(calc(0.5 * var(--cta-offset)), 1px)) round(calc(0.5 * var(--cta-offset)), 1px);
+  }
+}
+.group\/button.cta:active:not([aria-haspopup]) {
+  box-shadow:
+    var(--tw-ring-offset-shadow, 0 0 #0000),
+    var(--tw-ring-shadow, 0 0 #0000),
+    0 0 var(--cta-edge);
+  translate: round(calc(-1 * var(--cta-offset)), 1px) round(var(--cta-offset), 1px);
+  transition-duration: 60ms;
+}
+.group\/button.cta:is(:disabled, [aria-disabled="true"], [data-disabled]) {
+  box-shadow: var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000);
+  translate: 0 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .group\/button.cta {
+    transition-property: color, background-color, border-color;
+  }
+}
+
 /* Ours: a partly checked checkbox (Base UI's indeterminate: some of what it stands for, not all) looks chosen and
    shows a dash. shadcn's draws its check for both states, and paints only a checked one, so "some" read as "all".
    shadcn override: checkbox-indeterminate */

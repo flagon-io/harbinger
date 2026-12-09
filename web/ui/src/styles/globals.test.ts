@@ -263,6 +263,77 @@ test("flare's buttons cut two corners, the marketing site's deeper, and are squa
   assert.match(flare, /--cta-case: uppercase;/, "the marketing site's are in capitals");
 });
 
+// A call to action stands on its edge: a hard copy of its shape, offset down and to the left, that the button sinks
+// onto when hovered and pressed. Drawn as a box-shadow, which follows a cut corner (and is square where a corner
+// can't be cut), takes no space, and keeps Tailwind's ring layers, so the focus ring still shows over it.
+test("a call to action's edge is a hard, unblurred box-shadow it sinks onto, under its focus ring", () => {
+  // Each selector's first rule (reduced motion's comes later, and sets only its transition).
+  const rules = [...css.matchAll(/\n *(\.group\\\/button\.cta[^{\n]*) \{([^}]*)\}/g)];
+  const at = (selector: string) => {
+    const rule = rules.find((m) => m[1] === selector);
+    assert.ok(rule, `globals.css has no ${selector}`);
+    return rule[2];
+  };
+  const ring = /box-shadow:\s*var\(--tw-ring-offset-shadow, 0 0 #0000\),\s*var\(--tw-ring-shadow, 0 0 #0000\)/;
+  const offset = "round\\(var\\(--cta-offset\\), 1px\\)";
+  const half = "round\\(calc\\(0\\.5 \\* var\\(--cta-offset\\)\\), 1px\\)";
+
+  const rest = at(".group\\/button.cta");
+  assert.match(rest, ring, "the ring is drawn first, over the edge");
+  // Two lengths and a color, so no blur and no spread: down and to the left, a whole pixel each way.
+  assert.match(
+    rest,
+    new RegExp(`round\\(calc\\(-1 \\* var\\(--cta-offset\\)\\), 1px\\) ${offset} var\\(--cta-edge\\);`),
+  );
+  assert.match(rest, /translate: 0 0;/, "at rest it hasn't moved, whatever shadcn's press says");
+
+  const hover = at(".group\\/button.cta:hover");
+  assert.match(hover, ring);
+  assert.match(hover, new RegExp(`translate: calc\\(-1 \\* ${half}\\) ${half};`), "hovered, it sinks halfway");
+  assert.match(
+    hover,
+    new RegExp(`calc\\(${half} - ${offset}\\)\\s+calc\\(${offset} - ${half}\\) var\\(--cta-edge\\);`),
+  );
+
+  const pressed = at(".group\\/button.cta:active:not([aria-haspopup])");
+  assert.match(pressed, ring);
+  assert.match(pressed, /,\s*0 0 var\(--cta-edge\);/, "pressed, the edge is gone under it");
+  assert.match(pressed, new RegExp(`translate: round\\(calc\\(-1 \\* var\\(--cta-offset\\)\\), 1px\\) ${offset};`));
+
+  const disabled = at('.group\\/button.cta:is(:disabled, [aria-disabled="true"], [data-disabled])');
+  assert.match(disabled, ring);
+  assert.doesNotMatch(disabled, /--cta-edge/, "disabled, it has no edge");
+  assert.match(disabled, /translate: 0 0;/);
+
+  assert.match(
+    css,
+    /@media \(hover: hover\) \{\n {2}\.group\\\/button\.cta:hover \{/,
+    "only a pointer that hovers sinks it",
+  );
+  assert.match(
+    css,
+    /@media \(prefers-reduced-motion: reduce\) \{\n {2}\.group\\\/button\.cta \{\n {4}transition-property: color, background-color, border-color;/,
+    "with reduced motion, it moves without animating",
+  );
+  for (const [, , body] of rules) assert.doesNotMatch(body, /margin|padding|inset|position/, "the edge takes no space");
+});
+
+test("flare's calls to action stand on an edge of about 4 pixels, the app's buttons on none", () => {
+  const flare = readFileSync(new URL("../themes/flare.css", import.meta.url), "utf8");
+  const m = /--cta-offset: ([\d.]+)em;/.exec(flare);
+  assert.ok(m, "the edge is measured in the button's text, like the cut");
+  // A call to action's label is 14 pixels (text-sm): bold, not a cartoon's.
+  const px = Math.round(Number(m[1]) * 14);
+  assert.ok(px >= 3 && px <= 4, `the edge is ${px}px`);
+  assert.doesNotMatch(css, /\n\.group\\\/button(?!\.cta)[^{]*\{[^}]*box-shadow/, "only a call to action has an edge");
+  // The signal's edge against the page it stands on, 3:1 as a control's edge is, in both themes.
+  for (const theme of ["light", "dark"] as const) {
+    const t = themes[theme];
+    const ratio = contrast(color(t, "--cta-edge").rgb, color(t, "--background").rgb);
+    assert.ok(ratio >= 3, `${theme}: the signal's edge is ${ratio.toFixed(2)}:1 on the page`);
+  }
+});
+
 // The band is the one fill that ignores the theme: Acid with void text, in light mode too.
 test("the band is the same Acid, with void text, in both themes", () => {
   assert.equal(themes.light.get("--band"), themes.dark.get("--band"));

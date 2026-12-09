@@ -37,6 +37,12 @@
   --cta-shape: 0.7em 0 0.7em 0;
   --cta-case: uppercase;
   --cta-tracking: 0.08em;
+  /* The edge: a call to action sits on a hard, unblurred copy of its shape, offset down and to the left (toward the
+     blade's foot), so it reads as a slab a few pixels thick: about 4 pixels at its size, measured in its text like the
+     cut. The app's buttons have none, so the app stays calm. --cta-edge is the signal's edge (the outlined ones take
+     their outline's color): void under the deep shade in light, Acid's deep shade under Acid in dark. */
+  --cta-offset: 0.3em;
+  --cta-edge: oklch(0.147 0.005 308.09); /* void #0b0a0c */
   /* The streak: the mark's blade drawn free of the H, a crescent that tapers to a point at its tail and runs to the
      blade's tip at the upper right, stretched to its box (a mask, filled with the signal). */
   --streak: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='16 0 76 48' preserveAspectRatio='none'%3E%3Cpath d='M16 44C38 22 66 8 90 2C80 21 44 40 16 44Z'/%3E%3C/svg%3E");
@@ -151,5 +157,6 @@
     --band: oklch(0.9285 0.2158 125.249);
     --band-foreground: oklch(0.147 0.005 308.09);
     --mark: oklch(0.9285 0.2158 125.249); /* acid #c6ff3d */
+    --cta-edge: oklch(0.508 0.134 128.45); /* Acid's deep shade #4e7300 */
   }
 }
