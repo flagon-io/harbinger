@@ -25,20 +25,7 @@ export const discordUrl = "https://discord.gg/dtYQs6rPXN";
 /** A place Harbinger is, or will be, off the site, shown as its logo under the footer's lockup. */
 export type SocialLink = {
   /** Which network: its logo is web/ui's lib/social-icons'. */
-  network:
-    | "discord"
-    | "github"
-    | "reddit"
-    | "x"
-    | "bluesky"
-    | "threads"
-    | "mastodon"
-    | "linkedin"
-    | "youtube"
-    | "twitch"
-    | "tiktok"
-    | "instagram"
-    | "facebook";
+  network: "discord" | "github" | "x" | "linkedin" | "youtube" | "tiktok";
   /** The network's name, for the accessible name: "Harbinger on Discord". */
   label: string;
   /** Whose account it is, when it isn't Harbinger's own: LinkedIn is Flagon's company page. */
@@ -56,25 +43,18 @@ export type SocialLink = {
 export const linkedinUrl = "https://www.linkedin.com/company/flagon-io";
 
 /**
- * Harbinger's social links, in the footer's order: where the community talks and the code is, then the networks of
- * short posts, the professional one, video, and photos. The community chat and LinkedIn, Flagon's company page, are
+ * Harbinger's social links, in the footer's order: where the community talks and the code is, then short posts, the
+ * professional one, and video. The community chat and LinkedIn, Flagon's company page, are
  * on. The repository is public, but stays off until it's agreed it should sit beside the chat; the others wait for
  * their accounts.
  */
 export const socialLinks: readonly SocialLink[] = [
   { network: "discord", label: "Discord", href: discordUrl, enabled: true },
   { network: "github", label: "GitHub", enabled: false },
-  { network: "reddit", label: "Reddit", enabled: false },
   { network: "x", label: "X", enabled: false },
-  { network: "bluesky", label: "Bluesky", enabled: false },
-  { network: "threads", label: "Threads", enabled: false },
-  { network: "mastodon", label: "Mastodon", enabled: false },
   { network: "linkedin", label: "LinkedIn", owner: "Flagon", href: linkedinUrl, enabled: true },
   { network: "youtube", label: "YouTube", enabled: false },
-  { network: "twitch", label: "Twitch", enabled: false },
   { network: "tiktok", label: "TikTok", enabled: false },
-  { network: "instagram", label: "Instagram", enabled: false },
-  { network: "facebook", label: "Facebook", enabled: false },
 ];
 
 // The addresses people write to, one for each kind of question, so each reaches the people who answer it. Mail we send
