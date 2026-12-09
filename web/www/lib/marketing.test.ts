@@ -12,6 +12,7 @@ import {
   contactEmail,
   discordUrl,
   legalEmail,
+  linkedinUrl,
   mainLinks,
   privacyEmail,
   publicPaths,
@@ -122,10 +123,32 @@ test("every link to the community chat opens a new tab", () => {
   const footer = readFileSync(join(app, "(site)", "footer.tsx"), "utf8");
   assert.match(
     footer,
-    /socialLinks\.flatMap\([\s\S]*?<NewTabLink\s+href=\{href\}[\s\S]*?<SocialIcon network=\{network\}[^>]*\/>\s*<span className="sr-only">Harbinger on \{label\}<\/span>\s*<\/NewTabLink>/,
-    "the footer renders each social link as a NewTabLink named Harbinger on its network",
+    /socialLinks\.flatMap\([\s\S]*?<NewTabLink\s+href=\{href\}\s+arrow=\{false\}[\s\S]*?<SocialIcon logo=\{logo\}[^>]*\/>\s*<span className="sr-only">Harbinger on \{label\}<\/span>\s*<\/NewTabLink>/,
+    "the footer renders each social link that's on as a NewTabLink named Harbinger on its network, a logo without the arrow",
   );
   assert.doesNotMatch(footer, /<a [^>]*target=/, "the footer opens a new tab only through NewTabLink");
+});
+
+// A network that's off still shows, dimmed, where Harbinger will be: a span, not a link, so it can't be focused or
+// clicked, named for a screen reader as coming soon. Only one that's on, with an address, is a link.
+test("the footer shows a social link that's off as a named image that isn't a link", () => {
+  const footer = readFileSync(join(app, "(site)", "footer.tsx"), "utf8");
+  assert.match(footer, /href: enabled \? href : undefined/, "only a link that's on gets its address");
+  assert.match(
+    footer,
+    /\{href \? \(\s*<NewTabLink[\s\S]*?<\/NewTabLink>\s*\) : \(\s*<span\s+role="img"\s+aria-label=\{`Harbinger on \$\{label\}, coming soon`\}\s+className=\{`\$\{socialClass\} \$\{rest\} opacity-50`\}\s*>\s*<SocialIcon logo=\{logo\}[^>]*\/>\s*<\/span>\s*\)\}/,
+  );
+  const start = footer.indexOf('role="img"');
+  assert.ok(start > 0);
+  const off = footer.slice(start, footer.indexOf("</span>", start));
+  assert.doesNotMatch(off, /tabIndex|onClick|href|hover:|focus/, "it can't be focused or clicked, and doesn't react");
+});
+
+// A logo whose company allows only its own colors is never muted, at rest or anywhere else.
+test("the footer draws a logo that allows only its own colors in the text's full color", () => {
+  const footer = readFileSync(join(app, "(site)", "footer.tsx"), "utf8");
+  assert.match(footer, /logo\.ownColorsOnly \? "text-foreground" : "text-muted-foreground"/);
+  assert.doesNotMatch(/const socialClass = "[^"]*"/.exec(footer)?.[0] ?? "", /text-/, "its rest color is rest's alone");
 });
 
 // The social links: only what's on shows, each on https, and the chat's is the community chat's one address.
@@ -141,4 +164,15 @@ test("every social link that's on has an https address and a logo, and the chat'
   assert.equal(new Set(socialLinks.map((link) => link.network)).size, socialLinks.length, "no network twice");
   // The repository stays off until it's agreed it belongs beside the chat.
   assert.equal(socialLinks.find((link) => link.network === "github")?.enabled, false);
+});
+
+// Every network has its logo, so each shows, dimmed, until its account is there. LinkedIn is Flagon's company page.
+test("every social network has a logo, and LinkedIn is Flagon's page", () => {
+  for (const link of socialLinks) {
+    if (link.href) assert.equal(new URL(link.href).protocol, "https:", link.label);
+    assert.ok(hasSocialIcon(link.network), `${link.label} has no logo`);
+  }
+  const linkedin = socialLinks.find((link) => link.network === "linkedin");
+  assert.deepEqual(linkedin, { network: "linkedin", label: "LinkedIn", href: linkedinUrl, enabled: true });
+  assert.equal(linkedinUrl, "https://www.linkedin.com/company/flagon-io");
 });

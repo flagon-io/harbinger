@@ -31,3 +31,12 @@ test("a caller can't open it in this tab or drop its rel", () => {
   const forced = renderToStaticMarkup(createElement(NewTabLink, props));
   assert.match(forced, /target="_blank" rel="noopener noreferrer"/);
 });
+
+test("without its arrow, it still opens a new tab and says so to a screen reader", () => {
+  const props = { href: "https://example.com/", arrow: false, target: "_self", rel: "opener", children: "Logo" };
+  const bare = renderToStaticMarkup(createElement(NewTabLink, props as never));
+  assert.equal(
+    bare,
+    '<a href="https://example.com/" target="_blank" rel="noopener noreferrer">Logo<span class="sr-only"> (opens in a new tab)</span></a>',
+  );
+});

@@ -74,6 +74,31 @@ test.describe("signed out", () => {
     );
   });
 
+  // The footer's social row: a network that's on is a link, in the tab order, showing focus; one that's off shows,
+  // dimmed, as an image named coming soon, and is never focused.
+  test("the footer's social row tabs only to the networks that are on", async ({ page }) => {
+    await visit(page, `${origins.www}/pricing`);
+    const footer = page.locator("footer");
+    const row = footer.getByRole("list").filter({ has: page.getByRole("img", { name: /coming soon$/ }) });
+    const links = row.getByRole("link");
+    const soon = row.getByRole("img", { name: /^Harbinger on .+, coming soon$/ });
+    const on = ["Harbinger on Discord (opens in a new tab)", "Harbinger on LinkedIn (opens in a new tab)"];
+    await expect(links).toHaveCount(on.length);
+    for (const [i, name] of on.entries()) await expect(links.nth(i)).toHaveAccessibleName(name);
+    expect(await soon.count()).toBeGreaterThan(0);
+    for (const span of await soon.all()) {
+      expect(await span.evaluate((el) => el.tagName)).toBe("SPAN");
+      expect(await span.evaluate((el) => (el as HTMLElement).tabIndex)).toBe(-1);
+    }
+    // Through the page to the chat's logo, then LinkedIn's, then straight on to the footer's first column: none of
+    // the coming-soon logos between.
+    const keys = new Keyboard(page);
+    const seen = await keys.tabTo(named(on[0]), 200);
+    expect(seen.filter((f) => f.name.startsWith("Harbinger on")).length).toBe(1);
+    expect((await keys.press("Tab"))?.name).toBe(on[1]);
+    expect((await keys.press("Tab"))?.name).toBe("Modules");
+  });
+
   // Below lg the header keeps the logo, its one button and the menu: each a finger's 44 pixels, at least, each way.
   test.describe("on a phone", () => {
     test.use({ viewport: { width: 390, height: 844 } });
@@ -122,6 +147,27 @@ test.describe("signed out", () => {
         `${siteUrls("test").app}/login`,
       );
       await expect(sheet.getByRole("button", { name: /theme/i })).toBeVisible();
+    });
+
+    test("the footer's social links are big enough to tap, and the row fits the screen", async ({ page }) => {
+      await visit(page, `${origins.www}/pricing`);
+      const links = await page
+        .locator("footer")
+        .getByRole("link", { name: /^Harbinger on / })
+        .all();
+      expect(links.length).toBeGreaterThan(0);
+      for (const link of links) {
+        const box = (await link.boundingBox())!;
+        expect(Math.min(box.width, box.height), (await link.textContent()) ?? "").toBeGreaterThanOrEqual(44);
+        expect(box.x + box.width).toBeLessThanOrEqual(390);
+      }
+      for (const logo of await page
+        .locator("footer")
+        .getByRole("img", { name: /coming soon$/ })
+        .all()) {
+        const { x, width } = (await logo.boundingBox())!;
+        expect(x + width, (await logo.getAttribute("aria-label")) ?? "").toBeLessThanOrEqual(390);
+      }
     });
   });
 

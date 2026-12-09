@@ -24,6 +24,13 @@ import { NewTabLink } from "@harbinger/ui/components/new-tab-link";
 
 In the docs, markdown links to the community chat render as one by themselves (`components/mdx-link.tsx`).
 
+## Without the arrow
+
+`arrow={false}` leaves the arrow off, for an icon-only link to another company's site, such as a
+[SocialIcon](/design-system/components/social-icon)'s logo in the footer: the logo already says it's somewhere else,
+and an arrow beside it would only crowd it. It still opens a new tab, keeps `rel`, and says "(opens in a new tab)" to a
+screen reader. Any link with words in it keeps its arrow.
+
 ## Props
 
 An anchor's props, but `target` and `rel`, which it always sets.
@@ -36,13 +43,20 @@ An anchor's props, but `target` and `rel`, which it always sets.
       type: "string",
       description: "The link's look, as a plain anchor's: the arrow takes its color.",
     },
+    {
+      name: "arrow",
+      type: "boolean",
+      description:
+        "Whether the arrow shows. true by default; false only for an icon-only link to another company's site.",
+    },
   ]}
 />
 
 ## Accessibility
 
 - The hidden words are part of its accessible name, so a screen reader announces the new tab before it opens.
-- The arrow is `aria-hidden` and sized to the text, so it isn't read twice and scales with the text around it.
+- The arrow is `aria-hidden` and sized to the text, so it isn't read twice and scales with the text around it. Without
+  it, the hidden words are unchanged.
 
 ## House rules
 

@@ -6,7 +6,7 @@ import { comingSoon, loadEnvironment, siteUrls } from "@harbinger/config";
 import { CompactFooter } from "@harbinger/ui/components/compact-footer";
 import { NewTabLink } from "@harbinger/ui/components/new-tab-link";
 import { SocialIcon } from "@harbinger/ui/components/social-icon";
-import { brandColor, hasSocialIcon } from "@harbinger/ui/lib/social-icons";
+import { type SocialLogo, brandColor, hasSocialIcon, socialIcons } from "@harbinger/ui/lib/social-icons";
 import { Wordmark } from "@harbinger/ui/components/wordmark";
 
 import { flagonUrl, licenseUrl, repoUrl, socialLinks, trademarksUrl } from "@/lib/marketing";
@@ -118,34 +118,50 @@ function SiteFooter({ docs, year }: { docs?: string; year?: number }) {
   );
 }
 
-const socialClass =
-  "inline-flex h-11 min-w-11 items-center justify-center rounded-md px-2 text-muted-foreground transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50";
+const socialClass = "inline-flex h-11 min-w-11 items-center justify-center rounded-md px-2";
 
-// Where to find the people building Harbinger: a line saying what's there, then the logo of each social link that's
-// on. Each opens a new tab, somewhere people go and come back from, and says so. A logo is muted, in its network's
-// color on hover and focus, in a target at least 44px square whose logo lines up with the text above it. The arrow
-// after it is NewTabLink's, as on every link that opens a new tab.
+// Where to find the people building Harbinger: a line saying what's there, then the logo of each social network, in
+// socialLinks' order. One that's on is a link that opens a new tab, somewhere people go and come back from, and says
+// so to a screen reader; it shows no arrow, as another company's logo is plainly another site. Its logo is muted (or
+// the text's full color, for a company that allows only its own colors), in its network's color on hover and focus,
+// in a target at least 44px square whose logo lines up with the text above it. One that's off shows where Harbinger
+// will be: its logo dimmed in the same box, not a link, so it's neither focusable nor clickable, and named as coming
+// soon for a screen reader. A network without a logo shows nothing.
 function Community() {
-  const links = socialLinks.flatMap(({ network, label, href, enabled }) =>
-    enabled && href && hasSocialIcon(network) ? [{ network, label, href, color: brandColor(network) }] : [],
-  );
-  if (links.length === 0) return null;
+  const entries = socialLinks.flatMap(({ network, label, href, enabled }) => {
+    if (!hasSocialIcon(network)) return [];
+    const logo: SocialLogo = socialIcons[network];
+    const rest = logo.ownColorsOnly ? "text-foreground" : "text-muted-foreground";
+    return [{ network, label, href: enabled ? href : undefined, logo, rest, color: brandColor(logo) }];
+  });
+  if (!entries.some(({ href }) => href)) return null;
   return (
     <div className="flex max-w-xs flex-col gap-2">
       <p className="text-sm text-muted-foreground">
         Join the community: questions, the roadmap and release notes, in the open.
       </p>
       <ul className="-ms-2 flex flex-wrap gap-1">
-        {links.map(({ network, label, href, color }) => (
+        {entries.map(({ network, label, href, logo, rest, color }) => (
           <li key={network}>
-            <NewTabLink
-              href={href}
-              style={color ? ({ "--social": color } as CSSProperties) : undefined}
-              className={`${socialClass} ${color ? "hover:text-(--social) focus-visible:text-(--social)" : "hover:text-foreground focus-visible:text-foreground"}`}
-            >
-              <SocialIcon network={network} size="1.5rem" />
-              <span className="sr-only">Harbinger on {label}</span>
-            </NewTabLink>
+            {href ? (
+              <NewTabLink
+                href={href}
+                arrow={false}
+                style={color ? ({ "--social": color } as CSSProperties) : undefined}
+                className={`${socialClass} ${rest} transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50 ${color ? "hover:text-(--social) focus-visible:text-(--social)" : "hover:text-foreground focus-visible:text-foreground"}`}
+              >
+                <SocialIcon logo={logo} size="1.5rem" />
+                <span className="sr-only">Harbinger on {label}</span>
+              </NewTabLink>
+            ) : (
+              <span
+                role="img"
+                aria-label={`Harbinger on ${label}, coming soon`}
+                className={`${socialClass} ${rest} opacity-50`}
+              >
+                <SocialIcon logo={logo} size="1.5rem" />
+              </span>
+            )}
           </li>
         ))}
       </ul>
