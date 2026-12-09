@@ -107,7 +107,8 @@ env -u APP_ENV make build-web
 - **Titles follow [Conventional Commits](https://www.conventionalcommits.org/)**, imperative and lowercase:
   `feat(tenants): add tenant creation`. A pull request is squash-merged, so its title becomes the commit; its
   description says why.
-- **Keep it under about 400 lines.** Split anything bigger into pull requests that each stand on their own.
+- **One pull request per effort**, with its follow-ups folded in. Size is no reason to split one; split only what
+  can land and be rolled back on its own.
 - **Fill in the template's four sections**: why, what, how it was verified, and its risk and rollout.
 - **Sign off every commit**, as the next section says.
 - **CI runs** the sign-off check, the Go checks (lint, vulnerability check, generated code, tests with the race

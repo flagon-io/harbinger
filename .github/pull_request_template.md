@@ -1,5 +1,5 @@
 <!-- The title is the squash commit's message: Conventional Commits, imperative and lowercase, as in
-     "feat(tenants): add tenant creation". Keep it under about 400 lines; split it otherwise. -->
+     "feat(tenants): add tenant creation". One pull request per effort, its follow-ups folded in. -->
 
 ## Why
 

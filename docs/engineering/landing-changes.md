@@ -65,7 +65,8 @@ another, it waits only for that one.
 
 - **Squash-merged**, titled as its commit: Conventional Commits, imperative and lowercase
   (`feat(tenants): add tenant creation`).
-- **Under about 400 lines**, so it can be read in one sitting. Split it otherwise, along the lines above.
+- **One per effort**, with its follow-ups folded in rather than opened as pull requests of their own. Size is no
+  reason to split one; split only what can land and be rolled back on its own.
 - **The template's four sections**, filled in: why, what, how it was verified, and its risk and rollout
   ([the template](../../.github/pull_request_template.md)).
 - **Its tests**, against real Postgres where there's a database, and its docs, in the same change as what they
