@@ -2,30 +2,46 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { estimate, formatAmount, inputs, presets, stopIndex, usd, withCap } from "./estimate.ts";
-import { examples, exampleCost, meters, monthlyCost, platformFeeUsd } from "./pricing.ts";
+import { examples, exampleCost, meters, monthlyCost, monthlyMinimumUsd, usageCost } from "./pricing.ts";
 
 const close = (actual: number, expected: number, message?: string) =>
   assert.ok(Math.abs(actual - expected) < 1e-9, message ?? `${actual} is not ${expected}`);
 
-test("a workspace inside its free allowance pays nothing, not even the platform fee", () => {
+test("a workspace inside its free allowance is on Free, and its month is $0", () => {
   const usage = Object.fromEntries(meters.map((m) => [m.id, m.free]));
-  const e = estimate(usage);
-  assert.equal(e.free, true);
-  assert.equal(e.platformFee, 0);
-  assert.equal(e.total, 0);
-  assert.equal(estimate({}).total, 0);
+  for (const e of [estimate(usage), estimate({})]) {
+    assert.equal(e.plan, "free");
+    assert.equal(e.minimum, 0);
+    assert.equal(e.unusedCredit, 0);
+    assert.equal(e.total, 0);
+  }
 });
 
-test("one unit past the allowance brings in the platform fee", () => {
+test("one unit past the allowance needs pay as you go, and the month is the minimum, nearly all of it unused credit", () => {
   const e = estimate({ email: 1_001 });
-  assert.equal(e.free, false);
-  assert.equal(e.platformFee, platformFeeUsd);
-  close(e.total, platformFeeUsd + 0.001);
+  assert.equal(e.plan, "payg");
+  assert.equal(e.minimum, monthlyMinimumUsd);
+  close(e.usage, 0.001);
+  close(e.unusedCredit, monthlyMinimumUsd - 0.001);
+  assert.equal(e.total, monthlyMinimumUsd);
+});
+
+test("the minimum is usage credit: $10 of usage costs $25, and $80 costs $80, never the two added up", () => {
+  // 1k emails free, then $1 per thousand.
+  const ten = estimate({ email: 11_000 });
+  close(ten.usage, 10);
+  close(ten.unusedCredit, 15);
+  assert.equal(ten.total, 25);
+  const eighty = estimate({ email: 81_000 });
+  close(eighty.usage, 80);
+  assert.equal(eighty.unusedCredit, 0);
+  close(eighty.total, 80);
 });
 
 test("a paying workspace's estimate is the page's monthly cost, so the examples come out the same", () => {
   for (const ex of examples) {
     close(estimate(ex.usage).total, monthlyCost(ex.usage), ex.name);
+    close(estimate(ex.usage).usage, usageCost(ex.usage), ex.name);
     assert.equal(Math.round(estimate(ex.usage).total), exampleCost(ex), ex.name);
   }
 });
@@ -38,21 +54,41 @@ test("each line is its meter's graduated cost, and the step-downs' saving is aga
   close(line.cost, 85);
   close(line.atBaseRate, 90);
   close(e.volumeSavings, 5);
-  close(e.total, platformFeeUsd + 85);
+  close(e.total, 85);
   assert.deepEqual(
     e.lines.map((l) => l.id),
     meters.map((m) => m.id),
   );
 });
 
-test("a cap is the most a month can cost, and passing it pauses the extras, never the platform fee", () => {
-  const month = (total: number) => ({ total, platformFee: platformFeeUsd });
-  assert.deepEqual(withCap(month(80), null), { bill: 80, paused: false });
-  assert.deepEqual(withCap(month(80), 100), { bill: 80, paused: false });
-  assert.deepEqual(withCap(month(80), 80), { bill: 80, paused: false });
-  assert.deepEqual(withCap(month(400), 100), { bill: 100, paused: true });
-  assert.deepEqual(withCap(month(400), 10), { bill: platformFeeUsd, paused: true });
-  assert.deepEqual(withCap(estimate({}), 0), { bill: 0, paused: false });
+test("volume steps save only what they take off the month: under the minimum they change nothing", () => {
+  // Storage past 1 TB: 1,000 GB at $0.05 and 100 GB at $0.04 is $54, against $55 at the first rate: $1 off.
+  close(estimate({ storage: 1 + 1_100 }).volumeSavings, 1);
+  // Records at volume, but the whole month under $25: the steps can't take anything off a minimum.
+  const small = estimate({ records: 25_000 + 1_100_000 });
+  assert.ok(small.lines.some((l) => l.atBaseRate > l.cost));
+  assert.equal(small.total, monthlyMinimumUsd);
+  assert.equal(small.volumeSavings, 0);
+});
+
+test("a cap is the most a month can cost, and passing it pauses the extras", () => {
+  const month = (usage: number) => ({ usage, minimum: monthlyMinimumUsd, total: Math.max(monthlyMinimumUsd, usage) });
+  assert.deepEqual(withCap(month(80), null), { bill: 80, paused: false, cap: null });
+  assert.deepEqual(withCap(month(80), 100), { bill: 80, paused: false, cap: 100 });
+  assert.deepEqual(withCap(month(80), 80), { bill: 80, paused: false, cap: 80 });
+  assert.deepEqual(withCap(month(400), 100), { bill: 100, paused: true, cap: 100 });
+  assert.deepEqual(withCap(month(10), 30), { bill: 25, paused: false, cap: 30 });
+});
+
+test("a cap can't go below the minimum: one set under it counts as the minimum", () => {
+  const month = (usage: number) => ({ usage, minimum: monthlyMinimumUsd, total: Math.max(monthlyMinimumUsd, usage) });
+  assert.deepEqual(withCap(month(400), 10), { bill: monthlyMinimumUsd, paused: true, cap: monthlyMinimumUsd });
+  assert.deepEqual(withCap(month(10), 0), { bill: monthlyMinimumUsd, paused: false, cap: monthlyMinimumUsd });
+});
+
+test("Free bills nothing, so a cap changes nothing", () => {
+  assert.deepEqual(withCap(estimate({}), 0), { bill: 0, paused: false, cap: 0 });
+  assert.deepEqual(withCap(estimate({}), 50), { bill: 0, paused: false, cap: 50 });
 });
 
 test("every slider is a meter, starts at nothing, rises, and has a stop at its free allowance", () => {

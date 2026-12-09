@@ -7,12 +7,12 @@ import { buttonVariants } from "@harbinger/ui/components/ui/button";
 import { cn } from "@harbinger/ui/lib/utils";
 
 import { estimate, formatAmount, inputs, presets, stopIndex, usd, withCap } from "@/lib/estimate";
-import { meters, platformFeeUsd, type Usage } from "@/lib/pricing";
+import { defaultSpendCapUsd, meters, monthlyMinimumUsd, plans, type Usage } from "@/lib/pricing";
 
 /**
  * The pricing page's estimator: a slider a meter, and the month's bill beside them, from the same rates the page
- * prints. Native range inputs, so the arrow keys move them and a screen reader hears each amount; the total is a
- * polite live region, read out when it settles. It starts inside the free allowance, at $0.
+ * prints, with the plan it implies. Native range inputs, so the arrow keys move them and a screen reader hears each
+ * amount; the total is a polite live region, read out when it settles. It starts inside the free allowance, at $0.
  */
 export function Estimator() {
   const id = useId();
@@ -22,8 +22,9 @@ export function Estimator() {
 
   const month = estimate(usage);
   const capValue = cap.trim() === "" || !Number.isFinite(Number(cap)) ? null : Math.max(0, Number(cap));
-  const { bill, paused } = withCap(month, capValue);
+  const { bill, paused, cap: applied } = withCap(month, capValue);
   const charged = month.lines.filter((l) => l.cost > 0);
+  const plan = plans.find((p) => p.id === month.plan) ?? plans[0];
 
   return (
     <div className="grid overflow-hidden rounded-xl border bg-background text-foreground shadow-sm lg:grid-cols-[minmax(0,1fr)_minmax(0,24rem)]">
@@ -93,30 +94,33 @@ export function Estimator() {
           <output aria-labelledby={`${id}-total`} aria-live="polite" aria-atomic="true" className="block">
             <span className="font-mono text-5xl tracking-tight">{usd(bill)}</span>{" "}
             <span className="text-muted-foreground">a month{paused && ", at your cap"}</span>
+            <span className="mt-2 block text-sm font-medium">{plan.name} works</span>
           </output>
           <p className="text-sm text-pretty text-muted-foreground">
-            {month.free
-              ? "Inside the free allowance: no platform fee, and no card."
-              : month.volumeSavings >= 0.01
-                ? `Volume rates already take ${usd(month.volumeSavings, true)} off.`
-                : "Every unit past the allowance, at the printed rate."}
+            {month.plan === "free"
+              ? "Inside the free allowance: nothing to pay, and no card."
+              : month.unusedCredit > 0
+                ? `$${monthlyMinimumUsd}, all of it usage credit: you'd use ${usd(month.usage, true)} of it.`
+                : month.volumeSavings >= 0.01
+                  ? `Your usage, the $${monthlyMinimumUsd} minimum inside it. Volume rates take ${usd(month.volumeSavings, true)} off.`
+                  : `Your usage, the $${monthlyMinimumUsd} minimum inside it, never on top.`}
           </p>
         </div>
         <dl className="flex flex-col divide-y border-y text-sm">
-          <div className="flex justify-between gap-4 py-2">
-            <dt>Platform fee</dt>
-            <dd className="font-mono">{month.free ? "$0" : usd(platformFeeUsd, true)}</dd>
-          </div>
           {charged.map((l) => (
             <div key={l.id} className="flex justify-between gap-4 py-2">
               <dt>{l.name}</dt>
               <dd className="font-mono">{usd(l.cost, true)}</dd>
             </div>
           ))}
-          {charged.length === 0 && (
+          <div className="flex justify-between gap-4 py-2 font-medium">
+            <dt>Usage past the allowance</dt>
+            <dd className="font-mono">{usd(month.usage, true)}</dd>
+          </div>
+          {month.unusedCredit > 0 && (
             <div className="flex justify-between gap-4 py-2 text-muted-foreground">
-              <dt>Usage past the allowance</dt>
-              <dd className="font-mono">$0</dd>
+              <dt>Unused credit, to the ${monthlyMinimumUsd} minimum</dt>
+              <dd className="font-mono">{usd(month.unusedCredit, true)}</dd>
             </div>
           )}
         </dl>
@@ -137,11 +141,15 @@ export function Estimator() {
             className="h-10 w-full rounded-md border border-input bg-background px-3 font-mono text-base outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
           />
           <p id={`${id}-cap-note`} className="text-xs text-pretty text-muted-foreground">
-            {capValue === null
-              ? "Optional. Set one on your workspace and the month can't cost more."
-              : paused
-                ? "The metered extras pause at your cap. Your data stays readable, editable and exportable."
-                : `You'd be told at ${usd(capValue * 0.8)} and again at ${usd(capValue)}.`}
+            {month.plan === "free"
+              ? "Free bills nothing, so there's nothing to cap: at the ceiling, metered usage pauses."
+              : capValue === null || applied === null
+                ? `Pay as you go starts with a $${defaultSpendCapUsd} cap. Change it, or lift it, whenever you like.`
+                : applied > capValue
+                  ? `A cap can't go below the $${monthlyMinimumUsd} minimum, so this one counts as $${monthlyMinimumUsd}.`
+                  : paused
+                    ? "The metered extras pause at your cap. Your data stays readable, editable and exportable."
+                    : `You'd be told at ${usd(applied * 0.8)} and again at ${usd(applied)}.`}
           </p>
         </div>
         <div className="mt-auto flex flex-col gap-2">

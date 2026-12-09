@@ -1,8 +1,9 @@
 // The pricing page's estimator: a month's bill from a few amounts, worked out from the same rates the page prints
-// (pricing.ts). A workspace inside its free allowance pays nothing, not even the platform fee; past it, the fee and
-// each meter's usage past the allowance, graduated. Kept free of Next.js and React so node --test runs it as it is.
+// (pricing.ts), and the plan it implies. Inside the free allowance, Free works and the month is $0; past it, pay as you
+// go, where the month is its usage past the allowance, graduated, or the monthly minimum if that's more: the minimum
+// is usage credit, never added on top. Kept free of Next.js and React so node --test runs it as it is.
 
-import { examples, meterCost, meters, platformFeeUsd, type Usage } from "./pricing.ts";
+import { examples, meterCost, meters, monthlyMinimumUsd, type PlanId, type Usage } from "./pricing.ts";
 
 /** One meter's part of a bill. */
 export type Line = {
@@ -16,16 +17,23 @@ export type Line = {
 };
 
 export type Estimate = {
-  /** Every meter inside its free allowance: the workspace pays nothing. */
-  free: boolean;
-  /** The platform fee, if the workspace pays at all. */
-  platformFee: number;
+  /** The plan this usage needs: Free while every meter is inside its allowance, pay as you go past it. */
+  plan: PlanId;
   /** The meters, in the page's order. */
   lines: readonly Line[];
-  /** What the volume step-downs take off, already in the lines. */
+  /** Usage past the free allowance, every line added up. */
+  usage: number;
+  /** The plan's monthly minimum: none on Free. */
+  minimum: number;
+  /** The part of the minimum the usage doesn't use: credit paid for, not spent. */
+  unusedCredit: number;
+  /** What the volume step-downs take off the month, past the minimum (below it, they change nothing). */
   volumeSavings: number;
   total: number;
 };
+
+// A pay-as-you-go month for this much usage: the usage, or the minimum if that's more.
+const month = (usage: number) => Math.max(monthlyMinimumUsd, usage);
 
 /** A month's bill for this usage, each meter in its own raw measure (records, GB, requests, dollars of AI). */
 export function estimate(usage: Usage): Estimate {
@@ -34,29 +42,35 @@ export function estimate(usage: Usage): Estimate {
     const billable = Math.max(0, used - m.free) / m.unitSize;
     return { id: m.id, name: m.name, usage: used, cost: meterCost(m, used), atBaseRate: billable * m.tiers[0].rate };
   });
-  const usageCost = lines.reduce((sum, l) => sum + l.cost, 0);
-  const free = usageCost === 0;
-  const platformFee = free ? 0 : platformFeeUsd;
+  const used = lines.reduce((sum, l) => sum + l.cost, 0);
+  if (used === 0) {
+    return { plan: "free", lines, usage: 0, minimum: 0, unusedCredit: 0, volumeSavings: 0, total: 0 };
+  }
+  const atBaseRate = lines.reduce((sum, l) => sum + l.atBaseRate, 0);
   return {
-    free,
-    platformFee,
+    plan: "payg",
     lines,
-    volumeSavings: lines.reduce((sum, l) => sum + l.atBaseRate - l.cost, 0),
-    total: platformFee + usageCost,
+    usage: used,
+    minimum: monthlyMinimumUsd,
+    unusedCredit: Math.max(0, monthlyMinimumUsd - used),
+    volumeSavings: month(atBaseRate) - month(used),
+    total: month(used),
   };
 }
 
 /**
- * What a month comes to under a spend cap: when the bill would pass the cap, the metered extras pause there. A cap
- * pauses only those, so the platform fee is the least it can hold a paying workspace to. No cap (null) leaves the bill
- * as it is.
+ * What a month comes to under a spend cap: when usage would pass the cap, the metered extras pause there. A cap can't
+ * go below the plan's minimum, so one set under it counts as the minimum (`cap` is the cap that applies). Free bills
+ * nothing, so there's nothing to cap; no cap (null) leaves the bill as it is.
  */
 export function withCap(
-  e: Pick<Estimate, "total" | "platformFee">,
+  e: Pick<Estimate, "usage" | "minimum" | "total">,
   cap: number | null,
-): { bill: number; paused: boolean } {
-  if (cap === null || e.total <= cap) return { bill: e.total, paused: false };
-  return { bill: Math.max(cap, e.platformFee), paused: true };
+): { bill: number; paused: boolean; cap: number | null } {
+  if (cap === null) return { bill: e.total, paused: false, cap: null };
+  const applied = Math.max(cap, e.minimum);
+  if (e.usage <= applied) return { bill: e.total, paused: false, cap: applied };
+  return { bill: applied, paused: true, cap: applied };
 }
 
 /** How each of the estimator's sliders reads its amount. */
