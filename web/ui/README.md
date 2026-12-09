@@ -2,7 +2,7 @@
 
 Harbinger's design system: every [shadcn/ui](https://ui.shadcn.com) component, on Base UI, added with its CLI ahead of
 need, and ours beside them (`LogoMark`, `Wordmark`, `ThemeProvider`, `CSPProvider`, `InputOTP`, `ChartContainer`,
-`ThemeToggle`, `ComingSoon`, `NotFound`, `ErrorState`, `FormField`, `lib/fonts`, `lib/brand`, `lib/icons`,
+`ThemeToggle`, `CompactFooter`, `ComingSoon`, `NotFound`, `ErrorState`, `FormField`, `lib/fonts`, `lib/brand`, `lib/icons`,
 `lib/og-image`). Both web apps import from it; neither styles its own button.
 
 | Path                     | What                                                                                                                  |
