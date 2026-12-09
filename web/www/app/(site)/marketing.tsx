@@ -56,7 +56,6 @@ export function PageHero({
   );
 }
 
-/** The small label above a heading, in the brand's ember. */
 /**
  * A page's opening while what it says is decided (home: the landing, or coming soon): PageHero's grid, each line a
  * skeleton in its type (a two-line heading, a lede of three lines, five on a phone), its two buttons, and the
@@ -90,6 +89,7 @@ export function PageHeroSkeleton() {
   );
 }
 
+/** The small label above a heading, in the brand's signal. */
 export function Eyebrow({ children }: { children: React.ReactNode }) {
   return <p className="text-sm font-medium tracking-widest text-brand uppercase">{children}</p>;
 }
@@ -149,7 +149,7 @@ export function Points({ items, columns = 3 }: { items: readonly Point[]; column
   );
 }
 
-/** A list of short statements, each marked with the brand's ember. */
+/** A list of short statements, each marked with the brand's signal. */
 export function Checklist({ items }: { items: readonly React.ReactNode[] }) {
   return (
     <ul className="flex flex-col gap-3">

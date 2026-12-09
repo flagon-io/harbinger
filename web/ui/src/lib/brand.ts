@@ -3,7 +3,7 @@
 // documented in the docs' Brand section; brand/ at the repository's root has them as files.
 
 /** The page's background in each theme: --background, light and dark (globals.test.ts checks they still match). */
-export const pageColors = { light: "#ffffff", dark: "#0a0a0a" } as const;
+export const pageColors = { light: "#f4f0e8", dark: "#0b0a0c" } as const;
 
 /** The brand's palette: void, bone and blood red, and the neutrals between them. The mark is only ever one of these. */
 export const palette = {

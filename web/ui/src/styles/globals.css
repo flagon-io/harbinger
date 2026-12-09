@@ -1,5 +1,6 @@
-/* Harbinger's design tokens: shadcn/ui's neutral theme as its CLI ships it, plus what's ours, each marked below: the
-   brand accent (`brand`), four faces (`font-sans` for text, `font-display` for titles, `font-mono` for code,
+/* Harbinger's design tokens, Flare with Acid: shadcn/ui's token names, every one set to the brand's colors, plus what's
+   ours, each marked below: the brand's signal (`brand`), the agents' color (`agent`), success (`success`), the band
+   (`band`), four faces (`font-sans` for text, `font-display` for marketing's headlines, `font-mono` for code and IDs,
    `font-wordmark` for the wordmark) and the layout's measures. An app imports this file once
    (@import "@harbinger/ui/globals.css"), adds `@source` for its own files, and loads the faces with next/font into
    --font-sans-face, --font-display-face, --font-mono-face and --font-wordmark-face.
@@ -7,7 +8,10 @@
    Components read only variables, so a theme is a selector that sets some of them: dark mode is the `dark` variant,
    below. An explicit choice is `.light` or `.dark` on <html>, from the server (the theme's cookie) and next-themes
    (ThemeProvider); with neither, the system's own setting (prefers-color-scheme) decides. So the first paint is
-   already right, before any script runs, or with JavaScript off. */
+   already right, before any script runs, or with JavaScript off.
+
+   Every pairing is checked at WCAG AA from this file (globals.test.ts): 4.5:1 for text, 3:1 for a control's edge, the
+   focus ring and a chart's marks. Each color is written in oklch, rounding to the hex its comment names. */
 @import "tailwindcss";
 /* The enter and exit animations shadcn's components use (animate-in, fade-in-0, zoom-in-95, slide-in-from-*). */
 @import "tw-animate-css";
@@ -32,51 +36,63 @@
 :root {
   --radius: 0.625rem;
 
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
+  /* Light: bone, white surfaces, void text. */
+  --background: oklch(0.956 0.011 84.58); /* bone #f4f0e8 */
+  --foreground: oklch(0.147 0.005 308.09); /* void #0b0a0c */
+  --card: oklch(1 0 0); /* white */
+  --card-foreground: oklch(0.147 0.005 308.09);
   --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  /* Ours: a shade darker than shadcn's 0.556, which is 4.34:1 on --muted (a kbd, inline code): WCAG AA asks 4.5:1. */
-  --muted-foreground: oklch(0.53 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
-  /* Ours: a deeper red than shadcn's 0.577, which is 4:1 on its own tint (bg-destructive/10, a destructive badge or
-     button) and 4.49:1 at 90% (an alert's description): WCAG AA asks 4.5:1 for text (globals.test.ts). */
-  --destructive: oklch(0.505 0.213 25.331);
-  --border: oklch(0.922 0 0);
-  /* Ours: an input's border and the focus ring, dark enough to see. WCAG AA asks 3:1 against what's beside them for a
-     control's edge and its focus indicator, and shadcn's 0.922 and 0.708 are 1.3:1 and 1.5:1. The ring is drawn at
-     half strength (ring-ring/50), so it's the half-strength ring that has to reach 3:1 (globals.test.ts). */
-  --input: oklch(0.65 0 0);
-  --ring: oklch(0.27 0 0);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: oklch(0.205 0 0);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.97 0 0);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.27 0 0);
+  --popover-foreground: oklch(0.147 0.005 308.09);
+  /* The main button is the signal: in light, Acid's deep shade, #4e7300, with white on it. */
+  --primary: oklch(0.508 0.134 128.45);
+  --primary-foreground: oklch(1 0 0);
+  --secondary: oklch(0.923 0.014 84.58); /* raised #eae5db */
+  --secondary-foreground: oklch(0.147 0.005 308.09);
+  --muted: oklch(0.923 0.014 84.58);
+  --muted-foreground: oklch(0.489 0.013 71.75); /* #655f58 */
+  --accent: oklch(0.923 0.014 84.58);
+  --accent-foreground: oklch(0.147 0.005 308.09);
+  /* Danger, never the brand: always with a warning icon and a word, never a band. A danger button or badge is solid,
+     with its foreground on it (the rule below); a menu's danger item is its text on its own tint, as shadcn draws it. Deeper (lighter in dark mode) than danger's
+     pure value, since shadcn also draws it at 90% and 80% (an alert's description, an attachment's error). */
+  --destructive: oklch(0.466 0.17 29.05); /* #a41e16 */
+  --destructive-foreground: oklch(1 0 0);
+  --border: oklch(0.857 0.018 81.33); /* line #d6cfc3 */
+  /* A control's edge, 3:1 on every surface (#8c857c). The focus ring is drawn at half strength (ring-ring/50), so it's
+     the half-strength ring that reaches 3:1: Acid's deepest shade, #141c00, almost void. */
+  --input: oklch(0.62 0.016 74.34);
+  --ring: oklch(0.211 0.052 123.14);
+  /* A chart's series, each 3:1 on the page and a card: the signal, the agents' ice, ash, verd and the control's edge. */
+  --chart-1: oklch(0.508 0.134 128.45);
+  --chart-2: oklch(0.436 0.135 259.71);
+  --chart-3: oklch(0.489 0.013 71.75);
+  --chart-4: oklch(0.4821 0.1136 153.198);
+  --chart-5: oklch(0.62 0.016 74.34);
+  --sidebar: oklch(1 0 0);
+  --sidebar-foreground: oklch(0.147 0.005 308.09);
+  --sidebar-primary: oklch(0.508 0.134 128.45);
+  --sidebar-primary-foreground: oklch(1 0 0);
+  --sidebar-accent: oklch(0.923 0.014 84.58);
+  --sidebar-accent-foreground: oklch(0.147 0.005 308.09);
+  --sidebar-border: oklch(0.857 0.018 81.33);
+  --sidebar-ring: oklch(0.211 0.052 123.14);
 
-  /* Ours: the brand's ember, for what's current or chosen (the page in a sidebar, the tab you're on, the heading in a
-     table of contents) and the eyebrow over a title. Never a status: success, warning and danger have their own.
-     `brand-tint` is the surface under the current item: solid, never brand/10, so the brand's text on it is checked at
-     4.5:1 (globals.test.ts) instead of landing wherever the page under a transparent tint happens to put it. */
-  --brand: oklch(0.55 0.16 42);
-  --brand-foreground: oklch(0.985 0 0);
-  --brand-tint: oklch(0.965 0.03 45);
+  /* Ours: the brand's signal, Acid, for what's current or chosen (the page in a sidebar, the tab you're on, the
+     heading in a table of contents) and the eyebrow over a title. Never a status: success, the agents and danger have
+     their own. `brand-tint` is the surface under the current item: solid, never brand/10, so the brand's text on it is
+     checked at 4.5:1 (globals.test.ts) instead of landing wherever the page under a transparent tint happens to put it. */
+  --brand: oklch(0.508 0.134 128.45); /* #4e7300 */
+  --brand-foreground: oklch(1 0 0);
+  --brand-tint: oklch(0.943 0.056 118.36); /* #e8f2c8 */
+  /* Ours: the band, one solid field of Acid a page, with void text: the same in both themes. */
+  --band: oklch(0.9285 0.2158 125.249); /* acid #c6ff3d */
+  --band-foreground: oklch(0.147 0.005 308.09);
+  /* Ours: the agents' color, Ice, for anything an agent did: as text, or a field with its foreground on it. */
+  --agent: oklch(0.436 0.135 259.71); /* #1f4e9a */
+  --agent-foreground: oklch(1 0 0);
+  /* Ours: success, Verd. */
+  --success: oklch(0.4821 0.1136 153.198); /* #17703e */
+  --success-foreground: oklch(1 0 0);
 
   /* Ours: the layout's measures. The page's container, the header's two rows, the sidebar and table of contents. */
   --container: 86rem;
@@ -89,42 +105,48 @@
 
 :root {
   @variant dark {
-    --background: oklch(0.145 0 0);
-    --foreground: oklch(0.985 0 0);
-    --card: oklch(0.205 0 0);
-    --card-foreground: oklch(0.985 0 0);
-    --popover: oklch(0.205 0 0);
-    --popover-foreground: oklch(0.985 0 0);
-    --primary: oklch(0.922 0 0);
-    --primary-foreground: oklch(0.205 0 0);
-    --secondary: oklch(0.269 0 0);
-    --secondary-foreground: oklch(0.985 0 0);
-    --muted: oklch(0.269 0 0);
-    --muted-foreground: oklch(0.708 0 0);
-    --accent: oklch(0.269 0 0);
-    --accent-foreground: oklch(0.985 0 0);
-    /* Ours: a shade lighter than shadcn's 0.704, whose 80% (an attachment's error) is 4.37:1 on a card. */
-    --destructive: oklch(0.725 0.191 22.216);
-    --border: oklch(1 0 0 / 10%);
-    --input: oklch(1 0 0 / 36%);
-    --ring: oklch(0.77 0 0);
-    --chart-1: oklch(0.87 0 0);
-    --chart-2: oklch(0.556 0 0);
-    --chart-3: oklch(0.439 0 0);
-    --chart-4: oklch(0.371 0 0);
-    --chart-5: oklch(0.269 0 0);
-    --sidebar: oklch(0.205 0 0);
-    --sidebar-foreground: oklch(0.985 0 0);
-    --sidebar-primary: oklch(0.488 0.243 264.376);
-    --sidebar-primary-foreground: oklch(0.985 0 0);
-    --sidebar-accent: oklch(0.269 0 0);
-    --sidebar-accent-foreground: oklch(0.985 0 0);
-    --sidebar-border: oklch(1 0 0 / 10%);
-    --sidebar-ring: oklch(0.77 0 0);
+    /* Dark: void, char surfaces, bone text. */
+    --background: oklch(0.147 0.005 308.09); /* void #0b0a0c */
+    --foreground: oklch(0.926 0.017 84.59); /* bone #ece6da */
+    --card: oklch(0.199 0.007 314.66); /* char #171518 */
+    --card-foreground: oklch(0.926 0.017 84.59);
+    --popover: oklch(0.199 0.007 314.66);
+    --popover-foreground: oklch(0.926 0.017 84.59);
+    /* The signal itself, Acid #c6ff3d, with void on it. */
+    --primary: oklch(0.9285 0.2158 125.249);
+    --primary-foreground: oklch(0.147 0.005 308.09);
+    --secondary: oklch(0.249 0.01 312.05); /* raised #232025 */
+    --secondary-foreground: oklch(0.926 0.017 84.59);
+    --muted: oklch(0.249 0.01 312.05);
+    --muted-foreground: oklch(0.693 0.017 73.61); /* ash #a39b91 */
+    --accent: oklch(0.249 0.01 312.05);
+    --accent-foreground: oklch(0.926 0.017 84.59);
+    --destructive: oklch(0.71 0.182 26.23); /* #ff6b62 */
+    --destructive-foreground: oklch(0.147 0.005 308.09);
+    --border: oklch(0.339 0.01 319.45); /* line #3a363b */
+    --input: oklch(0.565 0.017 315.91); /* #7a737d */
+    --ring: oklch(0.9285 0.2158 125.249);
+    --chart-1: oklch(0.9285 0.2158 125.249);
+    --chart-2: oklch(0.847 0.06 238.56);
+    --chart-3: oklch(0.693 0.017 73.61);
+    --chart-4: oklch(0.809 0.116 155.34);
+    --chart-5: oklch(0.565 0.017 315.91);
+    --sidebar: oklch(0.199 0.007 314.66);
+    --sidebar-foreground: oklch(0.926 0.017 84.59);
+    --sidebar-primary: oklch(0.9285 0.2158 125.249);
+    --sidebar-primary-foreground: oklch(0.147 0.005 308.09);
+    --sidebar-accent: oklch(0.249 0.01 312.05);
+    --sidebar-accent-foreground: oklch(0.926 0.017 84.59);
+    --sidebar-border: oklch(0.339 0.01 319.45);
+    --sidebar-ring: oklch(0.9285 0.2158 125.249);
 
-    --brand: oklch(0.76 0.11 48);
-    --brand-foreground: oklch(0.2 0.03 45);
-    --brand-tint: oklch(0.24 0.035 45);
+    --brand: oklch(0.9285 0.2158 125.249); /* acid #c6ff3d */
+    --brand-foreground: oklch(0.147 0.005 308.09);
+    --brand-tint: oklch(0.273 0.051 121.99); /* #232b0c */
+    --agent: oklch(0.847 0.06 238.56); /* ice #a9d3f0 */
+    --agent-foreground: oklch(0.147 0.005 308.09);
+    --success: oklch(0.809 0.116 155.34); /* verd #7fd7a0 */
+    --success-foreground: oklch(0.147 0.005 308.09);
   }
 }
 
@@ -151,6 +173,7 @@
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
@@ -170,6 +193,12 @@
   --color-brand: var(--brand);
   --color-brand-foreground: var(--brand-foreground);
   --color-brand-tint: var(--brand-tint);
+  --color-band: var(--band);
+  --color-band-foreground: var(--band-foreground);
+  --color-agent: var(--agent);
+  --color-agent-foreground: var(--agent-foreground);
+  --color-success: var(--success);
+  --color-success-foreground: var(--success-foreground);
 
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
@@ -232,6 +261,18 @@
   cursor: pointer;
 }
 
+/* Ours: a danger button or badge is solid, the danger color with its foreground on it, as the brand draws it. shadcn's
+   puts danger's text on its own tint (destructive/10), which on bone is 4.3:1, under AA's 4.5:1; solid, it's 5.7:1 in
+   light and 6.7:1 in dark (globals.test.ts). Matched by the tint's class, so this follows shadcn's variant without
+   editing it; the test fails if shadcn renames the class. Hovered, it leans toward the text's color. */
+:is([data-slot="button"], [data-slot="badge"]).bg-destructive\/10 {
+  background-color: var(--destructive);
+  color: var(--destructive-foreground);
+}
+:is([data-slot="button"], [data-slot="badge"]).bg-destructive\/10:is(:hover, [data-popup-open]):not(:disabled) {
+  background-color: color-mix(in oklab, var(--destructive) 85%, var(--foreground));
+}
+
 /* Ours: a partly checked checkbox (Base UI's indeterminate: some of what it stands for, not all) looks chosen and
    shows a dash. shadcn's draws its check for both states, and paints only a checked one, so "some" read as "all". */
 [data-slot="checkbox"][data-indeterminate] {
@@ -262,13 +303,23 @@
 }
 
 /* Ours: code's colors, where its themes (github-light and github-dark, Shiki's, for the highlighter and the docs alike)
-   fall under 4.5:1 on our code's surfaces: github-light's orange on white, 3.49:1, and github-dark's comments on a
-   dark card, 3.72:1. Each token carries its colors inline (--shiki-light, --shiki-dark), so a rule matches the color
-   it's replacing in that attribute, written either way the browser may serialize it, and an important declaration
-   outranks the inline one. Only the variable changes: which theme's color shows is left as it was. globals.test.ts
-   checks every color both themes emit, after these, on every surface code sits on. */
+   fall under 4.5:1 on our code's surfaces: on bone, github-light's orange (3.07:1), red (4.02:1), green (4.07:1) and
+   comments (4.24:1), each a shade deeper here; and github-dark's comments on a dark card, 3.72:1. Each token carries
+   its colors inline (--shiki-light, --shiki-dark), so a rule matches the color it's replacing in that attribute, written
+   either way the browser may serialize it, and an important declaration outranks the inline one. Only the variable
+   changes: which theme's color shows is left as it was. globals.test.ts checks every color both themes emit, after
+   these, on every surface code sits on. */
 :is([style*="--shiki-light:#e36209" i], [style*="--shiki-light: #e36209" i]) {
-  --shiki-light: #bc4c00 !important;
+  --shiki-light: #a84300 !important;
+}
+:is([style*="--shiki-light:#d73a49" i], [style*="--shiki-light: #d73a49" i]) {
+  --shiki-light: #c22c3d !important;
+}
+:is([style*="--shiki-light:#22863a" i], [style*="--shiki-light: #22863a" i]) {
+  --shiki-light: #1a7431 !important;
+}
+:is([style*="--shiki-light:#6a737d" i], [style*="--shiki-light: #6a737d" i]) {
+  --shiki-light: #5f6873 !important;
 }
 :is([style*="--shiki-dark:#6a737d" i], [style*="--shiki-dark: #6a737d" i]) {
   --shiki-dark: #959da5 !important;

@@ -6,7 +6,7 @@ export default function AvatarWithBadge() {
     <div className="flex items-center gap-3">
       <Avatar>
         <AvatarFallback>JL</AvatarFallback>
-        <AvatarBadge className="bg-emerald-500" aria-hidden />
+        <AvatarBadge className="bg-success" aria-hidden />
       </Avatar>
       <span>
         Jordan Lee <span className="text-muted-foreground">· online</span>

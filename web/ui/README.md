@@ -7,7 +7,7 @@ from it; neither styles its own button.
 
 | Path                     | What                                                                                   |
 | ------------------------ | -------------------------------------------------------------------------------------- |
-| `src/styles/globals.css` | The tokens: shadcn's neutral theme, the brand's ember, the faces and layout measures   |
+| `src/styles/globals.css` | The tokens: shadcn's names in the brand's colors, the faces and the layout's measures  |
 | `src/components/ui/`     | shadcn's, as its CLI writes them: `@harbinger/ui/components/ui/<name>`                 |
 | `src/components/`        | Ours: `@harbinger/ui/components/<name>`                                                |
 | `src/lib/`               | shadcn's `utils` (`cn`) and `highlighter`; our `fonts` and `brand` (the mark, palette) |
