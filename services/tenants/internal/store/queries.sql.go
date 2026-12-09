@@ -9,6 +9,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgtype"
 	"uuid"
 )
 
@@ -60,6 +61,72 @@ func (q *Queries) AddSeededWorkspace(ctx context.Context, arg AddSeededWorkspace
 	return err
 }
 
+const chargeInvitationLimit = `-- name: ChargeInvitationLimit :one
+WITH expired AS (
+  DELETE FROM tenants.invitation_limits
+  WHERE key IN (SELECT e.key FROM tenants.invitation_limits e
+                WHERE e.full_at < now() AND e.key <> $1
+                ORDER BY e.full_at LIMIT 10 FOR UPDATE SKIP LOCKED)
+)
+INSERT INTO tenants.invitation_limits AS l (key, full_at)
+VALUES ($1, now() + make_interval(secs => $2::float8))
+ON CONFLICT (key) DO UPDATE
+SET full_at = greatest(l.full_at, now()) + make_interval(secs => $2::float8)
+WHERE greatest(l.full_at, now()) + make_interval(secs => $2::float8)
+      <= now() + make_interval(secs => $3::float8)
+RETURNING l.full_at
+`
+
+type ChargeInvitationLimitParams struct {
+	Key             []byte
+	IntervalSeconds float64
+	WindowSeconds   float64
+}
+
+// One invitation against a limit, by the generic cell rate algorithm (limits.go); refused, no row.
+func (q *Queries) ChargeInvitationLimit(ctx context.Context, arg ChargeInvitationLimitParams) (time.Time, error) {
+	row := q.db.QueryRow(ctx, chargeInvitationLimit, arg.Key, arg.IntervalSeconds, arg.WindowSeconds)
+	var full_at time.Time
+	err := row.Scan(&full_at)
+	return full_at, err
+}
+
+const createInvitation = `-- name: CreateInvitation :one
+INSERT INTO tenants.invitations (email, user_id, role, invited_by)
+VALUES ($1, $2, $3, $4)
+RETURNING id, tenant_id, email, user_id, role, invited_by, created_at, sent_at, expires_at
+`
+
+type CreateInvitationParams struct {
+	Email     *string
+	UserID    *uuid.UUID
+	Role      string
+	InvitedBy uuid.UUID
+}
+
+// Into the transaction's workspace: an address's (email) or an account's (user_id), never both.
+func (q *Queries) CreateInvitation(ctx context.Context, arg CreateInvitationParams) (TenantsInvitation, error) {
+	row := q.db.QueryRow(ctx, createInvitation,
+		arg.Email,
+		arg.UserID,
+		arg.Role,
+		arg.InvitedBy,
+	)
+	var i TenantsInvitation
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.Email,
+		&i.UserID,
+		&i.Role,
+		&i.InvitedBy,
+		&i.CreatedAt,
+		&i.SentAt,
+		&i.ExpiresAt,
+	)
+	return i, err
+}
+
 const createWorkspace = `-- name: CreateWorkspace :one
 INSERT INTO tenants.workspaces (id, slug, name) VALUES ($1, $2, $3)
 RETURNING id, slug, name, created_at
@@ -84,6 +151,19 @@ func (q *Queries) CreateWorkspace(ctx context.Context, arg CreateWorkspaceParams
 	return i, err
 }
 
+const deleteInvitation = `-- name: DeleteInvitation :execrows
+DELETE FROM tenants.invitations WHERE id = $1
+`
+
+// Gone: accepted, revoked or declined. In its workspace, or as the person invited, who may delete their own.
+func (q *Queries) DeleteInvitation(ctx context.Context, id uuid.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteInvitation, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const deleteMembers = `-- name: DeleteMembers :exec
 DELETE FROM tenants.memberships WHERE tenant_id = $1
 `
@@ -91,6 +171,201 @@ DELETE FROM tenants.memberships WHERE tenant_id = $1
 // Everyone in a workspace, out of it: in its own tenant (database.InTenant).
 func (q *Queries) DeleteMembers(ctx context.Context, tenantID uuid.UUID) error {
 	_, err := q.db.Exec(ctx, deleteMembers, tenantID)
+	return err
+}
+
+const deleteWorkspace = `-- name: DeleteWorkspace :execrows
+DELETE FROM tenants.workspaces WHERE id = tenants.current_tenant()
+`
+
+// The transaction's workspace, and with it its memberships, invitations and old slugs.
+func (q *Queries) DeleteWorkspace(ctx context.Context) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteWorkspace)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const invitation = `-- name: Invitation :one
+SELECT id, tenant_id, email, user_id, role, invited_by, created_at, sent_at, expires_at FROM tenants.invitations WHERE tenant_id = tenants.current_tenant() AND id = $1
+FOR UPDATE
+`
+
+// One of the transaction's workspace's invitations, locked until the transaction ends.
+func (q *Queries) Invitation(ctx context.Context, id uuid.UUID) (TenantsInvitation, error) {
+	row := q.db.QueryRow(ctx, invitation, id)
+	var i TenantsInvitation
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.Email,
+		&i.UserID,
+		&i.Role,
+		&i.InvitedBy,
+		&i.CreatedAt,
+		&i.SentAt,
+		&i.ExpiresAt,
+	)
+	return i, err
+}
+
+const invitationRetryAfter = `-- name: InvitationRetryAfter :one
+SELECT greatest(1, ceil(extract(epoch FROM full_at - now())
+                        + $1::float8 - $2::float8))::integer
+FROM tenants.invitation_limits WHERE key = $3
+`
+
+type InvitationRetryAfterParams struct {
+	IntervalSeconds float64
+	WindowSeconds   float64
+	Key             []byte
+}
+
+// How many seconds until a refused limit allows one more: at least 1.
+func (q *Queries) InvitationRetryAfter(ctx context.Context, arg InvitationRetryAfterParams) (int32, error) {
+	row := q.db.QueryRow(ctx, invitationRetryAfter, arg.IntervalSeconds, arg.WindowSeconds, arg.Key)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const invitations = `-- name: Invitations :many
+SELECT id, tenant_id, email, user_id, role, invited_by, created_at, sent_at, expires_at FROM tenants.invitations
+WHERE tenant_id = tenants.current_tenant() AND ($1::uuid IS NULL OR id < $1::uuid)
+ORDER BY id DESC
+LIMIT $2
+`
+
+type InvitationsParams struct {
+	After    *uuid.UUID
+	RowLimit int32
+}
+
+// The transaction's workspace's invitations, newest first (a UUIDv7 sorts by when it was made), a page at a time.
+func (q *Queries) Invitations(ctx context.Context, arg InvitationsParams) ([]TenantsInvitation, error) {
+	rows, err := q.db.Query(ctx, invitations, arg.After, arg.RowLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []TenantsInvitation
+	for rows.Next() {
+		var i TenantsInvitation
+		if err := rows.Scan(
+			&i.ID,
+			&i.TenantID,
+			&i.Email,
+			&i.UserID,
+			&i.Role,
+			&i.InvitedBy,
+			&i.CreatedAt,
+			&i.SentAt,
+			&i.ExpiresAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const inviteeInvitations = `-- name: InviteeInvitations :many
+SELECT i.id, i.tenant_id, i.email, i.user_id, i.role, i.invited_by, i.created_at, i.sent_at, i.expires_at,
+       w.name AS workspace_name, w.slug AS workspace_slug
+FROM tenants.invitations i
+JOIN tenants.workspaces w ON w.id = i.tenant_id
+WHERE (i.user_id = $1::uuid OR lower(i.email) = ANY ($2::text[]))
+  AND ($3::uuid IS NULL OR i.id = $3::uuid)
+  AND ($4::uuid IS NULL OR i.id < $4::uuid)
+ORDER BY i.id DESC
+LIMIT $5
+`
+
+type InviteeInvitationsParams struct {
+	UserID   uuid.UUID
+	Emails   []string
+	ID       *uuid.UUID
+	After    *uuid.UUID
+	RowLimit int32
+}
+
+type InviteeInvitationsRow struct {
+	ID            uuid.UUID
+	TenantID      uuid.UUID
+	Email         *string
+	UserID        *uuid.UUID
+	Role          string
+	InvitedBy     uuid.UUID
+	CreatedAt     time.Time
+	SentAt        time.Time
+	ExpiresAt     time.Time
+	WorkspaceName string
+	WorkspaceSlug string
+}
+
+// The invitations to the person the transaction acts as (database.AsUser and SetUserEmails), with each workspace's
+// name and slug, newest first, a page at a time; given an ID, that one alone. Expired ones too: the caller decides.
+func (q *Queries) InviteeInvitations(ctx context.Context, arg InviteeInvitationsParams) ([]InviteeInvitationsRow, error) {
+	rows, err := q.db.Query(ctx, inviteeInvitations,
+		arg.UserID,
+		arg.Emails,
+		arg.ID,
+		arg.After,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []InviteeInvitationsRow
+	for rows.Next() {
+		var i InviteeInvitationsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.TenantID,
+			&i.Email,
+			&i.UserID,
+			&i.Role,
+			&i.InvitedBy,
+			&i.CreatedAt,
+			&i.SentAt,
+			&i.ExpiresAt,
+			&i.WorkspaceName,
+			&i.WorkspaceSlug,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const keepSlug = `-- name: KeepSlug :exec
+WITH forgotten AS (
+  DELETE FROM tenants.slug_redirects r
+  WHERE r.tenant_id = tenants.current_tenant()
+    AND (r.created_at < now() - interval '90 days' OR r.slug = $2::text)
+)
+INSERT INTO tenants.slug_redirects (slug) VALUES ($1::text)
+ON CONFLICT (tenant_id, slug) DO UPDATE SET created_at = now()
+`
+
+type KeepSlugParams struct {
+	OldSlug     string
+	CurrentSlug string
+}
+
+// A slug the transaction's workspace had, finding it for its members for 90 days from now; and the slugs it had more
+// than 90 days ago, and the one it has now, forgotten.
+func (q *Queries) KeepSlug(ctx context.Context, arg KeepSlugParams) error {
+	_, err := q.db.Exec(ctx, keepSlug, arg.OldSlug, arg.CurrentSlug)
 	return err
 }
 
@@ -109,6 +384,17 @@ func (q *Queries) LeaveWorkspacesExcept(ctx context.Context, arg LeaveWorkspaces
 	return err
 }
 
+const lockMembers = `-- name: LockMembers :exec
+SELECT pg_advisory_xact_lock(hashtextextended('tenants.members:' || current_setting('app.tenant_id'), 0))
+`
+
+// Holds the transaction's workspace's memberships until it ends: every change to who's in a workspace, or with what
+// role, takes it first, so two at once take turns, and the second sees what the first left (a last owner).
+func (q *Queries) LockMembers(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, lockMembers)
+	return err
+}
+
 const lockSeededWorkspace = `-- name: LockSeededWorkspace :exec
 SELECT pg_advisory_xact_lock(hashtextextended('tenants.seed:' || $1::text, 0))
 `
@@ -117,6 +403,25 @@ SELECT pg_advisory_xact_lock(hashtextextended('tenants.seed:' || $1::text, 0))
 func (q *Queries) LockSeededWorkspace(ctx context.Context, id string) error {
 	_, err := q.db.Exec(ctx, lockSeededWorkspace, id)
 	return err
+}
+
+const member = `-- name: Member :one
+SELECT user_id, role, created_at FROM tenants.memberships
+WHERE tenant_id = tenants.current_tenant() AND user_id = $1
+`
+
+type MemberRow struct {
+	UserID    uuid.UUID
+	Role      string
+	CreatedAt time.Time
+}
+
+// One member of the transaction's workspace, by their user ID.
+func (q *Queries) Member(ctx context.Context, userID uuid.UUID) (MemberRow, error) {
+	row := q.db.QueryRow(ctx, member, userID)
+	var i MemberRow
+	err := row.Scan(&i.UserID, &i.Role, &i.CreatedAt)
+	return i, err
 }
 
 const memberWorkspace = `-- name: MemberWorkspace :one
@@ -223,6 +528,61 @@ func (q *Queries) MemberWorkspaces(ctx context.Context, arg MemberWorkspacesPara
 	return items, nil
 }
 
+const members = `-- name: Members :many
+SELECT user_id, role, created_at FROM tenants.memberships
+WHERE tenant_id = tenants.current_tenant()
+  AND ($1::uuid IS NULL
+       OR (created_at, user_id) > ($2::timestamptz, $1::uuid))
+ORDER BY created_at, user_id
+LIMIT $3
+`
+
+type MembersParams struct {
+	AfterID        *uuid.UUID
+	AfterCreatedAt pgtype.Timestamptz
+	RowLimit       int32
+}
+
+type MembersRow struct {
+	UserID    uuid.UUID
+	Role      string
+	CreatedAt time.Time
+}
+
+// The transaction's workspace's members, by when they joined, a page at a time: those after the cursor's (keyset
+// pagination), LIMIT one past the page.
+func (q *Queries) Members(ctx context.Context, arg MembersParams) ([]MembersRow, error) {
+	rows, err := q.db.Query(ctx, members, arg.AfterID, arg.AfterCreatedAt, arg.RowLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []MembersRow
+	for rows.Next() {
+		var i MembersRow
+		if err := rows.Scan(&i.UserID, &i.Role, &i.CreatedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const ownerCount = `-- name: OwnerCount :one
+SELECT count(*) FROM tenants.memberships WHERE tenant_id = tenants.current_tenant() AND role = 'owner'
+`
+
+// How many owners the transaction's workspace has.
+func (q *Queries) OwnerCount(ctx context.Context) (int64, error) {
+	row := q.db.QueryRow(ctx, ownerCount)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const putSeededWorkspace = `-- name: PutSeededWorkspace :exec
 INSERT INTO tenants.workspaces (id, slug, name) VALUES ($1, $2, $3)
 ON CONFLICT (id) DO UPDATE SET slug = excluded.slug, name = excluded.name
@@ -238,4 +598,101 @@ type PutSeededWorkspaceParams struct {
 func (q *Queries) PutSeededWorkspace(ctx context.Context, arg PutSeededWorkspaceParams) error {
 	_, err := q.db.Exec(ctx, putSeededWorkspace, arg.ID, arg.Slug, arg.Name)
 	return err
+}
+
+const removeMember = `-- name: RemoveMember :execrows
+DELETE FROM tenants.memberships WHERE tenant_id = tenants.current_tenant() AND user_id = $1
+`
+
+// A member out of the transaction's workspace.
+func (q *Queries) RemoveMember(ctx context.Context, userID uuid.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, removeMember, userID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const resendInvitation = `-- name: ResendInvitation :one
+UPDATE tenants.invitations SET sent_at = now(), expires_at = now() + interval '7 days'
+WHERE tenant_id = tenants.current_tenant() AND id = $1
+RETURNING id, tenant_id, email, user_id, role, invited_by, created_at, sent_at, expires_at
+`
+
+// Sent again: its seven days start over.
+func (q *Queries) ResendInvitation(ctx context.Context, id uuid.UUID) (TenantsInvitation, error) {
+	row := q.db.QueryRow(ctx, resendInvitation, id)
+	var i TenantsInvitation
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.Email,
+		&i.UserID,
+		&i.Role,
+		&i.InvitedBy,
+		&i.CreatedAt,
+		&i.SentAt,
+		&i.ExpiresAt,
+	)
+	return i, err
+}
+
+const setRole = `-- name: SetRole :one
+UPDATE tenants.memberships SET role = $1
+WHERE tenant_id = tenants.current_tenant() AND user_id = $2
+RETURNING user_id, role, created_at
+`
+
+type SetRoleParams struct {
+	Role   string
+	UserID uuid.UUID
+}
+
+type SetRoleRow struct {
+	UserID    uuid.UUID
+	Role      string
+	CreatedAt time.Time
+}
+
+// A member's new role, in the transaction's workspace.
+func (q *Queries) SetRole(ctx context.Context, arg SetRoleParams) (SetRoleRow, error) {
+	row := q.db.QueryRow(ctx, setRole, arg.Role, arg.UserID)
+	var i SetRoleRow
+	err := row.Scan(&i.UserID, &i.Role, &i.CreatedAt)
+	return i, err
+}
+
+const setUserEmails = `-- name: SetUserEmails :exec
+SELECT set_config('app.user_emails', CAST($1::text[] AS text), true)
+`
+
+// The caller's verified addresses, lowercased, for this transaction alone: beside app.user_id (database.AsUser),
+// what shows them the invitations to their addresses.
+func (q *Queries) SetUserEmails(ctx context.Context, emails []string) error {
+	_, err := q.db.Exec(ctx, setUserEmails, emails)
+	return err
+}
+
+const updateWorkspace = `-- name: UpdateWorkspace :one
+UPDATE tenants.workspaces SET name = coalesce($1, name), slug = coalesce($2, slug)
+WHERE id = tenants.current_tenant()
+RETURNING id, slug, name, created_at
+`
+
+type UpdateWorkspaceParams struct {
+	Name *string
+	Slug *string
+}
+
+// The transaction's workspace's new name or slug, each left as it is when not given.
+func (q *Queries) UpdateWorkspace(ctx context.Context, arg UpdateWorkspaceParams) (TenantsWorkspace, error) {
+	row := q.db.QueryRow(ctx, updateWorkspace, arg.Name, arg.Slug)
+	var i TenantsWorkspace
+	err := row.Scan(
+		&i.ID,
+		&i.Slug,
+		&i.Name,
+		&i.CreatedAt,
+	)
+	return i, err
 }

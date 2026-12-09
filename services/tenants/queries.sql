@@ -57,3 +57,126 @@ DELETE FROM tenants.memberships WHERE tenant_id = @tenant_id;
 -- name: LeaveWorkspacesExcept :exec
 -- A person out of every workspace but those kept: run as that person (database.AsUser), whose memberships they are.
 DELETE FROM tenants.memberships WHERE user_id = @user_id AND NOT (tenant_id = ANY (@keep::uuid[]));
+
+-- name: LockMembers :exec
+-- Holds the transaction's workspace's memberships until it ends: every change to who's in a workspace, or with what
+-- role, takes it first, so two at once take turns, and the second sees what the first left (a last owner).
+SELECT pg_advisory_xact_lock(hashtextextended('tenants.members:' || current_setting('app.tenant_id'), 0));
+
+-- name: Members :many
+-- The transaction's workspace's members, by when they joined, a page at a time: those after the cursor's (keyset
+-- pagination), LIMIT one past the page.
+SELECT user_id, role, created_at FROM tenants.memberships
+WHERE tenant_id = tenants.current_tenant()
+  AND (sqlc.narg(after_id)::uuid IS NULL
+       OR (created_at, user_id) > (sqlc.narg(after_created_at)::timestamptz, sqlc.narg(after_id)::uuid))
+ORDER BY created_at, user_id
+LIMIT @row_limit;
+
+-- name: Member :one
+-- One member of the transaction's workspace, by their user ID.
+SELECT user_id, role, created_at FROM tenants.memberships
+WHERE tenant_id = tenants.current_tenant() AND user_id = @user_id;
+
+-- name: OwnerCount :one
+-- How many owners the transaction's workspace has.
+SELECT count(*) FROM tenants.memberships WHERE tenant_id = tenants.current_tenant() AND role = 'owner';
+
+-- name: SetRole :one
+-- A member's new role, in the transaction's workspace.
+UPDATE tenants.memberships SET role = @role
+WHERE tenant_id = tenants.current_tenant() AND user_id = @user_id
+RETURNING user_id, role, created_at;
+
+-- name: RemoveMember :execrows
+-- A member out of the transaction's workspace.
+DELETE FROM tenants.memberships WHERE tenant_id = tenants.current_tenant() AND user_id = @user_id;
+
+-- name: CreateInvitation :one
+-- Into the transaction's workspace: an address's (email) or an account's (user_id), never both.
+INSERT INTO tenants.invitations (email, user_id, role, invited_by)
+VALUES (sqlc.narg(email), sqlc.narg(user_id), @role, @invited_by)
+RETURNING *;
+
+-- name: Invitations :many
+-- The transaction's workspace's invitations, newest first (a UUIDv7 sorts by when it was made), a page at a time.
+SELECT * FROM tenants.invitations
+WHERE tenant_id = tenants.current_tenant() AND (sqlc.narg(after)::uuid IS NULL OR id < sqlc.narg(after)::uuid)
+ORDER BY id DESC
+LIMIT @row_limit;
+
+-- name: Invitation :one
+-- One of the transaction's workspace's invitations, locked until the transaction ends.
+SELECT * FROM tenants.invitations WHERE tenant_id = tenants.current_tenant() AND id = @id
+FOR UPDATE;
+
+-- name: ResendInvitation :one
+-- Sent again: its seven days start over.
+UPDATE tenants.invitations SET sent_at = now(), expires_at = now() + interval '7 days'
+WHERE tenant_id = tenants.current_tenant() AND id = @id
+RETURNING *;
+
+-- name: DeleteInvitation :execrows
+-- Gone: accepted, revoked or declined. In its workspace, or as the person invited, who may delete their own.
+DELETE FROM tenants.invitations WHERE id = @id;
+
+-- name: SetUserEmails :exec
+-- The caller's verified addresses, lowercased, for this transaction alone: beside app.user_id (database.AsUser),
+-- what shows them the invitations to their addresses.
+SELECT set_config('app.user_emails', CAST(sqlc.arg(emails)::text[] AS text), true);
+
+-- name: InviteeInvitations :many
+-- The invitations to the person the transaction acts as (database.AsUser and SetUserEmails), with each workspace's
+-- name and slug, newest first, a page at a time; given an ID, that one alone. Expired ones too: the caller decides.
+SELECT i.id, i.tenant_id, i.email, i.user_id, i.role, i.invited_by, i.created_at, i.sent_at, i.expires_at,
+       w.name AS workspace_name, w.slug AS workspace_slug
+FROM tenants.invitations i
+JOIN tenants.workspaces w ON w.id = i.tenant_id
+WHERE (i.user_id = @user_id::uuid OR lower(i.email) = ANY (@emails::text[]))
+  AND (sqlc.narg(id)::uuid IS NULL OR i.id = sqlc.narg(id)::uuid)
+  AND (sqlc.narg(after)::uuid IS NULL OR i.id < sqlc.narg(after)::uuid)
+ORDER BY i.id DESC
+LIMIT @row_limit;
+
+-- name: ChargeInvitationLimit :one
+-- One invitation against a limit, by the generic cell rate algorithm (limits.go); refused, no row.
+WITH expired AS (
+  DELETE FROM tenants.invitation_limits
+  WHERE key IN (SELECT e.key FROM tenants.invitation_limits e
+                WHERE e.full_at < now() AND e.key <> sqlc.arg(key)
+                ORDER BY e.full_at LIMIT 10 FOR UPDATE SKIP LOCKED)
+)
+INSERT INTO tenants.invitation_limits AS l (key, full_at)
+VALUES (sqlc.arg(key), now() + make_interval(secs => sqlc.arg(interval_seconds)::float8))
+ON CONFLICT (key) DO UPDATE
+SET full_at = greatest(l.full_at, now()) + make_interval(secs => sqlc.arg(interval_seconds)::float8)
+WHERE greatest(l.full_at, now()) + make_interval(secs => sqlc.arg(interval_seconds)::float8)
+      <= now() + make_interval(secs => sqlc.arg(window_seconds)::float8)
+RETURNING l.full_at;
+
+-- name: InvitationRetryAfter :one
+-- How many seconds until a refused limit allows one more: at least 1.
+SELECT greatest(1, ceil(extract(epoch FROM full_at - now())
+                        + sqlc.arg(interval_seconds)::float8 - sqlc.arg(window_seconds)::float8))::integer
+FROM tenants.invitation_limits WHERE key = sqlc.arg(key);
+
+-- name: UpdateWorkspace :one
+-- The transaction's workspace's new name or slug, each left as it is when not given.
+UPDATE tenants.workspaces SET name = coalesce(sqlc.narg(name), name), slug = coalesce(sqlc.narg(slug), slug)
+WHERE id = tenants.current_tenant()
+RETURNING *;
+
+-- name: KeepSlug :exec
+-- A slug the transaction's workspace had, finding it for its members for 90 days from now; and the slugs it had more
+-- than 90 days ago, and the one it has now, forgotten.
+WITH forgotten AS (
+  DELETE FROM tenants.slug_redirects r
+  WHERE r.tenant_id = tenants.current_tenant()
+    AND (r.created_at < now() - interval '90 days' OR r.slug = sqlc.arg(current_slug)::text)
+)
+INSERT INTO tenants.slug_redirects (slug) VALUES (sqlc.arg(old_slug)::text)
+ON CONFLICT (tenant_id, slug) DO UPDATE SET created_at = now();
+
+-- name: DeleteWorkspace :execrows
+-- The transaction's workspace, and with it its memberships, invitations and old slugs.
+DELETE FROM tenants.workspaces WHERE id = tenants.current_tenant();
