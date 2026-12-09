@@ -1,6 +1,6 @@
 ---
 title: LogoMark
-description: Harbinger's mark, the initial on a tile that inverts with the theme.
+description: Harbinger's mark, Reaper, in the text's color at any size.
 kind: reference
 owner: "@syntaqx"
 reviewed: 2026-12-08
@@ -8,11 +8,13 @@ reviewed: 2026-12-08
 
 <ComponentPreview name="logo-mark/demo" />
 
-Ours. LogoMark is the mark until there's a drawn one: the initial, in the display face, on a tile of the foreground's
-color, so it inverts with the theme. It's for the product's own pages: sign in, a header, an empty workspace.
+Ours. LogoMark is the mark: an H whose crossbar is a scythe blade, reaching past the right stem. It's one flat shape
+in the text's color (`currentColor`), so it takes the theme with the words around it. It's for where there's room for
+one letter: an empty workspace, a loading screen, beside another name.
 
-**Not for:** where a page's CSS doesn't reach (the tab's icon, the home screen, the manifest), which is
-[BrandIcon](/design-system/components/brand-icon)'s, drawn from the same shapes.
+**Not for:** the name itself, which is [Wordmark](/design-system/components/wordmark); or where a page's CSS doesn't
+reach (the tab's icon, the home screen, the manifest), which is [BrandIcon](/design-system/components/brand-icon)'s,
+drawn from the same shapes. How the mark may be used is the docs' [Brand](/brand) section.
 
 ```tsx
 import { LogoMark } from "@harbinger/ui/components/logo-mark";
@@ -22,24 +24,42 @@ import { LogoMark } from "@harbinger/ui/components/logo-mark";
 
 <ComponentPreview name="logo-mark/sizes" />
 
-It's `size-12` with `text-3xl` and `rounded-xl` by default; a `className` resizes the tile, the letter and its corners
-together.
+`size` is its height, in pixels or any CSS length; 1em by default, so it follows the text around it. Under 24 pixels
+it draws a version hinted to a 16-pixel grid, with whole-pixel stems and a heavier blade, where the full drawing blurs.
 
 ## Examples
 
-### Beside the name
+### In a link
 
-<ComponentPreview name="logo-mark/with-name" />
+<ComponentPreview name="logo-mark/color" />
 
 ## Props
 
-<PropsTable props={[{ name: "className", type: "string", description: "Its size, letter size and corners." }]} />
+<PropsTable
+  props={[
+    {
+      name: "size",
+      type: "number | string",
+      default: '"1em"',
+      description: "Its height. A number under 24 draws the hinted version.",
+    },
+    {
+      name: "title",
+      type: "string",
+      default: '"Harbinger"',
+      description: 'What a screen reader says. "" hides it, where a label beside it says the name.',
+    },
+  ]}
+/>
+
+Any other SVG attribute (`className`, `style`) passes through.
 
 ## Accessibility
 
-- It's `aria-hidden`: the name beside it, or the link's label, says "Harbinger". Where it stands alone as a link, give
-  the link an `aria-label`.
+- It's an image named "Harbinger" by default. Where the name is said already (a link's `aria-label`, the words beside
+  it), pass `title=""` and it's hidden from assistive technology.
 
 ## House rules
 
-- The mark is never recolored: it's the foreground and the background, whichever the theme makes them.
+- One color, from the text: never a gradient, a shadow or a second color. Change its color by changing the text's.
+- Never stretch it: `size` sets the height, and the width follows.

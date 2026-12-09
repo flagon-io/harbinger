@@ -1,0 +1,75 @@
+---
+title: Wordmark
+description: Harbinger's name, drawn, with the mark as its H or beside it.
+kind: reference
+owner: "@syntaqx"
+reviewed: 2026-12-08
+---
+
+<ComponentPreview name="wordmark/demo" />
+
+Ours. Wordmark is the name as the brand draws it: the mark and the letters of Cormorant Garamond Bold, outlined, so it
+needs no font and looks the same everywhere. It's in the text's color and sized like text. It's for wherever the name
+is said: the site's header and footer, the sign-in page, the docs' header.
+
+**Not for:** running text, where "Harbinger" is just a word; or the mark alone, which is
+[LogoMark](/design-system/components/logo-mark). When to use each lockup is the docs' [Brand](/brand/lockups)
+section.
+
+```tsx
+import { Wordmark } from "@harbinger/ui/components/wordmark";
+```
+
+## Variants
+
+<VariantsGrid>
+  <ComponentPreview name="wordmark/letter" title="Letter" />
+  <ComponentPreview name="wordmark/beside" title="Beside" />
+</VariantsGrid>
+
+- **Letter** (the default): the mark is the H of Harbinger, so the whole reads as one word.
+- **Beside**: the mark a cap height and a half tall, then the whole word, for where the mark as the H would read
+  wrong: beside another name, or near the mark on its own.
+
+## Examples
+
+### On the text's baseline
+
+<ComponentPreview name="wordmark/baseline" />
+
+It's set as Cormorant Garamond Bold would be at its font size: the same cap height, x-height and baseline. In a flex
+row aligned to baselines, or inline, the words beside it sit on the same line.
+
+## Props
+
+<PropsTable
+  props={[
+    {
+      name: "variant",
+      type: '"letter" | "beside"',
+      default: '"letter"',
+      description: "The mark as the H, or beside the whole word.",
+    },
+    {
+      name: "size",
+      type: "number | string",
+      description: "Its font size; by default the text's, so a text-* class sizes it.",
+    },
+    {
+      name: "title",
+      type: "string",
+      default: '"Harbinger"',
+      description: 'What a screen reader says. "" hides it, where a label beside it says the name.',
+    },
+  ]}
+/>
+
+## Accessibility
+
+- It's an image named "Harbinger", so a link wrapping it needs no label of its own.
+
+## House rules
+
+- Never set "Harbinger" in Cormorant Garamond by hand to stand in for it; the wordmark is always this drawing.
+- Its box runs down to the descender but its bottom margin pulls it up to the baseline, so a row centered on it lines
+  up on the letters, not the g's tail. Leave room under it for the tail.
