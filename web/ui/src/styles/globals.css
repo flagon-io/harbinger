@@ -361,6 +361,18 @@
   opacity: 1;
 }
 
+/* Ours: a sidebar being dragged to a new width (components/resizable-sidebar) follows the pointer at once, where
+   shadcn's eases every change of its width; and while it's dragged, the resize cursor holds and nothing is selected,
+   wherever the pointer goes. Important, to outrank the pointer cursor above and any element's own. */
+[data-slot="sidebar-wrapper"][data-resizing] :is([data-slot="sidebar-gap"], [data-slot="sidebar-container"]) {
+  transition: none;
+}
+html[data-sidebar-resizing],
+html[data-sidebar-resizing] * {
+  cursor: col-resize !important;
+  user-select: none !important;
+}
+
 /* Ours: the command palette's search box at the standard height, an input's (h-9), where shadcn's sets it smaller with
    an important h-8!. Important rules reverse the order of layers, so plain CSS, outside any layer, can't outrank an
    important utility; an important rule in the base layer, which comes before Tailwind's utilities, does.

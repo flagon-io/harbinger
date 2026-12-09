@@ -11,6 +11,8 @@ reviewed: 2026-12-08
 The sidebar is the frame of a workspace and of settings: the workspace at the top, its pages, and your account and the
 collapse button at the foot. On a desktop it collapses to its icons (the rail, the button, or Ctrl/⌘+B), and its state
 is kept in a cookie the layout reads, so it's drawn as it was left. On a phone it's a sheet, opened from the header.
+The product's is also resizable, by dragging its edge: [ResizableSidebar](/design-system/components/resizable-sidebar),
+whose handle takes the rail's place.
 
 The product uses it as shadcn ships it: `variant="inset"` and `collapsible="icon"`, each row a link with
 `aria-current="page"` on the current one, in the brand's tint.

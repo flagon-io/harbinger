@@ -45,6 +45,11 @@
     "reason": "Each of the sidebar's previews draws a workspace's whole frame, whose SidebarInset is a main landmark, as the product's is: here four of them sit inside the docs page's own main. In the product, the frame's is the only one."
   },
   {
+    "page": "docs /design-system/components/resizable-sidebar",
+    "rule": "one-main",
+    "reason": "Its preview draws a workspace's whole frame, as the sidebar's previews do, whose SidebarInset is a main landmark: here it sits inside the docs page's own main. In the product, the frame's is the only one."
+  },
+  {
     "page": "docs /design-system/components/table",
     "rule": "scrollable-region-focusable",
     "reason": "shadcn's Table scrolls sideways in a container that takes no focus, so at 375 pixels the demo's columns past the edge can't be reached by keyboard. The product's one table (pricing) fits; the docs' own tables become a focusable region when they overflow (ScrollingTable), and a product table that could overflow is to be wrapped the same way."

@@ -1,0 +1,82 @@
+---
+title: ResizableSidebar
+description: The sidebar's edge, to drag wider or narrower, click to collapse, and reach by keyboard.
+kind: reference
+owner: "@syntaqx"
+reviewed: 2026-12-08
+---
+
+<ComponentPreview name="resizable-sidebar/demo" align="start" />
+
+Ours, on shadcn's [Sidebar](/design-system/components/sidebar). `ResizableSidebarProvider` is shadcn's provider with a
+width someone chose, set as its `--sidebar-width`; `SidebarResizeHandle` goes where shadcn's `SidebarRail` would, on
+the sidebar's edge.
+
+- **Drag** the edge to set the width, from 13rem to 26rem. Drag it narrower than 9rem and the sidebar collapses to its
+  icons; drag it out again and it opens at the narrowest.
+- **Click** without moving and it collapses or opens, as the rail does. **Double-click** puts the width back to 16rem.
+- The width is kept in the `sidebar_width` cookie, in pixels, beside shadcn's `sidebar_state`. The layout reads it
+  with `parseSidebarWidth`, which clamps it and ignores anything that isn't a width, and passes it as `defaultWidth`,
+  so the server draws the sidebar at its width: no flash, no shift.
+
+At rest the handle is invisible: an 8px strip over the gap beside the sidebar, with the resize cursor. On hover, on
+focus and while it's dragged, a 1px line in the brand's color shows down its middle. While it's dragged the cursor
+holds across the page, nothing is selected, and the sidebar follows the pointer with no easing.
+
+**Not for:** panels inside a page, which are a [Resizable](/design-system/components/resizable) layout; a phone,
+where the sidebar is a sheet and the handle isn't drawn.
+
+```tsx
+import { ResizableSidebarProvider, SidebarResizeHandle } from "@harbinger/ui/components/resizable-sidebar";
+import { parseSidebarWidth, SIDEBAR_WIDTH_COOKIE } from "@harbinger/ui/lib/sidebar-width";
+```
+
+In a layout, on the server:
+
+```tsx
+const jar = await cookies();
+return (
+  <ResizableSidebarProvider
+    defaultOpen={sidebarOpen(jar.get(SIDEBAR_COOKIE)?.value)}
+    defaultWidth={parseSidebarWidth(jar.get(SIDEBAR_WIDTH_COOKIE)?.value)}
+  >
+    <Sidebar collapsible="icon" variant="inset">
+      {/* … */}
+      <SidebarResizeHandle />
+    </Sidebar>
+    <SidebarInset>{children}</SidebarInset>
+  </ResizableSidebarProvider>
+);
+```
+
+## Props
+
+<PropsTable
+  of="ResizableSidebarProvider"
+  props={[
+    {
+      name: "defaultWidth",
+      type: "number",
+      description: "The width it starts at, in pixels, from the cookie (parseSidebarWidth). Unset, shadcn's 16rem.",
+    },
+    { name: "defaultOpen", type: "boolean", default: "true", description: "As on shadcn's SidebarProvider." },
+  ]}
+/>
+
+`SidebarResizeHandle` takes a div's props, and needs none. The bounds, the steps and the threshold are in
+`lib/sidebar-width`, beside the functions that apply them.
+
+## Accessibility
+
+- The handle is a focusable `role="separator"`, `aria-orientation="vertical"`, named "Resize sidebar", with
+  `aria-valuenow`, `aria-valuemin` and `aria-valuemax` in pixels, and `aria-valuetext` saying the width or "Collapsed".
+- **Arrow keys** move it 16px (64px with Shift); **Home** and **End** go to the narrowest and the widest; **Enter**
+  collapses or opens it. An outward arrow opens a collapsed sidebar.
+- Focused, it shows a ring and its line.
+- The sidebar's own collapse button stays: the handle is a second way, never the only one.
+- Asked for less motion, nothing eases, as everywhere.
+
+## House rules
+
+- One handle per sidebar, in place of `SidebarRail`, never beside it.
+- The width is a preference, kept in a cookie the server reads: never in local storage, which the server can't see.
