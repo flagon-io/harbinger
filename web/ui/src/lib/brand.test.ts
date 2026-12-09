@@ -1,10 +1,14 @@
-// The mark and the wordmark's outlines hold together: each stays inside the box the components give it, and the
-// lockups' measures add up, so a regenerated outline that drifts fails here rather than clipping on a page.
+// The mark holds together: it fills the box the components give it, stands on its baseline, keeps its point inside
+// every box it's drawn in, and the files beside the code (brand/, the sites' favicons) draw these same shapes, so a
+// redrawn mark that isn't carried everywhere fails here rather than on a page.
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { iconLayout, mark, markColors, markSmall, palette } from "./brand.ts";
-import { arbinger, capitalH, letterLockup, metrics } from "./wordmark-outlines.ts";
+import { iconLayout, iconSmall, lockup, mark, markColors, markSmall, palette } from "./brand.ts";
+
+const repo = new URL("../../../../", import.meta.url);
+const read = (path: string) => readFileSync(new URL(path, repo), "utf8");
 
 // The extent of a path of absolute commands (M, L, H, V, C, Q, Z), counting control points: enough for a bound.
 function bounds(d: string) {
@@ -20,42 +24,96 @@ function bounds(d: string) {
   return { minX: Math.min(...xs), maxX: Math.max(...xs), minY: Math.min(...ys), maxY: Math.max(...ys) };
 }
 
-test("the mark fills its box, and stands on its baseline", () => {
-  const b = bounds(mark.d);
-  assert.deepEqual(b, { minX: 0, maxX: mark.width, minY: 0, maxY: mark.height });
-  assert.equal(mark.cap, metrics.cap);
+test("the mark fills its box, its point the right edge and its stems' feet the bottom", () => {
+  assert.deepEqual(bounds(mark.d), { minX: 0, maxX: mark.width, minY: 0, maxY: mark.height });
+  // The blade ends in one sharp point: the only place the shape reaches its right edge.
+  assert.equal(mark.d.match(new RegExp(`\\b${mark.width} `, "g"))?.length, 1);
+  // Two stems and the blade, so the do-and-don't page can turn the blade on its own.
+  assert.equal(mark.d.split("Z").filter(Boolean).length, 3);
 });
 
-test("the hinted mark stays on its 16-pixel grid", () => {
+test("the stems are the same width and the same height", () => {
+  const stems = [...mark.d.matchAll(/M([\d.]+) ([\d.]+)L([\d.]+) ([\d.]+)V([\d.]+)H([\d.]+)Z/g)].map((m) =>
+    m.slice(1).map(Number),
+  );
+  assert.equal(stems.length, 2);
+  const [[l0, , l1, lTop, lFoot], [r0, , r1, rTop, rFoot]] = stems;
+  assert.equal(l1 - l0, r1 - r0, "the stems' widths differ");
+  assert.equal(lTop, rTop, "the stems' tops differ");
+  assert.equal(lFoot, rFoot, "the stems' feet differ");
+});
+
+test("the mark's area center lies inside its box, left of its middle (the stems outweigh the blade)", () => {
+  assert.ok(mark.centroid.x > 0 && mark.centroid.x < mark.width / 2);
+  assert.ok(mark.centroid.y > 0 && mark.centroid.y < mark.height);
+});
+
+test("the hinted mark stays on its 16-pixel grid, its stems on whole pixels", () => {
   const b = bounds(markSmall.d);
   assert.ok(b.minX >= 0 && b.maxX <= markSmall.size && b.minY >= 0 && b.maxY <= markSmall.size);
+  for (const [, x] of markSmall.d.matchAll(/M([\d.]+) 15V/g)) assert.ok(Number.isInteger(Number(x)), `a stem at ${x}`);
 });
 
-test("the letters sit between the ascender and the descender", () => {
-  for (const [name, d] of [
-    ["arbinger", arbinger.d],
-    ["H", capitalH.d],
-  ]) {
-    const b = bounds(d);
-    assert.ok(b.minY >= -metrics.ascender, `${name} reaches over the ascender`);
-    assert.ok(b.maxY <= metrics.descender, `${name} reaches under the descender`);
-  }
-  assert.ok(bounds(arbinger.d).maxX <= arbinger.width, "arbinger runs past its width");
+test("the blade leaves the left stem where an H's crossbar sits, leaving the open bottom clear", () => {
+  const blade = mark.d.split("Z")[2];
+  const nums = blade.match(/[\d.]+/g)!.map(Number);
+  const [heelX, heelTop] = nums;
+  const heelUnder = nums[nums.length - 1];
+  assert.equal(heelX, 18, "the blade leaves the left stem's inner edge");
+  // Its underside meets the stem between 45% and 60% of the way down, as an H's crossbar would.
+  assert.ok(heelUnder / mark.height > 0.45 && heelUnder / mark.height < 0.6, `the heel's underside at ${heelUnder}`);
+  assert.ok(heelTop < heelUnder);
 });
 
-test("the mark as the H: arbinger starts past the right stem, under the blade, and the lockup ends with it", () => {
-  assert.ok(letterLockup.arbingerX > 548, "arbinger overlaps the right stem");
-  assert.ok(letterLockup.arbingerX < mark.width, "arbinger no longer tucks under the blade");
-  assert.equal(letterLockup.width, letterLockup.arbingerX + arbinger.width);
+test("the hinted app icon keeps its mark on whole-pixel stems, inside the tile's corners", () => {
+  const b = bounds(iconSmall.d);
+  assert.ok(b.minX >= 2 && b.maxX <= iconSmall.size - 2 && b.minY >= 2 && b.maxY <= iconSmall.size - 2);
+  for (const [, x] of iconSmall.d.matchAll(/M([\d.]+) 13V/g)) assert.ok(Number.isInteger(Number(x)), `a stem at ${x}`);
+  assert.ok(iconSmall.radius / iconSmall.size > 0.2 && iconSmall.radius / iconSmall.size < 0.25);
 });
 
-test("the app icon's mark sits inside its tile, the same size in any tile", () => {
+test("the lockup's mark stands a little over the cap height, its gap about a third of its width", () => {
+  assert.ok(lockup.markHeight > 1 && lockup.markHeight < 1.25);
+  assert.ok(lockup.gap >= 0.25 && lockup.gap <= 0.35);
+});
+
+test("the app icon's mark sits inside its tile, nudged right of center, the same size in any tile", () => {
   for (const size of [16, 180, 512, 1024]) {
-    const { scale, x, y, radius } = iconLayout(size);
-    assert.ok(x > 0 && y > 0, `${size}: the mark leaves the tile`);
-    assert.ok(x + mark.width * scale < size && y + mark.height * scale < size, `${size}: the mark leaves the tile`);
-    assert.ok(radius < size / 2);
+    for (const inset of [0.2, 0.27]) {
+      const { scale, x, y, radius } = iconLayout(size, inset);
+      assert.ok(x > 0 && y > 0, `${size}: the mark leaves the tile`);
+      assert.ok(x + mark.width * scale < size && y + mark.height * scale < size, `${size}: the mark leaves the tile`);
+      assert.ok(x > (size - mark.width * scale) / 2, `${size}: the mark isn't nudged right`);
+      assert.ok(radius < size / 2);
+    }
+  }
+  // maskable: the whole mark inside the middle 80% a platform's crop keeps
+  const { scale, x, y } = iconLayout(512, 0.27);
+  const r = 0.4 * 512;
+  for (const [px, py] of [
+    [x, y],
+    [x + mark.width * scale, y],
+    [x, y + mark.height * scale],
+    [x + mark.width * scale, y + mark.height * scale],
+  ]) {
+    assert.ok(Math.hypot(px - 256, py - 256) < r, "the maskable icon's mark reaches the crop");
   }
   assert.equal(markColors.tile, palette.void);
   assert.equal(markColors.mark, palette.bone);
+});
+
+test("brand/'s files and the sites' favicons draw the mark as brand.ts does", () => {
+  for (const color of ["void", "bone", "blood"] as const) {
+    const markFile = read(`brand/harbinger-mark-${color}.svg`);
+    assert.ok(markFile.includes(`viewBox="0 0 ${mark.width} ${mark.height}"`), `harbinger-mark-${color}'s box`);
+    assert.ok(markFile.includes(`d="${mark.d}"`), `harbinger-mark-${color}'s shape`);
+    assert.ok(markFile.includes(palette[color]), `harbinger-mark-${color}'s color`);
+    const lockupFile = read(`brand/harbinger-lockup-${color}.svg`);
+    assert.ok(lockupFile.includes(`d="${mark.d}"`), `harbinger-lockup-${color}'s mark`);
+    assert.ok(lockupFile.includes(palette[color]), `harbinger-lockup-${color}'s color`);
+  }
+  assert.ok(read("brand/harbinger-app-icon.svg").includes(`d="${mark.d}"`), "the app icon's mark");
+  for (const file of ["brand/harbinger-favicon.svg", "web/www/app/icon.svg", "web/docs/app/icon.svg"]) {
+    assert.ok(read(file).includes(`d="${markSmall.d}"`), `${file}'s mark`);
+  }
 });

@@ -1,6 +1,9 @@
 package mail
 
 import (
+	"image/png"
+	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
@@ -123,4 +126,29 @@ func TestComposeNeedsALayout(t *testing.T) {
 		}
 	}()
 	Layout{}.Compose("alex@example.com", "Subject", sample)
+}
+
+// The wordmark's files on www are drawn at the size the template shows them: 1x at Width by Height, @2x at twice that,
+// so a redrawn logo that changes shape fails here rather than squashed in someone's inbox.
+func TestWordmarkFilesMatchTheirSize(t *testing.T) {
+	for _, file := range []string{wordmark.Light, wordmark.Dark} {
+		for _, f := range []struct {
+			name  string
+			scale int
+		}{{file, 2}, {strings.Replace(file, "@2x", "", 1), 1}} {
+			r, err := os.Open(filepath.Join("..", "..", "web", "www", "public", filepath.FromSlash(f.name)))
+			if err != nil {
+				t.Fatal(err)
+			}
+			cfg, err := png.DecodeConfig(r)
+			_ = r.Close()
+			if err != nil {
+				t.Fatalf("%s: %v", f.name, err)
+			}
+			if cfg.Width != wordmark.Width*f.scale || cfg.Height != wordmark.Height*f.scale {
+				t.Errorf("%s is %dx%d, want %dx%d", f.name, cfg.Width, cfg.Height,
+					wordmark.Width*f.scale, wordmark.Height*f.scale)
+			}
+		}
+	}
 }

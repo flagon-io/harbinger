@@ -5,6 +5,8 @@ import (
 	"encoding/base64"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
@@ -52,6 +54,36 @@ func TestLandingListsTheTools(t *testing.T) {
 	}
 	if !strings.Contains(landing(t, nil).Body.String(), "No tools yet") {
 		t.Error("without tools, the page doesn't say so")
+	}
+}
+
+// The address and its Copy button stand alone, signing in instead of a key is said in the steps, and the masthead
+// draws Harbinger's mark from the same shape brand.ts does, so a redrawn mark that isn't carried here fails.
+func TestLandingShowsTheMarkAndTheSteps(t *testing.T) {
+	body := landing(t, nil).Body.String()
+	if strings.Contains(body, "Streamable HTTP") {
+		t.Error("the line under the address is back")
+	}
+	if !regexp.MustCompile(`</button>\s*</div>\s*<p class="hint" id="copied" role="status"></p>\s*</section>`).
+		MatchString(body) {
+		t.Error("something stands under the address besides the copy status")
+	}
+	if !strings.Contains(body, "Sign in when your client asks</strong>, instead of pasting a key") {
+		t.Error("the steps don't say signing in replaces a key")
+	}
+	brand, err := os.ReadFile(filepath.Join("..", "..", "web", "ui", "src", "lib", "brand.ts"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := regexp.MustCompile(`export const mark = \{\s*width: (\d+),\s*height: (\d+),\s*d: "([^"]+)"`).FindSubmatch(brand)
+	if m == nil {
+		t.Fatal("brand.ts has no mark")
+	}
+	for _, want := range []string{`<svg class="mark" viewBox="0 0 ` + string(m[1]) + ` ` + string(m[2]) + `"`,
+		`d="` + string(m[3]) + `"`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("the masthead's mark lacks %s", want)
+		}
 	}
 }
 

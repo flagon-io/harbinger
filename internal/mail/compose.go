@@ -91,7 +91,7 @@ type logo struct {
 var wordmark = logo{
 	Light:  "/brand/email/wordmark-void-on-bone@2x.png",
 	Dark:   "/brand/email/wordmark-bone-on-void@2x.png",
-	Width:  156,
+	Width:  202,
 	Height: 40,
 }
 

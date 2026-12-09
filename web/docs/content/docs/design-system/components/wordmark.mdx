@@ -1,6 +1,6 @@
 ---
 title: Wordmark
-description: Harbinger's name, drawn, with the mark as its H or beside it.
+description: Harbinger's lockup, the mark beside the name, set on the text's baseline.
 kind: reference
 owner: "@syntaqx"
 reviewed: 2026-12-08
@@ -8,28 +8,17 @@ reviewed: 2026-12-08
 
 <ComponentPreview name="wordmark/demo" />
 
-Ours. Wordmark is the name as the brand draws it: the mark and the letters of Cormorant Garamond Bold, outlined, so it
-needs no font and looks the same everywhere. It's in the text's color and sized like text. It's for wherever the name
-is said: the site's header and footer, the sign-in page, the docs' header.
+Ours. Wordmark is the brand's lockup: the mark, then "Harbinger" in the wordmark's face, on one baseline. It's in the
+text's color and sized like text. It's for wherever the name is said as a logo: the site's header and footer, the
+sign-in page, the docs' header.
 
 **Not for:** running text, where "Harbinger" is just a word; or the mark alone, which is
-[LogoMark](/design-system/components/logo-mark). When to use each lockup is the docs' [Brand](/brand/lockups)
+[LogoMark](/design-system/components/logo-mark). How the lockup is built is the docs' [Brand](/brand/lockups)
 section.
 
 ```tsx
 import { Wordmark } from "@harbinger/ui/components/wordmark";
 ```
-
-## Variants
-
-<VariantsGrid>
-  <ComponentPreview name="wordmark/letter" title="Letter" />
-  <ComponentPreview name="wordmark/beside" title="Beside" />
-</VariantsGrid>
-
-- **Letter** (the default): the mark is the H of Harbinger, so the whole reads as one word.
-- **Beside**: the mark a cap height and a half tall, then the whole word, for where the mark as the H would read
-  wrong: beside another name, or near the mark on its own.
 
 ## Examples
 
@@ -37,39 +26,42 @@ import { Wordmark } from "@harbinger/ui/components/wordmark";
 
 <ComponentPreview name="wordmark/baseline" />
 
-It's set as Cormorant Garamond Bold would be at its font size: the same cap height, x-height and baseline. In a flex
-row aligned to baselines, or inline, the words beside it sit on the same line.
+The word is real text and the mark stands on its baseline, so in a flex row aligned to baselines, or inline, the words
+beside it sit on the same line, whatever their face or size.
+
+## The face
+
+The word is set in the face the `--font-wordmark` token names (`globals.css`), Cormorant Garamond SemiBold, loaded by
+`lib/fonts`. The mark's height (1.12 cap heights) and the gap after it (0.3 of the mark's width) are measured in the
+face's cap height, CSS's `cap` unit, so changing the token changes the face and the mark follows. Without a face of
+its own, the token falls back to the display face.
 
 ## Props
 
 <PropsTable
   props={[
     {
-      name: "variant",
-      type: '"letter" | "beside"',
-      default: '"letter"',
-      description: "The mark as the H, or beside the whole word.",
-    },
-    {
       name: "size",
       type: "number | string",
       description: "Its font size; by default the text's, so a text-* class sizes it.",
     },
     {
-      name: "title",
-      type: "string",
-      default: '"Harbinger"',
-      description: 'What a screen reader says. "" hides it, where a label beside it says the name.',
+      name: "decorative",
+      type: "boolean",
+      default: "false",
+      description: "Hides it from assistive technology, where a label beside it says the name already.",
     },
   ]}
 />
 
+Any other attribute of a `span` (`className`, `style`) passes through.
+
 ## Accessibility
 
-- It's an image named "Harbinger", so a link wrapping it needs no label of its own.
+- The name is text, so a screen reader reads "Harbinger" and a link wrapping it needs no label of its own. The mark
+  beside it is hidden, so the name isn't read twice.
 
 ## House rules
 
-- Never set "Harbinger" in Cormorant Garamond by hand to stand in for it; the wordmark is always this drawing.
-- Its box runs down to the descender but its bottom margin pulls it up to the baseline, so a row centered on it lines
-  up on the letters, not the g's tail. Leave room under it for the tail.
+- Never put the mark beside "Harbinger" by hand to stand in for it: Wordmark carries the size and the gap.
+- It's one line that never wraps (`whitespace-nowrap`); give it the room, or use the mark alone where there isn't.

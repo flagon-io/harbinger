@@ -19,7 +19,7 @@ export function Header() {
   const sections = visibleSections();
   const { www } = urls();
   // The wordmark and the site's name, on one baseline; drawn here, on the server, and handed to the phone's menu too,
-  // so the wordmark's outlines never ship in its script.
+  // so the mark's drawing never ships in its script.
   const brand = (
     <>
       <Wordmark className="text-3xl" />

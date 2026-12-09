@@ -10,16 +10,16 @@ import { ClearSpace, LogoMark, Specimen, Wordmark } from "@/components/brand/spe
 
 ## Clear space
 
-The unit is **x**: the gap between the H's two stems, 324 of the mark's 653 units, about half its height. Keep x clear
+The unit is **x**: the gap between the H's two stems, 34 of the mark's 82 units, about two fifths of its height. Keep x clear
 on every side of the mark or a lockup, at whatever size it's drawn; no text, edge or other mark enters it. Measure it
 from the mark as drawn, so it scales with it.
 
 <Specimen className="justify-around">
-  <ClearSpace x="calc(96px * 324 / 653)">
+  <ClearSpace x="calc(96px * 34 / 82)">
     <LogoMark size={96} title="" />
   </ClearSpace>
-  <ClearSpace x="calc(64px * 324 / 1007)">
-    <Wordmark size={64} />
+  <ClearSpace x="calc(48px * 0.625 * 1.12 * 34 / 82)">
+    <Wordmark size={48} />
   </ClearSpace>
 </Specimen>
 
@@ -28,11 +28,10 @@ out.
 
 ## Minimum sizes
 
-| What                 | On screen                          | In print   |
-| -------------------- | ---------------------------------- | ---------- |
-| The mark             | 16 px; the hinted drawing under 24 | 5 mm tall  |
-| The mark as the H    | 18 px tall (about 71 px wide)      | 20 mm wide |
-| The mark beside word | 20 px tall                         | 25 mm wide |
+| What                 | On screen                                  | In print   |
+| -------------------- | ------------------------------------------ | ---------- |
+| The mark             | 16 px; the hinted drawing under 24         | 5 mm tall  |
+| The mark beside name | 18 px type (the mark about 13 px, 91 wide) | 25 mm wide |
 
 Below those, the blade's point closes up and the letters blur. Use the mark alone instead: it's made to hold at 16
 pixels.
@@ -40,5 +39,4 @@ pixels.
 <Specimen>
   <LogoMark size={16} title="" />
   <Wordmark size={18} />
-  <Wordmark variant="beside" size={20} />
 </Specimen>
