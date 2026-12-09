@@ -38,3 +38,22 @@ test("a header's call to action stands at its links' height from lg up, and a fi
     "a page's stays at its size",
   );
 });
+
+test("a header's call to action is in the header's type, and keeps its color, cut and edge", () => {
+  const classes = cta("primary", undefined, "header").split(" ");
+  for (const c of ["font-semibold", "[--cta-case:none]", "[--cta-tracking:normal]", "cta", "bg-primary"]) {
+    assert.ok(classes.includes(c), c);
+  }
+  assert.ok(!classes.includes("font-bold"), "semibold, like the links beside it");
+  const page = cta("primary").split(" ");
+  assert.ok(page.includes("font-bold"), "a page's stays bold");
+  assert.ok(!page.some((c) => c.startsWith("[--cta-")), "a page's keeps the brand's capitals and tracking");
+});
+
+test("a header's call to action counts its edge among its neighbors, and a page's doesn't", () => {
+  const classes = cta("primary", undefined, "header").split(" ");
+  for (const c of ["mb-[round(var(--cta-offset),1px)]", "ms-[round(var(--cta-offset),1px)]"]) {
+    assert.ok(classes.includes(c), c);
+  }
+  assert.ok(!cta("primary").includes("--cta-offset"), "a page's lays out as its button alone");
+});

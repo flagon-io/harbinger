@@ -54,7 +54,8 @@ function HeaderRow({ nav, actions }: { nav?: ReactNode; actions: ReactNode }) {
 // Signing up is the site's call to action (cta), so it's the one solid button in the header. For someone the app says
 // is signed in (its hint, signedInHintName), it's Open app instead, and there's no Sign in: the hint grants nothing,
 // it only chooses which link to show, and the app asks anyone without a session to sign in all the same. The site's
-// links show from lg up. Below it, the button and a menu of the rest (SiteMenu), which is what fits at 320px.
+// links show from lg up, and the theme after a hairline, set apart as a setting rather than one more way in. Below
+// lg, the button and a menu of the rest (SiteMenu), which is what fits at 320px.
 async function Header() {
   await connection();
   if (comingSoon(process.env)) {
@@ -96,6 +97,7 @@ async function Header() {
               </a>
             </>
           )}
+          <span aria-hidden className="ms-3 h-5 w-px bg-border max-lg:hidden" />
           <ThemeToggle className="max-lg:hidden" />
           <SiteMenu docs={docsUrl} app={app} signedIn={signedIn} />
         </>
