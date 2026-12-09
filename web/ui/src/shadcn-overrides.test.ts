@@ -53,6 +53,22 @@ const overrides: Override[] = [
     ],
   },
   {
+    id: "marketing-cta",
+    ours: "components/cta.tsx",
+    canaries: [
+      {
+        file: "components/ui/button.tsx",
+        has: /lg: "h-10 /,
+        because: "the largest button is 40 pixels, under a finger's 44",
+      },
+      {
+        file: "components/ui/button.tsx",
+        has: /cva\(\s*"[^"]*\bborder border-transparent\b/,
+        because: "a button's border is a transparent hairline, too faint to outline a call to action",
+      },
+    ],
+  },
+  {
     id: "checkbox-indeterminate",
     ours: "styles/globals.css",
     canaries: [

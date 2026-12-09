@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { Metadata } from "next";
 
-import { buttonVariants } from "@harbinger/ui/components/ui/button";
+import { cta } from "@harbinger/ui/components/cta";
 
 import { Checklist, Closer, DocsLink, MarketingPage, PageHero, Points, Section, textLink } from "../marketing";
 import { discordUrl, issuesUrl, licenseUrl, repoUrl } from "@/lib/marketing";
@@ -51,10 +51,10 @@ export default function OpenSource() {
         title="Every line, in the open."
         lede="The whole suite, every module and every feature, is open source under the MIT License. Read it, run it on your own servers, change it to fit your business. No edition with the good parts held back."
       >
-        <a href={repoUrl} className={buttonVariants({ size: "lg" })}>
+        <a href={repoUrl} className={cta()}>
           View on GitHub
         </a>
-        <DocsLink path="/get-started" className={buttonVariants({ size: "lg", variant: "outline" })}>
+        <DocsLink path="/get-started" className={cta("secondary")}>
           Read the docs
         </DocsLink>
       </PageHero>
@@ -186,10 +186,10 @@ export default function OpenSource() {
         title="Clone it. Run it. Make it yours."
         body="Everything you need is in the repository, and in the docs."
       >
-        <a href={repoUrl} className={buttonVariants({ size: "lg" })}>
+        <a href={repoUrl} className={cta()}>
           View on GitHub
         </a>
-        <DocsLink path="/get-started" className={buttonVariants({ size: "lg", variant: "outline" })}>
+        <DocsLink path="/get-started" className={cta("secondary")}>
           Read the docs
         </DocsLink>
       </Closer>

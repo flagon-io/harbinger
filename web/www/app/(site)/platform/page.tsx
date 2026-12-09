@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { Metadata } from "next";
 
-import { buttonVariants } from "@harbinger/ui/components/ui/button";
+import { cta } from "@harbinger/ui/components/cta";
 
 import {
   Checklist,
@@ -50,10 +50,10 @@ export default function Product() {
         lede="Modules for every part of a business, built by us and switched on per workspace, on one core that makes them agree. Turn on what you need today. Extend it when you need more."
         aside={<Switchboard />}
       >
-        <Link href="/signup" className={buttonVariants({ size: "lg" })}>
+        <Link href="/signup" className={cta()}>
           Get started on Cloud
         </Link>
-        <Link href="/pricing" className={buttonVariants({ size: "lg", variant: "outline" })}>
+        <Link href="/pricing" className={cta("secondary")}>
           See pricing
         </Link>
       </PageHero>
@@ -111,7 +111,7 @@ export default function Product() {
         ]}
       />
       <Closer title="Start with one module." body="Make a workspace on Cloud in a minute, and switch on what you need.">
-        <Link href="/signup" className={buttonVariants({ size: "lg" })}>
+        <Link href="/signup" className={cta()}>
           Get started on Cloud
         </Link>
       </Closer>

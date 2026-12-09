@@ -1,0 +1,53 @@
+---
+title: cta
+description: The call to action on the pages about Harbinger, the slant at its loudest.
+kind: reference
+owner: "@syntaqx"
+reviewed: 2026-12-09
+---
+
+<ComponentPreview name="cta/demo" />
+
+Ours. `cta()` returns the classes for a call to action, for a link on the pages about Harbinger: shadcn's
+[Button](/design-system/components/button) at the brand's louder intensity. It's a finger's 44 pixels tall, with a
+bold label in the brand's capitals, a heavy border, and the brand's further slant (the `cta` utility, whose shape, case
+and tracking are the brand's tokens). The primary is the signal; the secondary is outlined in the text's color.
+
+**Not for:** the app, which keeps shadcn's sizes and its sentence-case labels; use Button there.
+
+```tsx
+import { cta } from "@harbinger/ui/components/cta";
+
+<Link href="/signup" className={cta()}>Get started free</Link>
+<Link href="/platform" className={cta("secondary")}>See the modules</Link>
+```
+
+## Examples
+
+### On the band
+
+The band's own pair: the band's text color as the fill, or as the outline.
+
+<ComponentPreview name="cta/on-the-band" />
+
+## Variants
+
+| Variant          | Where                                          |
+| ---------------- | ---------------------------------------------- |
+| `primary`        | The one thing a section asks for. The default. |
+| `secondary`      | The other choice beside it.                    |
+| `band`           | The primary on the band.                       |
+| `band-secondary` | The secondary on the band.                     |
+
+A second argument adds classes, such as `w-full`.
+
+## Accessibility
+
+- It's a link's look: put it on an `<a>` or a `Link`, which says where it goes.
+- Its focus ring follows the slant, and on the band it's drawn in the band's text color.
+
+## House rules
+
+- One primary per section, and at most one secondary beside it.
+- It wraps shadcn's button, so it carries a `shadcn override: marketing-cta` marker, with its canaries in
+  `web/ui/src/shadcn-overrides.test.ts`.

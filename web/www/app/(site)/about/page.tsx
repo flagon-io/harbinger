@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { Metadata } from "next";
 
-import { buttonVariants } from "@harbinger/ui/components/ui/button";
+import { cta } from "@harbinger/ui/components/cta";
 
 import { Closer, MarketingPage, PageHero, Section, textLink } from "../marketing";
 import { flagonUrl, repoUrl } from "@/lib/marketing";
@@ -66,10 +66,10 @@ export default function About() {
         title="Say hello."
         body="Questions, ideas, or a business you'd like to run on Harbinger: we'd like to hear it."
       >
-        <Link href="/contact" className={buttonVariants({ size: "lg" })}>
+        <Link href="/contact" className={cta()}>
           Contact
         </Link>
-        <Link href="/platform" className={buttonVariants({ size: "lg", variant: "outline" })}>
+        <Link href="/platform" className={cta("secondary")}>
           See the modules
         </Link>
       </Closer>

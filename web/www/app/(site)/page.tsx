@@ -5,7 +5,7 @@ import { Suspense } from "react";
 
 import { comingSoon } from "@harbinger/config";
 import { ComingSoon } from "@harbinger/ui/components/coming-soon";
-import { buttonVariants } from "@harbinger/ui/components/ui/button";
+import { cta } from "@harbinger/ui/components/cta";
 
 import { Closer, MarketingPage, PageHero, PageHeroSkeleton, Points, Section, Switchboard, textLink } from "./marketing";
 import { AreaGrid, ToolKinds } from "./modules";
@@ -93,10 +93,10 @@ function Landing() {
         lede="Sales, service, marketing, operations, work, people and finance, as modules you switch on, on one modern core. Use all of it, or just the parts you need: it works with what you already have."
         aside={<Switchboard />}
       >
-        <Link href="/signup" className={buttonVariants({ size: "lg" })}>
+        <Link href="/signup" className={cta()}>
           Get started free
         </Link>
-        <Link href="/platform" className={buttonVariants({ size: "lg", variant: "outline" })}>
+        <Link href="/platform" className={cta("secondary")}>
           See the modules
         </Link>
       </PageHero>
@@ -138,10 +138,10 @@ function Landing() {
         title="What's coming, first."
         body="Harbinger is early, and building fast. Start a workspace on Cloud: there's a free allowance every month, and beyond it you pay only for what you use."
       >
-        <Link href="/signup" className={buttonVariants({ size: "lg" })}>
+        <Link href="/signup" className={cta()}>
           Get started free
         </Link>
-        <Link href="/pricing" className={buttonVariants({ size: "lg", variant: "outline" })}>
+        <Link href="/pricing" className={cta("secondary")}>
           See pricing
         </Link>
       </Closer>
