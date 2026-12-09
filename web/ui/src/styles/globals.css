@@ -471,3 +471,84 @@ html[data-sidebar-resizing] * {
 [data-tile="tint"] * {
   color: var(--brand);
 }
+
+/* Ours: menus, selects and comboboxes with room to breathe. shadcn's rows are 32 pixels, 8 pixels inside their edges
+   and between their icon and words, in a 4-pixel frame with 4 pixels around a separator: beside a tile or an avatar
+   it reads cramped. Here a row is at least 36 pixels, with 10 inside its edges and between its icon, its words and
+   what ends it; the popup has a 6-pixel frame, a separator 6 above and below, and a section's label lines up with the
+   rows' words, a little apart from them. An inset row starts where its neighbors' words do. Plain CSS, outside any
+   layer, outranks the utilities; a checkbox or radio row keeps the room shadcn leaves at its end for its mark.
+   shadcn override: menu-spacing */
+:is(
+  [data-slot="dropdown-menu-content"],
+  [data-slot="dropdown-menu-sub-content"],
+  [data-slot="context-menu-content"],
+  [data-slot="context-menu-sub-content"],
+  [data-slot="menubar-content"],
+  [data-slot="menubar-sub-content"],
+  [data-slot="select-content"],
+  [data-slot="combobox-list"]
+) {
+  padding: --spacing(1.5);
+}
+:is(
+  [data-slot="dropdown-menu-item"],
+  [data-slot="dropdown-menu-sub-trigger"],
+  [data-slot="dropdown-menu-checkbox-item"],
+  [data-slot="dropdown-menu-radio-item"],
+  [data-slot="context-menu-item"],
+  [data-slot="context-menu-sub-trigger"],
+  [data-slot="context-menu-checkbox-item"],
+  [data-slot="context-menu-radio-item"],
+  [data-slot="menubar-item"],
+  [data-slot="menubar-sub-trigger"],
+  [data-slot="menubar-checkbox-item"],
+  [data-slot="menubar-radio-item"],
+  [data-slot="select-item"],
+  [data-slot="combobox-item"]
+) {
+  min-height: --spacing(9);
+  gap: --spacing(2.5);
+  padding-block: --spacing(1.5);
+  padding-inline-start: --spacing(2.5);
+}
+:is(
+  [data-slot="dropdown-menu-item"],
+  [data-slot="dropdown-menu-sub-trigger"],
+  [data-slot="context-menu-item"],
+  [data-slot="context-menu-sub-trigger"],
+  [data-slot="menubar-item"],
+  [data-slot="menubar-sub-trigger"]
+) {
+  padding-inline-end: --spacing(2.5);
+}
+:is(
+  [data-slot="dropdown-menu-label"],
+  [data-slot="context-menu-label"],
+  [data-slot="menubar-label"],
+  [data-slot="select-label"],
+  [data-slot="combobox-label"]
+) {
+  padding: --spacing(2) --spacing(2.5) --spacing(1.5);
+}
+:is(
+  [data-slot="dropdown-menu-item"],
+  [data-slot="dropdown-menu-sub-trigger"],
+  [data-slot="dropdown-menu-label"],
+  [data-slot="context-menu-item"],
+  [data-slot="context-menu-sub-trigger"],
+  [data-slot="context-menu-label"],
+  [data-slot="menubar-item"],
+  [data-slot="menubar-label"]
+)[data-inset] {
+  padding-inline-start: --spacing(9);
+}
+:is(
+  [data-slot="dropdown-menu-separator"],
+  [data-slot="context-menu-separator"],
+  [data-slot="menubar-separator"],
+  [data-slot="select-separator"],
+  [data-slot="combobox-separator"]
+) {
+  margin: --spacing(1.5) calc(--spacing(1.5) * -1);
+}

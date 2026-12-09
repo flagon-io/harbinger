@@ -219,6 +219,37 @@ const overrides: Override[] = [
     ],
   },
   {
+    id: "menu-spacing",
+    ours: "styles/globals.css",
+    canaries: [
+      {
+        file: "components/ui/dropdown-menu.tsx",
+        has: /rounded-sm px-2 py-1\.5 text-sm/,
+        because: "a menu's row is 32 pixels, 8 inside its edges",
+      },
+      {
+        file: "components/ui/dropdown-menu.tsx",
+        has: /bg-popover p-1 /,
+        because: "a menu's frame is 4 pixels",
+      },
+      {
+        file: "components/ui/dropdown-menu.tsx",
+        has: /-mx-1 my-1 h-px/,
+        because: "a separator has 4 pixels above and below",
+      },
+      {
+        file: "components/ui/select.tsx",
+        has: /rounded-sm py-1\.5 pr-8 pl-2 text-sm/,
+        because: "a select's option is 32 pixels, 8 inside its start",
+      },
+      {
+        file: "components/ui/combobox.tsx",
+        has: /overscroll-contain p-1 /,
+        because: "a combobox's list has a 4-pixel frame",
+      },
+    ],
+  },
+  {
     id: "input-otp-nonce",
     ours: "components/input-otp.tsx",
     canaries: [

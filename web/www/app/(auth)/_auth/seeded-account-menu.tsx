@@ -49,7 +49,7 @@ export function SeededAccountMenu({
                 <span className="flex min-w-0 flex-1 flex-col">
                   <span className="flex items-center justify-between gap-2">
                     <span className="font-medium">{a.name}</span>
-                    <Badge variant="secondary">{a.kind}</Badge>
+                    <Badge variant="outline">{a.kind}</Badge>
                   </span>
                   <span className="truncate text-xs text-muted-foreground">{a.email}</span>
                   <span className="text-xs text-muted-foreground">{a.holds}</span>

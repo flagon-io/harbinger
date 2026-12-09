@@ -10,7 +10,6 @@ import {
   MailIcon,
   MonitorSmartphoneIcon,
   PaletteIcon,
-  PlusIcon,
   ShieldCheckIcon,
   UserCogIcon,
   UserRoundIcon,
@@ -57,7 +56,7 @@ import { type Account, AccountAvatar, AccountMenuRoot, AccountName } from "@/app
 import { HomeCrumb } from "@/app/_shell/home-crumb";
 import { SidebarScroll } from "@/app/_shell/sidebar-scroll";
 import { SoonItem } from "@/app/_shell/soon";
-import { WorkspaceMark } from "@/app/_shell/workspace-mark";
+import { NewWorkspaceMark, WorkspaceMark } from "@/app/_shell/workspace-mark";
 import type { Workspace } from "@/lib/api";
 import { currentSection, type SectionGroup } from "@/lib/sections";
 
@@ -203,7 +202,12 @@ export function OpenWorkspace({ workspaces }: { workspaces: Workspace[] }) {
             <span>Open a workspace</span>
             <ChevronsUpDownIcon className="ms-auto" />
           </DropdownMenuTrigger>
-          <DropdownMenuContent side={isMobile ? "top" : "right"} align="end" sideOffset={8} className="min-w-60">
+          <DropdownMenuContent
+            side={isMobile ? "top" : "right"}
+            align="end"
+            sideOffset={8}
+            className="w-max max-w-80 min-w-64"
+          >
             {workspaces.length > 0 && (
               <>
                 <DropdownMenuGroup>
@@ -219,7 +223,7 @@ export function OpenWorkspace({ workspaces }: { workspaces: Workspace[] }) {
               </>
             )}
             <DropdownMenuItem render={<Link href="/new" onClick={close} />}>
-              <PlusIcon />
+              <NewWorkspaceMark />
               New workspace
             </DropdownMenuItem>
           </DropdownMenuContent>

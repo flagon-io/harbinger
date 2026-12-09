@@ -2,7 +2,6 @@
 
 import { EllipsisIcon, LogOutIcon, StarIcon } from "lucide-react";
 
-import { Badge } from "@harbinger/ui/components/ui/badge";
 import { Button } from "@harbinger/ui/components/ui/button";
 import {
   DropdownMenu,
@@ -10,6 +9,8 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@harbinger/ui/components/ui/dropdown-menu";
+
+import { SoonBadge } from "@/app/_shell/soon";
 
 // What else you can do with a workspace you're in, each still to come, so it's there to find but can't be chosen:
 // making it the one you land in when you sign in, and leaving it. They arrive with the API's endpoints for them.
@@ -21,7 +22,7 @@ export function WorkspaceMore({ name }: { name: string }) {
       >
         <EllipsisIcon />
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="min-w-56">
+      <DropdownMenuContent align="end" className="w-max max-w-80 min-w-56">
         <DropdownMenuItem disabled>
           <StarIcon />
           Make it your default
@@ -37,10 +38,12 @@ export function WorkspaceMore({ name }: { name: string }) {
   );
 }
 
+// Soon beside each, and "coming soon" for a screen reader, which hears the disabled item and its name.
 function Soon() {
   return (
-    <Badge variant="outline" className="ms-auto text-muted-foreground">
-      Soon
-    </Badge>
+    <>
+      <SoonBadge className="ms-auto" />
+      <span className="sr-only">, coming soon</span>
+    </>
   );
 }
