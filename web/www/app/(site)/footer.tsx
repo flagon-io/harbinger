@@ -1,16 +1,19 @@
 import Link from "next/link";
 import { connection } from "next/server";
-import { Suspense } from "react";
+import { type CSSProperties, Suspense } from "react";
 
 import { comingSoon, loadEnvironment, siteUrls } from "@harbinger/config";
+import { CompactFooter } from "@harbinger/ui/components/compact-footer";
 import { NewTabLink } from "@harbinger/ui/components/new-tab-link";
-import { Separator } from "@harbinger/ui/components/ui/separator";
+import { SocialIcon } from "@harbinger/ui/components/social-icon";
+import { brandColor, hasSocialIcon } from "@harbinger/ui/lib/social-icons";
 import { Wordmark } from "@harbinger/ui/components/wordmark";
 
-import { discordUrl, flagonUrl, licenseUrl, repoUrl, trademarksUrl } from "@/lib/marketing";
+import { flagonUrl, licenseUrl, repoUrl, socialLinks, trademarksUrl } from "@/lib/marketing";
 
-// The site's footer: a little about Harbinger, what else the site has, then the fine print. Before launch, only the
-// copyright: every other page redirects home.
+// The site's footer: a little about Harbinger and where to find the people building it, what else the site has, then
+// the design system's compact footer, signed with the mark, for the copyright and the fine print. Before launch, only
+// the copyright: every other page redirects home.
 //
 // What's decided per request (one image runs in every environment) is only whether it's coming soon, the docs' address
 // and the year, so the footer streams in, but its fallback is the same footer with those left blank: the docs links as
@@ -30,7 +33,9 @@ async function LiveFooter() {
     return (
       <footer className="border-t">
         <div className="mx-auto max-w-page px-4 py-6 text-sm text-muted-foreground md:px-6">
-          <Copyright year={year} />
+          <p>
+            &copy; <span className="tabular-nums">{year}</span> Flagon, Inc.
+          </p>
         </div>
       </footer>
     );
@@ -38,59 +43,51 @@ async function LiveFooter() {
   return <SiteFooter docs={siteUrls(loadEnvironment(process.env)).docs} year={year} />;
 }
 
-function Copyright({ year }: { year?: number }) {
-  return (
-    <p>
-      &copy; <span className="tabular-nums">{year ?? <span className="invisible">0000</span>}</span> Flagon, Inc.
-    </p>
-  );
-}
-
-type FooterLink = { label: string; href: string; newTab?: true } | { label: string; docs: string };
+type FooterLink = { label: string; href: string } | { label: string; docs: string };
 
 const linkClass = "text-foreground hover:text-brand";
+
+const columns: { title: string; links: FooterLink[] }[] = [
+  {
+    title: "Product",
+    links: [
+      { label: "Modules", href: "/platform" },
+      { label: "Cloud", href: "/cloud" },
+      { label: "Pricing", href: "/pricing" },
+      { label: "Changelog", href: "/changelog" },
+    ],
+  },
+  {
+    title: "Open source",
+    links: [
+      { label: "Why open source", href: "/open-source" },
+      { label: "GitHub", href: repoUrl },
+      { label: "Docs", docs: "" },
+      { label: "API reference", docs: "/api/reference" },
+    ],
+  },
+  {
+    title: "Company",
+    links: [
+      { label: "About", href: "/about" },
+      { label: "Contact", href: "/contact" },
+      { label: "Trademarks", href: trademarksUrl },
+      { label: "Flagon, Inc.", href: flagonUrl },
+    ],
+  },
+];
+
+// The fine print, on the compact footer's right, as at the foot of the docs.
+const finePrint = [
+  { label: "Terms", href: "/terms" },
+  { label: "Privacy", href: "/privacy" },
+  { label: "Security", href: "/security" },
+  { label: "MIT License", href: licenseUrl },
+];
 
 // The open site's footer. Without docs (the fallback, before the address is known) a docs link is its text alone, at
 // the same place and size.
 function SiteFooter({ docs, year }: { docs?: string; year?: number }) {
-  const columns: { title: string; links: FooterLink[] }[] = [
-    {
-      title: "Product",
-      links: [
-        { label: "Modules", href: "/platform" },
-        { label: "Cloud", href: "/cloud" },
-        { label: "Pricing", href: "/pricing" },
-        { label: "Changelog", href: "/changelog" },
-      ],
-    },
-    {
-      title: "Open source",
-      links: [
-        { label: "GitHub", href: repoUrl },
-        { label: "Docs", docs: "" },
-        { label: "API reference", docs: "/api/reference" },
-        { label: "Contributing", href: "/open-source#contributing" },
-      ],
-    },
-    {
-      title: "Company",
-      links: [
-        { label: "About", href: "/about" },
-        { label: "Contact", href: "/contact" },
-        { label: "Community", href: discordUrl, newTab: true },
-        { label: "Flagon, Inc.", href: flagonUrl },
-      ],
-    },
-    {
-      title: "Legal",
-      links: [
-        { label: "Terms", href: "/terms" },
-        { label: "Privacy", href: "/privacy" },
-        { label: "Security", href: "/security" },
-        { label: "Trademarks", href: trademarksUrl },
-      ],
-    },
-  ];
   return (
     <footer className="border-t">
       <div className="mx-auto flex max-w-page flex-col gap-12 px-4 pt-14 pb-10 md:px-6 lg:flex-row lg:justify-between">
@@ -99,8 +96,9 @@ function SiteFooter({ docs, year }: { docs?: string; year?: number }) {
             <Wordmark markColor="var(--mark)" size="1.75rem" />
           </Link>
           <p className="max-w-2xs type-display text-4xl/display">The platform a business runs on.</p>
+          <Community />
         </div>
-        <nav aria-label="Footer" className="grid grid-cols-2 gap-x-8 gap-y-10 sm:grid-cols-4 lg:gap-x-16">
+        <nav aria-label="Footer" className="grid grid-cols-2 gap-x-8 gap-y-10 sm:grid-cols-3 lg:gap-x-16">
           {columns.map((column) => (
             <div key={column.title} className="flex flex-col gap-4 text-sm">
               <h2 className="text-xs font-bold tracking-widest text-muted-foreground uppercase">{column.title}</h2>
@@ -115,23 +113,48 @@ function SiteFooter({ docs, year }: { docs?: string; year?: number }) {
           ))}
         </nav>
       </div>
-      <Separator />
-      <div className="mx-auto flex max-w-page flex-col gap-3 px-4 py-6 text-sm text-muted-foreground md:flex-row md:items-center md:justify-between md:px-6">
-        <Copyright year={year} />
-        <p>
-          Open source under the{" "}
-          <a href={licenseUrl} className="underline underline-offset-4 hover:text-foreground">
-            MIT License
-          </a>
-          .
-        </p>
-      </div>
+      <CompactFooter as="div" home="/" links={finePrint} year={year ?? null} />
     </footer>
   );
 }
 
-// A page here is a Link; another site, a plain anchor, or one that opens a new tab and says so (the community chat, to
-// come back from); the docs, an anchor once their address is known.
+const socialClass =
+  "inline-flex h-11 min-w-11 items-center justify-center rounded-md px-2 text-muted-foreground transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50";
+
+// Where to find the people building Harbinger: a line saying what's there, then the logo of each social link that's
+// on. Each opens a new tab, somewhere people go and come back from, and says so. A logo is muted, in its network's
+// color on hover and focus, in a target at least 44px square whose logo lines up with the text above it. The arrow
+// after it is NewTabLink's, as on every link that opens a new tab.
+function Community() {
+  const links = socialLinks.flatMap(({ network, label, href, enabled }) =>
+    enabled && href && hasSocialIcon(network) ? [{ network, label, href, color: brandColor(network) }] : [],
+  );
+  if (links.length === 0) return null;
+  return (
+    <div className="flex max-w-xs flex-col gap-2">
+      <p className="text-sm text-muted-foreground">
+        Join the community: questions, the roadmap and release notes, in the open.
+      </p>
+      <ul className="-ms-2 flex flex-wrap gap-1">
+        {links.map(({ network, label, href, color }) => (
+          <li key={network}>
+            <NewTabLink
+              href={href}
+              style={color ? ({ "--social": color } as CSSProperties) : undefined}
+              className={`${socialClass} ${color ? "hover:text-(--social) focus-visible:text-(--social)" : "hover:text-foreground focus-visible:text-foreground"}`}
+            >
+              <SocialIcon network={network} size="1.5rem" />
+              <span className="sr-only">Harbinger on {label}</span>
+            </NewTabLink>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+// A page here is a Link; another site, a plain anchor; the docs, an anchor
+// once their address is known.
 function FooterAnchor({ link, docs }: { link: FooterLink; docs?: string }) {
   if ("docs" in link) {
     return docs === undefined ? (
@@ -140,13 +163,6 @@ function FooterAnchor({ link, docs }: { link: FooterLink; docs?: string }) {
       <a href={`${docs}${link.docs}`} className={linkClass}>
         {link.label}
       </a>
-    );
-  }
-  if (link.newTab) {
-    return (
-      <NewTabLink href={link.href} className={linkClass}>
-        {link.label}
-      </NewTabLink>
     );
   }
   return link.href.startsWith("/") ? (

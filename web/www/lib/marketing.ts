@@ -22,6 +22,32 @@ export const reportVulnerabilityUrl = `${repoUrl}/security/advisories/new`;
  */
 export const discordUrl = "https://discord.gg/dtYQs6rPXN";
 
+/** A place Harbinger is, off the site, shown as its logo under the footer's lockup. */
+export type SocialLink = {
+  /** Which network: its logo is web/ui's SocialIcon's, which has one for each network but LinkedIn. */
+  network: "discord" | "github" | "x" | "linkedin" | "youtube" | "bluesky";
+  /** The network's name, for the link's accessible name: "Harbinger on Discord". */
+  label: string;
+  /** Where it goes: none until the account is there. */
+  href?: string;
+  /** Whether the footer shows it. A disabled entry renders nothing. */
+  enabled: boolean;
+};
+
+/**
+ * Harbinger's social links, in the footer's order. Only the community chat is on. The repository is public, but stays
+ * off until it's agreed it should sit beside the chat; the others wait for their accounts. LinkedIn's logo isn't in
+ * simple-icons (taken out at LinkedIn's request), so it needs one drawn from LinkedIn's own kit before it goes on.
+ */
+export const socialLinks: readonly SocialLink[] = [
+  { network: "discord", label: "Discord", href: discordUrl, enabled: true },
+  { network: "github", label: "GitHub", enabled: false },
+  { network: "x", label: "X", enabled: false },
+  { network: "linkedin", label: "LinkedIn", enabled: false },
+  { network: "youtube", label: "YouTube", enabled: false },
+  { network: "bluesky", label: "Bluesky", enabled: false },
+];
+
 // The addresses people write to, one for each kind of question, so each reaches the people who answer it. Mail we send
 // comes from elsewhere (MAIL_FROM); these are only for writing to us.
 

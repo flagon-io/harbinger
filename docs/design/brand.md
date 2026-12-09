@@ -20,8 +20,8 @@ and the shape reads as a diagonal, a mirrored N, rather than an H.
 It stands beside the name as a **lockup**: the mark, then "HARBINGER" set as a word. That's the name wherever it's
 read at ordinary sizes: the headers, the footer, the sign-in pages, the emails, a product's lockup, and anything set
 under 32 pixels. Set apart, the mark can be as bold as it needs to be, the name reads as a name, and either can change
-without the other. The smaller footer (`CompactFooter`, at the foot of the docs) is signed with the mark alone, the
-name in its link's label: the header above has already said it.
+without the other. The smaller footer (`CompactFooter`, at the foot of the docs and the last row of the marketing
+site's footer) is signed with the mark alone, the name in its link's label: the lockup above has already said it.
 
 At display sizes it may also be the name's H, in the **lead lockup**: the mark as a lead letter, 1.3 cap heights tall
 on the name's baseline, then "ARBINGER", the A tucked under the blade. It's for the biggest moments only: the social

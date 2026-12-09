@@ -6,7 +6,18 @@ import { test } from "node:test";
 
 import { comingSoonRedirect } from "@harbinger/config";
 
-import { contactEmail, legalEmail, mainLinks, privacyEmail, publicPaths, securityEmail } from "./marketing.ts";
+import { hasSocialIcon } from "@harbinger/ui/lib/social-icons";
+
+import {
+  contactEmail,
+  discordUrl,
+  legalEmail,
+  mainLinks,
+  privacyEmail,
+  publicPaths,
+  securityEmail,
+  socialLinks,
+} from "./marketing.ts";
 
 const app = fileURLToPath(new URL("../app", import.meta.url));
 
@@ -82,7 +93,7 @@ test("the header links only to public pages", () => {
 });
 
 // The community chat is somewhere people go and come back from, so every link to it opens a new tab and says so: a
-// NewTabLink, or a footer link marked newTab, which the footer renders as one. Nothing links to it any other way.
+// NewTabLink, or its social link, which the footer renders as one. Nothing links to it any other way.
 test("every link to the community chat opens a new tab", () => {
   const www = fileURLToPath(new URL("..", import.meta.url));
   const sources = readdirSync(www, { withFileTypes: true, recursive: true }).filter(
@@ -100,14 +111,34 @@ test("every link to the community chat opens a new tab", () => {
       if (/discord\.gg/.test(line)) assert.equal(name, join("lib", "marketing.ts"), `${name} spells out the address`);
       if (!/\bdiscordUrl\b/.test(line) || /^\s*(import|export const)\b/.test(line)) continue;
       links++;
-      assert.match(line, /<NewTabLink href=\{discordUrl\}|href: discordUrl, newTab: true\b/, `${name}: ${line.trim()}`);
+      assert.match(
+        line,
+        /<NewTabLink href=\{discordUrl\}|^\s*\{ network: "discord", label: "Discord", href: discordUrl, enabled: true \},$/,
+        `${name}: ${line.trim()}`,
+      );
     }
   }
   assert.ok(links >= 5, `the site links to the community chat (found ${links})`);
   const footer = readFileSync(join(app, "(site)", "footer.tsx"), "utf8");
   assert.match(
     footer,
-    /if \(link\.newTab\) \{\s*return \(\s*<NewTabLink /,
-    "the footer renders newTab as a NewTabLink",
+    /socialLinks\.flatMap\([\s\S]*?<NewTabLink\s+href=\{href\}[\s\S]*?<SocialIcon network=\{network\}[^>]*\/>\s*<span className="sr-only">Harbinger on \{label\}<\/span>\s*<\/NewTabLink>/,
+    "the footer renders each social link as a NewTabLink named Harbinger on its network",
   );
+  assert.doesNotMatch(footer, /<a [^>]*target=/, "the footer opens a new tab only through NewTabLink");
+});
+
+// The social links: only what's on shows, each on https, and the chat's is the community chat's one address.
+test("every social link that's on has an https address and a logo, and the chat's is the community's", () => {
+  const on = socialLinks.filter((link) => link.enabled);
+  assert.ok(on.length > 0, "at least the community chat is on");
+  for (const link of on) {
+    assert.ok(link.href, `${link.label} is on without an address`);
+    assert.equal(new URL(link.href).protocol, "https:", link.label);
+    assert.ok(hasSocialIcon(link.network), `${link.label} has no logo in SocialIcon`);
+  }
+  assert.equal(socialLinks.find((link) => link.network === "discord")?.href, discordUrl);
+  assert.equal(new Set(socialLinks.map((link) => link.network)).size, socialLinks.length, "no network twice");
+  // The repository stays off until it's agreed it belongs beside the chat.
+  assert.equal(socialLinks.find((link) => link.network === "github")?.enabled, false);
 });
