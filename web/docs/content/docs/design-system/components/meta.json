@@ -87,6 +87,7 @@
     "brand-icon",
     "theme-toggle",
     "theme-provider",
+    "csp-provider",
     "skip-link"
   ]
 }

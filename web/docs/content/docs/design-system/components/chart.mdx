@@ -11,7 +11,9 @@ reviewed: 2026-12-08
 A chart shows a trend or a comparison at a glance: records created this week, opened against closed. shadcn's Chart
 is a thin layer over [recharts](https://recharts.github.io): `ChartContainer` sizes the chart and styles its axes and
 grid from the tokens, and `ChartTooltipContent` and `ChartLegendContent` draw recharts' tooltip and legend in the
-system's style. The chart itself is recharts' components.
+system's style. The chart itself is recharts' components. Import it from ours: our `ChartContainer` sets each series'
+color from the config as a CSS variable on its own style attribute (`--color-<key>`), where shadcn's writes a `<style>`
+element that our Content-Security-Policy refuses; the apps' lint says so.
 
 **Not for:** a single figure; that's a number on a [Card](/design-system/components/card). Exact values someone will
 read or copy are a [Table](/design-system/components/table), beside the chart or instead of it. A share of a whole is
@@ -25,7 +27,7 @@ import {
   ChartLegendContent,
   ChartTooltip,
   ChartTooltipContent,
-} from "@harbinger/ui/components/ui/chart";
+} from "@harbinger/ui/components/chart";
 import { Bar, BarChart, XAxis } from "recharts";
 ```
 
@@ -43,7 +45,8 @@ import { Bar, BarChart, XAxis } from "recharts";
     {
       name: "config",
       type: "ChartConfig",
-      description: "Each series' label (and icon), by its dataKey; the tooltip and legend read it.",
+      description:
+        "Each series' label (and icon), by its dataKey, and its color (color, or theme with a light and a dark one), set as --color-<key>.",
     },
     {
       name: "className",
@@ -84,7 +87,7 @@ shadcn's [Chart](https://ui.shadcn.com/docs/components/base/chart) and recharts'
 
 ## House rules
 
-- Colors come from the `--chart-1` to `--chart-5` tokens, set on each series (`fill="var(--chart-2)"`). Not through the
-  config's `color` or `theme`: those write a `<style>` element at runtime, which our Content-Security-Policy refuses
-  without the response's nonce, so the colors would vanish in production.
+- Colors come from the `--chart-1` to `--chart-5` tokens, which follow the theme already: name one in the config's
+  `color` and draw the series with its variable (`fill="var(--color-records)"`), or set it on the series itself
+  (`stroke="var(--chart-4)"`). A `theme` pair is for a color with no token, through `light-dark()`.
 - Keep a chart small and simple: one question per chart.

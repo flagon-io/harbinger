@@ -1,7 +1,7 @@
 "use client";
 
 import { FormField } from "@harbinger/ui/components/form-field";
-import { InputOTP, InputOTPGroup, InputOTPSeparator, InputOTPSlot } from "@harbinger/ui/components/ui/input-otp";
+import { InputOTP, InputOTPGroup, InputOTPSeparator, InputOTPSlot } from "@harbinger/ui/components/input-otp";
 
 export default function InputOTPDemo() {
   return (

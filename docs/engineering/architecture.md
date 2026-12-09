@@ -291,7 +291,14 @@ inline event handler; the pages can't be framed; a form can't post anywhere else
 | `upgrade-insecure-requests`                                      | Everything over HTTPS, outside local and test.                                                                 |
 
 Each app's proxy makes the nonce and hands it to the page on the request: Next puts it on its own scripts, and the
-root layout passes it to the theme's. A nonce must be fresh on every response, so every page renders per request, www's
+root layout passes it to the theme's and to `CSPProvider` ([`web/ui`](../../web/ui/src/components/csp-provider.tsx)),
+which hands it to the components that write their own: Base UI's, through its CSP provider (a Slider's and a Tabs
+indicator's script before hydration), and input-otp's style element, through our `InputOTP`, which the apps' lint
+makes them import instead of shadcn's. Base UI's one style element, which hides a Scroll Area's and a Select's
+scrollbars, is turned off, its rule in `globals.css` instead: React hoists such an element into the head, and on the
+server it does so without the nonce. Our `ChartContainer` sets a chart's series colors on its style attribute, light
+and dark through `light-dark()`, where shadcn's writes a style element without the nonce; the lint makes the apps
+import it too. A nonce must be fresh on every response, so every page renders per request, www's
 included, whose root layout says no part is static (`instant = false`): a page built ahead of any request couldn't
 carry one.
 
