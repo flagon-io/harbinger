@@ -1,8 +1,9 @@
+import { cookies } from "next/headers";
 import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense, type ReactNode } from "react";
 
-import { comingSoon, loadEnvironment, siteUrls } from "@harbinger/config";
+import { comingSoon, loadEnvironment, signedInHintName, signedInHintValue, siteUrls } from "@harbinger/config";
 import { ThemeToggle } from "@harbinger/ui/components/theme-toggle";
 import { cta } from "@harbinger/ui/components/cta";
 import { buttonVariants } from "@harbinger/ui/components/ui/button";
@@ -50,14 +51,17 @@ function HeaderRow({ nav, actions }: { nav?: ReactNode; actions: ReactNode }) {
 // the theme. Only the theme before launch. Read as the page is served: one image runs in every environment, and each
 // environment's app is its own.
 //
-// Signing up is the site's call to action (cta), so it's the one solid button in the header. The site's links show
-// from lg up. Below it, Sign up and a menu of the rest (SiteMenu), which is what fits at 320px.
+// Signing up is the site's call to action (cta), so it's the one solid button in the header. For someone the app says
+// is signed in (its hint, signedInHintName), it's Open app instead, and there's no Sign in: the hint grants nothing,
+// it only chooses which link to show, and the app asks anyone without a session to sign in all the same. The site's
+// links show from lg up. Below it, the button and a menu of the rest (SiteMenu), which is what fits at 320px.
 async function Header() {
   await connection();
   if (comingSoon(process.env)) {
     return <HeaderRow actions={<ThemeToggle />} />;
   }
   const { docs: docsUrl, app } = siteUrls(loadEnvironment(process.env));
+  const signedIn = (await cookies()).get(signedInHintName)?.value === signedInHintValue;
   const docs = (className?: string) => (
     <a href={docsUrl} className={buttonVariants({ variant: "ghost", className })}>
       Docs
@@ -78,14 +82,22 @@ async function Header() {
       nav={nav}
       actions={
         <>
-          <a href={`${app}/login`} className={buttonVariants({ variant: "ghost", className: "max-lg:hidden" })}>
-            Sign in
-          </a>
-          <a href={`${app}/signup`} className={cta()}>
-            Sign up
-          </a>
+          {signedIn ? (
+            <a href={`${app}/`} className={cta()}>
+              Open app
+            </a>
+          ) : (
+            <>
+              <a href={`${app}/login`} className={buttonVariants({ variant: "ghost", className: "max-lg:hidden" })}>
+                Sign in
+              </a>
+              <a href={`${app}/signup`} className={cta()}>
+                Sign up
+              </a>
+            </>
+          )}
           <ThemeToggle className="max-lg:hidden" />
-          <SiteMenu docs={docsUrl} app={app} />
+          <SiteMenu docs={docsUrl} app={app} signedIn={signedIn} />
         </>
       }
     />

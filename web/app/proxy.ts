@@ -9,11 +9,22 @@ import {
   nonceHeader,
   requestIdHeader,
   responseHeaders,
+  signedInHintCookie,
+  signedInHintName,
+  signedInHintValue,
   userContentOrigins,
 } from "@harbinger/config";
 import { analyticsSettings, ingestHeaders, ingestTarget, trailingSlashRedirect } from "@harbinger/config/analytics";
 
-import { HOME_PATH, SESSION_COOKIE, landsHome, refreshesSession, sessionCookie } from "./lib/session";
+import {
+  HOME_PATH,
+  SESSION_COOKIE,
+  SESSION_IDLE,
+  landsHome,
+  refreshesSession,
+  sessionCookie,
+  signedInHint,
+} from "./lib/session";
 import { movedFromSettings } from "./lib/workspaces";
 
 // Every response carries the headers for this environment: noindex everywhere but production, and a
@@ -26,8 +37,10 @@ import { movedFromSettings } from "./lib/workspaces";
 //
 // The app's home (/) is never a page: it's rewritten to HOME_PATH, which redirects to where someone lands, signed in or
 // not, before anything is drawn. A page used with a session sets its cookie again, its lifetime moved on
-// (lib/session.ts). The browser's analytics, at /ingest, are passed on to PostHog first, with nothing of the visitor's
-// but what describes their body (@harbinger/config/analytics).
+// (lib/session.ts), and the signed-in hint follows the session's cookie: there while it is, gone once it isn't. The
+// hint, on the parent domain, only lets www offer "Open app"; it grants nothing (signedInHintName). The browser's
+// analytics, at /ingest, are passed on to PostHog first, with nothing of the visitor's but what describes their body
+// (@harbinger/config/analytics).
 export default function proxy(request: NextRequest) {
   const environment = loadEnvironment(process.env);
   const { pathname, search } = request.nextUrl;
@@ -67,12 +80,22 @@ export default function proxy(request: NextRequest) {
       : NextResponse.next({ request: { headers: forwarded } });
     // Someone using a page with their session: the cookie's lifetime moves on with the API's, as it is otherwise. Not
     // on the way home: HOME_PATH may be clearing a refused session, and the page it sends them to moves it on anyway.
-    if (
-      session &&
+    const refreshes =
+      Boolean(session) &&
       !home &&
-      refreshesSession({ method: request.method, pathname, headers: request.headers, hasSession: true })
-    ) {
+      refreshesSession({ method: request.method, pathname, headers: request.headers, hasSession: true });
+    if (session && refreshes) {
       res.cookies.set(SESSION_COOKIE, session, sessionCookie());
+    }
+    const hint = signedInHint({
+      hasSession: Boolean(session),
+      hinted: request.cookies.has(signedInHintName),
+      refreshes,
+    });
+    if (hint === "set") {
+      res.cookies.set(signedInHintName, signedInHintValue, signedInHintCookie(environment, SESSION_IDLE));
+    } else if (hint === "end") {
+      res.cookies.delete({ name: signedInHintName, ...signedInHintCookie(environment, 0) });
     }
   }
   for (const [name, value] of Object.entries(responseHeaders(environment))) {

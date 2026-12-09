@@ -46,7 +46,11 @@ export const wwwRoutes: Record<string, Say> = {
   "/contact": visit("/contact"),
   "/open-source": visit("/open-source"),
   "/platform": visit("/platform"),
-  "/pricing": visit("/pricing"),
+  // Signed in on the app too, whose hint makes the header's button Open app.
+  "/pricing": [
+    { path: "/pricing", as: "visitor" },
+    { path: "/pricing", as: "member", state: "signed in" },
+  ],
   "/privacy": visit("/privacy"),
   "/security": visit("/security"),
   "/terms": visit("/terms"),

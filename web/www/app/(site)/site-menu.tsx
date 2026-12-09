@@ -21,10 +21,10 @@ const icons: Record<(typeof mainLinks)[number]["href"], typeof LayersIcon> = {
   "/pricing": TagIcon,
 };
 
-// The header's links that don't fit below lg, signed out: there the header keeps its name, Sign up and this menu,
-// which has the site's pages, the docs, signing in (on the app, at app) and the theme. Its rows are tall enough for a
-// thumb.
-export function SiteMenu({ docs, app }: { docs: string; app: string }) {
+// The header's links that don't fit below lg: there the header keeps its name, its one button (Sign up, or Open app
+// for someone who seems signed in) and this menu, which has the site's pages, the docs, signing in (on the app, at
+// app) unless they seem to be, and the theme. Its rows are tall enough for a thumb.
+export function SiteMenu({ docs, app, signedIn = false }: { docs: string; app: string; signedIn?: boolean }) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger render={<Button variant="ghost" size="icon" className="lg:hidden" aria-label="Menu" />}>
@@ -50,13 +50,17 @@ export function SiteMenu({ docs, app }: { docs: string; app: string }) {
             Docs
           </DropdownMenuItem>
         </DropdownMenuGroup>
-        <DropdownMenuSeparator />
-        <DropdownMenuGroup>
-          <DropdownMenuItem render={<a href={`${app}/login`} />}>
-            <LogInIcon />
-            Sign in
-          </DropdownMenuItem>
-        </DropdownMenuGroup>
+        {!signedIn && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuGroup>
+              <DropdownMenuItem render={<a href={`${app}/login`} />}>
+                <LogInIcon />
+                Sign in
+              </DropdownMenuItem>
+            </DropdownMenuGroup>
+          </>
+        )}
         <DropdownMenuSeparator />
         <ThemeSubmenu />
       </DropdownMenuContent>
