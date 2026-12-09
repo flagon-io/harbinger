@@ -285,6 +285,18 @@ release command's). The API connects as `harbinger_app`, a Writer, which can rea
 tables, under row-level security (`DATABASE_URL`). Managed Postgres can't create other roles, which is why every
 service shares the one app role and keeps to its own schema.
 
+The API keeps its connections warm. Opening one costs a TLS handshake, SCRAM authentication and a new Postgres
+backend, on small shared CPUs at both ends: on staging, a request that had to open one took about 190ms where its
+neighbours took 30. So `harbinger serve` opens its pool with
+[`database.OpenWarm`](../../internal/database/database.go), which keeps three connections open however quiet it gets
+(what one page of www asks for at once) and one spare beside those in use, replacing any that break within a second.
+Connections are replaced after an hour, give or take ten minutes, so they don't all close at once and leave the pool
+cold. Holding them matters twice on the Developer plan: it has no connection pooler, and a cluster with no connection
+for 15 minutes pauses, so the next request would wait 15 to 25 seconds for it to wake. The plan allows 20
+connections, which the API's pool (at most four on its one CPU, twice that while a rolling deploy overlaps two
+Machines) and the release command's stay well under. Commands that run and exit (`migrate`, `seed`, `release`)
+use `database.Open`, which keeps nothing open while idle.
+
 ### 4. The avatars' bucket
 
 People's pictures are kept in a Tigris bucket (S3-compatible, Fly's own object storage; locally RustFS in

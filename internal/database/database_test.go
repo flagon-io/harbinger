@@ -7,6 +7,7 @@ import (
 	"uuid"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/flagon-io/harbinger/internal/database"
 	"github.com/flagon-io/harbinger/internal/databasetest"
@@ -37,6 +38,93 @@ func TestOpenSetsTimeouts(t *testing.T) {
 		if got := (time.Duration(ms) * time.Millisecond).String(); err != nil || got != want {
 			t.Errorf("%s: %s (%v), want %s", setting, got, err, want)
 		}
+	}
+}
+
+// A server's pool opens its warm connections from the start, unasked, so the first request after it starts finds
+// them open.
+func TestOpenWarmKeepsItsConnectionsOpen(t *testing.T) {
+	databasetest.Open(t) // skips without a test database
+	pool, err := database.OpenWarm(t.Context(), databasetest.AppURL())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	waitForConns(t, pool, database.WarmConns)
+	if got := pool.Stat().IdleConns(); got < database.WarmConns {
+		t.Errorf("%d idle connections, want %d", got, database.WarmConns)
+	}
+}
+
+// Warm connections that break (a failover drops them all) are replaced without waiting for a request to need them.
+func TestOpenWarmReplacesBrokenConnections(t *testing.T) {
+	databasetest.Open(t)
+	pool, err := database.OpenWarm(t.Context(), databasetest.AppURL())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	waitForConns(t, pool, database.WarmConns)
+	opened := pool.Stat().NewConnsCount()
+	for _, conn := range pool.AcquireAllIdle(t.Context()) {
+		if err := conn.Conn().Close(t.Context()); err != nil { // as a dropped network connection would leave it
+			t.Fatal(err)
+		}
+		conn.Release()
+	}
+	deadline := time.Now().Add(10 * time.Second)
+	for pool.Stat().NewConnsCount() == opened || pool.Stat().TotalConns() < database.WarmConns {
+		if time.Now().After(deadline) {
+			t.Fatalf("not replaced: %d connections open, want %d", pool.Stat().TotalConns(), database.WarmConns)
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+}
+
+// A one-off command's pool keeps nothing open it isn't using; both rotate their connections at staggered times.
+func TestOpenSizesThePoolForItsUse(t *testing.T) {
+	databasetest.Open(t)
+	cold, err := database.Open(t.Context(), databasetest.AppURL())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cold.Close()
+	warm, err := database.OpenWarm(t.Context(), databasetest.AppURL())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer warm.Close()
+	for name, pool := range map[string]*pgxpool.Pool{"Open": cold, "OpenWarm": warm} {
+		cfg := pool.Config()
+		wantMin, wantIdle := int32(0), int32(0)
+		if pool == warm {
+			wantMin, wantIdle = database.WarmConns, database.SpareConns
+		}
+		if cfg.MinConns != wantMin || cfg.MinIdleConns != wantIdle {
+			t.Errorf("%s: MinConns %d, MinIdleConns %d, want %d and %d",
+				name, cfg.MinConns, cfg.MinIdleConns, wantMin, wantIdle)
+		}
+		if cfg.MinConns > cfg.MaxConns {
+			t.Errorf("%s: MinConns %d past MaxConns %d", name, cfg.MinConns, cfg.MaxConns)
+		}
+		if cfg.MaxConnLifetime != database.ConnLifetime || cfg.MaxConnLifetimeJitter != database.ConnLifetimeJitter ||
+			cfg.HealthCheckPeriod != database.HealthCheckPeriod {
+			t.Errorf("%s: lifetime %s, jitter %s, health check every %s", name,
+				cfg.MaxConnLifetime, cfg.MaxConnLifetimeJitter, cfg.HealthCheckPeriod)
+		}
+	}
+}
+
+// waitForConns waits until pool holds at least n connections, which it opens in the background.
+func waitForConns(t *testing.T, pool *pgxpool.Pool, n int32) {
+	t.Helper()
+	// Idle, not total: a connection still being opened counts toward the total before it can be used.
+	deadline := time.Now().Add(10 * time.Second)
+	for pool.Stat().IdleConns() < n {
+		if time.Now().After(deadline) {
+			t.Fatalf("%d connections ready, want %d", pool.Stat().IdleConns(), n)
+		}
+		time.Sleep(50 * time.Millisecond)
 	}
 }
 

@@ -332,8 +332,9 @@ func serve(ctx context.Context, getenv func(string) string) error {
 	if err != nil {
 		return err
 	}
-	// As the app role, under row-level security: Open refuses a role that would see every tenant's rows.
-	pool, err := database.Open(ctx, dbURL)
+	// As the app role, under row-level security: Open refuses a role that would see every tenant's rows. Warm: a few
+	// connections stay open however quiet it gets, so a request after a quiet spell never waits for one to open.
+	pool, err := database.OpenWarm(ctx, dbURL)
 	if err != nil {
 		return err
 	}
