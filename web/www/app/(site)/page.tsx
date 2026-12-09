@@ -7,7 +7,9 @@ import { comingSoon } from "@harbinger/config";
 import { ComingSoon } from "@harbinger/ui/components/coming-soon";
 import { cta } from "@harbinger/ui/components/cta";
 
-import { Closer, MarketingPage, PageHero, PageHeroSkeleton, Points, Section, Switchboard, textLink } from "./marketing";
+import { Band, Checks, FeatureCard } from "./flare";
+import { Closer, MarketingPage, PageHero, PageHeroSkeleton, Section } from "./marketing";
+import { AgentDrawing, ContactsMock, IsolationDrawing, LogDrawing, ModulesMock, PeopleDrawing } from "./mocks";
 import { AreaGrid, ToolKinds } from "./modules";
 import { publicPage } from "@/lib/metadata";
 import { pages } from "@/lib/pages";
@@ -39,48 +41,26 @@ async function HomeOrComingSoon() {
   return <Landing />;
 }
 
-const ways = [
-  {
-    label: "01",
-    title: "Use it as it comes",
-    body: (
-      <>
-        <p>Switch on the modules you need in a workspace, and get on with the work. No assembly required.</p>
-        <Link href="/platform" className={textLink}>
-          See the modules
-        </Link>
-      </>
-    ),
-  },
-  {
-    label: "02",
-    title: "Extend it",
-    body: (
-      <>
-        <p>
-          Custom objects, workflows, your own modules and apps, and the API and MCP for everything else. When it
-          doesn&apos;t do something yet, you can make it.
-        </p>
-        <Link href="/platform#platform" className={textLink}>
-          About extending it
-        </Link>
-      </>
-    ),
-  },
-];
-
 const core = [
   {
     title: "Workspaces, really isolated",
     body: "Each workspace's data is kept apart by the database itself, so every module inherits the same guarantee.",
+    drawing: <IsolationDrawing />,
   },
   {
     title: "One set of people and permissions",
     body: "Who's who and who can do what is decided once, and every module respects it.",
+    drawing: <PeopleDrawing />,
   },
   {
     title: "An API and MCP for all of it",
     body: "Every module is in the API from its first day, and agents reach it through MCP with your permissions.",
+    drawing: <AgentDrawing />,
+  },
+  {
+    title: "Every change, on the record",
+    body: "The audit log keeps who did what, and when, with 90 days of it on every workspace.",
+    drawing: <LogDrawing />,
   },
 ];
 
@@ -88,10 +68,10 @@ function Landing() {
   return (
     <MarketingPage>
       <PageHero
-        eyebrow="Harbinger Cloud"
         title="Everything a business runs on."
         lede="Sales, service, marketing, operations, work, people and finance, as modules you switch on, on one modern core. Use all of it, or just the parts you need: it works with what you already have."
-        aside={<Switchboard />}
+        note="Free every month, then pay for what you use."
+        aside={<ContactsMock />}
       >
         <Link href="/signup" className={cta()}>
           Get started free
@@ -108,6 +88,23 @@ function Landing() {
       >
         <AreaGrid />
       </Section>
+      <Band id="ways" title="Use it, then make it yours." aside={<ModulesMock />}>
+        <Checks
+          onBand
+          items={[
+            "Switch on the modules you need in a workspace, and get on with the work. No assembly required.",
+            "Custom objects, workflows, your own modules and apps, and the API and MCP for everything else. When it doesn't do something yet, you can make it.",
+          ]}
+        />
+        <div className="flex flex-wrap gap-3 pt-2">
+          <Link href="/platform" className={cta("band")}>
+            See the modules
+          </Link>
+          <Link href="/platform#platform" className={cta("band-secondary")}>
+            About extending it
+          </Link>
+        </div>
+      </Band>
       <Section
         id="bring"
         eyebrow="Bring what you already use"
@@ -116,16 +113,17 @@ function Landing() {
       >
         <ToolKinds />
       </Section>
-      <Section id="ways" eyebrow="Your way" title="Use it, then make it yours.">
-        <Points items={ways} columns={2} />
-      </Section>
       <Section
         id="core"
         eyebrow="Underneath"
         title="One core, so it all fits together."
         lede="Every module stands on the same foundation. That's why they agree with each other, and why yours will too."
       >
-        <Points items={core} />
+        <ul className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+          {core.map((item) => (
+            <FeatureCard key={item.title} {...item} />
+          ))}
+        </ul>
         <p className="text-sm text-muted-foreground">
           <Link href="/open-source" className="underline underline-offset-4 hover:text-foreground">
             Open source under MIT, if you&apos;d rather run it yourself

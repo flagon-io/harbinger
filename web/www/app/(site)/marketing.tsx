@@ -96,7 +96,7 @@ export function PageHeroSkeleton() {
             <Skeleton className="h-11 w-38" />
           </div>
         </div>
-        <Skeleton className="h-106 rounded-xl lg:col-start-2 lg:row-start-2" />
+        <Skeleton className="h-93 rounded-xl lg:col-start-2 lg:row-start-2" />
       </div>
     </LoadingRegion>
   );
