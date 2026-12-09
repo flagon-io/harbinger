@@ -58,6 +58,8 @@ test("the structure reads the faces, the corners, the titles and the colors from
     "--radius",
     "--control-shape",
     "--cta-shape",
+    "--cta-offset",
+    "--cta-edge",
     "--streak",
   ]) {
     assert.ok(required.includes(name), `globals.css reads ${name}`);

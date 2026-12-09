@@ -5,15 +5,18 @@ import { cn } from "@harbinger/ui/lib/utils";
 export type CtaVariant = "primary" | "secondary" | "band" | "band-secondary";
 
 const variants: Record<CtaVariant, string> = {
-  primary: buttonVariants({ variant: "default" }),
+  primary: cn(buttonVariants({ variant: "default" }), "bg-clip-border"),
   secondary: cn(
     buttonVariants({ variant: "ghost" }),
-    "border-foreground hover:bg-foreground hover:text-background dark:hover:bg-foreground",
+    "border-foreground hover:bg-foreground hover:text-background dark:hover:bg-foreground [--cta-edge:var(--foreground)]",
   ),
-  band: cn(buttonVariants({ variant: "default" }), "bg-band-foreground text-band hover:bg-band-foreground/85"),
+  band: cn(
+    buttonVariants({ variant: "default" }),
+    "bg-band-foreground text-band hover:bg-band-foreground/85 [--cta-edge:var(--band-foreground)]",
+  ),
   "band-secondary": cn(
     buttonVariants({ variant: "ghost" }),
-    "border-band-foreground text-band-foreground hover:bg-band-foreground hover:text-band dark:hover:bg-band-foreground",
+    "border-band-foreground text-band-foreground hover:bg-band-foreground hover:text-band dark:hover:bg-band-foreground [--cta-edge:var(--band-foreground)]",
   ),
 };
 
