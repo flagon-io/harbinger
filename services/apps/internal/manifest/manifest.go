@@ -140,8 +140,7 @@ func Parse(data []byte) (*Manifest, error) {
 		if field, ok := strings.CutPrefix(err.Error(), "json: unknown field "); ok {
 			return nil, refuse(strings.Trim(field, `"`), "isn't in manifest_version 1")
 		}
-		var typeErr *json.UnmarshalTypeError
-		if errors.As(err, &typeErr) {
+		if typeErr, ok := errors.AsType[*json.UnmarshalTypeError](err); ok {
 			return nil, refuse(typeErr.Field, "is the wrong type")
 		}
 		return nil, refuse("manifest", "isn't a JSON object")

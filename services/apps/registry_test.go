@@ -22,8 +22,7 @@ func open(t *testing.T) *pgxpool.Pool {
 
 // code is the SQLSTATE err carries, or "" for none.
 func code(err error) string {
-	var pg *pgconn.PgError
-	if errors.As(err, &pg) {
+	if pg, ok := errors.AsType[*pgconn.PgError](err); ok {
 		return pg.Code
 	}
 	return ""

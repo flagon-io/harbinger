@@ -54,8 +54,7 @@ func (p PwnedPasswords) Breached(ctx context.Context, password string) (bool, er
 	}
 	res, err := client.Do(req)
 	if err != nil {
-		var u *url.Error
-		if errors.As(err, &u) {
+		if u, ok := errors.AsType[*url.Error](err); ok {
 			err = u.Err // the cause alone, without the URL
 		}
 		return false, fmt.Errorf("%w: %w", errBreachCheck, err)

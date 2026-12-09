@@ -46,7 +46,7 @@ func TestBoundaries(t *testing.T) {
 			if !strings.HasPrefix(pkg, module+"services/") {
 				continue
 			}
-			target := strings.SplitN(strings.TrimPrefix(pkg, module+"services/"), "/", 2)[0]
+			target, _, _ := strings.Cut(strings.TrimPrefix(pkg, module+"services/"), "/")
 			isClient := pkg == module+"services/"+target+"/client"
 			switch {
 			case strings.HasPrefix(rel, "internal/"):
@@ -56,7 +56,7 @@ func TestBoundaries(t *testing.T) {
 			case strings.HasPrefix(rel, "services/") && isClient:
 				// another service's client: its contract, over HTTP
 			case strings.HasPrefix(rel, "services/"):
-				if own := strings.SplitN(strings.TrimPrefix(rel, "services/"), "/", 2)[0]; own != target {
+				if own, _, _ := strings.Cut(strings.TrimPrefix(rel, "services/"), "/"); own != target {
 					t.Errorf("%s imports %s: a service never imports another", rel, pkg)
 				}
 			}

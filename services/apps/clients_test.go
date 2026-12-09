@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -47,9 +48,7 @@ type documents struct {
 
 func newDocuments(t *testing.T) *documents {
 	d := &documents{body: map[string]string{}, cache: map[string]string{}, hits: map[string]int{}}
-	for u, b := range fixtures {
-		d.body[u] = b
-	}
+	maps.Copy(d.body, fixtures)
 	d.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		d.mu.Lock()
 		defer d.mu.Unlock()

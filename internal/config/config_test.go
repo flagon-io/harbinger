@@ -1,6 +1,9 @@
 package config
 
-import "testing"
+import (
+	"maps"
+	"testing"
+)
 
 func env(vars map[string]string) func(string) string {
 	return func(name string) string { return vars[name] }
@@ -10,9 +13,7 @@ func env(vars map[string]string) func(string) string {
 func deployed(overrides map[string]string) map[string]string {
 	vars := map[string]string{"APP_ENV": "staging", "PORT": "8080", "PUBLIC_URL": "https://api.example.test",
 		"MCP_PUBLIC_URL": "https://mcp.example.test"}
-	for k, v := range overrides {
-		vars[k] = v
-	}
+	maps.Copy(vars, overrides)
 	return vars
 }
 

@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"html"
+	"maps"
 	"math"
 	"net/http"
 	"net/http/httptest"
@@ -184,13 +185,9 @@ func TestLandingDisplayFace(t *testing.T) {
 func TestLandingPaletteContrast(t *testing.T) {
 	light := cssVars(regexp.MustCompile(`(?s)\n:root \{(.*?)\n\}`).FindStringSubmatch(landingCSS)[1])
 	dark := map[string]string{}
-	for k, v := range light {
-		dark[k] = v
-	}
-	for k, v := range cssVars(regexp.MustCompile(`(?s)prefers-color-scheme: dark\) \{\s*:root \{(.*?)\}`).
-		FindStringSubmatch(landingCSS)[1]) {
-		dark[k] = v
-	}
+	maps.Copy(dark, light)
+	maps.Copy(dark, cssVars(regexp.MustCompile(`(?s)prefers-color-scheme: dark\) \{\s*:root \{(.*?)\}`).
+		FindStringSubmatch(landingCSS)[1]))
 	for name, theme := range map[string]map[string]string{"light": light, "dark": dark} {
 		for _, p := range [][2]string{{"--ink", "--bg"}, {"--ink", "--surface"}, {"--muted", "--bg"},
 			{"--muted", "--surface"}, {"--signal", "--bg"}, {"--signal", "--surface"}, {"--on-signal", "--signal"}} {
