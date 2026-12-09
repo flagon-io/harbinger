@@ -17,12 +17,10 @@ import (
 	"github.com/flagon-io/harbinger/internal/service"
 )
 
-// The email gallery's files, from the docs site's root (web/docs): its data, every file of which is generated, and its
-// pages, a folder each service under the hand-written emails/ section (index.mdx and meta.json stay).
-const (
-	galleryData  = "generated/emails"
-	galleryPages = "content/docs/design-system/emails"
-)
+// The email gallery's files, from the docs site's root (web/docs): every file in it is generated. The gallery's one
+// page (content/docs/design-system/emails) is hand-written, and lists whatever the index holds, so a new email needs
+// no page of its own.
+const galleryData = "generated/emails"
 
 // galleryEmail is one email as the gallery's index lists it: a hosted service's preview, rendered as sent.
 type galleryEmail struct {
@@ -37,7 +35,7 @@ type galleryEmail struct {
 }
 
 // runEmails writes the email gallery (make generate): every hosted service's previews (mail.Previewer), rendered for
-// the design system's pages at /design-system/emails. It reads no environment and connects to nothing.
+// the design system's page at /design-system/emails. It reads no environment and connects to nothing.
 func runEmails(args []string) error {
 	flags := flag.NewFlagSet("emails", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
@@ -78,7 +76,7 @@ func gallery(services []service.Service) ([]galleryEmail, error) {
 const generatedBy = "by make generate (harbinger emails), from each service's EmailPreviews: change them there, never here"
 
 // galleryFiles is the gallery's files, by their slash-separated paths from the docs site's root: the index, each
-// email's text and HTML as sent, and a page for each email in its service's folder.
+// email's text and HTML as sent.
 func galleryFiles(emails []galleryEmail) map[string][]byte {
 	files := map[string][]byte{}
 	if emails == nil {
@@ -88,44 +86,11 @@ func galleryFiles(emails []galleryEmail) map[string][]byte {
 		Generated string         `json:"generated"`
 		Emails    []galleryEmail `json:"emails"`
 	}{generatedBy, emails})
-	pages := map[string][]string{}
-	var services []string
 	for _, e := range emails {
-		if pages[e.Service] == nil {
-			services = append(services, e.Service)
-		}
-		pages[e.Service] = append(pages[e.Service], e.ID)
 		files[path.Join(galleryData, e.Service, e.ID+".txt")] = []byte(e.Text)
 		files[path.Join(galleryData, e.Service, e.ID+".html")] = []byte(e.HTML)
-		files[path.Join(galleryPages, e.Service, e.ID+".mdx")] = []byte("---\n" +
-			"title: " + quoted(e.Name) + "\n" +
-			"description: " + quoted(e.Description) + "\n" +
-			"kind: reference\n" +
-			"owner: \"@syntaqx\"\n" +
-			"---\n\n" +
-			"{/* Generated " + generatedBy + ". */}\n\n" +
-			"<EmailSummary service=" + quoted(e.Service) + " id=" + quoted(e.ID) + " />\n\n" +
-			"## As it renders\n\n" +
-			"<EmailFrame service=" + quoted(e.Service) + " id=" + quoted(e.ID) + " />\n\n" +
-			"## Plain text\n\n" +
-			"<EmailText service=" + quoted(e.Service) + " id=" + quoted(e.ID) + " />\n")
-	}
-	for _, svc := range services {
-		files[path.Join(galleryPages, svc, "meta.json")] = jsonFile(struct {
-			Title string   `json:"title"`
-			Pages []string `json:"pages"`
-		}{strings.ToUpper(svc[:1]) + svc[1:], pages[svc]})
 	}
 	return files
-}
-
-// quoted is s as a double-quoted string, which YAML and JSX read alike.
-func quoted(s string) string {
-	b, err := json.Marshal(s)
-	if err != nil {
-		panic(err) // a string always encodes
-	}
-	return string(b)
 }
 
 func jsonFile(v any) []byte {
@@ -139,23 +104,15 @@ func jsonFile(v any) []byte {
 	return buf.Bytes()
 }
 
-// galleryDirs is the gallery's folders under root, from root: its data folder, and each folder under its pages'.
-// Every file in them is generated.
+// galleryDirs is the gallery's folders under root, from root: its data folder, if it's there.
 func galleryDirs(root string) ([]string, error) {
-	var dirs []string
-	if _, err := os.Stat(filepath.Join(root, galleryData)); err == nil {
-		dirs = append(dirs, galleryData)
-	}
-	entries, err := os.ReadDir(filepath.Join(root, galleryPages))
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
+	if _, err := os.Stat(filepath.Join(root, galleryData)); err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return nil, nil
+		}
 		return nil, err
 	}
-	for _, e := range entries {
-		if e.IsDir() {
-			dirs = append(dirs, path.Join(galleryPages, e.Name()))
-		}
-	}
-	return dirs, nil
+	return []string{galleryData}, nil
 }
 
 // galleryOnDisk is the gallery's files as they are under root, by the same paths as galleryFiles'.

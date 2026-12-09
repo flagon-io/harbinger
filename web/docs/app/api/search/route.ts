@@ -1,5 +1,7 @@
 import { createFromSource } from "fumadocs-core/search/server";
 
+import gallery from "@/generated/emails/index.json";
+import { emailRecords } from "@/lib/emails";
 import { loadReference } from "@/lib/reference/load";
 import { searchReference } from "@/lib/reference/search";
 import { groupResults, type IndexRecord, type PageInfo } from "@/lib/search";
@@ -26,8 +28,8 @@ function pageInfo(): Promise<Map<string, PageInfo>> {
 }
 
 // The site's search, grouped by section as the dialog shows it (lib/search.ts): its pages, leaving out what this
-// environment doesn't show (the team's sections in production), then the API reference's groups and operations, read
-// from the running API. Without the API, the pages alone.
+// environment doesn't show (the team's sections in production), and the emails, each the gallery's page showing it;
+// then the API reference's groups and operations, read from the running API. Without the API, the pages alone.
 export async function GET(request: Request) {
   const query = (new URL(request.url).searchParams.get("query") ?? "").trim();
   if (!query) return Response.json({ query, groups: [] });
@@ -36,7 +38,7 @@ export async function GET(request: Request) {
     pageInfo(),
     loadReference(),
   ]);
-  const visible = records.filter((r) => isVisible(r.url.split("#")[0]));
+  const visible = [...records.filter((r) => isVisible(r.url.split("#")[0])), ...emailRecords(gallery.emails, query)];
   const operations = reference ? searchReference(reference.groups, query) : [];
   return Response.json({ query, groups: groupResults(visible, operations, query, (url) => info.get(url)) });
 }
