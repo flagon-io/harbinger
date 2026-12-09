@@ -1,5 +1,6 @@
-// The faces and where each may go: three faces loaded into the variables globals.css reads, and the loud one, Big
-// Shoulders in capitals, kept off the reading surfaces (the docs, the app), whose titles are calm (type-heading).
+// The faces and where each may go: Flare's three loaded into the variables its file (themes/flare.css) reads, the
+// structure reading each brand's faces through its tokens, and the loud face kept off the reading surfaces (the docs,
+// the app), whose titles are calm (type-heading).
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
@@ -9,14 +10,16 @@ import { fileURLToPath } from "node:url";
 const repo = fileURLToPath(new URL("../../../../", import.meta.url));
 const fonts = readFileSync(new URL("./fonts.ts", import.meta.url), "utf8");
 const css = readFileSync(new URL("../styles/globals.css", import.meta.url), "utf8");
+const flare = readFileSync(new URL("../themes/flare.css", import.meta.url), "utf8");
 
-test("fonts.ts loads Schibsted Grotesk, Big Shoulders and Azeret Mono into the faces' variables", () => {
-  for (const [face, variable] of [
-    ["Schibsted_Grotesk", "--font-sans-face"],
-    ["Big_Shoulders", "--font-display-face"],
-    ["Azeret_Mono", "--font-mono-face"],
+test("fonts.ts loads Flare's three faces into the variables flare.css reads", () => {
+  for (const [face, variable, token] of [
+    ["Schibsted_Grotesk", "--font-flare-sans", "--face-sans"],
+    ["Big_Shoulders", "--font-flare-display", "--face-display"],
+    ["Azeret_Mono", "--font-flare-mono", "--face-mono"],
   ]) {
     assert.match(fonts, new RegExp(`${face}\\(\\{[^}]*variable: "${variable}"`), `${face} into ${variable}`);
+    assert.match(flare, new RegExp(`${token}: var\\(${variable}\\)`), `${token} is ${variable}`);
   }
 });
 
@@ -28,9 +31,13 @@ test("the two kinds of title are the heading's calm face and the display's capit
   };
   assert.match(utility("type-heading"), /font-family: var\(--font-heading\);/);
   assert.match(utility("type-display"), /font-family: var\(--font-display\);/);
-  assert.match(utility("type-display"), /text-transform: uppercase;/);
-  assert.match(css, /--font-heading: var\(--font-sans-face\)/, "a heading is in the text's face");
-  assert.match(css, /--font-wordmark: var\(--font-wordmark-face, var\(--font-display-face\)\)/);
+  assert.match(utility("type-display"), /text-transform: var\(--display-case\);/);
+  for (const face of ["sans", "display", "heading", "mono", "wordmark"]) {
+    assert.match(css, new RegExp(`--font-${face}: var\\(--face-${face}\\);`), `font-${face} is the brand's`);
+  }
+  assert.match(flare, /--display-case: uppercase;/, "Flare's display is in capitals");
+  assert.match(flare, /--face-heading: var\(--font-flare-sans\)/, "Flare's heading is in the text's face");
+  assert.match(flare, /--face-wordmark: var\(--font-flare-display\)/, "Flare's wordmark is the display face");
 });
 
 // Every source file under dir, but for what's generated or installed.

@@ -58,7 +58,7 @@
 .hb-diagram text {
   fill: var(--dg-c-foreground);
   font-family:
-    var(--font-sans-face, "Schibsted Grotesk"),
+    var(--face-sans, "Schibsted Grotesk"),
     ui-sans-serif,
     system-ui,
     -apple-system,
@@ -78,7 +78,7 @@
   font-size: 12px;
 }
 .hb-diagram .mono {
-  font-family: var(--font-mono-face, "Azeret Mono"), ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-family: var(--face-mono, "Azeret Mono"), ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 12px;
 }
 .hb-diagram .eyebrow {

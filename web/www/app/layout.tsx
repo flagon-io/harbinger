@@ -8,6 +8,7 @@ import { CSPProvider } from "@harbinger/ui/components/csp-provider";
 import { SkipLink } from "@harbinger/ui/components/skip-link";
 import { ThemeProvider } from "@harbinger/ui/components/theme-provider";
 import { pageColors } from "@harbinger/ui/lib/brand";
+import { brandCookieName, chosenBrand } from "@harbinger/ui/lib/brands";
 import { fontVariables } from "@harbinger/ui/lib/fonts";
 import { chosenTheme, themeCookieName } from "@harbinger/ui/lib/theme";
 
@@ -36,8 +37,10 @@ export const viewport: Viewport = {
 // ([workspace]/(workspace)/layout.tsx), the same account menu in both.
 // Each page's content carries id="content", which the skip link, first on every page, points at.
 //
-// The theme chosen, light or dark, is on <html> from the server, read from its cookie, so the first frame is that
-// choice before any script runs; auto puts nothing there, and the CSS follows the system (ThemeProvider).
+// The brand is on <html> from the server too (lib/brands): the default, or on a machine of your own the one the
+// preview cookie names. The theme chosen, light or dark, is on <html> from the server, read from its cookie, so the
+// first frame is that choice before any script runs; auto puts nothing there, and the CSS follows the system
+// (ThemeProvider).
 // suppressHydrationWarning: the theme's script sets <html>'s class again before React hydrates, so the server's markup
 // and the browser's can differ there on purpose.
 //
@@ -49,9 +52,16 @@ export const instant = false;
 
 export default async function RootLayout({ children }: LayoutProps<"/">) {
   const nonce = (await headers()).get(nonceHeader) ?? undefined;
-  const theme = chosenTheme((await cookies()).get(themeCookieName)?.value);
+  const jar = await cookies();
+  const theme = chosenTheme(jar.get(themeCookieName)?.value);
+  const brand = chosenBrand(jar.get(brandCookieName)?.value, process.env.APP_ENV);
   return (
-    <html lang="en" className={theme ? `${fontVariables} ${theme}` : fontVariables} suppressHydrationWarning>
+    <html
+      lang="en"
+      className={theme ? `${fontVariables} ${theme}` : fontVariables}
+      data-brand={brand}
+      suppressHydrationWarning
+    >
       <body className="flex min-h-svh flex-col">
         <SkipLink />
         <ThemeProvider nonce={nonce}>

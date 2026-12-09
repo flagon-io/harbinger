@@ -4,6 +4,7 @@ import { useEffect } from "react";
 
 import { ErrorState, errorReference } from "@harbinger/ui/components/error-state";
 import { ThemeProvider } from "@harbinger/ui/components/theme-provider";
+import { defaultBrand } from "@harbinger/ui/lib/brands";
 import { fontVariables } from "@harbinger/ui/lib/fonts";
 
 import "./global.css";
@@ -15,7 +16,7 @@ export default function GlobalError({ error, retry }: { error: unknown; retry: (
     console.error(error);
   }, [error]);
   return (
-    <html lang="en" className={fontVariables} suppressHydrationWarning>
+    <html lang="en" className={fontVariables} data-brand={defaultBrand} suppressHydrationWarning>
       <body className="flex min-h-svh flex-col">
         <title>Something went wrong</title>
         <ThemeProvider>
