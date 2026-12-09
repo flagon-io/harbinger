@@ -34,6 +34,10 @@ registerHooks({
 
 const { default: Pricing } = await import("./page.tsx");
 const {
+  freeAllowance,
+  markupLabel,
+  markups,
+  monthlyMinimumUsd,
   packages: packages_,
   planDifferences,
   plans: plans_,
@@ -110,7 +114,9 @@ test("under the plans, where they differ, then security on every plan, every fea
   }
   const security = plans.slice(plans.indexOf('id="security"'));
   assert.match(security, /Security is on every plan\./);
-  for (const f of securityFeatures) assert.ok(security.toLowerCase().includes(f.toLowerCase()), f);
+  for (const f of securityFeatures) {
+    assert.ok(security.toLowerCase().includes(f.replace(/^the /, "").toLowerCase()), f);
+  }
 });
 
 test("Free is up to 3 members and pay as you go unlimited, never per seat, and the page says so where it counts", () => {
@@ -149,6 +155,20 @@ test("the platform fee is gone: the page calls the $25 usage credit", () => {
 
 test("the estimator's cap starts at pay as you go's default, not empty", () => {
   assert.match(section("estimate"), /<input\b[^>]*type="number"[^>]*value="100"/);
+});
+
+test("the rates end with the markup, printed as pricing.ts says it", () => {
+  const rates = section("rates");
+  assert.match(rates, /The markup, printed/);
+  for (const kind of ["platform", "passThrough"] as const) assert.ok(rates.includes(markupLabel(kind)), kind);
+});
+
+test("the questions' numbers are pricing.ts's: the pass-through markup, audit history and the minimum", () => {
+  const faq = section("faq");
+  assert.ok(faq.includes(`our model cost plus ${Math.round(markups.passThrough * 100)}%`));
+  const audit = freeAllowance.find((a) => a.name === "Audit log history")?.amount;
+  assert.ok(faq.includes(`Why is audit history ${audit}?`));
+  assert.match(faq, new RegExp(`and you pay \\$${monthlyMinimumUsd};`));
 });
 
 test("Enterprise has its own call to talk to us", () => {
