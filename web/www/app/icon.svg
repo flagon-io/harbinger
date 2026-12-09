@@ -1,13 +1,10 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
-  <!-- Harbinger's mark (web/ui/src/lib/brand.ts), inverting with the system's theme as LogoMark does with the page's. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16">
+  <!-- Harbinger's mark, hinted to 16 pixels (web/ui/src/lib/brand.ts, markSmall): void, or bone in a dark theme. -->
   <style>
-    .tile { fill: #0a0a0a; }
-    .letter { fill: #ffffff; }
+    path { fill: #0b0a0c; }
     @media (prefers-color-scheme: dark) {
-      .tile { fill: #fafafa; }
-      .letter { fill: #0a0a0a; }
+      path { fill: #ece6da; }
     }
   </style>
-  <rect class="tile" width="32" height="32" rx="9" />
-  <path class="letter" d="M9 8h3.5v6.5h7V8H23v16h-3.5v-6.5h-7V24H9z" />
+  <path d="M1 15V3L4 2V15ZM9 15V3L12 2V15ZM2.5 6.8C6 6 9.6 3.2 15.8 5.3C12.2 5.4 7 8.6 2.5 9.9Z" />
 </svg>

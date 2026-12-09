@@ -136,8 +136,8 @@ for (const [name, theme] of Object.entries(themes)) {
   });
 }
 
-// The colors drawn outside the CSS (the icons, the manifest, theme-color) are the tokens', in hex.
-test("brand.ts's colors are the background and foreground tokens", () => {
+// The page's colors drawn outside the CSS (the manifest, theme-color) are the tokens', in hex.
+test("brand.ts's page colors are the background tokens", () => {
   const hexOf = (c: Color) =>
     "#" +
     c.rgb
@@ -150,9 +150,14 @@ test("brand.ts's colors are the background and foreground tokens", () => {
   for (const name of ["light", "dark"] as const) {
     const theme = themes[name];
     assert.equal(pageColors[name], hexOf(color(theme, "--background")), `${name} page`);
-    assert.equal(markColors[name].tile, hexOf(color(theme, "--foreground")), `${name} tile`);
-    assert.equal(markColors[name].letter, hexOf(color(theme, "--background")), `${name} letter`);
   }
+});
+
+// The app icon's mark is a graphic on its tile: at least 3:1, and in fact far more.
+test("the app icon's mark stands out from its tile", () => {
+  const rgbOf = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255) as RGB;
+  const ratio = contrast(rgbOf(markColors.mark), rgbOf(markColors.tile));
+  assert.ok(ratio >= 3, `the mark on its tile is ${ratio.toFixed(2)}:1, under 3:1`);
 });
 
 // Code's colors: every foreground color the highlighter's themes emit (a token that brings its own background is

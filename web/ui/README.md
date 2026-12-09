@@ -1,16 +1,17 @@
 # @harbinger/ui
 
 Harbinger's design system: every [shadcn/ui](https://ui.shadcn.com) component, on Base UI, added with its CLI ahead of
-need, and ours beside them (`ThemeProvider`, `CSPProvider`, `InputOTP`, `ChartContainer`, `ThemeToggle`,
-`ComingSoon`, `NotFound`, `ErrorState`, `FormField`, `lib/fonts`). Both web apps import from it; neither styles its own button.
+need, and ours beside them (`LogoMark`, `Wordmark`, `ThemeProvider`, `CSPProvider`, `InputOTP`, `ChartContainer`,
+`ThemeToggle`, `ComingSoon`, `NotFound`, `ErrorState`, `FormField`, `lib/fonts`, `lib/brand`). Both web apps import
+from it; neither styles its own button.
 
-| Path                     | What                                                                                 |
-| ------------------------ | ------------------------------------------------------------------------------------ |
-| `src/styles/globals.css` | The tokens: shadcn's neutral theme, the brand's ember, the faces and layout measures |
-| `src/components/ui/`     | shadcn's, as its CLI writes them: `@harbinger/ui/components/ui/<name>`               |
-| `src/components/`        | Ours: `@harbinger/ui/components/<name>`                                              |
-| `src/lib/`               | shadcn's `utils` (`cn`) and `highlighter`; our `fonts` (the faces, via next/font)    |
-| `components.json`        | shadcn's CLI settings, so `add` writes here with our import paths                    |
+| Path                     | What                                                                                   |
+| ------------------------ | -------------------------------------------------------------------------------------- |
+| `src/styles/globals.css` | The tokens: shadcn's neutral theme, the brand's ember, the faces and layout measures   |
+| `src/components/ui/`     | shadcn's, as its CLI writes them: `@harbinger/ui/components/ui/<name>`                 |
+| `src/components/`        | Ours: `@harbinger/ui/components/<name>`                                                |
+| `src/lib/`               | shadcn's `utils` (`cn`) and `highlighter`; our `fonts` and `brand` (the mark, palette) |
+| `components.json`        | shadcn's CLI settings, so `add` writes here with our import paths                      |
 
 The baselines, what's here and how to add a component are in the docs' Design system section (`/design-system`,
 outside production).

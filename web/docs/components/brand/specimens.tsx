@@ -1,0 +1,194 @@
+import { XIcon } from "lucide-react";
+import type { CSSProperties, ReactNode } from "react";
+
+import { LogoMark } from "@harbinger/ui/components/logo-mark";
+import { Wordmark } from "@harbinger/ui/components/wordmark";
+import { mark, palette } from "@harbinger/ui/lib/brand";
+
+// The Brand section's specimens: the mark and the lockups drawn live from the design system's components, on the
+// brand's own grounds (void, bone, blood), which stay the same in either theme.
+
+type Ground = "void" | "bone" | "blood";
+
+const grounds: Record<Ground, CSSProperties> = {
+  void: { background: palette.void, color: palette.bone },
+  bone: { background: palette.bone, color: palette.void },
+  blood: { background: palette.blood, color: palette.bone },
+};
+
+/** A panel of the brand's ground, with a caption under it. */
+export function Specimen({
+  ground = "void",
+  caption,
+  className = "",
+  children,
+}: {
+  ground?: Ground;
+  caption?: ReactNode;
+  className?: string;
+  children: ReactNode;
+}) {
+  return (
+    <figure className="my-6">
+      <div
+        className={`flex flex-wrap items-end gap-x-10 gap-y-6 rounded-xl p-8 ring-1 ring-border ${className}`}
+        style={grounds[ground]}
+      >
+        {children}
+      </div>
+      {caption && <figcaption className="mt-2 text-sm">{caption}</figcaption>}
+    </figure>
+  );
+}
+
+/** A specimen and a short label under it, inside a Specimen. */
+export function Labeled({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="flex flex-col items-start gap-2">
+      {children}
+      <span className="text-xs opacity-70">{label}</span>
+    </div>
+  );
+}
+
+/** The mark at the sizes it's used, from an app icon's to a tab's; under 24 pixels, the hinted drawing. */
+export function MarkSizes({ ground = "void" }: { ground?: Ground }) {
+  return (
+    <Specimen ground={ground}>
+      {[128, 64, 32, 24, 16].map((size) => (
+        <Labeled key={size} label={size < 24 ? `${size} px, hinted` : `${size} px`}>
+          <LogoMark size={size} title="" />
+        </Labeled>
+      ))}
+    </Specimen>
+  );
+}
+
+/** The app icon: the bone mark on a void tile, its corners 22.5% of its side. */
+export function AppIcon({ size }: { size: number }) {
+  return (
+    <span
+      className="flex items-center justify-center"
+      style={{ ...grounds.void, width: size, height: size, borderRadius: size * 0.225, paddingLeft: size * 0.024 }}
+    >
+      <LogoMark size={(size * 0.6 * mark.height) / mark.width} title="" />
+    </span>
+  );
+}
+
+/**
+ * The clear space around a lockup: x, the gap between the H's stems (324 of the mark's 653 units, about half its
+ * height), drawn as a dashed frame.
+ */
+export function ClearSpace({ children, x }: { children: ReactNode; x: string }) {
+  return (
+    <div className="relative outline-1 outline-dashed" style={{ padding: x, outlineColor: palette.blood }}>
+      <span className="absolute top-1 left-2 text-xs" style={{ color: palette.blood }}>
+        x
+      </span>
+      <div className="outline-1 outline-current/30">{children}</div>
+    </div>
+  );
+}
+
+/** The palette: each color's swatch, its hex and oklch values, and what it's for. */
+export function Swatches() {
+  const colors = [
+    { name: "Void", hex: palette.void, oklch: "oklch(0.147 0.005 308)", use: "The ground. 15.9:1 with bone." },
+    { name: "Bone", hex: palette.bone, oklch: "oklch(0.926 0.017 85)", use: "The mark, and type on void." },
+    {
+      name: "Blood",
+      hex: palette.blood,
+      oklch: "oklch(0.536 0.191 29)",
+      use: "The accent, sparingly. 3.5:1 on void: large marks only, never text.",
+    },
+    { name: "Char", hex: palette.char, oklch: "oklch(0.199 0.007 315)", use: "Raised surfaces on void." },
+    { name: "Smoke", hex: palette.smoke, oklch: "oklch(0.339 0.010 319)", use: "Rules and borders on void." },
+    { name: "Ash", hex: palette.ash, oklch: "oklch(0.693 0.017 74)", use: "Quiet type on void, 7.2:1." },
+    {
+      name: "Parchment",
+      hex: palette.parchment,
+      oklch: "oklch(0.866 0.018 81)",
+      use: "Secondary type on void, panels on bone.",
+    },
+  ];
+  return (
+    <div className="my-6 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
+      {colors.map((c) => (
+        <div key={c.name} className="flex flex-col gap-2">
+          <div className="h-20 rounded-lg ring-1 ring-border" style={{ background: c.hex }} />
+          <p className="font-medium text-foreground">{c.name}</p>
+          <p className="font-mono text-xs/5">
+            {c.hex}
+            <br />
+            {c.oklch}
+          </p>
+          <p className="text-sm/5">{c.use}</p>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** The ways not to use the mark, each drawn wrong on purpose and crossed out. */
+export function Donts() {
+  const markPath = <path d={mark.d} />;
+  const box = `0 0 ${mark.width} ${mark.height}`;
+  const [stems, blade] = [mark.d.split("Z").slice(0, 2).join("Z") + "Z", mark.d.split("Z")[2] + "Z"];
+  const items: { label: string; drawing: ReactNode }[] = [
+    {
+      label: "Don't stretch or squash it.",
+      drawing: (
+        <svg viewBox={box} width={150} height={56} preserveAspectRatio="none" fill="currentColor" aria-hidden="true">
+          {markPath}
+        </svg>
+      ),
+    },
+    {
+      label: "Don't recolor it outside the palette.",
+      drawing: <LogoMark size={72} title="" style={{ color: "#3fb6a8" }} />,
+    },
+    {
+      label: "Don't add shadows, glows or gradients.",
+      drawing: (
+        <LogoMark
+          size={72}
+          title=""
+          style={{ color: "#f0c58a", filter: `drop-shadow(0 0 12px #ff5a3c) drop-shadow(5px 6px 0 ${palette.blood})` }}
+        />
+      ),
+    },
+    {
+      label: "Don't turn or flip the blade.",
+      drawing: (
+        <svg viewBox={box} height={72} width={(72 * mark.width) / mark.height} fill="currentColor" aria-hidden="true">
+          <path d={stems} />
+          <path d={blade} transform="rotate(28 56 300)" />
+        </svg>
+      ),
+    },
+  ];
+  return (
+    <div className="my-6 grid gap-4 sm:grid-cols-2">
+      {items.map((item) => (
+        <figure key={item.label} className="m-0">
+          <div
+            className="relative flex h-40 items-center justify-center overflow-hidden rounded-xl ring-1 ring-border"
+            style={grounds.void}
+          >
+            {item.drawing}
+            <span
+              className="absolute top-3 right-3 flex size-6 items-center justify-center rounded-full"
+              style={{ background: palette.blood }}
+            >
+              <XIcon className="size-4" aria-hidden="true" />
+            </span>
+          </div>
+          <figcaption className="mt-2 text-sm text-foreground">{item.label}</figcaption>
+        </figure>
+      ))}
+    </div>
+  );
+}
+
+export { LogoMark, Wordmark };

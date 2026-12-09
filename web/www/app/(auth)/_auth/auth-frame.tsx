@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 
-import { LogoMark } from "@harbinger/ui/components/logo-mark";
+import { Wordmark } from "@harbinger/ui/components/wordmark";
 
 import { RETURN_TO } from "@/lib/return-to";
 
@@ -24,7 +24,7 @@ export const authWidths: Record<AuthWidth, { column: string; card: string }> = {
  */
 export const tapHeight = "max-sm:h-11";
 
-/** The page around every account form: centered, under the mark, its title and a line saying what it's for. */
+/** The page around every account form: centered, under the wordmark, its title and a line saying what it's for. */
 export function AuthFrame({
   width = "narrow",
   title,
@@ -45,8 +45,8 @@ export function AuthFrame({
     <div className="flex flex-1 flex-col items-center px-4 pt-16 pb-8 sm:px-6">
       <main className={`flex w-full flex-1 flex-col gap-6 ${column}`}>
         <div className="flex flex-col items-center gap-6 text-center">
-          <Link href="/" aria-label="Harbinger">
-            <LogoMark />
+          <Link href="/" className="flex text-4xl">
+            <Wordmark />
           </Link>
           <div className="flex flex-col gap-2">
             <h1 className="text-2xl font-medium">{title}</h1>

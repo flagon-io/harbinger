@@ -1,0 +1,55 @@
+---
+title: Color
+description: Void, bone and blood, the neutrals between them, and the one-color versions of the mark.
+kind: reference
+owner: "@syntaqx"
+reviewed: 2026-12-08
+---
+
+import { LogoMark, Specimen, Swatches, Wordmark } from "@/components/brand/specimens";
+
+The brand has three colors: **void**, a black with a little violet in it; **bone**, a warm off-white; and **blood**, a
+deep red kept for accents. Four neutrals lean warm, toward bone, for everything in between. The contrast figures are
+against void.
+
+<Swatches />
+
+They're in code as `palette` (`@harbinger/ui/lib/brand`). The product's interface has its own tokens, light and dark,
+in the design system; these are the brand's, for the mark, the app icon and anything made to carry the brand.
+
+## One color, always
+
+The mark and the lockups are one flat color, never two, and only these:
+
+<Specimen>
+  <LogoMark size={64} title="" />
+  <Wordmark size={40} />
+</Specimen>
+
+**Bone on void.** The default, for dark grounds and the app icon.
+
+<Specimen ground="bone">
+  <LogoMark size={64} title="" />
+  <Wordmark size={40} />
+</Specimen>
+
+**Void on bone.** For light grounds, paper and print. On white, void too.
+
+<Specimen ground="bone">
+  <LogoMark size={64} title="" style={{ color: "#c42b1f" }} />
+  <Wordmark size={40} style={{ color: "#c42b1f" }} />
+</Specimen>
+
+**Blood on bone.** The accent: one mark on a page, a sticker, a seal. At 4.6:1 on bone it's legible, but it's a mark,
+not a text color.
+
+<Specimen ground="blood">
+  <LogoMark size={64} title="" />
+  <Wordmark size={40} />
+</Specimen>
+
+**Bone on blood.** A whole field of blood, for an occasion: a launch, a cover. Use it rarely, or it stops meaning
+anything.
+
+On a photograph or a color outside the palette, use bone or void, whichever has the more contrast, and keep the ground
+behind the mark calm.

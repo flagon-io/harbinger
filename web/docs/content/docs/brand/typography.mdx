@@ -1,0 +1,38 @@
+---
+title: Typography
+description: Cormorant Garamond for the wordmark, and the product's own faces for everything else.
+kind: reference
+owner: "@syntaqx"
+reviewed: 2026-12-08
+---
+
+import { Specimen, Wordmark } from "@/components/brand/specimens";
+
+## The wordmark's face
+
+The wordmark is set in **Cormorant Garamond Bold**: a sharp, high-contrast serif whose fine hairlines and wedge-cut
+ascenders answer the blade. The mark is drawn in its units, at its H's weight, so the two belong together.
+
+<Specimen ground="bone">
+  <Wordmark size={96} />
+</Specimen>
+
+The letters are outlined, not typed: the wordmark is always the drawing (`Wordmark`, or the files in
+[Downloads](/brand/downloads)), never "Harbinger" set in the font by hand. Cormorant Garamond is under the SIL Open Font
+License.
+
+Don't set headlines or text in Cormorant Garamond to echo the wordmark; it's the logo's face, and using it elsewhere
+dilutes it.
+
+## Everything else
+
+Everything around the brand uses the product's faces, from the design system (`lib/fonts`):
+
+| Role                | Face           |
+| ------------------- | -------------- |
+| Titles and headings | Source Serif 4 |
+| Text and interface  | Inter          |
+| Code                | JetBrains Mono |
+
+Write the name as **Harbinger**: one word, a capital H, never all capitals or lowercase in running text, and never
+with the mark standing in for the H outside the wordmark itself.

@@ -4,7 +4,7 @@ import type * as PageTree from "fumadocs-core/page-tree";
 import { ArrowUpRightIcon, BracesIcon, MenuIcon, XIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 
 import { Button } from "@harbinger/ui/components/ui/button";
 import { Sheet, SheetClose, SheetContent, SheetTitle, SheetTrigger } from "@harbinger/ui/components/ui/sheet";
@@ -22,7 +22,18 @@ import { SidebarNav } from "./sidebar";
 // reference and the theme, at its foot where a thumb is. Every row is at least 2.75rem tall, and the sheet keeps clear
 // of a phone's notch and home bar. It's open at the address it was opened at, so going anywhere closes it, the back
 // button included.
-export function MobileNav({ sections, tree, www }: { sections: readonly Section[]; tree: PageTree.Root; www: string }) {
+export function MobileNav({
+  sections,
+  tree,
+  www,
+  brand,
+}: {
+  sections: readonly Section[];
+  tree: PageTree.Root;
+  www: string;
+  /** the header's wordmark and name, drawn on the server */
+  brand: ReactNode;
+}) {
   const pathname = usePathname();
   const [openAt, setOpenAt] = useState<string | null>(null);
   const open = openAt === pathname;
@@ -43,10 +54,7 @@ export function MobileNav({ sections, tree, www }: { sections: readonly Section[
         className="gap-0 pe-[env(safe-area-inset-right)] pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] data-[side=right]:w-[calc(100%-3rem)]"
       >
         <div className="flex h-header-row shrink-0 items-center justify-between gap-3 border-b ps-4 pe-2">
-          <SheetTitle className="flex items-baseline gap-1.5 font-normal">
-            <span className="font-display text-2xl">Harbinger</span>
-            <span className="text-lg text-muted-foreground">Docs</span>
-          </SheetTitle>
+          <SheetTitle className="flex items-baseline gap-2 font-normal">{brand}</SheetTitle>
           <SheetClose render={<Button variant="ghost" size="icon" className="size-11" aria-label="Close menu" />}>
             <XIcon />
           </SheetClose>

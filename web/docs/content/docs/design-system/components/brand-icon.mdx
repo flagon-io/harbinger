@@ -1,6 +1,6 @@
 ---
 title: BrandIcon
-description: The mark as a PNG at any size, for icons outside a page.
+description: The app icon as a PNG at any size, for icons outside a page.
 kind: reference
 owner: "@syntaqx"
 reviewed: 2026-12-08
@@ -8,9 +8,9 @@ reviewed: 2026-12-08
 
 <ComponentPreview name="brand-icon/demo" />
 
-Ours. `brandIcon(size, shape)` renders the mark as a PNG, for where an SVG won't do: the manifest's icons, the home
+Ours. `brandIcon(size, shape)` renders the app icon as a PNG, for where an SVG won't do: the manifest's icons, the home
 screen's. It draws on the server (it returns an image response), so it can't render on a page; the previews here draw
-the same shapes from the same numbers, `mark` and `markColors` in `@harbinger/ui/lib/brand`.
+the same shapes from the same numbers, `mark`, `markColors` and `iconLayout` in `@harbinger/ui/lib/brand`.
 
 **Not for:** the mark on a page, which is [LogoMark](/design-system/components/logo-mark).
 
@@ -40,15 +40,12 @@ export async function GET(_request: Request, { params }: RouteContext<"/icons/[i
 
 <ComponentPreview name="brand-icon/shapes" />
 
-- **rounded**: the tile with its corners, transparent around them; the manifest's ordinary icons.
+- **rounded**: the tile with its corners (22.5% of its side), transparent around them; the manifest's ordinary icons.
 - **square**: opaque to the edges, for a home screen that rounds the corners itself and fills transparent ones.
-- **maskable**: opaque too, the letter kept inside the middle 80% that a platform's crop never reaches.
+- **maskable**: opaque too, the mark kept well inside the middle 80% that a platform's crop never reaches.
 
-## Colors
-
-<ComponentPreview name="brand-icon/themes" />
-
-Icons always use the light pair: they're shown on whatever a home screen or launcher puts behind them, not on the page.
+The mark is 60% of the tile's width, nudged a little right of center so the stems, not the blade's empty reach, sit in
+the middle.
 
 ## API
 
@@ -67,4 +64,5 @@ Icons always use the light pair: they're shown on whatever a home screen or laun
 
 ## House rules
 
-- The colors are `markColors`, the background and foreground tokens as hex. `globals.test.ts` checks they still match.
+- The colors are `markColors`: the brand's bone on its void, the same in every theme, since a home screen puts its own
+  ground behind the icon. `globals.test.ts` checks the mark stands out from its tile.

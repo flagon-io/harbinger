@@ -1,5 +1,5 @@
 import { LogoMark } from "@harbinger/ui/components/logo-mark";
 
 export default function LogoMarkDemo() {
-  return <LogoMark />;
+  return <LogoMark size={64} />;
 }
