@@ -4,12 +4,9 @@ import { Checklist, MarketingPage, PageHero, textLink } from "../marketing";
 import { changelog, formatChangelogDate } from "@/lib/changelog";
 import { repoUrl } from "@/lib/marketing";
 import { publicPage } from "@/lib/metadata";
+import { pages } from "@/lib/pages";
 
-export const metadata: Metadata = publicPage({
-  title: "Changelog",
-  description: "What's arrived in Harbinger, newest first.",
-  path: "/changelog",
-});
+export const metadata: Metadata = publicPage(pages.changelog);
 
 // The entries are in lib/changelog.ts: adding one is adding an object at the top of the list.
 export default function Changelog() {

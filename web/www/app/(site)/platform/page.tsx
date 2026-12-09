@@ -16,13 +16,9 @@ import {
 } from "../marketing";
 import { ModuleCatalog } from "../modules";
 import { publicPage } from "@/lib/metadata";
+import { pages } from "@/lib/pages";
 
-export const metadata: Metadata = publicPage({
-  title: "Product",
-  description:
-    "Every module Harbinger is building, area by area, with how far along each one is: sales, service, marketing, commerce, work, people, finance, insight, integrations and the platform under them.",
-  path: "/platform",
-});
+export const metadata: Metadata = publicPage(pages.platform);
 
 const core = [
   {

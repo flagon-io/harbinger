@@ -95,8 +95,18 @@ export const livenessPath = "/livez";
 /** www's readiness probe, whether it reaches the API: the deploy's smoke test asks it, never Fly's health check. */
 export const readinessPath = "/readyz";
 
-/** What crawlers, browsers and launchers read at the site's root, served as they are even while it's coming soon. */
-const siteFiles = ["/robots.txt", "/sitemap.xml", "/manifest.webmanifest", "/icon.svg", "/apple-icon.png"];
+/**
+ * What crawlers, browsers and launchers read at the site's root, served as they are even while it's coming soon: the
+ * home page's Open Graph image among them, the one card a link can unfurl into until launch.
+ */
+const siteFiles = [
+  "/robots.txt",
+  "/sitemap.xml",
+  "/manifest.webmanifest",
+  "/icon.svg",
+  "/apple-icon.png",
+  "/opengraph-image",
+];
 
 /**
  * Where a request goes while the app is coming soon: every page to /, the coming-soon page, for now (307, so nothing

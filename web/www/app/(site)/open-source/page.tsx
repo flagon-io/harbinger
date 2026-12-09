@@ -6,13 +6,9 @@ import { buttonVariants } from "@harbinger/ui/components/ui/button";
 import { Checklist, Closer, DocsLink, MarketingPage, PageHero, Points, Section, textLink } from "../marketing";
 import { discordUrl, issuesUrl, licenseUrl, repoUrl } from "@/lib/marketing";
 import { publicPage } from "@/lib/metadata";
+import { pages } from "@/lib/pages";
 
-export const metadata: Metadata = publicPage({
-  title: "Open source",
-  description:
-    "Harbinger, the whole business suite, is open source under the MIT License: every module and every feature, free to run on your own servers. What's in the repository, how to self-host and how to contribute.",
-  path: "/open-source",
-});
+export const metadata: Metadata = publicPage(pages.openSource);
 
 const repo = [
   {

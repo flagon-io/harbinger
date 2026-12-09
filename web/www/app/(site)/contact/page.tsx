@@ -4,13 +4,9 @@ import type { Metadata } from "next";
 import { DocsLink, MarketingPage, PageHero, Points, Section, textLink } from "../marketing";
 import { discordUrl, issuesUrl } from "@/lib/marketing";
 import { publicPage } from "@/lib/metadata";
+import { pages } from "@/lib/pages";
 
-export const metadata: Metadata = publicPage({
-  title: "Contact",
-  description:
-    "Where to get help with Harbinger: the Discord community for questions and support, GitHub for bugs, and the security page for vulnerabilities.",
-  path: "/contact",
-});
+export const metadata: Metadata = publicPage(pages.contact);
 
 function Discord() {
   return (
