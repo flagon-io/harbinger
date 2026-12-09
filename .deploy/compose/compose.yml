@@ -1,0 +1,131 @@
+# Harbinger on one machine: Postgres, the API and the app, built from this checkout. What every install runs; the docs
+# and a public site are optional, and left out. The docs site's self-hosting guide walks through it
+# (web/docs/content/docs/get-started/self-hosting/one-machine.mdx), and every setting is in its settings reference.
+#
+#   cp example.env .env      # then fill in every value
+#   docker compose up --build --wait
+#
+# Each is published on 127.0.0.1 alone: a reverse proxy on this machine (nginx, Caddy, any) serves them on your domain
+# over HTTPS. HARBINGER_API_PORT and HARBINGER_APP_PORT move them off 8080 and 3002.
+name: harbinger
+
+# What the API's two commands share: `migrate` runs first, once, then `serve`.
+x-api: &api
+  build:
+    context: ../..
+    dockerfile: .docker/api.Dockerfile
+  image: harbinger-api
+  environment: &api-environment
+    APP_ENV: production
+    COMING_SOON: "false"
+    PORT: "8080"
+    PUBLIC_URL: ${API_PUBLIC_URL:?set API_PUBLIC_URL in .env}
+    MCP_PUBLIC_URL: ${API_PUBLIC_URL}/mcp
+    APP_PUBLIC_URL: ${APP_PUBLIC_URL:?set APP_PUBLIC_URL in .env}
+    SITE_PUBLIC_URL: ${SITE_PUBLIC_URL:?set SITE_PUBLIC_URL in .env, or none}
+    DOCS_PUBLIC_URL: ${DOCS_PUBLIC_URL:?set DOCS_PUBLIC_URL in .env, or none}
+    DATABASE_URL: postgres://harbinger_app:${HARBINGER_APP_PASSWORD}@postgres:5432/harbinger?sslmode=disable
+    DATABASE_OWNER_URL: postgres://harbinger_owner:${HARBINGER_OWNER_PASSWORD}@postgres:5432/harbinger?sslmode=disable
+    MAIL_FROM: ${MAIL_FROM:?set MAIL_FROM in .env}
+    SMTP_URL: ${SMTP_URL:?set SMTP_URL in .env}
+    PWNED_PASSWORDS_URL: https://api.pwnedpasswords.com
+    # The reverse proxy on this machine names each client in X-Forwarded-For, and its requests arrive through
+    # Docker's network, from these ranges: the ports are published on 127.0.0.1 alone, so nothing else reaches them.
+    CLIENT_IP_HEADER: X-Forwarded-For
+    TRUSTED_PROXIES: 127.0.0.1,::1,172.16.0.0/12,192.168.0.0/16
+    # The app forwards each person's address to the API with it.
+    INTERNAL_TOKEN: ${HARBINGER_INTERNAL_TOKEN:?set HARBINGER_INTERNAL_TOKEN in .env}
+    # Nothing in front proves itself with a secret, and nothing is sent to PostHog.
+    ORIGIN_LOCK: "off"
+    POSTHOG_KEY: "off"
+
+services:
+  # Postgres 18. On its first start, postgres-init.sh makes the two roles and the database, with your passwords.
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      HARBINGER_OWNER_PASSWORD: ${HARBINGER_OWNER_PASSWORD:?set HARBINGER_OWNER_PASSWORD in .env}
+      HARBINGER_APP_PASSWORD: ${HARBINGER_APP_PASSWORD:?set HARBINGER_APP_PASSWORD in .env}
+    volumes:
+      - ./postgres-init.sh:/docker-entrypoint-initdb.d/harbinger.sh:ro
+      - postgres:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+    restart: unless-stopped
+
+  # The migrations, before the API starts: every start runs any a new version brings.
+  migrate:
+    <<: *api
+    command: ["migrate"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  api:
+    <<: *api
+    command: ["serve"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    ports:
+      - "127.0.0.1:${HARBINGER_API_PORT:-8080}:8080"
+    restart: unless-stopped
+
+  app:
+    build:
+      context: ../..
+      dockerfile: .docker/web.Dockerfile
+      target: app
+    image: harbinger-app
+    environment:
+      APP_ENV: production
+      COMING_SOON: "false"
+      API_ORIGIN: http://api:8080
+      APP_PUBLIC_URL: ${APP_PUBLIC_URL}
+      SITE_PUBLIC_URL: ${SITE_PUBLIC_URL}
+      DOCS_PUBLIC_URL: ${DOCS_PUBLIC_URL}
+      TERMS_OF_SERVICE_URL: ${TERMS_OF_SERVICE_URL:?set TERMS_OF_SERVICE_URL in .env, or none}
+      PRIVACY_POLICY_URL: ${PRIVACY_POLICY_URL:?set PRIVACY_POLICY_URL in .env, or none}
+      SECURITY_POLICY_URL: ${SECURITY_POLICY_URL:?set SECURITY_POLICY_URL in .env, or none}
+      # The reverse proxy on this machine names each client in X-Forwarded-For, and its requests arrive through
+      # Docker's network, from these ranges: the ports are published on 127.0.0.1 alone, so nothing else reaches them.
+      CLIENT_IP_HEADER: X-Forwarded-For
+      TRUSTED_PROXIES: 127.0.0.1,::1,172.16.0.0/12,192.168.0.0/16
+      # The app forwards each person's address to the API with it.
+      INTERNAL_TOKEN: ${HARBINGER_INTERNAL_TOKEN:?set HARBINGER_INTERNAL_TOKEN in .env}
+      ORIGIN_LOCK: "off"
+      POSTHOG_KEY: "off"
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${HARBINGER_APP_PORT:-3002}:3000"
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "/nodejs/bin/node",
+          "-e",
+          "fetch('http://127.0.0.1:3000/readyz').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    restart: unless-stopped
+
+  # Mailpit, to try it without a mail server: it catches every email, at http://localhost:8025. Started only with
+  # --profile mailpit, and SMTP_URL=smtp://mailpit:1025 in .env.
+  mailpit:
+    image: axllent/mailpit:v1.34
+    profiles: ["mailpit"]
+    ports:
+      - "127.0.0.1:${HARBINGER_MAILPIT_PORT:-8025}:8025"
+    restart: unless-stopped
+
+volumes:
+  postgres:

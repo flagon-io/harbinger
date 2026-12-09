@@ -26,6 +26,7 @@ import (
 	"github.com/danielgtaylor/huma/v2/adapters/humago"
 
 	"github.com/flagon-io/harbinger/internal/auth"
+	"github.com/flagon-io/harbinger/internal/config"
 	"github.com/flagon-io/harbinger/internal/credential"
 	"github.com/flagon-io/harbinger/internal/errortracking"
 	"github.com/flagon-io/harbinger/internal/scope"
@@ -97,45 +98,6 @@ func NoStore() huma.Middlewares {
 	}}
 }
 
-// ReferenceURL is the API's reference for the API at publicURL: on the docs site of the same environment
-// (api.useharbinger.dev's is docs.useharbinger.dev's), and locally the docs on :3001.
-func ReferenceURL(publicURL string) string { return DocsURL(publicURL, "/api/reference") }
-
-// DocsURL is a page of the docs site in the same environment as the API at publicURL (api.useharbinger.dev's is
-// docs.useharbinger.dev's), and locally the docs on :3001.
-func DocsURL(publicURL, page string) string {
-	u, err := url.Parse(publicURL)
-	if err != nil || !strings.HasPrefix(u.Host, "api.") {
-		return "http://localhost:3001" + page
-	}
-	return u.Scheme + "://docs." + strings.TrimPrefix(u.Host, "api.") + page
-}
-
-// AuthorizeURL is where an app sends a person to authorize it, for the API at publicURL: the app's consent page, in
-// the same environment (api.useharbinger.com's is app.useharbinger.com's), and locally the app on :3002. Consent needs
-// the person's session, which only the app holds.
-func AuthorizeURL(publicURL string) string { return AppURL(publicURL, "/oauth/authorize") }
-
-// AppURL is a page of the app, the signed-in product, in the same environment as the API at publicURL
-// (api.useharbinger.com's is app.useharbinger.com's), and locally the app on :3002.
-func AppURL(publicURL, page string) string {
-	u, err := url.Parse(publicURL)
-	if err != nil || !strings.HasPrefix(u.Host, "api.") {
-		return "http://localhost:3002" + page
-	}
-	return u.Scheme + "://app." + strings.TrimPrefix(u.Host, "api.") + page
-}
-
-// WWWURL is a page of www, the public site, in the same environment as the API at publicURL (api.useharbinger.com's
-// is useharbinger.com's), and locally www on :3000.
-func WWWURL(publicURL, page string) string {
-	u, err := url.Parse(publicURL)
-	if err != nil || !strings.HasPrefix(u.Host, "api.") {
-		return "http://localhost:3000" + page
-	}
-	return u.Scheme + "://" + strings.TrimPrefix(u.Host, "api.") + page
-}
-
 // ResourceMetadataPath is where a resource's metadata is served on its own host (RFC 9728 §3.1): the well-known
 // path, followed by the resource's path, if it has one.
 func ResourceMetadataPath(resource string) string {
@@ -171,9 +133,10 @@ func oauthScopes() map[string]string {
 }
 
 // New returns the API, serving its operations on mux. publicURL is where callers reach it
-// (https://api.useharbinger.com), for the root's links and the document's server. A service declares the tags its
-// operations use (api.OpenAPI().Tags), each with a description.
-func New(mux *http.ServeMux, publicURL string) huma.API {
+// (https://api.useharbinger.com), for the root's links and the document's server; sites is the rest of the install,
+// for its OAuth consent page (the app's) and its reference (the docs', where it has them). A service declares the tags
+// its operations use (api.OpenAPI().Tags), each with a description.
+func New(mux *http.ServeMux, publicURL string, sites config.Sites) huma.API {
 	publicURL = strings.TrimSuffix(publicURL, "/")
 	cfg := huma.DefaultConfig(Title, Version)
 	cfg.Info.Description = "The platform a business runs on. Every response is bare JSON; every error is " +
@@ -205,7 +168,7 @@ func New(mux *http.ServeMux, publicURL string) huma.API {
 				"the MCP server, and refused at the other. Each operation that takes one lists the scopes it needs, " +
 				"the same as a personal access token's.",
 			Flows: &huma.OAuthFlows{AuthorizationCode: &huma.OAuthFlow{
-				AuthorizationURL: AuthorizeURL(publicURL),
+				AuthorizationURL: sites.AuthorizeURL(),
 				TokenURL:         publicURL + "/oauth/token",
 				RefreshURL:       publicURL + "/oauth/token",
 				Scopes:           oauthScopes(),
@@ -221,13 +184,13 @@ func New(mux *http.ServeMux, publicURL string) huma.API {
 	cfg.CreateHooks = nil // DefaultConfig's adds $schema to bodies and Link headers to responses: ours are bare
 	cfg.SchemasPath = ""
 	cfg.OpenAPIPath = OpenAPIPath
-	cfg.DocsPath = "" // the reference is the docs site's (ReferenceURL)
+	cfg.DocsPath = "" // the reference is the docs site's (config.Sites.ReferenceURL)
 	if publicURL != "" {
 		cfg.Servers = []*huma.Server{{URL: publicURL}}
 	}
 	api := huma.NewAPI(cfg, rootAdapter{humago.NewAdapter(mux, "")})
 	api.UseMiddleware(negotiate(api), versioned(api), validated, withRequest(publicURL))
-	registerRoot(api, publicURL)
+	registerRoot(api, publicURL, sites)
 	return api
 }
 
@@ -372,7 +335,7 @@ type rootOutput struct {
 
 // registerRoot serves GET /: a link to every GET route, named for its operation (list-notes is notes_url), and to
 // the document and the reference. Built on the first request, once every service has registered.
-func registerRoot(api huma.API, publicURL string) {
+func registerRoot(api huma.API, publicURL string, sites config.Sites) {
 	var once sync.Once
 	var links map[string]string
 	huma.Register(api, huma.Operation{
@@ -381,7 +344,7 @@ func registerRoot(api huma.API, publicURL string) {
 		Path:        "/",
 		Summary:     "List the API's routes",
 		Description: "Links to every route a caller can GET, its path parameters in braces, and to this API's " +
-			"OpenAPI document and reference. Start here to find your way around.",
+			"OpenAPI document and, where the install has docs, its reference. Start here to find your way around.",
 		Tags: []string{"Meta"},
 		Responses: map[string]*huma.Response{"200": {
 			Description: "Each route's name and its URL.",
@@ -391,15 +354,16 @@ func registerRoot(api huma.API, publicURL string) {
 			}}},
 		}},
 	}, func(context.Context, *struct{}) (*rootOutput, error) {
-		once.Do(func() { links = rootLinks(api.OpenAPI(), publicURL) })
+		once.Do(func() { links = rootLinks(api.OpenAPI(), publicURL, sites) })
 		return &rootOutput{Body: links}, nil
 	})
 }
 
-func rootLinks(doc *huma.OpenAPI, publicURL string) map[string]string {
-	links := map[string]string{
-		"openapi_url": publicURL + OpenAPIPath + ".json",
-		"docs_url":    ReferenceURL(publicURL),
+func rootLinks(doc *huma.OpenAPI, publicURL string, sites config.Sites) map[string]string {
+	links := map[string]string{"openapi_url": publicURL + OpenAPIPath + ".json"}
+	// The reference, where the install has docs; without them, the OpenAPI document is the reference.
+	if reference := sites.ReferenceURL(); reference != "" {
+		links["docs_url"] = reference
 	}
 	for path, item := range doc.Paths {
 		op := item.Get

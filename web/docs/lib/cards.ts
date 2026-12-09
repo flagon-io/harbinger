@@ -1,25 +1,24 @@
 // The docs' Open Graph cards: what each page's image says (its opengraph-image.tsx draws it with ogImage). Kept free
 // of Next.js, so node --test runs it as it is.
 
-import { type Environment, siteUrls } from "@harbinger/config";
-
 import { siteDescription } from "./metadata.ts";
 
 /**
- * Where the cards say they're from: the docs of the environment drawing them (docs.useharbinger.dev on staging), so a
- * link unfurls saying where it leads. Drawn as they're asked for, never at build: one image runs in every environment.
+ * Where the cards say they're from: the host of the docs drawing them (docs, their address: docs.useharbinger.dev on
+ * staging), so a link unfurls saying where it leads. Drawn as they're asked for, never at build: one image runs in
+ * every install.
  */
-export function cardSite(environment: Environment): string {
-  return new URL(siteUrls(environment).docs).host;
+export function cardSite(docs: string): string {
+  return new URL(docs).host;
 }
 
 /** The site's card: the home page's, and every page's without one of its own. */
-export function siteCard(environment: Environment) {
+export function siteCard(docs: string) {
   return {
     eyebrow: "Docs",
     title: siteDescription.slice(0, siteDescription.indexOf(":")),
     description: "How to use it, build on it and reach it from your code.",
-    site: cardSite(environment),
+    site: cardSite(docs),
   };
 }
 
@@ -34,12 +33,12 @@ export function pageOfCard(pathname: string): string | null {
 }
 
 /** A page's card: its section above its title, and its description under it. */
-export function pageCard(page: { title: string; description?: string; section?: string }, environment: Environment) {
+export function pageCard(page: { title: string; description?: string; section?: string }, docs: string) {
   return {
     eyebrow: page.section,
     title: page.title,
     description: page.description,
-    site: cardSite(environment),
+    site: cardSite(docs),
   };
 }
 

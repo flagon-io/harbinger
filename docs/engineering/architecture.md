@@ -23,7 +23,10 @@ invoices, stock) live in its module, never in `internal/` or the platform's serv
 
 ![A person's browser calls the app at app.useharbinger.com, and www and the docs site, over HTTPS; an agent's MCP client calls the API's MCP server at mcp.useharbinger.com; inside Fly's private network, the app calls the API's HTTP API on Flycast; the API is one Go process whose HTTP API and MCP server hand requests in process to its services, on the platform in internal/; it uses Postgres over the private network, with a schema per service and rows isolated by tenant.](diagrams/the-shape.svg)
 
-Four deployables, each its own Fly app in each environment: the API, www, the app and the docs. Production is on
+Four deployables: the API, www, the app and the docs. An install needs only the API, Postgres and the app; the docs
+and a public site are optional, and each process links to the others only by the addresses its settings name
+(`APP_PUBLIC_URL`, `SITE_PUBLIC_URL`, `DOCS_PUBLIC_URL`, the site and the docs each `none` without one), never by
+guessing from its own. We run all four, each its own Fly app in each environment. Production is on
 `useharbinger.com`, as drawn (www and the docs in one box); staging is the same on `useharbinger.dev`. Until launch, production is coming soon
 (`COMING_SOON`): www and the docs show one page, the app sends every page to it, and the API answers its probes alone.
 
@@ -252,7 +255,7 @@ A large or regulated tenant can then have a database of its own, and tenants can
   the app forwards the person's address in `Harbinger-Client-IP` with the internal token (`INTERNAL_TOKEN`), and the
   API believes that header only with the token. Without an address, a request counts as "unknown", one client for all
   of them. Every setting, with the setups it serves:
-  [Proxies](../../web/docs/content/docs/get-started/proxies.mdx).
+  [Proxies](../../web/docs/content/docs/get-started/self-hosting/proxies.mdx).
 - **The origin lock.** A deployment may take requests only through the proxy in front of it: the proxy adds a shared
   secret (`ORIGIN_SECRET`) to each request in a header the deployment names (`ORIGIN_SECRET_HEADER`). The API checks it
   in constant time and removes it before anything else reads the request
@@ -314,7 +317,8 @@ All three (www, the app and the docs) are Next.js on the App Router, in one pnpm
 `web/config` and `web/ui` shared between them:
 
 - **At boot**, each checks its environment and exits on anything missing or unknown: `APP_ENV` (no default),
-  `POSTHOG_KEY` ([observability](observability.md)), and for the app, `API_ORIGIN`. A server that can't do its job stops,
+  `POSTHOG_KEY` ([observability](observability.md)), the install's addresses and, for the app, its policies and
+  `API_ORIGIN` ([settings](../../web/docs/content/docs/get-started/self-hosting/settings.mdx)). A server that can't do its job stops,
   where it's noticed, rather than serving errors.
 - **On every response**, each sends the security baseline (HSTS, `nosniff`, a strict referrer policy, a locked-down
   permissions policy, same-origin opener and resource policies). Everywhere but production it adds

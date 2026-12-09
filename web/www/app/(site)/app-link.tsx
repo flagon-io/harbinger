@@ -1,7 +1,7 @@
 import { connection } from "next/server";
 import { Suspense, type ComponentProps } from "react";
 
-import { loadEnvironment, siteUrls } from "@harbinger/config";
+import { appUrl } from "@/lib/site";
 
 type Props = { path: string } & Omit<ComponentProps<"a">, "href">;
 
@@ -18,5 +18,5 @@ export function AppLink({ path, ...props }: Props) {
 
 async function AppAnchor({ path, ...props }: Props) {
   await connection();
-  return <a href={siteUrls(loadEnvironment(process.env)).app + path} {...props} />;
+  return <a href={appUrl() + path} {...props} />;
 }

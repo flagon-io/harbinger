@@ -1,0 +1,67 @@
+---
+title: Self-hosting
+description: What running Harbinger yourself takes, what's optional, and what you bring.
+kind: explanation
+owner: "@syntaqx"
+reviewed: 2026-12-09
+---
+
+Harbinger is open source under the [MIT License](https://github.com/flagon-io/harbinger/blob/main/LICENSE), and you can
+run it on your own servers. Self-hosted has every module and every feature: there's no cloud-only code and no
+enterprise edition. Harbinger Cloud is the same code, run by us.
+
+Nothing here assumes how you host it. It runs from containers or plain binaries, on any machine or platform, behind any
+reverse proxy.
+
+## What you run
+
+Three things, and that's a whole install:
+
+- **The API**: one Go binary, `harbinger`. It serves the API and the MCP server (`harbinger serve`), runs the database
+  migrations (`harbinger migrate`) and checks its own health (`harbinger healthcheck`).
+- **Postgres**, which holds everything, and keeps each workspace's data apart with row-level security.
+- **The app**: the product people sign up, sign in and work in. A Next.js server.
+
+## What's optional
+
+- **The docs**: this site, with the API reference drawn from your API. Run it if you want your own copy. Without it,
+  set `DOCS_PUBLIC_URL=none`, and the app and the API leave out their links to docs.
+- **A public site**: the marketing site in the repository is Harbinger's own, which you don't need. If you have a site
+  of your own, set `SITE_PUBLIC_URL` to it, and the app's wordmark and the emails link home to it. Without one, set
+  `SITE_PUBLIC_URL=none`, and they link to the app.
+- **Your policies**: terms of service, a privacy policy and a security policy, each a URL of yours that sign-up and the
+  app's fine print link to, or `none` to leave it out.
+- **Storage for files** compatible with S3, for people's pictures. Without it, the app has none, and everything else
+  works.
+- **Error tracking and analytics**, sent to a [PostHog](https://posthog.com) project of yours, or `POSTHOG_KEY=off` to
+  send nothing.
+
+Each of these is said outright, even to say there's none: `none` and `off` are values you set. A setting left out
+stops the process, so nothing is ever off because someone forgot it.
+
+## What you bring
+
+- **A way to send email**, for sign-in codes, invitations and notifications: any SMTP server (`SMTP_URL`), or a
+  [Resend](https://resend.com) account (`RESEND_API_KEY`). People can't sign up without it.
+- **HTTPS** in front of the API and the app, from your reverse proxy or your platform.
+- **Whatever is in front of it**, said in settings: a reverse proxy, a load balancer, a CDN, or nothing. Where each
+  request's client address comes from (`CLIENT_IP_HEADER`), and whether only your proxy may reach Harbinger
+  (`ORIGIN_LOCK`): [Proxies](/get-started/self-hosting/proxies) has the setups they serve.
+- **The rest of running it**: servers, backups, upgrades, monitoring and security.
+
+## Where to start
+
+- [Try it on one machine](/get-started/self-hosting/one-machine): the repository's compose file, with a handful of
+  values, in a few minutes.
+- [Install it](/get-started/self-hosting/install): Postgres, the API and the app on your own servers, behind your
+  reverse proxy, step by step.
+- [Proxies](/get-started/self-hosting/proxies): what's in front of it, said in settings, for a reverse proxy, a CDN
+  or nothing.
+- [Settings](/get-started/self-hosting/settings): every setting each process reads, what it takes, and what happens
+  when it's wrong.
+
+## Support
+
+Community only, on [Discord](/get-started/support), with no guarantees. The team and other people running Harbinger
+help when they can. Email and dedicated support come only with Harbinger Cloud. If you'd rather not run it at all,
+[get started](/get-started) on Cloud.

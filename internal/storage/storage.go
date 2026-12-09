@@ -101,7 +101,7 @@ func New(c Config) (*Bucket, error) {
 	for name, origin := range map[string]string{"AWS_ENDPOINT_URL_S3": c.Endpoint, "STORAGE_PUBLIC_URL": c.PublicURL} {
 		if u, err := url.Parse(origin); err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" ||
 			u.RawQuery != "" || u.Fragment != "" {
-			return nil, fmt.Errorf("%s is not an http(s) URL", name)
+			return nil, fmt.Errorf("%s is not an http(s) URL: it takes %s", name, config.Takes(name))
 		}
 	}
 	if c.Bucket == "" || c.Region == "" || c.AccessKeyID == "" || c.SecretAccessKey == "" {

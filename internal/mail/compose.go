@@ -53,38 +53,40 @@ func Details(rows ...Row) Block { return Block{Kind: "details", Rows: rows} }
 // Note is a muted aside.
 func Note(text string) Block { return Block{Kind: "note", Text: text} }
 
-// Layout is where an email's links and wordmark point, in the environment sending it, so staging's emails link to
-// staging: its buttons to the app, the signed-in product, where what they open is; its wordmark and home to www, the
-// public site. Made by NewLayout from configuration; the zero Layout composes nothing.
-type Layout struct{ www, app string }
+// Layout is where an email's links and wordmark point, in the install sending it, so staging's emails link to
+// staging: its buttons to the app, the signed-in product, where what they open is; its wordmark and home to the
+// public site, or to the app where the install has no site. Made by NewLayout from configuration; the zero Layout
+// composes nothing.
+type Layout struct{ home, app string }
 
 // PreviewLayout is production's, for the email gallery's previews, which come out the same wherever they're made.
-var PreviewLayout = Layout{www: "https://useharbinger.com", app: "https://app.useharbinger.com"}
+var PreviewLayout = Layout{home: "https://useharbinger.com", app: "https://app.useharbinger.com"}
 
-// NewLayout returns the layout for www and the app at their origins (https://useharbinger.com and
-// https://app.useharbinger.com). Each is https, but for a loopback host locally or in tests (http://localhost:3000),
-// as a link in an email crosses the internet.
-func NewLayout(www, app string, env config.Env) (Layout, error) {
-	w, err := origin("www", www, env)
+// NewLayout returns the layout for the install at sites (config.LoadSites): its buttons to the app, its wordmark and
+// home to sites.Home(), the site, or with none, the app, which serves the wordmark's files too. Each is https, but for
+// a loopback host (http://localhost:3000), whose links never leave the machine: a link in an email crosses the
+// internet.
+func NewLayout(sites config.Sites) (Layout, error) {
+	h, err := origin("the site", sites.Home())
 	if err != nil {
 		return Layout{}, err
 	}
-	a, err := origin("the app", app, env)
+	a, err := origin("the app", sites.App)
 	if err != nil {
 		return Layout{}, err
 	}
-	return Layout{www: w, app: a}, nil
+	return Layout{home: h, app: a}, nil
 }
 
 // origin is raw as an origin an email may link to, or why it can't be.
-func origin(name, raw string, env config.Env) (string, error) {
+func origin(name, raw string) (string, error) {
 	u, err := url.Parse(raw)
 	if err != nil || u.Host == "" || strings.TrimSuffix(u.Path, "/") != "" || u.RawQuery != "" || u.Fragment != "" {
 		return "", fmt.Errorf("mail: %s's origin is not an origin, such as https://useharbinger.com", name)
 	}
 	loopback := u.Hostname() == "localhost" || net.ParseIP(u.Hostname()).IsLoopback()
-	if u.Scheme != "https" && (u.Scheme != "http" || !loopback || (env != config.EnvLocal && env != config.EnvTest)) {
-		return "", fmt.Errorf("mail: %s's origin must be https in %s", name, env)
+	if u.Scheme != "https" && (u.Scheme != "http" || !loopback) {
+		return "", fmt.Errorf("mail: %s's origin must be https (http is for localhost alone)", name)
 	}
 	return u.Scheme + "://" + u.Host, nil
 }
@@ -92,8 +94,8 @@ func origin(name, raw string, env config.Env) (string, error) {
 // URL is the app's page at path, absolute: where an email's button goes.
 func (l Layout) URL(path string) string { return l.app + path }
 
-// site is www's page at path, absolute: the wordmark, and home.
-func (l Layout) site(path string) string { return l.www + path }
+// site is the home's page at path, absolute: the wordmark, and home itself.
+func (l Layout) site(path string) string { return l.home + path }
 
 // logo is the wordmark's two PNGs, each on its own ground so it reads whatever a client does to the colors around it:
 // void on bone for a light client, bone on void for a dark one. Drawn at 2x, shown at Width by Height.
@@ -102,9 +104,10 @@ type logo struct {
 	Width, Height int
 }
 
-// wordmark is the one place every email's wordmark is named: its two files on www (web/www/public/brand/email, the
-// docs gallery's assets keyed by the same names, drawn by make icons from brand/'s lockup at this size) and the size
-// it's shown at. A new wordmark changes these and nothing else.
+// wordmark is the one place every email's wordmark is named: its two files, served by www and the app alike
+// (web/www/public/brand/email and web/app/public/brand/email, drawn by make icons from brand/'s lockup at this size;
+// the docs gallery's assets are keyed by the same names) and the size it's shown at. A new wordmark changes these and
+// nothing else.
 var wordmark = logo{
 	Light:  "/brand/email/wordmark-void-on-bone@2x.png",
 	Dark:   "/brand/email/wordmark-bone-on-void@2x.png",
@@ -115,7 +118,7 @@ var wordmark = logo{
 // Compose builds the message to to: its plain text and its HTML, both from e. It panics on the zero Layout, as a
 // service sending email without one is a mistake to catch in its tests, never a reason to send links to nowhere.
 func (l Layout) Compose(to, subject string, e Email) Message {
-	if l.www == "" || l.app == "" {
+	if l.home == "" || l.app == "" {
 		panic("mail: an email composed without a layout (mail.NewLayout)")
 	}
 	blocks := make([]Block, len(e.Blocks))

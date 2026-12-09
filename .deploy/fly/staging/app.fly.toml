@@ -11,6 +11,14 @@ kill_timeout = 15
 
 [env]
   APP_ENV = "staging"
+  # The install's addresses, which every link between its sites is built from (.env.example).
+  SITE_PUBLIC_URL = "https://useharbinger.dev"
+  APP_PUBLIC_URL = "https://app.useharbinger.dev"
+  DOCS_PUBLIC_URL = "https://docs.useharbinger.dev"
+  # The policies the sign-up form and the fine print link to: Flagon's, on www.
+  TERMS_OF_SERVICE_URL = "https://useharbinger.dev/terms"
+  PRIVACY_POLICY_URL = "https://useharbinger.dev/privacy"
+  SECURITY_POLICY_URL = "https://useharbinger.dev/security"
   # Open: staging is where everything is tried, launched or not.
   COMING_SOON = "false"
   # The origin lock (docs/engineering/deployment.md#the-edge): only requests through Cloudflare, which sends the

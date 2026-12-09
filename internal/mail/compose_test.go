@@ -73,7 +73,7 @@ var link = regexp.MustCompile(`(?:href|src)="([^"]*)"`)
 // button's on the app, where what it opens is.
 func TestComposeLinks(t *testing.T) {
 	t.Parallel()
-	staging, err := NewLayout("https://useharbinger.dev", "https://app.useharbinger.dev", config.EnvStaging)
+	staging, err := NewLayout(config.Sites{Site: "https://useharbinger.dev", App: "https://app.useharbinger.dev"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -102,31 +102,53 @@ func TestComposeLinks(t *testing.T) {
 	}
 }
 
-// A layout's two origins are each https, but for a loopback one locally or in tests, and an origin alone.
+// A layout's two origins are each https, but for a loopback one, and an origin alone; the site may be none, the app
+// may not.
 func TestNewLayout(t *testing.T) {
 	t.Parallel()
-	for _, c := range []struct {
-		origin string
-		env    config.Env
-		ok     bool
-	}{
-		{"https://useharbinger.com", config.EnvProduction, true},
-		{"https://useharbinger.dev/", config.EnvStaging, true},
-		{"http://localhost:3000", config.EnvLocal, true},
-		{"http://127.0.0.1:3000", config.EnvTest, true},
-		{"http://localhost:3000", config.EnvProduction, false},
-		{"http://useharbinger.dev", config.EnvStaging, false},
-		{"http://useharbinger.test", config.EnvLocal, false},
-		{"https://useharbinger.com/app", config.EnvProduction, false},
-		{"useharbinger.com", config.EnvProduction, false},
-		{"", config.EnvLocal, false},
+	for origin, ok := range map[string]bool{
+		"https://useharbinger.com":     true,
+		"https://useharbinger.dev/":    true,
+		"http://localhost:3000":        true,
+		"http://127.0.0.1:3000":        true,
+		"http://useharbinger.dev":      false,
+		"https://useharbinger.com/app": false,
+		"useharbinger.com":             false,
 	} {
-		if _, err := NewLayout(c.origin, "https://app.useharbinger.com", c.env); (err == nil) != c.ok {
-			t.Errorf("NewLayout(%q, app, %s): %v, want ok %v", c.origin, c.env, err, c.ok)
+		if _, err := NewLayout(config.Sites{Site: origin, App: "https://app.useharbinger.com"}); (err == nil) != ok {
+			t.Errorf("NewLayout(%q, app): %v, want ok %v", origin, err, ok)
 		}
-		if _, err := NewLayout("https://useharbinger.com", c.origin, c.env); (err == nil) != c.ok {
-			t.Errorf("NewLayout(www, %q, %s): %v, want ok %v", c.origin, c.env, err, c.ok)
+		if _, err := NewLayout(config.Sites{Site: "https://useharbinger.com", App: origin}); (err == nil) != ok {
+			t.Errorf("NewLayout(www, %q): %v, want ok %v", origin, err, ok)
 		}
+	}
+	if _, err := NewLayout(config.Sites{Site: "https://useharbinger.com"}); err == nil {
+		t.Error("NewLayout without the app: want an error")
+	}
+}
+
+// Without a site, an email's wordmark and home are the app's, which serves the wordmark's files too: nothing links to
+// a site that isn't there.
+func TestComposeWithoutASite(t *testing.T) {
+	t.Parallel()
+	own, err := NewLayout(config.Sites{App: "https://harbinger.example.com"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := own.Compose("alex@example.com", "Subject", sample)
+	for _, l := range link.FindAllStringSubmatch(m.HTML, -1) {
+		if !strings.HasPrefix(l[1], "https://harbinger.example.com/") {
+			t.Errorf("a link to %q: want the app's alone", l[1])
+		}
+	}
+	for _, s := range []string{"https://harbinger.example.com/brand/email/wordmark-void-on-bone@2x.png",
+		`href="https://harbinger.example.com/"`} {
+		if !strings.Contains(m.HTML, s) {
+			t.Errorf("the HTML doesn't link %q", s)
+		}
+	}
+	if !strings.Contains(m.Text, "https://harbinger.example.com/\n") {
+		t.Errorf("the text's home isn't the app's: %s", m.Text)
 	}
 }
 

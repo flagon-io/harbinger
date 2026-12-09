@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { connection } from "next/server";
 
-import { loadEnvironment, siteUrls } from "@harbinger/config";
+import { siteUrl } from "@harbinger/config";
 import { buttonVariants } from "@harbinger/ui/components/ui/button";
 
 import { currentUser } from "@/lib/api";
@@ -11,10 +11,11 @@ import { AuthFrame, tapHeight } from "./auth-frame";
 
 // A 404 in the account pages' look: the lockup, the words, and the way on in the card. Signed out (or with the API
 // unable to say), signing in or making a workspace; signed in, back to their workspace. Either way, the way to the
-// site under it. It says nothing of what exists, to anyone.
+// site under it, or with no site (SITE_PUBLIC_URL=none), to the app's own home. It says nothing of what exists, to
+// anyone.
 export async function AuthNotFound() {
   await connection();
-  const { www } = siteUrls(loadEnvironment(process.env));
+  const www = siteUrl(process.env, "www");
   const signedIn = await knownSignedIn(currentUser);
   return (
     <AuthFrame
@@ -26,9 +27,15 @@ export async function AuthNotFound() {
       }
       footer={
         <p className="text-center text-sm text-muted-foreground">
-          <a href={www} className="underline-offset-4 hover:text-foreground hover:underline">
-            Go to the Harbinger site
-          </a>
+          {www ? (
+            <a href={www} className="underline-offset-4 hover:text-foreground hover:underline">
+              Go to the Harbinger site
+            </a>
+          ) : (
+            <Link href="/" className="underline-offset-4 hover:text-foreground hover:underline">
+              Go to the home page
+            </Link>
+          )}
         </p>
       }
     >

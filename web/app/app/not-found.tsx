@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { connection } from "next/server";
 
-import { loadEnvironment, siteUrls } from "@harbinger/config";
+import { siteUrl } from "@harbinger/config";
 import { HeaderLogo, HeaderRow, headerHome, headerLink } from "@harbinger/ui/components/header-row";
 import { NotFound } from "@harbinger/ui/components/not-found";
 import { buttonVariants } from "@harbinger/ui/components/ui/button";
@@ -45,7 +45,7 @@ export default async function AppNotFound() {
       </div>
     );
   }
-  const { docs } = siteUrls(loadEnvironment(process.env));
+  const docs = siteUrl(process.env, "docs");
   return (
     <div className="flex min-h-svh flex-col">
       <header className="border-b">
@@ -54,9 +54,11 @@ export default async function AppNotFound() {
             <HeaderLogo />
           </Link>
           <nav aria-label="Your account" className="ms-auto flex items-center gap-1">
-            <a href={docs} className={headerLink()}>
-              Docs
-            </a>
+            {docs && (
+              <a href={docs} className={headerLink()}>
+                Docs
+              </a>
+            )}
             <Link href="/settings" className={headerLink()}>
               Settings
             </Link>

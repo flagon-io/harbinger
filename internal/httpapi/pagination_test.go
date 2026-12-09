@@ -13,7 +13,7 @@ import (
 // numbers lists 1 to 7, a page at a time, filtered by parity: the shape of every paginated list.
 func numbers(publicURL string) *http.ServeMux {
 	mux := http.NewServeMux()
-	api := New(mux, publicURL)
+	api := New(mux, publicURL, testSites)
 	type input struct {
 		Page
 		Parity string `query:"parity" enum:"odd,even,any" default:"any"`

@@ -1,4 +1,4 @@
-import { loadEnvironment, localizeText, productionText } from "@harbinger/config";
+import { localizeText, productionText } from "@harbinger/config";
 import { createFromSource } from "fumadocs-core/search/server";
 
 import gallery from "@/generated/emails/index.json";
@@ -7,6 +7,7 @@ import { loadReference } from "@/lib/reference/load";
 import { searchReference } from "@/lib/reference/search";
 import { literalHostPages } from "@/lib/rehype-hosts";
 import { groupResults, type IndexRecord, localizeGroups, type PageInfo } from "@/lib/search";
+import { urls } from "@/lib/site";
 import { repoPath, source } from "@/lib/source";
 import { isVisible } from "@/lib/team";
 
@@ -48,10 +49,10 @@ function literalUrls(): Set<string> {
 // It speaks this environment's addresses, as the pages do. The index holds production's, as the pages are written, so
 // the query is searched with production's in place of this environment's, and the results name this environment's.
 export async function GET(request: Request) {
-  const environment = loadEnvironment(process.env);
+  const here = urls();
   const typed = (new URL(request.url).searchParams.get("query") ?? "").trim();
   if (!typed) return Response.json({ query: typed, groups: [] });
-  const query = productionText(typed, environment);
+  const query = productionText(typed, here);
   const [records, info, reference] = await Promise.all([
     search.search(query, { limit: 60 }) as Promise<IndexRecord[]>,
     pageInfo(),
@@ -63,6 +64,6 @@ export async function GET(request: Request) {
   const literals = literalUrls();
   return Response.json({
     query: typed,
-    groups: localizeGroups(groups, (text, page) => (literals.has(page) ? text : localizeText(text, environment))),
+    groups: localizeGroups(groups, (text, page) => (literals.has(page) ? text : localizeText(text, here))),
   });
 }

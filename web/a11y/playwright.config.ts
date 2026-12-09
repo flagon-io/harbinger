@@ -48,6 +48,9 @@ const apiEnv = {
   PORT: String(ports.api),
   PUBLIC_URL: origins.api,
   MCP_PUBLIC_URL: `${origins.api}/mcp`,
+  APP_PUBLIC_URL: origins.app,
+  SITE_PUBLIC_URL: origins.www,
+  DOCS_PUBLIC_URL: origins.docs,
   DATABASE_URL: ownDatabase(
     process.env.HARBINGER_TEST_DATABASE_URL || "postgres://harbinger_app:harbinger_app@127.0.0.1:6432/harbinger_test",
   ),
@@ -64,6 +67,19 @@ const apiEnv = {
   ORIGIN_LOCK: "off",
 };
 
+// The install's addresses, which every web app links by: this run's own, so every link leads to what it serves, and its
+// policies, www's pages.
+const addresses = {
+  SITE_PUBLIC_URL: origins.www,
+  APP_PUBLIC_URL: origins.app,
+  API_PUBLIC_URL: origins.api,
+  MCP_PUBLIC_URL: `${origins.api}/mcp`,
+  DOCS_PUBLIC_URL: origins.docs,
+  TERMS_OF_SERVICE_URL: `${origins.www}/terms`,
+  PRIVACY_POLICY_URL: `${origins.www}/privacy`,
+  SECURITY_POLICY_URL: `${origins.www}/security`,
+};
+
 // Nothing in front of the apps: no header names the client, and nothing is locked.
 const webEnv = {
   APP_ENV: "test",
@@ -72,6 +88,7 @@ const webEnv = {
   CLIENT_IP_HEADER: "none",
   ORIGIN_LOCK: "off",
   INTERNAL_TOKEN: internalToken,
+  ...addresses,
 };
 
 export default defineConfig({

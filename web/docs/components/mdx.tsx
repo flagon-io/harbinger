@@ -1,6 +1,8 @@
 import type { MDXComponents } from "mdx/types";
 
-import { loadEnvironment, localizeText } from "@harbinger/config";
+import { localizeText } from "@harbinger/config";
+
+import { urls } from "@/lib/site";
 
 import { emailComponents } from "./emails";
 import { ComponentGrid } from "./gallery/component-grid";
@@ -11,13 +13,13 @@ import { MdxLink } from "./mdx-link";
 import { ScrollingFigure, ScrollingPre, ScrollingTable } from "./scroll-region";
 
 // What markdown renders as: plain elements, styled by .prose-docs (app/global.css), and links (MdxLink) that stay
-// inside the site navigating without a reload, or open the community chat in a new tab. Pages link to production's addresses; each renders pointed at this environment's,
-// so staging's docs lead to staging, and so do the addresses in their text and code, each a Host
-// (lib/rehype-hosts.ts). Code blocks, tables and diagrams that scroll sideways take focus while they do. The design
-// system's pages also have their gallery's parts (components/gallery).
+// inside the site navigating without a reload, or open the community chat in a new tab. Pages link to production's
+// addresses; each renders pointed at this install's, so staging's docs lead to staging, and so do the addresses in
+// their text and code, each a Host (lib/rehype-hosts.ts). Code blocks, tables and diagrams that scroll sideways take
+// focus while they do. The design system's pages also have their gallery's parts (components/gallery).
 export function getMDXComponents(components?: MDXComponents) {
   return {
-    Host: ({ address }: { address: string }) => localizeText(address, loadEnvironment(process.env)),
+    Host: ({ address }: { address: string }) => localizeText(address, urls()),
     a: MdxLink,
     figure: ScrollingFigure,
     pre: ScrollingPre,
