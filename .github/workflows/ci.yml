@@ -164,10 +164,11 @@ jobs:
           path: web/a11y/test-results/
           retention-days: 14
 
+  # The required check, named Accessibility however many shards: it always runs, and passes only if every shard did.
   a11y:
     name: Accessibility
     needs: a11y-shard
-    if: ${{ !cancelled() }}
+    if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
