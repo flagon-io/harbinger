@@ -156,6 +156,9 @@ else
   expect_post "$mcp/" 401 "WWW-Authenticate says where"
   expect "$mcp/.well-known/oauth-protected-resource" 200 "\"resource\":\"$mcp\""
   expect "$mcp/openapi.json" 404
+  # ...and only there: the API's host has no MCP endpoint and no metadata for one.
+  expect_post "$api/mcp" 404 ""
+  expect "$api/.well-known/oauth-protected-resource/mcp" 404
   expect "$www/.well-known/security.txt" 200 "Canonical: $www/.well-known/security.txt"
   expect "$docs/" 200
   expect "$docs/get-started" 200
