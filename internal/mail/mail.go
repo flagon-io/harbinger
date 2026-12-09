@@ -49,7 +49,7 @@ type Sender interface {
 const localSMTP = "127.0.0.1:1025"
 
 // FromEnv returns the environment's sender and the address it sends from (MAIL_FROM, such as
-// "Harbinger <hello@useharbinger.com>"). Locally it's Mailpit; anywhere else Resend, with RESEND_API_KEY, which, like
+// "Harbinger <hey@useharbinger.com>"). Locally it's Mailpit; anywhere else Resend, with RESEND_API_KEY, which, like
 // MAIL_FROM, has no default there.
 func FromEnv(getenv func(string) string, env config.Env) (Sender, error) {
 	from, err := config.LocalDefault(getenv, env, "MAIL_FROM", "Harbinger <hello@localhost>")

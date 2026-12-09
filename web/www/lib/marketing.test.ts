@@ -50,6 +50,16 @@ test("each kind of question has its own address, on the domain that receives it"
   assert.ok(!addresses.some((address) => address.startsWith("hello@")), "hello@ was never a mailbox");
 });
 
+// The API sends mail as the contact address, so a reply to an email reaches someone: hello@ has no mailbox.
+test("production's mail comes from the contact address, and staging's from its own", () => {
+  const mailFrom = (environment: string) => {
+    const path = fileURLToPath(new URL(`../../../.deploy/fly/${environment}/api.fly.toml`, import.meta.url));
+    return /^\s*MAIL_FROM = "Harbinger <([^>]+)>"$/m.exec(readFileSync(path, "utf8"))?.[1];
+  };
+  assert.equal(mailFrom("production"), contactEmail);
+  assert.equal(mailFrom("staging"), contactEmail.replace(/\.com$/, ".dev"));
+});
+
 // The repository's own pages can't import an address, so they're checked against the one the site uses.
 test("SECURITY.md, TRADEMARKS.md and ACCESSIBILITY.md give the addresses the site does", () => {
   const read = (name: string) => readFileSync(fileURLToPath(new URL(`../../../${name}`, import.meta.url)), "utf8");
