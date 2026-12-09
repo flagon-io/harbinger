@@ -14,6 +14,7 @@ import {
   teamDocsEnabled,
 } from "@harbinger/config";
 import { analyticsSettings, ingestHeaders, ingestTarget, trailingSlashRedirect } from "@harbinger/config/analytics";
+import { originLock, originRefusal } from "@harbinger/config/origin";
 
 import { pageOfCard } from "@/lib/cards";
 import { getDocument } from "@/lib/reference/document";
@@ -25,6 +26,12 @@ export default async function proxy(request: NextRequest) {
   // The browser's analytics, at /ingest, are passed on to PostHog first, with nothing of the visitor's but what
   // describes their body (@harbinger/config/analytics).
   const { pathname, search } = request.nextUrl;
+  // Only through Cloudflare, by the origin secret it sends: around it, refused with enforce, logged with report. Fly's
+  // checks (the probes) are always served (@harbinger/config/origin).
+  const refused = originRefusal(request.headers, pathname, originLock(process.env));
+  if (refused) {
+    return refused;
+  }
   const analytics = analyticsSettings(process.env);
   const ingest = analytics && ingestTarget(pathname, search, analytics);
   if (ingest) {
