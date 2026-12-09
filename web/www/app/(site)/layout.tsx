@@ -4,13 +4,13 @@ import { Suspense, type ReactNode } from "react";
 
 import { comingSoon, loadEnvironment, siteUrls } from "@harbinger/config";
 import { ThemeToggle } from "@harbinger/ui/components/theme-toggle";
-import { Wordmark } from "@harbinger/ui/components/wordmark";
 import { buttonVariants } from "@harbinger/ui/components/ui/button";
 import { Skeleton } from "@harbinger/ui/components/ui/skeleton";
 
 import { AccountMenu } from "@/app/_shell/account-menu";
 
 import { Footer } from "./footer";
+import { SiteLogo } from "./site-logo";
 import { SiteMenu } from "./site-menu";
 import { accountOf } from "@/lib/account";
 import { currentUser } from "@/lib/api";
@@ -22,7 +22,7 @@ export default function SiteLayout({ children }: LayoutProps<"/">) {
   return (
     <>
       <header className="border-b">
-        {/* The wordmark is in the fallback too, so only the links and actions stream in beside it. */}
+        {/* The logo is in the fallback too, so only the links and actions stream in beside it. */}
         <Suspense fallback={<HeaderRow actions={<Skeleton className="h-9 w-44" />} />}>
           <Header />
         </Suspense>
@@ -35,12 +35,13 @@ export default function SiteLayout({ children }: LayoutProps<"/">) {
   );
 }
 
-// The wordmark with the site's links beside it, and what's yours (signing in or up, or your account) on the right.
+// The logo with the site's links beside it, and what's yours (signing in or up, or your account) on the right. The logo
+// is the full lockup from sm up and the mark alone on a phone (SiteLogo), in a link a finger's 44 pixels square there.
 function HeaderRow({ nav, actions }: { nav?: ReactNode; actions: ReactNode }) {
   return (
     <div className="mx-auto flex h-header-row max-w-page items-center gap-6 px-4 md:px-6">
-      <Link href="/" className="flex text-3xl">
-        <Wordmark />
+      <Link href="/" className="flex items-center text-3xl max-sm:-ms-2 max-sm:size-11 max-sm:justify-center">
+        <SiteLogo />
       </Link>
       {nav}
       <div className="ms-auto flex items-center gap-2">{actions}</div>
@@ -48,7 +49,7 @@ function HeaderRow({ nav, actions }: { nav?: ReactNode; actions: ReactNode }) {
   );
 }
 
-// Beside the wordmark, what the site has (lib/marketing.ts) and the docs. On the right, signing in or up and the theme,
+// Beside the logo, what the site has (lib/marketing.ts) and the docs. On the right, signing in or up and the theme,
 // or, signed in, the theme and your account menu: the same one a workspace's sidebar has (AccountMenu), so the header
 // is the same on every page you're signed in on, making a workspace included. Only the theme before launch. Read as
 // the page is served: one image runs in every environment.
