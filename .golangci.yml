@@ -1,0 +1,69 @@
+# golangci-lint's checks, run by `make lint-go` locally and in CI (docs/engineering/landing-changes.md#the-go-checks).
+# Each linter is here for a reason, written beside it; one that isn't is in the docs, with why. An exclusion is as
+# narrow as it can be, with its reason: never a whole path.
+version: "2"
+
+linters:
+  # errcheck, govet, ineffassign, staticcheck and unused, then those below.
+  default: standard
+  enable:
+    # A []any passed as one argument to a ...any, such as a logger's: almost always a missing "...".
+    - asasalint
+    # Unicode that reads differently than it runs (Trojan Source).
+    - bidichk
+    # A loop variable copied for Go 1.21's sake, which Go 1.22 made needless.
+    - copyloopvar
+    # Two durations multiplied together, which is never a duration.
+    - durationcheck
+    # Sentinel errors named ErrX and error types XError, as the standard library does.
+    - errname
+    # A context wrapped again on every turn of a loop, growing a chain that never shrinks.
+    - fatcontext
+    # A type assertion without its ok, which panics on the wrong type.
+    - forcetypeassert
+    # A //go: directive that's misspelled or spaced, and so silently ignored.
+    - gocheckcompilerdirectives
+    # A counting loop that range over an int says more plainly.
+    - intrange
+    # An iota const block mixing in values that aren't iota's, which shifts them.
+    - iotamixing
+    # A slice made with a length, then appended to, leaving zero values at its front.
+    - makezero
+    # Misspelled English in comments and strings.
+    - misspell
+    # The modernize analyzers, as go fix runs them, here so an editor shows them as you write.
+    - modernize
+    # A //nolint must name its linter and say why; one that suppresses nothing is reported.
+    - nolintlint
+    # A URL's host and port joined with Sprintf, which breaks on IPv6: net.JoinHostPort.
+    - nosprintfhostport
+    # A declaration shadowing a predeclared identifier (len, new, error).
+    - predeclared
+    # Another package's variable reassigned (io.EOF = ...).
+    - reassign
+    # pgx's rows: Err checked after the loop, so a failure mid-read isn't taken for the end.
+    - rowserrcheck
+    # pgx's rows closed, so the connection goes back to the pool.
+    - sqlclosecheck
+    # A conversion to the type the value already has.
+    - unconvert
+    # The standard library's names for methods and statuses (http.MethodGet, http.StatusOK), not literals.
+    - usestdlibvars
+    # An assignment whose value is overwritten before it's read.
+    - wastedassign
+
+  settings:
+    govet:
+      # Every analyzer vet has, not only go vet's defaults, but two:
+      # - fieldalignment orders struct fields for size, not for reading, and none of ours is hot enough to need it.
+      # - shadow reports every `err :=` in an inner scope, the idiom, far more often than a mistake.
+      enable-all: true
+      disable:
+        - fieldalignment
+        - shadow
+    nolintlint:
+      require-explanation: true
+      require-specific: true
+    rowserrcheck:
+      packages:
+        - github.com/jackc/pgx/v5
