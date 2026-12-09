@@ -11,8 +11,8 @@ import (
 )
 
 // The metadata a client reads to find how to authorize (docs/engineering/apps.md#endpoints): the authorization
-// server's (RFC 8414), and the REST API's as a protected resource (RFC 9728). Every URL in
-// them is built from the API's public URL, never from a request's Host, so a request can't make them point elsewhere.
+// server's (RFC 8414), and the REST API's as a protected resource (RFC 9728). Every URL in them is built from the
+// API's public URL, never from a request's Host, so a request can't make them point elsewhere.
 const AuthorizationServerMetadataPath = "/.well-known/oauth-authorization-server"
 
 // The authorization server's endpoints on the API.
@@ -42,6 +42,7 @@ func (s *Service) resourceURL(r auth.Resource) string {
 func (s *Service) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET "+AuthorizationServerMetadataPath, s.authorizationServerMetadata)
 	mux.HandleFunc("GET "+httpapi.ResourceMetadataPath(s.publicURL), s.resourceMetadata(auth.ResourceAPI))
+	mux.HandleFunc("POST "+TokenPath, s.token)
 }
 
 // oauthScopes are the scopes an OAuth access token may hold, by name.

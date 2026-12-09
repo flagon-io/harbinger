@@ -121,6 +121,37 @@ func (q *Queries) ClientByClientID(ctx context.Context, clientID string) (Client
 	return i, err
 }
 
+const clientByID = `-- name: ClientByID :one
+SELECT client_id, client_type FROM apps.clients WHERE id = $1
+`
+
+type ClientByIDRow struct {
+	ClientID   string
+	ClientType string
+}
+
+func (q *Queries) ClientByID(ctx context.Context, id uuid.UUID) (ClientByIDRow, error) {
+	row := q.db.QueryRow(ctx, clientByID, id)
+	var i ClientByIDRow
+	err := row.Scan(&i.ClientID, &i.ClientType)
+	return i, err
+}
+
+const createAccessToken = `-- name: CreateAccessToken :exec
+INSERT INTO apps.access_tokens (token_hash, family_id, scopes) VALUES ($1, $2, $3)
+`
+
+type CreateAccessTokenParams struct {
+	TokenHash []byte
+	FamilyID  uuid.UUID
+	Scopes    []string
+}
+
+func (q *Queries) CreateAccessToken(ctx context.Context, arg CreateAccessTokenParams) error {
+	_, err := q.db.Exec(ctx, createAccessToken, arg.TokenHash, arg.FamilyID, arg.Scopes)
+	return err
+}
+
 const createAuthorization = `-- name: CreateAuthorization :one
 INSERT INTO apps.authorizations (client_id, app_version_id, scopes, workspace_mode)
 VALUES ($1, $2, $3, $4)
@@ -215,6 +246,46 @@ func (q *Queries) CreateAuthorizationRequest(ctx context.Context, arg CreateAuth
 	return i, err
 }
 
+const createRefreshToken = `-- name: CreateRefreshToken :exec
+INSERT INTO apps.refresh_tokens (token_hash, family_id, scopes) VALUES ($1, $2, $3)
+`
+
+type CreateRefreshTokenParams struct {
+	TokenHash []byte
+	FamilyID  uuid.UUID
+	Scopes    []string
+}
+
+func (q *Queries) CreateRefreshToken(ctx context.Context, arg CreateRefreshTokenParams) error {
+	_, err := q.db.Exec(ctx, createRefreshToken, arg.TokenHash, arg.FamilyID, arg.Scopes)
+	return err
+}
+
+const createTokenFamily = `-- name: CreateTokenFamily :one
+INSERT INTO apps.token_families (authorization_id, user_id, client_id, resource)
+VALUES ($1, $2, $3, $4)
+RETURNING id
+`
+
+type CreateTokenFamilyParams struct {
+	AuthorizationID uuid.UUID
+	UserID          uuid.UUID
+	ClientID        uuid.UUID
+	Resource        string
+}
+
+func (q *Queries) CreateTokenFamily(ctx context.Context, arg CreateTokenFamilyParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, createTokenFamily,
+		arg.AuthorizationID,
+		arg.UserID,
+		arg.ClientID,
+		arg.Resource,
+	)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const deleteAuthorizationRequest = `-- name: DeleteAuthorizationRequest :exec
 DELETE FROM apps.authorization_requests WHERE id = $1
 `
@@ -263,6 +334,29 @@ func (q *Queries) LiveAuthorization(ctx context.Context, arg LiveAuthorizationPa
 	return i, err
 }
 
+const liveAuthorizationByID = `-- name: LiveAuthorizationByID :one
+SELECT id, user_id, client_id, app_version_id, scopes, workspace_mode, created_at, updated_at, last_used_at, revoked_at FROM apps.authorizations WHERE id = $1 AND revoked_at IS NULL
+`
+
+// As its person (database.AsUser).
+func (q *Queries) LiveAuthorizationByID(ctx context.Context, id uuid.UUID) (AppsAuthorization, error) {
+	row := q.db.QueryRow(ctx, liveAuthorizationByID, id)
+	var i AppsAuthorization
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.ClientID,
+		&i.AppVersionID,
+		&i.Scopes,
+		&i.WorkspaceMode,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.LastUsedAt,
+		&i.RevokedAt,
+	)
+	return i, err
+}
+
 const lockAuthorizationRequest = `-- name: LockAuthorizationRequest :one
 SELECT id, user_id, client_id, app_version_id, redirect_uri, scopes, resource, state, code_challenge, created_at, expires_at FROM apps.authorization_requests WHERE id = $1 AND expires_at > now() FOR UPDATE
 `
@@ -283,6 +377,32 @@ func (q *Queries) LockAuthorizationRequest(ctx context.Context, id uuid.UUID) (A
 		&i.CodeChallenge,
 		&i.CreatedAt,
 		&i.ExpiresAt,
+	)
+	return i, err
+}
+
+const lockCode = `-- name: LockCode :one
+SELECT id, code_hash, authorization_id, user_id, client_id, redirect_uri, code_challenge, scopes, resource, created_at, expires_at, used_at, family_id FROM apps.authorization_codes WHERE code_hash = $1 FOR UPDATE
+`
+
+// A code by its hash, whoever's it is, held until the exchange's transaction ends.
+func (q *Queries) LockCode(ctx context.Context, codeHash []byte) (AppsAuthorizationCode, error) {
+	row := q.db.QueryRow(ctx, lockCode, codeHash)
+	var i AppsAuthorizationCode
+	err := row.Scan(
+		&i.ID,
+		&i.CodeHash,
+		&i.AuthorizationID,
+		&i.UserID,
+		&i.ClientID,
+		&i.RedirectUri,
+		&i.CodeChallenge,
+		&i.Scopes,
+		&i.Resource,
+		&i.CreatedAt,
+		&i.ExpiresAt,
+		&i.UsedAt,
+		&i.FamilyID,
 	)
 	return i, err
 }
@@ -380,6 +500,15 @@ func (q *Queries) RedirectURIs(ctx context.Context, clientID uuid.UUID) ([]strin
 	return items, nil
 }
 
+const revokeTokenFamily = `-- name: RevokeTokenFamily :exec
+UPDATE apps.token_families SET revoked_at = now() WHERE id = $1 AND revoked_at IS NULL
+`
+
+func (q *Queries) RevokeTokenFamily(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, revokeTokenFamily, id)
+	return err
+}
+
 const updateAuthorization = `-- name: UpdateAuthorization :exec
 UPDATE apps.authorizations
 SET scopes = $1, workspace_mode = $2, app_version_id = $3, updated_at = now()
@@ -400,5 +529,19 @@ func (q *Queries) UpdateAuthorization(ctx context.Context, arg UpdateAuthorizati
 		arg.AppVersionID,
 		arg.ID,
 	)
+	return err
+}
+
+const useCode = `-- name: UseCode :exec
+UPDATE apps.authorization_codes SET used_at = now(), family_id = $1 WHERE id = $2
+`
+
+type UseCodeParams struct {
+	FamilyID *uuid.UUID
+	ID       uuid.UUID
+}
+
+func (q *Queries) UseCode(ctx context.Context, arg UseCodeParams) error {
+	_, err := q.db.Exec(ctx, useCode, arg.FamilyID, arg.ID)
 	return err
 }
