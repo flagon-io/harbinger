@@ -54,6 +54,7 @@ import {
 
 import { type Account, AccountAvatar, AccountMenuRoot, AccountName } from "@/app/_shell/account-menu";
 import { HomeCrumb } from "@/app/_shell/home-crumb";
+import { CollapseButton } from "@/app/_shell/collapse-button";
 import { SidebarScroll } from "@/app/_shell/sidebar-scroll";
 import { SoonItem } from "@/app/_shell/soon";
 import { NewWorkspaceMark, WorkspaceMark } from "@/app/_shell/workspace-mark";
@@ -156,7 +157,10 @@ export function SettingsSidebar({ header, footer }: { header: ReactNode; footer:
           ))}
         </nav>
       </SidebarScroll>
-      <SidebarFooter>{footer}</SidebarFooter>
+      <SidebarFooter>
+        <CollapseButton />
+        {footer}
+      </SidebarFooter>
       <SidebarResizeHandle />
     </Sidebar>
   );
@@ -233,15 +237,15 @@ export function OpenWorkspace({ workspaces }: { workspaces: Workspace[] }) {
   );
 }
 
-// The page's header, inside the inset: the sidebar's button, then where you are: Harbinger's mark (the way home),
-// Settings and the page.
+// The page's header, inside the inset: on a phone the sidebar's button, then where you are: Harbinger's mark (the way
+// home), Settings and the page. On a desktop the sidebar collapses from its foot (CollapseButton).
 export function SettingsBar() {
   const pathname = usePathname();
   const section = currentSection(settingsGroups, ROOT, pathname);
   return (
     <header className="flex h-header-row shrink-0 items-center gap-2 border-b px-4 md:px-6">
-      <SidebarTrigger className="-ms-1.5 max-md:-ms-2.5 max-md:size-11" />
-      <Separator orientation="vertical" className="me-1 data-vertical:h-4 data-vertical:self-center" />
+      <SidebarTrigger className="-ms-2.5 size-11 md:hidden" />
+      <Separator orientation="vertical" className="me-1 md:hidden data-vertical:h-4 data-vertical:self-center" />
       <Breadcrumb className="min-w-0">
         <BreadcrumbList className="flex-nowrap">
           <HomeCrumb />

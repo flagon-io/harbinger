@@ -1,14 +1,6 @@
 "use client";
 
-import {
-  ArrowUpRightIcon,
-  BlocksIcon,
-  ChevronsUpDownIcon,
-  type LucideIcon,
-  PanelLeftCloseIcon,
-  PanelLeftOpenIcon,
-  XIcon,
-} from "lucide-react";
+import { ArrowUpRightIcon, BlocksIcon, ChevronsUpDownIcon, type LucideIcon, XIcon } from "lucide-react";
 import Link from "next/link";
 import { useParams, usePathname } from "next/navigation";
 import { Fragment, type ReactNode } from "react";
@@ -38,6 +30,7 @@ import {
 } from "@harbinger/ui/components/ui/sidebar";
 
 import { type Account, AccountAvatar, AccountMenuRoot, AccountName } from "@/app/_shell/account-menu";
+import { CollapseButton } from "@/app/_shell/collapse-button";
 import { HomeCrumb } from "@/app/_shell/home-crumb";
 import { SidebarScroll } from "@/app/_shell/sidebar-scroll";
 import { SoonItem } from "@/app/_shell/soon";
@@ -126,7 +119,7 @@ export function WorkspaceSidebar({ header, footer, docs }: { header: ReactNode; 
         </nav>
       </SidebarScroll>
       <SidebarFooter>
-        {!isMobile && <CollapseButton />}
+        <CollapseButton />
         {footer}
       </SidebarFooter>
       <SidebarResizeHandle />
@@ -185,25 +178,6 @@ function ModulesEmpty() {
         Modules add what your business works with. They come later.
       </p>
     </SidebarGroup>
-  );
-}
-
-// Collapsing the sidebar, at its foot just above your account, which keeps the corner: the button's icon sits in the
-// sidebar's icon column, so it stays exactly where it was whether the sidebar is open or collapsed, and never moves
-// with the page's header. A desktop's only:
-// on a phone the sidebar is a sheet, opened from the header and closed beside the switcher.
-function CollapseButton() {
-  const { open, toggleSidebar } = useSidebar();
-  const label = open ? "Collapse sidebar" : "Expand sidebar";
-  return (
-    <SidebarMenu>
-      <SidebarMenuItem>
-        <SidebarMenuButton tooltip={label} aria-expanded={open} onClick={toggleSidebar}>
-          {open ? <PanelLeftCloseIcon /> : <PanelLeftOpenIcon />}
-          <span>{label}</span>
-        </SidebarMenuButton>
-      </SidebarMenuItem>
-    </SidebarMenu>
   );
 }
 

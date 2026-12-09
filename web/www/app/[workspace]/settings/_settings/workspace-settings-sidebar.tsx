@@ -39,6 +39,8 @@ import {
   useSidebar,
 } from "@harbinger/ui/components/ui/sidebar";
 
+import { CollapseButton } from "@/app/_shell/collapse-button";
+import { HomeCrumb } from "@/app/_shell/home-crumb";
 import { SidebarScroll } from "@/app/_shell/sidebar-scroll";
 import { SoonItem } from "@/app/_shell/soon";
 import { currentSection, type SectionGroup } from "@/lib/sections";
@@ -127,7 +129,10 @@ export function WorkspaceSettingsSidebar({ header, footer }: { header: ReactNode
           ))}
         </nav>
       </SidebarScroll>
-      <SidebarFooter>{footer}</SidebarFooter>
+      <SidebarFooter>
+        <CollapseButton />
+        {footer}
+      </SidebarFooter>
       <SidebarResizeHandle />
     </Sidebar>
   );
@@ -156,17 +161,19 @@ export function BackToWorkspace({ name }: { name: ReactNode }) {
   );
 }
 
-// The page's header, inside the inset: the sidebar's button, then where you are: the workspace, Settings, the page.
+// The page's header, inside the inset: on a phone the sidebar's button, then where you are: Harbinger's mark (the way
+// home), the workspace, Settings, the page, as every other header in the product has it.
 export function WorkspaceSettingsBar({ workspace }: { workspace: ReactNode }) {
   const slug = useSlug();
   const pathname = usePathname();
   const section = currentSection(workspaceSettingsGroups(slug), `/${slug}/settings`, pathname);
   return (
     <header className="flex h-header-row shrink-0 items-center gap-2 border-b px-4 md:px-6">
-      <SidebarTrigger className="-ms-1.5 max-md:-ms-2.5 max-md:size-11" />
-      <Separator orientation="vertical" className="me-1 data-vertical:h-4 data-vertical:self-center" />
+      <SidebarTrigger className="-ms-2.5 size-11 md:hidden" />
+      <Separator orientation="vertical" className="me-1 md:hidden data-vertical:h-4 data-vertical:self-center" />
       <Breadcrumb className="min-w-0">
         <BreadcrumbList className="flex-nowrap">
+          <HomeCrumb />
           <BreadcrumbItem className="min-w-0 max-sm:hidden">
             <BreadcrumbLink className="truncate" render={<Link href={`/${slug}`} />}>
               {workspace}
