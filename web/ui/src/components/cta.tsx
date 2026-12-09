@@ -19,7 +19,7 @@ const variants: Record<CtaVariant, string> = {
 
 /**
  * A call to action, for a link on the pages about Harbinger: shadcn's button at the brand's louder intensity (the cta
- * utility: its further slant, and its label's case and tracking), a finger's 44 pixels tall, bold, with a heavy
+ * utility: its deeper cut corners, and its label's case and tracking), a finger's 44 pixels tall, bold, with a heavy
  * border. The primary is the signal; the secondary is outlined in the text's color, and on the band, in the band's
  * text color. shadcn's sizes stop at 40 pixels and its outline is a hairline, so these are ours; the app keeps
  * shadcn's sizes.
