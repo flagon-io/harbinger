@@ -24,6 +24,27 @@ services:
       timeout: 5s
       retries: 30
 
+  # PgBouncer in transaction mode, in front of Postgres as hosted Postgres has one: the API (`make dev`) and the tests
+  # connect through it as the app role, so whatever leans on a session (a SET, a named prepared statement, a session's
+  # advisory lock) fails here first. compose/pgbouncer/pgbouncer.ini says how it's set, as strictly as the hosted one
+  # may be. Migrations and the owner's connections go straight to Postgres, as hosted. Pinned to a release: its image
+  # publishes no major or minor tags.
+  pgbouncer:
+    image: edoburu/pgbouncer:v1.26.1-p0
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${HARBINGER_PGBOUNCER_PORT:-6432}:6432"
+    volumes:
+      - ./compose/pgbouncer/pgbouncer.ini:/etc/pgbouncer/pgbouncer.ini:ro
+      - ./compose/pgbouncer/userlist.txt:/etc/pgbouncer/userlist.txt:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-p", "6432"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
   # Mailpit catches every email the API sends locally (internal/mail): read them at http://localhost:8025. Nothing
   # leaves the machine.
   mailpit:

@@ -5,6 +5,10 @@
 // HARBINGER_TEST_DATABASE_SUPERUSER_URL, or locally to
 // compose.yml's harbinger_test (`make up`). When that isn't reachable a test is skipped, except in CI, where it fails:
 // a database test that didn't run never passes there.
+//
+// The app role connects through compose.yml's PgBouncer, in transaction mode, as the API does hosted: a test that
+// leans on a session fails here, not in production. The owner and the superuser go straight to Postgres, as
+// migrations do.
 package databasetest
 
 import (
@@ -24,7 +28,7 @@ import (
 
 const (
 	localOwnerURL = "postgres://harbinger_owner:harbinger_owner@127.0.0.1:5432/harbinger_test"
-	localAppURL   = "postgres://harbinger_app:harbinger_app@127.0.0.1:5432/harbinger_test"
+	localAppURL   = "postgres://harbinger_app:harbinger_app@127.0.0.1:6432/harbinger_test"
 	localSuperURL = "postgres://postgres:postgres@127.0.0.1:5432/harbinger_test"
 )
 

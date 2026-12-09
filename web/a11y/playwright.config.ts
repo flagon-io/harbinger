@@ -12,7 +12,8 @@ import { docsProductionOrigin, origins, ports } from "./lib/servers.ts";
 // They run as APP_ENV=test, said here for each process, never assumed. The API has a database of its own,
 // harbinger_a11y_<API port>, on the test database's server (HARBINGER_TEST_DATABASE_URL and
 // HARBINGER_TEST_DATABASE_OWNER_URL, or compose.yml's), dropped and made again, empty, as the run starts
-// (internal/databasetest/freshdb), then migrated and seeded. Sharing harbinger_test made runs flaky: `make test` and
+// (internal/databasetest/freshdb), then migrated (straight to Postgres) and seeded and served (through the pooler, as
+// hosted: compose.yml's PgBouncer). Sharing harbinger_test made runs flaky: `make test` and
 // every other run reset the seeded accounts there, signing this run's people out mid-run, and the limits, tokens and
 // invitations earlier runs left behind changed what this one met. Mail and the breached-password check are given
 // values that go nowhere, and the API runs behind a proxy on a closed port (lib/api.ts), so no request leaves the
@@ -37,7 +38,7 @@ const apiEnv = {
   PUBLIC_URL: origins.api,
   MCP_PUBLIC_URL: `${origins.api}/mcp`,
   DATABASE_URL: ownDatabase(
-    process.env.HARBINGER_TEST_DATABASE_URL || "postgres://harbinger_app:harbinger_app@127.0.0.1:5432/harbinger_test",
+    process.env.HARBINGER_TEST_DATABASE_URL || "postgres://harbinger_app:harbinger_app@127.0.0.1:6432/harbinger_test",
   ),
   DATABASE_OWNER_URL: ownDatabase(
     process.env.HARBINGER_TEST_DATABASE_OWNER_URL ||
