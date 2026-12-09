@@ -97,6 +97,40 @@ export const lockup = { markHeight: 1.06, gap: 0.28 } as const;
 export const productLockup = { space: 0.12, nudge: 0.065, lift: 0.155 } as const;
 
 /**
+ * What the lead lockup needs of the wordmark's face, Big Shoulders ExtraBold, in its cap heights (1600 of its 2000-unit
+ * em), measured from its outlines: the H's advance (1015); the A's left side bearing at its foot (38); and its
+ * shoulder, how far in from its foot its left edge is at the cap height (214), the slope the blade must clear. A new
+ * wordmark face means measuring these again.
+ */
+export const wordmarkFace = { hAdvance: 1015 / 1600, aBearing: 38 / 1600, aShoulder: 214 / 1600 } as const;
+
+/**
+ * The lead lockup, for display sizes only (Wordmark's lead): the mark as drawn, standing in for the name's H as a lead
+ * letter, then "ARBINGER". Measured in the face's cap heights:
+ *
+ * - markHeight: the mark's peak, 1.3 cap heights. At that height the blade's underside leaves the right stem at the cap
+ *   height itself and only rises from there, so the A sits under the blade, never against it.
+ * - space: from the right stem's outer edge to the A's foot, the face's own space between an H and an A (190 units,
+ *   with the wordmark's tracking), so the word keeps its rhythm.
+ */
+export const leadLockup = { markHeight: 1.3, space: 190 / 1600 } as const;
+
+/** The right stem's outer edge, in the mark's units: past it, only the blade. */
+export const markStemRight = 70;
+
+/**
+ * The lead lockup's layout, in cap heights from the mark's left edge: the mark's width; its right stem's outer edge;
+ * where the A's advance starts (its foot space past the stem, less its side bearing); and the margin after the hidden
+ * H's own advance that puts it there (less the tracking, which CSS adds after the H too, in ems).
+ */
+export function leadLayout() {
+  const scale = leadLockup.markHeight / mark.height;
+  const stemRight = markStemRight * scale;
+  const aOrigin = stemRight + leadLockup.space - wordmarkFace.aBearing;
+  return { markWidth: mark.width * scale, stemRight, aOrigin, hMargin: aOrigin - wordmarkFace.hAdvance };
+}
+
+/**
  * The app icon's geometry on a square of side size: the mark 60% of the tile wide (less inset on both sides), and
  * centered optically, halfway between its box's middle and its area's, so the stems sit in the middle and the
  * blade's point reaches out of it.
