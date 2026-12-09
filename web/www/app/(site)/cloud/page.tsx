@@ -46,7 +46,7 @@ export default function Cloud() {
       <PageHero
         eyebrow="Harbinger Cloud"
         title="We run it. You run your business."
-        lede="Harbinger Cloud is the platform hosted by the people who build it. The same open source code, without the servers, the upgrades or the pager."
+        lede="Harbinger Cloud is the whole suite, hosted by the people who build it: every module, every integration and every feature, without the servers, the upgrades or the pager."
       >
         <Link href="/signup" className={buttonVariants({ size: "lg" })}>
           Get started
@@ -59,7 +59,7 @@ export default function Cloud() {
         id="handled"
         eyebrow="What we handle"
         title="The work around the work."
-        lede="Running a platform well is a job of its own. On Cloud, it's ours."
+        lede="Running a business suite well is a job of its own. On Cloud, it's ours."
       >
         <Points items={handled} />
       </Section>
@@ -67,13 +67,14 @@ export default function Cloud() {
         id="why"
         eyebrow="Why Cloud"
         title="Same code, less to carry."
-        lede="Cloud isn't a different product. It's the open source platform, operated for you, and it's what pays for the open source project."
+        lede="Cloud isn't a different product. It's the open source suite, operated for you, and it's what pays for the open source project."
         muted
       >
         <div className="max-w-measure">
           <Checklist
             items={[
-              "No edition with features held back: Cloud and self-hosted run the same code.",
+              "Every feature on every plan, single sign-on included: Cloud and self-hosted run the same code.",
+              "Integrations included, so it works beside the tools you already have from the first day.",
               "Make a workspace in a minute, and invite your team when you're ready.",
               "Pricing is being worked out, and will be published before Cloud opens to everyone.",
             ]}
@@ -83,7 +84,7 @@ export default function Cloud() {
       <Related
         links={[
           { href: "/pricing", title: "Pricing", line: "Cloud's plans, and self-hosting, side by side." },
-          { href: "/platform", title: "Platform", line: "What the core gives you, and how modules sit on top." },
+          { href: "/platform", title: "Product", line: "Every module, area by area, and how far along each is." },
           { href: "/open-source", title: "Self-host instead", line: "Run the same code on your own servers." },
         ]}
       />
