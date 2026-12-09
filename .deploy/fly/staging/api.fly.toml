@@ -30,15 +30,16 @@ kill_timeout = 15
   # (docs/engineering/observability.md).
   POSTHOG_HOST = "https://us.i.posthog.com"
   PORT = "8080"
-  # Where the client's address comes from (docs/engineering/deployment.md#the-edge): the header Fly's proxy sets.
-  # Nothing but Fly's proxy and the private network reaches a Machine, so every connection is trusted to set it; the
-  # app's calls over Flycast forward their person with INTERNAL_TOKEN (a secret) instead.
-  CLIENT_IP_HEADER = "Fly-Client-IP"
+  # Where the client's address comes from (docs/engineering/deployment.md#the-edge): the header Cloudflare names the
+  # visitor in. The lock below refuses every request that didn't pass Cloudflare, and nothing but Fly's proxy and the
+  # private network reaches a Machine, so every connection is trusted to set it; the app's calls over Flycast forward
+  # their person with INTERNAL_TOKEN (a secret) instead.
+  CLIENT_IP_HEADER = "CF-Connecting-IP"
   TRUSTED_PROXIES = "0.0.0.0/0,::/0"
   # The origin lock: only requests through Cloudflare, which sends the environment's ORIGIN_SECRET (a secret) in
   # ORIGIN_SECRET_HEADER, are served. report serves the rest too and logs each with origin_lock; enforce refuses
   # them, 403. The probes and the app's calls, with INTERNAL_TOKEN, are let through either way.
-  ORIGIN_LOCK = "report"
+  ORIGIN_LOCK = "enforce"
   ORIGIN_SECRET_HEADER = "Harbinger-Origin-Secret"
   # Resend sends it (RESEND_API_KEY, a secret), from a domain verified there.
   MAIL_FROM = "Harbinger <hey@useharbinger.dev>"
