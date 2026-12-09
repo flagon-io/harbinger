@@ -296,6 +296,25 @@ test.describe("signed in", () => {
     ).toEqual([]);
   });
 
+  // Your settings are told apart from a workspace where a workspace names itself: the way back to the workspace you
+  // came from heads their sidebar, outside their nav, and the tab's title and the breadcrumbs say they're yours.
+  test("your settings say whose they are, and lead back to the workspace you came from", async ({ page }) => {
+    await visit(page, `${origins.app}/${workspace}`);
+    const name = (await page.getByRole("heading", { level: 1 }).textContent())?.trim();
+    expect(name).toBeTruthy();
+    await visit(page, `${origins.app}/settings`);
+    await expect(page).toHaveTitle("Profile · Your settings · Harbinger");
+    await expect(page.getByRole("navigation", { name: /breadcrumb/i })).toContainText("Your settings");
+    const back = page.getByRole("link", { name: `Back to ${name}`, exact: true }).filter({ visible: true });
+    await expect(back).toHaveCount(1);
+    await expect(
+      page.getByRole("navigation", { name: "Settings", exact: true }).getByRole("link", { name: /^Back to/ }),
+    ).toHaveCount(0);
+    await back.focus();
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(`${origins.app}/${workspace}`);
+  });
+
   // The workspace, its settings and yours are three layouts with one sidebar between them: collapsed or expanded,
   // and its width, carry from each to the others, by link, back and forward, and a reload, whatever the router held
   // of a page from before the change.

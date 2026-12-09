@@ -2,6 +2,7 @@
 
 import {
   AppWindowIcon,
+  ArrowLeftIcon,
   BellIcon,
   BuildingIcon,
   ChevronsUpDownIcon,
@@ -18,7 +19,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import type { ReactNode } from "react";
+import { type ReactNode, useSyncExternalStore } from "react";
 
 import {
   Breadcrumb,
@@ -59,6 +60,7 @@ import { SidebarScroll } from "@/app/_shell/sidebar-scroll";
 import { SoonItem } from "@/app/_shell/soon";
 import { NewWorkspaceMark, WorkspaceMark } from "@/app/_shell/workspace-mark";
 import type { Workspace } from "@/lib/api";
+import { lastWorkspaceFrom, wayBack } from "@/lib/last-workspace";
 import { currentSection, type SectionGroup } from "@/lib/sections";
 
 // Your settings' pages, as groups: you first, then who and what can reach your account (the workspaces you're in
@@ -104,24 +106,28 @@ const active = "data-active:bg-brand-tint data-active:text-brand data-active:hov
 // A menu's button while its menu is open, held down: as a workspace's sidebar draws its own.
 const opened = "data-popup-open:bg-sidebar-accent data-popup-open:text-sidebar-accent-foreground";
 
-// Your settings' sidebar (shadcn's, inset, as a workspace's is): you at the top (your account menu: the theme, the
-// docs, signing out), the pages in their groups, and, at the foot, a quiet way into any of your workspaces.
-// Collapsible to its icons on a desktop, a sheet on a phone with a way to close it and rows tall enough for a thumb;
-// going to a page closes it. header and footer are the server's, streamed in.
-export function SettingsSidebar({ header, footer }: { header: ReactNode; footer: ReactNode }) {
+// Your settings' sidebar (shadcn's, inset, as a workspace's is), headed as no workspace's is: the way back to your
+// workspaces, then you where a workspace's name would be (your account menu: the theme, the docs, signing out), the
+// pages in their groups, and, at the foot, a quiet way into any of your workspaces. Collapsible to its icons on a
+// desktop, a sheet on a phone with a way to close it beside the way back and rows tall enough for a thumb; going to a
+// page closes it. back, header and footer are the server's, streamed in.
+export function SettingsSidebar({ back, header, footer }: { back: ReactNode; header: ReactNode; footer: ReactNode }) {
   const pathname = usePathname();
   const { isMobile, setOpenMobile } = useSidebar();
   const current = currentSection(settingsGroups, ROOT, pathname);
   const close = () => isMobile && setOpenMobile(false);
   return (
     <Sidebar collapsible="icon" variant="inset">
-      <SidebarHeader className="max-md:flex-row max-md:items-center">
-        <div className="min-w-0 flex-1">{header}</div>
-        {isMobile && (
-          <Button variant="ghost" size="icon" className="size-11" aria-label="Close menu" onClick={close}>
-            <XIcon />
-          </Button>
-        )}
+      <SidebarHeader>
+        <div className="flex items-center gap-2">
+          <div className="min-w-0 flex-1">{back}</div>
+          {isMobile && (
+            <Button variant="ghost" size="icon" className="size-11" aria-label="Close menu" onClick={close}>
+              <XIcon />
+            </Button>
+          )}
+        </div>
+        {header}
       </SidebarHeader>
       <SidebarScroll>
         <nav aria-label="Settings">
@@ -166,7 +172,38 @@ export function SettingsSidebar({ header, footer }: { header: ReactNode; footer:
   );
 }
 
-// You, at the sidebar's top, opening the same account menu as everywhere else.
+// The way back to your workspaces, at the sidebar's very top: to the one you came from while you're still in it,
+// otherwise home (lib/last-workspace.ts). Quiet, a step out of your settings rather than one of their pages. last is
+// the cookie as the server read it; the browser reads it again each time the sidebar is shown, so a copy of your
+// settings the router kept from an earlier visit still goes back to where you've just been.
+export function BackToWorkspaces({ workspaces, last }: { workspaces: Workspace[]; last: string | undefined }) {
+  const { isMobile, setOpenMobile } = useSidebar();
+  const cookie = useSyncExternalStore(
+    noSubscription,
+    () => lastWorkspaceFrom(document.cookie),
+    () => last,
+  );
+  const back = wayBack(workspaces, cookie);
+  return (
+    <SidebarMenu>
+      <SidebarMenuItem>
+        <SidebarMenuButton
+          tooltip={back.label}
+          className={`${row} text-muted-foreground`}
+          render={<Link href={back.href} onClick={() => isMobile && setOpenMobile(false)} />}
+        >
+          <ArrowLeftIcon />
+          <span className="truncate">{back.label}</span>
+        </SidebarMenuButton>
+      </SidebarMenuItem>
+    </SidebarMenu>
+  );
+}
+
+// Nothing tells a page when a cookie changes; it's read again whenever the sidebar is drawn or shown.
+const noSubscription = () => () => {};
+
+// You, under the way back, opening the same account menu as everywhere else.
 export function SettingsAccount({ account, docs }: { account: Account; docs: string }) {
   const { isMobile } = useSidebar();
   return (
@@ -238,7 +275,8 @@ export function OpenWorkspace({ workspaces }: { workspaces: Workspace[] }) {
 }
 
 // The page's header, inside the inset: on a phone the sidebar's button, then where you are: Harbinger's mark (the way
-// home), Settings and the page. On a desktop the sidebar collapses from its foot (CollapseButton).
+// home), Your settings and the page, never a workspace. On a desktop the sidebar collapses from its foot
+// (CollapseButton).
 export function SettingsBar() {
   const pathname = usePathname();
   const section = currentSection(settingsGroups, ROOT, pathname);
@@ -249,7 +287,9 @@ export function SettingsBar() {
       <Breadcrumb className="min-w-0">
         <BreadcrumbList className="flex-nowrap">
           <HomeCrumb />
-          <BreadcrumbItem>{section ? "Settings" : <BreadcrumbPage>Settings</BreadcrumbPage>}</BreadcrumbItem>
+          <BreadcrumbItem className="shrink-0">
+            {section ? "Your settings" : <BreadcrumbPage>Your settings</BreadcrumbPage>}
+          </BreadcrumbItem>
           {section && (
             <>
               <BreadcrumbSeparator />

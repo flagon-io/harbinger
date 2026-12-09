@@ -39,6 +39,7 @@ import {
 
 import { CollapseButton } from "@/app/_shell/collapse-button";
 import { HomeCrumb } from "@/app/_shell/home-crumb";
+import { useRememberWorkspace } from "@/app/_shell/remember-workspace";
 import { SidebarScroll } from "@/app/_shell/sidebar-scroll";
 import { SoonItem } from "@/app/_shell/soon";
 import { currentSection, type SectionGroup } from "@/lib/sections";
@@ -72,9 +73,11 @@ const row = "max-md:h-11";
 const active = "data-active:bg-brand-tint data-active:text-brand data-active:hover:text-brand";
 
 // A workspace's settings' sidebar, in place of the workspace's own, as your settings have theirs: the way back to
-// the workspace at the top, the pages in their groups, and you at the foot. header and footer are the server's.
+// the workspace at the top, the pages in their groups, and you at the foot. It notes the workspace as the one you were
+// last in, as the workspace's own sidebar does. header and footer are the server's.
 export function WorkspaceSettingsSidebar({ header, footer }: { header: ReactNode; footer: ReactNode }) {
   const slug = useSlug();
+  useRememberWorkspace(slug);
   const pathname = usePathname();
   const { isMobile, setOpenMobile } = useSidebar();
   const groups = workspaceSettingsGroups(slug);

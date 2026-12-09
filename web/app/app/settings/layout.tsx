@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import { Suspense } from "react";
 
@@ -6,19 +7,35 @@ import { ResizableSidebarProvider } from "@harbinger/ui/components/resizable-sid
 import { SidebarInset, SidebarMenu, SidebarMenuButton } from "@harbinger/ui/components/ui/sidebar";
 import { Skeleton } from "@harbinger/ui/components/ui/skeleton";
 import { Toaster } from "@harbinger/ui/components/ui/toast";
+import { siteName } from "@harbinger/ui/lib/metadata";
 import { parseSidebarWidth, SIDEBAR_WIDTH_COOKIE } from "@harbinger/ui/lib/sidebar-width";
 
 import { accountOf } from "@/lib/account";
 import { currentUser, myWorkspaces, toSignIn } from "@/lib/api";
+import { LAST_WORKSPACE_COOKIE } from "@/lib/last-workspace";
 import { SIDEBAR_COOKIE, sidebarOpen } from "@/lib/nav";
 import { ApiUnavailableError } from "@/lib/result";
 
-import { OpenWorkspace, SettingsAccount, SettingsBar, SettingsSidebar } from "./_settings/settings-sidebar";
+import {
+  BackToWorkspaces,
+  OpenWorkspace,
+  SettingsAccount,
+  SettingsBar,
+  SettingsSidebar,
+} from "./_settings/settings-sidebar";
 import { StepUpProvider } from "./_settings/step-up";
 
+// "Profile · Your settings · Harbinger": every page's title says whose it is.
+export const metadata: Metadata = {
+  title: { default: "Your settings", template: `%s · Your settings · ${siteName}` },
+};
+
 // Your settings: yours, across every workspace you're in, never one workspace's. Framed as a workspace is, a sidebar
-// beside the page (the same shadcn sidebar, its state in the same cookie), with you at its top, the pages in groups,
-// and a quiet way into your workspaces at its foot.
+// beside the page (the same shadcn sidebar, its state in the same cookie), and told apart from one wherever a
+// workspace would name itself: the way back to your workspaces and then you at the sidebar's top, where a workspace's
+// name would be; Your settings in the breadcrumbs and the tab's title; and over each page's title, in the brand's
+// signal, that it's yours in every workspace. The pages are in groups, and a quiet way into your workspaces is at the
+// sidebar's foot.
 //
 // The frame is drawn at once, from the address and the sidebar's cookie alone; who you are and your workspaces stream
 // into it. Anyone signed out goes to sign in. Each page reads what it shows, its loading.tsx standing in while it
@@ -35,6 +52,11 @@ export default async function SettingsLayout({ children }: LayoutProps<"/setting
       data-private
     >
       <SettingsSidebar
+        back={
+          <Suspense fallback={<RowSkeleton />}>
+            <Back last={jar.get(LAST_WORKSPACE_COOKIE)?.value} />
+          </Suspense>
+        }
         header={
           <Suspense fallback={<RowSkeleton large />}>
             <Account docs={docs} />
@@ -49,6 +71,7 @@ export default async function SettingsLayout({ children }: LayoutProps<"/setting
       <SidebarInset>
         <SettingsBar />
         <div id="content" className="mx-auto flex w-full max-w-4xl min-w-0 flex-1 flex-col p-4 md:p-8">
+          <p className="mb-2 text-xs font-semibold tracking-widest text-brand uppercase">Yours, in every workspace</p>
           <Toaster>
             <StepUpProvider account={currentUser().then((user) => user && accountOf(user))}>{children}</StepUpProvider>
           </Toaster>
@@ -77,24 +100,37 @@ async function Account({ docs }: { docs: string }) {
   return user ? <SettingsAccount account={accountOf(user)} docs={docs} /> : null;
 }
 
+// The sidebar's very top: the way back to the workspace you came from (last), while you're still in it; home
+// otherwise, the API unable to list them included.
+async function Back({ last }: { last: string | undefined }) {
+  if (!(await currentUser())) {
+    return null;
+  }
+  return <BackToWorkspaces workspaces={await workspacesOrNone()} last={last} />;
+}
+
 // The sidebar's foot: your workspaces to open. With the API unable to list them, still the way to make one.
 async function Workspaces() {
   if (!(await currentUser())) {
     return null;
   }
-  let workspaces: Awaited<ReturnType<typeof myWorkspaces>> = [];
+  return <OpenWorkspace workspaces={await workspacesOrNone()} />;
+}
+
+// Your workspaces, or none while the API can't list them.
+async function workspacesOrNone(): Promise<Awaited<ReturnType<typeof myWorkspaces>>> {
   try {
-    workspaces = await myWorkspaces();
+    return await myWorkspaces();
   } catch (err) {
     if (!(err instanceof ApiUnavailableError)) {
       throw err;
     }
+    return [];
   }
-  return <OpenWorkspace workspaces={workspaces} />;
 }
 
 // A row of the sidebar while it loads, the size it will be, open or collapsed to its icon: large for you, with your
-// avatar; the foot's row otherwise.
+// avatar; the way back's or the foot's otherwise.
 function RowSkeleton({ large = false }: { large?: boolean }) {
   return (
     <SidebarMenu>
