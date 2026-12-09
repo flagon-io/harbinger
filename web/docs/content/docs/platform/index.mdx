@@ -1,0 +1,19 @@
+---
+title: The platform
+description: The core every module builds on, and that knows no domain of its own.
+kind: explanation
+owner: "@syntaqx"
+reviewed: 2026-12-08
+---
+
+The core knows no domain. A domain's words, a deal, an invoice, a stock count, live in its module, never in the core. That
+keeps the core the same for every business, and every module free to be exactly what its business needs.
+
+## Tenants
+
+Each business is a tenant, and its data is its own. Isolation is enforced by the database itself, not only by the
+code: a query that forgets its tenant sees nothing at all.
+
+## The API and webhooks
+
+Everything Harbinger does is in its API, and every change is announced by a webhook. See [the API](/api).

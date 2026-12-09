@@ -1,0 +1,341 @@
+// What every web app here shares about where it runs: which environment, checked at boot, and the headers every
+// response carries because of it.
+
+/** The environments, always written out in full ("production", never "prod"). */
+export const environments = ["local", "test", "staging", "production"] as const;
+export type Environment = (typeof environments)[number];
+
+/**
+ * Reads APP_ENV and the settings an app names as required, and throws, so the app refuses to start, when any is
+ * missing. APP_ENV has no default. A required setting may be left out only locally, where the app falls back to its
+ * own local value.
+ */
+export function loadEnvironment(
+  env: Record<string, string | undefined>,
+  required: readonly string[] = [],
+): Environment {
+  const appEnv = env.APP_ENV;
+  if (!appEnv) {
+    throw new Error(`APP_ENV is not set: one of ${environments.join(", ")}`);
+  }
+  if (!(environments as readonly string[]).includes(appEnv)) {
+    throw new Error(`APP_ENV "${appEnv}" is not one of ${environments.join(", ")}`);
+  }
+  if (appEnv !== "local") {
+    const missing = required.filter((name) => !env[name]);
+    if (missing.length > 0) {
+      // Names only: a setting's value is never printed.
+      throw new Error(`not set in ${appEnv}: ${missing.join(", ")}`);
+    }
+  }
+  return appEnv as Environment;
+}
+
+/**
+ * The headers on every response. The security baseline goes everywhere. Everywhere but production also gets
+ * noindex, so staging never shows up in search. That comes from APP_ENV when the app runs, never from a file someone
+ * has to remember to change, and robots.txt never disallows crawling, which would stop crawlers reading the noindex.
+ */
+export function responseHeaders(environment: Environment): Record<string, string> {
+  const headers: Record<string, string> = {
+    "Strict-Transport-Security": "max-age=63072000; includeSubDomains",
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "strict-origin-when-cross-origin",
+    "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
+    "Cross-Origin-Opener-Policy": "same-origin",
+    "Cross-Origin-Resource-Policy": "same-origin",
+  };
+  if (environment !== "production") {
+    headers["X-Robots-Tag"] = "noindex";
+  }
+  return headers;
+}
+
+/**
+ * Where a request to a www. host belongs: the same path and query on the bare domain, over HTTPS. The bare domain is
+ * canonical (useharbinger.com, never www.useharbinger.com), so each page has one address. Returns null for any other
+ * host, so a request to the bare domain, or a health check to the Machine's own address, is never redirected.
+ */
+export function wwwRedirect(host: string | null, pathAndQuery: string): string | null {
+  const name = (host ?? "").toLowerCase();
+  if (!name.startsWith("www.") || name.length <= "www.".length) {
+    return null;
+  }
+  return `https://${name.slice("www.".length)}${pathAndQuery}`;
+}
+
+/**
+ * Whether the docs show the team's own sections (Engineering, Design) beside the public ones: everywhere but
+ * production. Decided as each request is served, from the environment the server runs in, never at build time: one
+ * image runs in every environment.
+ */
+export function teamDocsEnabled(environment: Environment): boolean {
+  return environment !== "production";
+}
+
+/**
+ * Whether the app is closed until launch, from COMING_SOON: www and the docs show the coming-soon page at / and send
+ * every other page there. Production must say which, "true" or "false", with no default, so it never opens by a
+ * setting someone forgot; elsewhere it's off unless set. Anything but true or false is a mistake, and throws.
+ */
+export function comingSoon(env: Record<string, string | undefined>): boolean {
+  const value = env.COMING_SOON;
+  if (value === "true") return true;
+  if (value === "false") return false;
+  if (value) throw new Error("COMING_SOON is neither true nor false");
+  if (loadEnvironment(env) === "production") {
+    throw new Error("COMING_SOON is not set in production: true until launch, then false");
+  }
+  return false;
+}
+
+/** The web apps' liveness probe, Fly's health check: it answers from the process alone and touches nothing else. */
+export const livenessPath = "/livez";
+
+/** What crawlers, browsers and launchers read at the site's root, served as they are even while it's coming soon. */
+const siteFiles = ["/robots.txt", "/sitemap.xml", "/manifest.webmanifest", "/icon.svg", "/apple-icon"];
+
+/**
+ * Where a request goes while the app is coming soon: every page to /, the coming-soon page, for now (307, so nothing
+ * remembers it). Null for / itself, for what the page is built from (Next's assets), for what crawlers, browsers and
+ * launchers read (robots.txt, the sitemap, the manifest and the icons), and for the liveness probe, which must answer
+ * whether or not the app is open.
+ */
+export function comingSoonRedirect(pathname: string): string | null {
+  if (
+    pathname === "/" ||
+    pathname.startsWith("/_next/") ||
+    pathname === "/favicon.ico" ||
+    pathname === livenessPath ||
+    pathname.startsWith("/icons/") ||
+    siteFiles.includes(pathname)
+  ) {
+    return null;
+  }
+  return "/";
+}
+
+/**
+ * robots.txt, for a site at origin. Crawling is allowed in every environment: what keeps staging out of search is the
+ * noindex every response carries outside production (responseHeaders), and a crawler that robots.txt turned away
+ * would never fetch a page to read it, so a URL linked from elsewhere could still be listed, without its content.
+ * Production alone points crawlers at its sitemap; elsewhere there's nothing to index.
+ */
+export function robotsRules(
+  environment: Environment,
+  origin: string,
+): { rules: { userAgent: string; allow: string }[]; sitemap?: string } {
+  return {
+    rules: [{ userAgent: "*", allow: "/" }],
+    ...(environment === "production" ? { sitemap: `${origin}/sitemap.xml` } : {}),
+  };
+}
+
+/**
+ * Each environment's addresses: production on useharbinger.com, staging on useharbinger.dev, local on localhost. Links
+ * between the sites come from here, by the environment the server runs in, never written into a page.
+ */
+export function siteUrls(environment: Environment): { www: string; api: string; docs: string } {
+  switch (environment) {
+    case "production":
+      return {
+        www: "https://useharbinger.com",
+        api: "https://api.useharbinger.com",
+        docs: "https://docs.useharbinger.com",
+      };
+    case "staging":
+      return {
+        www: "https://useharbinger.dev",
+        api: "https://api.useharbinger.dev",
+        docs: "https://docs.useharbinger.dev",
+      };
+    default:
+      return { www: "http://localhost:3000", api: "http://localhost:8080", docs: "http://localhost:3001" };
+  }
+}
+
+/** The cookie a preference is kept in: harbinger-<name>. */
+export function preferenceCookieName(name: string): string {
+  return `harbinger-${name}`;
+}
+
+/**
+ * The domain a preference's cookie is set on, so every site of an environment shares it: useharbinger.com covers www,
+ * docs and every workspace's subdomain. On localhost or an IP address, none: the cookie is the host's alone, and a
+ * cookie ignores ports, so the apps on localhost:3000 and :3001 share it anyway.
+ */
+export function preferenceDomain(hostname: string): string | undefined {
+  if (hostname === "localhost" || /^[\d.]+$/.test(hostname) || hostname.includes(":")) {
+    return undefined;
+  }
+  const labels = hostname.split(".");
+  return labels.length < 2 ? undefined : labels.slice(-2).join(".");
+}
+
+/**
+ * A preference's cookie, for document.cookie: readable by the page (it's no secret, and the page applies it before
+ * paint), kept a year, sent on the parent domain over HTTPS.
+ */
+export function preferenceCookie(name: string, value: string, hostname: string, secure: boolean): string {
+  const domain = preferenceDomain(hostname);
+  return [
+    `${preferenceCookieName(name)}=${encodeURIComponent(value)}`,
+    "Path=/",
+    "Max-Age=31536000",
+    "SameSite=Lax",
+    ...(domain ? [`Domain=${domain}`] : []),
+    ...(secure ? ["Secure"] : []),
+  ].join("; ");
+}
+
+/**
+ * A link written to one of production's sites, pointed at the same page on this environment's: content links to
+ * production's addresses, and staging's pages lead to staging, never to production. Any other link is unchanged.
+ */
+export function localizeUrl(href: string, environment: Environment): string {
+  const production = siteUrls("production");
+  const here = siteUrls(environment);
+  for (const site of ["api", "docs", "www"] as const) {
+    const origin = production[site];
+    if (
+      href === origin ||
+      href.startsWith(origin + "/") ||
+      href.startsWith(origin + "?") ||
+      href.startsWith(origin + "#")
+    ) {
+      return here[site] + href.slice(origin.length);
+    }
+  }
+  return href;
+}
+
+/**
+ * Where people's own files are kept (avatars, for now): the origin pictures are read from (USER_CONTENT_ORIGIN, the
+ * bucket's public address) and the origin the browser uploads a file straight to (USER_CONTENT_UPLOAD_ORIGIN, its
+ * S3 endpoint), each an origin alone, for the Content-Security-Policy to allow. www builds no URL from them: a
+ * picture's URL is the API's, as it gives it. So moving the files to another domain is a change of these settings.
+ *
+ * Read at boot, both or neither, as the API reads its bucket: with neither, people's files are off (the API answers
+ * 503 for them), and nothing is allowed; with one alone, or one that isn't an http(s) origin, it throws. Outside
+ * local and test they must be HTTPS. Locally, unset, both are the RustFS that compose.yml runs.
+ */
+export function userContentOrigins(
+  env: Record<string, string | undefined>,
+): { content: string; upload: string } | null {
+  const environment = loadEnvironment(env);
+  let content = env.USER_CONTENT_ORIGIN;
+  let upload = env.USER_CONTENT_UPLOAD_ORIGIN;
+  if (!content && !upload) {
+    if (environment !== "local") {
+      return null;
+    }
+    content = upload = "http://127.0.0.1:9000";
+  }
+  if (!content || !upload) {
+    throw new Error(
+      `${content ? "USER_CONTENT_UPLOAD_ORIGIN" : "USER_CONTENT_ORIGIN"} is not set: set both or neither`,
+    );
+  }
+  const secure = environment !== "local" && environment !== "test";
+  return {
+    content: origin("USER_CONTENT_ORIGIN", content, secure),
+    upload: origin("USER_CONTENT_UPLOAD_ORIGIN", upload, secure),
+  };
+}
+
+// A setting that must be an origin (scheme, host and port, nothing after): returned as one. Its value is never
+// printed, as no setting's is.
+function origin(name: string, value: string, secure: boolean): string {
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    throw new Error(`${name} is not a URL`);
+  }
+  if (url.protocol !== "https:" && (secure || url.protocol !== "http:")) {
+    throw new Error(`${name} is not ${secure ? "an https" : "an http(s)"} origin`);
+  }
+  if ((url.pathname !== "/" && url.pathname !== "") || url.search || url.hash || url.username || url.password) {
+    throw new Error(`${name} is more than an origin`);
+  }
+  return url.origin;
+}
+
+/** The request header the proxy hands a request's nonce to the page in, for the inline scripts the page renders. */
+export const nonceHeader = "x-nonce";
+
+/** A fresh nonce for one response: 16 random bytes, base64. Never reused, so it can't be guessed from another page. */
+export function createNonce(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  return btoa(String.fromCharCode(...bytes));
+}
+
+/**
+ * The Content-Security-Policy for one response of a web app, everywhere. A script runs only if this response's nonce
+ * is on it ('strict-dynamic' then trusts what that script loads, Next's chunks): an injected script, inline or not,
+ * never runs. The page loads styles, fonts and images from its own site only, talks only to its own site (www to its
+ * server actions, the docs to their search), posts forms only to itself, can't be framed and can't change its base
+ * URL. Every page is rendered per request, so each gets its own nonce, which Next reads from this header and puts on
+ * its own scripts.
+ *
+ * Style elements need the nonce too; style attributes don't, as the HTML carries them: code blocks color each token
+ * with one, and React writes `style` props as attributes. An attribute can only set a property on its own element,
+ * never load anything or run script, so it's the one inline allowance.
+ *
+ * `next dev` alone (dev, and only locally) gets 'unsafe-eval', which React uses to rebuild server errors' stacks in
+ * the browser, and inline style elements, which its error overlay and badge insert without the nonce. Outside local
+ * and test, the browser is also told to fetch everything over HTTPS.
+ *
+ * userContent, from userContentOrigins, adds where people's pictures are shown from (img-src) and where the browser
+ * uploads a file to (connect-src), and nothing else.
+ */
+export function contentSecurityPolicy(
+  environment: Environment,
+  nonce: string,
+  dev = false,
+  userContent: { content: string; upload: string } | null = null,
+): string {
+  if (!/^[A-Za-z0-9+/_-]+={0,2}$/.test(nonce)) {
+    throw new Error("the nonce is not base64");
+  }
+  const devServer = dev && environment === "local";
+  return [
+    "default-src 'self'",
+    `script-src 'nonce-${nonce}' 'strict-dynamic'${devServer ? " 'unsafe-eval'" : ""}`,
+    // A nonce would make the browser ignore 'unsafe-inline', so the dev server's styles go without one.
+    `style-src 'self' ${devServer ? "'unsafe-inline'" : `'nonce-${nonce}'`}`,
+    "style-src-attr 'unsafe-inline'",
+    `img-src 'self' data: blob:${userContent ? ` ${userContent.content}` : ""}`,
+    "font-src 'self'",
+    `connect-src 'self'${userContent ? ` ${userContent.upload}` : ""}`,
+    "object-src 'none'",
+    "base-uri 'none'",
+    "form-action 'self'",
+    "frame-ancestors 'none'",
+    ...(environment === "local" || environment === "test" ? [] : ["upgrade-insecure-requests"]),
+  ].join("; ");
+}
+
+/**
+ * The header a request's ID travels in: the proxy issues one for every request, hands it to the page on the request,
+ * and returns it on the response, as the API does with its own. Every log line written for the request carries it, so
+ * a report quoting it finds them.
+ */
+export const requestIdHeader = "request-id";
+
+/**
+ * A new request ID, a UUIDv7: 48 bits of the time in milliseconds, then random bits, with the version and variant set.
+ * Always new: one a caller sends is never trusted, since it would let them write into another request's logs.
+ */
+export function createRequestId(now: number = Date.now()): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  let time = now;
+  for (let i = 5; i >= 0; i--) {
+    bytes[i] = time % 256;
+    time = Math.floor(time / 256);
+  }
+  bytes[6] = (bytes[6] & 0x0f) | 0x70;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}

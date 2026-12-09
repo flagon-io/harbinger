@@ -1,0 +1,24 @@
+import type { MetadataRoute } from "next";
+
+import { pageColors } from "@harbinger/ui/lib/brand";
+
+import { siteDescription, siteName } from "@/lib/metadata";
+
+// What installing the site uses: its name, where it opens, its icons, and the page's own background color.
+export default function manifest(): MetadataRoute.Manifest {
+  return {
+    name: siteName,
+    short_name: "Docs",
+    description: siteDescription,
+    start_url: "/",
+    display: "minimal-ui",
+    background_color: pageColors.light,
+    theme_color: pageColors.light,
+    icons: [
+      { src: "/icon.svg", sizes: "any", type: "image/svg+xml" },
+      { src: "/icons/192.png", sizes: "192x192", type: "image/png" },
+      { src: "/icons/512.png", sizes: "512x512", type: "image/png" },
+      { src: "/icons/maskable-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
+    ],
+  };
+}

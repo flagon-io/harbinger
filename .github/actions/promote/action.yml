@@ -1,0 +1,91 @@
+# Promotes one app's image from one environment to the next: copies the image the first runs (its exact digest, never
+# rebuilt) into the second's own Fly registry, checks the copy kept that digest, and deploys it there by digest. What
+# runs in production is byte for byte what passed staging's smoke test. Used by .github/workflows/deploy.yml, once per
+# app.
+name: Promote
+description: Copy one app's image from one environment's Fly registry to another's, by digest, and deploy it.
+
+inputs:
+  app:
+    description: "The app: api, www or docs."
+    required: true
+  from:
+    description: "The environment it passed in, written out in full: staging."
+    required: true
+  to:
+    description: "The environment it goes to, written out in full: production."
+    required: true
+  image:
+    description: The image by digest, in the first environment's registry (registry.fly.io/harbinger-<from>-<app>@sha256:...).
+    required: true
+  from-token:
+    description: A deploy token for the app in the environment it comes from (docs/engineering/deployment.md#secrets).
+    required: true
+  to-token:
+    description: A deploy token for the app in the environment it goes to.
+    required: true
+  deploy-flags:
+    description: More flags for fly deploy.
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - name: Check the tokens are set
+      shell: bash
+      env:
+        FROM_TOKEN: ${{ inputs.from-token }}
+        TO_TOKEN: ${{ inputs.to-token }}
+        IMAGE: ${{ inputs.image }}
+        REPOSITORY: registry.fly.io/harbinger-${{ inputs.from }}-${{ inputs.app }}
+      run: |
+        case "$IMAGE" in
+          "$REPOSITORY"@sha256:*) ;;
+          *) echo "::error::Not an image of $REPOSITORY by digest: '$IMAGE'"; exit 1 ;;
+        esac
+        for side in FROM:${{ inputs.from }} TO:${{ inputs.to }}; do
+          var="${side%%:*}_TOKEN"
+          if [ -z "${!var}" ]; then
+            echo "::error::No deploy token for harbinger-${side#*:}-${{ inputs.app }}: see docs/engineering/deployment.md#secrets"
+            exit 1
+          fi
+        done
+    - uses: superfly/flyctl-actions/setup-flyctl@v1
+      with:
+        version: 0.5.27
+
+    # Two logins to the one registry, each with its own app's token, so each in an auth file of its own: Fly's
+    # registry login is the user x and the token (what flyctl auth docker sets). skopeo ships on GitHub's runners.
+    - name: Copy
+      id: copy
+      shell: bash
+      env:
+        FROM_TOKEN: ${{ inputs.from-token }}
+        TO_TOKEN: ${{ inputs.to-token }}
+        SOURCE: ${{ inputs.image }}
+        TARGET: registry.fly.io/harbinger-${{ inputs.to }}-${{ inputs.app }}:${{ github.sha }}
+      run: |
+        umask 077
+        authfile() { printf '{"auths":{"registry.fly.io":{"auth":"%s"}}}' "$(printf 'x:%s' "$1" | base64 -w0)" > "$2"; }
+        authfile "$FROM_TOKEN" "$RUNNER_TEMP/from.json"
+        authfile "$TO_TOKEN" "$RUNNER_TEMP/to.json"
+        trap 'rm -f "$RUNNER_TEMP/from.json" "$RUNNER_TEMP/to.json"' EXIT
+        skopeo copy --preserve-digests --digestfile "$RUNNER_TEMP/digest" \
+          --src-authfile "$RUNNER_TEMP/from.json" --dest-authfile "$RUNNER_TEMP/to.json" \
+          "docker://$SOURCE" "docker://$TARGET"
+        digest=$(cat "$RUNNER_TEMP/digest")
+        if [ "$digest" != "${SOURCE#*@}" ]; then
+          echo "::error::The copy's digest ($digest) isn't the source's (${SOURCE#*@})"
+          exit 1
+        fi
+        echo "image=registry.fly.io/harbinger-${{ inputs.to }}-${{ inputs.app }}@$digest" >> "$GITHUB_OUTPUT"
+
+    - name: Deploy
+      shell: bash
+      env:
+        FLY_API_TOKEN: ${{ inputs.to-token }}
+        IMAGE: ${{ steps.copy.outputs.image }}
+      run: |
+        flyctl deploy --config ".deploy/fly/${{ inputs.to }}/${{ inputs.app }}.fly.toml" \
+          --image "$IMAGE" ${{ inputs.deploy-flags }}
+        echo "- ${{ inputs.to }} \`${{ inputs.app }}\`: deployed \`$IMAGE\`" >> "$GITHUB_STEP_SUMMARY"

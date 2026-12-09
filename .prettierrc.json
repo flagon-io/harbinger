@@ -1,0 +1,9 @@
+{
+  "printWidth": 120,
+  "plugins": ["prettier-plugin-tailwindcss"],
+  "tailwindFunctions": ["cn", "cva"],
+  "overrides": [
+    { "files": "web/www/**", "options": { "tailwindStylesheet": "./web/www/app/globals.css" } },
+    { "files": "web/docs/**", "options": { "tailwindStylesheet": "./web/docs/app/global.css" } }
+  ]
+}

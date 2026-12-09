@@ -1,0 +1,292 @@
+// Command harbinger is Harbinger's API: one binary, with a subcommand for each thing it does.
+//
+//	harbinger serve        serve the API (the default)
+//	harbinger migrate      apply every hosted service's migrations, as the owner role: production's release command,
+//	                       run before a deploy's new code starts
+//	harbinger seed         make the seeded accounts (internal/seed) as written, signing them out (--reset, the
+//	                       default), or only those missing (--missing); never in production
+//	harbinger release      migrate, then, where seeded accounts belong (staging), seed --missing: staging's release
+//	                       command
+//	harbinger healthcheck  ask the API on this machine for /livez, for a container's health check (the image has
+//	                       no shell or curl), and exit 0 if it answers 200
+package main
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/url"
+	"os"
+	"os/signal"
+	"strings"
+	"syscall"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/flagon-io/harbinger/internal/config"
+	"github.com/flagon-io/harbinger/internal/database"
+	"github.com/flagon-io/harbinger/internal/mail"
+	"github.com/flagon-io/harbinger/internal/migrate"
+	"github.com/flagon-io/harbinger/internal/ratelimit"
+	"github.com/flagon-io/harbinger/internal/seed"
+	"github.com/flagon-io/harbinger/internal/server"
+	"github.com/flagon-io/harbinger/internal/service"
+	"github.com/flagon-io/harbinger/internal/storage"
+	"github.com/flagon-io/harbinger/services/identity"
+	"github.com/flagon-io/harbinger/services/tenants"
+	"github.com/flagon-io/harbinger/services/webhooks"
+)
+
+// platform is the services the API runs, every one but services/example (the reference no environment runs), on pool
+// as the app role, sender sends their email, and pwned checks new passwords against known breaches. pool and sender
+// are nil, and pwned empty, where nothing is queried or sent: migrating, and writing the OpenAPI document.
+type platform struct {
+	identity *identity.Service
+	tenants  *tenants.Service
+	webhooks *webhooks.Service
+	limits   *ratelimit.Limiter
+}
+
+func newPlatform(pool *pgxpool.Pool, sender mail.Sender, pwned identity.PwnedPasswords) platform {
+	return platform{identity: identity.New(pool, sender, pwned), tenants: tenants.New(pool), webhooks: webhooks.New(),
+		limits: ratelimit.New(pool, ratelimit.Default)}
+}
+
+func (p platform) services() []service.Service {
+	return []service.Service{p.identity, p.tenants, p.webhooks}
+}
+
+// edge wires the services that answer the edge's questions into it: who a session is, and whether its user is in a
+// workspace. The platform never imports a service; this is where they meet.
+func (p platform) edge() server.Edge {
+	return server.Edge{Credentials: p.identity, Workspaces: p.tenants, Limits: p.limits}
+}
+
+// hosted are the services the API runs, without a database: for what only needs their names and migrations.
+func hosted() []service.Service { return newPlatform(nil, nil, identity.PwnedPasswords{}).services() }
+
+// sources are the migrations `harbinger migrate` applies: the platform's own (the rate limit's counts), then each
+// hosted service's.
+func sources() []migrate.Source {
+	srcs := []migrate.Source{ratelimit.Source()}
+	for _, svc := range hosted() {
+		if m := svc.Migrations(); m != nil {
+			srcs = append(srcs, migrate.Source{Schema: svc.Name(), FS: m})
+		}
+	}
+	return srcs
+}
+
+// localDatabaseURL is compose.yml's database as the app role.
+const localDatabaseURL = "postgres://harbinger_app:harbinger_app@127.0.0.1:5432/harbinger"
+
+func main() {
+	cmd := "serve"
+	if len(os.Args) > 1 {
+		cmd = os.Args[1]
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	var err error
+	switch cmd {
+	case "serve":
+		err = serve(ctx, os.Getenv)
+	case "migrate":
+		err = runMigrate(ctx, os.Getenv)
+	case "seed":
+		err = runSeed(ctx, os.Getenv, os.Args[2:])
+	case "release":
+		err = release(ctx, os.Getenv)
+	case "healthcheck":
+		err = healthcheck(os.Getenv("PORT"))
+	default:
+		err = fmt.Errorf("unknown command %q: serve, migrate, seed, release or healthcheck", cmd)
+	}
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "harbinger:", err)
+		os.Exit(1)
+	}
+}
+
+// logger writes JSON on stdout, one line each, every line naming the environment and the build, and a request's
+// lines its request_id.
+func logger(cfg config.Config) *slog.Logger {
+	return slog.New(server.LogHandler(slog.NewJSONHandler(os.Stdout, nil))).
+		With("env", string(cfg.Env), "version", cfg.Version)
+}
+
+// runSeed makes the seeded accounts (internal/seed) in this environment's database, as the app role, under
+// row-level security like any request: --reset (the default) puts each back as written, signing it out; --missing
+// makes only what doesn't exist yet. It refuses production, and any environment it doesn't know, before reading
+// anything else or connecting to anything.
+func runSeed(ctx context.Context, getenv func(string) string, args []string) error {
+	flags := flag.NewFlagSet("seed", flag.ContinueOnError)
+	flags.SetOutput(io.Discard)
+	missing := flags.Bool("missing", false, "make only what doesn't exist yet, signing nobody out")
+	reset := flags.Bool("reset", false, "put every seeded account back as written, signing it out (the default)")
+	if err := flags.Parse(args); err != nil || flags.NArg() > 0 {
+		return errors.New("usage: harbinger seed [--reset | --missing]")
+	}
+	if *missing && *reset {
+		return errors.New("seed --reset or --missing, not both")
+	}
+	mode := seed.Reset
+	if *missing {
+		mode = seed.Missing
+	}
+	env, err := config.LoadEnv(getenv)
+	if err != nil {
+		return err
+	}
+	if !seed.Allowed(env) {
+		return fmt.Errorf("seeding is never done in %s: only local, test and staging have seeded accounts", env)
+	}
+	dbURL, err := config.LocalDefault(getenv, env, "DATABASE_URL", localDatabaseURL)
+	if err != nil {
+		return err
+	}
+	pool, err := database.Open(ctx, dbURL)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+	p := newPlatform(pool, nil, identity.PwnedPasswords{})
+	if err := seed.Run(ctx, env, mode, seed.Accounts, p.identity, p.tenants); err != nil {
+		return err
+	}
+	version := getenv("VERSION")
+	if version == "" {
+		version = "dev"
+	}
+	logger(config.Config{Env: env, Version: version}).
+		InfoContext(ctx, "seeded", "mode", string(mode), "accounts", len(seed.Accounts))
+	return nil
+}
+
+// release is staging's release command, run before a deploy's new code starts: migrate, then seed whatever seeded
+// account is missing, signing nobody out. Fly's release command is one command, with no shell to chain two, hence
+// this one. Where seeded accounts never belong (production), it only migrates; production's release command is
+// migrate anyway. A seeding that fails is logged and doesn't stop the release: the migrations the new code needs
+// are applied, and test accounts are no reason to keep it from starting.
+func release(ctx context.Context, getenv func(string) string) error {
+	if err := runMigrate(ctx, getenv); err != nil {
+		return err
+	}
+	cfg, err := config.Load(getenv)
+	if err != nil {
+		return err
+	}
+	if !seed.Allowed(cfg.Env) {
+		return nil
+	}
+	if err := runSeed(ctx, getenv, []string{"--missing"}); err != nil {
+		logger(cfg).ErrorContext(ctx, "the seeded accounts weren't seeded", "error", err.Error())
+	}
+	return nil
+}
+
+func serve(ctx context.Context, getenv func(string) string) error {
+	cfg, err := config.Load(getenv)
+	if err != nil {
+		return err
+	}
+	log := logger(cfg)
+	slog.SetDefault(log)
+	sender, err := mail.FromEnv(getenv, cfg.Env)
+	if err != nil {
+		return err
+	}
+	pwned, err := pwnedPasswords(getenv, cfg.Env)
+	if err != nil {
+		return err
+	}
+	avatars, err := storage.FromEnv(getenv, cfg.Env)
+	if errors.Is(err, storage.ErrNotConfigured) {
+		// Deliberate, and temporary: the bucket isn't provisioned yet (docs/engineering/deployment.md). Everything
+		// else runs; avatars answer 503 until it is. Any storage setting given is still checked, failing closed.
+		log.ErrorContext(ctx, "avatars are off: no bucket is configured (AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY "+
+			"are not set), so their operations answer 503")
+		avatars, err = nil, nil
+	}
+	if err != nil {
+		return err
+	}
+	dbURL, err := config.LocalDefault(getenv, cfg.Env, "DATABASE_URL", localDatabaseURL)
+	if err != nil {
+		return err
+	}
+	// As the app role, under row-level security: Open refuses a role that would see every tenant's rows.
+	pool, err := database.Open(ctx, dbURL)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+	p := newPlatform(pool, sender, pwned)
+	p.identity.WithAvatars(avatars)
+	services := p.services()
+	names := make([]string, len(services))
+	for i, svc := range services {
+		names[i] = svc.Name()
+	}
+	log.InfoContext(ctx, "hosting", "services", names)
+	return server.Run(ctx, log, cfg.Addr(), server.New(log, cfg, p.edge(), services...))
+}
+
+// runMigrate applies the platform's and the hosted services' migrations. DATABASE_OWNER_URL must be set outside
+// local, or the release fails before the new code starts.
+func runMigrate(ctx context.Context, getenv func(string) string) error {
+	cfg, err := config.Load(getenv)
+	if err != nil {
+		return err
+	}
+	log := logger(cfg)
+	ownerURL, err := config.LocalDefault(getenv, cfg.Env, "DATABASE_OWNER_URL",
+		"postgres://harbinger_owner:harbinger_owner@127.0.0.1:5432/harbinger")
+	if err != nil {
+		return err
+	}
+	srcs := sources()
+	if err := migrate.Up(ctx, log, ownerURL, srcs); err != nil {
+		return err
+	}
+	log.InfoContext(ctx, "migrated", "schemas", len(srcs))
+	return nil
+}
+
+// pwnedPasswords is where identity checks new passwords against known breaches: PWNED_PASSWORDS_URL, the API's origin
+// (identity.PwnedPasswordsURL deployed, a fake in tests). Locally it defaults to the real one; anywhere else it must be
+// set, like every other setting.
+func pwnedPasswords(getenv func(string) string, env config.Env) (identity.PwnedPasswords, error) {
+	origin, err := config.LocalDefault(getenv, env, "PWNED_PASSWORDS_URL", identity.PwnedPasswordsURL)
+	if err != nil {
+		return identity.PwnedPasswords{}, err
+	}
+	if u, err := url.Parse(origin); err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" ||
+		strings.TrimSuffix(u.Path, "/") != "" || u.RawQuery != "" || u.Fragment != "" {
+		return identity.PwnedPasswords{}, fmt.Errorf("PWNED_PASSWORDS_URL is not an origin, such as %s",
+			identity.PwnedPasswordsURL)
+	}
+	return identity.PwnedPasswords{URL: strings.TrimSuffix(origin, "/")}, nil
+}
+
+func healthcheck(port string) error {
+	if port == "" {
+		port = "8080"
+	}
+	c := http.Client{Timeout: 2 * time.Second}
+	res, err := c.Get("http://127.0.0.1:" + port + server.LivePath)
+	if err != nil {
+		return fmt.Errorf("unhealthy: %w", err)
+	}
+	_ = res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		return fmt.Errorf("unhealthy: %s", res.Status)
+	}
+	return nil
+}

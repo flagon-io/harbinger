@@ -1,0 +1,324 @@
+package server
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io/fs"
+	"net/http"
+	"strings"
+	"testing"
+	"uuid"
+
+	"github.com/danielgtaylor/huma/v2"
+
+	"github.com/flagon-io/harbinger/internal/auth"
+	"github.com/flagon-io/harbinger/internal/credential"
+	"github.com/flagon-io/harbinger/internal/httpapi"
+	"github.com/flagon-io/harbinger/internal/scope"
+	"github.com/flagon-io/harbinger/internal/tenancy"
+)
+
+// Two users and two workspaces: alice belongs to acme alone, bob to globex alone.
+var (
+	alice, bob   = uuid.NewV7(), uuid.NewV7()
+	acme, globex = uuid.NewV7(), uuid.NewV7()
+)
+
+// fakeSessions stands in for identity: each token a session of its user's; also, whatever the map, the tokens in
+// fakeTokens, and "down", which identity can't check.
+type fakeSessions map[string]uuid.UUID
+
+// fakeTokens are alice's personal access tokens, by their scopes.
+var fakeTokens = map[string]auth.Principal{
+	"hbp_reader": {User: alice, Kind: credential.PersonalAccessToken, Scopes: []string{scope.WorkspacesRead}},
+	"hbp_me":     {User: alice, Kind: credential.PersonalAccessToken, Scopes: []string{scope.UserRead}},
+}
+
+func (f fakeSessions) Authenticate(_ context.Context, token string) (auth.Principal, error) {
+	if user, ok := f[token]; ok {
+		return auth.Principal{User: user, Kind: credential.Session}, nil
+	}
+	if p, ok := fakeTokens[token]; ok {
+		return p, nil
+	}
+	if token == "down" {
+		return auth.Principal{}, errors.New("the database is down")
+	}
+	return auth.Principal{}, auth.ErrNoCredential
+}
+
+type fakeWorkspaces struct{}
+
+func (fakeWorkspaces) Membership(_ context.Context, user, workspace uuid.UUID) (auth.Membership, error) {
+	switch {
+	case user == alice && workspace == acme:
+		return auth.Membership{Workspace: acme, Role: auth.RoleOwner}, nil
+	case user == bob && workspace == globex:
+		return auth.Membership{Workspace: globex, Role: auth.RoleMember}, nil
+	}
+	return auth.Membership{}, auth.ErrNoWorkspace
+}
+
+// whoService answers with who the request is from and which tenant it acts for, as the edge resolved them.
+type whoService struct{}
+
+type whoOutput struct {
+	Body struct {
+		User   string `json:"user" example:"019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9b"`
+		Tenant string `json:"tenant" example:"019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9c"`
+		Role   string `json:"role" example:"owner"`
+	}
+}
+
+func (whoService) Name() string      { return "who" }
+func (whoService) Migrations() fs.FS { return nil }
+func (whoService) Register(api huma.API) {
+	who := func(ctx context.Context, _ *struct{}) (*whoOutput, error) {
+		out := &whoOutput{}
+		if user, ok := auth.UserFrom(ctx); ok {
+			out.Body.User = user.String()
+		}
+		if t, ok := tenancy.FromContext(ctx); ok {
+			out.Body.Tenant = t.String()
+		}
+		if m, ok := auth.MembershipFrom(ctx); ok {
+			out.Body.Role = string(m.Role)
+		}
+		return out, nil
+	}
+	huma.Register(api, huma.Operation{OperationID: "get-who", Method: http.MethodGet, Path: "/who",
+		Summary: "Who", Description: "For a test."}, who)
+	type wsInput struct {
+		httpapi.InWorkspace
+	}
+	huma.Register(api, huma.Operation{OperationID: "get-me-who", Method: http.MethodGet, Path: "/me/who",
+		Security: auth.SessionOnly(), Summary: "Who, signed in", Description: "For a test."}, who)
+	huma.Register(api, huma.Operation{OperationID: "get-scoped-who", Method: http.MethodGet, Path: "/scoped/who",
+		Security: auth.User(scope.UserRead, scope.WorkspacesRead), Summary: "Who, by a token with scopes",
+		Description: "For a test."}, who)
+	huma.Register(api, huma.Operation{OperationID: "get-workspace-who", Method: http.MethodGet,
+		Path: "/workspaces/{workspaceId}/who", Security: auth.User(scope.WorkspacesRead), Summary: "Who, in a workspace",
+		Description: "For a test."},
+		func(ctx context.Context, _ *wsInput) (*whoOutput, error) { return who(ctx, nil) })
+}
+
+func TestEdge(t *testing.T) {
+	h := New(discard(), testConfig, Edge{
+		Credentials: fakeSessions{"alice-token": alice, "bob-token": bob},
+		Workspaces:  fakeWorkspaces{},
+	}, whoService{})
+	as := func(token string) http.Header {
+		if token == "" {
+			return nil
+		}
+		return http.Header{"Authorization": {"Bearer " + token}}
+	}
+	for _, tc := range []struct {
+		name, path, token string
+		status            int
+		user, tenant      uuid.UUID
+		role              string
+	}{
+		{"no token: no user", "/who", "", 200, uuid.Nil(), uuid.Nil(), ""},
+		{"a dead token: no user, not an error", "/who", "stolen", 200, uuid.Nil(), uuid.Nil(), ""},
+		{"a session: its user", "/who", "alice-token", 200, alice, uuid.Nil(), ""},
+		{"signed in, declared, signed out: 401", "/me/who", "", 401, uuid.Nil(), uuid.Nil(), ""},
+		{"signed in, declared, a dead token: 401", "/me/who", "stolen", 401, uuid.Nil(), uuid.Nil(), ""},
+		{"signed in, declared, a session: its user", "/me/who", "alice-token", 200, alice, uuid.Nil(), ""},
+		{"a workspace, signed out", ws(acme), "", 401, uuid.Nil(), uuid.Nil(), ""},
+		{"not an ID, signed out: still 401", "/workspaces/acme/who", "", 401, uuid.Nil(), uuid.Nil(), ""},
+		{"her workspace: its tenant", ws(acme), "alice-token", 200, alice, acme, "owner"},
+		{"his workspace: his tenant", ws(globex), "bob-token", 200, bob, globex, "member"},
+		{"another's workspace: 404", ws(globex), "alice-token", 404, uuid.Nil(), uuid.Nil(), ""},
+		{"hers, to him: 404", ws(acme), "bob-token", 404, uuid.Nil(), uuid.Nil(), ""},
+		{"no such workspace: the same 404", ws(uuid.NewV7()), "alice-token", 404, uuid.Nil(), uuid.Nil(), ""},
+		{"a slug, not an ID: 404", "/workspaces/acme/who", "alice-token", 404, uuid.Nil(), uuid.Nil(), ""},
+		{"her ID, spelled otherwise: 404", "/workspaces/" + strings.ToUpper(acme.String()) + "/who", "alice-token",
+			404, uuid.Nil(), uuid.Nil(), ""},
+		{"her ID, in braces: 404", "/workspaces/%7B" + acme.String() + "%7D/who", "alice-token", 404, uuid.Nil(),
+			uuid.Nil(), ""},
+	} {
+		rec := get(h, tc.path, as(tc.token))
+		if rec.Code != tc.status {
+			t.Errorf("%s: %d, want %d: %s", tc.name, rec.Code, tc.status, rec.Body)
+			continue
+		}
+		if tc.status != 200 {
+			continue
+		}
+		var body struct{ User, Tenant, Role string }
+		if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+			t.Fatal(err)
+		}
+		if body.User != str(tc.user) || body.Tenant != str(tc.tenant) || body.Role != tc.role {
+			t.Errorf("%s: %+v, want user %s, tenant %s, role %q", tc.name, body, str(tc.user), str(tc.tenant), tc.role)
+		}
+	}
+}
+
+// Every 401 says how to authenticate, and, when the request sent a token that isn't a live session's, that it's no
+// good; nothing but a 401 carries a challenge.
+func TestUnauthorizedChallenges(t *testing.T) {
+	h := New(discard(), testConfig, Edge{Credentials: fakeSessions{"alice-token": alice}, Workspaces: fakeWorkspaces{}},
+		whoService{}, refusingService{})
+	realm := `Bearer realm="harbinger"`
+	invalid := `Bearer realm="harbinger", error="invalid_token"`
+	for _, tc := range []struct {
+		path, authorization string
+		status              int
+		challenge           string
+	}{
+		{"/me/who", "", 401, realm},
+		{"/me/who", "Basic YWxpY2U6c2VjcmV0", 401, realm},
+		{"/me/who", "Bearer stolen", 401, invalid},
+		{ws(acme), "", 401, realm},
+		{ws(acme), "Bearer stolen", 401, invalid},
+		{"/refuse", "", 401, realm}, // an operation's own 401
+		{"/me/who", "Bearer alice-token", 200, ""},
+		{"/who", "Bearer stolen", 200, ""}, // a stale session: signing in again still works
+		{"/who", "Bearer hbp_revoked", 401, invalid},
+		{"/me/who", "Bearer hbp_revoked", 401, invalid},
+		{ws(globex), "Bearer alice-token", 404, ""},
+	} {
+		header := http.Header{}
+		if tc.authorization != "" {
+			header.Set("Authorization", tc.authorization)
+		}
+		rec := get(h, tc.path, header)
+		if rec.Code != tc.status || rec.Header().Get("WWW-Authenticate") != tc.challenge {
+			t.Errorf("GET %s with %q: %d %q, want %d %q", tc.path, tc.authorization, rec.Code,
+				rec.Header().Get("WWW-Authenticate"), tc.status, tc.challenge)
+		}
+	}
+}
+
+// refusingService's one operation answers 401 itself, as one checking a password would.
+type refusingService struct{}
+
+func (refusingService) Name() string      { return "refusing" }
+func (refusingService) Migrations() fs.FS { return nil }
+func (refusingService) Register(api huma.API) {
+	huma.Register(api, huma.Operation{OperationID: "get-refuse", Method: http.MethodGet, Path: "/refuse",
+		Summary: "Refuse", Description: "For a test."},
+		func(context.Context, *struct{}) (*struct{}, error) {
+			return nil, huma.Error401Unauthorized("That email or password is wrong.")
+		})
+}
+
+// An operation under a workspace that doesn't declare it needs a session would be documented as open to anyone while
+// the edge refuses everyone signed out: the API refuses to start instead.
+func TestWorkspaceOperationsDeclareSecurity(t *testing.T) {
+	defer func() {
+		if recover() == nil {
+			t.Error("a workspace operation without Security was registered")
+		}
+	}()
+	New(discard(), testConfig, Edge{}, undeclaredService{})
+}
+
+type undeclaredService struct{}
+
+func (undeclaredService) Name() string      { return "undeclared" }
+func (undeclaredService) Migrations() fs.FS { return nil }
+func (undeclaredService) Register(api huma.API) {
+	type wsInput struct {
+		httpapi.InWorkspace
+	}
+	huma.Register(api, huma.Operation{OperationID: "get-open-workspace", Method: http.MethodGet,
+		Path: "/workspaces/{workspaceId}/open", Summary: "Open", Description: "For a test."},
+		func(context.Context, *wsInput) (*struct{}, error) { return nil, nil })
+}
+
+// The document declares a scheme for each kind of credential, and which operations need a caller: those declaring
+// it, and no others, with the scopes a token needs.
+func TestDocumentDeclaresSecurity(t *testing.T) {
+	h := New(discard(), testConfig, Edge{}, whoService{})
+	doc := h.OpenAPI()
+	for name, format := range map[string]string{auth.SessionScheme: "hbs_…", auth.TokenScheme: "hbp_…"} {
+		scheme := doc.Components.SecuritySchemes[name]
+		if scheme == nil || scheme.Type != "http" || scheme.Scheme != "bearer" || scheme.BearerFormat != format ||
+			scheme.Description == "" {
+			t.Errorf("the %s scheme: %+v", name, scheme)
+		}
+	}
+	for path, want := range map[string]bool{"/who": false, "/me/who": true, "/workspaces/{workspaceId}/who": true} {
+		if got := auth.Required(doc.Paths[path].Get.Security).Declared(); got != want {
+			t.Errorf("GET %s needs a caller: %v, want %v", path, got, want)
+		}
+	}
+	req := auth.Required(doc.Paths["/scoped/who"].Get.Security)
+	if !req.Takes(credential.Session) || !req.Takes(credential.PersonalAccessToken) ||
+		len(req.Scopes[credential.PersonalAccessToken]) != 2 {
+		t.Errorf("GET /scoped/who: %+v, want a session, or a token with two scopes", req)
+	}
+	if auth.Required(doc.Paths["/me/who"].Get.Security).Takes(credential.PersonalAccessToken) {
+		t.Error("GET /me/who takes a token: it's for sessions alone")
+	}
+}
+
+// What an operation declares decides who may call it: a session anything, a token only what takes tokens, with the
+// scopes it needs. A refusal is 403, its challenge saying why and naming the scopes missing; a credential that can't
+// be checked is 503, never 401.
+func TestScopes(t *testing.T) {
+	h := New(discard(), testConfig, Edge{Credentials: fakeSessions{"alice-token": alice}, Workspaces: fakeWorkspaces{}},
+		whoService{})
+	kind := `Bearer realm="harbinger", error="insufficient_scope", error_description="This takes a signed-in ` +
+		`session: a personal access token can't do it."`
+	lacks := func(scopes string) string {
+		return `Bearer realm="harbinger", error="insufficient_scope", error_description="This token lacks the ` +
+			`scopes this needs.", scope="` + scopes + `"`
+	}
+	for _, tc := range []struct {
+		path, token string
+		status      int
+		challenge   string
+	}{
+		{"/me/who", "alice-token", 200, ""},
+		{"/me/who", "hbp_reader", 403, kind},
+		{"/scoped/who", "alice-token", 200, ""},
+		{"/scoped/who", "hbp_reader", 403, lacks("user:read")},
+		{"/scoped/who", "hbp_me", 403, lacks("workspaces:read")},
+		{ws(acme), "hbp_reader", 200, ""},
+		{ws(acme), "hbp_me", 403, lacks("workspaces:read")},
+		{ws(globex), "hbp_reader", 404, ""},
+		{"/who", "hbp_me", 200, ""},
+		{"/who", "down", 503, ""},
+		{"/me/who", "down", 503, ""},
+	} {
+		rec := get(h, tc.path, http.Header{"Authorization": {"Bearer " + tc.token}})
+		if rec.Code != tc.status || rec.Header().Get("WWW-Authenticate") != tc.challenge {
+			t.Errorf("GET %s by %s: %d %q %s, want %d %q", tc.path, tc.token, rec.Code,
+				rec.Header().Get("WWW-Authenticate"), rec.Body, tc.status, tc.challenge)
+		}
+		if tc.status == 403 && !strings.Contains(rec.Body.String(), `"message"`) {
+			t.Errorf("GET %s by %s: %s, want the error shape", tc.path, tc.token, rec.Body)
+		}
+	}
+	var body struct{ User string }
+	rec := get(h, "/who", http.Header{"Authorization": {"Bearer hbp_me"}})
+	if json.Unmarshal(rec.Body.Bytes(), &body) != nil || body.User != alice.String() {
+		t.Errorf("a token's request acts for its user: %s", rec.Body)
+	}
+}
+
+// ws is the path of the who operation in the workspace with this ID.
+func ws(id uuid.UUID) string { return "/workspaces/" + id.String() + "/who" }
+
+func str(id uuid.UUID) string {
+	if id == uuid.Nil() {
+		return ""
+	}
+	return id.String()
+}
+
+func TestBearer(t *testing.T) {
+	for header, want := range map[string]string{
+		"Bearer abc": "abc", "bearer abc": "abc", "Bearer  abc ": "abc",
+		"": "", "Bearer": "", "Bearer ": "", "Basic abc": "", "abc": "",
+	} {
+		if got, _ := bearer(header); got != want {
+			t.Errorf("bearer(%q) = %q, want %q", header, got, want)
+		}
+	}
+}

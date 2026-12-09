@@ -1,0 +1,50 @@
+---
+title: Components
+description: What's in the design system, and how to add to it.
+kind: reference
+owner: "@syntaqx"
+reviewed: 2026-12-08
+---
+
+`@harbinger/ui` holds every shadcn/ui component, on Base UI, added ahead of need so a feature never waits on one.
+Import each from its own path:
+
+```tsx
+import { Button } from "@harbinger/ui/components/ui/button";
+```
+
+## What's there
+
+Accordion, Alert, Alert Dialog, Aspect Ratio, Avatar, Badge, Breadcrumb, Button, Button Group, Calendar, Card,
+Carousel, Chart, Checkbox, Code Block, Collapsible, Combobox, Command, Context Menu, Dialog, Drawer, Dropdown Menu,
+Empty, Field, Hover Card, Input, Input Group, Input OTP, Item, Kbd, Label, Menubar, Native Select, Navigation Menu,
+Pagination, Popover, Progress, Radio Group, Resizable, Scroll Area, Select, Separator, Sheet, Sidebar, Skeleton,
+Slider, Spinner, Switch, Table, Tabs, Textarea, Toast, Toggle, Toggle Group and Tooltip, with shadcn's chat set
+(Attachment, Bubble, Marker, Message, Message Scroller, Questionnaire, Trace).
+
+Ours, in `@harbinger/ui/components/<name>`: `ThemeProvider`, `ThemeToggle`, `ComingSoon`, `NotFound`, `ErrorState` (an
+error's page: what happened, a retry, and the ID to give support, with a button to copy it), and `FormField`, which
+wires a field's label, hint and error to its control (ids, `aria-describedby`, `aria-invalid`) and moves focus to the
+first invalid field after a failed submit; and the faces (`lib/fonts`).
+
+## shadcn's stay shadcn's
+
+shadcn's files are never edited: `components/ui/`, `src/hooks/`, `lib/utils` and `lib/highlighter` stay exactly as
+its CLI writes them, so updating is `shadcn add --all --overwrite` and nothing of ours is lost or argued over again.
+Prettier and our lint skip them. What we want different goes on top, never inside:
+
+- **A look**: a token in `globals.css` (every component reads only variables), or a rule there. Plain CSS outside any
+  layer outranks Tailwind's utilities, which is how every clickable thing gets the pointer cursor shadcn leaves off.
+- **A behavior or a default**: a component of ours in `@harbinger/ui/components` that wraps shadcn's.
+- **A component shadcn has none of**: ours, in `@harbinger/ui/components`, in the same style.
+
+## Adding or updating
+
+From `web/ui`, with shadcn's CLI (a pinned dependency):
+
+```sh
+pnpm exec shadcn add <component>              # one more
+pnpm exec shadcn add --all --overwrite --yes  # every one, to shadcn's latest
+```
+
+Overwriting touches only shadcn's files; check that `package.json` and `globals.css`, which are ours, come out unchanged.

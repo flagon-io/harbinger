@@ -1,0 +1,184 @@
+# Every pull request and every push to main: the same make targets you run locally, and each app's image built and
+# scanned beside them. On main, once everything passes, it's deployed: staging, then production once staging passes
+# its smoke test (deploy.yml). To redeploy main by hand, tested and built again: Actions, CI, Run workflow, on main.
+# Once a week it also rebuilds main from scratch, so the base images' patches arrive without waiting for a change.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  # Weekly, Monday 06:00 UTC: main tested, its images rebuilt on the base images' latest patches and scanned again (a
+  # vulnerability found since the last build fails it), and deployed to staging alone. Production gets the rebuilt
+  # images with the next change to main, through staging as always.
+  schedule:
+    - cron: "0 6 * * 1"
+
+permissions:
+  contents: read
+
+# Whether this run ships: pushes its images to staging's registry and, once everything passes, deploys them. Only main
+# (a push, Run workflow or the weekly rebuild), never a pull request.
+env:
+  SHIP: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
+
+# A newer push to a pull request cancels its older run; main's runs all finish, one after another.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  go:
+    name: Go
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # Real Postgres, as locally: the database tests fail here when it's missing (CI is set), never skip.
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 2s --health-timeout 5s --health-retries 30
+      # Real S3-compatible storage, as compose.yml's: the storage tests make their own bucket (internal/storagetest).
+      rustfs:
+        image: rustfs/rustfs:1.0.7
+        env:
+          RUSTFS_ACCESS_KEY: harbinger
+          RUSTFS_SECRET_KEY: harbinger-local-secret
+        ports: ["9000:9000"]
+        options: >-
+          --health-cmd "curl -fsS http://127.0.0.1:9000/health/ready" --health-interval 2s --health-timeout 5s
+          --health-retries 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - uses: golangci/golangci-lint-action@v9
+        with:
+          version: v2.15.0
+          install-only: true
+      # The roles and databases compose.yml's Postgres has (harbinger_owner, harbinger_app, harbinger_test).
+      - name: Create the database's roles
+        run: psql -v ON_ERROR_STOP=1 --quiet -f compose/postgres/init.sql
+        env:
+          PGHOST: localhost
+          PGUSER: postgres
+          PGPASSWORD: postgres
+      - run: make lint-go
+      # A known vulnerability the code calls fails it; the weekly run catches one published since the last change.
+      - run: make vulncheck
+      - run: make generate-check
+      # Every test, with the race detector (it needs cgo, which Linux has).
+      - run: make test-race
+
+  web:
+    name: Web
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      # pnpm at package.json's packageManager version; Node at .nvmrc's.
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: make install
+      - run: make lint-web
+      - run: make lint-actions
+      # Every action the workflows use, direct or transitive, is locked to a commit in .github/workflows/actions.lock,
+      # and the lock still matches what GitHub would run: a moved tag or a missing entry fails here, not at deploy.
+      - name: Check the actions lockfile
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh extension install github/gh-actions-lock --pin v0.5.1
+          gh actions-lock --verify
+      - run: make test-web
+      - run: make build-web
+      # Each route's first-load JavaScript against its budget, measured from the build just made.
+      - run: make budgets
+
+  # Each app's image, built and scanned beside the tests rather than after them. On main (a push, or Run workflow),
+  # it's also pushed to the staging app's own Fly registry, which deploys nothing: the deploy below waits for the
+  # tests too, and runs each image by the digest pushed here. On a pull request it's only built and scanned, so a broken
+  # Dockerfile or a critical vulnerability never reaches main. Three jobs, not a matrix, so each says its own digest.
+  image-api:
+    name: Image (api)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      image: ${{ steps.image.outputs.image }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - id: image
+        uses: $/.github/actions/image
+        with:
+          app: api
+          dockerfile: .docker/api.Dockerfile
+          push: ${{ env.SHIP }}
+          fly-api-token: ${{ secrets.FLY_DEPLOY_TOKEN_STAGING_API }}
+
+  image-www:
+    name: Image (www)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      image: ${{ steps.image.outputs.image }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - id: image
+        uses: $/.github/actions/image
+        with:
+          app: www
+          dockerfile: .docker/web.Dockerfile
+          target: www
+          push: ${{ env.SHIP }}
+          fly-api-token: ${{ secrets.FLY_DEPLOY_TOKEN_STAGING_WWW }}
+
+  image-docs:
+    name: Image (docs)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      image: ${{ steps.image.outputs.image }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          # The docs credit each page's writer and last editor, from git: the whole history, not one commit.
+          fetch-depth: 0
+      - id: image
+        uses: $/.github/actions/image
+        with:
+          app: docs
+          dockerfile: .docker/web.Dockerfile
+          target: docs
+          push: ${{ env.SHIP }}
+          fly-api-token: ${{ secrets.FLY_DEPLOY_TOKEN_STAGING_DOCS }}
+
+  # Only once every test and every image has passed: a failed test deploys nothing, though its images were pushed.
+  deploy:
+    name: Deploy
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: [go, web, image-api, image-www, image-docs]
+    uses: ./.github/workflows/deploy.yml
+    with:
+      api-image: ${{ needs.image-api.outputs.image }}
+      www-image: ${{ needs.image-www.outputs.image }}
+      docs-image: ${{ needs.image-docs.outputs.image }}
+      # The weekly rebuild stops at staging: production changes only with a change to main.
+      production: ${{ github.event_name != 'schedule' }}
+    secrets: inherit

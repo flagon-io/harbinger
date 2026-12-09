@@ -1,0 +1,434 @@
+// Package httpapi is the API every service registers its operations on: Huma over the standard library's ServeMux.
+// Huma reads each operation's Go types to validate its requests and to write the API's OpenAPI document, so the
+// document and the code can't drift apart. The API serves the document at /openapi.json and /openapi.yaml, and at / an
+// index of every route, so a caller can find their way from the root. The reference to read is the docs site's
+// (docs.useharbinger.com/api/reference), rendered from the same document: the API serves no pages of its own.
+//
+// Every error, Huma's own included, has the API's one shape: a message for people and, for invalid values, the
+// fields at fault, by dot path. Values a caller sent are never echoed back.
+//
+//	{"message": "The given data was invalid.", "errors": {"slug": ["The slug must be at least 3 characters."]}}
+package httpapi
+
+import (
+	"context"
+	"encoding/json"
+	"log/slog"
+	"net/http"
+	"net/url"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+
+	"github.com/danielgtaylor/huma/v2"
+	"github.com/danielgtaylor/huma/v2/adapters/humago"
+
+	"github.com/flagon-io/harbinger/internal/auth"
+)
+
+// Title and Version are the API's in its OpenAPI document. Version changes when the API's contract does, not with
+// each build.
+const (
+	Title   = "Harbinger API"
+	Version = "0.1.0"
+)
+
+// OpenAPIPath is where the API serves its document, as .json and .yaml.
+const OpenAPIPath = "/openapi"
+
+// Realm is the protection space every 401's challenge names.
+const Realm = "harbinger"
+
+// Challenge is the WWW-Authenticate header every 401 carries (RFC 6750): how to authenticate, and, when the request
+// sent a credential that proves no one (unknown, malformed, expired, revoked or signed out), error="invalid_token",
+// so a client knows to drop it rather than retry with it. It never says which of those it was.
+func Challenge(invalidToken bool) string {
+	c := `Bearer realm="` + Realm + `"`
+	if invalidToken {
+		c += `, error="invalid_token"`
+	}
+	return c
+}
+
+// ScopeChallenge is the WWW-Authenticate header of a 403 refusing a credential that proved who's calling but may not
+// do this (RFC 6750's insufficient_scope): description says why, for a person, and scopes, when there are any, are
+// those it lacks, space-separated, so a client knows which to ask for.
+func ScopeChallenge(description string, scopes ...string) string {
+	c := `Bearer realm="` + Realm + `", error="insufficient_scope", error_description="` + description + `"`
+	if len(scopes) > 0 {
+		c += `, scope="` + strings.Join(scopes, " ") + `"`
+	}
+	return c
+}
+
+// WorkspaceParam is the path parameter naming the workspace an operation acts in, by its ID:
+// /workspaces/{workspaceId}/... . Its operations embed InWorkspace in their input.
+const WorkspaceParam = "workspaceId"
+
+// InWorkspace is the input of an operation acting in a workspace, /workspaces/{workspaceId}/...: embed it in the
+// operation's own. The edge (internal/server) has made the workspace the request's tenant, through the caller's
+// membership, before the operation runs, or answered 404: an operation acts for the tenant in its context (package
+// tenancy), never for this value.
+type InWorkspace struct {
+	WorkspaceID string `path:"workspaceId" doc:"The workspace's ID." example:"019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9b"`
+}
+
+// NoStore is the Middlewares of an operation whose responses must never be kept by any cache (Cache-Control:
+// no-store): those carrying a secret, such as a session's token, or a person's own details. The server's default for
+// the rest is private, no-cache (internal/server).
+func NoStore() huma.Middlewares {
+	return huma.Middlewares{func(ctx huma.Context, next func(huma.Context)) {
+		ctx.SetHeader("Cache-Control", "no-store")
+		next(ctx)
+	}}
+}
+
+// ReferenceURL is the API's reference for the API at publicURL: on the docs site of the same environment
+// (api.useharbinger.dev's is docs.useharbinger.dev's), and locally the docs on :3001.
+func ReferenceURL(publicURL string) string {
+	u, err := url.Parse(publicURL)
+	if err != nil || !strings.HasPrefix(u.Host, "api.") {
+		return "http://localhost:3001/api/reference"
+	}
+	return u.Scheme + "://docs." + strings.TrimPrefix(u.Host, "api.") + "/api/reference"
+}
+
+// New returns the API, serving its operations on mux. publicURL is where callers reach it
+// (https://api.useharbinger.com), for the root's links and the document's server. A service declares the tags its
+// operations use (api.OpenAPI().Tags), each with a description.
+func New(mux *http.ServeMux, publicURL string) huma.API {
+	publicURL = strings.TrimSuffix(publicURL, "/")
+	cfg := huma.DefaultConfig(Title, Version)
+	cfg.Info.Description = "The platform a business runs on. Every response is bare JSON; every error is " +
+		"`{\"message\": …, \"errors\": {field: [...]}}`. Pin a version with the `Api-Version` header, by its date; " +
+		"without one, the oldest supported version answers. Start at `/`, which lists every route."
+	cfg.Info.Contact = &huma.Contact{Name: "Flagon, Inc.", URL: "https://useharbinger.com"}
+	cfg.Tags = []*huma.Tag{{Name: "Meta", Description: "The API itself: what it has, and where."}}
+	cfg.Components.SecuritySchemes = map[string]*huma.SecurityScheme{
+		auth.SessionScheme: {
+			Type: "http", Scheme: "bearer", BearerFormat: "hbs_…",
+			Description: "A session's token, from `POST /sessions`, sent as `Authorization: Bearer <token>`. It's " +
+				"opaque, shown once, and ends after 14 days unused, 90 days after sign-in at most, or on signing " +
+				"out. A session holds every scope, and only a session manages the account: its sessions and its " +
+				"personal access tokens. An operation that needs a caller answers 401 without a live credential.",
+		},
+		auth.TokenScheme: {
+			Type: "http", Scheme: "bearer", BearerFormat: "hbp_…",
+			Description: "A personal access token, from `POST /personal-access-tokens`, for a script or a tool, sent " +
+				"as `Authorization: Bearer <token>`. It holds only the scopes it was made with (`GET /scopes`), and " +
+				"each operation that takes one lists the scopes it needs: a token without them is 403, its " +
+				"`WWW-Authenticate` naming them. It works until it expires or is revoked; one that doesn't is 401, " +
+				"on any operation.",
+		},
+	}
+	// A query parameter the operation doesn't take is 422, naming it, as an unknown body field is: never ignored.
+	cfg.RejectUnknownQueryParameters = true
+	// An Accept naming nothing the API can produce is 406, not JSON anyway. Saying nothing, or */*, still gets JSON
+	// (acceptAnything).
+	cfg.NoFormatFallback = true
+	cfg.OnAddOperation = append(cfg.OnAddOperation, requireDocs, documentVersion)
+	cfg.CreateHooks = nil // DefaultConfig's adds $schema to bodies and Link headers to responses: ours are bare
+	cfg.SchemasPath = ""
+	cfg.OpenAPIPath = OpenAPIPath
+	cfg.DocsPath = "" // the reference is the docs site's (ReferenceURL)
+	if publicURL != "" {
+		cfg.Servers = []*huma.Server{{URL: publicURL}}
+	}
+	api := huma.NewAPI(cfg, rootAdapter{humago.NewAdapter(mux, "")})
+	api.UseMiddleware(negotiate(api), versioned(api), validated, withRequest(publicURL))
+	registerRoot(api, publicURL)
+	return api
+}
+
+// negotiate settles what a response will be before its operation runs. A request that accepts JSON among anything (no
+// Accept, or */* or application/*, as fetch and curl send by default) gets it: Huma matches only the types an Accept
+// names. One accepting nothing the API can produce is 406, in the error shape as JSON, before the operation runs:
+// Huma, finding that out only as it writes, would panic.
+func negotiate(api huma.API) func(huma.Context, func(huma.Context)) {
+	return func(ctx huma.Context, next func(huma.Context)) {
+		r, _ := humago.Unwrap(ctx)
+		if acceptsAnything(ctx.Header("Accept")) {
+			r.Header.Set("Accept", "application/json")
+		} else if _, err := api.Negotiate(ctx.Header("Accept")); err != nil {
+			r.Header.Set("Accept", "application/json") // for the 406 itself
+			_ = huma.WriteErr(api, ctx, http.StatusNotAcceptable,
+				"The API answers in JSON alone: accept application/json.")
+			return
+		}
+		next(ctx)
+	}
+}
+
+// acceptsAnything reports whether an Accept header is empty or takes any type, or any application/ type, at a
+// quality above 0.
+func acceptsAnything(accept string) bool {
+	if strings.TrimSpace(accept) == "" {
+		return true
+	}
+	for mediaRange := range strings.SplitSeq(accept, ",") {
+		mediaType, params, _ := strings.Cut(mediaRange, ";")
+		if t := strings.TrimSpace(mediaType); t != "*/*" && t != "application/*" {
+			continue
+		}
+		if quality(params) > 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// quality is a media range's q parameter, 1 when it has none.
+func quality(params string) float64 {
+	for param := range strings.SplitSeq(params, ";") {
+		name, value, _ := strings.Cut(param, "=")
+		if strings.EqualFold(strings.TrimSpace(name), "q") {
+			q, err := strconv.ParseFloat(strings.TrimSpace(value), 64)
+			if err != nil {
+				return 0
+			}
+			return q
+		}
+	}
+	return 1
+}
+
+// requireDocs refuses an operation the document can't explain, or the API doesn't start: each has a summary and a
+// description, and every body it takes or answers with has an example, either the media type's own or one on every
+// field (`example:"..."`), so the reference shows a caller what to send and what comes back.
+func requireDocs(doc *huma.OpenAPI, op *huma.Operation) {
+	if op.Hidden {
+		return
+	}
+	if op.Summary == "" || op.Description == "" {
+		panic("httpapi: operation " + op.OperationID + " needs a summary and a description")
+	}
+	var bodies []string
+	if op.RequestBody != nil {
+		for ct, mt := range op.RequestBody.Content {
+			if !mediaTypeHasExample(doc.Components.Schemas, mt) {
+				bodies = append(bodies, "its request body ("+ct+")")
+			}
+		}
+	}
+	for status, res := range op.Responses {
+		for ct, mt := range res.Content {
+			if !mediaTypeHasExample(doc.Components.Schemas, mt) {
+				bodies = append(bodies, "its "+status+" response ("+ct+")")
+			}
+		}
+	}
+	if len(bodies) > 0 {
+		slices.Sort(bodies)
+		panic("httpapi: operation " + op.OperationID + " needs an example for " + strings.Join(bodies, ", ") +
+			": on the media type, or on every field")
+	}
+}
+
+// mediaTypeHasExample reports whether a body has an example: its own, or one for every field its schema has.
+func mediaTypeHasExample(reg huma.Registry, mt *huma.MediaType) bool {
+	if mt.Example != nil || len(mt.Examples) > 0 {
+		return true
+	}
+	return mt.Schema != nil && schemaHasExample(reg, mt.Schema, map[string]bool{})
+}
+
+// schemaHasExample reports whether s has an example, or, for an object, every property has one, or, for an array, its
+// items have. A schema already being checked further up (a type that contains itself) is taken as checked there.
+func schemaHasExample(reg huma.Registry, s *huma.Schema, checking map[string]bool) bool {
+	if s.Ref != "" {
+		if checking[s.Ref] {
+			return true
+		}
+		checking[s.Ref] = true
+		defer delete(checking, s.Ref)
+		if s = reg.SchemaFromRef(s.Ref); s == nil {
+			return false
+		}
+	}
+	switch {
+	case len(s.Examples) > 0:
+		return true
+	case len(s.Properties) > 0:
+		for _, p := range s.Properties {
+			if !schemaHasExample(reg, p, checking) {
+				return false
+			}
+		}
+		return true
+	case s.Items != nil:
+		return schemaHasExample(reg, s.Items, checking)
+	}
+	return false
+}
+
+// rootAdapter serves the operation at / on the pattern "/{$}", the root alone: a ServeMux pattern "/" would answer
+// every path nothing else matches, and those are 404.
+type rootAdapter struct{ huma.Adapter }
+
+func (a rootAdapter) Handle(op *huma.Operation, handler func(huma.Context)) {
+	if op.Path != "/" {
+		a.Adapter.Handle(op, handler)
+		return
+	}
+	root := *op
+	root.Path = "/{$}"
+	a.Adapter.Handle(&root, handler)
+}
+
+type rootOutput struct {
+	Body map[string]string
+}
+
+// registerRoot serves GET /: a link to every GET route, named for its operation (list-notes is notes_url), and to
+// the document and the reference. Built on the first request, once every service has registered.
+func registerRoot(api huma.API, publicURL string) {
+	var once sync.Once
+	var links map[string]string
+	huma.Register(api, huma.Operation{
+		OperationID: "get-root",
+		Method:      http.MethodGet,
+		Path:        "/",
+		Summary:     "List the API's routes",
+		Description: "Links to every route a caller can GET, its path parameters in braces, and to this API's " +
+			"OpenAPI document and reference. Start here to find your way around.",
+		Tags: []string{"Meta"},
+		Responses: map[string]*huma.Response{"200": {
+			Description: "Each route's name and its URL.",
+			Content: map[string]*huma.MediaType{"application/json": {Example: map[string]string{
+				"docs_url":    "https://docs.useharbinger.com/api/reference",
+				"openapi_url": "https://api.useharbinger.com/openapi.json",
+			}}},
+		}},
+	}, func(context.Context, *struct{}) (*rootOutput, error) {
+		once.Do(func() { links = rootLinks(api.OpenAPI(), publicURL) })
+		return &rootOutput{Body: links}, nil
+	})
+}
+
+func rootLinks(doc *huma.OpenAPI, publicURL string) map[string]string {
+	links := map[string]string{
+		"openapi_url": publicURL + OpenAPIPath + ".json",
+		"docs_url":    ReferenceURL(publicURL),
+	}
+	for path, item := range doc.Paths {
+		op := item.Get
+		if op == nil || op.Hidden || path == "/" {
+			continue
+		}
+		name := strings.TrimPrefix(strings.TrimPrefix(op.OperationID, "get-"), "list-")
+		links[strings.ReplaceAll(name, "-", "_")+"_url"] = publicURL + path
+	}
+	return links
+}
+
+// Error is the body of every error response.
+type Error struct {
+	status  int
+	Message string              `json:"message" doc:"What went wrong, for a person to read." example:"The given data was invalid."`
+	Errors  map[string][]string `json:"errors,omitempty" doc:"The fields at fault, by dot path, and what's wrong with each." example:"{\"slug\":[\"The slug must be at least 3 characters.\"]}"`
+}
+
+func (e *Error) Error() string  { return e.Message }
+func (e *Error) GetStatus() int { return e.status }
+
+// NewError returns the error shape with status and message: what an operation returns for an error it expects, such
+// as huma.Error404NotFound("There's no such note.").
+func NewError(status int, message string, errs ...error) huma.StatusError {
+	e := &Error{status: status, Message: message}
+	if m, ok := messages[message]; ok {
+		e.Message = m // one of Huma's own: in our words
+	}
+	if status >= http.StatusInternalServerError {
+		e.Message = "Something went wrong on our side. Try again in a moment."
+		return e // the cause is for our logs, never for the caller
+	}
+	if status == http.StatusBadRequest {
+		// The request couldn't be read, so no value was checked: there are no fields to name.
+		if message == "validation failed" {
+			e.Message = "The request couldn't be read: its body isn't valid JSON."
+		}
+		return e
+	}
+	for _, err := range errs {
+		d, ok := err.(huma.ErrorDetailer)
+		if !ok || err == nil {
+			continue
+		}
+		detail := d.ErrorDetail() // its Value is the caller's own input: never sent back
+		field, msg := fieldPath(detail.Location), detail.Message
+		if name, ok := strings.CutPrefix(msg, requiredPrefix); ok {
+			if name, ok = strings.CutSuffix(name, requiredSuffix); ok {
+				// The error is the object's, missing a field: it belongs on the field.
+				field = strings.TrimPrefix(field+"."+name, ".")
+				msg = "is required"
+			}
+		}
+		if field == "" {
+			e.Message = sentence(field, msg) // the body as a whole, not one field
+			continue
+		}
+		if e.Errors == nil {
+			e.Errors = map[string][]string{}
+		}
+		e.Errors[field] = append(e.Errors[field], sentence(field, msg))
+	}
+	return e
+}
+
+// Unavailable is a 503 saying, in message, what isn't available and why, for a person to read: unlike every other
+// 5xx, whose message only says something went wrong, it's one the API means to give, never a failure's cause.
+func Unavailable(message string) huma.StatusError {
+	return &Error{status: http.StatusServiceUnavailable, Message: message}
+}
+
+// messages puts the messages Huma writes in the API's words.
+var messages = map[string]string{
+	"validation failed":         "The given data was invalid.",
+	"request body is required":  "The request needs a body.",
+	"request body read timeout": "The request body took too long to arrive.",
+}
+
+var index = regexp.MustCompile(`\[(\d+)\]`)
+
+// fieldPath turns Huma's location (body.items[0].quantity, path.noteId, query.limit) into the field's dot path
+// (items.0.quantity, noteId, limit). The body as a whole has none: "".
+func fieldPath(location string) string {
+	if location == "body" {
+		return ""
+	}
+	p := index.ReplaceAllString(location, ".$1")
+	for _, in := range []string{"body.", "path.", "query.", "header.", "cookie."} {
+		if rest, ok := strings.CutPrefix(p, in); ok {
+			return rest
+		}
+	}
+	return p
+}
+
+func init() {
+	huma.NewError = NewError
+	// Errors at 5xx are logged here, with the request's context (so the line carries its request_id), since the
+	// caller never sees their cause.
+	huma.NewErrorWithContext = func(ctx huma.Context, status int, msg string, errs ...error) huma.StatusError {
+		if status >= http.StatusInternalServerError {
+			causes := make([]string, 0, len(errs))
+			for _, err := range errs {
+				if err != nil {
+					causes = append(causes, err.Error())
+				}
+			}
+			slog.ErrorContext(ctx.Context(), "request failed", "error", msg, "causes", causes)
+		}
+		return NewError(status, msg, errs...)
+	}
+}
+
+// WriteError writes the error shape, for a response outside any operation (an unknown path, a method a path doesn't
+// take).
+func WriteError(w http.ResponseWriter, status int, message string) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(Error{Message: message})
+}

@@ -1,0 +1,119 @@
+// Package config reads the API's configuration from its environment. It fails closed: APP_ENV has no default, and a
+// value with a local default takes it only when APP_ENV is local. Anywhere else, a missing value stops the API from
+// starting rather than running it on a guess.
+package config
+
+import (
+	"fmt"
+	"net"
+	"net/url"
+	"slices"
+	"strings"
+)
+
+// Env is the environment the API runs in, always written out in full ("production", never "prod").
+type Env string
+
+const (
+	EnvLocal      Env = "local"
+	EnvTest       Env = "test"
+	EnvStaging    Env = "staging"
+	EnvProduction Env = "production"
+)
+
+// envs are the known environments, in the order an error lists them.
+var envs = []Env{EnvLocal, EnvTest, EnvStaging, EnvProduction}
+
+// Config is what the API needs to run.
+type Config struct {
+	Env  Env
+	Host string // the address to listen on: 127.0.0.1 locally, every interface elsewhere
+	Port string
+	// PublicURL is where callers reach the API (https://api.useharbinger.com): the root's links and the OpenAPI
+	// document's server. Configured, never read from a request's Host header, which the caller controls.
+	PublicURL string
+	// Version is the build's version (the commit it was built from), for logs and traces.
+	Version string
+	// ComingSoon keeps the API closed before launch: it answers its probes and nothing else. Production must say
+	// which (COMING_SOON, true or false) and has no default, so it never opens by a setting someone forgot; elsewhere
+	// it's off unless set.
+	ComingSoon bool
+}
+
+// Addr is the address to listen on.
+func (c Config) Addr() string { return net.JoinHostPort(c.Host, c.Port) }
+
+// LoadEnv reads APP_ENV alone: what a command that needs nothing else of Load's knows where it runs by.
+func LoadEnv(getenv func(string) string) (Env, error) {
+	env := Env(getenv("APP_ENV"))
+	if env == "" {
+		return "", fmt.Errorf("APP_ENV is not set: one of %v", envs)
+	}
+	if !slices.Contains(envs, env) {
+		return "", fmt.Errorf("APP_ENV %q is not one of %v", env, envs)
+	}
+	return env, nil
+}
+
+// Load reads APP_ENV, PORT, PUBLIC_URL, COMING_SOON and VERSION.
+func Load(getenv func(string) string) (Config, error) {
+	env, err := LoadEnv(getenv)
+	if err != nil {
+		return Config{}, err
+	}
+	port, err := LocalDefault(getenv, env, "PORT", "8080")
+	if err != nil {
+		return Config{}, err
+	}
+	publicURL, err := LocalDefault(getenv, env, "PUBLIC_URL", "http://localhost:"+port)
+	if err != nil {
+		return Config{}, err
+	}
+	if u, err := url.Parse(publicURL); err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" ||
+		strings.TrimSuffix(u.Path, "/") != "" || u.RawQuery != "" || u.Fragment != "" {
+		return Config{}, fmt.Errorf("PUBLIC_URL is not an origin, such as https://api.useharbinger.com")
+	}
+	comingSoon, err := loadComingSoon(getenv, env)
+	if err != nil {
+		return Config{}, err
+	}
+	host := "::"
+	if env == EnvLocal {
+		host = "127.0.0.1"
+	}
+	version := getenv("VERSION")
+	if version == "" {
+		version = "dev"
+	}
+	return Config{Env: env, Host: host, Port: port, PublicURL: strings.TrimSuffix(publicURL, "/"), Version: version,
+		ComingSoon: comingSoon}, nil
+}
+
+// loadComingSoon reads COMING_SOON: "true" or "false", required in production, off elsewhere when unset.
+func loadComingSoon(getenv func(string) string, env Env) (bool, error) {
+	switch getenv("COMING_SOON") {
+	case "true":
+		return true, nil
+	case "false":
+		return false, nil
+	case "":
+		if env == EnvProduction {
+			return false, fmt.Errorf("COMING_SOON is not set: true until launch, then false")
+		}
+		return false, nil
+	default:
+		return false, fmt.Errorf("COMING_SOON is neither true nor false")
+	}
+}
+
+// LocalDefault reads the variable name, falling back to localValue only when env is local. Anywhere else an unset
+// variable is an error.
+func LocalDefault(getenv func(string) string, env Env, name, localValue string) (string, error) {
+	if v := getenv(name); v != "" {
+		return v, nil
+	}
+	if env == EnvLocal {
+		return localValue, nil
+	}
+	return "", fmt.Errorf("%s is not set", name)
+}

@@ -1,0 +1,50 @@
+# Harbinger
+
+The platform a business runs on, whatever the business: a domain-agnostic core, configured rather than customized, with
+modules on top for what each one does (CRM, ERP, and whatever else a business needs). What it can't do yet, you can build it to do. Built and owned by Flagon, Inc. The engineering team (`@flagon-io/engineering`) owns this repository.
+Open source under the [MIT License](LICENSE).
+
+| Environment | Where                                                                                                     |
+| ----------- | --------------------------------------------------------------------------------------------------------- |
+| staging     | <https://useharbinger.dev>, <https://docs.useharbinger.dev> and <https://api.useharbinger.dev>, on Fly.io |
+| production  | <https://useharbinger.com>, coming soon until launch                                                      |
+
+## Run it
+
+You need Go 1.27, Node 26 (`.nvmrc`), pnpm 12 and Docker.
+
+```sh
+make setup   # once: the dependencies, local Postgres, Mailpit and RustFS, the migrations and the seeded accounts
+make dev     # the API on :8080, www on http://localhost:3000, the docs on http://localhost:3001
+```
+
+`make down` stops them when you're done. `make help` lists every target. Mail the API sends lands in Mailpit
+(<http://localhost:8025>); files it keeps, avatars, in RustFS's `harbinger-avatars` bucket (<http://localhost:9001>).
+If another project holds a port, move ours: `HARBINGER_POSTGRES_PORT`, `HARBINGER_RUSTFS_PORT`.
+
+To sign in, pick a seeded account from the menu in the sign-in page's email field: someone new, a workspace's owner, a
+member, someone in two workspaces ([`internal/seed`](internal/seed/seed.go)). `make seed` puts them all back as
+written, signing them out; `make seed-missing` makes only what's missing. Staging has them too, and production never
+does ([docs/engineering/deployment.md](docs/engineering/deployment.md#seeded-accounts)).
+
+## Test it
+
+```sh
+make test    # every test: Go's (against local Postgres and RustFS: `make up` first) and the web workspace's
+make lint    # every check CI runs, changing nothing; `make fmt` fixes formatting
+```
+
+## Deploy and roll back
+
+Every push to `main` that passes CI deploys staging, smoke-tests it, then promotes the same images to production and
+smoke-tests that. Rolling back is a revert, or redeploying an earlier image:
+[docs/engineering/deployment.md](docs/engineering/deployment.md).
+
+## Where the rest is
+
+- [AGENTS.md](AGENTS.md): the rules every change follows, for people and agents alike.
+- [docs/engineering/architecture.md](docs/engineering/architecture.md): how it's built, and why.
+- [docs/engineering/deployment.md](docs/engineering/deployment.md): how staging and production run on Fly.io, the smoke
+  tests, launching, and rolling back.
+- [docs/engineering/adr/](docs/engineering/adr/): where we depart from the playbook, and why.
+- [services/example](services/example/README.md): the reference every service is copied from.

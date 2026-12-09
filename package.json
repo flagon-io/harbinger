@@ -1,0 +1,12 @@
+{
+  "name": "harbinger",
+  "private": true,
+  "packageManager": "pnpm@12.26.0",
+  "engines": {
+    "node": ">=26"
+  },
+  "devDependencies": {
+    "prettier": "^3.10.2",
+    "prettier-plugin-tailwindcss": "^0.8.1"
+  }
+}

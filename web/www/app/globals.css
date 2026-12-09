@@ -1,0 +1,13 @@
+/* www's styles: the design system's tokens and components (web/ui), and Tailwind scanning www's own files. */
+@import "@harbinger/ui/globals.css";
+
+@source "../";
+
+/* A workspace's sidebar as a phone's sheet (shadcn's, which takes no class there): its own width (18rem), never a
+   sheet's three quarters of the screen, but always leaving a strip of the page to tap to close it; and clear of a notch
+   and the home bar. Unlayered, so it outranks the sheet's utilities. */
+[data-slot="sidebar"][data-mobile="true"] {
+  width: min(var(--sidebar-width), 100% - 3rem);
+  padding-block: env(safe-area-inset-top) env(safe-area-inset-bottom);
+  padding-inline-start: env(safe-area-inset-left);
+}

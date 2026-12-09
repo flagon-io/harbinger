@@ -1,0 +1,27 @@
+# Dependencies and build output
+node_modules/
+.next/
+bin/
+*.tsbuildinfo
+
+# Local environment
+.env
+.env.*
+!.env.example
+
+# OS and editor
+.DS_Store
+Thumbs.db
+
+# Claude Code local settings (personal permissions) and its agents' worktrees
+.claude/settings.local.json
+.claude/worktrees/
+
+# Go build, test and profiling output
+*.exe
+*.test
+*.prof
+coverage.out
+
+# Fumadocs' generated content
+.source/

@@ -1,0 +1,43 @@
+# Production's www, the product, on Fly.io at https://useharbinger.com (docs/engineering/deployment.md). Deployed by
+# .github/workflows/deploy.yml, which promotes the image that passed staging's smoke test, by digest; never built here.
+app = "harbinger-production-www"
+primary_region = "iad"
+
+kill_signal = "SIGTERM"
+kill_timeout = 15
+
+[deploy]
+  strategy = "rolling"
+
+[env]
+  APP_ENV = "production"
+  # Closed until launch: www and the docs show the coming-soon page, the API answers its probes alone. Launching
+  # is this line set to "false" (docs/engineering/deployment.md#launching).
+  COMING_SOON = "true"
+  # The API, over Fly's private network (api.fly.toml).
+  API_ORIGIN = "http://harbinger-production-api.flycast"
+
+# Fly stops each Machine when it's idle and starts it on the next request, so production costs next to nothing while
+# it's coming soon. At launch, min_machines_running goes to 1, so no customer waits for a Machine to start.
+[http_service]
+  internal_port = 3000
+  force_https = true
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 0
+  [http_service.concurrency]
+    type = "requests"
+    soft_limit = 100
+    hard_limit = 150
+  [[http_service.checks]]
+    grace_period = "10s"
+    interval = "30s"
+    timeout = "5s"
+    method = "GET"
+    # The liveness probe, which touches nothing but the server: an outage of the API never fails it.
+    path = "/livez"
+
+# 512 MB: the smallest that leaves a Next.js server room to render (256 MB is about its idle size).
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "512mb"

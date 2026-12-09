@@ -1,0 +1,142 @@
+# Every task has a target here, and CI runs the same ones. They run on macOS's make 3.81 and bash 3.2, and in Git Bash
+# on Windows.
+
+.DEFAULT_GOAL := help
+SHELL := bash
+
+# sqlc runs in Docker, pinned by digest, here and in CI alike, so nobody installs it. SQLC=sqlc uses an installed one.
+# MSYS_NO_PATHCONV stops Git Bash rewriting the container's paths; pwd -W gives Docker a Windows path there.
+SQLC ?= MSYS_NO_PATHCONV=1 docker run --rm -v "$$(pwd -W 2>/dev/null || pwd):/src" -w /src sqlc/sqlc:1.31.1@sha256:70f53171d27b2424e9358869975455a6e955a5aa8e58a998a270a6e34e525537
+SQLC_DIRS := $(patsubst %/sqlc.yaml,%,$(wildcard services/*/sqlc.yaml))
+
+# actionlint checks the GitHub workflows, in Docker, pinned by digest.
+ACTIONLINT ?= MSYS_NO_PATHCONV=1 docker run --rm -v "$$(pwd -W 2>/dev/null || pwd):/repo" -w /repo rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667
+
+# govulncheck reports the known vulnerabilities the Go code calls, at a pinned version, so nobody installs it.
+GOVULNCHECK ?= go run golang.org/x/vuln/cmd/govulncheck@v1.10.0
+
+.PHONY: help setup install up down dev dev-api dev-www dev-docs migrate seed seed-missing generate generate-check \
+	test test-go test-race test-web lint lint-go lint-web lint-actions vulncheck fmt build build-go build-web budgets stale-docs actions-lock smoke
+
+## help: list the targets
+help:
+	@grep -E '^## ' $(MAKEFILE_LIST) | sed 's/^## /  /'
+
+## setup: everything from a fresh clone to `make dev`: the dependencies, the database, its migrations, the seeded
+## accounts
+setup: install up seed-missing
+
+## install: install the web workspace's dependencies, exactly as locked
+install:
+	pnpm install --frozen-lockfile
+
+## up: start local Postgres, Mailpit and RustFS (compose.yml) and wait until they're ready
+up:
+	docker compose up -d --wait
+
+## down: stop them, keeping their data (docker compose down -v drops it)
+down:
+	docker compose down
+
+## dev: run the API (:8080), www (:3000) and the docs (:3001) together; Ctrl+C stops all three
+dev:
+	@$(MAKE) -j3 dev-api dev-www dev-docs
+
+dev-api: migrate
+	APP_ENV=local go run ./cmd/harbinger serve
+
+dev-www:
+	cd web/www && APP_ENV=local pnpm dev
+
+dev-docs:
+	cd web/docs && APP_ENV=local pnpm dev
+
+## migrate: apply the hosted services' migrations to local Postgres
+migrate:
+	APP_ENV=local go run ./cmd/harbinger migrate
+
+## seed: put the seeded accounts (internal/seed) in local Postgres as written, signing them out: their passwords, names
+## and workspaces restored
+seed: migrate
+	APP_ENV=local go run ./cmd/harbinger seed --reset
+
+## seed-missing: make only the seeded accounts and workspaces local Postgres doesn't have yet, signing nobody out
+seed-missing: migrate
+	APP_ENV=local go run ./cmd/harbinger seed --missing
+
+## generate: regenerate each service's sqlc queries (services/*/internal/store) from its migrations and queries.sql, and
+## www's copy of the seeded accounts (web/www/lib/seeded-accounts.json) from internal/seed
+generate:
+	@for dir in $(SQLC_DIRS); do echo "sqlc generate $$dir"; (cd $$dir && $(SQLC) generate) || exit 1; done
+	go generate ./internal/seed
+
+## generate-check: fail if any service's generated queries, or www's copy of the seeded accounts, are out of date
+generate-check:
+	@for dir in $(SQLC_DIRS); do echo "sqlc diff $$dir"; (cd $$dir && $(SQLC) diff) || { echo "run make generate"; exit 1; }; done
+	@go test ./internal/seed -run TestJSONIsCurrent -count=1 >/dev/null || { echo "run make generate"; exit 1; }
+
+## test: every test (the database's and storage's need `make up`; without it they skip, except in CI, where they fail)
+test: test-go test-web
+
+test-go:
+	go test ./...
+
+# The race detector needs cgo: run it on Linux (CI does), not on Windows.
+test-race:
+	go test -race ./...
+
+test-web:
+	pnpm -r --if-present test
+	pnpm -r --if-present typecheck
+
+## lint: every check of style and correctness, changing nothing
+lint: lint-go lint-web lint-actions
+
+lint-go:
+	@out="$$(gofmt -l .)"; if [ -n "$$out" ]; then echo "gofmt needed (make fmt):"; echo "$$out"; exit 1; fi
+	go vet ./...
+	golangci-lint run ./...
+
+lint-web:
+	pnpm exec prettier --check .
+	pnpm -r --if-present lint
+
+## actions-lock: lock every action the workflows use to the commit its tag points to now (.github/workflows/actions.lock)
+actions-lock:
+	gh actions-lock --no-interactive --no-narrow --migrate-local-actions
+
+# actionlint doesn't know the lockfile's same-repo form (uses: $/.github/actions/...) yet, so that one message is
+# ignored; gh actions-lock --verify checks those references instead.
+lint-actions:
+	$(ACTIONLINT) -ignore 'specifying action "\$$/'
+
+## vulncheck: fail on a known vulnerability the Go code calls, in a dependency or the standard library
+vulncheck:
+	$(GOVULNCHECK) ./...
+
+## fmt: format everything: Go with gofmt, the rest with Prettier
+fmt:
+	gofmt -w .
+	pnpm exec prettier --write .
+
+## build: build the API (bin/harbinger) and both web apps
+build: build-go build-web
+
+build-go:
+	CGO_ENABLED=0 go build -trimpath -o bin/harbinger ./cmd/harbinger
+
+build-web:
+	pnpm -r --if-present build
+
+## budgets: after build-web, fail when a route ships more JavaScript than its app's budgets.json allows
+budgets:
+	node web/config/budgets.mjs web/www web/docs
+
+## stale-docs: list the docs pages, the site's and docs/'s, past their review window (never fails; a weekly issue each)
+stale-docs:
+	node web/docs/scripts/stale-pages.mjs
+
+## smoke: smoke-test a deployed environment from outside, as each deploy does (make smoke ENV=staging)
+smoke:
+	@test -n "$(ENV)" || { echo "usage: make smoke ENV=staging|production"; exit 2; }
+	bash scripts/smoke.sh $(ENV)

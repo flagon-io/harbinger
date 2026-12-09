@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <!-- Harbinger's mark (web/ui/src/lib/brand.ts), inverting with the system's theme as LogoMark does with the page's. -->
+  <style>
+    .tile { fill: #0a0a0a; }
+    .letter { fill: #ffffff; }
+    @media (prefers-color-scheme: dark) {
+      .tile { fill: #fafafa; }
+      .letter { fill: #0a0a0a; }
+    }
+  </style>
+  <rect class="tile" width="32" height="32" rx="9" />
+  <path class="letter" d="M9 8h3.5v6.5h7V8H23v16h-3.5v-6.5h-7V24H9z" />
+</svg>

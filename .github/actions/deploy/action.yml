@@ -1,0 +1,55 @@
+# Deploys one app's image to one environment by digest: the image CI built, scanned and pushed to the app's own Fly
+# registry (.github/actions/image), never rebuilt here, so what runs is exactly what was scanned. Used by
+# .github/workflows/deploy.yml, once per app, for staging.
+name: Deploy
+description: Deploy one app's already-pushed image to Fly, by digest.
+
+inputs:
+  app:
+    description: "The app: api, www or docs."
+    required: true
+  environment:
+    description: "The environment, written out in full: staging."
+    required: true
+  image:
+    description: The image by digest, in this app's own registry (registry.fly.io/harbinger-<environment>-<app>@sha256:...).
+    required: true
+  fly-api-token:
+    description: A deploy token for this app alone (docs/engineering/deployment.md#secrets).
+    required: true
+  deploy-flags:
+    description: More flags for fly deploy, such as --flycast.
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    # Fails closed: no token, or an image that isn't this app's by digest (never a tag, which could be moved), stops it.
+    - name: Check the token and the image
+      shell: bash
+      env:
+        FLY_API_TOKEN: ${{ inputs.fly-api-token }}
+        IMAGE: ${{ inputs.image }}
+        REPOSITORY: registry.fly.io/harbinger-${{ inputs.environment }}-${{ inputs.app }}
+      run: |
+        if [ -z "$FLY_API_TOKEN" ]; then
+          echo "::error::No deploy token for harbinger-${{ inputs.environment }}-${{ inputs.app }}: see docs/engineering/deployment.md#secrets"
+          exit 1
+        fi
+        case "$IMAGE" in
+          "$REPOSITORY"@sha256:*) ;;
+          *) echo "::error::Not an image of $REPOSITORY by digest: '$IMAGE'"; exit 1 ;;
+        esac
+    - uses: superfly/flyctl-actions/setup-flyctl@v1
+      with:
+        version: 0.5.27
+
+    - name: Deploy
+      shell: bash
+      env:
+        FLY_API_TOKEN: ${{ inputs.fly-api-token }}
+        IMAGE: ${{ inputs.image }}
+      run: |
+        flyctl deploy --config ".deploy/fly/${{ inputs.environment }}/${{ inputs.app }}.fly.toml" \
+          --image "$IMAGE" ${{ inputs.deploy-flags }}
+        echo "- ${{ inputs.environment }} \`${{ inputs.app }}\`: deployed \`$IMAGE\`" >> "$GITHUB_STEP_SUMMARY"

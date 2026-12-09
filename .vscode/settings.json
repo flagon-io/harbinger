@@ -1,0 +1,26 @@
+{
+  // Format on save, as `make fmt` would: Prettier for everything it formats, gofmt (through gopls) for Go.
+  "editor.formatOnSave": true,
+  "editor.defaultFormatter": "esbenp.prettier-vscode",
+  "[go]": {
+    "editor.defaultFormatter": "golang.go",
+    "editor.codeActionsOnSave": { "source.organizeImports": "explicit" }
+  },
+  "files.eol": "\n",
+
+  // ESLint per web app, each with its own config (Next's rules and web/config's Tailwind rules).
+  "eslint.workingDirectories": [{ "pattern": "web/*" }],
+
+  // Tailwind v4 has no config file: each app's stylesheet is where its theme lives. Suggest canonical classes as
+  // you type, matching the lint rule (better-tailwindcss/enforce-canonical-classes).
+  "tailwindCSS.experimental.configFile": {
+    "web/www/app/globals.css": "web/www/**",
+    "web/docs/app/global.css": "web/docs/**",
+    "web/ui/src/styles/globals.css": "web/ui/**"
+  },
+  "tailwindCSS.classFunctions": ["cn", "cva"],
+  "tailwindCSS.lint.suggestCanonicalClasses": "warning",
+
+  // The workspace's TypeScript, not the editor's bundled one.
+  "js/ts.tsdk.path": "web/www/node_modules/typescript/lib"
+}

@@ -1,0 +1,55 @@
+# Puts staging's seeded accounts (internal/seed) back as written, by hand: Actions, Seed staging, Run workflow. Every
+# seeded account's password, name and workspaces are restored, and everyone signed in as one is signed out. Every
+# deploy already makes whichever is missing, signing nobody out (staging's release command, `harbinger release`); this
+# is for when one has been changed past use. docs/engineering/deployment.md#seeded-accounts.
+#
+# It runs `harbinger seed` on staging's API Machine, over Fly's SSH, with staging's environment and secrets, as the app
+# role: the command refuses any environment but local, test and staging, so it can't seed production whatever it's
+# pointed at. The token is the API's staging deploy token (FLY_DEPLOY_TOKEN_STAGING_API,
+# docs/engineering/deployment.md#2-secrets), which reaches that one app alone.
+name: Seed staging
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "reset puts every seeded account back as written, signing it out; missing only makes what doesn't exist"
+        type: choice
+        options: [reset, missing]
+        default: reset
+
+permissions:
+  contents: read
+
+jobs:
+  seed:
+    name: Seed staging (${{ inputs.mode }})
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # One at a time: two resets would only take turns over each account anyway, but one run says what happened.
+    concurrency:
+      group: seed-staging
+      cancel-in-progress: false
+    steps:
+      - name: Check the token
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_DEPLOY_TOKEN_STAGING_API }}
+        run: |
+          if [ -z "$FLY_API_TOKEN" ]; then
+            echo "::error::No deploy token for harbinger-staging-api: see docs/engineering/deployment.md#2-secrets"
+            exit 1
+          fi
+      - uses: superfly/flyctl-actions/setup-flyctl@v1
+        with:
+          version: 0.5.27
+      # Staging's Machine stops when idle and starts on a request: one to its liveness probe wakes it for SSH.
+      - name: Wake the API
+        run: curl -fsS --retry 10 --retry-delay 3 --retry-all-errors -o /dev/null https://api.useharbinger.dev/livez
+      - name: Seed
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_DEPLOY_TOKEN_STAGING_API }}
+          MODE: ${{ inputs.mode }}
+        run: |
+          flyctl ssh console --app harbinger-staging-api --command "/harbinger seed --$MODE"
+          echo "- Staging's seeded accounts: seeded ($MODE)" >> "$GITHUB_STEP_SUMMARY"

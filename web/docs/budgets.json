@@ -1,0 +1,9 @@
+{
+  "firstLoadJsGzipKb": {
+    "/": 270,
+    "/_not-found": 270,
+    "/[...slug]": 275,
+    "/api/reference": 280,
+    "/api/reference/[group]": 280
+  }
+}

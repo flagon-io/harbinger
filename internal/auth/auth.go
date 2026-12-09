@@ -1,0 +1,164 @@
+// Package auth is who a request comes from and where it acts: the principal its credential proves (a user, by a
+// session or a personal access token, with what it may do), and, for a route under a workspace, the caller's membership there, which makes the workspace the request's tenant. The edge
+// (internal/server) resolves both once, from the caller's credential and the path, and puts them in the request's
+// context; services read them here and from package tenancy, nowhere else.
+//
+// What an operation needs of its caller is declared in its Security (User, SessionOnly, security.go), and the edge
+// enforces exactly what's declared.
+//
+// The platform never imports a service: identity answers for credentials and tenants for memberships, each through
+// the interface here, wired together in cmd/harbinger.
+package auth
+
+import (
+	"context"
+	"errors"
+	"net/netip"
+	"slices"
+	"time"
+	"uuid"
+
+	"github.com/flagon-io/harbinger/internal/credential"
+	"github.com/flagon-io/harbinger/internal/scope"
+)
+
+// Credentials proves who holds a credential: a session's token or a personal access token. identity implements it.
+type Credentials interface {
+	// Authenticate returns the principal the secret proves, or ErrNoCredential when it proves no one. Any other
+	// error is a failure to tell, never an answer.
+	Authenticate(ctx context.Context, secret string) (Principal, error)
+}
+
+// Principal is who a request acts for, and by which credential.
+type Principal struct {
+	// User is the person.
+	User uuid.UUID
+	// Kind is the kind of credential they sent.
+	Kind credential.Kind
+	// CredentialID is that credential's ID: the session's, or the token's.
+	CredentialID uuid.UUID
+	// Scopes are a token's: what its maker allowed it. A session holds every scope, whatever this says.
+	Scopes []string
+	// SignedInAt is when a session started: when its holder last proved who they are, by password or code. Zero for
+	// a token. Sensitive operations ask that it be recent (httpapi.RecentSignIn).
+	SignedInAt time.Time
+}
+
+// Has reports whether the principal holds the scope with this name.
+func (p Principal) Has(name string) bool {
+	if !scope.Holds(p.Kind, name) {
+		return false
+	}
+	return p.Kind == credential.Session || slices.Contains(p.Scopes, name)
+}
+
+// Workspaces says whether a user belongs to a workspace. tenants implements it.
+type Workspaces interface {
+	// Membership returns user's membership of the workspace with this ID, or ErrNoWorkspace when there's no
+	// such workspace or user isn't a member: the two are one answer, so a caller can't learn which workspaces exist.
+	Membership(ctx context.Context, user, workspace uuid.UUID) (Membership, error)
+}
+
+// Membership is a user's place in a workspace.
+type Membership struct {
+	// Workspace is the workspace's ID, which is its tenant's: the rows it owns carry it as tenant_id.
+	Workspace uuid.UUID
+	Role      Role
+}
+
+// Role is what a member may do in a workspace.
+type Role string
+
+// The roles, from most to least.
+const (
+	RoleOwner  Role = "owner"
+	RoleAdmin  Role = "admin"
+	RoleMember Role = "member"
+)
+
+var (
+	// ErrNoCredential is a secret that proves no one: unknown, malformed, expired, revoked or signed out.
+	ErrNoCredential = errors.New("no such credential")
+	// ErrNoWorkspace is a workspace the user can't act in.
+	ErrNoWorkspace = errors.New("no such workspace")
+)
+
+type (
+	clientIPKey   struct{}
+	principalKey  struct{}
+	tokenKey      struct{}
+	membershipKey struct{}
+)
+
+// WithClientIP returns ctx from a client at addr: the address the edge found the request came from (internal/server's
+// clientIP), or the zero Addr when it couldn't tell.
+func WithClientIP(ctx context.Context, addr netip.Addr) context.Context {
+	return context.WithValue(ctx, clientIPKey{}, addr)
+}
+
+// ClientIPFrom returns the client's address, and false when the edge couldn't tell. It's personal data: count by it
+// (ClientNetwork), never log or keep it.
+func ClientIPFrom(ctx context.Context) (netip.Addr, bool) {
+	addr, _ := ctx.Value(clientIPKey{}).(netip.Addr)
+	return addr, addr.IsValid()
+}
+
+// ClientNetwork is the network a client address stands for, as anything counting by client counts it: an IPv4
+// address alone (a /32), and an IPv6 address by its /64, the smallest network one subscriber is normally given (RFC
+// 6177), so one host can't take a fresh allowance for each of the 2^64 addresses it may use. Every client the edge
+// couldn't place is one: "unknown", so going without an address buys nothing.
+func ClientNetwork(addr netip.Addr) string {
+	if !addr.IsValid() {
+		return "unknown"
+	}
+	addr = addr.Unmap().WithZone("")
+	bits := 32
+	if addr.Is6() {
+		bits = 64
+	}
+	return netip.PrefixFrom(addr, bits).Masked().String()
+}
+
+// WithPrincipal returns ctx acting for p.
+func WithPrincipal(ctx context.Context, p Principal) context.Context {
+	return context.WithValue(ctx, principalKey{}, p)
+}
+
+// PrincipalFrom returns who ctx acts for, and false when the request proved no one.
+func PrincipalFrom(ctx context.Context) (Principal, bool) {
+	p, ok := ctx.Value(principalKey{}).(Principal)
+	return p, ok && p.User != uuid.Nil()
+}
+
+// WithUser returns ctx acting for user by a session: for tests of what only needs to know who.
+func WithUser(ctx context.Context, user uuid.UUID) context.Context {
+	return WithPrincipal(ctx, Principal{User: user, Kind: credential.Session})
+}
+
+// UserFrom returns the user ctx acts for, by whichever credential, and false when the request proved no one.
+func UserFrom(ctx context.Context) (uuid.UUID, bool) {
+	p, ok := PrincipalFrom(ctx)
+	return p.User, ok
+}
+
+// WithSessionToken returns ctx carrying the session token the request proved its user with: what signing out ends.
+func WithSessionToken(ctx context.Context, token string) context.Context {
+	return context.WithValue(ctx, tokenKey{}, token)
+}
+
+// SessionTokenFrom returns the token of the live session ctx acts under, and false when the caller hasn't signed in.
+func SessionTokenFrom(ctx context.Context) (string, bool) {
+	token, ok := ctx.Value(tokenKey{}).(string)
+	return token, ok && token != ""
+}
+
+// WithMembership returns ctx acting in the membership's workspace.
+func WithMembership(ctx context.Context, m Membership) context.Context {
+	return context.WithValue(ctx, membershipKey{}, m)
+}
+
+// MembershipFrom returns the membership ctx acts under, and false outside a workspace.
+func MembershipFrom(ctx context.Context) (Membership, bool) {
+	m, ok := ctx.Value(membershipKey{}).(Membership)
+	return m, ok
+}

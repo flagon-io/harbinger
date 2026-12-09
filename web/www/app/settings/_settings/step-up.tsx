@@ -1,0 +1,65 @@
+"use client";
+
+import dynamic from "next/dynamic";
+import { createContext, type ReactNode, use, useCallback, useRef, useState } from "react";
+
+import type { Account } from "@/app/_shell/account-menu";
+
+import type { ActionResult } from "./action-result";
+
+// The dialog is its own chunk, fetched the first time it's needed: most visits never confirm anything.
+const StepUpDialog = dynamic(() => import("./step-up-dialog").then((m) => m.StepUpDialog));
+
+const StepUp = createContext<(() => Promise<boolean>) | null>(null);
+
+/**
+ * Confirming it's you, for every settings page: mounted once, in the settings layout, with who's signed in. A page
+ * asks (useStepUp) when a server action answers stepUp; the dialog opens, and the promise says whether they
+ * confirmed (a new session, in place of the old) or cancelled.
+ */
+export function StepUpProvider({ account, children }: { account: Account; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  // How many times it's been asked for: none yet, and the dialog isn't loaded; each asking a fresh dialog.
+  const [asked, setAsked] = useState(0);
+  const resolve = useRef<((confirmed: boolean) => void) | null>(null);
+  const ask = useCallback(
+    () =>
+      new Promise<boolean>((done) => {
+        resolve.current?.(false);
+        resolve.current = done;
+        setAsked((n) => n + 1);
+        setOpen(true);
+      }),
+    [],
+  );
+  const finish = (confirmed: boolean) => {
+    setOpen(false);
+    resolve.current?.(confirmed);
+    resolve.current = null;
+  };
+  return (
+    <StepUp value={ask}>
+      {children}
+      {asked > 0 && <StepUpDialog key={asked} account={account} open={open} onDone={finish} />}
+    </StepUp>
+  );
+}
+
+/**
+ * Runs a server action that may need a recent sign-in: when it answers stepUp, has them confirm it's them, then runs
+ * it once more. `attempt` is 0, then 1 for the retry, which should be a new operation (a fresh Idempotency-Key).
+ * Cancelled, the first answer stands, its message saying why nothing happened.
+ */
+export function useStepUp() {
+  const ask = use(StepUp);
+  return useCallback(
+    async <R extends ActionResult>(run: (attempt: number) => Promise<R>): Promise<R> => {
+      const first = await run(0);
+      if (first.ok || !first.stepUp || !ask || !(await ask())) {
+        return first;
+      }
+      return run(1);
+    },
+    [ask],
+  );
+}

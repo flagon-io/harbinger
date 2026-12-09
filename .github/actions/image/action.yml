@@ -1,0 +1,88 @@
+# Builds one app's image from the commit and scans it; when asked, pushes it to the staging app's own Fly registry and
+# says its digest. Only an image that passed the scan is pushed, and the deploy runs it by that digest: what runs is
+# exactly what was scanned. Pushing deploys nothing: CI's deploy job starts only once the tests pass too. Used by
+# .github/workflows/ci.yml, once per app, beside the tests.
+name: Image
+description: Build and scan one app's image, and push it to the staging app's Fly registry.
+
+inputs:
+  app:
+    description: "The app: api, www or docs."
+    required: true
+  dockerfile:
+    description: The Dockerfile it's built from.
+    required: true
+  target:
+    description: The Dockerfile's target, if it has several.
+    default: ""
+  push:
+    description: "Whether to push it to the staging app's registry: true on main, false on a pull request."
+    required: true
+  fly-api-token:
+    description: The staging app's deploy token (docs/engineering/deployment.md#secrets), needed only to push.
+    default: ""
+
+outputs:
+  image:
+    description: The pushed image by digest (registry.fly.io/harbinger-staging-<app>@sha256:...), empty when not pushed.
+    value: ${{ steps.push.outputs.image }}
+
+runs:
+  using: composite
+  steps:
+    - name: Check the token is set
+      if: inputs.push == 'true'
+      shell: bash
+      env:
+        FLY_API_TOKEN: ${{ inputs.fly-api-token }}
+      run: |
+        if [ -z "$FLY_API_TOKEN" ]; then
+          echo "::error::No deploy token for harbinger-staging-${{ inputs.app }}: see docs/engineering/deployment.md#secrets"
+          exit 1
+        fi
+
+    # The docs credit each page's writer and last editor, from git: the caller checks out the whole history for them.
+    - name: Write the docs' page history
+      if: inputs.app == 'docs'
+      shell: bash
+      run: node web/docs/scripts/page-history.mjs
+
+    - uses: docker/setup-buildx-action@v4
+
+    - name: Build
+      uses: docker/build-push-action@v7
+      with:
+        context: .
+        file: ${{ inputs.dockerfile }}
+        target: ${{ inputs.target }}
+        build-args: VERSION=${{ github.sha }}
+        tags: registry.fly.io/harbinger-staging-${{ inputs.app }}:${{ github.sha }}
+        load: true
+        provenance: false
+        cache-from: type=gha,scope=${{ inputs.app }}
+        cache-to: type=gha,scope=${{ inputs.app }},mode=max
+
+    # Fails on any critical vulnerability that has a fix: take the fix, then ship.
+    - name: Scan
+      shell: bash
+      run: |
+        docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
+          aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 \
+          image --exit-code 1 --severity CRITICAL --ignore-unfixed --no-progress \
+          "registry.fly.io/harbinger-staging-${{ inputs.app }}:${{ github.sha }}"
+
+    # Fly's registry login is the user x and the app's token, removed again once the push is done.
+    - name: Push
+      id: push
+      if: inputs.push == 'true'
+      shell: bash
+      env:
+        FLY_API_TOKEN: ${{ inputs.fly-api-token }}
+        IMAGE: registry.fly.io/harbinger-staging-${{ inputs.app }}:${{ github.sha }}
+      run: |
+        trap 'docker logout registry.fly.io > /dev/null' EXIT
+        printf '%s' "$FLY_API_TOKEN" | docker login registry.fly.io --username x --password-stdin > /dev/null
+        docker push --quiet "$IMAGE"
+        image=$(docker inspect --format '{{index .RepoDigests 0}}' "$IMAGE")
+        echo "image=$image" >> "$GITHUB_OUTPUT"
+        echo "- \`$image\`" >> "$GITHUB_STEP_SUMMARY"

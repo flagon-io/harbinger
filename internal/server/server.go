@@ -1,0 +1,194 @@
+// Package server is the API's HTTP surface: its routes, the request ID and access log every request gets, and serving
+// them until the process is told to stop.
+package server
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"net"
+	"net/http"
+	"sync/atomic"
+	"time"
+
+	"github.com/danielgtaylor/huma/v2"
+
+	"github.com/flagon-io/harbinger/internal/auth"
+	"github.com/flagon-io/harbinger/internal/config"
+	"github.com/flagon-io/harbinger/internal/httpapi"
+	"github.com/flagon-io/harbinger/internal/service"
+)
+
+// Handler is the API: its routes behind the request ID, the response headers and the access log.
+type Handler struct {
+	api      huma.API
+	mux      *http.ServeMux
+	log      *slog.Logger
+	env      config.Env
+	headers  map[string]string
+	closed   bool // coming soon: the probes alone are served
+	draining atomic.Bool
+}
+
+// New returns the API's handler for cfg's environment and public URL, hosting services, logging each request to log.
+// edge resolves each request's user and workspace before its operation runs. Two services claiming the same route is a
+// mistake caught here, as the API starts (http.ServeMux panics), never at the first request.
+func New(log *slog.Logger, cfg config.Config, edge Edge, services ...service.Service) *Handler {
+	h := &Handler{mux: http.NewServeMux(), log: log, env: cfg.Env, headers: responseHeaders(cfg.Env), closed: cfg.ComingSoon}
+	h.api = httpapi.New(h.mux, cfg.PublicURL)
+	h.api.OpenAPI().OnAddOperation = append(h.api.OpenAPI().OnAddOperation, requireSecurity)
+	h.api.UseMiddleware(edge.middleware(h.api))
+	for _, svc := range services {
+		svc.Register(h.api)
+	}
+	h.registerProbes()
+	return h
+}
+
+// OpenAPI is the API's OpenAPI document, every hosted service's operations in it.
+func (h *Handler) OpenAPI() *huma.OpenAPI { return h.api.OpenAPI() }
+
+// Drain makes readiness fail, so no new traffic is sent here, while requests keep being served.
+func (h *Handler) Drain() { h.draining.Store(true) }
+
+// ServeHTTP gives the request its ID, finds its client's address (clientIP), serves it, and logs it: one line per request, except the probes, which are
+// asked every few seconds and would bury everything else.
+func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	start := time.Now()
+	id := newRequestID()
+	for name, value := range h.headers {
+		w.Header().Set(name, value)
+	}
+	w.Header().Set(RequestIDHeader, id)
+	// Every response says how it may be cached. Most are someone's own data, which no shared cache may keep and the
+	// client revalidates; an operation can say otherwise (httpapi.NoStore), as the probes do, and an error never is.
+	w.Header().Set("Cache-Control", CacheDefault)
+	rejected := new(bool) // set by the edge when the request's token isn't a live session's
+	ctx := context.WithValue(auth.WithClientIP(WithRequestID(r.Context(), id), clientIP(h.env, r)), rejectedTokenKey{}, rejected)
+	r = r.WithContext(ctx)
+	rec := &statusRecorder{ResponseWriter: w, status: http.StatusOK, rejectedToken: rejected}
+	if h.closed && !isProbe(r.URL.Path) {
+		// Before launch the API is there for the platform (Fly's checks, a deploy's smoke test), not for callers.
+		httpapi.WriteError(rec, http.StatusNotFound, "Harbinger isn't open yet.")
+	} else if _, pattern := h.mux.Handler(r); pattern == "" {
+		h.unmatched(rec, r)
+	} else {
+		h.mux.ServeHTTP(rec, r)
+	}
+	if isProbe(r.URL.Path) {
+		return
+	}
+	// The route's pattern, never the raw path or its query string: those are data, and unbounded.
+	route := r.Pattern
+	if route == "" {
+		route = "unmatched"
+	}
+	// A 5xx is ours to fix: it's logged as an error, so alerting on errors finds it. A 4xx is the caller's, and info.
+	level := slog.LevelInfo
+	if rec.status >= http.StatusInternalServerError {
+		level = slog.LevelError
+	}
+	h.log.Log(r.Context(), level, "request",
+		"method", r.Method, "route", route, "status", rec.status, "duration_ms", time.Since(start).Milliseconds())
+}
+
+// unmatched answers a request no route takes, in the API's error shape: 405, with Allow, for a method the path
+// doesn't take, and 404 for a path the API doesn't have.
+func (h *Handler) unmatched(w http.ResponseWriter, r *http.Request) {
+	probe := &headerRecorder{header: http.Header{}, status: http.StatusNotFound}
+	h.mux.ServeHTTP(probe, r) // the mux's own answer: 404, or 405 with Allow
+	if probe.status == http.StatusMethodNotAllowed {
+		w.Header().Set("Allow", probe.header.Get("Allow"))
+		httpapi.WriteError(w, http.StatusMethodNotAllowed, "This path doesn't take "+r.Method+". Allow lists the methods it does.")
+		return
+	}
+	httpapi.WriteError(w, http.StatusNotFound, "There's nothing here. GET / lists the API's routes.")
+}
+
+// headerRecorder keeps a response's status and headers and drops its body.
+type headerRecorder struct {
+	header http.Header
+	status int
+}
+
+func (r *headerRecorder) Header() http.Header         { return r.header }
+func (r *headerRecorder) Write(b []byte) (int, error) { return len(b), nil }
+func (r *headerRecorder) WriteHeader(code int)        { r.status = code }
+
+// CacheDefault is every response's Cache-Control unless its operation sets another: kept by the client alone, and
+// revalidated before it's reused. Errors are CacheError.
+const (
+	CacheDefault = "private, no-cache"
+	CacheError   = "no-store"
+)
+
+// responseHeaders are on every response. Everywhere but production, noindex keeps the API out of search, as it does
+// the web apps.
+func responseHeaders(env config.Env) map[string]string {
+	headers := map[string]string{
+		"Strict-Transport-Security": "max-age=63072000; includeSubDomains",
+		"X-Content-Type-Options":    "nosniff",
+	}
+	if env != config.EnvProduction {
+		headers["X-Robots-Tag"] = "noindex"
+	}
+	return headers
+}
+
+// statusRecorder keeps a response's status, and gives every 401, whichever part of the API wrote it, its challenge
+// (httpapi.Challenge): the one place a 401 gets WWW-Authenticate, so none can go without.
+type statusRecorder struct {
+	http.ResponseWriter
+	status        int
+	rejectedToken *bool
+}
+
+func (r *statusRecorder) WriteHeader(code int) {
+	r.status = code
+	if code >= http.StatusBadRequest {
+		r.Header().Set("Cache-Control", CacheError) // an error is about this request: never kept, never reused
+	}
+	if code == http.StatusUnauthorized && r.Header().Get("WWW-Authenticate") == "" {
+		r.Header().Set("WWW-Authenticate", httpapi.Challenge(r.rejectedToken != nil && *r.rejectedToken))
+	}
+	r.ResponseWriter.WriteHeader(code)
+}
+
+func (r *statusRecorder) Unwrap() http.ResponseWriter { return r.ResponseWriter }
+
+// shutdownTimeout is how long requests in flight get to finish once the process is told to stop.
+const shutdownTimeout = 10 * time.Second
+
+// Run serves h at addr until ctx ends, then shuts down gracefully: readiness fails, the listener closes, and requests
+// in flight get up to shutdownTimeout to finish.
+func Run(ctx context.Context, log *slog.Logger, addr string, h *Handler) error {
+	srv := &http.Server{
+		Addr:              addr,
+		Handler:           h,
+		ReadHeaderTimeout: 10 * time.Second,
+		BaseContext:       func(net.Listener) context.Context { return context.WithoutCancel(ctx) },
+	}
+	ln, err := net.Listen("tcp", addr)
+	if err != nil {
+		return err
+	}
+	log.InfoContext(ctx, "listening", "addr", ln.Addr().String())
+	errc := make(chan error, 1)
+	go func() { errc <- srv.Serve(ln) }()
+	select {
+	case err := <-errc:
+		return err
+	case <-ctx.Done():
+	}
+	log.InfoContext(ctx, "shutting down")
+	h.Drain()
+	shutdownCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), shutdownTimeout)
+	defer cancel()
+	if err := srv.Shutdown(shutdownCtx); err != nil {
+		return err
+	}
+	if err := <-errc; !errors.Is(err, http.ErrServerClosed) {
+		return err
+	}
+	return nil
+}

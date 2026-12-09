@@ -1,0 +1,705 @@
+---
+title: Apps, authorization and MCP
+description:
+  How apps reach a person's workspaces through OAuth 2.1 and the MCP server, and how installable apps and hosted UI
+  extensions grow out of the same registry.
+kind: explanation
+owner: "@syntaqx"
+reviewed: 2026-12-08
+---
+
+This is a design: nothing here is built yet. People and other companies will build on Harbinger through three things,
+all in the API's one binary:
+
+- **One app registry.** An app is an entry with versions. Each version is a **manifest**: one declarative document
+  listing everything the app asks for. The manifest is the single source of truth from registration through consent
+  and installation.
+- **One OAuth 2.1 authorization server.** It issues opaque, checksummed tokens, each bound to one resource, the REST
+  API or the MCP server. The edge proves them the way it proves a personal access token.
+- **One MCP server**, at `api.useharbinger.com/mcp`. Its tools are the documented Huma operations, and each tool call
+  runs through the same edge as an API request.
+
+Apps come in two kinds, in one registry:
+
+| Kind                | Acts as                                         | Where                                                | Ships  |
+| ------------------- | ----------------------------------------------- | ---------------------------------------------------- | ------ |
+| **OAuth app**       | A person, within the scopes they grant          | Only the workspaces the person picks at consent      | First  |
+| **Installable app** | Itself (a bot), or a person within both's reach | The workspaces an owner or admin installs it on      | Second |
+| (either, later)     | Adds **hosted UI extensions** and its own tools | Sandboxed frames inside the product, in its installs | Third  |
+
+MCP clients are OAuth apps. Tenancy doesn't change: a token never decides a tenant. The edge still turns
+`/workspaces/{workspaceId}` into the tenant only through the caller's membership, and now also through the token's
+grant. Another workspace is still 404.
+
+The main decisions, and why, are in [ADR 0005](adr/0005-apps-and-oauth.md). The specifications this design follows,
+and the versions read, are listed [at the end](#specifications-read).
+
+## What ships when
+
+| Phase                   | Ships                                                                                                                                                                                                                                      |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 1. OAuth and MCP        | The registry and manifests; the authorization server with Client ID Metadata Documents and first-party pre-registration; consent; Settings › Applications; workspace settings' apps with access; the security log; the MCP server's tools. |
+| 2. Installable apps     | The developer surface (registering apps, publishing versions, keys, client secrets); installations; installation tokens; user-to-server tokens; the event catalog; signed webhooks.                                                        |
+| 3. Extending the inside | Hosted UI extensions; tools an app adds to the MCP server; scopes, events and extension points that modules register.                                                                                                                      |
+
+Phase 1 lays the seams that make phases 2 and 3 additions rather than rewrites:
+[the seams](#seams-the-first-prs-lay).
+
+## The registry
+
+### Apps and versions
+
+An **app** is who the person sees on a consent screen: its name, its owner, its logo, whether we've verified it. An
+**app version** is what it asks for: one manifest, immutable once published. Every grant and installation records
+the version it accepted. A new version that asks for more takes effect only when someone accepts the difference.
+Until then, existing grants and installations keep what they accepted.
+
+Every client is an app, even one we only know from its metadata document:
+
+| Source                 | How it enters the registry                                                                                                                                        | Phase |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----- |
+| Client ID Metadata     | The first authorization request naming its URL. We fetch the document and record it as an app with `source = metadata_document`, its version the document's hash. | 1     |
+| First-party, seeded    | A migration or seed: our own clients (a CLI, a desktop app), pre-registered.                                                                                      | 1     |
+| Registered by its team | The developer surface: an owner (a person, later a workspace) registers it and publishes versions.                                                                | 2     |
+
+### The manifest
+
+A manifest is JSON, validated against a schema we version (`manifest_version`, starting at 1). It's the same document
+whether a developer writes it or we synthesize it from a client's metadata document. A metadata-document client's
+manifest has only `oauth`, with no scope list, so it may ask for any scope an OAuth token may hold. An app registered
+by its team may ask for no scope beyond its manifest's; the authorization server refuses one that does with
+`invalid_scope`.
+
+```json
+{
+  "manifest_version": 1,
+  "slug": "field-scheduler",
+  "name": "Field Scheduler",
+  "description": "Plans visits from your open deals.",
+  "version": "1.4.0",
+  "homepage_url": "https://scheduler.example.com",
+  "privacy_policy_url": "https://scheduler.example.com/privacy",
+  "terms_url": "https://scheduler.example.com/terms",
+  "oauth": {
+    "redirect_uris": ["https://scheduler.example.com/oauth/callback"],
+    "token_endpoint_auth_method": "private_key_jwt",
+    "scopes": [{ "name": "user:read", "reason": "Shows your name on plans you make." }]
+  },
+  "installation": {
+    "scopes": [
+      { "name": "workspaces:read", "reason": "Knows which workspace it's working in." },
+      { "name": "crm.deals:read", "reason": "Reads open deals to plan visits." },
+      { "name": "crm.deals:write", "reason": "Notes the planned visit on the deal." }
+    ],
+    "events": ["crm.deal.created", "crm.deal.closed"],
+    "webhook_url": "https://scheduler.example.com/harbinger/webhooks"
+  },
+  "tools": [
+    {
+      "name": "plan-visit",
+      "description": "Plans a visit for a deal and returns the proposed time.",
+      "url": "https://scheduler.example.com/harbinger/tools/plan-visit",
+      "input_schema": { "type": "object", "properties": { "deal_id": { "type": "string" } }, "required": ["deal_id"] },
+      "scopes": ["crm.deals:read"]
+    }
+  ],
+  "extensions": [
+    {
+      "id": "schedule",
+      "point": "workspace.sidebar.page",
+      "title": "Schedule",
+      "bundle": "dist/schedule/index.html",
+      "scopes": ["crm.deals:read"]
+    },
+    {
+      "id": "deal-panel",
+      "point": "crm.deal.panel",
+      "title": "Visits",
+      "bundle": "dist/deal-panel/index.html",
+      "scopes": ["crm.deals:read"]
+    }
+  ],
+  "connect_origins": ["https://api.scheduler.example.com"]
+}
+```
+
+What validation enforces, at publish and again at load:
+
+- Every scope is in the catalog, and may be held by the credential kind its section implies: `oauth` scopes by an
+  OAuth token, `installation` scopes by an installation token. User scopes (`user:*`) never go in `installation`,
+  since a bot has no user.
+- Every scope a tool, extension or event needs is one of the installation's. An extension's or tool's scopes are a
+  subset of its app's, never a way around them.
+- Every event and extension point exists in its registry. Tool names are unique within the app, and are exposed as
+  `<app slug>.<tool name>`.
+- URLs are `https`, except loopback redirect URIs. Redirect URIs have no wildcards and no fragments.
+- `connect_origins` lists every origin an extension may talk to. It's shown at install, and it becomes the bundle's
+  `connect-src` ([Hosted UI extensions](#hosted-ui-extensions)).
+
+Phase 1 reads only `manifest_version`, `slug`, `name`, `oauth` and the links. The rest of the schema is defined now,
+so manifests written later don't need a new version for these sections. A manifest with a section its
+`manifest_version` doesn't define is refused.
+
+### The data model
+
+Each table belongs to one service and lives in its schema. Tables with a `tenant_id` have it leading their indexes,
+with row-level security forced and a policy, as every tenant-owned table does.
+
+| Table                            | Service    | Holds                                                                                                                                                          | Tenant-owned | Phase |
+| -------------------------------- | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------ | ----- |
+| `apps.apps`                      | `apps`     | An app: slug, name, owner (`platform`, `user` or `workspace`, and its ID), `source`, verified, status.                                                         | No           | 1     |
+| `apps.app_versions`              | `apps`     | A version: `manifest` (jsonb), `manifest_version`, its SHA-256, state (`draft`, `published`, `retired`).                                                       | No           | 1     |
+| `apps.clients`                   | `apps`     | An OAuth client of an app: `client_id` (generated, or the metadata document's URL), public or confidential, auth method, the document's fetch and cache times. | No           | 1     |
+| `apps.redirect_uris`             | `apps`     | A registered client's exact redirect URIs. A metadata-document client's come from its document.                                                                | No           | 1     |
+| `apps.authorizations`            | `apps`     | A person's grant to a client, one per person and client: scopes, `workspace_mode` (`all` or `selected`), the app version accepted, last used, revoked.         | No, by user  | 1     |
+| `apps.authorization_workspaces`  | `apps`     | The workspaces a `selected` grant reaches, with `user_id` repeated, so a workspace's admins and the person can each see their side.                            | Yes          | 1     |
+| `apps.authorization_requests`    | `apps`     | A pending consent: client, redirect URI, PKCE challenge, scopes, resource, state, for 10 minutes.                                                              | No, by user  | 1     |
+| `apps.authorization_codes`       | `apps`     | A code's hash, bound to its client, redirect URI, challenge, scopes and resource; 60 seconds, used once.                                                       | No           | 1     |
+| `apps.token_families`            | `apps`     | One chain of refresh tokens, started by one code exchange: what reuse detection revokes.                                                                       | No           | 1     |
+| `apps.access_tokens`             | `apps`     | An access token's hash and hint, its family, scopes, resource and expiry; later its installation.                                                              | No           | 1     |
+| `apps.refresh_tokens`            | `apps`     | A refresh token's hash, its family and parent, when it was used.                                                                                               | No           | 1     |
+| `apps.client_secrets`            | `apps`     | A confidential client's secrets, hashed, two at a time for rotation.                                                                                           | No           | 2     |
+| `apps.app_keys`                  | `apps`     | An app's public keys (JWK), by `kid`, for its JWTs and `private_key_jwt`.                                                                                      | No           | 2     |
+| `apps.installations`             | `apps`     | An app on a workspace: the app version accepted, scopes, status (`active`, `suspended`), who installed it.                                                     | Yes          | 2     |
+| `apps.installation_requests`     | `apps`     | A newer version's request for more, waiting for an owner or admin; also a member's request to install.                                                         | Yes          | 2     |
+| `apps.installation_tokens`       | `apps`     | An installation token's hash, its installation, scopes and expiry.                                                                                             | Yes          | 2     |
+| `webhooks.endpoints`             | `webhooks` | Where events go: a tenant's own endpoint, or an app's `webhook_url`, with its signing secrets.                                                                 | Yes          | 2     |
+| `webhooks.subscriptions`         | `webhooks` | Which event types an endpoint receives in a workspace, and for which installation.                                                                             | Yes          | 2     |
+| `webhooks.outbox`, `.deliveries` | `webhooks` | Events recorded in a change's transaction; each delivery attempt and its outcome.                                                                              | Yes          | 2     |
+| `securitylog.user_events`        | platform   | What happened to a person's account: [the security log](#the-security-log).                                                                                    | No, by user  | 1     |
+| `securitylog.workspace_events`   | platform   | What happened in a workspace.                                                                                                                                  | Yes          | 1     |
+
+`apps` is a new service, and owns everything above in its schema. It never reads identity's or tenants' tables. It
+learns who's calling from the principal (`internal/auth`) and checks a person's membership through `auth.Workspaces`,
+the interface the edge already uses. The webhooks service learns of installations and their subscriptions from the
+apps service's events, never its tables.
+
+Tables "by user" have no `tenant_id`. Their rows are a person's across workspaces, read under `database.AsUser`, the
+way memberships are. A policy matches `user_id` to `app.user_id`.
+
+## Credentials
+
+Every token is made by `credential.New` with its own prefix: random base62, a CRC32 checksum, a SHA-256 hash stored,
+the last four characters kept as its hint. The edge refuses a mistyped one without a lookup, and secret scanners can
+recognize each kind.
+
+| Prefix | Kind (`credential.Kind`) | What it is                                               | Lifetime                        | Phase |
+| ------ | ------------------------ | -------------------------------------------------------- | ------------------------------- | ----- |
+| `hbs_` | `session`                | A signed-in session (exists).                            | As today                        | —     |
+| `hbp_` | `personal_access_token`  | A person's token for a script (exists).                  | Up to 366 days                  | —     |
+| `hba_` | `oauth_access_token`     | An app's access token, acting as a person.               | 1 hour                          | 1     |
+| `hbr_` | (not a bearer)           | A refresh token: only the token endpoint takes it.       | 30 days idle, rotated every use | 1     |
+| `hbc_` | (not a bearer)           | An authorization code: only the token endpoint takes it. | 60 seconds, once                | 1     |
+| `hbk_` | (not a bearer)           | A confidential client's secret.                          | Until rotated                   | 2     |
+| `hbi_` | `installation_token`     | An installation's token, acting as the app itself.       | 1 hour, not refreshable         | 2     |
+
+A user-to-server token is an `hba_` with an installation attached, not a kind of its own: it acts as a person, within
+the installation's reach as well.
+
+**Opaque, not JWTs.** The authorization server and the resource servers are one process with one database, so a
+lookup is a local query, which the edge already makes for every session and personal access token. In exchange:
+
+- revoking takes effect on the next request;
+- narrowing a grant narrows its live tokens at once, since the edge reads the grant's current scopes;
+- no signing keys to rotate for our own tokens;
+- nothing in a token that a client could read and come to depend on.
+
+The one JWT we verify is an installable app's own assertion, signed with its private key ([Installable
+apps](#installable-apps)). We never issue one. If a service is split out one day, it asks the API to introspect a
+token. It never verifies one itself.
+
+## The authorization server
+
+### Endpoints
+
+The issuer is the API: `https://api.useharbinger.com` (`.dev` on staging), built from `PUBLIC_URL`, never from a
+request's `Host`. Consent needs the person's session, and only www holds it, so the authorization endpoint is a www
+page. Its other endpoints are the API's:
+
+| Endpoint                                        | Where | Spec             | Does                                                                               |
+| ----------------------------------------------- | ----- | ---------------- | ---------------------------------------------------------------------------------- |
+| `GET /.well-known/oauth-authorization-server`   | API   | RFC 8414         | The server's metadata.                                                             |
+| `GET /.well-known/oauth-protected-resource`     | API   | RFC 9728         | The REST API's resource metadata.                                                  |
+| `GET /.well-known/oauth-protected-resource/mcp` | API   | RFC 9728         | The MCP server's resource metadata.                                                |
+| `GET /oauth/authorize`                          | www   | OAuth 2.1 §4.1.1 | Validates the request through the API, signs the person in, and asks consent.      |
+| `POST /oauth/token`                             | API   | OAuth 2.1 §3.2   | Exchanges a code or refresh token. Later: client credentials for installable apps. |
+| `POST /oauth/revoke`                            | API   | RFC 7009         | Revokes an access or refresh token.                                                |
+
+These endpoints speak OAuth's wire format: form-encoded requests, and errors as `{"error": "invalid_grant", ...}`. So
+they're plain handlers on the API's router, outside Huma and the house rules (plural paths, the one error shape), the
+same as the probes. They're documented here and in their metadata, not in the OpenAPI document. The operations www
+calls to run consent are ordinary Huma operations, under every house rule:
+
+| Operation                                                         | Security             | Does                                                                                               |
+| ----------------------------------------------------------------- | -------------------- | -------------------------------------------------------------------------------------------------- |
+| `POST /authorization-requests`                                    | `auth.SessionOnly()` | Validates an authorization request and keeps it, and returns what consent shows.                   |
+| `POST /authorization-requests/{authorizationRequestId}/decisions` | `auth.SessionOnly()` | Approves (with the workspaces and scopes chosen) or denies, and returns where to send the browser. |
+
+Metadata (`/.well-known/oauth-authorization-server`), in phase 1:
+
+```json
+{
+  "issuer": "https://api.useharbinger.com",
+  "authorization_endpoint": "https://useharbinger.com/oauth/authorize",
+  "token_endpoint": "https://api.useharbinger.com/oauth/token",
+  "revocation_endpoint": "https://api.useharbinger.com/oauth/revoke",
+  "response_types_supported": ["code"],
+  "grant_types_supported": ["authorization_code", "refresh_token"],
+  "code_challenge_methods_supported": ["S256"],
+  "token_endpoint_auth_methods_supported": ["none"],
+  "revocation_endpoint_auth_methods_supported": ["none"],
+  "scopes_supported": ["user:read", "user:write", "workspaces:read", "workspaces:write"],
+  "client_id_metadata_document_supported": true,
+  "authorization_response_iss_parameter_supported": true,
+  "service_documentation": "https://docs.useharbinger.com/api"
+}
+```
+
+There's no `registration_endpoint`: see [client registration](#client-registration). Phase 2 adds `private_key_jwt`
+and `client_secret_basic` to the auth methods, and `client_credentials` to the grants.
+
+### Client registration
+
+The MCP authorization spec (2026-07-28) defines three ways for a client to get a client ID. Our choices:
+
+| Mechanism                              | The spec says                                                     | We                                                                                                                           |
+| -------------------------------------- | ----------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| Client ID Metadata Documents           | Authorization servers and clients **SHOULD** support it           | Support it, from phase 1.                                                                                                    |
+| Pre-registration                       | Clients **SHOULD** support static client credentials              | Phase 1 for our own clients; phase 2 for everyone's.                                                                         |
+| Dynamic Client Registration (RFC 7591) | **MAY**; deprecated as of 2026-07-28, kept at least twelve months | Don't build it, until a client we need lacks the others ([decided](adr/0005-apps-and-oauth.md#decided-and-when-to-revisit)). |
+
+With a **Client ID Metadata Document**, the `client_id` is an `https` URL with a path, and the document at it
+describes the client. On an authorization request with such a `client_id`, the API:
+
+1. fetches the document, unless a cached copy is still fresh, through the guarded fetcher ([SSRF](#threat-model));
+2. checks it's JSON, at most 5 KB, with `client_id` exactly the URL, a `client_name` and `redirect_uris`;
+3. takes its auth method as `none` unless it names `private_key_jwt`, which phase 2 supports, and refuses a
+   shared-secret method, which the draft forbids;
+4. matches the request's `redirect_uri` against the document's;
+5. records or updates the app and its client. A changed document is a new app version, so consent shows what changed.
+
+It caches documents per their HTTP cache headers, for at least 5 minutes and at most 24 hours. It never caches an
+error or an invalid document, and fetches a URL at most once a minute whatever the headers say. A metadata-document
+client has no logo in phase 1: we don't fetch `logo_uri`, and consent shows the client's initials and its hostname.
+
+### The flow
+
+1. An MCP client calls `POST /mcp` with no token and gets 401 with `WWW-Authenticate: Bearer realm="harbinger",
+resource_metadata="https://api.useharbinger.com/.well-known/oauth-protected-resource/mcp", scope="user:read
+workspaces:read"`.
+2. It reads the resource metadata, then the authorization server's.
+3. It sends the browser to `https://useharbinger.com/oauth/authorize` with `response_type=code`, `client_id`,
+   `redirect_uri`, `scope`, `state`, `code_challenge` (S256) and `resource=https://api.useharbinger.com/mcp`.
+4. www passes the parameters to `POST /authorization-requests`. Until the client and redirect URI check out, an error
+   is shown on www, and the browser is never sent to an unverified `redirect_uri`. After that, errors go back to the
+   client by redirect, with `state` and `iss`.
+5. The person signs in if they haven't, and sees consent ([Consent](#consent)).
+6. On approval, `POST /authorization-requests/{id}/decisions` records the grant, mints a code and returns the redirect
+   URL: `redirect_uri?code=hbc_…&state=…&iss=https://api.useharbinger.com` (RFC 9207). www sends the browser there
+   with a client-side navigation, because CSP's `form-action 'self'` also governs where a form submission may be
+   redirected.
+7. The client posts `grant_type=authorization_code`, the code, `code_verifier`, `redirect_uri`, `client_id` and the
+   same `resource` to `/oauth/token`. It gets `{"access_token": "hba_…", "token_type": "Bearer", "expires_in": 3600,
+"refresh_token": "hbr_…", "scope": "…"}`, with `Cache-Control: no-store`.
+
+The rules along the way:
+
+- **PKCE, S256, for every client**, confidential ones too. A request without `code_challenge`, or with `plain`, is
+  refused.
+- **Redirect URIs match exactly**, as strings. The one exception is OAuth 2.1 §2.3.1's: a loopback URI
+  (`http://127.0.0.1`, `http://[::1]`, `http://localhost`) matches whatever its port. No wildcards, no prefix matching.
+  Custom schemes are allowed only for registered native apps.
+- **A code works once, for 60 seconds**, bound to its client, redirect URI, challenge and resource. A second
+  exchange is refused, and revokes the tokens the first one issued (OAuth 2.1 §4.1.3).
+- **`state` is the client's**; we return it untouched. `iss` is on every authorization response, errors included.
+
+### Consent
+
+Consent is a www page, with its frame-ancestors `'none'`, like every other.
+
+- **It names the client honestly.** It shows the app's name, and its hostname beside it: the `client_id`'s, and the
+  redirect URI's when that differs (the spec says the redirect URI's hostname **MUST** be shown). Unverified is said
+  plainly. A client whose redirect URIs are all loopback gets a warning that any app on the device could be posing as
+  it.
+- **The person picks workspaces.** Either some of theirs, each ticked, or "all my workspaces, including ones I join
+  later". None is preselected. A grant reaches only the workspaces picked, and only while the person is a member.
+- **The person reviews scopes.** Each scope shows its description from the catalog. User scopes apply to the person;
+  workspace scopes apply in the workspaces picked. Phase 1 grants all requested scopes or none; unticking single
+  scopes waits ([decided](adr/0005-apps-and-oauth.md#decided-and-when-to-revisit)).
+- **Asking for more is consent again.** There's one grant per person and client. A request asking for a scope or
+  workspace beyond the grant shows only what's new. Approving adds it to the grant. Tokens already issued keep the
+  scopes they were issued with, so asking for more is never silent.
+- **Nothing's skipped for a client that isn't trusted.** A request the grant already covers still shows a one-click
+  "continue" screen to a metadata-document or unverified client. Only a verified, registered client with a covering
+  grant is redirected straight back. The spec says to auto-redirect only to trusted redirect URIs.
+- **Step-up for power.** Approving a write scope, or "all my workspaces", asks for a recent sign-in, within 10 minutes,
+  the same as making a personal access token. The decisions operation answers 401 with
+  `error="insufficient_user_authentication"`, as `httpapi.RecentSignIn` does, www signs the person in again, and the
+  decision is retried.
+- **The person is told.** A new grant, or a grant that grows, emails the person's primary address, the same way a new
+  personal access token does, and writes to the [security log](#the-security-log).
+
+### Tokens
+
+| Rule                  | What it means                                                                                                                                                                                    |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Short access          | `hba_` works for an hour, at most; less if the grant goes first.                                                                                                                                 |
+| Rotation              | Every refresh returns a new `hbr_` and retires the one used, for every client, public or confidential (OAuth 2.1 §4.3.1).                                                                        |
+| Reuse detection       | A retired refresh token presented again revokes its whole family, every refresh and access token from the same code exchange, and emails the person. Other devices of the same app keep working. |
+| Bound to the grant    | A refresh can't add scopes or change the resource. It may narrow them. The effective scopes are always the token's intersected with the grant's current scopes.                                  |
+| Idle expiry           | A refresh token unused for 30 days stops working; the grant stays until revoked. A grant unused for a year is revoked, and the person is told.                                                   |
+| Revocation (RFC 7009) | `/oauth/revoke` takes an `hba_` or an `hbr_`. Revoking a refresh token revokes its family. An unknown token is still 200. Revoking a grant in Settings revokes every family under it.            |
+| No grace window       | Two refreshes racing with the same token count as reuse. Clients serialize refreshes. No grace was [decided](adr/0005-apps-and-oauth.md#decided-and-when-to-revisit), with when to revisit it.   |
+
+### Audience
+
+Every token is bound to **one** resource, named with RFC 8707's `resource` parameter:
+
+| Resource                           | Accepted at                                                                    |
+| ---------------------------------- | ------------------------------------------------------------------------------ |
+| `https://api.useharbinger.com`     | The REST API: every route except `/mcp`.                                       |
+| `https://api.useharbinger.com/mcp` | The MCP endpoint, and the operations its tools dispatch to, but only as tools. |
+
+A request with no `resource` gets the REST API's. More than one, or one we don't serve, is `invalid_target`. The
+MCP spec requires clients to send `resource`, and requires the server to accept only tokens issued for it. So an MCP
+token can't be used as a general API key, and an API token is refused at `/mcp`. A token sent to the wrong resource
+is 401, `error="invalid_token"`.
+
+## Scopes and permissions
+
+### One vocabulary
+
+Scopes stay `<resource>:<action>`, and write still doesn't imply read. An installable app's permissions are scopes,
+the same strings, not a second vocabulary. A person reads the same names on a token, a consent screen, an install
+screen and a log line. Since nothing implies anything, we never have to resolve a hierarchy, which the MCP spec
+otherwise requires the server to account for.
+
+`internal/scope` grows in four ways:
+
+| Change                   | What                                                                                                                                                                                                                         | Phase |
+| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----- |
+| A level on every scope   | `user` (acts on the person: `user:read`) or `workspace` (acts inside a workspace, so it's bounded by the grant's workspaces). `workspaces:read` and `workspaces:write` are user-level: listing and creating your workspaces. | 1     |
+| New kinds that hold them | `oauth_access_token` may hold whatever a personal access token may. `installation_token` may hold workspace scopes only.                                                                                                     | 1, 2  |
+| A registry, not a list   | `scope.Register` at startup, from each service's `Register`. A module adds its own scopes, named `<module>.<resource>:<action>` (`crm.deals:read`). The core checks the shape and uniqueness, never the words.               | 3     |
+| Required and listed      | The house rules keep checking that every scope an operation names is registered, and `GET /scopes` keeps serving the catalog, module scopes included.                                                                        | —     |
+
+The same pattern carries everything a module contributes: **scopes, events, MCP tools and extension points are each
+a registry the core owns and modules write to.** Every entry is namespaced by its module, and validated by shape at
+startup. An entry that collides or names an unknown scope stops the API from starting.
+
+### What a token may do
+
+An OAuth app acts as the person, so it can never do more than the person could:
+
+> **allowed** = the operation's scopes ⊆ (token's scopes ∩ grant's current scopes)
+> **and**, in a workspace: the person is a member **and** the grant reaches the workspace
+> **and** the operation's own checks of the person's role pass
+
+A session's or personal access token's reach is unchanged: wherever the person is a member. Operations that manage
+the account stay `auth.SessionOnly()`, so no app can make a personal access token, change a password or approve
+another app, whatever its scopes.
+
+## The edge
+
+The edge ([`internal/server/edge.go`](../../internal/server/edge.go)) keeps its order: who, how much, what, where.
+What changes:
+
+| Step       | Change                                                                                                                                                                                                                                                                                                                                                                                                     |
+| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Who        | `auth.Credentials` becomes a router in `cmd/harbinger`, by prefix: `hbs_` and `hbp_` to identity, `hba_` (later `hbi_`) to apps. Services still never import each other. Any checksummed prefix that proves no one is 401, the way `hbp_` is today.                                                                                                                                                        |
+| Principal  | `auth.Principal` gains `App`, `Authorization`, `Resource` and the grant's workspaces, and later `Installation`. Its new `InWorkspace(id)` is true for a session or personal access token, the grant's answer for an OAuth token, and false for a kind it doesn't know, so it fails closed. `PrincipalFrom` stops requiring a user once installation tokens arrive, and `UserFrom` keeps requiring one.     |
+| Resource   | A token's resource must be the route's: `/mcp` and tool dispatches take the MCP resource, everything else the API's. A mismatch is 401 `invalid_token`.                                                                                                                                                                                                                                                    |
+| What       | `auth.User(scopes...)` declares a third alternative, `{oauth_access_token: scopes}`, so every operation a personal access token can call, an OAuth token can too, with the same scopes. The OpenAPI document gets an `oauth2` security scheme (authorization code flow, the catalog's scopes), so the reference documents it. A 403 for a missing scope keeps its challenge, and adds `resource_metadata`. |
+| Where      | `inWorkspaceAs` asks for the membership, as today, **and** `p.InWorkspace(id)`. Either missing is the same 404. The tenant is still the membership's workspace, set by `tenancy.WithTenant`, and all work still runs in `database.InTenant`. Lists across workspaces (`GET /workspaces`) filter by `InWorkspace`, and the two-workspace test proves it.                                                    |
+| Challenges | Every 401 adds `resource_metadata` pointing at its resource's metadata (RFC 9728 §5.1), so an MCP client finds the authorization server, and a REST client can too.                                                                                                                                                                                                                                        |
+| How much   | Unchanged: 5,000 requests an hour per person, whichever their credential, apps and MCP included, so authorizing apps buys no more. A per-app share of that budget waits until it's needed ([decided](adr/0005-apps-and-oauth.md#decided-and-when-to-revisit)). Installations get budgets of their own in phase 2.                                                                                          |
+
+A token's grant is consulted only to **narrow**: it can remove a workspace the person belongs to, never add one they
+don't. Tenancy is decided by Postgres-backed membership, every time.
+
+## The MCP server
+
+**In the same binary.** The MCP server is a handler on the API, at `https://api.useharbinger.com/mcp`. It's a
+modular monolith: the tools are the services' operations, the edge is already here, and in-process dispatch costs
+no network hop and no second token. Like any service, it can be split out later for a concrete reason.
+
+**Streamable HTTP, stateless.** The current revision, 2026-07-28, has no protocol-level sessions and no GET stream:
+each JSON-RPC request is one POST, answered with JSON or an SSE stream scoped to that request. That suits our
+Machines exactly: any of them answers any request, with nothing sticky. Clients on 2025-11-25 are served statelessly
+too. That revision lets a server answer `initialize` without assigning `MCP-Session-Id`, and answer GET with 405.
+
+| Concern        | Behavior                                                                                                                                                                                                                                                                                                                             |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Methods        | POST only. GET and DELETE are 405. An `Mcp-Session-Id` is ignored, never minted. `Last-Event-ID` is ignored.                                                                                                                                                                                                                         |
+| Versions       | `2026-07-28` and `2025-11-25`. Another is 400 with `UnsupportedProtocolVersionError`, listing ours.                                                                                                                                                                                                                                  |
+| Headers        | `MCP-Protocol-Version`, `Mcp-Method` and, on `tools/call`, `Mcp-Name` must match the body (decoded, if Base64), or it's 400 with `HeaderMismatch` (-32020).                                                                                                                                                                          |
+| Origin         | A request carrying an `Origin` not on our list is 403, which the spec requires against DNS rebinding. The list starts empty, since our clients are servers and native apps.                                                                                                                                                          |
+| Auth           | Only an `hba_` whose resource is the MCP server. No token is 401 with `resource_metadata` and the scopes basic use needs (`user:read workspaces:read`). Sessions and personal access tokens are refused here. Personal access tokens aren't accepted in phase 1 ([decided](adr/0005-apps-and-oauth.md#decided-and-when-to-revisit)). |
+| Capabilities   | Tools first. Resources, prompts and `subscriptions/listen` come when something needs them.                                                                                                                                                                                                                                           |
+| No passthrough | The client's token goes nowhere. A tool runs in-process as the principal the edge proved. A tool an app adds (phase 3) is called with a request Harbinger signs, never with the person's token, and the app calls back with its own installation token.                                                                              |
+
+### Tools are the operations
+
+The documented Huma operations are the contract, so tools are generated from them, not written beside them:
+
+- **Opt-in.** An operation becomes a tool when it says so (`httpapi.Tool()`, an extension on the operation). Never
+  `auth.SessionOnly()` operations, and never those asking for a recent sign-in: the API refuses to start if one opts
+  in.
+- **Derived, not duplicated.**
+
+  | Tool field     | Comes from                                                                                                |
+  | -------------- | --------------------------------------------------------------------------------------------------------- |
+  | Name           | The operation's ID (`list-workspaces`).                                                                   |
+  | Title          | Its summary.                                                                                              |
+  | Description    | Its description.                                                                                          |
+  | `inputSchema`  | Its path parameters (`workspace_id`), its query parameters, and its body as `body`.                       |
+  | `outputSchema` | Its response's schema.                                                                                    |
+  | Annotations    | Its method: GET is `readOnlyHint`; GET, PUT and DELETE are `idempotentHint`; DELETE is `destructiveHint`. |
+
+  Since every operation must have examples, so does every tool.
+
+- **Listed by reach.** `tools/list` shows only the tools the token's scopes allow, so a client never offers what it
+  can't do.
+- **Modules contribute.** A module's operations become tools the same way, with no change to the core. A module may
+  also register a hand-written tool (`service.Tools`, optional), when one tool should do what several operations do.
+  It's held to the same rules: summary, description, examples, scopes in the catalog.
+
+### Each tool call is an API request
+
+A `tools/call` is dispatched **in-process through the API's own router, edge included**. The MCP handler builds the
+operation's request (method, path, query, body) and serves it through the same handler as the network does. It hands
+the edge the principal it has already proved, through an unexported context key that only `internal/server`'s
+dispatcher sets. No header can carry it, so nothing from outside can forge it. From there, it's an ordinary request:
+
+- **the rate limit** counts it: one count per tool call, and one per other MCP request;
+- **`permit`** checks its scopes. A missing scope is HTTP 403 with `error="insufficient_scope"`, the scopes it needs
+  and `resource_metadata`, which the spec's step-up flow reads;
+- **`inWorkspaceAs`** requires the membership and the grant. Another workspace is the tool error "There's no such
+  workspace.", the same as a 404;
+- **the access log** writes its route template, status and duration, plus the tool's name, under the outer request's
+  `Request-Id`;
+- **the operation** runs in `database.InTenant`, as always.
+
+The result is the operation's body as `structuredContent`, with its JSON as text content. A 4xx is a tool result with
+`isError: true` and our one error shape. A 5xx says only that something went wrong.
+
+## Installable apps
+
+Phase 2. An installable app is registered by its team, with a manifest that has an `installation` section.
+
+- **Installing.** An owner or admin of a workspace installs it, from `/workspaces/{workspaceId}/installations`,
+  after a screen listing its scopes (with each reason), its events and its `connect_origins`. The installation
+  records the app version accepted. A member may ask an admin to install one (`installation_requests`).
+- **Its own identity.** The app proves itself with a JWT signed by one of its private keys: RFC 7523's assertion, at
+  most 10 minutes, `iss` its client ID, `aud` the token endpoint, a `jti` used once. We hold only the public keys,
+  several at once for rotation. With it, the app lists its installations (`GET /installations`) and mints installation
+  tokens.
+- **Installation tokens.** `POST /workspaces/{workspaceId}/installations/{installationId}/access-tokens`, with the
+  app's JWT, returns an `hbi_` for an hour. It may ask for fewer scopes than the installation's. The edge proves it
+  through the installation's row, read in that workspace's tenant, and checks the path's workspace is the
+  installation's. Anything else is 404. The principal has no user; `auth.User` gains an `{installation_token:
+scopes}` alternative, and operations that make sense only for a person don't take it.
+- **User-to-server.** The app's OAuth client runs the same authorization code flow. The `hba_` it gets carries the
+  installation, and the edge allows an operation only within **the person's grant ∩ the installation's scopes**, in
+  workspaces where **the person is a member ∩ the app is installed**.
+- **Upgrades ask.** A version that asks for more becomes an `installation_request`. The installation keeps its old
+  scopes until an owner or admin accepts.
+- **Events and webhooks.** Each event type is registered, like a scope, by the core or a module
+  (`<module>.<resource>.<action>`), with its payload's schema and **the scope a subscriber needs**. An installation
+  receives only the manifest's events whose scope it holds. A change writes its event to the outbox in its own
+  transaction. The webhooks service delivers at least once, in no promised order, retrying with backoff, to the app's
+  `webhook_url`, through the guarded fetcher. Deliveries are signed in the playbook's Standard Webhooks format:
+  `webhook-id`, `webhook-timestamp` and `webhook-signature: v1,<base64 HMAC-SHA256 of id.timestamp.body>`, with a
+  `whsec_` secret per endpoint, and two signatures while a secret rotates.
+
+## Hosted UI extensions
+
+Phase 3. An app puts its own UI inside the product at **extension points**: a page in a workspace's sidebar, a panel
+on a record, a tab in settings, an action button. Its UI runs in a frame on a domain that isn't ours, and asks the
+product for data through a bridge, so it never holds a token.
+
+**Extension points are a registry the core owns.** The core registers its own points (`workspace.sidebar.page`,
+`workspace.settings.tab`), and a module registers points for its records (`crm.deal.panel`, `crm.deal.action`). Each
+point declares its kind (page, panel, tab or action), the context the host passes (the workspace's ID, a record's ID)
+as a schema, and the sizes it allows. A manifest's extension names a point, a URL or a bundle, and its scopes.
+
+**How one runs:**
+
+- **On the user-content domain family**, with an origin of its own per app: `<app>.ext.harbingerusercontent.com`
+  (`.dev` on staging), beside `avatars.` and `files.`
+  ([Files on their own domain](go-live.md#files-on-their-own-domain)). No cookie of ours reaches it, and its script
+  never runs on our origin. `ext.harbingerusercontent.com` goes on the Public Suffix List, so one app's subdomain can't
+  set cookies on another's.
+- **Hosted bundles first.** The app uploads its static assets with the version. We serve them on its origin, with
+  `default-src 'none'`, scripts and styles from that origin only, `connect-src` its `connect_origins`,
+  `frame-ancestors https://useharbinger.com`, `form-action 'none'` and `base-uri 'none'`. The bundle is immutable per
+  version and reviewed with it.
+- **An app's own URL later**, through a shim we serve on its origin that frames the app's URL. www's
+  Content-Security-Policy then needs only one reviewed entry, `frame-src https://*.ext.harbingerusercontent.com`, and
+  never the origin of an app we haven't reviewed ([ADR 0004](adr/0004-content-security-policy-enforced-without-report-only.md)).
+- **Sandboxed.** `sandbox="allow-scripts allow-forms"`. A hosted bundle gets an opaque origin: no cookies, no storage,
+  nothing to share with another extension. It gets no `allow-top-navigation`, no `allow-modals` and no
+  `allow-popups`. Navigating or opening a link is a bridge request, which the host shows with an interstitial.
+- **The bridge.** A small SDK on top of `postMessage`. At load, the host hands the frame a `MessageChannel` port with
+  a nonce, and from then on only that port is listened to. The host also checks every message came from that frame's
+  `contentWindow`, since an opaque origin's messages say `"null"`. The extension asks for its context, or for an
+  operation by ID with its parameters. The host checks the operation is a tool, its scopes are among both the
+  extension's and the installation's, and the request's workspace is the frame's. Then www's server calls the API
+  with a short-lived user-to-server token for this person and installation, which it holds and never sends to the
+  frame. Messages are data validated against a schema, never HTML the host renders.
+- **Framed by the host.** The host draws the chrome around every frame: the app's name and "by <owner>", so nobody
+  mistakes it for Harbinger. The product never asks for a password inside a frame, and says so.
+
+## Settings and admin surfaces
+
+| Surface                               | Who               | Shows                                                                                                                  | Does                                                                                                       | Phase |
+| ------------------------------------- | ----------------- | ---------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- | ----- |
+| Settings › Applications               | The person        | Each authorized app: name, hostname, verified, the workspaces it reaches, its scopes, when granted, when last used.    | Revoke; remove a workspace or a scope (narrowing applies to live tokens at once).                          | 1     |
+| Workspace settings › Apps with access | Owners and admins | The apps members have granted this workspace: app, which members, scopes, last used. Never another workspace's grants. | Remove this workspace from a member's grant. Later: a policy that only admin-approved apps may be granted. | 1     |
+| Workspace settings › Installed apps   | Owners and admins | Installations: app, version, scopes, events, who installed it, pending requests.                                       | Install, accept an upgrade, suspend, uninstall.                                                            | 2     |
+| Developer settings › Apps             | An app's owners   | Their apps, versions, clients, redirect URIs, keys, client secrets, webhook deliveries.                                | Register, publish a version, add or revoke keys and secrets, redeliver a webhook.                          | 2     |
+
+Their operations: `GET /authorized-apps`, `GET`, `PATCH` and `DELETE /authorized-apps/{authorizedAppId}`
+(`auth.SessionOnly()`); `GET /workspaces/{workspaceId}/authorized-apps` and `DELETE
+/workspaces/{workspaceId}/authorized-apps/{authorizedAppId}` (owner or admin); later
+`/workspaces/{workspaceId}/installations` and `/apps`, `/apps/{appId}/versions`, `/apps/{appId}/keys`,
+`/apps/{appId}/client-secrets`.
+
+## The security log
+
+There isn't one yet. Phase 1 adds it as a platform package, `internal/securitylog`, with its own schema, the way the
+rate limiter has: what it records comes from every service and belongs to none. It has two tables. `user_events` is
+a person's, read under `database.AsUser`. `workspace_events` is a workspace's, tenant-owned, read in its tenant.
+Each row holds who acted (the person, the app, the installation), the action, the subjects' IDs, the request's
+`Request-Id`, and the client network's hash. Never an address, a token or personal data.
+
+| Action                                                                                                                                  | Written when                                                   | Log                               | Email                           |
+| --------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- | --------------------------------- | ------------------------------- |
+| `oauth.authorization.created`                                                                                                           | A person grants an app.                                        | The person's; each workspace's    | The person                      |
+| `oauth.authorization.expanded`                                                                                                          | A grant gains scopes or workspaces.                            | The person's; new workspaces'     | The person                      |
+| `oauth.authorization.narrowed`                                                                                                          | The person removes a scope or workspace.                       | The person's; removed workspaces' | —                               |
+| `oauth.authorization.revoked`                                                                                                           | The person revokes it, or it expires unused.                   | The person's; each workspace's    | When it expires                 |
+| `oauth.authorization.workspace_removed`                                                                                                 | An admin removes their workspace from a member's grant.        | The workspace's; the person's     | The person                      |
+| `oauth.refresh_token.reused`                                                                                                            | A retired refresh token comes back, and its family is revoked. | The person's                      | The person                      |
+| `oauth.token.revoked`                                                                                                                   | A client revokes a token (RFC 7009).                           | The person's                      | —                               |
+| `app.registered`, `app.version.published`, `app.key.added`, `app.key.revoked`, `app.client_secret.created`, `app.client_secret.revoked` | Developer surface (phase 2).                                   | The owner's                       | The owner, for keys and secrets |
+| `installation.created`, `.upgrade_requested`, `.upgraded`, `.suspended`, `.removed`                                                     | Installed apps (phase 2).                                      | The workspace's                   | Owners and admins               |
+
+Tokens minted and tool calls aren't logged here: they're routine, counted in "last used", and in the access log.
+
+## Threat model
+
+| Threat                                     | Mitigation                                                                                                                                                                                                                                                                                                                                                                                                             |
+| ------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Consent phishing                           | Consent names the client's and the redirect URI's hostnames, says when it's unverified, warns on loopback-only redirects, and shows no logo we haven't vetted. Nothing is preselected. Powerful grants ask for a recent sign-in. Every grant emails the person. A workspace can later require admin approval.                                                                                                          |
+| Redirect URI manipulation                  | Exact string match against the registered or document's URIs; only loopback's port varies. No wildcards, no fragments, `https` except loopback.                                                                                                                                                                                                                                                                        |
+| Open redirects                             | Until the client and redirect URI are verified, errors are shown on www and the browser goes nowhere. The authorization endpoint redirects nowhere else, and the way back to consent after signing in takes only a path on www.                                                                                                                                                                                        |
+| Code interception and injection            | PKCE S256 for every client; a code lasts 60 seconds, works once, and is bound to client, redirect URI, challenge and resource. A replay revokes what the first exchange issued. `iss` on every response stops mix-up (RFC 9207).                                                                                                                                                                                       |
+| Refresh-token theft                        | Rotation on every use. Reuse revokes the family and emails the person. 30-day idle expiry. Hashed at rest; the prefix lets scanners find leaks.                                                                                                                                                                                                                                                                        |
+| Access-token theft                         | An hour at most. Hashed at rest, never logged. Revocation is immediate. Bound to one resource.                                                                                                                                                                                                                                                                                                                         |
+| Confused deputy and token passthrough      | Tokens are audience-bound and checked at the edge. The MCP server never forwards a client's token. Tool calls run in-process as the proved principal, and app tools get a request Harbinger signs. There's no proxying to third-party authorization servers, so the spec's per-client consent for proxies doesn't arise.                                                                                               |
+| Cross-tenant access                        | The tenant is only ever the membership's workspace, narrowed by the grant (or the installation's row), resolved at the edge, and enforced by row-level security in `database.InTenant`. Another workspace is 404. Every test uses two workspaces and an OAuth token granted one of them.                                                                                                                               |
+| Scope escalation                           | A refresh can't widen. Re-consent shows only what's new. A registered app can't ask beyond its manifest. A new version's extra scopes wait for acceptance. Account management is session-only. User-to-server tokens are the intersection.                                                                                                                                                                             |
+| SSRF fetching metadata documents           | One guarded fetcher, used for metadata documents and later webhooks and JWKS: `https` on port 443 only. It resolves the name itself and refuses special-use addresses (RFC 6890), IPv4-mapped IPv6 and Fly's private `fdaa::/16`, then connects to the address it checked. No redirects, 5 KB, 5 seconds, `Accept: application/json`, no cookies. Fetches are cached and rate-limited per host. No `logo_uri` fetched. |
+| Webhook forgery and replay                 | HMAC-SHA256 over id, timestamp and body, per endpoint secret, two during rotation. Receivers are told to reject timestamps over 5 minutes off and dedupe by `webhook-id`. Delivery uses the guarded fetcher, so a webhook URL can't reach our network.                                                                                                                                                                 |
+| An app's private key leaks                 | Several keys at a time, so one can be revoked without downtime. JWTs last at most 10 minutes, and each `jti` works once. Installation tokens last an hour.                                                                                                                                                                                                                                                             |
+| Abuse and floods                           | Per client network and per client ID limits on `/oauth/authorize` and `/oauth/token`, by the generic cell rate algorithm, in Postgres. Per host limits on metadata fetches. The general limit per person covers every credential. Apps can be suspended in the registry, killing their tokens at once.                                                                                                                 |
+| Clickjacking (hosted UI)                   | www keeps `frame-ancestors 'none'`. Extension frames sit in host chrome, can't navigate the top window, can't open modals or popups, and are confined to their slot.                                                                                                                                                                                                                                                   |
+| Data exfiltration (hosted UI)              | The frame holds no token. The bridge allows only tool operations within the extension's and installation's scopes, in the frame's workspace. A hosted bundle's `connect-src` is its declared origins, shown at install.                                                                                                                                                                                                |
+| Phishing inside a frame                    | Host chrome names the app and its owner. Frames are on a domain password managers don't fill for us. The product never asks for credentials in a frame. Apps that abuse it are suspended.                                                                                                                                                                                                                              |
+| Bridge spoofing, cross-extension tampering | A per-frame `MessageChannel` with a nonce, the sender checked as the frame's window, an opaque origin per hosted bundle, an origin per app, and the domain on the Public Suffix List. Messages are schema-validated data, never rendered as HTML.                                                                                                                                                                      |
+
+## Seams the first PRs lay
+
+So installable apps and hosted UI extensions arrive as additions:
+
+| Seam                                              | Laid in phase 1                                                                                                                       | What it saves later                                                       |
+| ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| Every client is an app with versions              | `apps`, `app_versions` and a manifest for every client, metadata-document clients included.                                           | Installable apps are apps with an `installation` section, not new tables. |
+| The manifest's schema, versioned                  | `manifest_version` 1 defines `installation`, `tools`, `extensions` and `connect_origins` now, even though phase 1 reads only `oauth`. | No manifest version bump for phases 2 and 3.                              |
+| Grants record the version accepted                | `authorizations.app_version_id`.                                                                                                      | Re-consent on upgrade is a diff, the same for installations.              |
+| One vocabulary, with levels and kinds             | Scope levels, and `Kinds` per scope, with `oauth_access_token` added.                                                                 | Installation permissions are scopes held by `installation_token`.         |
+| Credentials route by prefix                       | The `auth.Credentials` router in `cmd/harbinger`.                                                                                     | `hbi_` is one more route.                                                 |
+| The principal says how it reaches workspaces      | `Principal.InWorkspace`, failing closed for unknown kinds; access tokens with a nullable `installation_id`.                           | Installation and user-to-server reach are new cases, not a new check.     |
+| Tools are operations, dispatched through the edge | `httpapi.Tool()` and the in-process dispatcher.                                                                                       | App tools and the hosted UI bridge reuse the same dispatch and checks.    |
+| Registries for module contributions               | The scope catalog becomes a registry with namespaced names; the guarded fetcher; the security log.                                    | Module scopes, events and extension points; webhooks and JWKS fetching.   |
+
+## Delivery plan
+
+Each is one pull request, under about 400 lines, with its tests against real Postgres, two workspaces wherever there's
+a tenant.
+
+**Phase 1: OAuth and MCP**
+
+1. `docs(engineering): design apps, authorization and the mcp server`: this page and [ADR 0005](adr/0005-apps-and-oauth.md).
+2. `feat(scope)`: scope levels, the `oauth_access_token` kind and prefix (`hba_`, `hbr_`, `hbc_`),
+   `Principal.InWorkspace`, the third `auth.User` alternative, the edge's workspace check and resource check. Tests:
+   the edge with a fake credential granted one of two workspaces.
+3. `feat(apps)`: the service, and the manifest package (`manifest_version` 1's schema, parse and validate), with no
+   tables yet. Tests: valid and invalid manifests.
+4. `feat(apps)`: `apps`, `app_versions`, `clients`, `redirect_uris`, seeding a first-party client. Tests: migrations,
+   uniqueness, immutability of a published version.
+5. `feat(apps)`: `authorizations` and `authorization_workspaces`, with row-level security by user and by tenant.
+   Tests: two people, two workspaces, each seeing only their side.
+6. `feat(apps)`: the guarded fetcher and Client ID Metadata Documents, with their cache. Tests: blocked addresses,
+   redirects, size and time limits, cache rules, a changed document as a new version.
+7. `feat(apps)`: the metadata endpoints (RFC 8414, RFC 9728), and `resource_metadata` on every 401. Tests: documents
+   built from `PUBLIC_URL`, never `Host`.
+8. `feat(securitylog)`: the platform package, its schema and its two tables. Tests: row-level security across two
+   workspaces.
+9. `feat(apps)`: authorization requests and decisions, codes, consent's step-up, the email and log entries. Tests:
+   PKCE, exact redirect matching, loopback ports, re-consent, a write scope from a stale session.
+10. `feat(apps)`: the token endpoint for codes, `hba_` and `hbr_`, the credential router, the edge proving `hba_`.
+    Tests: code replay, wrong verifier, wrong resource, a token at the wrong resource.
+11. `feat(apps)`: refresh rotation, reuse detection, revocation (RFC 7009). Tests: a reused refresh token revokes its
+    family and leaves another family alone.
+12. `feat(apps)`: Settings' authorized-apps operations and the workspace's apps with access. Tests: narrowing applies
+    to live tokens; an admin of one workspace sees nothing of another's.
+13. `feat(www)`: the `/oauth/authorize` consent page, and its return through sign-in.
+14. `feat(www)`: Settings › Applications and Workspace settings › Apps with access.
+15. `feat(mcp)`: the `/mcp` endpoint: versions, header validation, `Origin`, 405s, 401 discovery, an empty
+    `tools/list`. Tests: each refusal.
+16. `feat(mcp)`: tools from operations (`httpapi.Tool()`), and in-process dispatch through the edge. Tests: scope 403
+    with its challenge, another workspace as a tool error, the rate limit counting tool calls, the access log line.
+17. `feat(mcp)`: the first tools (the person, their workspaces), and a public docs page on connecting an MCP client.
+
+**Phase 2: installable apps**
+
+18. The developer surface: registering apps, versions, redirect URIs, client secrets (`hbk_`).
+19. App keys and the app's JWT (RFC 7523), with `private_key_jwt` at the token endpoint.
+20. Installations: schema with row-level security, installing (owner or admin), upgrade requests.
+21. Installation tokens (`hbi_`), the edge's installation principal, and per-installation rate limits.
+22. User-to-server tokens: the intersection at the edge.
+23. The event catalog, the outbox, and the webhooks service's delivery and signing.
+24. Installation subscriptions, Workspace settings › Installed apps, and Developer settings › Apps in www.
+
+**Phase 3: extending the inside**
+
+25. Module-registered scopes, events and extension points.
+26. Hosted bundles: upload with a version, serving on `ext.harbingerusercontent.*` with their CSP.
+27. The bridge SDK and the host's frames, starting with `workspace.sidebar.page`.
+28. Tools an app adds to the MCP server, called with signed requests.
+
+## Specifications read
+
+Read on 2026-12-08, and designed to these versions:
+
+| Specification                                                                                                                                      | Version read                                         | What we take from it                                                                                                      |
+| -------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| [MCP: Authorization](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization)                                                 | 2026-07-28 (latest)                                  | RFC 9728 required; RFC 8707 `resource` required of clients; audience validation; no passthrough; scope challenges; `iss`. |
+| [MCP: Client registration](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization/client-registration)                       | 2026-07-28                                           | Client ID Metadata Documents **SHOULD**; pre-registration; Dynamic Client Registration **MAY** and deprecated.            |
+| [MCP: Authorization server discovery](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization/authorization-server-discovery) | 2026-07-28                                           | `resource_metadata` in `WWW-Authenticate`, or the well-known paths; RFC 8414 first.                                       |
+| [MCP: Security considerations](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization/security-considerations)               | 2026-07-28                                           | PKCE S256 and `code_challenge_methods_supported`; refresh rotation for public clients; redirect hostname shown; SSRF.     |
+| [MCP: Streamable HTTP](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http)                                  | 2026-07-28                                           | POST only, no sessions, header mirroring and `HeaderMismatch`, `Origin` validation.                                       |
+| [MCP: Transports](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports)                                                       | 2025-11-25                                           | Sessions optional and GET may be 405, so older clients are served statelessly.                                            |
+| [OAuth 2.1](https://datatracker.ietf.org/doc/draft-ietf-oauth-v2-1/)                                                                               | draft-ietf-oauth-v2-1-17 (2026-10-31); MCP cites -13 | Exact redirects with loopback ports; code once and short-lived; rotation with reuse detection.                            |
+| [OAuth Client ID Metadata Document](https://datatracker.ietf.org/doc/draft-ietf-oauth-client-id-metadata-document/)                                | draft-03 (2026-11-02); MCP cites -00                 | No shared secrets; no redirects followed; special-use addresses refused; 5 KB; cache rules.                               |
+| [RFC 8414: Authorization Server Metadata](https://datatracker.ietf.org/doc/html/rfc8414)                                                           | RFC                                                  | The metadata document.                                                                                                    |
+| [RFC 9728: Protected Resource Metadata](https://datatracker.ietf.org/doc/html/rfc9728)                                                             | RFC                                                  | Resource metadata and `resource_metadata`.                                                                                |
+| [RFC 8707: Resource Indicators](https://www.rfc-editor.org/rfc/rfc8707.html)                                                                       | RFC                                                  | One resource per token; `invalid_target`.                                                                                 |
+| [RFC 7009: Token Revocation](https://www.rfc-editor.org/rfc/rfc7009.html)                                                                          | RFC                                                  | `token`, `token_type_hint`; 200 for an unknown token; a refresh token's revocation cascades.                              |
+| [RFC 9207: Issuer Identification](https://datatracker.ietf.org/doc/html/rfc9207)                                                                   | RFC                                                  | `iss` on authorization responses.                                                                                         |
+| [RFC 7636: PKCE](https://datatracker.ietf.org/doc/html/rfc7636)                                                                                    | RFC                                                  | S256.                                                                                                                     |
+| [RFC 7523: JWT bearer assertions](https://datatracker.ietf.org/doc/html/rfc7523)                                                                   | RFC                                                  | Installable apps' JWTs and `private_key_jwt` (phase 2).                                                                   |
+| [RFC 6890: Special-purpose addresses](https://datatracker.ietf.org/doc/html/rfc6890)                                                               | RFC                                                  | The addresses the guarded fetcher refuses.                                                                                |
+| [Standard Webhooks](https://github.com/standard-webhooks/standard-webhooks/blob/main/spec/standard-webhooks.md)                                    | main, read 2026-12-08                                | `webhook-id`, `webhook-timestamp`, `webhook-signature` (`v1`, HMAC-SHA256), `whsec_`.                                     |

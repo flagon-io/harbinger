@@ -1,0 +1,183 @@
+import { cookies, headers as incomingHeaders } from "next/headers";
+import { redirect } from "next/navigation";
+import { connection } from "next/server";
+import { cache } from "react";
+
+import { requestIdHeader } from "@harbinger/config";
+import { log } from "@harbinger/config/log";
+
+import { apiCallFields, logsApiCalls } from "./api-log";
+import { forwardedClient } from "./client-ip";
+import { ApiUnavailableError, only, settle, signedInUser, type Result } from "./result";
+import { SESSION_COOKIE, SESSION_REFUSED_PATH } from "./session";
+import type { Scope } from "./tokens";
+import { workspaceFromList } from "./workspaces";
+
+export type { Result };
+
+// www calls the API from its server alone, never the browser: on Fly the API is on the private network
+// (API_ORIGIN), and the session's token never leaves the cookie for a script to read. www is the API's
+// backend-for-frontend; the API knows the caller only by the token sent as Authorization: Bearer, and where they are
+// by the address www forwards (client-ip.ts), which it believes only because www calls from the private network.
+
+/** One of someone's addresses: verified_at null while it waits for its code, when it neither signs in nor gets mail. */
+export type Email = { id: string; email: string; is_primary: boolean; verified_at: string | null };
+
+export type User = {
+  id: string;
+  email: string;
+  name: string | null;
+  /** their picture, where anyone can see it, or null: shown as given, never made here */
+  avatar_url: string | null;
+  /** whether they have a password: without one they sign in by emailed codes, and setting one needs no current one */
+  has_password: boolean;
+  created_at: string;
+  /** the verified ones, the primary first */
+  emails: Email[];
+};
+
+export type Workspace = {
+  id: string;
+  slug: string;
+  name: string;
+  role: "owner" | "admin" | "member";
+  created_at: string;
+};
+
+export type Session = { token: string; expires_at: string; user: User };
+
+function origin(): string {
+  return process.env.API_ORIGIN ?? "http://127.0.0.1:8080";
+}
+
+/**
+ * Calls the API as whoever's signed in, if anyone. Never cached: every answer depends on who's asking. Never throws:
+ * when the API can't be reached or doesn't answer in time, the result says so (status 0), for the page to show.
+ */
+export async function api<T>(
+  method: string,
+  path: string,
+  body?: unknown,
+  extra: Record<string, string> = {},
+): Promise<Result<T>> {
+  return apiAs<T>((await cookies()).get(SESSION_COOKIE)?.value, method, path, body, extra);
+}
+
+/**
+ * Calls the API with this session's token, whatever the cookie holds now: for the moment a session is swapped for a
+ * new one (confirming it's you), when the old one is ended with its own token after the cookie has moved on.
+ */
+export async function apiAs<T>(
+  token: string | undefined,
+  method: string,
+  path: string,
+  body?: unknown,
+  extra: Record<string, string> = {},
+): Promise<Result<T>> {
+  // A call is made for a request, never while a page is prerendered: its log line reads the clock, and its answer
+  // depends on who's asking. Waiting for the request first keeps every page that calls it out of the static shell.
+  await connection();
+  const incoming = await incomingHeaders();
+  const headers: Record<string, string> = {
+    ...extra,
+    Accept: "application/json",
+    ...forwardedClient(incoming),
+  };
+  if (body !== undefined) {
+    headers["Content-Type"] = "application/json";
+  }
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+  }
+  const startedAt = performance.now();
+  let answer: Response | undefined;
+  const res = await settle<T>(async () => {
+    answer = await fetch(origin() + path, {
+      method,
+      headers,
+      body: body === undefined ? undefined : JSON.stringify(body),
+      cache: "no-store",
+      signal: AbortSignal.timeout(10_000),
+    });
+    return answer;
+  });
+  if (logsApiCalls(process.env)) {
+    log(
+      "DEBUG",
+      "called the API",
+      apiCallFields({
+        method,
+        path,
+        status: res.status,
+        startedAt,
+        endedAt: performance.now(),
+        requestId: incoming.get(requestIdHeader) ?? undefined,
+        apiRequestId: answer?.headers.get("Request-Id") ?? undefined,
+      }),
+    );
+  }
+  return res;
+}
+
+// What a page asks the API for is asked once a request, however many of its parts (layouts, the page, its metadata)
+// need it: each lookup below is wrapped in React's cache(), which lasts the request and no longer. Nothing is kept
+// between requests: every answer depends on who's asking, and is read fresh.
+
+/**
+ * The moment the request is answered at, the same for every part of the page: what "last used within the last week"
+ * is reckoned from. A server component is drawn once a request, so it's said there, never in the browser; and only
+ * once the request has come (connection), never while a page is prerendered.
+ */
+export const requestTime = cache(async (): Promise<number> => {
+  await connection();
+  return Date.now();
+});
+
+/**
+ * Who's signed in, or null when no one is: no session, or one the API no longer takes (401). Any other failure throws
+ * ApiUnavailableError, for the page's error boundary: an API that's down mustn't look like being signed out.
+ */
+export const currentUser = cache(async (): Promise<User | null> => {
+  if (!(await cookies()).has(SESSION_COOKIE)) {
+    return null;
+  }
+  return signedInUser(await api<User>("GET", "/users/me"));
+});
+
+/**
+ * Sends someone who isn't signed in to sign in: straight there without a session, or, when the API refused the one
+ * they have, by way of SESSION_REFUSED_PATH, which clears it first.
+ */
+export async function toSignIn(): Promise<never> {
+  redirect((await cookies()).has(SESSION_COOKIE) ? SESSION_REFUSED_PATH : "/login");
+}
+
+/** Every scope a credential can hold (GET /scopes, public): what each allows, and which credentials may hold it. */
+export const scopeCatalog = cache(() => api<Scope[]>("GET", "/scopes?limit=100"));
+
+// The signed-in person's workspaces, the first 100 (the most one page of a list holds), as the API answered.
+const workspaceList = cache(() => api<Workspace[]>("GET", "/workspaces?limit=100"));
+
+/**
+ * The workspaces the signed-in person belongs to: the first 100. Throws ApiUnavailableError when the API can't say.
+ */
+export async function myWorkspaces(): Promise<Workspace[]> {
+  const res = await workspaceList();
+  if (!res.ok) {
+    throw new ApiUnavailableError("/workspaces", res.status, res.requestId);
+  }
+  return res.data;
+}
+
+/**
+ * The signed-in person's workspace at www's address for it, /<slug>, or 404 when they have none there, so someone
+ * else's is the same 404 as one that doesn't exist. Found in their list (workspaceFromList), which a workspace's
+ * sidebar asks for anyway: the page costs one call to the API, not two. Only someone in more than a page of
+ * workspaces may need its own (GET /workspaces?slug=). The API addresses a workspace by its ID: what's in it is at
+ * /workspaces/{id}/... .
+ */
+export const workspaceBySlug = cache(
+  async (slug: string): Promise<Result<Workspace>> =>
+    workspaceFromList(await workspaceList(), slug) ??
+    only(await api<Workspace[]>("GET", `/workspaces?slug=${encodeURIComponent(slug)}`), (w) => w.slug === slug),
+);

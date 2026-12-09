@@ -1,0 +1,270 @@
+package main
+
+import (
+	"encoding/json"
+	"io"
+	"log/slog"
+	"maps"
+	"net/http"
+	"regexp"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/danielgtaylor/huma/v2"
+
+	"github.com/flagon-io/harbinger/internal/auth"
+	"github.com/flagon-io/harbinger/internal/config"
+	"github.com/flagon-io/harbinger/internal/credential"
+	"github.com/flagon-io/harbinger/internal/idempotency"
+	"github.com/flagon-io/harbinger/internal/scope"
+	"github.com/flagon-io/harbinger/internal/server"
+	"github.com/flagon-io/harbinger/internal/service"
+	"github.com/flagon-io/harbinger/services/example"
+)
+
+// The API's house rules, checked over the document it serves (and the example's operations, which every service is
+// copied from), so a new operation can't quietly break one. They're the playbook's API conventions, as a test.
+func TestOpenAPIHouseRules(t *testing.T) {
+	services := append(hosted(), service.Service(example.New(nil)))
+	h := server.New(slog.New(slog.NewTextHandler(io.Discard, nil)), config.Config{Env: config.EnvTest},
+		server.Edge{}, services...)
+	doc := h.OpenAPI()
+	reg := doc.Components.Schemas
+	for _, path := range slices.Sorted(maps.Keys(doc.Paths)) {
+		checkPath(t, path)
+		item := doc.Paths[path]
+		for _, op := range []*huma.Operation{item.Get, item.Put, item.Post, item.Delete, item.Patch} {
+			if op == nil || op.Hidden {
+				continue
+			}
+			name := op.Method + " " + path
+			if op.Summary == "" || op.Description == "" {
+				t.Errorf("%s: needs a summary and a description", name)
+			}
+			checkSecurity(t, doc, name, op)
+			checkParameters(t, reg, name, op)
+			checkBodies(t, reg, name, op)
+			if isList(op) {
+				checkPaginated(t, name, op)
+			}
+			if op.Method == http.MethodPost && !idempotency.AcceptsKeys(op) && !postsWithoutKeys[op.OperationID] {
+				t.Errorf("%s: a POST that creates accepts Idempotency-Key (idempotency.Keys.Accept)", name)
+			}
+		}
+	}
+	for _, name := range slices.Sorted(maps.Keys(reg.Map())) {
+		checkFields(t, reg, name, reg.Map()[name])
+	}
+}
+
+// postsWithoutKeys are the POSTs that don't take an Idempotency-Key, and why.
+var postsWithoutKeys = map[string]bool{
+	// Its answer carries a session's token, which a key would keep, to replay; and a retried sign-in is harmless: it
+	// starts another session.
+	"create-session": true,
+	// Verifying a verified address answers as verifying it did, so a retry is safe without a key.
+	"create-current-user-email-verification": true,
+	// TODO: accept keys here once identity's rework lands; it shares its claim with POST /sign-ups, which does.
+	"create-sign-in-code": true,
+}
+
+// publicOperations are those anyone may call, declaring no Security, and why. Every other operation declares the
+// credentials it takes (auth.User, auth.SessionOnly).
+var publicOperations = map[string]bool{
+	"get-root":            true, // where a caller starts
+	"create-sign-in-code": true, // the way in
+	"create-sign-up":      true,
+	"create-session":      true,
+	"list-scopes":         true, // what a token can hold, before anyone makes one
+}
+
+// checkSecurity: every operation declares who may call it, or is public by name; each scheme it names is the
+// document's, and every scope a token needs is in the catalog (internal/scope) and one a token can hold.
+func checkSecurity(t *testing.T, doc *huma.OpenAPI, name string, op *huma.Operation) {
+	t.Helper()
+	req := auth.Required(op.Security)
+	if req.Declared() == publicOperations[op.OperationID] {
+		t.Errorf("%s: declares a caller: %v; public by name (publicOperations): %v; want exactly one", name,
+			req.Declared(), publicOperations[op.OperationID])
+	}
+	for _, kind := range req.Kinds {
+		if doc.Components.SecuritySchemes[string(kind)] == nil {
+			t.Errorf("%s: takes %q, which isn't a security scheme of the document", name, kind)
+		}
+	}
+	if req.Takes(credential.PersonalAccessToken) && len(req.Scopes[credential.PersonalAccessToken]) == 0 {
+		t.Errorf("%s: takes a token needing no scope: name the scopes it needs", name)
+	}
+	for kind, scopes := range req.Scopes {
+		for _, s := range scopes {
+			if !scope.Holds(kind, s) {
+				t.Errorf("%s: needs %q of a %s, which isn't a scope it can hold (internal/scope)", name, s, kind)
+			}
+		}
+	}
+}
+
+var (
+	kebab       = regexp.MustCompile(`^[a-z][a-z0-9]*(-[a-z0-9]+)*$`)
+	snake       = regexp.MustCompile(`^[a-z][a-z0-9]*(_[a-z0-9]+)*$`)
+	placeholder = regexp.MustCompile(`^\{[a-z][a-zA-Z0-9]*Id\}$`)
+	// singletons are the path segments that name one thing, not a collection: the caller's own (/users/me), the
+	// session a request carries (/sessions/current), and a person's one password (/users/me/password).
+	singletons = []string{"me", "current", "password"}
+)
+
+// checkPath: plural kebab-case nouns, and placeholders in camelCase, the resource's name plus Id ({noteId}).
+func checkPath(t *testing.T, path string) {
+	t.Helper()
+	if path == "/" {
+		return
+	}
+	for seg := range strings.SplitSeq(strings.TrimPrefix(path, "/"), "/") {
+		switch {
+		case strings.HasPrefix(seg, "{"):
+			if !placeholder.MatchString(seg) {
+				t.Errorf("%s: placeholder %s isn't the resource's name plus Id, in camelCase ({noteId})", path, seg)
+			}
+		case !kebab.MatchString(seg):
+			t.Errorf("%s: segment %q isn't kebab-case", path, seg)
+		case !strings.HasSuffix(seg, "s") && !slices.Contains(singletons, seg):
+			t.Errorf("%s: segment %q isn't a plural noun", path, seg)
+		}
+	}
+}
+
+// checkParameters: query parameters in snake_case, and every example valid against its parameter's schema.
+func checkParameters(t *testing.T, reg huma.Registry, name string, op *huma.Operation) {
+	t.Helper()
+	for _, p := range op.Parameters {
+		if p.In == "query" && !snake.MatchString(p.Name) {
+			t.Errorf("%s: query parameter %q isn't snake_case", name, p.Name)
+		}
+		if p.Example != nil && p.Schema != nil {
+			validate(t, reg, name+" parameter "+p.Name, p.Schema, p.Example, huma.ModeWriteToServer)
+		}
+	}
+}
+
+// checkBodies: every body taken and answered has an example, its media type's own or one on every field, and every
+// one is valid against its schema.
+func checkBodies(t *testing.T, reg huma.Registry, name string, op *huma.Operation) {
+	t.Helper()
+	type body struct {
+		what string
+		mt   *huma.MediaType
+		mode huma.ValidateMode
+	}
+	var bodies []body
+	if op.RequestBody != nil {
+		for ct, mt := range op.RequestBody.Content {
+			bodies = append(bodies, body{"request body (" + ct + ")", mt, huma.ModeWriteToServer})
+		}
+	}
+	for status, res := range op.Responses {
+		for ct, mt := range res.Content {
+			bodies = append(bodies, body{status + " response (" + ct + ")", mt, huma.ModeReadFromServer})
+		}
+	}
+	for _, b := range bodies {
+		what := name + " " + b.what
+		switch {
+		case b.mt.Example != nil:
+			if b.mt.Schema != nil {
+				validate(t, reg, what, b.mt.Schema, b.mt.Example, b.mode)
+			}
+		case b.mt.Schema != nil && exampleOf(reg, b.mt.Schema) != nil:
+			validate(t, reg, what+", from its fields' examples", b.mt.Schema, exampleOf(reg, b.mt.Schema), b.mode)
+		default:
+			t.Errorf("%s: has no example", what)
+		}
+	}
+}
+
+// exampleOf builds a body from its schema's examples: the schema's own, or, for an object, one from each field's, or,
+// for an array, one item's. Nil when a part has none.
+func exampleOf(reg huma.Registry, s *huma.Schema) any {
+	if s.Ref != "" {
+		s = reg.SchemaFromRef(s.Ref)
+	}
+	switch {
+	case len(s.Examples) > 0:
+		return s.Examples[0]
+	case len(s.Properties) > 0:
+		obj := map[string]any{}
+		for name, p := range s.Properties {
+			v := exampleOf(reg, p)
+			if v == nil {
+				return nil
+			}
+			obj[name] = v
+		}
+		return obj
+	case s.Items != nil:
+		if v := exampleOf(reg, s.Items); v != nil {
+			return []any{v}
+		}
+	}
+	return nil
+}
+
+// checkFields: every field of every schema in snake_case, and each field's examples valid against it.
+func checkFields(t *testing.T, reg huma.Registry, schema string, s *huma.Schema) {
+	t.Helper()
+	for name, p := range s.Properties {
+		if !snake.MatchString(name) {
+			t.Errorf("schema %s: field %q isn't snake_case", schema, name)
+		}
+		for _, ex := range p.Examples {
+			validate(t, reg, "schema "+schema+" field "+name, p, ex, huma.ModeReadFromServer)
+		}
+	}
+}
+
+// isList reports whether op lists a collection: a GET answering a bare array.
+func isList(op *huma.Operation) bool {
+	if op.Method != http.MethodGet {
+		return false
+	}
+	res := op.Responses["200"]
+	if res == nil || res.Content["application/json"] == nil || res.Content["application/json"].Schema == nil {
+		return strings.HasPrefix(op.OperationID, "list-")
+	}
+	return res.Content["application/json"].Schema.Type == huma.TypeArray || strings.HasPrefix(op.OperationID, "list-")
+}
+
+// checkPaginated: a list takes limit and cursor (httpapi.Page) and says where the next page is in Link.
+func checkPaginated(t *testing.T, name string, op *huma.Operation) {
+	t.Helper()
+	for _, param := range []string{"limit", "cursor"} {
+		if !slices.ContainsFunc(op.Parameters, func(p *huma.Param) bool { return p.In == "query" && p.Name == param }) {
+			t.Errorf("%s: a list takes %s (embed httpapi.Page)", name, param)
+		}
+	}
+	if res := op.Responses["200"]; res == nil || res.Headers["Link"] == nil {
+		t.Errorf("%s: a list answers with the next page in a Link header", name)
+	}
+}
+
+// validate checks an example against its schema with Huma's own validator, the one requests are checked with, after
+// a trip through JSON, so it's checked as a caller would send or receive it.
+func validate(t *testing.T, reg huma.Registry, what string, s *huma.Schema, ex any, mode huma.ValidateMode) {
+	t.Helper()
+	raw, err := json.Marshal(ex)
+	if err != nil {
+		t.Errorf("%s: example doesn't marshal: %v", what, err)
+		return
+	}
+	var v any
+	if err := json.Unmarshal(raw, &v); err != nil {
+		t.Errorf("%s: example doesn't unmarshal: %v", what, err)
+		return
+	}
+	s.PrecomputeMessages()
+	res := &huma.ValidateResult{}
+	huma.Validate(reg, s, huma.NewPathBuffer(make([]byte, 0, 128), 0), mode, v, res)
+	for _, err := range res.Errors {
+		t.Errorf("%s: example isn't valid: %v", what, err)
+	}
+}

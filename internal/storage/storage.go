@@ -1,0 +1,214 @@
+// Package storage keeps the platform's files in an S3-compatible bucket: RustFS locally (compose.yml), Tigris where
+// it's deployed. Files never pass through the API: a client uploads straight to the bucket by a presigned URL, which
+// says exactly what may be put where, and until when; the API then checks what arrived. What's meant to be seen by
+// anyone (an avatar) is published, once checked: that object alone is readable by anyone, at its public URL, and the
+// bucket stays private. (Locally, RustFS takes the object's ACL and ignores it: compose.yml's bucket lets anyone read
+// what's under avatars/ instead.)
+//
+// The access key's secret is never logged, and an error never quotes a presigned URL, which carries a signature.
+package storage
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/credentials"
+	"github.com/aws/aws-sdk-go-v2/service/s3"
+	"github.com/aws/aws-sdk-go-v2/service/s3/types"
+	"github.com/aws/smithy-go"
+
+	"github.com/flagon-io/harbinger/internal/config"
+)
+
+// Config is how to reach a bucket.
+type Config struct {
+	// Endpoint is the S3 API's origin: http://127.0.0.1:9000 locally, https://fly.storage.tigris.dev deployed.
+	Endpoint string
+	// Bucket is the bucket's name.
+	Bucket string
+	// Region is the region requests are signed for: Tigris takes "auto".
+	Region string
+	// AccessKeyID and SecretAccessKey are the credentials. The secret is never logged.
+	AccessKeyID     string
+	SecretAccessKey string
+	// PublicURL is where the bucket's public objects are read, a key appended to it: the bucket's own address, or a
+	// domain in front of it.
+	PublicURL string
+}
+
+// The local bucket: compose.yml's RustFS, with the bucket its bootstrap makes.
+var local = Config{
+	Endpoint:        "http://127.0.0.1:9000",
+	Bucket:          "harbinger-avatars",
+	Region:          "us-east-1",
+	AccessKeyID:     "harbinger",
+	SecretAccessKey: "harbinger-local-secret",
+	PublicURL:       "http://127.0.0.1:9000/harbinger-avatars",
+}
+
+// ErrNotConfigured is FromEnv's answer where no bucket's credentials are set: the API runs without storage, and what
+// needs it says it's unavailable.
+var ErrNotConfigured = errors.New("storage is not configured: AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY are not set")
+
+// FromEnv reads the bucket from AWS_ENDPOINT_URL_S3, BUCKET_NAME, AWS_REGION, AWS_ACCESS_KEY_ID and
+// AWS_SECRET_ACCESS_KEY, the secrets `fly storage create` sets on the app it's given, and STORAGE_PUBLIC_URL, where
+// published objects are read. Locally each defaults to compose.yml's RustFS. Anywhere else it fails closed for what's configured: with neither credential set
+// it's ErrNotConfigured, the bucket not provisioned yet, and with either set, every setting is required.
+func FromEnv(getenv func(string) string, env config.Env) (*Bucket, error) {
+	if env != config.EnvLocal && getenv("AWS_ACCESS_KEY_ID") == "" && getenv("AWS_SECRET_ACCESS_KEY") == "" {
+		return nil, ErrNotConfigured
+	}
+	var c Config
+	for _, s := range []struct {
+		name  string
+		value *string
+		local string
+	}{
+		{"AWS_ENDPOINT_URL_S3", &c.Endpoint, local.Endpoint},
+		{"BUCKET_NAME", &c.Bucket, local.Bucket},
+		{"AWS_REGION", &c.Region, local.Region},
+		{"STORAGE_PUBLIC_URL", &c.PublicURL, local.PublicURL},
+		{"AWS_ACCESS_KEY_ID", &c.AccessKeyID, local.AccessKeyID},
+		{"AWS_SECRET_ACCESS_KEY", &c.SecretAccessKey, local.SecretAccessKey},
+	} {
+		v, err := config.LocalDefault(getenv, env, s.name, s.local)
+		if err != nil {
+			return nil, err
+		}
+		*s.value = v
+	}
+	return New(c)
+}
+
+// Bucket is one bucket, by its Config.
+type Bucket struct {
+	client    *s3.Client
+	presign   *s3.PresignClient
+	name      string
+	publicURL string
+}
+
+// New returns the bucket c names. It checks the settings' shapes, not that the bucket answers.
+func New(c Config) (*Bucket, error) {
+	for name, origin := range map[string]string{"AWS_ENDPOINT_URL_S3": c.Endpoint, "STORAGE_PUBLIC_URL": c.PublicURL} {
+		if u, err := url.Parse(origin); err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" ||
+			u.RawQuery != "" || u.Fragment != "" {
+			return nil, fmt.Errorf("%s is not an http(s) URL", name)
+		}
+	}
+	if c.Bucket == "" || c.Region == "" || c.AccessKeyID == "" || c.SecretAccessKey == "" {
+		return nil, errors.New("storage needs a bucket, a region and both credentials")
+	}
+	client := s3.New(s3.Options{
+		BaseEndpoint: aws.String(strings.TrimSuffix(c.Endpoint, "/")),
+		Region:       c.Region,
+		Credentials:  credentials.NewStaticCredentialsProvider(c.AccessKeyID, c.SecretAccessKey, ""),
+		// Path-style (endpoint/bucket/key): RustFS takes it, as Tigris does, and it needs no DNS per bucket.
+		UsePathStyle: true,
+		// Checksums only where S3 requires one: a presigned PUT carrying one the browser can't compute would fail.
+		RequestChecksumCalculation: aws.RequestChecksumCalculationWhenRequired,
+		ResponseChecksumValidation: aws.ResponseChecksumValidationWhenRequired,
+		HTTPClient:                 &http.Client{Timeout: 10 * time.Second},
+	})
+	return &Bucket{client: client, presign: s3.NewPresignClient(client), name: c.Bucket,
+		publicURL: strings.TrimSuffix(c.PublicURL, "/")}, nil
+}
+
+// Upload is a presigned PUT: the request a client makes to put one object, and nothing else, until it expires.
+type Upload struct {
+	URL       string
+	Headers   map[string]string
+	ExpiresAt time.Time
+}
+
+// PresignPut presigns putting the object at key: exactly size bytes of contentType, within ttl. The signature covers
+// both, so the bucket refuses a body of another length or type. Headers are those the client must send, besides
+// Content-Length, which it sends anyway.
+func (b *Bucket) PresignPut(ctx context.Context, key, contentType string, size int64, ttl time.Duration) (Upload, error) {
+	req, err := b.presign.PresignPutObject(ctx, &s3.PutObjectInput{Bucket: aws.String(b.name), Key: aws.String(key),
+		ContentType: aws.String(contentType), ContentLength: aws.Int64(size)}, s3.WithPresignExpires(ttl))
+	if err != nil {
+		return Upload{}, fmt.Errorf("presigning a put: %w", err)
+	}
+	headers := map[string]string{}
+	for name, values := range req.SignedHeader {
+		switch http.CanonicalHeaderKey(name) {
+		case "Host", "Content-Length":
+			continue // the client sets both itself, and a browser may not set either
+		}
+		headers[http.CanonicalHeaderKey(name)] = strings.Join(values, ",")
+	}
+	return Upload{URL: req.URL, Headers: headers, ExpiresAt: time.Now().Add(ttl).UTC().Truncate(time.Second)}, nil
+}
+
+// Object is what the bucket holds at a key.
+type Object struct {
+	Size        int64
+	ContentType string
+}
+
+// ErrNoObject is a key the bucket holds nothing at.
+var ErrNoObject = errors.New("no such object")
+
+// Stat is what the bucket holds at key, or ErrNoObject.
+func (b *Bucket) Stat(ctx context.Context, key string) (Object, error) {
+	out, err := b.client.HeadObject(ctx, &s3.HeadObjectInput{Bucket: aws.String(b.name), Key: aws.String(key)})
+	if err != nil {
+		return Object{}, notFound(err, "reading an object's size")
+	}
+	return Object{Size: aws.ToInt64(out.ContentLength), ContentType: aws.ToString(out.ContentType)}, nil
+}
+
+// Head is the first n bytes of the object at key (fewer if it's shorter), or ErrNoObject: enough to tell what kind
+// of file it really is.
+func (b *Bucket) Head(ctx context.Context, key string, n int) ([]byte, error) {
+	out, err := b.client.GetObject(ctx, &s3.GetObjectInput{Bucket: aws.String(b.name), Key: aws.String(key),
+		Range: aws.String("bytes=0-" + strconv.Itoa(n-1))})
+	if err != nil {
+		return nil, notFound(err, "reading an object")
+	}
+	defer func() { _ = out.Body.Close() }()
+	return io.ReadAll(io.LimitReader(out.Body, int64(n)))
+}
+
+// Delete removes the object at key; none there is no error.
+func (b *Bucket) Delete(ctx context.Context, key string) error {
+	if _, err := b.client.DeleteObject(ctx, &s3.DeleteObjectInput{Bucket: aws.String(b.name),
+		Key: aws.String(key)}); err != nil {
+		return fmt.Errorf("deleting an object: %w", err)
+	}
+	return nil
+}
+
+// Publish lets anyone read the object at key, at its URL, and no other: a canned public-read ACL on it alone. The
+// bucket stays private, so an upload is never public before the API has checked it and published it.
+func (b *Bucket) Publish(ctx context.Context, key string) error {
+	if _, err := b.client.PutObjectAcl(ctx, &s3.PutObjectAclInput{Bucket: aws.String(b.name), Key: aws.String(key),
+		ACL: types.ObjectCannedACLPublicRead}); err != nil {
+		return notFound(err, "publishing an object")
+	}
+	return nil
+}
+
+// URL is where anyone reads the object at key, once it's published.
+func (b *Bucket) URL(key string) string { return b.publicURL + "/" + key }
+
+// notFound is ErrNoObject for an answer saying there's nothing at the key, and err, as what failed, for any other.
+func notFound(err error, what string) error {
+	var api smithy.APIError
+	if errors.As(err, &api) {
+		switch api.ErrorCode() {
+		case "NotFound", "NoSuchKey":
+			return ErrNoObject
+		}
+	}
+	return fmt.Errorf("%s: %w", what, err)
+}

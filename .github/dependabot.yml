@@ -1,0 +1,62 @@
+# Dependabot proposes updates every week, grouped so each ecosystem is one pull request, and only for releases at
+# least three days old, so a compromised release has time to be caught first (pnpm-workspace.yaml holds the same line
+# for pnpm itself).
+#
+# Dependabot can't see versions pinned outside a manifest. Those are checked by hand when one of these files changes:
+# the tool images in the Makefile (sqlc, actionlint), Trivy in .github/actions/image, flyctl in .github/actions/deploy
+# and .github/actions/promote, and golangci-lint's version and RustFS's release in ci.yml (compose.yml's is proposed).
+version: 2
+updates:
+  - package-ecosystem: gomod
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 3
+    groups:
+      go:
+        patterns: ["*"]
+
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 3
+    groups:
+      web:
+        patterns: ["*"]
+
+  # Actions are written by major tag and locked in .github/workflows/actions.lock: after a bump, run make actions-lock
+  # on its branch, or CI's lockfile check fails.
+  - package-ecosystem: github-actions
+    directories: ["/", "/.github/actions/*"]
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 3
+    groups:
+      actions:
+        patterns: ["*"]
+
+  # The images' base images in .docker/*.Dockerfile, and local Postgres in compose.yml: pinned to a major or minor
+  # version, never a patch or a digest, so these propose only version changes.
+  - package-ecosystem: docker
+    directory: /.docker
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 3
+    groups:
+      images:
+        patterns: ["*"]
+
+  - package-ecosystem: docker-compose
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 3
+    groups:
+      compose:
+        patterns: ["*"]

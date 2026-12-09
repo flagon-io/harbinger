@@ -1,0 +1,316 @@
+-- name: CreateSignInCode :exec
+-- A code, and for a sign-up, the password's hash and the name it will give the account.
+INSERT INTO identity.sign_in_codes (email, code_hash, expires_at, password_hash, name)
+VALUES (@email, @code_hash, @expires_at, sqlc.narg(password_hash), sqlc.narg(name));
+
+-- name: LockAddress :exec
+-- Holds an address's lock until the transaction ends, however it's cased: requests for codes to one address are
+-- counted and recorded one at a time, so two at once can't both pass the limit.
+SELECT pg_advisory_xact_lock(hashtextextended('identity.sign_in_codes:' || lower(@email::text), 0));
+
+-- name: RecentSignInCodes :one
+-- How many codes were sent to an address since a moment: a limit on how many anyone can ask for.
+SELECT count(*) FROM identity.sign_in_codes WHERE lower(email) = lower(@email) AND created_at > @since;
+
+-- name: LatestSignInCode :one
+-- The newest live code for an address, locked: two tries at once can't both spend its attempts.
+SELECT * FROM identity.sign_in_codes
+WHERE lower(email) = lower(@email) AND expires_at > now()
+ORDER BY id DESC LIMIT 1
+FOR UPDATE;
+
+-- name: CountSignInAttempt :exec
+UPDATE identity.sign_in_codes SET attempts = attempts + 1 WHERE id = @id;
+
+-- name: DeleteSignInCodes :exec
+-- Every code for an address, once one is used: a code works once.
+DELETE FROM identity.sign_in_codes WHERE lower(email) = lower(@email);
+
+-- name: UserIDByEmail :one
+-- Whose address this is, by any of their addresses.
+SELECT user_id FROM identity.emails WHERE lower(email) = lower(@email);
+
+-- name: CreateUser :one
+INSERT INTO identity.users DEFAULT VALUES
+RETURNING *;
+
+-- name: AddEmail :exec
+INSERT INTO identity.emails (user_id, email, is_primary) VALUES (@user_id, @email, @is_primary);
+
+-- name: UserByID :one
+-- A person, with their primary address, whether they have a password, and their avatar's key, if any.
+SELECT u.id, u.name, u.created_at, e.email,
+       EXISTS (SELECT 1 FROM identity.passwords p WHERE p.user_id = u.id) AS has_password,
+       a.object_key AS avatar_key
+FROM identity.users u
+JOIN identity.emails e ON e.user_id = u.id AND e.is_primary
+LEFT JOIN identity.avatars a ON a.user_id = u.id AND a.set_at IS NOT NULL
+WHERE u.id = @id;
+
+-- name: UserEmails :many
+-- A person's addresses, the primary first.
+SELECT * FROM identity.emails WHERE user_id = @user_id ORDER BY is_primary DESC, lower(email);
+
+-- name: CreateSession :one
+INSERT INTO identity.sessions (token_hash, user_id, method, expires_at)
+VALUES (@token_hash, @user_id, @method, @expires_at)
+RETURNING *;
+
+-- name: LiveSession :one
+-- A session by its token's hash, while it lives: before its end, and used within the idle limit.
+SELECT * FROM identity.sessions
+WHERE token_hash = @token_hash AND expires_at > now() AND last_seen_at > @idle_since;
+
+-- name: TouchSession :exec
+-- Marks it used, at most once a minute (every request reads the session, few need to write it), and rolls its end
+-- forward: the idle limit from now, but never past the lifetime from its sign-in.
+UPDATE identity.sessions
+SET last_seen_at = now(),
+    expires_at = least(now() + make_interval(secs => @idle_seconds::float8),
+                       created_at + make_interval(secs => @lifetime_seconds::float8))
+WHERE id = @id AND last_seen_at < now() - interval '1 minute';
+
+-- name: DeleteSession :execrows
+DELETE FROM identity.sessions WHERE token_hash = @token_hash;
+
+-- name: PasswordHash :one
+-- A person's password's hash. Wrong tries are limited by address, before this is read (limits.go).
+SELECT hash FROM identity.passwords WHERE user_id = @user_id;
+
+-- name: AddPassword :exec
+-- A password for someone who has none: a sign-up never replaces one already set.
+INSERT INTO identity.passwords (user_id, hash) VALUES (@user_id, @hash) ON CONFLICT (user_id) DO NOTHING;
+
+-- name: SetNameIfUnset :exec
+UPDATE identity.users SET name = @name WHERE id = @id AND name IS NULL;
+
+-- name: ChargeClient :one
+-- One request against a limit, from a client or naming an address, by the generic cell rate algorithm (limits.go);
+-- refused, no row.
+WITH expired AS (
+  DELETE FROM identity.client_limits
+  WHERE key IN (SELECT e.key FROM identity.client_limits e
+                WHERE e.full_at < now() AND e.key <> sqlc.arg(key)
+                ORDER BY e.full_at LIMIT 10 FOR UPDATE SKIP LOCKED)
+)
+INSERT INTO identity.client_limits AS l (key, full_at)
+VALUES (sqlc.arg(key), now() + make_interval(secs => sqlc.arg(interval_seconds)::float8))
+ON CONFLICT (key) DO UPDATE
+SET full_at = greatest(l.full_at, now()) + make_interval(secs => sqlc.arg(interval_seconds)::float8)
+WHERE greatest(l.full_at, now()) + make_interval(secs => sqlc.arg(interval_seconds)::float8)
+      <= now() + make_interval(secs => sqlc.arg(window_seconds)::float8)
+RETURNING l.full_at;
+
+-- name: ClientRetryAfter :one
+-- How many seconds until a refused client, or address, may have one more request against the limit: at least 1.
+SELECT greatest(1, ceil(extract(epoch FROM full_at - now())
+                        + sqlc.arg(interval_seconds)::float8 - sqlc.arg(window_seconds)::float8))::integer
+FROM identity.client_limits WHERE key = sqlc.arg(key);
+
+-- name: UserSessions :many
+-- A person's live sessions, the newest first (a UUIDv7 sorts by when it was made), a page at a time: those after the
+-- cursor's session (keyset pagination), LIMIT one past the page.
+SELECT * FROM identity.sessions
+WHERE user_id = @user_id AND expires_at > now() AND last_seen_at > @idle_since
+  AND (sqlc.narg(after)::uuid IS NULL OR id < sqlc.narg(after)::uuid)
+ORDER BY id DESC
+LIMIT @row_limit;
+
+-- name: DeleteUserSession :exec
+-- One of a person's sessions, by its ID: another's is untouched.
+DELETE FROM identity.sessions WHERE id = @id AND user_id = @user_id;
+
+-- name: DeleteOtherSessions :exec
+-- Every one of a person's sessions but one, by its token's hash.
+DELETE FROM identity.sessions WHERE user_id = @user_id AND token_hash <> @token_hash;
+
+-- name: LockSeededUser :exec
+-- Holds a seeded person's lock until the transaction ends: two seedings at once (a deploy's and one by hand) take
+-- turns over each account rather than racing.
+SELECT pg_advisory_xact_lock(hashtextextended('identity.seed:' || @user_id::text, 0));
+
+-- name: UserExists :one
+SELECT EXISTS (SELECT 1 FROM identity.users WHERE id = @id);
+
+-- name: PutSeededUser :exec
+-- A seeded person, by their fixed ID, with their name as written.
+INSERT INTO identity.users (id, name) VALUES (@id, @name)
+ON CONFLICT (id) DO UPDATE SET name = excluded.name;
+
+-- name: DeleteUserEmails :exec
+DELETE FROM identity.emails WHERE user_id = @user_id;
+
+-- name: SetPassword :exec
+-- A person's password, replacing any they had, with no wrong tries counted against it, and every personal access
+-- token of theirs revoked in the same statement: whoever changes a password because someone else got in must not
+-- leave that someone a token, and no caller can set one and forget the tokens.
+WITH revoked AS (
+  UPDATE identity.personal_access_tokens SET revoked_at = now() WHERE user_id = @user_id AND revoked_at IS NULL
+)
+INSERT INTO identity.passwords (user_id, hash) VALUES (@user_id, @hash)
+ON CONFLICT (user_id) DO UPDATE SET hash = excluded.hash, failures = 0, locked_until = NULL, updated_at = now();
+
+-- name: DeleteUserSessions :exec
+-- Every one of a person's sessions: signed out everywhere.
+DELETE FROM identity.sessions WHERE user_id = @user_id;
+
+-- name: DeleteClientLimit :exec
+-- One limit's count, forgotten.
+DELETE FROM identity.client_limits WHERE key = @key;
+
+-- name: LockUserTokens :exec
+-- Holds a person's lock on their tokens until the transaction ends: two made at once are counted one at a time, so
+-- both can't pass the limit.
+SELECT pg_advisory_xact_lock(hashtextextended('identity.personal_access_tokens:' || @user_id::text, 0));
+
+-- name: WorkingTokenCount :one
+-- How many of a person's tokens still work: neither revoked nor expired.
+SELECT count(*) FROM identity.personal_access_tokens
+WHERE user_id = @user_id AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > now());
+
+-- name: CreatePersonalAccessToken :one
+INSERT INTO identity.personal_access_tokens (user_id, name, token_hash, token_hint, scopes, expires_at)
+VALUES (@user_id, @name, @token_hash, @token_hint, @scopes, sqlc.narg(expires_at))
+RETURNING *;
+
+-- name: LivePersonalAccessToken :one
+-- A token by its hash, while it works, marked used at most once a minute in the same statement: every request reads
+-- the token, few need to write it. Revoked or expired, no row: it takes effect at once, with nothing cached.
+WITH found AS (
+  SELECT t.id, t.user_id, t.scopes FROM identity.personal_access_tokens t
+  WHERE t.token_hash = @token_hash AND t.revoked_at IS NULL AND (t.expires_at IS NULL OR t.expires_at > now())
+), touched AS (
+  UPDATE identity.personal_access_tokens u SET last_used_at = now()
+  FROM found
+  WHERE u.id = found.id AND (u.last_used_at IS NULL OR u.last_used_at < now() - interval '1 minute')
+)
+SELECT found.id, found.user_id, found.scopes FROM found;
+
+-- name: UserPersonalAccessTokens :many
+-- A person's tokens that haven't been revoked, expired ones included, the newest first, a page at a time: those after
+-- the cursor's token (keyset pagination), LIMIT one past the page.
+SELECT * FROM identity.personal_access_tokens
+WHERE user_id = @user_id AND revoked_at IS NULL
+  AND (sqlc.narg(after)::uuid IS NULL OR id < sqlc.narg(after)::uuid)
+ORDER BY id DESC
+LIMIT @row_limit;
+
+-- name: UserPersonalAccessToken :one
+-- One of a person's tokens that hasn't been revoked, by its ID: another's is no row.
+SELECT * FROM identity.personal_access_tokens WHERE id = @id AND user_id = @user_id AND revoked_at IS NULL;
+
+-- name: RevokePersonalAccessToken :exec
+-- One of a person's tokens, revoked: another's, or one already revoked, is untouched.
+UPDATE identity.personal_access_tokens SET revoked_at = now()
+WHERE id = @id AND user_id = @user_id AND revoked_at IS NULL;
+
+-- name: SetUserName :exec
+-- A person's name, or none.
+UPDATE identity.users SET name = sqlc.narg(name) WHERE id = @id;
+
+-- name: DeletePassword :exec
+-- A person's password, removed: they sign in by a code sent by email.
+DELETE FROM identity.passwords WHERE user_id = @user_id;
+
+-- name: LockUserEmails :exec
+-- Holds a person's lock on their addresses until the transaction ends: two added at once are counted one at a time,
+-- so both can't pass the limit.
+SELECT pg_advisory_xact_lock(hashtextextended('identity.emails:' || @user_id::text, 0));
+
+-- name: UserAddressCount :one
+-- How many addresses a person has, proven or waiting to be.
+SELECT (SELECT count(*) FROM identity.emails e WHERE e.user_id = @user_id)
+     + (SELECT count(*) FROM identity.unverified_emails u WHERE u.user_id = @user_id);
+
+-- name: CreateUnverifiedEmail :one
+-- An address a person has added, with the code sent to prove it; one they've added already, no row.
+INSERT INTO identity.unverified_emails (user_id, email, code_hash, code_expires_at)
+VALUES (@user_id, @email, @code_hash, @code_expires_at)
+ON CONFLICT (user_id, lower(email)) DO NOTHING
+RETURNING *;
+
+-- name: UserUnverifiedEmails :many
+-- A person's addresses waiting to be proven, the oldest first.
+SELECT * FROM identity.unverified_emails WHERE user_id = @user_id ORDER BY id;
+
+-- name: UserEmail :one
+-- One of a person's proven addresses, by its ID: another's is no row.
+SELECT * FROM identity.emails WHERE id = @id AND user_id = @user_id;
+
+-- name: DeleteUserEmail :exec
+-- One of a person's proven addresses, never their primary: another's is untouched.
+DELETE FROM identity.emails WHERE id = @id AND user_id = @user_id AND NOT is_primary;
+
+-- name: DeleteUnverifiedEmail :exec
+-- One of a person's addresses waiting to be proven: another's is untouched.
+DELETE FROM identity.unverified_emails WHERE id = @id AND user_id = @user_id;
+
+-- name: DeleteUnverifiedEmailsByAddress :exec
+-- Everyone's waits on an address, once someone has proven it: none of them can now.
+DELETE FROM identity.unverified_emails WHERE lower(email) = lower(@email);
+
+-- name: DeleteUserUnverifiedEmails :exec
+DELETE FROM identity.unverified_emails WHERE user_id = @user_id;
+
+-- name: LockUnverifiedEmail :one
+-- One of a person's addresses waiting to be proven, locked: two tries at once can't both spend its attempts.
+SELECT * FROM identity.unverified_emails WHERE id = @id AND user_id = @user_id FOR UPDATE;
+
+-- name: CountVerificationAttempt :exec
+UPDATE identity.unverified_emails SET attempts = attempts + 1 WHERE id = @id;
+
+-- name: RenewVerificationCode :exec
+-- A fresh code for an address waiting to be proven: the old one stops working, and its tries start again.
+UPDATE identity.unverified_emails
+SET code_hash = @code_hash, attempts = 0, code_expires_at = @code_expires_at, code_sent_at = now()
+WHERE id = @id;
+
+-- name: AddVerifiedEmail :one
+-- An address just proven, under the ID it waited with.
+INSERT INTO identity.emails (id, user_id, email) VALUES (@id, @user_id, @email)
+RETURNING *;
+
+-- name: UnsetPrimaryEmail :one
+-- A person's primary address, made an ordinary one, and what it was.
+UPDATE identity.emails SET is_primary = false WHERE user_id = @user_id AND is_primary
+RETURNING email;
+
+-- name: SetPrimaryEmail :one
+UPDATE identity.emails SET is_primary = true WHERE id = @id AND user_id = @user_id
+RETURNING *;
+
+-- name: RevokeUserTokens :exec
+-- Every personal access token of a person's, revoked.
+UPDATE identity.personal_access_tokens SET revoked_at = now() WHERE user_id = @user_id AND revoked_at IS NULL;
+
+-- name: CreateAvatar :one
+-- An upload a person has asked for, under the key its ID names.
+INSERT INTO identity.avatars (id, user_id, object_key, content_type, size)
+VALUES (@id, @user_id, @object_key, @content_type, @size)
+RETURNING *;
+
+-- name: ClearStaleAvatarUploads :many
+-- A person's uploads never set, from long enough ago that their URLs have expired: removed, with their keys, for
+-- their files to be deleted.
+DELETE FROM identity.avatars
+WHERE user_id = @user_id AND set_at IS NULL AND created_at < @before
+RETURNING object_key;
+
+-- name: PendingAvatarUploads :one
+-- How many of a person's uploads haven't been set.
+SELECT count(*) FROM identity.avatars WHERE user_id = @user_id AND set_at IS NULL;
+
+-- name: UserAvatar :one
+-- One of a person's avatars or uploads, by its ID: another's is no row.
+SELECT * FROM identity.avatars WHERE id = @id AND user_id = @user_id;
+
+-- name: ClearCurrentAvatar :many
+-- A person's avatar, removed, with its key, for its file to be deleted.
+DELETE FROM identity.avatars WHERE user_id = @user_id AND set_at IS NOT NULL
+RETURNING object_key;
+
+-- name: SetCurrentAvatar :exec
+UPDATE identity.avatars SET set_at = now() WHERE id = @id AND user_id = @user_id;
+
+-- name: DeleteAvatar :exec
+DELETE FROM identity.avatars WHERE id = @id AND user_id = @user_id AND set_at IS NULL;

@@ -1,0 +1,198 @@
+// The tokens' contrast, checked from globals.css itself, so a change to a token can't quietly fall under WCAG AA: 4.5:1
+// for text, 3:1 for a control's edge and its focus indicator. Each pair is checked in both themes, on every surface it
+// sits on (the page, a card, a popover, the sidebar), with a translucent color composited over the surface first, as
+// the browser draws it.
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+
+import { markColors, pageColors } from "../lib/brand.ts";
+
+const css = readFileSync(new URL("./globals.css", import.meta.url), "utf8");
+
+type RGB = [number, number, number];
+type Color = { rgb: RGB; alpha: number };
+
+// The body of the block that opens at `opener`, without the blocks nested in it.
+function block(source: string, opener: string): string {
+  const start = source.indexOf(opener);
+  assert.notEqual(start, -1, `globals.css has no ${opener}`);
+  let depth = 0;
+  let body = "";
+  for (let i = start + opener.length; i < source.length; i++) {
+    const c = source[i];
+    if (c === "{") depth++;
+    else if (c === "}") {
+      if (depth === 0) return body;
+      depth--;
+    } else if (depth === 0) body += c;
+  }
+  throw new Error(`${opener} never closes`);
+}
+
+// oklch(L C H) or oklch(L C H / A%) to gamma-encoded sRGB, clipped to its gamut as the browser shows it.
+function oklch(value: string): Color {
+  const m = /^oklch\(\s*([\d.]+)\s+([\d.]+)\s+([\d.]+)\s*(?:\/\s*([\d.]+)%)?\s*\)$/.exec(value.trim());
+  assert.ok(m, `not an oklch color: ${value}`);
+  const [L, C, H] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  const h = (H * Math.PI) / 180;
+  const a = C * Math.cos(h);
+  const b = C * Math.sin(h);
+  const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3;
+  const mm = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3;
+  const s = (L - 0.0894841775 * a - 1.291485548 * b) ** 3;
+  const linear: RGB = [
+    4.0767416621 * l - 3.3077115913 * mm + 0.2309699292 * s,
+    -1.2684380046 * l + 2.6097574011 * mm - 0.3413193965 * s,
+    -0.0041960863 * l - 0.7034186147 * mm + 1.707614701 * s,
+  ];
+  const encode = (v: number) => {
+    const c = Math.min(1, Math.max(0, v));
+    return c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055;
+  };
+  return { rgb: linear.map(encode) as RGB, alpha: m[4] === undefined ? 1 : Number(m[4]) / 100 };
+}
+
+function hex(value: string): Color {
+  const n = value.replace("#", "");
+  return { rgb: [0, 2, 4].map((i) => parseInt(n.slice(i, i + 2), 16) / 255) as RGB, alpha: 1 };
+}
+
+// A color drawn over an opaque one, as the browser blends them: in gamma-encoded sRGB.
+function over(top: Color, under: RGB, opacity = 1): RGB {
+  const a = top.alpha * opacity;
+  return top.rgb.map((v, i) => v * a + under[i] * (1 - a)) as RGB;
+}
+
+function luminance([r, g, b]: RGB): number {
+  const lin = (v: number) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+  return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+}
+
+function contrast(a: RGB, b: RGB): number {
+  const [x, y] = [luminance(a), luminance(b)];
+  return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+}
+
+function tokens(body: string): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const m of body.matchAll(/(--[\w-]+):\s*([^;]+);/g)) out.set(m[1], m[2].trim());
+  return out;
+}
+
+const light = tokens(block(css, ":root {"));
+// Dark mode redefines some tokens; the rest keep their light values.
+const themes = {
+  light,
+  dark: new Map([...light, ...tokens(block(css, "@variant dark {"))]),
+};
+
+function color(theme: Map<string, string>, name: string): Color {
+  const value = theme.get(name);
+  assert.ok(value, `no ${name}`);
+  return oklch(value);
+}
+
+// The surfaces a control or text sits on.
+const surfaces = ["--background", "--card", "--popover", "--sidebar"];
+
+for (const [name, theme] of Object.entries(themes)) {
+  const surface = (token: string) => {
+    const c = color(theme, token);
+    assert.equal(c.alpha, 1, `${token} is a surface, so it's opaque`);
+    return c.rgb;
+  };
+  const check = (label: string, ratio: number, min: number) =>
+    assert.ok(ratio >= min, `${name}: ${label} is ${ratio.toFixed(2)}:1, under ${min}:1`);
+
+  test(`${name}: the focus ring, drawn at half strength, is 3:1 on every surface`, () => {
+    for (const s of surfaces) {
+      const bg = surface(s);
+      check(`ring/50 on ${s}`, contrast(over(color(theme, "--ring"), bg, 0.5), bg), 3);
+    }
+    const sidebar = surface("--sidebar");
+    check("sidebar-ring/50 on --sidebar", contrast(over(color(theme, "--sidebar-ring"), sidebar, 0.5), sidebar), 3);
+  });
+
+  test(`${name}: an input's border is 3:1 on every surface`, () => {
+    for (const s of surfaces) {
+      const bg = surface(s);
+      check(`input on ${s}`, contrast(over(color(theme, "--input"), bg), bg), 3);
+    }
+  });
+
+  test(`${name}: the brand's text is 4.5:1, on its own color and on its tint`, () => {
+    check("brand-foreground on brand", contrast(color(theme, "--brand-foreground").rgb, surface("--brand")), 4.5);
+    for (const s of [...surfaces, "--brand-tint"]) {
+      check(`brand on ${s}`, contrast(color(theme, "--brand").rgb, surface(s)), 4.5);
+    }
+  });
+
+  test(`${name}: text and muted text are 4.5:1 on every surface`, () => {
+    for (const s of [...surfaces, "--muted"]) {
+      check(`foreground on ${s}`, contrast(color(theme, "--foreground").rgb, surface(s)), 4.5);
+      check(`muted-foreground on ${s}`, contrast(color(theme, "--muted-foreground").rgb, surface(s)), 4.5);
+    }
+  });
+}
+
+// The colors drawn outside the CSS (the icons, the manifest, theme-color) are the tokens', in hex.
+test("brand.ts's colors are the background and foreground tokens", () => {
+  const hexOf = (c: Color) =>
+    "#" +
+    c.rgb
+      .map((v) =>
+        Math.round(v * 255)
+          .toString(16)
+          .padStart(2, "0"),
+      )
+      .join("");
+  for (const name of ["light", "dark"] as const) {
+    const theme = themes[name];
+    assert.equal(pageColors[name], hexOf(color(theme, "--background")), `${name} page`);
+    assert.equal(markColors[name].tile, hexOf(color(theme, "--foreground")), `${name} tile`);
+    assert.equal(markColors[name].letter, hexOf(color(theme, "--background")), `${name} letter`);
+  }
+});
+
+// Code's colors: every foreground color the highlighter's themes emit (a token that brings its own background is
+// left to it), after globals.css's replacements, on every surface code sits on. The themes are the ones shadcn's
+// highlighter loads, read from it, so a theme it changes to is checked too; the docs' code uses the same two.
+const highlighter = readFileSync(new URL("../lib/highlighter.tsx", import.meta.url), "utf8");
+const codeThemes = /themes:\s*\{\s*light:\s*"([\w-]+)",\s*dark:\s*"([\w-]+)"\s*\}/.exec(highlighter);
+assert.ok(codeThemes, "highlighter.tsx names no light and dark theme");
+
+const replacements = new Map<string, string>();
+for (const m of css.matchAll(
+  /\[style\*="--shiki-(light|dark):(#[0-9a-f]{6})" i\][^{]*\{\s*--shiki-\1:\s*(#[0-9a-f]{6}) !important;/gi,
+)) {
+  replacements.set(`${m[1]}:${m[2].toLowerCase()}`, m[3].toLowerCase());
+}
+
+for (const [name, codeTheme] of [
+  ["light", codeThemes[1]],
+  ["dark", codeThemes[2]],
+] as const) {
+  test(`${name}: code's colors (${codeTheme}) are 4.5:1 on every surface code sits on`, async () => {
+    const theme = themes[name];
+    const { default: shiki } = await import(`shiki/themes/${codeTheme}.mjs`);
+    const colors = new Set<string>([shiki.colors["editor.foreground"].toLowerCase()]);
+    for (const rule of shiki.tokenColors) {
+      if (rule.settings?.foreground && !rule.settings.background) colors.add(rule.settings.foreground.toLowerCase());
+    }
+    // A code block sits on the page or a card; in dark mode shadcn's fills it with input/30 too.
+    const bgs: [string, RGB][] = [];
+    for (const s of ["--background", "--card"]) {
+      const bg = color(theme, s).rgb;
+      bgs.push([s, bg]);
+      if (name === "dark") bgs.push([`input/30 on ${s}`, over(color(theme, "--input"), bg, 0.3)]);
+    }
+    for (const c of colors) {
+      const shown = replacements.get(`${name}:${c}`) ?? c;
+      for (const [label, bg] of bgs) {
+        const ratio = contrast(hex(shown).rgb, bg);
+        assert.ok(ratio >= 4.5, `${name}: ${c} as ${shown} on ${label} is ${ratio.toFixed(2)}:1, under 4.5:1`);
+      }
+    }
+  });
+}

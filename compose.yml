@@ -1,0 +1,61 @@
+name: harbinger
+
+# What Harbinger runs on locally: `make up` starts it, `make down` stops it. The apps themselves run natively
+# (`make dev`).
+#
+# Published on 127.0.0.1 only: the passwords below are fixed, and nothing else on the network may reach them.
+
+services:
+  # Postgres 18, its latest minor (Dependabot proposes the next major). On first start, compose/postgres/init.sql creates
+  # the two roles every environment has: harbinger_owner, which owns the databases and runs migrations, and
+  # harbinger_app, which the API connects as, under row-level security.
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "127.0.0.1:${HARBINGER_POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - ./compose/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+      - postgres:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  # Mailpit catches every email the API sends locally (internal/mail): read them at http://localhost:8025. Nothing
+  # leaves the machine.
+  mailpit:
+    image: axllent/mailpit:v1.34
+    ports:
+      - "127.0.0.1:1025:1025"
+      - "127.0.0.1:8025:8025"
+
+  # RustFS, S3-compatible object storage, for the files the API keeps (internal/storage): avatars. Hosted, it's Tigris
+  # (docs/engineering/deployment.md). Pinned to a release: RustFS publishes no major or minor tags. On every start,
+  # compose/rustfs/bootstrap makes the harbinger-avatars bucket if it's missing, lets anyone read what's under
+  # avatars/ (and nothing else), and lets www on :3000 upload to it from the browser. Its console is at
+  # http://localhost:9001, as harbinger and the secret below.
+  rustfs:
+    image: rustfs/rustfs:1.0.7
+    environment:
+      RUSTFS_ACCESS_KEY: harbinger
+      RUSTFS_SECRET_KEY: harbinger-local-secret
+      RUSTFS_CONSOLE_ENABLE: "true"
+      RUSTFS_BOOTSTRAP_ENDPOINT: http://127.0.0.1:9000
+    ports:
+      - "127.0.0.1:${HARBINGER_RUSTFS_PORT:-9000}:9000"
+      - "127.0.0.1:${HARBINGER_RUSTFS_CONSOLE_PORT:-9001}:9001"
+    volumes:
+      - ./compose/rustfs/bootstrap:/etc/rustfs/bootstrap:ro
+      - rustfs:/data
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:9000/health/ready"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+volumes:
+  postgres:
+  rustfs:

@@ -1,0 +1,32 @@
+import path from "node:path";
+import { createMDX } from "fumadocs-mdx/next";
+
+const withMDX = createMDX();
+
+/** @type {import('next').NextConfig} */
+const config = {
+  reactStrictMode: true,
+  // The image runs the standalone server, traced from the repository's root so the workspace packages it uses come
+  // along.
+  output: "standalone",
+  outputFileTracingRoot: path.join(import.meta.dirname, "../.."),
+  transpilePackages: ["@harbinger/config", "@harbinger/ui"],
+  // The team's docs are compiled from the repository's docs/ (lib/source.ts), outside this app, where the packages
+  // their compiled pages import can't be found by walking up: they're this app's.
+  turbopack: {
+    resolveAlias: {
+      "fumadocs-core/server": {
+        browser: "./node_modules/fumadocs-core/dist/server.browser.js",
+        default: "./node_modules/fumadocs-core/dist/server.js",
+      },
+    },
+  },
+  async rewrites() {
+    return [
+      // A page's markdown at its own address: /get-started.md.
+      { source: "/:path*.md", destination: "/llms.mdx/:path*.md" },
+    ];
+  },
+};
+
+export default withMDX(config);

@@ -1,0 +1,262 @@
+---
+title: Architecture
+description: How Harbinger is built, and why.
+kind: explanation
+owner: "@syntaqx"
+reviewed: 2026-12-08
+---
+
+The rules every change follows are in [AGENTS.md](../../AGENTS.md); where we depart from the playbook is in
+[the decisions](adr/README.md).
+
+## What it is
+
+A platform, not an application: the core every business needs (tenants, identity, an API, webhooks, the data and
+the rules about it), and modules on top for what a business does. A CRM and an ERP are each a module, and
+neither of them is the core. We prefer configuration over convention: a business shapes Harbinger to itself, and
+where configuration runs out, a module extends it. So the core stays domain-agnostic. A domain's words (deals,
+invoices, stock) live in its module, never in `internal/` or the platform's services.
+
+## The shape
+
+```text
+            browser
+               │  HTTPS
+               ▼
+   ┌───────────────────────┐        ┌───────────────────────┐
+   │ www (Next.js)         │        │ docs (Next.js)        │
+   │ useharbinger.com      │        │ docs.useharbinger.com │
+   └───────────┬───────────┘        └───────────────────────┘
+               │  HTTP, on Fly's private network (Flycast)
+               ▼
+   ┌───────────────────────────────────────────────────┐
+   │ API (cmd/harbinger): one Go process               │
+   │   services/identity   services/tenants   ...      │──── Postgres: a schema per service,
+   │   internal/: config, server, database, tenancy    │     rows isolated by tenant
+   └───────────────────────────────────────────────────┘
+```
+
+Three deployables, each its own Fly app in each environment: the API, www and the docs. Production is on
+`useharbinger.com`, as drawn; staging is the same on `useharbinger.dev`. Until launch, production is coming soon
+(`COMING_SOON`): www and the docs show one page, and the API answers its probes alone.
+
+- **www** is the product. Its server renders pages and calls the API. The browser talks only to www.
+- **docs** is the documentation site, on Fumadocs: every page is a markdown file, the public sections' in
+  `web/docs/content/docs` and the team's in the repository's `docs/`, a folder a section, shown everywhere but
+  production.
+- **The API** is public at `api.useharbinger.com`, for its own callers. www reaches it on Flycast, inside Fly's
+  private network, so its requests never leave Fly.
+
+## A modular monolith
+
+The API is one Go module and one process. It hosts every service, each a package under `services/<name>` that
+implements `service.Service`: its name, its migrations and its operations.
+
+Each service owns its routes (its top-level collections), its schema (named after it) and its migrations, embedded in
+its package and recorded in its own version table. Services never import each other, read each other's tables or share
+a schema. They'll talk through each other's APIs and through events. The platform in `internal/` never imports a
+service. [`internal/service`'s test](../../internal/service/boundaries_test.go) checks both on every change, so a boundary
+can't erode quietly.
+
+That keeps every service movable. Any one can later run as its own deployable (a `cmd/` of its own, hosting just it) or
+move to its own database, without changing the others. We split one out only for a concrete reason: a different
+scaling profile, a compliance boundary, its own deploy cadence. "It would be cleaner" isn't one.
+
+One Go module, not one per service: our services ship together from one repository, so they're packages, not
+separately versioned modules. A single `go.mod` means one set of dependency versions and one Dependabot entry.
+
+[`services/example`](../../services/example/README.md) is the reference every service is copied from. It does each thing
+a service does once, the way every service does it, and is never deployed.
+
+| Service    | What it owns                                                                                          | State                            |
+| ---------- | ----------------------------------------------------------------------------------------------------- | -------------------------------- |
+| `identity` | Who people are and how they sign in: their addresses, passwords, sessions, codes, tokens and avatars. | Users, sessions, tokens, avatars |
+| `tenants`  | The control plane: workspaces (tenants), who belongs to each with what role.                          | Workspaces                       |
+| `webhooks` | Delivering events to the endpoints a tenant registers, from the outbox.                               | Stub                             |
+| `example`  | Notes: the reference, never deployed.                                                                 | Complete, tested                 |
+
+## Tenancy
+
+A tenant is a company using Harbinger. Its data lives in shared tables, every row carrying its `tenant_id`, and
+Postgres keeps tenants apart. The code doesn't have to.
+
+- **Two roles.** The owner role (`harbinger_owner` locally) owns the schemas and tables and runs migrations. The app role
+  (`harbinger_app`) is what the API connects as. It can read and write rows but never change tables, and it's neither a
+  superuser nor `BYPASSRLS`. [`database.Open`](../../internal/database/database.go) refuses a role that is either.
+- **Row-level security, enabled and forced, on every tenant-owned table**, with one policy matching `tenant_id` to the
+  transaction's `app.tenant_id`, read as `current_setting('app.tenant_id')::uuid`. With no tenant set, that errors,
+  whether the setting was never made on the connection or a past transaction left it empty: a query that forgets its
+  tenant fails, rather than quietly seeing no rows, and can write none. It fails closed.
+- **`database.InTenant` is the only way work gets a tenant.** It runs a transaction that sets `app.tenant_id` with
+  `SET LOCAL`, so the setting ends with the transaction and never stays on a pooled connection for the next caller.
+- **The tenant comes from the caller's membership**, resolved once at the edge (`internal/server/edge.go`) and carried
+  in the request's context (`internal/auth`, `internal/tenancy`). People call a tenant a workspace and may belong to
+  several, like an account switcher: a request names its workspace by ID in the path
+  (`/workspaces/{workspaceId}/...`), its session says who the caller is, and only a membership joining the two makes
+  the workspace the request's tenant. An ID that isn't a UUID is the same 404 as another's workspace. It's never taken
+  from a request's body or a header alone. A workspace's slug is a field, its address for people: www keeps its own
+  addresses (`/acme`), finds the workspace's ID in the caller's own list (`GET /workspaces?slug=acme`), and calls the
+  API by the ID. So a workspace can later be a subdomain (`acme.useharbinger.com`) without the API changing, and a
+  slug, unchangeable for now, can become changeable, with redirects from the old, without breaking anything stored.
+- **`harbinger migrate` refuses to finish** while any table with a `tenant_id` lacks forced row-level security and a
+  policy, so a new table can't skip isolation by accident.
+- **Another tenant's resource is 404**, exactly as if it didn't exist. A 403 would confirm it exists.
+- **Every test involving tenants uses at least two**, and checks the second sees nothing of the first's.
+
+Later, as the tenants service grows: a tenant is placed in a cell (a database), and the control plane routes it there.
+A large or regulated tenant can then have a database of its own, and tenants can move between cells.
+
+## Requests
+
+- **The probes**, answered as the Kubernetes API server answers its own, so any tool that reads one reads ours
+  ([`internal/server/health.go`](../../internal/server/health.go)). `/livez` checks only the process, so a dependency's
+  outage never restarts it. `/readyz` adds `shutdown`, which fails the moment the instance is told to stop.
+  `/healthz`, which Kubernetes deprecated, answers as `/livez` does. Each answers `ok` (200) or its checks (500);
+  `?verbose` lists the checks, `?exclude=<check>` skips one, and `/<probe>/<check>` asks one alone. None checks a
+  shared dependency: if every instance failed together, callers would get connection errors instead of a clean
+  answer.
+- **Headers.** Every response carries HSTS and `nosniff`, and everywhere but production `X-Robots-Tag: noindex`.
+- **Caching.** Every response says how it may be cached: `private, no-cache` (the client's own cache alone, revalidated
+  before reuse) unless its operation says otherwise. Every error, and everything identity returns (codes, tokens, a
+  person's own details), is `no-store`; the probes are too. Every GET's 200 carries a strong `ETag`, a hash of its
+  body ([`internal/httpapi/etag.go`](../../internal/httpapi/etag.go)), and a request naming it in `If-None-Match` gets
+  304 with no body, so revalidating costs a few bytes rather than the answer again; the operation still runs.
+  `If-Match` on writes, which would refuse a change made over someone else's, isn't asked for yet: the only changes
+  in place so far (`PATCH /users/me`, `PUT /users/me/password`, making an address primary) are a person's to their
+  own account, with no one else writing it, and a merge patch sends only what it changes. It comes with the first
+  resource more than one person changes, whose GET already has the ETag it needs.
+- **`Request-Id`.** Every response carries one, a UUIDv7 the API issues (never one a caller sends), and every log line written for that request carries it as
+  `request_id`. Someone reporting a problem quotes one value, and it finds everything.
+- **Access log.** One JSON line per request (the probes excepted): method, route template, status, duration. A 5xx is
+  logged at ERROR, everything else at INFO. Never the
+  raw path or query string, which are data.
+- **Operations.** Services register them with [Huma](https://huma.rocks) on the standard library's router
+  ([`internal/httpapi`](../../internal/httpapi/httpapi.go)). Huma validates each request against the operation's Go types
+  and writes the OpenAPI document from them, so the two can't drift. The API serves it at `/openapi.json` (and
+  `.yaml`), and at `/` a link to every route it can GET, built from `PUBLIC_URL`, never from a request's `Host`.
+  Every operation has a summary, a description and an example of every body it takes or answers with (the media
+  type's, or one on every field), or the API doesn't start. The house rules are a test over the document
+  ([`cmd/harbinger/openapi_test.go`](../../cmd/harbinger/openapi_test.go)): plural kebab-case paths, placeholders the
+  resource's name plus `Id` (`{noteId}`), snake_case fields and query parameters, every example valid against its
+  schema (by Huma's own validator), every list paginated, and every POST that creates taking an `Idempotency-Key`.
+  The reference people read is
+  the docs site's (`/api/reference`), rendered from the running API's document, so it's always what's deployed.
+- **Authentication.** Two kinds of credential, each sent as `Authorization: Bearer <token>` and each a security
+  scheme in the document: a session's token (`session`: `hbs_` and 256 random bits, what www holds for a person
+  signed in), and a personal access token (`personal_access_token`: `hbp_` with a checksum, what a script holds), each
+  with a prefix secret scanners can match. A session holds every scope; a token only those its maker chose, from the
+  catalog in [`internal/scope`](../../internal/scope/scope.go), which `GET /scopes` lists. An operation declares
+  what it takes in its `Security` ([`internal/auth`](../../internal/auth/security.go)): `auth.User(scopes...)`, a
+  session or a token holding those scopes, or `auth.SessionOnly()`, for managing the account itself (its sessions,
+  tokens, password and addresses), which no token may do. Declaring it is what enforces it: before the operation runs,
+  the edge answers 401 to a request proving no one, and 403 to a credential of a kind it doesn't take or a token
+  without its scopes, with `WWW-Authenticate` saying why (`error="insufficient_scope"`, and the scopes). A scope not in
+  the catalog stops the API from starting. When identity can't answer whether a credential is good (its database is
+  down), the answer is 503, never 401, which would tell the client to throw the credential away. Every 401, whatever
+  wrote it, carries `WWW-Authenticate: Bearer realm="harbinger"`, adding `error="invalid_token"` when the request sent
+  a token that isn't live. One under a workspace that doesn't declare it stops the API from starting, and a test calls
+  every operation signed out to check that those answering 401 are exactly those that declare it.
+- **Confirming it's you.** What would let someone who isn't an account's owner keep or take it (making a personal
+  access token, changing or removing a password, adding, removing or making primary an address) asks for a sign-in in
+  the last 10 minutes ([`httpapi.RecentSignIn`](../../internal/httpapi/recent.go)). An older session is 401 with RFC
+  9470's step-up challenge (`error="insufficient_user_authentication"`, `max_age=600`) and stays signed in; its holder
+  signs in again and retries. A long-lived session is how most people stay signed in: this keeps one left open, or
+  stolen, from doing what can't be undone.
+- **The client's address.** The edge finds each request's client address once
+  ([`internal/server/clientip.go`](../../internal/server/clientip.go)), for counting requests by client, never for proving
+  who anyone is, and never logged. On Fly every request comes through Fly's proxy, Flycast's included, which sets
+  `Fly-Client-IP` to the address it accepted the connection from, replacing any a client sent; the connection's own
+  address is the proxy's, so it's never used. www calls over Flycast, so the API sees www's private address: www
+  forwards the person's address (the `Fly-Client-IP` of the request it's serving) in `Harbinger-Client-IP`, and the API
+  believes that header only when `Fly-Client-IP` is in Fly's private network, `fdaa::/16`, where no internet address is.
+  From anyone else it's ignored. Locally the address is the connection's, and www on loopback is believed. Without one,
+  a request counts as "unknown", one client for all of them.
+- **Rate limits.** Every operation counts against one general limit
+  ([`internal/ratelimit`](../../internal/ratelimit/ratelimit.go)), 5,000 requests an hour per signed-in user, else per
+  client network, at the edge before the operation runs: the generic cell rate algorithm, so an allowance spent comes
+  back a request at a time. Every answer says where the caller stands (`RateLimit-Policy` and `RateLimit`, from the
+  IETF draft, and the `X-RateLimit-*` trio); past it, 429 with `Retry-After`. The counts are the platform's, in its
+  own schema (`ratelimit`), migrated beside the services': they count requests to every service alike and hold
+  nothing any service owns. The limiter must never be why the API is down: when Postgres errors or takes over a
+  second, it counts that request in the process's memory instead, and a caller it has refused is remembered there
+  until they may go again, so a client hammering past its limit costs no query.
+- **Limits.** Each counts what it limits whatever else the caller changes, in Postgres, so every Machine counts the same
+  requests and a deploy forgets nothing: counted in memory, each Machine would count apart, multiplying every limit by
+  however many run, and a restart would hand every client a fresh allowance. By address or account (identity): a sign-in
+  code works for 10 minutes and 5 tries, and an address gets at most 5 in 15 minutes (past that, nothing more is sent,
+  and the answer is the same); an address may have 10 passwords tried in 15 minutes, right or wrong, whether or not it
+  has an account, so past that the answer (429, with `Retry-After`) never says one exists, and a code still signs in. By
+  client network (an IPv4 address, an IPv6 /64), on top, so one client can't spread its tries across many accounts: 30
+  tries at `POST /sessions`, right or wrong, and 10 codes by `POST /sign-in-codes` and `POST /sign-ups` together, each
+  in 15 minutes, counted by the generic cell rate algorithm, so they come back one at a time rather than all at once.
+  Past a client limit the answer is 429, in the one error shape, with `Retry-After`. The counts are kept by a hash of
+  the network or the email address, never either itself, and only while they matter.
+- **Responses.** Bare JSON in snake_case, and one error shape for every status, Huma's own errors included:
+  `{"message": …, "errors": {field: [...]}}`, fields by dot path (`items.0.quantity`), never echoing what was sent. A
+  body that doesn't parse is 400; values that are wrong, or a field or query parameter the API doesn't know, 422, naming each. An `Accept` naming nothing the API can produce is 406; none, or `*/*`, gets JSON. A path the
+  API doesn't have is 404; a method a path doesn't take, 405 with `Allow`. A 500 says only that something went wrong:
+  its cause goes to the log, with the request's ID.
+- **Versions.** A caller pins one with `Api-Version`, a date ([`internal/httpapi/version.go`](../../internal/httpapi/version.go));
+  without one, the oldest supported version answers, so a caller built before a newer one never breaks the day it
+  ships. Every response says which answered, with `Vary: Api-Version`; a version the API doesn't have is 400, listing
+  those it does. A breaking change ships only in a new version; an addition, in every one. Never in the path.
+- **Retries.** A POST that creates takes an `Idempotency-Key` ([`internal/idempotency`](../../internal/idempotency/idempotency.go)),
+  claimed in the same transaction as the write it guards, so the key is kept exactly when the write is. A retry with
+  the same key and body gets the first answer again, byte for byte, with `Idempotent-Replayed: true`, and nothing
+  happens twice; the same key with another body is 400, and one still being answered is 409. A request refused before
+  it runs keeps nothing. Keys are scoped to the caller (their workspace and user, or their client network), kept for
+  24 hours; the key and the request are kept only as hashes, the answer as it was, so an answer carrying a secret
+  either takes no key (a session's token) or is kept without it (`idempotency.WithoutField`: a personal access token, an
+  upload's presigned URL), and a replay answers without it. Each service keeps its keys in a table of its own, `<schema>.idempotency_keys`,
+  made by its own migration: the claim must be in the write's transaction, and a service's writes are in its own
+  schema, wherever it runs. Where the writes are a tenant's, so are the keys' rows, under row-level security
+  (`services/example`); where they belong to no tenant yet (a sign-up, a new workspace), they have no `tenant_id`.
+- **Lists.** Paginated by cursor ([`internal/httpapi/pagination.go`](../../internal/httpapi/pagination.go)): `limit` (25
+  by default, 100 at most, past which is 422, never a silent clamp) and an opaque `cursor`, the body the bare array,
+  and the next page's URL in `Link` (`rel="next"`), absent on the last. A cursor holds the last item's sort key, so
+  each page is a keyset query an index answers as fast as the first, and rows added elsewhere never shift a page; one
+  from another list, or with other filters, is 422. No total count.
+- **Shutdown.** On SIGTERM, readiness fails, the listener closes, and requests in flight get 10 seconds to finish.
+
+## The web apps
+
+Both are Next.js on the App Router, in one pnpm workspace (`web/*`), with `web/config` shared between them:
+
+- **At boot**, each checks its environment and exits on anything missing or unknown: `APP_ENV` (no default), and for
+  www, `API_ORIGIN`. A server that can't do its job stops, where it's noticed, rather than serving errors.
+- **On every response**, each sends the security baseline (HSTS, `nosniff`, a strict referrer policy, a locked-down
+  permissions policy, same-origin opener and resource policies). Everywhere but production it adds
+  `X-Robots-Tag: noindex`, set from `APP_ENV` at runtime, never from a file someone has to remember to change.
+  robots.txt never disallows crawling, since that would stop crawlers from reading the `noindex`.
+- **A Content-Security-Policy** on every response, in every environment, with a nonce of its own: a script runs only
+  if it carries the nonce (`'strict-dynamic'` then trusts what it loads), and the page loads from, talks to and posts
+  forms to its own site only, and can't be framed (`contentSecurityPolicy` in `web/config`). Each app's proxy makes
+  the nonce and hands it to the page on the request: Next puts it on its own scripts, and the root layout passes it to
+  the theme's. So every page renders per request, www's included, whose root layout says no part is static
+  (`instant = false`). Where this departs from the playbook: [ADR 0004](adr/0004-content-security-policy-enforced-without-report-only.md).
+
+## Data
+
+Postgres 18: locally in Docker (`compose.yml`), and on staging Fly's Managed Postgres, once a deployed service has
+tables. Each service's migrations are goose SQL files. Its queries are SQL, compiled into Go by sqlc (`make generate`),
+and CI fails if the generated code is out of date. Keys are UUIDv7, generated by Postgres (`uuidv7()`), and are the
+standard library's `uuid.UUID` in Go. The platform keeps state of its own only where it belongs to no service: the
+rate limit's counts, in the `ratelimit` schema, which `harbinger migrate` applies before the services'. What a service's
+operations write, their idempotency keys included, stays in that service's schema.
+
+Migrations are forward-only and run before the code that needs them, as Fly's release command. Each must work with the
+old code still running: a change that isn't backward-compatible is split into expand and contract, a deploy apart.
+Migration sessions have a 5-second `lock_timeout`, so a migration stuck behind a long transaction fails fast instead of
+queueing every query behind it. The API's own connections bound each query to 5 seconds (`statement_timeout`) and a transaction left idle to 15 (`idle_in_transaction_session_timeout`), so nothing stuck holds a connection or its locks.
+
+Files live in an S3-compatible bucket ([`internal/storage`](../../internal/storage/storage.go)): RustFS locally (in
+`compose.yml`), Tigris on Fly. A client uploads straight to it by a presigned `PUT`, which signs the type and size the
+API agreed to, so a file never passes through the API. The API checks what arrived before using it, and only then makes
+it publicly readable. The database keeps an object's key, never a URL: a file's URL is `STORAGE_PUBLIC_URL` and its key,
+built for each answer, so files can move to a domain of their own by a change of setting
+([deployment](deployment.md)). Without a bucket the API still starts, and only what needs one answers 503.
+
+## Not built yet
+
+Added when a change needs them, not before: two-factor authentication and passkeys (identity), tenants' placement, the
+outbox and webhooks, OpenTelemetry tracing, and `If-Match` on writes (with the first resource more than one person changes).

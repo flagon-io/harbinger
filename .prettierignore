@@ -1,0 +1,13 @@
+# Generated, or written by a tool that has its own format.
+pnpm-lock.yaml
+.next/
+.source/
+next-env.d.ts
+node_modules/
+bin/
+
+# shadcn/ui's files, exactly as its CLI writes them, so `shadcn add --overwrite` updates them cleanly (web/ui/README.md).
+web/ui/src/components/ui/
+web/ui/src/hooks/
+web/ui/src/lib/utils.ts
+web/ui/src/lib/highlighter.tsx

@@ -1,0 +1,38 @@
+# @harbinger/ui
+
+Harbinger's design system: every [shadcn/ui](https://ui.shadcn.com) component, on Base UI, added with its CLI ahead of
+need, and ours beside them (`ThemeProvider`, `ThemeToggle`, `ComingSoon`, `NotFound`, `ErrorState`, `FormField`,
+`lib/fonts`). Both web apps import from it; neither styles its own button.
+
+| Path                     | What                                                                                 |
+| ------------------------ | ------------------------------------------------------------------------------------ |
+| `src/styles/globals.css` | The tokens: shadcn's neutral theme, the brand's ember, the faces and layout measures |
+| `src/components/ui/`     | shadcn's, as its CLI writes them: `@harbinger/ui/components/ui/<name>`               |
+| `src/components/`        | Ours: `@harbinger/ui/components/<name>`                                              |
+| `src/lib/`               | shadcn's `utils` (`cn`) and `highlighter`; our `fonts` (the faces, via next/font)    |
+| `components.json`        | shadcn's CLI settings, so `add` writes here with our import paths                    |
+
+The baselines, what's here and how to add a component are in the docs' Design system section (`/design-system`,
+outside production).
+
+## shadcn's files stay shadcn's
+
+shadcn's files are never edited: `src/components/ui/`, `src/hooks/`, `lib/utils` and `lib/highlighter` stay exactly as
+its CLI writes them, so updating is `shadcn add --all --overwrite` and nothing of ours is lost or argued over again.
+Prettier and our lint skip them. What we want different goes on top, never inside:
+
+- **A look**: a token in `globals.css` (every component reads only variables), or a rule there. Plain CSS outside any
+  layer outranks Tailwind's utilities, which is how every clickable thing gets the pointer cursor shadcn leaves off.
+- **A behavior or a default**: a component of ours in `src/components/` that wraps shadcn's.
+- **A component shadcn has none of**: ours, in `src/components/`, in the same style.
+
+## Adding or updating
+
+```sh
+cd web/ui && pnpm exec shadcn add <component>              # one more
+cd web/ui && pnpm exec shadcn add --all --overwrite --yes  # every one, to shadcn's latest
+```
+
+shadcn's CLI is a pinned dependency, so its version moves with Dependabot like any other. Overwriting rewrites only
+shadcn's files: check that `package.json` and `globals.css` (ours) come out unchanged, and keep our versions if the CLI
+pins an older one.

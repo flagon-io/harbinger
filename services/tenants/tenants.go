@@ -1,0 +1,259 @@
+// Package tenants is the tenants service: the control plane. People call a tenant a workspace: each one, and who
+// belongs to it with what role. A person can belong to several and switch between them. It's the one service whose
+// central table isn't tenant-owned: a workspace is the thing the others are owned by, and its ID is their tenant_id.
+//
+// It answers the edge's question, whether a user may act in a workspace (auth.Workspaces), and its operations let a
+// signed-in person create a workspace and list theirs.
+package tenants
+
+import (
+	"context"
+	"embed"
+	"errors"
+	"io/fs"
+	"net/http"
+	"slices"
+	"strings"
+	"time"
+	"uuid"
+
+	"github.com/danielgtaylor/huma/v2"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/flagon-io/harbinger/internal/auth"
+	"github.com/flagon-io/harbinger/internal/database"
+	"github.com/flagon-io/harbinger/internal/httpapi"
+	"github.com/flagon-io/harbinger/internal/idempotency"
+	"github.com/flagon-io/harbinger/internal/scope"
+	"github.com/flagon-io/harbinger/services/tenants/internal/store"
+)
+
+// Name is the service's name and its schema's.
+const Name = "tenants"
+
+//go:embed migrations/*.sql
+var migrations embed.FS
+
+// Service is the tenants service.
+type Service struct {
+	pool *pgxpool.Pool
+	keys *idempotency.Keys
+}
+
+// New returns the service, querying through pool as the app role.
+func New(pool *pgxpool.Pool) *Service { return &Service{pool: pool, keys: idempotency.New(pool, Name)} }
+
+// Name implements service.Service.
+func (s *Service) Name() string { return Name }
+
+// Migrations implements service.Service.
+func (s *Service) Migrations() fs.FS {
+	sub, err := fs.Sub(migrations, "migrations")
+	if err != nil {
+		panic(err) // the directory is embedded above: it's there
+	}
+	return sub
+}
+
+// Membership implements auth.Workspaces: user's place in the workspace with this ID, read as that user, so the
+// database itself shows them nothing of a workspace they're not in.
+func (s *Service) Membership(ctx context.Context, user, workspace uuid.UUID) (auth.Membership, error) {
+	var row store.MemberWorkspaceRow
+	err := database.AsUser(ctx, s.pool, user, func(tx pgx.Tx) (err error) {
+		row, err = store.New(tx).MemberWorkspace(ctx, store.MemberWorkspaceParams{ID: workspace, UserID: user})
+		return err
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return auth.Membership{}, auth.ErrNoWorkspace
+	}
+	if err != nil {
+		return auth.Membership{}, err
+	}
+	return auth.Membership{Workspace: row.ID, Role: auth.Role(row.Role)}, nil
+}
+
+// Register implements service.Service.
+func (s *Service) Register(api huma.API) {
+	api.OpenAPI().Tags = append(api.OpenAPI().Tags, &huma.Tag{Name: "Workspaces",
+		Description: "Where a business's data lives, and who belongs to it. A person can belong to several."})
+	tags := []string{"Workspaces"}
+	huma.Register(api, s.keys.Accept(api, huma.Operation{
+		OperationID: "create-workspace", Security: auth.User(scope.WorkspacesWrite),
+		Method: http.MethodPost, Path: "/workspaces", Tags: tags,
+		DefaultStatus: http.StatusCreated,
+		Summary:       "Create a workspace",
+		Description: "Creates a workspace with the caller as its owner. The API addresses it by its `id`; its slug is " +
+			"its address for people (useharbinger.com/acme), unique, and for now unchangeable: 3 to 40 lowercase " +
+			"letters, digits and single hyphens. `Location` is its path. " +
+			"Send an `Idempotency-Key` to retry safely: a retry with the same key gets the first answer again.",
+	}), s.createWorkspace)
+	huma.Register(api, huma.Operation{
+		OperationID: "list-workspaces", Security: auth.User(scope.WorkspacesRead),
+		Method: http.MethodGet, Path: "/workspaces", Tags: tags,
+		Summary: "List your workspaces",
+		Description: "Every workspace the caller belongs to, with their role in each, by name: what to switch " +
+			"between. `slug` narrows it to those with these slugs, comma-separated: the way to find a workspace " +
+			"by its address. Another's is never listed, whether or not it exists. A page at a time: `limit` of them (25 unless it says, 100 at most), and, when there are more, " +
+			"the next page's URL in `Link` (rel=\"next\").",
+	}, s.listWorkspaces)
+	huma.Register(api, huma.Operation{
+		OperationID: "get-workspace", Security: auth.User(scope.WorkspacesRead),
+		Method: http.MethodGet, Path: "/workspaces/{workspaceId}", Tags: tags,
+		Summary: "Get a workspace",
+		Description: "A workspace the caller belongs to, by its ID. Any other is 404, whether or not it exists. " +
+			"To find one by its slug, filter the list: `GET /workspaces?slug=acme`.",
+	}, s.getWorkspace)
+}
+
+// Workspace is a workspace as the API shows it, with the caller's role in it.
+type Workspace struct {
+	ID        string    `json:"id" format:"uuid" doc:"The workspace's ID, a UUIDv7." example:"019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9b"`
+	Slug      string    `json:"slug" doc:"Its address for people, unique: useharbinger.com/{slug}. The API addresses it by its id." example:"acme"`
+	Name      string    `json:"name" doc:"Its name, as people see it." example:"Acme Supply"`
+	Role      auth.Role `json:"role" enum:"owner,admin,member" doc:"The caller's role in it." example:"owner"`
+	CreatedAt time.Time `json:"created_at" doc:"When it was created, in UTC." example:"2026-12-08T09:30:00Z"`
+}
+
+type createWorkspaceInput struct {
+	Body struct {
+		Name string `json:"name" minLength:"1" maxLength:"100" doc:"Its name, 1 to 100 characters." example:"Acme Supply"`
+		Slug string `json:"slug" minLength:"3" maxLength:"40" pattern:"^[a-z0-9][a-z0-9-]*[a-z0-9]$" patternDescription:"lowercase letters, digits and hyphens, starting and ending with a letter or digit" doc:"Its address: 3 to 40 lowercase letters, digits and single hyphens." example:"acme"`
+	}
+}
+
+type workspaceOutput struct {
+	Location string `header:"Location" doc:"The workspace's path."`
+	Body     Workspace
+}
+
+type listWorkspacesInput struct {
+	httpapi.Page
+	Slug []string `query:"slug" maxItems:"100" doc:"Only the workspaces with these slugs, comma-separated." example:"acme"`
+}
+
+type listWorkspacesOutput struct {
+	Link string      `header:"Link" doc:"The next page, as <url>; rel=\"next\", when there is one."`
+	Body []Workspace `nullable:"false"`
+}
+
+// workspaceKey is where a page of a person's workspaces starts after: the sort key of the last on the page before.
+type workspaceKey struct {
+	Name string    `json:"n"`
+	ID   uuid.UUID `json:"i"`
+}
+
+type workspaceInput struct {
+	httpapi.InWorkspace
+}
+
+// reserved are slugs no workspace may take: they're, or may be, the platform's own addresses, as subdomains
+// (api.useharbinger.com) or as www's paths (/sign-in).
+var reserved = []string{
+	"about", "account", "admin", "api", "app", "assets", "auth", "billing", "blog", "dashboard", "dev", "docs",
+	"help", "login", "logout", "mail", "new", "settings", "sign-in", "sign-out", "sign-up", "signin", "signup",
+	"staging", "static", "status", "support", "www", "send", "rsend", "workspaces",
+	"terms", "privacy", "security", "legal", "cookies", "pricing", "contact", "careers", "press", "changelog",
+}
+
+var (
+	errSignIn   = huma.Error401Unauthorized("Sign in to continue.")
+	errNotFound = huma.Error404NotFound("There's no such workspace.")
+)
+
+func (s *Service) createWorkspace(ctx context.Context, in *createWorkspaceInput) (*workspaceOutput, error) {
+	user, ok := auth.UserFrom(ctx)
+	if !ok {
+		return nil, errSignIn
+	}
+	name, slug := strings.TrimSpace(in.Body.Name), in.Body.Slug
+	if strings.Contains(slug, "--") || slices.Contains(reserved, slug) {
+		return nil, slugTaken()
+	}
+	id := uuid.NewV7()
+	var w store.TenantsWorkspace
+	// In the new workspace's own tenant: it's created, and its creator added as its owner, in one transaction.
+	err := database.InTenant(ctx, s.pool, id, func(tx pgx.Tx) (err error) {
+		if err := idempotency.Claim(ctx, tx); err != nil {
+			return err // a retry of a request still running
+		}
+		q := store.New(tx)
+		if w, err = q.CreateWorkspace(ctx, store.CreateWorkspaceParams{ID: id, Slug: slug, Name: name}); err != nil {
+			return err
+		}
+		return q.AddMember(ctx, store.AddMemberParams{UserID: user, Role: string(auth.RoleOwner)})
+	})
+	if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok && pgErr.ConstraintName == "workspaces_slug_key" {
+		return nil, slugTaken()
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &workspaceOutput{
+		Location: "/workspaces/" + w.ID.String(),
+		Body:     Workspace{ID: w.ID.String(), Slug: w.Slug, Name: w.Name, Role: auth.RoleOwner, CreatedAt: w.CreatedAt.UTC()},
+	}, nil
+}
+
+// slugTaken is the one answer for a slug that's in use, reserved or malformed past what the schema checks.
+func slugTaken() error {
+	return huma.Error422UnprocessableEntity("The given data was invalid.", &huma.ErrorDetail{
+		Location: "body.slug", Message: "is taken: choose another"})
+}
+
+func (s *Service) listWorkspaces(ctx context.Context, in *listWorkspacesInput) (*listWorkspacesOutput, error) {
+	user, ok := auth.UserFrom(ctx)
+	if !ok {
+		return nil, errSignIn
+	}
+	var after workspaceKey
+	params := store.MemberWorkspacesParams{UserID: user, Slugs: in.Slug, RowLimit: in.Fetch()}
+	if ok, err := in.After(ctx, &after); err != nil {
+		return nil, err
+	} else if ok {
+		params.AfterName, params.AfterID = &after.Name, &after.ID
+	}
+	var rows []store.MemberWorkspacesRow
+	err := database.AsUser(ctx, s.pool, user, func(tx pgx.Tx) (err error) {
+		rows, err = store.New(tx).MemberWorkspaces(ctx, params)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	rows, link, err := httpapi.Paginate(ctx, in.Page, rows, func(r store.MemberWorkspacesRow) any {
+		return workspaceKey{Name: r.SortName, ID: r.ID}
+	})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Workspace, 0, len(rows)) // an empty list is [], never null
+	for _, r := range rows {
+		out = append(out, Workspace{ID: r.ID.String(), Slug: r.Slug, Name: r.Name, Role: auth.Role(r.Role),
+			CreatedAt: r.CreatedAt.UTC()})
+	}
+	return &listWorkspacesOutput{Link: link, Body: out}, nil
+}
+
+// getWorkspace answers inside the workspace: the edge has already found the caller's membership, or answered 404.
+func (s *Service) getWorkspace(ctx context.Context, _ *workspaceInput) (*workspaceOutput, error) {
+	user, ok := auth.UserFrom(ctx)
+	m, inWorkspace := auth.MembershipFrom(ctx)
+	if !ok || !inWorkspace {
+		return nil, errSignIn
+	}
+	var row store.MemberWorkspaceRow
+	err := database.AsUser(ctx, s.pool, user, func(tx pgx.Tx) (err error) {
+		row, err = store.New(tx).MemberWorkspace(ctx, store.MemberWorkspaceParams{ID: m.Workspace, UserID: user})
+		return err
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, errNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &workspaceOutput{Body: Workspace{ID: row.ID.String(), Slug: row.Slug, Name: row.Name,
+		Role: auth.Role(row.Role), CreatedAt: row.CreatedAt.UTC()}}, nil
+}

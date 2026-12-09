@@ -1,0 +1,12 @@
+# Only what the images build from reaches Docker: never dependencies, build output, local settings or secrets.
+.git
+**/node_modules
+**/.next
+**/.source
+**/*.tsbuildinfo
+bin
+.env
+.env.*
+.claude
+.vscode
+compose

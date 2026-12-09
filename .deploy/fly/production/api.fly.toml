@@ -1,0 +1,58 @@
+# Production's API on Fly.io at https://api.useharbinger.com (docs/engineering/deployment.md). Public, for the API's own
+# callers, and on Flycast too, so www reaches it over Fly's private network (API_ORIGIN) and never leaves it. Deployed
+# by .github/workflows/deploy.yml, which promotes the image that passed staging's smoke test, by digest; never built
+# here. Secrets are set with `fly secrets`, never in this file.
+app = "harbinger-production-api"
+primary_region = "iad"
+
+kill_signal = "SIGTERM"
+kill_timeout = 15
+
+[deploy]
+  # Before the new code starts: apply every hosted service's migrations, as the owner role (DATABASE_OWNER_URL, a
+  # secret). If it fails, the release stops and the old code keeps running.
+  release_command = "migrate"
+  strategy = "rolling"
+
+[env]
+  APP_ENV = "production"
+  # Closed until launch: www and the docs show the coming-soon page, the API answers its probes alone. Launching
+  # is this line set to "false" (docs/engineering/deployment.md#launching).
+  COMING_SOON = "true"
+  PORT = "8080"
+  # Resend sends it (RESEND_API_KEY, a secret), from a domain verified there.
+  MAIL_FROM = "Harbinger <hello@useharbinger.com>"
+  # Where new passwords are checked against known breaches (Have I Been Pwned's Pwned Passwords, by k-anonymity).
+  PWNED_PASSWORDS_URL = "https://api.pwnedpasswords.com"
+  PUBLIC_URL = "https://api.useharbinger.com"
+  # Where avatars are read (internal/storage), once production's bucket exists: until its secrets are set
+  # by `fly storage create` (docs/engineering/deployment.md), avatars are off (503) and the rest runs. Set
+  # it with the bucket.
+  # STORAGE_PUBLIC_URL = "https://harbinger-production-avatars.fly.storage.tigris.dev"
+
+# Public over HTTPS, and on Flycast at http://harbinger-production-api.flycast, port 80, plain HTTP inside Fly's private
+# WireGuard network. force_https stays off: Fly would redirect Flycast's plain HTTP too, to an HTTPS address that
+# doesn't exist inside the private network, and www couldn't reach the API. HSTS keeps browsers on HTTPS instead.
+# Fly stops each Machine when it's idle and starts it on the next request, so production costs next to nothing while
+# it's coming soon. At launch, min_machines_running goes to 1, so no customer waits for a Machine to start.
+[http_service]
+  internal_port = 8080
+  force_https = false
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 0
+  [http_service.concurrency]
+    type = "requests"
+    soft_limit = 200
+    hard_limit = 250
+  [[http_service.checks]]
+    grace_period = "5s"
+    interval = "15s"
+    timeout = "2s"
+    method = "GET"
+    path = "/readyz"
+
+# The smallest Machine: a Go binary idles at a few MB.
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "256mb"

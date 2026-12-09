@@ -1,0 +1,62 @@
+# Weekly, the docs pages, the site's own and the team's in docs/, past their review window
+# (web/docs/lib/freshness.ts: six months for a how-to, a year for an explanation), each as an issue for its owner. A stale page never fails a change; this is how its owner hears. One
+# open issue per page: a page already open is updated, never opened twice. Re-verify the page, then date it, and close
+# the issue.
+name: Docs freshness
+
+on:
+  schedule:
+    - cron: "0 7 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docs-freshness
+
+jobs:
+  stale:
+    name: Stale pages
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - run: make stale-docs
+      - name: Open or update an issue for each stale page
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          node web/docs/scripts/stale-pages.mjs --json > "$RUNNER_TEMP/stale.json"
+          open="$(gh issue list --state open --limit 1000 --json number,title)"
+          jq -c '.[]' "$RUNNER_TEMP/stale.json" | while IFS= read -r page; do
+            file="$(jq -r .file <<<"$page")"
+            owner="$(jq -r .owner <<<"$page")"
+            title="Review the stale docs page ${file}"
+            body="$RUNNER_TEMP/body.md"
+            jq -r '"\(.title) (`\(.file)`, \(.url)) is \(.kind), last reviewed \(.reviewed): past its \(.months)-month window since \(.due).\n\nOwner: \(.owner)\n\nReview means re-verify: follow the page against what Harbinger does today, fix what is wrong (or delete the page, if it is dead), then set `reviewed:` in its frontmatter to the day you checked, and close this issue. Bumping the date without following the page makes a stale page look trusted.\n\nOpened, and kept up to date, by the weekly docs freshness workflow."' <<<"$page" > "$body"
+            number="$(jq -r --arg title "$title" '.[] | select(.title == $title) | .number' <<<"$open" | head -n 1)"
+            if [ -n "$number" ]; then
+              echo "updating #$number: $file"
+              gh issue edit "$number" --body-file "$body"
+              continue
+            fi
+            echo "opening an issue: $file"
+            # A user owner is assigned; a team can't be, and is mentioned in the body. Should the assignment be
+            # refused (not a collaborator), the issue opens unassigned, still mentioning them.
+            case "$owner" in
+              @*/*) gh issue create --title "$title" --body-file "$body" ;;
+              @*) gh issue create --title "$title" --body-file "$body" --assignee "${owner#@}" ||
+                gh issue create --title "$title" --body-file "$body" ;;
+              *) gh issue create --title "$title" --body-file "$body" ;;
+            esac
+          done

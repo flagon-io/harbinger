@@ -1,0 +1,11 @@
+{
+  // What this repository is written with: offered when the folder is opened.
+  "recommendations": [
+    "golang.go",
+    "esbenp.prettier-vscode",
+    "dbaeumer.vscode-eslint",
+    "bradlc.vscode-tailwindcss",
+    "editorconfig.editorconfig",
+    "github.vscode-github-actions"
+  ]
+}

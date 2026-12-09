@@ -1,0 +1,86 @@
+import { isMarkdownPreferred } from "fumadocs-core/negotiation";
+import { NextRequest, NextResponse } from "next/server";
+
+import {
+  comingSoon,
+  comingSoonRedirect,
+  contentSecurityPolicy,
+  createNonce,
+  createRequestId,
+  loadEnvironment,
+  nonceHeader,
+  requestIdHeader,
+  responseHeaders,
+  teamDocsEnabled,
+} from "@harbinger/config";
+
+import { getDocument } from "@/lib/reference/document";
+import { isReferencePage } from "@/lib/reference/pages";
+import { isTeamUrl, sectionOf } from "@/lib/sections";
+
+export default async function proxy(request: NextRequest) {
+  const environment = loadEnvironment(process.env);
+  // Every response gets a Content-Security-Policy with a nonce of its own. The page is handed the nonce and the policy
+  // on the request: Next puts the nonce on its scripts, and the root layout on ours.
+  const nonce = createNonce();
+  const csp = contentSecurityPolicy(environment, nonce, process.env.NODE_ENV === "development");
+  const forwarded = new Headers(request.headers);
+  forwarded.set(nonceHeader, nonce);
+  forwarded.set("Content-Security-Policy", csp);
+  // The request's ID, new every time (a caller's is never trusted): the page's log lines carry it, and so does the
+  // response, so a report quoting it finds them.
+  const requestId = createRequestId();
+  forwarded.set(requestIdHeader, requestId);
+  const { pathname } = request.nextUrl;
+  // A page's markdown (/get-started.md, served from /llms.mdx/...): where the team's sections don't show, theirs are
+  // 404 as their pages are.
+  const page = pathname.replace(/^\/llms\.mdx/, "").replace(/\.(md|txt)$/, "");
+  const closed = comingSoon(process.env) ? comingSoonRedirect(pathname) : null;
+  let res: NextResponse;
+  if (closed) {
+    // Coming soon: every page, its markdown, search and llms.txt included, goes to / and the coming-soon page.
+    res = NextResponse.redirect(new URL(closed, request.nextUrl), 307);
+  } else if (!teamDocsEnabled(environment) && isTeamUrl(page)) {
+    // The site's own 404 page, themed like any other, rather than a bare "Not found".
+    res = NextResponse.rewrite(new URL("/_not-found", request.nextUrl), {
+      status: 404,
+      request: { headers: forwarded },
+    });
+  } else if (isMarkdownPreferred(request) && sectionOf(pathname) && !/\.(md|txt)$/.test(pathname)) {
+    // An agent asking for markdown gets the page's markdown at the page's own address.
+    res = NextResponse.rewrite(new URL(`/llms.mdx${pathname}.md`, request.nextUrl), {
+      headers: { Vary: "Accept" },
+      request: { headers: forwarded },
+    });
+  } else if (isReferencePage(pathname) && !(await referenceReadable())) {
+    // The reference is rendered from the running API, and it can't be read: the page says so, and the status says
+    // it's for now (503), so nothing caches or indexes the apology as the page. A page can't set its own status, so
+    // it's set here, on the page rendered at its own address.
+    res = NextResponse.rewrite(request.nextUrl, {
+      status: 503,
+      headers: { "Retry-After": "60" },
+      request: { headers: forwarded },
+    });
+  } else {
+    res = NextResponse.next({ request: { headers: forwarded } });
+  }
+  // Every response carries the headers for this environment: noindex everywhere but production.
+  for (const [name, value] of Object.entries(responseHeaders(environment))) {
+    res.headers.set(name, value);
+  }
+  res.headers.set("Content-Security-Policy", csp);
+  res.headers.set(requestIdHeader, requestId);
+  if (res.status === 503) {
+    res.headers.set("X-Robots-Tag", "noindex"); // in production too
+  }
+  return res;
+}
+
+// Whether the API's document can be read. Read once per server, as the pages read it (getDocument), and tried again
+// on each request until it can.
+function referenceReadable(): Promise<boolean> {
+  return getDocument().then(
+    () => true,
+    () => false,
+  );
+}

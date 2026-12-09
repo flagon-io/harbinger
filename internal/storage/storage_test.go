@@ -1,0 +1,134 @@
+package storage_test
+
+import (
+	"bytes"
+	"errors"
+	"io"
+	"net/http"
+	"strings"
+	"testing"
+	"time"
+	"uuid"
+
+	"github.com/flagon-io/harbinger/internal/config"
+	"github.com/flagon-io/harbinger/internal/storage"
+	"github.com/flagon-io/harbinger/internal/storagetest"
+)
+
+// put makes the presigned request as a browser would: the headers it was given, and the body.
+func put(t *testing.T, up storage.Upload, body []byte, contentType string) int {
+	t.Helper()
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodPut, up.URL, bytes.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, value := range up.Headers {
+		req.Header.Set(name, value)
+	}
+	req.Header.Set("Content-Type", contentType)
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = res.Body.Close()
+	return res.StatusCode
+}
+
+// A presigned PUT puts exactly the object it was signed for: its size and type, at its key. What's put is read back,
+// in part, and anyone reads it at its public URL under avatars/, and nowhere else.
+func TestPresignedPut(t *testing.T) {
+	b := storagetest.Open(t)
+	key := "avatars/" + uuid.NewV7().String() + ".png"
+	body := []byte("\x89PNG\r\n\x1a\nnot really the rest of one")
+	up, err := b.PresignPut(t.Context(), key, "image/png", int64(len(body)), 10*time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if up.Headers["Content-Type"] != "image/png" || up.Headers["Host"] != "" ||
+		time.Until(up.ExpiresAt) > 10*time.Minute || time.Until(up.ExpiresAt) < 9*time.Minute {
+		t.Errorf("the upload: %+v", up)
+	}
+	if _, err := b.Stat(t.Context(), key); !errors.Is(err, storage.ErrNoObject) {
+		t.Errorf("before it's put: %v, want ErrNoObject", err)
+	}
+	if status := put(t, up, append(body, 'x'), "image/png"); status < 300 {
+		t.Errorf("a longer body: %d, want it refused", status)
+	}
+	if status := put(t, up, body, "text/html"); status < 300 {
+		t.Errorf("another type: %d, want it refused", status)
+	}
+	if status := put(t, up, body, "image/png"); status != http.StatusOK {
+		t.Fatalf("the body it was signed for: %d", status)
+	}
+	obj, err := b.Stat(t.Context(), key)
+	if err != nil || obj.Size != int64(len(body)) || obj.ContentType != "image/png" {
+		t.Errorf("what was put: %+v %v", obj, err)
+	}
+	if head, err := b.Head(t.Context(), key, 8); err != nil || string(head) != "\x89PNG\r\n\x1a\n" {
+		t.Errorf("its first bytes: %q %v", head, err)
+	}
+	// RustFS takes the ACL and ignores it (the test bucket's policy lets anyone read avatars/): this checks the call
+	// is one an S3-compatible bucket takes. That it makes the object public is Tigris's to keep.
+	if err := b.Publish(t.Context(), key); err != nil {
+		t.Errorf("publishing it: %v", err)
+	}
+	res, err := http.Get(b.URL(key))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, _ := io.ReadAll(res.Body)
+	_ = res.Body.Close()
+	if res.StatusCode != http.StatusOK || !bytes.Equal(got, body) {
+		t.Errorf("reading it at its public URL: %d", res.StatusCode)
+	}
+	if res, err := http.Get(strings.Replace(b.URL(key), "/avatars/", "/private/", 1)); err != nil ||
+		res.StatusCode != http.StatusForbidden {
+		t.Errorf("reading outside avatars/: %v %v, want 403", res, err)
+	}
+
+	for range 2 {
+		if err := b.Delete(t.Context(), key); err != nil {
+			t.Errorf("deleting it: %v", err)
+		}
+	}
+	if _, err := b.Stat(t.Context(), key); !errors.Is(err, storage.ErrNoObject) {
+		t.Errorf("once deleted: %v, want ErrNoObject", err)
+	}
+	if _, err := b.Head(t.Context(), key, 8); !errors.Is(err, storage.ErrNoObject) {
+		t.Errorf("reading it once deleted: %v, want ErrNoObject", err)
+	}
+}
+
+// Locally every setting has compose.yml's value. Anywhere else, with neither credential set, storage isn't
+// configured; with one, every setting is required, and none's value is ever quoted.
+func TestFromEnv(t *testing.T) {
+	env := func(vars map[string]string) func(string) string { return func(k string) string { return vars[k] } }
+	if b, err := storage.FromEnv(env(nil), config.EnvLocal); err != nil || b.URL("avatars/a.png") !=
+		"http://127.0.0.1:9000/harbinger-avatars/avatars/a.png" {
+		t.Errorf("locally: %v", err)
+	}
+	for _, e := range []config.Env{config.EnvTest, config.EnvStaging, config.EnvProduction} {
+		if _, err := storage.FromEnv(env(nil), e); !errors.Is(err, storage.ErrNotConfigured) {
+			t.Errorf("%s with nothing set: %v, want ErrNotConfigured", e, err)
+		}
+		if _, err := storage.FromEnv(env(map[string]string{"BUCKET_NAME": "b"}), e); !errors.Is(err,
+			storage.ErrNotConfigured) {
+			t.Errorf("%s without credentials: %v, want ErrNotConfigured", e, err)
+		}
+		partial := map[string]string{"AWS_ACCESS_KEY_ID": "an-id", "AWS_SECRET_ACCESS_KEY": "a-secret-value",
+			"AWS_ENDPOINT_URL_S3": "https://fly.storage.tigris.dev", "AWS_REGION": "auto"}
+		_, err := storage.FromEnv(env(partial), e)
+		if err == nil || errors.Is(err, storage.ErrNotConfigured) || !strings.Contains(err.Error(), "BUCKET_NAME") ||
+			strings.Contains(err.Error(), "a-secret-value") {
+			t.Errorf("%s with a credential and no bucket: %v, want an error naming BUCKET_NAME", e, err)
+		}
+		partial["BUCKET_NAME"], partial["STORAGE_PUBLIC_URL"] = "b", "not a url"
+		if _, err := storage.FromEnv(env(partial), e); err == nil || !strings.Contains(err.Error(), "STORAGE_PUBLIC_URL") {
+			t.Errorf("%s with a public URL that isn't one: %v", e, err)
+		}
+		partial["STORAGE_PUBLIC_URL"] = "https://b.fly.storage.tigris.dev"
+		if _, err := storage.FromEnv(env(partial), e); err != nil {
+			t.Errorf("%s with everything: %v", e, err)
+		}
+	}
+}

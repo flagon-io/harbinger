@@ -1,0 +1,19 @@
+# tenants
+
+The control plane. People call a tenant a **workspace**: each one, and who belongs to it with what role (owner, admin,
+member). A person can belong to several and switch between them. It's the one service whose central table isn't
+tenant-owned: a workspace is the thing the others are owned by, and its ID is their `tenant_id`.
+
+- **Its tables** (`migrations/`): `workspaces` and `memberships`, both under forced row-level security. A membership is
+  seen from its workspace (`database.InTenant`) or by its own member across workspaces (`database.AsUser`), which is how
+  someone lists the workspaces they can switch to. A workspace is seen from itself or by its members.
+- **The edge's question** (`auth.Workspaces`): whether a user may act in a workspace, by its ID. No such workspace and
+  someone else's are one answer, so nobody learns which workspaces exist.
+- **Its operations**: create a workspace (its creator is its owner), list yours (filtered by slug, to find one by its
+  address), get one by its ID.
+
+The API addresses a workspace by its ID: `/workspaces/{workspaceId}`, and every service's routes under it. Its slug is
+a field, its address for people: `/<slug>` in www, and one day `<slug>.useharbinger.com`, so it's a DNS label, 3 to 40
+lowercase letters, digits and single hyphens, unique, and never one of the platform's own names (`api`, `www`,
+`sign-in`, ...). It can't be changed for now; since nothing in the API is addressed by it, it can become changeable
+later, with redirects from the old slug.

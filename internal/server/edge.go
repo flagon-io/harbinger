@@ -1,0 +1,181 @@
+package server
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"strings"
+	"uuid"
+
+	"github.com/danielgtaylor/huma/v2"
+
+	"github.com/flagon-io/harbinger/internal/auth"
+	"github.com/flagon-io/harbinger/internal/credential"
+	"github.com/flagon-io/harbinger/internal/httpapi"
+	"github.com/flagon-io/harbinger/internal/ratelimit"
+	"github.com/flagon-io/harbinger/internal/tenancy"
+)
+
+// Edge resolves who each request is from, and where it acts, before any operation runs.
+//
+//   - Who: the credential in `Authorization: Bearer <secret>`, which Credentials proves: a session's token, which www
+//     holds for the browser, which never sees it, or a personal access token, for a script. A personal access token
+//     that proves no one is 401 on any operation: a script sending one has a bug to hear about, never a quiet answer
+//     as nobody. A dead session's token is a caller who hasn't signed in, not an error, so a browser with a stale
+//     cookie can still sign in again; and either is 401 to an operation that declares it needs a caller. When
+//     Credentials can't tell (its database is down), 503: never 401, which would tell the client to drop it.
+//
+//   - What: an operation's Security (auth.User, auth.SessionOnly) says which kinds of credential it takes, and the
+//     scopes a token needs. A credential of another kind, or a token without them, is 403 before it runs, with
+//     WWW-Authenticate saying why (error="insufficient_scope", and the scopes it lacks).
+//
+//   - Where: an operation under a workspace has {workspaceId} in its path, the workspace's ID. The caller names it,
+//     and their membership, which Workspaces looks up, decides whether they may act there: the request's tenant is the
+//     membership's workspace, never a value the caller supplied. A workspace they don't belong to is 404, as if it
+//     didn't exist, and so is an ID that isn't one: anything but a UUID in its canonical form.
+//
+//   - How much: every operation counts against Limits, the general rate limit, per user, whichever their credential
+//     (so making tokens buys no more), else per client network, and every answer says where the caller stands (RateLimit-Policy, RateLimit). Past it, 429 with
+//     Retry-After, before the operation runs.
+//
+// With none set (the OpenAPI document, tests of the platform alone), no request has a user, and none is counted.
+type Edge struct {
+	Credentials auth.Credentials
+	Workspaces  auth.Workspaces
+	Limits      *ratelimit.Limiter
+}
+
+// WorkspaceParam is the path parameter naming the workspace an operation acts in, by its ID:
+// /workspaces/{workspaceId}/... . An operation's input embeds httpapi.InWorkspace, which declares it.
+const WorkspaceParam = httpapi.WorkspaceParam
+
+func (e Edge) middleware(api huma.API) func(huma.Context, func(huma.Context)) {
+	return func(hctx huma.Context, next func(huma.Context)) {
+		ctx := hctx.Context()
+		if secret, ok := bearer(hctx.Header("Authorization")); ok && e.Credentials != nil {
+			p, err := e.Credentials.Authenticate(ctx, secret)
+			switch {
+			case err == nil:
+				ctx = auth.WithPrincipal(ctx, p)
+				if p.Kind == credential.Session {
+					ctx = auth.WithSessionToken(ctx, secret)
+				}
+			case errors.Is(err, auth.ErrNoCredential) && strings.HasPrefix(secret, credential.TokenPrefix):
+				rejectToken(ctx)
+				_ = huma.WriteErr(api, hctx, http.StatusUnauthorized,
+					"This personal access token doesn't work: it's mistyped, expired or revoked.")
+				return
+			case errors.Is(err, auth.ErrNoCredential):
+				rejectToken(ctx) // a 401 says so: error="invalid_token"
+			default:
+				_ = huma.WriteErr(api, hctx, http.StatusServiceUnavailable, "authenticating", err)
+				return
+			}
+		}
+		if e.Limits != nil {
+			r := e.Limits.Take(ctx, ratelimit.Caller(ctx))
+			for name, value := range e.Limits.Headers(r) {
+				hctx.SetHeader(name, value)
+			}
+			if !r.Allowed {
+				_ = huma.WriteErr(api, hctx, http.StatusTooManyRequests,
+					"Too many requests. Try again in a moment: Retry-After says when.")
+				return
+			}
+		}
+		if status, msg := permit(ctx, hctx); status != 0 {
+			_ = huma.WriteErr(api, hctx, status, msg)
+			return
+		}
+		if inWorkspace(hctx.Operation()) {
+			var status int
+			ctx, status = e.inWorkspaceAs(ctx, hctx.Param(WorkspaceParam))
+			if status != 0 {
+				msg := map[int]string{
+					http.StatusUnauthorized: "Sign in to continue.",
+					http.StatusNotFound:     "There's no such workspace.",
+				}[status]
+				_ = huma.WriteErr(api, hctx, status, msg)
+				return
+			}
+		}
+		next(huma.WithContext(hctx, ctx))
+	}
+}
+
+type rejectedTokenKey struct{}
+
+// rejectToken records that the request's token isn't a live session's, for its 401's challenge (statusRecorder).
+func rejectToken(ctx context.Context) {
+	if rejected, ok := ctx.Value(rejectedTokenKey{}).(*bool); ok {
+		*rejected = true
+	}
+}
+
+// inWorkspace reports whether op acts in a workspace: {workspaceId} is in its path.
+func inWorkspace(op *huma.Operation) bool { return strings.Contains(op.Path, "{"+WorkspaceParam+"}") }
+
+// requireSecurity refuses an operation under a workspace that doesn't declare it needs a caller (auth.User or
+// auth.SessionOnly): only a member acts in a workspace, so the document must say so, or the API doesn't start.
+func requireSecurity(_ *huma.OpenAPI, op *huma.Operation) {
+	if inWorkspace(op) && !auth.Required(op.Security).Declared() {
+		panic("server: operation " + op.OperationID + " acts in a workspace: it needs Security: auth.User(...)")
+	}
+}
+
+// permit checks the request's principal against what its operation's Security declares, and returns the status and
+// message refusing it, or 0: 401 proving no one, 403 by a kind of credential the operation doesn't take, or by a
+// token without the scopes it needs, each 403 with its challenge (httpapi.ScopeChallenge).
+func permit(ctx context.Context, hctx huma.Context) (int, string) {
+	req := auth.Required(hctx.Operation().Security)
+	if !req.Declared() {
+		return 0, ""
+	}
+	p, ok := auth.PrincipalFrom(ctx)
+	if !ok {
+		return http.StatusUnauthorized, "Sign in to continue."
+	}
+	if !req.Takes(p.Kind) {
+		hctx.SetHeader("WWW-Authenticate",
+			httpapi.ScopeChallenge("This takes a signed-in session: a personal access token can't do it."))
+		return http.StatusForbidden, "Only a signed-in session can do this, not a personal access token."
+	}
+	if missing := req.Missing(p); len(missing) > 0 {
+		hctx.SetHeader("WWW-Authenticate",
+			httpapi.ScopeChallenge("This token lacks the scopes this needs.", missing...))
+		return http.StatusForbidden, "This token doesn't have the scopes this needs: " +
+			strings.Join(missing, ", ") + "."
+	}
+	return 0, ""
+}
+
+// inWorkspaceAs returns ctx acting in the workspace with this ID as the signed-in user's member, or the status
+// refusing it. An ID that isn't a UUID's canonical form names no workspace: 404, as one that doesn't exist, with the
+// database never asked; and a workspace has the one address, never a second spelling of it.
+func (e Edge) inWorkspaceAs(ctx context.Context, workspace string) (context.Context, int) {
+	user, ok := auth.UserFrom(ctx)
+	if !ok || e.Workspaces == nil {
+		return ctx, http.StatusUnauthorized
+	}
+	id, err := uuid.Parse(workspace)
+	if err != nil || id.String() != workspace {
+		return ctx, http.StatusNotFound
+	}
+	m, err := e.Workspaces.Membership(ctx, user, id)
+	if errors.Is(err, auth.ErrNoWorkspace) {
+		return ctx, http.StatusNotFound
+	}
+	if err != nil {
+		return ctx, http.StatusInternalServerError
+	}
+	return tenancy.WithTenant(auth.WithMembership(ctx, m), m.Workspace), 0
+}
+
+// bearer returns the token in an Authorization header's Bearer scheme.
+func bearer(header string) (string, bool) {
+	scheme, token, ok := strings.Cut(header, " ")
+	if !ok || !strings.EqualFold(scheme, "Bearer") || strings.TrimSpace(token) == "" {
+		return "", false
+	}
+	return strings.TrimSpace(token), true
+}

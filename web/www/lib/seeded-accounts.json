@@ -1,0 +1,33 @@
+{
+  "generated": "by go generate ./internal/seed, from internal/seed/seed.go: change it there, never here",
+  "accounts": [
+    {
+      "name": "Riley Chen",
+      "kind": "New to Harbinger",
+      "holds": "No workspace",
+      "email": "riley@harbinger.test",
+      "password": "riley-seeded-harbinger"
+    },
+    {
+      "name": "Sam Rivera",
+      "kind": "Workspace owner",
+      "holds": "Owner of Northwind Supply",
+      "email": "sam@harbinger.test",
+      "password": "sam-seeded-harbinger"
+    },
+    {
+      "name": "Jordan Lee",
+      "kind": "Member of a workspace",
+      "holds": "Member of Northwind Supply",
+      "email": "jordan@harbinger.test",
+      "password": "jordan-seeded-harbinger"
+    },
+    {
+      "name": "Casey Morgan",
+      "kind": "In two workspaces",
+      "holds": "Owner of Bluebird Services; Admin of Northwind Supply",
+      "email": "casey@harbinger.test",
+      "password": "casey-seeded-harbinger"
+    }
+  ]
+}

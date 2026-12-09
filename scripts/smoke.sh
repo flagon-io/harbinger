@@ -1,0 +1,150 @@
+#!/usr/bin/env bash
+# Smoke-tests a deployed environment from outside, as a visitor would: the API's probes and root, www (and its www.
+# redirect), and the docs. Run after every deploy (.github/workflows/deploy.yml): staging must pass before its images
+# are promoted to production, and production must pass after.
+#
+# Whether the environment should be open or coming soon is read from its own config (COMING_SOON in
+# .deploy/fly/<environment>/www.fly.toml), so while production is coming soon, every deploy proves it still is: the
+# API answers its probes alone, and www and the docs show the coming-soon page and nothing else.
+#
+#   scripts/smoke.sh staging
+#   scripts/smoke.sh production
+#
+# Runs on macOS's bash 3.2 and Git Bash too. Idle Machines are stopped, so each request retries while one starts.
+set -euo pipefail
+
+environment="${1:-}"
+case "$environment" in
+  staging) domain="useharbinger.dev" ;;
+  production) domain="useharbinger.com" ;;
+  *)
+    echo "usage: scripts/smoke.sh staging|production" >&2
+    exit 2
+    ;;
+esac
+config=".deploy/fly/$environment/www.fly.toml"
+if grep -Eq '^[[:space:]]*COMING_SOON[[:space:]]*=[[:space:]]*"true"' "$config"; then
+  closed=true
+else
+  closed=false
+fi
+
+www="https://$domain"
+api="https://api.$domain"
+docs="https://docs.$domain"
+
+body="$(mktemp)"
+headers="$(mktemp)"
+trap 'rm -f "$body" "$headers"' EXIT
+failures=0
+
+# fetch URL: the status, and the redirect's target if there is one ("307 https://…"), read from the response's
+# headers: curl's -w fails on some builds (Git Bash's, error 43). The body and headers are left in $body and $headers.
+# Retries while a stopped Machine starts.
+fetch() {
+  : >"$headers"
+  if ! curl -sS -o "$body" -D "$headers" --retry 4 --retry-delay 5 --retry-all-errors --max-time 30 "$1" 2>/dev/null; then
+    echo "000 "
+    return
+  fi
+  local status location
+  status="$(tr -d '\r' <"$headers" | awk '/^HTTP\//{code=$2} END{print code}')"
+  location="$(tr -d '\r' <"$headers" | awk 'tolower($1)=="location:"{print $2}' | tail -n 1)"
+  case "$location" in
+    "" | http*) ;;
+    *) location="${1%%://*}://$(echo "$1" | cut -d/ -f3)$location" ;; # a relative Location, made absolute
+  esac
+  echo "$status $location"
+}
+
+ok() { echo "ok    $1"; }
+fail() {
+  echo "FAIL  $1" >&2
+  failures=$((failures + 1))
+}
+
+# expect URL STATUS [TEXT]: the URL answers STATUS, its body containing TEXT.
+expect() {
+  local url="$1" want="$2" text="${3:-}" got
+  got="$(fetch "$url")"
+  got="${got%% *}"
+  if [ "$got" != "$want" ]; then
+    fail "$url: $got, want $want"
+  elif [ -n "$text" ] && ! grep -qF -- "$text" "$body"; then
+    fail "$url: $got, but without \"$text\""
+  else
+    ok "$url: $got${text:+, \"$text\"}"
+  fi
+}
+
+# expect_redirect URL STATUS TARGET: the URL redirects with STATUS to TARGET.
+expect_redirect() {
+  local url="$1" want="$2" target="$3" got
+  got="$(fetch "$url")"
+  if [ "$got" != "$want $target" ]; then
+    fail "$url: \"$got\", want \"$want $target\""
+  else
+    ok "$url: $want to $target"
+  fi
+}
+
+# expect_header URL NAME: whether the URL's response has the header (present or absent).
+expect_header() {
+  local url="$1" name="$2" want="$3" got=absent
+  fetch "$url" >/dev/null
+  if grep -qi "^$name:" "$headers"; then got=present; fi
+  if [ "$got" != "$want" ]; then
+    fail "$url: $name $got, want $want"
+  else
+    ok "$url: $name $want"
+  fi
+}
+
+echo "Smoke-testing $environment ($domain), $([ "$closed" = true ] && echo "coming soon" || echo open)"
+
+# Every environment: the probes, the bare domain as the address, and noindex everywhere but production.
+for probe in healthz livez readyz; do
+  expect "$api/$probe" 200 ok
+done
+# The web apps' liveness probe, their health check on Fly, open even while they're coming soon.
+expect "$www/livez" 200 ok
+expect "$docs/livez" 200 ok
+expect_redirect "https://www.$domain/somewhere?x=1" 308 "$www/somewhere?x=1"
+if [ "$environment" = production ]; then
+  expect_header "$www/" X-Robots-Tag absent
+else
+  expect_header "$www/" X-Robots-Tag present
+  expect_header "$docs/" X-Robots-Tag present
+fi
+
+if [ "$closed" = true ]; then
+  # Coming soon: nothing but the page, and the API closed past its probes.
+  expect "$api/" 404 "isn't open yet"
+  expect "$api/openapi.json" 404 "isn't open yet"
+  expect "$www/" 200 "data-coming-soon"
+  expect_redirect "$www/anything" 307 "$www/"
+  expect "$docs/" 200 "data-coming-soon"
+  for path in get-started engineering llms.txt api/search; do
+    expect_redirect "$docs/$path" 307 "$docs/"
+  done
+else
+  # Open: the API's routes, www reaching the API over the private network, and the docs' pages.
+  expect "$api/" 200 openapi_url
+  expect "$api/openapi.json" 200 '"openapi"'
+  expect "$www/" 200 "The API is up."
+  expect "$www/.well-known/security.txt" 200 "Canonical: $www/.well-known/security.txt"
+  expect "$docs/" 200
+  expect "$docs/get-started" 200
+  # The reference, rendered from the API's document, read over the private network.
+  expect "$docs/api/reference" 200 "create-workspace"
+  expect "$docs/llms.txt" 200
+  if [ "$environment" = staging ]; then
+    expect "$docs/engineering" 200 # the team's own docs, everywhere but production
+  fi
+fi
+
+if [ "$failures" -gt 0 ]; then
+  echo "$failures check(s) failed" >&2
+  exit 1
+fi
+echo "All checks passed"

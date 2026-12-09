@@ -1,0 +1,145 @@
+# Deploys the images CI built, scanned and pushed to staging's registry for the commit (ci.yml's image jobs), staging
+# first, then production. Nothing is built here: each app runs the image it's given, by digest, so what runs is exactly
+# what was scanned. The three apps deploy side by side (migrations are forward-only and safe beside the old code, so
+# the API needn't go first), staging is smoke-tested once all three are up, and only then are the same images, by
+# digest, promoted to production, side by side again, which is smoke-tested in turn. Production never runs an image
+# staging didn't pass with. Each smoke test runs once its deploys are done, even when one app's failed, so the run says
+# what the environment is actually serving; a failed production deploy ends the run with an error saying so. Called by
+# CI on main once every test and image passes, and by its weekly rebuild, which stops at staging; to redeploy by hand,
+# run CI on main (Actions, CI, Run workflow). Rolling back is docs/engineering/deployment.md#rolling-back.
+name: Deploy
+
+on:
+  workflow_call:
+    inputs:
+      api-image:
+        description: The API's image by digest, in staging's registry.
+        type: string
+        required: true
+      www-image:
+        description: www's image by digest, in staging's registry.
+        type: string
+        required: true
+      docs-image:
+        description: The docs' image by digest, in staging's registry.
+        type: string
+        required: true
+      production:
+        description: Whether to promote to production once staging passes; false for the weekly rebuild.
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+# One deploy at a time, each finishing: never two releases racing, never one cut off midway.
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  staging:
+    name: Staging / ${{ matrix.app }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The API with a Flycast address beside its public ones, for www. One Machine each, not two.
+          - { app: api, deploy-flags: --flycast --ha=false }
+          - { app: www, deploy-flags: --ha=false }
+          - { app: docs, deploy-flags: --ha=false }
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: $/.github/actions/deploy
+        with:
+          app: ${{ matrix.app }}
+          environment: staging
+          image: ${{ inputs[format('{0}-image', matrix.app)] }}
+          fly-api-token: ${{ secrets[format('FLY_DEPLOY_TOKEN_STAGING_{0}', matrix.app)] }}
+          deploy-flags: ${{ matrix.deploy-flags }}
+
+  # Once the deploys are done, even if one failed: the others are live, and the smoke test says what staging serves.
+  # Only when the deploys ran (succeeded or failed), never when the run was cancelled or never reached them.
+  staging-smoke:
+    name: Staging / smoke test
+    needs: staging
+    if: ${{ !cancelled() && (needs.staging.result == 'success' || needs.staging.result == 'failure') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: scripts/smoke.sh staging
+
+  # Only once every staging deploy and staging's smoke test passed, and only when asked (not the weekly rebuild).
+  production:
+    name: Production / ${{ matrix.app }}
+    needs: [staging, staging-smoke]
+    if: inputs.production
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The API with a Flycast address beside its public ones, for www. Two Machines each, Fly's default.
+          - { app: api, deploy-flags: --flycast }
+          - { app: www, deploy-flags: "" }
+          - { app: docs, deploy-flags: "" }
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: $/.github/actions/promote
+        with:
+          app: ${{ matrix.app }}
+          from: staging
+          to: production
+          image: ${{ inputs[format('{0}-image', matrix.app)] }}
+          from-token: ${{ secrets[format('FLY_DEPLOY_TOKEN_STAGING_{0}', matrix.app)] }}
+          to-token: ${{ secrets[format('FLY_DEPLOY_TOKEN_PRODUCTION_{0}', matrix.app)] }}
+          deploy-flags: ${{ matrix.deploy-flags }}
+
+  production-smoke:
+    name: Production / smoke test
+    needs: production
+    if: ${{ !cancelled() && (needs.production.result == 'success' || needs.production.result == 'failure') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: scripts/smoke.sh production
+
+  # A failed production deploy, or a failed smoke test after one, is said plainly, in the run's summary and as an error:
+  # production may be serving this commit for some apps and the last one for others. Nothing is rolled back on its own;
+  # docs/engineering/deployment.md#rolling-back says how, by hand.
+  production-report:
+    name: Production / report
+    needs: [production, production-smoke]
+    if: ${{ !cancelled() && (needs.production.result == 'failure' || needs.production-smoke.result == 'failure') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Report the failed deploy
+        env:
+          DEPLOY: ${{ needs.production.result }}
+          SMOKE: ${{ needs.production-smoke.result }}
+        run: |
+          {
+            echo "## Production deploy failed"
+            echo
+            echo "- Deploys: $DEPLOY"
+            echo "- Smoke test: $SMOKE"
+            echo
+            echo "Production may be running this commit ($GITHUB_SHA) for some apps and the previous one for others."
+            echo "Each app's job above says whether it deployed. Roll back by hand: docs/engineering/deployment.md#rolling-back."
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "::error title=Production deploy failed::Deploys $DEPLOY, smoke test $SMOKE: production may be partly on $GITHUB_SHA. See docs/engineering/deployment.md#rolling-back."
+          exit 1

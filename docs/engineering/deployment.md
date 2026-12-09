@@ -1,0 +1,354 @@
+---
+title: Deployment
+description: "How staging and production run on Fly.io: shipping, the smoke tests, launching and rolling back."
+kind: how-to
+owner: "@syntaqx"
+reviewed: 2026-12-08
+---
+
+Staging and production run on Fly.io, in the `flagon` organization: staging on `useharbinger.dev`, production on
+`useharbinger.com`. Every environment is a parameter (`.deploy/fly/<environment>/`, the apps' names, the deploy
+tokens' names), so the two are the same apps under different names.
+
+Production is coming soon until launch (`COMING_SOON = "true"` in its fly.toml): www and the docs show the coming-soon
+page and send every other page to it, and the API answers its probes and nothing else. Staging is open.
+
+## What runs where
+
+| App                         | What                   | Address                                             |
+| --------------------------- | ---------------------- | --------------------------------------------------- |
+| `harbinger-staging-api`     | The API                | `https://api.useharbinger.dev`, and Flycast for www |
+| `harbinger-staging-www`     | The product            | `https://useharbinger.dev` (and `www.`)             |
+| `harbinger-staging-docs`    | The documentation site | `https://docs.useharbinger.dev`                     |
+| `harbinger-production-api`  | The API                | `https://api.useharbinger.com`, and Flycast for www |
+| `harbinger-production-www`  | The product            | `https://useharbinger.com` (and `www.`)             |
+| `harbinger-production-docs` | The documentation site | `https://docs.useharbinger.com`                     |
+
+Each app's config is `.deploy/fly/<environment>/<app>.fly.toml`.
+
+The API is public, for its own callers. www doesn't use that address: its server calls the API on Flycast
+(`API_ORIGIN`), Fly's private load balancer inside the organization's WireGuard network, so its requests never leave
+Fly. The browser never calls the API for www.
+
+Everything runs in `iad` on the smallest Machines (`shared-cpu-1x`: 256 MB for the API, 512 MB for each web app),
+stopped when idle and started on the next request: one Machine each in staging, two in production. At rest both cost
+next to nothing; the first request after a quiet spell waits a few seconds while a Machine starts. At launch,
+production keeps one running (`min_machines_running = 1`).
+
+Fly checks the API's Machines at `/readyz`, and www's and the docs' at their liveness probe, `/livez`, which answers
+from the server alone and never calls the API: an API outage never fails their checks or gets them restarted. It's
+open while an app is coming soon.
+
+## How a deploy happens
+
+Every push to `main` runs CI ([`.github/workflows/ci.yml`](../../.github/workflows/ci.yml)): the Go and web jobs, and
+beside them, not after, one image job per app ([`.github/actions/image`](../../.github/actions/image/action.yml)). Each
+app's image is **built** from the commit (`VERSION` is the commit's SHA, every log line's `version`), with the
+build cache GitHub Actions keeps; **scanned** with Trivy (a critical vulnerability with a fix available fails it: take
+the fix, then ship); and only then **pushed** to the staging app's own repository in Fly's registry
+(`registry.fly.io/<app>`), which deploys nothing. On a pull request the images are built and scanned, never pushed.
+
+Once every test and every image has passed, CI calls [`deploy.yml`](../../.github/workflows/deploy.yml) with the three
+images' digests, which takes the commit through both environments. Nothing is built there:
+
+1. **Staging.** Each app is **deployed** by the digest CI pushed
+   ([`.github/actions/deploy`](../../.github/actions/deploy/action.yml)), so what runs is exactly what was scanned. The
+   three apps deploy side by side: migrations are safe beside the old code, so the API needn't go first.
+2. **Staging's smoke test**: [`scripts/smoke.sh staging`](../../scripts/smoke.sh), from outside, as a visitor, once all
+   three deploys are done, even if one failed: the others are live, and the test says what staging is serving.
+3. **Production.** Each app is promoted with [`.github/actions/promote`](../../.github/actions/promote/action.yml): the
+   image staging just passed with is copied, by digest, into the production app's registry (the copy must keep the
+   digest) and deployed there. It's never rebuilt: production runs byte for byte what staging tested. The three apps
+   side by side again.
+4. **Production's smoke test**: `scripts/smoke.sh production`, once its deploys are done, even if one failed.
+
+A failed deploy or smoke test in staging stops everything after it, so a change that breaks staging never reaches
+production. A failed deploy or smoke test in production ends the run with an error, "Production deploy failed", in its
+summary: production may then be serving the new commit from some apps and the previous one from others. Nothing is
+rolled back on its own: decide, then [roll back](#rolling-back) or fix forward. Each deploy job's summary names the
+image it deployed.
+
+Before the API's new code starts, Fly runs its release command in a temporary Machine with the app's environment and
+secrets: `harbinger migrate` in production, and in staging `harbinger release`, which migrates, then makes whichever
+[seeded account](#seeded-accounts) is missing. Migrating applies every hosted service's migrations. If it fails, the
+release stops and the old code keeps running. It connects as the database's owner (`DATABASE_OWNER_URL`, a secret set
+when the database was [attached](#3-postgres)): without it, the release fails and the new code never starts. Fly's
+release command is one command, with no shell in the image to chain two, hence `release`.
+
+Since the apps deploy side by side, www and the docs can be running a commit whose API release failed. So, as with
+migrations, a change to www that needs something new from the API lands after the API's change, not in it.
+
+Deploys run one at a time, and each finishes. To redeploy `main` by hand: Actions, CI, Run workflow, on `main`. It
+tests, builds and scans the commit again before deploying it.
+
+Base images are pinned to a major or minor version, so their patches arrive with the next build. So that they arrive
+when nothing changes too, CI runs on `main` every Monday at 06:00 UTC: it tests, rebuilds and scans the images again (a
+critical vulnerability found since the last build fails it) and deploys them to staging alone. Production gets them
+with the next change to `main`, through staging as always.
+
+## Seeded accounts
+
+Staging has the seeded accounts ([`internal/seed`](../../internal/seed/seed.go)): people to sign in as while trying
+things, each in a situation worth trying (new, a workspace's owner, a member of one, someone in two), with fixed IDs,
+addresses on `.test` and published passwords. www's sign-in page offers them from a menu in the email field, locally
+and on staging, never in production.
+
+Staging is public, with no gate in front of it, so their passwords sign anyone into staging as them. That's by choice:
+staging holds only test data. Nothing real belongs there, and production never has them: `harbinger seed` refuses to
+run anywhere but local, test and staging.
+
+- **Every deploy** makes whichever seeded account or workspace is missing (`harbinger release`, staging's release
+  command), and leaves every one that exists as it is, so nobody testing on staging is signed out by a merge. If that
+  seeding fails, it's logged and the release goes on: the code's migrations are what it needs.
+- **By hand**, [Seed staging](../../.github/workflows/seed-staging.yml) (Actions, Seed staging, Run workflow, on `main`)
+  puts every seeded account back as written: its password, name and workspaces restored, and everyone signed in as it
+  signed out. It runs `harbinger seed --reset` on staging's API Machine over `flyctl ssh console`, with the API's
+  staging deploy token (`FLY_DEPLOY_TOKEN_STAGING_API`).
+- **Locally**, `make seed` resets them in local Postgres and `make seed-missing` makes what's missing; `make setup` runs
+  the second.
+
+A seeded workspace's slug is fixed. If someone on staging has made a workspace with one of those slugs, seeding that
+workspace stops there, saying which; the other workspace is never taken from its owner. Change the seeded slug.
+
+## The smoke tests
+
+[`scripts/smoke.sh`](../../scripts/smoke.sh) (`make smoke ENV=staging`) checks an environment over its public addresses:
+the API's probes, `www.` redirecting to the bare domain, and `noindex` everywhere but production. Then, by whether the
+environment's fly.toml says it's coming soon:
+
+- **Open** (staging): the API's root and OpenAPI document, www reaching the API over Flycast ("The API is up."), the
+  docs' pages and `llms.txt`, and, on staging, the team's own docs.
+- **Coming soon** (production, until launch): the API answers 404 "Harbinger isn't open yet." past its probes, and www
+  and the docs show the coming-soon page at `/` and redirect everything else there, the docs' search, markdown and
+  `llms.txt` included.
+
+So every deploy proves production is still closed, for as long as it's meant to be.
+
+## Launching
+
+Launching is a change like any other: in each of `.deploy/fly/production/*.fly.toml`, set `COMING_SOON = "false"` and
+`min_machines_running = 1`. It deploys through staging as usual, and production's smoke test then checks it's open.
+`COMING_SOON` has no default in production, so production never opens by a setting someone forgot.
+
+Before that, every item in [Before real users](go-live.md) is done.
+
+## Rolling back
+
+- **A bad change:** revert it on `main`. The revert deploys like any other change. This is the default, because the
+  history then says what happened.
+- **Right now, without waiting for CI:** redeploy the previous image. Every image is in the app's registry, tagged with
+  its commit:
+
+  ```sh
+  fly releases --app harbinger-production-www --image     # the releases, with their images
+  fly deploy --config .deploy/fly/production/www.fly.toml --image registry.fly.io/harbinger-production-www@sha256:…
+  ```
+
+  Then revert on `main` too, or the next push deploys the bad change again.
+
+- **A production deploy that failed partway:** some apps run the new commit and some the previous one. Roll back each
+  app the run's summary says was deployed, as above: `fly releases --app <app> --image` lists its releases, newest
+  first, and the image of the last one before this run's is the one to deploy. An app whose deploy failed may have
+  stopped with some Machines on the new image (a rolling deploy replaces them one at a time): `fly status --app <app>`
+  shows each Machine's image, and if any has the new one, roll that app back too. Rolling the API back runs its release
+  command again, which is safe: migrations are forward-only and already applied.
+
+Migrations don't roll back. They're forward-only and written to work beside the previous code (expand, then contract,
+a deploy apart), so rolling the code back never needs the schema rolled back with it.
+
+## Setting up an environment
+
+Done once per environment, by hand, by someone in the `flagon` Fly organization. Shown for staging; production is the
+same with `production` in each name.
+
+### 1. The apps
+
+```sh
+fly apps create harbinger-staging-api --org flagon
+fly apps create harbinger-staging-www --org flagon
+fly apps create harbinger-staging-docs --org flagon
+```
+
+Then the API's addresses: public ones for `api.useharbinger.dev`, and a Flycast one for www (its deploys pass
+`--flycast` too, which allocates it if it's missing):
+
+```sh
+fly ips allocate-v4 --shared --app harbinger-staging-api
+fly ips allocate-v6 --app harbinger-staging-api
+fly ips allocate-v6 --private --app harbinger-staging-api
+```
+
+### 2. Secrets
+
+Each app gets a deploy token of its own, able to deploy that app and nothing else, stored as a GitHub Actions secret:
+
+| Secret                          | Token                                                            |
+| ------------------------------- | ---------------------------------------------------------------- |
+| `FLY_DEPLOY_TOKEN_STAGING_API`  | `fly tokens create deploy --app harbinger-staging-api -x 8760h`  |
+| `FLY_DEPLOY_TOKEN_STAGING_WWW`  | `fly tokens create deploy --app harbinger-staging-www -x 8760h`  |
+| `FLY_DEPLOY_TOKEN_STAGING_DOCS` | `fly tokens create deploy --app harbinger-staging-docs -x 8760h` |
+
+Production's are the same, `FLY_DEPLOY_TOKEN_PRODUCTION_*`. Promoting reads the image with the staging app's token
+and writes it with the production app's, so no token can reach more than its one app.
+
+Pipe each token straight into GitHub, so it's never printed or kept anywhere else:
+
+```sh
+fly tokens create deploy --app harbinger-staging-api -x 8760h | gh secret set FLY_DEPLOY_TOKEN_STAGING_API --repo flagon-io/harbinger
+```
+
+They expire after a year (`-x 8760h`): put the renewal in the calendar. A missing token fails the deploy, naming it.
+
+They're repository secrets, not environment secrets: the organization is on GitHub's free plan, which has no
+deployment environments for private repositories. When it moves to a paid plan, they move into a `staging`
+environment, which a deploy job can be limited to.
+
+The apps' own secrets are set on Fly, never in a file. Each is listed in [`.env.example`](../../.env.example). The
+API's two database connections, `DATABASE_URL` and `DATABASE_OWNER_URL`, are set by attaching its
+[Postgres](#3-postgres), never by hand.
+
+`RESEND_API_KEY` is the API's key for sending email: one per environment, with Sending access to that environment's
+domain alone (`useharbinger.dev`, `useharbinger.com`), both verified in Resend. Copy it in Resend and set it from the
+clipboard, so it's never on screen or in your shell's history:
+
+```sh
+fly secrets set --stage --app harbinger-staging-api "RESEND_API_KEY=$(pbpaste)"        # macOS
+fly secrets set --stage --app harbinger-staging-api "RESEND_API_KEY=$(cat /dev/clipboard)" # Git Bash
+```
+
+`--stage` leaves the running Machines alone; the next deploy picks it up.
+
+### 3. Postgres
+
+Each environment has a Managed Postgres cluster, `harbinger-staging` and `harbinger-production`, on Postgres 18 in
+`iad`, on the smallest plan (`Dev-256`; production moves up a plan before launch):
+
+```sh
+fly mpg create --name harbinger-staging --org flagon --region iad --plan Dev-256 --pg-major-version 18 >/dev/null
+fly mpg users create <cluster-id> --username harbinger_app --role writer >/dev/null
+fly mpg attach <cluster-id> --app harbinger-staging-api --variable-name DATABASE_OWNER_URL >/dev/null
+fly mpg attach <cluster-id> --app harbinger-staging-api --username harbinger_app --variable-name DATABASE_URL >/dev/null
+```
+
+Each prints a connection string with its password, hence `>/dev/null`: `attach` stores it as the app's secret, and
+nothing else needs it. The cluster's default user owns the schemas and runs migrations (`DATABASE_OWNER_URL`, the
+release command's). The API connects as `harbinger_app`, a Writer, which can read and write rows but never change
+tables, under row-level security (`DATABASE_URL`). Managed Postgres can't create other roles, which is why every
+service shares the one app role and keeps to its own schema.
+
+### 4. The avatars' bucket
+
+People's pictures are kept in a Tigris bucket (S3-compatible, Fly's own object storage; locally RustFS in
+`compose.yml`), one per environment: `harbinger-staging-avatars` and `harbinger-production-avatars`. The browser
+uploads straight to it, by a URL the API presigns for one file, and the bucket stays private: once the API has
+checked a picture and it's set as someone's avatar, the API publishes that one object (a canned `public-read` ACL on
+it alone), and anyone reads it at `STORAGE_PUBLIC_URL` and its key. An upload nobody has set is never public.
+Tigris has no bucket policies, so a public prefix isn't possible there; a whole public bucket would expose uploads
+before they're checked. The database keeps only each picture's key (`avatars/<id>.webp`), never a URL: `avatar_url`
+is built when it's answered, from `STORAGE_PUBLIC_URL`.
+
+`fly storage create`, given the API's app, makes the bucket and its key and sets them as the app's secrets, which the
+API reads by those names: `AWS_ENDPOINT_URL_S3`, `BUCKET_NAME`, `AWS_REGION`, `AWS_ACCESS_KEY_ID` and
+`AWS_SECRET_ACCESS_KEY`. `STORAGE_PUBLIC_URL`, not secret, is in the API's fly.toml. It prints the secret, hence
+`>/dev/null`. Staging's exists, made private (no `--public`); production's is, when it's wanted:
+
+```sh
+fly storage create --name harbinger-production-avatars --app harbinger-production-api --yes >/dev/null
+```
+
+then uncomment `STORAGE_PUBLIC_URL` in `.deploy/fly/production/api.fly.toml`. Bucket names are global across Tigris:
+if the name is taken, choose another and change `STORAGE_PUBLIC_URL` to match.
+
+Two settings on each bucket, once, in Tigris's dashboard or with any S3 client holding the bucket's key:
+
+1. **Object ACLs on.** Tigris ignores an object's ACL until the bucket allows them, a setting in its dashboard
+   (console.storage.dev, the bucket's settings). Without it, publishing does nothing and avatars don't show.
+2. **CORS for www**, so its pages can upload from the browser: `PUT`, the `Content-Type` header, from www's origin
+   alone (the AWS CLI shown):
+
+   ```sh
+   aws s3api put-bucket-cors --endpoint-url https://fly.storage.tigris.dev --bucket harbinger-staging-avatars \
+     --cors-configuration '{"CORSRules":[{"AllowedOrigins":["https://useharbinger.dev"],"AllowedMethods":["PUT"],"AllowedHeaders":["Content-Type"],"MaxAgeSeconds":3600}]}'
+   ```
+
+www's Content-Security-Policy must allow both: uploads to the S3 endpoint (`connect-src`) and pictures from
+`STORAGE_PUBLIC_URL`'s origin (`img-src`).
+
+What's verified: the presigned upload, its size and type enforced, the checks, publishing as a call the bucket takes,
+and reading by the public URL, all against RustFS (which takes an object's ACL but ignores it, so locally the bucket
+lets anyone read `avatars/` instead). Not verified until it runs on staging: that Tigris serves a published object at
+`https://<bucket>.fly.storage.tigris.dev/<key>`, and the two settings above.
+
+**Until a bucket exists, avatars are off, and that's deliberate.** With neither credential set, the API starts anyway,
+logs at ERROR on every start that avatars are off, and answers 503 "Avatars aren't available yet." to uploading or
+setting one; every other operation runs, and `avatar_url` is null. That's a temporary exception to failing closed, so
+the API needn't wait on a bucket nobody's made: it fails closed for what's configured, since once either credential is
+set, every storage setting is required and a missing one stops it from starting. Once both environments have their
+buckets, make the credentials required like every other setting, and remove the exception
+(`storage.ErrNotConfigured`).
+
+#### Moving files to their own domain
+
+User files are to move to a domain of their own (`harbingerusercontent.dev`, `harbingerusercontent.com`), apart from
+the product's, so nothing uploaded is ever served from a domain with its cookies. It's a configuration change, since
+nothing stores a URL:
+
+1. Point a CNAME for the domain at the bucket (`harbinger-staging-avatars.fly.storage.tigris.dev`), DNS only.
+2. Attach the domain to the bucket in Tigris (its custom domains), which issues its certificate.
+3. Set `STORAGE_PUBLIC_URL` to `https://harbingerusercontent.dev` in the API's fly.toml, and deploy: every
+   `avatar_url` changes with it.
+4. Change www's `img-src` to the new origin. Uploads are unchanged: they still go to the S3 endpoint.
+
+None of it is verified yet: the domains aren't bought. Tigris's steps for a custom domain may differ in detail; check
+its documentation when doing it.
+
+### 5. The domains
+
+DNS for both domains is on Cloudflare. Fly issues the certificates, so the records point straight at Fly (DNS only,
+not proxied by Cloudflare):
+
+```sh
+fly certs add useharbinger.dev --app harbinger-staging-www
+fly certs add www.useharbinger.dev --app harbinger-staging-www
+fly certs add docs.useharbinger.dev --app harbinger-staging-docs
+fly certs add api.useharbinger.dev --app harbinger-staging-api
+```
+
+and the same for `useharbinger.com` on the production apps. Each command prints the records to create, which go in
+Cloudflare as DNS only (grey cloud), never proxied:
+
+| Name                    | Type        | Value                                       |
+| ----------------------- | ----------- | ------------------------------------------- |
+| `useharbinger.dev`      | `A`, `AAAA` | `66.241.124.25`, `2a09:8280:1::244:7971:0`  |
+| `www.useharbinger.dev`  | `A`, `AAAA` | `66.241.124.25`, `2a09:8280:1::244:7971:0`  |
+| `docs.useharbinger.dev` | `A`, `AAAA` | `66.241.124.59`, `2a09:8280:1::244:7974:0`  |
+| `api.useharbinger.dev`  | `A`, `AAAA` | `66.241.125.207`, `2a09:8280:1::244:7960:0` |
+| `useharbinger.com`      | `A`, `AAAA` | `66.241.125.5`, `2a09:8280:1::244:a127:0`   |
+| `www.useharbinger.com`  | `A`, `AAAA` | `66.241.125.5`, `2a09:8280:1::244:a127:0`   |
+| `docs.useharbinger.com` | `A`, `AAAA` | `66.241.124.164`, `2a09:8280:1::244:a129:0` |
+| `api.useharbinger.com`  | `A`, `AAAA` | `66.241.124.99`, `2a09:8280:1::244:a108:0`  |
+
+The IPv4 addresses are Fly's shared ones, the IPv6 each app's own (`fly ips list --app <app>`). `fly certs check
+<hostname> --app <app>` says whether a certificate is issued.
+
+The bare domain is the address: `www.` is served by the same app, which redirects it permanently (308) to the bare
+domain, keeping the path and query (`web/www/proxy.ts`). Each page has one address.
+
+Before submitting a domain to the HSTS preload list, every subdomain must serve HTTPS. That's why the header doesn't
+ask for preload yet: preloading is hard to undo.
+
+## Staging stays out of search
+
+Every response from www and the docs outside production carries `X-Robots-Tag: noindex`, set from `APP_ENV` when the
+app runs. robots.txt never disallows crawling, since a crawler that can't fetch a page never reads its `noindex`.
+Signing up on staging will be by invitation only, once there's sign-up.
+
+## What the free GitHub plan doesn't give us
+
+The organization is on GitHub's free plan, and the repository is private. That plan has none of these for private
+repositories, and we should turn each on when the plan changes:
+
+- **Branch protection or rulesets** on `main`: requiring a pull request, CI passing and a code owner's review
+  (`CODEOWNERS`). Until then, push to `main` only through a reviewed pull request, by agreement.
+- **Deployment environments**, with their own secrets and required reviewers (see [Secrets](#2-secrets)).
+- **Artifact attestations**, for signed build provenance ([ADR 0002](adr/0002-images-in-flys-registry-unsigned.md)).

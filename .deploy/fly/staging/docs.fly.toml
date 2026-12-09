@@ -1,0 +1,42 @@
+# Staging's docs, the documentation site, on Fly.io at https://docs.useharbinger.dev (docs/engineering/deployment.md).
+# Deployed by .github/workflows/deploy.yml from the image CI built and scanned, by digest; never built here.
+app = "harbinger-staging-docs"
+primary_region = "iad"
+
+kill_signal = "SIGTERM"
+kill_timeout = 15
+
+[deploy]
+  strategy = "rolling"
+
+[env]
+  APP_ENV = "staging"
+  # The API, over Fly's private network: the reference is rendered from its OpenAPI document.
+  API_ORIGIN = "http://harbinger-staging-api.flycast"
+  # Open: staging is where everything is tried, launched or not.
+  COMING_SOON = "false"
+
+# Fly stops the Machine when it's idle and starts it on the next request, so staging costs nothing at rest; the first
+# request after a quiet spell waits a few seconds for it.
+[http_service]
+  internal_port = 3000
+  force_https = true
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 0
+  [http_service.concurrency]
+    type = "requests"
+    soft_limit = 100
+    hard_limit = 150
+  [[http_service.checks]]
+    grace_period = "10s"
+    interval = "30s"
+    timeout = "5s"
+    method = "GET"
+    # The liveness probe, which touches nothing but the server: an outage of the API never fails it.
+    path = "/livez"
+
+# 512 MB: the smallest that leaves a Next.js server room to render (256 MB is about its idle size).
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "512mb"

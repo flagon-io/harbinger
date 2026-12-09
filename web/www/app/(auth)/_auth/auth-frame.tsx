@@ -1,0 +1,74 @@
+import Link from "next/link";
+import type { ReactNode } from "react";
+
+import { LogoMark } from "@harbinger/ui/components/logo-mark";
+
+/**
+ * How wide an account page's column is. Signing in is two fields, so it's narrow; signing up asks for more, with hints
+ * under its fields, so it's a little wider, to keep them from wrapping into a tall, thin column.
+ */
+export type AuthWidth = "narrow" | "wide";
+
+// The column, and the card's padding: a little less on a phone, so a 320-pixel screen keeps room for the code's six
+// boxes, and a little more in the wide card, which has more to space out.
+export const authWidths: Record<AuthWidth, { column: string; card: string }> = {
+  narrow: { column: "max-w-sm", card: "p-5 sm:p-6" },
+  wide: { column: "max-w-md", card: "p-5 sm:p-8" },
+};
+
+/**
+ * What makes a control a finger's 44 pixels tall on a phone, and leaves it shadcn's height elsewhere: for every input
+ * and button of the account forms.
+ */
+export const tapHeight = "max-sm:h-11";
+
+/** The page around every account form: centered, under the mark, its title and a line saying what it's for. */
+export function AuthFrame({
+  width = "narrow",
+  title,
+  subtitle,
+  footer,
+  children,
+}: {
+  width?: AuthWidth;
+  title: ReactNode;
+  /** one line under the title */
+  subtitle?: ReactNode;
+  /** under the card: the way to the other form, and anything else that's not the form itself */
+  footer?: ReactNode;
+  children: ReactNode;
+}) {
+  const { column, card } = authWidths[width];
+  return (
+    <div className="flex flex-1 flex-col items-center px-4 pt-16 pb-8 sm:px-6">
+      <main className={`flex w-full flex-1 flex-col gap-6 ${column}`}>
+        <div className="flex flex-col items-center gap-6 text-center">
+          <Link href="/" aria-label="Harbinger">
+            <LogoMark />
+          </Link>
+          <div className="flex flex-col gap-2">
+            <h1 className="text-2xl font-medium">{title}</h1>
+            {subtitle && <p className="text-sm text-balance text-muted-foreground">{subtitle}</p>}
+          </div>
+        </div>
+        <div className={`rounded-xl border ${card}`}>{children}</div>
+        {footer}
+      </main>
+    </div>
+  );
+}
+
+/** The box under the card that leads to the other form: "New to Harbinger? Create an account", and back. */
+export function AuthSwitch({ prompt, href, children }: { prompt: string; href: string; children: ReactNode }) {
+  return (
+    <p className="rounded-xl border p-4 text-center text-sm">
+      {prompt} {/* The hit area reaches past the words, to a finger's 44 pixels, without moving them. */}
+      <Link
+        href={href}
+        className="relative text-primary underline-offset-4 after:absolute after:-inset-x-2 after:-inset-y-3.5 hover:underline"
+      >
+        {children}
+      </Link>
+    </p>
+  );
+}

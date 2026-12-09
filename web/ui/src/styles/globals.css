@@ -1,0 +1,279 @@
+/* Harbinger's design tokens: shadcn/ui's neutral theme as its CLI ships it, plus what's ours, each marked below: the
+   brand accent (`brand`), three faces (`font-sans` for text, `font-display` for titles, `font-mono` for code) and the
+   layout's measures. An app imports this file once (@import "@harbinger/ui/globals.css"), adds `@source` for its own
+   files, and loads the faces with next/font into --font-sans-face, --font-display-face and --font-mono-face.
+
+   Components read only variables, so a theme is a selector that sets some of them: dark mode is the `dark` variant,
+   below. next-themes (ThemeProvider) puts `.light` or `.dark` on <html>, following the system until someone picks one;
+   before its script runs, or with JavaScript off, the system's own setting (prefers-color-scheme) decides, so the
+   first paint is already right. */
+@import "tailwindcss";
+/* The enter and exit animations shadcn's components use (animate-in, fade-in-0, zoom-in-95, slide-in-from-*). */
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+@source "../";
+
+/* Dark mode: `.dark` on <html>, or, when <html> has neither class, the system asking for dark. Written once, here, for
+   the tokens (`@variant dark` below) and every `dark:` utility alike. Each branch weighs one class, as shadcn's
+   `.dark *` did, so the utilities' order of precedence is unchanged. */
+@custom-variant dark {
+  &:is(.dark, .dark *) {
+    @slot;
+  }
+  @media (prefers-color-scheme: dark) {
+    &:is(:where(html):not(.light), :where(html):not(.light) *) {
+      @slot;
+    }
+  }
+}
+
+:root {
+  --radius: 0.625rem;
+
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.145 0 0);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.145 0 0);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.145 0 0);
+  --primary: oklch(0.205 0 0);
+  --primary-foreground: oklch(0.985 0 0);
+  --secondary: oklch(0.97 0 0);
+  --secondary-foreground: oklch(0.205 0 0);
+  --muted: oklch(0.97 0 0);
+  /* Ours: a shade darker than shadcn's 0.556, which is 4.34:1 on --muted (a kbd, inline code): WCAG AA asks 4.5:1. */
+  --muted-foreground: oklch(0.53 0 0);
+  --accent: oklch(0.97 0 0);
+  --accent-foreground: oklch(0.205 0 0);
+  --destructive: oklch(0.577 0.245 27.325);
+  --border: oklch(0.922 0 0);
+  /* Ours: an input's border and the focus ring, dark enough to see. WCAG AA asks 3:1 against what's beside them for a
+     control's edge and its focus indicator, and shadcn's 0.922 and 0.708 are 1.3:1 and 1.5:1. The ring is drawn at
+     half strength (ring-ring/50), so it's the half-strength ring that has to reach 3:1 (globals.test.ts). */
+  --input: oklch(0.65 0 0);
+  --ring: oklch(0.27 0 0);
+  --chart-1: oklch(0.87 0 0);
+  --chart-2: oklch(0.556 0 0);
+  --chart-3: oklch(0.439 0 0);
+  --chart-4: oklch(0.371 0 0);
+  --chart-5: oklch(0.269 0 0);
+  --sidebar: oklch(0.985 0 0);
+  --sidebar-foreground: oklch(0.145 0 0);
+  --sidebar-primary: oklch(0.205 0 0);
+  --sidebar-primary-foreground: oklch(0.985 0 0);
+  --sidebar-accent: oklch(0.97 0 0);
+  --sidebar-accent-foreground: oklch(0.205 0 0);
+  --sidebar-border: oklch(0.922 0 0);
+  --sidebar-ring: oklch(0.27 0 0);
+
+  /* Ours: the brand's ember, for what's current or chosen (the page in a sidebar, the tab you're on, the heading in a
+     table of contents) and the eyebrow over a title. Never a status: success, warning and danger have their own.
+     `brand-tint` is the surface under the current item: solid, never brand/10, so the brand's text on it is checked at
+     4.5:1 (globals.test.ts) instead of landing wherever the page under a transparent tint happens to put it. */
+  --brand: oklch(0.55 0.16 42);
+  --brand-foreground: oklch(0.985 0 0);
+  --brand-tint: oklch(0.965 0.03 45);
+
+  /* Ours: the layout's measures. The page's container, the header's two rows, the sidebar and table of contents. */
+  --container: 86rem;
+  --header-row: 4rem;
+  --tabs-row: 3rem;
+  --rail: 16rem;
+  --toc: 16rem;
+  --measure: 45rem;
+}
+
+:root {
+  @variant dark {
+    --background: oklch(0.145 0 0);
+    --foreground: oklch(0.985 0 0);
+    --card: oklch(0.205 0 0);
+    --card-foreground: oklch(0.985 0 0);
+    --popover: oklch(0.205 0 0);
+    --popover-foreground: oklch(0.985 0 0);
+    --primary: oklch(0.922 0 0);
+    --primary-foreground: oklch(0.205 0 0);
+    --secondary: oklch(0.269 0 0);
+    --secondary-foreground: oklch(0.985 0 0);
+    --muted: oklch(0.269 0 0);
+    --muted-foreground: oklch(0.708 0 0);
+    --accent: oklch(0.269 0 0);
+    --accent-foreground: oklch(0.985 0 0);
+    --destructive: oklch(0.704 0.191 22.216);
+    --border: oklch(1 0 0 / 10%);
+    --input: oklch(1 0 0 / 36%);
+    --ring: oklch(0.77 0 0);
+    --chart-1: oklch(0.87 0 0);
+    --chart-2: oklch(0.556 0 0);
+    --chart-3: oklch(0.439 0 0);
+    --chart-4: oklch(0.371 0 0);
+    --chart-5: oklch(0.269 0 0);
+    --sidebar: oklch(0.205 0 0);
+    --sidebar-foreground: oklch(0.985 0 0);
+    --sidebar-primary: oklch(0.488 0.243 264.376);
+    --sidebar-primary-foreground: oklch(0.985 0 0);
+    --sidebar-accent: oklch(0.269 0 0);
+    --sidebar-accent-foreground: oklch(0.985 0 0);
+    --sidebar-border: oklch(1 0 0 / 10%);
+    --sidebar-ring: oklch(0.77 0 0);
+
+    --brand: oklch(0.76 0.11 48);
+    --brand-foreground: oklch(0.2 0.03 45);
+    --brand-tint: oklch(0.24 0.035 45);
+  }
+}
+
+@theme inline {
+  --font-sans: var(--font-sans-face), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-display-face), ui-serif, Georgia, serif;
+  --font-mono: var(--font-mono-face), ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-brand: var(--brand);
+  --color-brand-foreground: var(--brand-foreground);
+  --color-brand-tint: var(--brand-tint);
+
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+
+  --container-page: var(--container);
+  --container-measure: var(--measure);
+  --spacing-header-row: var(--header-row);
+  --spacing-tabs-row: var(--tabs-row);
+  --spacing-rail: var(--rail);
+  --spacing-toc: var(--toc);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    /* Native controls and scrollbars follow the theme: next-themes sets color-scheme too, this is before it runs. */
+    color-scheme: light dark;
+  }
+  body {
+    @apply bg-background text-foreground font-sans antialiased;
+  }
+}
+
+/* Ours: what can be clicked shows the pointer. Tailwind v4's preflight dropped it from buttons, and shadcn's components
+   don't add it back (its menu, select and command items even set cursor-default). Outside any layer on purpose: plain
+   CSS outranks every Tailwind utility, so this wins without editing shadcn's files, which stay as its CLI writes them.
+   Buttons, selects, menu and list items, tabs, toggles, checkboxes, radios, switches and sliders, and labels that
+   point at a control. A disabled one keeps the default; a combobox you type in (an input) keeps the text cursor. */
+:is(
+  button,
+  select,
+  summary,
+  label[for],
+  input:is([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="color"]),
+  [role="button"],
+  [role="combobox"]:not(input),
+  [role="option"],
+  [role="menuitem"],
+  [role="menuitemcheckbox"],
+  [role="menuitemradio"],
+  [role="tab"],
+  [role="switch"],
+  [role="checkbox"],
+  [role="radio"],
+  [role="slider"]
+):not(:disabled, [aria-disabled="true"], [data-disabled]) {
+  cursor: pointer;
+}
+
+/* Ours: a partly checked checkbox (Base UI's indeterminate: some of what it stands for, not all) looks chosen and
+   shows a dash. shadcn's draws its check for both states, and paints only a checked one, so "some" read as "all". */
+[data-slot="checkbox"][data-indeterminate] {
+  border-color: var(--primary);
+  background-color: var(--primary);
+  color: var(--primary-foreground);
+}
+[data-slot="checkbox"][data-indeterminate] [data-slot="checkbox-indicator"] > svg {
+  display: none;
+}
+[data-slot="checkbox"][data-indeterminate] [data-slot="checkbox-indicator"]::before {
+  content: "";
+  width: --spacing(2);
+  height: 2px;
+  border-radius: 1px;
+  background-color: currentColor;
+}
+
+/* Ours: code's colors, where its themes (github-light and github-dark, Shiki's, for the highlighter and the docs alike)
+   fall under 4.5:1 on our code's surfaces: github-light's orange on white, 3.49:1, and github-dark's comments on a
+   dark card, 3.72:1. Each token carries its colors inline (--shiki-light, --shiki-dark), so a rule matches the color
+   it's replacing in that attribute, written either way the browser may serialize it, and an important declaration
+   outranks the inline one. Only the variable changes: which theme's color shows is left as it was. globals.test.ts
+   checks every color both themes emit, after these, on every surface code sits on. */
+:is([style*="--shiki-light:#e36209" i], [style*="--shiki-light: #e36209" i]) {
+  --shiki-light: #bc4c00 !important;
+}
+:is([style*="--shiki-dark:#6a737d" i], [style*="--shiki-dark: #6a737d" i]) {
+  --shiki-dark: #959da5 !important;
+}
+
+/* Ours: the command palette's search box at the standard height, an input's (h-9), where shadcn's sets it smaller with
+   an important h-8!. Important rules reverse the order of layers, so plain CSS, outside any layer, can't outrank an
+   important utility; an important rule in the base layer, which comes before Tailwind's utilities, does. */
+@layer base {
+  [data-slot="command-input-wrapper"] > [data-slot="input-group"] {
+    height: --spacing(9) !important;
+  }
+}
+
+/* Ours: someone who asks for less motion gets none. Every animation (tw-animate-css's enter and exit, a spinner) and
+   transition ends at once, and scrolling jumps rather than glides. Not zero, a hundredth of a millisecond: Base UI waits
+   for an exit animation's end before it unmounts a popup, and a zero-length one may never report it. Important in the
+   base layer, which outranks an important utility (as above); plain CSS couldn't. */
+@layer base {
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after {
+      animation-duration: 0.01ms !important;
+      animation-delay: 0s !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      transition-delay: 0s !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}

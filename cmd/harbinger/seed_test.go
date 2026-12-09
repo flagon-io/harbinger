@@ -1,0 +1,110 @@
+package main
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/flagon-io/harbinger/internal/database"
+	"github.com/flagon-io/harbinger/internal/databasetest"
+	"github.com/flagon-io/harbinger/internal/seed"
+)
+
+// Seeding refuses production, and any environment nobody named, before it reads where the database is.
+func TestSeedRefusesProduction(t *testing.T) {
+	for _, env := range []string{"production", "", "prod"} {
+		read := false
+		getenv := func(k string) string {
+			switch k {
+			case "APP_ENV":
+				return env
+			case "DATABASE_URL":
+				read = true
+				return "postgres://nobody@127.0.0.1:1/none"
+			}
+			return ""
+		}
+		for _, args := range [][]string{nil, {"--missing"}, {"--reset"}} {
+			if err := runSeed(t.Context(), getenv, args); err == nil {
+				t.Errorf("seeding %v in %q: want a refusal", args, env)
+			}
+		}
+		if read {
+			t.Errorf("seeding in %q read DATABASE_URL: want a refusal first", env)
+		}
+	}
+}
+
+func TestSeedFlags(t *testing.T) {
+	getenv := func(k string) string { return map[string]string{"APP_ENV": "test"}[k] }
+	for _, args := range [][]string{{"--missing", "--reset"}, {"--wipe"}, {"extra"}} {
+		if err := runSeed(t.Context(), getenv, args); err == nil || !strings.Contains(err.Error(), "seed") {
+			t.Errorf("seed %v: %v, want a usage error", args, err)
+		}
+	}
+}
+
+// Production's release migrates and never seeds: it never even asks where the app role's database is.
+func TestReleaseInProductionOnlyMigrates(t *testing.T) {
+	databasetest.Open(t) // skipped without a test database, as every test needing one is
+	env := map[string]string{"APP_ENV": "production", "PORT": "8080", "PUBLIC_URL": "https://api.example.test",
+		"COMING_SOON": "true", "DATABASE_OWNER_URL": databasetest.OwnerURL()}
+	read := false
+	err := release(t.Context(), func(k string) string {
+		if k == "DATABASE_URL" {
+			read = true
+		}
+		return env[k]
+	})
+	if err != nil || read {
+		t.Errorf("releasing production: %v, DATABASE_URL read %v: want migrated alone", err, read)
+	}
+}
+
+// The seeded accounts themselves, through the command: released (migrated, then what's missing seeded) twice, then
+// reset, each is there with its workspaces, two of them, and nobody else's.
+func TestSeedTheAccounts(t *testing.T) {
+	pool := databasetest.Open(t, sources()...)
+	env := map[string]string{"APP_ENV": "test", "PORT": "8080", "PUBLIC_URL": "https://api.example.test",
+		"DATABASE_OWNER_URL": databasetest.OwnerURL(), "DATABASE_URL": databasetest.AppURL()}
+	getenv := func(k string) string { return env[k] }
+	for range 2 {
+		if err := release(t.Context(), getenv); err != nil {
+			t.Fatalf("releasing: %v", err)
+		}
+	}
+	if err := runSeed(t.Context(), getenv, nil); err != nil {
+		t.Fatalf("seeding: %v", err)
+	}
+	workspaces := map[string]bool{}
+	for _, a := range seed.Accounts {
+		var exists bool
+		if err := pool.QueryRow(t.Context(), `SELECT EXISTS (SELECT 1 FROM identity.emails
+			WHERE user_id = $1 AND email = $2 AND is_primary)`, a.ID, a.Email).Scan(&exists); err != nil || !exists {
+			t.Errorf("%s: seeded %v (%v)", a.Email, exists, err)
+		}
+		var held []string
+		err := database.AsUser(t.Context(), pool, a.ID, func(tx pgx.Tx) error {
+			rows, err := tx.Query(t.Context(), `SELECT w.slug || ':' || m.role FROM tenants.memberships m
+				JOIN tenants.workspaces w ON w.id = m.tenant_id WHERE m.user_id = $1 ORDER BY 1`, a.ID)
+			if err != nil {
+				return err
+			}
+			held, err = pgx.CollectRows(rows, pgx.RowTo[string])
+			return err
+		})
+		if err != nil || len(held) != len(a.Memberships) {
+			t.Errorf("%s holds %v (%v), want %d workspaces", a.Email, held, err, len(a.Memberships))
+		}
+		for _, m := range a.Memberships {
+			workspaces[m.Workspace.Slug] = true
+			if !strings.Contains(strings.Join(held, " "), m.Workspace.Slug+":"+string(m.Role)) {
+				t.Errorf("%s holds %v, want %s as %s", a.Email, held, m.Workspace.Slug, m.Role)
+			}
+		}
+	}
+	if len(workspaces) < 2 {
+		t.Errorf("%d seeded workspaces, want two", len(workspaces))
+	}
+}

@@ -1,0 +1,84 @@
+package main
+
+import (
+	"os"
+	"slices"
+	"strings"
+	"testing"
+)
+
+// Every service under services/ is hosted, under its directory's name, except the example, which no environment runs.
+func TestHostsEveryService(t *testing.T) {
+	entries, err := os.ReadDir("../../services")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var want []string
+	for _, e := range entries {
+		if e.IsDir() && e.Name() != "example" {
+			want = append(want, e.Name())
+		}
+	}
+	var got []string
+	for _, svc := range hosted() {
+		got = append(got, svc.Name())
+	}
+	slices.Sort(got)
+	if !slices.Equal(got, want) {
+		t.Errorf("hosted %v, services/ has %v", got, want)
+	}
+}
+
+// Outside local, migrate needs the owner's connection: without it the release fails before the new code starts,
+// rather than running code against a schema it expects but doesn't have.
+func TestMigrateFailsClosed(t *testing.T) {
+	env := map[string]string{"APP_ENV": "staging", "PORT": "8080", "PUBLIC_URL": "https://api.example.test"}
+	err := runMigrate(t.Context(), func(k string) string { return env[k] })
+	if err == nil || !strings.Contains(err.Error(), "DATABASE_OWNER_URL") {
+		t.Errorf("migrate without DATABASE_OWNER_URL: %v, want it named", err)
+	}
+}
+
+// So does serving, without each setting it needs: the email it sends, where new passwords are checked against
+// breaches, and the app role's connection.
+func TestServeFailsClosed(t *testing.T) {
+	env := map[string]string{"APP_ENV": "staging", "PORT": "8080", "PUBLIC_URL": "https://api.example.test"}
+	for _, missing := range []string{"MAIL_FROM", "RESEND_API_KEY", "PWNED_PASSWORDS_URL", "DATABASE_URL"} {
+		err := serve(t.Context(), func(k string) string { return env[k] })
+		if err == nil || !strings.Contains(err.Error(), missing) {
+			t.Errorf("serve without %s: %v, want it named", missing, err)
+		}
+		env[missing] = "set"
+		if missing == "PWNED_PASSWORDS_URL" {
+			env[missing] = "https://pwned.example.test"
+		}
+	}
+}
+
+// Storage is off, not refused, while no bucket's credentials are set (avatars answer 503); with either set, every
+// storage setting is required, and serving stops at the first missing.
+func TestServeChecksStorageWhenConfigured(t *testing.T) {
+	env := map[string]string{"APP_ENV": "staging", "PORT": "8080", "PUBLIC_URL": "https://api.example.test",
+		"MAIL_FROM": "set", "RESEND_API_KEY": "set", "PWNED_PASSWORDS_URL": "https://pwned.example.test"}
+	if err := serve(t.Context(), func(k string) string { return env[k] }); err == nil ||
+		!strings.Contains(err.Error(), "DATABASE_URL") {
+		t.Errorf("serve without storage: %v, want it past storage, stopping at DATABASE_URL", err)
+	}
+	env["AWS_ACCESS_KEY_ID"] = "set"
+	if err := serve(t.Context(), func(k string) string { return env[k] }); err == nil ||
+		!strings.Contains(err.Error(), "AWS_ENDPOINT_URL_S3") {
+		t.Errorf("serve with a credential and nothing else: %v, want AWS_ENDPOINT_URL_S3 named", err)
+	}
+}
+
+// Where new passwords are checked is an origin, or the API doesn't start.
+func TestServeRefusesABadPwnedPasswordsURL(t *testing.T) {
+	for _, bad := range []string{"pwned.example.test", "ftp://pwned.example.test", "https://pwned.example.test/range"} {
+		env := map[string]string{"APP_ENV": "staging", "PORT": "8080", "PUBLIC_URL": "https://api.example.test",
+			"MAIL_FROM": "set", "RESEND_API_KEY": "set", "PWNED_PASSWORDS_URL": bad}
+		err := serve(t.Context(), func(k string) string { return env[k] })
+		if err == nil || !strings.Contains(err.Error(), "PWNED_PASSWORDS_URL") {
+			t.Errorf("serve with PWNED_PASSWORDS_URL %q: %v, want it named", bad, err)
+		}
+	}
+}

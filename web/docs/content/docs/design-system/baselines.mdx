@@ -1,0 +1,61 @@
+---
+title: Baselines
+description: The measures, type, color and themes every page starts from.
+kind: reference
+owner: "@syntaqx"
+reviewed: 2026-12-08
+---
+
+These are the defaults. A page departs from one only with a reason, and the reason goes here.
+
+## Layout
+
+| Measure                | Value          | Token                        |
+| ---------------------- | -------------- | ---------------------------- |
+| The page's container   | 86rem (1376px) | `--container`, `max-w-page`  |
+| The header's top row   | 4rem (64px)    | `--header-row`               |
+| The header's tabs row  | 3rem (48px)    | `--tabs-row`                 |
+| The sidebar            | 16rem (256px)  | `--rail`, `w-rail`           |
+| The table of contents  | 16rem (256px)  | `--toc`, `w-toc`             |
+| A line of reading text | 45rem (720px)  | `--measure`, `max-w-measure` |
+
+## The header
+
+Two rows, sticky at the top: the top row holds the name, search and the way into the product; the tabs row holds the
+sections. **Each row's bottom border runs the full width of the window**, not the container's, so the two rules read
+as one consistent frame at every width. The rows' contents line up with the page's container.
+
+The tabs are the sections: the public ones from the left, the team's (Product, Engineering, Design, Design system) set apart at the
+right.
+The current tab is underlined in the brand's color.
+
+## Type
+
+| Role             | Face           | Size and leading     |
+| ---------------- | -------------- | -------------------- |
+| Page title       | Source Serif 4 | 36px / 40px, regular |
+| Section heading  | Source Serif 4 | 24px / 32px, regular |
+| Body             | Inter          | 16px / 1.65          |
+| Navigation, meta | Inter          | 14px / 24px          |
+| Code             | JetBrains Mono | 14px / 24px          |
+
+Titles are set in the serif (`font-display`); everything else in the sans (`font-sans`); code in the mono
+(`font-mono`). Over a page's title sits its eyebrow: the section's name, small, semibold and uppercase, in the brand's
+color.
+
+## Color
+
+shadcn's neutral theme, with one color of our own: the brand's ember (`brand`). It marks what's current or chosen,
+the page in the sidebar, the tab you're on, the heading you're reading, and the eyebrow. It's never a status: success,
+warning and danger have their own. Body text is `muted-foreground`; titles and the current item are `foreground`.
+
+In the sidebar, the current page is the brand's color on a solid tint of it (`bg-brand-tint`), with the item's corners
+rounded (`rounded-lg`); other pages are `muted-foreground`, and `foreground` on hover.
+
+## Themes
+
+Light, dark or auto, and auto is the default: until someone picks, a site follows the system's setting, and changes
+when it does. The choice is kept in the browser, so it holds across visits and between the sites. The theme is
+applied before the page paints, so there's never a flash of the wrong one, and nothing animates while it switches.
+Without JavaScript, the system's setting decides, in CSS alone.
+The switcher is `ThemeToggle`, a button in the header opening a menu: light, dark and auto.

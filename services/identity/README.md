@@ -1,0 +1,68 @@
+# identity
+
+Who people are and how they sign in. A person can belong to several workspaces: identity knows the person, tenants
+knows the memberships. None of its tables is tenant-owned: a person exists before, and apart from, any workspace.
+
+- **Its tables** (`migrations/`): `users`; `emails`, a person's proven addresses, several each, one of them primary,
+  each belonging to one person however it's cased; `unverified_emails`, those added and not yet proven; `passwords`;
+  `sign_in_codes`; `sessions`; `client_limits`; `personal_access_tokens`, kept, marked, once revoked; and `avatars`,
+  the pictures a person has uploaded, one of them theirs, each kept as its key in the bucket, never a URL.
+- **Signing up** takes an address, a password and a name, and emails a code. The account exists once the code is traded
+  for a session, so every address is proven first. Signing up to an address that has an account signs into it and
+  never replaces its password.
+- **Signing in** is by password, or by a code sent by email (`internal/mail`): six digits, good for 10 minutes and 5
+  tries, no more than 5 to an address in 15 minutes. A code is also the way in for someone who's forgotten their
+  password. A wrong password reads the same, and takes as long, whether or not the address has an account.
+- **By address** (`limits.go`): an address may have 10 passwords tried in 15 minutes, right or wrong, from anywhere,
+  whether or not it has an account, so the answer past the limit (429, with `Retry-After`) never says one exists. They
+  come back one at a time. It limits the password alone: a code still signs in, so trying can't lock anyone out.
+- **By client**, on top of those (`limits.go`): one network (an IPv4 address, an IPv6 /64, as the edge found it) may
+  try to sign in 30 times in 15 minutes, right or wrong, and have 10 codes sent in 15 minutes, by sign-up and sign-in
+  together, whatever the addresses: one client can't spread its tries across many accounts. Past either, 429 with
+  `Retry-After`. Counted in Postgres (`client_limits`), so every Machine counts the same, by a hash of the network or
+  address, kept only while it matters.
+- **A password** is 15 to 1024 characters, any of them, with no rules about which kinds (NIST SP 800-63B-4), and never
+  one known from a breach: a new one is checked against Have I Been Pwned's Pwned Passwords (`breached.go`,
+  `PWNED_PASSWORDS_URL`) by k-anonymity, so only the first five characters of its SHA-1 hash leave the API. If the
+  service can't answer within two seconds, the sign-up goes ahead on length alone and the miss is logged: it fails open,
+  since a sign-up isn't worth an outage of its own. Kept only as its Argon2id hash (OWASP's parameters, written into
+  each hash so they can rise later).
+- **A session** is an opaque token, `hbs_` and 256 random bits, stored only as its SHA-256 hash. The prefix says what
+  it is, so secret scanners recognize one that leaks; tokens from before it keep working until their sessions end. It ends after 14 days unused, 90 days after its sign-in at most however much it's used (each use rolls its end forward, within the 90), or
+  on signing out. www keeps it in a cookie and sends it as `Authorization: Bearer`.
+- **The edge's question** (`auth.Credentials`): who a session's token belongs to, as a principal: the user, the kind
+  of credential, its ID, and when the session started.
+- **Sessions are resources** a person manages: their current one (`/sessions/current`), every live one
+  (`/sessions`, the current marked), ending any one of theirs by its ID, and signing out everywhere but here
+  (`DELETE /sessions`), which keeps the current one so someone who fears another is signed in as them can stay where
+  they are; ending this one too is `DELETE /sessions/current`. Ending one of theirs that's already gone, or another
+  person's, is 204 alike, and another's is left alone. No session's token is ever shown after its sign-in.
+- **Personal access tokens** (`tokens.go`) are for a script or a tool to call the API as a person: `hbp_`, 30 random
+  base62 characters and a six-character CRC32 checksum (`internal/credential`), so a mistyped one is refused without a
+  lookup. Each holds the scopes its maker chose (`internal/scope`) and works until it expires (at most 366 days
+  ahead) or is revoked; at most 50 of a person's work at once. Shown once, kept as its SHA-256 hash and its last four
+  characters. Only a session makes, lists or revokes them, and making one asks for a sign-in in the last 10 minutes
+  (`httpapi.RecentSignIn`). A retry with its `Idempotency-Key` replays the answer without the token.
+- **A profile** (`profile.go`): `PATCH /users/me` changes a person's own name and avatar as a JSON merge patch (RFC
+  7396), by a session or a token holding `user:write`.
+- **An avatar** (`avatars.go`) goes straight to the bucket (`internal/storage`): `POST /users/me/avatars` declares a
+  PNG, JPEG or WebP of at most 1 MiB and answers a presigned URL, good for 10 minutes, to `PUT` it to. Setting
+  `avatar_id` on the profile checks what arrived (its size, its type and its first bytes), makes it publicly readable
+  and deletes the one before. `avatar_url` is `STORAGE_PUBLIC_URL` and the key, built for each answer, so moving files
+  to another domain is a change of setting. Without a bucket, avatars answer 503 and everything else works.
+- **Changing a password** (`account_password.go`, `PUT /users/me/password`) takes the current one when there is one,
+  each try counted against the address's limit on passwords, holds the new one to the rule at sign-up, and asks for a
+  recent sign-in. It signs out every other session, keeps the current one, revokes every personal access token, and
+  emails the primary address. A password can be removed too: a code by email always signs in.
+- **Adding an address** (`emails.go`) puts it in `unverified_emails` with a code sent to it, and tells the primary
+  address. `emails` holds only proven addresses, so one that's waiting never signs anyone in or gets mail, and its
+  owner can still sign up with it, which clears everyone's wait on it. An address another account has verified is
+  answered exactly as any other, with no code sent and a notice to it instead, so adding addresses can't be used to
+  learn who has an account. At most 10 addresses each; the primary can't be removed.
+- **Verifying an address** (`email_verification.go`) moves it to `emails` under the same ID, clearing anyone else's
+  wait on it; another account's address never verifies, whatever the code. A new code may be sent once a minute.
+  Making a verified address primary revokes every personal access token and tells the address that was primary.
+- **Its operations**: sign up, send a code, sign in, see and end sessions, sign out, who you are and your profile, your
+  avatar, your password and your addresses, and make, list and revoke personal access tokens.
+
+Resetting a password, two-factor authentication and passkeys come next.
