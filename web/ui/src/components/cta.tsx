@@ -22,14 +22,18 @@ const variants: Record<CtaVariant, string> = {
 
 /**
  * How big a call to action is: a page's, or a header's. A header's stands beside its other links at their height from
- * lg up, so it leads by its color and edge rather than its size; below lg it's the header's one button, a finger's 44
- * pixels tall.
+ * lg up, so it leads by its color, cut and edge rather than its size; below lg it's the header's one button, a
+ * finger's 44 pixels tall. Its label is in the header's type, like the links beside it: sentence case, untracked and
+ * semibold; the capitals are a page's. Among its neighbors its edge counts as part of it: a margin below as deep as
+ * the edge lifts the button by half of it, so the button and its edge together sit on the row's midline, and one as
+ * wide on its left keeps the edge as far from the link before it as the button would be without one.
  */
 export type CtaSize = "page" | "header";
 
 const sizes: Record<CtaSize, string> = {
   page: "h-11 border-2 px-6",
-  header: "h-11 border-2 px-6 lg:h-9 lg:border lg:px-4",
+  header:
+    "ms-[round(var(--cta-offset),1px)] mb-[round(var(--cta-offset),1px)] h-11 border-2 px-6 font-semibold [--cta-case:none] [--cta-tracking:normal] lg:h-9 lg:border lg:px-4",
 };
 
 /**

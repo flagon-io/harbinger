@@ -42,6 +42,17 @@ The band's own pair: the band's text color as the fill, or as the outline.
 
 A second argument adds classes, such as `w-full`.
 
+## Sizes
+
+| Size     | Where                                                                                                                           |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `page`   | A page's call to action. The default.                                                                                           |
+| `header` | The site header's one button, in the header's type (sentence case, semibold): at its links' height from lg up, 44 pixels below. |
+
+The third argument picks it: `cta("primary", undefined, "header")`. A header's keeps its color, cut and edge, and
+counts the edge as part of it: it stands half the edge higher, so the button and its edge sit on the row's midline
+beside the links, and the edge's width clear of the link before it.
+
 ## Accessibility
 
 - It's a link's look: put it on an `<a>` or a `Link`, which says where it goes.
