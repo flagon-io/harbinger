@@ -128,6 +128,27 @@ const overrides: Override[] = [
     ],
   },
   {
+    id: "tile-colors",
+    ours: "styles/globals.css",
+    canaries: [
+      {
+        file: "components/ui/dropdown-menu.tsx",
+        has: /focus:\*\*:text-accent-foreground/,
+        because: "a highlighted menu item colors everything inside it with the accent's foreground",
+      },
+      {
+        file: "components/ui/select.tsx",
+        has: /focus:\*\*:text-accent-foreground/,
+        because: "a highlighted option colors everything inside it with the accent's foreground",
+      },
+      {
+        file: "components/ui/combobox.tsx",
+        has: /data-highlighted:\*\*:text-accent-foreground/,
+        because: "a highlighted combobox item colors everything inside it with the accent's foreground",
+      },
+    ],
+  },
+  {
     id: "input-otp-nonce",
     ours: "components/input-otp.tsx",
     canaries: [

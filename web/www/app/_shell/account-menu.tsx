@@ -102,7 +102,8 @@ export function AccountMenu({ account, docs }: { account: Account; docs: string 
   );
 }
 
-// Your picture in a circle, from the URL the API gave, as it gave it; your initials while it loads, or without one.
+// Your picture in a circle, from the URL the API gave, as it gave it; your initials while it loads, or without one,
+// in the brand's tint as a tile's (data-tile), so they keep their colors in any row they sit in, highlighted or not.
 export function AccountAvatar({
   account,
   className,
@@ -116,7 +117,7 @@ export function AccountAvatar({
   return (
     <Avatar className={className} data-private>
       {account.avatar_url && <AvatarImage src={account.avatar_url} alt="" />}
-      <AvatarFallback className={cn("bg-brand-tint font-medium text-brand", large ? "text-3xl" : "text-xs")}>
+      <AvatarFallback data-tile="tint" className={cn("font-medium", large ? "text-3xl" : "text-xs")}>
         {initials(account.name, account.email)}
       </AvatarFallback>
     </Avatar>

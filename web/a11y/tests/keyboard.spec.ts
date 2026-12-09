@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, type Locator, test } from "@playwright/test";
 
 import { Keyboard, focused } from "../lib/keyboard.ts";
 import { workspace } from "../lib/pages.ts";
@@ -185,6 +185,31 @@ test.describe("signed in", () => {
       await page.keyboard.press("Escape");
       await expect(dialog).toBeHidden();
       await expect.poll(async () => (await focused(page))?.name).toBe(opener);
+    });
+  }
+
+  // A highlighted menu row recolors what's inside it; a workspace's tile keeps its own colors, hovered or focused by
+  // the keyboard, in both themes.
+  for (const scheme of ["light", "dark"] as const) {
+    test(`the switcher's workspace tiles keep their colors, highlighted (${scheme})`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme: scheme });
+      await visit(page, `${origins.www}/${workspace}`);
+      const trigger = page.locator("[data-sidebar=header] [data-slot=dropdown-menu-trigger]");
+      const colors = (tile: Locator) =>
+        tile.evaluate((el) => [getComputedStyle(el).color, getComputedStyle(el).backgroundColor]);
+      const resting = await colors(trigger.locator("[data-tile]"));
+      await trigger.click();
+      const row = page
+        .getByRole("menuitem")
+        .filter({ has: page.locator("[data-tile]") })
+        .first();
+      await row.hover();
+      await expect(row).toHaveAttribute("data-highlighted", "");
+      expect(await colors(row.locator("[data-tile]")), "hovered").toEqual(resting);
+      await page.keyboard.press("ArrowDown");
+      await page.keyboard.press("ArrowUp");
+      await expect(row).toBeFocused();
+      expect(await colors(row.locator("[data-tile]")), "focused").toEqual(resting);
     });
   }
 
