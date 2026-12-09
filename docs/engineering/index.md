@@ -18,6 +18,7 @@ every change follows are in [AGENTS.md](../../AGENTS.md); the rest is here:
 | [Accessibility checks](accessibility.md)      | What checks each page's accessibility, running the checks, and allowing a known exception.      |
 | [Landing changes](landing-changes.md)         | How work gets to `main`: pull requests that pass on their own, merged as soon as they're ready. |
 | [Before real users](go-live.md)               | What's left to do before Harbinger is ready for real people.                                    |
+| [Open work](open-work.md)                     | What's decided or found but not built yet, with enough on each to start it.                     |
 
 Each page says what we have and why, beside the part of the system it describes, and changes with it. Where a choice
 waits on something, the page says what would reopen it.

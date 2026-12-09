@@ -1,0 +1,93 @@
+---
+title: Open work
+description: What's decided or found but not built yet, so anyone can pick it up from the repository on any machine.
+kind: reference
+owner: "@syntaqx"
+reviewed: 2026-12-08
+---
+
+This page lists work that's been decided on or found, and isn't built yet: enough on each item to start it without
+the conversation it came from. Launch blockers live in [Before real users](go-live.md) instead.
+
+When you leave something for later, add it here: what to do, why it waits, and where to start. When it lands, take it
+off in the same pull request.
+
+## Product
+
+### The plans' promises
+
+The plans in [Pricing](../product/pricing.md) promise things the platform doesn't do yet. Each is part of billing, so
+it's listed under [Billing](go-live.md#billing) in Before real users.
+
+### An optional step after making a workspace
+
+After /new creates a workspace, an optional, skippable step offers the packages from
+[Pricing](../product/pricing.md): Support, Assurance and Retention. Packages sell service and commitments, never
+features. Every feature is part of every workspace on every plan, SSO, SAML, 2FA and SCIM included.
+
+**Waits on:** billing. Until then, the step can only say "Talk to us", so it isn't worth a step of its own.
+
+### Single-workspace mode
+
+For self-hosting: one setting runs Harbinger as a single workspace.
+
+- `WORKSPACE_MODE=single|multi`, `multi` by default. It's checked at boot like every other setting.
+- The first person to sign up creates the one workspace and owns it. After that, the API refuses to create another.
+- After that first workspace, signing up is by invitation only.
+- The UI hides the workspace switcher, "New workspace" and Settings › Workspaces. The landing page goes to the one
+  workspace, and the marketing pages are hidden.
+- Paths stay `/<slug>/...`, so nothing else changes shape.
+- The self-hosting docs describe it.
+
+**Waits on:** nothing. It was approved, then queued behind membership, which has landed.
+
+## Engineering
+
+### An end-to-end MCP test on staging
+
+Connect a real MCP client to `mcp.useharbinger.dev`. Go through OAuth consent and call each tool. Check that a
+second workspace's data never shows up, and that `api.useharbinger.dev/mcp` answers 404 (the smoke test checks the
+last part).
+
+**Waits on:** someone at a machine with an MCP client. It's a manual check first; automate it if it finds anything.
+
+### The dev-mode error in the root layout
+
+In `make dev`, Next.js reports an error from the root layout's metadata (`generateMetadata` and `connection()`). It
+doesn't appear in production builds. Find out whether it's our code or Next's dev server, and fix it or write down
+why it's harmless.
+
+### The consent API's notes
+
+The work that built the consent page (#52 to #55) left notes on the consent API's shape that weren't written down
+anywhere durable. Reread those pull requests' descriptions, and either change the API or record why it stays as it
+is.
+
+### The API reference matches operations loosely
+
+On the docs site's API reference, a link or search for one operation, such as `post /workspaces`, also matches
+others on the same path, such as `delete /workspaces/{workspaceId}`. Matching should take the method and the whole
+path into account.
+
+## Design
+
+### Pages that scroll sideways on a phone
+
+At 375 px, these pages are wider than the screen:
+
+- `/brand/typography` is 536 px wide;
+- the carousel page in the design system is 396 px wide.
+
+The architecture page had the same problem. A long inline code span was the cause, and inline code now wraps. Look
+for the widest element on each page.
+
+### The email preview's theme toggle
+
+On the design system's Emails page, with the site in dark mode, the preview's Light and Dark buttons don't show which
+one is pressed. The toggle's pressed state needs a visible difference in both themes.
+
+### The marketing site in the new brand
+
+Once the brand foundation (tokens, faces and the mark in Acid) is on `main`, build the marketing site out to it, as
+the brand canvas shows: one streak and one acid band per page, illustrated cards, and the footer. The app stays
+restrained.

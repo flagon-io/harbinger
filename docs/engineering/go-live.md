@@ -52,3 +52,26 @@ rule someone got wrong. Each bucket can also have its own key and its own retent
 The private bucket is made with the first feature that keeps a workspace's files, not before. Its files are kept
 under the workspace's ID. The API checks membership, as it does for everything else, and hands back a link that
 expires after a few minutes. Another workspace's file is 404.
+
+## Billing
+
+Harbinger Cloud's plans ([Pricing](../product/pricing.md)) need billing before anyone can pay, and some of their
+promises need building before they're true.
+
+**Why it waits:** no one pays on staging, and production shows coming soon. The plans and the estimator are already
+published, so the model is settled and only the mechanics are left.
+
+**To do it:**
+
+1. Choose a payment provider, and keep its keys out of the code, as with every other setting.
+2. Let a workspace add a card to move from Free to Pay as you go, and remove it to move back.
+3. Meter usage against the free allowance each month, and bill Pay as you go at max($25, usage past the allowance).
+   The $25 is all usage credit.
+4. Enforce the Free ceiling: metered extras pause, and nothing is deleted. Reads, edits and export keep working.
+5. Add spend caps, $100 by default for a new Pay as you go workspace, and never below $25.
+6. Email a workspace's owners at 80% and 100% of the allowance or the cap.
+7. Apply the rate limits and automation concurrency that each plan prints, and the backup window it promises:
+   point-in-time restore for 30 days on Pay as you go.
+8. Make export free on every plan, and downgrading or leaving self-serve.
+9. Allow one Free workspace per person, counted by ownership and never by membership. A transfer that would give
+   someone a second one waits until one of the two moves to Pay as you go.
