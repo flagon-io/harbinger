@@ -754,7 +754,10 @@ func serve(ctx context.Context, getenv func(string) string, args []string, setDe
 	p := newPlatformOn(ps, sender, pwned, keys).connect(in)
 	// Single sign-on's redirect URI, one for every workspace: the app's /sso/callback.
 	redirect := cfg.Sites.AppURL("/sso/callback")
-	p.identity.WithAvatars(avatars).WithLayout(layout).WithRedirectURI(redirect).WithPasskeys(passkeys)
+	p.identity.WithAvatars(avatars).WithLayout(layout).WithRedirectURI(redirect)
+	if passkeys.On() {
+		p.identity.WithPasskeys(passkeys)
+	}
 	if secrets != nil {
 		p.tenants.WithSecrets(secrets)
 		p.webhooks.WithSecrets(secrets)

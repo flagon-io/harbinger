@@ -17,6 +17,15 @@ func TestLoadPasskeys(t *testing.T) {
 	if err != nil || p != (Passkeys{RPID: "localhost", App: "http://localhost:3002"}) {
 		t.Errorf("local, with no console: %+v, %v, want the app's host", p, err)
 	}
+	for _, raw := range []string{"none", "None"} {
+		if p, err := LoadPasskeys(env(map[string]string{"PASSKEY_RP_ID": raw}), EnvProduction, sites); err != nil ||
+			p.On() {
+			t.Errorf("%s: %+v, %v, want passkeys off", raw, p, err)
+		}
+	}
+	if p, err := LoadPasskeys(env(nil), EnvLocal, Sites{App: "http://127.0.0.1:3002"}); err != nil || p.On() {
+		t.Errorf("local, at an address: %+v, %v, want passkeys off", p, err)
+	}
 	for _, tc := range []struct {
 		name  string
 		rpID  string
@@ -26,6 +35,7 @@ func TestLoadPasskeys(t *testing.T) {
 		{"unset", "", sites, "PASSKEY_RP_ID"},
 		{"a URL", "https://useharbinger.com", sites, "PASSKEY_RP_ID"},
 		{"a single label", "com", sites, "PASSKEY_RP_ID"},
+		{"an address", "127.0.0.1", Sites{App: "http://127.0.0.1:3002"}, "PASSKEY_RP_ID"},
 		{"another domain", "example.com", sites, "APP_PUBLIC_URL"},
 		{"a domain ending the same, not by whole labels", "harbinger.com", sites, "APP_PUBLIC_URL"},
 		{"the console elsewhere", "useharbinger.com",
