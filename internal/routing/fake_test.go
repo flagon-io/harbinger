@@ -2,6 +2,7 @@ package routing
 
 import (
 	"encoding/json/v2"
+	"io"
 	"math"
 	"net/http"
 	"net/http/httptest"
@@ -69,10 +70,20 @@ func (f *fakeVROOM) server(t *testing.T) *httptest.Server {
 			return
 		}
 		var q vroomProblem
-		if err := json.UnmarshalRead(r.Body, &q); err != nil {
+		var raw struct {
+			Vehicles []map[string]any `json:"vehicles"`
+		}
+		body, _ := io.ReadAll(r.Body)
+		if json.Unmarshal(body, &q) != nil || json.Unmarshal(body, &raw) != nil {
 			w.WriteHeader(http.StatusBadRequest)
 			_, _ = w.Write([]byte(`{"code":2,"error":"Invalid JSON object."}`))
 			return
+		}
+		// As VROOM reads it, a max_tasks given as 0 takes no job at all: only one left out has no limit.
+		for i, v := range raw.Vehicles {
+			if n, ok := v["max_tasks"]; ok && n == float64(0) {
+				q.Vehicles[i].MaxTasks = -1
+			}
 		}
 		f.mu.Lock()
 		f.problems = append(f.problems, q)
@@ -99,7 +110,7 @@ func solveLikeVROOM(q vroomProblem) map[string]any {
 		done := false
 		for i, v := range q.Vehicles {
 			s := states[i]
-			if !subset(j.Skills, v.Skills) || (v.MaxTasks > 0 && len(s.steps) > v.MaxTasks) ||
+			if !subset(j.Skills, v.Skills) || (v.MaxTasks != 0 && len(s.steps) > v.MaxTasks) ||
 				(len(j.Delivery) > 0 && s.load+j.Delivery[0] > v.Capacity[0]) {
 				continue
 			}

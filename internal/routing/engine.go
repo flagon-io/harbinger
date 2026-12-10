@@ -29,20 +29,20 @@ type vroomMatrix struct {
 type vroomVehicle struct {
 	ID         int    `json:"id"`
 	StartIndex int    `json:"start_index"`
-	EndIndex   *int   `json:"end_index,omitempty"`
+	EndIndex   *int   `json:"end_index,omitzero"`
 	TimeWindow [2]int `json:"time_window"`
-	Skills     []int  `json:"skills,omitempty"`
-	Capacity   []int  `json:"capacity,omitempty"`
-	MaxTasks   int    `json:"max_tasks,omitempty"`
+	Skills     []int  `json:"skills,omitzero"`
+	Capacity   []int  `json:"capacity,omitzero"`
+	MaxTasks   int    `json:"max_tasks,omitzero"`
 }
 
 type vroomJob struct {
 	ID            int      `json:"id"`
 	LocationIndex int      `json:"location_index"`
-	Service       int      `json:"service,omitempty"`
-	TimeWindows   [][2]int `json:"time_windows,omitempty"`
-	Skills        []int    `json:"skills,omitempty"`
-	Delivery      []int    `json:"delivery,omitempty"`
+	Service       int      `json:"service,omitzero"`
+	TimeWindows   [][2]int `json:"time_windows,omitzero"`
+	Skills        []int    `json:"skills,omitzero"`
+	Delivery      []int    `json:"delivery,omitzero"`
 }
 
 type vroomProblem struct {
