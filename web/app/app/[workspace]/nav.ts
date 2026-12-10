@@ -46,7 +46,7 @@ export const workspaceGroups: readonly NavGroup<LucideIcon>[] = [
     entries: [
       { id: "apps", label: "Apps", icon: AppWindowIcon, to: { path: "apps" } },
       { id: "agents", label: "Agents and MCP", icon: BotIcon },
-      { id: "webhooks", label: "Webhooks", icon: WebhookIcon },
+      { id: "webhooks", label: "Webhooks", icon: WebhookIcon, to: { path: "webhooks" } },
     ],
   },
   // Who did what in it, and who may sign in to it: the domains it has proven it owns, and single sign-on for addresses

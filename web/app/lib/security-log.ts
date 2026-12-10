@@ -80,6 +80,10 @@ export const ACTION_SENTENCES: Readonly<Record<string, Words>> = {
   "workspace.team.member_added": (e, log) => `Added ${member(e, log)} to a team`,
   "workspace.team.member_role_changed": (e, log) => `Changed ${member(e, log, true)} role in a team`,
   "workspace.team.member_removed": (e, log) => `Removed ${member(e, log)} from a team`,
+  "workspace.webhook.created": () => "Added a webhook",
+  "workspace.webhook.updated": () => "Changed a webhook",
+  "workspace.webhook.deleted": () => "Removed a webhook",
+  "workspace.webhook.secret_rotated": () => "Rotated a webhook's secret",
 };
 
 /** An event in words: its action's sentence, or, for one the app doesn't know yet, its name. */
@@ -108,6 +112,7 @@ export const ACTION_AREAS: readonly { prefix: string; label: string }[] = [
   { prefix: "workspace.ownership", label: "Ownership" },
   { prefix: "workspace.payment_method", label: "Payment methods" },
   { prefix: "workspace.team", label: "Teams" },
+  { prefix: "workspace.webhook", label: "Webhooks" },
 ];
 
 /** An action, or the start of one at a dot, as the API takes it. */

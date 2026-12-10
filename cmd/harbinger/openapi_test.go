@@ -88,6 +88,8 @@ var publicOperations = map[string]bool{
 	"create-sign-up":      true,
 	"create-session":      true,
 	"list-scopes":         true, // what a token can hold, before anyone makes one
+	// What a webhook can be sent, before anyone adds one: the same for everyone.
+	"list-webhook-event-types": true,
 	// The payment provider's, proven by its signature over the event, not by a credential.
 	"create-billing-event": true,
 }

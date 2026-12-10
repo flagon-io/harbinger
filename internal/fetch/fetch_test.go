@@ -3,6 +3,7 @@ package fetch
 import (
 	"context"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
@@ -107,5 +108,52 @@ func TestGetRefuses(t *testing.T) {
 		if _, err := tc.f.Get(t.Context(), tc.url); !errors.Is(err, ErrRefused) {
 			t.Errorf("%s: %v, want refused", tc.name, err)
 		}
+		if _, err := tc.f.Post(t.Context(), tc.url, nil, []byte(`{}`)); !errors.Is(err, ErrRefused) {
+			t.Errorf("%s, posting: %v, want refused", tc.name, err)
+		}
+	}
+}
+
+// A POST carries its caller's body and headers, and is guarded as a GET is: a redirect is its answer, never followed,
+// and a body past the limit is refused, or, by a fetcher that truncates, cut there.
+func TestPost(t *testing.T) {
+	t.Parallel()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		switch r.URL.Path {
+		case "/hook":
+			if r.Method != http.MethodPost || r.Header.Get("Webhook-Id") != "msg_1" || string(body) != `{"a":1}` ||
+				r.Header.Get("Cookie") != "" {
+				w.WriteHeader(http.StatusBadRequest)
+				return
+			}
+			w.WriteHeader(http.StatusNoContent)
+		case "/redirect":
+			http.Redirect(w, r, "http://169.254.169.254/latest/meta-data", http.StatusTemporaryRedirect)
+		case "/large":
+			_, _ = w.Write([]byte(strings.Repeat("a", 101)))
+		}
+	}))
+	defer srv.Close()
+	port := srv.URL[strings.LastIndex(srv.URL, ":"):]
+	at := func(path string) string { return "http://receiver.example" + port + path }
+	header := http.Header{"Content-Type": {"application/json"}, "webhook-id": {"msg_1"}}
+
+	if res, err := local(time.Second).Post(t.Context(), at("/hook"), header, []byte(`{"a":1}`)); err != nil ||
+		res.Status != http.StatusNoContent {
+		t.Fatalf("a delivery: %+v, %v", res, err)
+	}
+	if res, err := local(time.Second).Post(t.Context(), at("/redirect"), header, []byte(`{}`)); err != nil ||
+		res.Status != http.StatusTemporaryRedirect {
+		t.Errorf("a redirect: %+v, %v, want its answer, never followed", res, err)
+	}
+	if _, err := local(time.Second).Post(t.Context(), at("/large"), header, []byte(`{}`)); !errors.Is(err, ErrTooLarge) {
+		t.Errorf("past the limit: %v", err)
+	}
+	f := local(time.Second)
+	f.Truncate = true
+	res, err := f.Post(t.Context(), at("/large"), header, []byte(`{}`))
+	if err != nil || !res.Truncated || len(res.Body) != 100 {
+		t.Errorf("past the limit, truncating: %+v, %v", res, err)
 	}
 }

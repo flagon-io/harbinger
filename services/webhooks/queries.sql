@@ -1,0 +1,145 @@
+-- Every query but the queue's runs in a workspace's tenant (database.InTenant), so it never names one: row-level
+-- security keeps it to the workspace's rows.
+
+-- name: LockEndpoints :exec
+-- One of a workspace's adds at a time, from the count to the new endpoint, so two at once can't both count under the
+-- limit: the transaction's lock, released with it.
+SELECT pg_advisory_xact_lock(hashtextextended('webhooks.endpoints:' || current_setting('app.tenant_id'), 0));
+
+-- name: CountEndpoints :one
+SELECT count(*) FROM webhooks.endpoints;
+
+-- name: CreateEndpoint :one
+INSERT INTO webhooks.endpoints (url, description, active, event_types, created_by)
+VALUES (@url, @description, @active, @event_types, @created_by)
+RETURNING *;
+
+-- name: ListEndpoints :many
+-- Newest first, a page after the cursor's endpoint (keyset pagination).
+SELECT * FROM webhooks.endpoints
+WHERE sqlc.narg(after)::uuid IS NULL OR id < sqlc.narg(after)::uuid
+ORDER BY id DESC
+LIMIT @row_limit;
+
+-- name: GetEndpoint :one
+SELECT * FROM webhooks.endpoints WHERE id = @id;
+
+-- name: UpdateEndpoint :one
+UPDATE webhooks.endpoints
+SET url = coalesce(sqlc.narg(url), url),
+    description = coalesce(sqlc.narg(description), description),
+    active = coalesce(sqlc.narg(active), active),
+    event_types = coalesce(sqlc.narg(event_types)::text[], event_types),
+    updated_at = now()
+WHERE id = @id
+RETURNING *;
+
+-- name: DeleteEndpoint :execrows
+DELETE FROM webhooks.endpoints WHERE id = @id;
+
+-- name: CreateSecret :one
+INSERT INTO webhooks.secrets (endpoint_id, secret) VALUES (@endpoint_id, @secret)
+RETURNING *;
+
+-- name: DropRetiringSecrets :exec
+-- A rotation's first step: a secret already on its way out stops at once, so at most two sign at a time.
+DELETE FROM webhooks.secrets WHERE endpoint_id = @endpoint_id AND expires_at IS NOT NULL;
+
+-- name: RetireCurrentSecret :one
+-- A rotation's second: the current secret keeps signing until expires_at, beside the new one.
+UPDATE webhooks.secrets SET expires_at = @expires_at::timestamptz
+WHERE endpoint_id = @endpoint_id AND expires_at IS NULL
+RETURNING *;
+
+-- name: LiveSecrets :many
+-- The secrets that sign an endpoint's deliveries now, or every listed endpoint's: the current one, and one being
+-- retired until it expires. Newest first.
+SELECT * FROM webhooks.secrets
+WHERE endpoint_id = ANY(@endpoint_ids::uuid[]) AND (expires_at IS NULL OR expires_at > @now::timestamptz)
+ORDER BY endpoint_id, id DESC;
+
+-- name: CreateDelivery :one
+INSERT INTO webhooks.deliveries (endpoint_id, event_id, event_type, payload, redelivery_of, next_attempt_at)
+VALUES (@endpoint_id, @event_id, @event_type, @payload, sqlc.narg(redelivery_of), @next_attempt_at)
+RETURNING *;
+
+-- name: Enqueue :exec
+-- Puts a delivery on the worker's schedule, in the transaction's own workspace: never one a caller names.
+INSERT INTO webhooks.queue (delivery_id, workspace_id, due_at)
+VALUES (@delivery_id, current_setting('app.tenant_id')::uuid, @due_at)
+ON CONFLICT (delivery_id) DO UPDATE SET due_at = excluded.due_at;
+
+-- name: ListDeliveries :many
+-- An endpoint's deliveries, newest first, a page after the cursor's.
+SELECT * FROM webhooks.deliveries
+WHERE endpoint_id = @endpoint_id AND (sqlc.narg(after)::uuid IS NULL OR id < sqlc.narg(after)::uuid)
+ORDER BY id DESC
+LIMIT @row_limit;
+
+-- name: GetDelivery :one
+SELECT * FROM webhooks.deliveries WHERE endpoint_id = @endpoint_id AND id = @id;
+
+-- name: LastAttempts :many
+-- Each listed delivery's latest attempt.
+SELECT DISTINCT ON (delivery_id) * FROM webhooks.attempts
+WHERE delivery_id = ANY(@delivery_ids::uuid[])
+ORDER BY delivery_id, id DESC;
+
+-- name: Attempts :many
+-- A delivery's attempts, first to last.
+SELECT * FROM webhooks.attempts WHERE delivery_id = @delivery_id ORDER BY id;
+
+-- name: PruneDeliveries :exec
+-- Clears a few of the workspace's deliveries past keeping, oldest first, their attempts with them: a few at a time,
+-- as each new delivery is made, so the work is spread rather than left to pile up.
+DELETE FROM webhooks.deliveries
+WHERE id IN (SELECT d.id FROM webhooks.deliveries d WHERE d.created_at < @before ORDER BY d.created_at LIMIT 10);
+
+-- name: UnqueuePending :exec
+-- Takes an endpoint's pending deliveries off the schedule: it's been switched off.
+DELETE FROM webhooks.queue
+WHERE delivery_id IN (SELECT d.id FROM webhooks.deliveries d WHERE d.endpoint_id = @endpoint_id AND d.state = 'pending');
+
+-- name: FailPending :exec
+-- Ends an endpoint's pending deliveries as failed: it's been switched off, so they won't be sent.
+UPDATE webhooks.deliveries SET state = 'failed', next_attempt_at = NULL, updated_at = now()
+WHERE endpoint_id = @endpoint_id AND state = 'pending';
+
+-- name: ClaimDue :many
+-- The worker's claim, across workspaces: up to row_limit deliveries due by now, each leased until lease_until, so no
+-- other worker claims it meanwhile. SKIP LOCKED passes over rows another worker is claiming this moment; the lease,
+-- committed with the claim, keeps them from being due again until it ends, when a worker that stopped mid-send has
+-- its deliveries claimed again. Deployed, it claims from every workspace; only tests, which share a database side by
+-- side, name the workspaces theirs are in.
+UPDATE webhooks.queue q SET due_at = @lease_until
+WHERE q.delivery_id IN (
+  SELECT due.delivery_id FROM webhooks.queue due
+  WHERE due.due_at <= @now
+    AND (sqlc.narg(workspace_ids)::uuid[] IS NULL OR due.workspace_id = ANY(sqlc.narg(workspace_ids)::uuid[]))
+  ORDER BY due.due_at
+  LIMIT @row_limit
+  FOR UPDATE SKIP LOCKED)
+RETURNING q.delivery_id, q.workspace_id;
+
+-- name: DeliveryToSend :one
+-- A claimed delivery, in its workspace, with where it goes.
+SELECT sqlc.embed(d), e.url, e.active
+FROM webhooks.deliveries d
+JOIN webhooks.endpoints e ON e.tenant_id = d.tenant_id AND e.id = d.endpoint_id
+WHERE d.id = @id;
+
+-- name: CreateAttempt :one
+INSERT INTO webhooks.attempts (delivery_id, attempted_at, request_headers, response_status, response_headers,
+  response_body, response_body_truncated, duration_ms, outcome, error)
+VALUES (@delivery_id, @attempted_at, @request_headers, sqlc.narg(response_status), sqlc.narg(response_headers),
+  sqlc.narg(response_body), @response_body_truncated, @duration_ms, @outcome, sqlc.narg(error))
+RETURNING *;
+
+-- name: SettleDelivery :exec
+-- Where a delivery stands after an attempt: pending with its next due, or done.
+UPDATE webhooks.deliveries
+SET state = @state, attempts = @attempts, next_attempt_at = sqlc.narg(next_attempt_at), updated_at = now()
+WHERE id = @id;
+
+-- name: Unqueue :exec
+DELETE FROM webhooks.queue WHERE delivery_id = @delivery_id;

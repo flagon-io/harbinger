@@ -371,11 +371,11 @@ test.describe("signed in", () => {
   test("a workspace's sidebar links what's built and lists what's coming", async ({ page }) => {
     await visit(page, `${origins.app}/${workspace}`);
     const nav = page.getByRole("navigation", { name: "Workspace" });
-    for (const name of ["Overview", "Members", "Invitations", "Teams"]) {
+    for (const name of ["Overview", "Members", "Invitations", "Teams", "Webhooks"]) {
       await expect(nav.getByRole("link", { name, exact: true })).toBeVisible();
     }
     const soon = nav.locator("[data-soon]");
-    expect(await soon.count()).toBeGreaterThan(3);
+    expect(await soon.count()).toBeGreaterThan(0);
     for (const item of await soon.all()) {
       await expect(item).toContainText(/, coming soon/);
       await expect(item.locator("a, button, [tabindex]")).toHaveCount(0);
@@ -387,8 +387,8 @@ test.describe("signed in", () => {
     await page.getByRole("button", { name: "Collapse sidebar" }).click();
     await page.getByRole("link", { name: "Members", exact: true }).hover();
     await expect(page.locator("[data-slot=tooltip-content]", { hasText: /^Members$/ })).toBeVisible();
-    await nav.locator("[data-soon]").filter({ hasText: "Webhooks" }).hover();
-    await expect(page.locator("[data-slot=tooltip-content]", { hasText: "Webhooks, coming soon" })).toBeVisible();
+    await nav.locator("[data-soon]").filter({ hasText: "Agents and MCP" }).hover();
+    await expect(page.locator("[data-slot=tooltip-content]", { hasText: "Agents and MCP, coming soon" })).toBeVisible();
     await page.getByRole("button", { name: "Expand sidebar" }).click();
   });
 
