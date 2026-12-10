@@ -82,7 +82,7 @@ func (s *Service) registerConnections(api huma.API) {
 			"consent page, by OAuth with PKCE), and `binding`, which the browser keeps and the callback sends back, " +
 			"so only the browser that started it finishes it, within 10 minutes. `connection_id` may name the " +
 			"connection to make (an ID the caller chose, for working offline) or one to connect again. A connector " +
-			"not configured on this server is 422.",
+			"that isn't `available` on this server is 422, with the catalog's reason and what its operator sets.",
 	}), s.requestConnection)
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "create-workspace-connection-callback", Security: auth.SessionOnly(),
@@ -360,9 +360,8 @@ func (s *Service) requestConnection(ctx context.Context, in *requestInput) (*req
 		return nil, httpapi.NewError(http.StatusUnprocessableEntity, "There's no such connector.",
 			&huma.ErrorDetail{Location: "body.connector", Message: "There's no such connector.", Value: in.Body.Connector})
 	}
-	if !s.configured(c) {
-		return nil, httpapi.NewError(http.StatusUnprocessableEntity, c.Name+" isn't configured on this server: its "+
-			"operator needs to set up its OAuth app before anyone can connect it.")
+	if why := s.availability(c); why != nil {
+		return nil, notAvailable(c, why)
 	}
 	if s.secrets == nil || s.redirect == "" {
 		return nil, httpapi.Unavailable("Connecting accounts isn't available on this server just now.")
@@ -475,8 +474,12 @@ func (s *Service) callback(ctx context.Context, in *callbackInput) (*callbackOut
 		return nil, errManagersOnly
 	}
 	c, ok := connectorBySlug(req.Connector)
-	if !ok || !s.configured(c) {
-		return nil, callbackError(c.Name + " isn't configured on this server.")
+	if !ok {
+		return nil, callbackError("That connector is no longer on this server.")
+	}
+	if why := s.availability(c); why != nil {
+		return nil, callbackError(c.Name + " can't be connected: it's " + strings.ToLower(why.Reason[:1]) +
+			why.Reason[1:] + ".")
 	}
 	verifier, err := s.open(m.Workspace, req.ID, purposeVerifier, req.SealedVerifier)
 	if err != nil {

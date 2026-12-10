@@ -151,9 +151,8 @@ func (s *Service) run(ctx context.Context, workspace uuid.UUID, r conn, c Connec
 			Summary: c.Name + " isn't working: " + strings.ToLower(steps[i].Title[:1]) + steps[i].Title[1:] +
 				" failed. " + msg + " " + fix}
 	}
-	if !s.configured(c) {
-		return fail("This server doesn't have "+providerName(c)+"'s OAuth app.",
-			"Its operator needs to set it up (the self-hosting guide's Connectors page).")
+	if why := s.availability(c); why != nil {
+		return fail(why.Reason+": this server doesn't have "+providerName(c)+"'s OAuth app.", why.Note)
 	}
 	pass("This server has " + providerName(c) + "'s OAuth app.")
 
