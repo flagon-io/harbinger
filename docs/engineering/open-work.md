@@ -155,7 +155,10 @@ Five designs, in this order, each following the page's
 
 Beside them, designed in [Time, place and money](time-place-money.md): the values of time, place and money every
 field type uses, the `places` service, and the entity on every money record, with
-[its delivery plan](time-place-money.md#delivery-plan).
+[its delivery plan](time-place-money.md#delivery-plan). And in [Locale and offline sync](locale-and-offline.md):
+languages, formats and translations as data, the offline sync contract, and
+[what the API offers from day one](locale-and-offline.md#what-the-api-offers-from-day-one), which comes with the first
+object.
 
 **Waits on:** nothing. Configuration as versioned data is decided with the first
 ([versioned configuration](objects-and-fields.md#configuration-is-versioned-data)), since it shapes how every
