@@ -15,7 +15,7 @@ ACTIONLINT ?= MSYS_NO_PATHCONV=1 docker run --rm -v "$$(pwd -W 2>/dev/null || pw
 # govulncheck reports the known vulnerabilities the Go code calls, at a pinned version, so nobody installs it.
 GOVULNCHECK ?= go run golang.org/x/vuln/cmd/govulncheck@v1.10.0
 
-.PHONY: help setup install up down dev dev-api dev-www dev-app dev-docs migrate seed seed-missing generate generate-check \
+.PHONY: help setup install up routing down dev dev-api dev-www dev-app dev-docs migrate seed seed-missing generate generate-check \
 	test test-go test-race test-split test-web test-scripts test-web-node test-web-types lint lint-go lint-web lint-actions vulncheck fmt build build-go build-web budgets theme-flash a11y self-host-check stale-docs actions-lock smoke
 
 ## help: list the targets
@@ -35,9 +35,13 @@ install:
 up:
 	docker compose up -d --wait
 
-## down: stop them, keeping their data (docker compose down -v drops it)
+## routing: start the routing engine too, Valhalla on :8002 and its solver on :3100 (docs/engineering/routing.md)
+routing:
+	docker compose --profile routing up -d --wait
+
+## down: stop them, the routing engine included, keeping their data (docker compose down -v drops it)
 down:
-	docker compose down
+	docker compose --profile routing down
 
 ## dev: run the API (:8080), www (:3000), the app (:3002) and the docs (:3001) together; Ctrl+C stops them all
 dev:

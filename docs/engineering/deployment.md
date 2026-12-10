@@ -38,16 +38,18 @@ a workflow to create and destroy them per pull request.
 
 ## What runs where
 
-| App                         | What                        | Address                                                                                         |
-| --------------------------- | --------------------------- | ----------------------------------------------------------------------------------------------- |
-| `harbinger-staging-api`     | The API, and its MCP server | `https://api.useharbinger.dev` and `https://mcp.useharbinger.dev`, and Flycast for the web apps |
-| `harbinger-staging-www`     | The public site             | `https://useharbinger.dev` (and `www.`)                                                         |
-| `harbinger-staging-app`     | The signed-in product       | `https://app.useharbinger.dev`                                                                  |
-| `harbinger-staging-docs`    | The documentation site      | `https://docs.useharbinger.dev`                                                                 |
-| `harbinger-production-api`  | The API, and its MCP server | `https://api.useharbinger.com` and `https://mcp.useharbinger.com`, and Flycast for the web apps |
-| `harbinger-production-www`  | The public site             | `https://useharbinger.com` (and `www.`)                                                         |
-| `harbinger-production-app`  | The signed-in product       | `https://app.useharbinger.com`                                                                  |
-| `harbinger-production-docs` | The documentation site      | `https://docs.useharbinger.com`                                                                 |
+| App                                | What                                         | Address                                                                                         |
+| ---------------------------------- | -------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| `harbinger-staging-api`            | The API, and its MCP server                  | `https://api.useharbinger.dev` and `https://mcp.useharbinger.dev`, and Flycast for the web apps |
+| `harbinger-staging-www`            | The public site                              | `https://useharbinger.dev` (and `www.`)                                                         |
+| `harbinger-staging-app`            | The signed-in product                        | `https://app.useharbinger.dev`                                                                  |
+| `harbinger-staging-docs`           | The documentation site                       | `https://docs.useharbinger.dev`                                                                 |
+| `harbinger-staging-routing`        | The routing engine's travel times (Valhalla) | Flycast alone: `http://harbinger-staging-routing.flycast`                                       |
+| `harbinger-staging-routing-solver` | The routing engine's solver (VROOM)          | Flycast alone: `http://harbinger-staging-routing-solver.flycast`                                |
+| `harbinger-production-api`         | The API, and its MCP server                  | `https://api.useharbinger.com` and `https://mcp.useharbinger.com`, and Flycast for the web apps |
+| `harbinger-production-www`         | The public site                              | `https://useharbinger.com` (and `www.`)                                                         |
+| `harbinger-production-app`         | The signed-in product                        | `https://app.useharbinger.com`                                                                  |
+| `harbinger-production-docs`        | The documentation site                       | `https://docs.useharbinger.com`                                                                 |
 
 Each app's config is `.deploy/fly/<environment>/<app>.fly.toml`.
 
@@ -59,6 +61,16 @@ Everything runs in `iad` on the smallest Machines (`shared-cpu-1x`: 256 MB for t
 stopped when idle and started on the next request: one Machine each in staging, two in production. At rest both cost
 next to nothing; the first request after a quiet spell waits a few seconds while a Machine starts. At launch,
 production keeps one running (`min_machines_running = 1`).
+
+The [routing engine](routing.md)'s two apps are private: deployed with `--flycast --no-public-ips`, they have no
+public address, and only the API reaches them, over Flycast. They run on the smallest Machines too (512 MB for
+Valhalla, 256 MB for the solver), none kept running: the first plan after a quiet spell waits a second or two while
+they start. They're staging's alone until launch: production's configs are in `.deploy/fly/production/`, but its apps
+aren't created, and production's API orders routes on straight lines (`ROUTING_TRAVEL_URL = "none"`). Their images
+change only with their own files, so they're built and deployed by their own workflow,
+[`routing.yml`](../../.github/workflows/routing.yml), not with every commit: on a push to `main` that changes them,
+weekly for the base images' patches, and by hand. It smoke-tests from the API's Machine, over the private network:
+`harbinger routing check` asks Valhalla for a matrix and VROOM for a solve.
 
 Fly checks the API's Machines at `/readyz`, and the web apps' at their liveness probe, `/livez`, which answers
 from the server alone and never calls the API: an API outage never fails their checks or gets them restarted. It's
@@ -323,7 +335,12 @@ fly apps create harbinger-staging-api --org flagon
 fly apps create harbinger-staging-www --org flagon
 fly apps create harbinger-staging-app --org flagon
 fly apps create harbinger-staging-docs --org flagon
+fly apps create harbinger-staging-routing --org flagon
+fly apps create harbinger-staging-routing-solver --org flagon
 ```
+
+The routing engine's two apps get no public address: their deploys pass `--flycast --no-public-ips`, which allocates
+the Flycast one.
 
 Then the API's addresses: public ones for `api.useharbinger.dev`, and a Flycast one for the app (its deploys pass
 `--flycast` too, which allocates it if it's missing):
@@ -338,12 +355,14 @@ fly ips allocate-v6 --private --app harbinger-staging-api
 
 Each app gets a deploy token of its own, able to deploy that app and nothing else, stored as a GitHub Actions secret:
 
-| Secret                          | Token                                                            |
-| ------------------------------- | ---------------------------------------------------------------- |
-| `FLY_DEPLOY_TOKEN_STAGING_API`  | `fly tokens create deploy --app harbinger-staging-api -x 8760h`  |
-| `FLY_DEPLOY_TOKEN_STAGING_WWW`  | `fly tokens create deploy --app harbinger-staging-www -x 8760h`  |
-| `FLY_DEPLOY_TOKEN_STAGING_APP`  | `fly tokens create deploy --app harbinger-staging-app -x 8760h`  |
-| `FLY_DEPLOY_TOKEN_STAGING_DOCS` | `fly tokens create deploy --app harbinger-staging-docs -x 8760h` |
+| Secret                                    | Token                                                                      |
+| ----------------------------------------- | -------------------------------------------------------------------------- |
+| `FLY_DEPLOY_TOKEN_STAGING_API`            | `fly tokens create deploy --app harbinger-staging-api -x 8760h`            |
+| `FLY_DEPLOY_TOKEN_STAGING_WWW`            | `fly tokens create deploy --app harbinger-staging-www -x 8760h`            |
+| `FLY_DEPLOY_TOKEN_STAGING_APP`            | `fly tokens create deploy --app harbinger-staging-app -x 8760h`            |
+| `FLY_DEPLOY_TOKEN_STAGING_DOCS`           | `fly tokens create deploy --app harbinger-staging-docs -x 8760h`           |
+| `FLY_DEPLOY_TOKEN_STAGING_ROUTING`        | `fly tokens create deploy --app harbinger-staging-routing -x 8760h`        |
+| `FLY_DEPLOY_TOKEN_STAGING_ROUTING_SOLVER` | `fly tokens create deploy --app harbinger-staging-routing-solver -x 8760h` |
 
 Production's are the same, `FLY_DEPLOY_TOKEN_PRODUCTION_*`. Promoting reads the image with the staging app's token
 and writes it with the production app's, so no token can reach more than its one app.
