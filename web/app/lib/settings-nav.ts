@@ -72,11 +72,11 @@ export function workspaceSettingsGroups(slug: string, { billing }: { billing: bo
       sections: [
         { label: "Authentication security", icon: "authentication", href: `${base}/security` },
         { label: "Verified domains", icon: "domains", href: `${base}/domains` },
-        { label: "Directory sync", icon: "directory" },
+        { label: "Directory sync", icon: "directory", href: `${base}/directory-sync` },
       ],
     },
     // What else reaches it: apps members have let in, apps installed on it, its own access tokens and how long any
-    // token may be made to reach it, AI agents.
+    // token may be made to reach it, and the AI agents members connect through the MCP server.
     {
       title: "Third-party access",
       sections: [
@@ -84,7 +84,7 @@ export function workspaceSettingsGroups(slug: string, { billing }: { billing: bo
         { label: "Installed apps", icon: "installed-apps", href: `${base}/installed-apps` },
         { label: "Access tokens", icon: "tokens", href: `${base}/access-tokens` },
         { label: "Token lifetime", icon: "token-lifetime", href: `${base}/token-lifetime` },
-        { label: "Agents and MCP", icon: "agents" },
+        { label: "Agents and MCP", icon: "agents", href: `${base}/agents` },
       ],
     },
     // Its records: who did what in it, and everything it holds, to take out as an archive or bring one in.

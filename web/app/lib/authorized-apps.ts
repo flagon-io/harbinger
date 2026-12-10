@@ -25,6 +25,9 @@ export type AuthorizedApp = {
   last_used_at: string | null;
 };
 
+/** A server an app signs in to, as the API names it: the REST API, or the MCP server. */
+export type AppServer = "api" | "mcp";
+
 /** A member's authorization of an app that reaches a workspace, as its owners and admins see it. */
 export type WorkspaceAuthorizedApp = {
   id: string;
@@ -34,7 +37,25 @@ export type WorkspaceAuthorizedApp = {
   workspace_mode: "all" | "selected";
   created_at: string;
   last_used_at: string | null;
+  /** the servers it has signed in to as them, A to Z: none until it first does */
+  resources: AppServer[];
 };
+
+/**
+ * The API's path of the apps reaching a workspace (GET /workspaces/{id}/authorized-apps), up to 100 a page, from the
+ * start or at a page's cursor: every one, or only those that have signed in to a server (`mcp`: its AI agents and
+ * other MCP clients).
+ */
+export function workspaceAppsPath(workspaceId: string, cursor: string | string[] | undefined, server?: AppServer) {
+  const q = new URLSearchParams({ limit: "100" });
+  if (server) {
+    q.set("resource", server);
+  }
+  if (typeof cursor === "string" && cursor !== "") {
+    q.set("cursor", cursor);
+  }
+  return `/workspaces/${encodeURIComponent(workspaceId)}/authorized-apps?${q}`;
+}
 
 /** The orders a person's apps can be listed in, as the API names them, the default first. */
 export const APP_SORTS = [

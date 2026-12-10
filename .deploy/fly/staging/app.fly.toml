@@ -15,6 +15,10 @@ kill_timeout = 15
   SITE_PUBLIC_URL = "https://useharbinger.dev"
   APP_PUBLIC_URL = "https://app.useharbinger.dev"
   DOCS_PUBLIC_URL = "https://docs.useharbinger.dev"
+  # The API's and its MCP server's public addresses, which settings show for other systems to reach: a workspace's
+  # SCIM endpoint, and where AI agents connect.
+  API_PUBLIC_URL = "https://api.useharbinger.dev"
+  MCP_PUBLIC_URL = "https://mcp.useharbinger.dev"
   # The domain the cookies its sites share are set on: the theme chosen, and the hint that someone's signed in.
   COOKIE_DOMAIN = "useharbinger.dev"
   # The policies the sign-up form and the fine print link to: Flagon's, on www.
