@@ -204,8 +204,8 @@ position, never its value.
 ## The smoke tests
 
 [`scripts/smoke.sh`](../../scripts/smoke.sh) (`make smoke ENV=staging`) checks an environment over its public addresses:
-the API's probes, each web app's liveness probe, `www.` redirecting to the bare domain, and `noindex` everywhere but
-production. Then, by whether the
+the API's probes, each web app's liveness probe, `www.` redirecting to the bare domain, `noindex` on the API in every environment, and on the web apps everywhere
+but production. Then, by whether the
 environment's fly.toml says it's coming soon:
 
 - **Open** (staging): the API's root and OpenAPI document; the MCP server's host, with its landing page, its 401
@@ -765,7 +765,8 @@ After step 4, revert that pull request first (`report`, `Fly-Client-IP`), then t
 ## Staging stays out of search
 
 Every response from www, the app and the docs outside production carries `X-Robots-Tag: noindex`, set from `APP_ENV`
-when the app runs. robots.txt never disallows crawling, since a crawler that can't fetch a page never reads its `noindex`.
+when the app runs. The API carries it in every environment, production's included, since nothing it serves is meant for
+search. robots.txt never disallows crawling, since a crawler that can't fetch a page never reads its `noindex`.
 Signing up on staging will be by invitation only, once there's sign-up.
 
 ## What GitHub's free plan gives us

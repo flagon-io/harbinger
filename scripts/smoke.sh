@@ -120,7 +120,8 @@ expect_header() {
 
 echo "Smoke-testing $environment ($domain), $([ "$closed" = true ] && echo "coming soon" || echo open)"
 
-# Every environment: the probes, the bare domain as the address, and noindex everywhere but production.
+# Every environment: the probes, the bare domain as the address, noindex on the API always, and on the web apps
+# everywhere but production.
 for probe in healthz livez readyz; do
   expect "$api/$probe" 200 ok
 done
@@ -133,6 +134,7 @@ expect "$app/readyz" 200 ok
 # The wordmark every email shows, served from www's public/ (open while coming soon: emails go out regardless).
 expect "$www/brand/email/wordmark-void-on-bone@2x.png" 200
 expect_redirect "https://www.$domain/somewhere?x=1" 308 "$www/somewhere?x=1"
+expect_header "$api/livez" X-Robots-Tag present
 if [ "$environment" = production ]; then
   expect_header "$www/" X-Robots-Tag absent
 else
