@@ -47,7 +47,7 @@ SELECT (SELECT count(*) FROM tenants.memberships m WHERE m.tenant_id = tenants.c
         WHERE i.tenant_id = tenants.current_tenant() AND i.expires_at > now())::bigint AS invitations;
 
 -- name: AddMember :exec
--- Into the transaction's workspace.
+-- Into the transaction's workspace, with the ID given, or a new one: a client may name what it creates.
 INSERT INTO tenants.memberships (user_id, role) VALUES (@user_id, @role);
 
 -- name: MemberWorkspaces :many
@@ -428,7 +428,7 @@ RETURNING *;
 -- The transaction's workspace's teams (teams.go), by name, a page at a time (keyset, by the (lower(name), id) it
 -- returns as sort_name), each with how many are in it and the caller's role in it (null: not in it). Given slugs, only
 -- those; given a query, only those whose name or slug contains it, however it's cased.
-SELECT t.id, t.slug, t.name, t.description, t.created_at, lower(t.name)::text AS sort_name,
+SELECT t.id, t.slug, t.name, t.description, t.created_at, t.version, lower(t.name)::text AS sort_name,
        (SELECT count(*) FROM tenants.team_members c
         WHERE c.tenant_id = t.tenant_id AND c.team_id = t.id)::bigint AS member_count,
        me.role AS caller_role
@@ -445,7 +445,7 @@ LIMIT @row_limit;
 
 -- name: Team :one
 -- One of the transaction's workspace's teams, by its ID, as Teams shows it.
-SELECT t.id, t.slug, t.name, t.description, t.created_at,
+SELECT t.id, t.slug, t.name, t.description, t.created_at, t.version,
        (SELECT count(*) FROM tenants.team_members c
         WHERE c.tenant_id = t.tenant_id AND c.team_id = t.id)::bigint AS member_count,
        me.role AS caller_role
@@ -454,22 +454,32 @@ LEFT JOIN tenants.team_members me ON me.tenant_id = t.tenant_id AND me.team_id =
 WHERE t.tenant_id = tenants.current_tenant() AND t.id = @id;
 
 -- name: CreateTeam :one
--- Into the transaction's workspace.
-INSERT INTO tenants.teams (slug, name, description) VALUES (@slug, @name, sqlc.narg(description))
+-- Into the transaction's workspace, with the ID given, or a new one: a client may name what it creates.
+INSERT INTO tenants.teams (id, slug, name, description, create_digest)
+VALUES (coalesce(sqlc.narg(id)::uuid, uuidv7()), @slug, @name, sqlc.narg(description), @create_digest)
 RETURNING *;
+
+-- name: TeamCreateDigest :one
+-- What a team of the transaction's workspace was made with, by its ID: to tell a create retried with its client-made
+-- ID from another naming the same ID.
+SELECT create_digest FROM tenants.teams WHERE tenant_id = tenants.current_tenant() AND id = @id;
 
 -- name: UpdateTeam :one
 -- A team's new name, slug or description, each left as it is when not given; set_description says whether
--- description is given, null removing it.
+-- description is given, null removing it. Each change is the team's next version; given the version expected (If-Match),
+-- only a team still at it changes, and none comes back otherwise.
 UPDATE tenants.teams
 SET name = coalesce(sqlc.narg(name), name), slug = coalesce(sqlc.narg(slug), slug),
-    description = CASE WHEN @set_description::boolean THEN sqlc.narg(description) ELSE description END
+    description = CASE WHEN @set_description::boolean THEN sqlc.narg(description) ELSE description END,
+    version = version + 1
 WHERE tenant_id = tenants.current_tenant() AND id = @id
+  AND (sqlc.narg(expected)::integer IS NULL OR version = sqlc.narg(expected)::integer)
 RETURNING *;
 
 -- name: DeleteTeam :execrows
--- A team, and with it who was in it.
-DELETE FROM tenants.teams WHERE tenant_id = tenants.current_tenant() AND id = @id;
+-- A team, and with it who was in it; given the version expected (If-Match), only a team still at it.
+DELETE FROM tenants.teams WHERE tenant_id = tenants.current_tenant() AND id = @id
+  AND (sqlc.narg(expected)::integer IS NULL OR version = sqlc.narg(expected)::integer);
 
 -- name: TeamMembers :many
 -- A team's members, by when they were added, a page at a time (keyset), LIMIT one past the page.
@@ -900,7 +910,7 @@ ORDER BY id
 LIMIT @row_limit;
 
 -- name: ExportTeams :many
-SELECT id, slug, name, description, created_at FROM tenants.teams
+SELECT id, slug, name, description, created_at, version FROM tenants.teams
 WHERE tenant_id = tenants.current_tenant() AND (sqlc.narg(after)::uuid IS NULL OR id > sqlc.narg(after)::uuid)
 ORDER BY id
 LIMIT @row_limit;
@@ -939,6 +949,12 @@ WHERE tenant_id = tenants.current_tenant() AND (sqlc.narg(after)::uuid IS NULL O
 ORDER BY id
 LIMIT @row_limit;
 
+-- name: ExportLegalHolds :many
+SELECT * FROM tenants.legal_holds
+WHERE tenant_id = tenants.current_tenant() AND (sqlc.narg(after)::uuid IS NULL OR id > sqlc.narg(after)::uuid)
+ORDER BY id
+LIMIT @row_limit;
+
 -- name: ImportTeamByID :one
 -- One of the transaction's workspace's teams, by its ID: what an import's row of it became.
 SELECT id, slug, name, description FROM tenants.teams WHERE tenant_id = tenants.current_tenant() AND id = @id;
@@ -946,3 +962,40 @@ SELECT id, slug, name, description FROM tenants.teams WHERE tenant_id = tenants.
 -- name: ImportTeamBySlug :one
 -- One of the transaction's workspace's teams, by its slug: the team an imported row matches, where none was imported.
 SELECT id, slug, name, description FROM tenants.teams WHERE tenant_id = tenants.current_tenant() AND slug = @slug;
+
+-- name: LockLegalHolds :exec
+-- Holds the transaction's workspace's legal holds until it ends: placing one takes it, and so does removing what one
+-- may cover (retention.go), which reads the holds after it, so a hold placed while a batch is removed waits for the
+-- batch, and the next batch sees it.
+SELECT pg_advisory_xact_lock(hashtextextended('tenants.legal_holds:' || current_setting('app.tenant_id'), 0));
+
+-- name: PlaceLegalHold :one
+-- Into the transaction's workspace.
+INSERT INTO tenants.legal_holds (name, reason, kinds, placed_by) VALUES (@name, @reason, @kinds, @placed_by)
+RETURNING *;
+
+-- name: LegalHolds :many
+-- The transaction's workspace's legal holds, the newest first, a page at a time: those after the cursor's (keyset),
+-- LIMIT one past the page; in force alone, released alone, or both (null).
+SELECT * FROM tenants.legal_holds
+WHERE tenant_id = current_setting('app.tenant_id')::uuid
+  AND (sqlc.narg(in_force)::boolean IS NULL OR (released_at IS NULL) = sqlc.narg(in_force)::boolean)
+  AND (sqlc.narg(after)::uuid IS NULL OR id < sqlc.narg(after)::uuid)
+ORDER BY id DESC
+LIMIT @row_limit;
+
+-- name: LegalHold :one
+-- One of the transaction's workspace's legal holds, by its ID.
+SELECT * FROM tenants.legal_holds WHERE tenant_id = current_setting('app.tenant_id')::uuid AND id = @id;
+
+-- name: LegalHoldsInForce :many
+-- The transaction's workspace's holds in force: what retention asks for.
+SELECT id, kinds FROM tenants.legal_holds
+WHERE tenant_id = current_setting('app.tenant_id')::uuid AND released_at IS NULL
+ORDER BY id;
+
+-- name: ReleaseLegalHold :one
+-- Releases one of the transaction's workspace's holds in force: no row when it's released already, or isn't one.
+UPDATE tenants.legal_holds SET released_by = @released_by, released_at = now()
+WHERE tenant_id = current_setting('app.tenant_id')::uuid AND id = @id AND released_at IS NULL
+RETURNING *;

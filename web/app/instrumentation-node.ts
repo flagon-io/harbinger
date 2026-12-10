@@ -19,7 +19,8 @@ jsonConsole();
 // A missing or unknown setting stops the process here, as it starts. Logging it and serving on would leave a server up
 // that can't do its job, where a stopped one is noticed and restarted. The app is the signed-in product: its server
 // calls the API (API_ORIGIN) for every page, shows and uploads people's pictures (userContentOrigins), and links to
-// its own address, the site's and the docs' (siteUrl), to the install's policies (policyUrl) and, where it has them,
+// its own address, the site's and the docs' (siteUrl), shows the API's public address and the MCP server's for other
+// systems to reach (a workspace's SCIM endpoint, the MCP server to connect agents to), links to the install's policies (policyUrl) and, where it has them,
 // its status page and help (resourceUrl) and the status page's summary (statusSummaryUrl), shares its cookies with
 // the install's other sites (cookieDomain), and offers more than one workspace unless the install runs a single one
 // (workspaceMode).
@@ -30,7 +31,7 @@ try {
   clientSource(process.env);
   internalToken(process.env);
   userContentOrigins(process.env);
-  for (const site of ["app", "www", "docs"] as const) siteUrl(process.env, site);
+  for (const site of ["app", "www", "docs", "api", "mcp"] as const) siteUrl(process.env, site);
   for (const policy of ["terms", "privacy", "security"] as const) policyUrl(process.env, policy);
   for (const resource of ["status", "support"] as const) resourceUrl(process.env, resource);
   statusSummaryUrl(process.env);

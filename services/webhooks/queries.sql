@@ -10,8 +10,10 @@ SELECT pg_advisory_xact_lock(hashtextextended('webhooks.endpoints:' || current_s
 SELECT count(*) FROM webhooks.endpoints;
 
 -- name: CreateEndpoint :one
-INSERT INTO webhooks.endpoints (url, description, active, event_types, created_by)
-VALUES (@url, @description, @active, @event_types, @created_by)
+-- With the ID given, or a new one: a client may name what it creates.
+INSERT INTO webhooks.endpoints (id, url, description, active, event_types, created_by, create_digest)
+VALUES (coalesce(sqlc.narg(id)::uuid, uuidv7()), @url, @description, @active, @event_types, @created_by,
+  @create_digest)
 RETURNING *;
 
 -- name: ListEndpoints :many
@@ -29,17 +31,22 @@ SELECT * FROM webhooks.endpoints WHERE id = @id;
 SELECT * FROM webhooks.endpoints WHERE url = @url ORDER BY id LIMIT 1;
 
 -- name: UpdateEndpoint :one
+-- Each change is the webhook's next version; given the version expected (If-Match), only a webhook still at it
+-- changes, and none comes back otherwise.
 UPDATE webhooks.endpoints
 SET url = coalesce(sqlc.narg(url), url),
     description = coalesce(sqlc.narg(description), description),
     active = coalesce(sqlc.narg(active), active),
     event_types = coalesce(sqlc.narg(event_types)::text[], event_types),
+    version = version + 1,
     updated_at = now()
-WHERE id = @id
+WHERE id = @id AND (sqlc.narg(expected)::integer IS NULL OR version = sqlc.narg(expected)::integer)
 RETURNING *;
 
 -- name: DeleteEndpoint :execrows
-DELETE FROM webhooks.endpoints WHERE id = @id;
+-- Given the version expected (If-Match), only a webhook still at it.
+DELETE FROM webhooks.endpoints WHERE id = @id
+  AND (sqlc.narg(expected)::integer IS NULL OR version = sqlc.narg(expected)::integer);
 
 -- name: CreateSecret :one
 -- A new signing secret, sealed, its ID given: it's sealed with the ID as associated data.
@@ -107,11 +114,18 @@ ORDER BY delivery_id, id DESC;
 -- A delivery's attempts, first to last.
 SELECT * FROM webhooks.attempts WHERE delivery_id = @delivery_id ORDER BY id;
 
--- name: PruneDeliveries :exec
--- Clears a few of the workspace's deliveries past keeping, oldest first, their attempts with them: a few at a time,
--- as each new delivery is made, so the work is spread rather than left to pile up.
+-- name: ExpireDeliveries :execrows
+-- Removes up to row_limit of the transaction's workspace's deliveries made before cutoff, oldest first, their attempts
+-- with them: retention's batch (retention.go), once it's asked for the workspace's legal holds.
 DELETE FROM webhooks.deliveries
-WHERE id IN (SELECT d.id FROM webhooks.deliveries d WHERE d.created_at < @before ORDER BY d.created_at LIMIT 10);
+WHERE id IN (SELECT d.id FROM webhooks.deliveries d
+             WHERE d.tenant_id = current_setting('app.tenant_id')::uuid AND d.created_at < @cutoff
+             ORDER BY d.created_at LIMIT @row_limit);
+
+-- name: HasEndpoints :one
+-- Whether the transaction's workspace has a webhook: with none, it has no deliveries either (they go with their
+-- webhook), and its retention job stops until it has one again.
+SELECT EXISTS (SELECT 1 FROM webhooks.endpoints WHERE tenant_id = current_setting('app.tenant_id')::uuid);
 
 -- name: FailPending :many
 -- Ends an endpoint's pending deliveries as failed: it's been switched off, so they won't be sent. Their IDs, for
@@ -144,7 +158,7 @@ WHERE id = @id;
 -- a keyset its indexes keep, in the transaction's workspace. Never a secret, nor the headers each attempt sent.
 
 -- name: ExportEndpoints :many
-SELECT id, url, description, active, event_types, created_by, created_at, updated_at FROM webhooks.endpoints
+SELECT id, url, description, active, event_types, created_by, created_at, updated_at, version FROM webhooks.endpoints
 WHERE tenant_id = current_setting('app.tenant_id')::uuid
   AND (sqlc.narg(after)::uuid IS NULL OR id > sqlc.narg(after)::uuid)
 ORDER BY id

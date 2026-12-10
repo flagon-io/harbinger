@@ -12,6 +12,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/auth"
 	"github.com/flagon-io/harbinger/internal/database"
 	"github.com/flagon-io/harbinger/internal/entitlements"
+	"github.com/flagon-io/harbinger/internal/events"
 	"github.com/flagon-io/harbinger/internal/export"
 	"github.com/flagon-io/harbinger/internal/typeid"
 	tenantsclient "github.com/flagon-io/harbinger/services/tenants/client"
@@ -23,6 +24,7 @@ import (
 func (s *Service) Internal() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST "+tenantsclient.MembershipPath, s.membershipEndpoint)
+	mux.HandleFunc("POST "+events.FeedPath, s.events.Feed)
 	mux.HandleFunc("POST "+tenantsclient.PlanPath, s.planEndpoint)
 	mux.HandleFunc("POST "+tenantsclient.StandingsPath, s.standingEndpoint)
 	mux.HandleFunc("POST "+tenantsclient.RosterPath, s.rosterEndpoint)
@@ -45,6 +47,7 @@ func (s *Service) Internal() http.Handler {
 	kinds := s.withImports(s.exportKinds())
 	export.Mount(mux, kinds...)
 	export.MountImports(mux, s.pool, Name, kinds...)
+	mux.HandleFunc("POST "+tenantsclient.LegalHoldsPath, s.legalHoldsEndpoint)
 	return mux
 }
 

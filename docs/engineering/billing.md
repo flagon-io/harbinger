@@ -206,7 +206,8 @@ until a card works again. Paid and failed invoices come by the same webhook.
 ## The usage ledger
 
 Every workspace's usage is counted, in either mode, in billing's ledger, `billing.usage_events`: tenant-owned, under
-forced row-level security, append-only.
+forced row-level security, append-only: an event is removed only by [retention](compliance.md#retention-and-legal-hold),
+once it's past its minimum as a tax record and no legal hold keeps it.
 
 - **A row is an event**: its meter (the catalog's ID), its quantity in the meter's raw measure (requests, emails, US
   dollars of model cost), exact as `numeric`, when it happened, and its recorder's **identifier**. The primary key is
@@ -228,7 +229,7 @@ forced row-level security, append-only.
 - **Amounts held** (records, storage, audit history past 90 days) are readings, not events: their recorder will
   record one reading a day, its identifier the meter and the date, and their month is the mean of its days' readings,
   the latest carried to the month's end.
-- **Deleting a workspace** deletes its ledger with it (`Forget`).
+- **Deleting a workspace** deletes its ledger with it (`Forget`), and isn't done while a legal hold is in force.
 
 What's counted today, and what reads zero:
 

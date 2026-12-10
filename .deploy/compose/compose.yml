@@ -121,6 +121,9 @@ services:
       APP_PUBLIC_URL: ${APP_PUBLIC_URL}
       SITE_PUBLIC_URL: ${SITE_PUBLIC_URL}
       DOCS_PUBLIC_URL: ${DOCS_PUBLIC_URL}
+      # The API's and its MCP server's, as the API has them: settings show them for other systems to reach.
+      API_PUBLIC_URL: ${API_PUBLIC_URL}
+      MCP_PUBLIC_URL: ${API_PUBLIC_URL}/mcp
       TERMS_OF_SERVICE_URL: ${TERMS_OF_SERVICE_URL:?set TERMS_OF_SERVICE_URL in .env, or none}
       PRIVACY_POLICY_URL: ${PRIVACY_POLICY_URL:?set PRIVACY_POLICY_URL in .env, or none}
       SECURITY_POLICY_URL: ${SECURITY_POLICY_URL:?set SECURITY_POLICY_URL in .env, or none}

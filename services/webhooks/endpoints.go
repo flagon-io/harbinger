@@ -1,6 +1,7 @@
 package webhooks
 
 import (
+	"bytes"
 	"context"
 	"encoding/json/v2"
 	"errors"
@@ -15,6 +16,7 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/flagon-io/harbinger/internal/auth"
 	"github.com/flagon-io/harbinger/internal/fetch"
@@ -51,7 +53,10 @@ func (s *Service) registerEndpoints(api huma.API) {
 			"a ping now, and whenever you ask, to check it. Its signing secret is in `secret`, shown this once, " +
 			"`whsec_` and the key in base64: check each delivery's `webhook-signature` with it. A workspace may " +
 			"have 20 webhooks. Send an `Idempotency-Key` to retry safely: a retry gets the first answer again, " +
-			"without `secret`, which is never shown twice.",
+			"without `secret`, which is never shown twice. Or name its `id` (a UUIDv7's), as a client that works " +
+			"offline does: the same `id` again answers the webhook as it is, with 200 and without `secret`, when " +
+			"the body is the same too, and 409 when it isn't: a " +
+			"webhook added twice is never two.",
 	}, idempotency.WithoutField("secret")), s.createEndpoint)
 	huma.Register(api, huma.Operation{
 		OperationID: "get-workspace-webhook", Security: read,
@@ -66,7 +71,8 @@ func (s *Service) registerEndpoints(api huma.API) {
 		Description: "Changes what's sent, as a JSON merge patch, for owners and admins: `url`, `description` " +
 			"(null clears it), `active` and `event_types`, by the rules adding one follows. Switching it off " +
 			"(`active` false) ends its pending deliveries as failed: an inactive webhook is sent nothing, pings " +
-			"included. Its secret stays. Answers with the webhook.",
+			"included. Its secret stays. Answers with the webhook. Send its `version` in `If-Match` to change it " +
+			"only as you last saw it: 412 if it has changed since.",
 	}, s.updateEndpoint)
 	huma.Register(api, huma.Operation{
 		OperationID: "delete-workspace-webhook", Security: write,
@@ -75,7 +81,8 @@ func (s *Service) registerEndpoints(api huma.API) {
 		Summary:       "Remove a webhook",
 		Description: "Removes a webhook, for owners and admins, with its secrets and its deliveries: nothing more is " +
 			"sent to it. It's idempotent: one already gone, or never there, is 204 too, and another workspace's is " +
-			"left alone, the answer the same.",
+			"left alone, the answer the same. Send its `version` in `If-Match` to remove it only as you last saw " +
+			"it: 412 if it has changed since.",
 	}, s.deleteEndpoint)
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "create-workspace-webhook-secret", Security: write,
@@ -111,6 +118,7 @@ type Webhook struct {
 	SecretHint  string           `json:"secret_hint" doc:"Enough of its signing secret to tell it apart: its prefix and its last four characters." example:"whsec_…Qe4="`
 	CreatedAt   time.Time        `json:"created_at" doc:"When it was added, in UTC." example:"2026-12-08T09:30:00Z"`
 	UpdatedAt   time.Time        `json:"updated_at" doc:"When it last changed, in UTC." example:"2026-12-08T09:30:00Z"`
+	Version     int32            `json:"version" doc:"Its version: 1 as it's added, and one more with each change to it, as its ETag is. Send it in If-Match to change or remove it only as you last saw it: 412 if it has changed since." example:"3"`
 	// PreviousSecretExpiresAt is when a rotated secret stops signing, while one is.
 	PreviousSecretExpiresAt *time.Time `json:"previous_secret_expires_at" nullable:"true" doc:"While the secret before a rotation still signs beside the new one, when it stops, in UTC; otherwise null." example:"2026-12-09T09:30:00Z"`
 }
@@ -118,7 +126,8 @@ type Webhook struct {
 // toWebhook is e as the API shows it, with what its live secrets say: newest first.
 func toWebhook(e store.WebhooksEndpoint, secrets []store.WebhooksSecret) Webhook {
 	w := Webhook{ID: typeid.WebhookID(e.ID), URL: e.Url, Description: e.Description, Active: e.Active,
-		EventTypes: append([]string{}, e.EventTypes...), CreatedAt: e.CreatedAt.UTC(), UpdatedAt: e.UpdatedAt.UTC()}
+		EventTypes: append([]string{}, e.EventTypes...), CreatedAt: e.CreatedAt.UTC(), UpdatedAt: e.UpdatedAt.UTC(),
+		Version: e.Version}
 	for _, sec := range secrets {
 		if sec.EndpointID != e.ID {
 			continue
@@ -152,20 +161,29 @@ type listEndpointsOutput struct {
 type createEndpointInput struct {
 	httpapi.InWorkspace
 	Body struct {
-		URL         string   `json:"url" minLength:"9" maxLength:"2048" doc:"Where to send its deliveries: an https URL on port 443, its host on the public internet." example:"https://hooks.example.com/harbinger"`
-		Description string   `json:"description,omitempty" required:"false" maxLength:"200" doc:"What it's for, up to 200 characters." example:"Order sync"`
-		Active      *bool    `json:"active,omitempty" required:"false" doc:"Whether it's sent anything: true unless it says." example:"true"`
-		EventTypes  []string `json:"event_types,omitempty" required:"false" nullable:"false" maxItems:"50" uniqueItems:"true" doc:"The event types to send it (GET /webhook-event-types), beside the ping every webhook receives. Leave it out for only the ping." example:"[]"`
+		ID          *typeid.WebhookID `json:"id,omitempty" required:"false" doc:"Its ID, made by the client (a UUIDv7's), for a client that adds while offline; a new one when not given. One the workspace's webhooks already have is a retry: the webhook is answered as it is, with 200 and without its secret, when the body is the same, and 409 when it isn't." example:"webhook_01kc54x3swfmn9p7jcbnq7z2mv"`
+		URL         string            `json:"url" minLength:"9" maxLength:"2048" doc:"Where to send its deliveries: an https URL on port 443, its host on the public internet." example:"https://hooks.example.com/harbinger"`
+		Description string            `json:"description,omitempty" required:"false" maxLength:"200" doc:"What it's for, up to 200 characters." example:"Order sync"`
+		Active      *bool             `json:"active,omitempty" required:"false" doc:"Whether it's sent anything: true unless it says." example:"true"`
+		EventTypes  []string          `json:"event_types,omitempty" required:"false" nullable:"false" maxItems:"50" uniqueItems:"true" doc:"The event types to send it (GET /webhook-event-types), beside the ping every webhook receives. Leave it out for only the ping." example:"[]"`
 	}
 }
 
 type webhookOutput struct {
-	Location string `header:"Location" doc:"The webhook's path."`
-	Body     Webhook
+	ETag string `header:"ETag" doc:"The webhook's version, for If-Match."`
+	Body Webhook
+}
+
+type deleteEndpointInput struct {
+	WebhookPath
+	httpapi.Precondition
 }
 
 type createdEndpointOutput struct {
+	// Status is the answer's, where it isn't the operation's own: 200 for an add that finds its webhook made.
+	Status       int
 	Location     string `header:"Location" doc:"The webhook's path."`
+	ETag         string `header:"ETag" doc:"The webhook's version, for If-Match."`
 	CacheControl string `header:"Cache-Control" doc:"no-store: the answer carries the secret." example:"no-store"`
 	Body         struct {
 		Webhook
@@ -175,6 +193,7 @@ type createdEndpointOutput struct {
 
 type updateEndpointInput struct {
 	WebhookPath
+	httpapi.Precondition
 	Body struct {
 		URL         httpapi.Patch[string]   `json:"url" required:"false" minLength:"9" maxLength:"2048" doc:"Where to send its deliveries: an https URL on port 443." example:"https://hooks.example.com/harbinger"`
 		Description httpapi.Patch[string]   `json:"description" required:"false" maxLength:"200" doc:"What it's for, up to 200 characters, or null for nothing." example:"Order sync"`
@@ -304,7 +323,15 @@ func (s *Service) createEndpoint(ctx context.Context, in *createEndpointInput) (
 	if err != nil {
 		return nil, err
 	}
-	active := in.Body.Active == nil || *in.Body.Active
+	params := store.CreateEndpointParams{Url: u, Description: strings.TrimSpace(in.Body.Description),
+		Active: in.Body.Active == nil || *in.Body.Active, EventTypes: types, CreatedBy: &user}
+	if in.Body.ID != nil {
+		if err := httpapi.CheckClientID(in.Body.ID.UUID(), "body.id"); err != nil {
+			return nil, err
+		}
+		id := in.Body.ID.UUID()
+		params.ID = &id
+	}
 	var e store.WebhooksEndpoint
 	var sec store.WebhooksSecret
 	var secret string
@@ -312,31 +339,33 @@ func (s *Service) createEndpoint(ctx context.Context, in *createEndpointInput) (
 		if err := idempotency.Claim(ctx, tx); err != nil {
 			return err
 		}
-		if err := q.LockEndpoints(ctx); err != nil {
-			return err
-		}
-		if n, err := q.CountEndpoints(ctx); err != nil {
-			return err
-		} else if n >= MaxEndpoints {
-			return errFull // rolls the key's claim back with it: a retry, after removing one, runs afresh
-		}
-		e, err = q.CreateEndpoint(ctx, store.CreateEndpointParams{Url: u, Description: strings.TrimSpace(
-			in.Body.Description), Active: active, EventTypes: types, CreatedBy: &user})
-		if err != nil {
-			return err
-		}
-		if sec, secret, err = s.newSecret(ctx, tx, q, m.Workspace, e.ID); err != nil {
-			return err
-		}
-		if active {
-			if _, err := s.enqueue(ctx, tx, q, m.Workspace, e.ID, Ping, uuid.NewV7(),
-				pingPayload(s.now(), m.Workspace, e.ID), nil); err != nil {
-				return err
-			}
-		}
-		return securitylog.ForWorkspace(ctx, tx, m.Workspace, securitylog.Event{Action: securitylog.WebhookCreated,
-			User: user, Subjects: map[string]uuid.UUID{"webhook_id": e.ID}})
+		// errFull rolls the key's claim back with it: a retry, after removing one, runs afresh.
+		e, sec, secret, err = s.addEndpoint(ctx, tx, q, m.Workspace, user, params)
+		return err
 	})
+	if isEndpointIDTaken(err) {
+		// The client's retry of an add that was made, when this add made it: the webhook as it is now, without its
+		// secret, which is never shown twice.
+		want, err := endpointDigest(params)
+		if err != nil {
+			return nil, err
+		}
+		var secrets []store.WebhooksSecret
+		err = s.inTenant(ctx, m, func(_ pgx.Tx, q *store.Queries) (err error) {
+			e, secrets, err = s.endpoint(ctx, q, *params.ID)
+			return err
+		})
+		if errors.Is(err, errNoWebhook) || (err == nil && !bytes.Equal(e.CreateDigest, want)) {
+			return nil, httpapi.IDTaken()
+		}
+		if err != nil {
+			return nil, err
+		}
+		out := &createdEndpointOutput{Status: http.StatusOK, Location: webhookPath(m.Workspace, e.ID),
+			ETag: httpapi.VersionTag(e.Version), CacheControl: "no-store"}
+		out.Body.Webhook = toWebhook(e, secrets)
+		return out, nil
+	}
 	if errors.Is(err, errFull) {
 		return nil, huma.Error422UnprocessableEntity("A workspace may have 20 webhooks, and this one has. Remove " +
 			"one to add another.")
@@ -344,9 +373,59 @@ func (s *Service) createEndpoint(ctx context.Context, in *createEndpointInput) (
 	if err != nil {
 		return nil, err
 	}
-	out := &createdEndpointOutput{Location: webhookPath(m.Workspace, e.ID), CacheControl: "no-store"}
+	out := &createdEndpointOutput{Status: http.StatusCreated, Location: webhookPath(m.Workspace, e.ID),
+		ETag: httpapi.VersionTag(e.Version), CacheControl: "no-store"}
 	out.Body.Webhook, out.Body.Secret = toWebhook(e, []store.WebhooksSecret{sec}), secret
 	return out, nil
+}
+
+// addEndpoint adds a webhook to tx's workspace as actor, under the workspace's limit (errFull), with its signing
+// secret, its add's digest, a ping if it's on, and its entry in the security log: what every webhook is added by, an
+// import's too. An ID the workspace's webhooks have already is isEndpointIDTaken's error.
+func (s *Service) addEndpoint(ctx context.Context, tx pgx.Tx, q *store.Queries, workspace, actor uuid.UUID,
+	params store.CreateEndpointParams) (e store.WebhooksEndpoint, sec store.WebhooksSecret, secret string, err error) {
+	if params.CreateDigest, err = endpointDigest(params); err != nil {
+		return e, sec, "", err
+	}
+	if err := q.LockEndpoints(ctx); err != nil {
+		return e, sec, "", err
+	}
+	if n, err := q.CountEndpoints(ctx); err != nil {
+		return e, sec, "", err
+	} else if n >= MaxEndpoints {
+		return e, sec, "", errFull
+	}
+	if e, err = q.CreateEndpoint(ctx, params); err != nil {
+		return e, sec, "", err
+	}
+	if sec, secret, err = s.newSecret(ctx, tx, q, workspace, e.ID); err != nil {
+		return e, sec, "", err
+	}
+	if e.Active {
+		if _, err := s.enqueue(ctx, tx, q, workspace, e.ID, Ping, uuid.NewV7(), pingPayload(s.now(), workspace, e.ID),
+			nil); err != nil {
+			return e, sec, "", err
+		}
+	}
+	return e, sec, secret, securitylog.ForWorkspace(ctx, tx, workspace, securitylog.Event{
+		Action: securitylog.WebhookCreated, User: actor, Subjects: map[string]uuid.UUID{"webhook_id": e.ID}})
+}
+
+// endpointDigest is a webhook's add's fingerprint: what it was added with, whoever sent it, its event types in
+// whatever order.
+func endpointDigest(p store.CreateEndpointParams) ([]byte, error) {
+	return httpapi.CreateDigest(struct {
+		URL         string   `json:"url"`
+		Description string   `json:"description"`
+		Active      bool     `json:"active"`
+		EventTypes  []string `json:"event_types"`
+	}{p.Url, p.Description, p.Active, slices.Sorted(slices.Values(p.EventTypes))})
+}
+
+// isEndpointIDTaken says whether err is a webhook added with an ID the workspace's webhooks already have.
+func isEndpointIDTaken(err error) bool {
+	pgErr, ok := errors.AsType[*pgconn.PgError](err)
+	return ok && pgErr.ConstraintName == "endpoints_pkey"
 }
 
 // endpoint reads one of the workspace's webhooks, with its live secrets, in q: errNoWebhook for any other.
@@ -378,7 +457,7 @@ func (s *Service) getEndpoint(ctx context.Context, in *WebhookPath) (*webhookOut
 	if err != nil {
 		return nil, err
 	}
-	return &webhookOutput{Body: toWebhook(e, secrets)}, nil
+	return &webhookOutput{ETag: httpapi.VersionTag(e.Version), Body: toWebhook(e, secrets)}, nil
 }
 
 func (s *Service) updateEndpoint(ctx context.Context, in *updateEndpointInput) (*webhookOutput, error) {
@@ -386,8 +465,15 @@ func (s *Service) updateEndpoint(ctx context.Context, in *updateEndpointInput) (
 	if err != nil {
 		return nil, err
 	}
+	expected, check, err := in.Expected()
+	if err != nil {
+		return nil, err
+	}
 	id := in.WebhookID.UUID()
 	params := store.UpdateEndpointParams{ID: id}
+	if check {
+		params.Expected = &expected
+	}
 	b := in.Body
 	if b.URL.Sent {
 		if b.URL.Null {
@@ -426,7 +512,9 @@ func (s *Service) updateEndpoint(ctx context.Context, in *updateEndpointInput) (
 		if err != nil {
 			return err
 		}
-		if e, err = q.UpdateEndpoint(ctx, params); err != nil {
+		if e, err = q.UpdateEndpoint(ctx, params); errors.Is(err, pgx.ErrNoRows) {
+			return httpapi.PreconditionFailed() // it's there (endpoint found it), at another version
+		} else if err != nil {
 			return err
 		}
 		if before.Active && !e.Active {
@@ -448,18 +536,37 @@ func (s *Service) updateEndpoint(ctx context.Context, in *updateEndpointInput) (
 	if err != nil {
 		return nil, err
 	}
-	return &webhookOutput{Body: toWebhook(e, secrets)}, nil
+	return &webhookOutput{ETag: httpapi.VersionTag(e.Version), Body: toWebhook(e, secrets)}, nil
 }
 
-func (s *Service) deleteEndpoint(ctx context.Context, in *WebhookPath) (*struct{}, error) {
+func (s *Service) deleteEndpoint(ctx context.Context, in *deleteEndpointInput) (*struct{}, error) {
 	m, user, err := manager(ctx)
 	if err != nil {
 		return nil, err
 	}
+	expected, check, err := in.Expected()
+	if err != nil {
+		return nil, err
+	}
 	id := in.WebhookID.UUID()
+	params := store.DeleteEndpointParams{ID: id}
+	if check {
+		params.Expected = &expected
+	}
 	err = s.inTenant(ctx, m, func(tx pgx.Tx, q *store.Queries) error {
-		n, err := q.DeleteEndpoint(ctx, id)
-		if err != nil || n == 0 {
+		n, err := q.DeleteEndpoint(ctx, params)
+		if err != nil {
+			return err
+		}
+		if n == 0 {
+			// Gone already, or never there, is done; there at another version than If-Match's is 412.
+			_, err := q.GetEndpoint(ctx, id)
+			if err == nil {
+				return httpapi.PreconditionFailed()
+			}
+			if errors.Is(err, pgx.ErrNoRows) {
+				return nil
+			}
 			return err
 		}
 		return securitylog.ForWorkspace(ctx, tx, m.Workspace, securitylog.Event{Action: securitylog.WebhookDeleted,
@@ -540,13 +647,10 @@ var errInactive = huma.Error422UnprocessableEntity("The webhook is inactive, so 
 	"on first.")
 
 // enqueue makes a delivery of an event to an endpoint in the workspace, due now, and enqueues its job, in tx, q's
-// transaction; and clears a few of the workspace's deliveries past keeping.
+// transaction. Deliveries past keeping are retention's (retention.go).
 func (s *Service) enqueue(ctx context.Context, tx pgx.Tx, q *store.Queries, workspace, endpoint uuid.UUID,
 	eventType string, event uuid.UUID, payload string, redeliveryOf *uuid.UUID) (store.WebhooksDelivery, error) {
 	now := s.now()
-	if err := q.PruneDeliveries(ctx, now.Add(-Keep)); err != nil {
-		return store.WebhooksDelivery{}, err
-	}
 	d, err := q.CreateDelivery(ctx, store.CreateDeliveryParams{EndpointID: endpoint, EventID: event,
 		EventType: eventType, Payload: payload, RedeliveryOf: redeliveryOf, NextAttemptAt: &now})
 	if err != nil {

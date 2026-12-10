@@ -3,7 +3,8 @@
 // platform's, in its own schema, the way the rate limiter's counts are: what it records comes from every service.
 //
 // A person's log is read and written as them (database.AsUser), a workspace's in its tenant (database.InTenant), each
-// under row-level security, and neither is ever changed: it's append-only. An entry holds who acted (a person, an app
+// under row-level security, and neither is ever changed: it's append-only, an entry removed only once it's past 90
+// days, by retention (ExpireUser, ExpireWorkspace), and a workspace's only while no legal hold keeps it. An entry holds who acted (a person, an app
 // acting as one, a workspace's own access token, acting as the workspace, or an operator of the install), what they did,
 // the IDs of what they did it to, the request's ID and a hash of the client's network: never an address, a token or
 // personal data.
@@ -16,6 +17,7 @@ import (
 	"encoding/json/v2"
 	"fmt"
 	"io/fs"
+	"time"
 	"uuid"
 
 	"github.com/jackc/pgx/v5"
@@ -24,6 +26,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/credential"
 	"github.com/flagon-io/harbinger/internal/database"
 	"github.com/flagon-io/harbinger/internal/migrate"
+	"github.com/flagon-io/harbinger/internal/retention"
 	"github.com/flagon-io/harbinger/internal/server"
 	"github.com/flagon-io/harbinger/internal/typeid"
 )
@@ -131,6 +134,10 @@ const (
 	// SetupPlanSavedWithAssistant one confirming the plan the assistant proposed.
 	SetupPlanSaved              = "workspace.setup_plan.saved"
 	SetupPlanSavedWithAssistant = "workspace.setup_plan.saved_with_assistant"
+	// LegalHoldPlaced and LegalHoldReleased are a workspace's owner placing a legal hold, which keeps what it covers
+	// past its retention, or releasing one.
+	LegalHoldPlaced   = "workspace.legal_hold.placed"
+	LegalHoldReleased = "workspace.legal_hold.released"
 
 	// SSOSignedIn is a person signing in through a workspace's single sign-on, and SSORefused one refused there once
 	// the provider named them (an address not at the workspace's verified domains, or not proven): in their own log.
@@ -226,6 +233,38 @@ func ForWorkspace(ctx context.Context, db database.Beginner, workspace uuid.UUID
 	})
 }
 
+// ExpireUser removes up to limit of user's entries made before cutoff, oldest first, in its own transaction as them,
+// saying how many: what retention's sweep of a person's log removes with (internal/retention). The table's policy
+// refuses any younger than 90 days, whatever cutoff says.
+func ExpireUser(ctx context.Context, db database.Beginner, user uuid.UUID, cutoff time.Time, limit int) (int, error) {
+	var n int
+	err := database.AsUser(ctx, db, user, func(tx pgx.Tx) error {
+		tag, err := tx.Exec(ctx, `DELETE FROM securitylog.user_events WHERE id IN (
+			SELECT e.id FROM securitylog.user_events e WHERE e.user_id = $1 AND e.id < $2 AND e.created_at < $3
+			ORDER BY e.id LIMIT $4)`, user, retention.Before(cutoff), cutoff, limit)
+		n = int(tag.RowsAffected())
+		return err
+	})
+	return n, err
+}
+
+// ExpireWorkspace removes up to limit of the workspace's entries made before cutoff, oldest first, in its own
+// transaction in its tenant, saying how many: what retention's sweep of a workspace's log removes with, once it has
+// asked for the workspace's legal holds (internal/retention). The table's policy refuses any younger than 90 days,
+// whatever cutoff says.
+func ExpireWorkspace(ctx context.Context, db database.Beginner, workspace uuid.UUID, cutoff time.Time,
+	limit int) (int, error) {
+	var n int
+	err := database.InTenant(ctx, db, workspace, func(tx pgx.Tx) error {
+		tag, err := tx.Exec(ctx, `DELETE FROM securitylog.workspace_events WHERE (tenant_id, id) IN (
+			SELECT e.tenant_id, e.id FROM securitylog.workspace_events e WHERE e.id < $1 AND e.created_at < $2
+			ORDER BY e.id LIMIT $3)`, retention.Before(cutoff), cutoff, limit)
+		n = int(tag.RowsAffected())
+		return err
+	})
+	return n, err
+}
+
 func insert(ctx context.Context, tx pgx.Tx, table string, e Event) error {
 	raw, err := subjectsJSON(e.Subjects)
 	if err != nil {
@@ -279,6 +318,7 @@ var subjectPrefixes = map[string]string{
 	"installation_id":         typeid.InstallationID{}.Prefix(),
 	"installation_request_id": typeid.InstallationRequestID{}.Prefix(),
 	"required_by_app_id":      typeid.AppID{}.Prefix(),
+	"legal_hold_id":           typeid.LegalHoldID{}.Prefix(),
 	"invitation_id":           typeid.InvitationID{}.Prefix(),
 	"member_id":               typeid.UserID{}.Prefix(),
 	"passkey_id":              typeid.PasskeyID{}.Prefix(),

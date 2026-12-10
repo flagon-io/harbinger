@@ -34,12 +34,15 @@ const (
 	// manageApps is managing the apps that reach the workspace, members' grants and installations, and hearing of
 	// them: who the roster names as its managers (apps' emails of an install, a request for more, a new secret).
 	manageApps permission = "apps:manage"
+	// manageLegalHolds is seeing, placing and releasing the workspace's legal holds, which keep its data past its
+	// retention and the workspace itself from deletion.
+	manageLegalHolds permission = "legal-holds:manage"
 )
 
 // roles are the built-in roles' permissions. Every member may see the workspace and its members, and leave it.
 var roles = map[auth.Role][]permission{
 	auth.RoleOwner: {manageMembers, manageOwners, renameWorkspace, administer, seeDomains, manageDomains, manageTeams,
-		manageAccessTokens, manageApps},
+		manageAccessTokens, manageApps, manageLegalHolds},
 	auth.RoleAdmin:  {manageMembers, renameWorkspace, seeDomains, manageTeams, manageAccessTokens, manageApps},
 	auth.RoleMember: {},
 }

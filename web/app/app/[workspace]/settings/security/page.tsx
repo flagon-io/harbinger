@@ -12,8 +12,6 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@harbinger/ui/
 import { ListRow, SettingsList } from "@/app/(account)/settings/_settings/list-row";
 import { LoadError } from "@/app/(account)/settings/_settings/load-error";
 import { api, type Domain, type Member, requestTime, type SSOConnection, toSignIn, workspaceBySlug } from "@/lib/api";
-import type { SCIMRequest } from "@/lib/connection-checks";
-import { MAX_SCIM_TOKENS, scimBaseUrl, scimRequestsPath, type SCIMToken, scimTokensPath } from "@/lib/directory-sync";
 import { isVerified } from "@/lib/domains";
 import { signedOut } from "@/lib/result";
 import { protocolName, samlServiceProviderUrl, SSO_FAILED, SSO_QUERY, ssoRedirectUri } from "@/lib/sso";
@@ -21,9 +19,8 @@ import { notice } from "@/lib/sso-start";
 import { can } from "@/lib/workspaces";
 
 import { MembersOnly } from "../../members-only";
-import { DirectorySync, MakeSCIMToken } from "./directory-sync";
 import { SSOConnectionView } from "./sso-connection";
-import { directorySyncSection, needsSection, providerSection, SsoHeader } from "./sso-header";
+import { needsSection, providerSection, SsoHeader } from "./sso-header";
 import { SSORequirement } from "./sso-requirement";
 import { SSOSettingsForm } from "./sso-settings-form";
 
@@ -33,8 +30,7 @@ export const metadata: Metadata = { title: "Authentication security" };
 // admins. What it needs first (a verified domain, from GET /workspaces/{id}/domains), then the identity provider's
 // settings, by OpenID Connect or SAML 2.0: entered by an owner, with what to register there, tested, and then, if they
 // choose, required of every member, with the members that would shut out listed by name (GET
-// /workspaces/{id}/members). Then directory sync (GET /workspaces/{id}/scim-tokens): the SCIM endpoint and the tokens
-// the provider uses there. Admins see it all, and change nothing; members are told who sets it up. A test comes back
+// /workspaces/{id}/members). Admins see it all, and change nothing; members are told who sets it up. A test comes back
 // here (?sso=tested, or ?sso=failed with why, kept for a minute in a cookie: lib/sso.ts). For its members only
 // (MembersOnly, inside the page, so its loading.tsx stands in while that's asked).
 export default function AuthenticationSecurityPage({
@@ -79,27 +75,21 @@ async function AuthenticationSecurity({
   }
   // Owners change it; admins see it (services/tenants: as the workspace's domains).
   const manage = can(role, "manageDomains");
-  const [domains, sso, scim, requests, now] = await Promise.all([
+  const [domains, sso, now] = await Promise.all([
     api<Domain[]>("GET", `/workspaces/${id}/domains?limit=100`),
     api<SSOConnection>("GET", `/workspaces/${id}/sso-connection`),
-    // At most five: the first page holds them all.
-    api<SCIMToken[]>("GET", `${scimTokensPath(id)}?limit=${MAX_SCIM_TOKENS}`),
-    // At most 50 are kept: one page holds them all.
-    api<SCIMRequest[]>("GET", `${scimRequestsPath(id)}?limit=50`),
     requestTime(),
   ]);
-  if (signedOut(domains) || signedOut(sso) || signedOut(scim) || signedOut(requests)) {
+  if (signedOut(domains) || signedOut(sso)) {
     return toSignIn();
   }
   const verified = domains.ok ? domains.data.filter(isVerified).length : undefined;
   const connection = sso.ok ? sso.data : null;
-  const tokens = scim.ok ? scim.data : [];
   const app = siteUrl(process.env, "app");
-  const scimBase = scimBaseUrl(tokens, siteUrl(process.env, "api"), id);
-  // Names for who tested it, who hasn't signed in through it yet, and who made each directory sync token: the first
-  // 100 members, as other pages show them; anyone past those is named by nothing more than being a member.
+  // Names for who tested it and who hasn't signed in through it yet: the first 100 members, as other pages show them;
+  // anyone past those is named by nothing more than being a member.
   const names = new Map<string, string>();
-  if (connection || tokens.length > 0) {
+  if (connection) {
     const members = await api<Member[]>("GET", `/workspaces/${id}/members?limit=100`);
     for (const m of members.ok ? members.data : []) {
       names.set(m.id, m.name ?? m.email);
@@ -226,27 +216,6 @@ async function AuthenticationSecurity({
             )}
           </SettingsSection>
         )}
-        <SettingsSection
-          {...directorySyncSection}
-          action={
-            manage &&
-            scim.ok && <MakeSCIMToken workspaceId={id} baseUrl={scimBase} disabled={tokens.length >= MAX_SCIM_TOKENS} />
-          }
-        >
-          {scim.ok ? (
-            <DirectorySync
-              workspaceId={id}
-              baseUrl={scimBase}
-              tokens={tokens}
-              makers={Object.fromEntries(tokens.map((t) => [t.created_by, names.get(t.created_by) ?? "an owner"]))}
-              requests={requests.ok ? requests.data : undefined}
-              now={now}
-              manage={manage}
-            />
-          ) : (
-            <LoadError title="Directory sync can't be loaded just now" requestId={scim.requestId} />
-          )}
-        </SettingsSection>
       </div>
     </>
   );

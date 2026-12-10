@@ -188,6 +188,27 @@ func (q *Queue) Schedule(ctx context.Context, db DB, kind, key string, payload a
 	return err
 }
 
+// Ensure makes the periodic job of kind and key, run every period at the key's own offset within it (Next), unless
+// one is already queued or running, which it leaves as it is, waiting on nothing: cheap enough to call with every
+// change that needs the job to exist (a delivery made, usage recorded), in that change's transaction.
+func (q *Queue) Ensure(ctx context.Context, db DB, kind, key string, payload any, every time.Duration,
+	opts ...Option,
+) error {
+	if key == "" || every <= 0 {
+		return errors.New("jobs: a periodic job needs a key and a period")
+	}
+	o := collect(opts)
+	raw, err := json.Marshal(payload)
+	if err != nil {
+		return err
+	}
+	_, err = db.Exec(ctx, `INSERT INTO `+q.table+` (kind, key, payload, every, max_attempts, run_at)
+		VALUES ($1, $2, $3, make_interval(secs => $4), $5, $6)
+		ON CONFLICT (kind, key) WHERE key IS NOT NULL AND status IN ('queued', 'running') DO NOTHING`,
+		kind, key, raw, every.Seconds(), o.maxAttempts, Next(key, every, time.Now()))
+	return err
+}
+
 // Cancel deletes the queued or running job of kind and key, if there is one: a periodic job's schedule ends, and an
 // attempt under way can record nothing (ErrLost).
 func (q *Queue) Cancel(ctx context.Context, db DB, kind, key string) error {
