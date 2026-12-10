@@ -145,6 +145,7 @@ func TestMessagesFollowSettings(t *testing.T) {
 			Subject: subject, Text: subject}); err != nil {
 			t.Fatalf("telling %s: %v", who.User.Email, err)
 		}
+		a.svc.Outbox().Wait() // accepted, then sent: what was sent is read at once
 	}
 	if status, _, body := a.patchNotifications(ada.Token, "", `{"email_id":"`+work.ID.String()+`"}`); status != http.StatusOK {
 		t.Fatalf("choosing her work address: %d %s", status, body)

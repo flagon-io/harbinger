@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net"
 	"strings"
+	"sync"
 	"time"
 	"uuid"
 
@@ -16,6 +17,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/jobs"
 	"github.com/flagon-io/harbinger/internal/mail"
 	"github.com/flagon-io/harbinger/internal/migrate"
+	"github.com/flagon-io/harbinger/internal/outbox"
 	"github.com/flagon-io/harbinger/internal/securitylog"
 	"github.com/flagon-io/harbinger/internal/typeid"
 	"github.com/flagon-io/harbinger/services/identity/client"
@@ -57,17 +59,24 @@ const (
 // queue is the service's jobs, in its own schema.
 var queue = jobs.NewQueue(Name)
 
-// Components implements service.Components: its job queue's table, in its schema.
-func (s *Service) Components() []migrate.Source { return []migrate.Source{jobs.Migrations(Name)} }
+// Components implements service.Components: its job queue's and its outbox's tables, in its schema.
+func (s *Service) Components() []migrate.Source {
+	return []migrate.Source{jobs.Migrations(Name), outbox.Migrations(Name)}
+}
 
 // Background implements service.Background: its job runner, paced to its database, checking verified domains again
-// and re-sealing single sign-on's client secrets (reseal.go).
+// and re-sealing single sign-on's client secrets (reseal.go); and its outbox's sweep.
 func (s *Service) Background(ctx context.Context) error {
 	r := jobs.NewRunner(queue, s.pool, jobs.NewPacer(s.pool), slog.Default())
 	r.Register(jobs.Kind{Name: domainCheck, Handler: s.checkDomain, Concurrency: 8, Lease: time.Minute,
 		Backoff: time.Minute, MaxBackoff: time.Hour},
 		jobs.Kind{Name: resealKind, Handler: s.resealJob, Lease: time.Minute})
-	return r.Run(ctx)
+	var wg sync.WaitGroup
+	var sweepErr error
+	wg.Go(func() { sweepErr = s.box.Run(ctx) })
+	err := r.Run(ctx)
+	wg.Wait()
+	return errors.Join(err, sweepErr)
 }
 
 // domainJob is a check's payload: IDs alone.

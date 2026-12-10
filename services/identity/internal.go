@@ -3,6 +3,7 @@ package identity
 import (
 	"encoding/json/v2"
 	"errors"
+	"io"
 	"log/slog"
 	"net/http"
 	"uuid"
@@ -11,7 +12,11 @@ import (
 
 	"github.com/flagon-io/harbinger/internal/auth"
 	"github.com/flagon-io/harbinger/internal/credential"
+	"github.com/flagon-io/harbinger/internal/database"
+	"github.com/flagon-io/harbinger/internal/idempotency"
 	"github.com/flagon-io/harbinger/internal/mail"
+	"github.com/flagon-io/harbinger/internal/outbox"
+	"github.com/flagon-io/harbinger/internal/rpc"
 	identityclient "github.com/flagon-io/harbinger/services/identity/client"
 	"github.com/flagon-io/harbinger/services/identity/internal/store"
 )
@@ -73,11 +78,14 @@ func (s *Service) confirmEndpoint(w http.ResponseWriter, r *http.Request) {
 
 // messagesEndpoint emails a person for another service, which never learns the address: it says what, of which
 // category, and to whom by ID, and identity decides where, and whether, by the person's notification settings
-// (notifications.go). A message they turned off is 204 too: the sender has done its part.
+// (notifications.go). It accepts the message, answering 202, and sends it through its outbox (outbox.go), in the
+// transaction that claims the call's Idempotency-Key: the same key again is 202 and sends nothing more, so a sender
+// retrying its own delivery emails the person once. A message they turned off is 202 too: the sender has done its
+// part.
 func (s *Service) messagesEndpoint(w http.ResponseWriter, r *http.Request) {
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 64<<10))
 	var in identityclient.Message
-	if err := json.UnmarshalRead(http.MaxBytesReader(w, r.Body, 64<<10), &in); err != nil || in.Subject == "" ||
-		in.Text == "" {
+	if err != nil || json.Unmarshal(body, &in) != nil || in.Subject == "" || in.Text == "" {
 		w.WriteHeader(http.StatusBadRequest)
 		return
 	}
@@ -86,23 +94,37 @@ func (s *Service) messagesEndpoint(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusBadRequest)
 		return
 	}
-	to, err := deliveryAddress(r.Context(), store.New(s.pool), in.User.UUID(), c, (*uuid.UUID)(in.Workspace))
+	key := r.Header.Get(rpc.IdempotencyHeader)
+	if len(key) > idempotency.MaxKeyLength {
+		w.WriteHeader(http.StatusBadRequest)
+		return
+	}
+	ctx := r.Context()
+	err = database.InTx(ctx, s.pool, func(tx pgx.Tx) error {
+		if key != "" {
+			if first, err := accepted(ctx, tx, identityclient.MessagesPath, key, body); err != nil || !first {
+				return err
+			}
+		}
+		to, err := deliveryAddress(ctx, store.New(tx), in.User.UUID(), c, (*uuid.UUID)(in.Workspace))
+		if err != nil {
+			return err
+		}
+		_, err = s.box.Enqueue(ctx, tx, outbox.Message{Kind: mailSend,
+			Payload: mailMessage{To: to, Subject: in.Subject, Text: in.Text, HTML: in.HTML}})
+		return err
+	})
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
 		w.WriteHeader(http.StatusNotFound)
-		return
 	case errors.Is(err, errNoDelivery):
-		w.WriteHeader(http.StatusNoContent)
-		return
-	case err == nil:
-		err = s.mail.Send(r.Context(), relayedMessage(to, in))
-	}
-	if err != nil {
-		slog.ErrorContext(r.Context(), "sending a message", "category", c.ID, "error", err.Error())
+		w.WriteHeader(http.StatusAccepted)
+	case err != nil:
+		slog.ErrorContext(r.Context(), "accepting a message", "category", c.ID, "error", err.Error())
 		w.WriteHeader(http.StatusInternalServerError)
-		return
+	default:
+		w.WriteHeader(http.StatusAccepted)
 	}
-	w.WriteHeader(http.StatusNoContent)
 }
 
 // relayedMessage is another service's email to a person, addressed where their settings say: the words are the

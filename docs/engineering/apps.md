@@ -270,7 +270,7 @@ network with deadlines and retries.
 Neither imports the other's Go package. The webhooks service learns of installations and their subscriptions from the
 apps service's events, never its tables.
 
-Each service records its own events in its own outbox ([open work](open-work.md#each-services-own-outbox)); the
+Each service records its own events in its own outbox ([open work](open-work.md#each-services-own-events)); the
 webhooks service only delivers them. Its job queue, `webhooks.jobs`, is its one table without a `tenant_id`: a
 delivery's job holds the delivery's ID and its workspace's, so the job runner claims work across workspaces with `FOR
 UPDATE SKIP LOCKED`, then the job reads and writes the delivery itself in its workspace, under row-level security.

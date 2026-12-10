@@ -176,14 +176,29 @@ more yet. What's left, each where it starts:
   Harbinger, no maintainers), its pending members kept until they join. Start in `services/tenants/scim.go`, with a
   Groups resource type beside Users.
 
-### Each service's own outbox
+### Each service's own events
 
-Designed in [Events and the outbox](events.md#the-tables-each-service-keeps): each service records its side effects and
-events in its own schema, and webhooks follows every service's public events. When it's built, correct
-[the apps design's data model](apps.md#the-data-model), which still shows `webhooks.outbox`, and move the security log
-into each service's schema ([the security log moves](events.md#the-security-log-moves)).
+Each service keeps its side effects in its own schema already ([the outbox](events.md#the-outbox)). Its events go
+there too ([the tables each service keeps](events.md#the-tables-each-service-keeps)), and webhooks follows every
+service's public events. When they're built, correct [the apps design's data model](apps.md#the-data-model), which
+still shows `webhooks.outbox`, and move the security log into each service's schema
+([the security log moves](events.md#the-security-log-moves)).
 
-**Waits on:** the event spine's first pull requests ([delivery plan](events.md#delivery-plan)).
+**Waits on:** the event spine's next pull requests ([delivery plan](events.md#delivery-plan)).
+
+### The event spine's proof
+
+Every guarantee [the outbox](events.md#what-it-guarantees) gives has its test, its crashes real: a child process killed
+mid-batch. The events' guarantees get the same, each written down in [Events and the outbox](events.md) beside its
+test, as [Proof](events.md#proof) lists: exactly one append inside the writer's transaction, order per stream,
+at-least-once delivery to idempotent followers, no loss across crashes and redeploys, each workspace's own, and safe
+behind the transaction-mode pooler. The tests: a follower killed mid-batch, competing followers on one subscription,
+replay from an offset and from zero, behind the horizon, and the load benchmark. Then a conformance check that every
+service's events, foundation apps' included, are declared, typed, documented and versioned, failing the build
+otherwise, as `internal/service`'s boundaries test does. Each is a test or tool added beside what's built: none changes
+the envelope, the names, the versions, how an event is written, or the follower's contract.
+
+**Waits on:** each step of [the delivery plan](events.md#delivery-plan) it proves.
 
 ### The marketplace
 
@@ -215,11 +230,10 @@ as each already keeps `<service>.idempotency_keys`), its outbox beside them, and
 spine.
 
 What's in place: a pool per service (`pools.of` in `cmd/harbinger`), each database migrated as its own target with
-the platform's sources (`targets`), and the pooler rules on every pool. What it needs: `internal/securitylog` (and the
-outbox, when it comes; the job queue already does) to take the schema they write to, a migration source a service embeds for
+the platform's sources (`targets`), and the pooler rules on every pool. What it needs: `internal/securitylog` (the
+outbox and the job queue already do) to take the schema it writes to, a migration source a service embeds for
 it, as `services/example` does its idempotency keys, and one move per service, expand then contract. A consumer that
-needs `LISTEN` needs the app role's direct URL as well, a setting beside `<NAME>_DATABASE_URL`, since the pooler
-drops it.
+needs `LISTEN` has the app role's direct URL, `<NAME>_DATABASE_DIRECT_URL`, since the pooler drops it.
 
 **Waits on:** the event spine's design. Start with `securitylog.ForWorkspace` and `ForUser` taking the schema, and tenants' writes.
 
@@ -310,7 +324,7 @@ Installing records an app's `events` and `webhook_url`, and nothing is delivered
 23](apps.md#delivery-plan), the event catalog, the outbox and the webhooks service's signed delivery, then the
 installation's subscriptions (item 24), with a `whsec_` secret per app shown in Developer settings › Apps.
 
-**Waits on:** the event spine's design ([Each service's own outbox](#each-services-own-outbox)).
+**Waits on:** the event spine's design ([Each service's own events](#each-services-own-events)).
 
 ### The developer surface's rough edges
 
@@ -322,7 +336,7 @@ What registering and installing apps left for later, none blocking:
 - **Moving an app to another workspace.** Not possible: register it again in the other. Build a transfer, owners of
   both agreeing, when someone asks.
 
-**Waits on:** publishing, on [each service's own outbox](#each-services-own-outbox); moving an app, on someone asking
+**Waits on:** publishing, on [each service's own events](#each-services-own-events); moving an app, on someone asking
 for it.
 
 ### The console's gate knows the person and the device

@@ -259,7 +259,7 @@ func UnprotectedTables(ctx context.Context, q Querier, schemas []string) ([]stri
 //	  USING (CASE
 //	    WHEN current_setting('app.worker', true) = '<schema>' THEN true
 //	    WHEN tenant_id IS NULL THEN nullif(current_setting('app.tenant_id', true), '') IS NULL
-//	    ELSE tenant_id = current_setting('app.tenant_id')::uuid
+//	    ELSE tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid
 //	  END)
 //	  WITH CHECK (<the same>);
 //
