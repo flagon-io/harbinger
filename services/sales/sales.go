@@ -247,7 +247,7 @@ type Deal struct {
 	Stage           string             `json:"stage" doc:"Its stage's key, in its pipeline." example:"proposal"`
 	StageCategory   string             `json:"stage_category" enum:"open,won,lost" doc:"Its stage's category: whether it's open, won or lost." example:"open"`
 	StageChangedAt  time.Time          `json:"stage_changed_at" doc:"When it moved to its stage, in UTC." example:"2026-12-08T09:30:00Z"`
-	Value           *Money             `json:"value" nullable:"true" doc:"What it's worth, or null."`
+	Value           *Money             `json:"value" doc:"What it's worth; null when that isn't known."`
 	ExpectedCloseOn *string            `json:"expected_close_on" nullable:"true" doc:"The day it's expected to close, or null." example:"2027-01-15"`
 	CustomerID      *typeid.CustomerID `json:"customer_id" nullable:"true" doc:"The customer it's with, or null."`
 	ContactIDs      []typeid.ContactID `json:"contact_ids" nullable:"false" doc:"The contacts working it, in order."`
@@ -1044,7 +1044,7 @@ func (s *Service) deleteDeal(ctx context.Context, in *deleteDealInput) (*struct{
 func saveContacts(ctx context.Context, q *store.Queries, deal uuid.UUID, contacts []typeid.ContactID) error {
 	for i, c := range contacts {
 		if err := q.AddDealContact(ctx, store.AddDealContactParams{DealID: deal, ContactID: c.UUID(),
-			Position: int16(i)}); err != nil { //nolint:gosec // at most MaxDealContacts
+			Position: int16(i)}); err != nil {
 			return err
 		}
 	}

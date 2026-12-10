@@ -58,16 +58,17 @@ features. Every feature is part of every workspace on every plan, SSO, SAML, 2FA
 
 ### CRM on objects and fields
 
-Contacts and Customers (`services/contacts`, `services/customers`) are shaped as
+Contacts, Customers and Sales (`services/contacts`, `services/customers`, `services/sales`) are shaped as
 the objects and fields design ([the foundation's designs](#the-foundations-designs)) stores a coded app's objects: typed columns, `custom_fields jsonb` on the
 row, `version`, `created_by` and `updated_by`, tombstones, and every write through one path (`write`). What joins them
 as the foundation lands, each additive:
 
 - **Their objects declared** in their client packages (`contacts.contact`, `customers.customer`, `customers.place`,
-  `customers.role`), handed to `objects`; `custom_fields` then accepted on creates and changes, validated by
+  `customers.role`, `sales.pipeline`, `sales.deal`), handed to `objects`; `custom_fields` then accepted on creates and changes, validated by
   `fields.Validate`, and projected into `field_values`.
 - **`record.*` events** recorded in `write`'s transaction once the event spine's outbox is on main, feeding the
-  directory; `on_delete` for the references customers and deals hold (a person's organization, a customer's holder,
+  directory, and the activity timeline a deal shows; `on_delete` for the references customers and deals hold (a
+  person's organization, a customer's holder,
   a role's contact), which today keep the ID of a trashed contact.
 - **Scopes** (`contacts:read`, `customers:write` and the rest) so tokens and installed apps reach the operations,
   which are session-only today; and the permission check in `write`.
@@ -81,6 +82,10 @@ as the foundation lands, each additive:
   and an authority; parties (payer, served at); nesting; billing details and tax IDs. Places learning their point and
   zone from the `places` service, as the time, place and money design has it.
 - **Duplicates and merging** of contacts.
+- **Sales' depth**: notes and activity on a deal's timeline once the core keeps notes and the timeline (a deal's
+  `description` holds its notes until then); a won or lost reason; a deal's money with the legal entity it's booked
+  to; a deal's customer and contacts on `on_delete` as above. Sales answers 404 in a workspace without it installed
+  once first-party apps install (`httpapi.App`), as the catalog's Pipeline app.
 
 **Waits on:** objects and fields' build, the event spine's outbox and the permissions design.
 
