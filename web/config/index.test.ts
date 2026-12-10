@@ -119,6 +119,8 @@ test("coming soon, every page goes to /, but not / or its assets", () => {
     "/manifest.webmanifest",
     "/icon.svg",
     "/apple-icon.png",
+    "/apple-touch-icon.png",
+    "/apple-touch-icon-precomposed.png",
     "/opengraph-image",
     "/.well-known/security.txt",
     "/icons/192.png",

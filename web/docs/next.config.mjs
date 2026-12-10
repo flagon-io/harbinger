@@ -40,6 +40,10 @@ const config = {
     return [
       // A page's markdown at its own address: /get-started.md.
       { source: "/:path*.md", destination: "/llms.mdx/:path*.md" },
+      // The touch icon at the paths password managers, browsers and link previews ask for without reading the page:
+      // Next serves the app/apple-icon.png file at /apple-icon.png alone.
+      { source: "/apple-touch-icon.png", destination: "/apple-icon.png" },
+      { source: "/apple-touch-icon-precomposed.png", destination: "/apple-icon.png" },
     ];
   },
 };

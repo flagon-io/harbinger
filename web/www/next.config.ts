@@ -16,6 +16,14 @@ const nextConfig: NextConfig = {
   // Browser source maps, only for a build that uploads them to PostHog and then deletes them (web/config/build.sh):
   // never served.
   productionBrowserSourceMaps: process.env.SOURCE_MAPS === "true",
+  // The touch icon at the paths password managers, browsers and link previews ask for without reading the page
+  // (/apple-touch-icon.png and its -precomposed twin): Next serves the app/apple-icon.png file at /apple-icon.png alone.
+  async rewrites() {
+    return [
+      { source: "/apple-touch-icon.png", destination: "/apple-icon.png" },
+      { source: "/apple-touch-icon-precomposed.png", destination: "/apple-icon.png" },
+    ];
+  },
   turbopack: {
     rules: {
       "*.css": {
