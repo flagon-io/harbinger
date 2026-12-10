@@ -57,7 +57,7 @@ admins".
 - **A role is decided at every request.** The edge reads the membership afresh for each request, so a change takes
   effect on the caller's next request.
 
-**Module-defined permissions, later.** A module will register its permissions the way it registers its scopes
+**App-defined permissions, later.** An app will register its permissions the way it registers its scopes
 (`crm.deals:write`), and a workspace will define roles of its own as sets of permissions, the built-in three staying
 as they are. Then a membership's `role` names a role rather than one of three words, and `can` reads the role's set.
 Nothing built now has to change for it: operations already ask for a permission, not a role.
@@ -254,15 +254,15 @@ invitations, and the paths, `/<slug>/...`.
 
 None of this is built but verified domains. The model leaves room for each:
 
-| Later                   | Where it fits                                                                                                                                                                                                                            |
-| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Permissions by team     | Permissions granted to a [team](#teams) add to its members' roles; a membership stays the one thing that lets anyone in.                                                                                                                 |
-| Single sign-on          | Designed in [Verified domains and single sign-on](single-sign-on.md#single-sign-on): identity proves the person, tenants keeps the workspace's setting, and the edge asks for a session from that provider before the membership counts. |
-| Domain verification     | Built ([verified domains](single-sign-on.md#verified-domains)): addresses at a verified domain are invited without the 5-a-day limit. Joining without an invitation, and requiring single sign-on of them, come later.                   |
-| Billing managers        | A role with one permission, billing, and none of the members' rights to read the workspace's data: the first role defined by permissions alone.                                                                                          |
-| Outside collaborators   | Someone with access to some of a workspace's records without being a member: a grant on the records a module owns, never a membership, so the edge's rule stays "members only" for the workspace itself.                                 |
-| Audit log access        | Anyone given its permission reads the workspace's [security log](#the-security-log), which its owners alone read now.                                                                                                                    |
-| Custom and module roles | [Roles](#roles): permissions are already what's asked for.                                                                                                                                                                               |
+| Later                 | Where it fits                                                                                                                                                                                                                            |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Permissions by team   | Permissions granted to a [team](#teams) add to its members' roles; a membership stays the one thing that lets anyone in.                                                                                                                 |
+| Single sign-on        | Designed in [Verified domains and single sign-on](single-sign-on.md#single-sign-on): identity proves the person, tenants keeps the workspace's setting, and the edge asks for a session from that provider before the membership counts. |
+| Domain verification   | Built ([verified domains](single-sign-on.md#verified-domains)): addresses at a verified domain are invited without the 5-a-day limit. Joining without an invitation, and requiring single sign-on of them, come later.                   |
+| Billing managers      | A role with one permission, billing, and none of the members' rights to read the workspace's data: the first role defined by permissions alone.                                                                                          |
+| Outside collaborators | Someone with access to some of a workspace's records without being a member: a grant on the records an app owns, never a membership, so the edge's rule stays "members only" for the workspace itself.                                   |
+| Audit log access      | Anyone given its permission reads the workspace's [security log](#the-security-log), which its owners alone read now.                                                                                                                    |
+| Custom and app roles  | [Roles](#roles): permissions are already what's asked for.                                                                                                                                                                               |
 
 ## The API
 
@@ -410,11 +410,11 @@ for you is under the form.
 While a workspace waits for its card (Pay as you go, pending), every page of it says so over the page: add a card to
 start, with the way to Billing for its owners. Inviting someone to it is refused, saying the same.
 
-A workspace's own sidebar lists the core's places, the same in every workspace before any module is installed
-(`web/app/app/[workspace]/nav.ts`): Overview; Modules, which says none are installed yet and that they come later;
+A workspace's own sidebar lists the core's places, the same in every workspace before any app is installed
+(`web/app/app/[workspace]/nav.ts`): Overview and Add apps, the way to the marketplace, listed with Soon until it's built;
 People (Members, Invitations, Teams); and, at its foot, Settings. What's built links to its page; what isn't is listed
-with Soon, not a link, and read as "coming soon", in the sidebar and in its settings alike. A module adds its own group,
-in its own words.
+with Soon, not a link, and read as "coming soon", in the sidebar and in its settings alike. An installed app adds its own group,
+in its own words, between the first group and People.
 
 **Settings drill in from the sidebar.** Following Settings, the sidebar's top and pages slide a little to the start and
 fade, as the settings' come in from the end, its foot (the resources, the collapse button) and your account in the header staying as they

@@ -327,7 +327,7 @@ and fails on a field the deny list names.
 ## Complimentary capacity
 
 What `harbinger complimentary` does today, made first-class: a workspace given capacity without a bill, for a reason,
-for as long as it's meant to last. For Flagon's own workspace on Cloud, a partner, a charity, someone testing a module
+for as long as it's meant to last. For Flagon's own workspace on Cloud, a partner, a charity, someone testing an app
 for us; on a self-hosted install that bills, any workspace its operators choose not to charge. Where the install
 doesn't bill, there's nothing to grant: every workspace is unlimited already.
 

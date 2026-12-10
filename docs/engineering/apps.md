@@ -58,7 +58,7 @@ questions, each with what would reopen it, are in [Decided, and when to revisit]
    either missing is 404. Write scopes and "all workspaces" ask for a recent sign-in.
 8. **One vocabulary** ([scopes and permissions](#scopes-and-permissions)). An installable app's permissions are the
    same `<resource>:<action>` scopes. Scopes, events, MCP tools and extension points are registries the core owns,
-   which modules write to under their own namespace.
+   which apps write to under their own namespace.
 9. **The MCP server is in the API's binary** ([the MCP server](#the-mcp-server)), stateless, its tools generated from
    the Huma operations that opt in. Each tool call runs in-process through the API's router and edge, so scopes,
    workspaces, rate limits and logs are the API's own, and no token is passed through.
@@ -88,7 +88,7 @@ What they cost:
 | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | 1. OAuth and MCP        | The registry and manifests; the authorization server with Client ID Metadata Documents and first-party pre-registration; consent; Settings › Applications; workspace settings' apps with access; the security log; the MCP server's tools. |
 | 2. Installable apps     | The developer surface (registering apps, publishing versions, keys, client secrets); installations; installation tokens; user-to-server tokens; the event catalog; signed webhooks.                                                        |
-| 3. Extending the inside | Hosted UI extensions; tools an app adds to the MCP server; scopes, events and extension points that modules register.                                                                                                                      |
+| 3. Extending the inside | Hosted UI extensions; tools an app adds to the MCP server; scopes, events and extension points that apps register.                                                                                                                         |
 
 Phase 1 lays the seams that make phases 2 and 3 additions rather than rewrites:
 [the seams](#seams-the-first-prs-lay).
@@ -220,7 +220,7 @@ What validation enforces, at publish and again at load:
 - `connect_origins` lists every origin an extension may talk to. It's shown at install, and it becomes the bundle's
   `connect-src` ([Hosted UI extensions](#hosted-ui-extensions)).
 
-The `crm.*` scopes, events and extension points above are a module's, which phase 3 registers: until then a manifest
+The `crm.*` scopes, events and extension points above are an app's, which phase 3 registers: until then a manifest
 naming them is refused. Phase 1 reads only `manifest_version`, `slug`, `name`, `oauth` and the links. The rest of the schema is defined now,
 so manifests written later don't need a new version for these sections. A manifest with a section its
 `manifest_version` doesn't define is refused.
@@ -602,11 +602,11 @@ otherwise requires the server to account for.
 | ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----- |
 | A level on every scope   | `user` (acts on the person: `user:read`) or `workspace` (acts inside a workspace, so it's bounded by the grant's workspaces). `workspaces:read` and `workspaces:write` are user-level: listing and creating your workspaces. | 1     |
 | New kinds that hold them | `oauth_access_token` may hold whatever a personal access token may. `installation_token` may hold workspace scopes only, as `workspace_access_token` already does.                                                           | 1, 2  |
-| A registry, not a list   | `scope.Register` at startup, from each service's `Register`. A module adds its own scopes, named `<module>.<resource>:<action>` (`crm.deals:read`). The core checks the shape and uniqueness, never the words.               | 3     |
-| Required and listed      | The house rules keep checking that every scope an operation names is registered, and `GET /scopes` keeps serving the catalog, module scopes included.                                                                        | —     |
+| A registry, not a list   | `scope.Register` at startup, from each service's `Register`. An app adds its own scopes, named `<app>.<resource>:<action>` (`crm.deals:read`). The core checks the shape and uniqueness, never the words.                    | 3     |
+| Required and listed      | The house rules keep checking that every scope an operation names is registered, and `GET /scopes` keeps serving the catalog, app scopes included.                                                                           | —     |
 
-The same pattern carries everything a module contributes: **scopes, events, MCP tools and extension points are each
-a registry the core owns and modules write to.** Every entry is namespaced by its module, and validated by shape at
+The same pattern carries everything an app contributes: **scopes, events, MCP tools and extension points are each
+a registry the core owns and apps write to.** Every entry is namespaced by its app, and validated by shape at
 startup. An entry that collides or names an unknown scope stops the API from starting.
 
 ### What a token may do
@@ -742,7 +742,7 @@ The documented Huma operations are the contract, so tools are generated from the
 - **The first tools** are the person and their workspaces: `get-current-user` (`user:read`), `list-workspaces` and
   `get-workspace` (`workspaces:read`), the scopes a 401 asks for. How a person connects a client is the docs site's
   [Connect an MCP client](../../web/docs/content/docs/api/mcp.mdx).
-- **Modules contribute.** A module's operations become tools the same way, with no change to the core. A module may
+- **Apps contribute.** An app's operations become tools the same way, with no change to the core. An app may
   also register a hand-written tool (`service.Tools`, optional), when one tool should do what several operations do.
   It's held to the same rules: summary, description, examples, scopes in the catalog.
 
@@ -801,8 +801,8 @@ scopes}` alternative, and operations that make sense only for a person, which de
   each installation's workspace. The installation keeps its old version and scopes until an owner or admin accepts.
   A version that asks for no more applies at once. Publishing reaches every workspace's installation by acting as the
   app (`app.app_id`), which their policies let see only that app's rows; each write still happens in its own tenant.
-- **Events and webhooks.** Each event type is registered, like a scope, by the core or a module
-  (`<module>.<resource>.<action>`), with its payload's schema and **the scope a subscriber needs**. An installation
+- **Events and webhooks.** Each event type is registered, like a scope, by the core or an app
+  (`<app>.<resource>.<action>`), with its payload's schema and **the scope a subscriber needs**. An installation
   receives only the manifest's events whose scope it holds. A change writes its event to the outbox in its own
   transaction. The webhooks service delivers at least once, in no promised order, retrying with backoff, to the app's
   `webhook_url`, through the guarded fetcher. Deliveries are signed in the playbook's Standard Webhooks format:
@@ -816,7 +816,7 @@ on a record, a tab in settings, an action button. Its UI runs in a frame on a do
 product for data through a bridge, so it never holds a token.
 
 **Extension points are a registry the core owns.** The core registers its own points (`workspace.sidebar.page`,
-`workspace.settings.tab`), and a module registers points for its records (`crm.deal.panel`, `crm.deal.action`). Each
+`workspace.settings.tab`), and an app registers points for its records (`crm.deal.panel`, `crm.deal.action`). Each
 point declares its kind (page, panel, tab or action), the context the host passes (the workspace's ID, a record's ID)
 as a schema, and the sizes it allows. A manifest's extension names a point, a URL or a bundle, and its scopes.
 
@@ -965,7 +965,7 @@ So installable apps and hosted UI extensions arrive as additions:
 | The principal says how it reaches workspaces      | `Principal.InWorkspace`, failing closed for unknown kinds; access tokens with a nullable `installation_id`.                           | Installation and user-to-server reach are new cases, not a new check.     |
 | A principal with no user                          | Laid by workspace access tokens: `Principal.Workspace` and `Role`, `AsWorkspace`, `auth.Workspace(scopes...)`, the log's token actor. | An installation token is one more kind of it, not a new check.            |
 | Tools are operations, dispatched through the edge | `httpapi.Tool()` and the in-process dispatcher.                                                                                       | App tools and the hosted UI bridge reuse the same dispatch and checks.    |
-| Registries for module contributions               | The scope catalog becomes a registry with namespaced names; the guarded fetcher; the security log.                                    | Module scopes, events and extension points; webhooks and JWKS fetching.   |
+| Registries for app contributions                  | The scope catalog becomes a registry with namespaced names; the guarded fetcher; the security log.                                    | App scopes, events and extension points; webhooks and JWKS fetching.      |
 
 ## Delivery plan
 
@@ -1021,7 +1021,7 @@ a tenant.
 
 **Phase 3: extending the inside**
 
-25. Module-registered scopes, events and extension points.
+25. App-registered scopes, events and extension points.
 26. Hosted bundles: upload with a version, serving on `ext.harbingerusercontent.*` with their CSP.
 27. The bridge SDK and the host's frames, starting with `workspace.sidebar.page`.
 28. Tools an app adds to the MCP server, called with signed requests.

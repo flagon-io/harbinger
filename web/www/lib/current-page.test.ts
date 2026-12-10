@@ -12,8 +12,8 @@ test("a link is current on its own page", () => {
 });
 
 test("a link is current anywhere in the section it heads, and only there", () => {
-  assert.equal(isCurrentPage("/platform/modules", "/platform"), true);
-  assert.equal(isCurrentPage("/platform/modules/records", "/platform"), true);
+  assert.equal(isCurrentPage("/platform/apps", "/platform"), true);
+  assert.equal(isCurrentPage("/platform/apps/records", "/platform"), true);
   assert.equal(isCurrentPage("/platforms", "/platform"), false, "a longer word is another page");
   assert.equal(isCurrentPage("/", "/platform"), false);
 });

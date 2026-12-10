@@ -14,11 +14,11 @@ built and why.
 ## What it is
 
 A platform, not an application: the core every business needs (tenants, identity, an API, webhooks, the data and
-the rules about it), and modules on top for what a business does. A CRM and an ERP are each a module, and
+the rules about it), and apps on top for what a business does. A CRM and an ERP are each an app, and
 neither of them is the core. We prefer configuration over convention: a business shapes Harbinger to itself, and
-where configuration runs out, a module extends it. So the core stays domain-agnostic. A domain's words (deals,
-invoices, stock) live in its module, never in `internal/` or the platform's services. A module is to be an app,
-published, listed and installed in a workspace as anyone's app is, its code a service here
+where configuration runs out, an app extends it. So the core stays domain-agnostic. A domain's words (deals,
+invoices, stock) live in its app, never in `internal/` or the platform's services. Harbinger's apps are
+published, listed and installed in a workspace as anyone's app is, each one's code a service here
 ([the marketplace](marketplace.md#harbingers-own-apps)).
 
 ## The shape

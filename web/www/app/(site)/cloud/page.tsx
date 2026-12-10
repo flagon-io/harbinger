@@ -43,7 +43,7 @@ export default function Cloud() {
       <PageHero
         eyebrow="Harbinger Cloud"
         title="We run it. You run your business."
-        lede="Harbinger Cloud is the whole suite, hosted by the people who build it: every module, every integration and every feature, without the servers, the upgrades or the pager."
+        lede="Harbinger Cloud is the whole suite, hosted by the people who build it: every app, every integration and every feature, without the servers, the upgrades or the pager."
       >
         <AppLink path="/signup" className={cta()}>
           Get started
@@ -80,7 +80,7 @@ export default function Cloud() {
       <Related
         links={[
           { href: "/pricing", title: "Pricing", line: "The free allowance, the rates, and what a month might cost." },
-          { href: "/platform", title: "Product", line: "Every module, area by area, and how far along each is." },
+          { href: "/platform", title: "Product", line: "Every app, area by area, and how far along each is." },
           { href: "/security", title: "Security", line: "How your workspace's data is kept safe and apart." },
         ]}
       />

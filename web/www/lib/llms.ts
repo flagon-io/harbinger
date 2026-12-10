@@ -29,10 +29,10 @@ export function wwwLlmsTxt({ www, docs }: WwwAddresses): string {
     title: "Harbinger",
     summary:
       "Harbinger is the platform a business runs on: sales, service, marketing, operations, work, people, finance " +
-      "and insight, as modules a workspace switches on, over a core every business needs (its people, who can do " +
+      "and insight, as apps a workspace switches on, over a core every business needs (its people, who can do " +
       "what, its data, and an API for all of it).",
     details: [
-      "It's open source under the MIT License: every module and every feature, free to run on your own servers. " +
+      "It's open source under the MIT License: every app and every feature, free to run on your own servers. " +
         "Harbinger Cloud, by Flagon, Inc., runs it for you, and differs only in who runs it. Nothing is held back " +
         "for it.",
       "Harbinger Cloud's plans differ in capacity, never in features, and never price per seat:\n\n" +
@@ -45,7 +45,7 @@ export function wwwLlmsTxt({ www, docs }: WwwAddresses): string {
     sections: [
       {
         title: "Product",
-        summary: "What Harbinger is, how far along each module is, and what it costs.",
+        summary: "What Harbinger is, how far along each app is, and what it costs.",
         links: [pages.platform, pages.cloud, pages.pricing, pages.openSource].map((p) => page(www, p)),
       },
       {

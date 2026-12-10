@@ -1,9 +1,9 @@
-// What Harbinger ships, as the site describes it: areas of a business, and the modules in each, built by us and
-// switched on per workspace. The home page shows the areas; the product page lists every module under its area. Each
-// module says honestly how far along it is. Kept free of Next.js and React so node --test runs it as it is.
+// What Harbinger ships, as the site describes it: areas of a business, and the apps in each, built by us and
+// switched on per workspace. The home page shows the areas; the product page lists every app under its area. Each
+// app says honestly how far along it is. Kept free of Next.js and React so node --test runs it as it is.
 
-/** How far along a module is. Nothing here is finished yet, and the site says so. */
-export type ModuleStatus = "in-development" | "planned";
+/** How far along an app is. Nothing here is finished yet, and the site says so. */
+export type AppStatus = "in-development" | "planned";
 
 export type Area = {
   /** Unique and stable: its anchor on the product page, and what its icon is keyed by. */
@@ -13,15 +13,15 @@ export type Area = {
   summary: string;
 };
 
-export type Module = {
-  /** Unique and stable among every module. */
+export type App = {
+  /** Unique and stable among every app. */
   slug: string;
   name: string;
   /** The area it belongs to. */
   area: string;
   /** What it does, in one line. */
   summary: string;
-  status: ModuleStatus;
+  status: AppStatus;
 };
 
 export const areas = [
@@ -32,14 +32,14 @@ export const areas = [
   { slug: "work", name: "Work", summary: "Plans, tasks and the hours that go into them." },
   { slug: "people", name: "People", summary: "The team itself: who's here, who's new, who's away." },
   { slug: "finance", name: "Finance", summary: "Money in, money out, and where it went." },
-  { slug: "insight", name: "Insight", summary: "Every module's numbers, in one place." },
+  { slug: "insight", name: "Insight", summary: "Every app's numbers, in one place." },
   { slug: "integrations", name: "Integrations", summary: "Keep the tools you have, kept in step with Harbinger." },
   { slug: "platform", name: "Platform", summary: "Shape it to your business, and build on it." },
 ] as const satisfies readonly Area[];
 
 export type AreaSlug = (typeof areas)[number]["slug"];
 
-export const modules: readonly (Module & { area: AreaSlug })[] = [
+export const apps: readonly (App & { area: AreaSlug })[] = [
   // Sales
   {
     slug: "crm",
@@ -242,7 +242,7 @@ export const modules: readonly (Module & { area: AreaSlug })[] = [
     slug: "analytics",
     area: "insight",
     name: "Analytics",
-    summary: "Trends across every module, over time.",
+    summary: "Trends across every app, over time.",
     status: "planned",
   },
   // Integrations
@@ -328,18 +328,18 @@ export const modules: readonly (Module & { area: AreaSlug })[] = [
     slug: "marketplace",
     area: "platform",
     name: "Marketplace",
-    summary: "Apps and modules from others, installed in a click.",
+    summary: "Apps from others, installed in a click.",
     status: "planned",
   },
 ];
 
 /** What a status says on its badge. */
-export const statusLabels: Record<ModuleStatus, string> = {
+export const statusLabels: Record<AppStatus, string> = {
   "in-development": "In development",
   planned: "Planned",
 };
 
-/** An area's modules, in the order they're listed. */
-export function modulesIn(area: string): (typeof modules)[number][] {
-  return modules.filter((m) => m.area === area);
+/** An area's apps, in the order they're listed. */
+export function appsIn(area: string): (typeof apps)[number][] {
+  return apps.filter((m) => m.area === area);
 }

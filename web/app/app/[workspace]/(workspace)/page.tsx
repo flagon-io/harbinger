@@ -10,7 +10,7 @@ export async function generateMetadata({ params }: PageProps<"/[workspace]">): P
   return res.ok ? { title: res.data.name } : res.status === 404 ? { title: "Page not found" } : {};
 }
 
-// What a workspace shows before any module adds to it: its name, and your place in it. The layout has already
+// What a workspace shows before any app adds to it: its name, and your place in it. The layout has already
 // turned away anyone who isn't in it; loading.tsx stands in while it's asked for.
 export default async function WorkspaceHome({ params }: PageProps<"/[workspace]">) {
   const { workspace: slug } = await params;
@@ -22,7 +22,8 @@ export default async function WorkspaceHome({ params }: PageProps<"/[workspace]"
     <div className="flex flex-col gap-2">
       <h1 className="type-heading text-3xl">{res.data.name}</h1>
       <p className="text-muted-foreground">
-        You&apos;re its {res.data.role}. Nothing&apos;s here yet: modules will add what a business works with.
+        You&apos;re its {res.data.role}. Nothing&apos;s here yet: the apps you add will bring what a business works
+        with.
       </p>
     </div>
   );

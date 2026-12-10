@@ -12,7 +12,7 @@ test("a full last row leaves nothing to fill, a short one the cells it lacks", (
 });
 
 test("the filler is hidden on phones, and spans exactly the empty cells at each breakpoint", () => {
-  // Three modules in two columns from md up: one empty cell.
+  // Three apps in two columns from md up: one empty cell.
   assert.equal(fillerClasses(3, { md: 2 }), "hidden md:flex md:col-span-1");
   // Four in two columns: none, so it stays hidden.
   assert.equal(fillerClasses(4, { md: 2 }), "hidden md:hidden");

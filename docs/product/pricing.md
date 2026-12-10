@@ -10,7 +10,7 @@ reviewed: 2026-12-09
 
 Harbinger Cloud is priced close to cost, at our cost plus a markup we print, on two plans that differ only in capacity,
 never in features. There are no seats. Every workspace, on either plan, has every feature: single sign-on, SAML,
-two-factor authentication, SCIM, roles, approvals, the audit log, the API and MCP, integrations and every module. Free
+two-factor authentication, SCIM, roles, approvals, the audit log, the API and MCP, integrations and every Harbinger app. Free
 holds up to three members; pay as you go has no limit, and is never priced per seat. The public pricing page shows the
 same model; its numbers, the plans and the packages live in `web/www/lib/pricing.ts`.
 
@@ -223,7 +223,7 @@ allowance for their first 24 months. The others' terms are still to be set
 
 ## Self-hosted
 
-Free and complete under the MIT License: every module and every feature, with no allowances. There are no cloud-only
+Free and complete under the MIT License: every Harbinger app and every feature, with no allowances. There are no cloud-only
 features, ever: no enterprise edition, no separately licensed code, nothing held back for Cloud. Everything Cloud runs
 is in the repository, and Cloud differs only in who runs it; plans, packages and Enterprise sell capacity, care and a
 fixed bill, never code.

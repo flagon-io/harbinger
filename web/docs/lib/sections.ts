@@ -14,7 +14,7 @@ export interface Section {
 
 export const sections: readonly Section[] = [
   { title: "Get started", url: "/get-started", description: "What Harbinger is, and where to begin." },
-  { title: "Platform", url: "/platform", description: "The core every module builds on." },
+  { title: "Platform", url: "/platform", description: "The core every app builds on." },
   { title: "API", url: "/api", description: "Everything Harbinger does, over HTTPS." },
   { title: "Brand", url: "/brand", description: "The mark, its lockups, and how to use them." },
   { title: "Product", url: "/product", description: "What we're building, and for whom.", team: true },

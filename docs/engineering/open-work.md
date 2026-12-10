@@ -55,16 +55,6 @@ features. Every feature is part of every workspace on every plan, SSO, SAML, 2FA
 
 **Waits on:** billing. Until then, the step can only say "Talk to us", so it isn't worth a step of its own.
 
-### Modules become apps
-
-Retire "modules": what a business installs is an app, and Harbinger's own are Harbinger's apps. One pull request
-changes every user-facing word and the identifiers beside it, as [the marketplace's naming](marketplace.md#naming-apps-not-modules)
-lists them: www's copy and its catalog (`web/www/lib/modules.ts` and what renders it), pricing, the app's sidebar
-(whose Modules group becomes an Add apps item), the workspace's overview, the public docs, AGENTS.md, README.md,
-CONTRIBUTING.md and the product docs. The brand's module (a square) and Go's modules stay.
-
-**Waits on:** nothing: [decided](marketplace.md#decided).
-
 ### A design partner for placement
 
 Wave 3 is field operations', and placement takes it instead only if a business filling openings from a pool of people
@@ -139,7 +129,7 @@ processor for workspaces' data and the controller for its own accounts:
 
 ## Platform
 
-What [Universal capabilities](../product/universal-capabilities.md) found the core needs before its first module.
+What [Universal capabilities](../product/universal-capabilities.md) found the core needs before its first app.
 Each is a design of its own first, in the engineering docs, then its pull requests.
 
 ### The foundation's designs
@@ -151,7 +141,7 @@ Four designs, in this order, each following the page's
    references and the directory in `records`, numbering.
 2. **The event spine:** designed in [Events and the outbox](events.md): the outbox, the event log and its relay,
    followers and their cursors, the registry, and [its delivery plan](events.md#delivery-plan). Change events come with objects and fields.
-3. **Permissions:** module permissions, custom roles and teams, and the object, record and field levels, the record
+3. **Permissions:** app permissions, custom roles and teams, and the object, record and field levels, the record
    level as a Postgres policy.
 4. **The filter language:** its JSON form, its operators by field type, and every list operation taking it.
 

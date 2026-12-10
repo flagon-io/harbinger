@@ -20,7 +20,7 @@ export const pages = {
   home: {
     path: "/",
     description:
-      "Everything a business runs on: sales, service, marketing, operations, work, people, finance and insight, as modules you switch on. It works with the tools you already have, and Harbinger Cloud runs it for you, free to start.",
+      "Everything a business runs on: sales, service, marketing, operations, work, people, finance and insight, as apps you switch on. It works with the tools you already have, and Harbinger Cloud runs it for you, free to start.",
   },
   about: {
     title: "About",
@@ -51,14 +51,14 @@ export const pages = {
   openSource: {
     title: "Open source",
     description:
-      "Harbinger, the whole business suite, is open source under the MIT License: every module and every feature, free to run on your own servers. What's in the repository, and how to self-host it.",
+      "Harbinger, the whole business suite, is open source under the MIT License: every app and every feature, free to run on your own servers. What's in the repository, and how to self-host it.",
     path: "/open-source",
     ownImage: true,
   },
   platform: {
     title: "Product",
     description:
-      "Every module Harbinger is building, area by area, with how far along each one is: sales, service, marketing, commerce, work, people, finance, insight, integrations and the platform under them.",
+      "Every app Harbinger is building, area by area, with how far along each one is: sales, service, marketing, commerce, work, people, finance, insight, integrations and the platform under them.",
     path: "/platform",
     ownImage: true,
   },

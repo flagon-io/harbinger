@@ -9,7 +9,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/scope"
 )
 
-// registries stand in for the registries phases 2 and 3 fill: the catalog, plus a module's workspace scopes, events
+// registries stand in for the registries phases 2 and 3 fill: the catalog, plus an app's workspace scopes, events
 // and extension points, so every section can be exercised now.
 var registries = Registries{
 	Scope: func(name string) (scope.Scope, bool) {

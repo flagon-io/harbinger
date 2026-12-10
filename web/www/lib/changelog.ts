@@ -17,7 +17,7 @@ export const changelog: ChangelogEntry[] = [
     date: "2026-12-08",
     title: "The first public foundations",
     summary:
-      "The core every module will build on: you can sign up, make a workspace, and reach it from your own code or an agent.",
+      "The core every app will build on: you can sign up, make a workspace, and reach it from your own code or an agent.",
     items: [
       "Accounts: sign up and in, with sessions you can see and end, and more than one email address.",
       "Workspaces, each isolated by the database, with people who can belong to several.",

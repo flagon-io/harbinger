@@ -12,7 +12,7 @@ it's built.
 ## What goes here
 
 - **Principles**: what every screen holds to, and the reasons behind each.
-- **Flows**: how someone gets a job done, from signing up and joining a workspace to a module's daily work, with the
+- **Flows**: how someone gets a job done, from signing up and joining a workspace to an app's daily work, with the
   decisions made along the way.
 - **Visual direction**: the brand, its voice, and how a page should feel.
 - **Research**: what we've learned from the people we're building for, and what changed because of it.

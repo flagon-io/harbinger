@@ -4,11 +4,11 @@ import { LogoMark } from "@harbinger/ui/components/logo-mark";
 import { cn } from "@harbinger/ui/lib/utils";
 
 import { Mock } from "./flare";
-import { areas, modules } from "@/lib/modules";
+import { areas, apps } from "@/lib/apps";
 
 // The home page's drawings of the product: a mock is a picture of a screen, labelled as one; a drawing sits on a
 // feature card and is hidden from assistive technology, since the card's heading says what it shows. The names in
-// them are samples, never anyone real, and the modules are the suite's own (lib/modules). Server components only.
+// them are samples, never anyone real, and the apps are the suite's own (lib/apps). Server components only.
 
 function Initials({ name, className }: { name: string; className?: string }) {
   const [first, last] = name.split(" ");
@@ -106,20 +106,17 @@ function Toggle({ on }: { on: boolean }) {
   );
 }
 
-/** A workspace's modules in its settings, some switched on, some off, and one of your own: the suite's shape. */
-export function ModulesMock() {
+/** A workspace's apps in its settings, some switched on, some off, and one of your own: the suite's shape. */
+export function AppsMock() {
   const rows = switches.map(({ slug, on }) => {
-    const found = modules.find((m) => m.slug === slug);
-    if (!found) throw new Error(`no module ${slug}`);
+    const found = apps.find((m) => m.slug === slug);
+    if (!found) throw new Error(`no app ${slug}`);
     return { name: found.name, area: areas.find((a) => a.slug === found.area)?.name, on };
   });
   return (
-    <Mock
-      label="A drawing of a workspace's modules: some switched on, some off, and one of your own"
-      className="sm:p-7"
-    >
+    <Mock label="A drawing of a workspace's apps: some switched on, some off, and one of your own" className="sm:p-7">
       <div className="flex items-baseline justify-between gap-3 border-b pb-3">
-        <p className="type-display text-3xl/none">Modules</p>
+        <p className="type-display text-3xl/none">Apps</p>
         <p className="truncate text-xs text-muted-foreground">Settings · Halden Works</p>
       </div>
       <ul className="flex flex-col">
@@ -135,7 +132,7 @@ export function ModulesMock() {
       </ul>
       <div className="mt-3 flex items-center gap-4 rounded-lg border border-dashed border-input p-3">
         <span className="flex min-w-0 flex-1 flex-col">
-          <span className="truncate text-sm font-semibold">Your own module</span>
+          <span className="truncate text-sm font-semibold">Your own app</span>
           <span className="text-xs text-muted-foreground">Built by you, on the same core</span>
         </span>
         <Toggle on />

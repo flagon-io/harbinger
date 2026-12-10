@@ -88,7 +88,7 @@ const promises = [
   },
   {
     title: "Every feature, every plan",
-    body: "The plans differ in capacity, never features: every module, the API and MCP, and every security feature are on for every workspace.",
+    body: "The plans differ in capacity, never features: every Harbinger app, the API and MCP, and every security feature are on for every workspace.",
   },
   {
     title: "A markup you can check",

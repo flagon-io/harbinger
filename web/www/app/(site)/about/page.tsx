@@ -27,8 +27,8 @@ export default function About() {
           </p>
           <p>
             Harbinger is the whole suite in one place: sales, service, marketing, operations, work, people, finance and
-            insight, as modules you switch on, on one core that keeps them consistent. Use it as it comes, extend it
-            when you need more, and keep your other tools connected until you&apos;re ready to let them go.
+            insight, as apps you switch on, on one core that keeps them consistent. Use it as it comes, extend it when
+            you need more, and keep your other tools connected until you&apos;re ready to let them go.
           </p>
           <p>
             Every feature is on every workspace because security shouldn&apos;t be an upsell, and it runs on Harbinger
@@ -70,7 +70,7 @@ export default function About() {
           Contact
         </Link>
         <Link href="/platform" className={cta("secondary")}>
-          See the modules
+          See the apps
         </Link>
       </Closer>
     </MarketingPage>

@@ -1,7 +1,7 @@
 # Harbinger
 
 The platform a business runs on, whatever the business: a domain-agnostic core, configured rather than customized, with
-modules on top for what each one does (CRM, ERP, and whatever else a business needs). What it can't do yet, you can build it to do. Built and owned by Flagon, Inc. The engineering team (`@flagon-io/engineering`) owns this repository.
+apps on top for what each one does (CRM, ERP, and whatever else a business needs). What it can't do yet, you can build it to do. Built and owned by Flagon, Inc. The engineering team (`@flagon-io/engineering`) owns this repository.
 Open source under the [MIT License](LICENSE).
 
 | Environment | Where                                                                                                     |

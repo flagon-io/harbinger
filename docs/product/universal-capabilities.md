@@ -1,7 +1,7 @@
 ---
 title: Universal capabilities
 description: >-
-  What the core gives every module and every business, where the line between the core and a module falls, and the
+  What the core gives every app and every business, where the line between the core and an app falls, and the
   order it's built in.
 kind: explanation
 owner: "@syntaqx"
@@ -11,11 +11,11 @@ reviewed: 2026-12-09
 Harbinger should be able to stand in for very different software: a marketing-and-sales CRM suite, a field-service
 operations platform for service businesses, a general CRM, a customer journey orchestration platform, ERP-style
 operations, or a platform that fills openings from a pool of people. None of them is the core. This page works out what all of them rely on that isn't any one's domain, so the
-core builds it once and every module, and every business, gets it the same way.
+core builds it once and every app, and every business, gets it the same way.
 
 It's for the team, deciding what the core owns. Each capability says what it is, which archetypes need it, what it
 means for the architecture, how far along it is, and the questions it leaves open.
-[Assembling the archetypes](#assembling-the-archetypes) builds each one from the core and modules, and
+[Assembling the archetypes](#assembling-the-archetypes) builds each one from the core and apps, and
 [Sequencing](#sequencing) says what comes first and [which decisions](#the-decisions-to-get-right-early) are
 expensive to get wrong.
 
@@ -43,75 +43,74 @@ Each capability's status is one of:
 A capability belongs to the core when it passes all three tests:
 
 1. **It can be said without a domain's words.** "A record has an owner" can; "a deal has an amount" can't. If
-   describing it needs a noun from one kind of business, it's a module's.
+   describing it needs a noun from one kind of business, it's an app's.
 2. **More than one archetype needs it**, and each would build it differently if the core didn't. Two is the bar, not
    six.
-3. **It has to work across modules.** A timeline shows the email, the invoice and the visit together; a permission is
-   checked the same way on every record; a workflow reacts to any module's event. Built inside one module, it stops at
-   that module's edge.
+3. **It has to work across apps.** A timeline shows the email, the invoice and the visit together; a permission is
+   checked the same way on every record; a workflow reacts to any app's event. Built inside one app, it stops at
+   that app's edge.
 
-One reason overrides the count: **a guarantee the platform makes** is the core's even if only one module needs it at
-first. Tenancy, permissions, the audit trail, consent and usage metering are promises to a business, and a module
-can't be trusted to keep a promise it could also forget. Consent is the example: only marketing modules send today,
-but any module, workflow, app or agent may send tomorrow, and every one of them must pass the same check.
+One reason overrides the count: **a guarantee the platform makes** is the core's even if only one app needs it at
+first. Tenancy, permissions, the audit trail, consent and usage metering are promises to a business, and an app
+can't be trusted to keep a promise it could also forget. Consent is the example: only marketing apps send today,
+but any app, workflow or agent may send tomorrow, and every one of them must pass the same check.
 
-For a borderline case, ask: _if two modules built this separately, would a business notice?_ Two timelines, two tag
+For a borderline case, ask: _if two apps built this separately, would a business notice?_ Two timelines, two tag
 lists, two ways to filter, a person unsubscribed in one place and emailed from another: if it would, it's the core's.
 
 ### Three tiers
 
-| Tier            | What it is                                                                                                                                                            | Its rules                                                                                                                                                             |
-| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| The core        | The platform's services and `internal/`. It knows records, people, time, places and money as types, never a domain.                                                   | Always on in every workspace. It never depends on a module.                                                                                                           |
-| Building blocks | Domain-neutral modules others build on: the people and organizations a business deals with, a catalog, invoicing and payments, scheduling, inventory and time worked. | Modules in every way: their own service, schema, events and client. Other modules may call them; they call only the core and other building blocks, never in a cycle. |
-| Modules         | A domain: deals, agreements and visits, journeys, purchasing.                                                                                                         | Depend on the core and building blocks. A module never calls another module: what two modules both need is a building block, and we promote it to one.                |
+| Tier             | What it is                                                                                                                                                         | Its rules                                                                                                                                                       |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The core         | The platform's services and `internal/`. It knows records, people, time, places and money as types, never a domain.                                                | Always on in every workspace. It never depends on an app.                                                                                                       |
+| Foundation apps  | Domain-neutral apps others build on: the people and organizations a business deals with, a catalog, invoicing and payments, scheduling, inventory and time worked. | Apps in every way: their own service, schema, events and client. Other apps may call them; they call only the core and other foundation apps, never in a cycle. |
+| First-party apps | A domain: deals, agreements and visits, journeys, purchasing.                                                                                                      | Depend on the core and foundation apps. An app never calls another app: what two apps both need is a foundation app, and we promote it to one.                  |
 
-In the apps model, a building block is a **foundation app** and a module a **first-party app**, installed from the
-same marketplace as third-party apps. [Core and apps](core-and-apps.md) carries this line into that model: what every
+Both are Harbinger's apps, made by Harbinger and installed from the same marketplace as third-party apps. [Core and apps](core-and-apps.md) carries this line into that model: what every
 workspace gets as the core, the first-party catalog, how apps require each other, what our own apps may do that
 others' can't, and the bundles a workspace starts from.
 
 **Why the people a business deals with aren't core.** A contact is nearly universal, but not quite: a workspace that
-runs only purchasing and inventory needs suppliers, not leads. Keeping them in a building block (call it parties)
+runs only purchasing and inventory needs suppliers, not leads. Keeping them in a foundation app (call it parties)
 keeps the core free of a domain's words. So the core's messaging and consent address an **endpoint** (an email
 address, a phone number, a device) about a **subject** (any record), never a contact, and they work the same whether
 the person is a customer, a supplier or someone who filled in a form.
 
-A building block passes its own test: modules in different areas need the same domain-neutral object, and a business
-would notice two copies of it (two customer lists, two price lists). Then it's one building block, never duplicated.
+A foundation app passes its own test: apps in different areas need the same domain-neutral object, and a business
+would notice two copies of it (two customer lists, two price lists). Then it's one foundation app, never duplicated.
 
-### How a module gets the core
+### How an app gets the core
 
 The rules in [AGENTS.md](../../AGENTS.md) hold: services talk only over HTTP, and the platform never imports a
-service. A module reaches the core in five ways, and only these:
+service. An app reaches the core in five ways, and only these:
 
 - **Clients.** Each core service's client package, in process or remote
   ([how services talk](../engineering/architecture.md#how-services-talk-to-each-other)).
-- **Events.** It publishes its own on the bus, and subscribes to the core's and building blocks'.
+- **Events.** It publishes its own on the bus, and subscribes to the core's and foundation apps'.
 - **Registries.** At startup it registers what it contributes, under its own namespace: objects, fields, permissions,
   scopes, events, tools, extension points, notification types, merge fields and offline data sets. The registries are
   the core's, as [Apps, authorization and MCP](../engineering/apps.md#one-vocabulary) already has it for scopes.
 - **Platform packages.** The libraries in `internal/` every service uses: field types and validation, the filter
   language, the outbox, sequences, money, templates.
-- **UI slots.** The app draws a module's objects (lists, boards, record pages) from their registered schemas, and the
-  module adds pages and panels at extension points.
+- **UI slots.** Harbinger draws an app's objects (lists, boards, record pages) from their registered schemas, and the
+  app adds its pages and panels at extension points.
 
-**The core never depends on a module.** It imports none, holds no client of one, and learns about modules' records
+**The core never depends on an app.** It imports none, holds no client of one, and learns about apps' records
 from their events: search, the timeline and reports are projections built from them. Where the core acts on a
-module's records for someone (a workflow step, an agent's tool call, a form's submission), it calls the module's
+app's records for someone (a workflow step, an agent's tool call, a form's submission), it calls the app's
 public operations through the edge, as that someone, the way an [MCP tool call](../engineering/apps.md#each-tool-call-is-an-api-request)
 does. Permissions and tenancy then apply exactly as they would to a person.
 
-### Coded and configured modules
+### Coded and configured apps
 
-A module can be made two ways. A **coded module** is a service: Go, its schema, its operations. A **configured
-module** is a package of definitions only (objects, fields, pipelines, views, workflows, templates, forms, roles),
+An app can be made two ways. A **coded app** is a service: Go, its schema, its operations. A **configured
+app** is a package of definitions only (objects, fields, pipelines, views, workflows, templates, forms, roles),
 versioned and installed into a workspace the way an app is. Much of what sets an archetype apart is configuration:
 a service agreement is an object with a recurrence and a price, a renewal is a pipeline, a reminder is a workflow. A
-coded module is for what configuration can't express: a route solver, a ledger's double entry, a journey engine at
+coded app is for what configuration can't express: a route solver, a ledger's double entry, a journey engine at
 volume.
 
-That sets the standard the core's model is held to: **it must be complete enough to express a configured module.** A
+That sets the standard the core's model is held to: **it must be complete enough to express a configured app.** A
 capability that only code can use is half built.
 
 ## The capabilities
@@ -124,13 +123,13 @@ settled in the design that builds it.
 #### Objects and records
 
 An **object** is a kind of thing a business keeps (a contact, a deal, a visit, a part), with a stable key, its fields,
-a display name and the views it has. A **record** is one of them. A module's objects live in its own tables; a
+a display name and the views it has. A **record** is one of them. An app's objects live in its own tables; a
 workspace's **custom objects** live in the core's.
 
 - **Needed by:** all six. Custom objects are how the CRM and the suite fit a business, and how field service tracks
-  what no module predicted.
-- **In Harbinger:** a new `objects` service keeps the registry of object types. A module registers its objects at
-  startup (`<module>.<object>`); a workspace adds custom objects. A new `records` service stores custom objects'
+  what no app predicted.
+- **In Harbinger:** a new `objects` service keeps the registry of object types. An app registers its objects at
+  startup (`<app>.<object>`); a workspace adds custom objects. A new `records` service stores custom objects'
   records in generic tenant-owned tables and serves them through generic operations
   (`/workspaces/{workspaceId}/objects/{objectKey}/records`). `records` also keeps a **directory** of every record in
   the workspace (object, ID, display name, owner, deleted or not), built from change events, which references, search
@@ -138,7 +137,7 @@ workspace's **custom objects** live in the core's.
 - **Status:** New. The reference service's notes are a hard-coded object.
 - **Hard questions:** the OpenAPI document is one for every workspace, so custom objects' operations are generic, and
   their schemas come from a per-workspace endpoint (`GET .../objects/{objectKey}` answering JSON Schema); MCP tools
-  per custom object need tool lists per workspace. How a custom object becomes a module's when one is built for it.
+  per custom object need tool lists per workspace. How a custom object becomes an app's when one is built for it.
   How many custom records before a workspace's custom data needs tables of its own.
 
 #### Fields and field types
@@ -151,8 +150,8 @@ team, status, recurrence, file, and computed (formula, rollup).
 - **Needed by:** all six.
 - **In Harbinger:** one type system, a platform package (`internal/fields`): each type's JSON form, validation,
   normalization (phones in E.164, addresses lowercased), filter operators, sorting, and how search, exports and
-  templates render it. Every service uses it, so money means the same in every module. **Custom fields on any
-  object**, a module's included: definitions in `objects`, values on the owning row in a `custom_fields` `jsonb`
+  templates render it. Every service uses it, so money means the same in every app. **Custom fields on any
+  object**, an app's included: definitions in `objects`, values on the owning row in a `custom_fields` `jsonb`
   column keyed by field key, validated by the owner against the definition it caches from `objects` by its ETag. A
   record and its custom values are one row and one transaction, never a side table another service owns.
 - **Status:** New.
@@ -165,7 +164,7 @@ team, status, recurrence, file, and computed (formula, rollup).
 
 A **reference** field points at one record of a given object. Many-to-many relationships with a label (a person is
 the billing contact of one organization and an employee of another) are **associations**: edges between any two
-records, of types a module or a workspace defines. An association is only a label: when a link between two records
+records, of types an app or a workspace defines. An association is only a label: when a link between two records
 needs fields, stages or permissions of its own, it's a [link object](#link-objects).
 
 - **Needed by:** all six. Every archetype's value is in what's connected: the visit to the location to the customer,
@@ -174,10 +173,10 @@ needs fields, stages or permissions of its own, it's a [link object](#link-objec
   there's no foreign key, so a reference is checked on write against the directory in `records`, and each reference
   field declares what happens when its target is deleted (clear it, or refuse the delete), acted on from the
   `record.deleted` event. Associations are `records`' too, one tenant-owned table of edges, so a record page can show
-  what's related across modules.
+  what's related across apps.
 - **Status:** New.
 - **Hard questions:** the directory is eventually consistent, so a reference to a record made a moment ago may not
-  check yet: wait briefly, or ask the owner when it's a building block. Refusing a delete across services needs a
+  check yet: wait briefly, or ask the owner when it's a foundation app. Refusing a delete across services needs a
   synchronous question the owner asks `records` before deleting.
 
 #### Link objects
@@ -190,7 +189,7 @@ and a history; so does a contact's part in a deal, with their influence, or a me
 - **Needed by:** placement (the submission, a person put forward for an opening, is most of its work), the suite and
   the CRM (a contact's part in a deal), field service (the people on a visit), operations (a supplier's price and lead
   time for an item).
-- **In Harbinger:** a link object is an object like any other, in a module's tables or in `records`, registered in
+- **In Harbinger:** a link object is an object like any other, in an app's tables or in `records`, registered in
   `objects` as a link: its two references, and whether a pair may repeat (once only, or again over time). Being an
   object, it gets everything an object gets: fields and custom fields, a pipeline, the timeline, comments, files,
   permissions, search, history and change events. The record pages at both ends list it. Associations stay plain
@@ -277,7 +276,7 @@ Who may do what, at four levels:
 1. **Object and action**: read, create, edit, delete, export, per object, per role.
 2. **Record**: own records, the team's, or all; plus a record shared with a person or a team.
 3. **Field**: a restricted field is hidden or read-only for roles without its permission, everywhere it goes.
-4. **Actions a module registers** (`crm.deals:approve-discount`).
+4. **Actions an app registers** (`crm.deals:approve-discount`).
 
 - **Needed by:** all six. Operations hides cost prices; the suite limits reps to their own deals; field service shows
   people in the field only their day's work; placement hides pay rates and margins.
@@ -288,7 +287,7 @@ Who may do what, at four levels:
   reports and AI retrieval index who may see each record and filter before ranking. A token's scopes still bound what
   an app may ask; the person's permissions bound what they may do; both must allow it
   ([what a token may do](../engineering/apps.md#what-a-token-may-do)).
-- **Status:** three roles Built; module permissions and custom roles Planned
+- **Status:** three roles Built; app permissions and custom roles Planned
   ([roles](../engineering/workspaces.md#roles)); object, record and field levels New.
 - **Hard questions:** the record policy's cost on large tables. Managers seeing their reports' records (teams in a
   hierarchy). An installed app's bot has no team: it sees what its scopes allow, all of it.
@@ -374,14 +373,14 @@ A business's customers sign in to its portal; partners and subcontractors see so
   birthright access, joiners, movers and leavers) is **Access**, a first-party app for wave 5
   ([Core and apps](core-and-apps.md#sequencing)).
 
-#### Workspace settings and modules
+#### Workspace settings and apps
 
 A workspace's locale, time zone, base currency, fiscal year, business hours, its brand (logo and colors on the
-portal, emails and documents), its domains (the portal's, those it sends email from), and **which modules are on**.
+portal, emails and documents), its domains (the portal's, those it sends email from), and **which apps are on**.
 
 - **Needed by:** all six.
-- **In Harbinger:** tenants. A module that's off answers 404 in that workspace, and switching one on switches on the
-  building blocks it needs.
+- **In Harbinger:** tenants. An app that's off answers 404 in that workspace, and switching one on switches on the
+  foundation apps it needs.
 - **Status:** name and slug Built; the rest New.
 
 ### A record's life
@@ -389,11 +388,11 @@ portal, emails and documents), its domains (the portal's, those it sends email f
 #### Timeline and activity
 
 One stream per record of what happened to it and around it: its changes, emails sent and received, calls, visits,
-invoices, comments, form submissions, journey steps. From every module, on the record and on related records: the
+invoices, comments, form submissions, journey steps. From every app, on the record and on related records: the
 visit shows on the customer and on the location.
 
 - **Needed by:** all six.
-- **In Harbinger:** a new `activity` service, built from events. A module registers which of its event types are
+- **In Harbinger:** a new `activity` service, built from events. An app registers which of its event types are
   timeline entries, and how each reads; it may also post an entry directly (a logged call). Each entry lists the
   records it's about, from the event's subjects and their references.
 - **Status:** New.
@@ -415,7 +414,7 @@ Work for a member or team, due by a time, with reminders and checklists, on any 
 by a workflow.
 
 - **Needed by:** all six: a follow-up on a deal, a visit's checklist, a purchase order to receive.
-- **In Harbinger:** a new core `tasks` service. The Tasks module on the product page is its pages.
+- **In Harbinger:** a new core `tasks` service. The Tasks app on the product page is its pages.
 - **Status:** New.
 
 #### Files and attachments
@@ -469,7 +468,7 @@ one, so "what renews or lapses in the next 90 days" is one list across apps.
 
 #### Global search
 
-Every record a person may see, across modules, by name, number, email, phone or address, forgiving typos.
+Every record a person may see, across apps, by name, number, email, phone or address, forgiving typos.
 
 - **Needed by:** all six.
 - **In Harbinger:** a new `search` service, a projection of each object's searchable fields from change events, on
@@ -511,7 +510,7 @@ language's hard conditions (where, when available, at what rate), and says why e
   index. So one query combines words, meaning and the filter language, filtered by permission before ranking, and AI
   retrieval reads the same index. `ai` makes the vectors, through the workspace's providers, metered. The core's part
   of matching is the primitive, "rank these records against this one, under this filter"; what makes a good match
-  (the weights, the rules, the explanation) is a module's, coded, calling `ai`.
+  (the weights, the rules, the explanation) is an app's, coded, calling `ai`.
 - **Status:** New.
 - **Hard questions:** changing the model that makes the vectors means making every one again, so each vector keeps
   its model and version. Vectors are personal data: made again when the record changes, gone when it's erased.
@@ -552,7 +551,7 @@ payload's schema version, the data):
 
 1. **Change events**, for every object, from the platform: `record.created`, `.updated` (with the fields' before and
    after), `.deleted`, `.merged`.
-2. **Domain events** a module registers (`crm.deal.won`), with their schema and the scope a subscriber needs.
+2. **Domain events** an app registers (`crm.deal.won`), with their schema and the scope a subscriber needs.
 3. **Tracked events** from outside: what people do on a business's sites and apps ([below](#tracked-events)).
 
 - **Needed by:** all six. It's the spine: history, the timeline, search, workflows, webhooks, reports and sync are all
@@ -634,7 +633,7 @@ provider, anything) calling a workspace's own URL, verified and turned into even
 #### Notifications to members
 
 What a member needs to know: in the product, by email, by push, as each person prefers, in digests, quiet at night.
-Modules register their notification types.
+Apps register their notification types.
 
 - **Needed by:** all six.
 - **In Harbinger:** a new `notifications` service, sending email through `internal/mail`. Notification email is metered;
@@ -653,7 +652,7 @@ conversation on the record.
   from the record), journeys (everything), operations (documents to customers and suppliers), placement (outreach to
   its pool by email and text, interview reminders, replies threaded on the person).
 - **In Harbinger:** a new `messaging` service. Providers are adapters behind it (Resend for email, which we run on;
-  SMS later, at pass-through rates), each [swappable both ways](#replace-or-integrate). **Every module, workflow, app and agent sends through it**, never to a provider.
+  SMS later, at pass-through rates), each [swappable both ways](#replace-or-integrate). **Every app, workflow and agent sends through it**, never to a provider.
 - **Status:** New, inbound email included. `internal/mail` sends our own account email only.
 - **Hard questions:** a workspace's sending reputation (its own verified domain, shared or dedicated sending), and
   stopping one workspace's spam from harming everyone's. Inbound abuse: mail sent to a workspace's addresses to flood,
@@ -731,7 +730,7 @@ merged.
   arriving from a form, an import and another system), the CRM and operations (duplicates).
 - **In Harbinger:** the core owns **merging** for any object: the owner merges and emits `record.merged` with the
   survivor, and every service re-points its references. Duplicate rules (match on normalized fields) are definitions
-  in `objects`. The person profile, with its graph of identifiers, is the parties building block's.
+  in `objects`. The person profile, with its graph of identifiers, is the parties foundation app's.
 - **Status:** New.
 - **Hard questions:** undoing a merge. Never merging on weak evidence.
 
@@ -780,7 +779,7 @@ members' own calendars synced both ways.
 
 - **Needed by:** field service (its heart), the suite and the CRM (booking meetings), placement (interviews, against
   members' calendars and the organization's), operations (capacity, deliveries), journeys (when to send).
-- **In Harbinger:** the core keeps business hours and availability, in tenants; a scheduling building block owns
+- **In Harbinger:** the core keeps business hours and availability, in tenants; a scheduling foundation app owns
   resources, bookings and finding slots, specified as wide as
   [capacity and multi-resource booking](#capacity-and-multi-resource-booking) needs; dispatch boards are field
   service's.
@@ -861,7 +860,7 @@ into sheets by week, submitted and approved; then invoiced, and paid to whoever 
 - **Needed by:** placement (people placed enter time on the portal, the organization approves it, it's invoiced at the
   bill rate and paid at the pay rate), field service (labor on a visit, billed), operations (labor costed onto work),
   the suite and the CRM (hours on an account or a case, for businesses that sell their time).
-- **In Harbinger:** a **time** building block, not the core: entries, sheets and rate cards. Rates come from the
+- **In Harbinger:** a **time** foundation app, not the core: entries, sheets and rate cards. Rates come from the
   record worked on (a placement carries its own), the person or the kind of work, and are stamped on each entry, so
   changing a rate never rewrites approved time. Approval is the core's; approved, billable entries go to invoicing
   and payments through its client as lines, hours at the bill rate. Pay goes out by export or through a connector to
@@ -972,9 +971,9 @@ provider, never card data here, charges, refunds and payouts, and the provider's
 - **Needed by:** all six: quotes, invoices, orders, the value of a deal, revenue a journey brought in, the pay and
   bill rates of a placement and the margin between them.
 - **In Harbinger:** the types in `internal/fields`; exchange rates in the core; tax and payment providers as connector
-  kinds the core defines, so an app can provide one and any module can call it, each
+  kinds the core defines, so an app can provide one and any app can call it, each
   [swappable both ways](#replace-or-integrate). Invoices, payments and the ledger are
-  the invoicing and payments building block's. Harbinger Cloud's own billing
+  the invoicing and payments foundation app's. Harbinger Cloud's own billing
   ([Billing](../engineering/go-live.md#billing)) is a different thing.
 - **Status:** New.
 - **Hard questions:** rounding by currency, and where it happens. Rates' provider. Keeping card data out of every
@@ -1017,9 +1016,9 @@ preferences, ask for something. Branded, at the workspace's own domain.
 - **Needed by:** field service, the suite and the CRM, journeys (preferences), operations (suppliers), placement (a
   portal for the people, another for the organizations).
 - **In Harbinger:** `portal` provides the shell, external accounts, the domain and extension points (`portal.*`);
-  modules add the pages. Served on its own domain, never ours, as user content is.
+  apps add the pages. Served on its own domain, never ours, as user content is.
 - **Status:** New.
-- **Hard questions:** custom domains and their certificates. The portal's Content-Security-Policy with modules' pages.
+- **Hard questions:** custom domains and their certificates. The portal's Content-Security-Policy with apps' pages.
 
 ### Documents
 
@@ -1071,7 +1070,7 @@ cursors, a rule for conflicts, a log of each run, and the credentials for each c
   the systems they manage suppliers in.
 - **In Harbinger:** the core keeps the framework (external IDs, sync state, inbound webhooks, a one-click importer,
   and a vault for a workspace's credentials to other systems, encrypted); connectors are
-  apps or modules, each shipping what [replace or integrate](#replace-or-integrate) asks. The sync and the importer
+  apps, each shipping what [replace or integrate](#replace-or-integrate) asks. The sync and the importer
   come in wave 1, with the mailbox sync and importers built on them, before wave 3's field operations. Where a
   workspace signs in to a connected tool through Harbinger (an optional capability, in wave 2;
   [single sign-on and SCIM](#single-sign-on-and-scim)), the connector offers it if the tool supports it, and no
@@ -1148,13 +1147,13 @@ The provider contracts the core already has follow it: [payments and tax](#money
 ### Reporting
 
 Numbers over any object (count, sum, average, grouped, over time), reports, dashboards (personal and shared), goals,
-reports by email on a schedule, and numbers across modules (revenue by the campaign that brought it).
+reports by email on a schedule, and numbers across apps (revenue by the campaign that brought it).
 
 - **Needed by:** all six; placement measures how fast openings fill, from the time each submission spends in each
   stage.
 - **In Harbinger:** in two steps. First, each object's list operation also answers aggregates with the filter
   language: fresh and exactly as permitted, one object at a time. Then a new `reporting` service with an analytics
-  store fed by change and tracked events, for questions across modules. Dashboards, Reports and Analytics on the
+  store fed by change and tracked events, for questions across apps. Dashboards, Reports and Analytics on the
   product page are its surfaces.
 - **Status:** New.
 - **Hard questions:** a sum over records the person can't each see. How fresh the store is, and its engine.
@@ -1171,9 +1170,9 @@ reports by email on a schedule, and numbers across modules (revenue by the campa
 | The MCP server, its tools the operations                              | Built ([the MCP server](../engineering/apps.md#the-mcp-server))                                                     |
 | OAuth apps acting as a person                                         | Mostly built: phase 1 of [Apps, authorization and MCP](../engineering/apps.md), its settings surfaces still to come |
 | Installable apps, the event catalog, signed webhooks                  | Planned, phase 2                                                                                                    |
-| Hosted UI extensions, module registries, tools an app adds            | Planned, phase 3                                                                                                    |
+| Hosted UI extensions, app registries, tools an app adds               | Planned, phase 3                                                                                                    |
 | Custom actions: an app's tool as a workflow step or a record's button | Planned as app tools; New as workflow steps                                                                         |
-| Configured modules, installed as packages of definitions              | New: the manifest gains a section, so `manifest_version` 2                                                          |
+| Configured apps, installed as packages of definitions                 | New: the manifest gains a section, so `manifest_version` 2                                                          |
 | A business's own code, run in a sandbox as a workflow step            | New, and late                                                                                                       |
 
 - **Needed by:** all six. No platform covers every business; what it can't do, someone must be able to build.
@@ -1200,17 +1199,17 @@ words and [by meaning](#search-by-meaning-and-matching), filtered by permission.
 
 ### Audit and compliance
 
-| Capability                                                                            | Status                                                                                                                                                  |
-| ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| The security log: access, grants, membership                                          | Built ([the security log](../engineering/apps.md#the-security-log))                                                                                     |
-| The record audit trail: every change, field by field                                  | New ([history and versions](#history-and-versions))                                                                                                     |
-| Retention per object (delete or anonymize after a time), and legal hold               | New, waves 0–1 ([compliance by default](#the-capabilities-that-carry-it)); audit history past 90 days is metered ([Pricing](pricing.md#platform-rates)) |
-| Requests about a person's data: find, export, erase or anonymize, across every module | New, wave 1 ([privacy requests](#the-capabilities-that-carry-it))                                                                                       |
-| Purging a deleted workspace from every service                                        | Planned ([workspace settings](../engineering/workspaces.md#workspace-settings))                                                                         |
-| Data residency: a workspace's data in a region                                        | Planned as cells ([tenancy](../engineering/architecture.md#tenancy)); sold as Retention                                                                 |
-| Backups and point-in-time restore by plan                                             | Planned ([Billing](../engineering/go-live.md#billing))                                                                                                  |
-| Support access: just in time, approved by the customer, every read logged             | Planned ([viewing a workspace](../engineering/operators.md#viewing-a-workspace))                                                                        |
-| The security log streamed to a business's own security monitoring                     | New, wave 5                                                                                                                                             |
+| Capability                                                                         | Status                                                                                                                                                  |
+| ---------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The security log: access, grants, membership                                       | Built ([the security log](../engineering/apps.md#the-security-log))                                                                                     |
+| The record audit trail: every change, field by field                               | New ([history and versions](#history-and-versions))                                                                                                     |
+| Retention per object (delete or anonymize after a time), and legal hold            | New, waves 0–1 ([compliance by default](#the-capabilities-that-carry-it)); audit history past 90 days is metered ([Pricing](pricing.md#platform-rates)) |
+| Requests about a person's data: find, export, erase or anonymize, across every app | New, wave 1 ([privacy requests](#the-capabilities-that-carry-it))                                                                                       |
+| Purging a deleted workspace from every service                                     | Planned ([workspace settings](../engineering/workspaces.md#workspace-settings))                                                                         |
+| Data residency: a workspace's data in a region                                     | Planned as cells ([tenancy](../engineering/architecture.md#tenancy)); sold as Retention                                                                 |
+| Backups and point-in-time restore by plan                                          | Planned ([Billing](../engineering/go-live.md#billing))                                                                                                  |
+| Support access: just in time, approved by the customer, every read logged          | Planned ([viewing a workspace](../engineering/operators.md#viewing-a-workspace))                                                                        |
+| The security log streamed to a business's own security monitoring                  | New, wave 5                                                                                                                                             |
 
 - **Needed by:** all six; operations and field service carry the most rules, and placement the most personal data: a
   large pool of people, each of whom may ask to be erased or be kept only so long.
@@ -1235,7 +1234,7 @@ materials a technician applied, regulated materials added to or recovered from e
 ### Compliance by default
 
 Every business on Harbinger is compliant by default. The controls the law asks for exist in the core, are on from a
-workspace's first day, and are enforced at the chokepoints every module, workflow, app and agent passes through, so
+workspace's first day, and are enforced at the chokepoints every app, workflow and agent passes through, so
 none can forget them. **A workspace may tighten a default, never loosen it.** The design was checked against the law
 on 2026-12-09.
 
@@ -1342,7 +1341,7 @@ The product in a person's language; dates, numbers, money, addresses and names i
 workspace writes (templates, forms, portal pages) in each language it serves; right-to-left scripts.
 
 - **Needed by:** all six, wherever a business isn't in one country.
-- **In Harbinger:** a locale on the workspace and on each member; modules register their labels by key, translated;
+- **In Harbinger:** a locale on the workspace and on each member; apps register their labels by key, translated;
   a workspace translates its own labels and templates.
 - **Status:** New.
 - **Hard questions:** translating what a workspace defines. Which languages first.
@@ -1356,7 +1355,7 @@ field by field, the server deciding and the losing edit shown; photos wait and r
 
 - **Needed by:** field service (central), operations (counting stock), the suite and the CRM (people on the road).
 - **In Harbinger:** a core sync contract, "what changed since", that every object's owner answers, for the offline
-  sets modules declare; the app shell for phones is the core's, and modules add screens. Removing a member wipes
+  sets apps declare; the app shell for phones is the core's, and apps add screens. Removing a member wipes
   their devices' copies. The contract has three parts: **a command queue** on the device, replayed in order;
   **conflict rules for each command**, declared with it (a material applied is never lost; a reschedule loses to
   dispatch's); and **reference material synced to the device** (labels, rates, checklists, the price book) for the
@@ -1381,7 +1380,7 @@ filtered to the tenant, kept by plan.
 
 Records, file storage, API and MCP requests, automation runs, notification email, envelopes for signature, AI, audit
 history, and SMS later ([Pricing](pricing.md)). Counted where the core already stands: the edge counts requests,
-`automation` runs, `messaging` sends, `files` bytes and envelopes, `records` the directory's records. A module adds no meter of its own without a change
+`automation` runs, `messaging` sends, `files` bytes and envelopes, `records` the directory's records. An app adds no meter of its own without a change
 to pricing.
 
 - **Needed by:** Harbinger Cloud, so every workspace.
@@ -1532,11 +1531,11 @@ hardware (door and gate access, label printers, card terminals), and regulatory 
 
 ## Assembling the archetypes
 
-Each archetype, built from the core, building blocks and modules. If a module comes out large, the core is missing
+Each archetype, built from the core, foundation apps and apps. If an app comes out large, the core is missing
 something: that's the check on this page. As apps, each archetype is a bundle
 ([Core and apps](core-and-apps.md#bundles)).
 
-The building blocks named here: **parties** (the people and organizations a business deals with, their places and
+The foundation apps named here: **parties** (the people and organizations a business deals with, their places and
 their identifiers), **catalog** (what's sold and bought, and its prices), **invoicing and payments** (invoices,
 payments, recurring billing), **scheduling** (resources, bookings, open slots), **inventory** (stock at locations,
 and its movements) and **time** (time worked, its sheets and its rates).
@@ -1546,8 +1545,8 @@ and its movements) and **time** (time worked, its sheets and its rates).
 - **From the core:** objects and custom fields, pipelines and the board, the timeline, views and segments, forms,
   messaging with consent and frequency caps, templates and documents (quotes), workflows (sequences, lead routing),
   approvals (discounts), tracked events (site activity), experiments (email tests), reporting.
-- **Building blocks:** parties, catalog; invoicing and payments where quotes become invoices.
-- **Its modules:** the CRM's deals, campaigns and marketing email, sequences, landing pages (on the portal's public
+- **Foundation apps:** parties, catalog; invoicing and payments where quotes become invoices.
+- **Its apps:** the CRM's deals, campaigns and marketing email, sequences, landing pages (on the portal's public
   surface), lead scoring (a computed field over fields and events), attribution reports.
 
 ### Field service
@@ -1556,10 +1555,10 @@ and its movements) and **time** (time worked, its sheets and its rates).
   and checklists, files (photos), recurrence and time zones, addresses and areas, approvals (estimates), messaging
   (reminders, "on the way", consent), documents signed on a phone, the portal (customers see visits, pay and sign),
   offline sync and push, reporting.
-- **Building blocks:** parties (customers and their service locations), catalog (services and materials), scheduling
+- **Foundation apps:** parties (customers and their service locations), catalog (services and materials), scheduling
   (people and vehicles as resources), inventory (each vehicle a location), invoicing and payments (on site, and
   recurring under an agreement).
-- **Its modules:** agreements that make visits from their recurrence; visits and work orders; the dispatch board;
+- **Its apps:** agreements that make visits from their recurrence; visits and work orders; the dispatch board;
   routes, planned by the [Routing](#routing) app; the screens people use in the field;
   materials used, taken from the vehicle's stock through inventory's client. What differs between service businesses
   is configuration: their fields, checklists and forms.
@@ -1581,17 +1580,17 @@ and its movements) and **time** (time worked, its sheets and its rates).
 
 - **From the core:** nearly everything it is: objects, custom objects and fields, references and associations, the
   timeline, comments, tasks, views, search, workflows, import, reporting, permissions by record.
-- **Building blocks:** parties.
-- **Its modules:** a thin CRM module (deals or cases in pipelines, logging calls and meetings) and members' mailboxes
-  and calendars, synced. The general CRM is the test of the core: if its module is large, the core is too small.
+- **Foundation apps:** parties.
+- **Its apps:** a thin CRM app (deals or cases in pipelines, logging calls and meetings) and members' mailboxes
+  and calendars, synced. The general CRM is the test of the core: if its app is large, the core is too small.
 
 ### Journeys
 
 - **From the core:** the bus, tracked events, segments with membership events, the workflow engine's durable waits
   and branches, messaging on every channel, consent, frequency caps and quiet hours, templates, experiments, merging,
   reporting.
-- **Building blocks:** parties, with the profile and its identifier graph.
-- **Its modules:** journeys (the canvas, entry and exit rules, re-entry, goals), decisioning (which message, on which
+- **Foundation apps:** parties, with the profile and its identifier graph.
+- **Its apps:** journeys (the canvas, entry and exit rules, re-entry, goals), decisioning (which message, on which
   channel, when, from rules and models), sending at each person's best time, and the small SDKs for a business's own
   apps. Journeys are the core's stress test of scale: events and workflow runs in the millions a day.
 
@@ -1599,9 +1598,9 @@ and its movements) and **time** (time worked, its sheets and its rates).
 
 - **From the core:** objects, gapless numbering, approvals, documents, money across currencies, quantities and units,
   field-level permissions (costs), locked records, import, the audit trail and retention, reporting.
-- **Building blocks:** parties (customers and suppliers), catalog, inventory (locations, lots and serials,
+- **Foundation apps:** parties (customers and suppliers), catalog, inventory (locations, lots and serials,
   movements), invoicing and payments.
-- **Its modules:** orders, purchasing, the ledger (double entry, periods, closing). Operations is the core's stress
+- **Its apps:** orders, purchasing, the ledger (double entry, periods, closing). Operations is the core's stress
   test of correctness: no gaps, no stock moved twice, nothing changed in a closed period.
 
 ### Placement
@@ -1612,15 +1611,15 @@ and its movements) and **time** (time worked, its sheets and its rates).
   consent and frequency caps, templates and signed documents, approvals (time), the portal and external accounts for
   the people and for the organizations, field-level permissions (pay rates and margins), retention and requests about
   a person's data, connections and sync, reporting (how fast openings fill).
-- **Building blocks:** parties (the people in the pool, and the organizations with openings and their contacts),
+- **Foundation apps:** parties (the people in the pool, and the organizations with openings and their contacts),
   scheduling (interviews against members' and organizations' calendars), time (time worked on a placement, at its pay
   and bill rates), invoicing and payments (organizations invoiced for approved time).
-- **Its modules:** openings, submissions and placements, mostly configured: objects, a link object, pipelines, forms,
+- **Its apps:** openings, submissions and placements, mostly configured: objects, a link object, pipelines, forms,
   portal pages, templates and workflows. Coded: matching, which ranks people for an opening and openings for a
-  person on the `ai` service, with the module's own rules and explanations; and the connectors that post openings
+  person on the `ai` service, with the app's own rules and explanations; and the connectors that post openings
   elsewhere and take them in from the systems large organizations manage their suppliers in, as apps. Placement is
   the core's stress test of people's data: a large pool, consent per endpoint, duplicates from every direction, and
-  erasure that reaches every module.
+  erasure that reaches every app.
 - **What's decided:**
   - **Recruiting serves both** hiring for oneself and for clients, one app, whose opening it is deciding the rest
     ([Core and apps](core-and-apps.md#people-and-work)).
@@ -1638,7 +1637,7 @@ and its movements) and **time** (time worked, its sheets and its rates).
   - **Rates:** rate cards, burden, pay and bill rates effective-dated ([effective dating](#effective-dating)), and
     overtime rules as versioned data.
 - **What it waits on:** wave 2's portal and external accounts, the scheduling, time, and invoicing and payments
-  building blocks, and text messages; then text from files and search by meaning, which come with it. It comes in
+  foundation apps, and text messages; then text from files and search by meaning, which come with it. It comes in
   wave 4, after field operations, and takes wave 3 in field operations' place only if a design partner commits
   ([Core and apps](core-and-apps.md#sequencing)); its matching can come a step behind, since people can be put
   forward by hand first.
@@ -1646,19 +1645,19 @@ and its movements) and **time** (time worked, its sheets and its rates).
 ## Sequencing
 
 The waves, and what each proves, are in [Core and apps](core-and-apps.md#sequencing). This is the order inside the
-first, the foundation (wave 0): what every module needs on its first day. Built later, each would mean rewriting
-modules already shipped.
+first, the foundation (wave 0): what every app needs on its first day. Built later, each would mean rewriting
+apps already shipped.
 
 1. **The edge's two Go hooks replaced by clients** ([the gap](../engineering/architecture.md#how-services-talk-to-each-other)).
 2. **The event spine:** each service's outbox, the relay, the bus, the event registry and the change events.
-3. **Objects and fields:** `objects`, `internal/fields`, custom fields on module objects, references, numbering, and
+3. **Objects and fields:** `objects`, `internal/fields`, custom fields on app objects, references, numbering, and
    [effective dating](#effective-dating).
-4. **Permissions:** module permissions, custom roles, teams, and the object, record and field levels, with the hooks
+4. **Permissions:** app permissions, custom roles, teams, and the object, record and field levels, with the hooks
    segregation of duties will need.
 5. **The filter language**, taken by every object's list operation, and saved views.
 6. **A record's life:** history, the timeline, comments and notes, tasks, tags, files in the private bucket.
 7. **Search**, on Postgres.
-8. **Modules on and off**, with the registries for first-party modules (phase 3 of the apps design, brought forward):
+8. **Apps on and off**, with the registries for first-party apps (phase 3 of the apps design, brought forward):
    installing first-party apps, with their requirements.
 9. **Metering seams:** each chokepoint counts from the start, so billing reads counts rather than adds them.
 10. **`If-Match` on writes.**
@@ -1679,24 +1678,24 @@ ones before it are excellent, and connectors serve each category until its nativ
 | Wave | The core and foundation apps gain                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | ---- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 1    | Contacts and Customers; members' mailboxes and calendars synced, and the core's own shared calendars begun (through wave 2), and mail received at a verified domain (through wave 2); the connector framework's sync and one-click importer, and importers on it; configured apps, proven by Projects. For compliance: the consent ledger, the contact gate for email, privacy requests, retention and legal hold and the consent manager finished, and AI disclosure.                                                                                                                                                                   |
-| 2    | [The vertical kit](#the-vertical-kit); [Checkout](#checkout); the catalog, invoicing and payments, scheduling and time building blocks; optionally, Harbinger as the identity provider for a workspace's other tools (its own issuer, OpenID Connect and SAML, SCIM out); the portal and external accounts; text messages with carrier registration, and voice, behind the contact gate; the agreements deadline engine's cooling-off, rescission and electronic-records consent; the AI decision log; a tax provider; the app shell for phones.                                                                                         |
-| 3    | Renewal clocks, with Agreements, and contract extraction feeding them, with renewal notices from the deadline engine (through wave 4). What field operations needs: offline sync, by its command queue, and the native app; regulated records and their jurisdiction rules; migration importers; geography and maps, with travel times from a provider; scheduling's levels 3 and 4 (arrival windows, urgent work slotted in, recurring visits planned by territory and day); the inventory building block. If placement takes the wave instead, text from files and search by meaning come here, and field operations' moves to wave 4. |
+| 2    | [The vertical kit](#the-vertical-kit); [Checkout](#checkout); the catalog, invoicing and payments, scheduling and time foundation apps; optionally, Harbinger as the identity provider for a workspace's other tools (its own issuer, OpenID Connect and SAML, SCIM out); the portal and external accounts; text messages with carrier registration, and voice, behind the contact gate; the agreements deadline engine's cooling-off, rescission and electronic-records consent; the AI decision log; a tax provider; the app shell for phones.                                                                                         |
+| 3    | Renewal clocks, with Agreements, and contract extraction feeding them, with renewal notices from the deadline engine (through wave 4). What field operations needs: offline sync, by its command queue, and the native app; regulated records and their jurisdiction rules; migration importers; geography and maps, with travel times from a provider; scheduling's levels 3 and 4 (arrival windows, urgent work slotted in, recurring visits planned by territory and day); the inventory foundation app. If placement takes the wave instead, text from files and search by meaning come here, and field operations' moves to wave 4. |
 | 4    | What placement needs: text from files and search by meaning.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | 5    | The organization, delegation and scoped security; approvals with budgets; workflows on employees' events; Access, governing who gets which connected tool; sandboxes and the preview channel; the security log streamed out; customers' own single sign-on.                                                                                                                                                                                                                                                                                                                                                                              |
 | 6    | Tracked events and segments on behavior, for Journeys; consolidation across entities; data residency (cells), with an EU region sooner on the first committed demand.                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | 7    | Segregation of duties' controls.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 
-The reporting store across modules, hosted UI extensions and a business's own code come when an app first needs them,
+The reporting store across apps, hosted UI extensions and a business's own code come when an app first needs them,
 after the apps design's phases.
 
 ## The decisions to get right early
 
-Each of these is cheap to decide now and expensive to change once modules are built on it. Each has a recommendation,
+Each of these is cheap to decide now and expensive to change once apps are built on it. Each has a recommendation,
 and what would reopen it.
 
 ### The object and field model
 
-**Recommendation:** objects are a registry the core owns. A module's objects stay in its tables, typed; custom objects
+**Recommendation:** objects are a registry the core owns. An app's objects stay in its tables, typed; custom objects
 live in `records`. Custom fields, on any object, are definitions in `objects` and values in a `jsonb` column on the
 owning row, validated by one type system (`internal/fields`) that every service uses. Keys never change; labels do. A
 reference is an object's key and an ID, checked against the directory; many-to-many is the core's associations,
@@ -1704,7 +1703,7 @@ plain labelled edges. A link that needs fields, stages or permissions of its own
 required references, never an edge with fields.
 
 **Why:** one row per record keeps reads and writes in one transaction with the record's own fields; one type system
-means a money field, a phone or a date behaves the same in every module, filter, template and export; a registry lets
+means a money field, a phone or a date behaves the same in every app, filter, template and export; a registry lets
 the core draw, search and permit any object without knowing its domain. A link object gets all of that, a pipeline
 and history included, by being an object; an edge with fields would need each built again.
 
@@ -1716,7 +1715,7 @@ generic tables.
 **Recommendation:** one envelope for change, domain and tracked events. Each service writes its own outbox in the
 change's transaction; a relay publishes to a bus in Postgres with a cursor per consumer, at least once and ordered per
 subject. Every event type is registered with its schema and the scope a subscriber needs. The core learns about
-modules only from events. Correct the apps design's `webhooks.outbox` to match.
+apps only from events. Correct the apps design's `webhooks.outbox` to match.
 
 **Why:** history, the timeline, search, reports, webhooks and workflows all hang off it; an event that's lost or
 written outside its change's transaction makes every one of them wrong.
@@ -1731,7 +1730,7 @@ policy on objects that turn it on. Fields are restricted in the owner's projecti
 and AI retrieval alike.
 
 **Why:** every archetype needs at least one of the finer levels (costs hidden, reps on their own deals, a person in
-the field on their own day), and adding them after modules are built means auditing every query in every module.
+the field on their own day), and adding them after apps are built means auditing every query in every app.
 
 **Revisit when:** the record policy measurably slows large lists.
 
@@ -1752,7 +1751,7 @@ suppression, frequency caps and quiet hours, checked at send time. Consent is ke
 channel, with its evidence. Every legal window is a dated rule, and every decision records the rule version it used
 ([compliance by default](#compliance-by-default)).
 
-**Why:** a business is liable for every message, whichever module, workflow, app or agent sent it; one module with a
+**Why:** a business is liable for every message, whichever app, workflow or agent sent it; one app with a
 way around the check undoes the rest. A decision stored without its rule version can't be explained afterwards.
 
 **Revisit when:** a channel's rules can't be put as a purpose and a policy.
@@ -1763,16 +1762,16 @@ way around the check undoes the rest. A decision stored without its rule version
 roles) is a definition: versioned, exportable and importable as a set, immutable once published, with runs pinned to
 the version they started on.
 
-**Why:** configured modules, sandboxes, templates for a kind of business, and undoing a change all need it, and
+**Why:** configured apps, sandboxes, templates for a kind of business, and undoing a change all need it, and
 configuration stored any other way can't be retrofitted.
 
 **Revisit when:** never cheaply: decide it before the first definition is stored.
 
 ### The people a business deals with
 
-**Recommendation:** they're a building block (parties), not the core. The core addresses endpoints and subjects;
+**Recommendation:** they're a foundation app (parties), not the core. The core addresses endpoints and subjects;
 people who sign in from outside are a workspace's external accounts, never identity's people or members.
 
-**Why:** it keeps the core free of a domain's words while still giving every module the same customer list.
+**Why:** it keeps the core free of a domain's words while still giving every app the same customer list.
 
-**Revisit when:** every module ends up requiring parties, at which point it's core in all but name.
+**Revisit when:** every app ends up requiring parties, at which point it's core in all but name.

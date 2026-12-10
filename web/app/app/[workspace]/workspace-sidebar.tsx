@@ -1,9 +1,9 @@
 "use client";
 
-import { BlocksIcon, type LucideIcon, XIcon } from "lucide-react";
+import { type LucideIcon, XIcon } from "lucide-react";
 import Link from "next/link";
 import { useParams, usePathname } from "next/navigation";
-import { Fragment, type ReactNode } from "react";
+import type { ReactNode } from "react";
 
 import {
   Breadcrumb,
@@ -119,38 +119,35 @@ export function WorkspaceSidebar({
   );
 }
 
-// The workspace's pages, in groups (nav.ts): those built link to their page, and those to come say Soon; the modules'
-// group, with none installed, says they come later; the way into its settings below them, landing on their first page.
+// The workspace's pages, in groups (nav.ts): those built link to their page, and those to come say Soon, Add apps among
+// them until the marketplace is built; the way into its settings below them, landing on their first page.
 // That's a step into the settings rather than a page, so on a phone the sheet stays open, the settings' pages coming
 // in it. data-swap-focus: what someone who came back out of the settings lands on.
 function WorkspaceNav({ slug, pathname, onNavigate }: { slug: string; pathname: string; onNavigate: () => void }) {
   const active = activeNavItem(workspaceNav, slug, pathname);
   return (
     <nav aria-label="Workspace" className="flex flex-1 flex-col">
-      {workspaceGroups.map((group, i) => (
-        <Fragment key={group.id}>
-          <SidebarGroup>
-            {group.label && <SidebarGroupLabel render={<h2 />}>{group.label}</SidebarGroupLabel>}
-            <SidebarMenu>
-              {group.entries.map((entry) => {
-                if (!entry.to) {
-                  return <SoonItem key={entry.id} label={entry.label} icon={entry.icon} />;
-                }
-                return (
-                  <SidebarMenuItem key={entry.id}>
-                    <EntryLink
-                      entry={entry}
-                      href={navHref(slug, entry.to.path)}
-                      current={active?.id === entry.id}
-                      onClick={onNavigate}
-                    />
-                  </SidebarMenuItem>
-                );
-              })}
-            </SidebarMenu>
-          </SidebarGroup>
-          {i === 0 && <ModulesEmpty />}
-        </Fragment>
+      {workspaceGroups.map((group) => (
+        <SidebarGroup key={group.id}>
+          {group.label && <SidebarGroupLabel render={<h2 />}>{group.label}</SidebarGroupLabel>}
+          <SidebarMenu>
+            {group.entries.map((entry) => {
+              if (!entry.to) {
+                return <SoonItem key={entry.id} label={entry.label} icon={entry.icon} />;
+              }
+              return (
+                <SidebarMenuItem key={entry.id}>
+                  <EntryLink
+                    entry={entry}
+                    href={navHref(slug, entry.to.path)}
+                    current={active?.id === entry.id}
+                    onClick={onNavigate}
+                  />
+                </SidebarMenuItem>
+              );
+            })}
+          </SidebarMenu>
+        </SidebarGroup>
       ))}
       <SidebarGroup className="mt-auto">
         <SidebarMenu>
@@ -200,23 +197,6 @@ function EntryLink({
       <entry.icon />
       <span className="min-w-0 flex-1 truncate">{entry.label}</span>
     </SidebarMenuButton>
-  );
-}
-
-// Where a workspace's modules will be listed, each a group of its own, saying honestly that there are none yet and
-// that they come later: there's no page to send anyone to. Collapsed to its icon, a row that says the same in its
-// tooltip; open, a line under it saying what a module is.
-function ModulesEmpty() {
-  return (
-    <SidebarGroup>
-      <SidebarGroupLabel render={<h2 />}>Modules</SidebarGroupLabel>
-      <SidebarMenu>
-        <SoonItem label="No modules yet" icon={BlocksIcon} />
-      </SidebarMenu>
-      <p className="px-2 pt-1 text-xs/relaxed text-pretty text-muted-foreground group-data-[collapsible=icon]:hidden">
-        Modules add what your business works with. They come later.
-      </p>
-    </SidebarGroup>
   );
 }
 
