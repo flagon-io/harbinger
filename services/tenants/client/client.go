@@ -255,6 +255,34 @@ func (c *Client) UserWorkspaces(ctx context.Context, user uuid.UUID) ([]uuid.UUI
 	return typeid.UUIDs(ids), nil
 }
 
+// SignUpChecksPath is the endpoint saying whether an account may be made for an address, for identity before it makes one:
+// SignUpRequest in; SignUp out, 200. Always, but where the install runs a single workspace and has it: there, only
+// for an address with an invitation that still works.
+const SignUpChecksPath = "/sign-up-checks"
+
+// SignUpRequest names the address an account would be made for.
+type SignUpRequest struct {
+	Email string `json:"email"`
+}
+
+// SignUp says whether an account may be made for the address.
+type SignUp struct {
+	Open bool `json:"open"`
+}
+
+// SignUpOpen says whether an account may be made for the address.
+func (c *Client) SignUpOpen(ctx context.Context, email string) (bool, error) {
+	var out SignUp
+	status, err := c.rpc.Post(ctx, SignUpChecksPath, SignUpRequest{Email: email}, &out)
+	switch {
+	case err != nil:
+		return false, err
+	case status != http.StatusOK:
+		return false, fmt.Errorf("tenants: sign-ups: %d", status)
+	}
+	return out.Open, nil
+}
+
 // Authenticate implements auth.Credentials for workspace access tokens (hbw_): the principal is the workspace itself,
 // with no user.
 func (c *Client) Authenticate(ctx context.Context, secret string) (auth.Principal, error) {

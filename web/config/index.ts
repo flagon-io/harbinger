@@ -93,6 +93,34 @@ export function comingSoon(env: Record<string, string | undefined>): boolean {
   throw new Error("COMING_SOON is neither true nor false: true keeps the install closed, false or unset opens it");
 }
 
+/** How many workspaces the install runs: as many as people make, or one. */
+export type WorkspaceMode = "single" | "multi";
+
+/**
+ * The install's workspace mode, from WORKSPACE_MODE, as the API reads it: multi unless it says single, in every
+ * environment. Single runs one workspace, for a business hosting Harbinger for itself: the app shows no way to switch
+ * workspaces or make another, and the site shows no pages of its own, sending everyone to the app. Anything but single
+ * or multi is a mistake, and throws: each app checks it as it starts.
+ */
+export function workspaceMode(env: Record<string, string | undefined>): WorkspaceMode {
+  const value = env.WORKSPACE_MODE;
+  if (value === "single") return "single";
+  if (value === "multi" || !value) return "multi";
+  throw new Error(
+    "WORKSPACE_MODE is neither single nor multi: single runs one workspace, and multi (the default) as many as people make",
+  );
+}
+
+/**
+ * Where a request to the site goes where the install runs a single workspace: the site has no pages to show, since
+ * there's nothing to market, so every page, / included, goes to the app's home, which opens the workspace (307, so
+ * nothing remembers it should the mode change). Null, as comingSoonRedirect says, for the probes, what a page is built
+ * from, and what crawlers, browsers and launchers read.
+ */
+export function singleWorkspaceRedirect(pathname: string, app: string): string | null {
+  return appComingSoonRedirect(pathname, app);
+}
+
 /** The web apps' liveness probe, Fly's health check: it answers from the process alone and touches nothing else. */
 export const livenessPath = "/livez";
 

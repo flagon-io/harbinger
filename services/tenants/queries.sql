@@ -612,3 +612,24 @@ WHERE verified_at IS NOT NULL
 -- name: SSOSlugWorkspace :one
 -- The workspace with the named slug (LookUpSSO).
 SELECT id FROM tenants.workspaces WHERE slug = sqlc.arg(slug)::text;
+
+-- name: LockWorkspaceTally :exec
+-- Holds the install's count of workspaces until the transaction ends: in single-workspace mode, making one takes it
+-- first, so two at once can't each find there's none and both make one.
+SELECT pg_advisory_xact_lock(hashtextextended('tenants.workspace_tally', 0));
+
+-- name: WorkspaceTotal :one
+-- How many workspaces the install has, every tenant's: the count kept beside them (workspace_tally), never their rows.
+SELECT coalesce(sum(delta), 0)::bigint AS total FROM tenants.workspace_tally;
+
+-- name: LookUpInvitations :exec
+-- For the rest of the transaction, someone without an account yet, whose address is the one named: what shows the
+-- invitations to that address (the invitations policy, by app.user_emails), and nothing else of anyone's.
+SELECT set_config('app.user_id', '00000000-0000-0000-0000-000000000000', true),
+       set_config('app.user_emails', CAST(ARRAY[lower(sqlc.arg(email)::text)] AS text), true);
+
+-- name: AddressInvited :one
+-- Whether an invitation that still works is waiting for the address named (LookUpInvitations), in any workspace.
+SELECT EXISTS (
+  SELECT 1 FROM tenants.invitations WHERE lower(email) = lower(sqlc.arg(email)::text) AND expires_at > now()
+) AS invited;

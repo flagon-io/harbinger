@@ -46,7 +46,7 @@ import { lastWorkspaceFrom, wayBack } from "@/lib/last-workspace";
 import type { ResourceLinks, StatusLevel } from "@/lib/resources";
 import { currentSection } from "@/lib/sections";
 import { linkPrefetch } from "@/lib/session";
-import { personalSettingsGroups } from "@/lib/settings-nav";
+import { personalSettings } from "@/lib/settings-nav";
 
 const ROOT = "/settings";
 
@@ -65,22 +65,26 @@ const opened = "data-popup-open:bg-sidebar-accent data-popup-open:text-sidebar-a
 // a workspace's settings drill in (SidebarEnter). Collapsible to its icons on a desktop, a sheet on a phone with a way
 // to close it beside the way back and rows tall enough for a thumb; going to a page closes it. In its foot, the
 // product's resources, as every sidebar has them (SidebarResources). back and footer are the server's, streamed in;
-// resources and status are the install's.
+// resources and status are the install's, and so is single: whether it runs a single workspace, where your settings
+// list no Workspaces.
 export function SettingsSidebar({
   back,
   footer,
   resources,
   status,
+  single,
 }: {
   back: ReactNode;
   footer: ReactNode;
   resources: ResourceLinks;
   status: Promise<StatusLevel>;
+  single: boolean;
 }) {
   const pathname = usePathname();
   const { isMobile, setOpenMobile } = useSidebar();
   useNoteAddress(pathname);
-  const current = currentSection(personalSettingsGroups, ROOT, pathname);
+  const groups = personalSettings({ single });
+  const current = currentSection(groups, ROOT, pathname);
   const close = () => isMobile && setOpenMobile(false);
   return (
     <Sidebar collapsible="icon" variant="inset">
@@ -97,7 +101,7 @@ export function SettingsSidebar({
       <SidebarScroll>
         <SidebarEnter side="end" came={fromElsewhere}>
           <nav aria-label="Settings">
-            <SettingsGroups groups={personalSettingsGroups} current={current} onNavigate={close} />
+            <SettingsGroups groups={groups} current={current} onNavigate={close} />
           </nav>
         </SidebarEnter>
       </SidebarScroll>
@@ -112,18 +116,26 @@ export function SettingsSidebar({
 }
 
 // The way back to your workspaces, at the sidebar's very top: to the one you came from while you're still in it,
-// making one while you're in none, otherwise home (lib/last-workspace.ts). workspaces is null when the API couldn't
-// list them. Quiet, a step out of your settings rather than one of their pages. last is the cookie as the server read
+// making one while you're in none, otherwise home (lib/last-workspace.ts); where the install runs a single workspace
+// (single), to it. workspaces is null when the API couldn't list them. Quiet, a step out of your settings rather than one of their pages. last is the cookie as the server read
 // it; the browser reads it again each time the sidebar is shown, so a copy of your settings the router kept from an
 // earlier visit still goes back to where you've just been.
-export function BackToWorkspaces({ workspaces, last }: { workspaces: Workspace[] | null; last: string | undefined }) {
+export function BackToWorkspaces({
+  workspaces,
+  last,
+  single,
+}: {
+  workspaces: Workspace[] | null;
+  last: string | undefined;
+  single: boolean;
+}) {
   const { isMobile, setOpenMobile } = useSidebar();
   const cookie = useSyncExternalStore(
     noSubscription,
     () => lastWorkspaceFrom(document.cookie),
     () => last,
   );
-  const back = wayBack(workspaces, cookie);
+  const back = wayBack(workspaces, cookie, single);
   return (
     <SidebarMenu>
       <SidebarMenuItem>
@@ -151,12 +163,30 @@ const noSubscription = () => () => {};
 
 // The way into your workspaces, at the sidebar's foot: each one you're in, and making another. Quiet, as a way on
 // rather than back: settings aren't any one workspace's. Nothing while you're in none: there's nothing to open, and
-// making one is in the nav and at the sidebar's top.
-export function OpenWorkspace({ workspaces }: { workspaces: Workspace[] }) {
+// making one is in the nav and at the sidebar's top. Where the install runs a single workspace (single), the way into
+// it alone: there's nothing to choose between, or to make.
+export function OpenWorkspace({ workspaces, single }: { workspaces: Workspace[]; single: boolean }) {
   const { isMobile, setOpenMobile } = useSidebar();
   const close = () => isMobile && setOpenMobile(false);
   if (workspaces.length === 0) {
     return null;
+  }
+  if (single) {
+    const [only] = workspaces;
+    return (
+      <SidebarMenu>
+        <SidebarMenuItem>
+          <SidebarMenuButton
+            tooltip={`Open ${only.name}`}
+            className={`${row} text-muted-foreground`}
+            render={<Link href={`/${only.slug}`} onClick={close} />}
+          >
+            <BuildingIcon />
+            <span className="truncate">Open {only.name}</span>
+          </SidebarMenuButton>
+        </SidebarMenuItem>
+      </SidebarMenu>
+    );
   }
   return (
     <SidebarMenu>
@@ -199,10 +229,11 @@ export function OpenWorkspace({ workspaces }: { workspaces: Workspace[] }) {
 }
 
 // The page's header, inside the inset (PageBar): where you are, Harbinger's mark (the way home), Your settings and the
-// page, never a workspace; and your account at its end, as on every page. account is your account button, streamed in.
-export function SettingsBar({ account }: { account: ReactNode }) {
+// page, never a workspace; and your account at its end, as on every page. account is your account button, streamed in;
+// single is whether the install runs a single workspace, as the sidebar has it.
+export function SettingsBar({ account, single }: { account: ReactNode; single: boolean }) {
   const pathname = usePathname();
-  const section = currentSection(personalSettingsGroups, ROOT, pathname);
+  const section = currentSection(personalSettings({ single }), ROOT, pathname);
   return (
     <PageBar account={account}>
       <Breadcrumb className="min-w-0">

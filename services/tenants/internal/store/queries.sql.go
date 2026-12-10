@@ -258,6 +258,20 @@ func (q *Queries) AddTeamMember(ctx context.Context, arg AddTeamMemberParams) (A
 	return i, err
 }
 
+const addressInvited = `-- name: AddressInvited :one
+SELECT EXISTS (
+  SELECT 1 FROM tenants.invitations WHERE lower(email) = lower($1::text) AND expires_at > now()
+) AS invited
+`
+
+// Whether an invitation that still works is waiting for the address named (LookUpInvitations), in any workspace.
+func (q *Queries) AddressInvited(ctx context.Context, email string) (bool, error) {
+	row := q.db.QueryRow(ctx, addressInvited, email)
+	var invited bool
+	err := row.Scan(&invited)
+	return invited, err
+}
+
 const chargeInvitationLimit = `-- name: ChargeInvitationLimit :one
 WITH expired AS (
   DELETE FROM tenants.invitation_limits
@@ -1109,6 +1123,29 @@ SELECT pg_advisory_xact_lock(hashtextextended('tenants.seed:' || $1::text, 0))
 // Holds a seeded workspace's lock until the transaction ends: two seedings at once take turns over it.
 func (q *Queries) LockSeededWorkspace(ctx context.Context, id string) error {
 	_, err := q.db.Exec(ctx, lockSeededWorkspace, id)
+	return err
+}
+
+const lockWorkspaceTally = `-- name: LockWorkspaceTally :exec
+SELECT pg_advisory_xact_lock(hashtextextended('tenants.workspace_tally', 0))
+`
+
+// Holds the install's count of workspaces until the transaction ends: in single-workspace mode, making one takes it
+// first, so two at once can't each find there's none and both make one.
+func (q *Queries) LockWorkspaceTally(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, lockWorkspaceTally)
+	return err
+}
+
+const lookUpInvitations = `-- name: LookUpInvitations :exec
+SELECT set_config('app.user_id', '00000000-0000-0000-0000-000000000000', true),
+       set_config('app.user_emails', CAST(ARRAY[lower($1::text)] AS text), true)
+`
+
+// For the rest of the transaction, someone without an account yet, whose address is the one named: what shows the
+// invitations to that address (the invitations policy, by app.user_emails), and nothing else of anyone's.
+func (q *Queries) LookUpInvitations(ctx context.Context, email string) error {
+	_, err := q.db.Exec(ctx, lookUpInvitations, email)
 	return err
 }
 
@@ -2340,4 +2377,16 @@ func (q *Queries) WorkingAccessTokenCount(ctx context.Context) (int64, error) {
 	var count int64
 	err := row.Scan(&count)
 	return count, err
+}
+
+const workspaceTotal = `-- name: WorkspaceTotal :one
+SELECT coalesce(sum(delta), 0)::bigint AS total FROM tenants.workspace_tally
+`
+
+// How many workspaces the install has, every tenant's: the count kept beside them (workspace_tally), never their rows.
+func (q *Queries) WorkspaceTotal(ctx context.Context) (int64, error) {
+	row := q.db.QueryRow(ctx, workspaceTotal)
+	var total int64
+	err := row.Scan(&total)
+	return total, err
 }

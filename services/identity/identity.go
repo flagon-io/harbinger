@@ -37,6 +37,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/flagon-io/harbinger/internal/auth"
+	"github.com/flagon-io/harbinger/internal/config"
 	"github.com/flagon-io/harbinger/internal/credential"
 	"github.com/flagon-io/harbinger/internal/httpapi"
 	"github.com/flagon-io/harbinger/internal/idempotency"
@@ -99,6 +100,16 @@ type Service struct {
 	// redirectURI is where providers send people back to after single sign-on (WithRedirectURI): the app's
 	// /sso/callback.
 	redirectURI string
+	// single says the install runs one workspace (WithWorkspaceMode): once it has it, a code makes an account only for
+	// an address invited to it, which tenants decides.
+	single bool
+}
+
+// WithWorkspaceMode returns the service making accounts as mode says: for anyone, or, where the install runs a single
+// workspace and has it, only for an address invited to it.
+func (s *Service) WithWorkspaceMode(mode config.WorkspaceMode) *Service {
+	s.single = mode.Single()
+	return s
 }
 
 // WithWorkspaces returns the service asking tenants, through its client, about a person's workspaces.
@@ -217,7 +228,8 @@ func (s *Service) Register(api huma.API) {
 			"that service can't answer within two seconds, the password is taken on the rule alone (failing open, " +
 			"since a sign-up isn't worth an outage of its own; the miss is logged), and a breached one is refused " +
 			"(422). Codes are limited as at /sign-in-codes: 5 in 15 minutes to an address, and 10 in 15 minutes " +
-			"from one network, the two operations together (429, with Retry-After).",
+			"from one network, the two operations together (429, with Retry-After). Where the install runs a single " +
+			"workspace and has it, the code makes an account only for an address invited to it (POST /sessions).",
 	}), s.createSignUp)
 	huma.Register(api, huma.Operation{
 		OperationID: "create-session", Method: http.MethodPost, Path: "/sessions", Tags: tags,
@@ -232,7 +244,9 @@ func (s *Service) Register(api huma.API) {
 			"has an account. An address may have at most 10 passwords tried in 15 minutes, right or wrong, from " +
 			"anywhere, whether or not it has an account: past that, a password is 429 for that address, with " +
 			"Retry-After, and a code still signs in. One network may try at most 30 times in 15 minutes, right or " +
-			"wrong, whatever the addresses: past that it's 429, and Retry-After says when to try again.",
+			"wrong, whatever the addresses: past that it's 429, and Retry-After says when to try again. Where the " +
+			"install runs a single workspace (`WORKSPACE_MODE=single`) and has it, signing up is by invitation: a " +
+			"right code for an address with no account and no invitation waiting is 403, and makes nothing.",
 	}, s.createSession)
 	huma.Register(api, huma.Operation{
 		OperationID: "delete-current-session", Security: auth.SessionOnly(),
@@ -412,9 +426,13 @@ type userOutput struct {
 }
 
 var (
-	errSignIn         = huma.Error401Unauthorized("Sign in to continue.")
-	errWrongCode      = huma.Error401Unauthorized("That code is wrong or has expired. Ask for a new one.")
-	errWrongPassword  = huma.Error401Unauthorized("That email or password is wrong.")
+	errSignIn        = huma.Error401Unauthorized("Sign in to continue.")
+	errWrongCode     = huma.Error401Unauthorized("That code is wrong or has expired. Ask for a new one.")
+	errWrongPassword = huma.Error401Unauthorized("That email or password is wrong.")
+	// errInvitationOnly is a right code for an address with no account, where the install runs a single workspace,
+	// has it, and hasn't invited the address: said only to someone who proved they read it.
+	errInvitationOnly = huma.Error403Forbidden("Signing up here is by invitation: ask the workspace's owners to " +
+		"invite this address.")
 	errCodeOrPassword = huma.Error422UnprocessableEntity("The given data was invalid.", &huma.ErrorDetail{
 		Location: "body.password", Message: "or a code is needed, not both"})
 )
@@ -528,11 +546,17 @@ func (s *Service) createSession(ctx context.Context, in *createSessionInput) (*s
 	if in.Body.Password != "" {
 		return s.passwordSession(ctx, email, in.Body.Password)
 	}
+	// Where the install runs a single workspace, a code makes an account only where tenants says one may be: asked
+	// before the transaction, so no connection is held while it answers.
+	open, err := s.signUpOpen(ctx, email)
+	if err != nil {
+		return nil, err
+	}
 	var signedIn User
 	var session store.IdentitySession
 	var token string
-	wrong := false
-	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+	wrong, closed := false, false
+	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		q := store.New(tx)
 		code, err := q.LatestSignInCode(ctx, email)
 		if errors.Is(err, pgx.ErrNoRows) || (err == nil && code.Attempts >= CodeAttempts) {
@@ -551,6 +575,10 @@ func (s *Service) createSession(ctx context.Context, in *createSessionInput) (*s
 		}
 		id, err := q.UserIDByEmail(ctx, email)
 		created := errors.Is(err, pgx.ErrNoRows)
+		if created && !open {
+			closed = true // the code is used up all the same: it proved the address, and made nothing
+			return nil
+		}
 		if created {
 			id, err = signUp(ctx, q, email) // an address nobody has: its first sign-in is its owner's sign-up
 		}
@@ -580,9 +608,25 @@ func (s *Service) createSession(ctx context.Context, in *createSessionInput) (*s
 	if wrong {
 		return nil, errWrongCode
 	}
+	if closed {
+		return nil, errInvitationOnly
+	}
 	out := &sessionOutput{Location: "/sessions/current"}
 	out.Body.Token, out.Body.ExpiresAt, out.Body.User = token, session.ExpiresAt.UTC(), signedIn
 	return out, nil
+}
+
+// signUpOpen says whether a code may make an account for email, should it have none: always, but where the install
+// runs a single workspace (WithWorkspaceMode), where tenants decides. Asked whether or not the address has an account,
+// and whether or not the code is right, so how long an answer takes says nothing of either.
+func (s *Service) signUpOpen(ctx context.Context, email string) (bool, error) {
+	if !s.single {
+		return true, nil
+	}
+	if s.workspaces == nil {
+		return false, errNoWorkspaces
+	}
+	return s.workspaces.SignUpOpen(ctx, email)
 }
 
 // passwordSession starts a session from an address and its password. Whether the address has an account, a password,

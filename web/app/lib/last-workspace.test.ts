@@ -35,6 +35,17 @@ test("in no workspace, the way back is making one, never home, which would only 
   assert.deepEqual(wayBack([], "%E0%A4%A"), make);
 });
 
+test("where the install runs a single workspace, the way back is to it, whatever the cookie says", () => {
+  const one = [workspaces[0]];
+  const back = { href: "/northwind-supply", label: "Back to Northwind Supply" };
+  assert.deepEqual(wayBack(one, undefined, true), back);
+  assert.deepEqual(wayBack(one, "someone-elses", true), back);
+  assert.deepEqual(wayBack(one, "northwind-supply", true), back);
+  // Before its first person makes it, making it; with the API unable to say, home, as ever.
+  assert.deepEqual(wayBack([], undefined, true), { href: "/new", label: "Make a workspace", make: true });
+  assert.deepEqual(wayBack(null, undefined, true), { href: "/", label: "Back to workspaces" });
+});
+
 test("the cookie names the workspace, across the whole app, for a year", () => {
   const cookie = lastWorkspaceCookie("northwind-supply", true);
   assert.match(cookie, new RegExp(`^${LAST_WORKSPACE_COOKIE}=northwind-supply; `));

@@ -42,6 +42,27 @@ Three things, and that's a whole install:
 Each of these is said outright, even to say there's none: `none` and `off` are values you set. A setting left out
 stops the process, so nothing is ever off because someone forgot it.
 
+## Single-workspace mode
+
+An install runs as many workspaces as people make, as Harbinger Cloud does. A business hosting Harbinger for itself
+alone can run it as one workspace instead: set `WORKSPACE_MODE=single` on the API, the app and the site, if you run one.
+
+- **The first person to sign up makes the workspace**, and owns it. Until then, anyone who reaches the app can sign up,
+  so make it before you tell anyone the address.
+- **After that, signing up is by invitation.** Its owners and admins invite people as in any workspace. Someone
+  without an invitation can still ask for a code, but the code makes no account: they're told to ask for an
+  invitation.
+- **There's never a second workspace.** The API refuses to make one, for anyone, its owners included. Everyone else
+  joins the one there is.
+- **The app shows one workspace.** There's no workspace switcher, no New workspace, and no Workspaces in your settings.
+  Its home opens the workspace, and its addresses stay `/<slug>/...`, as in any install.
+- **The site has no pages.** Every page of the public site sends people to the app, so a site you don't need shows
+  nothing about Harbinger itself. Without a site at all (`SITE_PUBLIC_URL=none`), there's nothing to hide.
+
+Unset, or `multi`, an install runs as many as people make. Turning single-workspace mode on for an install that
+already has workspaces keeps every one of them, each as private as ever; it only stops anyone making another, and
+anyone signing up without an invitation to one of them.
+
 ## What you bring
 
 - **A way to send email**, for sign-in codes, invitations and notifications: any SMTP server (`SMTP_URL`), or a

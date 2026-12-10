@@ -9,6 +9,8 @@ import {
   nonceHeader,
   requestIdHeader,
   responseHeaders,
+  singleWorkspaceRedirect,
+  workspaceMode,
   wwwRedirect,
 } from "@harbinger/config";
 import {
@@ -26,7 +28,8 @@ import { movedToApp } from "./lib/moved";
 import { appUrl, ownUrl } from "./lib/site";
 
 // www. redirects to the bare domain, permanently (308 keeps the method and body). Coming soon, every other page
-// redirects to /, for now (307). Open, a page that isn't www's own is the app's (signing in and up, a workspace, a
+// redirects to /, for now (307). Where the install runs a single workspace, the site has nothing to market: every page
+// redirects to the app's home (307), which opens the workspace. Open, a page that isn't www's own is the app's (signing in and up, a workspace, a
 // person's settings, an invitation): it redirects permanently (308) to the same path and query there, so a link or
 // bookmark with www's address still lands (lib/moved.ts). Every response, the redirects included, carries the headers for this
 // environment: noindex everywhere but production, and a Content-Security-Policy with a nonce of its own. The page is
@@ -65,6 +68,12 @@ export default function proxy(request: NextRequest) {
     (slashless && new URL(slashless + search, request.nextUrl).toString());
   const closed = comingSoon(process.env) ? comingSoonRedirect(pathname) : null;
   const moved = closed ? null : movedToApp(slashless ?? pathname, search, appUrl());
+  // Coming soon wins: the app sends everyone to the coming-soon page, which must stay put. A page that moved to the
+  // app goes to its own address there.
+  const single =
+    !comingSoon(process.env) && !moved && workspaceMode(process.env) === "single"
+      ? singleWorkspaceRedirect(pathname, appUrl())
+      : null;
   let res: NextResponse;
   if (target) {
     res = NextResponse.redirect(target, 308);
@@ -72,6 +81,8 @@ export default function proxy(request: NextRequest) {
     res = NextResponse.redirect(new URL(closed, request.nextUrl), 307);
   } else if (moved) {
     res = NextResponse.redirect(moved, 308);
+  } else if (single) {
+    res = NextResponse.redirect(single, 307);
   } else {
     res = NextResponse.next({ request: { headers: forwarded } });
     if (!comingSoon(process.env) && (publicPaths as readonly string[]).includes(pathname)) {

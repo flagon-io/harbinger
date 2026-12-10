@@ -222,6 +222,34 @@ before anyone knows whose it is, so the table's policy also shows a row to a tra
 how the edge proves one (`POST /authenticate`, tenants' internal endpoint, through its client) and marks it used, in
 its workspace's tenant; nothing can be listed or guessed that way. With neither set, a query errors.
 
+## Single-workspace mode
+
+An install runs as many workspaces as people make, unless `WORKSPACE_MODE=single` says it runs one: for a business
+hosting Harbinger for itself alone ([self-hosting](../../web/docs/content/docs/get-started/self-hosting/index.mdx#single-workspace-mode)). It's read as the
+API, the app and the site start, `multi` when unset, and any other word stops them (`internal/config`'s
+`LoadWorkspaceMode`, `@harbinger/config`'s `workspaceMode`). Everything else stays as it is: tenancy, roles,
+invitations, and the paths, `/<slug>/...`.
+
+- **Making a workspace** (`POST /workspaces`) is refused, 403, once the install has one. No transaction sees every
+  workspace, so the install keeps its own count, `tenants.workspace_tally`: a row for each workspace made (+1) and
+  deleted (-1), added by a trigger on `tenants.workspaces` in every mode, so an install that turns the mode on later
+  counts what it already has. Install-wide, as `held_slugs` is, and holding nothing of a tenant's. In single mode,
+  making one takes an advisory lock on the count first, so two people at once take turns and only the first makes it.
+- **Signing up is by invitation** once there's a workspace. A code makes an account only where tenants says one may
+  be (`/sign-up-checks`, internal, through its client's `SignUpOpen`): while there's no workspace yet, or for
+  an address with an invitation that still works, in any workspace. Tenants reads the invitations as that address
+  would (`app.user_emails`, under the invitations' policy), so the question sees nothing else of anyone's. Identity
+  asks for every code it's given, right or wrong, account or not, so how long an answer takes says nothing; a right
+  code for an address it may not make an account for is 403, and makes nothing. Asking for a code
+  (`POST /sign-ups`, `POST /sign-in-codes`) answers as ever, since a different answer would say an address has no
+  account.
+- **The app** shows one workspace: the switcher is its name and your role, the way to it; Settings › Workspaces and
+  every link to it or to making another are gone; `/settings/workspaces` is a 404; and `/new` is for the first person
+  alone, sending anyone with the workspace to it (`web/app/lib/workspace-mode.ts`). Home goes to the workspace as it
+  always does, to your first.
+- **The site** has no pages: every one goes to the app's home (307), but while it's coming soon, when its coming-soon
+  page stays.
+
 ## Where what comes later fits
 
 None of this is built but verified domains. The model leaves room for each:

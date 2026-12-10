@@ -7,6 +7,7 @@
 // runs it as it is.
 
 import type { SectionGroup } from "./sections.ts";
+import { forWorkspaceMode } from "./workspace-mode.ts";
 
 /** An icon a settings page is drawn with, by name: each sidebar maps the names to its own components. */
 export type SettingsIcon =
@@ -121,6 +122,17 @@ export const personalSettingsGroups: readonly SectionGroup<SettingsIcon>[] = [
     sections: [{ label: "Personal access tokens", icon: "tokens", href: "/settings/tokens" }],
   },
 ];
+
+/**
+ * Your settings as the install shows them: where it runs a single workspace, without Workspaces, which is about every
+ * workspace you're in.
+ */
+export function personalSettings({ single }: { single: boolean }): readonly SectionGroup<SettingsIcon>[] {
+  if (!single) {
+    return personalSettingsGroups;
+  }
+  return personalSettingsGroups.map((g) => ({ ...g, sections: forWorkspaceMode(g.sections, true) }));
+}
 
 /**
  * Where an area's root goes, or null: /settings to your Profile, /<slug>/settings to the workspace's General, as an

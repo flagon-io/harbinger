@@ -31,6 +31,9 @@ and a public site are optional, and each process links to the others only by the
 guessing from its own. We run all four, each its own Fly app in each environment. Production is on
 `useharbinger.com`, as drawn (www and the docs in one box); staging is the same on `useharbinger.dev`. Until launch, production is coming soon
 (`COMING_SOON`): www and the docs show one page, the app sends every page to it, and the API answers its probes alone.
+An install may run a single workspace (`WORKSPACE_MODE=single`): the API makes one and signs people up to it by
+invitation, the app shows that one, and www sends every page to the app
+([single-workspace mode](workspaces.md#single-workspace-mode)).
 
 - **www** is the public site, at the bare domain: what Harbinger is, pricing, the legal pages. It calls nothing; its
   sign-in and sign-up links go to the app, and any other path (a workspace, settings) redirects there permanently,

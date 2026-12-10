@@ -20,20 +20,46 @@ import type { Workspace } from "@/lib/api";
 import { opened } from "./workspace-sidebar";
 
 // The workspace you're in, at the top of its sidebar, with your place in it; open, every workspace you belong to, to
-// switch to, and a way to make another. Each is a link, so it's prefetched like any other.
-export function WorkspaceSwitcher({ current, workspaces }: { current: Workspace; workspaces: Workspace[] }) {
+// switch to, and a way to make another. Each is a link, so it's prefetched like any other. Where the install runs a
+// single workspace (single), there's nothing to switch to or make: the workspace and your place in it alone, a link to
+// its home.
+export function WorkspaceSwitcher({
+  current,
+  workspaces,
+  single,
+}: {
+  current: Workspace;
+  workspaces: Workspace[];
+  single: boolean;
+}) {
   const { isMobile, setOpenMobile } = useSidebar();
   const close = () => isMobile && setOpenMobile(false);
+  const heading = (
+    <>
+      <WorkspaceMark name={current.name} />
+      <span className="grid min-w-0 flex-1 text-left text-sm/tight">
+        <span className="truncate font-medium">{current.name}</span>
+        <span className="truncate text-xs text-muted-foreground capitalize">{current.role}</span>
+      </span>
+    </>
+  );
+  if (single) {
+    return (
+      <SidebarMenu>
+        <SidebarMenuItem>
+          <SidebarMenuButton size="lg" render={<Link href={`/${current.slug}`} onClick={close} />}>
+            {heading}
+          </SidebarMenuButton>
+        </SidebarMenuItem>
+      </SidebarMenu>
+    );
+  }
   return (
     <SidebarMenu>
       <SidebarMenuItem>
         <DropdownMenu>
           <DropdownMenuTrigger render={<SidebarMenuButton size="lg" className={opened} />}>
-            <WorkspaceMark name={current.name} />
-            <span className="grid min-w-0 flex-1 text-left text-sm/tight">
-              <span className="truncate font-medium">{current.name}</span>
-              <span className="truncate text-xs text-muted-foreground capitalize">{current.role}</span>
-            </span>
+            {heading}
             <ChevronsUpDownIcon className="ms-auto text-muted-foreground" />
           </DropdownMenuTrigger>
           <DropdownMenuContent

@@ -12,6 +12,8 @@ import (
 	"testing"
 	"uuid"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	"github.com/flagon-io/harbinger/internal/auth"
 	"github.com/flagon-io/harbinger/internal/config"
 	"github.com/flagon-io/harbinger/internal/credential"
@@ -92,11 +94,16 @@ func newPlatformAPI(t *testing.T) *platformAPI {
 // newPlatformAPIWith is newPlatformAPI with the services remote names, each in a process of its own (split).
 func newPlatformAPIWith(t *testing.T, remote []string) *platformAPI {
 	t.Helper()
-	pool := databasetest.Open(t, sources()...)
+	return newPlatformAPIOn(t, databasetest.Open(t, sources()...), remote, config.MultiWorkspace)
+}
+
+// newPlatformAPIOn is newPlatformAPIWith on pool, running as many workspaces as mode says.
+func newPlatformAPIOn(t *testing.T, pool *pgxpool.Pool, remote []string, mode config.WorkspaceMode) *platformAPI {
+	t.Helper()
 	box := &inbox{}
 	p := newPlatform(pool, box, identity.PwnedPasswords{URL: "http://127.0.0.1:1"})
-	p.identity.WithLayout(mail.PreviewLayout)
-	p.tenants.WithMail(box).WithLayout(mail.PreviewLayout)
+	p.identity.WithLayout(mail.PreviewLayout).WithWorkspaceMode(mode)
+	p.tenants.WithMail(box).WithLayout(mail.PreviewLayout).WithWorkspaceMode(mode)
 	p.apps.WithPublicURL(testAPIURL, "https://mcp.test", config.Sites{App: "https://app.test", Docs: "https://docs.test"}).WithLayout(mail.PreviewLayout)
 	p, servers := splitOut(t, p, remote)
 	log := slog.New(slog.DiscardHandler)

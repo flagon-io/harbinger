@@ -59,6 +59,9 @@ type Service struct {
 	// billing says whether the installation bills its workspaces (WithBilling): without it, every workspace is
 	// unlimited, and no plan is offered or shown.
 	billing bool
+	// single says the install runs one workspace (WithWorkspaceMode): once it has it, making another is refused, and
+	// signing up is by invitation alone.
+	single bool
 	// payments is billing's client: told when a workspace is deleted, so nothing of it is billed again.
 	payments *billingclient.Client
 	// resolver looks up the records that verify domains (WithResolver): DNS, unless a test says otherwise.
@@ -117,7 +120,8 @@ func (s *Service) Register(api huma.API) {
 		Summary:       "Create a workspace",
 		Description: "Creates a workspace with the caller as its owner. The API addresses it by its `id`; its slug is " +
 			"its address for people (app.useharbinger.com/acme), unique, and for now unchangeable: 3 to 40 lowercase " +
-			"letters, digits and single hyphens. `Location` is its path. " +
+			"letters, digits and single hyphens. `Location` is its path. Where the install runs a single workspace " +
+			"(`WORKSPACE_MODE=single`), only its first is made: once it has one, it's 403. " +
 			"Send an `Idempotency-Key` to retry safely: a retry with the same key gets the first answer again.",
 	}), s.createWorkspace)
 	huma.Register(api, huma.Operation{
@@ -255,6 +259,11 @@ func (s *Service) createWorkspace(ctx context.Context, in *createWorkspaceInput)
 			return err // a retry of a request still running
 		}
 		q := store.New(tx)
+		if s.single {
+			if err := claimOnlyWorkspace(ctx, q); err != nil {
+				return err
+			}
+		}
 		if s.billing && plan == entitlements.Free {
 			owned, err := claimFree(ctx, q, user, id)
 			switch {

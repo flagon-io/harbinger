@@ -59,7 +59,9 @@ touches anything else Docker runs on the machine. If Docker says the network's s
 ## 4. Sign up
 
 Open `http://localhost:3002` and sign up. The code arrives by email; with Mailpit, read it at `http://localhost:8025`.
-Then make a workspace.
+Then make a workspace. To run it as your business's one workspace, set `WORKSPACE_MODE=single` in `.env` before you do:
+yours is then the only one, and everyone after you joins it by invitation
+([Single-workspace mode](/get-started/self-hosting#single-workspace-mode)).
 
 ### On a server without a browser
 

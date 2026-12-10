@@ -9,7 +9,10 @@ knows the memberships. None of its tables is tenant-owned: a person exists befor
   the pictures a person has uploaded, one of them theirs, each kept as its key in the bucket, never a URL.
 - **Signing up** takes an address, a password and a name, and emails a code. The account exists once the code is traded
   for a session, so every address is proven first. Signing up to an address that has an account signs into it and
-  never replaces its password.
+  never replaces its password. Where the install runs a single workspace (`WORKSPACE_MODE=single`) and has it, a code
+  makes an account only for an address tenants says may have one, one invited to it, asked through tenants' client
+  before every code is checked; any other is 403, and nothing is made
+  ([single-workspace mode](../../docs/engineering/workspaces.md#single-workspace-mode)).
 - **Signing in** is by password, or by a code sent by email (`internal/mail`): six digits, good for 10 minutes and 5
   tries, no more than 5 to an address in 15 minutes. A code is also the way in for someone who's forgotten their
   password. A wrong password reads the same, and takes as long, whether or not the address has an account.

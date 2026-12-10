@@ -7,6 +7,7 @@ import {
   statusSummaryUrl,
   siteUrl,
   userContentOrigins,
+  workspaceMode,
 } from "@harbinger/config";
 import { analyticsSettings } from "@harbinger/config/analytics";
 import { jsonConsole, log } from "@harbinger/config/log";
@@ -19,8 +20,9 @@ jsonConsole();
 // that can't do its job, where a stopped one is noticed and restarted. The app is the signed-in product: its server
 // calls the API (API_ORIGIN) for every page, shows and uploads people's pictures (userContentOrigins), and links to
 // its own address, the site's and the docs' (siteUrl), to the install's policies (policyUrl) and, where it has them,
-// its status page and help (resourceUrl) and the status page's summary (statusSummaryUrl), and shares its
-// cookies with the install's other sites (cookieDomain).
+// its status page and help (resourceUrl) and the status page's summary (statusSummaryUrl), shares its cookies with
+// the install's other sites (cookieDomain), and offers more than one workspace unless the install runs a single one
+// (workspaceMode).
 try {
   loadEnvironment(process.env, ["API_ORIGIN"]);
   analyticsSettings(process.env);
@@ -34,6 +36,7 @@ try {
   statusSummaryUrl(process.env);
   cookieDomain(process.env);
   appComingSoon(process.env);
+  workspaceMode(process.env);
 } catch (err) {
   log("ERROR", "the environment is incomplete", { error: err instanceof Error ? err.message : String(err) });
   process.exit(1);

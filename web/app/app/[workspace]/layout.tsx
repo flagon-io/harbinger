@@ -11,6 +11,7 @@ import { accountOf } from "@/lib/account";
 import { currentUser, myWorkspaces, workspaceBySlug } from "@/lib/api";
 import { SIDEBAR_COOKIE, sidebarOpen } from "@/lib/nav";
 import { installStatus, resourceLinks } from "@/lib/resource-links";
+import { singleWorkspace } from "@/lib/workspace-mode";
 
 import { AccessNav, BackToWorkspace } from "./settings/_settings/workspace-settings-sidebar";
 import { WorkspaceHeader, WorkspaceSidebar } from "./workspace-sidebar";
@@ -77,14 +78,17 @@ export default async function WorkspaceFrame({ children, params }: LayoutProps<"
   );
 }
 
-// The sidebar's top on the workspace's pages: the workspace, and the others you can switch to. Nothing when the
-// workspace can't be shown: MembersOnly says why, where the page would be.
+// The sidebar's top on the workspace's pages: the workspace, and the others you can switch to, but where the install
+// runs a single workspace. Nothing when the workspace can't be shown: MembersOnly says why, where the page would be.
 async function Switcher({ slug }: { slug: Promise<string> }) {
   const res = await workspaceBySlug(await slug);
   if (!res.ok) {
     return null;
   }
-  return <WorkspaceSwitcher current={res.data} workspaces={await myWorkspaces()} />;
+  if (singleWorkspace()) {
+    return <WorkspaceSwitcher current={res.data} workspaces={[res.data]} single />;
+  }
+  return <WorkspaceSwitcher current={res.data} workspaces={await myWorkspaces()} single={false} />;
 }
 
 // The workspace's name, for the header's breadcrumbs, and the way back at the sidebar's top in its settings.

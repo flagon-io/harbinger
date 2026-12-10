@@ -736,7 +736,8 @@ func serve(ctx context.Context, getenv func(string) string, args []string, setDe
 	}
 	p.tenants.WithRedirectURI(redirect)
 	p.apps.WithPublicURL(cfg.PublicURL, cfg.MCPPublicURL, cfg.Sites).WithLayout(layout)
-	p.tenants.WithMail(sender).WithLayout(layout).WithBilling(bill.On())
+	p.tenants.WithMail(sender).WithLayout(layout).WithBilling(bill.On()).WithWorkspaceMode(cfg.WorkspaceMode)
+	p.identity.WithWorkspaceMode(cfg.WorkspaceMode)
 	p.billing.WithProvider(provider(bill)).WithSites(cfg.Sites)
 	remote := make([]string, 0, len(in.URLs))
 	for name := range in.URLs {
@@ -745,7 +746,8 @@ func serve(ctx context.Context, getenv func(string) string, args []string, setDe
 	slices.Sort(remote)
 	// The kind of host each pool connects to (pooled, once the cluster has a pooler), never the URL.
 	log.InfoContext(ctx, "hosting", "api", sel.API, "services", sel.Services, "remote", remote,
-		"database_hosts", hostKinds(getenv, ps, cfg.Env), "billing", string(bill.Provider))
+		"database_hosts", hostKinds(getenv, ps, cfg.Env), "billing", string(bill.Provider),
+		"workspace_mode", string(cfg.WorkspaceMode))
 	return run(ctx, log, cfg, sel, in, p, tracker)
 }
 
