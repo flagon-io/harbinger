@@ -23,6 +23,7 @@ export type SettingsIcon =
   | "tokens"
   | "token-lifetime"
   | "log"
+  | "export"
   | "developer-apps"
   | "profile"
   | "account"
@@ -86,8 +87,14 @@ export function workspaceSettingsGroups(slug: string, { billing }: { billing: bo
         { label: "Agents and MCP", icon: "agents" },
       ],
     },
-    // Its records: who did what in it.
-    { title: "Archive", sections: [{ label: "Security log", icon: "log", href: `${base}/security-log` }] },
+    // Its records: who did what in it, and everything it holds, to take out as an archive or bring one in.
+    {
+      title: "Archive",
+      sections: [
+        { label: "Security log", icon: "log", href: `${base}/security-log` },
+        { label: "Import and export", icon: "export", href: `${base}/export` },
+      ],
+    },
     // What it builds on the platform: the apps it registers for others to use.
     {
       title: "Developer settings",

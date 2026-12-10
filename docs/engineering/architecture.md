@@ -131,6 +131,7 @@ a service does once, the way every service does it, and is never deployed.
 | `apps`     | The registry of apps, their manifests and installations, and the OAuth 2.1 authorization server ([apps](apps.md)).                           | OAuth, registered and installed apps  |
 | `billing`  | The payment provider's side of a workspace: its customer, its card, the webhook ([billing](billing.md)).                                     | Cards; off unless configured          |
 | `ai`       | Models behind a provider seam, the assistant's conversations, what they use, and each workspace's AI policy ([the assistant](assistant.md)). | The assistant; off without a provider |
+| `exports`  | A workspace's exports and imports, through every part's seam ([import and export](import-and-export.md)).                                    | Export, import with dry run and undo  |
 | `example`  | Notes: the reference, never deployed.                                                                                                        | Complete, tested                      |
 
 The platform serves one collection of its own beside them: the security log's (`securitylog.Reader`, in
@@ -658,51 +659,53 @@ well-formed ID of the right type that names nothing the caller can see is no dif
 A prefix is short, lowercase and singular, one per type of resource, and given out in one place,
 [`prefixes.go`](../../internal/typeid/prefixes.go), whose test checks none is given twice:
 
-| Prefix       | Identifies                                                                     |
-| ------------ | ------------------------------------------------------------------------------ |
-| `user`       | A person's account. A workspace's member is named by their user ID too.        |
-| `session`    | A signed-in session's record, never its token.                                 |
-| `email`      | One of a person's email addresses, proven or not.                              |
-| `pat`        | A personal access token's record, never the token.                             |
-| `avatar`     | A picture a person uploaded.                                                   |
-| `workspace`  | A workspace: a tenant.                                                         |
-| `invite`     | An invitation to a workspace, never its link's token.                          |
-| `team`       | One of a workspace's teams.                                                    |
-| `domain`     | One of a workspace's domains.                                                  |
-| `sso`        | A workspace's single sign-on connection to its identity provider.              |
-| `scimtoken`  | A directory sync token's record, never the token.                              |
-| `scimuser`   | A person a workspace's identity provider provisioned by directory sync.        |
-| `scimreq`    | A request a workspace's SCIM endpoint answered, as its recent activity.        |
-| `wat`        | A workspace access token's record, never the token.                            |
-| `app`        | An app, registered by a person or a workspace.                                 |
-| `appver`     | One of an app's versions, its draft included.                                  |
-| `client`     | An app's OAuth client. A registered app's `client_id` is its client's ID.      |
-| `secret`     | An OAuth client's secret's record, never the secret.                           |
-| `grant`      | A person's authorization of an app: what its tokens act under.                 |
-| `authreq`    | An authorization request waiting for the person's consent, never its code.     |
-| `family`     | The tokens issued from one authorization code, refreshed one from the next.    |
-| `oat`        | An app's OAuth access token's record, never the token.                         |
-| `install`    | An app installed on a workspace.                                               |
-| `installreq` | A member's request to install an app, or to upgrade one.                       |
-| `webhook`    | One of a workspace's webhooks: an endpoint it sends events to.                 |
-| `event`      | An event a webhook is sent: its `webhook-id`, the same on every attempt.       |
-| `delivery`   | One event's delivery to one webhook.                                           |
-| `attempt`    | One attempt at a delivery.                                                     |
-| `secevent`   | An entry in a person's or a workspace's security log.                          |
-| `passkey`    | One of a person's passkeys or security keys, never its public key.             |
-| `ceremony`   | A passkey's registration or sign-in, waiting for the key's answer.             |
-| `opsession`  | An operator's session in the console, never its token.                         |
-| `confirm`    | A challenge an operator's key answers to confirm one action.                   |
-| `note`       | A note, the reference service's.                                               |
-| `contact`    | A contact: a person or an organization a business talks to.                    |
-| `customer`   | A customer: the account a business bills, held by a person or an organization. |
-| `place`      | One of a customer's places, where work happens for it.                         |
-| `custrole`   | A contact's role on a customer: billing, primary and the like.                 |
-| `pipeline`   | A sales pipeline: the stages its deals move through.                           |
-| `deal`       | A deal in a sales pipeline.                                                    |
-| `conv`       | A person's conversation with the assistant, in a workspace.                    |
-| `msg`        | One message in a conversation with the assistant.                              |
-| `prop`       | A change the assistant proposed, for the person to confirm or decline.         |
+| Prefix       | Identifies                                                                          |
+| ------------ | ----------------------------------------------------------------------------------- |
+| `user`       | A person's account. A workspace's member is named by their user ID too.             |
+| `session`    | A signed-in session's record, never its token.                                      |
+| `email`      | One of a person's email addresses, proven or not.                                   |
+| `pat`        | A personal access token's record, never the token.                                  |
+| `avatar`     | A picture a person uploaded.                                                        |
+| `workspace`  | A workspace: a tenant.                                                              |
+| `invite`     | An invitation to a workspace, never its link's token.                               |
+| `team`       | One of a workspace's teams.                                                         |
+| `domain`     | One of a workspace's domains.                                                       |
+| `sso`        | A workspace's single sign-on connection to its identity provider.                   |
+| `scimtoken`  | A directory sync token's record, never the token.                                   |
+| `scimuser`   | A person a workspace's identity provider provisioned by directory sync.             |
+| `scimreq`    | A request a workspace's SCIM endpoint answered, as its recent activity.             |
+| `wat`        | A workspace access token's record, never the token.                                 |
+| `app`        | An app, registered by a person or a workspace.                                      |
+| `appver`     | One of an app's versions, its draft included.                                       |
+| `client`     | An app's OAuth client. A registered app's `client_id` is its client's ID.           |
+| `secret`     | An OAuth client's secret's record, never the secret.                                |
+| `grant`      | A person's authorization of an app: what its tokens act under.                      |
+| `authreq`    | An authorization request waiting for the person's consent, never its code.          |
+| `family`     | The tokens issued from one authorization code, refreshed one from the next.         |
+| `oat`        | An app's OAuth access token's record, never the token.                              |
+| `install`    | An app installed on a workspace.                                                    |
+| `installreq` | A member's request to install an app, or to upgrade one.                            |
+| `webhook`    | One of a workspace's webhooks: an endpoint it sends events to.                      |
+| `event`      | An event a webhook is sent: its `webhook-id`, the same on every attempt.            |
+| `delivery`   | One event's delivery to one webhook.                                                |
+| `attempt`    | One attempt at a delivery.                                                          |
+| `secevent`   | An entry in a person's or a workspace's security log.                               |
+| `passkey`    | One of a person's passkeys or security keys, never its public key.                  |
+| `ceremony`   | A passkey's registration or sign-in, waiting for the key's answer.                  |
+| `opsession`  | An operator's session in the console, never its token.                              |
+| `confirm`    | A challenge an operator's key answers to confirm one action.                        |
+| `note`       | A note, the reference service's.                                                    |
+| `contact`    | A contact: a person or an organization a business talks to.                         |
+| `customer`   | A customer: the account a business bills, held by a person or an organization.      |
+| `place`      | One of a customer's places, where work happens for it.                              |
+| `custrole`   | A contact's role on a customer: billing, primary and the like.                      |
+| `pipeline`   | A sales pipeline: the stages its deals move through.                                |
+| `deal`       | A deal in a sales pipeline.                                                         |
+| `conv`       | A person's conversation with the assistant, in a workspace.                         |
+| `msg`        | One message in a conversation with the assistant.                                   |
+| `prop`       | A change the assistant proposed, for the person to confirm or decline.              |
+| `export`     | A workspace's export: everything it holds, built as an archive to download.         |
+| `import`     | A workspace's import: an export's archive, checked, applied, and undone if need be. |
 
 A new type of resource adds its kind and alias in `prefixes.go` and its line in `typeid.Types`, and its line here.
 The web apps check an ID they take from a URL before asking for it
@@ -802,12 +805,18 @@ notices. Each failed attempt is logged with its kind, job ID and error.
 its requests over the same seconds, within Fly's 15), then ends their contexts and hands what's still running back, due
 at once, its attempt uncounted, for another machine.
 
-| Kind                   | Of                                              | Every                                                        | At once on a machine | Attempts, backoff         |
-| ---------------------- | ----------------------------------------------- | ------------------------------------------------------------ | -------------------- | ------------------------- |
-| `tenants.domain_check` | each verified domain                            | 24 hours; 6 hours while its record is missing                | 8                    | 8, 1 minute to 1 hour     |
-| `tenants.reseal`       | each workspace with a single sign-on connection | 7 days                                                       | 1                    | 5, 30 seconds to 1 hour   |
-| `webhooks.deliver`     | each webhook delivery                           | once, its attempts on the delivery's schedule (`jobs.Again`) | 16                   | 5, 5 seconds to 5 minutes |
-| `webhooks.reseal`      | each workspace with a webhook                   | 7 days                                                       | 1                    | 5, 30 seconds to 1 hour   |
+| Kind                   | Of                                              | Every                                                        | At once on a machine | Attempts, backoff           |
+| ---------------------- | ----------------------------------------------- | ------------------------------------------------------------ | -------------------- | --------------------------- |
+| `exports.build`        | each export                                     | once                                                         | 2                    | 3, 1 minute to 15 minutes   |
+| `exports.expire`       | each ready export                               | once, when it expires                                        | 1                    | 5, the default              |
+| `imports.check`        | each import's dry run                           | once, picking up where it stopped                            | 2                    | 5, 30 seconds to 10 minutes |
+| `imports.apply`        | each import applied                             | once, picking up where it stopped                            | 2                    | 5, 30 seconds to 10 minutes |
+| `imports.undo`         | each import undone                              | once                                                         | 1                    | 5, 30 seconds to 10 minutes |
+| `imports.expire`       | each import                                     | once, 7 days after it starts                                 | 1                    | 5, the default              |
+| `tenants.domain_check` | each verified domain                            | 24 hours; 6 hours while its record is missing                | 8                    | 8, 1 minute to 1 hour       |
+| `tenants.reseal`       | each workspace with a single sign-on connection | 7 days                                                       | 1                    | 5, 30 seconds to 1 hour     |
+| `webhooks.deliver`     | each webhook delivery                           | once, its attempts on the delivery's schedule (`jobs.Again`) | 16                   | 5, 5 seconds to 5 minutes   |
+| `webhooks.reseal`      | each workspace with a webhook                   | 7 days                                                       | 1                    | 5, 30 seconds to 1 hour     |
 
 A delivery's attempts are its own schedule's, not the runner's: a receiver's failure is an attempt recorded and the
 next one asked for later, and only once the schedule is spent does the job fail (`jobs.Fail`), kept for an operator

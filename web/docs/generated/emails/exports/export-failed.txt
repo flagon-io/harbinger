@@ -1,0 +1,6 @@
+The export of the workspace Acme Supply you asked for on Saturday 14 March 2026 at 09:30 UTC failed, after trying more than once. Nothing in the workspace changed. Ask for another; if it fails too, tell support.
+
+Ask for another export: https://app.useharbinger.com/acme-supply/settings/export
+
+-- 
+You got this email because you asked for an export of the workspace Acme Supply on Harbinger.

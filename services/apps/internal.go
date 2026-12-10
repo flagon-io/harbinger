@@ -15,6 +15,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/auth"
 	"github.com/flagon-io/harbinger/internal/credential"
 	"github.com/flagon-io/harbinger/internal/database"
+	"github.com/flagon-io/harbinger/internal/export"
 	"github.com/flagon-io/harbinger/internal/securitylog"
 	appsclient "github.com/flagon-io/harbinger/services/apps/client"
 	"github.com/flagon-io/harbinger/services/apps/internal/store"
@@ -33,6 +34,8 @@ func (s *Service) Internal() http.Handler {
 	mux.HandleFunc("POST "+appsclient.SetupPlanLookupsPath, s.setupPlanLookupsEndpoint)
 	mux.HandleFunc("POST "+appsclient.SetupPlansPath, s.setupPlansEndpoint)
 	mux.HandleFunc("POST "+appsclient.InstalledAppsPath, s.installedAppsEndpoint)
+	// Its part of a workspace's export, by the contract every part keeps (export.go).
+	export.Mount(mux, s.exportKinds()...)
 	return mux
 }
 

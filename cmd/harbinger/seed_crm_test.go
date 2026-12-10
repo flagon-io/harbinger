@@ -44,9 +44,12 @@ func TestSeedTheDemoCustomers(t *testing.T) {
 			Customer: customers[0], Notes: "Wants spring visits."},
 		{ID: typeid.DealID(uuid.NewV7()), Name: "Pool service", Stage: "won", Customer: customers[2]},
 	}
+	accounts := []seed.Account{{ID: people["Owner"].ID, Memberships: []seed.Membership{
+		{Workspace: demo, Role: auth.RoleOwner}}}}
 	run := func(mode seed.Mode) {
 		t.Helper()
-		if err := seed.Run(t.Context(), "test", mode, nil, a.p.contacts.Seeder(demo, customers),
+		if err := seed.Run(t.Context(), "test", mode, accounts,
+			a.p.apps.Installs([]seed.Install{{Workspace: demo, Slug: "pipeline"}}), a.p.contacts.Seeder(demo, customers),
 			a.p.customers.Seeder(demo, customers),
 			a.p.sales.Seeder(demo, pipeline, deals, people["Owner"].ID)); err != nil {
 			t.Fatalf("seeding (%s): %v", mode, err)

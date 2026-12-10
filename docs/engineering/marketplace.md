@@ -512,6 +512,11 @@ it is; resetting puts each back as written: undeleted, version 1 current with no
 installed and asked for exactly where it's seeded. When listings land, the seed gains both apps' listings, published, a
 third app's as a draft so the review queue has something in it, and Harbinger verified as a publisher.
 
+Seeded workspaces also have Harbinger's own apps installed where `seed.Installs` names them, each with what it
+requires, as a seeded owner adding it would: Northwind Supply has Pipeline (`pipeline`), installed by Sam Rivera, so
+selling is tried there, and so does the demo, installed by Avery Brooks, so its deals answer. Either mode installs one that's missing and never removes one, which would take what the
+workspace keeps in it.
+
 ## Phasing
 
 Relative to [apps.md's phases](apps.md#what-ships-when):

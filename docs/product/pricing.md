@@ -211,7 +211,6 @@ The model is decided; these terms need work before Cloud charges anyone:
   which moves a workspace to pay as you go, is built.
 - The Free ceiling: pausing metered writes at the allowance.
 - Usage warnings by email at 80% and 100%.
-- Self-serve export of a workspace's data.
 - Per-workspace rate limits by plan (the API's limit today counts per person, by the hour) and automation concurrency.
 - Backups as each plan promises them, point-in-time recovery included.
 - Email support, and the packages.

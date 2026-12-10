@@ -25,7 +25,7 @@ test("a workspace's settings are grouped, in order, as an organization's setting
     ["Automation", ["Webhooks"]],
     ["Security", ["Authentication security", "Verified domains", "Directory sync"]],
     ["Third-party access", ["Apps", "Installed apps", "Access tokens", "Token lifetime", "Agents and MCP"]],
-    ["Archive", ["Security log"]],
+    ["Archive", ["Security log", "Import and export"]],
     ["Developer settings", ["Apps"]],
   ]);
 });
@@ -50,6 +50,7 @@ test("a workspace's settings are all under its settings' address, and its people
     "/acme/settings/access-tokens",
     "/acme/settings/token-lifetime",
     "/acme/settings/security-log",
+    "/acme/settings/export",
     "/acme/settings/apps",
   ]);
   const labels = groups.flatMap((g) => g.sections.map((s) => s.label));
@@ -101,6 +102,9 @@ test("a page under a setting, however deep, is that setting's in the sidebar", (
   // Whole segments only: Security log isn't Authentication security's (security).
   assert.equal(current("/acme/settings/security-log"), "Security log");
   assert.equal(current("/acme/settings/security-log/export"), "Security log");
+  // The workspace's archives, and a ready one's download, are Import and export's.
+  assert.equal(current("/acme/settings/export"), "Import and export");
+  assert.equal(current("/acme/settings/export/export_01kc54x3swfmn9p7jcbnq7z2mv/download"), "Import and export");
   assert.equal(current("/acme/settings/security"), "Authentication security");
   assert.equal(current("/acme/settings"), undefined);
   const yours = (path: string) => currentSection(personalSettingsGroups, "/settings", path)?.label;

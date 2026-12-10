@@ -85,8 +85,7 @@ as the foundation lands, each additive:
 - **Duplicates and merging** of contacts.
 - **Sales' depth**: notes and activity on a deal's timeline once the core keeps notes and the timeline (a deal's
   `description` holds its notes until then); a won or lost reason; a deal's money with the legal entity it's booked
-  to; a deal's customer and contacts on `on_delete` as above. Sales answers 404 in a workspace without it installed
-  once first-party apps install (`httpapi.App`), as the catalog's Pipeline app.
+  to; a deal's customer and contacts on `on_delete` as above.
 
 **Waits on:** objects and fields' build, the event spine's outbox and the permissions design.
 
@@ -462,6 +461,22 @@ Privacy Control and a mode for pages for children. What finishes it, in wave 1:
   with the rest of a workspace's public content.
 
 **Waits on:** the consent ledger and the portal, in wave 1.
+
+### Imports from spreadsheets and other systems
+
+A workspace's import takes a Harbinger archive today
+([import and export](import-and-export.md#importers-from-other-systems)). Two more sources feed the same seam: a
+spreadsheet mapped onto an object's fields, and an importer that reads another system's export and writes Harbinger's
+archive, so both come through the same dry run, ledger and undo.
+
+**Waits on:** objects and fields, which the spreadsheet import maps onto.
+
+### Exports and imports past one page in settings
+
+The import and export page lists a workspace's latest exports and imports, one page each. The API pages both, and
+the page follows its next link once a workspace has more than a page of them.
+
+**Waits on:** nothing; it's small.
 
 ## Engineering
 

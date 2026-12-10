@@ -1035,6 +1035,398 @@ func (q *Queries) Domains(ctx context.Context, arg DomainsParams) ([]TenantsDoma
 	return items, nil
 }
 
+const exportAccessTokens = `-- name: ExportAccessTokens :many
+SELECT id, name, token_hint, scopes, created_by, created_at, expires_at, last_used_at, revoked_at
+FROM tenants.workspace_access_tokens
+WHERE tenant_id = tenants.current_tenant() AND ($1::uuid IS NULL OR id > $1::uuid)
+ORDER BY id
+LIMIT $2
+`
+
+type ExportAccessTokensParams struct {
+	After    *uuid.UUID
+	RowLimit int32
+}
+
+type ExportAccessTokensRow struct {
+	ID         uuid.UUID
+	Name       string
+	TokenHint  string
+	Scopes     []string
+	CreatedBy  uuid.UUID
+	CreatedAt  time.Time
+	ExpiresAt  pgtype.Timestamptz
+	LastUsedAt pgtype.Timestamptz
+	RevokedAt  pgtype.Timestamptz
+}
+
+func (q *Queries) ExportAccessTokens(ctx context.Context, arg ExportAccessTokensParams) ([]ExportAccessTokensRow, error) {
+	rows, err := q.db.Query(ctx, exportAccessTokens, arg.After, arg.RowLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ExportAccessTokensRow
+	for rows.Next() {
+		var i ExportAccessTokensRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.TokenHint,
+			&i.Scopes,
+			&i.CreatedBy,
+			&i.CreatedAt,
+			&i.ExpiresAt,
+			&i.LastUsedAt,
+			&i.RevokedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const exportDomains = `-- name: ExportDomains :many
+SELECT id, domain, verified_at, joining_enabled, created_at FROM tenants.domains
+WHERE tenant_id = tenants.current_tenant() AND ($1::uuid IS NULL OR id > $1::uuid)
+ORDER BY id
+LIMIT $2
+`
+
+type ExportDomainsParams struct {
+	After    *uuid.UUID
+	RowLimit int32
+}
+
+type ExportDomainsRow struct {
+	ID             uuid.UUID
+	Domain         string
+	VerifiedAt     pgtype.Timestamptz
+	JoiningEnabled bool
+	CreatedAt      time.Time
+}
+
+func (q *Queries) ExportDomains(ctx context.Context, arg ExportDomainsParams) ([]ExportDomainsRow, error) {
+	rows, err := q.db.Query(ctx, exportDomains, arg.After, arg.RowLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ExportDomainsRow
+	for rows.Next() {
+		var i ExportDomainsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Domain,
+			&i.VerifiedAt,
+			&i.JoiningEnabled,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const exportInvitations = `-- name: ExportInvitations :many
+SELECT id, email, user_id, role, invited_by, created_at, sent_at, expires_at FROM tenants.invitations
+WHERE tenant_id = tenants.current_tenant() AND ($1::uuid IS NULL OR id > $1::uuid)
+ORDER BY id
+LIMIT $2
+`
+
+type ExportInvitationsParams struct {
+	After    *uuid.UUID
+	RowLimit int32
+}
+
+type ExportInvitationsRow struct {
+	ID        uuid.UUID
+	Email     *string
+	UserID    *uuid.UUID
+	Role      string
+	InvitedBy uuid.UUID
+	CreatedAt time.Time
+	SentAt    time.Time
+	ExpiresAt time.Time
+}
+
+func (q *Queries) ExportInvitations(ctx context.Context, arg ExportInvitationsParams) ([]ExportInvitationsRow, error) {
+	rows, err := q.db.Query(ctx, exportInvitations, arg.After, arg.RowLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ExportInvitationsRow
+	for rows.Next() {
+		var i ExportInvitationsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Email,
+			&i.UserID,
+			&i.Role,
+			&i.InvitedBy,
+			&i.CreatedAt,
+			&i.SentAt,
+			&i.ExpiresAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const exportMembers = `-- name: ExportMembers :many
+
+SELECT user_id, role, created_at FROM tenants.memberships
+WHERE tenant_id = tenants.current_tenant() AND ($1::uuid IS NULL OR user_id > $1::uuid)
+ORDER BY user_id
+LIMIT $2
+`
+
+type ExportMembersParams struct {
+	After    *uuid.UUID
+	RowLimit int32
+}
+
+type ExportMembersRow struct {
+	UserID    uuid.UUID
+	Role      string
+	CreatedAt time.Time
+}
+
+// A workspace's export (export.go): each kind of its part, a page at a time by a keyset of its own, in the
+// transaction's workspace. Never a secret: no token's hash, no sealed key, no domain's challenge.
+func (q *Queries) ExportMembers(ctx context.Context, arg ExportMembersParams) ([]ExportMembersRow, error) {
+	rows, err := q.db.Query(ctx, exportMembers, arg.After, arg.RowLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ExportMembersRow
+	for rows.Next() {
+		var i ExportMembersRow
+		if err := rows.Scan(&i.UserID, &i.Role, &i.CreatedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const exportSCIMTokens = `-- name: ExportSCIMTokens :many
+SELECT id, name, token_hint, created_by, created_at, last_used_at FROM tenants.scim_tokens
+WHERE tenant_id = tenants.current_tenant() AND ($1::uuid IS NULL OR id > $1::uuid)
+ORDER BY id
+LIMIT $2
+`
+
+type ExportSCIMTokensParams struct {
+	After    *uuid.UUID
+	RowLimit int32
+}
+
+type ExportSCIMTokensRow struct {
+	ID         uuid.UUID
+	Name       string
+	TokenHint  string
+	CreatedBy  uuid.UUID
+	CreatedAt  time.Time
+	LastUsedAt pgtype.Timestamptz
+}
+
+func (q *Queries) ExportSCIMTokens(ctx context.Context, arg ExportSCIMTokensParams) ([]ExportSCIMTokensRow, error) {
+	rows, err := q.db.Query(ctx, exportSCIMTokens, arg.After, arg.RowLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ExportSCIMTokensRow
+	for rows.Next() {
+		var i ExportSCIMTokensRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.TokenHint,
+			&i.CreatedBy,
+			&i.CreatedAt,
+			&i.LastUsedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const exportSSOConnections = `-- name: ExportSSOConnections :many
+SELECT id, protocol, issuer, client_id, client_auth, saml_sso_url, tested_at, tested_by, created_at, updated_at
+FROM tenants.sso_connections
+WHERE tenant_id = tenants.current_tenant() AND ($1::uuid IS NULL OR id > $1::uuid)
+ORDER BY id
+LIMIT $2
+`
+
+type ExportSSOConnectionsParams struct {
+	After    *uuid.UUID
+	RowLimit int32
+}
+
+type ExportSSOConnectionsRow struct {
+	ID         uuid.UUID
+	Protocol   string
+	Issuer     string
+	ClientID   string
+	ClientAuth string
+	SamlSsoUrl *string
+	TestedAt   pgtype.Timestamptz
+	TestedBy   *uuid.UUID
+	CreatedAt  time.Time
+	UpdatedAt  time.Time
+}
+
+func (q *Queries) ExportSSOConnections(ctx context.Context, arg ExportSSOConnectionsParams) ([]ExportSSOConnectionsRow, error) {
+	rows, err := q.db.Query(ctx, exportSSOConnections, arg.After, arg.RowLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ExportSSOConnectionsRow
+	for rows.Next() {
+		var i ExportSSOConnectionsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Protocol,
+			&i.Issuer,
+			&i.ClientID,
+			&i.ClientAuth,
+			&i.SamlSsoUrl,
+			&i.TestedAt,
+			&i.TestedBy,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const exportTeamMembers = `-- name: ExportTeamMembers :many
+SELECT team_id, user_id, role, created_at FROM tenants.team_members
+WHERE tenant_id = tenants.current_tenant()
+  AND ($1::uuid IS NULL
+       OR (team_id, user_id) > ($1::uuid, $2::uuid))
+ORDER BY team_id, user_id
+LIMIT $3
+`
+
+type ExportTeamMembersParams struct {
+	AfterTeam *uuid.UUID
+	AfterUser *uuid.UUID
+	RowLimit  int32
+}
+
+type ExportTeamMembersRow struct {
+	TeamID    uuid.UUID
+	UserID    uuid.UUID
+	Role      string
+	CreatedAt time.Time
+}
+
+func (q *Queries) ExportTeamMembers(ctx context.Context, arg ExportTeamMembersParams) ([]ExportTeamMembersRow, error) {
+	rows, err := q.db.Query(ctx, exportTeamMembers, arg.AfterTeam, arg.AfterUser, arg.RowLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ExportTeamMembersRow
+	for rows.Next() {
+		var i ExportTeamMembersRow
+		if err := rows.Scan(
+			&i.TeamID,
+			&i.UserID,
+			&i.Role,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const exportTeams = `-- name: ExportTeams :many
+SELECT id, slug, name, description, created_at FROM tenants.teams
+WHERE tenant_id = tenants.current_tenant() AND ($1::uuid IS NULL OR id > $1::uuid)
+ORDER BY id
+LIMIT $2
+`
+
+type ExportTeamsParams struct {
+	After    *uuid.UUID
+	RowLimit int32
+}
+
+type ExportTeamsRow struct {
+	ID          uuid.UUID
+	Slug        string
+	Name        string
+	Description *string
+	CreatedAt   time.Time
+}
+
+func (q *Queries) ExportTeams(ctx context.Context, arg ExportTeamsParams) ([]ExportTeamsRow, error) {
+	rows, err := q.db.Query(ctx, exportTeams, arg.After, arg.RowLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ExportTeamsRow
+	for rows.Next() {
+		var i ExportTeamsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Slug,
+			&i.Name,
+			&i.Description,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const forgetOldSlugs = `-- name: ForgetOldSlugs :exec
 DELETE FROM tenants.slug_redirects WHERE tenant_id = tenants.current_tenant()
 `
@@ -1101,6 +1493,54 @@ SELECT set_config('app.token_hash', encode($1::bytea, 'hex'), true)
 func (q *Queries) HoldToken(ctx context.Context, tokenHash []byte) error {
 	_, err := q.db.Exec(ctx, holdToken, tokenHash)
 	return err
+}
+
+const importTeamByID = `-- name: ImportTeamByID :one
+SELECT id, slug, name, description FROM tenants.teams WHERE tenant_id = tenants.current_tenant() AND id = $1
+`
+
+type ImportTeamByIDRow struct {
+	ID          uuid.UUID
+	Slug        string
+	Name        string
+	Description *string
+}
+
+// One of the transaction's workspace's teams, by its ID: what an import's row of it became.
+func (q *Queries) ImportTeamByID(ctx context.Context, id uuid.UUID) (ImportTeamByIDRow, error) {
+	row := q.db.QueryRow(ctx, importTeamByID, id)
+	var i ImportTeamByIDRow
+	err := row.Scan(
+		&i.ID,
+		&i.Slug,
+		&i.Name,
+		&i.Description,
+	)
+	return i, err
+}
+
+const importTeamBySlug = `-- name: ImportTeamBySlug :one
+SELECT id, slug, name, description FROM tenants.teams WHERE tenant_id = tenants.current_tenant() AND slug = $1
+`
+
+type ImportTeamBySlugRow struct {
+	ID          uuid.UUID
+	Slug        string
+	Name        string
+	Description *string
+}
+
+// One of the transaction's workspace's teams, by its slug: the team an imported row matches, where none was imported.
+func (q *Queries) ImportTeamBySlug(ctx context.Context, slug string) (ImportTeamBySlugRow, error) {
+	row := q.db.QueryRow(ctx, importTeamBySlug, slug)
+	var i ImportTeamBySlugRow
+	err := row.Scan(
+		&i.ID,
+		&i.Slug,
+		&i.Name,
+		&i.Description,
+	)
+	return i, err
 }
 
 const invitation = `-- name: Invitation :one

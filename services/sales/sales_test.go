@@ -13,6 +13,8 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/danielgtaylor/huma/v2"
+
 	"github.com/flagon-io/harbinger/internal/config"
 	"github.com/flagon-io/harbinger/internal/databasetest"
 	"github.com/flagon-io/harbinger/internal/httpapi"
@@ -328,5 +330,27 @@ func TestDemoDealsStages(t *testing.T) {
 		if !slices.ContainsFunc(sales.DefaultStages, func(s sales.Stage) bool { return s.Key == d.Stage }) {
 			t.Errorf("%s: stage %q isn't one of the default stages", d.Name, d.Stage)
 		}
+	}
+}
+
+// Every operation is part of the Pipeline app, so the edge answers 404 for it in a workspace without it installed.
+func TestEveryOperationIsTheApps(t *testing.T) {
+	t.Parallel()
+	api := httpapi.New(http.NewServeMux(), "", config.Sites{})
+	sales.New(nil).Register(api)
+	n := 0
+	for path, item := range api.OpenAPI().Paths {
+		for _, op := range []*huma.Operation{item.Get, item.Post, item.Patch, item.Delete} {
+			if op == nil || !strings.HasPrefix(path, "/workspaces/") {
+				continue
+			}
+			n++
+			if httpapi.AppOf(op) != sales.App {
+				t.Errorf("%s %s: app %q, want %q", op.Method, path, httpapi.AppOf(op), sales.App)
+			}
+		}
+	}
+	if n != 12 {
+		t.Errorf("%d operations, want 12", n)
 	}
 }

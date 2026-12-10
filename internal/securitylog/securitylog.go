@@ -173,6 +173,14 @@ const (
 	// WorkspaceTokenCreated and WorkspaceTokenRevoked are a workspace access token being made, or revoked.
 	WorkspaceTokenCreated = "workspace.access_token.created"
 	WorkspaceTokenRevoked = "workspace.access_token.revoked"
+	// ExportRequested and ExportDownloaded are an owner asking for an export of everything a workspace holds, and
+	// its archive being downloaded: each time, by whom.
+	ExportRequested  = "workspace.export.requested"
+	ExportDownloaded = "workspace.export.downloaded"
+	// ImportApplied and ImportUndone are an owner applying an import to the workspace, after its dry run, and undoing
+	// one. Each change it makes is written too, as the same change made by hand is.
+	ImportApplied = "workspace.import.applied"
+	ImportUndone  = "workspace.import.undone"
 )
 
 // Event is one entry: an action, who did it, and the IDs of what it was done to, by name (authorization_id).
@@ -266,6 +274,8 @@ var subjectPrefixes = map[string]string{
 	"scim_token_id":           typeid.SCIMTokenID{}.Prefix(),
 	"scim_user_id":            typeid.SCIMUserID{}.Prefix(),
 	"domain_id":               typeid.DomainID{}.Prefix(),
+	"export_id":               typeid.ExportID{}.Prefix(),
+	"import_id":               typeid.ImportID{}.Prefix(),
 	"installation_id":         typeid.InstallationID{}.Prefix(),
 	"installation_request_id": typeid.InstallationRequestID{}.Prefix(),
 	"required_by_app_id":      typeid.AppID{}.Prefix(),

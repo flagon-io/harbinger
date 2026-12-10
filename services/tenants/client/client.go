@@ -129,7 +129,8 @@ type AccessTokenNames struct {
 }
 
 // WorkspaceNamesPath is the endpoint naming workspaces by ID, for apps, which shows who owns an app where it's
-// installed: WorkspaceNamesRequest in; WorkspaceNames out, 200. An ID that isn't a workspace's is left out.
+// installed, and exports, which names the workspace an archive is of and links to it: WorkspaceNamesRequest in;
+// WorkspaceNames out, 200. An ID that isn't a workspace's is left out.
 const WorkspaceNamesPath = "/workspace-names"
 
 // WorkspaceNamesRequest names the workspaces by ID: at most 100.
@@ -137,9 +138,10 @@ type WorkspaceNamesRequest struct {
 	IDs []typeid.WorkspaceID `json:"ids"`
 }
 
-// WorkspaceNames is each workspace's name, by its ID.
+// WorkspaceNames is each workspace's name, by its ID, and its slug, its address for links to its pages.
 type WorkspaceNames struct {
 	Names map[typeid.WorkspaceID]string `json:"names"`
+	Slugs map[typeid.WorkspaceID]string `json:"slugs"`
 }
 
 // ErrFreeTaken is a move to Free refused: an owner has a Free workspace already.
@@ -368,6 +370,26 @@ func (c *Client) WorkspaceNames(ctx context.Context, ids []uuid.UUID) (map[uuid.
 		names[id.UUID()] = name
 	}
 	return names, nil
+}
+
+// WorkspaceName returns the workspace's name and its slug, or auth.ErrNoWorkspace when there's no such workspace: for
+// what a service tells people about it, linking to its pages.
+func (c *Client) WorkspaceName(ctx context.Context, workspace uuid.UUID) (name, slug string, err error) {
+	var out WorkspaceNames
+	status, err := c.rpc.Post(ctx, WorkspaceNamesPath,
+		WorkspaceNamesRequest{IDs: []typeid.WorkspaceID{typeid.WorkspaceID(workspace)}}, &out)
+	switch {
+	case err != nil:
+		return "", "", err
+	case status != http.StatusOK:
+		return "", "", fmt.Errorf("tenants: workspace names: %d", status)
+	}
+	id := typeid.WorkspaceID(workspace)
+	name, ok := out.Names[id]
+	if !ok {
+		return "", "", auth.ErrNoWorkspace
+	}
+	return name, out.Slugs[id], nil
 }
 
 // MovePlan moves a workspace's plan.
