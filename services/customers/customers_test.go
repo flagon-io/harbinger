@@ -122,9 +122,9 @@ func TestCustomers(t *testing.T) {
 	// Places, with their addresses as entered, tidied.
 	var site customers.Place
 	a.post(tenant, "/customers/"+acct.ID.String()+"/places",
-		`{"label":"Main office","address":{"country":"US","lines":["  1550 Market St ","","Suite 200"],"locality":"Denver","region":"CO","postal_code":"80202"},"point":{"type":"Point","coordinates":[-104.9903,39.7392]},"notes":"Ring at the side door."}`, &site)
+		`{"label":"Main office","address":{"country":"US","lines":["  1550 Market St ","","Suite 200"],"locality":"Denver","region":"CO","postal_code":"80202"},"point":{"latitude":39.7392004,"longitude":-104.9903},"notes":"Ring at the side door."}`, &site)
 	if site.Address.Country != "US" || len(site.Address.Lines) != 2 || site.Address.Lines[0] != "1550 Market St" ||
-		site.Point == nil || site.Point.Coordinates[0] != -104.9903 || site.Point.Coordinates[1] != 39.7392 {
+		site.Point == nil || site.Point.Longitude != -104.9903 || site.Point.Latitude != 39.7392 {
 		t.Errorf("place %+v", site)
 	}
 	rec := a.do(tenant, http.MethodPatch, "/customers/"+acct.ID.String()+"/places/"+site.ID.String(), `{"notes":null}`)
@@ -136,7 +136,7 @@ func TestCustomers(t *testing.T) {
 	}
 	// A point off the earth is 422; null clears it.
 	rec = a.do(tenant, http.MethodPatch, "/customers/"+acct.ID.String()+"/places/"+site.ID.String(),
-		`{"point":{"type":"Point","coordinates":[-104.99,95]}}`)
+		`{"point":{"latitude":95,"longitude":-104.99}}`)
 	if rec.Code != http.StatusUnprocessableEntity {
 		t.Errorf("a latitude of 95: %d %s", rec.Code, rec.Body)
 	}

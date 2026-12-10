@@ -21,6 +21,7 @@ import (
 	"errors"
 	"io/fs"
 	"log/slog"
+	"math"
 	"net/http"
 	"regexp"
 	"strconv"
@@ -154,7 +155,8 @@ func (s *Service) Register(api huma.API) {
 		Summary: "Add a place to a customer",
 		Description: "Adds a place where work happens for the customer: a `label`, an `address` (the country, " +
 			"ISO 3166-1 alpha-2, and at least one line are required; the rest as the country uses them), its " +
-			"`point` on the map (a GeoJSON Point, longitude first) and `notes`, such as how to get in. Send `id`, a place TypeID you made (UUIDv7), to create it offline. " +
+			"`point` on the map (`{\"latitude\": 39.7447, \"longitude\": -75.5466}`, to six decimals) and `notes`, " +
+			"such as how to get in. Send `id`, a place TypeID you made (UUIDv7), to create it offline. " +
 			"Send an `Idempotency-Key` to retry safely.",
 	}), s.createPlace)
 	huma.Register(api, reg(huma.Operation{
@@ -242,33 +244,35 @@ type Address struct {
 	SortingCode       *string  `json:"sorting_code" required:"false" nullable:"true" maxLength:"20" doc:"A sorting code, where the country uses one." example:"CEDEX 7"`
 }
 
-// GeoPoint is a point on the map as the core's geo_point field keeps it: a GeoJSON Point (RFC 7946), its coordinates
-// a longitude and a latitude in WGS 84 degrees, in that order.
+// GeoPoint is a point on the map as the core's geo_point field keeps it: WGS 84 decimal degrees, as named fields,
+// to six decimals (about 11 cm) (docs/engineering/time-place-money.md).
 type GeoPoint struct {
-	Type        string    `json:"type" enum:"Point" doc:"Always Point." example:"Point"`
-	Coordinates []float64 `json:"coordinates" minItems:"2" maxItems:"2" doc:"The longitude, then the latitude, in degrees." example:"[-75.5466,39.7447]"`
+	Latitude  float64 `json:"latitude" minimum:"-90" maximum:"90" doc:"Degrees north of the equator, south negative." example:"39.744700"`
+	Longitude float64 `json:"longitude" minimum:"-180" maximum:"180" doc:"Degrees east of Greenwich, west negative." example:"-75.546600"`
 }
 
-// checkPoint checks a point is on the earth: a longitude from -180 to 180, a latitude from -90 to 90.
+// checkPoint checks a point is on the earth, and rounds it to six decimals.
 func checkPoint(p *GeoPoint, field string) (lng, lat *float64, err error) {
 	if p == nil {
 		return nil, nil, nil
 	}
-	x, y := p.Coordinates[0], p.Coordinates[1]
-	if x < -180 || x > 180 {
-		return nil, nil, httpapi.Invalid(field+".coordinates[0]", "must be a longitude, from -180 to 180")
+	if p.Latitude < -90 || p.Latitude > 90 {
+		return nil, nil, httpapi.Invalid(field+".latitude", "must be a latitude, from -90 to 90")
 	}
-	if y < -90 || y > 90 {
-		return nil, nil, httpapi.Invalid(field+".coordinates[1]", "must be a latitude, from -90 to 90")
+	if p.Longitude < -180 || p.Longitude > 180 {
+		return nil, nil, httpapi.Invalid(field+".longitude", "must be a longitude, from -180 to 180")
 	}
+	x, y := sixDecimals(p.Longitude), sixDecimals(p.Latitude)
 	return &x, &y, nil
 }
+
+func sixDecimals(v float64) float64 { return math.Round(v*1e6) / 1e6 }
 
 func toPoint(lng, lat *float64) *GeoPoint {
 	if lng == nil || lat == nil {
 		return nil
 	}
-	return &GeoPoint{Type: "Point", Coordinates: []float64{*lng, *lat}}
+	return &GeoPoint{Latitude: *lat, Longitude: *lng}
 }
 
 // Place is one of a customer's places.

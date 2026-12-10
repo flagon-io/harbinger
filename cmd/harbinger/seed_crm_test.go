@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"math"
 	"net/http"
 	"testing"
 	"uuid"
@@ -87,14 +88,15 @@ func TestSeedTheDemoCustomers(t *testing.T) {
 			Locality string   `json:"locality"`
 		} `json:"address"`
 		Point struct {
-			Coordinates []float64 `json:"coordinates"`
+			Latitude  float64 `json:"latitude"`
+			Longitude float64 `json:"longitude"`
 		} `json:"point"`
 	}
 	placePath := ws + "/customers/" + c.ID.String() + "/places/" + c.Place.ID.String()
 	decodeJSON(t, a.do(owner, http.MethodGet, placePath, ""), &place)
 	if place.Label != "Home" || place.Address.Locality != "Wilmington" || len(place.Address.Lines) != 1 ||
-		place.Address.Lines[0] != c.Place.Lines[0] || len(place.Point.Coordinates) != 2 ||
-		place.Point.Coordinates[0] != c.Place.Point.Longitude || place.Point.Coordinates[1] != c.Place.Point.Latitude {
+		place.Address.Lines[0] != c.Place.Lines[0] ||
+		math.Abs(place.Point.Longitude-c.Place.Point.Longitude) > 1e-6 || math.Abs(place.Point.Latitude-c.Place.Point.Latitude) > 1e-6 {
 		t.Errorf("the place: %+v, want home at %v", place, c.Place.Point)
 	}
 
