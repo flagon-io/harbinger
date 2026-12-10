@@ -356,9 +356,9 @@ A business's customers sign in to its portal; partners and subcontractors see so
 - **In Harbinger:** they're neither identity's people nor members. A workspace's own **external accounts**,
   tenant-owned, sign in by an emailed code at the workspace's portal address, as a new principal kind the edge proves.
   It reaches only operations that declare it, and only the records linked to its subject (a contact, an
-  organization) by an explicit grant. Owned by a new `portal` service. Outside collaborators who are people with
+  organization) by an explicit grant. Kept by `identity`, apart from members; what each may reach is a new `portal` service's. Outside collaborators who are people with
   accounts stay a grant on records, as planned.
-- **Status:** external accounts New; outside collaborators Planned
+- **Status:** external accounts Planned ([external accounts](../engineering/forms-portal-documents.md#external-accounts)); outside collaborators Planned
   ([where what comes later fits](../engineering/workspaces.md#where-what-comes-later-fits)).
 - **Two populations, never merged.** Identity keeps members and each workspace's external accounts apart, for good:
   the same person as a customer of two workspaces has two external accounts, since workspaces share nobody outside
@@ -675,7 +675,7 @@ records, conditions, repeated lines, variants by language, a preview with a real
 
 - **Needed by:** all six.
 - **In Harbinger:** rendering in a platform package (`internal/template`), so the syntax is one everywhere; message
-  templates kept by `messaging`, document templates by `files`.
+  templates kept by `messaging`, document templates by `documents`.
 - **Status:** New. `internal/mail` composes our own emails from one fixed template.
 - **Hard questions:** rendering runs no code and shows nothing the sender couldn't see. Email markup that every mail
   client draws.
@@ -1007,7 +1007,7 @@ fields (where they came from), and protection from spam. Embedded on a business'
   (supplier onboarding), placement (applying for an opening, with documents).
 - **In Harbinger:** `portal`, which serves everything public. A submission becomes records through their owners'
   operations, as the form's principal, and a `form.submitted` event.
-- **Status:** New.
+- **Status:** Planned ([forms, the portal and documents](../engineering/forms-portal-documents.md#public-forms)).
 
 #### The customer portal
 
@@ -1016,9 +1016,9 @@ preferences, ask for something. Branded, at the workspace's own domain.
 
 - **Needed by:** field service, the suite and the CRM, journeys (preferences), operations (suppliers), placement (a
   portal for the people, another for the organizations).
-- **In Harbinger:** `portal` provides the shell, external accounts, the domain and extension points (`portal.*`);
+- **In Harbinger:** `portal` provides the shell, grants for external accounts, the domain and extension points (`portal.*`);
   apps add the pages. Served on its own domain, never ours, as user content is.
-- **Status:** New.
+- **Status:** Planned ([the portal](../engineering/forms-portal-documents.md#the-portal)).
 - **Hard questions:** custom domains and their certificates. The portal's Content-Security-Policy with apps' pages.
 
 ### Documents
@@ -1029,7 +1029,7 @@ they proved it, and the document's hash.
 
 - **Needed by:** the suite (quotes, contracts), field service (estimates, agreements, invoices, signed on a phone), the
   CRM, operations, placement (agreements with organizations and with the people placed).
-- **In Harbinger:** `files`, with `internal/template`. Signing is core and Harbinger's own: a business needs no
+- **In Harbinger:** `documents`, a new service, with `internal/template`, its bytes in `files`. Signing is core and Harbinger's own: a business needs no
   separate signing tool. One that keeps its own has a connector to it, under
   [replace or integrate](#replace-or-integrate), and the signed document comes back to the record either way.
 - **Pricing:** signing works on every plan, Free included. Each month brings 25 envelopes, an envelope being one
@@ -1037,7 +1037,7 @@ they proved it, and the document's hash.
   [$0.50 each](pricing.md#platform-rates) on pay as you go, and on Free sending pauses at the ceiling while documents
   already signed stay readable and exportable. No per-seat fee: every signer, the audit trail, templates and the API
   are included.
-- **Status:** New.
+- **Status:** Planned ([documents](../engineering/forms-portal-documents.md#documents-from-templates) and [signatures](../engineering/forms-portal-documents.md#electronic-signatures)).
 - **Hard questions:** how PDFs are drawn (fidelity against what it costs to run). What a signature proves, place by
   place.
 
