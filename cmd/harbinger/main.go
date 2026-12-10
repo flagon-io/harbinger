@@ -73,6 +73,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/mail"
 	"github.com/flagon-io/harbinger/internal/metering"
 	"github.com/flagon-io/harbinger/internal/migrate"
+	"github.com/flagon-io/harbinger/internal/purge"
 	"github.com/flagon-io/harbinger/internal/ratelimit"
 	"github.com/flagon-io/harbinger/internal/rpc"
 	"github.com/flagon-io/harbinger/internal/secretbox"
@@ -228,6 +229,7 @@ func (p platform) wire() {
 	}
 	p.exports.WithPeople(p.identityClient, p.tenantsClient).WithParts(parts...)
 	p.webhooks.WithProducers(webhooks.Producer{Source: p.tenantsClient.Events(), Types: tenantsclient.EventTypes()})
+	p.tenants.WithPurgers(purged(p.services())...)
 }
 
 // exportParts are the services with a part of a workspace's export (internal/export), each serving it on its internal
@@ -445,6 +447,16 @@ func run(ctx context.Context, log *slog.Logger, cfg config.Config, sel config.Se
 			background.Go(func() { events.Listen(ctx, u, ls...) })
 		}
 	}
+	// Each hosted service's purge of deleted workspaces, following tenants' workspace.deleted in its schema.
+	for _, name := range purged(p.hosting(sel.Services)) {
+		pr := purge.New(p.pools.of(name), name, p.tenantsClient.Events(), tenantsclient.WorkspaceDeleted.Declared(),
+			p.tenantsClient.ConfirmPurge)
+		background.Go(func() {
+			if err := pr.Run(ctx); err != nil {
+				log.ErrorContext(ctx, "a service's purges stopped", "service", name, "error", err.Error())
+			}
+		})
+	}
 	if sel.API {
 		// The edge's count of requests, recorded every few seconds, and once more as the process stops.
 		background.Go(func() { p.usage.Run(ctx, metering.Every) })
@@ -488,16 +500,29 @@ func sources() []migrate.Source {
 	return srcs
 }
 
-// serviceSource is a service's migrations, after the platform components it keeps in its schema (its job queue).
+// serviceSource is a service's migrations, after the platform components it keeps in its schema (its job queue), and
+// those its workspaces' purge needs (internal/purge), which every service with a schema keeps.
 func serviceSource(svc service.Service) []migrate.Source {
 	var srcs []migrate.Source
 	if c, ok := svc.(service.Components); ok {
 		srcs = append(srcs, c.Components()...)
 	}
 	if m := svc.Migrations(); m != nil {
+		srcs = append(srcs, purge.Components(svc.Name(), srcs)...)
 		srcs = append(srcs, migrate.Source{Schema: svc.Name(), FS: m})
 	}
 	return srcs
+}
+
+// purged are the services whose schemas a deleted workspace is purged from: every one with a schema.
+func purged(svcs []service.Service) []string {
+	var out []string
+	for _, svc := range svcs {
+		if svc.Migrations() != nil {
+			out = append(out, svc.Name())
+		}
+	}
+	return out
 }
 
 // target is one database `harbinger migrate` applies migrations to, as its owner: the setting naming it, its

@@ -263,7 +263,7 @@ replay from an offset and from zero, behind the horizon, and the load benchmark.
 service's events, foundation apps' included, are declared, typed, documented and versioned, failing the build
 otherwise, as `internal/service`'s boundaries test does. Beside them, the operators' tooling the runbooks use:
 `harbinger events` (status, reset with a subscription's rebuild, dead letters listed, replayed and discarded) and the
-`events.stats` line each minute. Each is a test or tool added beside what's built: none changes the envelope, the
+`events.stats` line each minute, with the alert on a deleted workspace's purge unconfirmed after a day. Each is a test or tool added beside what's built: none changes the envelope, the
 names, the versions, how an event is written, or the follower's contract.
 
 **Waits on:** each step of [the delivery plan](events.md#delivery-plan) it proves.

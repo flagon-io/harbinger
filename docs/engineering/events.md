@@ -803,6 +803,7 @@ so a service moved to its own database takes all of it, and nothing it writes in
 | `events`, `event_head`, `event_horizon`             | `internal/events`      | By the relay                      | 7 days                                           |
 | `event_subscriptions`, `event_dead_letters`         | `internal/events`      | With the events applied           | Cursors always; dead letters 30 days             |
 | `jobs`                                              | `internal/jobs`        | With the change, or on a schedule | As `internal/jobs` says                          |
+| `jobs` and `event_subscriptions` for the purge      | `internal/purge`       | When a workspace is deleted       | As `internal/jobs` says; cursors always          |
 | `idempotency_keys`                                  | `internal/idempotency` | With the write it guards (built)  | 24 hours                                         |
 | `security_user_events`, `security_workspace_events` | `internal/securitylog` | With the change                   | As the security log says                         |
 
@@ -877,12 +878,17 @@ and handlers unchanged.
   `internal/jobs`, and `GET /webhook-event-types` lists the ping and the producers' public types. Installations, once
   they receive events, are a second set of receivers in the same handler: those holding the type's scope that
   subscribed to it (`webhooks.installations`).
-- **Deleting a workspace** records `workspace.deleted` in tenants' deleting transaction. Every service holding a
-  workspace's data follows it, and a test fails a service whose migrations make a tenant-owned table without a handler
-  for it. The handler enqueues a purge job, which deletes the workspace's rows a page at a time, paced, its platform
-  tables' included, and records `<namespace>.workspace.purged`; tenants follows those and keeps which services have
-  confirmed each deletion (`tenants.workspace_purges`). The log's own copies of its events go with retention. An
-  alert fires on a deletion not confirmed by every such service within a day.
+- **Deleting a workspace** (built) records `workspace.deleted` in tenants' deleting transaction, an owner's or an
+  account's closing, with a row in `tenants.workspace_purges` for every service with a schema. The platform purges each
+  service's schema as it migrates it, so no service can forget a table ([`internal/purge`](../../internal/purge/purge.go)):
+  in each, a subscription (`platform.workspace_purges`) enqueues a purge job, keyed by the workspace, which deletes
+  the workspace's rows from every table with a `tenant_id`, platform tables included, a page at a time, each page
+  its own transaction in the workspace, paced, a table another references after that one. It then confirms to
+  tenants through its client (`ConfirmPurge`), which fills `purged_at`. The log's own copies of its events go with
+  retention, and the security log outlives it. `TestDeletingAWorkspacePurgesItEverywhere` deletes one of two
+  workspaces with rows in several services and finds no row of it left in any service's tenant-owned table, and all
+  of the other's. An alert on a purge not confirmed within a day comes with the events' metrics
+  ([observability](#observability)); `UnconfirmedPurges` is its query.
 - **Deleting an account** stays a question asked before anything changes (whether a workspace stops it: tenants
   answers through its client, synchronously, as now), then identity's deleting transaction records `user.deleted`.
   Every service holding a person's data follows it: apps revokes their grants and removes them from its memberships
@@ -991,7 +997,7 @@ Each is one pull request, with its tests.
    ([open work](open-work.md#the-event-spines-proof)).
 6. Built. `feat(webhooks)`: webhooks as a follower: public types in the registry, deliveries from events, delivery on
    `internal/jobs`; the apps design's data model corrected.
-7. `feat(tenants)`: `workspace.deleted` followed by every service, purge jobs, `workspace_purges` and its check.
+7. Built. `feat(tenants)`: `workspace.deleted` followed by every service, purge jobs, `workspace_purges` and its check.
 8. `feat(apps)`: the memberships copy, grants losing a workspace their person left, `user.deleted` followed.
 9. `feat(securitylog)`: the log in each service's schema, the copy and the merged read; then, a deploy later, dropping
    `securitylog`.
