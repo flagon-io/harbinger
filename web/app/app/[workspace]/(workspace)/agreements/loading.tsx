@@ -1,11 +1,7 @@
 import { SettingsSection } from "@harbinger/ui/components/settings-section";
 import { Skeleton } from "@harbinger/ui/components/ui/skeleton";
 
-import {
-  ButtonSkeleton,
-  SettingsHeader,
-  SettingsLoading,
-} from "@/app/(account)/settings/_settings/settings-header";
+import { ButtonSkeleton, SettingsHeader, SettingsLoading } from "@/app/(account)/settings/_settings/settings-header";
 
 import { agreementsIntro, allAgreementsSection } from "./agreements-sections";
 

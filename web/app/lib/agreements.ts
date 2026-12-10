@@ -303,7 +303,7 @@ export function dayOrdinal(day: number): string {
     return "last day";
   }
   const teen = day % 100 >= 11 && day % 100 <= 13;
-  const suffix = teen ? "th" : ({ 1: "st", 2: "nd", 3: "rd" } as Record<number, string>)[day % 10] ?? "th";
+  const suffix = teen ? "th" : (({ 1: "st", 2: "nd", 3: "rd" } as Record<number, string>)[day % 10] ?? "th");
   return `${day}${suffix}`;
 }
 
@@ -331,7 +331,8 @@ export type Repeat =
   | { kind: "custom"; rule: string };
 
 const sortWeekdays = (days: readonly Weekday[]) => WEEKDAYS.filter((d) => days.includes(d));
-const sortMonths = (months: readonly number[]) => [...new Set(months)].filter((m) => m >= 1 && m <= 12).sort((a, b) => a - b);
+const sortMonths = (months: readonly number[]) =>
+  [...new Set(months)].filter((m) => m >= 1 && m <= 12).sort((a, b) => a - b);
 
 /** The RRULE (without DTSTART: the anchor is the recurrence's own) that a picker's choice makes. */
 export function buildRule(repeat: Repeat): string {
@@ -832,7 +833,10 @@ export function agreementBody(
     } else if (!p.ok) {
       errors["initial.price"] = p.message;
     } else {
-      initial = { at: { local: `${d.initial_day}T${d.initial_time}:00`, zone: d.zone }, price: { amount: p.value, currency } };
+      initial = {
+        at: { local: `${d.initial_day}T${d.initial_time}:00`, zone: d.zone },
+        price: { amount: p.value, currency },
+      };
     }
   }
   if (d.starts_on !== "" && !isDay(d.starts_on)) errors.starts_on = "Choose a day.";
@@ -877,7 +881,9 @@ export function agreementPatch(before: Agreement, after: AgreementBody): Record<
   const patch: Record<string, unknown> = {};
   const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
   if (after.customer.name !== before.customer.name) {
-    patch.customer = before.customer.id ? { id: before.customer.id, name: after.customer.name } : { name: after.customer.name };
+    patch.customer = before.customer.id
+      ? { id: before.customer.id, name: after.customer.name }
+      : { name: after.customer.name };
   }
   const address = (a: Address): Address => ({
     country: a.country,
@@ -891,7 +897,11 @@ export function agreementPatch(before: Agreement, after: AgreementBody): Record<
   if (!same(before.service, after.service)) patch.service = after.service;
   const rule = (r: Recurrence) => ({ rule: r.rule, starts: r.starts, zone: r.zone });
   if (!same(rule(before.recurrence), rule(after.recurrence))) {
-    patch.recurrence = { ...after.recurrence, exclusions: before.recurrence.exclusions, additions: before.recurrence.additions };
+    patch.recurrence = {
+      ...after.recurrence,
+      exclusions: before.recurrence.exclusions,
+      additions: before.recurrence.additions,
+    };
   }
   if (!same(before.price, after.price)) patch.price = after.price;
   if ((after.ends_on ?? null) !== before.ends_on) patch.ends_on = after.ends_on ?? null;
@@ -958,7 +968,11 @@ export function visitEventBody(input: {
     return { ok: false, field: "signature", message: "The signature is a PNG image." };
   }
   if (signature.length > MAX_SIGNATURE) {
-    return { ok: false, field: "signature", message: "The signature is too detailed to send. Clear it and sign again." };
+    return {
+      ok: false,
+      field: "signature",
+      message: "The signature is too detailed to send. Clear it and sign again.",
+    };
   }
   if (signature !== "" && signedBy === "") {
     return { ok: false, field: "signed_by", message: "Give the signer's name." };

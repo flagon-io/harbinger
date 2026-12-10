@@ -38,7 +38,12 @@ export async function updateAgreement(
   patch: Record<string, unknown>,
   key: string,
 ): Promise<WriteResult> {
-  const res = await api<Agreement>("PATCH", agreementsPath(workspaceId, agreementId), patch, writeHeaders(key, version));
+  const res = await api<Agreement>(
+    "PATCH",
+    agreementsPath(workspaceId, agreementId),
+    patch,
+    writeHeaders(key, version),
+  );
   if (!res.ok) {
     return writeFailure(res);
   }

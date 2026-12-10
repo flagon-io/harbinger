@@ -23,7 +23,10 @@ export type Page = {
   as: Visitor;
   /** A page whose route has more than one state worth seeing: what this one is. */
   state?: string;
-  /** For a path with a [param]: the page that links to one, or "invitation", the one the member sends at sign-in. */
+  /**
+   * For a path with a [param]: the page that links to one, or "invitation", the one the member sends at sign-in. A page
+   * under one ([contactId]/edit) is found by the link to the one it's under.
+   */
   from?: string;
   /** The page's h1, when it says which state it is: a visit that lands elsewhere fails rather than scanning it. */
   heading?: RegExp;
@@ -183,6 +186,17 @@ export const productRoutes: Record<string, Say> = {
     { path: `/${workspace}/apps/quotes`, as: "member" },
     { path: `/${workspace}/apps/contacts`, as: "member", state: "included in every workspace" },
   ],
+  // The agreement the member makes as they sign in (auth.setup.ts), and its form: nothing seeds one. My day in a zone
+  // of its own (?tz=), as the browser would give it, so the page isn't sent on to ask for one while it's scanned.
+  "/[workspace]/agreements": visit(`/${workspace}/agreements`, "member"),
+  "/[workspace]/agreements/new": visit(`/${workspace}/agreements/new`, "member"),
+  "/[workspace]/agreements/[agreementId]": visit(`/${workspace}/agreements/[agreementId]`, "member", {
+    from: `/${workspace}/agreements`,
+  }),
+  "/[workspace]/agreements/[agreementId]/edit": visit(`/${workspace}/agreements/[agreementId]/edit`, "member", {
+    from: `/${workspace}/agreements`,
+  }),
+  "/[workspace]/my-day": visit(`/${workspace}/my-day?tz=UTC`, "member", { heading: /^My day$/ }),
   "/[workspace]/members": visit(`/${workspace}/members`, "member"),
   "/[workspace]/members/invitations": visit(`/${workspace}/members/invitations`, "member"),
   // For its owner, the member: none added yet, and with the dialog to add one open over it.

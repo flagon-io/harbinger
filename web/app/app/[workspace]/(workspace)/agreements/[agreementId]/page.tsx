@@ -92,7 +92,9 @@ export default async function AgreementPage({ params }: PageProps<"/[workspace]/
   ]);
   const choices = [...members.values()].map((m) => ({ id: m.id, name: displayName(m.name, m.email) }));
   const open = visits.ok
-    ? visits.data.filter((v) => visitOpen(v.status) && (v.status === "in_progress" || Date.parse(v.scheduled_at) >= now - 12 * 3600_000))
+    ? visits.data.filter(
+        (v) => visitOpen(v.status) && (v.status === "in_progress" || Date.parse(v.scheduled_at) >= now - 12 * 3600_000),
+      )
     : [];
   const words = describeRule(a.recurrence.rule);
 

@@ -5,14 +5,7 @@ import Link from "next/link";
 import { SettingsSection } from "@harbinger/ui/components/settings-section";
 import { buttonVariants } from "@harbinger/ui/components/ui/button";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "@harbinger/ui/components/ui/empty";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@harbinger/ui/components/ui/table";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@harbinger/ui/components/ui/table";
 
 import { Pager } from "@/app/(account)/settings/_settings/list-row";
 import { LoadError } from "@/app/(account)/settings/_settings/load-error";

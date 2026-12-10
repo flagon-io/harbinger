@@ -184,6 +184,27 @@ processor for workspaces' data and the controller for its own accounts:
 
 **Waits on:** each of those apps; export and import can start now.
 
+### Agreements' pages, the rest
+
+The app's Agreements pages (`/<workspace>/agreements`) and the technician's My day (`/<workspace>/my-day`) are built
+against what the API has today. Still to come:
+
+- **New agreement from a customer.** `/<workspace>/agreements/new?customer_id=&customer_name=` starts the form linked to
+  that customer, its name filled in. The customer's page in the Customers app links "New agreement" there once both
+  are in; until Customers' place picker is too, the address is typed.
+- **Photos at a visit.** The completion dialog says photos are coming: they wait for a files service to upload to, then
+  go on the visit's events as references.
+- **Application records at a stop.** "Record an application" (product, amount and unit, rate, area, target, weather,
+  linked by `visit_id`) goes on each stop of My day, beside Add note, posting to `/application-records` with an ID the
+  device made, as the visit's events are; the place for it is marked in `my-day/stop-actions.tsx`.
+- **Offline.** My day builds every event as the phone app will replay it (its own `visitevent_` ID, an
+  Idempotency-Key, the device's time and place), but needs a connection: keeping the day and a queue of what's
+  recorded on the device is the phone app's, with the batch endpoint below.
+- **The member's own zone.** My day reads the day in the browser's time zone (`?tz=`); a member's zone kept with their
+  profile would make it the same on every device.
+
+**Waits on:** Customers, a files service, application records (in review) and the phone app.
+
 ### Agreements' offline-ready writes, the rest
 
 Agreements follows [offline-ready writes](architecture.md#offline-ready-writes) 1, 2, 4 and 7: client-made IDs (a

@@ -23,7 +23,9 @@ export function visitsPath(workspaceId: string, ...segments: string[]): string {
 
 /** A query string from the values given, those left empty left out: "" when none is. */
 export function query(values: Record<string, string | number | boolean | undefined>): string {
-  const kept = Object.entries(values).filter((e): e is [string, string | number | boolean] => e[1] !== undefined && e[1] !== "");
+  const kept = Object.entries(values).filter(
+    (e): e is [string, string | number | boolean] => e[1] !== undefined && e[1] !== "",
+  );
   return kept.length === 0 ? "" : `?${new URLSearchParams(kept.map(([k, v]) => [k, String(v)]))}`;
 }
 
@@ -31,11 +33,10 @@ export function query(values: Record<string, string | number | boolean | undefin
  * The agreement a page's address names (GET /workspaces/{id}/agreements/{agreementId}), once a request. An ID that
  * isn't an agreement's is a 404 without asking, as one that doesn't exist, where the API would refuse it with 422.
  */
-export const agreementAt = cache(
-  (workspaceId: string, agreementId: string): Promise<Result<Agreement>> =>
-    isTypeId(idPrefixes.agreement, agreementId)
-      ? api<Agreement>("GET", agreementsPath(workspaceId, agreementId))
-      : Promise.resolve(noSuch<Agreement>()),
+export const agreementAt = cache((workspaceId: string, agreementId: string): Promise<Result<Agreement>> =>
+  isTypeId(idPrefixes.agreement, agreementId)
+    ? api<Agreement>("GET", agreementsPath(workspaceId, agreementId))
+    : Promise.resolve(noSuch<Agreement>()),
 );
 
 /** The workspace's first 100 members: who can be given a visit, and whose names the pages show. */

@@ -11,7 +11,8 @@ import { visit } from "../lib/streamed.ts";
 // reuses the session the API gave them: signing in for each would soon meet the API's limit on passwords tried for one
 // address. The member is the seeded owner of Northwind Supply, the invitee the seeded account new to Harbinger
 // (internal/seed), both seeded into the run's own database, made empty as it started (playwright.config.ts): nothing
-// is left from an earlier run, so the token, the team and the invitation below are always made, never looked for.
+// is left from an earlier run, so the token, the team, the agreement and the invitation below are always made, never
+// looked for.
 export const member = { email: "sam@harbinger.test", password: "sam-seeded-harbinger" };
 const invitee = { email: "riley@harbinger.test", name: "Riley Chen", password: "riley-seeded-harbinger" };
 // The developer is the seeded owner of Kestrel Labs, which made the seeded app Form Relay: its own page is theirs.
@@ -54,6 +55,16 @@ setup("the member signs in, has things to show, and invites the invitee, who sig
   await newTeam.getByLabel("Name").fill("Accessibility");
   await newTeam.getByRole("button", { name: "Create team" }).click();
   await page.waitForURL(`${origins.app}/${workspace}/teams/accessibility`);
+
+  // An agreement's page needs an agreement: made through the form, which starts it tomorrow, weekly, in the browser's
+  // zone, then goes on to its page.
+  await visit(page, `${origins.app}/${workspace}/agreements/new`);
+  await page.getByLabel("Customer name").fill("Accessibility Works");
+  await page.getByLabel("Address line 1").fill("1 Accessible Way");
+  await page.getByLabel("Service name").fill("Accessibility review");
+  await page.getByLabel("Amount").fill("45");
+  await page.getByRole("button", { name: "Add agreement" }).click();
+  await page.waitForURL(/\/agreements\/agreement_[0-9a-z]{26}$/);
 
   // An invitation's page needs an invitation: the member sends the invitee one through the dialog. The list names it
   // by the address, or by the invitee's name, as they have an account; its ID is the row's title's.

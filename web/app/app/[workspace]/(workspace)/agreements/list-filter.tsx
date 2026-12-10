@@ -15,7 +15,10 @@ export function ListFilter({ base, status, q }: { base: string; status?: string;
     const params = new URLSearchParams([...(s ? [["status", s]] : []), ...(q ? [["q", q]] : [])]).toString();
     return params ? `${base}?${params}` : base;
   };
-  const views = [{ value: undefined, label: "All" }, ...AGREEMENT_STATUSES.map((s) => ({ value: s, label: agreementStatusLabel(s) }))];
+  const views = [
+    { value: undefined, label: "All" },
+    ...AGREEMENT_STATUSES.map((s) => ({ value: s, label: agreementStatusLabel(s) })),
+  ];
   return (
     <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
       <nav aria-label="Agreements by status" className="flex flex-wrap gap-1">

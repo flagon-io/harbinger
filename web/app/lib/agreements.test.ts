@@ -145,8 +145,14 @@ test("a day in a zone starts and ends at its own midnights, however long the day
     until: "2027-06-01T18:30:00.000Z",
   });
   // An hour that's skipped is the instant after the gap; one that's repeated, its first.
-  assert.equal(new Date(zonedInstant("2027-03-14T02:30:00", "America/New_York")).toISOString(), "2027-03-14T07:30:00.000Z");
-  assert.equal(new Date(zonedInstant("2027-11-07T01:30:00", "America/New_York")).toISOString(), "2027-11-07T05:30:00.000Z");
+  assert.equal(
+    new Date(zonedInstant("2027-03-14T02:30:00", "America/New_York")).toISOString(),
+    "2027-03-14T07:30:00.000Z",
+  );
+  assert.equal(
+    new Date(zonedInstant("2027-11-07T01:30:00", "America/New_York")).toISOString(),
+    "2027-11-07T05:30:00.000Z",
+  );
   assert.equal(dayIn("Pacific/Auckland", Date.parse("2027-01-12T20:00:00Z")), "2027-01-13");
   assert.equal(dayIn("America/Los_Angeles", Date.parse("2027-01-12T05:00:00Z")), "2027-01-11");
   assert.equal(addDays("2027-02-28", 1), "2027-03-01");
@@ -189,11 +195,11 @@ test("an address is written on a line, on an envelope, and opened in the device'
   const a = { country: "US", lines: ["1418 Larkspur Lane"], locality: "Newark", region: "DE", postal_code: "19711" };
   assert.equal(addressLine(a), "1418 Larkspur Lane, Newark, DE 19711");
   assert.deepEqual(addressLines(a), ["1418 Larkspur Lane", "Newark, DE 19711", "United States"]);
-  assert.equal(addressLine({ country: "FR", lines: ["10 Rue de Rivoli"], locality: "Paris" }), "10 Rue de Rivoli, Paris");
   assert.equal(
-    mapsHref(a, null),
-    "geo:0,0?q=1418%20Larkspur%20Lane%2C%20Newark%2C%20DE%2019711%2C%20United%20States",
+    addressLine({ country: "FR", lines: ["10 Rue de Rivoli"], locality: "Paris" }),
+    "10 Rue de Rivoli, Paris",
   );
+  assert.equal(mapsHref(a, null), "geo:0,0?q=1418%20Larkspur%20Lane%2C%20Newark%2C%20DE%2019711%2C%20United%20States");
   assert.equal(mapsHref(a, { latitude: 39.68, longitude: -75.75 }), "geo:39.68,-75.75?q=39.68%2C-75.75");
   assert.equal(mapsHref(a, { latitude: 39.68, longitude: -75.75 }, true), "maps:?ll=39.68,-75.75&q=39.68%2C-75.75");
   assert.ok(mapsHref(a, null, true).startsWith("maps:?q=1418"));
@@ -244,7 +250,10 @@ test("a draft makes the body the API takes, leaving out what wasn't given", () =
     },
     price: { amount: 12000, currency: "USD", per: "P3M" },
   });
-  assert.equal(JSON.stringify(res.body.address), '{"country":"US","lines":["1418 Larkspur Lane"],"locality":"Newark","region":"DE"}');
+  assert.equal(
+    JSON.stringify(res.body.address),
+    '{"country":"US","lines":["1418 Larkspur Lane"],"locality":"Newark","region":"DE"}',
+  );
 
   const full = agreementBody({
     ...draft,
@@ -363,7 +372,10 @@ test("what's recorded at a visit carries the device's time and, when it can tell
   });
   const recorded = recordedAt(at);
   const id = "visitevent_01kc54x3swfmn9p7jcbnq7z2mv";
-  assert.deepEqual(visitEventBody({ id, kind: "started", recorded }), { ok: true, body: { id, kind: "started", recorded } });
+  assert.deepEqual(visitEventBody({ id, kind: "started", recorded }), {
+    ok: true,
+    body: { id, kind: "started", recorded },
+  });
   assert.deepEqual(visitEventBody({ id, kind: "skipped", recorded, note: " " }), {
     ok: false,
     field: "note",
@@ -376,7 +388,10 @@ test("what's recorded at a visit carries the device's time and, when it can tell
   );
   assert.equal(visitEventBody({ id, kind: "completed", recorded, signature: png }).ok, false);
   assert.equal(visitEventBody({ id, kind: "note", recorded, note: "x", signature: png }).ok, false);
-  assert.equal(visitEventBody({ id, kind: "completed", recorded, signedBy: "D", signature: "data:image/jpeg;base64,x" }).ok, false);
+  assert.equal(
+    visitEventBody({ id, kind: "completed", recorded, signedBy: "D", signature: "data:image/jpeg;base64,x" }).ok,
+    false,
+  );
   const huge = png + "A".repeat(MAX_SIGNATURE);
   assert.equal(visitEventBody({ id, kind: "completed", recorded, signedBy: "D", signature: huge }).ok, false);
 });

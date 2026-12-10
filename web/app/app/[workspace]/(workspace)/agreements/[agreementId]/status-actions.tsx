@@ -27,7 +27,8 @@ import { type WriteResult, isStale } from "../../_agreements/write-result";
 import { changeAgreementStatus } from "../actions";
 
 /** What's said when a change was made against a version that's changed since: the page is reloaded with the latest. */
-export const STALE = "Someone changed this agreement since you opened it. The page now shows the latest: check it, then try again.";
+export const STALE =
+  "Someone changed this agreement since you opened it. The page now shows the latest: check it, then try again.";
 
 type Change = "paused" | "active" | "cancelled";
 
@@ -71,7 +72,8 @@ export function StatusActions({
   version: number;
   status: AgreementStatus;
 }) {
-  const changes: Change[] = status === "active" ? ["paused", "cancelled"] : status === "paused" ? ["active", "cancelled"] : [];
+  const changes: Change[] =
+    status === "active" ? ["paused", "cancelled"] : status === "paused" ? ["active", "cancelled"] : [];
   return (
     <>
       {changes.map((c) => (
@@ -111,7 +113,11 @@ function StatusDialog({
     const reason = String(data.get("reason") ?? "").trim();
     const until = String(data.get("until") ?? "");
     if (needsReason && reason === "") {
-      setResult({ ok: false, message: "Say why.", errors: { reason: "Say why: it's kept in the agreement's history." } });
+      setResult({
+        ok: false,
+        message: "Say why.",
+        errors: { reason: "Say why: it's kept in the agreement's history." },
+      });
       return;
     }
     const body = { status: change, ...(reason ? { reason } : {}), ...(until ? { until } : {}) };

@@ -3,7 +3,7 @@
 import { PlusIcon, XIcon } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { type FormEvent, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { type FormEvent, type ReactNode, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
 import { newTypeId } from "@harbinger/config/typeid";
 import { FormField, useFocusFirstInvalid } from "@harbinger/ui/components/form-field";
@@ -48,7 +48,24 @@ import { errorFor, formMessage } from "@/lib/forms";
 import { type WriteResult, isStale } from "../_agreements/write-result";
 import { createAgreement, updateAgreement } from "./actions";
 
-const FIELDS = ["id", "customer", "address", "point", "service", "recurrence", "initial", "price", "starts_on", "ends_on", "notes"];
+const FIELDS = [
+  "id",
+  "customer",
+  "address",
+  "point",
+  "service",
+  "recurrence",
+  "initial",
+  "price",
+  "starts_on",
+  "ends_on",
+  "notes",
+];
+
+const subscribe = () => () => {};
+
+/** The browser's time zone. */
+const localZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
 
 /** The weekday a day falls on. */
 function weekdayOf(day: string): Weekday {
@@ -64,7 +81,8 @@ function nthOf(day: string): Nth {
 type RepeatState = {
   mode: "weekly" | "monthly" | "custom";
   interval: string;
-  weekdays: Weekday[];
+  /** the days chosen; null until someone chooses, when it's the first visit's day */
+  weekdays: Weekday[] | null;
   monthlyBy: "weekday" | "day";
   nth: Nth;
   weekday: Weekday;
@@ -78,7 +96,7 @@ function repeatState(rule: string | undefined): RepeatState {
   const base: RepeatState = {
     mode: "weekly",
     interval: "1",
-    weekdays: [],
+    weekdays: null,
     monthlyBy: "weekday",
     nth: 1,
     weekday: "MO",
@@ -97,15 +115,21 @@ function repeatState(rule: string | undefined): RepeatState {
     : { ...common, mode: "monthly", monthlyBy: "day", day: String(r.on.day) };
 }
 
-function repeatOf(s: RepeatState): Repeat {
+/** The weekdays a weekly repeat is on: those chosen, or until someone chooses, the first visit's. */
+function weekdaysOf(s: RepeatState, firstDay: string): Weekday[] {
+  return s.weekdays ?? (isDay(firstDay) ? [weekdayOf(firstDay)] : []);
+}
+
+function repeatOf(s: RepeatState, firstDay: string): Repeat {
   const interval = Number(s.interval) || 1;
   const months = s.seasonal ? s.months : [];
   if (s.mode === "custom") return { kind: "custom", rule: s.rule };
-  if (s.mode === "weekly") return { kind: "weekly", interval, weekdays: s.weekdays, months };
+  if (s.mode === "weekly") return { kind: "weekly", interval, weekdays: weekdaysOf(s, firstDay), months };
   return {
     kind: "monthly",
     interval,
-    on: s.monthlyBy === "weekday" ? { by: "weekday", nth: s.nth, weekday: s.weekday } : { by: "day", day: Number(s.day) },
+    on:
+      s.monthlyBy === "weekday" ? { by: "weekday", nth: s.nth, weekday: s.weekday } : { by: "day", day: Number(s.day) },
     months,
   };
 }
@@ -174,7 +198,7 @@ export function AgreementForm({
   const [result, setResult] = useState<WriteResult>();
   const id = useRef<string | null>(null);
   const last = useRef<{ body: string; key: string } | null>(null);
-  const lineKeys = useRef(fields.lines.map((_, i) => i));
+  const [lineKeys, setLineKeys] = useState(() => fields.lines.map((_, i) => i));
   const form = useRef<HTMLFormElement>(null);
   const failed = result && !result.ok ? result : undefined;
   useFocusFirstInvalid(form, failed);
@@ -182,31 +206,30 @@ export function AgreementForm({
   const set = <K extends keyof Fields>(name: K, value: Fields[K]) => setFields((f) => ({ ...f, [name]: value }));
   const setR = (patch: Partial<RepeatState>) => setRepeat((r) => ({ ...r, ...patch }));
 
-  // A new agreement starts in the browser's zone, tomorrow, on that day of the week: the server can't know either.
-  useEffect(() => {
-    if (agreement) return;
-    const zone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
-    const tomorrow = addDays(dayIn(zone), 1);
-    setFields((f) => ({ ...f, zone: f.zone || zone, first_day: f.first_day || tomorrow }));
-    setRepeat((r) => (r.weekdays.length === 0 ? { ...r, weekdays: [weekdayOf(tomorrow)] } : r));
-  }, [agreement]);
+  // A new agreement starts in the browser's zone, tomorrow, until someone chooses: the server can't know either, so
+  // it draws them empty and the browser fills them in.
+  const browserZone = useSyncExternalStore(subscribe, localZone, () => "");
+  const zone = fields.zone || browserZone;
+  const firstDay = fields.first_day || (browserZone ? addDays(dayIn(browserZone), 1) : "");
 
   const zones = useMemo(() => {
     const all = Intl.supportedValuesOf("timeZone");
-    return fields.zone && !all.includes(fields.zone) ? [fields.zone, ...all] : all;
-  }, [fields.zone]);
+    return zone && !all.includes(zone) ? [zone, ...all] : all;
+  }, [zone]);
 
-  const built = repeatOf(repeat);
+  const built = repeatOf(repeat, firstDay);
+  const weekdays = weekdaysOf(repeat, firstDay);
   const rule = buildRule(built);
   const words = rule ? describeRule(rule) : null;
 
   function chooseMode(mode: RepeatState["mode"]) {
-    const day = isDay(fields.first_day) ? fields.first_day : undefined;
+    const day = isDay(firstDay) ? firstDay : undefined;
     setRepeat((r) => ({
       ...r,
       mode,
-      ...(mode === "monthly" && day ? { nth: nthOf(day), weekday: weekdayOf(day), day: String(Number(day.slice(8))) } : {}),
-      ...(mode === "weekly" && r.weekdays.length === 0 && day ? { weekdays: [weekdayOf(day)] } : {}),
+      ...(mode === "monthly" && day
+        ? { nth: nthOf(day), weekday: weekdayOf(day), day: String(Number(day.slice(8))) }
+        : {}),
       ...(mode === "custom" && r.rule === "" ? { rule } : {}),
     }));
   }
@@ -216,6 +239,8 @@ export function AgreementForm({
     id.current ??= newTypeId("agreement");
     const draft: AgreementDraft = {
       ...fields,
+      zone,
+      first_day: firstDay,
       id: agreement?.id ?? id.current,
       customer_id: agreement ? (agreement.customer.id ?? undefined) : customerId,
       repeat: built,
@@ -266,7 +291,7 @@ export function AgreementForm({
       <Part legend="Customer">
         <FormField
           id="agreement-customer"
-          label="Customer"
+          label="Customer name"
           description={
             customerId && !agreement
               ? "Linked to the customer's record. The name is kept with the agreement as it stands now."
@@ -310,7 +335,7 @@ export function AgreementForm({
           <FieldLegend variant="label">Address lines</FieldLegend>
           <ul className="flex flex-col gap-2">
             {fields.lines.map((line, i) => (
-              <li key={lineKeys.current[i]} className="flex items-center gap-2 sm:max-w-md">
+              <li key={lineKeys[i]} className="flex items-center gap-2 sm:max-w-md">
                 <label htmlFor={`agreement-line-${i}`} className="sr-only">
                   Address line {i + 1}
                 </label>
@@ -320,7 +345,12 @@ export function AgreementForm({
                   maxLength={200}
                   autoComplete={i < 3 ? `address-line${i + 1}` : "off"}
                   value={line}
-                  onChange={(e) => set("lines", fields.lines.map((l, j) => (j === i ? e.target.value : l)))}
+                  onChange={(e) =>
+                    set(
+                      "lines",
+                      fields.lines.map((l, j) => (j === i ? e.target.value : l)),
+                    )
+                  }
                   aria-invalid={i === 0 && err("address.lines") ? true : undefined}
                   aria-describedby={i === 0 && err("address.lines") ? "agreement-lines-error" : undefined}
                   className="min-w-0 flex-1"
@@ -332,8 +362,11 @@ export function AgreementForm({
                     size="icon"
                     aria-label={`Remove address line ${i + 1}`}
                     onClick={() => {
-                      lineKeys.current = lineKeys.current.filter((_, j) => j !== i);
-                      set("lines", fields.lines.filter((_, j) => j !== i));
+                      setLineKeys(lineKeys.filter((_, j) => j !== i));
+                      set(
+                        "lines",
+                        fields.lines.filter((_, j) => j !== i),
+                      );
                     }}
                   >
                     <XIcon aria-hidden />
@@ -350,7 +383,7 @@ export function AgreementForm({
                 variant="outline"
                 size="sm"
                 onClick={() => {
-                  lineKeys.current = [...lineKeys.current, Math.max(-1, ...lineKeys.current) + 1];
+                  setLineKeys([...lineKeys, Math.max(-1, ...lineKeys) + 1]);
                   set("lines", [...fields.lines, ""]);
                 }}
               >
@@ -397,7 +430,9 @@ export function AgreementForm({
         </div>
         <FieldSet className="gap-3">
           <FieldLegend variant="label">Map point</FieldLegend>
-          <FieldDescription>Optional: the address&apos;s latitude and longitude, for directions to the door.</FieldDescription>
+          <FieldDescription>
+            Optional: the address&apos;s latitude and longitude, for directions to the door.
+          </FieldDescription>
           <div className="grid gap-4 sm:max-w-md sm:grid-cols-2">
             <FormField id="agreement-latitude" label="Latitude" error={err("point.latitude")}>
               {(control) => (
@@ -428,7 +463,7 @@ export function AgreementForm({
       </Part>
 
       <Part legend="Service" description="What's done at each visit, and how long a visit takes.">
-        <FormField id="agreement-service" label="Service" error={err("service.name")}>
+        <FormField id="agreement-service" label="Service name" error={err("service.name")}>
           {(control) => (
             <Input
               {...control}
@@ -441,11 +476,7 @@ export function AgreementForm({
             />
           )}
         </FormField>
-        <FormField
-          id="agreement-duration"
-          label="Visit length, in minutes"
-          error={err("service.duration_seconds")}
-        >
+        <FormField id="agreement-duration" label="Visit length, in minutes" error={err("service.duration_seconds")}>
           {(control) => (
             <Input
               {...control}
@@ -478,7 +509,10 @@ export function AgreementForm({
           )}
         </FormField>
         {repeat.mode !== "custom" && (
-          <FormField id="agreement-interval" label={repeat.mode === "weekly" ? "Every how many weeks" : "Every how many months"}>
+          <FormField
+            id="agreement-interval"
+            label={repeat.mode === "weekly" ? "Every how many weeks" : "Every how many months"}
+          >
             {(control) => (
               <Input
                 {...control}
@@ -501,9 +535,9 @@ export function AgreementForm({
                 <div key={d} className="flex items-center gap-2">
                   <Checkbox
                     id={`agreement-day-${d}`}
-                    checked={repeat.weekdays.includes(d)}
+                    checked={weekdays.includes(d)}
                     onCheckedChange={(on) =>
-                      setR({ weekdays: on ? [...repeat.weekdays, d] : repeat.weekdays.filter((w) => w !== d) })
+                      setR({ weekdays: on ? [...weekdays, d] : weekdays.filter((w) => w !== d) })
                     }
                   />
                   <Label htmlFor={`agreement-day-${d}`} className="font-normal">
@@ -565,7 +599,11 @@ export function AgreementForm({
                   <label htmlFor="agreement-month-day" className="sr-only">
                     Day of the month
                   </label>
-                  <NativeSelect id="agreement-month-day" value={repeat.day} onChange={(e) => setR({ day: e.target.value })}>
+                  <NativeSelect
+                    id="agreement-month-day"
+                    value={repeat.day}
+                    onChange={(e) => setR({ day: e.target.value })}
+                  >
                     {[...Array.from({ length: 31 }, (_, i) => i + 1), -1].map((n) => (
                       <NativeSelectOption key={n} value={String(n)}>
                         The {dayOrdinal(n)}
@@ -648,7 +686,7 @@ export function AgreementForm({
                 {...control}
                 type="date"
                 required
-                value={fields.first_day}
+                value={firstDay}
                 onChange={(e) => set("first_day", e.target.value)}
               />
             )}
@@ -666,8 +704,8 @@ export function AgreementForm({
           </FormField>
           <FormField id="agreement-zone" label="Time zone" error={err("recurrence.zone")}>
             {(control) => (
-              <NativeSelect {...control} value={fields.zone} onChange={(e) => set("zone", e.target.value)}>
-                {fields.zone === "" && <NativeSelectOption value="">Choose a zone</NativeSelectOption>}
+              <NativeSelect {...control} value={zone} onChange={(e) => set("zone", e.target.value)}>
+                {zone === "" && <NativeSelectOption value="">Choose a zone</NativeSelectOption>}
                 {zones.map((z) => (
                   <NativeSelectOption key={z} value={z}>
                     {z.replaceAll("_", " ")}
@@ -720,7 +758,10 @@ export function AgreementForm({
       </Part>
 
       {!agreement && (
-        <Part legend="First visit" description="Optional: a visit before the regular ones, at its own time and price, such as a first treatment.">
+        <Part
+          legend="First visit"
+          description="Optional: a visit before the regular ones, at its own time and price, such as a first treatment."
+        >
           <div className="flex items-center gap-2">
             <Checkbox id="agreement-initial" checked={fields.initial} onCheckedChange={(on) => set("initial", on)} />
             <Label htmlFor="agreement-initial" className="font-normal">
@@ -749,7 +790,11 @@ export function AgreementForm({
                   />
                 )}
               </FormField>
-              <FormField id="agreement-initial-price" label={`Price, in ${fields.currency}`} error={err("initial.price")}>
+              <FormField
+                id="agreement-initial-price"
+                label={`Price, in ${fields.currency}`}
+                error={err("initial.price")}
+              >
                 {(control) => (
                   <Input
                     {...control}
@@ -775,11 +820,21 @@ export function AgreementForm({
               error={err("starts_on")}
             >
               {(control) => (
-                <Input {...control} type="date" value={fields.starts_on} onChange={(e) => set("starts_on", e.target.value)} />
+                <Input
+                  {...control}
+                  type="date"
+                  value={fields.starts_on}
+                  onChange={(e) => set("starts_on", e.target.value)}
+                />
               )}
             </FormField>
           )}
-          <FormField id="agreement-ends-on" label="Ends on" description="Optional: its last day." error={err("ends_on")}>
+          <FormField
+            id="agreement-ends-on"
+            label="Ends on"
+            description="Optional: its last day."
+            error={err("ends_on")}
+          >
             {(control) => (
               <Input {...control} type="date" value={fields.ends_on} onChange={(e) => set("ends_on", e.target.value)} />
             )}
