@@ -29,6 +29,7 @@ every change follows are in [AGENTS.md](../../AGENTS.md); the rest is here:
 | [Verified domains and single sign-on](single-sign-on.md) | How a workspace proves a domain, what it unlocks, and the design for single sign-on.            |
 | [The routing engine](routing.md)                         | How stops are ordered and assigned to vehicles: our model, the engine, its fallback, settings.  |
 | [Secrets at rest](secrets.md)                            | How secrets kept for use are sealed, the install's keys, rotating them, and re-sealing.         |
+| [Reporting](reporting.md)                                | The design for numbers over any object: aggregates, metrics, dashboards, scheduled reports.     |
 | [Billing and entitlements](billing.md)                   | Billing on or off, entitlements, the payment provider, and how an invoice is worked out.        |
 | [Operators and the console](operators.md)                | Who runs an install, the console they run it from, and what they may see and do.                |
 | [Forms, portal and documents](forms-portal-documents.md) | The design for public forms, the portal, external accounts, documents and signing.              |
