@@ -13,12 +13,14 @@ import {
 } from "lucide-react";
 
 import { type NavGroup, type NavItem, workspacePages } from "@/lib/nav";
+import { SALES_APP } from "@/lib/sales";
 
 // What every workspace's sidebar lists: the core's, which every business has, in the platform's own words: the
 // workspace's own page and the way to add apps (the marketplace), then its people. Apps add groups of their own, in
 // their words, between the two: the foundation apps every workspace has (Contacts and Customers, as Relationships),
-// then Harbinger's own Sales (its pipeline's board, and its deals). An entry with somewhere to go links there; one
-// without isn't built yet, and is listed with Soon. Only what members work with is here: what configures the workspace
+// then Sales (its pipeline's board, and its deals), where the workspace has installed it (groupApps). An entry with
+// somewhere to go links there; one without isn't built yet, and is listed with Soon. Only what members work with is
+// here: what configures the workspace
 // (its billing, security, apps, webhooks and log) is in its settings (lib/settings-nav.ts), the way in below these.
 // Every entry is the workspace's own, under its address: never a person's own settings, which aren't one workspace's
 // (lib/nav's NavDestination has no way to say one), nor the docs, which the sidebar's resources link to.
@@ -59,6 +61,10 @@ export const workspaceGroups: readonly NavGroup<LucideIcon>[] = [
     ],
   },
 ];
+
+// The groups that are an app a workspace installs, by the app's slug: listed only where the workspace has it. The
+// foundation apps' groups (Relationships) are every workspace's, so aren't here.
+export const groupApps: Readonly<Record<string, string>> = { sales: SALES_APP };
 
 // The workspace's pages under its own address: what the header's breadcrumb names, and what can be the page you're on.
 export const workspaceNav: readonly NavItem<LucideIcon>[] = workspacePages(workspaceGroups);

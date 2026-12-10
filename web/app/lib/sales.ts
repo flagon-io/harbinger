@@ -165,13 +165,8 @@ export function dealCount(n: number): string {
 
 const CATEGORY_LABEL: Record<StageCategory, string> = { open: "Open", won: "Won", lost: "Lost" };
 
-/**
- * Whether a workspace has Sales, an app it installs: its pages and its sidebar's group are there only when it has.
- * Every workspace has it until installing apps is built, when this asks what the workspace has installed.
- */
-export function salesInstalled(workspace: { id: string }): boolean {
-  return workspace.id !== "";
-}
+/** The app a workspace installs for Sales: its pages and its sidebar's group are there only when it has. */
+export const SALES_APP = "pipeline";
 
 /** Where a stage leaves a deal, in a word. */
 export function categoryLabel(category: string): string {

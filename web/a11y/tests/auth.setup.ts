@@ -57,7 +57,7 @@ setup("the member signs in, has things to show, and invites the invitee, who sig
   await page.waitForURL(`${origins.app}/${workspace}/teams/accessibility`);
 
   // A contact's, a customer's and a deal's pages need one each: an organization added through the form, made a
-  // customer from its page, and a deal for it on the pipeline the member sets up.
+  // customer from its page, and a deal for it on the pipeline the member sets up once Sales is installed.
   await visit(page, `${origins.app}/${workspace}/contacts/new`);
   await page.getByRole("radio", { name: "An organization" }).click();
   await page.getByLabel("Name", { exact: true }).fill("Accessibility Works");
@@ -66,6 +66,11 @@ setup("the member signs in, has things to show, and invites the invitee, who sig
   await page.getByRole("button", { name: "Make a customer" }).first().click();
   await page.waitForURL(/\/customers\/[a-z]+_[0-9a-z]{26}$/);
   const customer = new URL(page.url()).pathname.split("/").at(-1)!;
+  // Sales is the Pipeline app, which nothing seeds: the member installs it from Add apps, as an owner would.
+  await visit(page, `${origins.app}/${workspace}/apps/pipeline`);
+  await page.getByRole("button", { name: "Install Pipeline" }).click();
+  await page.getByRole("button", { name: "Install", exact: true }).click();
+  await expect(page.getByText("Pipeline installed")).toBeVisible();
   await visit(page, `${origins.app}/${workspace}/sales`);
   await page.getByRole("button", { name: "Set up a pipeline" }).click();
   await page.waitForURL(/\/sales\?pipeline=/);

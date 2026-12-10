@@ -3,10 +3,10 @@ import { test } from "node:test";
 
 import {
   DEFAULT_STAGES,
+  SALES_APP,
   type Deal,
   type Pipeline,
   amountInput,
-  salesInstalled,
   byStage,
   categoryLabel,
   dealCount,
@@ -139,6 +139,6 @@ test("a day reads the same everywhere; counts and categories read as words", () 
   assert.equal(categoryLabel("constructor"), "constructor");
 });
 
-test("every workspace has sales until installing apps is built", () => {
-  assert.equal(salesInstalled({ id: "workspace_01kc54x3swfmn9p7jcbnq7z2mv" }), true);
+test("sales is the pipeline app", () => {
+  assert.equal(SALES_APP, "pipeline");
 });
