@@ -1,12 +1,14 @@
 package routing_test
 
 import (
+	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"maps"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 	"uuid"
 
 	"github.com/flagon-io/harbinger/internal/config"
@@ -59,6 +61,21 @@ func (a *api) do(tenant uuid.UUID, method, path, body string, headers ...string)
 	return rec
 }
 
+// await asks get until its page holds at least want items, for up to five seconds: a changes feed holds back what's
+// newer than the oldest transaction still running, and the tests running beside this one keep some open.
+func (a *api) await(want int, get func() *httptest.ResponseRecorder) *httptest.ResponseRecorder {
+	a.t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		rec := get()
+		var page []jsontext.Value
+		if json.Unmarshal(rec.Body.Bytes(), &page) == nil && len(page) >= want || time.Now().After(deadline) {
+			return rec
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+}
+
 func decode[T any](t *testing.T, rec *httptest.ResponseRecorder) T {
 	t.Helper()
 	var v T
@@ -102,7 +119,9 @@ func TestTerritories(t *testing.T) {
 	if rec := a.do(tenant, http.MethodDelete, "/territories/"+id, ""); rec.Code != http.StatusNoContent {
 		t.Fatalf("delete: %d %s", rec.Code, rec.Body)
 	}
-	feed := decode[[]routing.Territory](t, a.do(tenant, http.MethodGet, "/territories/changes", ""))
+	feed := decode[[]routing.Territory](t, a.await(1, func() *httptest.ResponseRecorder {
+		return a.do(tenant, http.MethodGet, "/territories/changes", "")
+	}))
 	if len(feed) != 1 || feed[0].DeletedAt == nil {
 		t.Errorf("feed %+v", feed)
 	}
