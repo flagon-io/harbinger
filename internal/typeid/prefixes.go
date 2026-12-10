@@ -354,7 +354,6 @@ var Types = []Type{
 	{"visit", "A visit made from a service agreement: one occurrence of its recurrence."},
 	{"visitevent", "Something recorded at a visit, appended and never edited: a start, a completion, a note."},
 	{"compgrant", "Capacity an install's operators granted a workspace without payment, standing, lapsed or ended."},
-	{"item", "An item in a workspace's catalog: a service it performs or a product it supplies."},
 	{"apprecord", "An application record: a regulated product applied at a place, kept as it was, never changed."},
 	{"jurisdiction", "One of a workspace's jurisdictions: what its application records must hold, and for how long."},
 }

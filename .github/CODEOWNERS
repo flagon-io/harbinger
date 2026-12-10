@@ -19,6 +19,19 @@
 /services/sales/
 /web/app/app/*/(workspace)/(pipeline)/
 
+# catalog (Catalog)
+/services/catalog/
+/web/app/app/*/(workspace)/(catalog)/
+
 # agreements (Agreements)
 /services/agreements/
 /web/app/app/*/(workspace)/(agreements)/
+
+# scheduling (Scheduling)
+/services/scheduling/
+/web/app/app/*/(workspace)/(scheduling)/
+
+# field-service (Field service)
+/services/fieldservice/
+/services/routing/
+/web/app/app/*/(workspace)/(field-service)/

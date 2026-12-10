@@ -26,8 +26,10 @@ var CoreParts = struct {
 	// Team owns the core, and everything no app names; none yet.
 	Team string
 }{
-	Services: []string{"identity", "tenants", "webhooks", "apps", "billing", "ai", "exports"},
-	Pages:    []string{"[...missing]", "apps", "members", "teams"},
+	Services: []string{"identity", "tenants", "webhooks", "apps", "billing", "ai", "exports", "connectors", "objects",
+		"records", "applicationrecords"},
+	// _crm is the records' shared pieces (headers, pickers, owners) every app's record pages use.
+	Pages: []string{"[...missing]", "_crm", "apps", "members", "objects", "teams"},
 }
 
 // PagesRoot is where a workspace's pages are in the app, from the repository's root: each app's in a route group of
