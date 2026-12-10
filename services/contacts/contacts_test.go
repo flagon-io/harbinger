@@ -155,8 +155,8 @@ func TestContacts(t *testing.T) {
 	}
 }
 
-// A create naming its own ID is idempotent on it: the same again is 200 with the contact as it is, another body 409,
-// and another workspace can't take it either.
+// A create naming its own ID is idempotent on it: the same again is 200 with the contact as it is, another body 409.
+// The ID is the workspace's own: another workspace makes a contact with it, unaware of the first, each its own.
 func TestCreateWithClientID(t *testing.T) {
 	t.Parallel()
 	a := newAPI(t)
@@ -176,8 +176,12 @@ func TestCreateWithClientID(t *testing.T) {
 	if rec := a.do(tenant, http.MethodPost, "/contacts", `{"id":"`+id.String()+`","kind":"person","name":"Other"}`); rec.Code != http.StatusConflict {
 		t.Errorf("another create with the ID: %d %s", rec.Code, rec.Body)
 	}
-	if rec := a.do(other, http.MethodPost, "/contacts", body); rec.Code != http.StatusConflict {
-		t.Errorf("another workspace with the ID: %d %s", rec.Code, rec.Body)
+	if rec := a.do(other, http.MethodPost, "/contacts", `{"id":"`+id.String()+`","kind":"person","name":"Mia Park"}`); rec.Code != http.StatusCreated {
+		t.Errorf("another workspace with the ID: %d %s, want 201", rec.Code, rec.Body)
+	}
+	if rec := a.do(tenant, http.MethodGet, "/contacts/"+id.String(), ""); !strings.Contains(rec.Body.String(),
+		`"name":"Leo Park"`) {
+		t.Errorf("the first workspace's, after another made one with its ID: %s", rec.Body)
 	}
 	v4 := typeid.ContactID(uuid.NewV4())
 	if rec := a.do(tenant, http.MethodPost, "/contacts", `{"id":"`+v4.String()+`","kind":"person","name":"x"}`); rec.Code != http.StatusUnprocessableEntity {

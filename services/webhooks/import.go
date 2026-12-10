@@ -2,7 +2,6 @@ package webhooks
 
 import (
 	"context"
-	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
 	"slices"
@@ -32,7 +31,7 @@ func (s *Service) withImports(kinds []export.Kind) []export.Kind {
 				"created_at", "updated_at"}, Note: "Each comes through switched off, with a new signing secret: " +
 				"rotate it, give the receiver the new one, then turn the webhook on. A webhook the workspace has " +
 				"to the same URL is updated, not added again."}
-			kinds[i].Importer = &export.Importer{Source: webhookSource, Apply: s.importWebhook,
+			kinds[i].Importer = &export.Importer{Source: export.SourceField("id"), Apply: s.importWebhook,
 				Revert: revertWebhook}
 		case "deliveries", "attempts":
 			kinds[i].Import = export.ImportInfo{Note: "What a workspace sent is its own record: it isn't imported."}
@@ -49,32 +48,22 @@ type importedWebhook struct {
 	EventTypes  []string `json:"event_types"`
 }
 
-func webhookSource(row jsontext.Value) (string, error) {
-	var in importedWebhook
-	if err := json.Unmarshal(row, &in); err != nil {
-		return "", err
-	}
-	return in.ID, nil
-}
-
-func refused(why string) export.Result { return export.Result{Outcome: export.Invalid, Message: why} }
-
 func (s *Service) importWebhook(ctx context.Context, tx pgx.Tx, row export.Row) (export.Result, error) {
 	var in importedWebhook
 	if err := json.Unmarshal(row.Data, &in); err != nil {
-		return refused("It isn't a webhook's row."), nil //nolint:nilerr // a row refused is its outcome, not the import's error
+		return export.Refused("It isn't a webhook's row."), nil //nolint:nilerr // a row refused is its outcome, not the import's error
 	}
 	u, err := checkURL("url", in.URL)
 	if err != nil {
-		return refused("Its URL isn't one a webhook is sent to: an https URL on the public internet, on port 443."), nil //nolint:nilerr // a row refused is its outcome, not the import's error
+		return export.Refused("Its URL isn't one a webhook is sent to: an https URL on the public internet, on port 443."), nil //nolint:nilerr // a row refused is its outcome, not the import's error
 	}
 	types, err := checkEventTypes("event_types", in.EventTypes)
 	if err != nil {
-		return refused("It names an event type this installation doesn't send."), nil //nolint:nilerr // a row refused is its outcome, not the import's error
+		return export.Refused("It names an event type this installation doesn't send."), nil //nolint:nilerr // a row refused is its outcome, not the import's error
 	}
 	description := strings.TrimSpace(in.Description)
 	if utf8.RuneCountInString(description) > 200 {
-		return refused("Its description is longer than 200 characters."), nil
+		return export.Refused("Its description is longer than 200 characters."), nil
 	}
 	q := store.New(tx)
 	var have store.WebhooksEndpoint
@@ -139,16 +128,16 @@ func (s *Service) updateImported(ctx context.Context, tx pgx.Tx, row export.Row,
 	description string, types []string) (export.Result, error) {
 	diff := map[string]export.Diff{}
 	if have.Description != description {
-		diff["description"] = export.Diff{From: jsonOf(have.Description), To: jsonOf(description)}
+		diff["description"] = export.Diff{From: export.Value(have.Description), To: export.Value(description)}
 	}
 	if !slices.Equal(have.EventTypes, types) {
-		diff["event_types"] = export.Diff{From: jsonOf(have.EventTypes), To: jsonOf(types)}
+		diff["event_types"] = export.Diff{From: export.Value(have.EventTypes), To: export.Value(types)}
 	}
 	if len(diff) == 0 {
 		return export.Result{Outcome: export.Unchanged, Target: have.ID.String()}, nil
 	}
 	res := export.Result{Outcome: export.Update, Target: have.ID.String(), Diff: diff,
-		Before: jsonOf(importedWebhook{URL: have.Url, Description: have.Description, EventTypes: have.EventTypes})}
+		Before: export.Value(importedWebhook{URL: have.Url, Description: have.Description, EventTypes: have.EventTypes})}
 	if row.DryRun {
 		return res, nil
 	}
@@ -192,12 +181,4 @@ func revertWebhook(ctx context.Context, tx pgx.Tx, c export.Change) error {
 		return err
 	}
 	return setWebhook(ctx, tx, c.Workspace, c.Actor, id, before.Description, before.EventTypes)
-}
-
-func jsonOf(v any) jsontext.Value {
-	raw, err := json.Marshal(v)
-	if err != nil {
-		panic(err) // strings and lists of them: they encode
-	}
-	return raw
 }
