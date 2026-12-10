@@ -13,6 +13,7 @@ every change follows are in [AGENTS.md](../../AGENTS.md); the rest is here:
 | -------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
 | [Architecture](architecture.md)                          | How it's built, and why: the services, how they talk, tenancy, requests, the web apps, data.    |
 | [Events and the outbox](events.md)                       | The design for side effects and events: the outbox, the log, followers, behind a pooler.        |
+| [Objects and fields](objects-and-fields.md)              | The design for the data model: objects, field types, custom fields, versioned configuration.    |
 | [A record's life](records-life.md)                       | The design for history, the timeline, comments, tasks, files and tags on any record.            |
 | [Deployment](deployment.md)                              | The environments, shipping to them, the images, and rolling back.                               |
 | [Apps, authorization and MCP](apps.md)                   | How apps reach a person's workspaces, by OAuth and the MCP server, what grows from it, and why. |
