@@ -55,291 +55,356 @@
     ],
     "apps": [
       {
-        "slug": "crm",
-        "name": "CRM",
+        "slug": "contacts",
+        "name": "Contacts",
         "area": "sales",
-        "summary": "Contacts, companies and every conversation with them.",
-        "status": "planned"
+        "summary": "Everyone you talk to, people and organizations, before or without a sale.",
+        "status": "planned",
+        "tier": "foundation"
+      },
+      {
+        "slug": "customers",
+        "name": "Customers",
+        "area": "sales",
+        "summary": "The accounts you bill, a person's or an organization's, and who acts for each.",
+        "status": "planned",
+        "tier": "foundation"
       },
       {
         "slug": "pipeline",
         "name": "Pipeline",
         "area": "sales",
         "summary": "Deals by stage, and what moves them along.",
-        "status": "planned"
+        "status": "planned",
+        "tier": "app"
       },
       {
         "slug": "quotes",
         "name": "Quotes",
         "area": "sales",
         "summary": "Priced, sent and signed, without a spreadsheet.",
-        "status": "planned"
+        "status": "planned",
+        "tier": "app"
       },
       {
         "slug": "forecasting",
         "name": "Forecasting",
         "area": "sales",
         "summary": "What's likely to close, and when.",
-        "status": "planned"
+        "status": "planned",
+        "tier": "app"
+      },
+      {
+        "slug": "inbox",
+        "name": "Inbox",
+        "area": "service",
+        "summary": "Conversations from every channel, shared or your own, assigned and answered.",
+        "status": "planned",
+        "tier": "foundation"
       },
       {
         "slug": "support-desk",
         "name": "Support desk",
         "area": "service",
         "summary": "Tickets and replies, tied to the customer.",
-        "status": "planned"
+        "status": "planned",
+        "tier": "app"
       },
       {
         "slug": "knowledge-base",
         "name": "Knowledge base",
         "area": "service",
         "summary": "Answers written once and found by anyone.",
-        "status": "planned"
+        "status": "planned",
+        "tier": "app"
       },
       {
         "slug": "customer-portal",
         "name": "Customer portal",
         "area": "service",
         "summary": "Where customers see their orders, tickets and invoices.",
-        "status": "planned"
+        "status": "planned",
+        "tier": "core"
       },
       {
         "slug": "campaigns",
         "name": "Campaigns",
         "area": "marketing",
         "summary": "Plan a push, run it, and see what it brought in.",
-        "status": "planned"
+        "status": "planned",
+        "tier": "app"
       },
       {
         "slug": "email",
         "name": "Email",
         "area": "marketing",
         "summary": "Newsletters and sequences, sent from your own records.",
-        "status": "planned"
+        "status": "planned",
+        "tier": "app"
       },
       {
         "slug": "segments",
         "name": "Segments",
         "area": "marketing",
         "summary": "Groups of contacts that keep themselves up to date.",
-        "status": "planned"
+        "status": "planned",
+        "tier": "core"
       },
       {
         "slug": "forms",
         "name": "Forms",
         "area": "marketing",
         "summary": "Sign-ups and requests that land as records, not emails.",
-        "status": "planned"
+        "status": "planned",
+        "tier": "core"
       },
       {
         "slug": "catalog",
         "name": "Catalog",
         "area": "commerce",
         "summary": "Products, services and their prices.",
-        "status": "planned"
+        "status": "planned",
+        "tier": "foundation"
       },
       {
         "slug": "orders",
         "name": "Orders",
         "area": "commerce",
         "summary": "Every order, from placed to delivered.",
-        "status": "planned"
+        "status": "planned",
+        "tier": "app"
       },
       {
         "slug": "inventory",
         "name": "Inventory",
         "area": "commerce",
         "summary": "What's on hand, where, and when to reorder.",
-        "status": "planned"
+        "status": "planned",
+        "tier": "foundation"
+      },
+      {
+        "slug": "agreements",
+        "name": "Agreements",
+        "area": "commerce",
+        "summary": "Recurring commitments to customers: how often, at what price.",
+        "status": "planned",
+        "tier": "foundation"
       },
       {
         "slug": "purchasing",
         "name": "Purchasing",
         "area": "commerce",
         "summary": "Suppliers, purchase orders and what's arriving.",
-        "status": "planned"
+        "status": "planned",
+        "tier": "app"
       },
       {
         "slug": "invoicing",
-        "name": "Invoicing and payments",
+        "name": "Invoicing",
         "area": "commerce",
         "summary": "Bill customers and take their payments.",
-        "status": "planned"
+        "status": "planned",
+        "tier": "foundation"
       },
       {
         "slug": "projects",
         "name": "Projects",
         "area": "work",
         "summary": "Plans with owners, milestones and a finish line.",
-        "status": "planned"
+        "status": "planned",
+        "tier": "app"
       },
       {
         "slug": "tasks",
         "name": "Tasks",
         "area": "work",
         "summary": "Who's doing what, and by when.",
-        "status": "planned"
+        "status": "planned",
+        "tier": "core"
       },
       {
         "slug": "scheduling",
         "name": "Scheduling",
         "area": "work",
         "summary": "Calendars, appointments and jobs, assigned.",
-        "status": "planned"
+        "status": "planned",
+        "tier": "foundation"
       },
       {
-        "slug": "time-tracking",
-        "name": "Time tracking",
+        "slug": "time",
+        "name": "Time",
         "area": "work",
-        "summary": "Hours against the work they went into.",
-        "status": "planned"
+        "summary": "Hours against the work they went into, and timesheets approved.",
+        "status": "planned",
+        "tier": "foundation"
       },
       {
-        "slug": "directory",
-        "name": "Directory",
+        "slug": "employees",
+        "name": "Employees",
         "area": "people",
-        "summary": "Everyone in the business, and how to reach them.",
-        "status": "planned"
+        "summary": "The people who work for the business: positions, managers and dates.",
+        "status": "planned",
+        "tier": "foundation"
       },
       {
         "slug": "onboarding",
         "name": "Onboarding",
         "area": "people",
         "summary": "A new hire's first weeks, as a checklist.",
-        "status": "planned"
+        "status": "planned",
+        "tier": "app"
       },
       {
         "slug": "time-off",
         "name": "Time off",
         "area": "people",
         "summary": "Requests, approvals and who's out this week.",
-        "status": "planned"
+        "status": "planned",
+        "tier": "app"
       },
       {
         "slug": "expenses",
         "name": "Expenses",
         "area": "finance",
         "summary": "Receipts in, approved, reimbursed.",
-        "status": "planned"
+        "status": "planned",
+        "tier": "app"
       },
       {
         "slug": "billing",
         "name": "Billing",
         "area": "finance",
         "summary": "Subscriptions and recurring charges, on schedule.",
-        "status": "planned"
+        "status": "planned",
+        "tier": "app"
       },
       {
         "slug": "financial-reporting",
         "name": "Financial reporting",
         "area": "finance",
         "summary": "Revenue, costs and margins, as they happen.",
-        "status": "planned"
+        "status": "planned",
+        "tier": "app"
       },
       {
         "slug": "dashboards",
         "name": "Dashboards",
         "area": "insight",
         "summary": "The numbers you check every morning, on one screen.",
-        "status": "planned"
+        "status": "planned",
+        "tier": "core"
       },
       {
         "slug": "reports",
         "name": "Reports",
         "area": "insight",
         "summary": "Ask a question of your data, save the answer.",
-        "status": "planned"
+        "status": "planned",
+        "tier": "core"
       },
       {
         "slug": "analytics",
         "name": "Analytics",
         "area": "insight",
         "summary": "Trends across every app, over time.",
-        "status": "planned"
+        "status": "planned",
+        "tier": "core"
       },
       {
         "slug": "connectors",
         "name": "Connectors",
         "area": "integrations",
         "summary": "Link the CRM, accounting or support desk you already use.",
-        "status": "planned"
+        "status": "planned",
+        "tier": "core"
       },
       {
         "slug": "sync",
         "name": "Sync",
         "area": "integrations",
         "summary": "Records kept in step both ways, so nothing is typed twice.",
-        "status": "planned"
+        "status": "planned",
+        "tier": "core"
       },
       {
         "slug": "webhooks",
         "name": "Webhooks",
         "area": "integrations",
         "summary": "Every change announced to whatever's listening.",
-        "status": "in-development"
+        "status": "in-development",
+        "tier": "core"
       },
       {
         "slug": "import-export",
         "name": "Import and export",
         "area": "integrations",
         "summary": "Bring your data in, and take it with you.",
-        "status": "planned"
+        "status": "planned",
+        "tier": "core"
       },
       {
         "slug": "custom-objects",
         "name": "Custom objects and fields",
         "area": "platform",
         "summary": "Track what's yours to track, the way you name it.",
-        "status": "planned"
+        "status": "planned",
+        "tier": "core"
       },
       {
         "slug": "workflows",
         "name": "Workflows and automation",
         "area": "platform",
         "summary": "When this happens, do that, without code.",
-        "status": "planned"
+        "status": "planned",
+        "tier": "core"
       },
       {
         "slug": "approvals",
         "name": "Approvals",
         "area": "platform",
         "summary": "The right person signs off before anything moves.",
-        "status": "planned"
+        "status": "planned",
+        "tier": "core"
       },
       {
         "slug": "app-builder",
         "name": "App builder",
         "area": "platform",
         "summary": "Screens of your own, on your own data.",
-        "status": "planned"
+        "status": "planned",
+        "tier": "core"
       },
       {
         "slug": "apps",
         "name": "Apps",
         "area": "platform",
         "summary": "Your own tools, connected with access of their own.",
-        "status": "in-development"
+        "status": "in-development",
+        "tier": "core"
       },
       {
         "slug": "api",
         "name": "API",
         "area": "platform",
         "summary": "Everything Harbinger does, from your own code.",
-        "status": "in-development"
+        "status": "in-development",
+        "tier": "core"
       },
       {
         "slug": "agents",
         "name": "MCP and agents",
         "area": "platform",
         "summary": "AI agents that work in Harbinger with your permissions, no more.",
-        "status": "in-development"
+        "status": "in-development",
+        "tier": "core"
       },
       {
         "slug": "marketplace",
         "name": "Marketplace",
         "area": "platform",
         "summary": "Apps from others, installed in a click.",
-        "status": "planned"
+        "status": "planned",
+        "tier": "core"
       }
     ],
     "bundles": [
@@ -348,10 +413,12 @@
         "name": "CRM",
         "for": "Selling to customers, shaped to the business.",
         "apps": [
-          "crm",
+          "contacts",
           "pipeline",
           "quotes",
-          "forecasting"
+          "forecasting",
+          "customers",
+          "inbox"
         ],
         "activities": {
           "sell": "You sell and follow up on leads: contacts, deals and quotes in one place."
@@ -362,12 +429,14 @@
         "name": "Marketing and sales",
         "for": "The CRM, with marketing that brings the leads.",
         "apps": [
-          "crm",
+          "contacts",
           "pipeline",
           "campaigns",
           "email",
           "segments",
-          "forms"
+          "forms",
+          "customers",
+          "inbox"
         ],
         "activities": {
           "market": "You reach people with campaigns and sign-ups, and they land as leads you follow up.",
@@ -381,7 +450,9 @@
         "apps": [
           "support-desk",
           "knowledge-base",
-          "customer-portal"
+          "customer-portal",
+          "contacts",
+          "inbox"
         ],
         "activities": {
           "support": "You answer customers' questions: tickets, answers written once, and a portal of their own."
@@ -392,11 +463,14 @@
         "name": "Field service",
         "for": "Work done at the customer's place, recurring or not.",
         "apps": [
-          "crm",
+          "contacts",
           "scheduling",
           "catalog",
           "invoicing",
-          "inventory"
+          "inventory",
+          "customers",
+          "inbox",
+          "agreements"
         ],
         "activities": {
           "on-site": "You work at your customers' places: jobs scheduled, parts on hand, and invoices sent from the job."
@@ -407,10 +481,12 @@
         "name": "Appointments",
         "for": "A business people book time with.",
         "apps": [
-          "crm",
+          "contacts",
           "scheduling",
           "catalog",
-          "invoicing"
+          "invoicing",
+          "customers",
+          "inbox"
         ],
         "activities": {
           "bookings": "People book time with you: a calendar they book from, and payment for what they booked."
@@ -421,10 +497,11 @@
         "name": "Services and projects",
         "for": "Selling time and delivering work.",
         "apps": [
-          "crm",
+          "contacts",
           "projects",
-          "time-tracking",
-          "invoicing"
+          "time",
+          "invoicing",
+          "customers"
         ],
         "activities": {
           "projects": "You deliver projects for clients: plans, the hours that go into them, and invoices from those hours."
@@ -439,7 +516,9 @@
           "inventory",
           "orders",
           "purchasing",
-          "invoicing"
+          "invoicing",
+          "contacts",
+          "customers"
         ],
         "activities": {
           "goods": "You buy, stock and sell goods: what's on hand, what's ordered, and what you're owed."
@@ -454,7 +533,9 @@
           "inventory",
           "orders",
           "invoicing",
-          "customer-portal"
+          "customer-portal",
+          "contacts",
+          "customers"
         ],
         "activities": {
           "online": "You sell online or in a shop: one catalog, its stock, and every order."
@@ -465,7 +546,7 @@
         "name": "Team",
         "for": "Running the people side of any business.",
         "apps": [
-          "directory",
+          "employees",
           "onboarding",
           "time-off",
           "expenses"
@@ -570,7 +651,7 @@
           "slug": "crm",
           "label": "CRM",
           "apps": [
-            "crm",
+            "contacts",
             "pipeline",
             "quotes",
             "forecasting"
@@ -608,6 +689,28 @@
           ]
         }
       ]
-    }
+    },
+    "sells": [
+      {
+        "slug": "in-person",
+        "label": "In person or over the phone"
+      },
+      {
+        "slug": "online",
+        "label": "Online, through a shop or checkout"
+      },
+      {
+        "slug": "on-site",
+        "label": "At the customer's place"
+      },
+      {
+        "slug": "quotes",
+        "label": "By quote, then invoice"
+      },
+      {
+        "slug": "subscriptions",
+        "label": "By subscription or recurring agreement"
+      }
+    ]
   }
 }

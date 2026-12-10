@@ -13,6 +13,11 @@ recommendation for their answers. `go generate ./services/apps` (`make generate`
 (`setupplans.go`, `apps.setup_plans`) is what it chose from it to start with; the assistant reads both, and saves a
 plan the person confirmed, through the client (`client/setup.go`). See [the assistant](../../docs/engineering/assistant.md#the-catalog).
 
+From the catalog it builds **the first-party registry** (`firstparty.go`): a manifest for each of Harbinger's own
+apps and bundles, which `harbinger migrate` publishes (`Publish`). Installing one installs what it requires
+(`installing.go`); foundation apps are every workspace's and never installed. Whether a workspace has an app is the
+client's `Installed` (`client/installed.go`). See [the marketplace](../../docs/engineering/marketplace.md#built-so-far).
+
 Hosted by the API (`cmd/harbinger`). Its tables are in `migrations/`, with our first pre-registered client,
 `harbinger-local`, for tools on a person's own computer. It grows the way [services/example](../example/README.md)
 shows.

@@ -25,7 +25,14 @@ export type App = {
   /** What it does, in one line. */
   summary: string;
   status: AppStatus;
+  tier: Tier;
 };
+
+/**
+ * Where an app sits: core, part of the platform; foundation, an app every workspace has, never installed or removed;
+ * or app, installed when a workspace wants it.
+ */
+export type Tier = "core" | "foundation" | "app";
 
 export type Bundle = {
   slug: string;
@@ -57,6 +64,8 @@ export type Catalog = {
   apps: App[];
   bundles: Bundle[];
   questions: Questions;
+  /** The ways a business sells, which an app's listing is tagged with. */
+  sells: Choice[];
 };
 
 /**

@@ -26,6 +26,22 @@ const (
 	Planned       AppStatus = "planned"
 )
 
+// Tier is what an entry in the catalog is to a workspace (docs/product/core-and-apps.md#three-kinds-of-thing): part
+// of the core, a foundation app, or an app a workspace installs.
+type Tier string
+
+// The tiers.
+const (
+	// Core is the platform's own: every workspace has it, always on, never installed or removed. It's in the catalog
+	// so the site can say what a business gets, never in the registry.
+	Core Tier = "core"
+	// Foundation is a first-party app every workspace has, never installed: what other apps build on. It's in the
+	// registry (FirstParty), so an app can require it, and it's always installed.
+	Foundation Tier = "foundation"
+	// Installable is a first-party app a workspace installs, from the registry, when it needs it.
+	Installable Tier = "app"
+)
+
 // Area is an area of a business: its apps are listed under it.
 type Area struct {
 	Slug    string `json:"slug"`
@@ -40,6 +56,7 @@ type CatalogApp struct {
 	Area    string    `json:"area"`
 	Summary string    `json:"summary"`
 	Status  AppStatus `json:"status"`
+	Tier    Tier      `json:"tier"`
 }
 
 // Bundle is a set of apps for a kind of business, and what points to it.
@@ -83,6 +100,9 @@ type Catalog struct {
 	Apps      []CatalogApp `json:"apps"`
 	Bundles   []Bundle     `json:"bundles"`
 	Questions Questions    `json:"questions"`
+	// Sells are the ways a business sells, which an app's listing tags it with (its tags' sells), for the onboarding to
+	// match apps to a business.
+	Sells []Choice `json:"sells"`
 }
 
 // CatalogJSON is the web apps' copy of the catalog (CatalogPath).

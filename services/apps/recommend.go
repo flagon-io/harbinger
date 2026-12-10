@@ -10,48 +10,48 @@ import (
 // what the business does that points to it, each with the reason it's recommended for that.
 var bundles = []Bundle{
 	{Slug: "crm", Name: "CRM", For: "Selling to customers, shaped to the business.",
-		Apps: []string{"crm", "pipeline", "quotes", "forecasting"},
+		Apps: []string{"contacts", "pipeline", "quotes", "forecasting", "customers", "inbox"},
 		Activities: map[string]string{
 			"sell": "You sell and follow up on leads: contacts, deals and quotes in one place.",
 		}},
 	{Slug: "marketing-and-sales", Name: "Marketing and sales", For: "The CRM, with marketing that brings the leads.",
-		Apps: []string{"crm", "pipeline", "campaigns", "email", "segments", "forms"},
+		Apps: []string{"contacts", "pipeline", "campaigns", "email", "segments", "forms", "customers", "inbox"},
 		Activities: map[string]string{
 			"market": "You reach people with campaigns and sign-ups, and they land as leads you follow up.",
 			"sell":   "You sell, and your marketing can bring the leads straight to your deals.",
 		}},
 	{Slug: "service-desk", Name: "Service desk", For: "Answering customers, or a team's own requests.",
-		Apps: []string{"support-desk", "knowledge-base", "customer-portal"},
+		Apps: []string{"support-desk", "knowledge-base", "customer-portal", "contacts", "inbox"},
 		Activities: map[string]string{
 			"support": "You answer customers' questions: tickets, answers written once, and a portal of their own.",
 		}},
 	{Slug: "field-service", Name: "Field service", For: "Work done at the customer's place, recurring or not.",
-		Apps: []string{"crm", "scheduling", "catalog", "invoicing", "inventory"},
+		Apps: []string{"contacts", "scheduling", "catalog", "invoicing", "inventory", "customers", "inbox", "agreements"},
 		Activities: map[string]string{
 			"on-site": "You work at your customers' places: jobs scheduled, parts on hand, and invoices sent from the job.",
 		}},
 	{Slug: "appointments", Name: "Appointments", For: "A business people book time with.",
-		Apps: []string{"crm", "scheduling", "catalog", "invoicing"},
+		Apps: []string{"contacts", "scheduling", "catalog", "invoicing", "customers", "inbox"},
 		Activities: map[string]string{
 			"bookings": "People book time with you: a calendar they book from, and payment for what they booked.",
 		}},
 	{Slug: "services-and-projects", Name: "Services and projects", For: "Selling time and delivering work.",
-		Apps: []string{"crm", "projects", "time-tracking", "invoicing"},
+		Apps: []string{"contacts", "projects", "time", "invoicing", "customers"},
 		Activities: map[string]string{
 			"projects": "You deliver projects for clients: plans, the hours that go into them, and invoices from those hours.",
 		}},
 	{Slug: "operations", Name: "Operations", For: "Buying, holding, selling and accounting for goods.",
-		Apps: []string{"catalog", "inventory", "orders", "purchasing", "invoicing"},
+		Apps: []string{"catalog", "inventory", "orders", "purchasing", "invoicing", "contacts", "customers"},
 		Activities: map[string]string{
 			"goods": "You buy, stock and sell goods: what's on hand, what's ordered, and what you're owed.",
 		}},
 	{Slug: "shop", Name: "Shop", For: "Selling online and in person.",
-		Apps: []string{"catalog", "inventory", "orders", "invoicing", "customer-portal"},
+		Apps: []string{"catalog", "inventory", "orders", "invoicing", "customer-portal", "contacts", "customers"},
 		Activities: map[string]string{
 			"online": "You sell online or in a shop: one catalog, its stock, and every order.",
 		}},
 	{Slug: "team", Name: "Team", For: "Running the people side of any business.",
-		Apps: []string{"directory", "onboarding", "time-off", "expenses"},
+		Apps: []string{"employees", "onboarding", "time-off", "expenses"},
 		Activities: map[string]string{
 			"team": "You run a team: who's here, new hires' first weeks, time off and expenses.",
 		},
@@ -87,7 +87,7 @@ var questions = Questions{
 	Keeps: []Kept{
 		{Slug: "accounting", Label: "accounting software",
 			Apps: []string{"invoicing", "billing", "expenses", "financial-reporting"}},
-		{Slug: "crm", Label: "CRM", Apps: []string{"crm", "pipeline", "quotes", "forecasting"}},
+		{Slug: "crm", Label: "CRM", Apps: []string{"contacts", "pipeline", "quotes", "forecasting"}},
 		{Slug: "help-desk", Label: "help desk", Apps: []string{"support-desk", "knowledge-base"}},
 		{Slug: "email-marketing", Label: "email marketing tool", Apps: []string{"campaigns", "email", "segments"}},
 		{Slug: "online-store", Label: "online store", Apps: []string{"orders"}},

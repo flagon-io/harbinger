@@ -136,17 +136,19 @@ type AppsIdempotencyKey struct {
 }
 
 type AppsInstallation struct {
-	TenantID     uuid.UUID
-	ID           uuid.UUID
-	AppID        uuid.UUID
-	AppVersionID uuid.UUID
-	Scopes       []string
-	Events       []string
-	Status       string
-	InstalledBy  uuid.UUID
-	CreatedAt    time.Time
-	UpdatedAt    time.Time
-	SuspendedAt  *time.Time
+	TenantID             uuid.UUID
+	ID                   uuid.UUID
+	AppID                uuid.UUID
+	AppVersionID         uuid.UUID
+	Scopes               []string
+	Events               []string
+	Status               string
+	InstalledBy          uuid.UUID
+	CreatedAt            time.Time
+	UpdatedAt            time.Time
+	SuspendedAt          *time.Time
+	Via                  string
+	ConfigurationVersion *int32
 }
 
 type AppsInstallationRequest struct {
@@ -162,6 +164,7 @@ type AppsInstallationRequest struct {
 	DecidedAt      *time.Time
 	CreatedAt      time.Time
 	UpdatedAt      time.Time
+	Via            string
 }
 
 type AppsRedirectUri struct {

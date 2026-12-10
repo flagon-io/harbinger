@@ -121,6 +121,10 @@ func (whoService) Register(api huma.API) {
 		Path: "/workspaces/{workspaceId}/who", Security: auth.User(scope.WorkspacesRead), Summary: "Who, in a workspace",
 		Description: "For a test.", Extensions: httpapi.Tool()},
 		func(ctx context.Context, _ *wsInput) (*whoOutput, error) { return who(ctx, nil) })
+	huma.Register(api, huma.Operation{OperationID: "get-pipeline-who", Method: http.MethodGet,
+		Path: "/workspaces/{workspaceId}/pipeline/who", Security: auth.User(scope.WorkspacesRead),
+		Summary: "Who, in an app", Description: "For a test.", Extensions: httpapi.App("pipeline")},
+		func(ctx context.Context, _ *wsInput) (*whoOutput, error) { return who(ctx, nil) })
 	huma.Register(api, huma.Operation{OperationID: "get-workspace-member-who", Method: http.MethodGet,
 		Path: "/workspaces/{workspaceId}/members/who", Security: auth.Workspace(scope.MembersRead),
 		Summary: "Who, in a workspace, or the workspace itself", Description: "For a test."},
@@ -456,4 +460,43 @@ func (outsideService) Register(api huma.API) {
 	huma.Register(api, huma.Operation{OperationID: "get-outside", Method: http.MethodGet, Path: "/outside",
 		Security: auth.Workspace(scope.MembersRead), Summary: "Outside", Description: "For a test."},
 		func(context.Context, *struct{}) (*struct{}, error) { return nil, nil })
+}
+
+// fakeApps has pipeline on in acme alone, and can't tell for supply.
+type fakeApps struct{}
+
+func (fakeApps) Installed(_ context.Context, workspace uuid.UUID, app string) (bool, error) {
+	if workspace == supply {
+		return false, errors.New("apps is down")
+	}
+	return workspace == acme && app == "pipeline", nil
+}
+
+// An app's operation answers only in a workspace that has the app on: 404 elsewhere, as for one the caller can't
+// reach, and 503 while that can't be told; with nothing to ask, nowhere.
+func TestAppOperations(t *testing.T) {
+	t.Parallel()
+	edge := Edge{Credentials: fakeSessions{"alice-token": alice, "bob-token": bob}, Workspaces: fakeWorkspaces{},
+		Apps: fakeApps{}}
+	h := New(discard(), testConfig, edge, whoService{})
+	path := func(id uuid.UUID) string { return "/workspaces/" + typeid.WorkspaceID(id).String() + "/pipeline/who" }
+	as := func(token string) http.Header { return http.Header{"Authorization": {"Bearer " + token}} }
+	for _, tc := range []struct {
+		name, token string
+		workspace   uuid.UUID
+		status      int
+	}{
+		{"acme has it on", "alice-token", acme, 200},
+		{"globex doesn't", "bob-token", globex, 404},
+		{"apps can't tell", "alice-token", supply, 503},
+		{"not hers at all", "alice-token", globex, 404},
+	} {
+		if rec := get(h, path(tc.workspace), as(tc.token)); rec.Code != tc.status {
+			t.Errorf("%s: %d, want %d: %s", tc.name, rec.Code, tc.status, rec.Body)
+		}
+	}
+	edge.Apps = nil
+	if rec := get(New(discard(), testConfig, edge, whoService{}), path(acme), as("alice-token")); rec.Code != 404 {
+		t.Errorf("with nothing to ask: %d, want 404", rec.Code)
+	}
 }

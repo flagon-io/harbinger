@@ -56,8 +56,8 @@ func TestCatalogIsWhole(t *testing.T) {
 	unique("keeps", slugsOf(len(c.Questions.Keeps), func(i int) string { return c.Questions.Keeps[i].Slug }))
 	for _, app := range c.Apps {
 		if !slices.Contains(areas, app.Area) || app.Name == "" || app.Summary == "" ||
-			(app.Status != InDevelopment && app.Status != Planned) {
-			t.Errorf("app %s: area %q, status %q", app.Slug, app.Area, app.Status)
+			(app.Status != InDevelopment && app.Status != Planned) || !slices.Contains([]Tier{Core, Foundation, Installable}, app.Tier) {
+			t.Errorf("app %s: area %q, status %q, tier %q", app.Slug, app.Area, app.Status, app.Tier)
 		}
 	}
 	pointed := map[string]bool{}

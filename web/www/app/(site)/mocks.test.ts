@@ -51,7 +51,7 @@ test("the contacts mock shows an agent's note in the agents' color, acting for s
 
 test("the apps mock shows the suite's own apps, never one it doesn't have", () => {
   const html = renderToStaticMarkup(createElement(AppsMock));
-  for (const name of ["CRM", "Support desk", "Projects", "Invoicing and payments", "Inventory", "Your own app"]) {
+  for (const name of ["Pipeline", "Support desk", "Projects", "Invoicing", "Inventory", "Your own app"]) {
     assert.ok(html.includes(`>${name}<`), name);
   }
 });

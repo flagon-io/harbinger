@@ -427,40 +427,42 @@ SELECT EXISTS (SELECT 1 FROM used)::boolean;
 -- Installations (installations.go): in a workspace's tenant (database.InTenant), or as the app they're of (asApp).
 
 -- name: InstallableApp :one
--- An active registered app with a published version, by its slug.
+-- An active app a workspace may install with a published version, registered or first-party, by its slug.
 SELECT a.id, a.slug, a.name, a.owner_kind, a.owner_id, a.visibility, a.verified, v.id AS version_id, v.version,
-       v.manifest
+       v.manifest, a.source
 FROM apps.apps a
 JOIN apps.app_versions v ON v.id = a.current_version_id
-WHERE a.slug = @slug AND a.source = 'registered' AND a.status = 'active';
+WHERE a.slug = @slug AND a.source IN ('registered', 'first_party') AND a.status = 'active';
 
 -- name: InstallableAppByID :one
 SELECT a.id, a.slug, a.name, a.owner_kind, a.owner_id, a.visibility, a.verified, v.id AS version_id, v.version,
-       v.manifest
+       v.manifest, a.source
 FROM apps.apps a
 JOIN apps.app_versions v ON v.id = a.current_version_id
-WHERE a.id = @id AND a.source = 'registered' AND a.status = 'active';
+WHERE a.id = @id AND a.source IN ('registered', 'first_party') AND a.status = 'active';
 
 -- name: PublicApps :many
--- The apps any workspace may install, the newest first, a page at a time.
+-- The apps any workspace may install, first-party and registered, the newest first, a page at a time.
 SELECT a.id, a.slug, a.name, a.owner_kind, a.owner_id, a.visibility, a.verified, v.id AS version_id, v.version,
-       v.manifest
+       v.manifest, a.source
 FROM apps.apps a
 JOIN apps.app_versions v ON v.id = a.current_version_id
-WHERE a.source = 'registered' AND a.status = 'active' AND a.visibility = 'public' AND v.manifest ? 'installation'
+WHERE a.source IN ('registered', 'first_party') AND a.status = 'active' AND a.visibility = 'public'
+  AND v.manifest ? 'installation'
   AND (sqlc.narg(after)::uuid IS NULL OR a.id < sqlc.narg(after)::uuid)
 ORDER BY a.id DESC
 LIMIT @lim;
 
 -- name: CreateInstallation :one
-INSERT INTO apps.installations (app_id, app_version_id, scopes, events, installed_by)
-VALUES (@app_id, @app_version_id, @scopes, @events, @installed_by)
+INSERT INTO apps.installations (app_id, app_version_id, scopes, events, installed_by, via, configuration_version)
+VALUES (@app_id, @app_version_id, @scopes, @events, @installed_by, @via, sqlc.narg(configuration_version))
 RETURNING id;
 
 -- name: Installations :many
 -- The workspace's installations, the newest first, a page at a time, with their apps and the versions accepted.
 SELECT i.id, i.app_id, i.app_version_id, i.scopes, i.events, i.status, i.installed_by, i.created_at, i.updated_at,
-       i.suspended_at, a.slug, a.name, a.status AS app_status, a.verified, v.version, v.manifest
+       i.suspended_at, a.slug, a.name, a.status AS app_status, a.verified, v.version, v.manifest, i.via,
+       i.configuration_version, a.source
 FROM apps.installations i
 JOIN apps.apps a ON a.id = i.app_id
 JOIN apps.app_versions v ON v.id = i.app_version_id
@@ -470,7 +472,8 @@ LIMIT @lim;
 
 -- name: Installation :one
 SELECT i.id, i.app_id, i.app_version_id, i.scopes, i.events, i.status, i.installed_by, i.created_at, i.updated_at,
-       i.suspended_at, a.slug, a.name, a.status AS app_status, a.verified, v.version, v.manifest
+       i.suspended_at, a.slug, a.name, a.status AS app_status, a.verified, v.version, v.manifest, i.via,
+       i.configuration_version, a.source
 FROM apps.installations i
 JOIN apps.apps a ON a.id = i.app_id
 JOIN apps.app_versions v ON v.id = i.app_version_id
@@ -479,6 +482,35 @@ WHERE i.id = @id;
 -- name: Installed :one
 -- Whether the app is installed on the workspace.
 SELECT EXISTS (SELECT 1 FROM apps.installations WHERE app_id = @app_id)::boolean;
+
+-- name: InstalledVersion :one
+-- The version of the app the workspace's installation of it accepted: none when it isn't installed.
+SELECT v.version
+FROM apps.installations i
+JOIN apps.app_versions v ON v.id = i.app_version_id
+WHERE i.app_id = @app_id;
+
+-- name: InstalledApps :many
+-- The workspace's installed apps that are on: active, of an active app, by slug.
+SELECT a.slug
+FROM apps.installations i
+JOIN apps.apps a ON a.id = i.app_id
+WHERE i.status = 'active' AND a.status = 'active'
+ORDER BY a.slug;
+
+-- name: InstalledRequirements :many
+-- Every installation in the workspace with what its accepted version requires, by slug: what removing one asks.
+SELECT i.id, a.slug, a.name, COALESCE(ARRAY(SELECT r ->> 'app' FROM jsonb_array_elements(v.manifest -> 'requires') r),
+       '{}')::text[] AS requires
+FROM apps.installations i
+JOIN apps.apps a ON a.id = i.app_id
+JOIN apps.app_versions v ON v.id = i.app_version_id
+ORDER BY a.slug;
+
+-- name: LockInstallations :exec
+-- Holds the workspace's installations still while some are made or removed together: one install or removal at a
+-- time a workspace, so what's required is never removed under an install that needs it.
+SELECT pg_advisory_xact_lock(hashtextextended('apps.installations:' || current_setting('app.tenant_id'), 0));
 
 -- name: LockInstallation :one
 SELECT * FROM apps.installations WHERE id = @id FOR UPDATE;
@@ -490,7 +522,8 @@ WHERE id = @id;
 
 -- name: UpgradeInstallation :exec
 UPDATE apps.installations
-SET app_version_id = @app_version_id, scopes = @scopes, events = @events, updated_at = now()
+SET app_version_id = @app_version_id, scopes = @scopes, events = @events,
+    configuration_version = sqlc.narg(configuration_version), updated_at = now()
 WHERE id = @id;
 
 -- name: DeleteInstallation :execrows
@@ -498,8 +531,8 @@ DELETE FROM apps.installations WHERE id = @id;
 
 -- name: RequestInstall :one
 -- A member's request for an app, or the one already pending, which asking again finds: fresh says which.
-INSERT INTO apps.installation_requests (kind, app_id, app_version_id, requested_by)
-VALUES ('install', @app_id, @app_version_id, @requested_by)
+INSERT INTO apps.installation_requests (kind, app_id, app_version_id, requested_by, via)
+VALUES ('install', @app_id, @app_version_id, @requested_by, @via)
 ON CONFLICT (tenant_id, app_id) WHERE status = 'pending' AND kind = 'install'
 DO UPDATE SET updated_at = now()
 RETURNING id, (created_at = updated_at) AS fresh;

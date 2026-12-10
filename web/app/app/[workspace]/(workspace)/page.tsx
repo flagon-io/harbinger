@@ -3,7 +3,8 @@ import Link from "next/link";
 
 import { buttonVariants } from "@harbinger/ui/components/ui/button";
 
-import { aiPolicy, setupPlan, workspaceBySlug, type Workspace } from "@/lib/api";
+import { aiPolicy, availableApps, setupPlan, workspaceBySlug, type Workspace } from "@/lib/api";
+import { addAppsBase, type InstallableApp, inUse, usedByLine } from "@/lib/apps";
 import { planWords, type SetupPlan } from "@/lib/setup-plan";
 
 import { AssistantChat } from "../_assistant/assistant-chat";
@@ -16,9 +17,10 @@ export async function generateMetadata({ params }: PageProps<"/[workspace]">): P
   return res.ok ? { title: res.data.name } : res.status === 404 ? { title: "Page not found" } : {};
 }
 
-// What a workspace shows before any app adds to it: its name, your place in it, its setup plan (what it starts with
-// from the official catalog), or, for its owners and admins, the way to make one, and, where its members have the
-// assistant, Ask's chat in the page, the panel's own (AssistantChat), for getting set up. The layout has already
+// A workspace's own page: its name, your place in it, its apps (those installed, and the foundation apps one of them
+// uses), its setup plan (what it starts with from the official catalog), or, for its owners and admins, the way to
+// make one, and, where its members have the assistant, Ask's chat in the page, the panel's own (AssistantChat), for
+// getting set up. The layout has already
 // turned away anyone who isn't in it; loading.tsx stands in while it's asked for.
 export default async function WorkspaceHome({ params }: PageProps<"/[workspace]">) {
   const { workspace: slug } = await params;
@@ -26,16 +28,20 @@ export default async function WorkspaceHome({ params }: PageProps<"/[workspace]"
   if (!res.ok) {
     return null;
   }
-  const [policy, plan] = await Promise.all([aiPolicy(res.data.id), setupPlan(res.data.id)]);
+  const [policy, plan, apps] = await Promise.all([
+    aiPolicy(res.data.id),
+    setupPlan(res.data.id),
+    availableApps(res.data.id),
+  ]);
   return (
     <div className="flex flex-col gap-8">
       <div className="flex flex-col gap-2">
         <h1 className="type-heading text-3xl">{res.data.name}</h1>
         <p className="text-muted-foreground">
-          You&apos;re its {res.data.role}. Nothing&apos;s here yet: the apps you add will bring what a business works
-          with.
+          You&apos;re its {res.data.role}. The apps it adds bring what a business works with.
         </p>
       </div>
+      <AppsSection slug={res.data.slug} apps={apps.ok ? inUse(apps.data) : null} />
       <PlanSection workspace={res.data} plan={plan.ok ? plan.data : null} />
       {policy.ok && policy.data.assistant_available && (
         <section aria-labelledby="ask-heading" className="flex max-w-2xl flex-col gap-3 rounded-xl border p-4">
@@ -73,7 +79,7 @@ function PlanSection({ workspace, plan }: { workspace: Workspace; plan: SetupPla
           <p className="text-sm text-muted-foreground">
             {plan.start === "core"
               ? "The workspace starts from the core: apps can be added whenever it needs them."
-              : "Kept for when these apps are ready: nothing is installed yet."}
+              : "A plan installs nothing by itself: add its apps from Add apps when you're ready."}
           </p>
         </>
       ) : (
@@ -88,6 +94,44 @@ function PlanSection({ workspace, plan }: { workspace: Workspace; plan: SetupPla
           </Link>
         </div>
       )}
+    </section>
+  );
+}
+
+/**
+ * The workspace's apps: those installed, each linking to its screen, and the foundation apps one of them uses, saying
+ * which. None yet says so, with the way to add some. Unavailable, it's left out rather than shown wrong.
+ */
+function AppsSection({ slug, apps }: { slug: string; apps: InstallableApp[] | null }) {
+  if (apps === null) {
+    return null;
+  }
+  return (
+    <section aria-labelledby="apps-heading" className="flex max-w-2xl flex-col gap-3 rounded-xl border p-4">
+      <h2 id="apps-heading" className="type-heading text-xl">
+        Apps
+      </h2>
+      {apps.length === 0 ? (
+        <p className="text-muted-foreground">No apps are installed yet.</p>
+      ) : (
+        <ul className="flex flex-col divide-y">
+          {apps.map((a) => (
+            <li key={a.id} className="flex flex-col gap-0.5 py-2 first:pt-0 last:pb-0">
+              <Link href={addAppsBase(slug, a.slug)} className="font-medium underline-offset-4 hover:underline">
+                {a.name}
+              </Link>
+              <span className="text-sm text-muted-foreground">
+                {a.included ? `Included in every workspace. ${usedByLine(a.used_by)}` : a.description}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div>
+        <Link href={addAppsBase(slug)} className={buttonVariants({ variant: "outline", size: "sm" })}>
+          Add apps
+        </Link>
+      </div>
     </section>
   );
 }

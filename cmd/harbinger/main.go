@@ -60,6 +60,7 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/flagon-io/harbinger/internal/auth"
@@ -256,8 +257,8 @@ func (p platform) edge() server.Edge {
 	}
 	return server.Edge{Credentials: credentials{identity: p.identityClient, apps: p.appsClient,
 		tenants: p.tenantsClient},
-		Workspaces: p.tenantsClient, SignOns: p.identityClient, Limits: p.limits, Usage: p.usage, Remotes: remotes,
-		Gate: p.gate, Confirmations: p.identityClient}
+		Workspaces: p.tenantsClient, SignOns: p.identityClient, Apps: p.appsClient, Limits: p.limits, Usage: p.usage,
+		Remotes: remotes, Gate: p.gate, Confirmations: p.identityClient}
 }
 
 // teller is apps' way to email a person, and to say who people are (apps.Teller): the identity client. Everything apps
@@ -437,6 +438,9 @@ func serviceSource(svc service.Service) []migrate.Source {
 type target struct {
 	setting, url string
 	sources      []migrate.Source
+	// publishers are its services with data of their own the binary carries (service.Publisher), written once its
+	// migrations are.
+	publishers []service.Publisher
 }
 
 // targets are the databases to migrate: the shared one (DATABASE_OWNER_URL), with the platform's own schemas and every
@@ -456,12 +460,20 @@ func targets(getenv func(string) string, env config.Env) ([]target, error) {
 		if err != nil {
 			return nil, err
 		}
+		pub, publishes := svc.(service.Publisher)
 		if !ok {
 			shared.sources = append(shared.sources, serviceSource(svc)...)
+			if publishes {
+				shared.publishers = append(shared.publishers, pub)
+			}
 			continue
 		}
-		own = append(own, target{setting: config.ServiceSetting(svc.Name(), "DATABASE_OWNER_URL"), url: db.OwnerURL,
-			sources: append([]migrate.Source{ratelimit.Source(), securitylog.Source()}, serviceSource(svc)...)})
+		t := target{setting: config.ServiceSetting(svc.Name(), "DATABASE_OWNER_URL"), url: db.OwnerURL,
+			sources: append([]migrate.Source{ratelimit.Source(), securitylog.Source()}, serviceSource(svc)...)}
+		if publishes {
+			t.publishers = append(t.publishers, pub)
+		}
+		own = append(own, t)
 	}
 	return append([]target{shared}, own...), nil
 }
@@ -938,8 +950,30 @@ func runMigrate(ctx context.Context, getenv func(string) string) error {
 		if err := migrate.Up(ctx, log, t.url, t.sources); err != nil {
 			return fmt.Errorf("%s: %w", t.setting, err)
 		}
+		if err := publish(ctx, t); err != nil {
+			return fmt.Errorf("%s: %w", t.setting, err)
+		}
 		log.InfoContext(ctx, "migrated", "database", t.setting, "schemas", len(t.sources),
 			"database_host", database.HostKind(t.url))
+	}
+	return nil
+}
+
+// publish writes what t's services carry in the binary (service.Publisher) into its database, as its owner, once its
+// migrations are: Harbinger's own apps, into the apps registry.
+func publish(ctx context.Context, t target) error {
+	if len(t.publishers) == 0 {
+		return nil
+	}
+	conn, err := pgx.Connect(ctx, t.url)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = conn.Close(ctx) }()
+	for _, p := range t.publishers {
+		if err := p.Publish(ctx, conn); err != nil {
+			return err
+		}
 	}
 	return nil
 }

@@ -119,8 +119,8 @@ export function WorkspaceSidebar({
   );
 }
 
-// The workspace's pages, in groups (nav.ts): those built link to their page, and those to come say Soon, Add apps among
-// them until the marketplace is built; the way into its settings below them, landing on their first page.
+// The workspace's pages, in groups (nav.ts): those built link to their page, and those to come say Soon; the way into
+// its settings below them, landing on their first page.
 // That's a step into the settings rather than a page, so on a phone the sheet stays open, the settings' pages coming
 // in it. data-swap-focus: what someone who came back out of the settings lands on.
 function WorkspaceNav({ slug, pathname, onNavigate }: { slug: string; pathname: string; onNavigate: () => void }) {

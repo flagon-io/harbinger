@@ -22,6 +22,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/entitlements"
 	"github.com/flagon-io/harbinger/internal/seed"
 	"github.com/flagon-io/harbinger/internal/typeid"
+	"github.com/flagon-io/harbinger/services/apps"
 	"github.com/flagon-io/harbinger/services/billing"
 	"github.com/flagon-io/harbinger/services/tenants"
 )
@@ -244,6 +245,12 @@ func TestBillingOff(t *testing.T) {
 	e := a.entitlementsOf(alice, acme)
 	if limit, _ := membersLimit(e); limit != "none" || e.PastAllowance != entitlements.Unlimited {
 		t.Errorf("entitlements without billing: members %s, past the allowance %s", limit, e.PastAllowance)
+	}
+	// A new workspace has every foundation app on, and nothing installed; so does the other one.
+	for _, w := range []tenants.Workspace{acme, globex} {
+		if got := a.entitlementsOf(alice, w).Apps; !slices.Equal(got, apps.FoundationApps()) {
+			t.Errorf("%s's apps on: %v, want every foundation app", w.Name, got)
+		}
 	}
 	for _, al := range e.Allowances {
 		if al.Monthly != nil {

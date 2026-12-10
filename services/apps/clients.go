@@ -320,7 +320,7 @@ func checkDocument(clientID string, body []byte) (document, manifest.Manifest, e
 	m := manifest.Manifest{ManifestVersion: manifest.Version, Slug: metadataSlug(clientID), Name: doc.ClientName,
 		Version: hex.EncodeToString(sum[:8]),
 		OAuth:   &manifest.OAuth{RedirectURIs: doc.RedirectURIs, TokenEndpointAuthMethod: "none"}}
-	err := m.Validate(manifest.Default())
+	err := m.Validate(registries())
 	return doc, m, err
 }
 

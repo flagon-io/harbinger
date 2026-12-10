@@ -22,7 +22,7 @@ export const workspaceGroups: readonly NavGroup<LucideIcon>[] = [
     id: "workspace",
     entries: [
       { id: "overview", label: "Overview", icon: LayoutDashboardIcon, to: { path: "" } },
-      { id: "add-apps", label: "Add apps", icon: BlocksIcon },
+      { id: "add-apps", label: "Add apps", icon: BlocksIcon, to: { path: "apps" } },
     ],
   },
   // Who's in the workspace: its members and how they join, then teams of them.

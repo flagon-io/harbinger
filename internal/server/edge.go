@@ -71,6 +71,10 @@ import (
 //     without one that's good, 401 asking for it. An operator acts in a workspace by an operation naming it: the edge
 //     makes it the tenant by their roles, never a membership, and the service's queries run in it as a member's do.
 //
+//   - Apps: an operation that's part of one of Harbinger's own apps (httpapi.App) answers only in a workspace that has
+//     it on, foundation apps always (Apps): anywhere else 404, as for a workspace the caller can't reach, and 503 while
+//     it can't tell. Installing the app switches its operations on; removing it switches them off.
+//
 //   - How much: every operation counts against Limits, the general rate limit, per user, whichever their credential
 //     (so making tokens buys no more), per workspace for a workspace's own tokens, all of them together, else per
 //     client network, and every answer says where the caller stands (RateLimit-Policy, RateLimit). Past it, 429 with
@@ -104,6 +108,9 @@ type Edge struct {
 	Gate *sudogate.Gate
 	// Confirmations checks an operator's confirmation of an action. Nil: every operator action is refused.
 	Confirmations auth.Confirmations
+	// Apps says whether a workspace has an app on, for an app's operations (httpapi.App). Nil: no app's operation
+	// answers anywhere.
+	Apps auth.Apps
 	// Remotes are the services that run in another process, by name: their operations are registered here, so the
 	// document is whole, and forwarded there.
 	Remotes map[string]Remote
@@ -219,10 +226,36 @@ func (e Edge) middleware(api huma.API) func(huma.Context, func(huma.Context)) {
 				_ = huma.WriteErr(api, hctx, status, msg)
 				return
 			}
+			if app := httpapi.AppOf(hctx.Operation()); app != "" && !asserted {
+				if status, msg := e.appOn(ctx, app); status != 0 {
+					if status == http.StatusServiceUnavailable {
+						hctx.SetHeader("Retry-After", "1")
+					}
+					_ = huma.WriteErr(api, hctx, status, msg)
+					return
+				}
+			}
 			e.meter(ctx, asserted)
 		}
 		next(huma.WithContext(hctx, ctx))
 	}
+}
+
+// appOn checks the request's workspace has app on, returning the status and message refusing it, or 0: 404 without
+// it, as for a workspace the caller can't reach, and 503 while Apps can't tell.
+func (e Edge) appOn(ctx context.Context, app string) (int, string) {
+	t, ok := tenancy.FromContext(ctx)
+	if !ok || e.Apps == nil {
+		return http.StatusNotFound, "There's no such app in this workspace."
+	}
+	on, err := e.Apps.Installed(ctx, t, app)
+	switch {
+	case err != nil:
+		return http.StatusServiceUnavailable, "Apps can't be reached right now. Try again in a moment."
+	case !on:
+		return http.StatusNotFound, "There's no such app in this workspace: an owner or admin adds it from Add apps."
+	}
+	return 0, ""
 }
 
 // meter counts a request acting in a workspace against its requests meter: one by a token or an app, the REST API's
@@ -287,6 +320,10 @@ func requireSecurity(_ *huma.OpenAPI, op *huma.Operation) {
 	if req.Takes(credential.OperatorSession) && !operator && !strings.HasPrefix(op.Path, httpapi.OperatorSessionsPath) {
 		panic("server: operation " + op.OperationID + " takes an operator session outside " + httpapi.OperatorPath +
 			": put it there")
+	}
+	if httpapi.AppOf(op) != "" && !inWorkspace(op) {
+		panic("server: operation " + op.OperationID + " is part of an app: it needs {workspaceId} in its path, " +
+			"since an app is on in a workspace")
 	}
 	if !inWorkspace(op) && req.Takes(credential.WorkspaceAccessToken) {
 		panic("server: operation " + op.OperationID + " takes a workspace access token outside a workspace: it " +

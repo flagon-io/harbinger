@@ -728,17 +728,19 @@ func (q *Queries) CreateDraft(ctx context.Context, arg CreateDraftParams) (AppsA
 }
 
 const createInstallation = `-- name: CreateInstallation :one
-INSERT INTO apps.installations (app_id, app_version_id, scopes, events, installed_by)
-VALUES ($1, $2, $3, $4, $5)
+INSERT INTO apps.installations (app_id, app_version_id, scopes, events, installed_by, via, configuration_version)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
 RETURNING id
 `
 
 type CreateInstallationParams struct {
-	AppID        uuid.UUID
-	AppVersionID uuid.UUID
-	Scopes       []string
-	Events       []string
-	InstalledBy  uuid.UUID
+	AppID                uuid.UUID
+	AppVersionID         uuid.UUID
+	Scopes               []string
+	Events               []string
+	InstalledBy          uuid.UUID
+	Via                  string
+	ConfigurationVersion *int32
 }
 
 func (q *Queries) CreateInstallation(ctx context.Context, arg CreateInstallationParams) (uuid.UUID, error) {
@@ -748,6 +750,8 @@ func (q *Queries) CreateInstallation(ctx context.Context, arg CreateInstallation
 		arg.Scopes,
 		arg.Events,
 		arg.InstalledBy,
+		arg.Via,
+		arg.ConfigurationVersion,
 	)
 	var id uuid.UUID
 	err := row.Scan(&id)
@@ -1010,10 +1014,10 @@ func (q *Queries) ForgetMetadata(ctx context.Context, clientID string) error {
 const installableApp = `-- name: InstallableApp :one
 
 SELECT a.id, a.slug, a.name, a.owner_kind, a.owner_id, a.visibility, a.verified, v.id AS version_id, v.version,
-       v.manifest
+       v.manifest, a.source
 FROM apps.apps a
 JOIN apps.app_versions v ON v.id = a.current_version_id
-WHERE a.slug = $1 AND a.source = 'registered' AND a.status = 'active'
+WHERE a.slug = $1 AND a.source IN ('registered', 'first_party') AND a.status = 'active'
 `
 
 type InstallableAppRow struct {
@@ -1027,10 +1031,11 @@ type InstallableAppRow struct {
 	VersionID  uuid.UUID
 	Version    string
 	Manifest   []byte
+	Source     string
 }
 
 // Installations (installations.go): in a workspace's tenant (database.InTenant), or as the app they're of (asApp).
-// An active registered app with a published version, by its slug.
+// An active app a workspace may install with a published version, registered or first-party, by its slug.
 func (q *Queries) InstallableApp(ctx context.Context, slug string) (InstallableAppRow, error) {
 	row := q.db.QueryRow(ctx, installableApp, slug)
 	var i InstallableAppRow
@@ -1045,16 +1050,17 @@ func (q *Queries) InstallableApp(ctx context.Context, slug string) (InstallableA
 		&i.VersionID,
 		&i.Version,
 		&i.Manifest,
+		&i.Source,
 	)
 	return i, err
 }
 
 const installableAppByID = `-- name: InstallableAppByID :one
 SELECT a.id, a.slug, a.name, a.owner_kind, a.owner_id, a.visibility, a.verified, v.id AS version_id, v.version,
-       v.manifest
+       v.manifest, a.source
 FROM apps.apps a
 JOIN apps.app_versions v ON v.id = a.current_version_id
-WHERE a.id = $1 AND a.source = 'registered' AND a.status = 'active'
+WHERE a.id = $1 AND a.source IN ('registered', 'first_party') AND a.status = 'active'
 `
 
 type InstallableAppByIDRow struct {
@@ -1068,6 +1074,7 @@ type InstallableAppByIDRow struct {
 	VersionID  uuid.UUID
 	Version    string
 	Manifest   []byte
+	Source     string
 }
 
 func (q *Queries) InstallableAppByID(ctx context.Context, id uuid.UUID) (InstallableAppByIDRow, error) {
@@ -1084,13 +1091,15 @@ func (q *Queries) InstallableAppByID(ctx context.Context, id uuid.UUID) (Install
 		&i.VersionID,
 		&i.Version,
 		&i.Manifest,
+		&i.Source,
 	)
 	return i, err
 }
 
 const installation = `-- name: Installation :one
 SELECT i.id, i.app_id, i.app_version_id, i.scopes, i.events, i.status, i.installed_by, i.created_at, i.updated_at,
-       i.suspended_at, a.slug, a.name, a.status AS app_status, a.verified, v.version, v.manifest
+       i.suspended_at, a.slug, a.name, a.status AS app_status, a.verified, v.version, v.manifest, i.via,
+       i.configuration_version, a.source
 FROM apps.installations i
 JOIN apps.apps a ON a.id = i.app_id
 JOIN apps.app_versions v ON v.id = i.app_version_id
@@ -1098,22 +1107,25 @@ WHERE i.id = $1
 `
 
 type InstallationRow struct {
-	ID           uuid.UUID
-	AppID        uuid.UUID
-	AppVersionID uuid.UUID
-	Scopes       []string
-	Events       []string
-	Status       string
-	InstalledBy  uuid.UUID
-	CreatedAt    time.Time
-	UpdatedAt    time.Time
-	SuspendedAt  *time.Time
-	Slug         string
-	Name         string
-	AppStatus    string
-	Verified     bool
-	Version      string
-	Manifest     []byte
+	ID                   uuid.UUID
+	AppID                uuid.UUID
+	AppVersionID         uuid.UUID
+	Scopes               []string
+	Events               []string
+	Status               string
+	InstalledBy          uuid.UUID
+	CreatedAt            time.Time
+	UpdatedAt            time.Time
+	SuspendedAt          *time.Time
+	Slug                 string
+	Name                 string
+	AppStatus            string
+	Verified             bool
+	Version              string
+	Manifest             []byte
+	Via                  string
+	ConfigurationVersion *int32
+	Source               string
 }
 
 func (q *Queries) Installation(ctx context.Context, id uuid.UUID) (InstallationRow, error) {
@@ -1136,6 +1148,9 @@ func (q *Queries) Installation(ctx context.Context, id uuid.UUID) (InstallationR
 		&i.Verified,
 		&i.Version,
 		&i.Manifest,
+		&i.Via,
+		&i.ConfigurationVersion,
+		&i.Source,
 	)
 	return i, err
 }
@@ -1193,7 +1208,8 @@ func (q *Queries) InstallationRequest(ctx context.Context, id uuid.UUID) (Instal
 
 const installations = `-- name: Installations :many
 SELECT i.id, i.app_id, i.app_version_id, i.scopes, i.events, i.status, i.installed_by, i.created_at, i.updated_at,
-       i.suspended_at, a.slug, a.name, a.status AS app_status, a.verified, v.version, v.manifest
+       i.suspended_at, a.slug, a.name, a.status AS app_status, a.verified, v.version, v.manifest, i.via,
+       i.configuration_version, a.source
 FROM apps.installations i
 JOIN apps.apps a ON a.id = i.app_id
 JOIN apps.app_versions v ON v.id = i.app_version_id
@@ -1208,22 +1224,25 @@ type InstallationsParams struct {
 }
 
 type InstallationsRow struct {
-	ID           uuid.UUID
-	AppID        uuid.UUID
-	AppVersionID uuid.UUID
-	Scopes       []string
-	Events       []string
-	Status       string
-	InstalledBy  uuid.UUID
-	CreatedAt    time.Time
-	UpdatedAt    time.Time
-	SuspendedAt  *time.Time
-	Slug         string
-	Name         string
-	AppStatus    string
-	Verified     bool
-	Version      string
-	Manifest     []byte
+	ID                   uuid.UUID
+	AppID                uuid.UUID
+	AppVersionID         uuid.UUID
+	Scopes               []string
+	Events               []string
+	Status               string
+	InstalledBy          uuid.UUID
+	CreatedAt            time.Time
+	UpdatedAt            time.Time
+	SuspendedAt          *time.Time
+	Slug                 string
+	Name                 string
+	AppStatus            string
+	Verified             bool
+	Version              string
+	Manifest             []byte
+	Via                  string
+	ConfigurationVersion *int32
+	Source               string
 }
 
 // The workspace's installations, the newest first, a page at a time, with their apps and the versions accepted.
@@ -1253,6 +1272,9 @@ func (q *Queries) Installations(ctx context.Context, arg InstallationsParams) ([
 			&i.Verified,
 			&i.Version,
 			&i.Manifest,
+			&i.Via,
+			&i.ConfigurationVersion,
+			&i.Source,
 		); err != nil {
 			return nil, err
 		}
@@ -1274,6 +1296,92 @@ func (q *Queries) Installed(ctx context.Context, appID uuid.UUID) (bool, error) 
 	var column_1 bool
 	err := row.Scan(&column_1)
 	return column_1, err
+}
+
+const installedApps = `-- name: InstalledApps :many
+SELECT a.slug
+FROM apps.installations i
+JOIN apps.apps a ON a.id = i.app_id
+WHERE i.status = 'active' AND a.status = 'active'
+ORDER BY a.slug
+`
+
+// The workspace's installed apps that are on: active, of an active app, by slug.
+func (q *Queries) InstalledApps(ctx context.Context) ([]string, error) {
+	rows, err := q.db.Query(ctx, installedApps)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var slug string
+		if err := rows.Scan(&slug); err != nil {
+			return nil, err
+		}
+		items = append(items, slug)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const installedRequirements = `-- name: InstalledRequirements :many
+SELECT i.id, a.slug, a.name, COALESCE(ARRAY(SELECT r ->> 'app' FROM jsonb_array_elements(v.manifest -> 'requires') r),
+       '{}')::text[] AS requires
+FROM apps.installations i
+JOIN apps.apps a ON a.id = i.app_id
+JOIN apps.app_versions v ON v.id = i.app_version_id
+ORDER BY a.slug
+`
+
+type InstalledRequirementsRow struct {
+	ID       uuid.UUID
+	Slug     string
+	Name     string
+	Requires []string
+}
+
+// Every installation in the workspace with what its accepted version requires, by slug: what removing one asks.
+func (q *Queries) InstalledRequirements(ctx context.Context) ([]InstalledRequirementsRow, error) {
+	rows, err := q.db.Query(ctx, installedRequirements)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []InstalledRequirementsRow
+	for rows.Next() {
+		var i InstalledRequirementsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Slug,
+			&i.Name,
+			&i.Requires,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const installedVersion = `-- name: InstalledVersion :one
+SELECT v.version
+FROM apps.installations i
+JOIN apps.app_versions v ON v.id = i.app_version_id
+WHERE i.app_id = $1
+`
+
+// The version of the app the workspace's installation of it accepted: none when it isn't installed.
+func (q *Queries) InstalledVersion(ctx context.Context, appID uuid.UUID) (string, error) {
+	row := q.db.QueryRow(ctx, installedVersion, appID)
+	var version string
+	err := row.Scan(&version)
+	return version, err
 }
 
 const liveAccessToken = `-- name: LiveAccessToken :one
@@ -1510,7 +1618,7 @@ func (q *Queries) LockDraft(ctx context.Context, appID uuid.UUID) (AppsAppVersio
 }
 
 const lockInstallation = `-- name: LockInstallation :one
-SELECT tenant_id, id, app_id, app_version_id, scopes, events, status, installed_by, created_at, updated_at, suspended_at FROM apps.installations WHERE id = $1 FOR UPDATE
+SELECT tenant_id, id, app_id, app_version_id, scopes, events, status, installed_by, created_at, updated_at, suspended_at, via, configuration_version FROM apps.installations WHERE id = $1 FOR UPDATE
 `
 
 func (q *Queries) LockInstallation(ctx context.Context, id uuid.UUID) (AppsInstallation, error) {
@@ -1528,12 +1636,14 @@ func (q *Queries) LockInstallation(ctx context.Context, id uuid.UUID) (AppsInsta
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.SuspendedAt,
+		&i.Via,
+		&i.ConfigurationVersion,
 	)
 	return i, err
 }
 
 const lockInstallationRequest = `-- name: LockInstallationRequest :one
-SELECT tenant_id, id, kind, app_id, app_version_id, installation_id, requested_by, status, decided_by, decided_at, created_at, updated_at FROM apps.installation_requests WHERE id = $1 AND status = 'pending' FOR UPDATE
+SELECT tenant_id, id, kind, app_id, app_version_id, installation_id, requested_by, status, decided_by, decided_at, created_at, updated_at, via FROM apps.installation_requests WHERE id = $1 AND status = 'pending' FOR UPDATE
 `
 
 func (q *Queries) LockInstallationRequest(ctx context.Context, id uuid.UUID) (AppsInstallationRequest, error) {
@@ -1552,8 +1662,20 @@ func (q *Queries) LockInstallationRequest(ctx context.Context, id uuid.UUID) (Ap
 		&i.DecidedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Via,
 	)
 	return i, err
+}
+
+const lockInstallations = `-- name: LockInstallations :exec
+SELECT pg_advisory_xact_lock(hashtextextended('apps.installations:' || current_setting('app.tenant_id'), 0))
+`
+
+// Holds the workspace's installations still while some are made or removed together: one install or removal at a
+// time a workspace, so what's required is never removed under an install that needs it.
+func (q *Queries) LockInstallations(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, lockInstallations)
+	return err
 }
 
 const lockRefreshToken = `-- name: LockRefreshToken :one
@@ -1924,10 +2046,11 @@ func (q *Queries) PersonGrants(ctx context.Context) ([]PersonGrantsRow, error) {
 
 const publicApps = `-- name: PublicApps :many
 SELECT a.id, a.slug, a.name, a.owner_kind, a.owner_id, a.visibility, a.verified, v.id AS version_id, v.version,
-       v.manifest
+       v.manifest, a.source
 FROM apps.apps a
 JOIN apps.app_versions v ON v.id = a.current_version_id
-WHERE a.source = 'registered' AND a.status = 'active' AND a.visibility = 'public' AND v.manifest ? 'installation'
+WHERE a.source IN ('registered', 'first_party') AND a.status = 'active' AND a.visibility = 'public'
+  AND v.manifest ? 'installation'
   AND ($1::uuid IS NULL OR a.id < $1::uuid)
 ORDER BY a.id DESC
 LIMIT $2
@@ -1949,9 +2072,10 @@ type PublicAppsRow struct {
 	VersionID  uuid.UUID
 	Version    string
 	Manifest   []byte
+	Source     string
 }
 
-// The apps any workspace may install, the newest first, a page at a time.
+// The apps any workspace may install, first-party and registered, the newest first, a page at a time.
 func (q *Queries) PublicApps(ctx context.Context, arg PublicAppsParams) ([]PublicAppsRow, error) {
 	rows, err := q.db.Query(ctx, publicApps, arg.After, arg.Lim)
 	if err != nil {
@@ -1972,6 +2096,7 @@ func (q *Queries) PublicApps(ctx context.Context, arg PublicAppsParams) ([]Publi
 			&i.VersionID,
 			&i.Version,
 			&i.Manifest,
+			&i.Source,
 		); err != nil {
 			return nil, err
 		}
@@ -2305,8 +2430,8 @@ func (q *Queries) RemoveGrantWorkspace(ctx context.Context, tenantID uuid.UUID) 
 }
 
 const requestInstall = `-- name: RequestInstall :one
-INSERT INTO apps.installation_requests (kind, app_id, app_version_id, requested_by)
-VALUES ('install', $1, $2, $3)
+INSERT INTO apps.installation_requests (kind, app_id, app_version_id, requested_by, via)
+VALUES ('install', $1, $2, $3, $4)
 ON CONFLICT (tenant_id, app_id) WHERE status = 'pending' AND kind = 'install'
 DO UPDATE SET updated_at = now()
 RETURNING id, (created_at = updated_at) AS fresh
@@ -2316,6 +2441,7 @@ type RequestInstallParams struct {
 	AppID        uuid.UUID
 	AppVersionID uuid.UUID
 	RequestedBy  *uuid.UUID
+	Via          string
 }
 
 type RequestInstallRow struct {
@@ -2325,7 +2451,12 @@ type RequestInstallRow struct {
 
 // A member's request for an app, or the one already pending, which asking again finds: fresh says which.
 func (q *Queries) RequestInstall(ctx context.Context, arg RequestInstallParams) (RequestInstallRow, error) {
-	row := q.db.QueryRow(ctx, requestInstall, arg.AppID, arg.AppVersionID, arg.RequestedBy)
+	row := q.db.QueryRow(ctx, requestInstall,
+		arg.AppID,
+		arg.AppVersionID,
+		arg.RequestedBy,
+		arg.Via,
+	)
 	var i RequestInstallRow
 	err := row.Scan(&i.ID, &i.Fresh)
 	return i, err
@@ -2572,15 +2703,17 @@ func (q *Queries) UpdateDraft(ctx context.Context, arg UpdateDraftParams) (AppsA
 
 const upgradeInstallation = `-- name: UpgradeInstallation :exec
 UPDATE apps.installations
-SET app_version_id = $1, scopes = $2, events = $3, updated_at = now()
-WHERE id = $4
+SET app_version_id = $1, scopes = $2, events = $3,
+    configuration_version = $4, updated_at = now()
+WHERE id = $5
 `
 
 type UpgradeInstallationParams struct {
-	AppVersionID uuid.UUID
-	Scopes       []string
-	Events       []string
-	ID           uuid.UUID
+	AppVersionID         uuid.UUID
+	Scopes               []string
+	Events               []string
+	ConfigurationVersion *int32
+	ID                   uuid.UUID
 }
 
 func (q *Queries) UpgradeInstallation(ctx context.Context, arg UpgradeInstallationParams) error {
@@ -2588,6 +2721,7 @@ func (q *Queries) UpgradeInstallation(ctx context.Context, arg UpgradeInstallati
 		arg.AppVersionID,
 		arg.Scopes,
 		arg.Events,
+		arg.ConfigurationVersion,
 		arg.ID,
 	)
 	return err

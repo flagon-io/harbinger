@@ -5,7 +5,7 @@ description:
   extensions grow out of the same registry.
 kind: explanation
 owner: "@syntaqx"
-reviewed: 2026-12-08
+reviewed: 2026-12-10
 ---
 
 Phase 1 is built, and so are phase 2's developer surface and installations
@@ -223,10 +223,23 @@ What validation enforces, at publish and again at load:
 - `connect_origins` lists every origin an extension may talk to. It's shown at install, and it becomes the bundle's
   `connect-src` ([Hosted UI extensions](#hosted-ui-extensions)).
 
+Three more sections, read now, describe how an app installs and how it's listed:
+
+- `requires`: the apps it builds on, each `{"app": "<slug>", "version": ">=N"}`, installed with it. Any app may
+  require Harbinger's own apps, never a bundle, itself, or an app the registry doesn't have; a range no version
+  satisfies is refused. Every manifest is validated against the same registries, Harbinger's and anyone's.
+- `configuration`: `{"version": N}`, the version of the configuration it installs as data. An installation records
+  it. What a configuration holds is the objects and fields design's
+  ([open work](open-work.md#the-foundations-designs)); until it lands, installing one records the version and applies
+  nothing.
+- `listing`: who it's for (`audience`, a sentence), what installing it adds (`adds.objects`, `adds.pages`) and the tags
+  that match it to a business (`tags.activities`, `tags.sizes`, `tags.sells`, by the official catalog's slugs).
+
 The `crm.*` scopes, events and extension points above are an app's, which phase 3 registers: until then a manifest
-naming them is refused. Phase 1 reads only `manifest_version`, `slug`, `name`, `oauth` and the links. The rest of the schema is defined now,
-so manifests written later don't need a new version for these sections. A manifest with a section its
-`manifest_version` doesn't define is refused.
+naming them is refused. Today the identity, the links, `oauth`, `installation`, `requires`, `configuration` and
+`listing` are read. The rest of the schema is defined now, so manifests written later don't need a new version for
+these sections. A manifest with a section its `manifest_version` doesn't define is refused; a section added to version
+1 later (an app's offline sync scope, say) is additive, since every manifest written before stays valid.
 
 ### The data model
 
@@ -792,6 +805,11 @@ public one is listed, found and installed from a listing, and how Harbinger's ow
   row-level security. The install screen names the workspace that owns the app (`workspace_name`, which apps asks
   tenants for, `POST /workspace-names`). A token holding `installations:read` or `installations:write` does what the
   person's session would, as their role allows.
+- **Requirements** (built). An app registered by its team may require Harbinger's own apps (`requires` on
+  `POST /workspaces/{workspaceId}/apps` and `PATCH /apps/{appId}`, with an `installation` section). Installing it
+  installs those the workspace lacks, each its own installation, and removing one an installed app requires is 409;
+  [Harbinger's own apps](marketplace.md#built-so-far) install the same way. Installing and asking take `via`
+  (`marketplace` from Add apps, `link` by default), which the installation keeps.
 - **Owners and admins hear of it** (built). An install, a member's request (once, however often they ask), and a new
   version asking for more each email the workspace's owners and admins, whom tenants' roster names (`POST /rosters`'
   `manager_ids`), through identity, once the change commits: security mail, which always goes. So no admin, nor

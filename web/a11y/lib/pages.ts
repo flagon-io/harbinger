@@ -173,6 +173,13 @@ export const productRoutes: Record<string, Say> = {
   ),
   // Its maximum token lifetime, for its owner, the member: none set, the form to set one.
   "/[workspace]/settings/token-lifetime": visit(`/${workspace}/settings/token-lifetime`, "member"),
+  // Add apps, for its owner, the member: Harbinger's bundles, apps and those included in every workspace.
+  "/[workspace]/apps": visit(`/${workspace}/apps`, "member"),
+  // An app's install screen, and a foundation app's, which has nothing to install.
+  "/[workspace]/apps/[appSlug]": [
+    { path: `/${workspace}/apps/quotes`, as: "member" },
+    { path: `/${workspace}/apps/contacts`, as: "member", state: "included in every workspace" },
+  ],
   "/[workspace]/members": visit(`/${workspace}/members`, "member"),
   "/[workspace]/members/invitations": visit(`/${workspace}/members/invitations`, "member"),
   // For its owner, the member: none added yet, and with the dialog to add one open over it.
