@@ -43,6 +43,7 @@ export const appTopLevel: ReadonlySet<string> = new Set([
   "apple-icon",
   "apps",
   "brand",
+  "connections",
   "home",
   "icon",
   "icons",
@@ -154,6 +155,8 @@ export type Permission =
   | "manageTeams"
   | "manageObjects"
   | "manageAccessTokens";
+  | "manageAccessTokens"
+  | "manageConnections";
 
 const PERMISSIONS: Record<Role, readonly Permission[]> = {
   owner: [
@@ -166,8 +169,10 @@ const PERMISSIONS: Record<Role, readonly Permission[]> = {
     "manageTeams",
     "manageObjects",
     "manageAccessTokens",
+    "manageConnections",
   ],
   admin: ["manageMembers", "rename", "seeDomains", "manageTeams", "manageObjects", "manageAccessTokens"],
+  admin: ["manageMembers", "rename", "seeDomains", "manageTeams", "manageAccessTokens", "manageConnections"],
   member: [],
 };
 
@@ -176,6 +181,24 @@ const ROLES: readonly Role[] = ["owner", "admin", "member"];
 /** Whether someone with this role has p. A role www doesn't know has nothing. */
 export function can(role: string, p: Permission): boolean {
   return Object.hasOwn(PERMISSIONS, role) && PERMISSIONS[role as Role].includes(p);
+}
+
+/**
+ * Who has something on a page beyond being told who to ask: every member, owners and admins, or owners alone. Each
+ * page of a workspace says its own, as the page decides it, so lists of places (the command palette) offer only
+ * what's there for the person.
+ */
+export type Audience = "everyone" | "managers" | "owners";
+
+/** Whether someone with this role is in a page's audience: no audience is everyone; a role unknown here is in none. */
+export function reaches(role: string, who: Audience = "everyone"): boolean {
+  if (who === "owners") {
+    return role === "owner";
+  }
+  if (who === "managers") {
+    return role === "owner" || role === "admin";
+  }
+  return Object.hasOwn(PERMISSIONS, role);
 }
 
 /** Whether someone with this role may give the role `to`, or change or remove someone who has `from`. */

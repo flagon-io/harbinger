@@ -25,6 +25,7 @@ func (s *Service) Internal() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST "+tenantsclient.MembershipPath, s.membershipEndpoint)
 	mux.HandleFunc("POST "+events.FeedPath, s.events.Feed)
+	mux.HandleFunc("POST "+tenantsclient.WorkspacePurgesPath, s.confirmPurgeEndpoint)
 	mux.HandleFunc("POST "+tenantsclient.PlanPath, s.planEndpoint)
 	mux.HandleFunc("POST "+tenantsclient.StandingsPath, s.standingEndpoint)
 	mux.HandleFunc("POST "+tenantsclient.RosterPath, s.rosterEndpoint)

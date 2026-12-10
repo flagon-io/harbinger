@@ -110,6 +110,30 @@ DELETE FROM sales.deal_contacts WHERE deal_id = @deal_id;
 -- name: AddDealContact :exec
 INSERT INTO sales.deal_contacts (deal_id, contact_id, position) VALUES (@deal_id, @contact_id, @position);
 
+-- name: SeedPipeline :execrows
+-- A seeded pipeline (internal/seed), as written: made when it's missing; with reset, put back over whatever was
+-- changed since, out of the trash. Otherwise nothing changes, and no row is affected.
+INSERT INTO sales.pipelines AS p (id, name, stages, create_digest)
+VALUES (@id, @name, @stages, @create_digest)
+ON CONFLICT (tenant_id, id) DO UPDATE
+SET name = EXCLUDED.name, stages = EXCLUDED.stages, deleted_at = NULL, updated_by = NULL, version = p.version + 1,
+    updated_at = now(), change_xid = pg_current_xact_id()
+WHERE @reset::boolean;
+
+-- name: SeedDeal :execrows
+-- A seeded deal, as SeedPipeline seeds the pipeline.
+INSERT INTO sales.deals AS d (id, name, pipeline_id, stage, value_amount, value_currency, expected_close_on,
+  customer_id, owner_id, description, create_digest)
+VALUES (@id, @name, @pipeline_id, @stage, sqlc.narg(value_amount), sqlc.narg(value_currency),
+  sqlc.narg(expected_close_on), sqlc.narg(customer_id), sqlc.narg(owner_id), sqlc.narg(description), @create_digest)
+ON CONFLICT (tenant_id, id) DO UPDATE
+SET name = EXCLUDED.name, pipeline_id = EXCLUDED.pipeline_id, stage = EXCLUDED.stage,
+    value_amount = EXCLUDED.value_amount, value_currency = EXCLUDED.value_currency,
+    expected_close_on = EXCLUDED.expected_close_on, customer_id = EXCLUDED.customer_id, owner_id = EXCLUDED.owner_id,
+    description = EXCLUDED.description, custom_fields = '{}', stage_changed_at = now(), deleted_at = NULL,
+    updated_by = NULL, version = d.version + 1, updated_at = now(), change_xid = pg_current_xact_id()
+WHERE @reset::boolean;
+
 -- name: ExportPipelines :many
 -- A page of the workspace's pipelines for its export, after the cursor's.
 SELECT * FROM sales.pipelines

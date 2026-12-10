@@ -17,6 +17,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/fetch"
 	"github.com/flagon-io/harbinger/internal/idempotency"
 	"github.com/flagon-io/harbinger/internal/mail"
+	"github.com/flagon-io/harbinger/internal/signing"
 )
 
 // Name is the service's name and its schema's.
@@ -37,6 +38,9 @@ type Service struct {
 	keys      *idempotency.Keys
 	// layout is where its emails link to (WithLayout): until it's set, composing one panics.
 	layout mail.Layout
+	// signer signs calls to apps' tools (WithSigner), and poster sends them (tools.go).
+	signer *signing.Signer
+	poster Poster
 }
 
 // WithLayout returns the service composing its emails on l: their links and wordmark on www in its environment.
@@ -48,7 +52,8 @@ func (s *Service) WithLayout(l mail.Layout) *Service {
 // New returns the service, querying through pool as the app role, and fetching clients' metadata documents through
 // the guarded fetcher.
 func New(pool *pgxpool.Pool) *Service {
-	return &Service{pool: pool, fetch: fetch.New(MaxDocument, FetchTimeout), keys: idempotency.New(pool, Name)}
+	return &Service{pool: pool, fetch: fetch.New(MaxDocument, FetchTimeout), keys: idempotency.New(pool, Name),
+		poster: fetch.New(MaxToolResponse, ToolTimeout)}
 }
 
 // WithFetcher returns the service fetching metadata documents through g instead: a test's fixtures.
@@ -76,5 +81,7 @@ func (s *Service) Register(api huma.API) {
 	s.registerApps(api)
 	s.registerClientSecrets(api)
 	s.registerInstallations(api)
+	s.registerListings(api)
+	s.registerTools(api)
 	s.registerSetup(api)
 }

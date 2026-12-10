@@ -24,6 +24,7 @@ import { cn } from "@harbinger/ui/lib/utils";
 
 import { signOut } from "@/app/actions";
 import { type Account, initials } from "@/lib/account";
+import { forgetRecentsHere } from "@/lib/recents";
 
 export type { Account };
 
@@ -76,6 +77,7 @@ export function AccountButton({ account, docs }: { account: Account; docs: strin
           disabled={pending}
           onClick={() => {
             analytics.reset();
+            forgetRecentsHere();
             start(() => signOut());
           }}
         >

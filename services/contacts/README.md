@@ -9,6 +9,7 @@ app in every way: its own service and schema, and a client ([`client`](client/cl
 | Contacts, their emails and phones                 | [`migrations/00001_contacts.sql`](migrations/00001_contacts.sql), under forced row-level security |
 | The operations, under `/workspaces/{id}/contacts` | [`contacts.go`](contacts.go)                                                                      |
 | Finding contacts for other services               | [`client`](client/client.go): `Lookup`, by ID, in one workspace                                   |
+| The people holding the demo's customers           | [`seed.go`](seed.go), at the seed's IDs, before Customers seeds the customers                     |
 | Tests against real Postgres, two workspaces       | [`contacts_test.go`](contacts_test.go)                                                            |
 
 A contact is a person or an organization (`kind`, fixed once made): a name, a person's title and organization (an

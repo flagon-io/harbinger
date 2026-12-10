@@ -11,6 +11,7 @@ import {
   movedFromSettings,
   movedPath,
   pageLoad,
+  reaches,
   roleLabel,
   rolesFor,
   workspaceAt,
@@ -181,7 +182,24 @@ test("roles have what the API gives them: owners everything, admins people and t
   assert.equal(can("owner", "manageAccessTokens"), true);
   assert.equal(can("admin", "manageAccessTokens"), true);
   assert.equal(can("member", "manageAccessTokens"), false);
+  assert.equal(can("owner", "manageConnections"), true);
+  assert.equal(can("admin", "manageConnections"), true);
+  assert.equal(can("member", "manageConnections"), false);
   assert.equal(can("constructor", "rename"), false);
+});
+
+test("a page's audience: everyone in it, owners and admins, or owners alone; an unknown role is in none", () => {
+  for (const role of ["owner", "admin", "member"]) {
+    assert.equal(reaches(role), true, role);
+    assert.equal(reaches(role, "everyone"), true, role);
+  }
+  assert.equal(reaches("owner", "managers"), true);
+  assert.equal(reaches("admin", "managers"), true);
+  assert.equal(reaches("member", "managers"), false);
+  assert.equal(reaches("owner", "owners"), true);
+  assert.equal(reaches("admin", "owners"), false);
+  assert.equal(reaches("constructor"), false);
+  assert.equal(reaches("constructor", "managers"), false);
 });
 
 test("only owners touch owners; admins manage admins and members; members manage nobody", () => {

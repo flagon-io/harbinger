@@ -17,8 +17,8 @@ import (
 // server's default) gets a few bytes instead of the whole answer again. The hash is over the bytes sent, so equal
 // bodies, and only equal bodies, share an ETag; Vary (Api-Version) keeps one version's from standing for another's.
 //
-// The operation still runs: this saves the transfer, not the work. An operation that can tell cheaply whether
-// anything changed (a row's version) can do better on its own.
+// An operation answering one record sets its own ETag, the record's version (`"3"`), and it stands: If-Match on the
+// record's writes names it. The operation still runs: this saves the transfer, not the work.
 func validated(ctx huma.Context, next func(huma.Context)) {
 	if ctx.Method() != http.MethodGet {
 		next(ctx)

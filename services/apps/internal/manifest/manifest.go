@@ -2,9 +2,9 @@
 // from registration through consent and installation (docs/engineering/apps.md#the-manifest).
 //
 // A manifest is JSON, versioned by manifest_version. Version 1 defines every section: oauth, installation, tools,
-// extensions, connect_origins, requires and configuration. Today the identity, the links, oauth, installation, requires
-// and configuration are read; every section is validated, so a manifest written for what comes later needs no new
-// version. A field version 1 doesn't define, a section included, is refused, never ignored.
+// extensions, connect_origins, requires and configuration. Today the identity, the links, oauth, installation, tools,
+// requires and configuration are read; every section is validated, so a manifest written for what comes later needs
+// no new version. A field version 1 doesn't define, a section included, is refused, never ignored.
 package manifest
 
 import (
@@ -51,7 +51,7 @@ type Manifest struct {
 	// Configuration is what it installs as data, versioned, rather than as code: fields, pipelines, views and the
 	// rest, as a configured app does. An installation records the version it installed.
 	Configuration *Configuration `json:"configuration,omitempty"`
-	// Listing is how Add apps and the onboarding present it, beside its description (its purpose, in a line): who
+	// Listing is how the install screen and the onboarding present it, beside its description (its purpose, in a line): who
 	// it's for, what installing it adds, and the tags that match it to a business.
 	Listing *Listing `json:"listing,omitempty"`
 }
@@ -146,13 +146,49 @@ type ScopeRequest struct {
 	Reason string `json:"reason"`
 }
 
-// Tool is a tool the app adds to the MCP server, exposed as <slug>.<name>.
+// ReservedArgument is the argument the MCP server adds to every tool an app adds, the workspace it's called in: a
+// tool's own input may not take it.
+const ReservedArgument = "workspace_id"
+
+// Tool is a tool the app adds to the MCP server, exposed as <slug>.<name>: Harbinger calls it by POSTing to its url,
+// signed, within the installation, for a person whose token holds its scopes.
 type Tool struct {
 	Name        string         `json:"name"`
 	Description string         `json:"description"`
 	URL         string         `json:"url"`
 	InputSchema jsontext.Value `json:"input_schema"`
 	Scopes      []string       `json:"scopes"`
+}
+
+// ChangedTools are the names of to's tools that from doesn't have as they are: new, or different in anything (its
+// description, url, input or scopes). What a workspace accepts of an app's tools is all of each, so any change is
+// asked again; a tool taken away isn't. from may be nil: none.
+func ChangedTools(from, to *Manifest) []string {
+	changed := []string{}
+	for _, t := range to.Tools {
+		i := -1
+		if from != nil {
+			i = slices.IndexFunc(from.Tools, func(o Tool) bool { return o.Name == t.Name })
+		}
+		if i < 0 || !sameTool(from.Tools[i], t) {
+			changed = append(changed, t.Name)
+		}
+	}
+	return changed
+}
+
+func sameTool(a, b Tool) bool {
+	return a.Name == b.Name && a.Description == b.Description && a.URL == b.URL &&
+		slices.Equal(a.Scopes, b.Scopes) && canonical(a.InputSchema) == canonical(b.InputSchema)
+}
+
+// canonical is v in its canonical form (RFC 8785), so the same schema written two ways compares equal.
+func canonical(v jsontext.Value) string {
+	c := v.Clone()
+	if c.Canonicalize() != nil {
+		return string(v)
+	}
+	return string(c)
 }
 
 // Extension is UI the app puts at an extension point, from a hosted bundle or its own URL.
@@ -320,10 +356,15 @@ func (m *Manifest) Validate(r Registries) error {
 		v.text(field+".description", t.Description, 1, 1000)
 		v.https(field+".url", t.URL, true)
 		var schema struct {
-			Type string `json:"type"`
+			Type       string                    `json:"type"`
+			Properties map[string]jsontext.Value `json:"properties"`
 		}
-		if json.Unmarshal(t.InputSchema, &schema) != nil || schema.Type != "object" {
+		switch {
+		case json.Unmarshal(t.InputSchema, &schema) != nil || schema.Type != "object":
 			v.add(field+".input_schema", `must be a JSON Schema of "type": "object"`)
+		case schema.Properties[ReservedArgument] != nil:
+			v.add(field+".input_schema", "mustn't take "+ReservedArgument+": the MCP server adds it, naming the "+
+				"workspace the tool is called in")
 		}
 		v.within(field+".scopes", t.Scopes, installed)
 	}

@@ -29,10 +29,12 @@ export async function generateMetadata({ params }: PageProps<"/[workspace]/apps/
   const workspace = await workspaceBySlug(slug);
   const res = workspace.ok ? await availableApps(workspace.data.id) : undefined;
   const app = res?.ok ? res.data.find((a) => a.slug === appSlug) : undefined;
-  return { title: app ? app.name : "Add apps" };
+  return { title: app ? app.name : "Marketplace" };
+  // Named as Add apps' too: an app shares its name with its pages (Contacts).
+  return { title: app ? `${app.name} · Add apps` : "Add apps" };
 }
 
-// An app's install screen, from Add apps: what it adds, what it needs (the apps it brings, those installed already,
+// An app's install screen, from the marketplace: what it adds, what it needs (the apps it brings, those installed already,
 // and those every workspace has, never shown as added) and what it may do in the workspace, each scope with its
 // reason; then, for an owner or admin, installing it after confirming, or removing it, which the API refuses while
 // another app requires it; a member asks them instead. An app every workspace has offers neither: it says which
@@ -51,7 +53,7 @@ export default async function InstallScreen({ params }: PageProps<"/[workspace]/
   if (!res.ok) {
     return (
       <>
-        <SettingsHeader title="Add apps" />
+        <SettingsHeader title="Marketplace" />
         <LoadError title="This app can't be loaded just now" requestId={res.requestId} />
       </>
     );
@@ -72,7 +74,7 @@ export default async function InstallScreen({ params }: PageProps<"/[workspace]/
           </div>
           <p className="text-sm">
             <Link href={addAppsBase(slug)} className="underline underline-offset-4">
-              Back to Add apps
+              Back to the marketplace
             </Link>
           </p>
         </div>
@@ -141,12 +143,17 @@ function Adds({ app }: { app: InstallableApp }) {
   return (
     <div className="flex flex-col gap-2 text-sm">
       {app.listing && <ListingFacts listing={app.listing} />}
-      {app.by_harbinger ? (
+      {app.by_harbinger && app.progress === "planned" ? (
         <p>
-          {app.progress === "planned" ? "It's planned" : "It's in development"}: installing it records it on the
-          workspace
+          It&apos;s planned: installing it records it on the workspace
           {app.configuration_version !== null && <>, with version {app.configuration_version} of its configuration</>},
           and what it does arrives as it&apos;s built. Nothing else changes yet.
+        </p>
+      ) : app.by_harbinger ? (
+        <p>
+          It&apos;s in development: installing it turns on its pages in the workspace now
+          {app.configuration_version !== null && <>, with version {app.configuration_version} of its configuration</>},
+          and more arrives as it&apos;s built.
         </p>
       ) : (
         <p>

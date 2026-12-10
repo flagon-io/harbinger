@@ -85,6 +85,8 @@ export type InstallableApp = {
   verified: boolean;
   version: AppVersionRef;
   scopes: InstallScope[];
+  /** the tools its version adds to the MCP server, which installing accepts */
+  tools: ToolSummary[];
   events: string[];
   webhook_url: string;
   /** in a workspace's list (GET /workspaces/{id}/available-apps), its installation there, or null */
@@ -120,12 +122,23 @@ export type InstalledApp = {
   kind: AppKind;
 };
 
+/** A tool an app adds to the MCP server, which a person's token holding its scopes may call. */
+export type ToolSummary = {
+  name: string;
+  description: string;
+  /** where Harbinger sends a call to it: the app's own servers */
+  url: string;
+  scopes: string[];
+};
+
 /** An app installed on a workspace. */
 export type Installation = {
   id: string;
   app: InstalledApp;
   version: AppVersionRef;
   scopes: InstallScope[];
+  /** the tools the version accepted adds to the MCP server */
+  tools: ToolSummary[];
   events: string[];
   webhook_url: string;
   status: "active" | "suspended";
@@ -133,7 +146,7 @@ export type Installation = {
   created_at: string;
   updated_at: string;
   suspended_at: string | null;
-  /** chosen from Add apps, by the link its owner shares, the workspace's own app, or brought by another */
+  /** chosen from the marketplace, by the link its owner shares, the workspace's own app, or brought by another */
   via: "marketplace" | "link" | "own_workspace" | "requirement";
   /** the apps it builds on, by slug */
   requires: string[];
@@ -149,6 +162,9 @@ export type InstallationRequest = {
   version: AppVersionRef;
   scopes: InstallScope[];
   added_scopes: string[];
+  tools: ToolSummary[];
+  /** its tools, by name, new or changed from what's accepted now */
+  added_tools: string[];
   installation_id: string | null;
   requested_by: string | null;
   status: "pending" | "approved" | "declined";
@@ -278,6 +294,16 @@ export function appErrors(errors: Record<string, string> | undefined, body: AppB
   return out;
 }
 
+/**
+ * The apps a workspace has, by slug, from its list (GET /workspaces/{id}/available-apps): those installed in it, and
+ * the foundation apps every workspace has. What decides whether an app's pages and sidebar group are there.
+ */
+export function installedSlugs(
+  apps: readonly Pick<InstallableApp, "slug" | "installation_id" | "included">[],
+): string[] {
+  return apps.filter((a) => a.installation_id !== null || a.included).map((a) => a.slug);
+}
+
 /** Whether someone with this role in a workspace manages its apps and installs others': its owners and admins. */
 export function managesApps(role: string): boolean {
   return role === "owner" || role === "admin";
@@ -303,22 +329,10 @@ export function memberName(
   return m ? m.name || m.email : "Someone no longer in the workspace";
 }
 
-/** Where a workspace adds apps (its marketplace's first page), and where each app's install screen is. */
+/** Where a workspace's marketplace is, and where each app's install screen is. */
 export function addAppsBase(workspaceSlug: string, appSlug?: string): string {
   const base = `/${workspaceSlug}/apps`;
   return appSlug === undefined ? base : `${base}/${encodeURIComponent(appSlug)}`;
-}
-
-/** What a workspace's list holds, as Add apps shows it: bundles, apps, and those included in every workspace. */
-export type AvailableSections<A> = { bundles: A[]; apps: A[]; included: A[] };
-
-/** The list's apps in their sections, each keeping the API's order: one rule ranks everyone's. */
-export function availableSections<A extends Pick<InstallableApp, "kind">>(list: readonly A[]): AvailableSections<A> {
-  return {
-    bundles: list.filter((a) => a.kind === "bundle"),
-    apps: list.filter((a) => a.kind === "app"),
-    included: list.filter((a) => a.kind === "foundation"),
-  };
 }
 
 /** What installing an app comes to: the apps it brings, those of them installed already, and those every workspace has. */

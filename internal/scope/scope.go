@@ -61,6 +61,13 @@ const (
 	// (services/agreements).
 	AgreementsRead  = "agreements:read"
 	AgreementsWrite = "agreements:write"
+	// ApplicationRecordsRead and ApplicationRecordsWrite are a workspace's application records and its jurisdictions
+	// (services/applicationrecords).
+	ApplicationRecordsRead  = "application-records:read"
+	ApplicationRecordsWrite = "application-records:write"
+	// RoutesRead and RoutesWrite are a workspace's territories and route plans (services/routing).
+	RoutesRead  = "routes:read"
+	RoutesWrite = "routes:write"
 	// SecurityEventsRead reads a workspace's security log (internal/securitylog).
 	SecurityEventsRead = "security-events:read"
 	WebhooksRead       = "webhooks:read"
@@ -84,6 +91,40 @@ const (
 	ObjectsWrite = "objects:write"
 	RecordsRead  = "records:read"
 	RecordsWrite = "records:write"
+	// ConnectionsRead and ConnectionsWrite are a workspace's connections to other systems (services/connectors): never
+	// their tokens, which nothing reads back.
+	ConnectionsRead  = "connections:read"
+	ConnectionsWrite = "connections:write"
+	// CalendarRead and CalendarWrite are members' calendars as connectors sync them: their busy times, and the entries
+	// apps put on them.
+	CalendarRead  = "calendar:read"
+	CalendarWrite = "calendar:write"
+	// ContactsRead and ContactsWrite are a workspace's contacts (services/contacts), CustomersRead and
+	// CustomersWrite its customers with their places and roles (services/customers), and DealsRead and DealsWrite
+	// the Sales app's deals and the pipelines they move through (services/sales).
+	ContactsRead   = "contacts:read"
+	ContactsWrite  = "contacts:write"
+	CustomersRead  = "customers:read"
+	CustomersWrite = "customers:write"
+	DealsRead      = "deals:read"
+	DealsWrite     = "deals:write"
+	// AppToolsWrite calls the tools installed apps add to a workspace (services/apps): each also needs the scopes it
+	// names, and runs in the app, outside Harbinger.
+	AppToolsWrite = "app-tools:write"
+	// CatalogItemsRead and CatalogItemsWrite are a workspace's catalog: the services and products it sells
+	// (services/catalog).
+	CatalogItemsRead  = "catalog-items:read"
+	CatalogItemsWrite = "catalog-items:write"
+	// ResourcesRead and ResourcesWrite are what a workspace books, and when each is open (services/scheduling).
+	ResourcesRead  = "resources:read"
+	ResourcesWrite = "resources:write"
+	// BookingsRead and BookingsWrite are the time booked on them, and the open slots left (services/scheduling).
+	BookingsRead  = "bookings:read"
+	BookingsWrite = "bookings:write"
+	// JobsRead and JobsWrite are a workspace's jobs: the work it does at its customers' places, their lines, visits
+	// and status (services/fieldservice).
+	JobsRead  = "jobs:read"
+	JobsWrite = "jobs:write"
 )
 
 // tokens are the kinds that may hold what a person may hand a token: a session, which holds everything, and the
@@ -143,10 +184,59 @@ var catalog = []Scope{
 		Kinds: workspaceTokens},
 	{Name: RecordsWrite, Description: "Create, change, delete and restore the records of a workspace's custom " +
 		"objects.", Level: LevelWorkspace, Kinds: workspaceTokens},
+	{Name: ConnectionsRead, Description: "Read a workspace's connections to other systems, their tests and recent " +
+		"activity: every one if you own or administer it, otherwise your own. Never a token.", Level: LevelWorkspace,
+		Kinds: tokens},
+	{Name: ConnectionsWrite, Description: "Test, sync and disconnect a workspace's connections to other systems, and " +
+		"import from them, as your role allows. Connecting one is a signed-in person's alone.", Level: LevelWorkspace,
+		Kinds: tokens},
+	{Name: CalendarRead, Description: "Read when a workspace's members are busy by their connected calendars, and the " +
+		"entries apps put on their calendars.", Level: LevelWorkspace, Kinds: workspaceTokens},
+	{Name: CalendarWrite, Description: "Put entries on your own calendar, or, if you own or administer the workspace, " +
+		"on any member's, and remove them.", Level: LevelWorkspace, Kinds: tokens},
+	{Name: ContactsRead, Description: "Read a workspace's contacts: people and organizations, with their emails and " +
+		"phones.", Level: LevelWorkspace, Kinds: tokens},
+	{Name: ContactsWrite, Description: "Add, change and delete a workspace's contacts.", Level: LevelWorkspace,
+		Kinds: tokens},
+	{Name: CustomersRead, Description: "Read a workspace's customers, with their places and the contacts in their " +
+		"roles.", Level: LevelWorkspace, Kinds: tokens},
+	{Name: CustomersWrite, Description: "Add, change and delete a workspace's customers, their places and roles.",
+		Level: LevelWorkspace, Kinds: tokens},
+	{Name: DealsRead, Description: "Read the deals in a workspace's sales pipelines, and the pipelines.",
+		Level: LevelWorkspace, Kinds: tokens},
+	{Name: DealsWrite, Description: "Add, move, change and delete deals, and a workspace's sales pipelines.",
+		Level: LevelWorkspace, Kinds: tokens},
+	{Name: AppToolsWrite, Description: "Call the tools of apps installed on a workspace, each within the scopes it " +
+		"needs: the app runs it, on its own servers, and is told who asked.", Level: LevelWorkspace, Kinds: tokens},
+	{Name: CatalogItemsRead, Description: "Read a workspace's catalog: its services and products and their prices.",
+		Level: LevelWorkspace, Kinds: workspaceTokens},
+	{Name: CatalogItemsWrite, Description: "Add and change the services and products in a workspace's catalog, " +
+		"their prices included.", Level: LevelWorkspace, Kinds: workspaceTokens},
+	{Name: ResourcesRead, Description: "Read what a workspace books, its technicians among them, and their working " +
+		"hours.", Level: LevelWorkspace, Kinds: workspaceTokens},
+	{Name: ResourcesWrite, Description: "Add and change what a workspace books, and their working hours.",
+		Level: LevelWorkspace, Kinds: workspaceTokens},
+	{Name: BookingsRead, Description: "Read the time booked in a workspace's schedule, and find open slots.",
+		Level: LevelWorkspace, Kinds: workspaceTokens},
+	{Name: BookingsWrite, Description: "Book, move and cancel time in a workspace's schedule.",
+		Level: LevelWorkspace, Kinds: workspaceTokens},
+	{Name: JobsRead, Description: "Read a workspace's jobs: their customers, places, lines, technicians and visits.",
+		Level: LevelWorkspace, Kinds: workspaceTokens},
+	{Name: JobsWrite, Description: "Create and change a workspace's jobs: their lines, their visits and their status.",
+		Level: LevelWorkspace, Kinds: workspaceTokens},
 	{Name: AgreementsRead, Description: "Read a workspace's service agreements, the visits they make and what was " +
 		"recorded at each.", Level: LevelWorkspace, Kinds: tokens},
 	{Name: AgreementsWrite, Description: "Make, change, pause and cancel a workspace's service agreements, plan " +
 		"their visits, and record visits' starts, completions and notes.", Level: LevelWorkspace, Kinds: tokens},
+	{Name: ApplicationRecordsRead, Description: "Read a workspace's application records, their reports, and its " +
+		"jurisdictions.", Level: LevelWorkspace, Kinds: tokens},
+	{Name: ApplicationRecordsWrite, Description: "Make and correct a workspace's application records, and add, " +
+		"change and remove its jurisdictions.", Level: LevelWorkspace, Kinds: tokens},
+	{Name: RoutesRead, Description: "Read a workspace's territories and route plans.", Level: LevelWorkspace,
+		Kinds: tokens},
+	{Name: RoutesWrite, Description: "Make, change and delete a workspace's territories, and plan its days' " +
+		"routes, assigning each visit its technician, place in their day and start.", Level: LevelWorkspace,
+		Kinds: tokens},
 }
 
 // All is every scope, by name.

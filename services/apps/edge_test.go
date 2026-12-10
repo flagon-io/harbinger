@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 	"uuid"
@@ -24,6 +25,12 @@ import (
 	"github.com/flagon-io/harbinger/internal/typeid"
 	appsclient "github.com/flagon-io/harbinger/services/apps/client"
 )
+
+func init() {
+	httpapi.Resources = append(slices.Clone(httpapi.Resources),
+		httpapi.Resource{Space: httpapi.Root, Name: "probes", Service: "probe"},
+		httpapi.Resource{Space: httpapi.Workspace, Name: "probes", Service: "probe"})
+}
 
 // probe is a service with one operation of the person's and one of a workspace's, each taking an OAuth token holding
 // workspaces:read: what the edge lets an access token reach.

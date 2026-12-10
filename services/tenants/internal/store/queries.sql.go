@@ -308,6 +308,22 @@ func (q *Queries) ChargeInvitationLimit(ctx context.Context, arg ChargeInvitatio
 	return full_at, err
 }
 
+const confirmPurge = `-- name: ConfirmPurge :exec
+INSERT INTO tenants.workspace_purges (workspace_id, service, purged_at) VALUES ($1, $2, now())
+ON CONFLICT (workspace_id, service) DO UPDATE SET purged_at = coalesce(tenants.workspace_purges.purged_at, now())
+`
+
+type ConfirmPurgeParams struct {
+	WorkspaceID uuid.UUID
+	Service     string
+}
+
+// A service has purged a deleted workspace: the first confirmation stands.
+func (q *Queries) ConfirmPurge(ctx context.Context, arg ConfirmPurgeParams) error {
+	_, err := q.db.Exec(ctx, confirmPurge, arg.WorkspaceID, arg.Service)
+	return err
+}
+
 const createAccessToken = `-- name: CreateAccessToken :one
 INSERT INTO tenants.workspace_access_tokens (name, token_hash, token_hint, scopes, created_by, expires_at)
 VALUES ($1, $2, $3, $4, $5, $6)
@@ -1050,6 +1066,23 @@ func (q *Queries) Domains(ctx context.Context, arg DomainsParams) ([]TenantsDoma
 		return nil, err
 	}
 	return items, nil
+}
+
+const expectPurges = `-- name: ExpectPurges :exec
+INSERT INTO tenants.workspace_purges (workspace_id, service)
+SELECT $1::uuid, unnest($2::text[])
+ON CONFLICT DO NOTHING
+`
+
+type ExpectPurgesParams struct {
+	WorkspaceID uuid.UUID
+	Services    []string
+}
+
+// A deleted workspace's purge, owed by each of these services.
+func (q *Queries) ExpectPurges(ctx context.Context, arg ExpectPurgesParams) error {
+	_, err := q.db.Exec(ctx, expectPurges, arg.WorkspaceID, arg.Services)
+	return err
 }
 
 const exportAccessTokens = `-- name: ExportAccessTokens :many
@@ -3828,6 +3861,37 @@ WHERE token_hash = $1 AND (last_used_at IS NULL OR last_used_at < now() - interv
 func (q *Queries) TouchAccessToken(ctx context.Context, tokenHash []byte) error {
 	_, err := q.db.Exec(ctx, touchAccessToken, tokenHash)
 	return err
+}
+
+const unconfirmedPurges = `-- name: UnconfirmedPurges :many
+SELECT workspace_id, service, deleted_at, purged_at FROM tenants.workspace_purges WHERE purged_at IS NULL AND deleted_at < $1
+ORDER BY deleted_at, workspace_id, service LIMIT 100
+`
+
+// The purges owed since before a time, oldest first.
+func (q *Queries) UnconfirmedPurges(ctx context.Context, before time.Time) ([]TenantsWorkspacePurge, error) {
+	rows, err := q.db.Query(ctx, unconfirmedPurges, before)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []TenantsWorkspacePurge
+	for rows.Next() {
+		var i TenantsWorkspacePurge
+		if err := rows.Scan(
+			&i.WorkspaceID,
+			&i.Service,
+			&i.DeletedAt,
+			&i.PurgedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const unlinkedSCIMUser = `-- name: UnlinkedSCIMUser :one

@@ -3,16 +3,19 @@
 //
 //   - Endpoints (webhooks, in the API): an https URL, what it's for, whether it's on, and the event types it
 //     subscribes to, from the catalog (events.go), which lists only what's delivered.
+//
 //   - Signing, in the Standard Webhooks format (sign.go): each delivery carries webhook-id, webhook-timestamp and
 //     webhook-signature, an HMAC-SHA256 by the endpoint's whsec_ secret. The secret is shown once, as the webhook is
 //     added or its secret rotated; after a rotation the one before keeps signing beside it for a day. Secrets are
 //     sealed at rest (seal.go).
+//
 //   - Delivery (deliver.go): at least once, in no promised order, through the guarded fetcher (internal/fetch), each
 //     attempt recorded, retried on a schedule (Schedule) until it succeeds or the schedule runs out. Each delivery is
 //     a job on the platform's runner (internal/jobs), which every API machine runs, so several machines never send
 //     one twice at once.
 //
-// What's delivered so far is pings: a workspace's own events wait on the event spine (docs/engineering/open-work.md).
+//   - Events (follow.go): the service follows every producer's public events, and each active endpoint subscribed to
+//     an event's type gets a delivery of it, made once in the subscription's transaction with its job.
 package webhooks
 
 import (
@@ -20,6 +23,7 @@ import (
 	"embed"
 	"io/fs"
 	"net/http"
+	"sync"
 	"time"
 	"uuid"
 
@@ -29,6 +33,7 @@ import (
 
 	"github.com/flagon-io/harbinger/internal/auth"
 	"github.com/flagon-io/harbinger/internal/database"
+	"github.com/flagon-io/harbinger/internal/events"
 	"github.com/flagon-io/harbinger/internal/fetch"
 	"github.com/flagon-io/harbinger/internal/idempotency"
 	"github.com/flagon-io/harbinger/internal/retention"
@@ -59,6 +64,10 @@ type Service struct {
 	only []uuid.UUID
 	// holds are each workspace's legal holds, which retention asks for (WithHolds): nil, retention removes nothing.
 	holds retention.Holds
+	// producers are the services whose public events it delivers (WithProducers), and follower follows them.
+	producers    []Producer
+	follower     *events.Follower
+	followerOnce sync.Once
 }
 
 // New returns the service, querying through pool as the app role, and sending through the guarded fetcher.

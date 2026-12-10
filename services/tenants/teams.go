@@ -48,6 +48,7 @@ func (s *Service) registerTeams(api huma.API, tags []string) {
 			"`slug` to those with these slugs, comma-separated: the way to find a team by its address. A page at a " +
 			"time: `limit` of them (25 unless it says, 100 at most), and, when there are more, the next page's URL " +
 			"in `Link` (rel=\"next\").",
+		Extensions: httpapi.Tool(),
 	}, s.listTeams)
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "create-workspace-team", Security: auth.User(scope.TeamsWrite),
@@ -60,6 +61,7 @@ func (s *Service) registerTeams(api huma.API, tags []string) {
 			"safely, or name its `id` (a UUIDv7's), as a client that works offline does: the same `id` again " +
 			"answers the team as it is, with 200, when the body is the same too, and 409 when it isn't: a team made " +
 			"twice is never two.",
+		Extensions: httpapi.NotTool("changes who or what may reach the workspace: a person decides it"),
 	}), s.createTeam)
 	huma.Register(api, huma.Operation{
 		OperationID: "get-workspace-team", Security: auth.User(scope.TeamsRead),
@@ -67,6 +69,7 @@ func (s *Service) registerTeams(api huma.API, tags []string) {
 		Summary: "Get a team",
 		Description: "One of the workspace's teams, by its ID, for any member. To find one by its slug, filter " +
 			"the list: `GET /workspaces/{workspaceId}/teams?slug=design`.",
+		Extensions: httpapi.Tool(),
 	}, s.getTeam)
 	huma.Register(api, huma.Operation{
 		OperationID: "update-workspace-team", Security: auth.User(scope.TeamsWrite),
@@ -75,6 +78,7 @@ func (s *Service) registerTeams(api huma.API, tags []string) {
 		Description: "Changes what's sent, as a JSON merge patch: `name`, `slug` (422 if another team has it) and " +
 			"`description` (null removes it). Owners, admins and the team's maintainers. Answers with the team. " +
 			"Send its `version` in `If-Match` to change it only as you last saw it: 412 if it has changed since.",
+		Extensions: httpapi.NotTool("changes who or what may reach the workspace: a person decides it"),
 	}, s.updateTeam)
 	huma.Register(api, huma.Operation{
 		OperationID: "delete-workspace-team", Security: auth.User(scope.TeamsWrite),
@@ -84,6 +88,7 @@ func (s *Service) registerTeams(api huma.API, tags []string) {
 		Description: "Deletes the team, for owners and admins: everyone in it stays in the workspace. It can't be " +
 			"undone. Send its `version` in `If-Match` to delete it only as you last saw it: 412 if it has changed " +
 			"since.",
+		Extensions: httpapi.NotTool("changes who or what may reach the workspace: a person decides it"),
 	}, s.deleteTeam)
 	huma.Register(api, huma.Operation{
 		OperationID: "list-workspace-team-members", Security: auth.User(scope.TeamsRead),
@@ -93,6 +98,7 @@ func (s *Service) registerTeams(api huma.API, tags []string) {
 			"avatar and role in the team. Any member of the workspace may list them. A page at a time: `limit` of " +
 			"them (25 unless it says, 100 at most), and, when there are more, the next page's URL in `Link` " +
 			"(rel=\"next\").",
+		Extensions: httpapi.Tool(),
 	}, s.listTeamMembers)
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "create-workspace-team-member", Security: auth.User(scope.TeamsWrite),
@@ -102,6 +108,7 @@ func (s *Service) registerTeams(api huma.API, tags []string) {
 		Description: "Adds a member of the workspace (`user_id`) to the team, as a `maintainer` or a `member` (the " +
 			"default). Owners, admins and the team's maintainers. Someone who isn't in the workspace, or is in the " +
 			"team already, is 422. `Location` is their path in the team. Send an `Idempotency-Key` to retry safely.",
+		Extensions: httpapi.NotTool("changes who or what may reach the workspace: a person decides it"),
 	}), s.addTeamMember)
 	huma.Register(api, huma.Operation{
 		OperationID: "update-workspace-team-member", Security: auth.User(scope.TeamsWrite),
@@ -109,6 +116,7 @@ func (s *Service) registerTeams(api huma.API, tags []string) {
 		Summary: "Change someone's role in a team",
 		Description: "Changes a team member's `role`, maintainer or member, as a JSON merge patch. Owners, admins " +
 			"and the team's maintainers. Someone who isn't in the team is 404.",
+		Extensions: httpapi.NotTool("changes who or what may reach the workspace: a person decides it"),
 	}, s.updateTeamMember)
 	huma.Register(api, huma.Operation{
 		OperationID: "delete-workspace-team-member", Security: auth.User(scope.TeamsWrite),
@@ -117,6 +125,7 @@ func (s *Service) registerTeams(api huma.API, tags []string) {
 		Summary:       "Remove someone from a team, or leave it",
 		Description: "Takes someone out of the team: owners, admins and the team's maintainers remove anyone, and " +
 			"your own ID is leaving it, which anyone in it may do. They stay in the workspace.",
+		Extensions: httpapi.NotTool("changes who or what may reach the workspace: a person decides it"),
 	}, s.deleteTeamMember)
 }
 

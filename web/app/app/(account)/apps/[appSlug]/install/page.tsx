@@ -106,6 +106,28 @@ export default async function InstallPage({ params }: PageProps<"/apps/[appSlug]
             </p>
           )}
         </section>
+        {app.tools.length > 0 && (
+          <section aria-labelledby="install-tools" className="flex flex-col gap-2">
+            <h2 id="install-tools" className="text-sm font-medium">
+              Tools it adds for agents
+            </h2>
+            <p className="text-sm text-muted-foreground">
+              Members&apos; agents may call these in the workspace, as their tokens allow. Each call sends what
+              it&apos;s given to the app&apos;s servers, and is written to the security log.
+            </p>
+            <ul className="flex flex-col divide-y rounded-lg border text-sm">
+              {app.tools.map((t) => (
+                <li key={t.name} className="flex flex-col gap-1 px-3 py-2">
+                  <code className="font-mono font-medium">{t.name}</code>
+                  <span>{t.description}</span>
+                  <span className="text-muted-foreground">
+                    Sent to <span className="font-mono break-all">{hostOf(t.url)}</span>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
         {(app.webhook_url || app.events.length > 0) && (
           <section aria-labelledby="install-events" className="flex flex-col gap-1 text-sm">
             <h2 id="install-events" className="font-medium">
