@@ -22,7 +22,17 @@ test("an address is a workspace's when its first segment is a slug, and not the 
   assert.deepEqual(workspaceAt("/acme"), { slug: "acme" });
   assert.deepEqual(workspaceAt("/no-such-page"), { slug: "no-such-page" });
   assert.deepEqual(workspaceAt("/acme/members/invitations"), { slug: "acme" });
-  for (const path of ["/", "/settings", "/settings/tokens", "/new", "/login", "/login/expired", "/home", "/livez"]) {
+  for (const path of [
+    "/",
+    "/settings",
+    "/settings/tokens",
+    "/new",
+    "/login",
+    "/login/expired",
+    "/home",
+    "/livez",
+    "/sso/acme",
+  ]) {
     assert.equal(workspaceAt(path), null, `${path} is the app's own`);
   }
   for (const path of ["/_next/static/chunks/x.js", "/favicon.ico", "/icon.svg", "/manifest.webmanifest", "/brand/x"]) {

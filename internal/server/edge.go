@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"strings"
+	"time"
 	"uuid"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -43,6 +44,12 @@ import (
 //     issuer having found it there: any other is the same 404, and there it acts with its principal's role. When
 //     Workspaces can't tell, 503 with Retry-After, never a guess either way.
 //
+//   - Single sign-on: a workspace that requires it (auth.Membership.SSORequired) counts a person's membership only for a
+//     session signed in through its single sign-on within auth.SSOWindow, or by an owner's recovery code within
+//     auth.RecoveryWindow (auth.Principal.SignedInThrough); a token of theirs only while they have such a session
+//     (SignOns). Anything else is 403 there, naming where to sign in: they know the workspace exists, as its member.
+//     Their other workspaces are as they were. A workspace's own access token has no person to ask about.
+//
 //   - How much: every operation counts against Limits, the general rate limit, per user, whichever their credential
 //     (so making tokens buys no more), per workspace for a workspace's own tokens, all of them together, else per
 //     client network, and every answer says where the caller stands (RateLimit-Policy, RateLimit). Past it, 429 with
@@ -62,7 +69,10 @@ import (
 type Edge struct {
 	Credentials auth.Credentials
 	Workspaces  auth.Workspaces
-	Limits      *ratelimit.Limiter
+	// SignOns says whether a person has signed in through a workspace's single sign-on lately: what lets their tokens
+	// into a workspace requiring it. Nil: none do.
+	SignOns auth.SignOns
+	Limits  *ratelimit.Limiter
 	// Remotes are the services that run in another process, by name: their operations are registered here, so the
 	// document is whole, and forwarded there.
 	Remotes map[string]Remote
@@ -133,13 +143,16 @@ func (e Edge) middleware(api huma.API) func(huma.Context, func(huma.Context)) {
 		}
 		if inWorkspace(hctx.Operation()) {
 			var status int
-			ctx, status = e.inWorkspaceAs(ctx, hctx.Param(WorkspaceParam))
+			var msg string
+			ctx, status, msg = e.inWorkspaceAs(ctx, hctx.Param(WorkspaceParam))
 			if status != 0 {
-				msg := map[int]string{
-					http.StatusUnauthorized:       "Sign in to continue.",
-					http.StatusNotFound:           "There's no such workspace.",
-					http.StatusServiceUnavailable: "Workspaces can't be reached right now. Try again in a moment.",
-				}[status]
+				if msg == "" {
+					msg = map[int]string{
+						http.StatusUnauthorized:       "Sign in to continue.",
+						http.StatusNotFound:           "There's no such workspace.",
+						http.StatusServiceUnavailable: "Workspaces can't be reached right now. Try again in a moment.",
+					}[status]
+				}
 				if status == http.StatusServiceUnavailable {
 					hctx.SetHeader("Retry-After", "1")
 				}
@@ -225,35 +238,59 @@ func permit(ctx context.Context, hctx huma.Context, resourceMetadata string) (in
 }
 
 // inWorkspaceAs returns ctx acting in the workspace with this ID as the signed-in user's member, or the status
-// refusing it. An ID that isn't a UUID's canonical form names no workspace: 404, as one that doesn't exist, with the
-// database never asked; and a workspace has the one address, never a second spelling of it. A workspace the
-// principal's credential doesn't reach is the same 404, the membership never asked either: the two are one answer.
+// refusing it, and its message where it isn't the status's own. An ID that isn't a UUID's canonical form names no
+// workspace: 404, as one that doesn't exist, with the database never asked; and a workspace has the one address, never
+// a second spelling of it. A workspace the principal's credential doesn't reach is the same 404, the membership never
+// asked either: the two are one answer.
 //
 // A principal with no user (auth.Principal.AsWorkspace) has no membership to ask for: its credential's issuer found it
 // in its one workspace, which InWorkspace reaches alone, and it acts there with its own role, at most.
-func (e Edge) inWorkspaceAs(ctx context.Context, workspace string) (context.Context, int) {
+func (e Edge) inWorkspaceAs(ctx context.Context, workspace string) (context.Context, int, string) {
 	p, ok := auth.PrincipalFrom(ctx)
 	if !ok || e.Workspaces == nil {
-		return ctx, http.StatusUnauthorized
+		return ctx, http.StatusUnauthorized, ""
 	}
 	id, err := uuid.Parse(workspace)
 	if err != nil || id.String() != workspace || !p.InWorkspace(id) {
-		return ctx, http.StatusNotFound
+		return ctx, http.StatusNotFound, ""
 	}
 	if p.AsWorkspace() {
-		return tenancy.WithTenant(auth.WithMembership(ctx, auth.Membership{Workspace: id, Role: p.Role}), id), 0
+		return tenancy.WithTenant(auth.WithMembership(ctx, auth.Membership{Workspace: id, Role: p.Role}), id), 0, ""
 	}
 	if p.User == uuid.Nil() { // no one InWorkspace should have let by: fail closed
-		return ctx, http.StatusNotFound
+		return ctx, http.StatusNotFound, ""
 	}
 	m, err := e.Workspaces.Membership(ctx, p.User, id)
 	if errors.Is(err, auth.ErrNoWorkspace) {
-		return ctx, http.StatusNotFound
+		return ctx, http.StatusNotFound, ""
 	}
 	if err != nil {
-		return ctx, http.StatusServiceUnavailable
+		return ctx, http.StatusServiceUnavailable, ""
 	}
-	return tenancy.WithTenant(auth.WithMembership(ctx, m), m.Workspace), 0
+	if m.SSORequired {
+		signedIn, err := e.signedInThrough(ctx, p, m.Workspace)
+		if err != nil {
+			return ctx, http.StatusServiceUnavailable, ""
+		}
+		if !signedIn {
+			return ctx, http.StatusForbidden, "This workspace requires single sign-on: sign in through it, at /sso/" +
+				m.Slug + ", to reach it."
+		}
+	}
+	return tenancy.WithTenant(auth.WithMembership(ctx, m), m.Workspace), 0, ""
+}
+
+// signedInThrough reports whether p satisfies a workspace's requirement of single sign-on: a session by how it signed
+// in, and a person's token by whether they have such a session (SignOns), within auth.SSOWindow.
+func (e Edge) signedInThrough(ctx context.Context, p auth.Principal, workspace uuid.UUID) (bool, error) {
+	now := time.Now()
+	if p.Kind == credential.Session {
+		return p.SignedInThrough(workspace, now), nil
+	}
+	if e.SignOns == nil {
+		return false, nil
+	}
+	return e.SignOns.SignedInThrough(ctx, p.User, workspace, now.Add(-auth.SSOWindow))
 }
 
 // bearer returns the token in an Authorization header's Bearer scheme.

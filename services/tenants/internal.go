@@ -30,6 +30,10 @@ func (s *Service) Internal() http.Handler {
 	mux.HandleFunc("POST "+tenantsclient.PersonExportsPath, s.personExportsEndpoint)
 	mux.HandleFunc("POST "+tenantsclient.AuthenticatePath, s.authenticateEndpoint)
 	mux.HandleFunc("POST "+tenantsclient.AccessTokenNamesPath, s.accessTokenNamesEndpoint)
+	mux.HandleFunc("POST "+tenantsclient.SSOAuthorizationsPath, s.ssoAuthorizationEndpoint)
+	mux.HandleFunc("POST "+tenantsclient.SSOExchangesPath, s.ssoExchangeEndpoint)
+	mux.HandleFunc("POST "+tenantsclient.SSOTestsPath, s.ssoTestsEndpoint)
+	mux.HandleFunc("POST "+tenantsclient.SSORecoveriesPath, s.ssoRecoveriesEndpoint)
 	return mux
 }
 
@@ -182,5 +186,6 @@ func (s *Service) membershipEndpoint(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(tenantsclient.Membership{Workspace: m.Workspace, Role: string(m.Role)})
+	_ = json.NewEncoder(w).Encode(tenantsclient.Membership{Workspace: m.Workspace, Role: string(m.Role),
+		SSORequired: m.SSORequired, Slug: m.Slug})
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import Link from "next/link";
 import { type ChangeEvent, startTransition, useActionState, useRef, useState } from "react";
 
 import { FormField, useFocusFirstInvalid } from "@harbinger/ui/components/form-field";
@@ -25,7 +26,8 @@ const SeededAccountMenu = dynamic(() => import("./seeded-account-menu").then((m)
 // Signing in: by password, or by a code emailed to the address, which is also the way in for someone who's forgotten
 // their password. The address carries over between the two. Where there are seeded accounts (never production), the
 // email field offers them from a menu, which fills in the address and the password. returnTo, a path on the app already
-// checked, rides along to the action, which goes back there once signed in (and checks it again).
+// checked, rides along to the action, which goes back there once signed in (and checks it again). Under the form, the
+// way to sign in through a workspace's single sign-on instead (/sso).
 export function LoginForm({
   seeded,
   returnTo,
@@ -47,14 +49,13 @@ export function LoginForm({
             Create an account
           </AuthSwitch>
           {mode === "password" && (
-            <button
-              type="button"
-              className="relative text-center text-sm font-medium text-primary underline-offset-4 after:absolute after:inset-x-0 after:-inset-y-3 hover:underline"
-              onClick={() => setMode("code")}
-            >
+            <button type="button" className={footLinkClass} onClick={() => setMode("code")}>
               Email me a sign-in code
             </button>
           )}
+          <Link href="/sso" className={footLinkClass}>
+            Sign in with single sign-on
+          </Link>
         </>
       }
     >
@@ -72,6 +73,10 @@ export function LoginForm({
     </AuthFrame>
   );
 }
+
+// The other ways in, under the card: each a link's look, its hit area a finger's 44 pixels tall without moving it.
+const footLinkClass =
+  "relative text-center text-sm font-medium text-primary underline-offset-4 after:absolute after:inset-x-0 after:-inset-y-3 hover:underline";
 
 type EmailProps = { email: string; setEmail: (email: string) => void; returnTo?: string };
 

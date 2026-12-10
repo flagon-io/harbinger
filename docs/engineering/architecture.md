@@ -304,7 +304,9 @@ Postgres keeps tenants apart. The code doesn't have to.
   in the request's context (`internal/auth`, `internal/tenancy`). People call a tenant a workspace and may belong to
   several, like an account switcher: a request names its workspace by ID in the path
   (`/workspaces/{workspaceId}/...`), its session says who the caller is, and only a membership joining the two makes
-  the workspace the request's tenant. An ID that isn't a UUID is the same 404 as another's workspace. It's never taken
+  the workspace the request's tenant; where the workspace requires single sign-on, the caller must also have signed in
+  through it lately, or it's 403 ([single sign-on](single-sign-on.md#requiring-it)). An ID that isn't a UUID is the
+  same 404 as another's workspace. It's never taken
   from a request's body or a header alone. A workspace's slug is a field, its address for people: the app keeps its own
   addresses (`/acme`), finds the workspace's ID in the caller's own list (`GET /workspaces?slug=acme`), and calls the
   API by the ID. So a workspace can later be a subdomain (`acme.useharbinger.com`) without the API changing, and a

@@ -62,6 +62,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/migrate"
 	"github.com/flagon-io/harbinger/internal/ratelimit"
 	"github.com/flagon-io/harbinger/internal/rpc"
+	"github.com/flagon-io/harbinger/internal/secretbox"
 	"github.com/flagon-io/harbinger/internal/securitylog"
 	"github.com/flagon-io/harbinger/internal/seed"
 	"github.com/flagon-io/harbinger/internal/server"
@@ -132,7 +133,10 @@ func newPlatform(pool *pgxpool.Pool, sender mail.Sender, pwned identity.PwnedPas
 }
 
 func newPlatformOn(ps pools, sender mail.Sender, pwned identity.PwnedPasswords, keys servicetoken.Keys) platform {
-	p := platform{identity: identity.New(ps.of("identity"), sender, pwned), tenants: tenants.New(ps.of("tenants")),
+	// The tenants service seals single sign-on's client secrets with a key of its own here: serve hands it the
+	// install's (ENCRYPTION_KEY), which every other command and test never reads back.
+	p := platform{identity: identity.New(ps.of("identity"), sender, pwned),
+		tenants:  tenants.New(ps.of("tenants")).WithSecrets(secretbox.Ephemeral()),
 		webhooks: webhooks.New(ps.of("webhooks")), apps: apps.New(ps.of("apps")), billing: billing.New(ps.of("billing")),
 		limits: ratelimit.New(ps[""], ratelimit.Default), log: securitylog.NewReader(ps[""]), keys: keys,
 		remote: map[string]string{}}
@@ -207,7 +211,7 @@ func (p platform) edge() server.Edge {
 	}
 	return server.Edge{Credentials: credentials{identity: p.identityClient, apps: p.appsClient,
 		tenants: p.tenantsClient},
-		Workspaces: p.tenantsClient, Limits: p.limits, Remotes: remotes}
+		Workspaces: p.tenantsClient, SignOns: p.identityClient, Limits: p.limits, Remotes: remotes}
 }
 
 // teller is apps' way to email a person, and to say who people are (apps.Teller): the identity client. Everything apps
@@ -662,6 +666,14 @@ func serve(ctx context.Context, getenv func(string) string, args []string, setDe
 	if cfg.InternalToken == "" && cfg.Env == config.EnvLocal {
 		cfg.InternalToken = config.LocalInternalToken
 	}
+	// The keys secrets are sealed with at rest (single sign-on's client secrets): required outside local wherever the
+	// tenants service runs, which seals and opens them. Never printed.
+	var secrets *secretbox.Keys
+	if sel.Hosts("tenants") {
+		if secrets, err = secretbox.FromEnv(getenv, cfg.Env); err != nil {
+			return err
+		}
+	}
 	// Billing: required outside local, none included, so plans are never on or off because nobody said.
 	bill, err := config.LoadBilling(getenv, cfg.Env)
 	if err != nil {
@@ -715,7 +727,13 @@ func serve(ctx context.Context, getenv func(string) string, args []string, setDe
 		}
 	}
 	p := newPlatformOn(ps, sender, pwned, keys).connect(in)
-	p.identity.WithAvatars(avatars).WithLayout(layout)
+	// Single sign-on's redirect URI, one for every workspace: the app's /sso/callback.
+	redirect := cfg.Sites.AppURL("/sso/callback")
+	p.identity.WithAvatars(avatars).WithLayout(layout).WithRedirectURI(redirect)
+	if secrets != nil {
+		p.tenants.WithSecrets(secrets)
+	}
+	p.tenants.WithRedirectURI(redirect)
 	p.apps.WithPublicURL(cfg.PublicURL, cfg.MCPPublicURL, cfg.Sites).WithLayout(layout)
 	p.tenants.WithMail(sender).WithLayout(layout).WithBilling(bill.On())
 	p.billing.WithProvider(provider(bill)).WithSites(cfg.Sites)

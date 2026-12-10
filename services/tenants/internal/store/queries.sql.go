@@ -190,6 +190,21 @@ func (q *Queries) AddOwnerInvitationIfMissing(ctx context.Context, arg AddOwnerI
 	return result.RowsAffected(), nil
 }
 
+const addRecoveryCodes = `-- name: AddRecoveryCodes :exec
+INSERT INTO tenants.sso_recovery_codes (user_id, code_hash)
+SELECT $1::uuid, unnest($2::bytea[])
+`
+
+type AddRecoveryCodesParams struct {
+	UserID     uuid.UUID
+	CodeHashes [][]byte
+}
+
+func (q *Queries) AddRecoveryCodes(ctx context.Context, arg AddRecoveryCodesParams) error {
+	_, err := q.db.Exec(ctx, addRecoveryCodes, arg.UserID, arg.CodeHashes)
+	return err
+}
+
 const addSeededComplimentary = `-- name: AddSeededComplimentary :exec
 UPDATE tenants.workspaces SET complimentary = $1
 WHERE id = tenants.current_tenant() AND complimentary IS NULL
@@ -381,6 +396,45 @@ func (q *Queries) CreateInvitation(ctx context.Context, arg CreateInvitationPara
 	return i, err
 }
 
+const createSSOConnection = `-- name: CreateSSOConnection :one
+INSERT INTO tenants.sso_connections (id, issuer, client_id, client_secret)
+VALUES ($1, $2, $3, $4)
+RETURNING tenant_id, id, issuer, client_id, client_secret, pending_issuer, pending_client_id, pending_client_secret, tested_at, tested_by, created_at, updated_at
+`
+
+type CreateSSOConnectionParams struct {
+	ID           uuid.UUID
+	Issuer       string
+	ClientID     string
+	ClientSecret []byte
+}
+
+// The transaction's workspace's connection, its ID given: its secret is sealed with the ID as associated data.
+func (q *Queries) CreateSSOConnection(ctx context.Context, arg CreateSSOConnectionParams) (TenantsSsoConnection, error) {
+	row := q.db.QueryRow(ctx, createSSOConnection,
+		arg.ID,
+		arg.Issuer,
+		arg.ClientID,
+		arg.ClientSecret,
+	)
+	var i TenantsSsoConnection
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.Issuer,
+		&i.ClientID,
+		&i.ClientSecret,
+		&i.PendingIssuer,
+		&i.PendingClientID,
+		&i.PendingClientSecret,
+		&i.TestedAt,
+		&i.TestedBy,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const createTeam = `-- name: CreateTeam :one
 INSERT INTO tenants.teams (slug, name, description) VALUES ($1, $2, $3)
 RETURNING id, tenant_id, slug, name, description, created_at
@@ -409,7 +463,7 @@ func (q *Queries) CreateTeam(ctx context.Context, arg CreateTeamParams) (Tenants
 
 const createWorkspace = `-- name: CreateWorkspace :one
 INSERT INTO tenants.workspaces (id, slug, name, plan, plan_status) VALUES ($1, $2, $3, $4, $5)
-RETURNING id, slug, name, created_at, plan, plan_status, complimentary
+RETURNING id, slug, name, created_at, plan, plan_status, complimentary, sso_required
 `
 
 type CreateWorkspaceParams struct {
@@ -438,12 +492,13 @@ func (q *Queries) CreateWorkspace(ctx context.Context, arg CreateWorkspaceParams
 		&i.Plan,
 		&i.PlanStatus,
 		&i.Complimentary,
+		&i.SsoRequired,
 	)
 	return i, err
 }
 
 const currentWorkspace = `-- name: CurrentWorkspace :one
-SELECT id, slug, name, created_at, plan, plan_status, complimentary FROM tenants.workspaces WHERE id = tenants.current_tenant()
+SELECT id, slug, name, created_at, plan, plan_status, complimentary, sso_required FROM tenants.workspaces WHERE id = tenants.current_tenant()
 `
 
 // The transaction's workspace.
@@ -458,6 +513,7 @@ func (q *Queries) CurrentWorkspace(ctx context.Context) (TenantsWorkspace, error
 		&i.Plan,
 		&i.PlanStatus,
 		&i.Complimentary,
+		&i.SsoRequired,
 	)
 	return i, err
 }
@@ -526,6 +582,30 @@ type DeleteMembersParams struct {
 func (q *Queries) DeleteMembers(ctx context.Context, arg DeleteMembersParams) error {
 	_, err := q.db.Exec(ctx, deleteMembers, arg.TenantID, arg.Keep)
 	return err
+}
+
+const deleteRecoveryCodes = `-- name: DeleteRecoveryCodes :exec
+DELETE FROM tenants.sso_recovery_codes
+WHERE tenant_id = current_setting('app.tenant_id')::uuid
+  AND ($1::uuid IS NULL OR user_id = $1::uuid)
+`
+
+// A person's recovery codes in the transaction's workspace, or everyone's with no person named.
+func (q *Queries) DeleteRecoveryCodes(ctx context.Context, userID *uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deleteRecoveryCodes, userID)
+	return err
+}
+
+const deleteSSOConnection = `-- name: DeleteSSOConnection :execrows
+DELETE FROM tenants.sso_connections WHERE tenant_id = current_setting('app.tenant_id')::uuid
+`
+
+func (q *Queries) DeleteSSOConnection(ctx context.Context) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteSSOConnection)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const deleteTeam = `-- name: DeleteTeam :execrows
@@ -704,6 +784,19 @@ DELETE FROM tenants.slug_redirects WHERE tenant_id = tenants.current_tenant()
 func (q *Queries) ForgetOldSlugs(ctx context.Context) error {
 	_, err := q.db.Exec(ctx, forgetOldSlugs)
 	return err
+}
+
+const hasVerifiedDomain = `-- name: HasVerifiedDomain :one
+SELECT EXISTS (SELECT 1 FROM tenants.domains
+               WHERE tenant_id = current_setting('app.tenant_id')::uuid AND verified_at IS NOT NULL)
+`
+
+// Whether the transaction's workspace has verified a domain.
+func (q *Queries) HasVerifiedDomain(ctx context.Context) (bool, error) {
+	row := q.db.QueryRow(ctx, hasVerifiedDomain)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
 }
 
 const headcount = `-- name: Headcount :one
@@ -1019,6 +1112,25 @@ func (q *Queries) LockSeededWorkspace(ctx context.Context, id string) error {
 	return err
 }
 
+const lookUpSSO = `-- name: LookUpSSO :exec
+SELECT set_config('app.user_id', '00000000-0000-0000-0000-000000000000', true),
+       set_config('app.sso_domain', $1::text, true),
+       set_config('app.sso_slug', $2::text, true)
+`
+
+type LookUpSSOParams struct {
+	Domain string
+	Slug   string
+}
+
+// Acting as no one (no workspace, and a person with no memberships), for this transaction alone, naming the domain
+// an address is at and the slug a link names: what shows the verified domain it's at (the sso_domain policy) and the
+// workspace with that slug (sso_slug), and nothing else.
+func (q *Queries) LookUpSSO(ctx context.Context, arg LookUpSSOParams) error {
+	_, err := q.db.Exec(ctx, lookUpSSO, arg.Domain, arg.Slug)
+	return err
+}
+
 const member = `-- name: Member :one
 SELECT user_id, role, created_at FROM tenants.memberships
 WHERE tenant_id = tenants.current_tenant() AND user_id = $1
@@ -1038,8 +1150,34 @@ func (q *Queries) Member(ctx context.Context, userID uuid.UUID) (MemberRow, erro
 	return i, err
 }
 
+const memberIDs = `-- name: MemberIDs :many
+SELECT user_id FROM tenants.memberships WHERE tenant_id = current_setting('app.tenant_id')::uuid
+ORDER BY user_id
+`
+
+// Every member of the transaction's workspace, by user ID.
+func (q *Queries) MemberIDs(ctx context.Context) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, memberIDs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var user_id uuid.UUID
+		if err := rows.Scan(&user_id); err != nil {
+			return nil, err
+		}
+		items = append(items, user_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const memberWorkspace = `-- name: MemberWorkspace :one
-SELECT w.id, w.slug, w.name, w.created_at, m.role, w.plan, w.plan_status, w.complimentary
+SELECT w.id, w.slug, w.name, w.created_at, m.role, w.plan, w.plan_status, w.complimentary, w.sso_required
 FROM tenants.workspaces w
 JOIN tenants.memberships m ON m.tenant_id = w.id
 WHERE w.id = $1 AND m.user_id = $2
@@ -1059,6 +1197,7 @@ type MemberWorkspaceRow struct {
 	Plan          string
 	PlanStatus    string
 	Complimentary *string
+	SsoRequired   bool
 }
 
 // One workspace, by its ID, with the person's role in it: no row if there's no such workspace or they aren't in it.
@@ -1074,13 +1213,14 @@ func (q *Queries) MemberWorkspace(ctx context.Context, arg MemberWorkspaceParams
 		&i.Plan,
 		&i.PlanStatus,
 		&i.Complimentary,
+		&i.SsoRequired,
 	)
 	return i, err
 }
 
 const memberWorkspaces = `-- name: MemberWorkspaces :many
 SELECT w.id, w.slug, w.name, w.created_at, m.role, lower(w.name)::text AS sort_name, w.plan, w.plan_status,
-       w.complimentary
+       w.complimentary, w.sso_required
 FROM tenants.workspaces w
 JOIN tenants.memberships m ON m.tenant_id = w.id
 WHERE m.user_id = $1
@@ -1114,6 +1254,7 @@ type MemberWorkspacesRow struct {
 	Plan          string
 	PlanStatus    string
 	Complimentary *string
+	SsoRequired   bool
 }
 
 // The workspaces a person belongs to, with their role in each, by name: run as that person (database.AsUser). A page
@@ -1148,6 +1289,7 @@ func (q *Queries) MemberWorkspaces(ctx context.Context, arg MemberWorkspacesPara
 			&i.Plan,
 			&i.PlanStatus,
 			&i.Complimentary,
+			&i.SsoRequired,
 		); err != nil {
 			return nil, err
 		}
@@ -1417,6 +1559,19 @@ func (q *Queries) PutSeededWorkspace(ctx context.Context, arg PutSeededWorkspace
 	return err
 }
 
+const recoveryCodesLeft = `-- name: RecoveryCodesLeft :one
+SELECT count(*) FROM tenants.sso_recovery_codes
+WHERE tenant_id = current_setting('app.tenant_id')::uuid AND user_id = $1 AND used_at IS NULL
+`
+
+// How many unused recovery codes a person has, in the transaction's workspace.
+func (q *Queries) RecoveryCodesLeft(ctx context.Context, userID uuid.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, recoveryCodesLeft, userID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const releaseOwnSlugs = `-- name: ReleaseOwnSlugs :exec
 DELETE FROM tenants.held_slugs h
 WHERE h.slug IN (SELECT r.slug FROM tenants.slug_redirects r
@@ -1461,6 +1616,16 @@ func (q *Queries) RemoveTeamMember(ctx context.Context, arg RemoveTeamMemberPara
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const requireSSO = `-- name: RequireSSO :exec
+UPDATE tenants.workspaces SET sso_required = $1 WHERE id = current_setting('app.tenant_id')::uuid
+`
+
+// Whether the transaction's workspace requires single sign-on of its members.
+func (q *Queries) RequireSSO(ctx context.Context, required bool) error {
+	_, err := q.db.Exec(ctx, requireSSO, required)
+	return err
 }
 
 const resendInvitation = `-- name: ResendInvitation :one
@@ -1514,10 +1679,94 @@ func (q *Queries) RevokeAccessToken(ctx context.Context, id uuid.UUID) (TenantsW
 	return i, err
 }
 
+const sSOConnection = `-- name: SSOConnection :one
+
+SELECT tenant_id, id, issuer, client_id, client_secret, pending_issuer, pending_client_id, pending_client_secret, tested_at, tested_by, created_at, updated_at FROM tenants.sso_connections WHERE tenant_id = current_setting('app.tenant_id')::uuid
+FOR UPDATE
+`
+
+// Single sign-on (sso.go).
+// The transaction's workspace's connection, locked until the transaction ends.
+func (q *Queries) SSOConnection(ctx context.Context) (TenantsSsoConnection, error) {
+	row := q.db.QueryRow(ctx, sSOConnection)
+	var i TenantsSsoConnection
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.Issuer,
+		&i.ClientID,
+		&i.ClientSecret,
+		&i.PendingIssuer,
+		&i.PendingClientID,
+		&i.PendingClientSecret,
+		&i.TestedAt,
+		&i.TestedBy,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const sSODomainWorkspaces = `-- name: SSODomainWorkspaces :many
+SELECT DISTINCT tenant_id FROM tenants.domains
+WHERE verified_at IS NOT NULL
+  AND (domain = $1::text OR right($1::text, char_length(domain) + 1) = '.' || domain)
+`
+
+// The workspaces with a verified domain the named address's domain is, or is under (LookUpSSO).
+func (q *Queries) SSODomainWorkspaces(ctx context.Context, domain string) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, sSODomainWorkspaces, domain)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var tenant_id uuid.UUID
+		if err := rows.Scan(&tenant_id); err != nil {
+			return nil, err
+		}
+		items = append(items, tenant_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const sSORequired = `-- name: SSORequired :one
+SELECT sso_required, slug FROM tenants.workspaces WHERE id = current_setting('app.tenant_id')::uuid
+`
+
+type SSORequiredRow struct {
+	SsoRequired bool
+	Slug        string
+}
+
+// Whether the transaction's workspace requires single sign-on of its members, and its slug.
+func (q *Queries) SSORequired(ctx context.Context) (SSORequiredRow, error) {
+	row := q.db.QueryRow(ctx, sSORequired)
+	var i SSORequiredRow
+	err := row.Scan(&i.SsoRequired, &i.Slug)
+	return i, err
+}
+
+const sSOSlugWorkspace = `-- name: SSOSlugWorkspace :one
+SELECT id FROM tenants.workspaces WHERE slug = $1::text
+`
+
+// The workspace with the named slug (LookUpSSO).
+func (q *Queries) SSOSlugWorkspace(ctx context.Context, slug string) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, sSOSlugWorkspace, slug)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const setComplimentary = `-- name: SetComplimentary :one
 UPDATE tenants.workspaces SET complimentary = $1
 WHERE id = tenants.current_tenant()
-RETURNING id, slug, name, created_at, plan, plan_status, complimentary
+RETURNING id, slug, name, created_at, plan, plan_status, complimentary, sso_required
 `
 
 // An operator's grant to the transaction's workspace, or none (null).
@@ -1532,6 +1781,42 @@ func (q *Queries) SetComplimentary(ctx context.Context, complimentary *string) (
 		&i.Plan,
 		&i.PlanStatus,
 		&i.Complimentary,
+		&i.SsoRequired,
+	)
+	return i, err
+}
+
+const setPendingSSOSettings = `-- name: SetPendingSSOSettings :one
+UPDATE tenants.sso_connections
+SET pending_issuer = $1, pending_client_id = $2, pending_client_secret = $3,
+    updated_at = now()
+WHERE tenant_id = current_setting('app.tenant_id')::uuid
+RETURNING tenant_id, id, issuer, client_id, client_secret, pending_issuer, pending_client_id, pending_client_secret, tested_at, tested_by, created_at, updated_at
+`
+
+type SetPendingSSOSettingsParams struct {
+	Issuer       *string
+	ClientID     *string
+	ClientSecret []byte
+}
+
+// A required connection's new settings, kept beside its own until a test of them succeeds.
+func (q *Queries) SetPendingSSOSettings(ctx context.Context, arg SetPendingSSOSettingsParams) (TenantsSsoConnection, error) {
+	row := q.db.QueryRow(ctx, setPendingSSOSettings, arg.Issuer, arg.ClientID, arg.ClientSecret)
+	var i TenantsSsoConnection
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.Issuer,
+		&i.ClientID,
+		&i.ClientSecret,
+		&i.PendingIssuer,
+		&i.PendingClientID,
+		&i.PendingClientSecret,
+		&i.TestedAt,
+		&i.TestedBy,
+		&i.CreatedAt,
+		&i.UpdatedAt,
 	)
 	return i, err
 }
@@ -1539,7 +1824,7 @@ func (q *Queries) SetComplimentary(ctx context.Context, complimentary *string) (
 const setPlan = `-- name: SetPlan :one
 UPDATE tenants.workspaces SET plan = $1, plan_status = $2
 WHERE id = tenants.current_tenant()
-RETURNING id, slug, name, created_at, plan, plan_status, complimentary
+RETURNING id, slug, name, created_at, plan, plan_status, complimentary, sso_required
 `
 
 type SetPlanParams struct {
@@ -1559,6 +1844,7 @@ func (q *Queries) SetPlan(ctx context.Context, arg SetPlanParams) (TenantsWorksp
 		&i.Plan,
 		&i.PlanStatus,
 		&i.Complimentary,
+		&i.SsoRequired,
 	)
 	return i, err
 }
@@ -1825,6 +2111,43 @@ func (q *Queries) Teams(ctx context.Context, arg TeamsParams) ([]TeamsRow, error
 	return items, nil
 }
 
+const testedSSOConnection = `-- name: TestedSSOConnection :one
+UPDATE tenants.sso_connections
+SET issuer = coalesce(pending_issuer, issuer), client_id = coalesce(pending_client_id, client_id),
+    client_secret = coalesce(pending_client_secret, client_secret), pending_issuer = NULL,
+    pending_client_id = NULL, pending_client_secret = NULL, tested_at = now(), tested_by = $1,
+    updated_at = now()
+WHERE tenant_id = current_setting('app.tenant_id')::uuid AND id = $2 AND updated_at = $3
+RETURNING tenant_id, id, issuer, client_id, client_secret, pending_issuer, pending_client_id, pending_client_secret, tested_at, tested_by, created_at, updated_at
+`
+
+type TestedSSOConnectionParams struct {
+	TestedBy *uuid.UUID
+	ID       uuid.UUID
+	Version  time.Time
+}
+
+// A test succeeded: its settings, the pending ones put in place if it tested those, are tested, by this owner.
+func (q *Queries) TestedSSOConnection(ctx context.Context, arg TestedSSOConnectionParams) (TenantsSsoConnection, error) {
+	row := q.db.QueryRow(ctx, testedSSOConnection, arg.TestedBy, arg.ID, arg.Version)
+	var i TenantsSsoConnection
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.Issuer,
+		&i.ClientID,
+		&i.ClientSecret,
+		&i.PendingIssuer,
+		&i.PendingClientID,
+		&i.PendingClientSecret,
+		&i.TestedAt,
+		&i.TestedBy,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const touchAccessToken = `-- name: TouchAccessToken :exec
 UPDATE tenants.workspace_access_tokens SET last_used_at = now()
 WHERE token_hash = $1 AND (last_used_at IS NULL OR last_used_at < now() - interval '1 minute')
@@ -1857,6 +2180,41 @@ func (q *Queries) UnverifyDomain(ctx context.Context, id uuid.UUID) (TenantsDoma
 		&i.CheckedAt,
 		&i.FailedChecks,
 		&i.FailingSince,
+	)
+	return i, err
+}
+
+const updateSSOConnection = `-- name: UpdateSSOConnection :one
+UPDATE tenants.sso_connections
+SET issuer = $1, client_id = $2, client_secret = $3, pending_issuer = NULL,
+    pending_client_id = NULL, pending_client_secret = NULL, tested_at = NULL, tested_by = NULL, updated_at = now()
+WHERE tenant_id = current_setting('app.tenant_id')::uuid
+RETURNING tenant_id, id, issuer, client_id, client_secret, pending_issuer, pending_client_id, pending_client_secret, tested_at, tested_by, created_at, updated_at
+`
+
+type UpdateSSOConnectionParams struct {
+	Issuer       string
+	ClientID     string
+	ClientSecret []byte
+}
+
+// New settings, untested: a test of them records it again.
+func (q *Queries) UpdateSSOConnection(ctx context.Context, arg UpdateSSOConnectionParams) (TenantsSsoConnection, error) {
+	row := q.db.QueryRow(ctx, updateSSOConnection, arg.Issuer, arg.ClientID, arg.ClientSecret)
+	var i TenantsSsoConnection
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.Issuer,
+		&i.ClientID,
+		&i.ClientSecret,
+		&i.PendingIssuer,
+		&i.PendingClientID,
+		&i.PendingClientSecret,
+		&i.TestedAt,
+		&i.TestedBy,
+		&i.CreatedAt,
+		&i.UpdatedAt,
 	)
 	return i, err
 }
@@ -1902,7 +2260,7 @@ func (q *Queries) UpdateTeam(ctx context.Context, arg UpdateTeamParams) (Tenants
 const updateWorkspace = `-- name: UpdateWorkspace :one
 UPDATE tenants.workspaces SET name = coalesce($1, name), slug = coalesce($2, slug)
 WHERE id = tenants.current_tenant()
-RETURNING id, slug, name, created_at, plan, plan_status, complimentary
+RETURNING id, slug, name, created_at, plan, plan_status, complimentary, sso_required
 `
 
 type UpdateWorkspaceParams struct {
@@ -1922,8 +2280,29 @@ func (q *Queries) UpdateWorkspace(ctx context.Context, arg UpdateWorkspaceParams
 		&i.Plan,
 		&i.PlanStatus,
 		&i.Complimentary,
+		&i.SsoRequired,
 	)
 	return i, err
+}
+
+const useRecoveryCode = `-- name: UseRecoveryCode :execrows
+UPDATE tenants.sso_recovery_codes SET used_at = now()
+WHERE tenant_id = current_setting('app.tenant_id')::uuid AND user_id = $1 AND code_hash = $2
+  AND used_at IS NULL
+`
+
+type UseRecoveryCodeParams struct {
+	UserID   uuid.UUID
+	CodeHash []byte
+}
+
+// Spends one of a person's recovery codes: once only.
+func (q *Queries) UseRecoveryCode(ctx context.Context, arg UseRecoveryCodeParams) (int64, error) {
+	result, err := q.db.Exec(ctx, useRecoveryCode, arg.UserID, arg.CodeHash)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const verifyDomain = `-- name: VerifyDomain :one

@@ -66,6 +66,7 @@ export const wwwRoutes: Record<string, Say> = {
 export const productRoutes: Record<string, Say> = {
   "/login": visit("/login"),
   "/signup": visit("/signup"),
+  "/sso": visit("/sso"),
   // Its error states: a link that isn't a request, and a request from an app Harbinger doesn't know; and consent, for
   // the seeded app Daily Digest (internal/seed), by its client ID and redirect URI.
   "/oauth/authorize": [

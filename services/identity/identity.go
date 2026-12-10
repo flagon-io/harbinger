@@ -95,6 +95,9 @@ type Service struct {
 	workspaces *tenantsclient.Client
 	// apps is apps' client (WithApps): a person's grants, for deleting an account and exporting it.
 	apps *appsclient.Client
+	// redirectURI is where providers send people back to after single sign-on (WithRedirectURI): the app's
+	// /sso/callback.
+	redirectURI string
 }
 
 // WithWorkspaces returns the service asking tenants, through its client, about a person's workspaces.
@@ -172,8 +175,12 @@ func (s *Service) Authenticate(ctx context.Context, token string) (auth.Principa
 		LifetimeSeconds: SessionLifetime.Seconds()}); err != nil {
 		return auth.Principal{}, err
 	}
-	return auth.Principal{User: session.UserID, Kind: credential.Session, CredentialID: session.ID,
-		SignedInAt: session.CreatedAt, SignInMethod: session.Method}, nil
+	p := auth.Principal{User: session.UserID, Kind: credential.Session, CredentialID: session.ID,
+		SignedInAt: session.CreatedAt, SignInMethod: session.Method}
+	if session.SignInWorkspaceID != nil {
+		p.SignInWorkspace = *session.SignInWorkspaceID
+	}
+	return p, nil
 }
 
 // Register implements service.Service.
@@ -276,6 +283,10 @@ func (s *Service) Register(api huma.API) {
 	s.registerTokens(api)
 	s.registerNotifications(api)
 	s.registerAccount(api)
+	api.OpenAPI().Tags = append(api.OpenAPI().Tags, &huma.Tag{Name: "Single sign-on",
+		Description: "A workspace's connection to its identity provider, by OpenID Connect: people at its verified " +
+			"domains sign in through it, and its owners may require it of every member."})
+	s.registerSSO(api, []string{"Single sign-on"})
 }
 
 // User is a person as the API shows them.
@@ -329,7 +340,7 @@ func (s *Service) user(ctx context.Context, q *store.Queries, id uuid.UUID) (Use
 // Session is one of a person's sessions as the API shows them: never its token.
 type Session struct {
 	ID         string    `json:"id" format:"uuid" doc:"The session's ID, a UUIDv7." example:"019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9b"`
-	Method     string    `json:"method" enum:"password,email_code" doc:"How it was started: by password, or by a code sent by email." example:"password"`
+	Method     string    `json:"method" enum:"password,email_code,sso,recovery_code" doc:"How it was started: by password, by a code sent by email, through a workspace's single sign-on, or by an owner's recovery code for one." example:"password"`
 	IsCurrent  bool      `json:"is_current" doc:"Whether it's the session the request carries." example:"true"`
 	CreatedAt  time.Time `json:"created_at" doc:"When it started, in UTC." example:"2026-12-08T09:30:00Z"`
 	LastSeenAt time.Time `json:"last_seen_at" doc:"When it was last used, to the minute, in UTC. 14 days unused ends it." example:"2026-12-08T10:45:00Z"`
@@ -559,7 +570,7 @@ func (s *Service) createSession(ctx context.Context, in *createSessionInput) (*s
 				return err
 			}
 		}
-		session, token, signedIn, err = s.startSession(ctx, q, id, "email_code")
+		session, token, signedIn, err = s.startSession(ctx, q, id, "email_code", nil)
 		return err
 	})
 	if err != nil {
@@ -606,7 +617,7 @@ func (s *Service) passwordSession(ctx context.Context, email, password string) (
 			wrong = !ok
 			return err
 		}
-		session, token, signedIn, err = s.startSession(ctx, q, id, "password")
+		session, token, signedIn, err = s.startSession(ctx, q, id, "password", nil)
 		return err
 	})
 	if err != nil {
@@ -620,15 +631,16 @@ func (s *Service) passwordSession(ctx context.Context, email, password string) (
 	return out, nil
 }
 
-// startSession makes a session for a person, signed in by method, and reads them back.
-func (s *Service) startSession(ctx context.Context, q *store.Queries, id uuid.UUID, method string) (
-	store.IdentitySession, string, User, error) {
+// startSession makes a session for a person, signed in by method (through workspace's single sign-on, or its
+// recovery code, for those methods), and reads them back.
+func (s *Service) startSession(ctx context.Context, q *store.Queries, id uuid.UUID, method string,
+	workspace *uuid.UUID) (store.IdentitySession, string, User, error) {
 	token, err := newToken()
 	if err != nil {
 		return store.IdentitySession{}, "", User{}, err
 	}
 	session, err := q.CreateSession(ctx, store.CreateSessionParams{TokenHash: hash(token), UserID: id,
-		Method: method, ExpiresAt: time.Now().Add(SessionIdle)})
+		Method: method, ExpiresAt: time.Now().Add(SessionIdle), SignInWorkspaceID: workspace})
 	if err != nil {
 		return store.IdentitySession{}, "", User{}, err
 	}

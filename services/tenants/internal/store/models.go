@@ -72,6 +72,29 @@ type TenantsSlugRedirect struct {
 	CreatedAt time.Time
 }
 
+type TenantsSsoConnection struct {
+	TenantID            uuid.UUID
+	ID                  uuid.UUID
+	Issuer              string
+	ClientID            string
+	ClientSecret        []byte
+	PendingIssuer       *string
+	PendingClientID     *string
+	PendingClientSecret []byte
+	TestedAt            pgtype.Timestamptz
+	TestedBy            *uuid.UUID
+	CreatedAt           time.Time
+	UpdatedAt           time.Time
+}
+
+type TenantsSsoRecoveryCode struct {
+	TenantID  uuid.UUID
+	UserID    uuid.UUID
+	CodeHash  []byte
+	CreatedAt time.Time
+	UsedAt    pgtype.Timestamptz
+}
+
 type TenantsTeam struct {
 	ID          uuid.UUID
 	TenantID    uuid.UUID
@@ -97,6 +120,7 @@ type TenantsWorkspace struct {
 	Plan          string
 	PlanStatus    string
 	Complimentary *string
+	SsoRequired   bool
 }
 
 type TenantsWorkspaceAccessToken struct {

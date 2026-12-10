@@ -59,6 +59,9 @@ test("nothing moves the cookie on without one, nor for anything that isn't someo
     "/login",
     "/login/expired",
     "/signup",
+    "/sso",
+    "/sso/acme",
+    "/sso/callback",
   ]) {
     assert.equal(page(path), false, path);
   }

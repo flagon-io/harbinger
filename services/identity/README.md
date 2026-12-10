@@ -34,7 +34,15 @@ knows the memberships. None of its tables is tenant-owned: a person exists befor
   it is, so secret scanners recognize one that leaks; tokens from before it keep working until their sessions end. It ends after 14 days unused, 90 days after its sign-in at most however much it's used (each use rolls its end forward, within the 90), or
   on signing out. www keeps it in a cookie and sends it as `Authorization: Bearer`.
 - **The edge's question** (`auth.Credentials`): who a session's token belongs to, as a principal: the user, the kind
-  of credential, its ID, and when the session started.
+  of credential, its ID, and when the session started, how it signed in, and through which workspace's single
+  sign-on.
+- **Single sign-on** (`sso.go`, `sso_requests`, `external_identities`): `POST /sso-sign-ins` starts a sign-in at a
+  workspace's identity provider (PKCE, state, nonce, and a binding the browser keeps), `POST /sso-callbacks` finishes
+  it: tenants exchanges the code and checks the ID token, through its client; identity takes the address, proven and
+  at one of the workspace's verified domains, links the provider's identity to the account, and starts a session
+  (`method` `sso`). An owner spends a recovery code at `POST /sso-recovery-sessions`. The edge asks, through the
+  internal `/sign-ons` endpoint, whether a token's person has signed in through a workspace lately
+  ([Single sign-on](../../docs/engineering/single-sign-on.md#single-sign-on)).
 - **Sessions are resources** a person manages: their current one (`/sessions/current`), every live one
   (`/sessions`, the current marked), ending any one of theirs by its ID, and signing out everywhere but here
   (`DELETE /sessions`), which keeps the current one so someone who fears another is signed in as them can stay where

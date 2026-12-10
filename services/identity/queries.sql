@@ -52,8 +52,9 @@ WHERE u.id = @id;
 SELECT * FROM identity.emails WHERE user_id = @user_id ORDER BY is_primary DESC, lower(email);
 
 -- name: CreateSession :one
-INSERT INTO identity.sessions (token_hash, user_id, method, expires_at)
-VALUES (@token_hash, @user_id, @method, @expires_at)
+-- A session signed in by method: through a workspace's single sign-on, or by its recovery code, naming the workspace.
+INSERT INTO identity.sessions (token_hash, user_id, method, expires_at, sign_in_workspace_id)
+VALUES (@token_hash, @user_id, @method, @expires_at, sqlc.narg(sign_in_workspace_id))
 RETURNING *;
 
 -- name: LiveSession :one
@@ -423,3 +424,45 @@ SELECT object_key FROM identity.avatars WHERE user_id = @user_id;
 -- A person, and with them everything identity holds of theirs: addresses, password, sessions, tokens, avatars and
 -- notification settings.
 DELETE FROM identity.users WHERE id = @id;
+
+-- Single sign-on (sso.go).
+
+-- name: CreateSSORequest :exec
+INSERT INTO identity.sso_requests (state_hash, binding_hash, nonce, code_verifier, workspace_id, connection_id,
+  settings_version, tester_id, expires_at)
+VALUES (@state_hash, @binding_hash, @nonce, @code_verifier, @workspace_id, @connection_id, @settings_version,
+  sqlc.narg(tester_id), @expires_at);
+
+-- name: DeleteExpiredSSORequests :exec
+-- Sign-ins nobody finished, a batch at a time, as new ones start.
+DELETE FROM identity.sso_requests
+WHERE id IN (SELECT id FROM identity.sso_requests WHERE expires_at <= now() ORDER BY expires_at LIMIT 100);
+
+-- name: TakeSSORequest :one
+-- A sign-in by its state, used up: it answers once, and only before it expires.
+DELETE FROM identity.sso_requests WHERE state_hash = @state_hash
+RETURNING *, (expires_at > now())::boolean AS live;
+
+-- name: ExternalIdentity :one
+-- The account a provider's identity is linked to, through a workspace's single sign-on.
+UPDATE identity.external_identities SET last_signed_in_at = now(), connection_id = @connection_id
+WHERE workspace_id = @workspace_id AND issuer = @issuer AND subject = @subject
+RETURNING user_id;
+
+-- name: LinkExternalIdentity :one
+-- Links a provider's identity to an account: the account it's linked to already, if another sign-in linked it first.
+INSERT INTO identity.external_identities (user_id, workspace_id, connection_id, issuer, subject)
+VALUES (@user_id, @workspace_id, @connection_id, @issuer, @subject)
+ON CONFLICT ON CONSTRAINT external_identities_subject_key DO UPDATE SET last_signed_in_at = now()
+RETURNING user_id;
+
+-- name: SSOLinked :many
+-- Which of these people have signed in through a workspace's single sign-on with this issuer.
+SELECT DISTINCT user_id FROM identity.external_identities
+WHERE workspace_id = @workspace_id AND issuer = @issuer AND user_id = ANY (@user_ids::uuid[]);
+
+-- name: SignedInThrough :one
+-- Whether a person has a live session signed in through a workspace's single sign-on since a time.
+SELECT EXISTS (SELECT 1 FROM identity.sessions
+               WHERE user_id = @user_id AND method = 'sso' AND sign_in_workspace_id = @workspace_id
+                 AND created_at > @since AND expires_at > now() AND last_seen_at > @idle_since);

@@ -105,13 +105,15 @@ over.
 
 ## Single sign-on
 
-Designed, not built. A workspace connects its identity provider by OpenID Connect; people at its verified domains
-sign in through it; and its owners may require it, having tested it first. SAML and directory sync (SCIM) come after,
-on the same model: [open work](open-work.md#saml-and-directory-sync).
+A workspace connects its identity provider by OpenID Connect; people at its verified domains sign in through it; and
+its owners may require it, having tested it first. SAML and directory sync (SCIM) come after, on the same model:
+[open work](open-work.md#saml-and-directory-sync).
 
 ### The connection
 
-One per workspace, tenants' (`tenants.sso_connections`, tenant-owned, row-level security forced), set by its owners:
+One per workspace, tenants' (`tenants.sso_connections`, tenant-owned, row-level security forced), at
+`/workspaces/{workspaceId}/sso-connection`: its owners and admins see it, its owners change it. Saving one takes a
+verified domain.
 
 | Field                    | What                                                                                                                 |
 | ------------------------ | -------------------------------------------------------------------------------------------------------------------- |
@@ -119,7 +121,7 @@ One per workspace, tenants' (`tenants.sso_connections`, tenant-owned, row-level 
 | `client_id`              | The client the provider registered for Harbinger.                                                                    |
 | `client_secret`          | Its secret, encrypted at rest ([below](#the-client-secret)); write-only in the API, never answered.                  |
 | `tested_at`, `tested_by` | When an owner last signed in through it successfully, with these settings. Changing any of them clears it.           |
-| `required`               | Whether members must sign in through it. Only a tested connection can be required.                                   |
+| `required`               | Whether members must sign in through it, kept on the workspace (`sso_required`), so every membership answer has it.  |
 
 The redirect URI is the install's own, one for every workspace (`<APP_PUBLIC_URL>/sso/callback`), shown on the page to
 register at the provider. The discovery document and the provider's keys are fetched through
@@ -132,20 +134,20 @@ names one not cached, at most once a minute.
 The one secret here Harbinger must read back, to send to the provider, so it can't be hashed as tokens are. A small
 `internal/secretbox` seals each secret with AES-256-GCM under an install key (`ENCRYPTION_KEY`,
 required outside `APP_ENV=local`, checked at boot, never printed), the row's workspace and connection IDs as
-associated data so a sealed value can't be moved to another row, and a key ID beside each value so the key can be
-rotated by re-sealing. The plaintext lives only in the request that exchanges a code.
+associated data so a sealed value can't be moved to another row, and a key ID beside each value so a new key can
+seal while the old ones still open. The plaintext lives only in the request that exchanges a code.
 
 Where a provider supports it, `private_key_jwt` (the client proves itself with a key Harbinger signs with, its public
-half at a JWKS URL) needs no stored secret at all; it's the better default once the key handling exists, and the
-secret stays for providers without it.
+half at a JWKS URL) needs no stored secret at all: [open work](open-work.md#single-sign-on).
 
 ### Signing in
 
 Identity proves the person; tenants keeps the workspace's setting, and holds the secret.
 
-1. **Where.** The sign-in page takes an address first. If its domain is verified by a workspace with a connection
-   (tenants answers identity, through its client, by the domain alone), it offers that workspace's single sign-on. A
-   workspace's own sign-in link (`/sso/<slug>`) starts it directly.
+1. **Where.** The sign-in page links to single sign-on (`/sso`), which takes an address: if its domain, or one it's
+   under, is verified by exactly one workspace with a tested connection (tenants answers identity, through its client,
+   by the domain alone), the sign-in goes there. A workspace's own sign-in link (`/sso/<slug>`) starts it directly. A
+   connection no owner has tested isn't offered to anyone else.
 2. **The request.** Identity starts the authorization code flow at the provider's authorization endpoint with PKCE
    (`S256`), a `state` and a `nonce`, each 256 random bits, kept for 10 minutes and once only, `state` bound to the
    browser by a cookie, so a callback can't be replayed or completed in another browser. Scope `openid email`.
@@ -163,7 +165,7 @@ Identity proves the person; tenants keeps the workspace's setting, and holds the
      (`identity.external_identities`: user, connection, issuer, subject; one account per subject). An address with no
      account is refused, for now: making accounts on the provider's word is [open work](open-work.md#joining-at-a-verified-domain).
 5. **The session.** Identity starts a session as any sign-in does, recording how: `method` `sso`, and the workspace
-   whose connection it came through (`identity.sessions` has a `method` already). Its `auth.Principal` carries both, so
+   whose connection it came through (`identity.sessions`' `sign_in_workspace_id`). Its `auth.Principal` carries both, so
    the edge can ask.
 
 ### Requiring it
@@ -181,18 +183,20 @@ turns it on, saying they'll lose access to the workspace until they do.
 ### Test before requiring
 
 Saving a connection doesn't change who may sign in. **Test configuration** runs the whole flow for the owner, in the
-same browser, against the settings saved, and reports what failed (discovery, the exchange, a check on the ID token,
-the address's domain). Success records `tested_at` and links the owner. Only then can **Require single sign-on for
-all members** be checked, its consequence spelled out beside it: members who haven't signed in through it can't reach
-the workspace until they do. Leaving it unchecked lets members try it first. Changing the issuer, client ID or secret
-of a required connection takes a test of the new settings before they're saved, so a typo can't lock everyone out.
+same browser and the session that started it, against the settings saved, and reports what failed (discovery, the
+exchange, a check on the ID token, the address's domain). Success records `tested_at` and links the owner, and starts
+no session. Only then can **Require single sign-on for all members** be checked, its consequence spelled out beside it:
+members who haven't signed in through it can't reach the workspace until they do. Leaving it unchecked lets members
+try it first. A new issuer, client ID or secret on a required connection is kept aside (`pending`) while sign-ins go
+on with the settings tested, and replaces them only when a test of it succeeds, so a typo can't lock everyone out. A
+sign-in started before the settings changed doesn't finish: it starts again with them as they are.
 
 ### Recovery
 
 If the provider is down, or misconfigured after all, owners need a way in. Requiring single sign-on gives each owner
 ten recovery codes, shown once, kept only as hashes, each good once. An owner signed in by Harbinger's own means
-(password or emailed code) who enters one gets a session that satisfies the requirement for an hour, in that
-workspace only, enough to fix or turn off the connection. Using one is in the security log and emailed to every owner.
+(password or emailed code) who enters one gets a new session (`method` `recovery_code`) that satisfies the
+requirement for an hour, in that workspace only, enough to fix or turn off the connection. Using one is in the security log and emailed to every owner.
 New codes take a recent sign-in, and replace the old ones. Admins and members have none: an owner fixes it for them.
 
 ### The security log

@@ -123,7 +123,7 @@ func (a Assertion) validate() error {
 
 func isZero(p auth.Principal) bool {
 	return p.User == uuid.Nil() && p.CredentialID == uuid.Nil() && len(p.Scopes) == 0 && p.SignedInAt.IsZero() &&
-		p.SignInMethod == "" && p.App == uuid.Nil() && p.Authorization == uuid.Nil() && p.Resource == "" &&
+		p.SignInMethod == "" && p.SignInWorkspace == uuid.Nil() && p.App == uuid.Nil() && p.Authorization == uuid.Nil() && p.Resource == "" &&
 		!p.AllWorkspaces && len(p.Workspaces) == 0 && p.Workspace == uuid.Nil() && p.Role == ""
 }
 
@@ -138,6 +138,8 @@ type claims struct {
 	// AuthTime is when the session signed in (OpenID Connect's auth_time, Unix seconds), and SignInMethod how.
 	AuthTime     int64  `json:"auth_time,omitempty"`
 	SignInMethod string `json:"sign_in_method,omitempty"`
+	// SignInWorkspace is the workspace whose single sign-on, or recovery code, the session signed in through.
+	SignInWorkspace string `json:"sign_in_workspace,omitempty"`
 	// An OAuth access token's: its app, the grant, the resource it was issued for and the workspaces it reaches.
 	App           string   `json:"app,omitempty"`
 	Authorization string   `json:"authorization,omitempty"`
@@ -157,12 +159,13 @@ func toClaims(a Assertion) claims {
 	p := a.Principal
 	c := claims{Kind: p.Kind, Scopes: p.Scopes, SignInMethod: p.SignInMethod, Resource: string(p.Resource),
 		AllWorkspaces: p.AllWorkspaces, Role: string(a.Membership.Role), ActsAsRole: string(p.Role),
-		ActsIn:        idString(p.Workspace),
-		Subject:       idString(p.User),
-		Credential:    idString(p.CredentialID),
-		App:           idString(p.App),
-		Authorization: idString(p.Authorization),
-		Workspace:     idString(a.Membership.Workspace)}
+		ActsIn:          idString(p.Workspace),
+		Subject:         idString(p.User),
+		Credential:      idString(p.CredentialID),
+		SignInWorkspace: idString(p.SignInWorkspace),
+		App:             idString(p.App),
+		Authorization:   idString(p.Authorization),
+		Workspace:       idString(a.Membership.Workspace)}
 	if !p.SignedInAt.IsZero() {
 		c.AuthTime = p.SignedInAt.Unix()
 	}
@@ -185,7 +188,7 @@ func (c claims) assertion() (Assertion, error) {
 		s  string
 		to *uuid.UUID
 	}{{c.Subject, &p.User}, {c.Credential, &p.CredentialID}, {c.App, &p.App}, {c.Authorization, &p.Authorization},
-		{c.ActsIn, &p.Workspace}, {c.Workspace, &a.Membership.Workspace}} {
+		{c.ActsIn, &p.Workspace}, {c.SignInWorkspace, &p.SignInWorkspace}, {c.Workspace, &a.Membership.Workspace}} {
 		if *f.to, err = parseID(f.s); err != nil {
 			return Assertion{}, err
 		}

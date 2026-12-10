@@ -41,6 +41,12 @@ func (s *Service) EmailPreviews() []mail.Preview {
 		m.To = "owner@example.com"
 		return m
 	}
+	recovery := func() mail.Message {
+		m := recoveryMessage(mail.PreviewLayout, RecoveryEmail{Workspace: sampleWorkspace, Slug: "acme-supply",
+			By: sampleInviter + " (alex@example.com)", At: sampleMade})
+		m.To = "owner@example.com"
+		return m
+	}
 	expires := sampleMade.Add(90 * 24 * time.Hour)
 	return []mail.Preview{
 		{ID: "domain-failing", Name: "A verified domain's record is gone", Message: domain(sampleExpires),
@@ -58,6 +64,9 @@ func (s *Service) EmailPreviews() []mail.Preview {
 		{ID: "access-token-revoked", Name: "Workspace access token revoked", Message: token(&expires, true),
 			Description: "Sent to each of a workspace's owners when one of its access tokens is revoked " +
 				"(DELETE /workspaces/{workspaceId}/access-tokens/{accessTokenId})."},
+		{ID: "sso-recovery-code-used", Name: "A recovery code was used", Message: recovery(),
+			Description: "Sent to each of a workspace's owners when an owner uses one of their recovery codes to reach " +
+				"a workspace that requires single sign-on without it (POST /sso-recovery-sessions)."},
 		{ID: "invitation", Name: "Invitation", Message: invitation(sampleInviter, auth.RoleMember),
 			Description: "Sent to the person invited to a workspace, by address or by account, and again each time " +
 				"it's resent (POST /workspaces/{workspaceId}/invitations)."},

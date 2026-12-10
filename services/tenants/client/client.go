@@ -29,6 +29,9 @@ type MembershipRequest struct {
 type Membership struct {
 	Workspace uuid.UUID `json:"workspace_id"`
 	Role      string    `json:"role"`
+	// SSORequired is the workspace requiring single sign-on of its members, and Slug its address.
+	SSORequired bool   `json:"sso_required"`
+	Slug        string `json:"slug"`
 }
 
 // RosterPath is the endpoint naming a workspace and its members, for a service to find what of theirs reaches it
@@ -218,7 +221,8 @@ func (c *Client) Membership(ctx context.Context, user, workspace uuid.UUID) (aut
 	case status != http.StatusOK:
 		return auth.Membership{}, fmt.Errorf("tenants: membership: %d", status)
 	}
-	return auth.Membership{Workspace: m.Workspace, Role: auth.Role(m.Role)}, nil
+	return auth.Membership{Workspace: m.Workspace, Role: auth.Role(m.Role), SSORequired: m.SSORequired,
+		Slug: m.Slug}, nil
 }
 
 // Roster returns a workspace's name and its members, or auth.ErrNoWorkspace when there's no such workspace.

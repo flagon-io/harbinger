@@ -188,6 +188,8 @@ var takes = map[string]string{
 	"CLIENT_IP_HEADER":      "none (the connection's own address), or the name of the header your proxy names the client in, such as X-Forwarded-For",
 	"ORIGIN_LOCK":           "enforce, report or off",
 	"BILLING_PROVIDER":      "none, for no plans and every workspace unlimited, or stripe",
+	"ENCRYPTION_KEY": "the keys secrets are sealed with at rest, comma-separated name:base64, each 32 random " +
+		"bytes (openssl rand -base64 32), the first sealing, such as k1:<base64>",
 }
 
 // Takes is what the setting name takes, as an error says it, or "" for a setting LocalDefault doesn't know.

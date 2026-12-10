@@ -56,6 +56,7 @@ export const appTopLevel: ReadonlySet<string> = new Set([
   "readyz",
   "settings",
   "signup",
+  "sso",
 ]);
 
 /** A workspace's slug, as the API takes one: 3 to 40 lowercase letters, digits and hyphens, a letter or digit at each end. */

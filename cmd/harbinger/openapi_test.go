@@ -81,6 +81,15 @@ var postsWithoutKeys = map[string]bool{
 	// A retry opens another of the provider's hosted pages, harmless: only one finished puts a payment method on file,
 	// and its answer, the page's address, isn't worth keeping.
 	"create-workspace-payment-method-setup": true,
+	// Its answer carries the browser's binding, a secret a key would keep; and a retry only starts another sign-in,
+	// which nobody finishes.
+	"create-sso-sign-in": true,
+	// Its answer carries a session's token, and the sign-in it finishes is used up by the first try: a retry is 422.
+	"create-sso-callback": true,
+	// Its answer carries a session's token, and the recovery code it spends is good once.
+	"create-sso-recovery-session": true,
+	// Its answer is the owner's recovery codes, which a key would keep; a retry makes new ones, replacing those.
+	"create-workspace-sso-connection-recovery-code": true,
 }
 
 // publicOperations are those anyone may call, declaring no Security, and why. Every other operation declares the
@@ -90,6 +99,9 @@ var publicOperations = map[string]bool{
 	"create-sign-in-code": true, // the way in
 	"create-sign-up":      true,
 	"create-session":      true,
+	// Signing in through a workspace's single sign-on: the way in for those whose provider proves who they are.
+	"create-sso-sign-in":  true,
+	"create-sso-callback": true,
 	"list-scopes":         true, // what a token can hold, before anyone makes one
 	// What a webhook can be sent, before anyone adds one: the same for everyone.
 	"list-webhook-event-types": true,
@@ -128,8 +140,9 @@ var (
 	snake       = regexp.MustCompile(`^[a-z][a-z0-9]*(_[a-z0-9]+)*$`)
 	placeholder = regexp.MustCompile(`^\{[a-z][a-zA-Z0-9]*Id\}$`)
 	// singletons are the path segments that name one thing, not a collection: the caller's own (/users/me), the
-	// session a request carries (/sessions/current), and a person's one password (/users/me/password).
-	singletons = []string{"me", "current", "password"}
+	// session a request carries (/sessions/current), a person's one password (/users/me/password), and a workspace's
+	// one single sign-on connection (/workspaces/{workspaceId}/sso-connection).
+	singletons = []string{"me", "current", "password", "sso-connection"}
 )
 
 // checkPath: plural kebab-case nouns, and placeholders in camelCase, the resource's name plus Id ({noteId}).

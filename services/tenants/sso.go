@@ -1,0 +1,818 @@
+package tenants
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"net/http"
+	"net/url"
+	"slices"
+	"strings"
+	"time"
+	"uuid"
+
+	"github.com/danielgtaylor/huma/v2"
+	"github.com/jackc/pgx/v5"
+
+	"github.com/flagon-io/harbinger/internal/auth"
+	"github.com/flagon-io/harbinger/internal/database"
+	"github.com/flagon-io/harbinger/internal/fetch"
+	"github.com/flagon-io/harbinger/internal/httpapi"
+	"github.com/flagon-io/harbinger/internal/secretbox"
+	"github.com/flagon-io/harbinger/internal/securitylog"
+	"github.com/flagon-io/harbinger/services/identity/client"
+	tenantsclient "github.com/flagon-io/harbinger/services/tenants/client"
+	"github.com/flagon-io/harbinger/services/tenants/internal/store"
+)
+
+// Single sign-on by OpenID Connect (docs/engineering/single-sign-on.md#single-sign-on): a workspace's one connection to
+// its identity provider, which its owners set, test and may require, and the provider's side of each sign-in, which
+// identity asks for through tenants' client so the client secret never leaves this service. Identity proves the
+// person and starts their session; the edge asks of every member of a workspace requiring it a session that came
+// through it (internal/server).
+//
+// The client secret is sealed at rest (internal/secretbox), the workspace's and the connection's IDs its associated
+// data, opened only to exchange a code, and never answered or logged.
+
+const (
+	// recoveryCodes is how many recovery codes an owner gets at once.
+	recoveryCodes = 10
+)
+
+// WithSecrets returns the service sealing client secrets with keys (ENCRYPTION_KEY). Without them, saving or using a
+// connection fails: there's nothing to seal or open with.
+func (s *Service) WithSecrets(keys *secretbox.Keys) *Service {
+	s.secrets = keys
+	return s
+}
+
+// WithFetcher returns the service reaching identity providers through f: internal/fetch's guard, unless a test brings
+// its own provider.
+func (s *Service) WithFetcher(f Fetcher) *Service {
+	s.oidc = newOIDC(f)
+	return s
+}
+
+// WithRedirectURI returns the service showing redirect as the URI to register at a provider: the app's
+// /sso/callback, one for every workspace.
+func (s *Service) WithRedirectURI(redirect string) *Service {
+	s.redirectURI = redirect
+	return s
+}
+
+func defaultOIDC() *oidc { return newOIDC(fetch.New(providerDocument, providerTimeout)) }
+
+func (s *Service) registerSSO(api huma.API, tags []string) {
+	connection := "/workspaces/{workspaceId}/sso-connection"
+	huma.Register(api, huma.Operation{
+		OperationID: "get-workspace-sso-connection", Security: auth.SessionOnly(),
+		Method: http.MethodGet, Path: connection, Tags: tags,
+		Summary: "Get a workspace's single sign-on",
+		Description: "The workspace's connection to its identity provider, for its owners and admins: its issuer and " +
+			"client ID (never its secret, which is write-only), the redirect URI to register at the provider, when " +
+			"an owner last tested it, whether it's required, settings saved but not yet tested (`pending`), and which " +
+			"members haven't signed in through it yet. 404 when there's none.",
+	}, s.getSSO)
+	huma.Register(api, huma.Operation{
+		OperationID: "put-workspace-sso-connection", Security: auth.SessionOnly(),
+		Method: http.MethodPut, Path: connection, Tags: tags,
+		Summary: "Save a workspace's single sign-on",
+		Description: "Saves the workspace's connection to its identity provider by OpenID Connect, for its owners: " +
+			"the issuer URL (https; its discovery document says the rest), and the client ID and secret the provider " +
+			"registered for Harbinger. The secret is required the first time, and kept as it is when left out after; " +
+			"it's encrypted at rest and never answered. The workspace needs a verified domain first (422). Saving " +
+			"doesn't change who may sign in: test it next. On a connection that's required, new settings are kept " +
+			"aside (`pending`) until a test of them succeeds, so a mistake can't lock members out; on one that isn't, " +
+			"they replace the old, untested.",
+	}, s.putSSO)
+	huma.Register(api, httpapi.RecentSignIn(api, huma.Operation{
+		OperationID: "update-workspace-sso-connection", Security: auth.SessionOnly(),
+		Method: http.MethodPatch, Path: connection, Tags: tags,
+		Middlewares: httpapi.NoStore(),
+		Summary:     "Require single sign-on, or not",
+		Description: "Requires single sign-on of every member of the workspace, or stops, for its owners. Only a " +
+			"connection an owner has tested can be required (422). Required, every member, owners included, reaches " +
+			"the workspace only from a session signed in through it in the last 24 hours, and their tokens only " +
+			"while they have one; members who haven't yet lose access until they do. Requiring it answers the caller's " +
+			"ten recovery codes (`recovery_codes`), shown this once: each lets an owner signed in by password or " +
+			"emailed code into the workspace for an hour, should the provider fail. Stopping removes every owner's.",
+	}), s.patchSSO)
+	huma.Register(api, huma.Operation{
+		OperationID: "delete-workspace-sso-connection", Security: auth.SessionOnly(),
+		Method: http.MethodDelete, Path: connection, Tags: tags,
+		DefaultStatus: http.StatusNoContent,
+		Summary:       "Remove a workspace's single sign-on",
+		Description: "Removes the connection, for its owners: single sign-on is no longer required, members sign in " +
+			"as they otherwise do, and every recovery code is removed.",
+	}, s.deleteSSO)
+	huma.Register(api, httpapi.RecentSignIn(api, huma.Operation{
+		OperationID: "create-workspace-sso-connection-recovery-code", Security: auth.SessionOnly(),
+		Method: http.MethodPost, Path: connection + "/recovery-codes", Tags: tags,
+		Middlewares:   httpapi.NoStore(),
+		DefaultStatus: http.StatusCreated,
+		Summary:       "Make your recovery codes",
+		Description: "Ten new recovery codes for the calling owner, replacing theirs, while the workspace requires " +
+			"single sign-on (422 otherwise). Shown this once, kept only as hashes, each good once: should the " +
+			"provider fail, one lets an owner signed in by password or emailed code into the workspace for an hour. " +
+			"Admins and members have none.",
+	}), s.createRecoveryCodes)
+}
+
+// SSOConnection is a workspace's single sign-on as the API shows it: never its client secret.
+type SSOConnection struct {
+	ID          string       `json:"id" format:"uuid" doc:"The connection's ID, a UUIDv7." example:"019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9b"`
+	Issuer      string       `json:"issuer" format:"uri" doc:"The provider's issuer URL." example:"https://login.example.com"`
+	ClientID    string       `json:"client_id" doc:"The client the provider registered for Harbinger." example:"harbinger"`
+	RedirectURI string       `json:"redirect_uri" format:"uri" doc:"The redirect URI to register at the provider: one for every workspace." example:"https://app.useharbinger.com/sso/callback"`
+	TestedAt    *time.Time   `json:"tested_at" nullable:"true" doc:"When an owner last signed in through it successfully with these settings, in UTC; null until one has, and again once they change." example:"2026-12-08T09:30:00Z"`
+	TestedBy    *string      `json:"tested_by" nullable:"true" format:"uuid" doc:"The owner who tested it, by user ID." example:"019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9b"`
+	Required    bool         `json:"required" doc:"Whether every member must sign in through it." example:"false"`
+	Pending     *SSOSettings `json:"pending,omitempty" required:"false" doc:"Settings saved on a required connection, waiting for a test before they replace these; absent when there are none."`
+	// MembersNotSignedIn are the members with no sign-in through it yet: those who'd lose access were it required.
+	MembersNotSignedIn []string  `json:"members_not_signed_in" nullable:"false" doc:"The members, by user ID, who haven't signed in through it with this issuer yet: required, they can't reach the workspace until they do." example:"[\"019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9b\"]"`
+	RecoveryCodesLeft  int       `json:"recovery_codes_left" doc:"How many unused recovery codes the caller has." example:"10"`
+	CreatedAt          time.Time `json:"created_at" doc:"When it was first saved, in UTC." example:"2026-12-08T09:30:00Z"`
+	UpdatedAt          time.Time `json:"updated_at" doc:"When it last changed, in UTC." example:"2026-12-08T09:30:00Z"`
+}
+
+// SSOSettings are a connection's settings: never its secret.
+type SSOSettings struct {
+	Issuer   string `json:"issuer" format:"uri" doc:"The provider's issuer URL." example:"https://login.example.com"`
+	ClientID string `json:"client_id" doc:"The client the provider registered for Harbinger." example:"harbinger"`
+}
+
+type ssoInput struct {
+	httpapi.InWorkspace
+}
+
+type ssoOutput struct {
+	Body SSOConnection
+}
+
+type putSSOInput struct {
+	httpapi.InWorkspace
+	Body struct {
+		Issuer       string `json:"issuer" minLength:"9" maxLength:"2048" doc:"The provider's issuer URL, https, exactly as the provider gives it." example:"https://login.example.com"`
+		ClientID     string `json:"client_id" minLength:"1" maxLength:"512" doc:"The client ID the provider registered for Harbinger." example:"harbinger"`
+		ClientSecret string `json:"client_secret,omitempty" required:"false" maxLength:"4096" doc:"Its client secret: required the first time, kept as it is when left out. Write-only." example:"s3cr3t-from-the-provider"`
+	}
+}
+
+type patchSSOInput struct {
+	httpapi.InWorkspace
+	Body struct {
+		Required bool `json:"required" doc:"Whether every member must sign in through it." example:"true"`
+	}
+}
+
+type patchSSOOutput struct {
+	Body struct {
+		SSOConnection
+		RecoveryCodes []string `json:"recovery_codes,omitempty" required:"false" doc:"The caller's recovery codes, when requiring it made them: shown this once." example:"[\"k7m2q-x9p4w\"]"`
+	}
+}
+
+type recoveryCodesOutput struct {
+	Body struct {
+		Codes []string `json:"codes" doc:"Ten recovery codes, shown this once, each good once." example:"[\"k7m2q-x9p4w\"]"`
+	}
+}
+
+var (
+	errNoSSO       = huma.Error404NotFound("This workspace has no single sign-on.")
+	errNoSecretBox = errors.New("tenants: no encryption keys (WithSecrets)")
+)
+
+// ssoCaller is the caller of a single sign-on operation: owners and admins see it, owners alone change it.
+func ssoCaller(ctx context.Context, change bool) (uuid.UUID, auth.Membership, error) {
+	return domainsCaller(ctx, change)
+}
+
+// sealContext is what a connection's secret is sealed with besides the key: its workspace's and its own IDs, so a
+// sealed value moved to another row doesn't open.
+func sealContext(workspace, connection uuid.UUID) [][]byte {
+	return [][]byte{workspace[:], connection[:]}
+}
+
+func (s *Service) seal(workspace, connection uuid.UUID, secret string) ([]byte, error) {
+	if s.secrets == nil {
+		return nil, errNoSecretBox
+	}
+	return s.secrets.Seal([]byte(secret), sealContext(workspace, connection)...), nil
+}
+
+func (s *Service) open(workspace, connection uuid.UUID, sealed []byte) (string, error) {
+	if s.secrets == nil {
+		return "", errNoSecretBox
+	}
+	plain, err := s.secrets.Open(sealed, sealContext(workspace, connection)...)
+	return string(plain), err
+}
+
+// issuerProblem says what's wrong with an issuer URL, or "" for none: https, with a host, no credentials, query or
+// fragment.
+func issuerProblem(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || u.RawQuery != "" || u.ForceQuery ||
+		u.Fragment != "" {
+		return "isn't an https URL without a query: enter the issuer as the provider gives it, such as " +
+			"https://login.example.com"
+	}
+	return ""
+}
+
+func (s *Service) toSSO(ctx context.Context, workspace uuid.UUID, row store.TenantsSsoConnection,
+	required bool, left int64) (SSOConnection, error) {
+	out := SSOConnection{ID: row.ID.String(), Issuer: row.Issuer, ClientID: row.ClientID, RedirectURI: s.redirectURI,
+		TestedAt: utc(row.TestedAt), Required: required, MembersNotSignedIn: []string{},
+		RecoveryCodesLeft: int(left), CreatedAt: row.CreatedAt.UTC(), UpdatedAt: row.UpdatedAt.UTC()}
+	if row.TestedBy != nil {
+		by := row.TestedBy.String()
+		out.TestedBy = &by
+	}
+	if row.PendingIssuer != nil && row.PendingClientID != nil {
+		out.Pending = &SSOSettings{Issuer: *row.PendingIssuer, ClientID: *row.PendingClientID}
+	}
+	var members []uuid.UUID
+	err := database.InTenant(ctx, s.pool, workspace, func(tx pgx.Tx) (err error) {
+		members, err = store.New(tx).MemberIDs(ctx)
+		return err
+	})
+	if err != nil {
+		return SSOConnection{}, err
+	}
+	if s.people == nil {
+		return SSOConnection{}, errors.New("tenants: no identity client (WithPeople)")
+	}
+	linked, err := s.people.SSOLinked(ctx, workspace, row.Issuer, members)
+	if err != nil {
+		return SSOConnection{}, err
+	}
+	for _, m := range members {
+		if !slices.Contains(linked, m) {
+			out.MembersNotSignedIn = append(out.MembersNotSignedIn, m.String())
+		}
+	}
+	return out, nil
+}
+
+// ssoState reads the workspace's connection, whether it's required, and the caller's unused recovery codes.
+func ssoState(ctx context.Context, q *store.Queries, caller uuid.UUID) (store.TenantsSsoConnection, bool, int64,
+	error) {
+	row, err := q.SSOConnection(ctx)
+	if err != nil {
+		return row, false, 0, err
+	}
+	req, err := q.SSORequired(ctx)
+	if err != nil {
+		return row, false, 0, err
+	}
+	left, err := q.RecoveryCodesLeft(ctx, caller)
+	return row, req.SsoRequired, left, err
+}
+
+func (s *Service) getSSO(ctx context.Context, _ *ssoInput) (*ssoOutput, error) {
+	user, m, err := ssoCaller(ctx, false)
+	if err != nil {
+		return nil, err
+	}
+	var row store.TenantsSsoConnection
+	var required bool
+	var left int64
+	err = database.InTenant(ctx, s.pool, m.Workspace, func(tx pgx.Tx) (err error) {
+		row, required, left, err = ssoState(ctx, store.New(tx), user)
+		return err
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, errNoSSO
+	}
+	if err != nil {
+		return nil, err
+	}
+	out, err := s.toSSO(ctx, m.Workspace, row, required, left)
+	if err != nil {
+		return nil, err
+	}
+	return &ssoOutput{Body: out}, nil
+}
+
+func (s *Service) putSSO(ctx context.Context, in *putSSOInput) (*ssoOutput, error) {
+	user, m, err := ssoCaller(ctx, true)
+	if err != nil {
+		return nil, err
+	}
+	issuer, clientID, secret := strings.TrimSpace(in.Body.Issuer), strings.TrimSpace(in.Body.ClientID),
+		in.Body.ClientSecret
+	if problem := issuerProblem(issuer); problem != "" {
+		return nil, invalid("body.issuer", problem)
+	}
+	if clientID == "" {
+		return nil, invalid("body.client_id", "is required")
+	}
+	if s.secrets == nil {
+		return nil, errNoSecretBox
+	}
+	var row store.TenantsSsoConnection
+	var required bool
+	var left int64
+	err = database.InTenant(ctx, s.pool, m.Workspace, func(tx pgx.Tx) error {
+		q := store.New(tx)
+		if ok, err := q.HasVerifiedDomain(ctx); err != nil {
+			return err
+		} else if !ok {
+			return invalid("body.issuer", "needs a verified domain first: single sign-on is for the addresses at "+
+				"the workspace's verified domains")
+		}
+		current, err := q.SSOConnection(ctx)
+		switch {
+		case errors.Is(err, pgx.ErrNoRows):
+			if secret == "" {
+				return invalid("body.client_secret", "is required the first time")
+			}
+			id := uuid.NewV7()
+			sealed, err := s.seal(m.Workspace, id, secret)
+			if err != nil {
+				return err
+			}
+			if row, err = q.CreateSSOConnection(ctx, store.CreateSSOConnectionParams{ID: id, Issuer: issuer,
+				ClientID: clientID, ClientSecret: sealed}); err != nil {
+				return err
+			}
+		case err != nil:
+			return err
+		default:
+			sealed := current.ClientSecret
+			if secret != "" {
+				if sealed, err = s.seal(m.Workspace, current.ID, secret); err != nil {
+					return err
+				}
+			}
+			req, err := q.SSORequired(ctx)
+			if err != nil {
+				return err
+			}
+			switch {
+			case secret == "" && issuer == current.Issuer && clientID == current.ClientID && current.PendingIssuer == nil:
+				row = current // nothing changed: tested, if it was, still
+			case req.SsoRequired:
+				row, err = q.SetPendingSSOSettings(ctx, store.SetPendingSSOSettingsParams{Issuer: &issuer,
+					ClientID: &clientID, ClientSecret: sealed})
+			default:
+				row, err = q.UpdateSSOConnection(ctx, store.UpdateSSOConnectionParams{Issuer: issuer,
+					ClientID: clientID, ClientSecret: sealed})
+			}
+			if err != nil {
+				return err
+			}
+		}
+		if _, required, left, err = ssoState(ctx, q, user); err != nil {
+			return err
+		}
+		return record(ctx, tx, m.Workspace, securitylog.Event{Action: securitylog.SSOConnectionSaved, User: user,
+			Subjects: map[string]uuid.UUID{"connection_id": row.ID}})
+	})
+	if err != nil {
+		return nil, err
+	}
+	out, err := s.toSSO(ctx, m.Workspace, row, required, left)
+	if err != nil {
+		return nil, err
+	}
+	return &ssoOutput{Body: out}, nil
+}
+
+func (s *Service) patchSSO(ctx context.Context, in *patchSSOInput) (*patchSSOOutput, error) {
+	user, m, err := ssoCaller(ctx, true)
+	if err != nil {
+		return nil, err
+	}
+	var row store.TenantsSsoConnection
+	var required bool
+	var left int64
+	var codes []string
+	err = database.InTenant(ctx, s.pool, m.Workspace, func(tx pgx.Tx) error {
+		q := store.New(tx)
+		current, err := q.SSOConnection(ctx)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return errNoSSO
+		}
+		if err != nil {
+			return err
+		}
+		row = current
+		was, err := q.SSORequired(ctx)
+		if err != nil {
+			return err
+		}
+		if was.SsoRequired == in.Body.Required {
+			_, required, left, err = ssoState(ctx, q, user)
+			return err // as asked already
+		}
+		action := securitylog.SSOUnrequired
+		if in.Body.Required {
+			if !current.TestedAt.Valid {
+				return invalid("body.required", "needs a tested connection: test the configuration first, so "+
+					"nobody is locked out by a mistake")
+			}
+			action = securitylog.SSORequired
+			if codes, err = replaceRecoveryCodes(ctx, q, user); err != nil {
+				return err
+			}
+		} else if err := q.DeleteRecoveryCodes(ctx, nil); err != nil {
+			return err
+		}
+		if err := q.RequireSSO(ctx, in.Body.Required); err != nil {
+			return err
+		}
+		if _, required, left, err = ssoState(ctx, q, user); err != nil {
+			return err
+		}
+		return record(ctx, tx, m.Workspace, securitylog.Event{Action: action, User: user,
+			Subjects: map[string]uuid.UUID{"connection_id": current.ID}})
+	})
+	if err != nil {
+		return nil, err
+	}
+	conn, err := s.toSSO(ctx, m.Workspace, row, required, left)
+	if err != nil {
+		return nil, err
+	}
+	out := &patchSSOOutput{}
+	out.Body.SSOConnection, out.Body.RecoveryCodes = conn, codes
+	return out, nil
+}
+
+func (s *Service) deleteSSO(ctx context.Context, _ *ssoInput) (*struct{}, error) {
+	user, m, err := ssoCaller(ctx, true)
+	if err != nil {
+		return nil, err
+	}
+	err = database.InTenant(ctx, s.pool, m.Workspace, func(tx pgx.Tx) error {
+		q := store.New(tx)
+		current, err := q.SSOConnection(ctx)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return errNoSSO
+		}
+		if err != nil {
+			return err
+		}
+		if _, err := q.DeleteSSOConnection(ctx); err != nil {
+			return err
+		}
+		if err := q.RequireSSO(ctx, false); err != nil {
+			return err
+		}
+		if err := q.DeleteRecoveryCodes(ctx, nil); err != nil {
+			return err
+		}
+		return record(ctx, tx, m.Workspace, securitylog.Event{Action: securitylog.SSOConnectionRemoved, User: user,
+			Subjects: map[string]uuid.UUID{"connection_id": current.ID}})
+	})
+	if err != nil {
+		return nil, err
+	}
+	return nil, nil
+}
+
+func (s *Service) createRecoveryCodes(ctx context.Context, _ *ssoInput) (*recoveryCodesOutput, error) {
+	user, m, err := ssoCaller(ctx, true)
+	if err != nil {
+		return nil, err
+	}
+	var codes []string
+	err = database.InTenant(ctx, s.pool, m.Workspace, func(tx pgx.Tx) error {
+		q := store.New(tx)
+		current, err := q.SSOConnection(ctx)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return errNoSSO
+		}
+		if err != nil {
+			return err
+		}
+		if req, err := q.SSORequired(ctx); err != nil {
+			return err
+		} else if !req.SsoRequired {
+			return huma.Error422UnprocessableEntity("Recovery codes are for a workspace that requires single " +
+				"sign-on, and this one doesn't.")
+		}
+		if codes, err = replaceRecoveryCodes(ctx, q, user); err != nil {
+			return err
+		}
+		return record(ctx, tx, m.Workspace, securitylog.Event{Action: securitylog.SSORecoveryCodesGenerated,
+			User: user, Subjects: map[string]uuid.UUID{"connection_id": current.ID}})
+	})
+	if err != nil {
+		return nil, err
+	}
+	out := &recoveryCodesOutput{}
+	out.Body.Codes = codes
+	return out, nil
+}
+
+// replaceRecoveryCodes makes an owner's ten new recovery codes, removing theirs, and answers them: kept only as
+// hashes.
+func replaceRecoveryCodes(ctx context.Context, q *store.Queries, user uuid.UUID) ([]string, error) {
+	if err := q.DeleteRecoveryCodes(ctx, &user); err != nil {
+		return nil, err
+	}
+	codes := make([]string, recoveryCodes)
+	hashes := make([][]byte, recoveryCodes)
+	for i := range codes {
+		codes[i] = newRecoveryCode()
+		hashes[i] = recoveryHash(codes[i])
+	}
+	return codes, q.AddRecoveryCodes(ctx, store.AddRecoveryCodesParams{UserID: user, CodeHashes: hashes})
+}
+
+// newRecoveryCode is 50 random bits in lowercase base32, in two halves: k7m2q-x9p4w.
+func newRecoveryCode() string {
+	b := make([]byte, 10)
+	_, _ = rand.Read(b) // crypto/rand never fails: it crashes the program instead
+	c := tokens.EncodeToString(b)[:10]
+	return c[:5] + "-" + c[5:]
+}
+
+// recoveryHash is a recovery code's hash, as entered: case, spaces and hyphens don't matter.
+func recoveryHash(code string) []byte {
+	c := strings.ToLower(strings.NewReplacer("-", "", " ", "").Replace(strings.TrimSpace(code)))
+	sum := sha256.Sum256([]byte("harbinger-recovery-code\x00" + c))
+	return sum[:]
+}
+
+// The internal endpoints, identity's, through tenants' client (services/tenants/client/sso.go).
+
+func decode(w http.ResponseWriter, r *http.Request, v any) bool {
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10)).Decode(v); err != nil {
+		w.WriteHeader(http.StatusBadRequest)
+		return false
+	}
+	return true
+}
+
+func answer(w http.ResponseWriter, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(v)
+}
+
+func internalError(w http.ResponseWriter, r *http.Request, what string, err error) {
+	slog.ErrorContext(r.Context(), "single sign-on failed", "doing", what, "error", err.Error())
+	w.WriteHeader(http.StatusInternalServerError)
+}
+
+// ssoWorkspace finds the workspace an authorization names: by an address's domain, among verified domains (a domain's
+// tree is one workspace's, so at most one), by its slug, or by its ID for an owner testing it. Not found is
+// pgx.ErrNoRows.
+func (s *Service) ssoWorkspace(ctx context.Context, in tenantsclient.SSOAuthorizationRequest) (uuid.UUID, error) {
+	switch {
+	case in.Workspace != uuid.Nil() && in.Tester != uuid.Nil() && in.Domain == "" && in.Slug == "":
+		var member store.MemberRow
+		err := database.InTenant(ctx, s.pool, in.Workspace, func(tx pgx.Tx) (err error) {
+			member, err = store.New(tx).Member(ctx, in.Tester)
+			return err
+		})
+		if err == nil && auth.Role(member.Role) != auth.RoleOwner {
+			err = pgx.ErrNoRows
+		}
+		return in.Workspace, err
+	case in.Workspace == uuid.Nil() && in.Tester == uuid.Nil() && (in.Domain == "") != (in.Slug == ""):
+		domain := ""
+		if in.Domain != "" {
+			var ok bool
+			if domain, ok = NormalDomain(in.Domain); !ok {
+				return uuid.Nil(), pgx.ErrNoRows
+			}
+		}
+		var found uuid.UUID
+		err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+			q := store.New(tx)
+			if err := q.LookUpSSO(ctx, store.LookUpSSOParams{Domain: domain, Slug: in.Slug}); err != nil {
+				return err
+			}
+			if in.Slug != "" {
+				id, err := q.SSOSlugWorkspace(ctx, in.Slug)
+				found = id
+				return err
+			}
+			ids, err := q.SSODomainWorkspaces(ctx, domain)
+			if err != nil {
+				return err
+			}
+			if len(ids) != 1 {
+				return pgx.ErrNoRows
+			}
+			found = ids[0]
+			return nil
+		})
+		return found, err
+	}
+	return uuid.Nil(), pgx.ErrNoRows
+}
+
+// settings are the connection's settings a sign-in uses: an owner's test uses pending ones where there are.
+func settings(row store.TenantsSsoConnection, test bool) (issuer, clientID string, sealed []byte) {
+	if test && row.PendingIssuer != nil && row.PendingClientID != nil {
+		return *row.PendingIssuer, *row.PendingClientID, row.PendingClientSecret
+	}
+	return row.Issuer, row.ClientID, row.ClientSecret
+}
+
+func (s *Service) ssoAuthorizationEndpoint(w http.ResponseWriter, r *http.Request) {
+	var in tenantsclient.SSOAuthorizationRequest
+	if !decode(w, r, &in) {
+		return
+	}
+	ctx := r.Context()
+	workspace, err := s.ssoWorkspace(ctx, in)
+	var row store.TenantsSsoConnection
+	var ws store.TenantsWorkspace
+	if err == nil {
+		err = database.InTenant(ctx, s.pool, workspace, func(tx pgx.Tx) (err error) {
+			q := store.New(tx)
+			if row, err = q.SSOConnection(ctx); err != nil {
+				return err
+			}
+			ws, err = q.CurrentWorkspace(ctx)
+			return err
+		})
+	}
+	test := in.Tester != uuid.Nil()
+	if err == nil && !test && !row.TestedAt.Valid {
+		err = pgx.ErrNoRows // untested: not offered to members until an owner has tested it
+	}
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		w.WriteHeader(http.StatusNotFound)
+		return
+	case err != nil:
+		internalError(w, r, "finding a workspace's single sign-on", err)
+		return
+	}
+	issuer, clientID, _ := settings(row, test)
+	out := tenantsclient.SSOAuthorization{Workspace: workspace, Slug: ws.Slug, Connection: row.ID,
+		Version: row.UpdatedAt.UnixMicro(), ClientID: clientID}
+	doc, err := s.oidc.discover(ctx, issuer)
+	if f, ok := errors.AsType[*ssoError](err); ok {
+		out.Failure = f.wire()
+	} else if err != nil {
+		internalError(w, r, "discovering a provider", err)
+		return
+	}
+	out.AuthorizationEndpoint = doc.AuthorizationEndpoint
+	answer(w, out)
+}
+
+func (s *Service) ssoExchangeEndpoint(w http.ResponseWriter, r *http.Request) {
+	var in tenantsclient.SSOExchangeRequest
+	if !decode(w, r, &in) {
+		return
+	}
+	ctx := r.Context()
+	var row store.TenantsSsoConnection
+	err := database.InTenant(ctx, s.pool, in.Workspace, func(tx pgx.Tx) (err error) {
+		row, err = store.New(tx).SSOConnection(ctx)
+		return err
+	})
+	if err == nil && (row.ID != in.Connection || row.UpdatedAt.UnixMicro() != in.Version) {
+		err = pgx.ErrNoRows // changed since the sign-in started: it starts again with the settings as they are
+	}
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		w.WriteHeader(http.StatusNotFound)
+		return
+	case err != nil:
+		internalError(w, r, "reading a workspace's single sign-on", err)
+		return
+	}
+	out, err := s.exchange(ctx, in, row)
+	if f, ok := errors.AsType[*ssoError](err); ok {
+		answer(w, tenantsclient.SSOExchange{Failure: f.wire()})
+		return
+	}
+	if err != nil {
+		internalError(w, r, "exchanging a single sign-on code", err)
+		return
+	}
+	answer(w, out)
+}
+
+// exchange does the provider's side of a callback: the code for the ID token, and its checks.
+func (s *Service) exchange(ctx context.Context, in tenantsclient.SSOExchangeRequest, row store.TenantsSsoConnection) (
+	tenantsclient.SSOExchange, error) {
+	issuer, clientID, sealed := settings(row, in.Test)
+	secret, err := s.open(in.Workspace, row.ID, sealed)
+	if err != nil {
+		return tenantsclient.SSOExchange{}, err
+	}
+	doc, err := s.oidc.discover(ctx, issuer)
+	if err != nil {
+		return tenantsclient.SSOExchange{}, err
+	}
+	raw, err := s.oidc.exchange(ctx, doc, clientID, secret, in.Code, in.CodeVerifier, in.RedirectURI)
+	if err != nil {
+		return tenantsclient.SSOExchange{}, err
+	}
+	c, err := s.oidc.verify(ctx, doc, issuer, clientID, in.Nonce, raw)
+	if err != nil {
+		return tenantsclient.SSOExchange{}, err
+	}
+	at, err := s.atVerifiedDomain(ctx, in.Workspace, c.Email)
+	if err != nil {
+		return tenantsclient.SSOExchange{}, err
+	}
+	return tenantsclient.SSOExchange{Issuer: c.Issuer, Subject: c.Subject, Email: c.Email,
+		EmailVerified: c.verified(), AtVerifiedDomain: at}, nil
+}
+
+func (s *Service) ssoTestsEndpoint(w http.ResponseWriter, r *http.Request) {
+	var in tenantsclient.SSOTest
+	if !decode(w, r, &in) {
+		return
+	}
+	ctx := r.Context()
+	err := database.InTenant(ctx, s.pool, in.Workspace, func(tx pgx.Tx) error {
+		q := store.New(tx)
+		row, err := q.TestedSSOConnection(ctx, store.TestedSSOConnectionParams{TestedBy: &in.User,
+			ID: in.Connection, Version: time.UnixMicro(in.Version)})
+		if err != nil {
+			return err
+		}
+		return record(ctx, tx, in.Workspace, securitylog.Event{Action: securitylog.SSOConnectionTested,
+			User: in.User, Subjects: map[string]uuid.UUID{"connection_id": row.ID}})
+	})
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		w.WriteHeader(http.StatusNotFound)
+	case err != nil:
+		internalError(w, r, "recording a single sign-on test", err)
+	default:
+		w.WriteHeader(http.StatusNoContent)
+	}
+}
+
+func (s *Service) ssoRecoveriesEndpoint(w http.ResponseWriter, r *http.Request) {
+	var in tenantsclient.SSORecovery
+	if !decode(w, r, &in) {
+		return
+	}
+	ctx := r.Context()
+	var owners []uuid.UUID
+	var ws store.TenantsWorkspace
+	err := database.InTenant(ctx, s.pool, in.Workspace, func(tx pgx.Tx) error {
+		q := store.New(tx)
+		var err error
+		if ws, err = q.CurrentWorkspace(ctx); err != nil {
+			return err
+		}
+		member, err := q.Member(ctx, in.User)
+		if err != nil {
+			return err
+		}
+		if !ws.SsoRequired || auth.Role(member.Role) != auth.RoleOwner {
+			return pgx.ErrNoRows
+		}
+		if n, err := q.UseRecoveryCode(ctx, store.UseRecoveryCodeParams{UserID: in.User,
+			CodeHash: recoveryHash(in.Code)}); err != nil {
+			return err
+		} else if n != 1 {
+			return pgx.ErrNoRows
+		}
+		if owners, err = q.Owners(ctx); err != nil {
+			return err
+		}
+		return record(ctx, tx, in.Workspace, securitylog.Event{Action: securitylog.SSORecoveryCodeUsed,
+			User: in.User}, in.User)
+	})
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		w.WriteHeader(http.StatusNotFound)
+		return
+	case err != nil:
+		internalError(w, r, "using a recovery code", err)
+		return
+	}
+	s.tellOwnersOfRecovery(ctx, ws, in.User, owners)
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// tellOwnersOfRecovery emails every owner that one of them used a recovery code: security mail, always sent. It
+// stands whether or not the email goes; a miss is logged.
+func (s *Service) tellOwnersOfRecovery(ctx context.Context, ws store.TenantsWorkspace, by uuid.UUID,
+	owners []uuid.UUID) {
+	people, err := s.peopleByID(ctx, []uuid.UUID{by})
+	if err != nil {
+		slog.ErrorContext(ctx, "telling owners of a recovery code", "error", err.Error())
+		return
+	}
+	m := recoveryMessage(s.layout, RecoveryEmail{Workspace: ws.Name, Slug: ws.Slug, By: describe(people[by]),
+		At: time.Now()})
+	for _, owner := range owners {
+		err := s.people.Tell(ctx, client.Message{User: owner, Category: client.CategorySecurity, Subject: m.Subject,
+			Text: m.Text, HTML: m.HTML})
+		if err != nil {
+			slog.ErrorContext(ctx, "telling an owner of a recovery code", "error", err.Error())
+		}
+	}
+}

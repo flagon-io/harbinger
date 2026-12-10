@@ -82,6 +82,16 @@ const (
 	// its record was gone. Neither has an actor: the platform did it.
 	DomainCheckFailed = "workspace.domain.check_failed"
 	DomainUnverified  = "workspace.domain.unverified"
+	// The single sign-on actions are a workspace's connection to its identity provider: its settings saved (pending
+	// ones too, on a required connection), an owner's test of them succeeding, the connection removed, single sign-on
+	// required of every member or no longer, an owner's recovery codes made, and one of them used.
+	SSOConnectionSaved        = "workspace.sso.connection_saved"
+	SSOConnectionTested       = "workspace.sso.connection_tested"
+	SSOConnectionRemoved      = "workspace.sso.connection_removed"
+	SSORequired               = "workspace.sso.required"
+	SSOUnrequired             = "workspace.sso.unrequired"
+	SSORecoveryCodesGenerated = "workspace.sso.recovery_codes_generated"
+	SSORecoveryCodeUsed       = "workspace.sso.recovery_code_used"
 	// The team actions are a workspace's teams changing: one made, renamed (its name or slug) or deleted, and who's
 	// in one, with what role.
 	TeamCreated           = "workspace.team.created"
@@ -97,6 +107,10 @@ const (
 	WebhookDeleted       = "workspace.webhook.deleted"
 	WebhookSecretRotated = "workspace.webhook.secret_rotated"
 
+	// SSOSignedIn is a person signing in through a workspace's single sign-on, and SSORefused one refused there once
+	// the provider named them (an address not at the workspace's verified domains, or not proven): in their own log.
+	SSOSignedIn = "account.sso.signed_in"
+	SSORefused  = "account.sso.refused"
 	// AccountExported is a person downloading everything their account holds.
 	AccountExported = "account.exported"
 	// AccountDeleted is a person deleting their account. Their log outlives it, holding no personal data, and no one
