@@ -8,7 +8,7 @@
 // behavior and each item its tax code, as time, place and money decides, though tax isn't computed yet.
 //
 // Its items can be worked on offline (internal/changes): a create takes the ID the caller made, every write an
-// Idempotency-Key and If-Match, a delete leaves a tombstone, and GET .../catalog-item-changes is the feed of what
+// Idempotency-Key and If-Match, a delete leaves a tombstone, and GET .../catalog-items/changes is the feed of what
 // changed since a cursor.
 package catalog
 
@@ -89,8 +89,9 @@ func (s *Service) Register(api huma.API) {
 			"decimal string of the currency's minor units (`\"12500\"` is $125.00), its ISO 4217 currency and the " +
 			"unit it's per. A service may say how long it usually takes, in seconds. Send `id` to give it the ID " +
 			"you made for it (an `item_` TypeID over a UUIDv7, as a device offline does): the same create sent " +
-			"again answers with the item it made, and an ID that's another's is 409. Its `Location` header is the " +
-			"new item's path. Send an `Idempotency-Key` to retry safely.",
+			"again answers 200 with the item as it is, changing nothing, and an ID taken by anything else is 409. " +
+			"Answers 201 with the item made, its `Location` header the new item's path. Send an `Idempotency-Key` " +
+			"to retry safely.",
 	}), s.createItem)
 	huma.Register(api, huma.Operation{
 		OperationID: "list-catalog-items", Method: http.MethodGet, Path: items, Tags: tags, Security: read,
@@ -127,10 +128,10 @@ func (s *Service) Register(api huma.API) {
 	}), s.deleteItem)
 	huma.Register(api, huma.Operation{
 		OperationID: "list-catalog-item-changes", Method: http.MethodGet,
-		Path: "/workspaces/{" + httpapi.WorkspaceParam + "}/catalog-item-changes", Tags: tags, Security: read,
+		Path: items + "/changes", Tags: tags, Security: read,
 		Summary: "List what changed in the catalog",
-		Description: "Every item made, changed or deleted since the cursor, in the order the changes happened: an " +
-			"`upsert` with the item as it is now, or a `remove` for one deleted. For keeping a copy, as a device " +
+		Description: "Every item made, changed or deleted since the cursor, in the order the changes happened, each " +
+			"once, as it is now: one deleted is its tombstone, with `deleted_at` set. For keeping a copy, as a device " +
 			"offline does: start with no cursor, then follow `Link` (rel=\"next\"), which every page has, an empty " +
 			"one included: a feed has no last page, and an empty page means you're caught up.",
 	}, s.itemChanges)
@@ -178,6 +179,13 @@ type itemBody struct {
 type createItemInput struct {
 	httpapi.InWorkspace
 	Body itemBody
+}
+
+// createItemOutput is a create's answer: 201 with the item made, or 200 with the item a create sent again made.
+type createItemOutput struct {
+	Status   int
+	Location string `header:"Location" doc:"The item's path."`
+	Body     Item
 }
 
 type itemOutput struct {
@@ -230,9 +238,16 @@ type itemChangesInput struct {
 	httpapi.Page
 }
 
+// ItemChange is one entry in the catalog's changes feed: an item as it is now, or, with deleted_at set, the tombstone
+// of one deleted.
+type ItemChange struct {
+	Item
+	DeletedAt *time.Time `json:"deleted_at" nullable:"true" doc:"When it was deleted, in UTC, for a tombstone: drop your copy. Null for an item made or changed." example:"2026-12-09T16:00:00Z"`
+}
+
 type itemChangesOutput struct {
-	Link string                `header:"Link" doc:"Where to ask next, as <url>; rel=\"next\": on every page, an empty one included."`
-	Body []changes.Entry[Item] `nullable:"false"`
+	Link string       `header:"Link" doc:"Where to ask next, as <url>; rel=\"next\": on every page, an empty one included."`
+	Body []ItemChange `nullable:"false"`
 }
 
 // inTenant runs fn in the context's tenant's transaction, refusing a request acting for none.
@@ -280,7 +295,7 @@ func checkPrice(field string, r money.Rate) (money.Rate, error) {
 // errTaken is the answer to a create naming an ID another record has.
 var errTaken = huma.Error409Conflict("That ID is taken. Make a new one, or leave it out for one to be made.")
 
-func (s *Service) createItem(ctx context.Context, in *createItemInput) (*itemOutput, error) {
+func (s *Service) createItem(ctx context.Context, in *createItemInput) (*createItemOutput, error) {
 	tenant, _ := tenancy.FromContext(ctx)
 	b := in.Body
 	price, err := checkPrice("body.unit_price", b.UnitPrice)
@@ -296,13 +311,14 @@ func (s *Service) createItem(ctx context.Context, in *createItemInput) (*itemOut
 		TaxBehavior: or(b.TaxBehavior, "exclusive"), TaxCode: or(strings.TrimSpace(b.TaxCode), "general"),
 		Duration: b.Duration, Active: b.Active == nil || *b.Active, CreatedBy: who(ctx)}
 	if b.ID != nil {
-		if b.ID.IsZero() {
+		id := b.ID.UUID()
+		if b.ID.IsZero() || id[6]>>4 != 7 {
 			return nil, invalid("body.id", "must be an item_ TypeID over a UUIDv7")
 		}
-		id := b.ID.UUID()
 		params.ID = &id
 	}
 	var row store.GetItemRow
+	status := http.StatusCreated
 	err = s.inTenant(ctx, func(tx pgx.Tx) (err error) {
 		if err := idempotency.Claim(ctx, tx); err != nil {
 			return err
@@ -313,11 +329,13 @@ func (s *Service) createItem(ctx context.Context, in *createItemInput) (*itemOut
 		}
 		made, err := q.CreateItem(ctx, params)
 		if errors.Is(err, pgx.ErrNoRows) {
-			// The ID is taken: by this create sent before, which answers with what it made, or by another's.
+			// The ID is taken: by this create sent before, which answers with the item as it is, changing
+			// nothing, or by another write, which is a conflict.
 			row, err = q.GetItem(ctx, *params.ID)
-			if errors.Is(err, pgx.ErrNoRows) {
+			if errors.Is(err, pgx.ErrNoRows) || err == nil && !sameItem(row, params) {
 				return errTaken
 			}
+			status = http.StatusOK
 			return err
 		}
 		row = store.GetItemRow(made)
@@ -326,7 +344,24 @@ func (s *Service) createItem(ctx context.Context, in *createItemInput) (*itemOut
 	if err != nil {
 		return nil, err
 	}
-	return &itemOutput{Location: itemPath(tenant, row.ID), Body: toItem(row)}, nil
+	return &createItemOutput{Status: status, Location: itemPath(tenant, row.ID), Body: toItem(row)}, nil
+}
+
+// sameItem reports whether the item row holds what the create p asks for: a create sent again.
+func sameItem(row store.GetItemRow, p store.CreateItemParams) bool {
+	have, err := money.ParseDecimal(row.UnitPriceAmount)
+	if err != nil {
+		return false
+	}
+	want, err := money.ParseDecimal(p.UnitPriceAmount)
+	if err != nil {
+		return false
+	}
+	sameDuration := (row.Duration == nil) == (p.Duration == nil) &&
+		(row.Duration == nil || *row.Duration == *p.Duration)
+	return row.Kind == p.Kind && row.Name == p.Name && row.Description == p.Description && have.Cmp(want) == 0 &&
+		row.UnitPriceCurrency == p.UnitPriceCurrency && row.Unit == p.Unit && row.TaxBehavior == p.TaxBehavior &&
+		row.TaxCode == p.TaxCode && sameDuration && row.Active == p.Active
 }
 
 func or(s, fallback string) string {
@@ -515,19 +550,13 @@ func (s *Service) itemChanges(ctx context.Context, in *itemChangesInput) (*itemC
 	if err != nil {
 		return nil, err
 	}
-	out := make([]changes.Entry[Item], 0, len(rows))
+	out := make([]ItemChange, 0, len(rows))
 	for _, r := range rows {
-		e := changes.Entry[Item]{Object: ItemObject, ID: typeid.ItemID(r.ID).String(), Seq: r.ChangeSeq}
-		if r.DeletedAt != nil {
-			e.Op, e.Reason = changes.Remove, "deleted"
-		} else {
-			item := toItem(store.GetItemRow{ID: r.ID, Kind: r.Kind, Name: r.Name, Description: r.Description,
-				UnitPriceAmount: r.UnitPriceAmount, UnitPriceCurrency: r.UnitPriceCurrency, Unit: r.Unit,
-				TaxBehavior: r.TaxBehavior, TaxCode: r.TaxCode, Duration: r.Duration, Active: r.Active,
-				Version: r.Version, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt})
-			e.Op, e.Record = changes.Upsert, &item
-		}
-		out = append(out, e)
+		item := toItem(store.GetItemRow{ID: r.ID, Kind: r.Kind, Name: r.Name, Description: r.Description,
+			UnitPriceAmount: r.UnitPriceAmount, UnitPriceCurrency: r.UnitPriceCurrency, Unit: r.Unit,
+			TaxBehavior: r.TaxBehavior, TaxCode: r.TaxCode, Duration: r.Duration, Active: r.Active,
+			Version: r.Version, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt})
+		out = append(out, ItemChange{Item: item, DeletedAt: r.DeletedAt})
 		after.Seq = r.ChangeSeq
 	}
 	link, err := httpapi.NextLink(ctx, in.Page, after)

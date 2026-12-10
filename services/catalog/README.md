@@ -21,7 +21,7 @@ Under `/workspaces/{workspaceId}`, for every member. Reading needs the `catalog-
 | ------------------------------------------------ | -------------------------------------------------------------------------------------- |
 | `GET /catalog-items`, `POST /catalog-items`      | Lists them by name (`kind`, `active`, `q`); adds one.                                  |
 | `GET`, `PATCH`, `DELETE /catalog-items/{itemId}` | Reads one; changes it (merge patch); deletes it, softly.                               |
-| `GET /catalog-item-changes`                      | Every item made, changed or deleted since a cursor, in order: for copies kept offline. |
+| `GET /catalog-items/changes`                     | Every item made, changed or deleted since a cursor, in order: for copies kept offline. |
 
 An item's price is a [rate](../../internal/money/money.go): an exact decimal string of the currency's minor units, its
 ISO 4217 currency, and the unit it's per (`{"amount": "12500", "currency": "USD", "per": "each"}` is $125.00 each).
@@ -31,12 +31,12 @@ Every price has a tax behavior (`exclusive`, tax added on top, unless it says) a
 
 Every write is safe to make offline and to retry:
 
-- A create may carry the `id` the client made (an `item_` TypeID over a UUIDv7): the same create again answers with
+- A create may carry the `id` the client made (an `item_` TypeID over a UUIDv7): the same create again answers 200 with
   the item it made; an ID that's another's is 409.
 - Every write takes an `Idempotency-Key`.
 - Every item has a `version`, one more with each change; `PATCH` and `DELETE` take `If-Match` with it, and a stale one
   is 412.
-- A delete is soft: the item leaves the catalog, the feed reports a `remove`, and a delete repeated is 204.
+- A delete is soft: the item leaves the catalog, the feed reports its tombstone (`deleted_at` set), and a delete repeated is 204.
 - The feed's cursor is the workspace's change counter for `catalog.item`, taken in the write's transaction, so it's
   dense and in commit order.
 

@@ -8,7 +8,6 @@ import (
 	"testing"
 	"uuid"
 
-	"github.com/flagon-io/harbinger/internal/changes"
 	"github.com/flagon-io/harbinger/internal/config"
 	"github.com/flagon-io/harbinger/internal/databasetest"
 	"github.com/flagon-io/harbinger/internal/httpapi"
@@ -155,7 +154,7 @@ func TestAnotherWorkspacesItemsAreNotFound(t *testing.T) {
 	if list := decode[[]catalog.Item](t, a.do(other, http.MethodGet, "/catalog-items", "")); len(list) != 0 {
 		t.Errorf("another's list: %+v", list)
 	}
-	if feed := decode[[]changes.Entry[catalog.Item]](t, a.do(other, http.MethodGet, "/catalog-item-changes", "")); len(feed) != 0 {
+	if feed := decode[[]catalog.ItemChange](t, a.do(other, http.MethodGet, "/catalog-items/changes", "")); len(feed) != 0 {
 		t.Errorf("another's feed: %+v", feed)
 	}
 	if rec := a.do(owner, http.MethodGet, "/catalog-items/"+item.ID.String(), ""); rec.Code != http.StatusOK {
@@ -178,9 +177,18 @@ func TestItemsOffline(t *testing.T) {
 	id := typeid.ItemID(uuid.NewV7())
 	body := `{"id":"` + id.String() + `","kind":"product","name":"Thermostat","unit_price":{"amount":"8900","currency":"USD","per":"each"}}`
 	first := a.create(tenant, body)
-	again := a.create(tenant, body)
-	if first.ID != id || again.ID != id || again.Version != 1 {
-		t.Errorf("a create sent twice: %+v then %+v", first, again)
+	sent := a.do(tenant, http.MethodPost, "/catalog-items", body)
+	again := decode[catalog.Item](t, sent)
+	if sent.Code != http.StatusOK || first.ID != id || again.ID != id || again.Version != 1 {
+		t.Errorf("a create sent twice: %+v then %d %+v", first, sent.Code, again)
+	}
+	// The same ID with another body is a conflict, and changes nothing.
+	if rec := a.do(tenant, http.MethodPost, "/catalog-items", strings.Replace(body, "8900", "9900", 1)); rec.Code != http.StatusConflict {
+		t.Errorf("the same ID, another body: %d %s", rec.Code, rec.Body)
+	}
+	v4 := `{"id":"` + typeid.ItemID(uuid.New()).String() + `","kind":"product","name":"x","unit_price":{"amount":"1","currency":"USD","per":"each"}}`
+	if rec := a.do(tenant, http.MethodPost, "/catalog-items", v4); rec.Code != http.StatusUnprocessableEntity {
+		t.Errorf("an ID over a UUIDv4: %d", rec.Code)
 	}
 	if list := decode[[]catalog.Item](t, a.do(tenant, http.MethodGet, "/catalog-items", "")); len(list) != 1 {
 		t.Errorf("one item after a create sent twice: %+v", list)
@@ -216,18 +224,18 @@ func TestItemsOffline(t *testing.T) {
 	}
 
 	// The feed: every change in order, the deleted item's last as a tombstone, a page at a time.
-	rec := a.do(tenant, http.MethodGet, "/catalog-item-changes?limit=1", "")
-	page := decode[[]changes.Entry[catalog.Item]](t, rec)
-	if len(page) != 1 || page[0].Op != changes.Upsert || page[0].Record == nil {
+	rec := a.do(tenant, http.MethodGet, "/catalog-items/changes?limit=1", "")
+	page := decode[[]catalog.ItemChange](t, rec)
+	if len(page) != 1 || page[0].DeletedAt != nil {
 		t.Fatalf("the first page: %+v", page)
 	}
-	var all []changes.Entry[catalog.Item]
+	var all []catalog.ItemChange
 	link := rec.Header().Get("Link")
 	all = append(all, page...)
 	for range 10 {
 		next := strings.TrimSuffix(strings.TrimPrefix(link, "<"), `>; rel="next"`)
 		rec = a.do(tenant, http.MethodGet, next, "")
-		page = decode[[]changes.Entry[catalog.Item]](t, rec)
+		page = decode[[]catalog.ItemChange](t, rec)
 		link = rec.Header().Get("Link")
 		if link == "" {
 			t.Fatal("a feed's page without a Link")
@@ -238,8 +246,8 @@ func TestItemsOffline(t *testing.T) {
 		all = append(all, page...)
 	}
 	// Each record once, at its latest: the tune-up, then the thermostat's tombstone.
-	if len(all) != 2 || all[0].ID != other.ID.String() || all[0].Op != changes.Upsert ||
-		all[1].ID != id.String() || all[1].Op != changes.Remove || all[1].Reason != "deleted" {
+	if len(all) != 2 || all[0].ID != other.ID || all[0].DeletedAt != nil ||
+		all[1].ID != id || all[1].DeletedAt == nil || all[1].Version != 4 {
 		t.Errorf("the feed: %+v", all)
 	}
 }

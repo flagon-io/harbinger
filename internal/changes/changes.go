@@ -1,9 +1,9 @@
-// Package changes is what a service's records need to be worked on offline (docs/engineering/locale-and-offline.md#what-the-api-offers-from-day-one),
+// Package changes is what a service's records need to be worked on offline (docs/engineering/architecture.md#offline-ready-writes),
 // in one place, so every object offers it the same way:
 //
 //   - A changes feed per object: every write takes the next number in its object's counter (Take), kept on the row
-//     as change_seq, and a feed lists the rows changed after a cursor in that order, upserts and tombstones alike
-//     (Entry). The counter's row stays locked until the write commits, so its numbers are dense and in commit
+//     as change_seq, and a feed lists the rows changed after a cursor in that order, records and tombstones alike.
+//     The counter's row stays locked until the write commits, so its numbers are dense and in commit
 //     order: a reader past one never misses a change committed later with a lower number, which a timestamp or a
 //     sequence's value would let happen. When the event spine's logs land, a feed reads them instead; the cursor
 //     is opaque, so callers don't change.
@@ -52,30 +52,6 @@ func Take(ctx context.Context, tx pgx.Tx, schema, object string) (int64, error) 
 		ON CONFLICT ON CONSTRAINT change_heads_pkey DO UPDATE SET seq = h.seq + 1
 		RETURNING seq`, object).Scan(&seq)
 	return seq, err
-}
-
-// Op is what a feed's entry says happened to a record.
-type Op string
-
-// The ops.
-const (
-	// Upsert is a record made or changed: the entry carries it, at its current version.
-	Upsert Op = "upsert"
-	// Remove is a record deleted: the entry carries its ID alone, a tombstone.
-	Remove Op = "remove"
-)
-
-// Entry is one change in a feed: a record as it is now, or the tombstone of one deleted.
-type Entry[T any] struct {
-	Op     Op     `json:"op" enum:"upsert,remove" doc:"upsert: the record was made or changed, and is here as it is now. remove: it was deleted." example:"upsert"`
-	Object string `json:"object" doc:"The record's object." example:"catalog.item"`
-	ID     string `json:"id" doc:"The record's ID." example:"item_01kc54x3swfmn9p7jcbnq7z2mv"`
-	// Record is the record, for an upsert.
-	Record *T `json:"record,omitempty" required:"false" doc:"The record as it is now, on an upsert."`
-	// Reason says why a record was removed.
-	Reason string `json:"reason,omitempty" required:"false" enum:"deleted" doc:"Why it was removed, on a remove." example:"deleted"`
-	// Seq is the change's position, for the feed's cursor; it isn't on the wire.
-	Seq int64 `json:"-"`
 }
 
 // Precondition is the If-Match header a write takes: the version of the record the caller last saw.
