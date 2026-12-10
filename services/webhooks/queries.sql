@@ -94,6 +94,17 @@ INSERT INTO webhooks.deliveries (endpoint_id, event_id, event_type, payload, red
 VALUES (@endpoint_id, @event_id, @event_type, @payload, sqlc.narg(redelivery_of), @next_attempt_at)
 RETURNING *;
 
+-- name: EndpointsFor :many
+-- The workspace's active endpoints subscribed to an event type, the oldest first.
+SELECT id FROM webhooks.endpoints WHERE active AND @event_type::text = ANY(event_types) ORDER BY id;
+
+-- name: CreateEventDelivery :one
+-- An event's delivery to an endpoint, unless it has one: then no row.
+INSERT INTO webhooks.deliveries (endpoint_id, event_id, event_type, payload, next_attempt_at)
+VALUES (@endpoint_id, @event_id, @event_type, @payload, @next_attempt_at)
+ON CONFLICT (tenant_id, endpoint_id, event_id) WHERE redelivery_of IS NULL DO NOTHING
+RETURNING *;
+
 -- name: ListDeliveries :many
 -- An endpoint's deliveries, newest first, a page after the cursor's.
 SELECT * FROM webhooks.deliveries

@@ -298,27 +298,29 @@ more yet. What's left, each where it starts:
 
 ### Each service's own events
 
-Each service keeps its side effects in its own schema already ([the outbox](events.md#the-outbox)). Its events go
-there too ([the tables each service keeps](events.md#the-tables-each-service-keeps)), and webhooks follows every
-service's public events. When they're built, correct [the apps design's data model](apps.md#the-data-model), which
-still shows `webhooks.outbox`, and move the security log into each service's schema
+Each service keeps its side effects ([the outbox](events.md#the-outbox)) and its events
+([the tables each service keeps](events.md#the-tables-each-service-keeps)) in its own schema, and webhooks follows every
+service's public events. What's left is the security log, which moves into each service's schema
 ([the security log moves](events.md#the-security-log-moves)).
 
 **Waits on:** the event spine's next pull requests ([delivery plan](events.md#delivery-plan)).
 
 ### The event spine's proof
 
-Every guarantee [the outbox](events.md#what-it-guarantees) gives has its test, its crashes real: a child process killed
-mid-batch. The events' guarantees get the same, each written down in [Events and the outbox](events.md) beside its
-test, as [Proof](events.md#proof) lists: exactly one append inside the writer's transaction, order per stream,
-at-least-once delivery to idempotent followers, no loss across crashes and redeploys, each workspace's own, and safe
-behind the transaction-mode pooler. The tests: a follower killed mid-batch, competing followers on one subscription,
-replay from an offset and from zero, behind the horizon, and the load benchmark. Then a conformance check that every
-service's events, foundation apps' included, are declared, typed, documented and versioned, failing the build
-otherwise, as `internal/service`'s boundaries test does. Each is a test or tool added beside what's built: none changes
-the envelope, the names, the versions, how an event is written, or the follower's contract.
+Each guarantee of [the outbox](events.md#what-it-guarantees), [the events](events.md#events) and
+[a follower](events.md#what-a-follower-is-guaranteed) has its test, crashes real (a child process killed mid-batch),
+and every type of event conforms (`TestEveryEventConforms`); [Proof](events.md#proof) says which. What's left, each a
+test or tool added beside what's built, none changing the envelope, the names, the versions, how an event is written,
+or the follower's contract:
 
-**Waits on:** each step of [the delivery plan](events.md#delivery-plan) it proves.
+- **Tests:** a transaction killed at every statement between apply and cursor; a split service over two databases;
+  replay from zero and a rebuild behind the horizon, with the tooling below; the load benchmark; and a schema
+  compatibility check, each payload's JSON Schema kept and a new version refused when it breaks the last.
+- **The operators' tooling** the runbooks use: `harbinger events` (status, reset with a subscription's rebuild, dead
+  letters listed, replayed and discarded), the `events.stats` line each minute, and the alert on a deleted workspace's
+  purge unconfirmed after a day (`UnconfirmedPurges`).
+
+**Waits on:** nothing.
 
 ### The marketplace
 

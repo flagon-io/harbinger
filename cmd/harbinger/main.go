@@ -74,6 +74,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/mail"
 	"github.com/flagon-io/harbinger/internal/metering"
 	"github.com/flagon-io/harbinger/internal/migrate"
+	"github.com/flagon-io/harbinger/internal/purge"
 	"github.com/flagon-io/harbinger/internal/ratelimit"
 	"github.com/flagon-io/harbinger/internal/rpc"
 	"github.com/flagon-io/harbinger/internal/secretbox"
@@ -150,6 +151,8 @@ type platform struct {
 	// parts are the internal clients of the services with a part of a workspace's export (internal/export), by name:
 	// in process, or remote where <NAME>_URL says, as the clients above.
 	parts map[string]*rpc.Client
+	// pools are the databases the services query, by pool: which one each hosted log is on, for the listener there.
+	pools pools
 	// gate is the operators' console's gate, which the edge checks every operator operation against: none until
 	// serve loads the install's (SUDO_GATE), and with none, every operator operation is refused.
 	gate *sudogate.Gate
@@ -197,7 +200,7 @@ func newPlatformOn(ps pools, sender mail.Sender, pwned identity.PwnedPasswords, 
 		catalog: catalog.New(ps.of("catalog")),
 		limits:  ratelimit.New(ps[""], ratelimit.Default), usage: metering.New(nil), log: securitylog.NewReader(ps[""]),
 		keys:   keys,
-		remote: map[string]string{}}
+		remote: map[string]string{}, pools: ps}
 	p.parts = map[string]*rpc.Client{"tenants": rpc.InProcess("tenants", p.tenants.Internal(), keys),
 		"webhooks":  rpc.InProcess("webhooks", p.webhooks.Internal(), keys),
 		"apps":      rpc.InProcess("apps", p.apps.Internal(), keys),
@@ -235,6 +238,8 @@ func (p platform) wire() {
 		parts = append(parts, export.Remote(name, p.parts[name]))
 	}
 	p.exports.WithPeople(p.identityClient, p.tenantsClient).WithParts(parts...)
+	p.webhooks.WithProducers(webhooks.Producer{Source: p.tenantsClient.Events(), Types: tenantsclient.EventTypes()})
+	p.tenants.WithPurgers(purged(p.services())...)
 }
 
 // exportParts are the services with a part of a workspace's export (internal/export), each serving it on its internal
@@ -432,6 +437,37 @@ func run(ctx context.Context, log *slog.Logger, cfg config.Config, sel config.Se
 			})
 		}
 	}
+	// The hosted services' event followers (internal/events), each subscription's partitions on whichever machine
+	// holds their leases, and a listener on each database's direct connection, waking the reads waiting on the logs
+	// there as any machine's relay commits.
+	logs := map[string][]*events.Log{}
+	for _, svc := range p.hosting(sel.Services) {
+		if pr, ok := svc.(service.Producer); ok {
+			pool := ""
+			if own := p.pools[svc.Name()]; own != nil && own != p.pools[""] {
+				pool = svc.Name()
+			}
+			logs[pool] = append(logs[pool], pr.EventLog())
+		}
+		if c, ok := svc.(service.Consumer); ok {
+			background.Go(func() { _ = c.EventFollower().Run(ctx) })
+		}
+	}
+	for pool, ls := range logs {
+		if u := p.direct[pool]; u != "" {
+			background.Go(func() { events.Listen(ctx, u, ls...) })
+		}
+	}
+	// Each hosted service's purge of deleted workspaces, following tenants' workspace.deleted in its schema.
+	for _, name := range purged(p.hosting(sel.Services)) {
+		pr := purge.New(p.pools.of(name), name, p.tenantsClient.Events(), tenantsclient.WorkspaceDeleted.Declared(),
+			p.tenantsClient.ConfirmPurge)
+		background.Go(func() {
+			if err := pr.Run(ctx); err != nil {
+				log.ErrorContext(ctx, "a service's purges stopped", "service", name, "error", err.Error())
+			}
+		})
+	}
 	if sel.API {
 		// The edge's count of requests, recorded every few seconds, and once more as the process stops.
 		background.Go(func() { p.usage.Run(ctx, metering.Every) })
@@ -475,16 +511,29 @@ func sources() []migrate.Source {
 	return srcs
 }
 
-// serviceSource is a service's migrations, after the platform components it keeps in its schema (its job queue).
+// serviceSource is a service's migrations, after the platform components it keeps in its schema (its job queue), and
+// those its workspaces' purge needs (internal/purge), which every service with a schema keeps.
 func serviceSource(svc service.Service) []migrate.Source {
 	var srcs []migrate.Source
 	if c, ok := svc.(service.Components); ok {
 		srcs = append(srcs, c.Components()...)
 	}
 	if m := svc.Migrations(); m != nil {
+		srcs = append(srcs, purge.Components(svc.Name(), srcs)...)
 		srcs = append(srcs, migrate.Source{Schema: svc.Name(), FS: m})
 	}
 	return srcs
+}
+
+// purged are the services whose schemas a deleted workspace is purged from: every one with a schema.
+func purged(svcs []service.Service) []string {
+	var out []string
+	for _, svc := range svcs {
+		if svc.Migrations() != nil {
+			out = append(out, svc.Name())
+		}
+	}
+	return out
 }
 
 // target is one database `harbinger migrate` applies migrations to, as its owner: the setting naming it, its
@@ -589,10 +638,10 @@ func registerEvents(svcs []service.Service) (*events.Registry, error) {
 type directs map[string]string
 
 // loadDirects reads, for each of names with a database of its own, <NAME>_DATABASE_DIRECT_URL, and for the shared
-// database, when any of them has none, DATABASE_DIRECT_URL. None may name the pooler's host: a LISTEN there would
-// stop hearing without a word. Each is optional while nothing listens, and becomes required outside local with the
-// event followers that do (docs/engineering/events.md#delivery-plan): a setting is required when the code that needs
-// it ships. Locally the shared one defaults to compose.yml's Postgres.
+// database, when any of them has none, DATABASE_DIRECT_URL. Each is required outside local, and none
+// may name the pooler's host: a LISTEN there would stop hearing without a word. Locally the shared one defaults to
+// compose.yml's Postgres, and a service's own may be left unset, its events then heard by polling alone, within a
+// second.
 func loadDirects(getenv func(string) string, env config.Env, names []string) (directs, error) {
 	shared := false
 	settings := map[string]string{}
@@ -616,9 +665,9 @@ func loadDirects(getenv func(string) string, env config.Env, names []string) (di
 		if pool == "" {
 			local = localDirectURL
 		}
-		u := getenv(setting)
-		if u == "" && env == config.EnvLocal {
-			u = local
+		u, err := config.LocalDefault(getenv, env, setting, local)
+		if err != nil {
+			return nil, err
 		}
 		if u == "" {
 			continue

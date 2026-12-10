@@ -62,6 +62,13 @@ type Producer interface {
 	EventLog() *events.Log
 }
 
+// Consumer is a service that follows events (internal/events): its follower, with every subscription it keeps. The
+// process runs it beside the service's other background work, each subscription's partitions on whichever machine
+// holds their leases.
+type Consumer interface {
+	EventFollower() *events.Follower
+}
+
 // Router is a service that also serves plain handlers, outside Huma and the house rules, for endpoints whose wire
 // format a specification fixes: OAuth's form-encoded requests and {"error": …} answers, and its metadata documents.
 // They're served behind the same request ID, headers, access log and challenges as every operation, but aren't in the

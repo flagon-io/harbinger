@@ -232,6 +232,9 @@ func (s *Service) deleteWithAccount(ctx context.Context, workspace, user uuid.UU
 		if _, err := q.DeleteWorkspace(ctx); err != nil {
 			return err
 		}
+		if err := s.workspaceDeleted(ctx, tx, workspace, tenantsclient.DeletedAccountClosed); err != nil {
+			return err
+		}
 		return record(ctx, tx, workspace, securitylog.Event{Action: securitylog.WorkspaceDeleted, User: user,
 			Subjects: map[string]uuid.UUID{"workspace_id": workspace}}, user)
 	})

@@ -252,10 +252,10 @@ func checkURL(field, raw string) (string, error) {
 }
 
 // checkEventTypes refuses a type the catalog doesn't have, or one every webhook gets anyway.
-func checkEventTypes(field string, types []string) ([]string, error) {
+func (s *Service) checkEventTypes(field string, types []string) ([]string, error) {
 	out := make([]string, 0, len(types))
 	for i, t := range types {
-		if !subscribable(t) {
+		if !s.subscribable(t) {
 			if t == Ping {
 				return nil, invalid(field+"."+strconv.Itoa(i), "every webhook receives pings: leave it out")
 			}
@@ -319,7 +319,7 @@ func (s *Service) createEndpoint(ctx context.Context, in *createEndpointInput) (
 	if err != nil {
 		return nil, err
 	}
-	types, err := checkEventTypes("body.event_types", in.Body.EventTypes)
+	types, err := s.checkEventTypes("body.event_types", in.Body.EventTypes)
 	if err != nil {
 		return nil, err
 	}
@@ -499,7 +499,7 @@ func (s *Service) updateEndpoint(ctx context.Context, in *updateEndpointInput) (
 		if b.EventTypes.Null {
 			return nil, invalid("body.event_types", "is required: [] for only the ping")
 		}
-		types, err := checkEventTypes("body.event_types", b.EventTypes.Value)
+		types, err := s.checkEventTypes("body.event_types", b.EventTypes.Value)
 		if err != nil {
 			return nil, err
 		}
