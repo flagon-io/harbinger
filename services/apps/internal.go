@@ -34,6 +34,7 @@ func (s *Service) Internal() http.Handler {
 	mux.HandleFunc("POST "+appsclient.SetupPlanLookupsPath, s.setupPlanLookupsEndpoint)
 	mux.HandleFunc("POST "+appsclient.SetupPlansPath, s.setupPlansEndpoint)
 	mux.HandleFunc("POST "+appsclient.InstalledAppsPath, s.installedAppsEndpoint)
+	mux.HandleFunc("POST "+appsclient.ToolReachPath, s.toolReachEndpoint)
 	// Its part of a workspace's export, by the contract every part keeps (export.go).
 	export.Mount(mux, s.exportKinds()...)
 	return mux

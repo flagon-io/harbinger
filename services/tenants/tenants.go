@@ -138,6 +138,7 @@ func (s *Service) Register(api huma.API) {
 			"letters, digits and single hyphens. `Location` is its path. Where the install runs a single workspace " +
 			"(`WORKSPACE_MODE=single`), only its first is made: once it has one, it's 403. " +
 			"Send an `Idempotency-Key` to retry safely: a retry with the same key gets the first answer again.",
+		Extensions: httpapi.NotTool("a new workspace is its maker's to own and pay for: a person decides it"),
 	}), s.createWorkspace)
 	huma.Register(api, huma.Operation{
 		OperationID: "list-workspaces", Security: auth.User(scope.WorkspacesRead), Extensions: httpapi.Tool(),

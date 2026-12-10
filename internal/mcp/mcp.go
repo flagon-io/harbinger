@@ -20,7 +20,9 @@ import (
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
+	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"slices"
 	"strings"
@@ -79,6 +81,12 @@ type Server struct {
 	// Tools are the operations that opted in (ToolsFrom), and Dispatch serves a call to one.
 	Tools    []Tool
 	Dispatch Dispatch
+	// AppTools is the operation calling the tools apps add (AppToolsFrom), which a call to one is dispatched to. Nil:
+	// none is listed or called.
+	AppTools *Tool
+	// Reach says what's on where a token reaches: an app's operations are listed only where the app is on, and the
+	// tools installed apps add there. Nil: the core's tools alone are listed.
+	Reach Reach
 }
 
 type request struct {
@@ -295,16 +303,38 @@ func (s *Server) serve(c call) (int, answer) {
 	return http.StatusOK, res
 }
 
-// listed are the tools c's token holds the scopes for, as c's version shows them.
+// listed are the tools c's token holds the scopes for, as c's version shows them, by name: the core's, an app's
+// operations where the app is on in a workspace the token reaches, and the tools installed apps add there. When what's
+// on can't be told, the core's alone: a list is never longer than what the token reaches.
 func (s *Server) listed(c call) []any {
 	p, _ := auth.PrincipalFrom(c.ctx)
-	tools := []any{}
-	for _, t := range s.Tools {
-		if !slices.ContainsFunc(t.Scopes, func(name string) bool { return !p.Has(name) }) {
-			tools = append(tools, t.listed(c.version))
+	var reached Reached
+	if s.Reach != nil {
+		var err error
+		if reached, err = s.Reach(c.ctx, p); err != nil {
+			slog.ErrorContext(c.ctx, "finding the apps a token reaches", "error", err.Error())
+			reached = Reached{}
 		}
 	}
-	return tools
+	var tools []Tool
+	for _, t := range s.Tools {
+		if t.App == "" || slices.Contains(reached.Apps, t.App) {
+			tools = append(tools, t)
+		}
+	}
+	if s.AppTools != nil {
+		for _, a := range reached.Tools {
+			tools = append(tools, appTool(a, *s.AppTools))
+		}
+	}
+	slices.SortFunc(tools, func(a, b Tool) int { return strings.Compare(a.Name, b.Name) })
+	out := []any{}
+	for _, t := range tools {
+		if !slices.ContainsFunc(t.Scopes, func(name string) bool { return !p.Has(name) }) {
+			out = append(out, t.listed(c.version))
+		}
+	}
+	return out
 }
 
 // call serves a tools/call through the API's router, edge included, as c's principal, and returns its result; or
@@ -312,17 +342,26 @@ func (s *Server) listed(c call) []any {
 // the edge's challenge. Every tool can be called, listed or not, so a missing scope is said, never hidden.
 func (s *Server) call(c call, res *answer) (map[string]any, int) {
 	i := slices.IndexFunc(s.Tools, func(t Tool) bool { return t.Name == c.params.Name })
-	if i < 0 || s.Dispatch == nil {
+	app := i < 0 && s.AppTools != nil && strings.Contains(c.params.Name, ".")
+	if (i < 0 && !app) || s.Dispatch == nil {
 		res.Error = &rpcError{Code: codeInvalidParams, Message: "There's no tool named " + c.params.Name + "."}
 		return nil, http.StatusOK
 	}
-	r, err := s.Tools[i].request(c.ctx, c.params.Arguments)
+	var (
+		r   *http.Request
+		err error
+	)
+	if app {
+		r, err = s.appToolRequest(c)
+	} else {
+		r, err = s.Tools[i].request(c.ctx, c.params.Arguments)
+	}
 	if err != nil {
 		b, _ := json.Marshal(httpapi.Error{Message: err.Error() + "."})
 		return errorResult(string(b)), 0
 	}
 	p, _ := auth.PrincipalFrom(c.ctx)
-	out := s.Dispatch(c.ctx, p, s.Tools[i].Name, r)
+	out := s.Dispatch(c.ctx, p, c.params.Name, r)
 	if challenge := out.Header.Get("WWW-Authenticate"); out.Status == http.StatusForbidden &&
 		strings.Contains(challenge, `error="insufficient_scope"`) {
 		var e httpapi.Error
@@ -330,7 +369,27 @@ func (s *Server) call(c call, res *answer) (map[string]any, int) {
 		res.Error, res.challenge = &rpcError{Code: http.StatusForbidden, Message: e.Message}, challenge
 		return nil, http.StatusForbidden
 	}
+	if app {
+		return appToolResult(c.version, out), 0
+	}
 	return result(c.version, out), 0
+}
+
+// appToolRequest is the request calling an app's tool, c's, through the operation calling apps' tools: in the
+// workspace its arguments name, with the rest of them as the tool's own.
+func (s *Server) appToolRequest(c call) (*http.Request, error) {
+	workspace, _ := c.params.Arguments[WorkspaceArgument].(string)
+	if workspace == "" {
+		return nil, fmt.Errorf("%s needs %s: the workspace to call it in", c.params.Name, WorkspaceArgument)
+	}
+	args := map[string]any{}
+	for name, value := range c.params.Arguments {
+		if name != WorkspaceArgument {
+			args[name] = value
+		}
+	}
+	return s.AppTools.request(c.ctx, map[string]any{WorkspaceArgument: workspace,
+		"body": map[string]any{"tool": c.params.Name, "arguments": args}})
 }
 
 const instructions = "Harbinger's tools act as the person who authorized you, in the workspaces they chose, with " +

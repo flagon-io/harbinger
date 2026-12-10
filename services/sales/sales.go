@@ -36,6 +36,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/database"
 	"github.com/flagon-io/harbinger/internal/httpapi"
 	"github.com/flagon-io/harbinger/internal/idempotency"
+	"github.com/flagon-io/harbinger/internal/scope"
 	"github.com/flagon-io/harbinger/internal/tenancy"
 	"github.com/flagon-io/harbinger/internal/typeid"
 	contactsclient "github.com/flagon-io/harbinger/services/contacts/client"
@@ -128,8 +129,16 @@ func (s *Service) Register(api huma.API) {
 	api.OpenAPI().Tags = append(api.OpenAPI().Tags,
 		&huma.Tag{Name: "Pipelines", Description: "Sales pipelines: the stages the workspace's deals move through."},
 		&huma.Tag{Name: "Deals", Description: "Deals in the workspace's sales pipelines: what each is worth, where it stands, and who it's with."})
+	// Reads take deals:read and writes deals:write; each is an MCP tool, but for the changes feeds, and the app's
+	// own, so it answers only where the app is installed.
 	reg := func(tag string, op huma.Operation) huma.Operation {
-		op.Tags, op.Security, op.Extensions = []string{tag}, auth.SessionOnly(), httpapi.App(App)
+		op.Tags, op.Security, op.Extensions = []string{tag}, auth.User(scope.DealsWrite), httpapi.App(App, httpapi.Tool())
+		if op.Method == http.MethodGet {
+			op.Security = auth.User(scope.DealsRead)
+		}
+		if strings.HasSuffix(op.Path, "/changes") {
+			op.Extensions = httpapi.App(App, httpapi.NotTool(httpapi.ChangesFeed))
+		}
 		return op
 	}
 	writes := func(tag string, op huma.Operation) huma.Operation { return s.keys.Accept(api, reg(tag, op)) }

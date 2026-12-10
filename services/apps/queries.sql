@@ -504,6 +504,25 @@ JOIN apps.apps a ON a.id = i.app_id
 WHERE i.status = 'active' AND a.status = 'active'
 ORDER BY a.slug;
 
+-- name: InstalledTools :many
+-- The workspace's installations that are on and whose accepted version adds tools, with that version's manifest: the
+-- tools the workspace accepted, by app slug.
+SELECT i.id, i.app_id, i.app_version_id, i.scopes, a.slug, a.name, v.manifest
+FROM apps.installations i
+JOIN apps.apps a ON a.id = i.app_id
+JOIN apps.app_versions v ON v.id = i.app_version_id
+WHERE i.status = 'active' AND a.status = 'active' AND jsonb_array_length(COALESCE(v.manifest -> 'tools', '[]')) > 0
+ORDER BY a.slug;
+
+-- name: InstalledToolsOf :one
+-- The workspace's installation of the app with this slug, when it's on, with its accepted version's manifest: what a
+-- call to one of its tools reads.
+SELECT i.id, i.app_id, i.app_version_id, i.scopes, a.slug, a.name, v.manifest
+FROM apps.installations i
+JOIN apps.apps a ON a.id = i.app_id
+JOIN apps.app_versions v ON v.id = i.app_version_id
+WHERE a.slug = @slug AND i.status = 'active' AND a.status = 'active';
+
 -- name: InstalledRequirements :many
 -- Every installation in the workspace with what its accepted version requires, by slug: what removing one asks.
 SELECT i.id, a.slug, a.name, COALESCE(ARRAY(SELECT r ->> 'app' FROM jsonb_array_elements(v.manifest -> 'requires') r),
@@ -547,11 +566,13 @@ RETURNING id, (created_at = updated_at) AS fresh;
 -- The workspace's pending requests, the newest first, a page at a time, with their apps, the versions asked for and,
 -- for an upgrade, what its installation holds now.
 SELECT r.id, r.kind, r.app_id, r.app_version_id, r.installation_id, r.requested_by, r.status, r.created_at,
-       r.updated_at, a.slug, a.name, a.verified, v.version, v.manifest, i.scopes AS installed_scopes
+       r.updated_at, a.slug, a.name, a.verified, v.version, v.manifest, i.scopes AS installed_scopes,
+       iv.manifest AS installed_manifest
 FROM apps.installation_requests r
 JOIN apps.apps a ON a.id = r.app_id
 JOIN apps.app_versions v ON v.id = r.app_version_id
 LEFT JOIN apps.installations i ON i.tenant_id = r.tenant_id AND i.id = r.installation_id
+LEFT JOIN apps.app_versions iv ON iv.id = i.app_version_id
 WHERE r.status = 'pending' AND a.status = 'active'
   AND (sqlc.narg(after)::uuid IS NULL OR r.id < sqlc.narg(after)::uuid)
 ORDER BY r.id DESC
@@ -559,11 +580,13 @@ LIMIT @lim;
 
 -- name: InstallationRequest :one
 SELECT r.id, r.kind, r.app_id, r.app_version_id, r.installation_id, r.requested_by, r.status, r.created_at,
-       r.updated_at, a.slug, a.name, a.verified, v.version, v.manifest, i.scopes AS installed_scopes
+       r.updated_at, a.slug, a.name, a.verified, v.version, v.manifest, i.scopes AS installed_scopes,
+       iv.manifest AS installed_manifest
 FROM apps.installation_requests r
 JOIN apps.apps a ON a.id = r.app_id
 JOIN apps.app_versions v ON v.id = r.app_version_id
 LEFT JOIN apps.installations i ON i.tenant_id = r.tenant_id AND i.id = r.installation_id
+LEFT JOIN apps.app_versions iv ON iv.id = i.app_version_id
 WHERE r.id = @id;
 
 -- name: LockInstallationRequest :one

@@ -15,7 +15,9 @@ import (
 	"bytes"
 	"crypto/aes"
 	"crypto/cipher"
+	"crypto/hkdf"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/base64"
 	"encoding/binary"
 	"errors"
@@ -49,12 +51,35 @@ type Keys struct {
 	aeads   map[string]cipher.AEAD
 	// retiring are the keys after the first, in the setting's order: they only open.
 	retiring []string
+	// raw are the keys themselves, by name: what Derive derives others from, never shown.
+	raw map[string][]byte
+}
+
+// Derived is a key derived from one of the install's (Derive): named as the key it came from.
+type Derived struct {
+	ID  string
+	Key []byte
+}
+
+// Derive returns a key of 32 bytes for purpose from each of the install's keys, the current one's first: HKDF-SHA256
+// (RFC 5869), with purpose as its info, so a key derived for one purpose says nothing of another's, nor of the key
+// it came from. It's how something the install signs with rotates as ENCRYPTION_KEY does (internal/signing).
+func (k *Keys) Derive(purpose string) []Derived {
+	out := make([]Derived, 0, 1+len(k.retiring))
+	for _, id := range append([]string{k.current}, k.retiring...) {
+		key, err := hkdf.Key(sha256.New, k.raw[id], nil, purpose, 32)
+		if err != nil {
+			panic(err) // 32 bytes from SHA-256's HKDF: always within its limit
+		}
+		out = append(out, Derived{ID: id, Key: key})
+	}
+	return out
 }
 
 // Parse reads keys as ENCRYPTION_KEY holds them: comma-separated, each a name (lowercase letters, digits and hyphens,
 // up to 32) and its 32 random bytes in base64, as name:base64, the first sealing. Its errors never hold a key.
 func Parse(setting string) (*Keys, error) {
-	k := &Keys{aeads: map[string]cipher.AEAD{}}
+	k := &Keys{aeads: map[string]cipher.AEAD{}, raw: map[string][]byte{}}
 	for i, part := range strings.Split(setting, ",") {
 		id, encoded, ok := strings.Cut(strings.TrimSpace(part), ":")
 		if !ok || !keyID.MatchString(id) {
@@ -77,7 +102,7 @@ func Parse(setting string) (*Keys, error) {
 		if err != nil {
 			return nil, err
 		}
-		k.aeads[id] = aead
+		k.aeads[id], k.raw[id] = aead, raw
 		if i == 0 {
 			k.current = id
 		} else {
