@@ -35,11 +35,15 @@ const heroGrid =
 const heroPlain = "pt-6 md:pt-10 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]";
 const heroFramed = "pt-10 md:pt-14 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] lg:pt-20";
 const heroWords = "flex flex-col gap-7 lg:col-start-1 lg:row-span-2 lg:row-start-1 lg:self-end";
+// Beside an aside taller than the screen (pricing's two plans), the words start at the top instead, so the headline,
+// what it means and what to do next are all on the first screen.
+const heroWordsTop = "flex flex-col gap-7 lg:col-start-1 lg:row-span-2 lg:row-start-1 lg:self-start lg:pt-10";
 const heroStreak = "ms-16 h-28 bleed-end sm:h-36 lg:col-start-2 lg:row-start-1 lg:-ms-10 lg:h-52 lg:self-end";
 
 /**
  * A page's opening: its one heading, huge, the line under it, what to do next, and beside it what the page shows.
- * With `corners`, framed by the brand's modules, with the signal behind.
+ * With `corners`, framed by the brand's modules, with the signal behind. With `tallAside`, the words start at the top
+ * rather than ending level with the aside's foot.
  */
 export function PageHero({
   eyebrow,
@@ -49,6 +53,7 @@ export function PageHero({
   note,
   aside,
   corners,
+  tallAside = false,
 }: {
   eyebrow?: string;
   title: React.ReactNode;
@@ -57,6 +62,7 @@ export function PageHero({
   note?: React.ReactNode;
   aside?: React.ReactNode;
   corners?: boolean;
+  tallAside?: boolean;
 }) {
   return (
     <section className={cn("relative isolate", corners ? "overflow-clip" : "overflow-x-clip")}>
@@ -69,7 +75,7 @@ export function PageHero({
           </div>
         )}
         <Streak className={heroStreak} />
-        <div className={heroWords}>
+        <div className={tallAside ? heroWordsTop : heroWords}>
           {eyebrow && <Eyebrow>{eyebrow}</Eyebrow>}
           <h1 className={display.hero}>{title}</h1>
           <p className="max-w-xl text-lg text-pretty sm:text-xl">{lede}</p>

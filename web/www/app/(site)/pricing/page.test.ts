@@ -34,6 +34,7 @@ registerHooks({
 
 const { default: Pricing } = await import("./page.tsx");
 const {
+  defaultSpendCapUsd,
   freeAllowance,
   markupLabel,
   markups,
@@ -58,10 +59,44 @@ const signups = (part: string) => part.match(/<a\b[^>]*href="\/signup"/g)?.lengt
 test("the hero's primary call to action is to make a workspace, with what it takes to start under it", () => {
   const hero = html.slice(0, html.indexOf('id="plans"'));
   assert.match(hero, /<a\b[^>]*href="\/signup"[^>]*>Make a workspace<\/a>/);
-  assert.match(hero, /Free every month/);
-  assert.match(hero, /No card to start/);
-  assert.match(hero, /No per-seat pricing/);
+  assert.match(hero, /No card for Free/);
+  assert.match(hero, new RegExp(`A \\$${defaultSpendCapUsd} spend cap on pay as you go`));
+  assert.match(hero, /Never per seat/);
   assert.match(hero, /href="#estimate"/);
+});
+
+test("the hero says the whole model: free up to a ceiling, or the minimum in usage credit past it", () => {
+  const hero = html.slice(0, html.indexOf('id="plans"'));
+  assert.match(hero, new RegExp(`Free up to a ceiling, or \\$${monthlyMinimumUsd} a month in usage credit past it`));
+  assert.doesNotMatch(hero, /Free to start/);
+});
+
+test("the hero's card is both plans, side by side, each by its heading and with its own way to start", () => {
+  const hero = html.slice(0, html.indexOf('id="plans"'));
+  const list = hero.slice(hero.indexOf('aria-label="The two plans"'));
+  const columns = list.split(/<li\b[^>]*not-first:border-t/).slice(1);
+  assert.equal(columns.length, plans_.length);
+  columns.forEach((column, i) => {
+    const plan = plans_[i];
+    assert.match(column, new RegExp(`<h2[^>]*>${plan.name}</h2>`));
+    assert.ok(column.includes(`>${plan.price}</span>`), `${plan.name}'s price`);
+    assert.ok(column.includes(plan.priceNote) && column.includes(plan.priceMeans), `${plan.name}'s price note`);
+    for (const point of plan.points) assert.ok(column.includes(point.replace(/'/g, "&#x27;")), point);
+    assert.ok(column.includes(`href="${plan.start.path.replace(/&/g, "&amp;")}"`), `${plan.name} starts on itself`);
+  });
+  assert.match(columns[0], /<h2[^>]*>Free<\/h2>.*\$0.*a month.*Nothing is ever billed.*Up to 3 members.*No card/);
+  assert.match(columns[1], /\$25.*a month.*All of it usage credit.*whichever is more, never both.*Unlimited members/);
+  assert.match(columns[1], new RegExp(`A \\$${defaultSpendCapUsd} spend cap from the start, yours to change`));
+});
+
+test("the hero says every feature is on both plans, and under them the allowance once, every amount the catalog's", () => {
+  const hero = html.slice(0, html.indexOf('id="plans"'));
+  assert.equal(hero.match(/The same allowance on both/g)?.length, 1);
+  for (const a of freeAllowance) {
+    assert.equal(hero.split(`>${a.name}</span>`).length - 1, 1, `${a.name} once`);
+    assert.ok(hero.includes(`>${a.amount}</span>`), `${a.name}: ${a.amount}`);
+  }
+  assert.match(hero, /<h1[^>]*>Two plans\. Every feature\.<\/h1>/);
 });
 
 test("the call to sign up comes again on the plans, in the estimator, after the promises and at the end", () => {
@@ -74,6 +109,7 @@ test("every sign-up link goes to sign-up, and nothing else poses as one", () => 
   const anchors = [...html.matchAll(/<a\b[^>]*href="([^"]*)"[^>]*>([^<]*)<\/a>/g)];
   for (const [, href, text] of anchors) {
     if (/workspace/i.test(text)) assert.equal(href, "/signup", `"${text}" goes to sign-up`);
+    if (/^Start on/.test(text)) assert.match(href, /^\/signup\?return_to=/, `"${text}" goes to sign-up`);
   }
   assert.ok(signups(html) >= 5);
 });
@@ -91,20 +127,21 @@ test("the estimator is labelled, keyboard-ready and announces its total politely
   assert.match(estimate, /<output\b[^>]*aria-live="polite"[^>]*>.*?\$0/);
 });
 
-test("the plans are two cards, Free and pay as you go, each starting at sign-up", () => {
+test("the plans' section is the detail, not the hero again: no second set of plan cards", () => {
   const plans = section("plans");
-  const cards = plans
-    .slice(0, plans.indexOf("<table"))
-    .split(/<li\b[^>]*rounded-2xl/)
-    .slice(1);
-  assert.equal(cards.length, plans_.length);
-  cards.forEach((card, i) => {
-    assert.match(card, new RegExp(`<h3[^>]*>${plans_[i].name}</h3>`));
-    assert.match(card, /<a\b[^>]*href="\/signup"[^>]*>Make a workspace<\/a>/);
-  });
-  assert.match(cards[0], /No card\./);
-  assert.match(cards[1], /all of it usage credit/);
-  assert.match(cards[1], /Add a card when you want to go past the ceiling\./);
+  assert.match(plans, /Where the plans differ\./);
+  assert.doesNotMatch(plans, /all of it usage credit/);
+  assert.ok(plans.indexOf("<table") < plans.indexOf('id="security"'));
+});
+
+test("the page goes from both plans to their detail, the estimator, then the rates", () => {
+  const order = ["plans", "estimate", "rates", "packages", "per-seat", "promises"].map((id) =>
+    html.indexOf(`id="${id}"`),
+  );
+  assert.deepEqual(
+    order,
+    [...order].sort((a, b) => a - b),
+  );
 });
 
 test("under the plans, where they differ, then security on every plan, every feature named", () => {
@@ -120,11 +157,11 @@ test("under the plans, where they differ, then security on every plan, every fea
 });
 
 test("Free is up to 3 members and pay as you go unlimited, never per seat, and the page says so where it counts", () => {
-  const plans = section("plans");
-  assert.match(plans, /Every feature, for up to 3 members/);
-  assert.match(plans, /Unlimited members, never priced per seat/);
+  const hero = html.slice(0, html.indexOf('id="plans"'));
+  assert.match(hero, /Up to 3 members/);
+  assert.match(hero, /Unlimited members, never per seat/);
   assert.match(
-    plans,
+    section("plans"),
     /<th[^>]*scope="row"[^>]*>Members<\/th><td[^>]*>Up to 3<\/td><td[^>]*>Unlimited, never per seat<\/td>/,
   );
   assert.match(section("per-seat"), /Invite everyone on pay as you go\./);

@@ -2,7 +2,7 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { type CSSProperties, Suspense } from "react";
 
-import { comingSoon } from "@harbinger/config";
+import { comingSoon, resourceUrl } from "@harbinger/config";
 import { CompactFooter } from "@harbinger/ui/components/compact-footer";
 import { NewTabLink } from "@harbinger/ui/components/new-tab-link";
 import { SocialIcon } from "@harbinger/ui/components/social-icon";
@@ -16,9 +16,10 @@ import { docsUrl } from "@/lib/site";
 // the design system's compact footer, signed with the mark, for the copyright and the fine print. Before launch, only
 // the copyright: every other page redirects home.
 //
-// What's decided per request (one image runs in every environment) is only whether it's coming soon, the docs' address
-// and the year, so the footer streams in, but its fallback is the same footer with those left blank: the docs links as
-// their text, the year as invisible digits of the same width. Nothing moves when the real one lands.
+// What's decided per request (one image runs in every environment) is only whether it's coming soon, the docs' address,
+// the status page's (STATUS_PAGE_URL, left out where the install has none) and the year, so the footer streams in, but
+// its fallback is the same footer with those left blank: the docs and status links as their text, the year as
+// invisible digits of the same width. Nothing moves when the real one lands, but for an install without a status page.
 export function Footer() {
   return (
     <Suspense fallback={<SiteFooter />}>
@@ -41,10 +42,10 @@ async function LiveFooter() {
       </footer>
     );
   }
-  return <SiteFooter docs={docsUrl()} year={year} />;
+  return <SiteFooter docs={docsUrl()} status={resourceUrl(process.env, "status")} year={year} />;
 }
 
-type FooterLink = { label: string; href: string } | { label: string; docs: string };
+type FooterLink = { label: string; href: string } | { label: string; docs: string } | { label: string; status: true };
 
 const linkClass = "text-foreground hover:text-brand";
 
@@ -56,6 +57,7 @@ const columns: { title: string; links: FooterLink[] }[] = [
       { label: "Cloud", href: "/cloud" },
       { label: "Pricing", href: "/pricing" },
       { label: "Changelog", href: "/changelog" },
+      { label: "Status", status: true },
     ],
   },
   {
@@ -87,8 +89,8 @@ const finePrint = [
 ];
 
 // The open site's footer. Without docs (the fallback, before the address is known) a docs link is its text alone, at
-// the same place and size.
-function SiteFooter({ docs, year }: { docs?: string; year?: number }) {
+// the same place and size, and so is Status; with the addresses known, Status is left out where status is null.
+function SiteFooter({ docs, status, year }: { docs?: string; status?: string | null; year?: number }) {
   return (
     <footer className="border-t">
       <div className="mx-auto flex max-w-page flex-col gap-12 px-4 pt-14 pb-10 md:px-6 lg:flex-row lg:justify-between">
@@ -104,11 +106,13 @@ function SiteFooter({ docs, year }: { docs?: string; year?: number }) {
             <div key={column.title} className="flex flex-col gap-4 text-sm">
               <h2 className="text-xs font-bold tracking-widest text-muted-foreground uppercase">{column.title}</h2>
               <ul className="flex flex-col gap-3">
-                {column.links.map((link) => (
-                  <li key={link.label}>
-                    <FooterAnchor link={link} docs={docs} />
-                  </li>
-                ))}
+                {column.links
+                  .filter((link) => !("status" in link) || status !== null)
+                  .map((link) => (
+                    <li key={link.label}>
+                      <FooterAnchor link={link} docs={docs} status={status} />
+                    </li>
+                  ))}
               </ul>
             </div>
           ))}
@@ -168,9 +172,18 @@ function Community() {
   );
 }
 
-// A page here is a Link; another site, a plain anchor; the docs, an anchor
-// once their address is known.
-function FooterAnchor({ link, docs }: { link: FooterLink; docs?: string }) {
+// A page here is a Link; another site, a plain anchor; the docs and the status page, an anchor once their address is
+// known.
+function FooterAnchor({ link, docs, status }: { link: FooterLink; docs?: string; status?: string | null }) {
+  if ("status" in link) {
+    return status ? (
+      <a href={status} className={linkClass}>
+        {link.label}
+      </a>
+    ) : (
+      <span className={linkClass}>{link.label}</span>
+    );
+  }
   if ("docs" in link) {
     return docs === undefined ? (
       <span className={linkClass}>{link.label}</span>

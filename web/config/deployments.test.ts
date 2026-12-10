@@ -66,6 +66,16 @@ test("every deployed app links to the status page", () => {
   }
 });
 
+test("every deployed site links to the status page from its footer", () => {
+  for (const environment of environments) {
+    assert.equal(
+      resourceUrl(flyEnv(environment, "www"), "status"),
+      "https://status.useharbinger.com",
+      `${environment}'s www sets STATUS_PAGE_URL`,
+    );
+  }
+});
+
 test("every deployed API signs its emails' footer", () => {
   for (const environment of environments) {
     assert.ok(flyEnv(environment, "api").MAIL_FOOTER_ATTRIBUTION, `${environment}'s API sets MAIL_FOOTER_ATTRIBUTION`);
