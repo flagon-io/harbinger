@@ -2,7 +2,7 @@ import { expect, type Locator, type Page, test } from "@playwright/test";
 
 import { Keyboard, focused } from "../lib/keyboard.ts";
 import { workspace } from "../lib/pages.ts";
-import { inviteeState, memberState, origins } from "../lib/servers.ts";
+import { inviteeState, memberState, origins, severalState } from "../lib/servers.ts";
 import { visit } from "../lib/streamed.ts";
 
 // The paths someone takes without a mouse, on a desktop's width: the skip link, the site's header signed out and in,
@@ -1118,5 +1118,57 @@ test.describe("signed in, in no workspace", () => {
       await page.keyboard.press("Enter");
       await expect(page).toHaveURL(`${origins.app}/settings/workspaces`);
     });
+  });
+});
+
+// Someone in several workspaces, the seeded account in two (auth.setup.ts), who landed on choosing one as they signed
+// in: each workspace a link named by its name first, then its address and their role there, in a list a screen reader
+// names; Enter opens one; coming back, the one they were last in comes first, marked so; and making another is under
+// them.
+test.describe("signed in, in several workspaces", () => {
+  test.use({ storageState: severalState });
+
+  const slugs: Record<string, string> = {
+    "Bluebird Services": "bluebird-services",
+    "Northwind Supply": "northwind-supply",
+  };
+  // The workspace a focused link is for, from its text as focused() reads it (its mark's letter included).
+  const workspaceOf = (name: string) => Object.keys(slugs).find((w) => name.includes(w));
+
+  test("choosing a workspace: each a link, opened by Enter, the last one opened first after", async ({ page }) => {
+    await visit(page, `${origins.app}/workspaces`);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Choose a workspace");
+    const list = page.getByRole("list", { name: "Your workspaces" });
+    await expect(list.getByRole("link")).toHaveCount(2);
+    await expect(list.getByRole("link", { name: /^Bluebird Services\b/ })).toHaveAccessibleName(
+      /\/bluebird-services\s*Owner$/,
+    );
+    await expect(list.getByRole("link", { name: /^Northwind Supply\b/ })).toHaveAccessibleName(
+      /\/northwind-supply\s*Admin$/,
+    );
+    await expect(list.getByRole("link", { name: /Last opened/ })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "New workspace" })).toHaveAttribute("href", "/new");
+
+    // Both workspaces, one after the other, then making another: each showing it has focus.
+    const keys = new Keyboard(page);
+    const seen = (await keys.tabTo(named("New workspace"))).map((f) => f.name);
+    const inOrder = seen.map(workspaceOf).filter((w) => w !== undefined);
+    expect(inOrder).toHaveLength(2);
+    expect(seen.slice(-3).map((name) => workspaceOf(name) ?? name)).toEqual([...inOrder, "New workspace"]);
+
+    // The second, a step back, opened by Enter.
+    const second = inOrder[1];
+    const back = await keys.press("Shift+Tab");
+    expect(workspaceOf(back?.name ?? "")).toBe(second);
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(new RegExp(`/${slugs[second]}(?:[/?#]|$)`));
+    await expect
+      .poll(async () => (await page.context().cookies()).find((c) => c.name === "last_workspace")?.value)
+      .toBe(slugs[second]);
+
+    // Back to choosing: the one just opened comes first, and says it was the last opened.
+    await visit(page, `${origins.app}/workspaces`);
+    const first = list.getByRole("link").first();
+    await expect(first).toHaveAccessibleName(new RegExp(`^${second}\\b.*Last opened$`));
   });
 });

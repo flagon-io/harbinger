@@ -1,6 +1,8 @@
 // What the app knows about a session without asking the API: the cookie it's kept in, and where a signed-in person
 // lands. Kept free of Next.js so node --test runs it as it is.
 
+import { WORKSPACE_PICKER } from "./last-workspace.ts";
+
 /**
  * The cookie holding the session's token. __Host- makes the browser refuse it unless it's Secure, on this host alone
  * and for every path, so no subdomain can set or read it. Browsers count localhost as secure, so it works locally too.
@@ -90,7 +92,7 @@ export function signedInHint(request: {
 
 /**
  * Where the proxy sends the app's home (/), before anything is drawn (app/home/route.ts): it answers with a redirect to
- * where someone lands, their workspace, or signing in, so / is never a page of its own. Never seen in the address bar:
+ * where someone lands (landing), or signing in, so / is never a page of its own. Never seen in the address bar:
  * the proxy rewrites to it. A reserved slug, so no workspace can shadow it.
  */
 export const HOME_PATH = "/home";
@@ -109,9 +111,16 @@ export function landsHome(request: { method: string; pathname: string }): boolea
   return request.pathname === "/" && (request.method === "GET" || request.method === "HEAD");
 }
 
-/** Where someone lands once signed in: their first workspace, or making one if they have none. */
-export function landing(workspaces: readonly { slug: string }[]): string {
-  return workspaces.length > 0 ? `/${workspaces[0].slug}` : "/new";
+/**
+ * Where someone lands once signed in: making a workspace when they're in none; their workspace when they're in one;
+ * choosing one when they're in several. Where the install runs a single workspace (single), straight to it: there's no
+ * other to choose.
+ */
+export function landing(workspaces: readonly { slug: string }[], single = false): string {
+  if (workspaces.length === 0) {
+    return "/new";
+  }
+  return single || workspaces.length === 1 ? `/${workspaces[0].slug}` : WORKSPACE_PICKER;
 }
 
 /** A slug suggested from a workspace's name: lowercase letters, digits and single hyphens, at most 40. */

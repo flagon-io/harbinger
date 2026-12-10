@@ -367,14 +367,15 @@ func TestCreateWorkspaceRefuses(t *testing.T) {
 		status       int
 		field, error string
 	}{
-		"signed out":    {uuid.Nil(), `{"name":"X","slug":"` + slug("x") + `"}`, 401, "", "Sign in to continue."},
-		"a taken slug":  {dave, `{"name":"X","slug":"` + taken + `"}`, 422, "slug", "The slug is taken: choose another."},
-		"reserved":      {dave, `{"name":"X","slug":"api"}`, 422, "slug", "The slug is taken: choose another."},
-		"a page of www": {dave, `{"name":"X","slug":"terms"}`, 422, "slug", "The slug is taken: choose another."},
-		"a double dash": {dave, `{"name":"X","slug":"a--b"}`, 422, "slug", "The slug is taken: choose another."},
-		"capitals":      {dave, `{"name":"X","slug":"Acme"}`, 422, "slug", ""},
-		"too short":     {dave, `{"name":"X","slug":"ab"}`, 422, "slug", "The slug must be at least 3 characters."},
-		"no name":       {dave, `{"slug":"` + slug("y") + `"}`, 422, "name", "The name is required."},
+		"signed out":        {uuid.Nil(), `{"name":"X","slug":"` + slug("x") + `"}`, 401, "", "Sign in to continue."},
+		"a taken slug":      {dave, `{"name":"X","slug":"` + taken + `"}`, 422, "slug", "The slug is taken: choose another."},
+		"reserved":          {dave, `{"name":"X","slug":"api"}`, 422, "slug", "The slug is taken: choose another."},
+		"a page of www":     {dave, `{"name":"X","slug":"terms"}`, 422, "slug", "The slug is taken: choose another."},
+		"a page of the app": {dave, `{"name":"X","slug":"workspaces"}`, 422, "slug", "The slug is taken: choose another."},
+		"a double dash":     {dave, `{"name":"X","slug":"a--b"}`, 422, "slug", "The slug is taken: choose another."},
+		"capitals":          {dave, `{"name":"X","slug":"Acme"}`, 422, "slug", ""},
+		"too short":         {dave, `{"name":"X","slug":"ab"}`, 422, "slug", "The slug must be at least 3 characters."},
+		"no name":           {dave, `{"slug":"` + slug("y") + `"}`, 422, "name", "The name is required."},
 	} {
 		rec := a.do(tc.user, http.MethodPost, "/workspaces", tc.body)
 		if rec.Code != tc.status {

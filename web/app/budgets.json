@@ -83,6 +83,7 @@
     "/settings/tokens/new": 305,
     "/settings/workspaces": 285,
     "/signup": 210,
-    "/sso": 200
+    "/sso": 200,
+    "/workspaces": 235
   }
 }

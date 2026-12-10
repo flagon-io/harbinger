@@ -249,8 +249,8 @@ invitations, and the paths, `/<slug>/...`.
   account.
 - **The app** shows one workspace: the switcher is its name and your role, the way to it; Settings › Workspaces and
   every link to it or to making another are gone; `/settings/workspaces` is a 404; and `/new` is for the first person
-  alone, sending anyone with the workspace to it (`web/app/lib/workspace-mode.ts`). Home goes to the workspace as it
-  always does, to your first.
+  alone, sending anyone with the workspace to it (`web/app/lib/workspace-mode.ts`). Home and signing in go straight
+  to the workspace, never to choosing one, and `/workspaces` sends you there too.
 - **The site** has no pages: every one goes to the app's home (307), but while it's coming soon, when its coming-soon
   page stays.
 
@@ -427,6 +427,16 @@ The danger zone holds transferring ownership, leaving, and deleting, which asks 
 session is older than 10 minutes, for the person to confirm it's them, the way personal access tokens do.
 
 The accept page is `/invitations/{invitationId}`, outside any workspace.
+
+**Where you land** once signed in, and at home (`/`), depends on how many workspaces you're in (`landing`, in
+`web/app/lib/session.ts`): in none, making one (`/new`); in one, that workspace; in several, **choosing one**
+(`/workspaces`), never whichever happens to come first. A sign-in that was sent from a page (its return path) goes
+back to that page instead. Choosing a workspace is a page of its own in the same focused frame as making one: each
+workspace you're in is a link into it, with its address and your role there, the one you were last in (the
+`last_workspace` cookie) first and marked Last opened, and making another under them. With fewer than two there's
+nothing to choose, so it goes where home would. Your settings' way back goes there too when there's no workspace
+you were last in.
+`workspaces` is a reserved slug, so no workspace can take the address.
 
 **Making a workspace** is one page, `/new`, outside every sidebar: one task, start to finish. Its frame holds only the
 wordmark, the way out (back to the workspace you came from, or to Your workspaces) and your account menu, with the

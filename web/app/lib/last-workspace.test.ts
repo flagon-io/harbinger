@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { LAST_WORKSPACE_COOKIE, lastWorkspaceCookie, lastWorkspaceFrom, wayBack } from "./last-workspace.ts";
+import { LAST_WORKSPACE_COOKIE, lastFirst, lastWorkspaceCookie, lastWorkspaceFrom, wayBack } from "./last-workspace.ts";
 
 const workspaces = [
   { slug: "northwind-supply", name: "Northwind Supply" },
@@ -15,16 +15,32 @@ test("the way back is to the workspace you were last in", () => {
   });
 });
 
-test("without a workspace you're in, the way back is home", () => {
-  const home = { href: "/", label: "Back to workspaces" };
-  assert.deepEqual(wayBack(workspaces, undefined), home);
-  assert.deepEqual(wayBack(workspaces, ""), home);
+test("without a workspace you're in, the way back is choosing one of your workspaces", () => {
+  const picker = { href: "/workspaces", label: "Back to workspaces" };
+  assert.deepEqual(wayBack(workspaces, undefined), picker);
+  assert.deepEqual(wayBack(workspaces, ""), picker);
   // One you've left, or never were in: the cookie is trusted for nothing.
-  assert.deepEqual(wayBack(workspaces, "someone-elses"), home);
-  assert.deepEqual(wayBack(workspaces, "%E0%A4%A"), home);
-  // Your workspaces unknown, the API unable to list them: home, which knows.
-  assert.deepEqual(wayBack(null, undefined), home);
-  assert.deepEqual(wayBack(null, "northwind-supply"), home);
+  assert.deepEqual(wayBack(workspaces, "someone-elses"), picker);
+  assert.deepEqual(wayBack(workspaces, "%E0%A4%A"), picker);
+  // Your workspaces unknown, the API unable to list them: the picker, which lists them again.
+  assert.deepEqual(wayBack(null, undefined), picker);
+  assert.deepEqual(wayBack(null, "northwind-supply"), picker);
+});
+
+test("the picker offers the workspace you were last in first, and marks it", () => {
+  const three = [...workspaces, { slug: "kestrel-labs", name: "Kestrel Labs" }];
+  assert.deepEqual(lastFirst(three, "kestrel-labs"), {
+    workspaces: [three[2], three[0], three[1]],
+    last: "kestrel-labs",
+  });
+  assert.deepEqual(lastFirst(three, "northwind-supply"), { workspaces: three, last: "northwind-supply" });
+  // Without one you're still in, as they came, none marked: the cookie is trusted for nothing.
+  for (const cookie of [undefined, "", "someone-elses", "%E0%A4%A"]) {
+    assert.deepEqual(lastFirst(three, cookie), { workspaces: three }, String(cookie));
+  }
+  // What the cookie holds is read as it was written.
+  const odd = [workspaces[0], { slug: "a b", name: "Odd" }];
+  assert.deepEqual(lastFirst(odd, encodeURIComponent("a b")).last, "a b");
 });
 
 test("in no workspace, the way back is making one, never home, which would only send you there", () => {
