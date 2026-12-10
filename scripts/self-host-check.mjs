@@ -51,6 +51,7 @@ writeFileSync(
     "DOCS_PUBLIC_URL=none",
     "SUDO_PUBLIC_URL=none",
     "PASSKEY_RP_ID=localhost",
+    "SUDO_GATE=none",
     "TERMS_OF_SERVICE_URL=none",
     "PRIVACY_POLICY_URL=none",
     "SECURITY_POLICY_URL=none",

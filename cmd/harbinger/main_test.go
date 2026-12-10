@@ -60,7 +60,7 @@ func TestServeFailsClosed(t *testing.T) {
 	env := map[string]string{"APP_ENV": "staging", "PORT": "8080", "PUBLIC_URL": "https://api.example.test",
 		"MCP_PUBLIC_URL": "https://mcp.example.test", "APP_PUBLIC_URL": "https://app.example.test",
 		"SITE_PUBLIC_URL": "none", "DOCS_PUBLIC_URL": "none", "SUDO_PUBLIC_URL": "none"}
-	for _, missing := range []string{"SERVICES", "CLIENT_IP_HEADER", "PASSKEY_RP_ID", "ORIGIN_LOCK", "ENCRYPTION_KEY", "BILLING_PROVIDER", "MAIL_FROM", "RESEND_API_KEY", "PWNED_PASSWORDS_URL", "POSTHOG_KEY", "DATABASE_URL"} {
+	for _, missing := range []string{"SERVICES", "CLIENT_IP_HEADER", "PASSKEY_RP_ID", "SUDO_GATE", "ORIGIN_LOCK", "ENCRYPTION_KEY", "BILLING_PROVIDER", "MAIL_FROM", "RESEND_API_KEY", "PWNED_PASSWORDS_URL", "POSTHOG_KEY", "DATABASE_URL"} {
 		err := serve(t.Context(), func(k string) string { return env[k] }, nil, keepDefault)
 		if err == nil || !strings.Contains(err.Error(), missing) {
 			t.Errorf("serve without %s: %v, want it named", missing, err)
@@ -69,7 +69,7 @@ func TestServeFailsClosed(t *testing.T) {
 		switch missing {
 		case "SERVICES":
 			env[missing] = "all"
-		case "CLIENT_IP_HEADER":
+		case "CLIENT_IP_HEADER", "SUDO_GATE":
 			env[missing] = "none"
 		case "PASSKEY_RP_ID":
 			env[missing] = "example.test"
@@ -96,7 +96,7 @@ func TestServeChecksStorageWhenConfigured(t *testing.T) {
 	env := map[string]string{"APP_ENV": "staging", "PORT": "8080", "PUBLIC_URL": "https://api.example.test",
 		"MCP_PUBLIC_URL": "https://mcp.example.test", "APP_PUBLIC_URL": "https://app.example.test",
 		"SITE_PUBLIC_URL": "none", "DOCS_PUBLIC_URL": "none", "SUDO_PUBLIC_URL": "none",
-		"PASSKEY_RP_ID": "example.test", "MAIL_FROM": "hello@example.test", "RESEND_API_KEY": "set", "PWNED_PASSWORDS_URL": "https://pwned.example.test",
+		"PASSKEY_RP_ID": "example.test", "SUDO_GATE": "none", "MAIL_FROM": "hello@example.test", "RESEND_API_KEY": "set", "PWNED_PASSWORDS_URL": "https://pwned.example.test",
 		"POSTHOG_KEY": "off", "ORIGIN_LOCK": "off", "CLIENT_IP_HEADER": "none", "BILLING_PROVIDER": "none", "ENCRYPTION_KEY": testEncryptionKey,
 		"SERVICES": "all"}
 	if err := serve(t.Context(), func(k string) string { return env[k] }, nil, keepDefault); err == nil ||
@@ -117,7 +117,7 @@ func TestServeRefusesABadPwnedPasswordsURL(t *testing.T) {
 		env := map[string]string{"APP_ENV": "staging", "PORT": "8080", "PUBLIC_URL": "https://api.example.test",
 			"MCP_PUBLIC_URL": "https://mcp.example.test", "APP_PUBLIC_URL": "https://app.example.test",
 			"SITE_PUBLIC_URL": "none", "DOCS_PUBLIC_URL": "none", "SUDO_PUBLIC_URL": "none",
-			"PASSKEY_RP_ID": "example.test", "MAIL_FROM": "hello@example.test", "RESEND_API_KEY": "set", "PWNED_PASSWORDS_URL": bad,
+			"PASSKEY_RP_ID": "example.test", "SUDO_GATE": "none", "MAIL_FROM": "hello@example.test", "RESEND_API_KEY": "set", "PWNED_PASSWORDS_URL": bad,
 			"ORIGIN_LOCK": "off", "CLIENT_IP_HEADER": "none", "BILLING_PROVIDER": "none", "ENCRYPTION_KEY": testEncryptionKey, "SERVICES": "all"}
 		err := serve(t.Context(), func(k string) string { return env[k] }, nil, keepDefault)
 		if err == nil || !strings.Contains(err.Error(), "PWNED_PASSWORDS_URL") {

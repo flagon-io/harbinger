@@ -91,6 +91,12 @@ func TestWorkspaceTakesWorkspaceAccessTokens(t *testing.T) {
 	t.Parallel()
 	req := Required(Workspace("members:read"))
 	for _, kind := range credential.Kinds {
+		if kind == credential.OperatorSession {
+			if req.Takes(kind) {
+				t.Error("Workspace takes an operator session: only an operator operation does")
+			}
+			continue
+		}
 		if !req.Takes(kind) {
 			t.Errorf("Workspace doesn't take a %s", kind)
 		}

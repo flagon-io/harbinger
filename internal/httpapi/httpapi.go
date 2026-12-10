@@ -189,6 +189,15 @@ func New(mux *http.ServeMux, publicURL string, sites config.Sites) huma.API {
 				"that only a session may do, is 403. It works until it expires or is revoked; one that doesn't is " +
 				"401, on any operation.",
 		},
+		auth.OperatorScheme: {
+			Type: "http", Scheme: "bearer", BearerFormat: "hbo_…",
+			Description: "An operator session's token, from `POST /operator-sessions`, signed in with a passkey at " +
+				"the operators' console, sent as `Authorization: Bearer <token>`. Only operations under " +
+				"`/operator/` take it, and they take nothing else. It ends after 15 minutes unused, 8 hours after " +
+				"sign-in at most, on signing out, or when its operator is revoked. Each operation lists the roles it " +
+				"needs; an admin holds them all. An action that changes something also asks for a key's " +
+				"confirmation (`POST /operator/confirmations`).",
+		},
 	}
 	// A query parameter the operation doesn't take is 422, naming it, as an unknown body field is: never ignored.
 	cfg.RejectUnknownQueryParameters = true

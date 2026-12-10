@@ -134,6 +134,11 @@ const (
 	// one.
 	PasskeyAdded   = "account.passkey.added"
 	PasskeyRemoved = "account.passkey.removed"
+	// OperatorGranted, OperatorRolesChanged and OperatorRevoked are someone being made an install's operator, their
+	// roles changing, or their no longer being one: in their own log.
+	OperatorGranted      = "operator.granted"
+	OperatorRolesChanged = "operator.roles_changed"
+	OperatorRevoked      = "operator.revoked"
 	// AccountExported is a person downloading everything their account holds.
 	AccountExported = "account.exported"
 	// AccountDeleted is a person deleting their account. Their log outlives it, holding no personal data, and no one

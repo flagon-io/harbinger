@@ -56,6 +56,7 @@ const apiEnv = {
   // No operators' console here, and no passkeys: this run's hosts are an address, which no key can be made for.
   SUDO_PUBLIC_URL: "none",
   PASSKEY_RP_ID: "none",
+  SUDO_GATE: "none",
   DATABASE_URL: ownDatabase(
     process.env.HARBINGER_TEST_DATABASE_URL || "postgres://harbinger_app:harbinger_app@127.0.0.1:6432/harbinger_test",
   ),

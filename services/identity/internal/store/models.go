@@ -76,6 +76,34 @@ type IdentityNotificationSetting struct {
 	UpdatedAt time.Time
 }
 
+type IdentityOperator struct {
+	UserID    uuid.UUID
+	Roles     []string
+	GrantedBy *uuid.UUID
+	Reason    string
+	CreatedAt time.Time
+	ExpiresAt *time.Time
+}
+
+type IdentityOperatorConfirmation struct {
+	ID                uuid.UUID
+	OperatorSessionID uuid.UUID
+	Digest            []byte
+	SessionData       []byte
+	CreatedAt         time.Time
+	ExpiresAt         time.Time
+}
+
+type IdentityOperatorSession struct {
+	ID         uuid.UUID
+	TokenHash  []byte
+	UserID     uuid.UUID
+	PasskeyID  *uuid.UUID
+	CreatedAt  time.Time
+	LastSeenAt time.Time
+	ExpiresAt  time.Time
+}
+
 type IdentityPasskey struct {
 	ID             uuid.UUID
 	UserID         uuid.UUID

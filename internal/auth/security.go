@@ -15,6 +15,8 @@ const (
 	OAuthScheme   = string(credential.OAuthAccessToken)
 	// WorkspaceTokenScheme is a workspace access token's: the workspace itself, with no person behind it.
 	WorkspaceTokenScheme = string(credential.WorkspaceAccessToken)
+	// OperatorScheme is an operator session's: the console's, and only an operator operation's.
+	OperatorScheme = string(credential.OperatorSession)
 )
 
 // User is the Security of an operation a signed-in person may call by a session, or by a personal access token or an
@@ -55,6 +57,22 @@ func Workspace(scopes ...string) []map[string][]string {
 // itself (its sessions, its tokens), which no token may do, whatever its scopes. A token is 403.
 func SessionOnly() []map[string][]string { return []map[string][]string{{SessionScheme: {}}} }
 
+// Operator is the Security of an operator operation (docs/engineering/operators.md#the-api): only an operator session
+// may call it, of an operator holding one of roles, or an admin; with none named, any operator. Its path is under
+// /operator/ (or it's the session's own, /operator-sessions), which the edge checks as the API starts: no operation
+// outside them takes an operator session, and every one under /operator/ takes it alone. Any other credential is 401,
+// as to someone without the console's, and an operator without the roles is 403.
+func Operator(roles ...OperatorRole) []map[string][]string {
+	names := make([]string, 0, len(roles))
+	for _, r := range roles {
+		if !slices.Contains(OperatorRoles, r) {
+			panic("auth: " + string(r) + " isn't an operator role")
+		}
+		names = append(names, string(r))
+	}
+	return []map[string][]string{{OperatorScheme: names}}
+}
+
 // Requirement is what an operation's Security asks of its caller.
 type Requirement struct {
 	// Kinds are the kinds of credential it takes; none for an operation anyone may call.
@@ -84,8 +102,19 @@ func (r Requirement) Declared() bool { return len(r.Kinds) > 0 }
 // Takes reports whether the operation takes a credential of kind.
 func (r Requirement) Takes(kind credential.Kind) bool { return slices.Contains(r.Kinds, kind) }
 
-// Missing is the scopes p needs here and doesn't hold, by name.
+// Missing is the scopes p needs here and doesn't hold, by name: for an operator, the roles the operation is open to,
+// when they hold none of them (Principal.Operates).
 func (r Requirement) Missing(p Principal) []string {
+	if p.Kind == credential.OperatorSession {
+		roles := make([]OperatorRole, 0, len(r.Scopes[p.Kind]))
+		for _, name := range r.Scopes[p.Kind] {
+			roles = append(roles, OperatorRole(name))
+		}
+		if p.Operates(roles...) {
+			return nil
+		}
+		return slices.Sorted(slices.Values(r.Scopes[p.Kind]))
+	}
 	var missing []string
 	for _, name := range r.Scopes[p.Kind] {
 		if !p.Has(name) && !slices.Contains(missing, name) {

@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/flagon-io/harbinger/internal/auth"
+	"github.com/flagon-io/harbinger/internal/credential"
 	"github.com/flagon-io/harbinger/internal/mail"
 	identityclient "github.com/flagon-io/harbinger/services/identity/client"
 	"github.com/flagon-io/harbinger/services/identity/internal/store"
@@ -26,6 +27,7 @@ func (s *Service) Internal() http.Handler {
 	mux.HandleFunc("POST "+identityclient.PersonByEmailPath, s.personByEmailEndpoint)
 	mux.HandleFunc("POST "+identityclient.SignOnsPath, s.signOnsEndpoint)
 	mux.HandleFunc("POST "+identityclient.SSOLinksPath, s.ssoLinksEndpoint)
+	mux.HandleFunc("POST "+identityclient.ConfirmPath, s.confirmEndpoint)
 	return mux
 }
 
@@ -47,6 +49,26 @@ func (s *Service) authenticateEndpoint(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.MarshalWrite(w, identityclient.FromPrincipal(p))
+}
+
+// confirmEndpoint checks an operator's confirmation of an action, for the edge (Confirm).
+func (s *Service) confirmEndpoint(w http.ResponseWriter, r *http.Request) {
+	var in identityclient.ConfirmRequest
+	if err := json.UnmarshalRead(http.MaxBytesReader(w, r.Body, 64<<10), &in); err != nil {
+		w.WriteHeader(http.StatusBadRequest)
+		return
+	}
+	p := auth.Principal{User: in.Operator.UUID(), Kind: credential.OperatorSession, CredentialID: in.Session.UUID()}
+	err := s.Confirm(r.Context(), p, in.Header, in.Digest)
+	switch {
+	case errors.Is(err, auth.ErrUnconfirmed):
+		w.WriteHeader(http.StatusUnauthorized)
+	case err != nil:
+		slog.ErrorContext(r.Context(), "confirming an action", "error", err.Error())
+		w.WriteHeader(http.StatusInternalServerError)
+	default:
+		w.WriteHeader(http.StatusNoContent)
+	}
 }
 
 // messagesEndpoint emails a person for another service, which never learns the address: it says what, of which

@@ -16,6 +16,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/databasetest"
 	"github.com/flagon-io/harbinger/internal/mail"
 	"github.com/flagon-io/harbinger/internal/server"
+	"github.com/flagon-io/harbinger/internal/sudogate"
 	"github.com/flagon-io/harbinger/services/identity"
 )
 
@@ -35,6 +36,8 @@ func TestEveryOperationDeclaresItsSecurity(t *testing.T) {
 	pool := databasetest.Open(t, sources()...)
 	p := newPlatform(pool, noMail{}, identity.PwnedPasswords{URL: "http://127.0.0.1:1"}) // never reached: no body passes
 	p = p.split(t, remoteServices(t))
+	// The console's gate open, as from inside it: what's checked here is who's asked to sign in, not where from.
+	p.gate = sudogate.New(config.Gate{Mode: config.GateNone}, nil)
 	log := slog.New(slog.DiscardHandler)
 	h := server.New(log, config.Config{Env: config.EnvTest}, p.edge(), p.hosts()...)
 	for path, item := range h.OpenAPI().Paths {

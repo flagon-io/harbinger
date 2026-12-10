@@ -36,6 +36,11 @@ x-api: &api
     DOCS_PUBLIC_URL: ${DOCS_PUBLIC_URL:?set DOCS_PUBLIC_URL in .env, or none}
     SUDO_PUBLIC_URL: ${SUDO_PUBLIC_URL:?set SUDO_PUBLIC_URL in .env, or none}
     PASSKEY_RP_ID: ${PASSKEY_RP_ID:?set PASSKEY_RP_ID in .env}
+    SUDO_GATE: ${SUDO_GATE:?set SUDO_GATE in .env}
+    SUDO_ALLOWED_NETWORKS: ${SUDO_ALLOWED_NETWORKS:-}
+    SUDO_GATE_ISSUER: ${SUDO_GATE_ISSUER:-}
+    SUDO_GATE_AUDIENCE: ${SUDO_GATE_AUDIENCE:-}
+    SUDO_GATE_KEYS_URL: ${SUDO_GATE_KEYS_URL:-}
     DATABASE_URL: postgres://harbinger_app:${HARBINGER_APP_PASSWORD}@postgres:5432/harbinger?sslmode=disable
     DATABASE_OWNER_URL: postgres://harbinger_owner:${HARBINGER_OWNER_PASSWORD}@postgres:5432/harbinger?sslmode=disable
     MAIL_FROM: ${MAIL_FROM:?set MAIL_FROM in .env}

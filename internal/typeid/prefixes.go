@@ -37,6 +37,8 @@ type (
 	note          struct{}
 	passkey       struct{}
 	ceremony      struct{}
+	opSession     struct{}
+	confirmation  struct{}
 )
 
 func (user) prefix() string          { return "user" }
@@ -70,6 +72,8 @@ func (securityLog) prefix() string   { return "secevent" }
 func (note) prefix() string          { return "note" }
 func (passkey) prefix() string       { return "passkey" }
 func (ceremony) prefix() string      { return "ceremony" }
+func (opSession) prefix() string     { return "opsession" }
+func (confirmation) prefix() string  { return "confirm" }
 
 // The ID types, one for each kind.
 type (
@@ -135,6 +139,10 @@ type (
 	PasskeyID = ID[passkey]
 	// CeremonyID is an ID starting ceremony_.
 	CeremonyID = ID[ceremony]
+	// OperatorSessionID is an ID starting opsession_.
+	OperatorSessionID = ID[opSession]
+	// ConfirmationID is an ID starting confirm_.
+	ConfirmationID = ID[confirmation]
 )
 
 // Type is a type of ID: its prefix, and what it identifies.
@@ -176,4 +184,6 @@ var Types = []Type{
 	{"note", "A note, the reference service's."},
 	{"passkey", "A person's passkey or security key, never its private key, which never leaves the device."},
 	{"ceremony", "A passkey ceremony waiting for its answer: adding a key, or signing with one."},
+	{"opsession", "An operator's session in the operators' console, never its token."},
+	{"confirm", "A challenge an operator's key signs to confirm one action."},
 }

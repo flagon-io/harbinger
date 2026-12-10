@@ -89,6 +89,8 @@ func TestEveryPrincipalFieldTravels(t *testing.T) {
 			f.Set(reflect.ValueOf([]string{"workspaces:read"}))
 		case []uuid.UUID:
 			f.Set(reflect.ValueOf([]uuid.UUID{uuid.NewV7()}))
+		case []auth.OperatorRole:
+			f.Set(reflect.ValueOf([]auth.OperatorRole{auth.OperatorSupport, auth.OperatorBilling}))
 		case time.Time:
 			f.Set(reflect.ValueOf(time.Unix(1_800_000_000, 0)))
 		case time.Duration:
