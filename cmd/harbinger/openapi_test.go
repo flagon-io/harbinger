@@ -85,6 +85,14 @@ var postsWithoutKeys = map[string]bool{
 	// Its answer is the person's whole account, built afresh and kept nowhere: a key would keep a copy of it to
 	// replay, and a retry is only another export.
 	"create-current-user-export": true,
+	// Its answer is a link that reads a workspace's whole archive, which a key would keep to replay; and a retry only
+	// makes another link, recorded as the first was.
+	"create-workspace-export-download": true,
+	// Each starts one phase of an import, a change of its state that a retry can't make twice: while the phase runs,
+	// or once it's done, asking again is 409.
+	"create-workspace-import-check":       true,
+	"create-workspace-import-application": true,
+	"create-workspace-import-undo":        true,
 	// A retry opens another of the provider's hosted pages, harmless: only one finished puts a payment method on file,
 	// and its answer, the page's address, isn't worth keeping.
 	"create-workspace-payment-method-setup": true,

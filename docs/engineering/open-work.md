@@ -462,6 +462,22 @@ Privacy Control and a mode for pages for children. What finishes it, in wave 1:
 
 **Waits on:** the consent ledger and the portal, in wave 1.
 
+### Imports from spreadsheets and other systems
+
+A workspace's import takes a Harbinger archive today
+([import and export](import-and-export.md#importers-from-other-systems)). Two more sources feed the same seam: a
+spreadsheet mapped onto an object's fields, and an importer that reads another system's export and writes Harbinger's
+archive, so both come through the same dry run, ledger and undo.
+
+**Waits on:** objects and fields, which the spreadsheet import maps onto.
+
+### Exports and imports past one page in settings
+
+The import and export page lists a workspace's latest exports and imports, one page each. The API pages both, and
+the page follows its next link once a workspace has more than a page of them.
+
+**Waits on:** nothing; it's small.
+
 ## Engineering
 
 ### Published images for self-hosting

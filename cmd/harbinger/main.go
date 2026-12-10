@@ -68,6 +68,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/credential"
 	"github.com/flagon-io/harbinger/internal/database"
 	"github.com/flagon-io/harbinger/internal/errortracking"
+	"github.com/flagon-io/harbinger/internal/export"
 	"github.com/flagon-io/harbinger/internal/mail"
 	"github.com/flagon-io/harbinger/internal/metering"
 	"github.com/flagon-io/harbinger/internal/migrate"
@@ -91,6 +92,7 @@ import (
 	contactsclient "github.com/flagon-io/harbinger/services/contacts/client"
 	"github.com/flagon-io/harbinger/services/customers"
 	customersclient "github.com/flagon-io/harbinger/services/customers/client"
+	"github.com/flagon-io/harbinger/services/exports"
 	"github.com/flagon-io/harbinger/services/identity"
 	identityclient "github.com/flagon-io/harbinger/services/identity/client"
 	"github.com/flagon-io/harbinger/services/sales"
@@ -114,8 +116,9 @@ type platform struct {
 	contacts  *contacts.Service
 	customers *customers.Service
 	// sales is the Sales app, a first-party app a workspace installs.
-	sales  *sales.Service
-	limits *ratelimit.Limiter
+	sales   *sales.Service
+	exports *exports.Service
+	limits  *ratelimit.Limiter
 	// usage counts the edge's requests in each workspace, and records them to billing's ledger through its client.
 	usage *metering.Tally
 	// log serves the security log to those it belongs to, naming people through identity's client.
@@ -137,6 +140,9 @@ type platform struct {
 	// direct are the hosted services' databases straight to Postgres, by pool, for LISTEN alone (loadDirects): empty
 	// where nothing listens.
 	direct directs
+	// parts are the internal clients of the services with a part of a workspace's export (internal/export), by name:
+	// in process, or remote where <NAME>_URL says, as the clients above.
+	parts map[string]*rpc.Client
 	// gate is the operators' console's gate, which the edge checks every operator operation against: none until
 	// serve loads the install's (SUDO_GATE), and with none, every operator operation is refused.
 	gate *sudogate.Gate
@@ -179,14 +185,19 @@ func newPlatformOn(ps pools, sender mail.Sender, pwned identity.PwnedPasswords, 
 		billing:  billing.New(ps.of("billing")),
 		ai:       ai.New(ps.of("ai")),
 		contacts: contacts.New(ps.of("contacts")), customers: customers.New(ps.of("customers")),
-		sales:  sales.New(ps.of("sales")),
-		limits: ratelimit.New(ps[""], ratelimit.Default), usage: metering.New(nil), log: securitylog.NewReader(ps[""]),
+		sales:   sales.New(ps.of("sales")),
+		exports: exports.New(ps.of("exports")),
+		limits:  ratelimit.New(ps[""], ratelimit.Default), usage: metering.New(nil), log: securitylog.NewReader(ps[""]),
 		keys:   keys,
 		remote: map[string]string{}}
-	p.appsClient = appsclient.New(rpc.InProcess("apps", p.apps.Internal(), keys))
-	p.tenantsClient = tenantsclient.New(rpc.InProcess("tenants", p.tenants.Internal(), keys))
+	p.parts = map[string]*rpc.Client{"tenants": rpc.InProcess("tenants", p.tenants.Internal(), keys),
+		"webhooks": rpc.InProcess("webhooks", p.webhooks.Internal(), keys),
+		"apps":     rpc.InProcess("apps", p.apps.Internal(), keys),
+		"billing":  rpc.InProcess("billing", p.billing.Internal(), keys)}
+	p.appsClient = appsclient.New(p.parts["apps"])
+	p.tenantsClient = tenantsclient.New(p.parts["tenants"])
 	p.identityClient = identityclient.New(rpc.InProcess("identity", p.identity.Internal(), keys))
-	p.billingClient = billingclient.New(rpc.InProcess("billing", p.billing.Internal(), keys))
+	p.billingClient = billingclient.New(p.parts["billing"])
 	p.contactsClient = contactsclient.New(rpc.InProcess("contacts", p.contacts.Internal(), keys))
 	p.customersClient = customersclient.New(rpc.InProcess("customers", p.customers.Internal(), keys))
 	p.wire()
@@ -204,7 +215,18 @@ func (p platform) wire() {
 	p.usage.RecordTo(usageRecorder{p.billingClient})
 	p.log.WithPeople(people{p.identityClient}).WithTokens(p.tenantsClient)
 	p.ai.WithSetups(p.tenantsClient).WithSetupPlans(p.appsClient)
+	// A workspace's export is every part's, in this order (the archive's folders); the security log's, the
+	// platform's own, the exports service reads itself.
+	parts := make([]export.Part, 0, len(exportParts))
+	for _, name := range exportParts {
+		parts = append(parts, export.Remote(name, p.parts[name]))
+	}
+	p.exports.WithPeople(p.identityClient, p.tenantsClient).WithParts(parts...)
 }
+
+// exportParts are the services with a part of a workspace's export (internal/export), each serving it on its internal
+// handler.
+var exportParts = []string{"tenants", "apps", "webhooks", "billing"}
 
 // calls are the services each calls, through their clients, as wire hands them over: a process hosting one must
 // reach each of these, here or at its URL (config.Topology). The edge, the API's, calls identity, apps and tenants, and
@@ -217,11 +239,12 @@ var calls = map[string][]string{
 	"customers": {"contacts"},
 	"sales":     {"contacts", "customers"},
 	"ai":        {"tenants", "apps"},
+	"exports":   {"identity", "tenants", "apps", "webhooks", "billing"},
 }
 
 func (p platform) services() []service.Service {
 	return []service.Service{p.identity, p.tenants, p.webhooks, p.apps, p.billing, p.ai, p.contacts, p.customers,
-		p.sales}
+		p.sales, p.exports}
 }
 
 // hosts is everything the API serves operations from: its services, and the platform's own (the security log's
@@ -309,17 +332,23 @@ func (c credentials) Authenticate(ctx context.Context, secret string) (auth.Prin
 func (p platform) connect(in config.Internal) platform {
 	p.remote = map[string]string{}
 	maps.Copy(p.remote, in.URLs)
-	if u := in.URLs["apps"]; u != "" {
-		p.appsClient = appsclient.New(rpc.Remote("apps", u, p.keys.Signer))
+	p.parts = maps.Clone(p.parts)
+	for _, name := range exportParts {
+		if u := in.URLs[name]; u != "" {
+			p.parts[name] = rpc.Remote(name, u, p.keys.Signer)
+		}
 	}
-	if u := in.URLs["tenants"]; u != "" {
-		p.tenantsClient = tenantsclient.New(rpc.Remote("tenants", u, p.keys.Signer))
+	if in.URLs["apps"] != "" {
+		p.appsClient = appsclient.New(p.parts["apps"])
+	}
+	if in.URLs["tenants"] != "" {
+		p.tenantsClient = tenantsclient.New(p.parts["tenants"])
 	}
 	if u := in.URLs["identity"]; u != "" {
 		p.identityClient = identityclient.New(rpc.Remote("identity", u, p.keys.Signer))
 	}
-	if u := in.URLs["billing"]; u != "" {
-		p.billingClient = billingclient.New(rpc.Remote("billing", u, p.keys.Signer))
+	if in.URLs["billing"] != "" {
+		p.billingClient = billingclient.New(p.parts["billing"])
 	}
 	if u := in.URLs["contacts"]; u != "" {
 		p.contactsClient = contactsclient.New(rpc.Remote("contacts", u, p.keys.Signer))
@@ -336,7 +365,7 @@ func (p platform) connect(in config.Internal) platform {
 func (p platform) internal(names []string) map[string]http.Handler {
 	all := map[string]http.Handler{"apps": p.apps.Internal(), "identity": p.identity.Internal(),
 		"tenants": p.tenants.Internal(), "billing": p.billing.Internal(), "contacts": p.contacts.Internal(),
-		"customers": p.customers.Internal()}
+		"customers": p.customers.Internal(), "webhooks": p.webhooks.Internal()}
 	out := map[string]http.Handler{}
 	for _, name := range names {
 		if h, ok := all[name]; ok {
@@ -862,14 +891,14 @@ func serve(ctx context.Context, getenv func(string) string, args []string, setDe
 	if err != nil {
 		return err
 	}
-	avatars, err := storage.FromEnv(getenv, cfg.Env)
+	bucket, err := storage.FromEnv(getenv, cfg.Env)
 	if errors.Is(err, storage.ErrNotConfigured) {
-		// Storage is optional: an install without a bucket runs everything else, and avatars answer 503. Said once, as
-		// it starts, and not as an error, since nothing's wrong. Any storage setting given is still checked, failing
-		// closed.
-		log.InfoContext(ctx, "avatars are off: no bucket is configured (AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY "+
-			"are not set), so their operations answer 503")
-		avatars, err = nil, nil
+		// Storage is optional: an install without a bucket runs everything else, and avatars and workspace exports
+		// answer 503. Said once, as it starts, and not as an error, since nothing's wrong. Any storage setting given is
+		// still checked, failing closed.
+		log.InfoContext(ctx, "avatars and workspace exports are off: no bucket is configured (AWS_ACCESS_KEY_ID and "+
+			"AWS_SECRET_ACCESS_KEY are not set), so their operations answer 503")
+		bucket, err = nil, nil
 	}
 	if err != nil {
 		return err
@@ -904,7 +933,7 @@ func serve(ctx context.Context, getenv func(string) string, args []string, setDe
 	p.direct = direct
 	// Single sign-on's redirect URI, one for every workspace: the app's /sso/callback.
 	redirect := cfg.Sites.AppURL("/sso/callback")
-	p.identity.WithAvatars(avatars).WithLayout(layout).WithRedirectURI(redirect)
+	p.identity.WithAvatars(bucket).WithLayout(layout).WithRedirectURI(redirect)
 	if passkeys.On() {
 		p.identity.WithPasskeys(passkeys)
 	}
@@ -920,6 +949,8 @@ func serve(ctx context.Context, getenv func(string) string, args []string, setDe
 	p.identity.WithWorkspaceMode(cfg.WorkspaceMode)
 	p.billing.WithProvider(provider(bill)).WithSites(cfg.Sites)
 	p.ai.WithProvider(modelProvider(models))
+	// Workspace exports are built into the same bucket, under exports/: without one, asking for an export answers 503.
+	p.exports.WithBucket(bucket).WithLayout(layout)
 	remote := make([]string, 0, len(in.URLs))
 	for name := range in.URLs {
 		remote = append(remote, name)

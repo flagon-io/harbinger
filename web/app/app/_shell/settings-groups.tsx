@@ -2,6 +2,7 @@
 
 import {
   AppWindowIcon,
+  ArchiveIcon,
   BellIcon,
   BotIcon,
   BuildingIcon,
@@ -51,6 +52,7 @@ export const settingsIcons: Record<SettingsIcon, LucideIcon> = {
   tokens: KeyRoundIcon,
   "token-lifetime": TimerIcon,
   log: HistoryIcon,
+  export: ArchiveIcon,
   "developer-apps": CodeXmlIcon,
   profile: UserRoundIcon,
   account: UserCogIcon,

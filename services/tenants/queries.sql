@@ -884,3 +884,65 @@ SELECT w.name, w.plan, w.sso_required,
        EXISTS (SELECT 1 FROM tenants.sso_connections c WHERE c.tenant_id = w.id) AS sso_configured
 FROM tenants.workspaces w
 WHERE w.id = tenants.current_tenant();
+-- A workspace's export (export.go): each kind of its part, a page at a time by a keyset of its own, in the
+-- transaction's workspace. Never a secret: no token's hash, no sealed key, no domain's challenge.
+
+-- name: ExportMembers :many
+SELECT user_id, role, created_at FROM tenants.memberships
+WHERE tenant_id = tenants.current_tenant() AND (sqlc.narg(after)::uuid IS NULL OR user_id > sqlc.narg(after)::uuid)
+ORDER BY user_id
+LIMIT @row_limit;
+
+-- name: ExportInvitations :many
+SELECT id, email, user_id, role, invited_by, created_at, sent_at, expires_at FROM tenants.invitations
+WHERE tenant_id = tenants.current_tenant() AND (sqlc.narg(after)::uuid IS NULL OR id > sqlc.narg(after)::uuid)
+ORDER BY id
+LIMIT @row_limit;
+
+-- name: ExportTeams :many
+SELECT id, slug, name, description, created_at FROM tenants.teams
+WHERE tenant_id = tenants.current_tenant() AND (sqlc.narg(after)::uuid IS NULL OR id > sqlc.narg(after)::uuid)
+ORDER BY id
+LIMIT @row_limit;
+
+-- name: ExportTeamMembers :many
+SELECT team_id, user_id, role, created_at FROM tenants.team_members
+WHERE tenant_id = tenants.current_tenant()
+  AND (sqlc.narg(after_team)::uuid IS NULL
+       OR (team_id, user_id) > (sqlc.narg(after_team)::uuid, sqlc.narg(after_user)::uuid))
+ORDER BY team_id, user_id
+LIMIT @row_limit;
+
+-- name: ExportDomains :many
+SELECT id, domain, verified_at, joining_enabled, created_at FROM tenants.domains
+WHERE tenant_id = tenants.current_tenant() AND (sqlc.narg(after)::uuid IS NULL OR id > sqlc.narg(after)::uuid)
+ORDER BY id
+LIMIT @row_limit;
+
+-- name: ExportSSOConnections :many
+SELECT id, protocol, issuer, client_id, client_auth, saml_sso_url, tested_at, tested_by, created_at, updated_at
+FROM tenants.sso_connections
+WHERE tenant_id = tenants.current_tenant() AND (sqlc.narg(after)::uuid IS NULL OR id > sqlc.narg(after)::uuid)
+ORDER BY id
+LIMIT @row_limit;
+
+-- name: ExportAccessTokens :many
+SELECT id, name, token_hint, scopes, created_by, created_at, expires_at, last_used_at, revoked_at
+FROM tenants.workspace_access_tokens
+WHERE tenant_id = tenants.current_tenant() AND (sqlc.narg(after)::uuid IS NULL OR id > sqlc.narg(after)::uuid)
+ORDER BY id
+LIMIT @row_limit;
+
+-- name: ExportSCIMTokens :many
+SELECT id, name, token_hint, created_by, created_at, last_used_at FROM tenants.scim_tokens
+WHERE tenant_id = tenants.current_tenant() AND (sqlc.narg(after)::uuid IS NULL OR id > sqlc.narg(after)::uuid)
+ORDER BY id
+LIMIT @row_limit;
+
+-- name: ImportTeamByID :one
+-- One of the transaction's workspace's teams, by its ID: what an import's row of it became.
+SELECT id, slug, name, description FROM tenants.teams WHERE tenant_id = tenants.current_tenant() AND id = @id;
+
+-- name: ImportTeamBySlug :one
+-- One of the transaction's workspace's teams, by its slug: the team an imported row matches, where none was imported.
+SELECT id, slug, name, description FROM tenants.teams WHERE tenant_id = tenants.current_tenant() AND slug = @slug;

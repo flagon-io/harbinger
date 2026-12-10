@@ -37,6 +37,7 @@ every change follows are in [AGENTS.md](../../AGENTS.md); the rest is here:
 | [Operators and the console](operators.md)                | Who runs an install, the console they run it from, and what they may see and do.                |
 | [Forms, portal and documents](forms-portal-documents.md) | The design for public forms, the portal, external accounts, documents and signing.              |
 | [The assistant](assistant.md)                            | The side-panel assistant and onboarding interview: the ai service, its providers and its tools. |
+| [Import and export](import-and-export.md)                | The seam every service and app exports and imports through, the archive, and the import ledger. |
 | [Accessibility checks](accessibility.md)                 | What checks each page's accessibility, running the checks, and allowing a known exception.      |
 | [Observability](observability.md)                        | What goes to PostHog (errors, analytics), what never does, and how to turn it off.              |
 | [Landing changes](landing-changes.md)                    | How work gets to `main`: pull requests that pass on their own, merged as soon as they're ready. |

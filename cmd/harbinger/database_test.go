@@ -103,10 +103,11 @@ func TestMigrateTargetsEachServicesDatabase(t *testing.T) {
 	if got := schemas(ts[0]); slices.Contains(got, "tenants") || !slices.Contains(got, "identity") {
 		t.Errorf("the shared database's schemas: %v, want every service's but tenants", got)
 	}
-	// tenants' schema holds three sources: its job queue, its outbox, then its own migrations.
-	if got := schemas(ts[1]); !slices.Equal(got, []string{"ratelimit", "securitylog", "tenants", "tenants", "tenants"}) {
-		t.Errorf("tenants' database's schemas: %v, want the platform's, then tenants' job queue, outbox and "+
-			"migrations", got)
+	// tenants' schema holds four sources: its job queue, its outbox, its import ledger, then its own migrations.
+	if got := schemas(ts[1]); !slices.Equal(got,
+		[]string{"ratelimit", "securitylog", "tenants", "tenants", "tenants", "tenants"}) {
+		t.Errorf("tenants' database's schemas: %v, want the platform's, then tenants' job queue, outbox, import "+
+			"ledger and migrations", got)
 	}
 	env["TENANTS_DATABASE_OWNER_URL"] = "postgres://owner:hunter2@pgbouncer.abc123.flympg.net/tenants"
 	err = runMigrate(t.Context(), func(k string) string { return env[k] })

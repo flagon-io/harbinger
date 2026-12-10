@@ -29,6 +29,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/config"
 	"github.com/flagon-io/harbinger/internal/database"
 	"github.com/flagon-io/harbinger/internal/entitlements"
+	"github.com/flagon-io/harbinger/internal/export"
 	"github.com/flagon-io/harbinger/internal/httpapi"
 	"github.com/flagon-io/harbinger/internal/securitylog"
 	"github.com/flagon-io/harbinger/internal/typeid"
@@ -565,6 +566,8 @@ func (s *Service) Internal() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST "+billingclient.ForgottenWorkspacesPath, s.forgetEndpoint)
 	mux.HandleFunc("POST "+billingclient.UsageEventsPath, s.usageEndpoint)
+	// Its part of a workspace's export, by the contract every part keeps (export.go).
+	export.Mount(mux, s.exportKinds()...)
 	return mux
 }
 
