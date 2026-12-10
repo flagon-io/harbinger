@@ -7,8 +7,8 @@
 //	                       (the default command)
 //	harbinger migrate      apply every hosted service's migrations, as the owner role: production's release command,
 //	                       run before a deploy's new code starts
-//	harbinger seed         make the seeded accounts (internal/seed) as written, signing them out (--reset, the
-//	                       default), or only those missing (--missing); never in production
+//	harbinger seed         make the seeded accounts and apps (internal/seed) as written, signing them out
+//	                       (--reset, the default), or only those missing (--missing); never in production
 //	harbinger release      migrate, then, where seeded accounts belong (staging), seed --missing: staging's release
 //	                       command
 //	harbinger emails       write the design system's email gallery (web/docs) from every hosted service's previews:
@@ -528,7 +528,7 @@ func logger(cfg config.Config) *slog.Logger {
 		With("env", string(cfg.Env), "version", cfg.Version)
 }
 
-// runSeed makes the seeded accounts (internal/seed) in this environment's database, as the app role, under
+// runSeed makes the seeded accounts and apps (internal/seed) in this environment's database, as the app role, under
 // row-level security like any request: --reset (the default) puts each back as written, signing it out; --missing
 // makes only what doesn't exist yet. It refuses production, and any environment it doesn't know, before reading
 // anything else or connecting to anything.
@@ -560,7 +560,7 @@ func runSeed(ctx context.Context, getenv func(string) string, args []string) err
 	}
 	defer ps.close()
 	p := newPlatformOn(ps, nil, identity.PwnedPasswords{}, servicetoken.Ephemeral())
-	if err := seed.Run(ctx, env, mode, seed.Accounts, p.identity, p.tenants); err != nil {
+	if err := seed.Run(ctx, env, mode, seed.Accounts, p.identity, p.tenants, p.apps.Seeder(seed.Apps)); err != nil {
 		return err
 	}
 	version := getenv("VERSION")
@@ -568,7 +568,7 @@ func runSeed(ctx context.Context, getenv func(string) string, args []string) err
 		version = "dev"
 	}
 	logger(config.Config{Env: env, Version: version}).
-		InfoContext(ctx, "seeded", "mode", string(mode), "accounts", len(seed.Accounts))
+		InfoContext(ctx, "seeded", "mode", string(mode), "accounts", len(seed.Accounts), "apps", len(seed.Apps))
 	return nil
 }
 

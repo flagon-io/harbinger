@@ -5,7 +5,7 @@ import { expect, test, type Page as Tab } from "@playwright/test";
 
 import { loadAllowlist } from "../lib/allowlist.ts";
 import { pageName, pages, type Page } from "../lib/pages.ts";
-import { invitationFile, inviteeState, memberState, origins } from "../lib/servers.ts";
+import { developerState, invitationFile, inviteeState, memberState, origins } from "../lib/servers.ts";
 import { streamed } from "../lib/streamed.ts";
 import { structure } from "../lib/structure.ts";
 
@@ -20,6 +20,8 @@ const widths = [
 ];
 const schemes = ["light", "dark"] as const;
 const allowlist = loadAllowlist();
+// Each signed-in visitor's session, from their sign-in (auth.setup.ts).
+const states = { member: memberState, invitee: inviteeState, developer: developerState };
 
 type Finding = { rule: string; impact?: string; where: string; detail: string; help?: string };
 
@@ -29,7 +31,7 @@ for (const page of pages()) {
     // Less motion: every animation ends at once (globals.css), so nothing is measured halfway through fading in.
     const context = await browser.newContext({
       reducedMotion: "reduce",
-      ...(page.as === "visitor" ? {} : { storageState: page.as === "member" ? memberState : inviteeState }),
+      ...(page.as === "visitor" ? {} : { storageState: states[page.as] }),
     });
     const tab = await context.newPage();
     const allowed = allowlist.filter((e) => e.page === name);

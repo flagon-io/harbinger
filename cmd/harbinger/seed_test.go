@@ -3,6 +3,7 @@ package main
 import (
 	"strings"
 	"testing"
+	"uuid"
 
 	"github.com/jackc/pgx/v5"
 
@@ -151,5 +152,40 @@ func TestSeedTheAccounts(t *testing.T) {
 	}
 	if len(withDomains) == 0 {
 		t.Error("no seeded workspace has a verified domain: want Harbinger's, which publishes its apps")
+	}
+	// Each seeded app is there, its workspace's, with version 1 current; installed where it's seeded installed, and
+	// asked for, pending, where it's seeded asked for.
+	for _, app := range seed.Apps {
+		var owner *uuid.UUID
+		var current *uuid.UUID
+		var visibility string
+		if err := pool.QueryRow(t.Context(), `SELECT owner_id, current_version_id, visibility FROM apps.apps
+			WHERE id = $1 AND slug = $2 AND status = 'active'`, app.ID, app.Slug).Scan(&owner, &current,
+			&visibility); err != nil || owner == nil || *owner != app.Owner.ID || current == nil ||
+			*current != app.VersionID || (visibility == "public") != app.Public {
+			t.Errorf("%s: owner %v, current %v, %s (%v)", app.Slug, owner, current, visibility, err)
+		}
+		for _, i := range app.Installations {
+			var installed bool
+			err := database.InTenant(t.Context(), pool, i.Workspace.ID, func(tx pgx.Tx) error {
+				return tx.QueryRow(t.Context(), `SELECT EXISTS (SELECT 1 FROM apps.installations WHERE id = $1
+					AND app_id = $2 AND app_version_id = $3 AND status = 'active')`, i.ID, app.ID, app.VersionID).
+					Scan(&installed)
+			})
+			if err != nil || !installed {
+				t.Errorf("%s on %s: installed %v (%v)", app.Slug, i.Workspace.Slug, installed, err)
+			}
+		}
+		for _, r := range app.Requests {
+			var pending bool
+			err := database.InTenant(t.Context(), pool, r.Workspace.ID, func(tx pgx.Tx) error {
+				return tx.QueryRow(t.Context(), `SELECT EXISTS (SELECT 1 FROM apps.installation_requests
+					WHERE id = $1 AND app_id = $2 AND requested_by = $3 AND status = 'pending')`, r.ID, app.ID,
+					r.By.ID).Scan(&pending)
+			})
+			if err != nil || !pending {
+				t.Errorf("%s asked for on %s: pending %v (%v)", app.Slug, r.Workspace.Slug, pending, err)
+			}
+		}
 	}
 }

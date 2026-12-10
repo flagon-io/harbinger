@@ -41,8 +41,8 @@ make dev     # the API on :8080, the app on http://localhost:3002, www on :3000 
 If another project holds a port, move ours: `HARBINGER_POSTGRES_PORT`, `HARBINGER_RUSTFS_PORT`.
 
 To sign in, pick a seeded account from the menu in the sign-in page's email field: someone new, a workspace's owner, a
-member, someone in two workspaces ([`internal/seed`](internal/seed/seed.go)). `make seed` puts them all back as
-written, signing them out; `make seed-missing` makes only what's missing. Staging has them too, and production never
+member, someone in two workspaces, an app's publisher ([`internal/seed`](internal/seed/seed.go)), with apps installed
+and asked for. `make seed` puts them all back as written, signing them out; `make seed-missing` makes only what's missing. Staging has them too, and production never
 does ([docs/engineering/deployment.md](docs/engineering/deployment.md#seeded-accounts)).
 
 ## Test it

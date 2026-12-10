@@ -10,7 +10,8 @@
 // them, and production never has them: `harbinger seed` refuses to run there (Allowed).
 //
 // Each service seeds only its own tables, through a Seeder: identity makes the people, their passwords and their
-// verified addresses; tenants makes the workspaces, their verified domains and the memberships. cmd/harbinger hands them this list, since
+// verified addresses; tenants makes the workspaces, their verified domains and the memberships; apps makes the seeded
+// apps (Apps), their installations and members' requests for them. cmd/harbinger hands them these lists, since
 // services never import each other, and the platform here never imports a service.
 package seed
 
@@ -64,10 +65,11 @@ type Membership struct {
 	Role      auth.Role
 }
 
-// The seeded workspaces: two a business might run, so whatever is tried as their people is tried across tenants, and
-// Harbinger's own, which publishes Harbinger's apps (docs/engineering/marketplace.md). It's a workspace like any
-// other: nothing asks for its slug, and what sets it apart is what it holds, a verified domain and an operator's
-// grant, so it isn't billed.
+// The seeded workspaces: two a business might run, so whatever is tried as their people is tried across tenants;
+// Harbinger's own, which publishes Harbinger's apps (docs/engineering/marketplace.md); and a developer's, which
+// publishes an app of its own for other workspaces to install. Harbinger's is a workspace like any other: nothing
+// asks for its slug, and what sets it apart is what it holds, a verified domain and an operator's grant, so it isn't
+// billed.
 var (
 	Northwind = Workspace{ID: uuid.MustParse("019b0000-5eed-7000-8000-000000000101"), Name: "Northwind Supply",
 		Slug: "northwind-supply"}
@@ -75,41 +77,43 @@ var (
 		Slug: "bluebird-services"}
 	Harbinger = Workspace{ID: uuid.MustParse("019b0000-5eed-7000-8000-000000000103"), Name: "Harbinger",
 		Slug: "harbinger", VerifiedDomain: "harbinger.test", Complimentary: entitlements.GrantUnlimited}
+	Kestrel = Workspace{ID: uuid.MustParse("019b0000-5eed-7000-8000-000000000104"), Name: "Kestrel Labs",
+		Slug: "kestrel-labs"}
 )
 
-// Accounts are the seeded accounts, one for each situation worth signing in as while building. Add one when a
-// situation needs it; never change an ID, which would leave the old account behind.
-var Accounts = []Account{
-	// Brand new: signed up, and nothing else, so every empty state and every first step is tried as them. Resetting
-	// takes them out of any workspace they made since; the workspace itself stays, with nobody in it.
-	{
+// The seeded people, one for each situation worth signing in as while building. Add one when a situation needs it;
+// never change an ID, which would leave the old account behind.
+var (
+	// Riley is brand new: signed up, and nothing else, so every empty state and every first step is tried as them.
+	// Resetting takes them out of any workspace they made since; the workspace itself stays, with nobody in it.
+	Riley = Account{
 		ID:       uuid.MustParse("019b0000-5eed-7000-8000-000000000001"),
 		Name:     "Riley Chen",
 		Kind:     "New to Harbinger",
 		Email:    "riley@harbinger.test",
 		Password: "riley-seeded-harbinger",
-	},
-	// A workspace's owner, who can do everything there is to do in it.
-	{
+	}
+	// Sam is a workspace's owner, who can do everything there is to do in it.
+	Sam = Account{
 		ID:          uuid.MustParse("019b0000-5eed-7000-8000-000000000002"),
 		Name:        "Sam Rivera",
 		Kind:        "Workspace owner",
 		Email:       "sam@harbinger.test",
 		Password:    "sam-seeded-harbinger",
 		Memberships: []Membership{{Workspace: Northwind, Role: auth.RoleOwner}},
-	},
-	// A member of someone else's workspace, with the least a member may do.
-	{
+	}
+	// Jordan is a member of someone else's workspace, with the least a member may do.
+	Jordan = Account{
 		ID:          uuid.MustParse("019b0000-5eed-7000-8000-000000000003"),
 		Name:        "Jordan Lee",
 		Kind:        "Member of a workspace",
 		Email:       "jordan@harbinger.test",
 		Password:    "jordan-seeded-harbinger",
 		Memberships: []Membership{{Workspace: Northwind, Role: auth.RoleMember}},
-	},
-	// In two workspaces, an admin of one and the owner of the other: switching between them, and what one tenant
-	// must never see of the other.
-	{
+	}
+	// Casey is in two workspaces, an admin of one and the owner of the other: switching between them, and what one
+	// tenant must never see of the other.
+	Casey = Account{
 		ID:       uuid.MustParse("019b0000-5eed-7000-8000-000000000004"),
 		Name:     "Casey Morgan",
 		Kind:     "In two workspaces",
@@ -119,18 +123,131 @@ var Accounts = []Account{
 			{Workspace: Bluebird, Role: auth.RoleOwner},
 			{Workspace: Northwind, Role: auth.RoleAdmin},
 		},
-	},
-	// The owner of Harbinger's own workspace, which publishes Harbinger's apps: building and listing them as their
+	}
+	// Avery owns Harbinger's own workspace, which publishes Harbinger's apps: building and listing them as their
 	// publisher does.
-	{
+	Avery = Account{
 		ID:          uuid.MustParse("019b0000-5eed-7000-8000-000000000005"),
 		Name:        "Avery Brooks",
 		Kind:        "Publishes Harbinger's apps",
 		Email:       "avery@harbinger.test",
 		Password:    "avery-seeded-harbinger",
 		Memberships: []Membership{{Workspace: Harbinger, Role: auth.RoleOwner}},
-	},
+	}
+	// Drew owns a developer's workspace, which made an app other workspaces install: what a publisher who isn't
+	// Harbinger sees of their app.
+	Drew = Account{
+		ID:          uuid.MustParse("019b0000-5eed-7000-8000-000000000006"),
+		Name:        "Drew Patel",
+		Kind:        "Publishes an app",
+		Email:       "drew@harbinger.test",
+		Password:    "drew-seeded-harbinger",
+		Memberships: []Membership{{Workspace: Kestrel, Role: auth.RoleOwner}},
+	}
+)
+
+// Accounts are the seeded accounts, in the order the sign-in menu offers them.
+var Accounts = []Account{Riley, Sam, Jordan, Casey, Avery, Drew}
+
+// App is one seeded app, registered by a seeded workspace as its team would register one, with version 1 published.
+// Its IDs are fixed (a UUIDv7 of its own each, never reused), so seeding finds it again whatever was done to it. The
+// apps service seeds it, its installations and its requests (services/apps), as each service seeds only its own
+// tables.
+type App struct {
+	// ID is the app's, ClientID its OAuth client's, and VersionID its version 1's. ClientIdentifier is the client_id
+	// it sends.
+	ID, ClientID, VersionID uuid.UUID
+	ClientIdentifier        string
+	Slug, Name, Description string
+	// HomepageURL is on .test, where nothing resolves, as every address the seed makes up.
+	HomepageURL string
+	// Owner is the workspace that owns it, and RegisteredBy the owner or admin there who registered it.
+	Owner        Workspace
+	RegisteredBy Account
+	// Public is whether any workspace may install it, rather than only its owner.
+	Public bool
+	// RedirectURIs and OAuthScopes let it ask a person for access as them; InstallationScopes let a workspace install
+	// it, acting as itself. It asks for one of the two at least.
+	RedirectURIs       []string
+	OAuthScopes        []Scope
+	InstallationScopes []Scope
+	// Installations are the workspaces it's installed on, each having accepted version 1 and all it asks.
+	Installations []Installation
+	// Requests are members' pending requests for it, on workspaces it isn't installed on.
+	Requests []Request
 }
+
+// Scope is a scope a seeded app asks for, and why.
+type Scope struct{ Name, Reason string }
+
+// Installation is a seeded app installed on a seeded workspace by an owner or admin of it.
+type Installation struct {
+	ID        uuid.UUID
+	Workspace Workspace
+	By        Account
+}
+
+// Request is a member's pending request for a seeded app on their workspace.
+type Request struct {
+	ID        uuid.UUID
+	Workspace Workspace
+	By        Account
+}
+
+// The seeded apps: Harbinger's, and one a developer's workspace made for others, installed on one workspace and asked
+// for on it, so there's a first-party side and a third-party side to build against
+// (docs/engineering/marketplace.md#seeded-data).
+var (
+	// DailyDigest is Harbinger's: its publisher's own app, which asks people for access as well, so consent has an app
+	// to show.
+	DailyDigest = App{
+		ID:               uuid.MustParse("019b0000-5eed-7000-8000-000000000201"),
+		ClientID:         uuid.MustParse("019b0000-5eed-7000-8000-000000000202"),
+		VersionID:        uuid.MustParse("019b0000-5eed-7000-8000-000000000203"),
+		ClientIdentifier: "019b0000-5eed-7000-8000-000000000204",
+		Slug:             "daily-digest",
+		Name:             "Daily Digest",
+		Description:      "Sends each member a short summary of what changed in the workspace that day.",
+		HomepageURL:      "https://daily-digest.harbinger.test",
+		Owner:            Harbinger,
+		RegisteredBy:     Avery,
+		Public:           true,
+		RedirectURIs:     []string{"https://daily-digest.harbinger.test/oauth/callback"},
+		OAuthScopes: []Scope{
+			{Name: "user:read", Reason: "Addresses your digest to you by name."},
+			{Name: "workspaces:read", Reason: "Lets you choose the workspaces your digest covers."},
+		},
+		InstallationScopes: []Scope{
+			{Name: "members:read", Reason: "Sends each member their digest."},
+			{Name: "teams:read", Reason: "Groups each digest by team."},
+		},
+		Requests: []Request{{ID: uuid.MustParse("019b0000-5eed-7000-8000-000000000205"), Workspace: Northwind,
+			By: Jordan}},
+	}
+	// FormRelay is Kestrel Labs': an app a workspace made, which other workspaces install.
+	FormRelay = App{
+		ID:               uuid.MustParse("019b0000-5eed-7000-8000-000000000211"),
+		ClientID:         uuid.MustParse("019b0000-5eed-7000-8000-000000000212"),
+		VersionID:        uuid.MustParse("019b0000-5eed-7000-8000-000000000213"),
+		ClientIdentifier: "019b0000-5eed-7000-8000-000000000214",
+		Slug:             "form-relay",
+		Name:             "Form Relay",
+		Description:      "Sends what people submit on your site's forms to the members and teams they're for.",
+		HomepageURL:      "https://form-relay.kestrel-labs.test",
+		Owner:            Kestrel,
+		RegisteredBy:     Drew,
+		Public:           true,
+		InstallationScopes: []Scope{
+			{Name: "members:read", Reason: "Finds the member each submission goes to."},
+			{Name: "teams:read", Reason: "Sends a submission to a whole team."},
+		},
+		Installations: []Installation{{ID: uuid.MustParse("019b0000-5eed-7000-8000-000000000215"),
+			Workspace: Northwind, By: Sam}},
+	}
+)
+
+// Apps are the seeded apps.
+var Apps = []App{DailyDigest, FormRelay}
 
 // Mode is how seeding treats what already exists.
 type Mode string

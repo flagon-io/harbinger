@@ -7,7 +7,9 @@ import (
 	"strings"
 	"testing"
 	"unicode/utf8"
+	"uuid"
 
+	"github.com/flagon-io/harbinger/internal/auth"
 	"github.com/flagon-io/harbinger/internal/config"
 	"github.com/flagon-io/harbinger/internal/seed"
 )
@@ -56,6 +58,75 @@ func TestAccounts(t *testing.T) {
 	}
 	if len(workspaces) < 2 {
 		t.Errorf("%d seeded workspaces: want two at least, so tenants are tried apart", len(workspaces))
+	}
+}
+
+// Each app is one of its own, and could have been made through the API by the people it names: registered by an
+// owner or admin of its workspace, installed by one of the workspace it's on, asked for by a member, never both
+// installed and asked for on one workspace. Between them, one is another workspace's to install.
+func TestApps(t *testing.T) {
+	t.Parallel()
+	roles := map[[2]string]auth.Role{}
+	accounts := map[string]bool{}
+	for _, a := range seed.Accounts {
+		accounts[a.ID.String()] = true
+		for _, m := range a.Memberships {
+			roles[[2]string{a.ID.String(), m.Workspace.ID.String()}] = m.Role
+		}
+	}
+	administers := func(who seed.Account, w seed.Workspace) bool {
+		r := roles[[2]string{who.ID.String(), w.ID.String()}]
+		return accounts[who.ID.String()] && (r == auth.RoleOwner || r == auth.RoleAdmin)
+	}
+	ids, slugs, elsewhere := map[string]bool{}, map[string]bool{}, false
+	own := func(name string, id uuid.UUID) {
+		if id.String()[14] != '7' || ids[id.String()] {
+			t.Errorf("%s: ID %s is not a UUIDv7 of its own", name, id)
+		}
+		ids[id.String()] = true
+	}
+	for _, app := range seed.Apps {
+		own(app.Slug, app.ID)
+		own(app.Slug+"'s client", app.ClientID)
+		own(app.Slug+"'s version", app.VersionID)
+		if slugs[app.Slug] || app.ClientIdentifier == "" {
+			t.Errorf("%s: a slug that isn't its own, or no client ID", app.Slug)
+		}
+		slugs[app.Slug] = true
+		if !administers(app.RegisteredBy, app.Owner) {
+			t.Errorf("%s: registered by %s, who doesn't administer %s", app.Slug, app.RegisteredBy.Name, app.Owner.Slug)
+		}
+		for _, u := range append([]string{app.HomepageURL}, app.RedirectURIs...) {
+			if host, _, _ := strings.Cut(strings.TrimPrefix(u, "https://"), "/"); !strings.HasPrefix(u, "https://") ||
+				filepath.Ext(host) != ".test" {
+				t.Errorf("%s: %s is not an https address on .test", app.Slug, u)
+			}
+		}
+		on := map[uuid.UUID]bool{}
+		for _, i := range app.Installations {
+			own(app.Slug+"'s installation", i.ID)
+			if !administers(i.By, i.Workspace) {
+				t.Errorf("%s: installed on %s by %s, who doesn't administer it", app.Slug, i.Workspace.Slug, i.By.Name)
+			}
+			if on[i.Workspace.ID] || len(app.InstallationScopes) == 0 {
+				t.Errorf("%s: installed on %s twice, or asking a workspace for nothing", app.Slug, i.Workspace.Slug)
+			}
+			on[i.Workspace.ID] = true
+			elsewhere = elsewhere || (app.Public && i.Workspace.ID != app.Owner.ID)
+		}
+		for _, r := range app.Requests {
+			own(app.Slug+"'s request", r.ID)
+			if roles[[2]string{r.By.ID.String(), r.Workspace.ID.String()}] != auth.RoleMember {
+				t.Errorf("%s: asked for on %s by %s, who isn't a member there", app.Slug, r.Workspace.Slug, r.By.Name)
+			}
+			if on[r.Workspace.ID] || len(app.InstallationScopes) == 0 {
+				t.Errorf("%s: asked for on %s, where it's installed or asks for nothing", app.Slug, r.Workspace.Slug)
+			}
+			on[r.Workspace.ID] = true
+		}
+	}
+	if !elsewhere {
+		t.Error("no seeded app is public and installed on a workspace that doesn't own it")
 	}
 }
 

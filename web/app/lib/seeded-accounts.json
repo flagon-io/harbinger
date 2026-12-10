@@ -35,6 +35,13 @@
       "holds": "Owner of Harbinger",
       "email": "avery@harbinger.test",
       "password": "avery-seeded-harbinger"
+    },
+    {
+      "name": "Drew Patel",
+      "kind": "Publishes an app",
+      "holds": "Owner of Kestrel Labs",
+      "email": "drew@harbinger.test",
+      "password": "drew-seeded-harbinger"
     }
   ]
 }

@@ -79,6 +79,125 @@ func (q *Queries) AddRedirectURI(ctx context.Context, arg AddRedirectURIParams) 
 	return err
 }
 
+const addSeededApp = `-- name: AddSeededApp :execrows
+INSERT INTO apps.apps (id, slug, name, owner_kind, owner_id, source, visibility, created_by)
+VALUES ($1, $2, $3, 'workspace', $4, 'registered', $5, $6)
+ON CONFLICT (id) DO NOTHING
+`
+
+type AddSeededAppParams struct {
+	ID         uuid.UUID
+	Slug       string
+	Name       string
+	OwnerID    *uuid.UUID
+	Visibility string
+	CreatedBy  *uuid.UUID
+}
+
+// A seeded app, by its fixed ID, unless it's there: 0 rows when it is.
+func (q *Queries) AddSeededApp(ctx context.Context, arg AddSeededAppParams) (int64, error) {
+	result, err := q.db.Exec(ctx, addSeededApp,
+		arg.ID,
+		arg.Slug,
+		arg.Name,
+		arg.OwnerID,
+		arg.Visibility,
+		arg.CreatedBy,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const addSeededClient = `-- name: AddSeededClient :exec
+INSERT INTO apps.clients (id, app_id, client_id, client_type, token_endpoint_auth_method)
+VALUES ($1, $2, $3, 'confidential', 'client_secret_basic')
+ON CONFLICT (id) DO NOTHING
+`
+
+type AddSeededClientParams struct {
+	ID       uuid.UUID
+	AppID    uuid.UUID
+	ClientID string
+}
+
+func (q *Queries) AddSeededClient(ctx context.Context, arg AddSeededClientParams) error {
+	_, err := q.db.Exec(ctx, addSeededClient, arg.ID, arg.AppID, arg.ClientID)
+	return err
+}
+
+const addSeededInstallation = `-- name: AddSeededInstallation :exec
+INSERT INTO apps.installations (id, app_id, app_version_id, scopes, events, installed_by)
+VALUES ($1, $2, $3, $4, $5, $6)
+ON CONFLICT DO NOTHING
+`
+
+type AddSeededInstallationParams struct {
+	ID           uuid.UUID
+	AppID        uuid.UUID
+	AppVersionID uuid.UUID
+	Scopes       []string
+	Events       []string
+	InstalledBy  uuid.UUID
+}
+
+// In its tenant: a seeded installation, unless the app is installed there already.
+func (q *Queries) AddSeededInstallation(ctx context.Context, arg AddSeededInstallationParams) error {
+	_, err := q.db.Exec(ctx, addSeededInstallation,
+		arg.ID,
+		arg.AppID,
+		arg.AppVersionID,
+		arg.Scopes,
+		arg.Events,
+		arg.InstalledBy,
+	)
+	return err
+}
+
+const addSeededRequest = `-- name: AddSeededRequest :exec
+INSERT INTO apps.installation_requests (id, kind, app_id, app_version_id, requested_by)
+SELECT $1, 'install', $2, $3, $4
+WHERE NOT EXISTS (SELECT 1 FROM apps.installations WHERE app_id = $2)
+ON CONFLICT DO NOTHING
+`
+
+type AddSeededRequestParams struct {
+	ID           uuid.UUID
+	AppID        uuid.UUID
+	AppVersionID uuid.UUID
+	RequestedBy  *uuid.UUID
+}
+
+// In its tenant: a member's seeded request, unless the app is installed there, or a request for it is pending.
+func (q *Queries) AddSeededRequest(ctx context.Context, arg AddSeededRequestParams) error {
+	_, err := q.db.Exec(ctx, addSeededRequest,
+		arg.ID,
+		arg.AppID,
+		arg.AppVersionID,
+		arg.RequestedBy,
+	)
+	return err
+}
+
+const addSeededVersion = `-- name: AddSeededVersion :exec
+INSERT INTO apps.app_versions (id, app_id, version, manifest, state, published_at)
+VALUES ($1, $2, '1', $3, 'published', now())
+ON CONFLICT (id) DO NOTHING
+`
+
+type AddSeededVersionParams struct {
+	ID       uuid.UUID
+	AppID    uuid.UUID
+	Manifest []byte
+}
+
+// A seeded app's version 1, published, unless it's there: once published, it never changes.
+func (q *Queries) AddSeededVersion(ctx context.Context, arg AddSeededVersionParams) error {
+	_, err := q.db.Exec(ctx, addSeededVersion, arg.ID, arg.AppID, arg.Manifest)
+	return err
+}
+
 const appInstallations = `-- name: AppInstallations :many
 SELECT tenant_id, id, app_version_id, scopes, events FROM apps.installations ORDER BY tenant_id, id
 `
@@ -748,6 +867,31 @@ func (q *Queries) DeleteApp(ctx context.Context, id uuid.UUID) error {
 	return err
 }
 
+const deleteAppInstallationsExcept = `-- name: DeleteAppInstallationsExcept :exec
+DELETE FROM apps.installations WHERE app_id = $1 AND id IS DISTINCT FROM $2::uuid
+`
+
+type DeleteAppInstallationsExceptParams struct {
+	AppID uuid.UUID
+	Keep  *uuid.UUID
+}
+
+// In a tenant: the app's installation there, unless it's the one kept (NULL keeps none).
+func (q *Queries) DeleteAppInstallationsExcept(ctx context.Context, arg DeleteAppInstallationsExceptParams) error {
+	_, err := q.db.Exec(ctx, deleteAppInstallationsExcept, arg.AppID, arg.Keep)
+	return err
+}
+
+const deleteAppRequests = `-- name: DeleteAppRequests :exec
+DELETE FROM apps.installation_requests WHERE app_id = $1
+`
+
+// In a tenant: every request there for the app, pending or decided.
+func (q *Queries) DeleteAppRequests(ctx context.Context, appID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deleteAppRequests, appID)
+	return err
+}
+
 const deleteAuthorizationRequest = `-- name: DeleteAuthorizationRequest :exec
 DELETE FROM apps.authorization_requests WHERE id = $1
 `
@@ -772,6 +916,15 @@ func (q *Queries) DeleteAuthorizationWorkspace(ctx context.Context, arg DeleteAu
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const deleteDrafts = `-- name: DeleteDrafts :exec
+DELETE FROM apps.app_versions WHERE app_id = $1 AND state = 'draft'
+`
+
+func (q *Queries) DeleteDrafts(ctx context.Context, appID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deleteDrafts, appID)
+	return err
 }
 
 const deleteInstallation = `-- name: DeleteInstallation :execrows
@@ -1452,6 +1605,16 @@ func (q *Queries) LockRegisteredApp(ctx context.Context, id uuid.UUID) (LockRegi
 	return i, err
 }
 
+const lockSeededApp = `-- name: LockSeededApp :exec
+SELECT pg_advisory_xact_lock(hashtextextended('apps.seed:' || $1::text, 0))
+`
+
+// Holds a seeded app's lock until the transaction ends: two seedings at once take turns over it.
+func (q *Queries) LockSeededApp(ctx context.Context, id string) error {
+	_, err := q.db.Exec(ctx, lockSeededApp, id)
+	return err
+}
+
 const makeCurrent = `-- name: MakeCurrent :exec
 UPDATE apps.apps SET current_version_id = $1, name = $2, updated_at = now() WHERE id = $3
 `
@@ -1913,6 +2076,67 @@ type PutPublishedVersionParams struct {
 // it was), and made the app's current one.
 func (q *Queries) PutPublishedVersion(ctx context.Context, arg PutPublishedVersionParams) error {
 	_, err := q.db.Exec(ctx, putPublishedVersion, arg.AppID, arg.Version, arg.Manifest)
+	return err
+}
+
+const putSeededApp = `-- name: PutSeededApp :exec
+INSERT INTO apps.apps (id, slug, name, owner_kind, owner_id, source, visibility, created_by)
+VALUES ($1, $2, $3, 'workspace', $4, 'registered', $5, $6)
+ON CONFLICT (id) DO UPDATE
+SET slug = excluded.slug, name = excluded.name, owner_kind = excluded.owner_kind, owner_id = excluded.owner_id,
+    source = excluded.source, visibility = excluded.visibility, created_by = excluded.created_by, verified = false,
+    status = 'active', deleted_at = NULL, updated_at = now()
+`
+
+type PutSeededAppParams struct {
+	ID         uuid.UUID
+	Slug       string
+	Name       string
+	OwnerID    *uuid.UUID
+	Visibility string
+	CreatedBy  *uuid.UUID
+}
+
+// A seeded app as written: undeleted, active, its owner's, its visibility restored.
+func (q *Queries) PutSeededApp(ctx context.Context, arg PutSeededAppParams) error {
+	_, err := q.db.Exec(ctx, putSeededApp,
+		arg.ID,
+		arg.Slug,
+		arg.Name,
+		arg.OwnerID,
+		arg.Visibility,
+		arg.CreatedBy,
+	)
+	return err
+}
+
+const putSeededInstallation = `-- name: PutSeededInstallation :exec
+INSERT INTO apps.installations (id, app_id, app_version_id, scopes, events, installed_by)
+VALUES ($1, $2, $3, $4, $5, $6)
+ON CONFLICT (tenant_id, id) DO UPDATE
+SET app_version_id = excluded.app_version_id, scopes = excluded.scopes, events = excluded.events,
+    installed_by = excluded.installed_by, status = 'active', suspended_at = NULL, updated_at = now()
+`
+
+type PutSeededInstallationParams struct {
+	ID           uuid.UUID
+	AppID        uuid.UUID
+	AppVersionID uuid.UUID
+	Scopes       []string
+	Events       []string
+	InstalledBy  uuid.UUID
+}
+
+// In its tenant: a seeded installation as written, active, holding the version and scopes it was seeded with.
+func (q *Queries) PutSeededInstallation(ctx context.Context, arg PutSeededInstallationParams) error {
+	_, err := q.db.Exec(ctx, putSeededInstallation,
+		arg.ID,
+		arg.AppID,
+		arg.AppVersionID,
+		arg.Scopes,
+		arg.Events,
+		arg.InstalledBy,
+	)
 	return err
 }
 
