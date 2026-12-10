@@ -210,7 +210,7 @@ func TestExportingYourAccount(t *testing.T) {
 	alice, bob := ps["Alice"], ps["Bob"]
 	app := a.appToken(alice.Token, acme.ID)
 	rec := a.do(alice.Token, http.MethodPost, "/personal-access-tokens",
-		`{"name":"Deploy script","scopes":["user:read"]}`)
+		`{"name":"Deploy script","scopes":["user:read"],"expires_at":null}`)
 	var made struct{ Token string }
 	if rec.Code != http.StatusCreated || json.Unmarshal(rec.Body.Bytes(), &made) != nil {
 		t.Fatalf("making a token: %d %s", rec.Code, rec.Body)

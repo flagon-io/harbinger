@@ -49,8 +49,10 @@ func (s *Service) tellOwnersOfToken(ctx context.Context, workspace, by uuid.UUID
 	}
 	m := accessTokenMessage(s.layout, e)
 	for _, owner := range owners {
-		// The integrator sets Category: security here once identity's messages take one.
-		err := s.people.Tell(ctx, client.Message{User: owner, Subject: m.Subject, Text: m.Text, HTML: m.HTML})
+		// Security mail: a credential that acts as the workspace was made or revoked, so it's always sent, to the
+		// owner's primary address, whatever their settings say.
+		err := s.people.Tell(ctx, client.Message{User: owner, Category: client.CategorySecurity, Subject: m.Subject,
+			Text: m.Text, HTML: m.HTML})
 		if err != nil {
 			slog.ErrorContext(ctx, "telling an owner of a workspace access token", "error", err.Error())
 		}

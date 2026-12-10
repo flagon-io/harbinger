@@ -34,12 +34,19 @@ type People interface {
 	People(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]Person, error)
 }
 
+// Tokens names a workspace's own access tokens, by ID, revoked ones included, leaving out an ID that's no token of
+// that workspace's. The platform knows no tokens: cmd/harbinger answers it with tenants' client.
+type Tokens interface {
+	AccessTokenNames(ctx context.Context, workspace uuid.UUID, ids []uuid.UUID) (map[uuid.UUID]string, error)
+}
+
 // Reader serves the log to those it belongs to: a person their own, a workspace's owners the workspace's. It's hosted
 // beside the services (service.Service), owning the security-events collections under /users/me and under a
 // workspace; its migrations are Source's, applied first with the rate limit's.
 type Reader struct {
 	db     database.Beginner
 	people People
+	tokens Tokens
 }
 
 // NewReader returns the log's reader, querying through db as the app role. Without WithPeople, reading fails.
@@ -48,6 +55,12 @@ func NewReader(db database.Beginner) *Reader { return &Reader{db: db} }
 // WithPeople is the reader naming who acted and whom it was done to, through people.
 func (r *Reader) WithPeople(people People) *Reader {
 	r.people = people
+	return r
+}
+
+// WithTokens is the reader naming the workspace access tokens that acted, through tokens.
+func (r *Reader) WithTokens(tokens Tokens) *Reader {
+	r.tokens = tokens
 	return r
 }
 
@@ -88,13 +101,14 @@ func (r *Reader) Register(api huma.API) {
 	}, r.listWorkspace)
 }
 
-// Actor is who did something: a person, an app acting for them, both, or neither (the installation itself, from its
-// command line, or the payment provider's word).
+// Actor is who did something: a person, an app acting for them, both, a workspace's own access token, or none of them
+// (the installation itself, from its command line, or the payment provider's word).
 type Actor struct {
-	UserID    *string `json:"user_id" nullable:"true" format:"uuid" doc:"The person who acted, or null: no person." example:"019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9b"`
-	AppID     *string `json:"app_id" nullable:"true" format:"uuid" doc:"The app that acted, for the person or alone, or null: no app." example:"019b0a4e-9d21-7c4e-8a3f-2b6c7d8e9f01"`
-	Name      *string `json:"name" nullable:"true" doc:"The person's name, or their primary address while they've given none; null when there's no person, or their account is gone." example:"Ada Lovelace"`
-	AvatarURL *string `json:"avatar_url" nullable:"true" format:"uri" doc:"The person's picture's URL, or null: none." example:"https://harbingerusercontent.com/avatars/019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9b.webp"`
+	UserID                 *string `json:"user_id" nullable:"true" format:"uuid" doc:"The person who acted, or null: no person." example:"019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9b"`
+	AppID                  *string `json:"app_id" nullable:"true" format:"uuid" doc:"The app that acted, for the person or alone, or null: no app." example:"019b0a4e-9d21-7c4e-8a3f-2b6c7d8e9f01"`
+	WorkspaceAccessTokenID *string `json:"workspace_access_token_id" nullable:"true" format:"uuid" doc:"The workspace access token that acted, as the workspace itself with no person, or null: none." example:"019b0a4e-a1b2-7c3d-8e4f-5a6b7c8d9e0f"`
+	Name                   *string `json:"name" nullable:"true" doc:"The person's name, or their primary address while they've given none; for a workspace access token, its name in the workspace's log. Null when there's no person or token to name, or their account is gone." example:"Ada Lovelace"`
+	AvatarURL              *string `json:"avatar_url" nullable:"true" format:"uri" doc:"The person's picture's URL, or null: none." example:"https://harbingerusercontent.com/avatars/019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9b.webp"`
 }
 
 // Subject is one thing an event was done to.
@@ -146,7 +160,7 @@ func (r *Reader) listMine(ctx context.Context, in *listMineInput) (*listOutput, 
 	if !ok {
 		return nil, errSignIn
 	}
-	return r.list(ctx, in.Filter, "securitylog.user_events", func(fn func(pgx.Tx) error) error {
+	return r.list(ctx, in.Filter, "securitylog.user_events", nil, func(fn func(pgx.Tx) error) error {
 		return database.AsUser(ctx, r.db, user, fn)
 	})
 }
@@ -159,7 +173,7 @@ func (r *Reader) listWorkspace(ctx context.Context, in *listWorkspaceInput) (*li
 	if m.Role != auth.RoleOwner {
 		return nil, errOwners
 	}
-	return r.list(ctx, in.Filter, "securitylog.workspace_events", func(fn func(pgx.Tx) error) error {
+	return r.list(ctx, in.Filter, "securitylog.workspace_events", &m.Workspace, func(fn func(pgx.Tx) error) error {
 		return database.InTenant(ctx, r.db, m.Workspace, fn)
 	})
 }
@@ -169,15 +183,17 @@ type row struct {
 	ID        uuid.UUID
 	Action    string
 	User, App *uuid.UUID
+	Token     *uuid.UUID
 	Subjects  map[string]string
 	RequestID string
 	CreatedAt time.Time
 }
 
 // list reads a page of table, newest first, in the transaction in gives it (as the person, or in the workspace's
-// tenant), under its row-level security: it never names whose rows it wants.
-func (r *Reader) list(ctx context.Context, f Filter, table string, in func(func(pgx.Tx) error) error) (*listOutput,
-	error) {
+// tenant), under its row-level security: it never names whose rows it wants. workspace is the log's workspace, whose
+// access tokens it names; nil for a person's own log, where a token that acted goes unnamed.
+func (r *Reader) list(ctx context.Context, f Filter, table string, workspace *uuid.UUID,
+	in func(func(pgx.Tx) error) error) (*listOutput, error) {
 	if !f.Since.IsZero() && !f.Until.IsZero() && !f.Since.Before(f.Until) {
 		return nil, huma.Error422UnprocessableEntity("The given data was invalid.", &huma.ErrorDetail{
 			Location: "query.until", Message: "must be after since"})
@@ -206,9 +222,13 @@ func (r *Reader) list(ctx context.Context, f Filter, table string, in func(func(
 	if err != nil {
 		return nil, err
 	}
+	tokens, err := r.namedTokens(ctx, workspace, rows)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]EventBody, 0, len(rows))
 	for _, e := range rows {
-		out = append(out, toBody(e, people))
+		out = append(out, toBody(e, people, tokens))
 	}
 	return &listOutput{Link: link, Body: out}, nil
 }
@@ -226,7 +246,8 @@ func query(ctx context.Context, tx pgx.Tx, table string, f Filter, after *uuid.U
 	if !f.Until.IsZero() {
 		until = &f.Until
 	}
-	rows, err := tx.Query(ctx, `SELECT id, action, actor_user_id, actor_app_id, subjects, request_id, created_at
+	rows, err := tx.Query(ctx, `SELECT id, action, actor_user_id, actor_app_id, actor_workspace_access_token_id, subjects,
+		request_id, created_at
 		FROM `+table+`
 		WHERE ($1::text IS NULL OR action = $1 OR starts_with(action, $1 || '.'))
 		  AND ($2::timestamptz IS NULL OR created_at >= $2)
@@ -240,7 +261,8 @@ func query(ctx context.Context, tx pgx.Tx, table string, f Filter, after *uuid.U
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (row, error) {
 		var e row
 		var subjects []byte
-		if err := r.Scan(&e.ID, &e.Action, &e.User, &e.App, &subjects, &e.RequestID, &e.CreatedAt); err != nil {
+		if err := r.Scan(&e.ID, &e.Action, &e.User, &e.App, &e.Token, &subjects, &e.RequestID,
+			&e.CreatedAt); err != nil {
 			return e, err
 		}
 		return e, json.Unmarshal(subjects, &e.Subjects)
@@ -274,7 +296,26 @@ func (r *Reader) named(ctx context.Context, rows []row) (map[uuid.UUID]Person, e
 
 var errNoPeople = errors.New("securitylog: no way to name people (WithPeople)")
 
-func toBody(e row, people map[uuid.UUID]Person) EventBody {
+// namedTokens finds the names of the workspace's access tokens that acted on a page: none for a person's own log.
+func (r *Reader) namedTokens(ctx context.Context, workspace *uuid.UUID, rows []row) (map[uuid.UUID]string, error) {
+	var ids []uuid.UUID
+	for _, e := range rows {
+		if e.Token != nil && !slices.Contains(ids, *e.Token) {
+			ids = append(ids, *e.Token)
+		}
+	}
+	if workspace == nil || len(ids) == 0 {
+		return map[uuid.UUID]string{}, nil
+	}
+	if r.tokens == nil {
+		return nil, errNoTokens
+	}
+	return r.tokens.AccessTokenNames(ctx, *workspace, ids)
+}
+
+var errNoTokens = errors.New("securitylog: no way to name workspace access tokens (WithTokens)")
+
+func toBody(e row, people map[uuid.UUID]Person, tokens map[uuid.UUID]string) EventBody {
 	b := EventBody{ID: e.ID.String(), Action: e.Action, Subjects: []Subject{}, RequestID: e.RequestID,
 		CreatedAt: e.CreatedAt.UTC()}
 	if e.User != nil {
@@ -287,6 +328,13 @@ func toBody(e row, people map[uuid.UUID]Person) EventBody {
 	if e.App != nil {
 		id := e.App.String()
 		b.Actor.AppID = &id
+	}
+	if e.Token != nil {
+		id := e.Token.String()
+		b.Actor.WorkspaceAccessTokenID = &id
+		if name, ok := tokens[*e.Token]; ok {
+			b.Actor.Name = &name
+		}
 	}
 	for key, value := range e.Subjects {
 		s := Subject{Type: strings.TrimSuffix(key, "_id"), ID: value}

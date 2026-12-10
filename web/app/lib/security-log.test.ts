@@ -23,7 +23,7 @@ function event(action: string, more: Partial<SecurityEvent> = {}): SecurityEvent
   return {
     id: "019b0a50-1a2b-7c3d-8e4f-5a6b7c8d9e0f",
     action,
-    actor: { user_id: alice, app_id: null, name: "Alice", avatar_url: null },
+    actor: { user_id: alice, app_id: null, workspace_access_token_id: null, name: "Alice", avatar_url: null },
     subjects: [],
     request_id: "req-1",
     created_at: "2026-12-08T09:30:00Z",
@@ -60,11 +60,16 @@ test("an event says what happened, naming the member it was done to, or you in y
 });
 
 test("who acted is named, or said to be an app, a gone account or the installation", () => {
-  const nobody = { user_id: null, app_id: null, name: null, avatar_url: null };
+  const nobody = { user_id: null, app_id: null, workspace_access_token_id: null, name: null, avatar_url: null };
   assert.equal(actorName(event("workspace.renamed").actor), "Alice");
   assert.equal(actorName({ ...nobody, user_id: alice }), "Someone");
   assert.equal(actorName({ ...nobody, app_id: dan }), "An app");
   assert.equal(actorName(nobody), "Harbinger");
+  assert.equal(
+    actorName({ ...nobody, workspace_access_token_id: dan, name: "Nightly sync" }),
+    "A workspace token: Nightly sync",
+  );
+  assert.equal(actorName({ ...nobody, workspace_access_token_id: dan }), "A workspace token");
 });
 
 test("a filter is read from the page's address, and refused where the API would refuse it", () => {
@@ -111,17 +116,26 @@ test("an export as CSV has a row an event, in words, and no cell a spreadsheet w
   const csv = toCSV(
     [
       event("workspace.member.removed", {
-        actor: { user_id: alice, app_id: null, name: '=HYPERLINK("x"), "Al"', avatar_url: null },
+        actor: {
+          user_id: alice,
+          app_id: null,
+          workspace_access_token_id: null,
+          name: '=HYPERLINK("x"), "Al"',
+          avatar_url: null,
+        },
         subjects: [{ type: "member", id: dan, name: "Dan" }],
       }),
     ],
     { kind: "workspace" },
   );
   const [header, row, end] = csv.split("\r\n");
-  assert.equal(header, "id,created_at,action,description,actor_name,actor_user_id,actor_app_id,subjects,request_id");
+  assert.equal(
+    header,
+    "id,created_at,action,description,actor_name,actor_user_id,actor_app_id,actor_workspace_access_token_id,subjects,request_id",
+  );
   assert.equal(
     row,
-    `019b0a50-1a2b-7c3d-8e4f-5a6b7c8d9e0f,2026-12-08T09:30:00Z,workspace.member.removed,Removed Dan from the workspace,"'=HYPERLINK(""x""), ""Al""",${alice},,member:${dan},req-1`,
+    `019b0a50-1a2b-7c3d-8e4f-5a6b7c8d9e0f,2026-12-08T09:30:00Z,workspace.member.removed,Removed Dan from the workspace,"'=HYPERLINK(""x""), ""Al""",${alice},,,member:${dan},req-1`,
   );
   assert.equal(end, "");
   assert.equal(exportName("acme", "csv", Date.parse("2026-12-09T12:00:00Z")), "acme-security-log-2026-12-09.csv");

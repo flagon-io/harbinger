@@ -106,7 +106,7 @@ func (p platform) wire() {
 	p.tenants.WithPeople(p.identityClient).WithApps(p.appsClient).WithPayments(p.billingClient)
 	p.identity.WithWorkspaces(p.tenantsClient).WithApps(p.appsClient)
 	p.billing.WithTenants(p.tenantsClient)
-	p.log.WithPeople(people{p.identityClient})
+	p.log.WithPeople(people{p.identityClient}).WithTokens(p.tenantsClient)
 }
 
 func (p platform) services() []service.Service {
