@@ -50,3 +50,33 @@ func TestSetup(t *testing.T) {
 		}
 	}
 }
+
+// A workspace's entitlements, as another service reads them, are decided where they always are: where the
+// installation doesn't bill, the unlimited default model role; where it does, the plan's (Free's, fast). Its roster
+// names its owners alone as owners.
+func TestEntitlementsAndOwners(t *testing.T) {
+	t.Parallel()
+	a := newAPI(t)
+	alice, bob, admin := uuid.NewV7(), uuid.NewV7(), uuid.NewV7()
+	acme := a.create(alice, "Acme", slug("acme"))
+	globex := a.create(bob, "Globex", slug("globex"))
+	a.join(acme, admin, "admin")
+	c := tenantsclient.New(rpc.InProcess("tenants", a.svc.Internal(), servicetoken.Ephemeral()))
+
+	for _, w := range []uuid.UUID{acme.ID.UUID(), globex.ID.UUID()} {
+		if e, err := c.Entitlements(t.Context(), w); err != nil || e.AIDefaultModelRole != "standard" {
+			t.Errorf("without billing: %+v %v, want standard", e, err)
+		}
+	}
+	a.svc.WithBilling(true)
+	if e, err := c.Entitlements(t.Context(), acme.ID.UUID()); err != nil || e.AIDefaultModelRole != "fast" {
+		t.Errorf("on Free: %+v %v, want fast", e, err)
+	}
+	if _, err := c.Entitlements(t.Context(), uuid.NewV7()); !errors.Is(err, auth.ErrNoWorkspace) {
+		t.Errorf("no such workspace: %v", err)
+	}
+	r, err := c.Roster(t.Context(), acme.ID.UUID())
+	if err != nil || len(r.Owners) != 1 || r.Owners[0].UUID() != alice || len(r.Managers) != 2 {
+		t.Errorf("acme's roster: %+v %v, want alice its one owner", r, err)
+	}
+}

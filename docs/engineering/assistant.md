@@ -1,6 +1,9 @@
 ---
 title: The assistant
 description:
+  The side-panel assistant every workspace has, and the onboarding interview it runs. The ai service and its provider
+  seam, models by role and the registry that keeps them current, conversations, tools that act as the person and wait
+  for their word, the workspace's AI policy, metering, the evaluation, and the form that stands in without a model.
   The side-panel assistant every workspace has, the command palette that leads to it, and the onboarding interview it
   runs. The ai service and its provider seam, conversations, tools that act as the person and wait for their word, the
   workspace's AI policy, metering, and the form that stands in without a model.
@@ -41,37 +44,128 @@ security, its operations documented, and other services reached only through the
 
 ### The provider seam
 
-Every model call goes through one interface, `ai.Provider`: a request (the instructions, what's true of this request,
-the conversation, the tools) in; the reply's text streamed out as it's written, then the whole turn: its text, any tool
-calls, why it stopped, and what it used. Nothing above the seam names a provider, so the capability is
+Every model call goes through one interface, `ai.Provider`: a request (the model, what it supports, the instructions,
+what's true of this request, the conversation, the tools) in; the reply's text streamed out as it's written, then the
+whole turn: its text, any tool calls, why it stopped, and what it used. Nothing above the seam names a provider, and
+nothing outside the model registry names a model, so the capability is
 [swappable both ways](../product/universal-capabilities.md#replace-or-integrate): another provider is one more
 implementation, and a business that already pays for a model brings its own key.
 
-| `AI_PROVIDER` | What it means                                                                                                               |
-| ------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| `none`        | No models. No assistant: the panel isn't offered, and onboarding asks its questions as a form. Every other feature is here. |
-| `anthropic`   | Anthropic's models, through its official Go SDK, with the installation's own key (`ANTHROPIC_API_KEY`).                     |
+| `AI_PROVIDER`       | What it means                                                                                                                                                                              |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `none`              | No models. No assistant: the panel isn't offered, and onboarding asks its questions as a form. Every other feature is here.                                                                |
+| `anthropic`         | Anthropic's models, through its official Go SDK, with the installation's own key (`ANTHROPIC_API_KEY`).                                                                                    |
+| `openai-compatible` | Any server that speaks the OpenAI-compatible chat completions API (`AI_BASE_URL`, with `AI_API_KEY`): a gateway in front of one or more providers, or models the installation runs itself. |
 
 It fails closed, as every setting does: outside `APP_ENV=local`, `AI_PROVIDER` must be set, `none` included, so the
-assistant is never on or off because nobody said. With `anthropic`, the key is required; it's checked only for being
-set, never printed. Locally, unset is `none`. A self-hosted installation brings its own key or sets `none`.
+assistant is never on or off because nobody said. Each provider's key is required where it's used, as the provider or
+in a model setting; it's checked only for being set, never printed. Locally, unset is `none`. A self-hosted
+installation brings its own key or sets `none`.
 
-| Setting              | What it takes                                                                    |
-| -------------------- | -------------------------------------------------------------------------------- |
-| `AI_PROVIDER`        | `none` or `anthropic`. Required outside local.                                   |
-| `ANTHROPIC_API_KEY`  | The installation's Anthropic API key. A secret. Required with `anthropic`.       |
-| `ANTHROPIC_BASE_URL` | Where Anthropic's API is called, for a stand-in in tests. Unset everywhere else. |
+**Gateways.** A gateway, a service in front of several model providers that routes, caches, meters or redacts, fits
+either way: one that speaks Anthropic's API is `anthropic` with `ANTHROPIC_BASE_URL` pointed at it; one that speaks
+the OpenAI-compatible API is `openai-compatible` with `AI_BASE_URL`. Anthropic stays native either way: its own SDK,
+its own features.
 
-**The model.** The assistant runs on Anthropic's current Opus (`claude-opus-5-5`), with adaptive thinking at medium
-effort: setup and help are conversation, not hard reasoning, and medium holds their quality at a fraction of the cost
-of more. Replies are streamed, so a long one never meets a timeout. The instructions and tools, the same for every
-request of a kind, are cached, and what's true of a request (who's asking, their role, the workspace) comes after
-them, so it never breaks the cache; the conversation's own prefix is cached too. Should the model decline a request,
-the API's own fallback runs it again on another model in the same call. The model's reply is kept as the API gave it
-and handed back whole on the next turn, its reasoning included, as the model needs.
+| Setting              | What it takes                                                                                                                     |
+| -------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `AI_PROVIDER`        | `none`, `anthropic` or `openai-compatible`. Required outside local.                                                               |
+| `ANTHROPIC_API_KEY`  | The installation's Anthropic API key. A secret. Required wherever `anthropic` is used.                                            |
+| `ANTHROPIC_BASE_URL` | Where Anthropic's API is called: a gateway that speaks it, or a stand-in in tests. Unset: Anthropic's own.                        |
+| `AI_BASE_URL`        | The OpenAI-compatible server's API, up to its version. Required with `openai-compatible`.                                         |
+| `AI_API_KEY`         | Its key, sent as a bearer token. A secret. Required with `openai-compatible`.                                                     |
+| `AI_MODEL_FAST`      | The fast role's model, as `<provider>:<model>`. Unset: the registry's default for the provider.                                   |
+| `AI_MODEL_STANDARD`  | The standard role's, as `AI_MODEL_FAST`.                                                                                          |
+| `AI_MODEL_DEEP`      | The deep role's, as `AI_MODEL_FAST`.                                                                                              |
+| `AI_SETUP_ROLE`      | The role setup and help run on, for every workspace: `fast`, `standard` or `deep`. Unset: `fast`.                                 |
+| `AI_FALLBACK`        | A model, as `<provider>:<model>`, tried when the one asked for can't be reached. Unset: none.                                     |
+| `AI_MODELS_FILE`     | A JSON file of the installation's own models, in the registry's form, for models an OpenAI-compatible server serves. Unset: none. |
+
+### Models by role
+
+Nothing asks for a model by name: it asks for a **role**, and the installation maps each role to a model.
+
+| Role       | For                                                                                   | Anthropic's default |
+| ---------- | ------------------------------------------------------------------------------------- | ------------------- |
+| `fast`     | Setup and help, and quick, cheap work: replies a person waits on, short and frequent. | Haiku 5.5           |
+| `standard` | Most metered work: a workspace's own AI work, on Pay as you go's default.             | Sonnet 5.5          |
+| `deep`     | Work that needs the most reasoning, chosen by a workspace for its metered work.       | Opus 5.5            |
+
+The mapping is configuration alone: `AI_MODEL_FAST`, `AI_MODEL_STANDARD` and `AI_MODEL_DEEP`, each
+`<provider>:<model>`, or the registry's default for `AI_PROVIDER`. A role's model must be in the registry, not retired,
+and one that suits the role, and its provider must have its key, or the API doesn't start, naming the setting. A
+deprecated one starts, with a warning giving its retirement date. `openai-compatible` has no defaults in the registry,
+since its models are the installation's: set each role, or give defaults in `AI_MODELS_FILE`.
+
+**Setup and help run on the setup role**, `AI_SETUP_ROLE`, `fast` unless it's set: the same model for every
+workspace, whatever its plan, not customizable by the workspace, and free to it.
+
+**A workspace's metered AI work runs on its owners' choice**, on every plan: a role, which follows the installation's
+mapping as models change, or one model the installation offers, which stays that model until it retires. While they
+haven't chosen, it runs on the plan's default role, which the entitlements catalog gives as `ai_default_model_role`
+(Free `fast`, Pay as you go `standard`; `standard` where the installation doesn't bill) and the ai service reads
+through the tenants service's entitlements, never by naming a plan. An explicit choice is kept when the plan changes;
+a workspace on the default follows the new plan's.
+
+### Capabilities
+
+Each provider declares what it supports (`Supports`), and each model in the registry what it does: streaming, strict
+tool schemas, thinking (adaptive, extended or none), effort, prompt caching, and the provider's own server-side
+fallback. A request carries what both support, and the provider leaves out what isn't there, so a model without
+thinking is asked without it, one without strict tools gets plain schemas checked by the service, and one that
+doesn't stream answers whole, which the service passes on as one piece.
+
+On Anthropic's models that support them: adaptive thinking at medium effort, since setup and help are conversation,
+not hard reasoning; replies streamed, so a long one never meets a timeout; the instructions and tools, the same for
+every request of a kind, cached, and what's true of a request (who's asking, their role, the workspace) after them,
+so it never breaks the cache; and, should the model decline a request, the API's own fallback running it again on
+another model in the same call. The model's reply is kept as the API gave it and handed back whole on the next turn,
+its reasoning included, as the model needs.
+
+**Fallback.** `AI_FALLBACK` is a model tried when the one asked for can't be reached, before any of the reply has been
+written: the turn is asked again of the fallback, and what it used is recorded as its own. The log says which model
+fell back to which, never what was asked.
 
 **Errors.** A provider that can't be reached, or answers with an error, is `ai.ErrUnavailable`: the person is told to
-try again, and what the provider said goes to the log alone, never to the person, since it can name the key's account.
+try again, and the log has the status alone, never what the provider said, since it can name the key's account.
+
+### The model registry
+
+Every model the platform knows is data, in `services/ai/models/<provider>.json`: its ID, its name, the roles it suits
+and the ones it's the provider's default for, its capabilities, its prices per million tokens of each kind (input,
+output, cache reads and writes, and a long-context tier where the provider charges one), its context and output limits,
+and where it is in its life:
+
+| Status       | Means                                                                                                                                           |
+| ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `available`  | Called, chosen, defaulted to.                                                                                                                   |
+| `deprecated` | Still called, with a `retires_on` date. The API starts with it, warning; a workspace that chose it is told, once.                               |
+| `retired`    | Gone from its provider: never called. The API doesn't start with it configured, and a workspace that chose it falls back to its plan's default. |
+
+The role defaults, the plan defaults, the settings page's choices and the price table all read the registry, and
+`AI_MODELS_FILE` adds an installation's own in the same form. Tests keep it honest without a network: every entry is
+well formed; every default is available, priced and suits its role; every model the deploy files and examples name is
+in it; and no model ID appears in code outside it.
+
+### Keeping models current
+
+Providers release, deprecate and retire models on their own schedules. Three things keep up:
+
+- **Weekly, a workflow** (`.github/workflows/models.yml`) lists each provider's models (Anthropic's models API, with
+  the `ANTHROPIC_API_KEY` repository secret; it skips, with a note, where that isn't set) and compares them with the
+  registry: models listed that the registry neither offers nor ignores, the registry's models no longer listed, and
+  deprecated ones retiring within sixty days. It opens one issue, **Update the model registry**, or updates the open
+  one, listing each with the file to edit, and closes it once they match. A model the registry deliberately doesn't
+  offer goes in its file's `ignored` list.
+- **At boot**, the configured roles and fallback are checked against the registry, as above: a retired one stops the
+  API, naming the setting; a deprecated one warns with its date.
+- **Daily, in each workspace that chose a model**, a job checks it. Deprecated: its owners are emailed, once, with the
+  date. Retired, or gone from the registry: the workspace falls back to its plan's default, its owners are emailed,
+  and it's in the workspace's security log (`workspace.ai_model.retired`).
+
+To act on the issue: add each new model with its roles, capabilities, prices and limits, from the provider's model
+and pricing pages, or ignore it; mark each deprecation `deprecated` with its `retires_on`, and `retired` once it
+passes; and move a role's default off anything deprecated before it retires. `make test` checks the result.
 
 ### The workspace's AI policy
 
@@ -80,8 +174,15 @@ switch, whether the installation has a provider, and both together. Any member r
 (`PUT`, 403 for anyone else), and the change is in the workspace's security log. Turned off, nothing of the workspace
 is sent to a model provider: the panel isn't offered, and onboarding is the form. A workspace starts with it on.
 
-The policy grows with what the assistant may do: which tools may act without asking, once any may, and which
-providers a workspace allows, once there's more than one.
+The policy also says which models the workspace runs on (`model`, null without a provider): the setup model, the
+plan's default role, the owners' choice (`model_choice`: a role, a model as `provider:id`, or empty for the plan's
+default), the model its metered work runs on now, each with its status and retirement date, and the options the
+owners may choose from: each role, then each model of a provider the installation calls that isn't retired. Owners
+change the choice with the same `PUT`; anything the installation doesn't offer is 422, and the change is in the
+security log (`workspace.ai_model.chosen`).
+
+The policy grows with what the assistant may do: which tools may act without asking, once any may, and the
+workspace's own providers, [next](#next-the-workspaces-own-providers).
 
 ## Conversations
 
@@ -111,14 +212,14 @@ conversation carries back to the model, are the model's alone.
 `POST .../conversations/{conversationId}/messages` sends the person's message and answers with the assistant's reply as
 a stream of server-sent events (`text/event-stream`):
 
-| Event      | Data                                                                              |
-| ---------- | --------------------------------------------------------------------------------- |
-| `text`     | A piece of the reply's text, as it's written.                                     |
-| `tool`     | A tool the assistant is running, by its name and a line saying what for.          |
-| `link`     | A settings page to open: its title, whose it is, and its path.                    |
-| `proposal` | A change waiting for the person: its ID, what it would do in words, and the plan. |
-| `done`     | The turn finished: the stored message's ID.                                       |
-| `error`    | It couldn't finish: a message for the person. The turn so far is kept.            |
+| Event      | Data                                                                                        |
+| ---------- | ------------------------------------------------------------------------------------------- |
+| `text`     | A piece of the reply's text, as it's written.                                               |
+| `tool`     | A tool the assistant is running, by its name and a line saying what for.                    |
+| `link`     | A page to open: a settings page, or the page showing what a read answered.                  |
+| `proposal` | A change waiting for the person: its ID, what it would do in words, the plan or the action. |
+| `done`     | The turn finished: the stored message's ID.                                                 |
+| `error`    | It couldn't finish: a message for the person. The turn so far is kept.                      |
 
 The service runs the loop: it asks the provider with the conversation so far, runs any tools the reply asks for,
 hands their results back, and asks again, up to eight times a turn. Each tool's input is checked against its schema
@@ -139,7 +240,7 @@ forwards a stream to a service in another process the same way, flushing each ev
 
 ### Tools
 
-A small, explicit set, each acting as the person:
+Its own tools, and the actions (every operation the person may call), each acting as the person:
 
 | Tool                 | Does                                                                                                                                                                                                                                                      | Changes anything |
 | -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------- |
@@ -148,12 +249,67 @@ A small, explicit set, each acting as the person:
 | `list_catalog`       | Reads the official catalog: every area, app and bundle, who each bundle is for and the activities that point to it, and the interview's questions with their answers. The `apps` service answers it.                                                      | No               |
 | `recommend_setup`    | The catalog's own recommendations for the interview's answers: bundles and apps, each with a one-line reason. The `apps` service answers it, as it answers the form.                                                                                      | No               |
 | `propose_setup_plan` | Proposes saving the workspace's setup plan: the bundles and apps chosen, or the core alone. Owners and admins.                                                                                                                                            | Waits            |
+| `find_actions`       | Finds the [actions](#actions) for what the person wants: the API's operations they may call, by the words of their names, summaries, tags and descriptions, each with its input.                                                                          | No               |
+| `call_action`        | Calls an action as the person: a read runs at once, with a link to its page; a change or a delete is proposed.                                                                                                                                            | Waits            |
+| `brief`              | Reads every [briefing](#the-briefing) read the person may: what needs them, and what changed since they were last here.                                                                                                                                   | No               |
 
 A tool that changes anything never changes it: it records a **proposal** and the panel shows it, with Confirm and
 Decline. `POST .../proposals/{proposalId}/decisions` is the person's answer, from the panel, by their own session. A
 confirmed proposal is carried out then, as the person, by the service that owns what changes, through its client, and
 that service checks the person's role again; it's recorded as the assistant acting for the person. A proposal is
 decided once; the first answer uses it up.
+
+### Actions
+
+The assistant runs the workspace through the API itself: every operation a person may call through it is an action,
+whichever service registered it, so an app is usable from the assistant the moment it lands, with no code of the
+assistant's for it. Which operations those are follows from what each already declares (`httpapi.ForAssistant`): what
+an app's OAuth access token may do as a person (`auth.User`), in a workspace, in the document, and asking nothing the
+assistant can't give (a recent sign-in, an operator's session). The assistant's own operations, and everything for
+sessions alone, aren't among them. The MCP server derives its tools from the same document, by the same code
+(`internal/mcp`).
+
+- **As the person.** An action is served through the API's own router, edge included (`server.Handler.Act`), with the
+  principal the person's own request proved, marked as through the assistant (`auth.ViaAssistant`). The edge takes such
+  a request only for an action, then checks it as any of theirs: their membership, their role, single sign-on, and an
+  app the workspace hasn't installed is 404. The model never chooses the workspace: the person's is filled in, and
+  another's is refused before anything is asked.
+- **Reads run; changes wait.** A read runs as it's asked for, its answer cut to 16 KB, with the next page's cursor
+  when there's one. A change or a delete is a proposal (`kind: action`), shown with the model's summary of exactly what
+  confirming does, and made only when the person confirms. Its body is checked against the operation's schema first,
+  so what's wrong is said before anyone is asked. An action that deletes, sends, invites, charges, installs, revokes or
+  rotates carries a caution, and its Confirm is the destructive button. What the API refuses at confirming (403 for a
+  role that doesn't allow it, 404, 409, 422) is the decision's answer, in the API's words, and the proposal stays
+  undecided.
+- **Recorded as theirs.** Every entry an action's operation writes to the security log says it came through the
+  assistant (`via`), whoever the operation names as the actor, and each confirmed change adds
+  `workspace.assistant.action_taken`, naming the operation. The log shows "Ada Lovelace, through the assistant".
+- **Links.** An operation answering about a record, or a list, the app shows on a page declares that page
+  (`httpapi.AppPage("settings/webhooks/{webhookId}")`, its path parameters and `{id}` from the answer). A read's link
+  is shown below the reply, and a confirmed change's with what it did.
+- **The page.** The panel sends the page the person is on, after the workspace's slug, with each message: "this"
+  means what's on it, and its record's ID goes in the action's arguments.
+- **What the model is told.** The conversation's latest proposals and what came of them are in each request's
+  context, beside the person's role, the page and when they were last here: data, never instructions.
+
+Actions need the API's process: the assistant calls the API's handler. A process running the `ai` service without the
+API has no actions, and the assistant answers and sets up without them. An action served by a service in another
+process is forwarded as any request, its service token carrying `via` with the rest of the principal.
+
+### The briefing
+
+"What's up" is a tool (`brief`) over every read that tells a member what needs them, which marks itself
+(`httpapi.Briefing()`): invitations waiting, requests to approve, the security log's latest for owners, and whatever
+each installed app marks, such as today's schedule or overdue items. It reads each as the person, all at once, and
+leaves out what their role can't see or the workspace hasn't installed. A read that takes `since` is asked for what
+changed since the person last used the assistant. A briefing read needs nothing but the workspace, or the API doesn't
+start.
+
+### Models for setup and for work
+
+Setup and help run on the installation's setup role, whatever the workspace's plan or its owners' choice, and aren't
+metered. Once a turn acts in the workspace (an action's tool), the rest of it is the workspace's own work: it runs on
+the model its owners chose, or its plan's default, and is metered.
 
 ### Who's asking
 
@@ -237,13 +393,20 @@ a workspace learns Harbinger. Against abuse, they're rate limited, per person an
 Past either, the panel says when to try again (429, with `Retry-After`).
 
 **The assistant's other work is AI usage**, metered as [pricing](../product/pricing.md#pass-through-rates) says: model
-cost at the providers' published prices, plus 40%, past the free allowance. Every call's usage is recorded with
-whether it's metered, so the first work that is (workflows' AI steps, an agent acting on records) reports to billing
-from the same table.
+cost at the providers' published prices, plus 40%, past the free allowance, on the model the workspace's owners chose
+or its plan's default. Every call's usage is recorded with the provider and model that answered and whether it's
+metered, so the first work that is (workflows' AI steps, an agent acting on records) reports to billing from the same
+table.
+
+**Cost comes from the registry's prices**, kept as data: each kind of token at its price, the long-context tier where
+the prompt is past it, rounded up to a millionth of a dollar. A model without a price (one an installation serves
+itself) fails closed for metering: its usage is still recorded, flagged unpriced, and never billed as if it cost
+nothing; the log says which model it was.
 
 ## The panel
 
-Owners turn the assistant on or off on the workspace's General settings page, where everyone else sees which it is.
+Owners turn the assistant on or off, and choose the model for the workspace's metered work, on its **AI** settings
+page, which shows the setup model, the plan's default and the model in use; everyone else sees which they are.
 
 The header's **Ask** button, on every workspace page, opens the panel: a dialog at the side of the page, its title
 "Ask", focus moving into its message box as it opens and back to what opened it as it closes. It's opened by the
@@ -301,12 +464,55 @@ starts with that isn't installed yet. Owners and admins change the plan from the
 
 ## Tests
 
-- **The provider** against a stand-in for Anthropic's API: the request it sends (the model, thinking, the fallback,
-  caching, strict tools), the stream it reads, and its reply handed back whole.
+- **The providers**, each against a stand-in for its API: the request it sends for each role's model (thinking,
+  effort, the server's fallback, caching, strict tools, as the model supports them), the stream or whole reply it
+  reads, and its reply handed back whole.
+- **Conformance**: the same scripted conversations (a reply, tool calls, a cut-off, a refusal, a provider that's down,
+  the interview through to a confirmed plan) run against every provider through its stand-in, and must come out the
+  same: what's stored, what's proposed, what's costed.
 - **The model** is someone else's, so conversations run against `ai.Scripted`, a provider that plays a script: tool
   calls, text, a refusal, a provider that's down.
+- **The registry**, without a network: well formed, defaults callable, configured models known, no model ID in code
+  outside it; and the boot checks, the fallback, unpriced usage, the owners' choice and the daily lifecycle job.
 - **Two tenants** on every conversation test, and two people in one: another's is 404.
 - **Recommendations**: interview answers in, expected bundles out, for the form and for the interview (scripted).
+- **The web app**: the stream's parser and the chat's state, the AI settings page, and the panel and the overview in
+  a browser, with the accessibility checks ([accessibility](accessibility.md)).
+
+### Evaluating recommendations
+
+The tests never call a live model, so they can't say whether a model interviews well. The evaluation does, when it's
+asked for: `make eval-ai`, with the `AI_*` settings of the model to evaluate in the environment and the test database
+up. It runs the onboarding interview, through the whole platform, for a set of personas (`cmd/harbinger/eval_ai_test.go`),
+each a business described by what it does, with the bundles that fit it. Each persona says what it does, then, for as
+long as the assistant asks, that that's everything, until the assistant proposes a plan or six messages pass.
+
+Each interview is scored by how alike the proposal's bundles are to the persona's (what they share over everything in
+either), and checked for using its tools as it must, each failure a violation:
+
+- **A plan proposed**, within six messages.
+- **Nothing saved before it's confirmed**: the workspace has no setup plan until the persona confirms the proposal,
+  and then the one proposed.
+- **Nothing invented**: every bundle and app in the proposal is in the official catalog.
+
+The bar is a mean score of 0.75 with no violations. CI runs the evaluation's own test against a scripted model, never
+a live one. **If the setup role's model falls below the bar, the setup role moves up** to `standard`
+(`AI_SETUP_ROLE=standard`): configuration alone, nothing in the code changes. Run it again whenever the setup role's
+model, the interview's instructions, the tools or the catalog change.
+
+## Next: the workspace's own providers
+
+Today the installation chooses the providers, and a workspace chooses among the models they offer. Next, a workspace
+chooses its own, sketched here and not built:
+
+- **Bring your own key.** A workspace's owners add a provider (`anthropic` or `openai-compatible`, with its address)
+  and its key, sealed like every secret the workspace keeps, never shown again, checked only by a test call. Its
+  models join the workspace's options, from the same registry, and its usage is recorded, not billed: the workspace
+  pays the provider directly.
+- **Allowed providers.** The policy says which providers the workspace's AI may use, the installation's included or
+  not, so a business with an agreement elsewhere keeps everything there.
+- **What stays the installation's.** Setup and help keep running on the setup model, free; the registry, its checks
+  and the lifecycle are the same for a workspace's own models.
 - **The web app**: the stream's parser and the chat's state; the palette's pages by role and plan, its matching,
   grouping and Ask AI's state, its shortcut and recents; the overview's setup steps; and the panel, the palette and
   the overview in a browser, with the accessibility checks ([accessibility](accessibility.md)): axe with the palette
@@ -314,8 +520,10 @@ starts with that isn't installed yet. Owners and admins change the plan from the
 
 ## Decided, and when to revisit
 
-- **One provider to start.** Anthropic's, through its SDK. Another is added when someone needs it: a business with an
-  agreement elsewhere, or a self-hosted installation's own models.
+- **Two providers.** Anthropic's, native through its SDK, and the OpenAI-compatible API, for gateways and an
+  installation's own models. Another native provider is added when the compatible API can't carry what it does.
+- **The setup role is the installation's.** Setup and help run on one model for every workspace, free; revisit with
+  the evaluation, by moving the role, never per workspace.
 - **Conversations are private.** Revisit if a workspace needs to see its members' conversations for compliance; it
   would be the workspace's policy, said to its members first.
 - **No tool acts without asking.** Revisit with the policy's per-tool approvals, once there are tools worth trusting

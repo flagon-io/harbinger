@@ -6,34 +6,119 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"uuid"
+
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/flagon-io/harbinger/internal/auth"
 	"github.com/flagon-io/harbinger/internal/config"
 	"github.com/flagon-io/harbinger/internal/databasetest"
 	"github.com/flagon-io/harbinger/internal/httpapi"
+	"github.com/flagon-io/harbinger/internal/mail"
 	"github.com/flagon-io/harbinger/internal/migrate"
 	"github.com/flagon-io/harbinger/internal/securitylog"
 	"github.com/flagon-io/harbinger/internal/tenancy"
 	"github.com/flagon-io/harbinger/internal/typeid"
 	"github.com/flagon-io/harbinger/services/ai"
+	tenantsclient "github.com/flagon-io/harbinger/services/tenants/client"
 )
 
 // api is the service's routes against the test database, each request acting as a member of a workspace, as the
-// edge makes it from the caller's session and membership.
+// edge makes it from the caller's session and membership, with tenants and identity as stand-ins.
 type api struct {
-	t   *testing.T
-	mux *http.ServeMux
+	t          *testing.T
+	mux        *http.ServeMux
+	svc        *ai.Service
+	pool       *pgxpool.Pool
+	workspaces *workspaces
+	outbox     *outbox
 }
 
+// newAPI is the service answering with provider as the registry's Anthropic defaults would, or with no models at all
+// for nil.
 func newAPI(t *testing.T, provider ai.Provider) *api {
 	t.Helper()
+	var m *ai.Models
+	if provider != nil {
+		m = ai.StandIn(provider, "anthropic")
+	}
+	return newAPIWith(t, m)
+}
+
+func newAPIWith(t *testing.T, m *ai.Models) *api {
+	t.Helper()
 	svc := ai.New(nil)
-	pool := databasetest.Open(t, securitylog.Source(), migrate.Source{Schema: svc.Name(), FS: svc.Migrations()})
-	mux := http.NewServeMux()
-	ai.New(pool).WithProvider(provider).Register(httpapi.New(mux, "", config.Sites{}))
-	return &api{t: t, mux: mux}
+	pool := databasetest.Open(t, append(append([]migrate.Source{securitylog.Source()}, svc.Components()...),
+		migrate.Source{Schema: svc.Name(), FS: svc.Migrations()})...)
+	a := &api{t: t, mux: http.NewServeMux(), pool: pool,
+		workspaces: &workspaces{roles: map[uuid.UUID]string{}, owners: map[uuid.UUID][]uuid.UUID{}},
+		outbox:     &outbox{sent: map[uuid.UUID][]mail.Message{}}}
+	a.svc = ai.New(pool).WithModels(m).WithWorkspaces(a.workspaces, a.outbox).WithLayout(mail.PreviewLayout)
+	a.svc.Register(httpapi.New(a.mux, "", config.Sites{}))
+	return a
+}
+
+// workspaces is tenants as the service asks it: each workspace's plan's default model role (fast, as Free's, unless
+// a test says otherwise) and its owners.
+type workspaces struct {
+	mu     sync.Mutex
+	roles  map[uuid.UUID]string
+	owners map[uuid.UUID][]uuid.UUID
+}
+
+func (w *workspaces) Entitlements(_ context.Context, workspace uuid.UUID) (tenantsclient.Entitlements, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	role, ok := w.roles[workspace]
+	if !ok {
+		role = "fast"
+	}
+	return tenantsclient.Entitlements{AIDefaultModelRole: role}, nil
+}
+
+func (w *workspaces) Roster(_ context.Context, workspace uuid.UUID) (tenantsclient.Roster, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	r := tenantsclient.Roster{Name: "Acme Supply", Slug: "acme"}
+	for _, o := range w.owners[workspace] {
+		r.Owners = append(r.Owners, typeid.UserID(o))
+	}
+	return r, nil
+}
+
+// plan sets the default model role the workspace's plan gives it.
+func (w *workspaces) plan(workspace uuid.UUID, role string) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.roles[workspace] = role
+}
+
+// owner makes m one of its workspace's owners, to be told about its model.
+func (w *workspaces) owner(m member) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.owners[m.workspace] = append(w.owners[m.workspace], m.user)
+}
+
+// outbox is identity as the service tells people: what each was sent.
+type outbox struct {
+	mu   sync.Mutex
+	sent map[uuid.UUID][]mail.Message
+}
+
+func (o *outbox) Tell(_ context.Context, user uuid.UUID, m mail.Message) error {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	o.sent[user] = append(o.sent[user], m)
+	return nil
+}
+
+func (o *outbox) to(user uuid.UUID) []mail.Message {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	return o.sent[user]
 }
 
 // member is someone in a workspace, with a role.

@@ -42,7 +42,8 @@ func (s *Service) WithLayout(l mail.Layout) *Service {
 func (s *Service) registerInvitations(api huma.API, tags []string) {
 	huma.Register(api, huma.Operation{
 		OperationID: "list-workspace-invitations", Security: auth.Workspace(scope.InvitationsRead),
-		Method: http.MethodGet, Path: "/workspaces/{workspaceId}/invitations", Tags: tags,
+		Extensions: httpapi.Extensions(httpapi.AppPage("members/invitations"), httpapi.Briefing()),
+		Method:     http.MethodGet, Path: "/workspaces/{workspaceId}/invitations", Tags: tags,
 		Summary: "List a workspace's invitations",
 		Description: "The invitations waiting for an answer, newest first, expired ones included (`expires_at` " +
 			"says), for owners and admins, and the workspace's own access token. Accepted, declined and revoked " +

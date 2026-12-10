@@ -50,3 +50,30 @@ func (s *Service) setupEndpoint(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.MarshalWrite(w, out)
 }
+
+// entitlementsEndpoint says what a workspace's entitlements give another service (the ai service's default model
+// role), decided where they always are, so no service checks which plan a workspace is on.
+func (s *Service) entitlementsEndpoint(w http.ResponseWriter, r *http.Request) {
+	var in tenantsclient.EntitlementsRequest
+	if err := json.UnmarshalRead(http.MaxBytesReader(w, r.Body, 4<<10), &in); err != nil || in.Workspace.IsZero() {
+		w.WriteHeader(http.StatusBadRequest)
+		return
+	}
+	ctx := r.Context()
+	var ws store.TenantsWorkspace
+	err := database.InTenant(ctx, s.pool, in.Workspace.UUID(), func(tx pgx.Tx) (err error) {
+		ws, err = store.New(tx).CurrentWorkspace(ctx)
+		return err
+	})
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		w.WriteHeader(http.StatusNotFound)
+		return
+	case err != nil:
+		slog.ErrorContext(ctx, "reading a workspace's entitlements", "error", err.Error())
+		w.WriteHeader(http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.MarshalWrite(w, tenantsclient.Entitlements{AIDefaultModelRole: s.entitlementsOf(ws).AIDefaultModelRole})
+}

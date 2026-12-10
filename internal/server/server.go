@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"runtime/debug"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -19,6 +20,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/config"
 	"github.com/flagon-io/harbinger/internal/errortracking"
 	"github.com/flagon-io/harbinger/internal/httpapi"
+	"github.com/flagon-io/harbinger/internal/mcp"
 	"github.com/flagon-io/harbinger/internal/service"
 	"github.com/flagon-io/harbinger/internal/servicetoken"
 )
@@ -41,6 +43,9 @@ type Handler struct {
 	// forwarded is a service's process (NewService): every request comes from the API, proved by its service token
 	// (servicetoken.Guard), which says who the client is and gives the request its ID.
 	forwarded bool
+	// actions are the assistant's (Actions), derived once from the document.
+	actions     []mcp.Tool
+	actionsOnce sync.Once
 }
 
 // ReportTo sends each request's panic, and each 5xx's cause, to t (internal/errortracking), with its request's ID.

@@ -32,11 +32,20 @@ type Entitlements struct {
 	Allowances map[string]Decimal
 	// PastAllowance is what happens past an allowance: unlimited, pause or bill.
 	PastAllowance PastAllowance
+	// AIDefaultModelRole is the model role metered AI work runs on where the workspace's owners haven't chosen one:
+	// the plan's (Plan.AIDefaultModelRole), never decided by checking which plan it is.
+	AIDefaultModelRole string
 }
+
+// UnlimitedAIDefaultModelRole is the default model role where nothing is billed: an installation that doesn't bill,
+// or a complimentary unlimited workspace.
+const UnlimitedAIDefaultModelRole = "standard"
 
 // None is the unlimited entitlements: what every workspace has where the installation doesn't bill (BILLING_PROVIDER
 // none), and a complimentary unlimited one has anywhere. Nothing is ever capped or paused.
-func None() Entitlements { return Entitlements{PastAllowance: Unlimited} }
+func None() Entitlements {
+	return Entitlements{PastAllowance: Unlimited, AIDefaultModelRole: UnlimitedAIDefaultModelRole}
+}
 
 // ForPlan is a plan's entitlements, from the catalog.
 func ForPlan(id PlanID) Entitlements {
@@ -46,7 +55,7 @@ func ForPlan(id PlanID) Entitlements {
 		id = Free
 	}
 	e := Entitlements{Limits: map[string]*int64{}, Allowances: map[string]Decimal{},
-		PastAllowance: plan.PastAllowance}
+		PastAllowance: plan.PastAllowance, AIDefaultModelRole: plan.AIDefaultModelRole}
 	for _, l := range Catalog.Limits {
 		e.Limits[l.ID] = l.Plans[id]
 	}

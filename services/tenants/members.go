@@ -43,7 +43,8 @@ func (s *Service) WithApps(apps *appsclient.Client) *Service {
 func (s *Service) registerMembers(api huma.API, tags []string) {
 	huma.Register(api, huma.Operation{
 		OperationID: "list-workspace-members", Security: auth.Workspace(scope.MembersRead),
-		Method: http.MethodGet, Path: "/workspaces/{workspaceId}/members", Tags: tags,
+		Extensions: httpapi.AppPage("members"),
+		Method:     http.MethodGet, Path: "/workspaces/{workspaceId}/members", Tags: tags,
 		Summary: "List a workspace's members",
 		Description: "Everyone in the workspace, by when they joined, oldest first: their name, primary address, " +
 			"avatar and role. Any member may list them, and the workspace's own access token. A page at a time: `limit` of them (25 unless it says, 100 " +

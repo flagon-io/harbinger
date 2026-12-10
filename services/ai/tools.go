@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"reflect"
 	"strings"
+	"time"
 	"uuid"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -39,6 +40,15 @@ type asker struct {
 	user      uuid.UUID
 	workspace uuid.UUID
 	role      auth.Role
+	// principal is who the person's own request proved them to be, by their session: what the assistant's actions
+	// act as (actions.go), with nothing added.
+	principal auth.Principal
+	// page is the app's page the person is looking at, as they sent it, after the workspace's slug: what "this"
+	// means. Empty where they didn't say.
+	page string
+	// lastSeen is when they last used the assistant in the workspace before this message, for "what changed since";
+	// zero for never.
+	lastSeen time.Time
 }
 
 // manages is the person being one of the workspace's owners or admins: who sets the workspace up.
@@ -63,6 +73,9 @@ type tool struct {
 	run func(ctx context.Context, s *Service, c call, input any) (result any, show any, err error)
 	// schema is input's JSON Schema, made once (schemas).
 	schema *huma.Schema
+	// actions marks the tools that act through the API's operations (actions.go): the assistant has them only where
+	// it can call those, and the onboarding interview never does.
+	actions bool
 }
 
 // Link is a settings page the assistant points the person to. A workspace's page is under its address, so its path is
@@ -119,7 +132,7 @@ var pages = map[string]page{
 	"single_sign_on":     {Link{"Authentication security", "workspace", "settings/security"}, true},
 	"workspace_profile":  {Link{"General", "workspace", "settings/profile"}, true},
 	"installed_apps":     {Link{"Installed apps", "workspace", "settings/installed-apps"}, true},
-	"assistant_settings": {Link{"General", "workspace", "settings/profile"}, true},
+	"assistant_settings": {Link{"AI", "workspace", "settings/ai"}, true},
 	"your_profile":       {Link{"Profile", "account", "/settings/profile"}, false},
 	"two_factor":         {Link{"Password and authentication", "account", "/settings/security"}, false},
 	"notifications":      {Link{"Notifications", "account", "/settings/notifications"}, false},
@@ -178,6 +191,41 @@ var tools = schemas([]tool{
 		input: reflect.TypeFor[openSettingsPageInput](),
 		run:   openSettingsPage,
 	},
+	{
+		name: "find_actions",
+		description: "Finds what you can do in Harbinger for the person: the API's own operations, every one they may " +
+			"use in this workspace, from every app installed. Give a few words of what they want to see or do; it " +
+			"answers the best matches with each one's name, what it does, whether it reads, changes or deletes, and " +
+			"its input, then the names of other matches. Call it before call_action, and again with other words if " +
+			"nothing fits.",
+		title:   "Looking for how",
+		input:   reflect.TypeFor[findActionsInput](),
+		run:     findActions,
+		actions: true,
+	},
+	{
+		name: "call_action",
+		description: "Calls one of the actions find_actions found, as the person, with exactly what they may do. A " +
+			"read runs now and answers what the API answered, with a link to the page showing it where there is " +
+			"one. A change or a delete runs nothing: it's shown to the person with your summary, and Confirm and " +
+			"Decline, and only their confirming makes it. Give the arguments as a JSON object, by the action's input; " +
+			"the workspace is filled in. An error says what's wrong: fix it, or tell the person.",
+		title:   "Working on it",
+		input:   reflect.TypeFor[callActionInput](),
+		run:     callAction,
+		actions: true,
+	},
+	{
+		name: "brief",
+		description: "Reads what needs the person in the workspace, and what changed since they last used the " +
+			"assistant: every read in the workspace that tells a member what needs them (invitations waiting, " +
+			"requests to approve, what happened, and whatever the installed apps add), only those their role may " +
+			"see. Call it when they ask what's up, what's new or what needs them, or what's on today.",
+		title:   "Catching up",
+		input:   reflect.TypeFor[briefInput](),
+		run:     brief,
+		actions: true,
+	},
 })
 
 // registry holds the tools' input schemas, and those of the objects inside them, which they refer to.
@@ -234,8 +282,9 @@ func inline(schema, defs map[string]any) map[string]any {
 	return out
 }
 
-// providerTools are the tools as the provider is told of them.
-func providerTools() []Tool {
+// providerTools are the tools as the provider is told of them: those acting through the API (actions) only when
+// withActions.
+func providerTools(withActions bool) []Tool {
 	var defs map[string]any
 	raw, err := json.Marshal(registry.Map())
 	if err == nil {
@@ -246,6 +295,9 @@ func providerTools() []Tool {
 	}
 	out := make([]Tool, 0, len(tools))
 	for _, t := range tools {
+		if t.actions && !withActions {
+			continue
+		}
 		raw, err := json.Marshal(t.schema)
 		var schema map[string]any
 		if err == nil {

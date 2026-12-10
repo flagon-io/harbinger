@@ -307,7 +307,7 @@ func (p platform) wire() {
 	p.fieldservice.Using(p.customersClient, p.catalogClient, p.schedulingClient)
 	p.usage.RecordTo(usageRecorder{p.billingClient})
 	p.log.WithPeople(people{p.identityClient}).WithTokens(p.tenantsClient)
-	p.ai.WithSetups(p.tenantsClient).WithSetupPlans(p.appsClient)
+	p.ai.WithSetups(p.tenantsClient).WithSetupPlans(p.appsClient).WithWorkspaces(p.tenantsClient, teller{p.identityClient})
 	// A workspace's export is every part's, in this order (the archive's folders); the security log's, the
 	// platform's own, the exports service reads itself.
 	parts := make([]export.Part, 0, len(exportParts))
@@ -349,7 +349,7 @@ func (p platform) services() []service.Service {
 	"billing":   {"tenants"},
 	"customers": {"contacts"},
 	"sales":     {"contacts", "customers"},
-	"ai":        {"tenants", "apps"},
+	"ai":        {"tenants", "apps", "identity"},
 	"exports":   {"identity", "tenants", "apps", "webhooks", "billing", "ai", "contacts", "customers", "sales"},
 	"webhooks":  {"tenants"},
 	"records":   {"objects", "tenants"},
@@ -567,6 +567,8 @@ func run(ctx context.Context, log *slog.Logger, cfg config.Config, sel config.Se
 	if sel.API {
 		// New builds the handler, and each request it serves brings its own context.
 		h := server.New(log, cfg, p.edge(), p.hosts()...).ReportTo(tracker) //nolint:contextcheck // not a request's
+		// The assistant acts through the API's own operations, as the person asking: this handler's, edge and all.
+		p.ai.WithActions(h)
 		listeners = append(listeners, listener{cfg.Addr(), h})
 	}
 	if in.Port != "" {
@@ -1165,6 +1167,12 @@ func serve(ctx context.Context, getenv func(string) string, args []string, setDe
 	}
 	log := logger(cfg)
 	setDefault(log)
+	// Each role's model, and the fallback, checked against the model registry: one that isn't there, or is retired,
+	// stops the API here, naming its setting; a deprecated one warns, with its retirement date.
+	routes, err := aiModels(ctx, models)
+	if err != nil {
+		return err
+	}
 	sender, err := mail.FromEnv(getenv, cfg.Env)
 	if err != nil {
 		return err
@@ -1238,7 +1246,7 @@ func serve(ctx context.Context, getenv func(string) string, args []string, setDe
 	p.tenants.WithMail(sender).WithLayout(layout).WithBilling(bill.On()).WithWorkspaceMode(cfg.WorkspaceMode)
 	p.identity.WithWorkspaceMode(cfg.WorkspaceMode)
 	p.billing.WithProvider(provider(bill)).WithSites(cfg.Sites)
-	p.ai.WithProvider(modelProvider(models))
+	p.ai.WithModels(routes).WithLayout(layout)
 	// Workspace exports are built into the same bucket, under exports/: without one, asking for an export answers 503.
 	p.exports.WithBucket(bucket).WithLayout(layout)
 	// Every provider sends a person back to the app's /connections/callback, which hands the code to the API, and

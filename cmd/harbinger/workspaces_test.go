@@ -112,8 +112,9 @@ func newPlatformAPIOn(t *testing.T, pool *pgxpool.Pool, remote []string, mode co
 	edge := p.edge()
 	edge.Credentials, edge.Limits = withApps{identity: p.identityClient, apps: p.appsClient,
 		tenants: p.tenantsClient}, nil
-	return &platformAPI{t: t, client: newClient(), h: server.New(log, config.Config{Env: config.EnvTest}, edge, p.hosts()...), p: p, db: pool,
-		inbox: box, processes: servers}
+	h := server.New(log, config.Config{Env: config.EnvTest}, edge, p.hosts()...)
+	p.ai.WithActions(h)
+	return &platformAPI{t: t, client: newClient(), h: h, p: p, db: pool, inbox: box, processes: servers}
 }
 
 // person is someone seeded as identity and tenants seed accounts, signed in by their password.

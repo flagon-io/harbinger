@@ -20,7 +20,7 @@ const shape = (groups: readonly SectionGroup<unknown>[]) =>
 
 test("a workspace's settings are grouped, in order, as an organization's settings are", () => {
   assert.deepEqual(shape(workspaceSettingsGroups("acme", { billing: true })), [
-    ["", ["General"]],
+    ["", ["General", "AI"]],
     ["Access", ["Billing and plans"]],
     ["Automation", ["Webhooks"]],
     ["Integrations", ["Integrations"]],
@@ -42,6 +42,7 @@ test("a workspace's settings are all under its settings' address, and its people
   const hrefs = groups.flatMap((g) => g.sections.flatMap((s) => (s.href ? [s.href] : [])));
   assert.deepEqual(hrefs, [
     "/acme/settings/profile",
+    "/acme/settings/ai",
     "/acme/settings/billing",
     "/acme/settings/webhooks",
     "/acme/settings/integrations",
@@ -91,6 +92,7 @@ test("a page under a setting, however deep, is that setting's in the sidebar", (
   const groups = workspaceSettingsGroups("acme", { billing: true });
   const current = (path: string) => currentSection(groups, "/acme/settings", path)?.label;
   assert.equal(current("/acme/settings/profile"), "General");
+  assert.equal(current("/acme/settings/ai"), "AI");
   assert.equal(current("/acme/settings/domains"), "Verified domains");
   assert.equal(current("/acme/settings/installations"), "Apps");
   assert.equal(current("/acme/settings/installed-apps"), "Installed apps");

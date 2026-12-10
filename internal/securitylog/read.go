@@ -93,7 +93,8 @@ func (r *Reader) Register(api huma.API) {
 	}, r.listMine)
 	huma.Register(api, huma.Operation{
 		OperationID: "list-workspace-security-events", Security: auth.User(scope.SecurityEventsRead),
-		Method: http.MethodGet, Path: "/workspaces/{workspaceId}/security-events", Tags: tags,
+		Extensions: httpapi.Extensions(httpapi.AppPage("settings/security-log"), httpapi.Briefing()),
+		Method:     http.MethodGet, Path: "/workspaces/{workspaceId}/security-events", Tags: tags,
 		Middlewares: httpapi.NoStore(),
 		Summary:     "List a workspace's security events",
 		Description: "What happened in the workspace, newest first: invitations, members joining, leaving and " +
@@ -113,6 +114,7 @@ type Actor struct {
 	OperatorID             *typeid.UserID                 `json:"operator_id" nullable:"true" doc:"The operator of the install who acted, as the install, never as a member, or null: none. Their name is in name; why they did it is in the install's own operator log, never here."`
 	Name                   *string                        `json:"name" nullable:"true" doc:"The person's or the operator's name, or their primary address while they've given none; for a workspace access token, its name in the workspace's log. Null when there's no one or no token to name, or their account is gone." example:"Ada Lovelace"`
 	AvatarURL              *string                        `json:"avatar_url" nullable:"true" format:"uri" doc:"The person's picture's URL, or null: none." example:"https://harbingerusercontent.com/avatars/avatar_01kc54x3swfmn9p7jcbnq7z2mv.webp"`
+	Via                    *string                        `json:"via" nullable:"true" enum:"assistant" doc:"What the person acted through: assistant, for an action the assistant took for them on their confirmation; null for anything else." example:"assistant"`
 }
 
 // Subject is one thing an event was done to.
@@ -128,6 +130,7 @@ type EventBody struct {
 	Action    string                 `json:"action" doc:"What happened, as <area>.<thing>.<what>." example:"workspace.member.role_changed"`
 	Actor     Actor                  `json:"actor" doc:"Who did it."`
 	Subjects  []Subject              `json:"subjects" nullable:"false" doc:"What it was done to, by type; [] for nothing named."`
+	Operation string                 `json:"operation" doc:"The API operation the action was, by its ID, where the entry records a call of one; empty for none." example:"create-webhook"`
 	Details   map[string]any         `json:"details" nullable:"false" doc:"What else says what changed, by name; {} for nothing more. An installed app's upgrade (installation.upgraded) holds previous_version and version, and the added_scopes and added_events it took." example:"{\"previous_version\":\"1.0.0\",\"version\":\"1.1.0\",\"added_scopes\":[\"members:write\"],\"added_events\":[]}"`
 	RequestID string                 `json:"request_id" doc:"The Request-Id of the request that did it, what support searches its logs by; empty for none." example:"01JF3Q7W5Y4K8P2M6N9R0T1V3X"`
 	CreatedAt time.Time              `json:"created_at" doc:"When it happened, in UTC." example:"2026-12-08T09:30:00Z"`
@@ -190,6 +193,8 @@ type row struct {
 	User, App *uuid.UUID
 	Token     *uuid.UUID
 	Operator  *uuid.UUID
+	Via       string
+	Operation string
 	Subjects  map[string]string
 	Details   map[string]any
 	RequestID string
@@ -254,6 +259,7 @@ func query(ctx context.Context, tx pgx.Tx, table string, f Filter, after *uuid.U
 		until = &f.Until
 	}
 	rows, err := tx.Query(ctx, `SELECT id, action, actor_user_id, actor_app_id, actor_workspace_access_token_id,
+		actor_operator_id, via, operation, subjects, request_id, created_at
 		actor_operator_id, subjects, details, request_id, created_at
 		FROM `+table+`
 		WHERE ($1::text IS NULL OR action = $1 OR starts_with(action, $1 || '.'))
@@ -267,6 +273,9 @@ func query(ctx context.Context, tx pgx.Tx, table string, f Filter, after *uuid.U
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (row, error) {
 		var e row
+		var subjects []byte
+		if err := r.Scan(&e.ID, &e.Action, &e.User, &e.App, &e.Token, &e.Operator, &e.Via, &e.Operation, &subjects,
+			&e.RequestID, &e.CreatedAt); err != nil {
 		var subjects, details []byte
 		if err := r.Scan(&e.ID, &e.Action, &e.User, &e.App, &e.Token, &e.Operator, &subjects, &details, &e.RequestID,
 			&e.CreatedAt); err != nil {
@@ -329,6 +338,10 @@ func (r *Reader) namedTokens(ctx context.Context, workspace *uuid.UUID, rows []r
 var errNoTokens = errors.New("securitylog: no way to name workspace access tokens (WithTokens)")
 
 func toBody(e row, people map[uuid.UUID]Person, tokens map[uuid.UUID]string) EventBody {
+	b := EventBody{ID: typeid.SecurityEventID(e.ID), Action: e.Action, Subjects: []Subject{}, RequestID: e.RequestID,
+		Operation: e.Operation, CreatedAt: e.CreatedAt.UTC()}
+	if e.Via != "" {
+		b.Actor.Via = &e.Via
 	b := EventBody{ID: typeid.SecurityEventID(e.ID), Action: e.Action, Subjects: []Subject{}, Details: e.Details,
 		RequestID: e.RequestID, CreatedAt: e.CreatedAt.UTC()}
 	if b.Details == nil {

@@ -12,6 +12,7 @@ import { forWorkspaceMode } from "./workspace-mode.ts";
 /** An icon a settings page is drawn with, by name: each sidebar maps the names to its own components. */
 export type SettingsIcon =
   | "general"
+  | "ai"
   | "billing"
   | "webhooks"
   | "authentication"
@@ -64,7 +65,12 @@ export function accessGroup(slug: string): SectionGroup<SettingsIcon> {
 export function workspaceSettingsGroups(slug: string, { billing }: { billing: boolean }): SectionGroup<SettingsIcon>[] {
   const base = `/${slug}/settings`;
   return [
-    { sections: [{ label: "General", icon: "general", href: `${base}/profile` }] },
+    {
+      sections: [
+        { label: "General", icon: "general", href: `${base}/profile` },
+        { label: "AI", icon: "ai", href: `${base}/ai` },
+      ],
+    },
     ...(billing ? [accessGroup(slug)] : []),
     // What the workspace tells other systems when something happens in it.
     { title: "Automation", sections: [{ label: "Webhooks", icon: "webhooks", href: `${base}/webhooks` }] },

@@ -1,7 +1,8 @@
 "use client";
 
-import { CheckIcon, SendIcon, SquarePenIcon, XIcon } from "lucide-react";
+import { CheckIcon, SendIcon, SquarePenIcon, TriangleAlertIcon, XIcon } from "lucide-react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { type KeyboardEvent, type Ref, useEffect, useId, useReducer, useRef, useState } from "react";
 
 import { Alert, AlertDescription, AlertTitle } from "@harbinger/ui/components/ui/alert";
@@ -17,9 +18,11 @@ import {
   emptyChat,
   linkHref,
   MAX_MESSAGE,
+  pageOf,
   parseEvents,
   PENDING_REPLY,
   type Proposal,
+  type ProposedAction,
   type Purpose,
 } from "@/lib/assistant";
 import { PlanItems } from "@/app/_setup/plan-items";
@@ -36,8 +39,8 @@ function suggestions(role: "owner" | "admin" | "member", purpose: Purpose): stri
     return ["Let's start", "What can Harbinger do?"];
   }
   return role === "member"
-    ? ["What should I set up first?", "How do I change my notifications?", "What can I do in this workspace?"]
-    : ["What should I set up first?", "How do I invite my team?", "How do I verify our domain?"];
+    ? ["What's up?", "What can I do in this workspace?", "How do I change my notifications?"]
+    : ["What's up?", "What should I set up first?", "How do I invite my team?"];
 }
 
 /**
@@ -77,6 +80,7 @@ export function AssistantChat({
   const [loadFailed, setLoadFailed] = useState(false);
   const end = useRef<HTMLDivElement>(null);
   const label = useId();
+  const pathname = usePathname();
 
   useEffect(() => {
     let current = true;
@@ -131,6 +135,12 @@ export function AssistantChat({
       res = await fetch(`/${encodeURIComponent(slug)}/assistant`, {
         method: "POST",
         headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
+        body: JSON.stringify({
+          conversation_id: state.conversationId,
+          text: message,
+          purpose,
+          page: pageOf(pathname, slug),
+        }),
         body: JSON.stringify({ conversation_id: fresh ? null : state.conversationId, text: message, purpose }),
       });
     } catch {
@@ -218,8 +228,8 @@ export function AssistantChat({
               {purpose === "onboarding"
                 ? "Tell Ask about your business, and it suggests what to start with. It's AI: it saves nothing " +
                   "until you confirm, and it can be wrong."
-                : "Ask helps you get set up, and answers questions about Harbinger. It's AI: it can't change " +
-                  "anything itself, and it can be wrong."}
+                : "Ask answers questions about your workspace, catches you up, and does things for you: it " +
+                  "changes nothing until you confirm. It's AI, and it can be wrong."}
             </p>
             <ul className="flex flex-col items-start gap-2" aria-label="Suggestions">
               {suggestions(role, purpose).map((s) => (
@@ -278,7 +288,7 @@ export function AssistantChat({
           value={draft}
           maxLength={MAX_MESSAGE}
           rows={2}
-          placeholder={purpose === "onboarding" ? "Tell Ask about your business" : "Ask anything about getting set up"}
+          placeholder={purpose === "onboarding" ? "Tell Ask about your business" : "Ask anything, or ask Ask to do it"}
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={onKeyDown}
           className="max-h-40 resize-none"
@@ -335,7 +345,7 @@ function ChatLine({
           </ul>
         )}
         {message.proposals.map((p) => (
-          <ProposalCard key={p.id} proposal={p} onDecide={onDecide} />
+          <ProposalCard key={p.id} slug={slug} proposal={p} onDecide={onDecide} />
         ))}
       </MessageContent>
     </Message>
@@ -347,9 +357,11 @@ function ChatLine({
  * or what they decided. Nothing changes until they confirm.
  */
 function ProposalCard({
+  slug,
   proposal,
   onDecide,
 }: {
+  slug: string;
   proposal: Proposal;
   onDecide: (p: Proposal, decision: "confirm" | "decline") => Promise<void>;
 }) {
@@ -362,6 +374,21 @@ function ProposalCard({
     } finally {
       setBusy(false);
     }
+  }
+  if (proposal.action) {
+    return (
+      <ActionCard
+        slug={slug}
+        proposal={proposal}
+        action={proposal.action}
+        heading={heading}
+        busy={busy}
+        onDecide={decide}
+      />
+    );
+  }
+  if (!proposal.plan) {
+    return null;
   }
   return (
     <section aria-labelledby={heading} className="flex flex-col gap-2 rounded-lg border p-3 text-sm">
@@ -392,6 +419,77 @@ function ProposalCard({
         <p className="text-muted-foreground" role="status">
           {proposal.status === "confirmed" ? "Saved. It's on your overview." : "Declined. Nothing was saved."}
         </p>
+      )}
+    </section>
+  );
+}
+
+/**
+ * A change through one of the API's operations, for the person to decide: what confirming does, what to know first
+ * where it can't be taken back or reaches beyond the workspace, then Confirm and Decline; once decided, what it did,
+ * with the page showing it.
+ */
+function ActionCard({
+  slug,
+  proposal,
+  action,
+  heading,
+  busy,
+  onDecide,
+}: {
+  slug: string;
+  proposal: Proposal;
+  action: ProposedAction;
+  heading: string;
+  busy: boolean;
+  onDecide: (decision: "confirm" | "decline") => Promise<void>;
+}) {
+  const careful = action.caution !== "";
+  return (
+    <section aria-labelledby={heading} className="flex flex-col gap-2 rounded-lg border p-3 text-sm">
+      <h3 id={heading} className="font-medium">
+        {action.kind === "delete" ? "Delete this?" : "Make this change?"}
+      </h3>
+      <p>{proposal.summary}</p>
+      <p className="text-muted-foreground">Through: {action.title}</p>
+      {careful && proposal.status === "pending" && (
+        <p className="flex items-start gap-2 text-destructive">
+          <TriangleAlertIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+          {action.caution}
+        </p>
+      )}
+      {proposal.status === "pending" ? (
+        <div className="flex flex-wrap gap-2">
+          <Button
+            size="sm"
+            variant={careful ? "destructive" : "default"}
+            disabled={busy}
+            onClick={() => onDecide("confirm")}
+          >
+            {busy ? <Spinner aria-hidden="true" /> : <CheckIcon aria-hidden="true" />}
+            Confirm
+          </Button>
+          <Button size="sm" variant="outline" disabled={busy} onClick={() => onDecide("decline")}>
+            <XIcon aria-hidden="true" />
+            Decline
+          </Button>
+        </div>
+      ) : (
+        <div className="flex flex-col items-start gap-2" role="status">
+          <p className="text-muted-foreground">
+            {proposal.status === "confirmed"
+              ? (proposal.outcome?.message ?? "Done.")
+              : "Declined. Nothing was changed."}
+          </p>
+          {proposal.outcome?.link && (
+            <Link
+              href={linkHref(slug, proposal.outcome.link)}
+              className={buttonVariants({ variant: "outline", size: "sm" })}
+            >
+              {proposal.outcome.link.title}
+            </Link>
+          )}
+        </div>
       )}
     </section>
   );

@@ -35,6 +35,54 @@ type Tool struct {
 
 	method, path, contentType string
 	params                    map[string]param // by argument name
+	op                        *huma.Operation
+	reg                       huma.Registry
+}
+
+// Method is the HTTP method of the tool's operation.
+func (t Tool) Method() string { return t.method }
+
+// Operation is the operation the tool calls.
+func (t Tool) Operation() *huma.Operation { return t.op }
+
+// Request builds the operation's request from a call's arguments, or says what's wrong with them: an argument it
+// doesn't take, a path's argument missing, or a body that doesn't match the operation's schema.
+func (t Tool) Request(ctx context.Context, args map[string]any) (*http.Request, error) {
+	if err := t.checkBody(args["body"]); err != nil {
+		return nil, err
+	}
+	return t.request(ctx, args)
+}
+
+// checkBody checks a body against its operation's schema, as the API will: what's wrong is said before anything is
+// asked of anyone.
+func (t Tool) checkBody(body any) error {
+	if t.op == nil || t.op.RequestBody == nil || body == nil {
+		return nil
+	}
+	mt := t.op.RequestBody.Content[t.contentType]
+	if mt == nil || mt.Schema == nil {
+		return nil
+	}
+	// Through JSON, so the value is as the API reads it: numbers as float64, objects as maps.
+	raw, err := json.Marshal(body)
+	if err != nil {
+		return fmt.Errorf("%s's body isn't JSON", t.Name)
+	}
+	var v any
+	if err := json.Unmarshal(raw, &v); err != nil {
+		return fmt.Errorf("%s's body isn't JSON", t.Name)
+	}
+	res := &huma.ValidateResult{}
+	huma.Validate(t.reg, mt.Schema, huma.NewPathBuffer([]byte("body"), 0), huma.ModeWriteToServer, v, res)
+	if len(res.Errors) == 0 {
+		return nil
+	}
+	msgs := make([]string, 0, len(res.Errors))
+	for _, e := range res.Errors {
+		msgs = append(msgs, e.Error())
+	}
+	return fmt.Errorf("%s's body: %s", t.Name, strings.Join(msgs, "; "))
 }
 
 // param is where an argument goes in the operation's request: a path or query parameter's name, or the body.
@@ -52,12 +100,16 @@ type Response struct {
 
 // ToolsFrom derives the tools from the document's operations that opted in, by name: each tool's fields from its
 // operation's, its arguments its path parameters, its query parameters and its body, as body.
-func ToolsFrom(doc *huma.OpenAPI) []Tool {
+func ToolsFrom(doc *huma.OpenAPI) []Tool { return OperationsFrom(doc, httpapi.IsTool) }
+
+// OperationsFrom derives a tool, as ToolsFrom does, from each of the document's operations keep keeps: the
+// assistant's actions are those httpapi.ForAssistant keeps.
+func OperationsFrom(doc *huma.OpenAPI, keep func(*huma.Operation) bool) []Tool {
 	var tools []Tool
 	for path, item := range doc.Paths {
 		for method, op := range map[string]*huma.Operation{http.MethodGet: item.Get, http.MethodPost: item.Post,
 			http.MethodPut: item.Put, http.MethodPatch: item.Patch, http.MethodDelete: item.Delete} {
-			if op != nil && httpapi.IsTool(op) {
+			if op != nil && keep(op) {
 				tools = append(tools, tool(doc.Components.Schemas, method, path, op))
 			}
 		}
@@ -79,6 +131,7 @@ func AppToolsFrom(doc *huma.OpenAPI) (Tool, bool) {
 
 func tool(reg huma.Registry, method, path string, op *huma.Operation) Tool {
 	t := Tool{Name: op.OperationID, Title: op.Summary, Description: op.Description, method: method, path: path,
+		op: op, reg: reg,
 		App:    httpapi.AppOf(op),
 		params: map[string]param{}, Scopes: auth.Required(op.Security).Scopes[credential.OAuthAccessToken],
 		Annotations: map[string]any{
@@ -99,6 +152,16 @@ func tool(reg huma.Registry, method, path string, op *huma.Operation) Tool {
 		}
 		properties[arg], t.params[arg] = s, param{in: p.In, name: p.Name}
 		if p.Required || p.In == "path" {
+			required = append(required, arg)
+		}
+	}
+	// A path parameter the operation's input doesn't declare (the edge reads the workspace's itself) is still the
+	// request's: a string argument like any other.
+	for _, m := range pathParam.FindAllStringSubmatch(path, -1) {
+		arg := snake(m[1])
+		if _, ok := t.params[arg]; !ok {
+			properties[arg] = map[string]any{"type": "string"}
+			t.params[arg] = param{in: "path", name: m[1]}
 			required = append(required, arg)
 		}
 	}
@@ -161,7 +224,10 @@ func asJSON(s *huma.Schema) any {
 	return v
 }
 
-var upper = regexp.MustCompile(`([a-z0-9])([A-Z])`)
+var (
+	upper     = regexp.MustCompile(`([a-z0-9])([A-Z])`)
+	pathParam = regexp.MustCompile(`\{([A-Za-z][A-Za-z0-9]*)\}`)
+)
 
 // snake is a parameter's name as an argument's: workspaceId is workspace_id.
 func snake(name string) string { return strings.ToLower(upper.ReplaceAllString(name, "${1}_${2}")) }

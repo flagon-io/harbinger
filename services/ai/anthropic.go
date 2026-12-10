@@ -11,30 +11,26 @@ import (
 	"github.com/anthropics/anthropic-sdk-go/v2"
 	"github.com/anthropics/anthropic-sdk-go/v2/option"
 	"github.com/anthropics/anthropic-sdk-go/v2/packages/param"
+
+	"github.com/flagon-io/harbinger/services/ai/models"
 )
 
-// AnthropicModel is the model the assistant runs on: Anthropic's current Opus, the most capable of its widely
-// released models at a price a conversation per person can carry.
-const AnthropicModel = "claude-opus-5-5"
-
-// anthropicPrices are the model's published prices, in millionths of a dollar per million tokens, which usage is
-// costed at: input, output, cache reads and cache writes (five-minute writes cost 1.25 times input).
-var anthropicPrices = map[string]struct{ input, output, cacheRead, cacheWrite int64 }{
-	AnthropicModel: {input: 4_000_000, output: 20_000_000, cacheRead: 200_000, cacheWrite: 5_000_000},
-}
-
-// anthropicMaxTokens is the longest a reply may be. Streamed, so a long one never meets a timeout; a setup or help
-// reply is a few hundred tokens, and the ceiling only stops a runaway.
+// anthropicMaxTokens is the longest a reply may be, below a model's own ceiling. Streamed, so a long one never meets a
+// timeout; a setup or help reply is a few hundred tokens, and the ceiling only stops a runaway.
 const anthropicMaxTokens = 64000
 
-// Anthropic calls Anthropic's models through its official SDK, with the installation's own key: Claude Opus, with
-// adaptive thinking at medium effort, streamed, its stable instructions cached, and, should the model decline a
-// request, the API's own fallback to another model in the same call.
+// anthropicThinkingBudget is the thinking budget of a model that thinks on one (extended thinking), not adaptively.
+const anthropicThinkingBudget = 8000
+
+// Anthropic calls models through Anthropic's protocol and its official SDK, with the installation's own key, at
+// Anthropic's API or a gateway that speaks the same protocol (ANTHROPIC_BASE_URL). What each request uses follows what
+// its model supports: adaptive thinking at medium effort, its stable instructions cached, strict tools, and, should
+// the model decline, the API's own fallback to another model in the same call.
 type Anthropic struct {
 	client anthropic.Client
 }
 
-// NewAnthropic returns the provider, calling with key, at baseURL when it's set (a stand-in, in tests).
+// NewAnthropic returns the provider, calling with key, at baseURL when it's set (a gateway, or a stand-in in tests).
 func NewAnthropic(key, baseURL string) *Anthropic {
 	opts := []option.RequestOption{option.WithAPIKey(key)}
 	if baseURL != "" {
@@ -45,6 +41,13 @@ func NewAnthropic(key, baseURL string) *Anthropic {
 
 // Name implements Provider.
 func (*Anthropic) Name() string { return "anthropic" }
+
+// Supports implements Provider: Anthropic's protocol carries every feature; what a model lacks, its registry entry
+// says.
+func (*Anthropic) Supports() models.Capabilities {
+	return models.Capabilities{Streaming: true, StrictTools: true, Thinking: models.Adaptive, Effort: true,
+		PromptCaching: true, ServerFallback: true}
+}
 
 // Converse implements Provider.
 func (a *Anthropic) Converse(ctx context.Context, req Request, emit func(string)) (Turn, error) {
@@ -70,6 +73,7 @@ func (a *Anthropic) Converse(ctx context.Context, req Request, emit func(string)
 		if errors.Is(err, context.Canceled) {
 			return Turn{}, err
 		}
+		// What the provider said goes nowhere, the log included: it may name the key's account. Only its status.
 		// What the provider said stays in the log, never with the person: it may name the key's account. Its kind and
 		// message are what tell a bad request from a spent balance, and neither carries the key.
 		if apiErr, ok := errors.AsType[*anthropic.Error](err); ok {
@@ -82,34 +86,54 @@ func (a *Anthropic) Converse(ctx context.Context, req Request, emit func(string)
 			}
 			_ = json.Unmarshal([]byte(apiErr.RawJSON()), &said) // what it said, if it said it as JSON
 			slog.WarnContext(ctx, "the model provider answered with an error", "provider", "anthropic",
+				"model", req.Model, "status", apiErr.StatusCode)
+			return Turn{}, fmt.Errorf("%w: status %d", ErrUnavailable, apiErr.StatusCode)
 				"status", apiErr.StatusCode, "error_type", said.Error.Type, "error_message", said.Error.Message,
 				"provider_request_id", said.RequestID)
 		} else {
 			slog.WarnContext(ctx, "the model provider couldn't be reached", "provider", "anthropic")
 		}
-		return Turn{}, fmt.Errorf("%w: %w", ErrUnavailable, err)
+		slog.WarnContext(ctx, "the model provider couldn't be reached", "provider", "anthropic", "model", req.Model)
+		return Turn{}, ErrUnavailable
 	}
 	return anthropicTurn(msg)
 }
 
-// anthropicParams is req as Anthropic's Messages API takes it.
+// anthropicParams is req as Anthropic's Messages API takes it, using only what req's capabilities allow.
 func anthropicParams(req Request) (anthropic.BetaMessageNewParams, error) {
-	adaptive := anthropic.BetaThinkingConfigAdaptiveParam{}
+	caps := req.Capabilities
+	maxTokens := int64(anthropicMaxTokens)
+	if req.MaxOutputTokens > 0 && req.MaxOutputTokens < maxTokens {
+		maxTokens = req.MaxOutputTokens
+	}
 	params := anthropic.BetaMessageNewParams{
-		Model:     AnthropicModel,
-		MaxTokens: anthropicMaxTokens,
-		Thinking:  anthropic.BetaThinkingConfigParamUnion{OfAdaptive: &adaptive},
+		Model:     req.Model,
+		MaxTokens: maxTokens,
+		System:    []anthropic.BetaTextBlockParam{{Text: req.Instructions}},
+	}
+	switch caps.Thinking {
+	case models.Adaptive:
+		adaptive := anthropic.BetaThinkingConfigAdaptiveParam{}
+		params.Thinking = anthropic.BetaThinkingConfigParamUnion{OfAdaptive: &adaptive}
+	case models.Extended:
+		params.Thinking = anthropic.BetaThinkingConfigParamOfEnabled(min(anthropicThinkingBudget, maxTokens/2))
+	case models.NoThinking: // the model answers straight away
+	}
+	if caps.Effort {
 		// Setup and help are conversation, not hard reasoning: medium holds their quality at a fraction of high's cost.
-		OutputConfig: anthropic.BetaOutputConfigParam{Effort: anthropic.BetaOutputConfigEffortMedium},
+		params.OutputConfig = anthropic.BetaOutputConfigParam{Effort: anthropic.BetaOutputConfigEffortMedium}
+	}
+	if caps.ServerFallback {
 		// Should the model decline, the API runs the request again on the model it chooses for that kind of decline.
-		Betas:     []anthropic.AnthropicBeta{anthropic.AnthropicBetaServerSideFallback2026_07_01},
-		Fallbacks: anthropic.BetaFallbacksParamOfDefault(),
+		params.Betas = []anthropic.AnthropicBeta{anthropic.AnthropicBetaServerSideFallback2026_07_01}
+		params.Fallbacks = anthropic.BetaFallbacksParamOfDefault()
+	}
+	if caps.PromptCaching {
 		// The instructions and tools, the same for every request of a kind, are cached; what's true of this request
-		// comes after them, so it never breaks the cache.
-		System: []anthropic.BetaTextBlockParam{{Text: req.Instructions,
-			CacheControl: anthropic.NewBetaCacheControlEphemeralParam()}},
-		// The conversation's own prefix is cached too, at its last block, so each turn reads the turns before it.
-		CacheControl: anthropic.NewBetaCacheControlEphemeralParam(),
+		// comes after them, so it never breaks the cache. The conversation's own prefix is cached too, at its last
+		// block, so each turn reads the turns before it.
+		params.System[0].CacheControl = anthropic.NewBetaCacheControlEphemeralParam()
+		params.CacheControl = anthropic.NewBetaCacheControlEphemeralParam()
 	}
 	if req.Context != "" {
 		params.System = append(params.System, anthropic.BetaTextBlockParam{Text: req.Context})
@@ -125,9 +149,11 @@ func anthropicParams(req Request) (anthropic.BetaMessageNewParams, error) {
 			Description: param.NewOpt(t.Description),
 			InputSchema: anthropic.BetaToolInputSchemaParam{Properties: props, Required: required,
 				ExtraFields: map[string]any{"additionalProperties": false}},
-			Strict: param.NewOpt(true),
 			// Streamed as written; every input is checked against its tool's schema before it runs anyway.
 			EagerInputStreaming: param.NewOpt(true),
+		}
+		if caps.StrictTools {
+			tool.Strict = param.NewOpt(true)
 		}
 		params.Tools = append(params.Tools, anthropic.BetaToolUnionParam{OfTool: &tool})
 	}
@@ -204,7 +230,9 @@ func anthropicTurn(msg anthropic.BetaMessage) (Turn, error) {
 		return Turn{}, fmt.Errorf("ai: keeping the reply: %w", err)
 	}
 	turn.Raw = &Raw{Provider: "anthropic", Value: raw}
-	turn.Usage = anthropicUsage(msg)
+	turn.Usage = Usage{Model: msg.Model, InputTokens: msg.Usage.InputTokens,
+		OutputTokens: msg.Usage.OutputTokens, CacheReadTokens: msg.Usage.CacheReadInputTokens,
+		CacheWriteTokens: msg.Usage.CacheCreationInputTokens}
 	return turn, nil
 }
 

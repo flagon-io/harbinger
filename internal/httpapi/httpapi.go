@@ -206,7 +206,8 @@ func New(mux *http.ServeMux, publicURL string, sites config.Sites) huma.API {
 	// (acceptAnything).
 	cfg.NoFormatFallback = true
 	cfg.Formats = map[string]huma.Format{"application/json": JSONFormat, "json": JSONFormat}
-	cfg.OnAddOperation = append(cfg.OnAddOperation, requireDocs, documentVersion, requireTool)
+	cfg.OnAddOperation = append(cfg.OnAddOperation, requireDocs, documentVersion, requireTool,
+		requireAssistant)
 	cfg.CreateHooks = nil // DefaultConfig's adds $schema to bodies and Link headers to responses: ours are bare
 	cfg.SchemasPath = ""
 	cfg.OpenAPIPath = OpenAPIPath

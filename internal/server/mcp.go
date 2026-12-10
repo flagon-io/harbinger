@@ -107,6 +107,22 @@ func (h *Handler) dispatch(ctx context.Context, p auth.Principal, tool string, r
 	return mcp.Response{Status: rec.status, Header: rec.header, Body: rec.body.Bytes()}
 }
 
+// Actions are the operations the assistant may call for a person (httpapi.ForAssistant), as tools: every one in the
+// document, whichever service registered it, so what a service adds the assistant has, with nothing of its own.
+func (h *Handler) Actions() []mcp.Tool {
+	h.actionsOnce.Do(func() { h.actions = mcp.OperationsFrom(h.api.OpenAPI(), httpapi.ForAssistant) })
+	return h.actions
+}
+
+// Act serves an action's request through the API's router, edge included, as p, the person asking, marked as through
+// the assistant (auth.ViaAssistant): the edge takes it only for an operation the assistant may call, then checks it
+// as any request of theirs, membership and role included, and what the operation records says it came through the
+// assistant.
+func (h *Handler) Act(ctx context.Context, p auth.Principal, t mcp.Tool, r *http.Request) mcp.Response {
+	p.Via = auth.ViaAssistant
+	return h.dispatch(ctx, p, t.Name, r)
+}
+
 // capture keeps a response whole.
 type capture struct {
 	header http.Header

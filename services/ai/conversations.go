@@ -3,6 +3,7 @@ package ai
 import (
 	"cmp"
 	"context"
+	"encoding/json/v2"
 	"errors"
 	"net/http"
 	"strconv"
@@ -69,7 +70,7 @@ func (s *Service) registerConversations(api huma.API, tags []string) {
 		Summary: "Send a message",
 		Description: "Sends the person's message and answers with the assistant's reply as it's written, a stream " +
 			"of server-sent events (`text/event-stream`): `text`, a piece of the reply; `tool`, a tool it's " +
-			"running; `link`, a settings page it points to; `proposal`, a change it proposes, for the person to confirm or " +
+			"running; `link`, a page it points to; `proposal`, a change it proposes, for the person to confirm or " +
 			"decline (create-proposal-decision); `done`, the reply finished, with the stored message's " +
 			"ID; or `error`, it couldn't finish, with a message for the person. Everything is stored as it " +
 			"happens. Each message counts against two limits, " + strconv.Itoa(MessagesPerPerson) + " an hour for the " +
@@ -165,6 +166,7 @@ type sendMessageInput struct {
 	ConversationID typeid.ConversationID `path:"conversationId" doc:"The conversation's ID."`
 	Body           struct {
 		Text string `json:"text" minLength:"1" maxLength:"4000" doc:"The person's message, 1 to 4000 characters." example:"What should I set up first?"`
+		Page string `json:"page,omitempty" required:"false" maxLength:"300" pattern:"^[A-Za-z0-9_./-]*$" doc:"The app's page the person is looking at, after the workspace's slug, so \"this\" means what's on it; empty for none." example:"settings/webhooks/webhook_01kc54x3swfmn9p7jcbnq7z2mv"`
 	}
 }
 
@@ -180,7 +182,8 @@ func (s *Service) asking(ctx context.Context) (asker, error) {
 	if !ok || !signedIn {
 		return asker{}, huma.Error401Unauthorized("Sign in to continue.")
 	}
-	a := asker{user: user, workspace: m.Workspace, role: m.Role}
+	principal, _ := auth.PrincipalFrom(ctx)
+	a := asker{user: user, workspace: m.Workspace, role: m.Role, principal: principal}
 	p, err := s.policy(ctx)
 	switch {
 	case err != nil:
@@ -286,7 +289,7 @@ func (s *Service) getConversation(ctx context.Context, in *conversationInput) (*
 	}
 	return &conversationMessagesOutput{Body: ConversationMessages{ID: typeid.ConversationID(c.ID),
 		Purpose: c.Purpose, Title: c.Title, CreatedAt: c.CreatedAt.UTC(), UpdatedAt: c.UpdatedAt.UTC(),
-		Messages: shown(rows, a, proposalsByCall(proposals))}}, nil
+		Messages: shown(rows, a, s.proposalsByCall(proposals))}}, nil
 }
 
 // maxShown is how many of a conversation's latest stored messages are read, to show it or to ask from.
@@ -316,7 +319,11 @@ func shown(rows []store.AiMessage, a asker, proposals map[string]Proposal) []Cha
 			}
 		}
 		if m.Role == RoleUser && text.Len() == 0 {
-			continue // tools' results
+			// Tools' results: a read's link (call_action's) is shown with the reply that ran it.
+			if n := len(out); n > 0 && out[n-1].Role == string(RoleAssistant) {
+				out[n-1].Links = append(out[n-1].Links, resultLinks(m.Blocks)...)
+			}
+			continue
 		}
 		if n := len(out); m.Role == RoleAssistant && n > 0 && out[n-1].Role == string(RoleAssistant) {
 			out[n-1].ID, out[n-1].Text = typeid.MessageID(row.ID), out[n-1].Text+text.String()
@@ -326,6 +333,24 @@ func shown(rows []store.AiMessage, a asker, proposals map[string]Proposal) []Cha
 		}
 		out = append(out, ChatMessage{ID: typeid.MessageID(row.ID), Role: string(m.Role), Text: text.String(),
 			Links: links, Proposals: proposed, CreatedAt: row.CreatedAt.UTC()})
+	}
+	return out
+}
+
+// resultLinks are the links tools' results gave: a read's page, as call_action answered it.
+func resultLinks(blocks []Block) []Link {
+	var out []Link
+	for _, b := range blocks {
+		if b.ToolResult == nil || b.ToolResult.IsError {
+			continue
+		}
+		var r struct {
+			Link *Link `json:"link"`
+		}
+		if json.Unmarshal([]byte(b.ToolResult.Content), &r) == nil && r.Link != nil && r.Link.Scope == "workspace" &&
+			r.Link.Path != "" {
+			out = append(out, *r.Link)
+		}
 	}
 	return out
 }

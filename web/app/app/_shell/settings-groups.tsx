@@ -21,6 +21,7 @@ import {
   PaletteIcon,
   ShieldCheckIcon,
   SlidersHorizontalIcon,
+  SparklesIcon,
   TimerIcon,
   UserCogIcon,
   UserRoundIcon,
@@ -43,6 +44,7 @@ import type { SettingsIcon } from "@/lib/settings-nav";
 // Each settings page's icon, by the name lib/settings-nav.ts gives it: what the sidebar shows collapsed to its icons.
 export const settingsIcons: Record<SettingsIcon, LucideIcon> = {
   general: SlidersHorizontalIcon,
+  ai: SparklesIcon,
   billing: CreditCardIcon,
   webhooks: WebhookIcon,
   authentication: ShieldCheckIcon,

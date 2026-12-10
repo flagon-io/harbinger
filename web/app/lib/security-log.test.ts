@@ -75,6 +75,17 @@ test("who acted is named, or said to be an app, a gone account or the installati
   assert.equal(actorName({ ...nobody, app_id: dan }), "An app");
   assert.equal(actorName(nobody), "Harbinger");
   assert.equal(
+    actorName({ ...nobody, user_id: alice, name: "Alice", via: "assistant" }),
+    "Alice, through the assistant",
+  );
+  assert.equal(
+    describe(
+      { ...event("workspace.assistant.action_taken"), operation: "create-workspace-team" },
+      { kind: "workspace" },
+    ),
+    "Confirmed a change the assistant made: create-workspace-team",
+  );
+  assert.equal(
     actorName({ ...nobody, workspace_access_token_id: dan, name: "Nightly sync" }),
     "A workspace token: Nightly sync",
   );
@@ -142,11 +153,11 @@ test("an export as CSV has a row an event, in words, and no cell a spreadsheet w
   const [header, row, end] = csv.split("\r\n");
   assert.equal(
     header,
-    "id,created_at,action,description,actor_name,actor_user_id,actor_app_id,actor_workspace_access_token_id,actor_operator_id,subjects,request_id",
+    "id,created_at,action,description,actor_name,actor_user_id,actor_app_id,actor_workspace_access_token_id,actor_operator_id,actor_via,operation,subjects,request_id",
   );
   assert.equal(
     row,
-    `secevent_01kc5506hbfgyrwkttddy8v7gf,2026-12-08T09:30:00Z,workspace.member.removed,Removed Dan from the workspace,"'=HYPERLINK(""x""), ""Al""",${alice},,,,member:${dan},req-1`,
+    `secevent_01kc5506hbfgyrwkttddy8v7gf,2026-12-08T09:30:00Z,workspace.member.removed,Removed Dan from the workspace,"'=HYPERLINK(""x""), ""Al""",${alice},,,,,,member:${dan},req-1`,
   );
   assert.equal(end, "");
   assert.equal(exportName("acme", "csv", Date.parse("2026-12-09T12:00:00Z")), "acme-security-log-2026-12-09.csv");

@@ -162,6 +162,8 @@ export const productRoutes: Record<string, Say> = {
   // An address under the workspace that matches no page: its 404, inside its sidebar.
   "/[workspace]/[...missing]": visit(`/${workspace}/no-such-page`, "member", { heading: /^This page isn't here$/ }),
   "/[workspace]/settings/profile": visit(`/${workspace}/settings/profile`, "member"),
+  // Its AI, for its owner, the member: the assistant's switch, and the models with the owners' choice of them.
+  "/[workspace]/settings/ai": visit(`/${workspace}/settings/ai`, "member"),
   // Its plan and its card, for its owner, the member: billing is on in this run.
   "/[workspace]/settings/billing": visit(`/${workspace}/settings/billing`, "member"),
   // The apps members have let into it, for its owner, the member: none, as nothing seeds a grant.

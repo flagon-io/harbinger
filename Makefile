@@ -15,6 +15,8 @@ ACTIONLINT ?= MSYS_NO_PATHCONV=1 docker run --rm -v "$$(pwd -W 2>/dev/null || pw
 # govulncheck reports the known vulnerabilities the Go code calls, at a pinned version, so nobody installs it.
 GOVULNCHECK ?= go run golang.org/x/vuln/cmd/govulncheck@v1.10.0
 
+.PHONY: help setup install up routing down dev dev-api dev-www dev-app dev-docs migrate migration seed seed-missing generate generate-check \
+	test test-go test-race test-split eval-ai test-web test-scripts test-web-node test-web-types lint lint-go lint-web lint-actions vulncheck fmt build build-go build-web budgets theme-flash a11y self-host-check stale-docs rules-check actions-lock smoke
 .PHONY: help setup install up routing down dev dev-api dev-www dev-app dev-docs dev-sudo migrate migration seed seed-missing generate generate-check \
 	test test-go test-race test-split test-web test-scripts test-web-node test-web-types lint lint-go lint-web lint-actions vulncheck fmt build build-go build-web budgets theme-flash a11y self-host-check stale-docs rules-check actions-lock smoke
 
@@ -122,6 +124,12 @@ test-race:
 ## test-split: the platform's tests again, every service in a process of its own behind the API's forwarding
 test-split:
 	HARBINGER_TEST_REMOTE=all go test -shuffle=on -count=1 ./cmd/harbinger
+
+## eval-ai: score the onboarding interview's recommendations against the configured model, from the AI_* settings
+## in the environment (docs/engineering/assistant.md#evaluating-recommendations): it calls a live model, so CI never
+## runs it
+eval-ai:
+	HARBINGER_EVAL_AI=1 go test -count=1 -run TestEvalRecommendations -v ./cmd/harbinger
 
 # The web workspaces' tests and their type checks, side by side, every workspace at once: none waits on another's
 # (--no-sort), and node --test runs each workspace's test files in parallel already.

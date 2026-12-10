@@ -1,0 +1,67 @@
+# Weekly, the providers' own lists of models against the model registry (services/ai/models/*.json): models a provider
+# lists that the registry doesn't know, the registry's models it no longer lists, and deprecated ones retiring within
+# sixty days, as one issue saying which file to edit (docs/engineering/assistant.md#keeping-models-current). The
+# issue is updated, never opened twice. It reads Anthropic's list with the ANTHROPIC_API_KEY repository secret, and
+# skips with a note while that isn't set.
+name: Models
+
+on:
+  schedule:
+    - cron: "0 7 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: models
+
+jobs:
+  drift:
+    name: Registry drift
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: Compare the providers' lists with the registry
+        id: drift
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          if [ -z "$ANTHROPIC_API_KEY" ]; then
+            echo "::notice::ANTHROPIC_API_KEY isn't set as a repository secret: skipping the models check."
+            echo "skipped=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          go run ./services/ai/models/sync > "$RUNNER_TEMP/drift.md"
+      - name: Open or update the issue
+        if: steps.drift.outputs.skipped != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          title="Update the model registry"
+          number="$(gh issue list --state open --limit 1000 --json number,title |
+            jq -r --arg title "$title" '.[] | select(.title == $title) | .number' | head -n 1)"
+          if [ ! -s "$RUNNER_TEMP/drift.md" ]; then
+            echo "the registry matches the providers' lists"
+            if [ -n "$number" ]; then
+              gh issue close "$number" --comment "The registry matches the providers' lists now."
+            fi
+            exit 0
+          fi
+          if [ -n "$number" ]; then
+            echo "updating #$number"
+            gh issue edit "$number" --body-file "$RUNNER_TEMP/drift.md"
+          else
+            echo "opening an issue"
+            gh issue create --title "$title" --body-file "$RUNNER_TEMP/drift.md"
+          fi

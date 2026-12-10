@@ -53,7 +53,7 @@ const addProposal = `-- name: AddProposal :one
 INSERT INTO ai.proposals (conversation_id, call_id, kind, payload, summary)
 SELECT c.id, $1, $2, $3, $4
 FROM ai.conversations c WHERE c.id = $5 AND c.user_id = $6
-RETURNING tenant_id, id, conversation_id, call_id, kind, payload, summary, status, created_at, decided_at
+RETURNING tenant_id, id, conversation_id, call_id, kind, payload, summary, status, created_at, decided_at, outcome
 `
 
 type AddProposalParams struct {
@@ -87,26 +87,29 @@ func (q *Queries) AddProposal(ctx context.Context, arg AddProposalParams) (AiPro
 		&i.Status,
 		&i.CreatedAt,
 		&i.DecidedAt,
+		&i.Outcome,
 	)
 	return i, err
 }
 
 const addUsage = `-- name: AddUsage :exec
-INSERT INTO ai.usage (user_id, conversation_id, model, input_tokens, output_tokens, cache_read_tokens,
-                      cache_write_tokens, cost_micros, metered)
+INSERT INTO ai.usage (user_id, conversation_id, provider, model, input_tokens, output_tokens, cache_read_tokens,
+                      cache_write_tokens, cost_micros, priced, metered)
 VALUES ($1, $2, $3, $4, $5, $6, $7,
-        $8, $9)
+        $8, $9, $10, $11)
 `
 
 type AddUsageParams struct {
 	UserID           uuid.UUID
 	ConversationID   *uuid.UUID
+	Provider         string
 	Model            string
 	InputTokens      int64
 	OutputTokens     int64
 	CacheReadTokens  int64
 	CacheWriteTokens int64
 	CostMicros       int64
+	Priced           bool
 	Metered          bool
 }
 
@@ -114,12 +117,14 @@ func (q *Queries) AddUsage(ctx context.Context, arg AddUsageParams) error {
 	_, err := q.db.Exec(ctx, addUsage,
 		arg.UserID,
 		arg.ConversationID,
+		arg.Provider,
 		arg.Model,
 		arg.InputTokens,
 		arg.OutputTokens,
 		arg.CacheReadTokens,
 		arg.CacheWriteTokens,
 		arg.CostMicros,
+		arg.Priced,
 		arg.Metered,
 	)
 	return err
@@ -251,18 +256,19 @@ func (q *Queries) CreateConversation(ctx context.Context, arg CreateConversation
 }
 
 const decideProposal = `-- name: DecideProposal :one
-UPDATE ai.proposals SET status = $1, decided_at = now()
-WHERE id = $2 AND status = 'pending'
-RETURNING tenant_id, id, conversation_id, call_id, kind, payload, summary, status, created_at, decided_at
+UPDATE ai.proposals SET status = $1, decided_at = now(), outcome = $2
+WHERE id = $3 AND status = 'pending'
+RETURNING tenant_id, id, conversation_id, call_id, kind, payload, summary, status, created_at, decided_at, outcome
 `
 
 type DecideProposalParams struct {
-	Status string
-	ID     uuid.UUID
+	Status  string
+	Outcome []byte
+	ID      uuid.UUID
 }
 
 func (q *Queries) DecideProposal(ctx context.Context, arg DecideProposalParams) (AiProposal, error) {
-	row := q.db.QueryRow(ctx, decideProposal, arg.Status, arg.ID)
+	row := q.db.QueryRow(ctx, decideProposal, arg.Status, arg.Outcome, arg.ID)
 	var i AiProposal
 	err := row.Scan(
 		&i.TenantID,
@@ -275,6 +281,7 @@ func (q *Queries) DecideProposal(ctx context.Context, arg DecideProposalParams) 
 		&i.Status,
 		&i.CreatedAt,
 		&i.DecidedAt,
+		&i.Outcome,
 	)
 	return i, err
 }
@@ -307,7 +314,7 @@ func (q *Queries) DeletePolicy(ctx context.Context) error {
 }
 
 const getPolicy = `-- name: GetPolicy :one
-SELECT tenant_id, assistant_enabled, updated_by, updated_at FROM ai.policies
+SELECT tenant_id, assistant_enabled, updated_by, updated_at, model_choice, model_noticed FROM ai.policies
 `
 
 // The tenant's one policy: row-level security leaves no other.
@@ -319,8 +326,29 @@ func (q *Queries) GetPolicy(ctx context.Context) (AiPolicy, error) {
 		&i.AssistantEnabled,
 		&i.UpdatedBy,
 		&i.UpdatedAt,
+		&i.ModelChoice,
+		&i.ModelNoticed,
 	)
 	return i, err
+}
+
+const lastUsed = `-- name: LastUsed :one
+SELECT coalesce(max(updated_at), 'epoch'::timestamptz)::timestamptz AS last_used FROM ai.conversations
+WHERE user_id = $1 AND id <> $2
+`
+
+type LastUsedParams struct {
+	UserID         uuid.UUID
+	ConversationID uuid.UUID
+}
+
+// When the person last used the assistant in the workspace, in a conversation other than this one: the latest of
+// their others' last use, or the epoch for none.
+func (q *Queries) LastUsed(ctx context.Context, arg LastUsedParams) (time.Time, error) {
+	row := q.db.QueryRow(ctx, lastUsed, arg.UserID, arg.ConversationID)
+	var last_used time.Time
+	err := row.Scan(&last_used)
+	return last_used, err
 }
 
 const limitRetryAfter = `-- name: LimitRetryAfter :one
@@ -388,8 +416,22 @@ func (q *Queries) Messages(ctx context.Context, arg MessagesParams) ([]AiMessage
 	return items, nil
 }
 
+const noticeModel = `-- name: NoticeModel :execrows
+UPDATE ai.policies SET model_noticed = $1
+WHERE model_choice = $1 AND model_noticed <> $1
+`
+
+// Records that the owners were told their chosen model is deprecated: once, unless they choose it again.
+func (q *Queries) NoticeModel(ctx context.Context, modelChoice string) (int64, error) {
+	result, err := q.db.Exec(ctx, noticeModel, modelChoice)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const proposal = `-- name: Proposal :one
-SELECT p.tenant_id, p.id, p.conversation_id, p.call_id, p.kind, p.payload, p.summary, p.status, p.created_at, p.decided_at FROM ai.proposals p
+SELECT p.tenant_id, p.id, p.conversation_id, p.call_id, p.kind, p.payload, p.summary, p.status, p.created_at, p.decided_at, p.outcome FROM ai.proposals p
 JOIN ai.conversations c ON c.tenant_id = p.tenant_id AND c.id = p.conversation_id
 WHERE p.id = $1 AND p.conversation_id = $2 AND c.user_id = $3
 FOR UPDATE OF p
@@ -416,12 +458,13 @@ func (q *Queries) Proposal(ctx context.Context, arg ProposalParams) (AiProposal,
 		&i.Status,
 		&i.CreatedAt,
 		&i.DecidedAt,
+		&i.Outcome,
 	)
 	return i, err
 }
 
 const proposals = `-- name: Proposals :many
-SELECT p.tenant_id, p.id, p.conversation_id, p.call_id, p.kind, p.payload, p.summary, p.status, p.created_at, p.decided_at FROM ai.proposals p
+SELECT p.tenant_id, p.id, p.conversation_id, p.call_id, p.kind, p.payload, p.summary, p.status, p.created_at, p.decided_at, p.outcome FROM ai.proposals p
 JOIN ai.conversations c ON c.tenant_id = p.tenant_id AND c.id = p.conversation_id
 WHERE p.conversation_id = $1 AND c.user_id = $2
 ORDER BY p.id
@@ -453,6 +496,7 @@ func (q *Queries) Proposals(ctx context.Context, arg ProposalsParams) ([]AiPropo
 			&i.Status,
 			&i.CreatedAt,
 			&i.DecidedAt,
+			&i.Outcome,
 		); err != nil {
 			return nil, err
 		}
@@ -464,11 +508,52 @@ func (q *Queries) Proposals(ctx context.Context, arg ProposalsParams) ([]AiPropo
 	return items, nil
 }
 
+const retireModelChoice = `-- name: RetireModelChoice :execrows
+UPDATE ai.policies SET model_choice = '', model_noticed = '', updated_at = now()
+WHERE model_choice = $1
+`
+
+// Clears a retired model from the choice, so the workspace's plan's default applies: only if it's still the choice.
+func (q *Queries) RetireModelChoice(ctx context.Context, modelChoice string) (int64, error) {
+	result, err := q.db.Exec(ctx, retireModelChoice, modelChoice)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const setModelChoice = `-- name: SetModelChoice :one
+INSERT INTO ai.policies (model_choice, updated_by) VALUES ($1, $2)
+ON CONFLICT (tenant_id) DO UPDATE SET model_choice = EXCLUDED.model_choice, model_noticed = '',
+  updated_by = EXCLUDED.updated_by, updated_at = now()
+RETURNING tenant_id, assistant_enabled, updated_by, updated_at, model_choice, model_noticed
+`
+
+type SetModelChoiceParams struct {
+	ModelChoice string
+	UpdatedBy   uuid.UUID
+}
+
+// The owners' choice of model for the workspace's metered AI work; a new choice is one they've not been told about.
+func (q *Queries) SetModelChoice(ctx context.Context, arg SetModelChoiceParams) (AiPolicy, error) {
+	row := q.db.QueryRow(ctx, setModelChoice, arg.ModelChoice, arg.UpdatedBy)
+	var i AiPolicy
+	err := row.Scan(
+		&i.TenantID,
+		&i.AssistantEnabled,
+		&i.UpdatedBy,
+		&i.UpdatedAt,
+		&i.ModelChoice,
+		&i.ModelNoticed,
+	)
+	return i, err
+}
+
 const setPolicy = `-- name: SetPolicy :one
 INSERT INTO ai.policies (assistant_enabled, updated_by) VALUES ($1, $2)
 ON CONFLICT (tenant_id) DO UPDATE SET assistant_enabled = EXCLUDED.assistant_enabled,
   updated_by = EXCLUDED.updated_by, updated_at = now()
-RETURNING tenant_id, assistant_enabled, updated_by, updated_at
+RETURNING tenant_id, assistant_enabled, updated_by, updated_at, model_choice, model_noticed
 `
 
 type SetPolicyParams struct {
@@ -484,6 +569,8 @@ func (q *Queries) SetPolicy(ctx context.Context, arg SetPolicyParams) (AiPolicy,
 		&i.AssistantEnabled,
 		&i.UpdatedBy,
 		&i.UpdatedAt,
+		&i.ModelChoice,
+		&i.ModelNoticed,
 	)
 	return i, err
 }

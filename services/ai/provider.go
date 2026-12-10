@@ -4,14 +4,21 @@ import (
 	"context"
 	"encoding/json/jsontext"
 	"errors"
+
+	"github.com/flagon-io/harbinger/services/ai/models"
 )
 
-// Provider is the seam between the ai service and whoever runs the models: Anthropic's, through its SDK (Anthropic), a
-// scripted stand-in in tests (Scripted), or another provider later. Everything above it (conversations, tools,
-// metering, the policy) speaks only these types, so a provider is swapped without touching any of it.
+// Provider is the seam between the ai service and whoever runs the models: Anthropic's protocol, through its SDK
+// (Anthropic); the OpenAI-compatible chat completions protocol, which self-hosted model servers and AI gateways speak
+// (OpenAICompatible); a scripted stand-in in tests (Scripted). Everything above it (conversations, tools, metering,
+// the policy) speaks only these types and asks for a model role, never a model, so a provider is swapped, or another
+// added, without touching any of it.
 type Provider interface {
-	// Name names the provider, as AI_PROVIDER does: what usage is recorded against.
+	// Name names the provider, as AI_PROVIDER and the model registry do: what usage is recorded against.
 	Name() string
+	// Supports is what the provider's protocol can carry. What a request uses is what both it and the model support
+	// (models.Capabilities.Intersect), and the service degrades cleanly where either doesn't.
+	Supports() models.Capabilities
 	// Converse runs one turn of the model's reply to req: each piece of text as it's written, to emit, then the
 	// whole turn, with any tool calls it asks for and what it used. A turn that asks for tools stops at them: the
 	// caller runs them and asks again with their results.
@@ -20,6 +27,12 @@ type Provider interface {
 
 // Request is everything a turn is asked from.
 type Request struct {
+	// Model is the model's ID at the provider, as the registry has it: the service resolved it from a role.
+	Model string
+	// Capabilities are what the request may use: what the model and the provider both support.
+	Capabilities models.Capabilities
+	// MaxOutputTokens is the model's longest reply, from the registry.
+	MaxOutputTokens int64
 	// Instructions are the system prompt: who the assistant is, its rules, and how it treats what it reads. The same
 	// for every request of a kind, so a provider can cache it.
 	Instructions string
@@ -119,15 +132,15 @@ func (t Turn) ToolCalls() []ToolCall {
 	return out
 }
 
-// Usage is what a turn used, and what it cost at the provider's published prices.
+// Usage is what a turn used, as the provider reported it. The service costs it from the model registry's prices,
+// never the provider.
 type Usage struct {
+	// Model is the model that answered, which may not be the one asked (a provider's own fallback).
 	Model            string
 	InputTokens      int64
 	OutputTokens     int64
 	CacheReadTokens  int64
 	CacheWriteTokens int64
-	// CostMicros is the provider's price for it, in millionths of a US dollar.
-	CostMicros int64
 }
 
 // ErrUnavailable is a provider that couldn't be reached, or answered with an error of its own: the person is told to

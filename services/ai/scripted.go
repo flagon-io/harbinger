@@ -4,6 +4,8 @@ import (
 	"context"
 	"strings"
 	"sync"
+
+	"github.com/flagon-io/harbinger/services/ai/models"
 )
 
 // Scripted is a provider that answers from a script rather than a model: the tests' stand-in, since the model is
@@ -35,11 +37,18 @@ func Call(text, id, name, input string) Turn {
 	return Turn{Blocks: blocks, Stop: StopTools, Usage: scriptedUsage}
 }
 
-// scriptedUsage is what every scripted turn says it used: a little, so metering has something to count.
-var scriptedUsage = Usage{Model: "scripted", InputTokens: 100, OutputTokens: 20, CostMicros: 800}
+// scriptedUsage is what every scripted turn says it used: a little, so metering has something to count. It names no
+// model, so it's costed as the model it was asked for.
+var scriptedUsage = Usage{InputTokens: 100, OutputTokens: 20}
 
 // Name implements Provider.
 func (*Scripted) Name() string { return "scripted" }
+
+// Supports implements Provider: everything, so a request carries all its model supports.
+func (*Scripted) Supports() models.Capabilities {
+	return models.Capabilities{Streaming: true, StrictTools: true, Thinking: models.Adaptive, Effort: true,
+		PromptCaching: true, ServerFallback: true}
+}
 
 // Converse implements Provider: the next turn, its text emitted a word at a time, as a model's would be.
 func (s *Scripted) Converse(ctx context.Context, req Request, emit func(string)) (Turn, error) {

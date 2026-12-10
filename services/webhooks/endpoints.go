@@ -36,7 +36,8 @@ func (s *Service) registerEndpoints(api huma.API) {
 	read, write := auth.User(scope.WebhooksRead), auth.User(scope.WebhooksWrite)
 	huma.Register(api, huma.Operation{
 		OperationID: "list-workspace-webhooks", Security: read,
-		Method: http.MethodGet, Path: webhooks, Tags: tags,
+		Extensions: httpapi.AppPage("settings/webhooks"),
+		Method:     http.MethodGet, Path: webhooks, Tags: tags,
 		Summary: "List a workspace's webhooks",
 		Description: "The workspace's webhooks, newest first, for its owners and admins: never a secret, only its " +
 			"`secret_hint`. A page at a time: `limit` of them (25 unless it says, 100 at most), and, when there " +
@@ -45,7 +46,8 @@ func (s *Service) registerEndpoints(api huma.API) {
 	}, s.listEndpoints)
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "create-workspace-webhook", Security: write,
-		Method: http.MethodPost, Path: webhooks, Tags: tags,
+		Extensions: httpapi.AppPage("settings/webhooks/{id}"),
+		Method:     http.MethodPost, Path: webhooks, Tags: tags,
 		Middlewares:   httpapi.NoStore(),
 		DefaultStatus: http.StatusCreated,
 		Summary:       "Add a webhook",
@@ -62,14 +64,16 @@ func (s *Service) registerEndpoints(api huma.API) {
 	}, idempotency.WithoutField("secret")), s.createEndpoint)
 	huma.Register(api, huma.Operation{
 		OperationID: "get-workspace-webhook", Security: read,
-		Method: http.MethodGet, Path: webhooks + "/{webhookId}", Tags: tags,
+		Extensions: httpapi.AppPage("settings/webhooks/{webhookId}"),
+		Method:     http.MethodGet, Path: webhooks + "/{webhookId}", Tags: tags,
 		Summary:     "Get a webhook",
 		Description: "One of the workspace's webhooks, for its owners and admins. Another workspace's is 404.",
 		Extensions:  httpapi.Tool(),
 	}, s.getEndpoint)
 	huma.Register(api, huma.Operation{
 		OperationID: "update-workspace-webhook", Security: write,
-		Method: http.MethodPatch, Path: webhooks + "/{webhookId}", Tags: tags,
+		Extensions: httpapi.AppPage("settings/webhooks/{webhookId}"),
+		Method:     http.MethodPatch, Path: webhooks + "/{webhookId}", Tags: tags,
 		Summary: "Change a webhook",
 		Description: "Changes what's sent, as a JSON merge patch, for owners and admins: `url`, `description` " +
 			"(null clears it), `active` and `event_types`, by the rules adding one follows. Switching it off " +

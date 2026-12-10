@@ -4,8 +4,12 @@ import { test } from "node:test";
 import {
   type ChatState,
   chatReducer,
+  choiceLabel,
   emptyChat,
   linkHref,
+  pageOf,
+  type ModelInfo,
+  type ModelPolicy,
   parseEvents,
   PENDING_REPLY,
   type Proposal,
@@ -82,7 +86,9 @@ test("a proposal is shown with the reply that made it, and its decision replaces
     kind: "setup_plan",
     summary: "Start with Field service.",
     plan: { start: "bundles", bundles: ["field-service"], apps: [] },
+    action: null,
     status: "pending",
+    outcome: null,
   };
   let s = chatReducer(emptyChat, { type: "sent", text: "Field service, please", at: "2026-12-10T10:00:00Z" });
   s = chatReducer(s, { type: "event", event: { event: "proposal", data: proposal } });
@@ -136,6 +142,18 @@ test("a link goes to the workspace's page under its address, or the person's own
   );
 });
 
+test("the page the person is on is the path after the workspace's slug, or nothing", () => {
+  assert.equal(
+    pageOf("/acme/settings/webhooks/webhook_01kc54x3swfmn9p7jcbnq7z2mv", "acme"),
+    "settings/webhooks/webhook_01kc54x3swfmn9p7jcbnq7z2mv",
+  );
+  assert.equal(pageOf("/acme/teams/", "acme"), "teams");
+  assert.equal(pageOf("/acme", "acme"), "");
+  assert.equal(pageOf("/settings/profile", "acme"), "");
+  assert.equal(pageOf("/acmeco/teams", "acme"), "");
+  assert.equal(pageOf("/acme/search?q=x", "acme"), "");
+});
+
 test("only the app's own pages may post to the assistant", () => {
   const h = (init: Record<string, string>) => new Headers(init);
   assert.equal(sameOrigin(h({ "Sec-Fetch-Site": "same-origin" })), true);
@@ -147,4 +165,28 @@ test("only the app's own pages may post to the assistant", () => {
   assert.equal(sameOrigin(h({ Origin: "https://app.example", Host: "app.example" })), true);
   assert.equal(sameOrigin(h({ Origin: "https://evil.example", Host: "app.example" })), false);
   assert.equal(sameOrigin(h({ Host: "app.example" })), false);
+});
+
+test("a model choice reads as the plan's default, a role with its model, or the model", () => {
+  const model = (name: string): ModelInfo => ({
+    id: `house:${name}`,
+    name,
+    status: "available",
+    retires_on: null,
+    priced: true,
+  });
+  const policy: ModelPolicy = {
+    choice: "",
+    default_role: "fast",
+    effective: model("Small"),
+    setup: model("Small"),
+    options: [
+      { value: "fast", kind: "role", name: "Fast", model: model("Small") },
+      { value: "standard", kind: "role", name: "Standard", model: model("Medium") },
+      { value: "house:Large", kind: "model", name: "Large", model: model("Large") },
+    ],
+  };
+  assert.equal(choiceLabel(policy), "The plan's default: Fast, Small");
+  assert.equal(choiceLabel({ ...policy, choice: "standard" }), "Standard, Medium");
+  assert.equal(choiceLabel({ ...policy, choice: "house:Large" }), "Large");
 });

@@ -50,6 +50,7 @@
     "/[workspace]/schedule/resources": 295,
     "/[workspace]/schedule/resources/[resource]": 300,
     "/[workspace]/settings/access-tokens": 290,
+    "/[workspace]/settings/ai": 295,
     "/[workspace]/settings/access-tokens/[accessTokenId]": 290,
     "/[workspace]/settings/access-tokens/new": 310,
     "/[workspace]/settings/agents": 290,

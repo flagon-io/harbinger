@@ -51,10 +51,27 @@ SELECT * FROM (
 ) last ORDER BY id;
 
 -- name: AddUsage :exec
-INSERT INTO ai.usage (user_id, conversation_id, model, input_tokens, output_tokens, cache_read_tokens,
-                      cache_write_tokens, cost_micros, metered)
-VALUES (@user_id, @conversation_id, @model, @input_tokens, @output_tokens, @cache_read_tokens, @cache_write_tokens,
-        @cost_micros, @metered);
+INSERT INTO ai.usage (user_id, conversation_id, provider, model, input_tokens, output_tokens, cache_read_tokens,
+                      cache_write_tokens, cost_micros, priced, metered)
+VALUES (@user_id, @conversation_id, @provider, @model, @input_tokens, @output_tokens, @cache_read_tokens,
+        @cache_write_tokens, @cost_micros, @priced, @metered);
+
+-- name: SetModelChoice :one
+-- The owners' choice of model for the workspace's metered AI work; a new choice is one they've not been told about.
+INSERT INTO ai.policies (model_choice, updated_by) VALUES (@model_choice, @updated_by)
+ON CONFLICT (tenant_id) DO UPDATE SET model_choice = EXCLUDED.model_choice, model_noticed = '',
+  updated_by = EXCLUDED.updated_by, updated_at = now()
+RETURNING *;
+
+-- name: NoticeModel :execrows
+-- Records that the owners were told their chosen model is deprecated: once, unless they choose it again.
+UPDATE ai.policies SET model_noticed = @model_choice
+WHERE model_choice = @model_choice AND model_noticed <> @model_choice;
+
+-- name: RetireModelChoice :execrows
+-- Clears a retired model from the choice, so the workspace's plan's default applies: only if it's still the choice.
+UPDATE ai.policies SET model_choice = '', model_noticed = '', updated_at = now()
+WHERE model_choice = @model_choice;
 
 -- name: ChargeLimit :one
 -- One message against a limit, by the generic cell rate algorithm (limits.go); refused, no row.
@@ -101,10 +118,16 @@ WHERE p.id = @id AND p.conversation_id = @conversation_id AND c.user_id = @user_
 FOR UPDATE OF p;
 
 -- name: DecideProposal :one
-UPDATE ai.proposals SET status = @status, decided_at = now()
+UPDATE ai.proposals SET status = @status, decided_at = now(), outcome = sqlc.narg(outcome)
 WHERE id = @id AND status = 'pending'
 RETURNING *;
 
 -- name: DeletePolicy :exec
 -- The tenant's policy gone: it has the default again, as an import's undo leaves a workspace that never set one.
 DELETE FROM ai.policies;
+
+-- name: LastUsed :one
+-- When the person last used the assistant in the workspace, in a conversation other than this one: the latest of
+-- their others' last use, or the epoch for none.
+SELECT coalesce(max(updated_at), 'epoch'::timestamptz)::timestamptz AS last_used FROM ai.conversations
+WHERE user_id = @user_id AND id <> @conversation_id;
