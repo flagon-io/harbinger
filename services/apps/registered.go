@@ -778,7 +778,7 @@ func (s *Service) publishVersion(ctx context.Context, in *publishInput) (*versio
 			Subjects: map[string]uuid.UUID{"app_id": app.ID, "app_version_id": v.ID}}); err != nil {
 			return err
 		}
-		asked, err = s.reachInstallations(ctx, tx, app.ID, v.ID, m) // last: it sets the tenant, one at a time
+		asked, err = s.reachInstallations(ctx, tx, app.ID, v.ID, m, false) // last: it sets the tenant, one at a time
 		name = m.Name
 		scopes, _ = asks(m)
 		return err

@@ -28,33 +28,37 @@ import (
 // Each workspace is seeded in a transaction of its own, in its own tenant, holding its lock, so two seedings at once
 // take turns; each person's other workspaces are left as that person.
 func (s *Service) Seed(ctx context.Context, mode seed.Mode, accounts []seed.Account) error {
-	_, err := s.seed(ctx, mode, accounts, seed.Owners{})
+	_, err := s.seed(ctx, mode, accounts, nil)
 	return err
 }
 
-// Seeder returns the seed.Seeder that seeds as Seed does, and makes owners' people owners of their workspace, which
-// the seed makes too (seed.Owners): in both modes, a reset keeping them. Each is found by their address through
-// identity's client; one no account has proven yet gets a pending invitation to be an owner, from owners.InvitedBy,
+// Seeder returns the seed.Seeder that seeds as Seed does, and makes each owners' people owners of its workspace, which
+// the seed makes too (seed.Owners), one workspace each: in both modes, a reset keeping them. Each is found by their address through
+// identity's client; one no account has proven yet gets a pending invitation to be an owner, from its InvitedBy,
 // made once and never sent again, and its person is made an owner by the first seeding after they've signed up. The
 // seed sends no mail: they find it among their invitations. Their accounts, and every other workspace, are left as
 // they are.
-func (s *Service) Seeder(owners seed.Owners) *OwnersSeeder {
+func (s *Service) Seeder(owners ...seed.Owners) *OwnersSeeder {
 	return &OwnersSeeder{s: s, owners: owners}
 }
 
 // OwnersSeeder is Seeder's seed.Seeder. Once it has seeded, Owners is how many of its owners have an account, each
-// now an owner, and Invited how many addresses have a pending invitation instead: counts, never who.
+// now an owner, and Invited how many addresses have a pending invitation instead, over every workspace: counts, never
+// who.
 type OwnersSeeder struct {
 	s       *Service
-	owners  seed.Owners
+	owners  []seed.Owners
 	Owners  int
 	Invited int
 }
 
 // Seed implements seed.Seeder.
 func (o *OwnersSeeder) Seed(ctx context.Context, mode seed.Mode, accounts []seed.Account) error {
-	r, err := o.s.seed(ctx, mode, accounts, o.owners)
-	o.Owners, o.Invited = len(r.owners), len(r.invite)
+	found, err := o.s.seed(ctx, mode, accounts, o.owners)
+	o.Owners, o.Invited = 0, 0
+	for _, r := range found {
+		o.Owners, o.Invited = o.Owners+len(r.owners), o.Invited+len(r.invite)
+	}
 	return err
 }
 
@@ -107,8 +111,8 @@ func (s *Service) findOwners(ctx context.Context, owners seed.Owners, accounts [
 	return r, nil
 }
 
-func (s *Service) seed(ctx context.Context, mode seed.Mode, accounts []seed.Account, owners seed.Owners) (realOwners,
-	error) {
+func (s *Service) seed(ctx context.Context, mode seed.Mode, accounts []seed.Account,
+	owners []seed.Owners) (map[uuid.UUID]realOwners, error) {
 	var workspaces []seed.Workspace
 	members := map[uuid.UUID][]member{}
 	for _, a := range accounts {
@@ -119,19 +123,27 @@ func (s *Service) seed(ctx context.Context, mode seed.Mode, accounts []seed.Acco
 			members[m.Workspace.ID.UUID()] = append(members[m.Workspace.ID.UUID()], member{user: a.ID.UUID(), role: m.Role})
 		}
 	}
-	found, err := s.findOwners(ctx, owners, accounts, members)
-	if err != nil {
-		return realOwners{}, err
+	found := map[uuid.UUID]realOwners{}
+	for _, o := range owners {
+		if _, twice := found[o.Workspace.ID.UUID()]; twice {
+			return nil, fmt.Errorf("seeding %s's owners: given twice", o.Workspace.Slug)
+		}
+		r, err := s.findOwners(ctx, o, accounts, members)
+		if err != nil {
+			return nil, err
+		}
+		found[o.Workspace.ID.UUID()] = r
 	}
 	for _, w := range workspaces {
 		err := database.InTenant(ctx, s.pool, w.ID.UUID(), func(tx pgx.Tx) error {
-			if err := seedWorkspace(ctx, tx, mode, w, members[w.ID.UUID()], found.owners, w.ID == owners.Workspace.ID); err != nil {
+			theirs, ok := found[w.ID.UUID()]
+			if err := seedWorkspace(ctx, tx, mode, w, members[w.ID.UUID()], theirs.owners, ok); err != nil {
 				return err
 			}
-			if w.ID != owners.Workspace.ID {
+			if !ok {
 				return nil
 			}
-			return seedOwners(ctx, store.New(tx), found)
+			return seedOwners(ctx, store.New(tx), theirs)
 		})
 		if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok && pgErr.ConstraintName == "workspaces_slug_key" {
 			err = errors.New("the slug is another workspace's")
@@ -139,7 +151,7 @@ func (s *Service) seed(ctx context.Context, mode seed.Mode, accounts []seed.Acco
 			err = fmt.Errorf("%s is verified by another workspace", w.VerifiedDomain)
 		}
 		if err != nil {
-			return realOwners{}, fmt.Errorf("seeding the workspace %s: %w", w.Slug, err)
+			return nil, fmt.Errorf("seeding the workspace %s: %w", w.Slug, err)
 		}
 	}
 	if mode != seed.Reset {
@@ -154,7 +166,7 @@ func (s *Service) seed(ctx context.Context, mode seed.Mode, accounts []seed.Acco
 			return store.New(tx).LeaveWorkspacesExcept(ctx, store.LeaveWorkspacesExceptParams{UserID: a.ID.UUID(), Keep: keep})
 		})
 		if err != nil {
-			return realOwners{}, fmt.Errorf("seeding %s's workspaces: %w", a.Email, err)
+			return nil, fmt.Errorf("seeding %s's workspaces: %w", a.Email, err)
 		}
 	}
 	return found, nil
@@ -203,7 +215,8 @@ func seedWorkspace(ctx context.Context, tx pgx.Tx, mode seed.Mode, w seed.Worksp
 		return err
 	}
 	if mode == seed.Missing {
-		if err := q.AddSeededWorkspace(ctx, store.AddSeededWorkspaceParams{ID: w.ID.UUID(), Slug: w.Slug, Name: w.Name}); err != nil {
+		if err := q.AddSeededWorkspace(ctx, store.AddSeededWorkspaceParams{ID: w.ID.UUID(), Slug: w.Slug, Name: w.Name,
+			SampleData: w.SampleData}); err != nil {
 			return err
 		}
 		if err := seedDomain(ctx, q, w); err != nil {
@@ -230,7 +243,8 @@ func seedWorkspace(ctx context.Context, tx pgx.Tx, mode seed.Mode, w seed.Worksp
 	if err := q.ForgetOldSlugs(ctx); err != nil {
 		return err
 	}
-	if err := q.PutSeededWorkspace(ctx, store.PutSeededWorkspaceParams{ID: w.ID.UUID(), Slug: w.Slug, Name: w.Name}); err != nil {
+	if err := q.PutSeededWorkspace(ctx, store.PutSeededWorkspaceParams{ID: w.ID.UUID(), Slug: w.Slug, Name: w.Name,
+		SampleData: w.SampleData}); err != nil {
 		return err
 	}
 	if err := seedDomain(ctx, q, w); err != nil {

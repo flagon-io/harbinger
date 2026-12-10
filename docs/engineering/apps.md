@@ -99,8 +99,10 @@ Phase 1 lays the seams that make phases 2 and 3 additions rather than rewrites:
 
 An **app** is who the person sees on a consent screen: its name, its owner, its logo, whether we've verified it. An
 **app version** is what it asks for: one manifest, immutable once published. Every grant and installation records
-the version it accepted. A new version that asks for more takes effect only when someone accepts the difference.
-Until then, existing grants and installations keep what they accepted.
+the version it accepted. A new version of a third-party app that asks for more takes effect only when someone accepts
+the difference. Until then, existing grants and installations keep what they accepted. Harbinger's own apps are kept
+on their current version instead: a new one applies to every installation at once
+([the marketplace](marketplace.md#updates-that-ask-for-more)).
 
 Every client is an app, even one we only know from its metadata document:
 
@@ -839,8 +841,8 @@ host, and they're published with the version like everything else in it.
   answers 200 whatever the app did (`is_error`, `result`, `message`), so a client sees the app's failure as the
   tool's, never as Harbinger's.
 - **Logged.** Every call is written to the workspace's security log (`installation.tool_called`), by the person and
-  the app holding the token, naming the installation, the app and its version, before it's sent: a call that can't
-  be logged isn't made.
+  the app holding the token, naming the installation, the app and its version, with the tool in its details, before
+  it's sent: a call that can't be logged isn't made.
 
 ## Installable apps
 
@@ -880,9 +882,12 @@ scopes}` alternative, and operations that make sense only for a person, which de
 - **User-to-server.** The app's OAuth client runs the same authorization code flow. The `hba_` it gets carries the
   installation, and the edge allows an operation only within **the person's grant ∩ the installation's scopes**, in
   workspaces where **the person is a member ∩ the app is installed**.
-- **Upgrades ask** (built). A version that asks for more becomes an `installation_request` of kind `upgrade` in
-  each installation's workspace. The installation keeps its old version and scopes until an owner or admin accepts.
-  A version that asks for no more applies at once. Publishing reaches every workspace's installation by acting as the
+- **Upgrades ask** (built). A third-party version that asks for more becomes an `installation_request` of kind
+  `upgrade` in each installation's workspace. The installation keeps its old version and scopes until an owner or
+  admin accepts. A version that asks for no more applies at once, and so does every version of Harbinger's own apps,
+  whatever more it asks for, with what it requires installed with it: `harbinger migrate` moves every installation of
+  one to its current version. Each upgrade is in the workspace's security log with both versions and the scopes and
+  events it added. Publishing reaches every workspace's installation by acting as the
   app (`app.app_id`), which their policies let see only that app's rows; each write still happens in its own tenant.
 - **Events and webhooks.** Each event type is registered, like a scope, by the core or an app
   (`<app>.<resource>.<action>`), with its payload's schema and **the scope a subscriber needs**. An installation
@@ -983,7 +988,9 @@ A platform package, `internal/securitylog`, with its own schema, the way the rat
 from every service and belongs to none. It has two tables. `user_events` is a person's, read and written under
 `database.AsUser`. `workspace_events` is a workspace's, tenant-owned, read and written in its tenant. Each row holds
 who acted (the person, the app, or a workspace access token, with no person; the installation arrives with phase 2),
-the action, the subjects' IDs, the request's `Request-Id`, and the client network's hash. Never an address, a token or personal data. Both are append-only: their
+the action, the subjects' IDs, its details (what else says what changed, by name: an installation's upgrade holds
+`previous_version`, `version`, `added_scopes` and `added_events`), the request's `Request-Id`, and the client network's
+hash. Never an address, a token or personal data. Both are append-only: their
 policies let a row be read and added, never changed, and removed only past 90 days, by
 [retention](compliance.md#retention-and-legal-hold) while no legal hold keeps it.
 
@@ -1036,7 +1043,7 @@ or CSV, the newest 10,000. The sentences are one map, `web/app/lib/security-log.
 | Access-token theft                         | An hour at most. Hashed at rest, never logged. Revocation is immediate. Bound to one resource.                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | Confused deputy and token passthrough      | Tokens are audience-bound and checked at the edge. The MCP server never forwards a client's token. Tool calls run in-process as the proved principal, and app tools get a request Harbinger signs. There's no proxying to third-party authorization servers, so the spec's per-client consent for proxies doesn't arise.                                                                                                                                                                                                                              |
 | Cross-tenant access                        | The tenant is only ever the membership's workspace, narrowed by the grant (or the installation's row), resolved at the edge, and enforced by row-level security in `database.InTenant`. Another workspace is 404. Every test uses two workspaces and an OAuth token granted one of them.                                                                                                                                                                                                                                                              |
-| Scope escalation                           | A refresh can't widen. Re-consent shows only what's new. A registered app can't ask beyond its manifest. A new version's extra scopes wait for acceptance. Account management is session-only. User-to-server tokens are the intersection.                                                                                                                                                                                                                                                                                                            |
+| Scope escalation                           | A refresh can't widen. Re-consent shows only what's new. A registered app can't ask beyond its manifest. A third-party version's extra scopes wait for acceptance; Harbinger's own were reviewed in their pull request. Account management is session-only. User-to-server tokens are the intersection.                                                                                                                                                                                                                                               |
 | SSRF fetching metadata documents           | One guarded fetcher, used for metadata documents and later webhooks and JWKS: `https` on port 443 only. It resolves the name itself and refuses special-use addresses (RFC 6890), IPv4-mapped IPv6 and Fly's private `fdaa::/16`, then connects to the address it checked. No redirects, 5 KB, 5 seconds, `Accept: application/json`, no cookies. Fetches are cached and rate-limited per host. No `logo_uri` fetched.                                                                                                                                |
 | A changed document we can't fetch          | A document's host that refuses us keeps its last good copy standing in, so a redirect URI it has since dropped still works for up to 7 days past that copy's fetch, never longer; a `404`, `410` or invalid document ends the copy at once, and suspending the app ends it outright. Every refusal is logged with its status and whether it was a bot challenge, so a host refusing us for days is seen. A copy an operator imported has no time limit: they vouch for it, any live answer replaces or ends it, and each time it stands in is logged. |
 | Webhook forgery and replay                 | HMAC-SHA256 over id, timestamp and body, per endpoint secret, two during rotation. Receivers are told to reject timestamps over 5 minutes off and dedupe by `webhook-id`. Delivery uses the guarded fetcher, so a webhook URL can't reach our network.                                                                                                                                                                                                                                                                                                |
@@ -1108,7 +1115,8 @@ a tenant.
 18. The developer surface: registering apps, versions, redirect URIs, client secrets (`hbk_`). Built.
 19. App keys and the app's JWT (RFC 7523), with `private_key_jwt` at the token endpoint. `client_secret_basic` is
     built.
-20. Installations: schema with row-level security, installing (owner or admin), upgrade requests. Built.
+20. Installations: schema with row-level security, installing (owner or admin), upgrade requests for third-party
+    apps, and Harbinger's own kept on their current version. Built.
 21. Installation tokens (`hbi_`), the edge's installation principal, and per-installation rate limits.
 22. User-to-server tokens: the intersection at the edge.
 23. The event catalog, the outbox, and the webhooks service's delivery and signing.

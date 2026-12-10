@@ -604,8 +604,12 @@ SET status = 'approved', decided_by = @decided_by, decided_at = now(), updated_a
 WHERE app_id = @app_id AND kind = 'install' AND status = 'pending';
 
 -- name: AppInstallations :many
--- As the app (asApp): every installation of it, in whichever workspace.
-SELECT tenant_id, id, app_version_id, scopes, events FROM apps.installations ORDER BY tenant_id, id;
+-- As the app (asApp): every installation of it not at this version, in whichever workspace, with the version it's at.
+SELECT i.tenant_id, i.id, i.app_version_id, v.version, i.scopes, i.events, i.installed_by
+FROM apps.installations i
+JOIN apps.app_versions v ON v.id = i.app_version_id
+WHERE i.app_version_id <> @app_version_id
+ORDER BY i.tenant_id, i.id;
 
 -- name: RequestUpgrade :exec
 -- In the installation's tenant, as its app: a newer version asking for more, replacing an older one's request.

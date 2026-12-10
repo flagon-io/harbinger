@@ -200,20 +200,26 @@ func (q *Queries) AddSeededVersion(ctx context.Context, arg AddSeededVersionPara
 }
 
 const appInstallations = `-- name: AppInstallations :many
-SELECT tenant_id, id, app_version_id, scopes, events FROM apps.installations ORDER BY tenant_id, id
+SELECT i.tenant_id, i.id, i.app_version_id, v.version, i.scopes, i.events, i.installed_by
+FROM apps.installations i
+JOIN apps.app_versions v ON v.id = i.app_version_id
+WHERE i.app_version_id <> $1
+ORDER BY i.tenant_id, i.id
 `
 
 type AppInstallationsRow struct {
 	TenantID     uuid.UUID
 	ID           uuid.UUID
 	AppVersionID uuid.UUID
+	Version      string
 	Scopes       []string
 	Events       []string
+	InstalledBy  uuid.UUID
 }
 
-// As the app (asApp): every installation of it, in whichever workspace.
-func (q *Queries) AppInstallations(ctx context.Context) ([]AppInstallationsRow, error) {
-	rows, err := q.db.Query(ctx, appInstallations)
+// As the app (asApp): every installation of it not at this version, in whichever workspace, with the version it's at.
+func (q *Queries) AppInstallations(ctx context.Context, appVersionID uuid.UUID) ([]AppInstallationsRow, error) {
+	rows, err := q.db.Query(ctx, appInstallations, appVersionID)
 	if err != nil {
 		return nil, err
 	}
@@ -225,8 +231,10 @@ func (q *Queries) AppInstallations(ctx context.Context) ([]AppInstallationsRow, 
 			&i.TenantID,
 			&i.ID,
 			&i.AppVersionID,
+			&i.Version,
 			&i.Scopes,
 			&i.Events,
+			&i.InstalledBy,
 		); err != nil {
 			return nil, err
 		}

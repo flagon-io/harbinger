@@ -164,8 +164,9 @@ func (s *Service) callTool(ctx context.Context, in *toolCallInput) (*toolCallOut
 		return nil, invalid("body.arguments", fmt.Sprintf("are over %d bytes", MaxToolArguments))
 	}
 	// Written before it's sent, so no call reaches an app unlogged: a log that can't be written stops it.
-	e := securitylog.Event{Action: securitylog.InstallationToolCalled, Subjects: map[string]uuid.UUID{
-		"installation_id": it.ID, "app_id": it.AppID, "app_version_id": it.AppVersionID}}.By(p)
+	e := securitylog.Event{Action: securitylog.InstallationToolCalled, Details: map[string]any{"tool": in.Body.Tool},
+		Subjects: map[string]uuid.UUID{"installation_id": it.ID, "app_id": it.AppID,
+			"app_version_id": it.AppVersionID}}.By(p)
 	if p.Kind == credential.OAuthAccessToken {
 		e.App = p.App
 	}

@@ -167,7 +167,8 @@ func (s *Service) updateWorkspace(ctx context.Context, in *updateWorkspaceInput)
 	}
 	return &workspaceOutput{Body: Workspace{ID: typeid.WorkspaceID(after.ID), Slug: after.Slug, Name: after.Name, Role: m.Role,
 		CreatedAt: after.CreatedAt.UTC(), Plan: s.planOf(after.Plan, after.PlanStatus, after.Complimentary),
-		SSORequired: after.SsoRequired, MaxTokenLifetimeDays: lifetimeDaysOf(after.MaxTokenLifetime)}}, nil
+		SSORequired: after.SsoRequired, MaxTokenLifetimeDays: lifetimeDaysOf(after.MaxTokenLifetime),
+		SampleData: after.SampleData}}, nil
 }
 
 func (s *Service) deleteWorkspace(ctx context.Context, in *deleteWorkspaceInput) (*struct{}, error) {
