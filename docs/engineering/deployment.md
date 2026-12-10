@@ -307,8 +307,9 @@ fly secrets set --stage --app harbinger-staging-api SERVICE_TOKEN_PUBLIC_KEYS="<
 To rotate: add the new public key to `SERVICE_TOKEN_PUBLIC_KEYS` everywhere and deploy, then the new signing key, then
 drop the old public key. A token lives 30 seconds, so a deploy apart is plenty.
 
-**Its own database,** if it gets one: `TENANTS_DATABASE_URL` (the app role, through the pooler) and
-`TENANTS_DATABASE_OWNER_URL` (the owner, direct), as `scripts/database-secrets.sh` sets the shared pair. `harbinger
+**Its own database,** if it gets one: `TENANTS_DATABASE_URL` (the app role, through the pooler),
+`TENANTS_DATABASE_OWNER_URL` (the owner, direct) and `TENANTS_DATABASE_DIRECT_URL` (the app role, direct, for
+`LISTEN`), as `scripts/database-secrets.sh` sets the shared three. `harbinger
 migrate` then migrates that database too; the data moves over first, by a migration of its own, expand then contract.
 
 ## Setting up an environment
@@ -363,7 +364,7 @@ environment, which only that environment's deploy jobs can read, is a follow-up
 
 The apps' own secrets are set on Fly, never in a file. Each is described in the
 [settings reference](../../web/docs/content/docs/get-started/self-hosting/settings.mdx). The
-API's two database connections, `DATABASE_URL` and `DATABASE_OWNER_URL`, are set by attaching its
+API's three database connections, `DATABASE_URL`, `DATABASE_OWNER_URL` and `DATABASE_DIRECT_URL`, are set by attaching its
 [Postgres](#3-postgres), or by [`scripts/database-secrets.sh`](#behind-the-pooler), never by hand.
 
 `RESEND_API_KEY` is the API's key for sending email: one per environment, with Sending access to that environment's
@@ -435,11 +436,13 @@ fly mpg create --name harbinger-staging --org flagon --region iad --plan Dev-256
 fly mpg users create <cluster-id> --username harbinger_app --role writer >/dev/null
 fly mpg attach <cluster-id> --app harbinger-staging-api --variable-name DATABASE_OWNER_URL >/dev/null
 fly mpg attach <cluster-id> --app harbinger-staging-api --username harbinger_app --variable-name DATABASE_URL >/dev/null
+scripts/database-secrets.sh staging <cluster-id> direct
 ```
 
 Each prints a connection string with its password, hence `>/dev/null`: `attach` stores it as the app's secret, and
-nothing else needs it. Which host it stores depends on the plan: replace both with
-[`scripts/database-secrets.sh`](#behind-the-pooler) once the cluster has a pooler. The cluster's default user owns the schemas and runs migrations (`DATABASE_OWNER_URL`, the
+nothing else needs it. Which host it stores depends on the plan, so
+[`scripts/database-secrets.sh`](#behind-the-pooler) then sets all three on the host each needs, `DATABASE_DIRECT_URL`
+(`harbinger_app`, for `LISTEN`) among them, and again once the cluster has a pooler. The cluster's default user owns the schemas and runs migrations (`DATABASE_OWNER_URL`, the
 release command's). The API connects as `harbinger_app`, a Writer, which can read and write rows but never change
 tables, under row-level security (`DATABASE_URL`). Managed Postgres can't create other roles, which is why every
 service shares the one app role and keeps to its own schema.
@@ -464,47 +467,50 @@ Every plan but Developer puts PgBouncer in front of the cluster, in transaction 
 outside one, may run on a different Postgres connection, shared with other clients. Managed Postgres gives two
 connection strings, one per host:
 
-| Host                             | What                                    | Which secret                            |
-| -------------------------------- | --------------------------------------- | --------------------------------------- |
-| `pgbouncer.<cluster>.flympg.net` | Through the pooler, in transaction mode | `DATABASE_URL` (`harbinger_app`)        |
-| `direct.<cluster>.flympg.net`    | Postgres itself, a session of your own  | `DATABASE_OWNER_URL` (the default user) |
+| Host                             | What                                    | Which secret                                                                     |
+| -------------------------------- | --------------------------------------- | -------------------------------------------------------------------------------- |
+| `pgbouncer.<cluster>.flympg.net` | Through the pooler, in transaction mode | `DATABASE_URL` (`harbinger_app`)                                                 |
+| `direct.<cluster>.flympg.net`    | Postgres itself, a session of your own  | `DATABASE_OWNER_URL` (the default user), `DATABASE_DIRECT_URL` (`harbinger_app`) |
 
 The API serves through the pooler, and works there because nothing it runs needs a session
 ([`internal/database`](../../internal/database/database.go)): a tenant's and a user's settings are the transaction's,
 its advisory locks are transactions', no statement is prepared by name (each is unnamed, its description cached by
 pgx), and the timeouts are `harbinger_app`'s own role defaults, which `database.Open` sets if they're missing, since a
 pooler refuses settings sent as a connection starts. Migrations need a session (an advisory lock held across them,
-long DDL), so `DATABASE_OWNER_URL` is always the direct host, and `harbinger migrate` refuses the pooler's. Until a
-cluster has the pooler, both are the direct host. Locally and in CI, compose.yml's PgBouncer stands in for it, as
+long DDL), so `DATABASE_OWNER_URL` is always the direct host, and `harbinger migrate` refuses the pooler's. So does
+`LISTEN`, which hears events the moment they're relayed ([events](events.md#behind-a-transaction-mode-pooler)):
+`DATABASE_DIRECT_URL` is `harbinger_app` on the direct host, required wherever a service runs, and `harbinger serve`
+refuses the pooler's. Until a cluster has the pooler, all three are the direct host. Locally and in CI, compose.yml's PgBouncer stands in for it, as
 strictly configured, so a change that needs a session fails there first.
 
-The two secrets are set by [`scripts/database-secrets.sh`](../../scripts/database-secrets.sh), never by hand and never
+The three secrets are set by [`scripts/database-secrets.sh`](../../scripts/database-secrets.sh), never by hand and never
 printed: `fly mpg attach` won't replace a secret, and prints the connection string, password and all. The script
-captures what it prints, rewrites the host, and stages both with `fly secrets import`. Attaching reads a user's current
+captures what it prints, rewrites the host, and stages each with `fly secrets import`. Attaching reads a user's current
 password; it never rotates it (`fly mpg users rotate-password` does). Which host each secret names is shown by kind
 alone, never the URL: in `harbinger serve`'s `hosting` log line and `harbinger migrate`'s `migrated` one
 (`database_host`), and by the binary on a Machine:
 
 ```sh
-scripts/database-secrets.sh staging <cluster-id> direct    # both on the direct host
-scripts/database-secrets.sh staging <cluster-id> pooled    # DATABASE_URL on the pooler, DATABASE_OWNER_URL direct
+scripts/database-secrets.sh staging <cluster-id> direct    # all three on the direct host
+scripts/database-secrets.sh staging <cluster-id> pooled    # DATABASE_URL on the pooler, the other two direct
 fly secrets deploy --app harbinger-staging-api
 fly ssh console --app harbinger-staging-api -C "/harbinger database-hosts"
 # DATABASE_URL: pooled
 # DATABASE_OWNER_URL: direct
+# DATABASE_DIRECT_URL: direct
 ```
 
 To move a cluster onto a plan with the pooler:
 
 1. Deploy this code while the cluster is still on Developer, and check `database-hosts`. Its first start gives
    `harbinger_app` its timeouts, before any pooler connection exists.
-2. Point both secrets at the direct host (`direct`), deploy them, and check `database-hosts` says `direct` twice.
+2. Point the secrets at the direct host (`direct`), deploy them, and check `database-hosts` says `direct` for each.
    Nothing then uses the pooler's host, so the upgrade can't change what the API connects through.
 3. Upgrade the plan in the dashboard. The pooler restarts; the API, on the direct host, doesn't notice.
 4. Point `DATABASE_URL` at the pooler (`pooled`), deploy it, and check `database-hosts` says `pooled` for it and
-   `direct` for the owner, the `hosting` line says `pooled`, and `/readyz` answers.
+   `direct` for the other two, the `hosting` line says `pooled`, and `/readyz` answers.
 
-To back out, point both at the direct host again: the API works on either.
+To back out, point `DATABASE_URL` at the direct host again: the API works on either.
 
 ### 4. The avatars' bucket
 

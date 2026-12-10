@@ -43,6 +43,7 @@ x-api: &api
     SUDO_GATE_KEYS_URL: ${SUDO_GATE_KEYS_URL:-}
     DATABASE_URL: postgres://harbinger_app:${HARBINGER_APP_PASSWORD}@postgres:5432/harbinger?sslmode=disable
     DATABASE_OWNER_URL: postgres://harbinger_owner:${HARBINGER_OWNER_PASSWORD}@postgres:5432/harbinger?sslmode=disable
+    DATABASE_DIRECT_URL: postgres://harbinger_app:${HARBINGER_APP_PASSWORD}@postgres:5432/harbinger?sslmode=disable
     MAIL_FROM: ${MAIL_FROM:?set MAIL_FROM in .env}
     SMTP_URL: ${SMTP_URL:?set SMTP_URL in .env}
     PWNED_PASSWORDS_URL: https://api.pwnedpasswords.com

@@ -622,7 +622,9 @@ The API reaches Postgres through a connection pooler in transaction mode (PgBoun
 Nothing it runs may need a session: what a request sets is the transaction's (`SET LOCAL`, `set_config(..., true)`),
 locks are transactions' (`pg_advisory_xact_lock`), and no statement is prepared by name. Never `SET` without `LOCAL`,
 `LISTEN`, a temporary table, a cursor `WITH HOLD` or `pg_advisory_lock` on the app's pool: through the pooler, each
-either vanishes or reaches another client. Migrations, which do need a session, connect straight to Postgres. A
+either vanishes or reaches another client. Migrations, which do need a session, connect straight to Postgres, and so
+does `LISTEN`, on a connection of its own as the app role (`DATABASE_DIRECT_URL`,
+[events](events.md#behind-a-transaction-mode-pooler)). A
 service's own database is the same: its app role's URL may be the pooler's, its owner's never. The tests
 run through the same pooler, and one checks that nothing a transaction sets reaches the next client
 ([deployment](deployment.md#behind-the-pooler)).
