@@ -165,16 +165,39 @@ for (const [name, theme] of Object.entries(everyTheme)) {
     }
   });
 
-  // Each filled color and the text on it: the main button, the sidebar's, the band, the agents' and success's.
+  // Each filled color and the text on it: the main button, the sidebar's, the band, the agents', success's and
+  // warning's.
   test(`${name}: the text on each filled color is 4.5:1`, () => {
-    for (const fill of ["--primary", "--sidebar-primary", "--band", "--agent", "--success"]) {
+    for (const fill of ["--primary", "--sidebar-primary", "--band", "--agent", "--success", "--warning"]) {
       check(`${fill}-foreground on ${fill}`, contrast(color(theme, `${fill}-foreground`).rgb, surface(fill)), 4.5);
     }
   });
 
-  test(`${name}: the agents' color, success and danger are 4.5:1 as text on every surface`, () => {
-    for (const token of ["--agent", "--success", "--destructive"]) {
+  test(`${name}: the agents' color, success, warning and danger are 4.5:1 as text on every surface`, () => {
+    for (const token of ["--agent", "--success", "--warning", "--destructive"]) {
       for (const s of surfaces) check(`${token} on ${s}`, contrast(color(theme, token).rgb, surface(s)), 4.5);
+    }
+  });
+
+  // A status's dot (the sidebars' Status row) is a graphic: success, warning or danger solid, or the hollow ring of
+  // muted text while unknown, each 3:1 on the sidebar and the page, and on the sidebar's row as it's hovered.
+  test(`${name}: a status's dot is 3:1 on the sidebar, its hovered row and the page`, () => {
+    for (const token of ["--success", "--warning", "--destructive", "--muted-foreground"]) {
+      for (const s of ["--sidebar", "--sidebar-accent", "--background"]) {
+        check(`${token} dot on ${s}`, contrast(color(theme, token).rgb, surface(s)), 3);
+      }
+    }
+  });
+
+  // Each status reads apart from the others at a glance: success, warning and danger far apart in hue.
+  test(`${name}: success, warning and danger are far apart in hue`, () => {
+    const hue = (token: string) => Number(theme.get(token)!.match(/oklch\(\s*[\d.]+\s+[\d.]+\s+([\d.]+)/)![1]);
+    const statuses = ["--success", "--warning", "--destructive"];
+    for (const [i, a] of statuses.entries()) {
+      for (const b of statuses.slice(i + 1)) {
+        const apart = Math.abs(hue(a) - hue(b));
+        assert.ok(Math.min(apart, 360 - apart) >= 30, `${a} and ${b} are ${apart.toFixed(0)}° apart`);
+      }
     }
   });
 

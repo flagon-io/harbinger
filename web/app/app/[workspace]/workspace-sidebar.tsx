@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowUpRightIcon, BlocksIcon, ChevronsUpDownIcon, type LucideIcon, XIcon } from "lucide-react";
+import { BlocksIcon, ChevronsUpDownIcon, type LucideIcon, XIcon } from "lucide-react";
 import Link from "next/link";
 import { useParams, usePathname } from "next/navigation";
 import { Fragment, type ReactNode } from "react";
@@ -18,7 +18,6 @@ import { Separator } from "@harbinger/ui/components/ui/separator";
 import { SidebarResizeHandle } from "@harbinger/ui/components/resizable-sidebar";
 import {
   Sidebar,
-  SidebarFooter,
   SidebarGroup,
   SidebarGroupLabel,
   SidebarHeader,
@@ -34,9 +33,10 @@ import { CollapseButton } from "@/app/_shell/collapse-button";
 import { HomeCrumb } from "@/app/_shell/home-crumb";
 import { SidebarResources } from "@/app/_shell/resources";
 import { useRememberWorkspace } from "@/app/_shell/remember-workspace";
+import { SidebarFoot } from "@/app/_shell/sidebar-foot";
 import { SidebarScroll } from "@/app/_shell/sidebar-scroll";
 import { SoonItem } from "@/app/_shell/soon";
-import { activeNavItem, entryHref, navHref, type NavEntry } from "@/lib/nav";
+import { activeNavItem, navHref, type NavEntry } from "@/lib/nav";
 import type { ResourceLinks, StatusLevel } from "@/lib/resources";
 
 import { settingsNav, workspaceGroups, workspaceNav } from "./nav";
@@ -63,7 +63,7 @@ function useWorkspaceSlug(): string {
 // the same top, pages and foot, a way to close it beside the top, and rows tall enough for a thumb; going to a page
 // closes it. It notes the workspace as the one you were last in, for your settings' way back. The resources
 // (SidebarResources) are the docs, the status page and help, each where the install has it; resources.docs is the
-// docs' origin, for the API's reference too, or null where the install has none. status is the install's, for the
+// docs' origin, or null where the install has none. status is the install's, for the
 // status page's dot.
 export function WorkspaceSidebar({
   header,
@@ -101,33 +101,22 @@ export function WorkspaceSidebar({
         {inSettings ? (
           <WorkspaceSettingsNav slug={slug} pathname={pathname} onNavigate={close} billing={billing} />
         ) : (
-          <WorkspaceNav slug={slug} pathname={pathname} docs={resources.docs} onNavigate={close} />
+          <WorkspaceNav slug={slug} pathname={pathname} onNavigate={close} />
         )}
       </SidebarScroll>
-      <SidebarFooter>
+      <SidebarFoot>
         <SidebarResources links={resources} status={status} />
         <CollapseButton />
         <div data-sidebar-account="">{footer}</div>
-      </SidebarFooter>
+      </SidebarFoot>
       <SidebarResizeHandle />
     </Sidebar>
   );
 }
 
 // The workspace's pages, in groups (nav.ts): those built link to their page, and those to come say Soon; the modules'
-// group, with none installed, says they come later; the way into its settings below them. docs is the docs' origin,
-// or null where the install has none: the entries that lead there are left out.
-function WorkspaceNav({
-  slug,
-  pathname,
-  docs,
-  onNavigate,
-}: {
-  slug: string;
-  pathname: string;
-  docs: string | null;
-  onNavigate: () => void;
-}) {
+// group, with none installed, says they come later; the way into its settings below them.
+function WorkspaceNav({ slug, pathname, onNavigate }: { slug: string; pathname: string; onNavigate: () => void }) {
   const active = activeNavItem(workspaceNav, slug, pathname);
   return (
     <nav aria-label="Workspace" className="flex flex-1 flex-col">
@@ -140,13 +129,12 @@ function WorkspaceNav({
                 if (!entry.to) {
                   return <SoonItem key={entry.id} label={entry.label} icon={entry.icon} />;
                 }
-                const href = entryHref(entry.to, slug, docs);
-                return href === null ? null : (
+                return (
                   <SidebarMenuItem key={entry.id}>
                     <EntryLink
                       entry={entry}
-                      href={href}
-                      current={"path" in entry.to && active?.id === entry.id}
+                      href={navHref(slug, entry.to.path)}
+                      current={active?.id === entry.id}
                       onClick={onNavigate}
                     />
                   </SidebarMenuItem>
@@ -179,7 +167,7 @@ function WorkspaceNav({
 const row = "max-md:h-11";
 const current = "data-active:bg-brand-tint data-active:text-brand data-active:hover:text-brand";
 
-// An entry that's built: a link to its page, the docs' marked as leaving for them. Collapsed, its tooltip names it.
+// An entry that's built: a link to its page. Collapsed, its tooltip names it.
 function EntryLink({
   entry,
   href,
@@ -191,23 +179,15 @@ function EntryLink({
   current: boolean;
   onClick: () => void;
 }) {
-  const docs = entry.to !== undefined && "docs" in entry.to;
   return (
     <SidebarMenuButton
       isActive={isCurrent}
       tooltip={entry.label}
       className={`${row} ${current}`}
-      render={
-        docs ? (
-          <a href={href} aria-label={`${entry.label}, in the docs`} />
-        ) : (
-          <Link href={href} aria-current={isCurrent ? "page" : undefined} onClick={onClick} />
-        )
-      }
+      render={<Link href={href} aria-current={isCurrent ? "page" : undefined} onClick={onClick} />}
     >
       <entry.icon />
       <span className="min-w-0 flex-1 truncate">{entry.label}</span>
-      {docs && <ArrowUpRightIcon aria-hidden className="text-muted-foreground" />}
     </SidebarMenuButton>
   );
 }

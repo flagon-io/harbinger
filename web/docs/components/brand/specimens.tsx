@@ -111,6 +111,7 @@ export function Swatches() {
     },
     { name: "Ice", hex: palette.ice, oklch: "oklch(0.847 0.060 239)", use: "What an agent did. 12.5:1 on void." },
     { name: "Verd", hex: palette.verd, oklch: "oklch(0.809 0.116 155)", use: "Success. 11.4:1 on void." },
+    { name: "Amber", hex: palette.amber, oklch: "oklch(0.830 0.145 80)", use: "Warning. 11.5:1 on void." },
     { name: "Char", hex: palette.char, oklch: "oklch(0.199 0.007 315)", use: "Raised surfaces on void." },
     { name: "Smoke", hex: palette.smoke, oklch: "oklch(0.339 0.010 319)", use: "Rules and borders on void." },
     { name: "Ash", hex: palette.ash, oklch: "oklch(0.693 0.017 74)", use: "Quiet type on void, 7.2:1." },
