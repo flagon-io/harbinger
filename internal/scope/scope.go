@@ -74,6 +74,10 @@ const (
 	ExportsWrite = "exports:write"
 	// LegalHoldsRead reads a workspace's legal holds. Placing and releasing one take a session: no token does.
 	LegalHoldsRead = "legal-holds:read"
+	// CatalogItemsRead and CatalogItemsWrite are a workspace's catalog: the services and products it sells
+	// (services/catalog).
+	CatalogItemsRead  = "catalog-items:read"
+	CatalogItemsWrite = "catalog-items:write"
 )
 
 // tokens are the kinds that may hold what a person may hand a token: a session, which holds everything, and the
@@ -125,6 +129,10 @@ var catalog = []Scope{
 		Kinds: tokens},
 	{Name: LegalHoldsRead, Description: "Read a workspace's legal holds, in force and released, if you own it.",
 		Level: LevelWorkspace, Kinds: tokens},
+	{Name: CatalogItemsRead, Description: "Read a workspace's catalog: its services and products and their prices.",
+		Level: LevelWorkspace, Kinds: workspaceTokens},
+	{Name: CatalogItemsWrite, Description: "Add and change the services and products in a workspace's catalog, " +
+		"their prices included.", Level: LevelWorkspace, Kinds: workspaceTokens},
 }
 
 // All is every scope, by name.
