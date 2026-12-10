@@ -98,8 +98,14 @@ export type Invitation = {
 /** A domain a workspace has added, and the DNS record that proves it: verified once the record was found. */
 export type Domain = {
   id: string;
+  /** As DNS has it: an internationalized domain in its xn-- form. */
   domain: string;
+  /** As people write it: an internationalized domain in Unicode. */
+  unicode: string;
   verified_at: string | null;
+  checked_at: string | null;
+  /** Verified, but its record not found by the checks since then. */
+  failing_since: string | null;
   record: { type: "TXT"; name: string; value: string };
   created_at: string;
 };

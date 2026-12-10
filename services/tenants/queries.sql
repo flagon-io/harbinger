@@ -283,7 +283,7 @@ FOR UPDATE;
 
 -- name: VerifyDomain :one
 -- Its record was found: verified, and so claimed from every other workspace (claimed_domains, by its trigger).
-UPDATE tenants.domains SET verified_at = now()
+UPDATE tenants.domains SET verified_at = now(), checked_at = now(), failed_checks = 0, failing_since = NULL
 WHERE tenant_id = tenants.current_tenant() AND id = @id
 RETURNING *;
 
@@ -292,9 +292,43 @@ RETURNING *;
 DELETE FROM tenants.domains WHERE tenant_id = tenants.current_tenant() AND id = @id;
 
 -- name: DomainVerified :one
--- Whether the transaction's workspace has verified this domain.
-SELECT EXISTS (SELECT 1 FROM tenants.domains
-               WHERE tenant_id = tenants.current_tenant() AND domain = @domain AND verified_at IS NOT NULL);
+-- Whether the transaction's workspace has verified this domain, or one it's under.
+SELECT EXISTS (SELECT 1 FROM tenants.domains d
+               WHERE d.tenant_id = tenants.current_tenant() AND d.verified_at IS NOT NULL
+                 AND (d.domain = @domain::text OR right(@domain::text, char_length(d.domain) + 1) = '.' || d.domain));
+
+-- name: SetProvenDomain :exec
+-- The domain the transaction's workspace has just proven it controls the DNS of, for this transaction alone: what
+-- shows it other workspaces' verified domains overlapping it (OverlappingClaims), to check their records.
+SELECT set_config('app.proven_domain', sqlc.arg(domain)::text, true);
+
+-- name: OverlappingClaims :many
+-- Other workspaces' verified domains overlapping the proven one (SetProvenDomain): each with its workspace, and the
+-- value its record must hold.
+SELECT id, tenant_id, domain, token FROM tenants.domains
+WHERE tenant_id <> tenants.current_tenant() AND verified_at IS NOT NULL
+  AND tenants.domains_overlap(domain, sqlc.arg(domain)::text)
+ORDER BY domain;
+
+-- name: UnverifyDomain :one
+-- No longer verified: its claim is free (by claimed_domains' trigger). No row if it wasn't verified.
+UPDATE tenants.domains SET verified_at = NULL, failed_checks = 0, failing_since = NULL, checked_at = now()
+WHERE tenant_id = tenants.current_tenant() AND id = @id AND verified_at IS NOT NULL
+RETURNING *;
+
+-- name: DomainFound :one
+-- A check found its record: any failing is over.
+UPDATE tenants.domains SET checked_at = now(), failed_checks = 0, failing_since = NULL
+WHERE tenant_id = tenants.current_tenant() AND id = @id
+RETURNING *;
+
+-- name: DomainMissing :one
+-- A check didn't find its record: one more failure in a row, failing since the first.
+UPDATE tenants.domains SET checked_at = now(), failed_checks = failed_checks + 1,
+  failing_since = coalesce(failing_since, now())
+WHERE tenant_id = tenants.current_tenant() AND id = @id
+RETURNING *;
+
 -- name: Teams :many
 -- The transaction's workspace's teams (teams.go), by name, a page at a time (keyset, by the (lower(name), id) it
 -- returns as sort_name), each with how many are in it and the caller's role in it (null: not in it). Given slugs, only

@@ -16,12 +16,15 @@ type TenantsClaimedDomain struct {
 }
 
 type TenantsDomain struct {
-	ID         uuid.UUID
-	TenantID   uuid.UUID
-	Domain     string
-	Token      string
-	CreatedAt  time.Time
-	VerifiedAt pgtype.Timestamptz
+	ID           uuid.UUID
+	TenantID     uuid.UUID
+	Domain       string
+	Token        string
+	CreatedAt    time.Time
+	VerifiedAt   pgtype.Timestamptz
+	CheckedAt    pgtype.Timestamptz
+	FailedChecks int32
+	FailingSince pgtype.Timestamptz
 }
 
 type TenantsHeldSlug struct {

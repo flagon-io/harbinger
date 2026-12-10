@@ -23,8 +23,9 @@ func (p published) LookupTXT(_ context.Context, name string) ([]string, error) {
 	return nil, &net.DNSError{Err: "no such host", Name: name, IsNotFound: true}
 }
 
-// An address at a domain the workspace has verified gets every invitation it sends, past the 5 a day any other
-// address gets; another workspace's verification of its own domain changes nothing for this one.
+// An address at a domain the workspace has verified, or under it, gets every invitation it sends, past the 5 a day
+// any other address gets; another workspace's verification changes nothing for this one. A workspace whose domain is
+// taken over, its record gone, has its owners told.
 func TestInvitingAtAVerifiedDomain(t *testing.T) {
 	t.Parallel()
 	a := newPlatformAPI(t)
@@ -74,8 +75,17 @@ func TestInvitingAtAVerifiedDomain(t *testing.T) {
 	if got := sendSeven(ps["Bob"], globex, "grace@"+domain); got != 5 {
 		t.Errorf("Globex, to Acme's verified domain: %d emails of 7 sent, want 5", got)
 	}
-	// Nor a subdomain of Acme's.
-	if got := sendSeven(ps["Alice"], acme, "lin@mail."+domain); got != 5 {
-		t.Errorf("Acme, to a subdomain of its verified domain: %d emails of 7 sent, want 5", got)
+	// A verified domain covers its subdomains.
+	if got := sendSeven(ps["Alice"], acme, "lin@mail."+domain); got != 7 {
+		t.Errorf("Acme, to a subdomain of its verified domain: %d emails of 7 sent", got)
+	}
+
+	// Its record gone, Globex proves the domain and takes it over: Acme's owner is told.
+	delete(records, "_harbinger-challenge."+domain)
+	verify(ps["Bob"], globex)
+	sent := a.inbox.to(ps["Alice"].Email)
+	if len(sent) != 1 || !strings.Contains(sent[0].Subject, domain+" is no longer verified for Acme") ||
+		!strings.Contains(sent[0].Text, "/"+acme.Slug+"/settings/domains") {
+		t.Errorf("Acme's owner, told of losing it: %+v", sent)
 	}
 }

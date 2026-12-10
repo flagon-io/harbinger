@@ -10,8 +10,8 @@ reviewed: 2026-12-09
 
 A workspace that proves it owns a domain can do more for the people at it: invite them freely now, and, with single
 sign-on, have them sign in through the business's own identity provider. Both are free on every plan
-([Pricing](../product/pricing.md)). Verified domains are built; single sign-on is designed here, and waits on the
-decisions at the end of this page.
+([Pricing](../product/pricing.md)). Verified domains are built, and checked again every day; single sign-on is
+designed here, its [decisions](#decided) made, and is [open work](open-work.md#single-sign-on).
 
 Both are the `tenants` service's ([`services/tenants`](../../services/tenants/README.md)), beside the workspace they
 belong to. Single sign-on also needs identity, which proves who a person is: [the sign-in](#signing-in) says which
@@ -23,8 +23,10 @@ An owner adds a domain, publishes the TXT record they're given at the domain's D
 the workspace's, until it's removed.
 
 - **Adding** (`POST /workspaces/{workspaceId}/domains`) keeps the domain as DNS compares it: lowercase ASCII, without a
-  trailing dot, an internationalized one in its `xn--` form. An IP address, a single label or a malformed name is 422.
-  A workspace has up to 100 domains. It answers with the record to publish:
+  trailing dot. People write an internationalized domain in Unicode (`bücher.example`); it's mapped by IDNA's lookup
+  rules (`golang.org/x/net/idna`) and kept in its `xn--` form, the API answering both (`domain` and `unicode`). An IP
+  address, a single label or a name IDNA refuses is 422. A workspace has up to 100 domains. It answers with the record
+  to publish:
 
   | Type  | Name                            | Value                                         |
   | ----- | ------------------------------- | --------------------------------------------- |
@@ -37,13 +39,24 @@ the workspace's, until it's removed.
   (`tenants.Resolver`: DNS as the host resolves in production, a fake in tests), within 5 seconds, holding no
   transaction open while it waits. The value found anywhere among the name's TXT records verifies it. Not there is 422,
   saying DNS can take a while; DNS not answering is 503. A verified domain answers as it is.
-- **One workspace at a time.** A domain verified by one workspace can't be verified by another: 409, saying it's
-  verified elsewhere and has to be removed there first. The check is Postgres's, not the code's: `tenants.domains` is
-  each workspace's, under forced row-level security, and `tenants.claimed_domains` is global, one row per verified
-  domain, holding only the domain, never whose it is (as `tenants.held_slugs` holds only a slug). A trigger on
-  `domains` keeps the two in step, so no path can verify a domain without claiming it, or remove a verified one, or
-  delete its workspace, and leave it claimed. The 409 is only said once the caller's own record is found, so learning
-  that a domain is verified elsewhere takes control of its DNS.
+- **Subdomains are covered.** A verified domain covers every name under it: `example.com` covers `mail.example.com`.
+- **One workspace at a time, down the tree.** A domain verified by one workspace can't be verified by another, nor can
+  a name under it or above it (short of a top-level domain): 409, saying it's verified elsewhere and has to be removed
+  there first. A workspace may verify a name under one of its own. The check is Postgres's, not the code's:
+  `tenants.domains` is each workspace's, under forced row-level security, and `tenants.claimed_domains` is global, one
+  row per verified domain, holding only the domain, never whose it is (as `tenants.held_slugs` holds only a slug). A
+  trigger on `domains` keeps the two in step, so no path can verify a domain without claiming it, or remove a verified
+  one, or delete its workspace, and leave it claimed. Claiming locks each name the domain is under, and the domain, in
+  a transaction-scoped advisory lock, shortest first, then refuses a claim overlapping another workspace's (a name
+  above it by equality, a name under it through an index on the reversed domain), so two workspaces verifying
+  `example.com` and `mail.example.com` at once can't both succeed. The 409 is only said once the caller's own record is
+  found, so learning that a domain is verified elsewhere takes control of its DNS.
+- **Taking over.** A workspace whose record is found, for a domain another workspace holds, has the holder's record
+  looked up at once. If every overlapping holder's record is gone, they lose the domain (unverified, in their security
+  log, their owners emailed) and the prover gets it; if any holder's record is still there, it's 409 as above. To find
+  the holders, the verifying transaction names the domain it has just proven (`app.proven_domain`, a transaction-local
+  setting), and a read-only policy on `tenants.domains` shows it the other workspaces' verified domains overlapping that
+  one, and only those.
 - **Removing** (`DELETE .../domains/{domainId}`) frees a verified domain for another workspace at once. Deleting the
   workspace does too.
 
@@ -53,25 +66,40 @@ alone: no app changes who may sign in to a workspace, whatever it was granted.
 
 **What it unlocks.**
 
-| What                                                                             | Built                                                                                                                                                                                                 |
-| -------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Inviting addresses at it without the 5-a-day limit on an address                 | Yes. An address at exactly a verified domain (not one under it) gets every invitation the workspace sends; the workspace's own 50 a day still counts them ([invitations](workspaces.md#invitations)). |
-| Someone with a verified address at it joining without an invitation, as a member | No: [open work](open-work.md#joining-at-a-verified-domain).                                                                                                                                           |
-| Single sign-on, and requiring it                                                 | No: [designed below](#single-sign-on).                                                                                                                                                                |
+| What                                                                             | Built                                                                                                                                                                                           |
+| -------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Inviting addresses at it without the 5-a-day limit on an address                 | Yes. An address at a verified domain, or a name under it, gets every invitation the workspace sends; the workspace's own 50 a day still counts them ([invitations](workspaces.md#invitations)). |
+| Someone with a verified address at it joining without an invitation, as a member | No: [open work](open-work.md#joining-at-a-verified-domain).                                                                                                                                     |
+| Single sign-on, and requiring it                                                 | No: [designed below](#single-sign-on).                                                                                                                                                          |
 
-**The security log.** `workspace.domain.added`, `workspace.domain.verified` and `workspace.domain.removed`, in the
-workspace's log, each naming the domain's ID, never the domain.
+**The security log.** `workspace.domain.added`, `workspace.domain.verified`, `workspace.domain.removed`,
+`workspace.domain.check_failed` (a check didn't find its record) and `workspace.domain.unverified` (it stopped being
+verified, by checks or a takeover), in the workspace's log, each naming the domain's ID, never the domain.
 
-**The page** is the workspace's Verified domains (`/<slug>/settings/domains`), in its settings' Security group: each domain
-with its Verified badge, or the record to publish, its name both as most DNS providers ask for it
-(`_harbinger-challenge`) and in full, each with a copy button; Add a domain, Verify and Remove for owners. Single
-sign-on, on the workspace's Authentication security (`/<slug>/settings/security`), says what it needs, and whether
-the workspace has a verified domain yet.
+**The page** is the workspace's Verified domains (`/<slug>/settings/domains`), in its settings' Security group: each
+domain in Unicode (its `xn--` form beside it when they differ) with its Verified badge, or the record to publish, its
+name both as most DNS providers ask for it (`_harbinger-challenge`) and in full, each with a copy button; Add a domain,
+Verify and Remove for owners. A verified domain whose record the checks can't find says since when, and when it stops
+being verified, with the record again. Single sign-on, on the workspace's Authentication security
+(`/<slug>/settings/security`), says what it needs, and whether the workspace has a verified domain yet.
 
-**A domain stays verified** once it is: nothing checks its record again yet. A workspace that loses a domain keeps it
-verified until it removes it, and keeps it from the domain's new owner meanwhile. Checking again, and letting a
-workspace that proves a domain take it from one whose record is gone, are
-[open work](open-work.md#checking-verified-domains-again).
+### Checking again
+
+A domain stays verified only while its record does. Verifying one schedules a check of it, every 24 hours at the
+domain's own time of day: a periodic job in tenants' own queue (`tenants.jobs`) ([background jobs](architecture.md#background-jobs)),
+its payload the workspace's and the domain's IDs alone.
+
+| When a check                                       | Then                                                                                                                                                          |
+| -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| finds the record                                   | Nothing to do: `checked_at` moves on, and any failures are forgotten.                                                                                         |
+| doesn't find it, the first time                    | `failing_since` is set, `workspace.domain.check_failed` logged, its owners emailed when it stops being verified if it's still gone; checked again in 6 hours. |
+| doesn't find it, again                             | Counted; checked again in 6 hours.                                                                                                                            |
+| has failed 4 times in a row, over 72 hours or more | It stops being verified: unverified, released for other workspaces, `workspace.domain.unverified` logged, its owners emailed; no more checks.                 |
+| finds DNS not answering                            | Counts nothing either way: retried, backing off from a minute to an hour.                                                                                     |
+
+Both thresholds, so neither a burst of checks nor one long gap unverifies a domain: a record has to be gone for three
+days, seen gone at least four times. Its owners have those three days to publish it again; verifying it again starts
+over.
 
 ## Single sign-on
 
@@ -99,9 +127,8 @@ names one not cached, at most once a minute.
 
 ### The client secret
 
-The one secret here Harbinger must read back, to send to the provider, so it can't be hashed as tokens are. The
-codebase has no encryption at rest yet: that's the [decision](#decisions-it-waits-on) this design waits on. The
-proposal: a small `internal/secretbox` sealing each secret with AES-256-GCM under an install key (`ENCRYPTION_KEY`,
+The one secret here Harbinger must read back, to send to the provider, so it can't be hashed as tokens are. A small
+`internal/secretbox` seals each secret with AES-256-GCM under an install key (`ENCRYPTION_KEY`,
 required outside `APP_ENV=local`, checked at boot, never printed), the row's workspace and connection IDs as
 associated data so a sealed value can't be moved to another row, and a key ID beside each value so the key can be
 rotated by re-sealing. The plaintext lives only in the request that exchanges a code.
@@ -172,14 +199,12 @@ New codes take a recent sign-in, and replace the old ones. Admins and members ha
 `.recovery_codes_generated` and `.recovery_code_used`, in the workspace's log; a person's single sign-on sign-in, and
 its refusals, in theirs.
 
-### Decisions it waits on
+### Decided
 
-- **Encryption at rest.** No facility exists. Adopt `internal/secretbox` with an install key, as proposed, or another
-  (a key management service), before any secret is stored.
-- **Verifying ID tokens.** The standard library verifies RSA and ECDSA signatures; parsing the token and the provider's
-  keys is a few hundred lines of our own, or a dependency that earns its place. Either way, tests run the whole flow
-  against a fake provider in Go.
-- **POST through `internal/fetch`.** It fetches documents (GET); the code exchange is a POST to the token endpoint,
-  guarded the same way.
-- **Tokens under a requirement.** Whether a token needs its person's recent single sign-on session, as above, or an
-  explicit authorization of the token for the workspace.
+- **Encryption at rest:** `internal/secretbox`, as [above](#the-client-secret), its key IDs in each sealed value, several
+  keys accepted for opening and one current for sealing.
+- **Verifying ID tokens:** a maintained JOSE library parses the token and the provider's keys; the checks above are
+  ours. Tests run the whole flow against a fake provider in Go, with two workspaces.
+- **POST through `internal/fetch`:** the code exchange, and the provider's keys, fetched guarded as documents are.
+- **Tokens under a requirement:** a token reaches the workspace only while its person has a recent single sign-on
+  session there, as [above](#requiring-it), for every member.

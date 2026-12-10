@@ -23,8 +23,11 @@ tenant-owned: a workspace is the thing the others are owned by, and its ID is th
   (`services/billing/client`), so nothing of it is billed again ([Billing and
   entitlements](../../docs/engineering/billing.md)).
 - **Its verified domains** (`domains.go`): owners add a domain, publish its TXT record and verify it, looked up through
-  a resolver (DNS, or a fake in tests). One workspace at a time verifies a domain (`claimed_domains`, global, kept in
-  step by a trigger), and addresses at a verified domain are invited without the 5-a-day limit on an address
+  a resolver (DNS, or a fake in tests). One workspace at a time verifies a domain or any name above or under it
+  (`claimed_domains`, global, kept in step by a trigger); one whose record is found takes a domain over from a
+  workspace whose record is gone. Each verified domain is checked again every day (`domainchecks.go`, a job in
+  its own queue, `tenants.jobs`), and stops being verified once its record has been gone for 72 hours and 4 checks. Addresses at a
+  verified domain, or under it, are invited without the 5-a-day limit on an address
   ([Verified domains and single sign-on](../../docs/engineering/single-sign-on.md)).
 - **Who people are** it asks identity, through identity's client (`services/identity/client`), over HTTP: never its
   tables or its Go package.

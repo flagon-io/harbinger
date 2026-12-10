@@ -130,7 +130,7 @@ func (q *Queries) ChargeInvitationLimit(ctx context.Context, arg ChargeInvitatio
 const createDomain = `-- name: CreateDomain :one
 
 INSERT INTO tenants.domains (domain, token) VALUES ($1, $2)
-RETURNING id, tenant_id, domain, token, created_at, verified_at
+RETURNING id, tenant_id, domain, token, created_at, verified_at, checked_at, failed_checks, failing_since
 `
 
 type CreateDomainParams struct {
@@ -150,6 +150,9 @@ func (q *Queries) CreateDomain(ctx context.Context, arg CreateDomainParams) (Ten
 		&i.Token,
 		&i.CreatedAt,
 		&i.VerifiedAt,
+		&i.CheckedAt,
+		&i.FailedChecks,
+		&i.FailingSince,
 	)
 	return i, err
 }
@@ -348,7 +351,7 @@ func (q *Queries) DeleteWorkspace(ctx context.Context) (int64, error) {
 }
 
 const domain = `-- name: Domain :one
-SELECT id, tenant_id, domain, token, created_at, verified_at FROM tenants.domains WHERE tenant_id = tenants.current_tenant() AND id = $1
+SELECT id, tenant_id, domain, token, created_at, verified_at, checked_at, failed_checks, failing_since FROM tenants.domains WHERE tenant_id = tenants.current_tenant() AND id = $1
 FOR UPDATE
 `
 
@@ -363,6 +366,9 @@ func (q *Queries) Domain(ctx context.Context, id uuid.UUID) (TenantsDomain, erro
 		&i.Token,
 		&i.CreatedAt,
 		&i.VerifiedAt,
+		&i.CheckedAt,
+		&i.FailedChecks,
+		&i.FailingSince,
 	)
 	return i, err
 }
@@ -379,12 +385,62 @@ func (q *Queries) DomainCount(ctx context.Context) (int64, error) {
 	return count, err
 }
 
-const domainVerified = `-- name: DomainVerified :one
-SELECT EXISTS (SELECT 1 FROM tenants.domains
-               WHERE tenant_id = tenants.current_tenant() AND domain = $1 AND verified_at IS NOT NULL)
+const domainFound = `-- name: DomainFound :one
+UPDATE tenants.domains SET checked_at = now(), failed_checks = 0, failing_since = NULL
+WHERE tenant_id = tenants.current_tenant() AND id = $1
+RETURNING id, tenant_id, domain, token, created_at, verified_at, checked_at, failed_checks, failing_since
 `
 
-// Whether the transaction's workspace has verified this domain.
+// A check found its record: any failing is over.
+func (q *Queries) DomainFound(ctx context.Context, id uuid.UUID) (TenantsDomain, error) {
+	row := q.db.QueryRow(ctx, domainFound, id)
+	var i TenantsDomain
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.Domain,
+		&i.Token,
+		&i.CreatedAt,
+		&i.VerifiedAt,
+		&i.CheckedAt,
+		&i.FailedChecks,
+		&i.FailingSince,
+	)
+	return i, err
+}
+
+const domainMissing = `-- name: DomainMissing :one
+UPDATE tenants.domains SET checked_at = now(), failed_checks = failed_checks + 1,
+  failing_since = coalesce(failing_since, now())
+WHERE tenant_id = tenants.current_tenant() AND id = $1
+RETURNING id, tenant_id, domain, token, created_at, verified_at, checked_at, failed_checks, failing_since
+`
+
+// A check didn't find its record: one more failure in a row, failing since the first.
+func (q *Queries) DomainMissing(ctx context.Context, id uuid.UUID) (TenantsDomain, error) {
+	row := q.db.QueryRow(ctx, domainMissing, id)
+	var i TenantsDomain
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.Domain,
+		&i.Token,
+		&i.CreatedAt,
+		&i.VerifiedAt,
+		&i.CheckedAt,
+		&i.FailedChecks,
+		&i.FailingSince,
+	)
+	return i, err
+}
+
+const domainVerified = `-- name: DomainVerified :one
+SELECT EXISTS (SELECT 1 FROM tenants.domains d
+               WHERE d.tenant_id = tenants.current_tenant() AND d.verified_at IS NOT NULL
+                 AND (d.domain = $1::text OR right($1::text, char_length(d.domain) + 1) = '.' || d.domain))
+`
+
+// Whether the transaction's workspace has verified this domain, or one it's under.
 func (q *Queries) DomainVerified(ctx context.Context, domain string) (bool, error) {
 	row := q.db.QueryRow(ctx, domainVerified, domain)
 	var exists bool
@@ -393,7 +449,7 @@ func (q *Queries) DomainVerified(ctx context.Context, domain string) (bool, erro
 }
 
 const domains = `-- name: Domains :many
-SELECT id, tenant_id, domain, token, created_at, verified_at FROM tenants.domains
+SELECT id, tenant_id, domain, token, created_at, verified_at, checked_at, failed_checks, failing_since FROM tenants.domains
 WHERE tenant_id = tenants.current_tenant() AND ($1::text IS NULL OR domain > $1::text)
 ORDER BY domain
 LIMIT $2
@@ -421,6 +477,9 @@ func (q *Queries) Domains(ctx context.Context, arg DomainsParams) ([]TenantsDoma
 			&i.Token,
 			&i.CreatedAt,
 			&i.VerifiedAt,
+			&i.CheckedAt,
+			&i.FailedChecks,
+			&i.FailingSince,
 		); err != nil {
 			return nil, err
 		}
@@ -898,6 +957,47 @@ func (q *Queries) Members(ctx context.Context, arg MembersParams) ([]MembersRow,
 	return items, nil
 }
 
+const overlappingClaims = `-- name: OverlappingClaims :many
+SELECT id, tenant_id, domain, token FROM tenants.domains
+WHERE tenant_id <> tenants.current_tenant() AND verified_at IS NOT NULL
+  AND tenants.domains_overlap(domain, $1::text)
+ORDER BY domain
+`
+
+type OverlappingClaimsRow struct {
+	ID       uuid.UUID
+	TenantID uuid.UUID
+	Domain   string
+	Token    string
+}
+
+// Other workspaces' verified domains overlapping the proven one (SetProvenDomain): each with its workspace, and the
+// value its record must hold.
+func (q *Queries) OverlappingClaims(ctx context.Context, domain string) ([]OverlappingClaimsRow, error) {
+	rows, err := q.db.Query(ctx, overlappingClaims, domain)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []OverlappingClaimsRow
+	for rows.Next() {
+		var i OverlappingClaimsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.TenantID,
+			&i.Domain,
+			&i.Token,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const ownedFreeWorkspaces = `-- name: OwnedFreeWorkspaces :many
 SELECT w.slug
 FROM tenants.workspaces w
@@ -1152,6 +1252,17 @@ func (q *Queries) SetPlan(ctx context.Context, arg SetPlanParams) (TenantsWorksp
 	return i, err
 }
 
+const setProvenDomain = `-- name: SetProvenDomain :exec
+SELECT set_config('app.proven_domain', $1::text, true)
+`
+
+// The domain the transaction's workspace has just proven it controls the DNS of, for this transaction alone: what
+// shows it other workspaces' verified domains overlapping it (OverlappingClaims), to check their records.
+func (q *Queries) SetProvenDomain(ctx context.Context, domain string) error {
+	_, err := q.db.Exec(ctx, setProvenDomain, domain)
+	return err
+}
+
 const setRole = `-- name: SetRole :one
 UPDATE tenants.memberships SET role = $1
 WHERE tenant_id = tenants.current_tenant() AND user_id = $2
@@ -1403,6 +1514,30 @@ func (q *Queries) Teams(ctx context.Context, arg TeamsParams) ([]TeamsRow, error
 	return items, nil
 }
 
+const unverifyDomain = `-- name: UnverifyDomain :one
+UPDATE tenants.domains SET verified_at = NULL, failed_checks = 0, failing_since = NULL, checked_at = now()
+WHERE tenant_id = tenants.current_tenant() AND id = $1 AND verified_at IS NOT NULL
+RETURNING id, tenant_id, domain, token, created_at, verified_at, checked_at, failed_checks, failing_since
+`
+
+// No longer verified: its claim is free (by claimed_domains' trigger). No row if it wasn't verified.
+func (q *Queries) UnverifyDomain(ctx context.Context, id uuid.UUID) (TenantsDomain, error) {
+	row := q.db.QueryRow(ctx, unverifyDomain, id)
+	var i TenantsDomain
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.Domain,
+		&i.Token,
+		&i.CreatedAt,
+		&i.VerifiedAt,
+		&i.CheckedAt,
+		&i.FailedChecks,
+		&i.FailingSince,
+	)
+	return i, err
+}
+
 const updateTeam = `-- name: UpdateTeam :one
 UPDATE tenants.teams
 SET name = coalesce($1, name), slug = coalesce($2, slug),
@@ -1469,9 +1604,9 @@ func (q *Queries) UpdateWorkspace(ctx context.Context, arg UpdateWorkspaceParams
 }
 
 const verifyDomain = `-- name: VerifyDomain :one
-UPDATE tenants.domains SET verified_at = now()
+UPDATE tenants.domains SET verified_at = now(), checked_at = now(), failed_checks = 0, failing_since = NULL
 WHERE tenant_id = tenants.current_tenant() AND id = $1
-RETURNING id, tenant_id, domain, token, created_at, verified_at
+RETURNING id, tenant_id, domain, token, created_at, verified_at, checked_at, failed_checks, failing_since
 `
 
 // Its record was found: verified, and so claimed from every other workspace (claimed_domains, by its trigger).
@@ -1485,6 +1620,9 @@ func (q *Queries) VerifyDomain(ctx context.Context, id uuid.UUID) (TenantsDomain
 		&i.Token,
 		&i.CreatedAt,
 		&i.VerifiedAt,
+		&i.CheckedAt,
+		&i.FailedChecks,
+		&i.FailingSince,
 	)
 	return i, err
 }

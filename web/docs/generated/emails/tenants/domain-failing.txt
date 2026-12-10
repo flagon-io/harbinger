@@ -1,0 +1,11 @@
+We looked for the TXT record that proves Acme Supply owns acme.example, and it wasn't in its DNS. If it's still gone, the domain stops being verified for the workspace.
+
+Domain: acme.example
+Stops being verified: Saturday 21 March 2026, 09:30 UTC
+
+See your domains: https://app.useharbinger.com/acme-supply/settings/domains
+
+If the record is back by then, nothing changes: we keep looking every few hours.
+
+-- 
+You got this email because you're an owner of Acme Supply on Harbinger.

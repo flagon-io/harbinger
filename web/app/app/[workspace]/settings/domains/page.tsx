@@ -10,7 +10,7 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@harbinger/ui/
 import { ListRow, Pager, SettingsList } from "@/app/(account)/settings/_settings/list-row";
 import { LoadError } from "@/app/(account)/settings/_settings/load-error";
 import { api, type Domain, toSignIn, workspaceBySlug } from "@/lib/api";
-import { hostWithinDomain, isVerified } from "@/lib/domains";
+import { hostWithinDomain, isVerified, unverifiedFrom } from "@/lib/domains";
 import { signedOut } from "@/lib/result";
 import { cursorOf, listPath } from "@/lib/when";
 import { can } from "@/lib/workspaces";
@@ -109,9 +109,14 @@ function DomainRow({ workspaceId, domain: d, manage }: { workspaceId: string; do
       title={
         <>
           <span id={titleId} className="min-w-0 break-all">
-            {d.domain}
+            {d.unicode}
           </span>
-          {verified ? (
+          {d.unicode !== d.domain && (
+            <span className="font-mono text-sm break-all text-muted-foreground">{d.domain}</span>
+          )}
+          {verified && d.failing_since ? (
+            <Badge variant="destructive">Record missing</Badge>
+          ) : verified ? (
             <Badge>Verified</Badge>
           ) : (
             <Badge variant="outline" className="text-muted-foreground">
@@ -123,7 +128,7 @@ function DomainRow({ workspaceId, domain: d, manage }: { workspaceId: string; do
       description={
         verified && d.verified_at ? (
           <>
-            Verified <LocalTime value={d.verified_at} /> · keep its TXT record published
+            Verified <LocalTime value={d.verified_at} />, its subdomains with it · keep its TXT record published
           </>
         ) : (
           <>
@@ -131,7 +136,21 @@ function DomainRow({ workspaceId, domain: d, manage }: { workspaceId: string; do
           </>
         )
       }
-      warning={!verified && <RecordFacts domain={d} />}
+      warning={
+        !verified ? (
+          <RecordFacts domain={d} />
+        ) : (
+          d.failing_since && (
+            <>
+              <p className="mt-1 text-sm text-destructive">
+                Its record hasn&apos;t been found since <LocalTime value={d.failing_since} />. Publish it again, or{" "}
+                {d.unicode} stops being verified <LocalTime value={unverifiedFrom(d.failing_since)} />:
+              </p>
+              <RecordFacts domain={d} />
+            </>
+          )
+        )
+      }
       actions={manage && <DomainActions workspaceId={workspaceId} domain={d} titleId={titleId} />}
     />
   );

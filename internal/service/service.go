@@ -7,10 +7,13 @@
 package service
 
 import (
+	"context"
 	"io/fs"
 	"net/http"
 
 	"github.com/danielgtaylor/huma/v2"
+
+	"github.com/flagon-io/harbinger/internal/migrate"
 )
 
 // Service is one module.
@@ -23,6 +26,18 @@ type Service interface {
 	// API's OpenAPI document is written from. Each service owns its top-level collections (/notes): no two share a
 	// path.
 	Register(api huma.API)
+}
+
+// Components is a service that keeps platform components' tables in its own schema (internal/jobs' queue), so they go
+// wherever its data goes: their migrations, applied before its own.
+type Components interface {
+	Components() []migrate.Source
+}
+
+// Background is a service with work of its own beside its requests: its job runner, over its own queue. Background
+// runs it until ctx ends, then drains it, and returns. The API runs it on every machine.
+type Background interface {
+	Background(ctx context.Context) error
 }
 
 // Router is a service that also serves plain handlers, outside Huma and the house rules, for endpoints whose wire

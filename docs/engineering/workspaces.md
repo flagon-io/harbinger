@@ -118,8 +118,8 @@ by a hash, never the address):
 | 50 invitations sent a day by a workspace, resends counted | 429 with `Retry-After`.                                                 |
 | 5 sent a day to one address, from every workspace         | Nothing more is sent, and the answer is the same, as identity's codes'. |
 
-An address at a domain the workspace has [verified](single-sign-on.md#verified-domains) isn't held to the second: the
-workspace owns it.
+An address at a domain the workspace has [verified](single-sign-on.md#verified-domains), or a name under it, isn't held
+to the second: the workspace owns it.
 
 The second keeps workspaces from flooding someone's inbox, and answers alike so it can't tell one workspace about
 another's invitations.
@@ -255,18 +255,19 @@ team or addition to one isn't made twice.
 Each change writes the workspace's log ([the security log](apps.md#the-security-log), `internal/securitylog`) in the
 change's own transaction, so the change and its entries are written together, or none of them:
 
-| Action                                                                   | Written when                                                                           | Log                                   |
-| ------------------------------------------------------------------------ | -------------------------------------------------------------------------------------- | ------------------------------------- |
-| `workspace.invitation.created`, `.sent`, `.revoked`                      | An invitation is sent, resent or revoked.                                              | The workspace's                       |
-| `workspace.invitation.accepted`, `.declined`                             | The invited person answers.                                                            | The workspace's; the person's         |
-| `workspace.member.added`                                                 | Someone joins, by accepting an invitation.                                             | The workspace's                       |
-| `workspace.member.role_changed`, `.removed`, `.left`                     | A role changes; someone is removed or leaves.                                          | The workspace's; the member's         |
-| `workspace.ownership.granted`                                            | Someone is made an owner: transferring ownership's first step.                         | The workspace's; the new owner's      |
-| `workspace.renamed`, `workspace.slug_changed`                            | Settings change.                                                                       | The workspace's                       |
-| `workspace.domain.added`, `.verified`, `.removed`                        | An owner adds, verifies or removes a domain.                                           | The workspace's                       |
-| `workspace.deleted`                                                      | An owner deletes it. Its log outlives it, but no one can read it.                      | The workspace's; the deleting owner's |
-| `workspace.team.created`, `.renamed`, `.deleted`                         | A team is made, its name or address changes, or it's deleted.                          | The workspace's                       |
-| `workspace.team.member_added`, `.member_removed`, `.member_role_changed` | Someone is added to a team, taken out of it or leaves it, or their role in it changes. | The workspace's                       |
+| Action                                                                   | Written when                                                                                                                   | Log                                   |
+| ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------- |
+| `workspace.invitation.created`, `.sent`, `.revoked`                      | An invitation is sent, resent or revoked.                                                                                      | The workspace's                       |
+| `workspace.invitation.accepted`, `.declined`                             | The invited person answers.                                                                                                    | The workspace's; the person's         |
+| `workspace.member.added`                                                 | Someone joins, by accepting an invitation.                                                                                     | The workspace's                       |
+| `workspace.member.role_changed`, `.removed`, `.left`                     | A role changes; someone is removed or leaves.                                                                                  | The workspace's; the member's         |
+| `workspace.ownership.granted`                                            | Someone is made an owner: transferring ownership's first step.                                                                 | The workspace's; the new owner's      |
+| `workspace.renamed`, `workspace.slug_changed`                            | Settings change.                                                                                                               | The workspace's                       |
+| `workspace.domain.added`, `.verified`, `.removed`                        | An owner adds, verifies or removes a domain.                                                                                   | The workspace's                       |
+| `workspace.domain.check_failed`, `.unverified`                           | A check doesn't find a verified domain's record; it stops being verified ([checking again](single-sign-on.md#checking-again)). | The workspace's                       |
+| `workspace.deleted`                                                      | An owner deletes it. Its log outlives it, but no one can read it.                                                              | The workspace's; the deleting owner's |
+| `workspace.team.created`, `.renamed`, `.deleted`                         | A team is made, its name or address changes, or it's deleted.                                                                  | The workspace's                       |
+| `workspace.team.member_added`, `.member_removed`, `.member_role_changed` | Someone is added to a team, taken out of it or leaves it, or their role in it changes.                                         | The workspace's                       |
 
 Each entry holds who acted and the IDs of what they acted on: never an address or a name. Someone leaving or being
 removed also takes the workspace from their app grants for good ([only their workspaces](apps.md#consent)), which

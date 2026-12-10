@@ -104,8 +104,7 @@ in identity (PKCE, state, nonce, the ID token's checks, the address at a verifie
 recording that they came through it, the edge asking for one where it's required, testing before requiring, and
 owners' recovery codes. Its tests run the whole flow against a fake provider in Go, with two workspaces.
 
-**Waits on:** [its decisions](single-sign-on.md#decisions-it-waits-on), encryption at rest first: there's nowhere to
-keep a client secret yet.
+**Waits on:** nothing: [its decisions](single-sign-on.md#decided) are made.
 
 ### Joining at a verified domain
 
@@ -115,16 +114,6 @@ single sign-on, an account made on the provider's word for someone without one.
 
 **Waits on:** nothing but the owner's call on whether it's on by default.
 
-### Checking verified domains again
-
-A verified domain stays verified while its record is gone ([verified domains](single-sign-on.md#verified-domains)).
-Check each again now and then (a job, once there's somewhere to run one), marking it unverified after its record has
-been gone for a while, with its owners emailed first; and let a workspace whose record is found take a domain from
-one whose record is gone, at verification. The second needs a way to find the holder: `claimed_domains` deliberately
-says only the domain.
-
-**Waits on:** somewhere to run periodic jobs.
-
 ### SAML and directory sync
 
 SAML 2.0 beside OpenID Connect as a connection's protocol, and SCIM 2.0 directory sync (provisioning and removing
@@ -133,35 +122,17 @@ workspace's settings, identity proves the person, and only verified domains' add
 
 **Waits on:** single sign-on.
 
-### Events for a workspace's webhooks
+### Webhook delivery on the job runner
 
-A workspace's webhooks deliver only `ping` today ([services/webhooks](../../services/webhooks/README.md)): the event
-type registry lists only what's actually sent. Each of the core's events joins it with its producer, declaring the
-scope a subscriber needs, once a change can record its event in its own transaction:
+The webhooks service polls its own queue (`webhooks.queue`, with `FOR UPDATE SKIP LOCKED` and a lease) in a worker the
+API runs. Move it onto [the job runner](architecture.md#background-jobs): a delivery is a one-off job
+(`webhooks.deliver`, its payload the delivery's ID, keyed by it) in the webhooks service's own queue (`webhooks.jobs`),
+enqueued in the transaction that records the delivery, calling the worker's one seam,
+`deliver(ctx, workspace, deliveryID)`, which sends a delivery and settles or reschedules it. The runner's leases,
+backoff, pacing and draining replace the poller's, the queue table and its poller go, and a delivery out of attempts
+is kept failed for an operator to see.
 
-| Event type                      | When                               | Scope a subscriber needs |
-| ------------------------------- | ---------------------------------- | ------------------------ |
-| `workspace.updated`             | Its name, slug or settings change. | `workspaces:read`        |
-| `workspace.member.added`        | Someone joins.                     | `members:read`           |
-| `workspace.member.role_changed` | A member's role changes.           | `members:read`           |
-| `workspace.member.removed`      | Someone leaves or is removed.      | `members:read`           |
-| `workspace.invitation.created`  | An invitation is sent.             | `invitations:read`       |
-| `workspace.invitation.accepted` | An invitation is accepted.         | `invitations:read`       |
-| `workspace.invitation.revoked`  | An invitation is withdrawn.        | `invitations:read`       |
-
-The webhooks service then reads each service's outbox through the bus, and enqueues a delivery for each active
-endpoint subscribed to the event's type, the way it enqueues a ping now.
-
-**Waits on:** the event spine.
-
-### Webhook delivery on `internal/jobs`
-
-The webhooks service polls its own queue (`webhooks.queue`, with `FOR UPDATE SKIP LOCKED` and a lease) in a worker
-the API runs. Once `internal/jobs` lands, delivery moves onto it: the job calls the worker's one seam,
-`deliver(ctx, workspace, deliveryID)`, which sends a delivery and settles or reschedules it, and the queue table and
-its poller go.
-
-**Waits on:** `internal/jobs`.
+**Waits on:** nothing.
 
 ### Webhook secrets encrypted at rest
 

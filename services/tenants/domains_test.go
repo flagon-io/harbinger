@@ -43,6 +43,18 @@ func (d *dns) publish(r tenants.DNSRecord) {
 	d.records[r.Name] = append(d.records[r.Name], r.Value)
 }
 
+func (d *dns) unpublish(r tenants.DNSRecord) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	kept := d.records[r.Name][:0]
+	for _, v := range d.records[r.Name] {
+		if v != r.Value {
+			kept = append(kept, v)
+		}
+	}
+	d.records[r.Name] = kept
+}
+
 func (d *dns) setDown(name string, down bool) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -118,7 +130,7 @@ func TestVerifyingDomains(t *testing.T) {
 		t.Fatalf("adding %s: %d %+v", name, code, d)
 	}
 	for _, bad := range []string{"nope", "1.2.3.4", "-acme.example", "acme..example", "acme.example-", "a_b.example",
-		"bücher.example", strings.Repeat("a", 64) + ".example", name} {
+		"bü cher.example", strings.Repeat("a", 64) + ".example", name, strings.ToUpper(name) + "."} {
 		if code, _ := a.addDomain(alice, acme, bad); code != 422 {
 			t.Errorf("adding %q: %d, want 422", bad, code)
 		}

@@ -76,6 +76,11 @@ const (
 	DomainAdded    = "workspace.domain.added"
 	DomainVerified = "workspace.domain.verified"
 	DomainRemoved  = "workspace.domain.removed"
+	// DomainCheckFailed is a verified domain's record not found by a check, the first time in a row; DomainUnverified
+	// is it no longer verified: gone for long enough, or taken by a workspace that proved it controls the domain while
+	// its record was gone. Neither has an actor: the platform did it.
+	DomainCheckFailed = "workspace.domain.check_failed"
+	DomainUnverified  = "workspace.domain.unverified"
 	// The team actions are a workspace's teams changing: one made, renamed (its name or slug) or deleted, and who's
 	// in one, with what role.
 	TeamCreated           = "workspace.team.created"
