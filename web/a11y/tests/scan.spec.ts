@@ -133,6 +133,6 @@ async function open(tab: Tab, page: Page) {
 async function openDialog(tab: Tab, page: Page) {
   if (!page.open) return;
   await tab.getByRole("button", { name: page.open, exact: true }).click();
-  await expect(tab.locator("[data-slot=dialog-content][data-open]")).toBeVisible();
+  await expect(tab.locator(":is([data-slot=dialog-content], [data-slot=sheet-content])[data-open]")).toBeVisible();
   await tab.waitForLoadState("networkidle");
 }

@@ -7,9 +7,222 @@ package store
 
 import (
 	"context"
+	"time"
 
 	"uuid"
 )
+
+const addMessage = `-- name: AddMessage :one
+INSERT INTO ai.messages (conversation_id, role, blocks, raw)
+SELECT c.id, $1, $2, $3::jsonb
+FROM ai.conversations c WHERE c.id = $4 AND c.user_id = $5
+RETURNING tenant_id, id, conversation_id, role, blocks, raw, created_at
+`
+
+type AddMessageParams struct {
+	Role           string
+	Blocks         []byte
+	Raw            []byte
+	ConversationID uuid.UUID
+	UserID         uuid.UUID
+}
+
+func (q *Queries) AddMessage(ctx context.Context, arg AddMessageParams) (AiMessage, error) {
+	row := q.db.QueryRow(ctx, addMessage,
+		arg.Role,
+		arg.Blocks,
+		arg.Raw,
+		arg.ConversationID,
+		arg.UserID,
+	)
+	var i AiMessage
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.ConversationID,
+		&i.Role,
+		&i.Blocks,
+		&i.Raw,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const addUsage = `-- name: AddUsage :exec
+INSERT INTO ai.usage (user_id, conversation_id, model, input_tokens, output_tokens, cache_read_tokens,
+                      cache_write_tokens, cost_micros, metered)
+VALUES ($1, $2, $3, $4, $5, $6, $7,
+        $8, $9)
+`
+
+type AddUsageParams struct {
+	UserID           uuid.UUID
+	ConversationID   *uuid.UUID
+	Model            string
+	InputTokens      int64
+	OutputTokens     int64
+	CacheReadTokens  int64
+	CacheWriteTokens int64
+	CostMicros       int64
+	Metered          bool
+}
+
+func (q *Queries) AddUsage(ctx context.Context, arg AddUsageParams) error {
+	_, err := q.db.Exec(ctx, addUsage,
+		arg.UserID,
+		arg.ConversationID,
+		arg.Model,
+		arg.InputTokens,
+		arg.OutputTokens,
+		arg.CacheReadTokens,
+		arg.CacheWriteTokens,
+		arg.CostMicros,
+		arg.Metered,
+	)
+	return err
+}
+
+const chargeLimit = `-- name: ChargeLimit :one
+WITH expired AS (
+  DELETE FROM ai.limits
+  WHERE key IN (SELECT e.key FROM ai.limits e
+                WHERE e.full_at < now() AND e.key <> $1
+                ORDER BY e.full_at LIMIT 10 FOR UPDATE SKIP LOCKED)
+)
+INSERT INTO ai.limits AS l (key, full_at)
+VALUES ($1, now() + make_interval(secs => $2::float8))
+ON CONFLICT (tenant_id, key) DO UPDATE
+SET full_at = greatest(l.full_at, now()) + make_interval(secs => $2::float8)
+WHERE greatest(l.full_at, now()) + make_interval(secs => $2::float8)
+      <= now() + make_interval(secs => $3::float8)
+RETURNING l.full_at
+`
+
+type ChargeLimitParams struct {
+	Key             []byte
+	IntervalSeconds float64
+	WindowSeconds   float64
+}
+
+// One message against a limit, by the generic cell rate algorithm (limits.go); refused, no row.
+func (q *Queries) ChargeLimit(ctx context.Context, arg ChargeLimitParams) (time.Time, error) {
+	row := q.db.QueryRow(ctx, chargeLimit, arg.Key, arg.IntervalSeconds, arg.WindowSeconds)
+	var full_at time.Time
+	err := row.Scan(&full_at)
+	return full_at, err
+}
+
+const conversation = `-- name: Conversation :one
+SELECT tenant_id, id, user_id, purpose, title, created_at, updated_at FROM ai.conversations WHERE id = $1 AND user_id = $2
+`
+
+type ConversationParams struct {
+	ID     uuid.UUID
+	UserID uuid.UUID
+}
+
+func (q *Queries) Conversation(ctx context.Context, arg ConversationParams) (AiConversation, error) {
+	row := q.db.QueryRow(ctx, conversation, arg.ID, arg.UserID)
+	var i AiConversation
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.UserID,
+		&i.Purpose,
+		&i.Title,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const conversations = `-- name: Conversations :many
+SELECT tenant_id, id, user_id, purpose, title, created_at, updated_at FROM ai.conversations
+WHERE user_id = $1 AND ($2::uuid IS NULL OR id < $2::uuid)
+ORDER BY id DESC
+LIMIT $3
+`
+
+type ConversationsParams struct {
+	UserID   uuid.UUID
+	After    *uuid.UUID
+	RowLimit int32
+}
+
+// The person's conversations, newest first, a page at a time: those after the cursor's (keyset pagination).
+func (q *Queries) Conversations(ctx context.Context, arg ConversationsParams) ([]AiConversation, error) {
+	rows, err := q.db.Query(ctx, conversations, arg.UserID, arg.After, arg.RowLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []AiConversation
+	for rows.Next() {
+		var i AiConversation
+		if err := rows.Scan(
+			&i.TenantID,
+			&i.ID,
+			&i.UserID,
+			&i.Purpose,
+			&i.Title,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const createConversation = `-- name: CreateConversation :one
+
+INSERT INTO ai.conversations (user_id, purpose, title) VALUES ($1, $2, $3)
+RETURNING tenant_id, id, user_id, purpose, title, created_at, updated_at
+`
+
+type CreateConversationParams struct {
+	UserID  uuid.UUID
+	Purpose string
+	Title   string
+}
+
+// Conversations (conversations.go). Every query names the person: a conversation is theirs alone, so another's, in
+// the same workspace, is as missing as another workspace's.
+func (q *Queries) CreateConversation(ctx context.Context, arg CreateConversationParams) (AiConversation, error) {
+	row := q.db.QueryRow(ctx, createConversation, arg.UserID, arg.Purpose, arg.Title)
+	var i AiConversation
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.UserID,
+		&i.Purpose,
+		&i.Title,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const deleteConversation = `-- name: DeleteConversation :execrows
+DELETE FROM ai.conversations WHERE id = $1 AND user_id = $2
+`
+
+type DeleteConversationParams struct {
+	ID     uuid.UUID
+	UserID uuid.UUID
+}
+
+func (q *Queries) DeleteConversation(ctx context.Context, arg DeleteConversationParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteConversation, arg.ID, arg.UserID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
 
 const getPolicy = `-- name: GetPolicy :one
 SELECT tenant_id, assistant_enabled, updated_by, updated_at FROM ai.policies
@@ -26,6 +239,71 @@ func (q *Queries) GetPolicy(ctx context.Context) (AiPolicy, error) {
 		&i.UpdatedAt,
 	)
 	return i, err
+}
+
+const limitRetryAfter = `-- name: LimitRetryAfter :one
+SELECT greatest(1, ceil(extract(epoch FROM full_at - now())
+                        + $1::float8 - $2::float8))::integer
+FROM ai.limits WHERE key = $3
+`
+
+type LimitRetryAfterParams struct {
+	IntervalSeconds float64
+	WindowSeconds   float64
+	Key             []byte
+}
+
+// How many seconds until a refused limit allows one more: at least 1.
+func (q *Queries) LimitRetryAfter(ctx context.Context, arg LimitRetryAfterParams) (int32, error) {
+	row := q.db.QueryRow(ctx, limitRetryAfter, arg.IntervalSeconds, arg.WindowSeconds, arg.Key)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const messages = `-- name: Messages :many
+SELECT tenant_id, id, conversation_id, role, blocks, raw, created_at FROM (
+  SELECT m.tenant_id, m.id, m.conversation_id, m.role, m.blocks, m.raw, m.created_at FROM ai.messages m
+  JOIN ai.conversations c ON c.tenant_id = m.tenant_id AND c.id = m.conversation_id
+  WHERE m.conversation_id = $1 AND c.user_id = $2
+  ORDER BY m.id DESC
+  LIMIT $3
+) last ORDER BY id
+`
+
+type MessagesParams struct {
+	ConversationID uuid.UUID
+	UserID         uuid.UUID
+	RowLimit       int32
+}
+
+// A conversation's messages, oldest first: the person's own conversation alone. At most the last @row_limit.
+func (q *Queries) Messages(ctx context.Context, arg MessagesParams) ([]AiMessage, error) {
+	rows, err := q.db.Query(ctx, messages, arg.ConversationID, arg.UserID, arg.RowLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []AiMessage
+	for rows.Next() {
+		var i AiMessage
+		if err := rows.Scan(
+			&i.TenantID,
+			&i.ID,
+			&i.ConversationID,
+			&i.Role,
+			&i.Blocks,
+			&i.Raw,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const setPolicy = `-- name: SetPolicy :one
@@ -50,4 +328,22 @@ func (q *Queries) SetPolicy(ctx context.Context, arg SetPolicyParams) (AiPolicy,
 		&i.UpdatedAt,
 	)
 	return i, err
+}
+
+const touchConversation = `-- name: TouchConversation :exec
+UPDATE ai.conversations
+SET updated_at = now(), title = CASE WHEN title = '' THEN $1 ELSE title END
+WHERE id = $2 AND user_id = $3
+`
+
+type TouchConversationParams struct {
+	Title  string
+	ID     uuid.UUID
+	UserID uuid.UUID
+}
+
+// Marks the conversation used, and gives it a title from its first message if it has none.
+func (q *Queries) TouchConversation(ctx context.Context, arg TouchConversationParams) error {
+	_, err := q.db.Exec(ctx, touchConversation, arg.Title, arg.ID, arg.UserID)
+	return err
 }

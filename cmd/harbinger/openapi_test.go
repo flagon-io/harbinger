@@ -61,6 +61,9 @@ func TestOpenAPIHouseRules(t *testing.T) {
 
 // postsWithoutKeys are the POSTs that don't take an Idempotency-Key, and why.
 var postsWithoutKeys = map[string]bool{
+	// Its answer is a stream, the assistant's reply as it's written, which a key can't keep to replay; and a retry is
+	// another message in the conversation, the person's to send, counted against their limit.
+	"create-conversation-message": true,
 	// Its answer carries a session's token, which a key would keep, to replay; and a retried sign-in is harmless: it
 	// starts another session.
 	"create-session": true,

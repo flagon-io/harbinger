@@ -2,9 +2,10 @@ import type { Metadata } from "next";
 
 import { SettingsSection } from "@harbinger/ui/components/settings-section";
 
-import { api, type Member, workspaceBySlug } from "@/lib/api";
+import { aiPolicy, api, type Member, workspaceBySlug } from "@/lib/api";
 import { can } from "@/lib/workspaces";
 
+import { AssistantSwitch } from "../../_assistant/assistant-switch";
 import { MembersOnly } from "../../members-only";
 import { DangerZone } from "../danger-zone";
 import { GeneralHeader } from "../general-header";
@@ -37,6 +38,7 @@ async function General({ slug }: { slug: Promise<string> }) {
     const members = await api<Member[]>("GET", `/workspaces/${workspace.id}/members?limit=100`);
     candidates = members.ok ? members.data.filter((m) => m.role !== "owner") : undefined;
   }
+  const policy = await aiPolicy(workspace.id);
   return (
     <>
       <GeneralHeader />
@@ -52,6 +54,26 @@ async function General({ slug }: { slug: Promise<string> }) {
         >
           <WorkspaceForm workspace={workspace} />
         </SettingsSection>
+        {policy.ok && policy.data.provider_configured && (
+          <SettingsSection
+            id="assistant"
+            title="Ask, the assistant"
+            description={
+              workspace.role === "owner"
+                ? "Ask helps everyone in the workspace get set up, and answers questions about Harbinger. Turned off, nothing of the workspace is sent to a model provider."
+                : `Ask is ${policy.data.assistant_enabled ? "on" : "off"} for everyone in the workspace. Only its owners turn it on or off.`
+            }
+          >
+            {workspace.role === "owner" && (
+              <div className="flex items-center gap-3">
+                <AssistantSwitch workspaceId={workspace.id} enabled={policy.data.assistant_enabled} />
+                <span aria-hidden="true" className="text-sm">
+                  Ask for everyone in the workspace
+                </span>
+              </div>
+            )}
+          </SettingsSection>
+        )}
         <DangerZone workspace={workspace} candidates={candidates} />
       </div>
     </>

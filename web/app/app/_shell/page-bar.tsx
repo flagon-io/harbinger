@@ -9,13 +9,25 @@ import { SidebarTrigger } from "@harbinger/ui/components/ui/sidebar";
 // opens the sidebar's sheet, then where you are (children, the breadcrumbs), and at the far end, always, your account
 // (AccountButton, streamed in). On a desktop the sidebar collapses from its foot (CollapseButton). The breadcrumbs
 // shrink and cut short before the account or the sidebar's button ever move, so neither is pushed off a phone's row.
-export function PageBar({ account, children }: { account: ReactNode; children: ReactNode }) {
+// actions, before the account, are the page's own: a workspace's Ask button.
+export function PageBar({
+  account,
+  actions,
+  children,
+}: {
+  account: ReactNode;
+  actions?: ReactNode;
+  children: ReactNode;
+}) {
   return (
     <header className="flex h-header-row shrink-0 items-center gap-2 border-b px-4 md:px-6">
       <SidebarTrigger className="-ms-2.5 size-11 md:hidden" />
       <Separator orientation="vertical" className="me-1 md:hidden data-vertical:h-4 data-vertical:self-center" />
       <div className="flex min-w-0 flex-1">{children}</div>
-      <div className="flex shrink-0 items-center">{account}</div>
+      <div className="flex shrink-0 items-center">
+        {actions}
+        {account}
+      </div>
     </header>
   );
 }

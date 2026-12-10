@@ -7,3 +7,73 @@ INSERT INTO ai.policies (assistant_enabled, updated_by) VALUES (@assistant_enabl
 ON CONFLICT (tenant_id) DO UPDATE SET assistant_enabled = EXCLUDED.assistant_enabled,
   updated_by = EXCLUDED.updated_by, updated_at = now()
 RETURNING *;
+
+-- Conversations (conversations.go). Every query names the person: a conversation is theirs alone, so another's, in
+-- the same workspace, is as missing as another workspace's.
+
+-- name: CreateConversation :one
+INSERT INTO ai.conversations (user_id, purpose, title) VALUES (@user_id, @purpose, @title)
+RETURNING *;
+
+-- name: Conversation :one
+SELECT * FROM ai.conversations WHERE id = @id AND user_id = @user_id;
+
+-- name: Conversations :many
+-- The person's conversations, newest first, a page at a time: those after the cursor's (keyset pagination).
+SELECT * FROM ai.conversations
+WHERE user_id = @user_id AND (sqlc.narg(after)::uuid IS NULL OR id < sqlc.narg(after)::uuid)
+ORDER BY id DESC
+LIMIT @row_limit;
+
+-- name: TouchConversation :exec
+-- Marks the conversation used, and gives it a title from its first message if it has none.
+UPDATE ai.conversations
+SET updated_at = now(), title = CASE WHEN title = '' THEN @title ELSE title END
+WHERE id = @id AND user_id = @user_id;
+
+-- name: DeleteConversation :execrows
+DELETE FROM ai.conversations WHERE id = @id AND user_id = @user_id;
+
+-- name: AddMessage :one
+INSERT INTO ai.messages (conversation_id, role, blocks, raw)
+SELECT c.id, @role, @blocks, sqlc.narg(raw)::jsonb
+FROM ai.conversations c WHERE c.id = @conversation_id AND c.user_id = @user_id
+RETURNING *;
+
+-- name: Messages :many
+-- A conversation's messages, oldest first: the person's own conversation alone. At most the last @row_limit.
+SELECT * FROM (
+  SELECT m.* FROM ai.messages m
+  JOIN ai.conversations c ON c.tenant_id = m.tenant_id AND c.id = m.conversation_id
+  WHERE m.conversation_id = @conversation_id AND c.user_id = @user_id
+  ORDER BY m.id DESC
+  LIMIT @row_limit
+) last ORDER BY id;
+
+-- name: AddUsage :exec
+INSERT INTO ai.usage (user_id, conversation_id, model, input_tokens, output_tokens, cache_read_tokens,
+                      cache_write_tokens, cost_micros, metered)
+VALUES (@user_id, @conversation_id, @model, @input_tokens, @output_tokens, @cache_read_tokens, @cache_write_tokens,
+        @cost_micros, @metered);
+
+-- name: ChargeLimit :one
+-- One message against a limit, by the generic cell rate algorithm (limits.go); refused, no row.
+WITH expired AS (
+  DELETE FROM ai.limits
+  WHERE key IN (SELECT e.key FROM ai.limits e
+                WHERE e.full_at < now() AND e.key <> sqlc.arg(key)
+                ORDER BY e.full_at LIMIT 10 FOR UPDATE SKIP LOCKED)
+)
+INSERT INTO ai.limits AS l (key, full_at)
+VALUES (sqlc.arg(key), now() + make_interval(secs => sqlc.arg(interval_seconds)::float8))
+ON CONFLICT (tenant_id, key) DO UPDATE
+SET full_at = greatest(l.full_at, now()) + make_interval(secs => sqlc.arg(interval_seconds)::float8)
+WHERE greatest(l.full_at, now()) + make_interval(secs => sqlc.arg(interval_seconds)::float8)
+      <= now() + make_interval(secs => sqlc.arg(window_seconds)::float8)
+RETURNING l.full_at;
+
+-- name: LimitRetryAfter :one
+-- How many seconds until a refused limit allows one more: at least 1.
+SELECT greatest(1, ceil(extract(epoch FROM full_at - now())
+                        + sqlc.arg(interval_seconds)::float8 - sqlc.arg(window_seconds)::float8))::integer
+FROM ai.limits WHERE key = sqlc.arg(key);

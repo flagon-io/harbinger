@@ -16,11 +16,14 @@ every change follows are in [AGENTS.md](../../AGENTS.md); the rest is here:
 | [Objects and fields](objects-and-fields.md)              | The design for the data model: objects, field types, custom fields, versioned configuration.    |
 | [A record's life](records-life.md)                       | The design for history, the timeline, comments, tasks, files and tags on any record.            |
 | [Workflows and automation](workflows.md)                 | The design for automation: triggers, conditions, steps, durable runs, and the builder.          |
+| [Approvals](approvals.md)                                | The design for sign-off: requests, policies, approvers, delegation, deadlines, the trail.       |
+| [Notifications](notifications.md)                        | The design for telling members: the inbox in real time, email, digests, choices, mentions.      |
 | [Deployment](deployment.md)                              | The environments, shipping to them, the images, and rolling back.                               |
 | [Apps, authorization and MCP](apps.md)                   | How apps reach a person's workspaces, by OAuth and the MCP server, what grows from it, and why. |
 | [The marketplace](marketplace.md)                        | How apps are listed, found and installed, and how Harbinger's own apps are apps like any other. |
 | [Workspaces and their members](workspaces.md)            | How a workspace works for a team: roles, invitations, members and settings.                     |
 | [Verified domains and single sign-on](single-sign-on.md) | How a workspace proves a domain, what it unlocks, and the design for single sign-on.            |
+| [The routing engine](routing.md)                         | How stops are ordered and assigned to vehicles: our model, the engine, its fallback, settings.  |
 | [Secrets at rest](secrets.md)                            | How secrets kept for use are sealed, the install's keys, rotating them, and re-sealing.         |
 | [Billing and entitlements](billing.md)                   | Billing on or off, entitlements, the payment provider, and how an invoice is worked out.        |
 | [Operators and the console](operators.md)                | Who runs an install, the console they run it from, and what they may see and do.                |

@@ -46,6 +46,8 @@ type (
 	custRole      struct{}
 	pipeline      struct{}
 	deal          struct{}
+	conversation  struct{}
+	message       struct{}
 )
 
 func (user) prefix() string          { return "user" }
@@ -88,6 +90,8 @@ func (place) prefix() string         { return "place" }
 func (custRole) prefix() string      { return "custrole" }
 func (pipeline) prefix() string      { return "pipeline" }
 func (deal) prefix() string          { return "deal" }
+func (conversation) prefix() string  { return "conv" }
+func (message) prefix() string       { return "msg" }
 
 // The ID types, one for each kind.
 type (
@@ -171,6 +175,10 @@ type (
 	PipelineID = ID[pipeline]
 	// DealID is an ID starting deal_.
 	DealID = ID[deal]
+	// ConversationID is an ID starting conv_.
+	ConversationID = ID[conversation]
+	// MessageID is an ID starting msg_.
+	MessageID = ID[message]
 )
 
 // Type is a type of ID: its prefix, and what it identifies.
@@ -221,4 +229,6 @@ var Types = []Type{
 	{"custrole", "A contact's role on a customer: billing, primary and the like."},
 	{"pipeline", "A sales pipeline: the stages its deals move through."},
 	{"deal", "A deal in a sales pipeline."},
+	{"conv", "A person's conversation with the assistant, in a workspace."},
+	{"msg", "One message in a conversation with the assistant."},
 }

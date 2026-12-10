@@ -19,11 +19,12 @@ every person in an audience, are workflows on the same engine, drawn on a canvas
 
 ## The decisions
 
-1. **One service, `automation`,** owns workflows, their versions, runs, schedules and approvals. It's a service like any
-   other: its own schema, its tables tenant-owned under forced row-level security, other services reached only through
-   their clients.
-2. **Definitions are configuration data**: a draft people edit, and versions published from it, immutable, which runs
-   pin. Nothing in a definition is code ([versions](#versions-and-definitions)).
+1. **One service, `automation`,** owns workflows' drafts, runs, schedules and [approvals](approvals.md). It's a
+   service like any other: its own schema, its tables tenant-owned under forced row-level security, other services
+   reached only through their clients.
+2. **Definitions are configuration data**: a draft people edit, and versions published from it as definitions of kind
+   `workflow` in `objects`' configuration revisions, immutable, which runs pin. Nothing in a definition is code
+   ([versions](#versions-and-definitions)).
 3. **Triggers come from the event spine and from time.** `automation` follows every producer's log as any follower
    does, and starts runs in the transaction that advances its cursor; schedules and dates are jobs
    ([triggers](#triggers)).
@@ -97,19 +98,24 @@ A workflow's definition is JSON, against a schema `automation` versions (`schema
 }
 ```
 
-- **A draft, then versions.** Each workflow has one draft, edited freely and saved as people work. Publishing checks the
-  draft and stores it as the next version: numbered, immutable, with who published it and when. The database refuses an
-  update to a version (a trigger, and no `UPDATE` grant on its table), so a version is what it was when a run started.
+- **A draft, then versions.** Each workflow has one draft, `automation`'s, edited freely and saved as people work.
+  Publishing checks the draft and writes it as a definition of kind `workflow` in a
+  [configuration revision](objects-and-fields.md#configuration-is-versioned-data), the workspace's one store of
+  versioned configuration: its version is numbered and never changed there, with the revision that made it and who.
+  `automation` keeps a copy of each version it runs, filled from `configuration.revision.published` and never updated,
+  so a version is what it was when a run started.
 - **Checked when published.** Every object, field, event type, action, member, team, role, template and expression it
   names must exist and be reachable by the workflow's role; every step's input must match its action's schema; keys are
   unique; a branch's steps are reachable. A draft that fails says where, step by step, and can't be published.
-- **Runs pin their version.** A run uses the version it started on, to its end, however many are published while it
-  waits. A new version applies to runs started after it.
-- **Rolling back** is publishing an older version's definition again, as a new version. History only grows.
+- **Runs pin their version.** A run records the workflow's version and the workspace's configuration revision it
+  started on, reads the objects and fields it names as of that revision, and uses that version to its end, however
+  many are published while it waits. A new version applies to runs started after it.
+- **Rolling back** is publishing an older version's definition again, as a new version, or reverting the workspace's
+  configuration to a revision. History only grows.
 - **Turning off** stops new runs; runs in flight finish on their version, or are cancelled together by choice.
-- **A set, with everything else.** Workflows export and import with the workspace's other definitions, as the
-  [definitions contract](#what-we-need-from-the-other-designs) sets it, so a sandbox, a configured app and a template
-  for a kind of business carry them like objects and fields.
+- **A set, with everything else.** Being definitions, workflows export and import with the workspace's others, in
+  the same revisions, so a sandbox, a configured app and a template for a kind of business carry them like objects
+  and fields.
 - **Owned by a workspace or an app.** A configured app's workflows are installed with it (`source: app`), read-only in
   the workspace, upgraded with the app: runs keep their version, and a workspace that wants its own copy duplicates one.
 
@@ -204,7 +210,7 @@ An app contributes triggers by registering its event types, nothing else:
 | `request`  | Calls a URL, through the guarded fetcher, with a credential from the workspace's vault.                                                        |
 | `message`  | Sends a message to an endpoint outside, through `messaging`, past the contact gate.                                                            |
 | `notify`   | Notifies members, teams or roles, through `notifications`.                                                                                     |
-| `approval` | Asks for approval and waits for the decision.                                                                                                  |
+| `approval` | Asks for [approval](approvals.md#the-approval-as-a-workflow-step) and waits for the decision.                                                  |
 | `ai`       | Classifies, extracts, summarizes or drafts, on `ai`.                                                                                           |
 | `wait`     | For a duration, until a time, or until an event, with a timeout.                                                                               |
 | `branch`   | If, else if, else; or a switch on a value.                                                                                                     |
@@ -331,8 +337,8 @@ API and MCP tokens use `automation:read` and `automation:write`.
 
 | Table               | Holds                                                                                                           |
 | ------------------- | --------------------------------------------------------------------------------------------------------------- |
-| `workflows`         | Name, owner, state, source (workspace or app), the current version, the draft.                                  |
-| `workflow_versions` | Each published version: number, definition, schema version, role, who published it and when. Never updated.     |
+| `workflows`         | Name, owner, state, source (workspace or app), the current version (in `objects`), the draft.                   |
+| `workflow_versions` | A copy of each published version `automation` runs, from `objects`' revisions: never updated.                   |
 | `triggers`          | The index of enabled versions' triggers by event type, rebuilt on publish.                                      |
 | `runs`              | Live runs: queued, running, waiting, held. Small: a run leaves it when it ends.                                 |
 | `run_steps`         | Each live run's steps: path (key and iteration), state, attempts, input, output, error, `request_id`.           |
@@ -462,18 +468,18 @@ permissions as a person.
 
 ## What we need from the other designs
 
-| From                                  | What                                                                                                                                                                                                                                                      |
-| ------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| The event spine ([events](events.md)) | A follower of every producer's public types. An actor kind `workflow`, carrying the run and its depth, set by the dispatcher. Change events carrying a record's filterable fields after the change and the changed ones before, restricted ones redacted. |
-| Objects and fields                    | Each object's operations named in its registry entry. Date and status fields; `record.stage_changed`. The definitions contract: versioned, immutable once published, exported and imported as a set, which workflows follow.                              |
-| Permissions                           | Roles a workflow can hold, checked against its publisher's; `automation.workflows:write` and `:publish`; the record level applying to the workflow principal as to a person.                                                                              |
-| The filter language                   | An evaluator in Go over a JSON document, beside the compiler to SQL, with the same operators and relative dates; the expression language for values; `internal/template` for text.                                                                        |
-| [A record's life](records-life.md)    | Tasks (`POST /workspaces/{workspaceId}/tasks`, as [its design](records-life.md#tasks) has it), comments and the timeline as operations opted in as tools; a run's changes in the record's history as the workflow.                                        |
-| The AI service                        | An internal operation for the four tasks, answering against a schema, metered on the workspace's model; the AI policy saying whether workflows may use AI.                                                                                                |
-| Compliance's rules engine             | `messaging`'s gate answering sent, held or refused with its rule versions, and `message.sent` when a held one goes; the decision log for AI steps; privacy requests reaching `automation`.                                                                |
-| Billing                               | `Record` for runs; events for a workspace's ceiling reached, its new month and billing set up; `automations_at_once` through its client.                                                                                                                  |
-| Apps                                  | `manifest_version` 2: `triggers`, tools' `output_schema` and `timeout`, and workflows in a configured app's definitions; `POST .../app-events`.                                                                                                           |
-| Approvals and notifications           | The `approval` and `notify` steps: their designs are `automation`'s approvals and the `notifications` service.                                                                                                                                            |
+| From                                  | What                                                                                                                                                                                                                                                                                                                           |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| The event spine ([events](events.md)) | A follower of every producer's public types. An actor kind `workflow`, carrying the run and its depth, set by the dispatcher. Change events carrying a record's filterable fields after the change and the changed ones before, restricted ones redacted.                                                                      |
+| Objects and fields                    | Each object's operations named in its registry entry. Date and status fields; `record.stage_changed`. Definitions of kind `workflow` in configuration revisions ([configuration](objects-and-fields.md#configuration-is-versioned-data)), and `configuration.revision.published`, from which `automation` copies each version. |
+| Permissions                           | Roles a workflow can hold, checked against its publisher's; `automation.workflows:write` and `:publish`; the record level applying to the workflow principal as to a person.                                                                                                                                                   |
+| The filter language                   | An evaluator in Go over a JSON document, beside the compiler to SQL, with the same operators and relative dates; the expression language for values; `internal/template` for text.                                                                                                                                             |
+| [A record's life](records-life.md)    | Tasks (`POST /workspaces/{workspaceId}/tasks`, as [its design](records-life.md#tasks) has it), comments and the timeline as operations opted in as tools; a run's changes in the record's history as the workflow.                                                                                                             |
+| The AI service                        | An internal operation for the four tasks, answering against a schema, metered on the workspace's model; the AI policy saying whether workflows may use AI.                                                                                                                                                                     |
+| Compliance's rules engine             | `messaging`'s gate answering sent, held or refused with its rule versions, and `message.sent` when a held one goes; the decision log for AI steps; privacy requests reaching `automation`.                                                                                                                                     |
+| Billing                               | `Record` for runs; events for a workspace's ceiling reached, its new month and billing set up; `automations_at_once` through its client.                                                                                                                                                                                       |
+| Apps                                  | `manifest_version` 2: `triggers`, tools' `output_schema` and `timeout`, and workflows in a configured app's definitions; `POST .../app-events`.                                                                                                                                                                                |
+| Approvals and notifications           | The `approval` step, as [approvals](approvals.md#the-approval-as-a-workflow-step) designs it, and the `notify` step, on [notifications](notifications.md#sending-one).                                                                                                                                                         |
 
 ## Observability
 
