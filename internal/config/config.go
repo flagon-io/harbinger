@@ -183,6 +183,8 @@ var takes = map[string]string{
 		"postgres://harbinger_app:password@db.example.com:5432/harbinger",
 	"DATABASE_OWNER_URL": "the owner role's connection string, straight to Postgres, such as " +
 		"postgres://harbinger_owner:password@db.example.com:5432/harbinger",
+	"DATABASE_DIRECT_URL": "the app role's connection string straight to Postgres, never through a pooler, for " +
+		"LISTEN alone, such as postgres://harbinger_app:password@db.example.com:5432/harbinger",
 	"MAIL_FROM":             "the address email is from, such as \"Harbinger <hello@example.com>\"",
 	"POSTHOG_HOST":          "PostHog's origin, such as https://us.i.posthog.com",
 	"PWNED_PASSWORDS_URL":   "Pwned Passwords' origin, https://api.pwnedpasswords.com",

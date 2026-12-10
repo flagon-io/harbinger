@@ -8,7 +8,8 @@ owner: "@syntaqx"
 reviewed: 2026-12-09
 ---
 
-This is a design: nothing here is built yet. It's the event spine from
+This is the event spine, built a step at a time by [the delivery plan](#delivery-plan): what each step built is said
+where it's described, and what isn't yet is the design it follows. It's the event spine from
 [the foundation's designs](open-work.md#the-foundations-designs), and it follows
 [the event model](../product/universal-capabilities.md#the-event-model) the product chose. Every rule in
 [AGENTS.md](../../AGENTS.md) applies; this page says how a change's consequences leave its transaction, and why.
@@ -144,9 +145,12 @@ func New(pool *pgxpool.Pool, schema string, handlers map[string]Handler, opts ..
 func (b *Box) Run(ctx context.Context) // the sweep, until ctx ends; started with the service's background work
 ```
 
-`internal/database`'s transactions gain the after-commit hook this needs: the `pgx.Tx` that `InTenant`, `AsUser` and
-`InTx` hand their function is ours, wrapping pgx's, with `OnCommit(func())` (a savepoint's hooks join its root's). A
-hook runs after a successful commit and never after a rollback.
+`internal/database`'s transactions carry the after-commit hook this needs (built): the `pgx.Tx` that `InTx`,
+`InTenant`, `AsUser` and `AsWorker` hand their function is ours, wrapping pgx's, and `database.OnCommit(tx, fn)` runs
+`fn` once it commits. A savepoint's hooks join its parent's when it's released and go with it when it's rolled back,
+and a transaction of ours opened inside another is a savepoint of it. A hook runs after a successful commit and never
+after a rollback; one on a transaction begun straight from a pool is refused (`database.ErrNoHooks`), so nothing is
+written where its fast path can't run.
 
 ### Delivering it
 
@@ -584,8 +588,9 @@ which costs one long poll each.
 
 ### The worker reads across workspaces
 
-The outbox, the event outbox, the log, the dead letters and the jobs hold workspaces' data, so they're under row-level
-security, enabled and forced, like every tenant-owned table. A request's transaction sees only its workspace's rows.
+The outbox, the event outbox, the log and the dead letters hold workspaces' data, so they're under row-level
+security, enabled and forced, like every tenant-owned table. (A job's payload holds IDs alone, and the jobs table no
+`tenant_id`: a handler reads and writes its workspace's rows in `database.InTenant`.) A request's transaction sees only its workspace's rows.
 But the relay, the sweeps and the feed work across workspaces by nature, so these tables, and only these, have a
 second way in: a transaction that declares itself the service's **worker**.
 
@@ -603,11 +608,14 @@ CREATE POLICY platform ON <schema>.outbox
   END);
 ```
 
-- `database.AsWorker(ctx, db, schema, fn)` sets `app.worker` with `SET LOCAL`, so it ends with the transaction and
-  never reaches the pooler's next client. Only `internal/outbox`, `internal/events` and `internal/jobs` may call it:
-  the boundaries test fails any other caller.
-- `harbinger migrate` refuses a policy naming `app.worker` on any table but these, by name, so a service's own tables
-  can't gain the way in.
+- `database.AsWorker(ctx, db, schema, fn)` (built) sets `app.worker` with `set_config(..., true)`, so it ends with the
+  transaction and never reaches the pooler's next client, and only to a service's schema name. Only `internal/outbox`,
+  `internal/events` and `internal/jobs` may call it: [`internal/service`'s boundaries test](../../internal/service/boundaries_test.go)
+  fails any other caller, and any `TRUNCATE` outside `internal/events`.
+- `harbinger migrate` (built) refuses a policy naming `app.worker` on any table but these (`database.WorkerTables`,
+  and the partitions of the log), or comparing it to another schema than the table's own, so a service's own tables
+  can't gain the way in. The template above is `database.WorkerTables`' documentation; a component's migration makes
+  it with its schema's name, which it reads as it runs (`current_schema()`).
 - A request in a workspace never sees another's rows, nor the service's own rows that belong to no workspace (a sign-in
   code's email in identity), and a transaction with no workspace never sees a workspace's.
 - A follower applies each event in that event's workspace, under its own tables' ordinary policies, so a payload can
@@ -630,10 +638,12 @@ holds today ([data](architecture.md#data)) holds for all of this:
 | `LISTEN`                            | A session of its own, one per process, listening on its services' channels                                        | Direct (`DATABASE_DIRECT_URL`)              |
 | Migrations                          | goose's session lock, long DDL                                                                                    | Direct, as the owner (`DATABASE_OWNER_URL`) |
 
-- **`DATABASE_DIRECT_URL`** is the app role at the database's own host, used for `LISTEN` alone (and, split, a
-  service's `<NAME>_DATABASE_DIRECT_URL` beside its `<NAME>_DATABASE_URL`). It's required outside `APP_ENV=local`, and
-  the API refuses to start if it names the pooler's host (`database.HostKind`), so a `LISTEN` can't silently stop
-  hearing behind a pooler. Locally it defaults to compose's Postgres.
+- **`DATABASE_DIRECT_URL`** (built) is the app role at the database's own host, used for `LISTEN` alone (and, for a
+  service with a database of its own, its `<NAME>_DATABASE_DIRECT_URL` beside its `<NAME>_DATABASE_URL`). It's
+  optional while nothing listens, and required outside `APP_ENV=local` wherever a service runs from step 5, which
+  listens: a setting is required when the code that needs it ships. `harbinger serve` refuses to start if it names the
+  pooler's host (`database.HostKind`), so a `LISTEN` can't silently stop hearing behind a pooler. Locally it defaults
+  to compose's Postgres. `harbinger database-hosts` and the `hosting` log line say which kind of host it names.
 - **When it drops,** nothing waits on it: the relay polls every 500 milliseconds and a waiting feed read looks again
   every second, so events are a second later at worst. The listener reconnects with backoff, and every minute it
   notifies itself and replaces a connection that doesn't hear it within 5 seconds, so one that silently stopped
@@ -835,7 +845,7 @@ Each is one pull request, with its tests.
    membership and workspace events.
 5. `feat(events)`: the consumer side: subscriptions, leases, the cursor's compare-and-set, partitions, parking and
    halting, backfill, volatile following, and `harbinger events` (status, reset, dead letters); `LISTEN` on the direct
-   connection.
+   connection, making `DATABASE_DIRECT_URL` required outside local.
 6. `feat(webhooks)`: webhooks as a follower: public types in the registry, deliveries from events, delivery on
    `internal/jobs`; the apps design's data model corrected.
 7. `feat(tenants)`: `workspace.deleted` followed by every service, purge jobs, `workspace_purges` and its check.

@@ -69,15 +69,17 @@ REVOKE ALL ON SCHEMA public FROM PUBLIC;
 ```
 
 Each service makes its own schema as it migrates, and grants the app role what it needs there. The two connection
-strings are the API's `DATABASE_OWNER_URL` and `DATABASE_URL`:
+strings are the API's `DATABASE_OWNER_URL`, `DATABASE_URL` and `DATABASE_DIRECT_URL`:
 
 ```sh
 DATABASE_OWNER_URL=postgres://harbinger_owner:owner-password@db.example.com:5432/harbinger
 DATABASE_URL=postgres://harbinger_app:app-password@db.example.com:5432/harbinger
+DATABASE_DIRECT_URL=postgres://harbinger_app:app-password@db.example.com:5432/harbinger
 ```
 
 Percent-encode any character in a password that's reserved in a URL. `DATABASE_URL` may go through a connection pooler
-in transaction mode; `DATABASE_OWNER_URL` always goes straight to Postgres.
+in transaction mode; `DATABASE_OWNER_URL` and `DATABASE_DIRECT_URL` always go straight to Postgres. Without a pooler,
+`DATABASE_URL` and `DATABASE_DIRECT_URL` are the same.
 
 ## 3. Set the settings
 
@@ -99,6 +101,7 @@ PASSKEY_RP_ID=example.com
 SUDO_GATE=none
 DATABASE_URL=postgres://harbinger_app:…@db.example.com:5432/harbinger
 DATABASE_OWNER_URL=postgres://harbinger_owner:…@db.example.com:5432/harbinger
+DATABASE_DIRECT_URL=postgres://harbinger_app:…@db.example.com:5432/harbinger
 MAIL_FROM=Harbinger <hello@example.com>
 SMTP_URL=smtps://hello%40example.com:…@smtp.example.com
 PWNED_PASSWORDS_URL=https://api.pwnedpasswords.com

@@ -1,18 +1,20 @@
 #!/usr/bin/env bash
-# Points the API's two database secrets at its Managed Postgres cluster, each through the host it needs, without ever
+# Points the API's three database secrets at its Managed Postgres cluster, each through the host it needs, without ever
 # printing a connection string (docs/engineering/deployment.md#3-postgres):
 #
 #   DATABASE_OWNER_URL  the cluster's default user, on the direct host (direct.<cluster>.flympg.net), always: migrations
 #                       take a session's advisory lock and run long DDL, which a pooler in transaction mode breaks.
 #   DATABASE_URL        harbinger_app, on the pooler's host (pgbouncer.<cluster>.flympg.net) once the cluster's plan has
 #                       one, or on the direct host until then: the second argument says which.
+#   DATABASE_DIRECT_URL harbinger_app, on the direct host, always: LISTEN needs a session of its own, which a pooler in
+#                       transaction mode doesn't keep, and serve refuses the pooler's host for it.
 #
 #   scripts/database-secrets.sh staging <cluster-id> pooled
 #   scripts/database-secrets.sh production <cluster-id> direct
 #
 # Each connection string comes from `fly mpg attach`, which reads the user's current password (it never rotates one),
 # stores the string in a scratch secret and prints it. The print is captured, never shown; the scratch secret is
-# removed; the host is rewritten to the one wanted, and the result is imported under its real name. Both are staged
+# removed; the host is rewritten to the one wanted, and the result is imported under its real name. Each is staged
 # (--stage): nothing restarts until `fly secrets deploy --app harbinger-<environment>-api`, or the next deploy.
 # Check where each points afterwards, by kind alone: `fly ssh console --app harbinger-<environment>-api -C
 # "/harbinger database-hosts"`.
@@ -89,5 +91,6 @@ stage() {
 
 stage DATABASE_OWNER_URL direct
 stage DATABASE_URL "$host" harbinger_app
+stage DATABASE_DIRECT_URL direct harbinger_app
 echo "Apply with: fly secrets deploy --app $app"
 echo "Then check: fly ssh console --app $app -C \"/harbinger database-hosts\""

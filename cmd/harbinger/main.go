@@ -120,6 +120,9 @@ type platform struct {
 	identityClient *identityclient.Client
 	// billingClient is tenants' way to the billing service, the same way.
 	billingClient *billingclient.Client
+	// direct are the hosted services' databases straight to Postgres, by pool, for LISTEN alone (loadDirects): empty
+	// where nothing listens.
+	direct directs
 	// gate is the operators' console's gate, which the edge checks every operator operation against: none until
 	// serve loads the install's (SUDO_GATE), and with none, every operator operation is refused.
 	gate *sudogate.Gate
@@ -478,6 +481,69 @@ func openPools(ctx context.Context, getenv func(string) string, env config.Env, 
 	return ps, nil
 }
 
+// directs are the app role's connections straight to Postgres, by pool as pools names them, for what needs a session
+// of its own and nothing else: LISTEN, which a pooler in transaction mode would drop between transactions
+// (docs/engineering/events.md#behind-a-transaction-mode-pooler). Secrets, never printed.
+type directs map[string]string
+
+// loadDirects reads, for each of names with a database of its own, <NAME>_DATABASE_DIRECT_URL, and for the shared
+// database, when any of them has none, DATABASE_DIRECT_URL. None may name the pooler's host: a LISTEN there would
+// stop hearing without a word. Each is optional while nothing listens, and becomes required outside local with the
+// event followers that do (docs/engineering/events.md#delivery-plan): a setting is required when the code that needs
+// it ships. Locally the shared one defaults to compose.yml's Postgres.
+func loadDirects(getenv func(string) string, env config.Env, names []string) (directs, error) {
+	shared := false
+	settings := map[string]string{}
+	for _, name := range names {
+		_, ok, err := config.ServiceDatabase(getenv, name)
+		if err != nil {
+			return nil, err
+		}
+		if ok {
+			settings[name] = config.ServiceSetting(name, "DATABASE_DIRECT_URL")
+		} else {
+			shared = true
+		}
+	}
+	if shared {
+		settings[""] = "DATABASE_DIRECT_URL"
+	}
+	out := directs{}
+	for pool, setting := range settings {
+		local := ""
+		if pool == "" {
+			local = localDirectURL
+		}
+		u := getenv(setting)
+		if u == "" && env == config.EnvLocal {
+			u = local
+		}
+		if u == "" {
+			continue
+		}
+		if kind := database.HostKind(u); kind == database.HostPooled || kind == database.HostUnknown {
+			return nil, fmt.Errorf("%s is %s: it takes the app role's connection straight to Postgres (the "+
+				"direct host), never the pooler's", setting, map[string]string{
+				database.HostPooled: "on the connection pooler's host", database.HostUnknown: "not a Postgres URL"}[kind])
+		}
+		out[pool] = u
+	}
+	return out, nil
+}
+
+// kinds is the kind of host each direct connection names, by its setting, never the URL: for the hosting log line.
+func (d directs) kinds() map[string]string {
+	out := map[string]string{}
+	for pool, u := range d {
+		setting := "DATABASE_DIRECT_URL"
+		if pool != "" {
+			setting = config.ServiceSetting(pool, "DATABASE_DIRECT_URL")
+		}
+		out[setting] = database.HostKind(u)
+	}
+	return out
+}
+
 // hostKinds is the kind of host each pool's URL names (pooled, direct, local or other), never the URL: for the
 // hosting log line.
 func hostKinds(getenv func(string) string, ps pools, env config.Env) map[string]string {
@@ -505,6 +571,9 @@ const localDatabaseURL = "postgres://harbinger_app:harbinger_app@127.0.0.1:6432/
 
 // localOwnerURL is compose.yml's database as the owner, straight to Postgres, as migrations connect hosted.
 const localOwnerURL = "postgres://harbinger_owner:harbinger_owner@127.0.0.1:5432/harbinger"
+
+// localDirectURL is compose.yml's database as the app role, straight to Postgres, past its pooler: where LISTEN goes.
+const localDirectURL = "postgres://harbinger_app:harbinger_app@127.0.0.1:5432/harbinger"
 
 func main() {
 	cmd := "serve"
@@ -770,6 +839,12 @@ func serve(ctx context.Context, getenv func(string) string, args []string, setDe
 		return err
 	}
 	defer func() { _ = tracker.Close() }()
+	// Each hosted service's database straight to Postgres, for LISTEN: read, and its host checked, before anything
+	// connects.
+	direct, err := loadDirects(getenv, cfg.Env, sel.Services)
+	if err != nil {
+		return err
+	}
 	// The hosted services' databases, and the shared one where the API's rate limit, or a service without one of its
 	// own, needs it. Warm: a few connections stay open however quiet it gets, so a request after a quiet spell never
 	// waits for one to open.
@@ -785,6 +860,7 @@ func serve(ctx context.Context, getenv func(string) string, args []string, setDe
 	}
 	p := newPlatformOn(ps, sender, pwned, keys).connect(in)
 	p.gate = gate
+	p.direct = direct
 	// Single sign-on's redirect URI, one for every workspace: the app's /sso/callback.
 	redirect := cfg.Sites.AppURL("/sso/callback")
 	p.identity.WithAvatars(avatars).WithLayout(layout).WithRedirectURI(redirect)
@@ -810,7 +886,7 @@ func serve(ctx context.Context, getenv func(string) string, args []string, setDe
 	slices.Sort(remote)
 	// The kind of host each pool connects to (pooled, once the cluster has a pooler), never the URL.
 	log.InfoContext(ctx, "hosting", "api", sel.API, "services", sel.Services, "remote", remote,
-		"database_hosts", hostKinds(getenv, ps, cfg.Env), "billing", string(bill.Provider),
+		"database_hosts", hostKinds(getenv, ps, cfg.Env), "direct_hosts", direct.kinds(), "billing", string(bill.Provider),
 		"workspace_mode", string(cfg.WorkspaceMode), "ai", string(models.Provider))
 	return run(ctx, log, cfg, sel, in, p, tracker)
 }
@@ -850,9 +926,9 @@ func runMigrate(ctx context.Context, getenv func(string) string) error {
 // a secret. On a Machine, `fly ssh console --app harbinger-staging-api -C "/harbinger database-hosts"` checks the
 // app's secrets.
 func databaseHosts(w io.Writer, getenv func(string) string) {
-	settings := []string{"DATABASE_URL", "DATABASE_OWNER_URL"}
+	settings := []string{"DATABASE_URL", "DATABASE_OWNER_URL", "DATABASE_DIRECT_URL"}
 	for _, name := range names() { // a service's own, only where it has one
-		for _, what := range []string{"DATABASE_URL", "DATABASE_OWNER_URL"} {
+		for _, what := range []string{"DATABASE_URL", "DATABASE_OWNER_URL", "DATABASE_DIRECT_URL"} {
 			if setting := config.ServiceSetting(name, what); getenv(setting) != "" {
 				settings = append(settings, setting)
 			}

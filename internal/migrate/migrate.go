@@ -136,6 +136,15 @@ func Up(ctx context.Context, log *slog.Logger, ownerURL string, sources []Source
 		return fmt.Errorf("tenant-owned tables without forced row-level security and a policy: %s",
 			strings.Join(open, ", "))
 	}
+	// Only the platform's tables may let a service's worker across workspaces (database.AsWorker), and only its own.
+	misplaced, err := hdb.MisplacedWorkerPolicies(ctx, conn, schemas)
+	if err != nil {
+		return err
+	}
+	if len(misplaced) > 0 {
+		return fmt.Errorf("policies naming app.worker outside the platform's tables (database.WorkerTables), or "+
+			"another schema's worker: %s", strings.Join(misplaced, ", "))
+	}
 	return nil
 }
 
