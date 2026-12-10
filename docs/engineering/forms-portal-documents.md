@@ -27,10 +27,11 @@ reach records.
    No cookie of ours ever reaches a portal, and no workspace's cookie reaches another's ([the hosts](#the-hosts)).
 2. **A new deployable, the portal (`web/portal/`),** serves every public page: forms, the portal's shell and the pages
    apps add, and signing. It holds no data and calls only the API, as the app does ([the shape](#the-shape)).
-3. **Three services carry it.** `portal` (new) keeps forms, submissions, the portal's hosts and pages, and the grants
-   that say what an external account may reach. `identity` keeps external accounts and signs them in, under the
-   workspace's own issuer. `documents` (new) keeps document templates, documents and envelopes, and the signing provider
-   contract. `files` stores every byte ([the services](#the-services)).
+3. **Three services carry it.** `portal` (new) keeps submissions, the portal's hosts and pages, and the grants that
+   say what an external account may reach. `identity` keeps external accounts and signs them in, under the
+   workspace's own issuer. `documents` (new) keeps documents and envelopes, and the signing provider contract. Forms
+   and templates are definitions in `objects`, like every definition, and `files` stores every byte
+   ([the services](#the-services)).
 4. **A form makes records only through their owners' operations,** called through the edge as the form's own
    principal, with the permissions its owner gave it, never by writing another service's tables
    ([submitting](#submitting)). A submission is kept first and turned into records by a job, so a slow or refusing owner
@@ -61,15 +62,15 @@ reach records.
 
 Other designs are being written beside this one. What this page needs from each, and by when:
 
-| From                            | What this design needs                                                                                                                                                                                                                                                                                           | Needed by               |
-| ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------- |
-| Objects and fields              | Field definitions a form maps to, read by key with an ETag; `internal/fields`' validation and normalization usable outside the owner (to check a submission before it's kept); the `sensitive` flag; the `file` and `address` types; configuration as versioned data, so a form and a template are definitions.  | Forms; templates        |
-| Permissions, filters and search | A principal kind for external accounts and one for a form; operations declaring which principal kinds they accept; the record policy's clause for external principals, reading the subjects `database.InTenant` sets; field restrictions applied to what a template renders.                                     | The portal; forms       |
-| Workflows and notifications     | `form.submitted`, `envelope.completed` and the rest as triggers; "send for signature" and "make a document" as workflow steps; reminders to signers on a schedule; approvals of a document before it's sent; notifications to members of a held submission.                                                      | Wave 0's workflows      |
-| Time, place and money           | Money and quantities rendered by locale in templates; the workspace's and a signer's time zone for an envelope's dates; business-day calendars for expiries; the address type's formats on forms.                                                                                                                | Templates; envelopes    |
-| The event spine                 | The registry for `portal.*` and `documents.*` event types; change events from Customers (roles on a customer) for the grants' copy; the outbox for every side effect here (codes, messages, webhooks).                                                                                                           | Everything here         |
-| Compliance's rules engine       | The disclosure of consent to electronic records as a versioned rule text, by jurisdiction; retention minimums for signed documents and their audit trails; the agreements deadline engine reading `envelope.completed`; privacy requests fanned out to `portal`, `identity`'s external accounts and `documents`. | Signing; retention      |
-| Compliance's consent manager    | The banner, preference center and Global Privacy Control on every portal page and hosted form; the gated slot for third-party tags; the consent ledger's write operation for a form's consent, with its evidence.                                                                                                | The portal's first page |
+| From                            | What this design needs                                                                                                                                                                                                                                                                                                                       | Needed by               |
+| ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------- |
+| Objects and fields              | Designed in [Objects and fields](objects-and-fields.md). Field definitions a form maps to, read by revision; `internal/fields`' validation and normalization usable outside the owner (to check a submission before it's kept); the `sensitive` flag; the `file` and `address` types; `form` and `document_template` as kinds of definition. | Forms; templates        |
+| Permissions, filters and search | A principal kind for external accounts and one for a form; operations declaring which principal kinds they accept; the record policy's clause for external principals, reading the subjects `database.InTenant` sets; field restrictions applied to what a template renders.                                                                 | The portal; forms       |
+| Workflows and notifications     | `form.submitted`, `envelope.completed` and the rest as triggers; "send for signature" and "make a document" as workflow steps; reminders to signers on a schedule; approvals of a document before it's sent; notifications to members of a held submission.                                                                                  | Wave 0's workflows      |
+| Time, place and money           | Money and quantities rendered by locale in templates; the workspace's and a signer's time zone for an envelope's dates; business-day calendars for expiries; the address type's formats on forms.                                                                                                                                            | Templates; envelopes    |
+| The event spine                 | The registry for `portal.*` and `documents.*` event types; change events from Customers (roles on a customer) for the grants' copy; the outbox for every side effect here (codes, messages, webhooks).                                                                                                                                       | Everything here         |
+| Compliance's rules engine       | The disclosure of consent to electronic records as a versioned rule text, by jurisdiction; retention minimums for signed documents and their audit trails; the agreements deadline engine reading `envelope.completed`; privacy requests fanned out to `portal`, `identity`'s external accounts and `documents`.                             | Signing; retention      |
+| Compliance's consent manager    | The banner, preference center and Global Privacy Control on every portal page and hosted form; the gated slot for third-party tags; the consent ledger's write operation for a form's consent, with its evidence.                                                                                                                            | The portal's first page |
 
 Where one of those designs settles something differently, this page changes to match it.
 
@@ -79,13 +80,13 @@ Where one of those designs settles something differently, this page changes to m
 
 ### The services
 
-| Service     | Owns                                                                                                                                                            | New?                                                             |
-| ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
-| `portal`    | Forms and their versions, submissions, held submissions, the portal's hosts and settings, the pages and navigation apps register, grants for external accounts. | New                                                              |
-| `identity`  | External accounts, their sign-in codes, passkeys and sessions; the workspace's issuer, its keys and its clients.                                                | Grows: a second population                                       |
-| `documents` | Document templates and their versions, documents, envelopes, signers, fields, the audit trail, the signing provider contract and Harbinger's own provider.      | New                                                              |
-| `files`     | Every byte: uploads from forms, rendered documents, signed documents, sealed for keeping.                                                                       | New, in [A record's life](records-life.md#files-and-attachments) |
-| `messaging` | Every message to someone outside: a form's double opt-in, an envelope's invitation, a signed copy delivered.                                                    | New, planned                                                     |
+| Service     | Owns                                                                                                                                  | New?                                                             |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| `portal`    | Submissions, held submissions, the portal's hosts and settings, the pages and navigation apps register, grants for external accounts. | New                                                              |
+| `identity`  | External accounts, their sign-in codes, passkeys and sessions; the workspace's issuer, its keys and its clients.                      | Grows: a second population                                       |
+| `documents` | Documents, envelopes, signers, fields, the audit trail, the signing provider contract and Harbinger's own provider.                   | New                                                              |
+| `files`     | Every byte: uploads from forms, rendered documents, signed documents, sealed for keeping.                                             | New, in [A record's life](records-life.md#files-and-attachments) |
+| `messaging` | Every message to someone outside: a form's double opt-in, an envelope's invitation, a signed copy delivered.                          | New, planned                                                     |
 
 `portal` and `documents` follow [`services/example`](../../services/example/README.md): their own schema, their
 migrations, their client, every table tenant-owned under forced row-level security. Neither imports another service:
@@ -148,9 +149,10 @@ That's the one way a request becomes a tenant without a membership, and it reach
 
 ### A form
 
-A form is a definition, versioned like every definition
-([configuration is versioned data](../product/universal-capabilities.md#configuration-is-versioned-data)): editing it
-makes a draft, publishing makes a version, and a submission records the version it was made on.
+A form is a definition, kept with every other in `objects` (kind `form`) and versioned as all of them are
+([configuration is versioned data](objects-and-fields.md#configuration-is-versioned-data)): a change is a
+configuration revision, publishing makes a version, and a submission records the version it was made on. `portal`
+reads its forms from `objects` by revision, as an owner reads its fields, and keeps only what's submitted.
 
 | Part          | What it is                                                                                                                                                                                       |
 | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -358,7 +360,8 @@ a pair that fails WCAG 2.2 AA is refused with the reason, so a workspace can't m
 
 ### Templates
 
-A document template is a definition in `documents`, versioned and published like a form. It's written in **our own
+A document template is a definition in `objects` (kind `document_template`), versioned and published like a form;
+`documents` reads it by revision. It's written in **our own
 document model**: blocks (headings, paragraphs, tables, a record's line items, images, page breaks, signature and
 initial fields, a footer), with merge fields and conditions in [`internal/template`'s](../product/universal-capabilities.md#templates)
 one syntax, variants by language, and the workspace's brand. Its subject is an object; its merge fields reach the
@@ -548,7 +551,6 @@ except `portal.routes`.
 
 | Table                                                                 | Kept                                                                                    |
 | --------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| `portal.forms`, `portal.form_versions`                                | Forms and their published versions, immutable once published.                           |
 | `portal.submissions`                                                  | Each submission: version, answers, files, consent evidence, state, the records it made. |
 | `portal.hosts`, `portal.settings`                                     | The portal's hosts (primary first), and its settings.                                   |
 | `portal.extension_points`, `portal.pages`                             | The registry, and what each app registered.                                             |
@@ -556,7 +558,6 @@ except `portal.routes`.
 | `portal.routes`                                                       | Platform table, not tenant-owned: host or form ID to workspace, nothing else.           |
 | `identity.external_accounts`, `…_sessions`, `…_codes`                 | External accounts, their sessions and codes, apart from members'.                       |
 | `identity.issuers`, `identity.issuer_keys`, `identity.issuer_clients` | Each workspace's issuer, its sealed keys, its clients (the portal first).               |
-| `documents.templates`, `documents.template_versions`                  | Templates and their versions.                                                           |
 | `documents.documents`                                                 | Each document: file version, hash, template version, data as rendered, subject.         |
 | `documents.envelopes`, `…_recipients`, `…_fields`                     | Envelopes, their recipients and fields, the provider and its external ID.               |
 | `documents.audit_trail`                                               | Append-only, hash-chained, per envelope.                                                |
