@@ -26,16 +26,8 @@ and unlocks accounts. What's left of it: operator rate limits (600 reads, 60 act
 them 429 and an entry in the operator log); managing operators from the console (`POST`, `PATCH`, `DELETE
 /operator/operators/{userId}`, admins); revealing a whole address as its own logged step; resending a sign-in code's
 or a verification's email; a person's sign-ins, second factors and security log; and accesses, the owners' consent to
-let support see a workspace's content ([delivery plan](operators.md#delivery-plan), step 7). Deployed installs gate it
+let support see a workspace's content ([delivery plan](operators.md#delivery-plan)). Deployed installs gate it
 by a closed network until an identity-aware proxy stands in front of it ([deployment](deployment.md)).
-
-**Waits on:** nothing.
-
-### Complimentary capacity in the console
-
-Make `harbinger complimentary` first-class ([complimentary capacity](operators.md#complimentary-capacity)):
-`tenants.complimentary_grants` with a reason, an optional end it lapses at by the clock, and who granted it; the lapse
-job; the console's controls; the note on owners' Billing page; and the command's `--reason` and `--until`.
 
 **Waits on:** nothing.
 
@@ -46,7 +38,7 @@ catalog's versions, `Bill` rating in its order with worked examples, discount li
 provider idempotently, reconciliation over them, and the "Your terms" card, with the founding template's terms
 ([the founding offer](billing.md#the-founding-offer-and-the-rules-around-deals)).
 
-**Waits on:** complimentary capacity in the console, and the subscription and reporting usage in
+**Waits on:** the subscription and reporting usage in
 [Before real users](go-live.md#billing): there's nothing to discount until usage is billed. Usage is counted already
 ([the ledger](billing.md#the-usage-ledger)), and a deal's month can be previewed on the Billing page once `Bill` takes
 its terms.

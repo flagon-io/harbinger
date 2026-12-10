@@ -310,7 +310,7 @@ The Harbinger workspace is an ordinary workspace: made, verified and billed (or 
   makes one, verifies `useharbinger.com` on it by DNS, and asks for publisher verification, which the operator grants
   by the same check as anyone's (`harbinger publishers verify`). Flagon doesn't bill it, and that's
   billing's audited operator override, a complimentary grant
-  (`harbinger complimentary <workspace ID> unlimited`, [the operator's override](billing.md#the-operators-override)),
+  (`harbinger complimentary <workspace ID> unlimited --reason "Flagon's own workspace"`, [the operator's override](billing.md#the-operators-override)),
   in its security log like every grant, never a code path. Then the operator names it the install's **first-party
   publisher**, `harbinger publishers first-party <workspace ID>`, which moves the first-party apps' ownership to it and
   is in its security log. From then on, its owners and admins answer for Harbinger's apps: they see their
