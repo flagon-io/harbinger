@@ -1,0 +1,275 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="hb-diagram" viewBox="0 0 640 416" width="640" height="416" aria-labelledby="events-split-title events-split-desc">
+  <title id="events-split-title">Following events in one process, and split</title>
+  <desc id="events-split-desc">In one process, the API (cmd/harbinger) hosts tenants, the producer, and webhooks, a follower: webhooks reads tenants' events through tenants' events client, which hands the read to tenants' handler in process, with no network; both use one Postgres through the pooler, a schema each. Split, tenants and webhooks each run in a process of their own with a Postgres of their own: webhooks reads GET /tenants/events through the same client, remote, as a long poll after its cursor, over the private network. Each process queries its database through the pooler and listens for new events on a direct connection of its own. The same subscription, handlers and cursor run in both.</desc>
+  <style>
+    /* How a diagram (an SVG file under docs/, beside its page) is drawn. Each SVG carries a copy of this file in its own
+       style element, so it draws alone, on GitHub or opened directly; this site drops that copy as it draws the SVG into
+       the page (lib/remark-repo-diagrams.ts), as its Content-Security-Policy refuses a style element without the page's
+       nonce, and reads this file instead (app/global.css). lib/remark-repo-diagrams.test.ts keeps the copies identical.
+
+       Colors are the site's tokens where the page has them, so the drawing follows its theme toggle and the brand; alone,
+       the brand's own values, bone or void as the system asks. Each has one role:
+         foreground, muted-foreground  text, and the lines of anything that isn't one of the two paths below
+         background, card, muted       the canvas, a box, a group
+         border                        every outline
+         brand (acid)                  the primary path, a person's request through the product, and nothing else
+         agent (ice)                   anything an agent does
+       A line's dash says how it travels: solid over HTTPS, dashed on the private network, dotted within one process. */
+    .hb-diagram {
+      --dg-background: #ece6da;
+      --dg-card: #f6f2ea;
+      --dg-muted: #e3dccd;
+      --dg-foreground: #0b0a0c;
+      --dg-muted-foreground: #5c574f;
+      --dg-border: rgb(11 10 12 / 16%);
+      --dg-brand: #4e7300;
+      --dg-agent: #1f4e9a;
+    }
+    @media (prefers-color-scheme: dark) {
+      .hb-diagram:not(:where(.light *)) {
+        --dg-background: #0b0a0c;
+        --dg-card: #16141a;
+        --dg-muted: #1c1a20;
+        --dg-foreground: #ece6da;
+        --dg-muted-foreground: #a39d92;
+        --dg-border: rgb(236 230 218 / 16%);
+        --dg-brand: #c6ff3d;
+        --dg-agent: #a9d3f0;
+      }
+    }
+    :where(.dark) .hb-diagram {
+      --dg-background: #0b0a0c;
+      --dg-card: #16141a;
+      --dg-muted: #1c1a20;
+      --dg-foreground: #ece6da;
+      --dg-muted-foreground: #a39d92;
+      --dg-border: rgb(236 230 218 / 16%);
+      --dg-brand: #c6ff3d;
+      --dg-agent: #a9d3f0;
+    }
+    .hb-diagram {
+      --dg-c-background: var(--background, var(--dg-background));
+      --dg-c-card: var(--card, var(--dg-card));
+      --dg-c-muted: var(--muted, var(--dg-muted));
+      --dg-c-foreground: var(--foreground, var(--dg-foreground));
+      --dg-c-muted-foreground: var(--muted-foreground, var(--dg-muted-foreground));
+      --dg-c-border: var(--border, var(--dg-border));
+      --dg-c-brand: var(--brand, var(--dg-brand));
+      --dg-c-agent: var(--agent, var(--dg-agent));
+    }
+
+    /* Type: the design system's faces, never below 12px, so it still reads where the page stops shrinking it. */
+    .hb-diagram text {
+      fill: var(--dg-c-foreground);
+      font-family:
+        var(--face-sans, "Schibsted Grotesk"),
+        ui-sans-serif,
+        system-ui,
+        -apple-system,
+        "Segoe UI",
+        sans-serif;
+      font-size: 13px;
+    }
+    .hb-diagram .label {
+      font-weight: 600;
+    }
+    .hb-diagram .title {
+      font-size: 14px;
+      font-weight: 600;
+    }
+    .hb-diagram .note {
+      fill: var(--dg-c-muted-foreground);
+      font-size: 12px;
+    }
+    .hb-diagram .mono {
+      font-family: var(--face-mono, "Azeret Mono"), ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12px;
+    }
+    .hb-diagram .eyebrow {
+      fill: var(--dg-c-muted-foreground);
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+    }
+    .hb-diagram .ellipsis {
+      fill: var(--dg-c-muted-foreground);
+      font-size: 16px;
+    }
+
+    /* Surfaces, outermost first: the canvas (the page draws its own frame, so it's clear there), a region of the network
+       (dashed, as the private network is), a group such as one process, a band inside it, and a box. */
+    .hb-diagram .canvas {
+      fill: var(--dg-c-background);
+      stroke: var(--dg-c-border);
+    }
+    .hb-diagram .region {
+      fill: color-mix(in oklch, var(--dg-c-foreground) 2.5%, transparent);
+      stroke: color-mix(in oklch, var(--dg-c-foreground) 28%, transparent);
+      stroke-dasharray: 6 5;
+    }
+    .hb-diagram .group {
+      fill: color-mix(in oklch, var(--dg-c-muted) 70%, transparent);
+      stroke: var(--dg-c-border);
+    }
+    .hb-diagram .band {
+      fill: color-mix(in oklch, var(--dg-c-foreground) 3%, transparent);
+      stroke: var(--dg-c-border);
+    }
+    .hb-diagram .box {
+      fill: var(--dg-c-card);
+      stroke: color-mix(in oklch, var(--dg-c-foreground) 20%, transparent);
+    }
+    .hb-diagram .box.more {
+      fill: none;
+      stroke-dasharray: 3 3;
+    }
+    .hb-diagram .box.agent {
+      fill: color-mix(in oklch, var(--dg-c-agent) 9%, var(--dg-c-card));
+      stroke: var(--dg-c-agent);
+    }
+    .hb-diagram .db-top {
+      fill: var(--dg-c-muted);
+      stroke: color-mix(in oklch, var(--dg-c-foreground) 20%, transparent);
+    }
+
+    /* A pill on an outline: a host where a path crosses into the network, or a group's name. */
+    .hb-diagram .tag {
+      fill: var(--dg-c-card);
+      stroke: color-mix(in oklch, var(--dg-c-foreground) 24%, transparent);
+    }
+    .hb-diagram .tag.primary {
+      stroke: var(--dg-c-brand);
+    }
+    .hb-diagram .tag.agent {
+      stroke: var(--dg-c-agent);
+    }
+
+    /* Lines and their heads. */
+    .hb-diagram .edge {
+      fill: none;
+      stroke: var(--dg-c-muted-foreground);
+      stroke-width: 1.5;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+    .hb-diagram .edge.private {
+      stroke-dasharray: 6 4;
+      stroke-linecap: butt;
+    }
+    .hb-diagram .edge.inproc {
+      stroke-dasharray: 0 4.5;
+      stroke-width: 2;
+    }
+    .hb-diagram .edge.primary {
+      stroke: var(--dg-c-brand);
+      stroke-width: 2;
+    }
+    .hb-diagram .edge.agent {
+      stroke: var(--dg-c-agent);
+      stroke-width: 2;
+    }
+    .hb-diagram .head {
+      fill: var(--dg-c-muted-foreground);
+    }
+    .hb-diagram .head.primary,
+    .hb-diagram .swatch.primary {
+      fill: var(--dg-c-brand);
+    }
+    .hb-diagram .head.agent,
+    .hb-diagram .swatch.agent {
+      fill: var(--dg-c-agent);
+    }
+
+    /* Glyphs: a browser, an agent, drawn in line like the rest. */
+    .hb-diagram .glyph {
+      fill: none;
+      stroke: var(--dg-c-foreground);
+      stroke-width: 1.5;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+    .hb-diagram .glyph.agent {
+      fill: var(--dg-c-agent);
+      stroke: none;
+    }
+  </style>
+
+  <rect class="canvas" x="0.5" y="0.5" width="639" height="415" rx="12" />
+
+  <text class="eyebrow" x="24" y="28">ONE PROCESS</text>
+  <text class="eyebrow" x="336" y="28">SPLIT</text>
+  <rect class="region" x="16" y="40" width="296" height="316" rx="16" />
+  <rect class="region" x="328" y="40" width="296" height="316" rx="16" />
+
+  <!-- One process: the API hosting both services. -->
+  <rect class="group" x="32" y="64" width="264" height="160" rx="14" />
+
+  <!-- The paths. -->
+  <path class="edge inproc" d="M176 112H159" />
+  <path class="head" d="M159 107L152 112L159 117Z" />
+  <path class="edge private" d="M164 224V253" />
+  <path class="head" d="M159 253L164 260L169 253Z" />
+  <text class="note" x="174" y="246">pooled</text>
+
+  <path class="edge private" d="M496 112H463" />
+  <path class="head" d="M463 107L456 112L463 117Z" />
+  <text class="mono" x="476" y="78" text-anchor="middle">GET /tenants/events</text>
+
+  <path class="edge private" d="M384 136V253" />
+  <path class="head" d="M379 253L384 260L389 253Z" />
+  <text class="note" x="378" y="226" text-anchor="end">pooled</text>
+  <path class="edge private" d="M416 136V253" />
+  <path class="head" d="M411 253L416 260L421 253Z" />
+  <text class="mono note" x="422" y="226">LISTEN</text>
+
+  <path class="edge private" d="M536 136V253" />
+  <path class="head" d="M531 253L536 260L541 253Z" />
+  <text class="note" x="530" y="226" text-anchor="end">pooled</text>
+  <path class="edge private" d="M568 136V253" />
+  <path class="head" d="M563 253L568 260L573 253Z" />
+  <text class="mono note" x="574" y="226">LISTEN</text>
+
+  <!-- One process's boxes. -->
+  <rect class="tag" x="48" y="53" width="200" height="22" rx="11" />
+  <text x="62" y="68.5"><tspan class="title">API</tspan><tspan class="mono note" dx="10">cmd/harbinger</tspan></text>
+  <rect class="box" x="48" y="88" width="104" height="48" rx="8" />
+  <text class="mono" x="100" y="108" text-anchor="middle">tenants</text>
+  <text class="note" x="100" y="125" text-anchor="middle">producer</text>
+  <rect class="box" x="176" y="88" width="104" height="48" rx="8" />
+  <text class="mono" x="228" y="108" text-anchor="middle">webhooks</text>
+  <text class="note" x="228" y="125" text-anchor="middle">follower</text>
+  <text class="note" x="164" y="166" text-anchor="middle">The events client, in process:</text>
+  <text class="note" x="164" y="184" text-anchor="middle">the producer's handler, no network</text>
+
+  <path class="box" d="M64 268V316A100 8 0 0 0 264 316V268Z" />
+  <ellipse class="db-top" cx="164" cy="268" rx="100" ry="8" />
+  <text class="title" x="164" y="296" text-anchor="middle">Postgres</text>
+  <text class="note" x="164" y="314" text-anchor="middle">a schema each</text>
+
+  <!-- Split: each service its own process and database. -->
+  <rect class="box" x="344" y="88" width="112" height="48" rx="8" />
+  <text class="mono" x="400" y="108" text-anchor="middle">tenants</text>
+  <text class="note" x="400" y="125" text-anchor="middle">its own process</text>
+  <rect class="box" x="496" y="88" width="112" height="48" rx="8" />
+  <text class="mono" x="552" y="108" text-anchor="middle">webhooks</text>
+  <text class="note" x="552" y="125" text-anchor="middle">its own process</text>
+  <text class="note" x="476" y="166" text-anchor="middle">The same client, remote:</text>
+  <text class="note" x="476" y="184" text-anchor="middle">a long poll after its cursor</text>
+
+  <path class="box" d="M352 268V316A48 7 0 0 0 448 316V268Z" />
+  <ellipse class="db-top" cx="400" cy="268" rx="48" ry="7" />
+  <text class="title" x="400" y="296" text-anchor="middle">Postgres</text>
+  <text class="note" x="400" y="313" text-anchor="middle">its own</text>
+  <path class="box" d="M504 268V316A48 7 0 0 0 600 316V268Z" />
+  <ellipse class="db-top" cx="552" cy="268" rx="48" ry="7" />
+  <text class="title" x="552" y="296" text-anchor="middle">Postgres</text>
+  <text class="note" x="552" y="313" text-anchor="middle">its own</text>
+
+  <text class="note" x="320" y="374" text-anchor="middle">The same subscription, handlers and cursor in both</text>
+
+  <!-- The key. -->
+  <path class="edge inproc" d="M36 400H60" />
+  <text class="note" x="68" y="404">In process</text>
+  <path class="edge private" d="M148 400H172" />
+  <text class="note" x="180" y="404">SQL, or the private network</text>
+</svg>
