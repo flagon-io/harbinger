@@ -256,7 +256,8 @@ func TestBookingsOffline(t *testing.T) {
 	// A change shows in a feed once every transaction older than it has finished: other tests' share the database.
 	var feed []scheduling.BookingChange
 	for range 50 {
-		if feed = decode[[]scheduling.BookingChange](t, a.do(tenant, http.MethodGet, "/bookings/changes", "")); len(feed) > 0 {
+		if feed = decode[[]scheduling.BookingChange](t, a.do(tenant, http.MethodGet, "/bookings/changes", "")); len(feed) == 1 &&
+			feed[0].DeletedAt != nil {
 			break
 		}
 		time.Sleep(100 * time.Millisecond)
