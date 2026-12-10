@@ -52,6 +52,11 @@ type (
 	export        struct{}
 	importJob     struct{}
 	legalHold     struct{}
+	connection    struct{}
+	connRequest   struct{}
+	connActivity  struct{}
+	busyTime      struct{}
+	calEntry      struct{}
 )
 
 func (user) prefix() string          { return "user" }
@@ -100,6 +105,11 @@ func (proposal) prefix() string      { return "prop" }
 func (export) prefix() string        { return "export" }
 func (importJob) prefix() string     { return "import" }
 func (legalHold) prefix() string     { return "hold" }
+func (connection) prefix() string    { return "connection" }
+func (connRequest) prefix() string   { return "connreq" }
+func (connActivity) prefix() string  { return "connact" }
+func (busyTime) prefix() string      { return "busy" }
+func (calEntry) prefix() string      { return "calentry" }
 
 // The ID types, one for each kind.
 type (
@@ -195,6 +205,16 @@ type (
 	ImportID = ID[importJob]
 	// LegalHoldID is an ID starting hold_.
 	LegalHoldID = ID[legalHold]
+	// ConnectionID is an ID starting connection_.
+	ConnectionID = ID[connection]
+	// ConnectionRequestID is an ID starting connreq_.
+	ConnectionRequestID = ID[connRequest]
+	// ConnectionActivityID is an ID starting connact_.
+	ConnectionActivityID = ID[connActivity]
+	// BusyTimeID is an ID starting busy_.
+	BusyTimeID = ID[busyTime]
+	// CalendarEntryID is an ID starting calentry_.
+	CalendarEntryID = ID[calEntry]
 )
 
 // Type is a type of ID: its prefix, and what it identifies.
@@ -251,4 +271,9 @@ var Types = []Type{
 	{"export", "A workspace's export: everything it holds, built as an archive to download."},
 	{"import", "A workspace's import: an export's archive, checked, then applied to it, and undone if need be."},
 	{"hold", "A workspace's legal hold: what it keeps past its retention."},
+	{"connection", "A connection to an account at another system, through one of its connectors: a member's own, or the workspace's."},
+	{"connreq", "A connect flow waiting for the other system to send the person back, never its state."},
+	{"connact", "Something a connection did, as its recent activity keeps it: a test, a sync, an import."},
+	{"busy", "A time a member is busy, read from their connected calendar: the times alone."},
+	{"calentry", "An entry an app put on a member's calendar, written to each calendar they connected."},
 }

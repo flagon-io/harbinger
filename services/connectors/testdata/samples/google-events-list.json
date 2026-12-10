@@ -1,0 +1,83 @@
+{
+  "kind": "calendar#events",
+  "etag": "\"p32g9b8n7m6rcg0g\"",
+  "summary": "pat@example.com",
+  "description": "",
+  "updated": "2026-12-10T08:00:00.000Z",
+  "timeZone": "America/New_York",
+  "accessRole": "owner",
+  "defaultReminders": [{ "method": "popup", "minutes": 10 }],
+  "nextSyncToken": "CPDAlvWDx70CEPDAlvWDx70CGAU=",
+  "items": [
+    {
+      "kind": "calendar#event",
+      "etag": "\"3181161784712000\"",
+      "id": "4eahs9ghkhrvkld72hogu9ph3e",
+      "status": "confirmed",
+      "htmlLink": "https://www.google.com/calendar/event?eid=NGVhaHM5Z2hraHJ2a2xkNzJob2d1OXBoM2Ug",
+      "created": "2026-12-01T15:00:00.000Z",
+      "updated": "2026-12-01T15:00:00.000Z",
+      "summary": "Planning",
+      "location": "Room 4",
+      "creator": { "email": "pat@example.com", "self": true },
+      "organizer": { "email": "pat@example.com", "self": true },
+      "start": { "dateTime": "2026-12-15T09:00:00-05:00", "timeZone": "America/New_York" },
+      "end": { "dateTime": "2026-12-15T10:00:00-05:00", "timeZone": "America/New_York" },
+      "iCalUID": "4eahs9ghkhrvkld72hogu9ph3e@google.com",
+      "sequence": 0,
+      "reminders": { "useDefault": true },
+      "eventType": "default"
+    },
+    {
+      "kind": "calendar#event",
+      "etag": "\"3181161784712001\"",
+      "id": "allday01",
+      "status": "confirmed",
+      "summary": "Offsite",
+      "start": { "date": "2026-12-16" },
+      "end": { "date": "2026-12-17" },
+      "transparency": "opaque",
+      "eventType": "default"
+    },
+    {
+      "kind": "calendar#event",
+      "etag": "\"3181161784712002\"",
+      "id": "cancelled01",
+      "status": "cancelled"
+    },
+    {
+      "kind": "calendar#event",
+      "etag": "\"3181161784712003\"",
+      "id": "declined01",
+      "status": "confirmed",
+      "summary": "Vendor demo",
+      "start": { "dateTime": "2026-12-17T14:00:00Z" },
+      "end": { "dateTime": "2026-12-17T15:00:00Z" },
+      "attendees": [
+        { "email": "host@example.com", "organizer": true, "responseStatus": "accepted" },
+        { "email": "pat@example.com", "self": true, "responseStatus": "declined" }
+      ]
+    },
+    {
+      "kind": "calendar#event",
+      "etag": "\"3181161784712004\"",
+      "id": "free01",
+      "status": "confirmed",
+      "summary": "Reading",
+      "transparency": "transparent",
+      "start": { "dateTime": "2026-12-18T12:00:00Z" },
+      "end": { "dateTime": "2026-12-18T13:00:00Z" }
+    },
+    {
+      "kind": "calendar#event",
+      "etag": "\"3181161784712005\"",
+      "id": "ours01",
+      "status": "confirmed",
+      "summary": "Furnace tune-up",
+      "location": "14 Elm St",
+      "start": { "dateTime": "2026-12-18T15:00:00Z", "timeZone": "UTC" },
+      "end": { "dateTime": "2026-12-18T16:00:00Z", "timeZone": "UTC" },
+      "extendedProperties": { "private": { "harbinger_entry": "calentry_01kc54x3swfmn9p7jcbnq7z2mv" } }
+    }
+  ]
+}

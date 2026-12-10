@@ -89,6 +89,7 @@ import (
 	appsclient "github.com/flagon-io/harbinger/services/apps/client"
 	"github.com/flagon-io/harbinger/services/billing"
 	billingclient "github.com/flagon-io/harbinger/services/billing/client"
+	"github.com/flagon-io/harbinger/services/connectors"
 	"github.com/flagon-io/harbinger/services/contacts"
 	contactsclient "github.com/flagon-io/harbinger/services/contacts/client"
 	"github.com/flagon-io/harbinger/services/customers"
@@ -113,6 +114,8 @@ type platform struct {
 	apps     *apps.Service
 	billing  *billing.Service
 	ai       *ai.Service
+	// connectors connects workspaces and their members to other systems: calendars, contacts.
+	connectors *connectors.Service
 	// contacts and customers are foundation apps: every workspace has them.
 	contacts  *contacts.Service
 	customers *customers.Service
@@ -183,9 +186,10 @@ func newPlatformOn(ps pools, sender mail.Sender, pwned identity.PwnedPasswords, 
 	p := platform{identity: identity.New(ps.of("identity"), sender, pwned),
 		tenants:  tenants.New(ps.of("tenants")).WithSecrets(sealing),
 		webhooks: webhooks.New(ps.of("webhooks")).WithSecrets(sealing), apps: apps.New(ps.of("apps")),
-		billing:  billing.New(ps.of("billing")),
-		ai:       ai.New(ps.of("ai")),
-		contacts: contacts.New(ps.of("contacts")), customers: customers.New(ps.of("customers")),
+		billing:    billing.New(ps.of("billing")),
+		ai:         ai.New(ps.of("ai")),
+		connectors: connectors.New(ps.of("connectors")).WithSecrets(sealing),
+		contacts:   contacts.New(ps.of("contacts")), customers: customers.New(ps.of("customers")),
 		sales:   sales.New(ps.of("sales")),
 		exports: exports.New(ps.of("exports")),
 		limits:  ratelimit.New(ps[""], ratelimit.Default), usage: metering.New(nil), log: securitylog.NewReader(ps[""]),
@@ -247,8 +251,8 @@ var calls = map[string][]string{
 }
 
 func (p platform) services() []service.Service {
-	return []service.Service{p.identity, p.tenants, p.webhooks, p.apps, p.billing, p.ai, p.contacts, p.customers,
-		p.sales, p.exports}
+	return []service.Service{p.identity, p.tenants, p.webhooks, p.apps, p.billing, p.ai, p.connectors, p.contacts,
+		p.customers, p.sales, p.exports}
 }
 
 // hosts is everything the API serves operations from: its services, and the platform's own (the security log's
@@ -369,7 +373,8 @@ func (p platform) connect(in config.Internal) platform {
 func (p platform) internal(names []string) map[string]http.Handler {
 	all := map[string]http.Handler{"apps": p.apps.Internal(), "identity": p.identity.Internal(),
 		"tenants": p.tenants.Internal(), "billing": p.billing.Internal(), "contacts": p.contacts.Internal(),
-		"customers": p.customers.Internal(), "webhooks": p.webhooks.Internal(), "ai": p.ai.Internal()}
+		"customers": p.customers.Internal(), "webhooks": p.webhooks.Internal(), "ai": p.ai.Internal(),
+		"connectors": p.connectors.Internal()}
 	out := map[string]http.Handler{}
 	for _, name := range names {
 		if h, ok := all[name]; ok {
@@ -883,10 +888,15 @@ func serve(ctx context.Context, getenv func(string) string, args []string, setDe
 	// The keys secrets are sealed with at rest (single sign-on's client secrets, webhooks' signing secrets): required
 	// outside local wherever the tenants or the webhooks service runs, which seal and open them. Never printed.
 	var secrets *secretbox.Keys
-	if sel.Hosts("tenants") || sel.Hosts("webhooks") {
+	if sel.Hosts("tenants") || sel.Hosts("webhooks") || sel.Hosts("connectors") {
 		if secrets, err = secretbox.FromEnv(getenv, cfg.Env); err != nil {
 			return err
 		}
+	}
+	// The connectors' OAuth apps, each optional, and the test providers: on locally, never in production.
+	connecting, err := config.LoadConnectors(getenv, cfg.Env)
+	if err != nil {
+		return err
 	}
 	// Billing: required outside local, none included, so plans are never on or off because nobody said.
 	bill, err := config.LoadBilling(getenv, cfg.Env)
@@ -963,6 +973,7 @@ func serve(ctx context.Context, getenv func(string) string, args []string, setDe
 	if secrets != nil {
 		p.tenants.WithSecrets(secrets)
 		p.webhooks.WithSecrets(secrets)
+		p.connectors.WithSecrets(secrets)
 	}
 	// Each connection proving itself by its own key publishes its public half under the API's own URL, as each
 	// workspace's SCIM endpoint is; SAML's service providers are each workspace's under the app's /sso/saml.
@@ -974,6 +985,9 @@ func serve(ctx context.Context, getenv func(string) string, args []string, setDe
 	p.ai.WithProvider(modelProvider(models))
 	// Workspace exports are built into the same bucket, under exports/: without one, asking for an export answers 503.
 	p.exports.WithBucket(bucket).WithLayout(layout)
+	// Every provider sends a person back to the app's /connections/callback, which hands the code to the API.
+	p.connectors.WithConnectors(connecting).WithTestProviders(connecting.TestProviders).
+		WithRedirectURI(cfg.Sites.AppURL("/connections/callback"))
 	remote := make([]string, 0, len(in.URLs))
 	for name := range in.URLs {
 		remote = append(remote, name)

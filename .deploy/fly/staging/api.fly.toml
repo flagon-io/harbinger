@@ -40,6 +40,11 @@ kill_timeout = 15
   SUDO_ALLOWED_NETWORKS = "192.0.2.0/32"
   # Open: staging is where everything is tried, launched or not.
   COMING_SOON = "false"
+  # The test connectors, beside the real ones (docs: /get-started/self-hosting/connectors#test-providers): a built-in calendar
+  # and contacts with made-up data, labeled Test, so connections can be tried with no account. Never on in production,
+  # which refuses to start with it on. The real connectors need their OAuth apps, as secrets (GOOGLE_OAUTH_CLIENT_ID
+  # and the rest); until then they say they're not configured on this server.
+  CONNECTORS_TEST_PROVIDERS = "on"
   # Where error tracking goes: PostHog's US cloud, with the project's key in POSTHOG_KEY, a secret
   # (docs/engineering/observability.md).
   POSTHOG_HOST = "https://us.i.posthog.com"

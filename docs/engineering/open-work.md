@@ -506,6 +506,58 @@ webhook deliveries, the usage ledger and sessions. What comes next, each additiv
 **Waits on:** retention per object and privacy requests (wave 1) for anonymizing and person holds; Pricing's meter
 for longer retention; the rest, nothing.
 
+### Calendar push notifications
+
+Calendar sync reads every five minutes with incremental tokens ([connectors](connectors.md#calendar-sync)). Push makes it
+seconds: Google's watch channels on the events collection and Graph's change notifications on the member's events, each
+to an endpoint of the API's that checks the channel's token (Google) or answers the validation token and checks the
+client state (Graph), then queues the connection's sync. Channels and subscriptions expire (days), so each is renewed
+by a periodic job before it does, and polling stays as the fallback. The fake provider gains both, with their
+validation, for the tests.
+
+**Waits on:** nothing.
+
+### Contacts and Scheduling on the connectors
+
+The connectors expose the seams: Scheduling asks `connectors/client` for members' busy times and puts its bookings on
+their calendars by their own IDs, and a contacts import hands its people to Contacts through `ContactsImporter`. Neither
+service exists yet, so a contacts import previews only. Each wires its client in `cmd/harbinger` when it lands.
+
+**Waits on:** Contacts and Scheduling.
+
+### Calendars beyond the main one
+
+Sync reads and writes a member's main calendar. Members with several (a work and a team calendar) choose which block
+their availability and which receives entries; a recurring series beyond the 120-day window, and a member's own time
+zone for all-day events on Graph, follow.
+
+**Waits on:** nothing.
+
+### The providers' verification
+
+Google verifies an app asking for sensitive scopes (calendar events, contacts) before people outside its test users
+connect without a warning; Microsoft marks a publisher verified. Both need the production app's home page, privacy
+policy and a demonstration video.
+
+**Waits on:** the production OAuth apps.
+
+### Connectors' tombstones expire
+
+The connectors' tombstones (connections, busy times, calendar entries) are kept, not yet purged after the 30-day sync
+window, and a cursor older than it isn't yet 410 ([offline-ready writes](architecture.md#offline-ready-writes)). A
+daily job per workspace purges them, and the feeds refuse a cursor from before the oldest kept.
+
+**Waits on:** nothing.
+
+### A payments connector
+
+Card on file and invoice payment links behind a provider contract, test mode first, hosted fields so card data never
+reaches us. Billing's provider already speaks to the payment provider's API, and stripe-mock runs in CI; the connector
+adds the workspace's own account (connected, not ours), a test-mode provider labeled Test beside the real one, and a
+signed-webhook fake for its events. Invoicing calls it for a payment link when it lands.
+
+**Waits on:** Invoicing.
+
 ## Engineering
 
 ### Published images for self-hosting

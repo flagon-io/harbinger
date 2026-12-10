@@ -1,0 +1,11 @@
+An extract of Microsoft Graph v1.0's OpenAPI description, converted from YAML to JSON.
+Source: https://raw.githubusercontent.com/microsoftgraph/msgraph-metadata/master/openapi/v1.0/openapi.yaml
+Fetched: 2026-12-10 (45 MB whole)
+Trimmed: microsoft-graph-trim.awk keeps, by indentation, only the paths the connectors call (/me, /me/calendar,
+/me/calendarView/delta(), /me/events, /me/events/{event-id}, /me/contacts) and the components they use (the event,
+contact, user and calendar schemas with their allOf parents, the types we read inside them, the collection and delta
+responses, and the shared query parameters). Every line it keeps is the published text, unchanged; a $ref to a
+component it doesn't keep is left as it is. The YAML was then converted to JSON (key for key), so the test needs no
+YAML parser.
+To move the pin: fetch it again, run `awk -f microsoft-graph-trim.awk openapi.yaml`, convert to JSON, and rename.
+Used by: contract_test.go. CI never fetches.

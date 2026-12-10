@@ -1,0 +1,31 @@
+{
+  "connections": [
+    {
+      "resourceName": "people/c7142312034657412431",
+      "etag": "%EgcBAgkLLjc9GgQBAgUHIgxHcjJ1dU1aWXdJMD0=",
+      "names": [
+        {
+          "metadata": { "primary": true, "source": { "type": "CONTACT", "id": "631b8f3e8bb2a5a3" } },
+          "displayName": "Avery Lin",
+          "familyName": "Lin",
+          "givenName": "Avery",
+          "displayNameLastFirst": "Lin, Avery"
+        }
+      ],
+      "emailAddresses": [
+        { "metadata": { "primary": true }, "value": "avery@example.com", "type": "work" },
+        { "value": "avery.home@example.com", "type": "home" }
+      ],
+      "phoneNumbers": [{ "value": "+1 555-0100", "canonicalForm": "+15550100", "type": "mobile" }],
+      "organizations": [{ "name": "Northwind Supply", "title": "Buyer" }]
+    },
+    {
+      "resourceName": "people/c2309817465017283",
+      "etag": "%EgcBAgkLLjc9GgQBAgUHIgxNbUhQcXlOcHJGTT0=",
+      "phoneNumbers": [{ "value": "+1 555-0190" }]
+    }
+  ],
+  "nextPageToken": "GhwKGgoYCgwI2N2gogYQwMLxswISBQiEBxgBGAEgAQ",
+  "totalPeople": 212,
+  "totalItems": 212
+}

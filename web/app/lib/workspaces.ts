@@ -43,6 +43,7 @@ export const appTopLevel: ReadonlySet<string> = new Set([
   "apple-icon",
   "apps",
   "brand",
+  "connections",
   "home",
   "icon",
   "icons",
@@ -152,7 +153,8 @@ export type Permission =
   | "seeDomains"
   | "manageDomains"
   | "manageTeams"
-  | "manageAccessTokens";
+  | "manageAccessTokens"
+  | "manageConnections";
 
 const PERMISSIONS: Record<Role, readonly Permission[]> = {
   owner: [
@@ -164,8 +166,9 @@ const PERMISSIONS: Record<Role, readonly Permission[]> = {
     "manageDomains",
     "manageTeams",
     "manageAccessTokens",
+    "manageConnections",
   ],
-  admin: ["manageMembers", "rename", "seeDomains", "manageTeams", "manageAccessTokens"],
+  admin: ["manageMembers", "rename", "seeDomains", "manageTeams", "manageAccessTokens", "manageConnections"],
   member: [],
 };
 
