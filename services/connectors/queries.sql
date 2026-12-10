@@ -6,7 +6,7 @@ VALUES (sqlc.arg(id), sqlc.arg(connector), sqlc.narg(user_id), sqlc.arg(connecte
   sqlc.narg(sealed_refresh_token), now())
 RETURNING id, connector, user_id, connected_by, account_id, account_email, scopes, status, access_token_expires_at,
   last_success_at, last_synced_at, last_error, last_error_at, last_test, last_tested_at, version, created_at,
-  updated_at, deleted_at, sealed_access_token, sealed_refresh_token;
+  updated_at, deleted_at, sealed_access_token, sealed_refresh_token, channel_id, channel_resource, channel_expires_at;
 
 -- name: Reconnect :one
 -- A connection authorized again, by the same account: fresh tokens and scopes, and whatever stopped it, cleared.
@@ -18,12 +18,12 @@ SET scopes = sqlc.arg(scopes)::text[], account_email = sqlc.arg(account_email),
 WHERE id = sqlc.arg(id) AND deleted_at IS NULL
 RETURNING id, connector, user_id, connected_by, account_id, account_email, scopes, status, access_token_expires_at,
   last_success_at, last_synced_at, last_error, last_error_at, last_test, last_tested_at, version, created_at,
-  updated_at, deleted_at, sealed_access_token, sealed_refresh_token;
+  updated_at, deleted_at, sealed_access_token, sealed_refresh_token, channel_id, channel_resource, channel_expires_at;
 
 -- name: GetConnection :one
 SELECT id, connector, user_id, connected_by, account_id, account_email, scopes, status, access_token_expires_at,
   last_success_at, last_synced_at, last_error, last_error_at, last_test, last_tested_at, version, created_at,
-  updated_at, deleted_at, sealed_access_token, sealed_refresh_token
+  updated_at, deleted_at, sealed_access_token, sealed_refresh_token, channel_id, channel_resource, channel_expires_at
 FROM connectors.connections
 WHERE id = sqlc.arg(id);
 
@@ -31,7 +31,7 @@ WHERE id = sqlc.arg(id);
 -- The connection, held until the transaction ends: refreshing its tokens is one machine's at a time.
 SELECT id, connector, user_id, connected_by, account_id, account_email, scopes, status, access_token_expires_at,
   last_success_at, last_synced_at, last_error, last_error_at, last_test, last_tested_at, version, created_at,
-  updated_at, deleted_at, sealed_access_token, sealed_refresh_token
+  updated_at, deleted_at, sealed_access_token, sealed_refresh_token, channel_id, channel_resource, channel_expires_at
 FROM connectors.connections
 WHERE id = sqlc.arg(id) AND deleted_at IS NULL
 FOR UPDATE;
@@ -48,7 +48,7 @@ WHERE connector = sqlc.arg(connector)
 -- workspace's (workspace_only).
 SELECT id, connector, user_id, connected_by, account_id, account_email, scopes, status, access_token_expires_at,
   last_success_at, last_synced_at, last_error, last_error_at, last_test, last_tested_at, version, created_at,
-  updated_at, deleted_at, sealed_access_token, sealed_refresh_token
+  updated_at, deleted_at, sealed_access_token, sealed_refresh_token, channel_id, channel_resource, channel_expires_at
 FROM connectors.connections
 WHERE deleted_at IS NULL
   AND (sqlc.narg(only_user)::uuid IS NULL OR user_id = sqlc.narg(only_user)::uuid)
@@ -62,7 +62,8 @@ LIMIT sqlc.arg(row_limit);
 -- one still running: a change committing late is never skipped.
 SELECT id, connector, user_id, connected_by, account_id, account_email, scopes, status, access_token_expires_at,
   last_success_at, last_synced_at, last_error, last_error_at, last_test, last_tested_at, version, created_at,
-  updated_at, deleted_at, sealed_access_token, sealed_refresh_token, changed_xid::text::bigint AS changed
+  updated_at, deleted_at, sealed_access_token, sealed_refresh_token, channel_id, channel_resource, channel_expires_at,
+  changed_xid::text::bigint AS changed
 FROM connectors.connections
 WHERE (changed_xid, id) > (sqlc.arg(after_xid)::text::xid8, sqlc.arg(after_id)::uuid)
   AND changed_xid < pg_snapshot_xmin(pg_current_snapshot())
@@ -104,9 +105,10 @@ SET last_test = sqlc.arg(last_test), last_tested_at = now(), version = version +
 WHERE id = sqlc.arg(id) AND deleted_at IS NULL;
 
 -- name: Tombstone :one
--- Disconnects it: its tokens gone, a tombstone left for the changes feed.
+-- Disconnects it: its tokens and its notification channel gone, a tombstone left for the changes feed.
 UPDATE connectors.connections
 SET sealed_access_token = NULL, sealed_refresh_token = NULL, access_token_expires_at = NULL, deleted_at = now(),
+  channel_id = NULL, channel_resource = NULL, channel_token_hash = NULL, channel_expires_at = NULL,
   version = version + 1
 WHERE id = sqlc.arg(id) AND deleted_at IS NULL
 RETURNING id;
@@ -316,3 +318,28 @@ LIMIT sqlc.arg(row_limit);
 SELECT connection_id, stream, local_id, external_id, external_version, local_version, digest
 FROM connectors.links
 WHERE stream = sqlc.arg(stream) AND local_id = sqlc.arg(local_id);
+
+-- name: SaveChannel :exec
+-- The calendar's notification channel, made or renewed: the provider's IDs for it, its token's hash, when it ends.
+UPDATE connectors.connections
+SET channel_id = sqlc.arg(channel_id)::text, channel_resource = sqlc.arg(channel_resource)::text,
+  channel_token_hash = sqlc.arg(channel_token_hash)::bytea,
+  channel_expires_at = sqlc.arg(channel_expires_at)::timestamptz, version = version + 1
+WHERE id = sqlc.arg(id) AND deleted_at IS NULL;
+
+-- name: ClearChannel :exec
+-- The calendar's notification channel, ended: it's read on its turns alone.
+UPDATE connectors.connections
+SET channel_id = NULL, channel_resource = NULL, channel_token_hash = NULL, channel_expires_at = NULL,
+  version = version + 1
+WHERE id = sqlc.arg(id) AND channel_id IS NOT NULL;
+
+-- name: LookUpNotified :exec
+-- Acting for no workspace, for this transaction alone, naming a connection: what shows its row (the notified
+-- policy), to check a notification to it, and nothing else.
+SELECT set_config('app.notified_connection', sqlc.arg(id)::uuid::text, true);
+
+-- name: NotifiedConnection :one
+-- The named connection (LookUpNotified), live: its workspace, and its notification channel.
+SELECT tenant_id, connector, channel_id, channel_token_hash FROM connectors.connections
+WHERE id = sqlc.arg(id) AND deleted_at IS NULL;

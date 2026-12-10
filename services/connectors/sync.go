@@ -148,6 +148,7 @@ func (s *Service) Sync(ctx context.Context, workspace, id uuid.UUID) error {
 		}
 		return nil // tried again at its next turn, every few minutes
 	}
+	s.watch(ctx, workspace, r, c)
 	quiet := res.read == 0 && res.removed == 0 && res.restored == 0 && !res.whole && r.LastError == nil
 	if quiet {
 		// Nothing to say: when it last synced is enough, so its activity keeps what mattered.

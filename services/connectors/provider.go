@@ -57,6 +57,11 @@ type Provider interface {
 	PutEvent(ctx context.Context, access, externalID string, e OutEvent) (id, version string, err error)
 	// DeleteEvent removes an event; one already gone is no error.
 	DeleteEvent(ctx context.Context, access, externalID string) error
+	// Watch asks the provider to notify address whenever the account's main calendar changes, each notification
+	// carrying token, until about until: the provider may end it sooner, as the channel it answers says.
+	Watch(ctx context.Context, access, address, token string, until time.Time) (Channel, error)
+	// Unwatch ends a channel; one already gone is no error.
+	Unwatch(ctx context.Context, access string, ch Channel) error
 
 	// Contacts is a page of the account's contacts, and the next page's token, "" after the last.
 	Contacts(ctx context.Context, access, page string) ([]ExternalContact, string, error)
@@ -106,6 +111,14 @@ type EventPage struct {
 	Next string
 	// Cursor is where to read from next time, on the last page.
 	Cursor string
+}
+
+// Channel is a provider's notification channel for a calendar: its ID, the resource it watches as the provider
+// names it (which ending it may take), and when the provider ends it.
+type Channel struct {
+	ID       string
+	Resource string
+	Expires  time.Time
 }
 
 // OutEvent is a calendar entry as it's written to a calendar.

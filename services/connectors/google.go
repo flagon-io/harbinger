@@ -4,11 +4,13 @@ import (
 	"context"
 	"crypto/sha256"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
 	"time"
+	"uuid"
 
 	"github.com/flagon-io/harbinger/internal/config"
 )
@@ -297,4 +299,41 @@ func eventDigest(fields ...string) []byte {
 		h.Write([]byte(f))
 	}
 	return h.Sum(nil)
+}
+
+// googleChannel is a notification channel as the Calendar API speaks of it.
+type googleChannel struct {
+	ID         string `json:"id"`
+	Type       string `json:"type,omitempty"`
+	Address    string `json:"address,omitempty"`
+	Token      string `json:"token,omitempty"`
+	Expiration string `json:"expiration,omitempty"`
+	ResourceID string `json:"resourceId,omitempty"`
+}
+
+// Watch makes a channel on the main calendar's events (events.watch), named by an ID of ours: Google keeps one up
+// to a week, and ends it sooner if it likes, as its expiration says.
+func (g *google) Watch(ctx context.Context, access, address, token string, until time.Time) (Channel, error) {
+	body := googleChannel{ID: uuid.NewV7().String(), Type: "web_hook", Address: address, Token: token,
+		Expiration: strconv.FormatInt(until.UnixMilli(), 10)}
+	var res googleChannel
+	if err := g.doJSON(ctx, access, http.MethodPost, g.urls.Calendar+"/calendars/primary/events/watch",
+		"Google Calendar", nil, body, &res); err != nil {
+		return Channel{}, err
+	}
+	ms, err := strconv.ParseInt(res.Expiration, 10, 64)
+	if err != nil || res.ID != body.ID || res.ResourceID == "" {
+		return Channel{}, fmt.Errorf("Google Calendar's channel: %w", errMalformed)
+	}
+	return Channel{ID: res.ID, Resource: res.ResourceID, Expires: time.UnixMilli(ms).UTC()}, nil
+}
+
+// Unwatch stops a channel (channels.stop), by its ID and its resource's.
+func (g *google) Unwatch(ctx context.Context, access string, ch Channel) error {
+	err := g.doJSON(ctx, access, http.MethodPost, g.urls.Calendar+"/channels/stop", "Google Calendar", nil,
+		googleChannel{ID: ch.ID, ResourceID: ch.Resource}, nil)
+	if errors.Is(err, ErrNotFound) {
+		return nil
+	}
+	return err
 }

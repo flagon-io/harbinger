@@ -62,6 +62,8 @@ type Service struct {
 	providers map[string]Provider
 	// redirect is where every provider sends a person back to: the app's /connections/callback.
 	redirect string
+	// notify is the origin providers notify of calendar changes at (WithNotifications), or "" for none.
+	notify   string
 	contacts ContactsImporter
 	now      func() time.Time
 	only     []uuid.UUID
@@ -183,6 +185,7 @@ func (s *Service) Register(api huma.API) {
 	s.registerTests(api)
 	s.registerCalendar(api)
 	s.registerContacts(api)
+	s.registerNotifications(api)
 }
 
 // inTenant runs fn with the queries in the workspace's transaction.

@@ -7,7 +7,9 @@
 // It keeps the protocols' rules where a client could get them wrong: a code is spent once and bound to its PKCE
 // challenge, redirect URI and client; a refresh token works until revoked; revoking either token ends the grant; a
 // sync token or delta link from before a reset answers 410 Gone; a syncToken with timeMin is refused; deleted events
-// come back cancelled or @removed; and it can answer 429 with Retry-After, or a 5xx, when told to.
+// come back cancelled or @removed; notification channels (Google's events.watch and channels.stop, Graph's
+// subscriptions) only take HTTPS addresses, end when their time's up, and a Graph subscription is made only once its
+// address sends its validation token back; and it can answer 429 with Retry-After, or a 5xx, when told to.
 package fake
 
 import (
@@ -17,6 +19,7 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
+	"io"
 	"maps"
 	"net/http"
 	"net/http/httptest"
@@ -83,6 +86,19 @@ type Fake struct {
 	Seed func(a string) ([]Event, []Contact)
 	// Requests are the requests it answered, as "METHOD path", for tests.
 	Requests []string
+	// Notifier sends channels' notifications, and Microsoft's validation of a subscription's address; nil sends none,
+	// so a subscription can't be validated and isn't made, as Graph refuses one whose address doesn't answer.
+	Notifier *http.Client
+
+	channels map[string]*channel
+	sending  sync.WaitGroup
+}
+
+// channel is a notification channel: Google's (events.watch) or a Graph subscription.
+type channel struct {
+	protocol, account, address, token, resource string
+	expires                                     time.Time
+	sent                                        int
 }
 
 type failure struct {
@@ -95,7 +111,7 @@ type failure struct {
 func New(account Account) *Fake {
 	return &Fake{Approve: account, TokenLifetime: time.Hour, Now: time.Now, epoch: random(6),
 		events: map[string]map[string]*Event{}, contacts: map[string][]Contact{}, revoked: map[string]bool{},
-		spent: map[string]bool{}}
+		spent: map[string]bool{}, channels: map[string]*channel{}}
 }
 
 func random(n int) string {
@@ -142,6 +158,7 @@ func (f *Fake) put(account string, e Event) string {
 	f.seq++
 	e.changed = f.seq
 	cal[e.ID] = &e
+	f.notify(account, e.ID, "updated")
 	return e.ID
 }
 
@@ -153,7 +170,86 @@ func (f *Fake) Remove(account, id string) {
 		f.seq++
 		e.canceled, e.changed = true, f.seq
 		e.version++
+		f.notify(account, id, "deleted")
 	}
+}
+
+// notify sends account's channels a notification that an event changed, each in the background, as providers send
+// them: Wait waits for them. f.mu is held.
+func (f *Fake) notify(account, event, change string) {
+	if f.Notifier == nil {
+		return
+	}
+	now := f.Now()
+	for id, ch := range f.channels {
+		if ch.account != account || now.After(ch.expires) {
+			continue
+		}
+		ch.sent++
+		req, err := ch.notification(id, event, change, ch.sent)
+		if err != nil {
+			continue
+		}
+		f.sending.Go(func() {
+			if res, err := f.Notifier.Do(req); err == nil {
+				_ = res.Body.Close()
+			}
+		})
+	}
+}
+
+// notification is the request a channel sends about an event: Google's headers alone, or Graph's JSON.
+func (ch *channel) notification(id, event, change string, n int) (*http.Request, error) {
+	if ch.protocol == "google" {
+		req, err := http.NewRequest(http.MethodPost, ch.address, http.NoBody) //nolint:noctx // sent in the background, as a provider would
+		if err != nil {
+			return nil, err
+		}
+		state := "exists"
+		if n == 0 {
+			state = "sync"
+		}
+		req.Header.Set("X-Goog-Channel-ID", id)
+		req.Header.Set("X-Goog-Channel-Token", ch.token)
+		req.Header.Set("X-Goog-Channel-Expiration", ch.expires.UTC().Format(http.TimeFormat))
+		req.Header.Set("X-Goog-Resource-ID", ch.resource)
+		req.Header.Set("X-Goog-Resource-State", state)
+		req.Header.Set("X-Goog-Message-Number", strconv.Itoa(n+1))
+		return req, nil
+	}
+	body, _ := json.Marshal(map[string]any{"value": []map[string]any{{"subscriptionId": id,
+		"clientState": ch.token, "changeType": change, "resource": "Users/" + ch.account + "/Events/" + event,
+		"subscriptionExpirationDateTime": ch.expires.UTC().Format(time.RFC3339Nano),
+		"resourceData":                   map[string]string{"@odata.type": "#Microsoft.Graph.Event", "id": event}}}})
+	req, err := http.NewRequest(http.MethodPost, ch.address, strings.NewReader(string(body))) //nolint:noctx // sent in the background, as a provider would
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	return req, nil
+}
+
+// Wait waits for every notification sent so far to be answered.
+func (f *Fake) Wait() { f.sending.Wait() }
+
+// Channels is how many notification channels are live.
+func (f *Fake) Channels() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	n := 0
+	for _, ch := range f.channels {
+		if !f.Now().After(ch.expires) {
+			n++
+		}
+	}
+	return n
+}
+
+// ExpireChannels ends every channel, as a provider does when one's time is up.
+func (f *Fake) ExpireChannels() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	clear(f.channels)
 }
 
 // Events are account's live events.
@@ -307,6 +403,8 @@ func (f *Fake) Handler() http.Handler {
 	mux.HandleFunc("POST /google/calendar/v3/calendars/primary/events", f.authed(f.googleInsert))
 	mux.HandleFunc("PUT /google/calendar/v3/calendars/primary/events/{id}", f.authed(f.googleUpdate))
 	mux.HandleFunc("DELETE /google/calendar/v3/calendars/primary/events/{id}", f.authed(f.googleDelete))
+	mux.HandleFunc("POST /google/calendar/v3/calendars/primary/events/watch", f.authed(f.googleWatch))
+	mux.HandleFunc("POST /google/calendar/v3/channels/stop", f.authed(f.googleStop))
 	mux.HandleFunc("GET /google/people/v1/people/me/connections", f.authed(f.googleConnections))
 	mux.HandleFunc("GET /microsoft/authorize", f.authorize)
 	mux.HandleFunc("POST /microsoft/token", f.token)
@@ -317,6 +415,8 @@ func (f *Fake) Handler() http.Handler {
 	mux.HandleFunc("PATCH /microsoft/graph/me/events/{id}", f.authed(f.graphUpdate))
 	mux.HandleFunc("DELETE /microsoft/graph/me/events/{id}", f.authed(f.graphDelete))
 	mux.HandleFunc("GET /microsoft/graph/me/contacts", f.authed(f.graphContacts))
+	mux.HandleFunc("POST /microsoft/graph/subscriptions", f.authed(f.graphSubscribe))
+	mux.HandleFunc("DELETE /microsoft/graph/subscriptions/{id}", f.authed(f.graphUnsubscribe))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		f.mu.Lock()
 		f.Requests = append(f.Requests, r.Method+" "+r.URL.Path)
@@ -971,6 +1071,175 @@ func (f *Fake) graphContacts(w http.ResponseWriter, r *http.Request, g grant) {
 		out["@odata.nextLink"] = f.graphBase(r) + "/me/contacts?$top=100&$skiptoken=" + next
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+// Notification channels.
+
+// googleWatchMax is the longest the fake keeps a Google channel: a week, as Google does for events.
+const googleWatchMax = 7 * 24 * time.Hour
+
+// graphWatchMax is the longest Graph keeps a subscription to Outlook events: 4,230 minutes.
+const graphWatchMax = 4230 * time.Minute
+
+func (f *Fake) googleWatch(w http.ResponseWriter, r *http.Request, g grant) {
+	var in struct {
+		ID         string `json:"id"`
+		Type       string `json:"type"`
+		Address    string `json:"address"`
+		Token      string `json:"token"`
+		Expiration string `json:"expiration"`
+	}
+	if json.UnmarshalRead(r.Body, &in) != nil {
+		writeError(w, http.StatusBadRequest, "Invalid JSON")
+		return
+	}
+	if in.ID == "" || len(in.ID) > 64 || in.Type != "web_hook" || len(in.Token) > 256 {
+		writeError(w, http.StatusBadRequest, "Invalid channel.")
+		return
+	}
+	if !strings.HasPrefix(in.Address, "https://") {
+		writeError(w, http.StatusBadRequest, "WebHook callback must be HTTPS: "+in.Address)
+		return
+	}
+	now := f.Now()
+	expires := now.Add(googleWatchMax)
+	if in.Expiration != "" {
+		ms, err := strconv.ParseInt(in.Expiration, 10, 64)
+		if err != nil {
+			writeError(w, http.StatusBadRequest, "Invalid expiration.")
+			return
+		}
+		if at := time.UnixMilli(ms); at.Before(expires) {
+			expires = at
+		}
+	}
+	f.mu.Lock()
+	if _, taken := f.channels[in.ID]; taken {
+		f.mu.Unlock()
+		writeError(w, http.StatusBadRequest, "Channel id "+in.ID+" not unique")
+		return
+	}
+	ch := &channel{protocol: "google", account: g.Account, address: in.Address, token: in.Token,
+		resource: "res" + random(9), expires: expires}
+	f.channels[in.ID] = ch
+	var sync *http.Request
+	if f.Notifier != nil {
+		sync, _ = ch.notification(in.ID, "", "", 0)
+	}
+	f.mu.Unlock()
+	if sync != nil {
+		f.sending.Go(func() { // the channel's first message, saying it's made
+			if res, err := f.Notifier.Do(sync); err == nil {
+				_ = res.Body.Close()
+			}
+		})
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"kind": "api#channel", "id": in.ID, "resourceId": ch.resource,
+		"resourceUri": "https://www.googleapis.com/calendar/v3/calendars/primary/events?alt=json", "token": in.Token,
+		"expiration": strconv.FormatInt(expires.UnixMilli(), 10)})
+}
+
+func (f *Fake) googleStop(w http.ResponseWriter, r *http.Request, _ grant) {
+	var in struct {
+		ID         string `json:"id"`
+		ResourceID string `json:"resourceId"`
+	}
+	if json.UnmarshalRead(r.Body, &in) != nil {
+		writeError(w, http.StatusBadRequest, "Invalid JSON")
+		return
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	ch, ok := f.channels[in.ID]
+	if !ok || ch.protocol != "google" || ch.resource != in.ResourceID {
+		writeError(w, http.StatusNotFound, "Channel '"+in.ID+"' not found for project")
+		return
+	}
+	delete(f.channels, in.ID)
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (f *Fake) graphSubscribe(w http.ResponseWriter, r *http.Request, g grant) {
+	var in struct {
+		ChangeType         string `json:"changeType"`
+		NotificationURL    string `json:"notificationUrl"`
+		Resource           string `json:"resource"`
+		ExpirationDateTime string `json:"expirationDateTime"`
+		ClientState        string `json:"clientState"`
+	}
+	if json.UnmarshalRead(r.Body, &in) != nil {
+		writeError(w, http.StatusBadRequest, "Invalid JSON")
+		return
+	}
+	expires, err := time.Parse(time.RFC3339Nano, in.ExpirationDateTime)
+	now := f.Now()
+	switch {
+	case err != nil || in.ChangeType == "" || in.Resource != "me/events" || len(in.ClientState) > 128:
+		writeError(w, http.StatusBadRequest, "Invalid subscription.")
+		return
+	case !strings.HasPrefix(in.NotificationURL, "https://"):
+		writeError(w, http.StatusBadRequest, "Subscription NotificationUrl must be https.")
+		return
+	case expires.After(now.Add(graphWatchMax)) || expires.Before(now):
+		writeError(w, http.StatusBadRequest, "Subscription expiration can only be 4230 minutes in the future.")
+		return
+	}
+	if !f.validate(r, in.NotificationURL) {
+		writeError(w, http.StatusBadRequest, "Subscription validation request failed. Notification endpoint must "+
+			"respond with 200 OK to validation request.")
+		return
+	}
+	id := random(12)
+	f.mu.Lock()
+	f.channels[id] = &channel{protocol: "microsoft", account: g.Account, address: in.NotificationURL,
+		token: in.ClientState, resource: in.Resource, expires: expires}
+	f.mu.Unlock()
+	writeJSON(w, http.StatusCreated, map[string]any{"id": id, "resource": in.Resource, "changeType": in.ChangeType,
+		"clientState": in.ClientState, "notificationUrl": in.NotificationURL,
+		"expirationDateTime": expires.UTC().Format("2006-01-02T15:04:05.0000000Z")})
+}
+
+// validate is Graph's check that a subscription's address is the subscriber's: a POST with a validation token, to
+// be answered 200 with the token, as plain text, within 10 seconds.
+func (f *Fake) validate(r *http.Request, address string) bool {
+	if f.Notifier == nil {
+		return false
+	}
+	token := "Validation: Testing client application reachability for subscription Request-Id: " + random(12)
+	sep := "?"
+	if strings.Contains(address, "?") {
+		sep = "&"
+	}
+	req, err := http.NewRequestWithContext(r.Context(), http.MethodPost, address+sep+"validationToken="+urlEscape(token),
+		http.NoBody)
+	if err != nil {
+		return false
+	}
+	req.Header.Set("Content-Type", "text/plain; charset=utf-8")
+	client := *f.Notifier
+	client.Timeout = 10 * time.Second
+	res, err := client.Do(req)
+	if err != nil {
+		return false
+	}
+	defer func() { _ = res.Body.Close() }()
+	b := make([]byte, len(token)+1)
+	n, _ := io.ReadFull(res.Body, b)
+	return res.StatusCode == http.StatusOK && strings.HasPrefix(res.Header.Get("Content-Type"), "text/plain") &&
+		string(b[:n]) == token
+}
+
+func (f *Fake) graphUnsubscribe(w http.ResponseWriter, r *http.Request, _ grant) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	id := r.PathValue("id")
+	if ch, ok := f.channels[id]; !ok || ch.protocol != "microsoft" {
+		writeJSON(w, http.StatusNotFound, map[string]any{"error": map[string]string{"code": "ResourceNotFound",
+			"message": "The object was not found."}})
+		return
+	}
+	delete(f.channels, id)
+	w.WriteHeader(http.StatusNoContent)
 }
 
 // Transport serves requests with h in process, as a round trip: how the test connectors reach the fake with no

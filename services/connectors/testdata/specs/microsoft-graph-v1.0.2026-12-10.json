@@ -2561,6 +2561,109 @@
     ],
     "x-ms-discriminator-value": "#microsoft.graph.singleValueLegacyExtendedProperty"
    },
+   "microsoft.graph.subscription": {
+    "allOf": [
+     {
+      "$ref": "#/components/schemas/microsoft.graph.entity"
+     },
+     {
+      "properties": {
+       "@odata.type": {
+        "type": "string"
+       },
+       "applicationId": {
+        "description": "Optional. Identifier of the application used to create the subscription. Read-only.",
+        "nullable": true,
+        "type": "string"
+       },
+       "changeType": {
+        "description": "Required. Indicates the type of change in the subscribed resource that raises a change notification. The supported values are: created, updated, deleted. Multiple values can be combined using a comma-separated list. Note:  Drive root item and list change notifications support only the updated changeType. User and group change notifications support updated and deleted changeType. Use updated to receive notifications when user or group is created, updated, or soft deleted. Use deleted to receive notifications when user or group is permanently deleted.",
+        "type": "string"
+       },
+       "clientState": {
+        "description": "Optional. Specifies the value of the clientState property sent by the service in each change notification. The maximum length is 128 characters. The client can check that the change notification came from the service by comparing the value of the clientState property sent with the subscription with the value of the clientState property received with each change notification.",
+        "nullable": true,
+        "type": "string"
+       },
+       "creatorId": {
+        "description": "Optional. Identifier of the user or service principal that created the subscription. If the app used delegated permissions to create the subscription, this field contains the ID of the signed-in user the app called on behalf of. If the app used application permissions, this field contains the ID of the service principal corresponding to the app. Read-only.",
+        "nullable": true,
+        "type": "string"
+       },
+       "encryptionCertificate": {
+        "description": "Optional. A base64-encoded representation of a certificate with a public key used to encrypt resource data in change notifications. Optional but required when includeResourceData is true.",
+        "nullable": true,
+        "type": "string"
+       },
+       "encryptionCertificateId": {
+        "description": "Optional. A custom app-provided identifier to help identify the certificate needed to decrypt resource data.",
+        "nullable": true,
+        "type": "string"
+       },
+       "expirationDateTime": {
+        "description": "Required. Specifies the date and time when the webhook subscription expires. The time is in UTC, and can be an amount of time from subscription creation that varies for the resource subscribed to. Any value under 45 minutes after the time of the request is automatically set to 45 minutes after the request time. For the maximum supported subscription length of time, see Subscription lifetime.",
+        "format": "date-time",
+        "pattern": "^[0-9]{4,}-(0[1-9]|1[012])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]([.][0-9]{1,12})?(Z|[+-][0-9][0-9]:[0-9][0-9])$",
+        "type": "string"
+       },
+       "includeResourceData": {
+        "description": "Optional. When set to true, change notifications include resource data (such as content of a chat message).",
+        "nullable": true,
+        "type": "boolean"
+       },
+       "latestSupportedTlsVersion": {
+        "description": "Optional. Specifies the latest version of Transport Layer Security (TLS) that the notification endpoint, specified by notificationUrl, supports. The possible values are: v10, v11, v12, v13. For subscribers whose notification endpoint supports a version lower than the currently recommended version (TLS 1.2), specifying this property by a set timeline allows them to temporarily use their deprecated version of TLS before completing their upgrade to TLS 1.2. For these subscribers, not setting this property per the timeline would result in subscription operations failing. For subscribers whose notification endpoint already supports TLS 1.2, setting this property is optional. In such cases, Microsoft Graph defaults the property to v1_2.",
+        "nullable": true,
+        "type": "string"
+       },
+       "lifecycleNotificationUrl": {
+        "description": "Required for Teams resources if  the expirationDateTime value is more than 1 hour from now; optional otherwise. The URL of the endpoint that receives lifecycle notifications, including subscriptionRemoved, reauthorizationRequired, and missed notifications. This URL must make use of the HTTPS protocol. For more information, see Reduce missing subscriptions and change notifications.",
+        "nullable": true,
+        "type": "string"
+       },
+       "notificationQueryOptions": {
+        "description": "Optional. OData query options for specifying value for the targeting resource. Clients receive notifications when resource reaches the state matching the query options provided here. With this new property in the subscription creation payload along with all existing properties, Webhooks deliver notifications whenever a resource reaches the desired state mentioned in the notificationQueryOptions property. For example, when the print job is completed or when a print job resource isFetchable property value becomes true etc.  Supported only for Universal Print Service. For more information, see Subscribe to change notifications from cloud printing APIs using Microsoft Graph.",
+        "nullable": true,
+        "type": "string"
+       },
+       "notificationUrl": {
+        "description": "Required. The URL of the endpoint that receives the change notifications. This URL must make use of the HTTPS protocol. Any query string parameter included in the notificationUrl property is included in the HTTP POST request when Microsoft Graph sends the change notifications.",
+        "type": "string"
+       },
+       "notificationUrlAppId": {
+        "description": "Optional. The app ID that the subscription service can use to generate the validation token. The value allows the client to validate the authenticity of the notification received.",
+        "nullable": true,
+        "type": "string"
+       },
+       "resource": {
+        "description": "Required. Specifies the resource that is monitored for changes. Don't include the base URL (https://graph.microsoft.com/v1.0/). See the possible resource path values for each supported resource.",
+        "type": "string"
+       },
+       "vapidPublicKey": {
+        "description": "Optional. The application server's VAPID public key, base64url-encoded (P-256 uncompressed point, 65 bytes pre-encoding). Obtained by calling the getVapidPublicKey function on the subscription collection. The browser passes this value to PushManager.subscribe({ applicationServerKey: vapidPublicKey }) to bind the push subscription to this server identity. Required when notificationUrl targets a known Web Push service origin (for example, *.push.apple.com, fcm.googleapis.com, updates.push.services.mozilla.com); rejected with 400 Bad Request if supplied on a standard webhook subscription. For more information, see RFC 8292.",
+        "nullable": true,
+        "type": "string"
+       },
+       "webPushEncryptionP256dhPublicKey": {
+        "description": "Optional. The subscriber's ECDH public key, base64url-encoded (P-256 uncompressed point, 65 bytes pre-encoding). Obtained from the browser via PushSubscription.getKey('p256dh'). Used as the peer public key during ECDH key agreement to derive the per-message content encryption key for RFC 8291 payload encryption. Required when notificationUrl targets a known Web Push service origin; rejected with 400 Bad Request if supplied on a standard webhook subscription. For more information, see RFC 8291 Section 3.",
+        "nullable": true,
+        "type": "string"
+       },
+       "webPushEncryptionSecret": {
+        "description": "Optional. The subscriber's auth secret, base64url-encoded (16 bytes pre-encoding). Obtained from the browser via PushSubscription.getKey('auth'). Used as the HMAC-SHA-256 salt for the HKDF combine step that derives key material for RFC 8291 payload encryption. Write-only: this value is never returned in GET responses (returned as null). Treat as a secret. Required when notificationUrl targets a known Web Push service origin; rejected with 400 Bad Request if supplied on a standard webhook subscription. For more information, see RFC 8291 Section 3.",
+        "nullable": true,
+        "type": "string"
+       }
+      },
+      "required": [
+       "@odata.type"
+      ],
+      "title": "subscription",
+      "type": "object"
+     }
+    ],
+    "x-ms-discriminator-value": "#microsoft.graph.subscription"
+   },
    "microsoft.graph.user": {
     "allOf": [
      {
@@ -4464,6 +4567,276 @@
     "summary": "Update event",
     "tags": [
      "me.event"
+    ],
+    "x-ms-docs-operation-type": "operation"
+   }
+  },
+  "/subscriptions": {
+   "description": "Provides operations to manage the collection of subscription entities.",
+   "get": {
+    "description": "Retrieve the properties and relationships of webhook subscriptions, based on the app ID, the user, and the user's role with a tenant. The content of the response depends on the context in which the app is calling; for details, see the scenarios in the Permissions section.",
+    "externalDocs": {
+     "description": "Find more info here",
+     "url": "https://learn.microsoft.com/graph/api/subscription-list?view=graph-rest-1.0"
+    },
+    "operationId": "subscriptions.subscription.ListSubscription",
+    "parameters": [
+     {
+      "$ref": "#/components/parameters/top"
+     },
+     {
+      "$ref": "#/components/parameters/skip"
+     },
+     {
+      "$ref": "#/components/parameters/search"
+     },
+     {
+      "$ref": "#/components/parameters/filter"
+     },
+     {
+      "$ref": "#/components/parameters/count"
+     },
+     {
+      "description": "Order items by property values",
+      "explode": false,
+      "in": "query",
+      "name": "$orderby",
+      "schema": {
+       "items": {
+        "type": "string"
+       },
+       "type": "array",
+       "uniqueItems": true
+      },
+      "style": "form"
+     },
+     {
+      "description": "Select properties to be returned",
+      "explode": false,
+      "in": "query",
+      "name": "$select",
+      "schema": {
+       "items": {
+        "type": "string"
+       },
+       "type": "array",
+       "uniqueItems": true
+      },
+      "style": "form"
+     },
+     {
+      "description": "Expand related entities",
+      "explode": false,
+      "in": "query",
+      "name": "$expand",
+      "schema": {
+       "items": {
+        "type": "string"
+       },
+       "type": "array",
+       "uniqueItems": true
+      },
+      "style": "form"
+     }
+    ],
+    "responses": {
+     "2XX": {
+      "$ref": "#/components/responses/microsoft.graph.subscriptionCollectionResponse"
+     },
+     "4XX": {
+      "$ref": "#/components/responses/error"
+     },
+     "5XX": {
+      "$ref": "#/components/responses/error"
+     }
+    },
+    "summary": "List subscriptions",
+    "tags": [
+     "subscriptions.subscription"
+    ],
+    "x-ms-docs-operation-type": "operation",
+    "x-ms-pageable": {
+     "nextLinkName": "@odata.nextLink",
+     "operationName": "listMore"
+    }
+   },
+   "post": {
+    "description": "Subscribes a listener application to receive change notifications when the requested type of changes occur to the specified resource in Microsoft Graph. To identify the resources for which you can create subscriptions and the limitations on subscriptions, see Set up notifications for changes in resource data: Supported resources. Some resources support rich notifications, that is, notifications that include resource data. For more information about these resources, see Set up change notifications that include resource data: Supported resources.",
+    "externalDocs": {
+     "description": "Find more info here",
+     "url": "https://learn.microsoft.com/graph/api/subscription-post-subscriptions?view=graph-rest-1.0"
+    },
+    "operationId": "subscriptions.subscription.CreateSubscription",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/microsoft.graph.subscription"
+       }
+      }
+     },
+     "description": "New entity",
+     "required": true
+    },
+    "responses": {
+     "2XX": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/microsoft.graph.subscription"
+        }
+       }
+      },
+      "description": "Created entity"
+     },
+     "4XX": {
+      "$ref": "#/components/responses/error"
+     },
+     "5XX": {
+      "$ref": "#/components/responses/error"
+     }
+    },
+    "summary": "Create subscription",
+    "tags": [
+     "subscriptions.subscription"
+    ],
+    "x-ms-docs-operation-type": "operation"
+   }
+  },
+  "/subscriptions/{subscription-id}": {
+   "delete": {
+    "description": "Delete a subscription. For the list of resources that support subscribing to change notifications, see the table in the Permissions section.",
+    "externalDocs": {
+     "description": "Find more info here",
+     "url": "https://learn.microsoft.com/graph/api/subscription-delete?view=graph-rest-1.0"
+    },
+    "operationId": "subscriptions.subscription.DeleteSubscription",
+    "parameters": [
+     {
+      "description": "ETag",
+      "in": "header",
+      "name": "If-Match",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Success"
+     },
+     "4XX": {
+      "$ref": "#/components/responses/error"
+     },
+     "5XX": {
+      "$ref": "#/components/responses/error"
+     }
+    },
+    "summary": "Delete subscription",
+    "tags": [
+     "subscriptions.subscription"
+    ],
+    "x-ms-docs-operation-type": "operation"
+   },
+   "description": "Provides operations to manage the collection of subscription entities.",
+   "get": {
+    "description": "Retrieve the properties and relationships of a subscription. See the table in the Permissions section for the list of resources that support subscribing to change notifications.",
+    "externalDocs": {
+     "description": "Find more info here",
+     "url": "https://learn.microsoft.com/graph/api/subscription-get?view=graph-rest-1.0"
+    },
+    "operationId": "subscriptions.subscription.GetSubscription",
+    "parameters": [
+     {
+      "description": "Select properties to be returned",
+      "explode": false,
+      "in": "query",
+      "name": "$select",
+      "schema": {
+       "items": {
+        "type": "string"
+       },
+       "type": "array",
+       "uniqueItems": true
+      },
+      "style": "form"
+     }
+    ],
+    "responses": {
+     "2XX": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/microsoft.graph.subscription"
+        }
+       }
+      },
+      "description": "Retrieved entity"
+     },
+     "4XX": {
+      "$ref": "#/components/responses/error"
+     },
+     "5XX": {
+      "$ref": "#/components/responses/error"
+     }
+    },
+    "summary": "Get subscription",
+    "tags": [
+     "subscriptions.subscription"
+    ],
+    "x-ms-docs-operation-type": "operation"
+   },
+   "parameters": [
+    {
+     "description": "The unique identifier of subscription",
+     "in": "path",
+     "name": "subscription-id",
+     "required": true,
+     "schema": {
+      "type": "string"
+     },
+     "x-ms-docs-key-type": "subscription"
+    }
+   ],
+   "patch": {
+    "description": "Renew a subscription by extending its expiry time. The table in the Permissions section lists the resources that support subscribing to change notifications. Subscriptions expire after a length of time that varies by resource type. In order to avoid missing change notifications, an app should renew its subscriptions well in advance of their expiry date. See subscription for maximum length of a subscription for each resource type.",
+    "externalDocs": {
+     "description": "Find more info here",
+     "url": "https://learn.microsoft.com/graph/api/subscription-update?view=graph-rest-1.0"
+    },
+    "operationId": "subscriptions.subscription.UpdateSubscription",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/microsoft.graph.subscription"
+       }
+      }
+     },
+     "description": "New property values",
+     "required": true
+    },
+    "responses": {
+     "2XX": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/microsoft.graph.subscription"
+        }
+       }
+      },
+      "description": "Success"
+     },
+     "4XX": {
+      "$ref": "#/components/responses/error"
+     },
+     "5XX": {
+      "$ref": "#/components/responses/error"
+     }
+    },
+    "summary": "Update subscription",
+    "tags": [
+     "subscriptions.subscription"
     ],
     "x-ms-docs-operation-type": "operation"
    }

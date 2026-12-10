@@ -291,6 +291,19 @@ func (q *Queries) CalendarEntryChanges(ctx context.Context, arg CalendarEntryCha
 	return items, nil
 }
 
+const clearChannel = `-- name: ClearChannel :exec
+UPDATE connectors.connections
+SET channel_id = NULL, channel_resource = NULL, channel_token_hash = NULL, channel_expires_at = NULL,
+  version = version + 1
+WHERE id = $1 AND channel_id IS NOT NULL
+`
+
+// The calendar's notification channel, ended: it's read on its turns alone.
+func (q *Queries) ClearChannel(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, clearChannel, id)
+	return err
+}
+
 const clearCursor = `-- name: ClearCursor :exec
 DELETE FROM connectors.cursors WHERE connection_id = $1 AND stream = $2
 `
@@ -317,7 +330,8 @@ func (q *Queries) ClearExpiredRequests(ctx context.Context) error {
 const connectionChanges = `-- name: ConnectionChanges :many
 SELECT id, connector, user_id, connected_by, account_id, account_email, scopes, status, access_token_expires_at,
   last_success_at, last_synced_at, last_error, last_error_at, last_test, last_tested_at, version, created_at,
-  updated_at, deleted_at, sealed_access_token, sealed_refresh_token, changed_xid::text::bigint AS changed
+  updated_at, deleted_at, sealed_access_token, sealed_refresh_token, channel_id, channel_resource, channel_expires_at,
+  changed_xid::text::bigint AS changed
 FROM connectors.connections
 WHERE (changed_xid, id) > ($1::text::xid8, $2::uuid)
   AND changed_xid < pg_snapshot_xmin(pg_current_snapshot())
@@ -355,6 +369,9 @@ type ConnectionChangesRow struct {
 	DeletedAt            *time.Time
 	SealedAccessToken    []byte
 	SealedRefreshToken   []byte
+	ChannelID            *string
+	ChannelResource      *string
+	ChannelExpiresAt     *time.Time
 	Changed              int64
 }
 
@@ -396,6 +413,9 @@ func (q *Queries) ConnectionChanges(ctx context.Context, arg ConnectionChangesPa
 			&i.DeletedAt,
 			&i.SealedAccessToken,
 			&i.SealedRefreshToken,
+			&i.ChannelID,
+			&i.ChannelResource,
+			&i.ChannelExpiresAt,
 			&i.Changed,
 		); err != nil {
 			return nil, err
@@ -416,7 +436,7 @@ VALUES ($1, $2, $3, $4, $5,
   $10, now())
 RETURNING id, connector, user_id, connected_by, account_id, account_email, scopes, status, access_token_expires_at,
   last_success_at, last_synced_at, last_error, last_error_at, last_test, last_tested_at, version, created_at,
-  updated_at, deleted_at, sealed_access_token, sealed_refresh_token
+  updated_at, deleted_at, sealed_access_token, sealed_refresh_token, channel_id, channel_resource, channel_expires_at
 `
 
 type CreateConnectionParams struct {
@@ -454,6 +474,9 @@ type CreateConnectionRow struct {
 	DeletedAt            *time.Time
 	SealedAccessToken    []byte
 	SealedRefreshToken   []byte
+	ChannelID            *string
+	ChannelResource      *string
+	ChannelExpiresAt     *time.Time
 }
 
 func (q *Queries) CreateConnection(ctx context.Context, arg CreateConnectionParams) (CreateConnectionRow, error) {
@@ -492,6 +515,9 @@ func (q *Queries) CreateConnection(ctx context.Context, arg CreateConnectionPara
 		&i.DeletedAt,
 		&i.SealedAccessToken,
 		&i.SealedRefreshToken,
+		&i.ChannelID,
+		&i.ChannelResource,
+		&i.ChannelExpiresAt,
 	)
 	return i, err
 }
@@ -616,7 +642,7 @@ func (q *Queries) GetCalendarEntry(ctx context.Context, id uuid.UUID) (GetCalend
 const getConnection = `-- name: GetConnection :one
 SELECT id, connector, user_id, connected_by, account_id, account_email, scopes, status, access_token_expires_at,
   last_success_at, last_synced_at, last_error, last_error_at, last_test, last_tested_at, version, created_at,
-  updated_at, deleted_at, sealed_access_token, sealed_refresh_token
+  updated_at, deleted_at, sealed_access_token, sealed_refresh_token, channel_id, channel_resource, channel_expires_at
 FROM connectors.connections
 WHERE id = $1
 `
@@ -643,6 +669,9 @@ type GetConnectionRow struct {
 	DeletedAt            *time.Time
 	SealedAccessToken    []byte
 	SealedRefreshToken   []byte
+	ChannelID            *string
+	ChannelResource      *string
+	ChannelExpiresAt     *time.Time
 }
 
 func (q *Queries) GetConnection(ctx context.Context, id uuid.UUID) (GetConnectionRow, error) {
@@ -670,6 +699,9 @@ func (q *Queries) GetConnection(ctx context.Context, id uuid.UUID) (GetConnectio
 		&i.DeletedAt,
 		&i.SealedAccessToken,
 		&i.SealedRefreshToken,
+		&i.ChannelID,
+		&i.ChannelResource,
+		&i.ChannelExpiresAt,
 	)
 	return i, err
 }
@@ -1029,7 +1061,7 @@ func (q *Queries) ListCalendarEntries(ctx context.Context, arg ListCalendarEntri
 const listConnections = `-- name: ListConnections :many
 SELECT id, connector, user_id, connected_by, account_id, account_email, scopes, status, access_token_expires_at,
   last_success_at, last_synced_at, last_error, last_error_at, last_test, last_tested_at, version, created_at,
-  updated_at, deleted_at, sealed_access_token, sealed_refresh_token
+  updated_at, deleted_at, sealed_access_token, sealed_refresh_token, channel_id, channel_resource, channel_expires_at
 FROM connectors.connections
 WHERE deleted_at IS NULL
   AND ($1::uuid IS NULL OR user_id = $1::uuid)
@@ -1069,6 +1101,9 @@ type ListConnectionsRow struct {
 	DeletedAt            *time.Time
 	SealedAccessToken    []byte
 	SealedRefreshToken   []byte
+	ChannelID            *string
+	ChannelResource      *string
+	ChannelExpiresAt     *time.Time
 }
 
 // The workspace's live connections, newest first: every one, or only a member's own (only_user), or only the
@@ -1110,6 +1145,9 @@ func (q *Queries) ListConnections(ctx context.Context, arg ListConnectionsParams
 			&i.DeletedAt,
 			&i.SealedAccessToken,
 			&i.SealedRefreshToken,
+			&i.ChannelID,
+			&i.ChannelResource,
+			&i.ChannelExpiresAt,
 		); err != nil {
 			return nil, err
 		}
@@ -1124,7 +1162,7 @@ func (q *Queries) ListConnections(ctx context.Context, arg ListConnectionsParams
 const lockConnection = `-- name: LockConnection :one
 SELECT id, connector, user_id, connected_by, account_id, account_email, scopes, status, access_token_expires_at,
   last_success_at, last_synced_at, last_error, last_error_at, last_test, last_tested_at, version, created_at,
-  updated_at, deleted_at, sealed_access_token, sealed_refresh_token
+  updated_at, deleted_at, sealed_access_token, sealed_refresh_token, channel_id, channel_resource, channel_expires_at
 FROM connectors.connections
 WHERE id = $1 AND deleted_at IS NULL
 FOR UPDATE
@@ -1152,6 +1190,9 @@ type LockConnectionRow struct {
 	DeletedAt            *time.Time
 	SealedAccessToken    []byte
 	SealedRefreshToken   []byte
+	ChannelID            *string
+	ChannelResource      *string
+	ChannelExpiresAt     *time.Time
 }
 
 // The connection, held until the transaction ends: refreshing its tokens is one machine's at a time.
@@ -1180,8 +1221,22 @@ func (q *Queries) LockConnection(ctx context.Context, id uuid.UUID) (LockConnect
 		&i.DeletedAt,
 		&i.SealedAccessToken,
 		&i.SealedRefreshToken,
+		&i.ChannelID,
+		&i.ChannelResource,
+		&i.ChannelExpiresAt,
 	)
 	return i, err
+}
+
+const lookUpNotified = `-- name: LookUpNotified :exec
+SELECT set_config('app.notified_connection', $1::uuid::text, true)
+`
+
+// Acting for no workspace, for this transaction alone, naming a connection: what shows its row (the notified
+// policy), to check a notification to it, and nothing else.
+func (q *Queries) LookUpNotified(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, lookUpNotified, id)
+	return err
 }
 
 const markFailed = `-- name: MarkFailed :exec
@@ -1249,6 +1304,31 @@ func (q *Queries) MemberEntries(ctx context.Context, userID uuid.UUID) ([]uuid.U
 		return nil, err
 	}
 	return items, nil
+}
+
+const notifiedConnection = `-- name: NotifiedConnection :one
+SELECT tenant_id, connector, channel_id, channel_token_hash FROM connectors.connections
+WHERE id = $1 AND deleted_at IS NULL
+`
+
+type NotifiedConnectionRow struct {
+	TenantID         uuid.UUID
+	Connector        string
+	ChannelID        *string
+	ChannelTokenHash []byte
+}
+
+// The named connection (LookUpNotified), live: its workspace, and its notification channel.
+func (q *Queries) NotifiedConnection(ctx context.Context, id uuid.UUID) (NotifiedConnectionRow, error) {
+	row := q.db.QueryRow(ctx, notifiedConnection, id)
+	var i NotifiedConnectionRow
+	err := row.Scan(
+		&i.TenantID,
+		&i.Connector,
+		&i.ChannelID,
+		&i.ChannelTokenHash,
+	)
+	return i, err
 }
 
 const pruneActivity = `-- name: PruneActivity :exec
@@ -1350,7 +1430,7 @@ SET scopes = $1::text[], account_email = $2,
 WHERE id = $6 AND deleted_at IS NULL
 RETURNING id, connector, user_id, connected_by, account_id, account_email, scopes, status, access_token_expires_at,
   last_success_at, last_synced_at, last_error, last_error_at, last_test, last_tested_at, version, created_at,
-  updated_at, deleted_at, sealed_access_token, sealed_refresh_token
+  updated_at, deleted_at, sealed_access_token, sealed_refresh_token, channel_id, channel_resource, channel_expires_at
 `
 
 type ReconnectParams struct {
@@ -1384,6 +1464,9 @@ type ReconnectRow struct {
 	DeletedAt            *time.Time
 	SealedAccessToken    []byte
 	SealedRefreshToken   []byte
+	ChannelID            *string
+	ChannelResource      *string
+	ChannelExpiresAt     *time.Time
 }
 
 // A connection authorized again, by the same account: fresh tokens and scopes, and whatever stopped it, cleared.
@@ -1419,6 +1502,9 @@ func (q *Queries) Reconnect(ctx context.Context, arg ReconnectParams) (Reconnect
 		&i.DeletedAt,
 		&i.SealedAccessToken,
 		&i.SealedRefreshToken,
+		&i.ChannelID,
+		&i.ChannelResource,
+		&i.ChannelExpiresAt,
 	)
 	return i, err
 }
@@ -1526,6 +1612,34 @@ type ResealTokensParams struct {
 
 func (q *Queries) ResealTokens(ctx context.Context, arg ResealTokensParams) error {
 	_, err := q.db.Exec(ctx, resealTokens, arg.SealedAccessToken, arg.SealedRefreshToken, arg.ID)
+	return err
+}
+
+const saveChannel = `-- name: SaveChannel :exec
+UPDATE connectors.connections
+SET channel_id = $1::text, channel_resource = $2::text,
+  channel_token_hash = $3::bytea,
+  channel_expires_at = $4::timestamptz, version = version + 1
+WHERE id = $5 AND deleted_at IS NULL
+`
+
+type SaveChannelParams struct {
+	ChannelID        string
+	ChannelResource  string
+	ChannelTokenHash []byte
+	ChannelExpiresAt time.Time
+	ID               uuid.UUID
+}
+
+// The calendar's notification channel, made or renewed: the provider's IDs for it, its token's hash, when it ends.
+func (q *Queries) SaveChannel(ctx context.Context, arg SaveChannelParams) error {
+	_, err := q.db.Exec(ctx, saveChannel,
+		arg.ChannelID,
+		arg.ChannelResource,
+		arg.ChannelTokenHash,
+		arg.ChannelExpiresAt,
+		arg.ID,
+	)
 	return err
 }
 
@@ -1744,12 +1858,13 @@ func (q *Queries) SyncableConnections(ctx context.Context, arg SyncableConnectio
 const tombstone = `-- name: Tombstone :one
 UPDATE connectors.connections
 SET sealed_access_token = NULL, sealed_refresh_token = NULL, access_token_expires_at = NULL, deleted_at = now(),
+  channel_id = NULL, channel_resource = NULL, channel_token_hash = NULL, channel_expires_at = NULL,
   version = version + 1
 WHERE id = $1 AND deleted_at IS NULL
 RETURNING id
 `
 
-// Disconnects it: its tokens gone, a tombstone left for the changes feed.
+// Disconnects it: its tokens and its notification channel gone, a tombstone left for the changes feed.
 func (q *Queries) Tombstone(ctx context.Context, id uuid.UUID) (uuid.UUID, error) {
 	row := q.db.QueryRow(ctx, tombstone, id)
 	var id_2 uuid.UUID

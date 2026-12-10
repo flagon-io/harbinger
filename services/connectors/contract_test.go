@@ -62,6 +62,7 @@ func (rec *recorder) RoundTrip(r *http.Request) (*http.Response, error) {
 	rec.got = append(rec.got, recorded{method: r.Method, url: r.URL, header: r.Header.Clone(), body: body})
 	answer := rec.answer
 	rec.mu.Unlock()
+	r.Body = io.NopCloser(bytes.NewReader(body)) // for answer to read again
 	status, out := http.StatusOK, "{}"
 	if answer != nil {
 		status, out = answer(r)
@@ -661,6 +662,40 @@ func TestContractGoogleCalendar(t *testing.T) {
 	if err := g.DeleteEvent(ctx, "at", "new01"); err != nil {
 		t.Errorf("deleting one already deleted: %v", err)
 	}
+
+	// Notifications: events.watch, its body and answer the Channel schema's, and channels.stop.
+	until := time.Date(2026, 12, 17, 9, 30, 0, 0, time.UTC)
+	rec.answer = func(r *http.Request) (int, string) {
+		var in googleChannel
+		_ = json.UnmarshalRead(r.Body, &in)
+		return http.StatusOK, `{"kind":"api#channel","id":"` + in.ID + `","resourceId":"ret08u3rv24htgh289g",` +
+			`"resourceUri":"https://www.googleapis.com/calendar/v3/calendars/primary/events?alt=json",` +
+			`"token":"` + in.Token + `","expiration":"1797499800000"}`
+	}
+	ch, err := g.Watch(ctx, "at", "https://api.example.com/connection-notifications/connection_01kc54x3swfmn9p7jcbnq7z2mv",
+		"the-token", until)
+	if err != nil || ch.ID == "" || ch.Resource != "ret08u3rv24htgh289g" || !ch.Expires.Equal(until) {
+		t.Fatalf("watch: %+v %v", ch, err)
+	}
+	r = rec.last(t)
+	var sent googleChannel
+	if json.Unmarshal(r.body, &sent) != nil || sent.Type != "web_hook" || sent.Token != "the-token" ||
+		sent.Expiration != "1797499800000" || !strings.HasPrefix(sent.Address, "https://") {
+		t.Errorf("watch sent %s", r.body)
+	}
+	o = s.check(t, r)
+	s.reads(t, "channel", o.response, reflect.TypeFor[googleChannel]())
+	rec.answering(http.StatusNoContent, "")
+	if err := g.Unwatch(ctx, "at", ch); err != nil {
+		t.Fatal(err)
+	}
+	s.check(t, rec.last(t))
+	rec.answering(http.StatusNotFound, `{"error":{"code":404,"message":"Channel 'x' not found for project '1'"}}`)
+	if err := g.Unwatch(ctx, "at", ch); err != nil {
+		t.Errorf("stopping one already stopped: %v", err)
+	}
+	rec.last(t)
+
 	// A provider asking us to slow down says for how long.
 	rec.answering(http.StatusTooManyRequests, `{"error":{"code":429,"message":"Rate Limit Exceeded"}}`)
 	rec.mu.Lock()
@@ -847,6 +882,33 @@ func TestContractMicrosoftGraph(t *testing.T) {
 		t.Errorf("deleting one gone: %v", err)
 	}
 	rec.last(t)
+
+	// Notifications: a subscription to the account's events, its body and answer subscription's, for no longer than
+	// Graph keeps one; then deleted.
+	rec.answering(http.StatusCreated, `{"@odata.context":"https://graph.microsoft.com/v1.0/$metadata#subscriptions/$entity",`+
+		`"id":"7f105c7d-2dc5-4530-97cd-4e7ae6534c07","resource":"me/events","changeType":"created,updated,deleted",`+
+		`"clientState":"the-token","notificationUrl":"https://api.example.com/connection-notifications/c",`+
+		`"expirationDateTime":"2026-12-12T09:30:00.0000000Z"}`)
+	ch, err := m.Watch(ctx, "at", "https://api.example.com/connection-notifications/c", "the-token",
+		time.Now().Add(7*24*time.Hour))
+	if err != nil || ch.ID != "7f105c7d-2dc5-4530-97cd-4e7ae6534c07" ||
+		!ch.Expires.Equal(time.Date(2026, 12, 12, 9, 30, 0, 0, time.UTC)) {
+		t.Fatalf("subscribe: %+v %v", ch, err)
+	}
+	r = rec.last(t)
+	o = s.check(t, r)
+	s.reads(t, "subscription", o.response, reflect.TypeFor[graphSubscription]())
+	var sub graphSubscription
+	_ = json.Unmarshal(r.body, &sub)
+	asked, _ := time.Parse(time.RFC3339, sub.ExpirationDateTime)
+	if sub.Resource != "me/events" || sub.ClientState != "the-token" || asked.After(time.Now().Add(graphLongest)) {
+		t.Errorf("subscribe sent %s", r.body)
+	}
+	rec.answering(http.StatusNoContent, "")
+	if err := m.Unwatch(ctx, "at", ch); err != nil {
+		t.Fatal(err)
+	}
+	s.check(t, rec.last(t))
 
 	// Contacts: /me/contacts, selecting contact's fields, then its next link.
 	rec.answering(http.StatusOK, sample(t, "graph-contacts.json"))
