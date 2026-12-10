@@ -89,7 +89,7 @@ type importedPolicy struct {
 func importPolicy(ctx context.Context, tx pgx.Tx, row export.Row) (export.Result, error) {
 	var in importedPolicy
 	if err := json.Unmarshal(row.Data, &in); err != nil || in.AssistantEnabled == nil {
-		return export.Result{Outcome: export.Invalid, Message: "It isn't an AI policy's row."}, nil //nolint:nilerr // a row refused is its outcome, not the import's error
+		return export.Refused("It isn't an AI policy's row."), nil //nolint:nilerr // a row refused is its outcome, not the import's error
 	}
 	q := store.New(tx)
 	var before importedPolicy
@@ -111,8 +111,8 @@ func importPolicy(ctx context.Context, tx pgx.Tx, row export.Row) (export.Result
 		return export.Result{}, err
 	}
 	res := export.Result{Outcome: export.Update, Target: target, Before: raw,
-		Diff: map[string]export.Diff{"assistant_enabled": {From: boolValue(enabled(before)),
-			To: boolValue(*in.AssistantEnabled)}}}
+		Diff: map[string]export.Diff{"assistant_enabled": {From: export.Value(enabled(before)),
+			To: export.Value(*in.AssistantEnabled)}}}
 	if row.DryRun {
 		return res, nil
 	}
@@ -149,10 +149,3 @@ func setPolicy(ctx context.Context, tx pgx.Tx, workspace, actor uuid.UUID, assis
 }
 
 func enabled(p importedPolicy) bool { return p.AssistantEnabled == nil || *p.AssistantEnabled }
-
-func boolValue(b bool) jsontext.Value {
-	if b {
-		return jsontext.Value("true")
-	}
-	return jsontext.Value("false")
-}

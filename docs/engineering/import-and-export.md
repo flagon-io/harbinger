@@ -17,7 +17,8 @@ anything.
 ## The seam
 
 Every part of a workspace leaves through one contract, `internal/export`, and comes back through it. A **part** is
-what one service holds: today `tenants`, `apps`, `webhooks` and `billing`, plus the platform's own, the security log.
+what one service holds: today `tenants`, `apps`, `webhooks`, `billing`, `ai`, `contacts`, `customers` and `sales`, plus
+the platform's own, the security log.
 Apps will be parts too, the first-party ones included. Every part implements the same contract, with no special path
 for any of them.
 
@@ -128,19 +129,29 @@ makes it afresh: the workspace's records count their own changes.
 
 ### What comes through today
 
-| Part       | Kind                                                         | Imported | How                                                                                           |
-| ---------- | ------------------------------------------------------------ | -------- | --------------------------------------------------------------------------------------------- |
-| `tenants`  | `workspace`                                                  | Yes      | Its settings: the longest a token may last. Its name and address stay the importer's own.     |
-| `tenants`  | `teams`, `team_members`                                      | Yes      | Matched by slug. Only people who are already members are put in teams; the rest are skipped.  |
-| `tenants`  | `members`, `invitations`                                     | No       | People join by invitation, never by an import.                                                |
-| `tenants`  | `domains`, `sso_connections`, `access_tokens`, `scim_tokens` | No       | Proof and secrets don't carry over: verify again, set up again, make new tokens.              |
-| `tenants`  | `legal_holds`                                                | No       | A hold keeps what its own workspace holds: an owner places one where it's needed.             |
-| `webhooks` | `webhooks`                                                   | Yes      | Switched off, each with a new signing secret: rotate it, give it to the receiver, turn it on. |
-| `webhooks` | `deliveries`, `attempts`                                     | No       | A record of what the old workspace sent.                                                      |
-| `apps`     | `installations`, `registered_apps`                           | No       | An import never grants an app access, and an app's credentials are never exported.            |
-| `billing`  | `accounts`, `usage`                                          | No       | Billing belongs to the workspace that pays.                                                   |
-| `ai`       | `policies`                                                   | Yes      | Whether the assistant is on, set by the owner who imports.                                    |
-| `platform` | `security_log`                                               | No       | A workspace's own record. The import is recorded in the new workspace's log.                  |
+| Part        | Kind                                                         | Imported | How                                                                                           |
+| ----------- | ------------------------------------------------------------ | -------- | --------------------------------------------------------------------------------------------- |
+| `tenants`   | `workspace`                                                  | Yes      | Its settings: the longest a token may last. Its name and address stay the importer's own.     |
+| `tenants`   | `teams`, `team_members`                                      | Yes      | Matched by slug. Only people who are already members are put in teams; the rest are skipped.  |
+| `tenants`   | `members`, `invitations`                                     | No       | People join by invitation, never by an import.                                                |
+| `tenants`   | `domains`, `sso_connections`, `access_tokens`, `scim_tokens` | No       | Proof and secrets don't carry over: verify again, set up again, make new tokens.              |
+| `tenants`   | `legal_holds`                                                | No       | A hold keeps what its own workspace holds: an owner places one where it's needed.             |
+| `webhooks`  | `webhooks`                                                   | Yes      | Switched off, each with a new signing secret: rotate it, give it to the receiver, turn it on. |
+| `webhooks`  | `deliveries`, `attempts`                                     | No       | A record of what the old workspace sent.                                                      |
+| `apps`      | `installations`, `registered_apps`                           | No       | An import never grants an app access, and an app's credentials are never exported.            |
+| `billing`   | `accounts`, `usage`                                          | No       | Billing belongs to the workspace that pays.                                                   |
+| `ai`        | `policies`                                                   | Yes      | Whether the assistant is on, set by the owner who imports.                                    |
+| `contacts`  | `contacts`                                                   | Yes      | Organizations first, each with its emails and phones, keeping its ID.                         |
+| `customers` | `customers`, `places`, `roles`                               | Yes      | Each keeping its ID and naming the same contacts; a role a contact holds already is kept.     |
+| `sales`     | `pipelines`, `deals`                                         | Yes      | Each keeping its ID; a deal names the same customer and contacts.                             |
+| `platform`  | `security_log`                                               | No       | A workspace's own record. The import is recorded in the new workspace's log.                  |
+
+A record names another by its ID, in its own part or another's: a person their organization, a customer its contact, a
+deal its customer and contacts. An import keeps every ID, and the parts come in an order where each comes before those
+whose rows name it (contacts, then customers, then sales), so whatever a row names is in the workspace by the time it's
+applied. A dry run reads a reference to another part's row it hasn't applied yet as one the import will make; the
+apply checks it, and refuses a row whose reference isn't there. Custom fields are in the export; an import sets them
+once objects and fields lets a workspace define its own.
 
 The assistant's conversations aren't in a workspace's export: each is private to the person who had it, and the
 workspace's owners never read them ([the assistant](assistant.md#conversations)).
@@ -172,10 +183,10 @@ EU Data Act ask.
 
 ## Where it lives
 
-| What                                                        | Where                                                            |
-| ----------------------------------------------------------- | ---------------------------------------------------------------- |
-| The seam: export, import, the ledger, the archive           | [`internal/export`](../../internal/export)                       |
-| Exports and imports, their jobs, their API and their emails | [`services/exports`](../../services/exports/README.md)           |
-| Each service's part                                         | `services/<name>/export.go` and `import.go`                      |
-| The settings page                                           | `web/app/app/[workspace]/settings/export`                        |
-| The tests, end to end with two workspaces                   | `cmd/harbinger/exports_test.go`, `cmd/harbinger/imports_test.go` |
+| What                                                        | Where                                                                                                    |
+| ----------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| The seam: export, import, the ledger, the archive           | [`internal/export`](../../internal/export)                                                               |
+| Exports and imports, their jobs, their API and their emails | [`services/exports`](../../services/exports/README.md)                                                   |
+| Each service's part                                         | `services/<name>/export.go` and `import.go`                                                              |
+| The settings page                                           | `web/app/app/[workspace]/settings/export`                                                                |
+| The tests, end to end with two workspaces                   | `cmd/harbinger/exports_test.go`, `cmd/harbinger/imports_test.go`, `cmd/harbinger/records_import_test.go` |

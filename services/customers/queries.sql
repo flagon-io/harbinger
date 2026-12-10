@@ -135,3 +135,29 @@ LIMIT @row_limit;
 
 -- name: PlacesOfCustomers :many
 SELECT * FROM customers.places WHERE customer_id = ANY(@customer_ids::uuid[]) AND deleted_at IS NULL ORDER BY customer_id, id;
+
+-- name: ExportCustomers :many
+-- A page of the workspace's customers for its export, after the cursor's.
+SELECT * FROM customers.customers
+WHERE deleted_at IS NULL AND (sqlc.narg(after)::uuid IS NULL OR id > sqlc.narg(after)::uuid)
+ORDER BY id
+LIMIT @row_limit;
+
+-- name: ExportPlaces :many
+-- A page of the workspace's places for its export, after the cursor's.
+SELECT * FROM customers.places
+WHERE deleted_at IS NULL AND (sqlc.narg(after)::uuid IS NULL OR id > sqlc.narg(after)::uuid)
+ORDER BY id
+LIMIT @row_limit;
+
+-- name: ExportRoles :many
+-- A page of the workspace's roles for its export, after the cursor's.
+SELECT * FROM customers.roles
+WHERE deleted_at IS NULL AND (sqlc.narg(after)::uuid IS NULL OR id > sqlc.narg(after)::uuid)
+ORDER BY id
+LIMIT @row_limit;
+
+-- name: HeldRole :one
+-- The workspace's role a contact holds on a customer, as an imported role matches it.
+SELECT * FROM customers.roles
+WHERE customer_id = @customer_id AND contact_id = @contact_id AND role = @role AND deleted_at IS NULL;

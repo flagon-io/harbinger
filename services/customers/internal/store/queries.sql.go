@@ -16,7 +16,7 @@ const createCustomer = `-- name: CreateCustomer :one
 INSERT INTO customers.customers (id, contact_id, kind, name, currency, owner_id, create_digest, created_by, updated_by)
 VALUES ($1, $2, $3, $4, $5, $6, $7,
   $8, $8)
-ON CONFLICT (id) DO NOTHING
+ON CONFLICT (tenant_id, id) DO NOTHING
 RETURNING id, tenant_id, contact_id, kind, name, currency, owner_id, custom_fields, version, create_digest, created_at, updated_at, created_by, updated_by, deleted_at, change_xid
 `
 
@@ -71,7 +71,7 @@ INSERT INTO customers.places (id, customer_id, label, country, lines, dependent_
 VALUES ($1, $2, $3, $4, $5, $6, $7,
   $8, $9, $10, $11, $12,
   $13, $13)
-ON CONFLICT (id) DO NOTHING
+ON CONFLICT (tenant_id, id) DO NOTHING
 RETURNING id, tenant_id, customer_id, label, country, lines, dependent_locality, locality, region, postal_code, sorting_code, notes, version, create_digest, created_at, updated_at, created_by, updated_by, deleted_at, change_xid
 `
 
@@ -136,7 +136,7 @@ func (q *Queries) CreatePlace(ctx context.Context, arg CreatePlaceParams) (Custo
 const createRole = `-- name: CreateRole :one
 INSERT INTO customers.roles (id, customer_id, contact_id, role, create_digest, created_by, updated_by)
 VALUES ($1, $2, $3, $4, $5, $6, $6)
-ON CONFLICT (id) DO NOTHING
+ON CONFLICT (tenant_id, id) DO NOTHING
 RETURNING id, tenant_id, customer_id, contact_id, role, version, create_digest, created_at, updated_at, created_by, updated_by, deleted_at, change_xid
 `
 
@@ -230,6 +230,157 @@ func (q *Queries) CustomerChanges(ctx context.Context, arg CustomerChangesParams
 	return items, nil
 }
 
+const exportCustomers = `-- name: ExportCustomers :many
+SELECT id, tenant_id, contact_id, kind, name, currency, owner_id, custom_fields, version, create_digest, created_at, updated_at, created_by, updated_by, deleted_at, change_xid FROM customers.customers
+WHERE deleted_at IS NULL AND ($1::uuid IS NULL OR id > $1::uuid)
+ORDER BY id
+LIMIT $2
+`
+
+type ExportCustomersParams struct {
+	After    *uuid.UUID
+	RowLimit int32
+}
+
+// A page of the workspace's customers for its export, after the cursor's.
+func (q *Queries) ExportCustomers(ctx context.Context, arg ExportCustomersParams) ([]CustomersCustomer, error) {
+	rows, err := q.db.Query(ctx, exportCustomers, arg.After, arg.RowLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CustomersCustomer
+	for rows.Next() {
+		var i CustomersCustomer
+		if err := rows.Scan(
+			&i.ID,
+			&i.TenantID,
+			&i.ContactID,
+			&i.Kind,
+			&i.Name,
+			&i.Currency,
+			&i.OwnerID,
+			&i.CustomFields,
+			&i.Version,
+			&i.CreateDigest,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.CreatedBy,
+			&i.UpdatedBy,
+			&i.DeletedAt,
+			&i.ChangeXid,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const exportPlaces = `-- name: ExportPlaces :many
+SELECT id, tenant_id, customer_id, label, country, lines, dependent_locality, locality, region, postal_code, sorting_code, notes, version, create_digest, created_at, updated_at, created_by, updated_by, deleted_at, change_xid FROM customers.places
+WHERE deleted_at IS NULL AND ($1::uuid IS NULL OR id > $1::uuid)
+ORDER BY id
+LIMIT $2
+`
+
+type ExportPlacesParams struct {
+	After    *uuid.UUID
+	RowLimit int32
+}
+
+// A page of the workspace's places for its export, after the cursor's.
+func (q *Queries) ExportPlaces(ctx context.Context, arg ExportPlacesParams) ([]CustomersPlace, error) {
+	rows, err := q.db.Query(ctx, exportPlaces, arg.After, arg.RowLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CustomersPlace
+	for rows.Next() {
+		var i CustomersPlace
+		if err := rows.Scan(
+			&i.ID,
+			&i.TenantID,
+			&i.CustomerID,
+			&i.Label,
+			&i.Country,
+			&i.Lines,
+			&i.DependentLocality,
+			&i.Locality,
+			&i.Region,
+			&i.PostalCode,
+			&i.SortingCode,
+			&i.Notes,
+			&i.Version,
+			&i.CreateDigest,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.CreatedBy,
+			&i.UpdatedBy,
+			&i.DeletedAt,
+			&i.ChangeXid,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const exportRoles = `-- name: ExportRoles :many
+SELECT id, tenant_id, customer_id, contact_id, role, version, create_digest, created_at, updated_at, created_by, updated_by, deleted_at, change_xid FROM customers.roles
+WHERE deleted_at IS NULL AND ($1::uuid IS NULL OR id > $1::uuid)
+ORDER BY id
+LIMIT $2
+`
+
+type ExportRolesParams struct {
+	After    *uuid.UUID
+	RowLimit int32
+}
+
+// A page of the workspace's roles for its export, after the cursor's.
+func (q *Queries) ExportRoles(ctx context.Context, arg ExportRolesParams) ([]CustomersRole, error) {
+	rows, err := q.db.Query(ctx, exportRoles, arg.After, arg.RowLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CustomersRole
+	for rows.Next() {
+		var i CustomersRole
+		if err := rows.Scan(
+			&i.ID,
+			&i.TenantID,
+			&i.CustomerID,
+			&i.ContactID,
+			&i.Role,
+			&i.Version,
+			&i.CreateDigest,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.CreatedBy,
+			&i.UpdatedBy,
+			&i.DeletedAt,
+			&i.ChangeXid,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getCustomer = `-- name: GetCustomer :one
 SELECT id, tenant_id, contact_id, kind, name, currency, owner_id, custom_fields, version, create_digest, created_at, updated_at, created_by, updated_by, deleted_at, change_xid FROM customers.customers WHERE id = $1
 `
@@ -296,6 +447,39 @@ SELECT id, tenant_id, customer_id, contact_id, role, version, create_digest, cre
 
 func (q *Queries) GetRole(ctx context.Context, id uuid.UUID) (CustomersRole, error) {
 	row := q.db.QueryRow(ctx, getRole, id)
+	var i CustomersRole
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.CustomerID,
+		&i.ContactID,
+		&i.Role,
+		&i.Version,
+		&i.CreateDigest,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.CreatedBy,
+		&i.UpdatedBy,
+		&i.DeletedAt,
+		&i.ChangeXid,
+	)
+	return i, err
+}
+
+const heldRole = `-- name: HeldRole :one
+SELECT id, tenant_id, customer_id, contact_id, role, version, create_digest, created_at, updated_at, created_by, updated_by, deleted_at, change_xid FROM customers.roles
+WHERE customer_id = $1 AND contact_id = $2 AND role = $3 AND deleted_at IS NULL
+`
+
+type HeldRoleParams struct {
+	CustomerID uuid.UUID
+	ContactID  uuid.UUID
+	Role       string
+}
+
+// The workspace's role a contact holds on a customer, as an imported role matches it.
+func (q *Queries) HeldRole(ctx context.Context, arg HeldRoleParams) (CustomersRole, error) {
+	row := q.db.QueryRow(ctx, heldRole, arg.CustomerID, arg.ContactID, arg.Role)
 	var i CustomersRole
 	err := row.Scan(
 		&i.ID,

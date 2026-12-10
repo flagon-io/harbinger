@@ -96,8 +96,7 @@ func (s *Service) exportContacts(ctx context.Context, workspace uuid.UUID, curso
 		return nil, "", err
 	}
 	rows, next := export.Rows(out, limit, func(c Contact) any { return contactKey{Kind: c.Kind, ID: c.ID.UUID()} })
-	for i, r := range rows {
-		c := r.(Contact)
+	for i, c := range out { // rows holds out's, in its order
 		rows[i] = ExportedContact{ID: c.ID, Kind: c.Kind, Name: c.Name, Title: c.Title,
 			OrganizationID: c.OrganizationID, Website: c.Website, Emails: c.Emails, Phones: c.Phones, OwnerID: c.OwnerID,
 			CustomFields: c.CustomFields, Version: c.Version, CreatedAt: c.CreatedAt, UpdatedAt: c.UpdatedAt,
@@ -184,25 +183,17 @@ func (s *Service) importContact(ctx context.Context, tx pgx.Tx, row export.Row) 
 			}
 		}
 	}
-	// The contact it became before, or the one by its ID; a new ID when that's in the trash, or isn't a UUIDv7's.
-	id := in.ID.UUID()
-	if row.Target != "" {
-		t, err := parseContact(row.Target)
-		if err != nil {
-			return export.Result{}, err
-		}
-		id = t.UUID()
+	id, err := export.TargetID(row, in.ID.UUID())
+	if err != nil {
+		return export.Result{}, err
 	}
 	have, err := q.GetContact(ctx, id)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
-		if !typeid.IsV7(id) {
-			id = uuid.NewV7()
-		}
 	case err != nil:
 		return export.Result{}, err
 	case have.DeletedAt.Valid:
-		id = uuid.NewV7()
+		id = uuid.NewV7() // its ID is in the workspace's trash: it's made anew
 	default:
 		return s.updateImported(ctx, q, row, have, in)
 	}
@@ -283,20 +274,13 @@ func (s *Service) revertContact(ctx context.Context, tx pgx.Tx, c export.Change)
 	q := store.New(tx)
 	if c.Action == export.Create {
 		_, err := q.TrashContact(ctx, store.TrashContactParams{ID: id.UUID(), UpdatedBy: &c.Actor})
-		if errors.Is(err, pgx.ErrNoRows) {
-			return nil // in the trash already
-		}
-		return err
+		return export.Gone(err)
 	}
 	var before importedContact
 	if err := json.Unmarshal(c.Before, &before); err != nil {
 		return err
 	}
-	err = putContact(ctx, q, id.UUID(), before, c.Actor)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil // deleted since: nothing to put back
-	}
-	return err
+	return export.Gone(putContact(ctx, q, id.UUID(), before, c.Actor))
 }
 
 // parseContact is a contact's ID, as a row's target names it.

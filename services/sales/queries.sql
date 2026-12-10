@@ -109,3 +109,17 @@ DELETE FROM sales.deal_contacts WHERE deal_id = @deal_id;
 
 -- name: AddDealContact :exec
 INSERT INTO sales.deal_contacts (deal_id, contact_id, position) VALUES (@deal_id, @contact_id, @position);
+
+-- name: ExportPipelines :many
+-- A page of the workspace's pipelines for its export, after the cursor's.
+SELECT * FROM sales.pipelines
+WHERE deleted_at IS NULL AND (sqlc.narg(after)::uuid IS NULL OR id > sqlc.narg(after)::uuid)
+ORDER BY id
+LIMIT @row_limit;
+
+-- name: ExportDeals :many
+-- A page of the workspace's deals for its export, after the cursor's.
+SELECT * FROM sales.deals
+WHERE deleted_at IS NULL AND (sqlc.narg(after)::uuid IS NULL OR id > sqlc.narg(after)::uuid)
+ORDER BY id
+LIMIT @row_limit;
