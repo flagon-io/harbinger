@@ -99,6 +99,10 @@ Every tier starts past the free allowance, and each is billed at its own rate (g
 | Automation runs            | $1.25 per 10k, up to 1M                             | $1.00, 1M to 10M   | $0.80, past 10M   |
 | Audit history past 90 days | $1.00 per million stored events a month, up to 100M | $0.80, 100M to 1B  | $0.60, past 1B    |
 
+**Stops planned** is a meter to come, for [Routing](universal-capabilities.md#routing) used on its own beside another
+field-service system: per stop planned a month, its rate printed here before it ships. Re-plans are free, and there's
+no fee per vehicle.
+
 ### Pass-through rates
 
 - **AI**: $1.40 per $1 of model cost, at the providers' published prices, past the $0.50 free taste. Shown as dollar

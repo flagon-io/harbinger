@@ -231,8 +231,8 @@ The same person may be both, as two accounts that know nothing of each other.
 
 Each workspace is an OpenID Connect issuer of its own: at its subdomain, or at a verified domain of its own once it
 sets one, with its own signing keys, rotated on the platform's key ring and published at its own JWKS address. Its
-portal signs external accounts in under it, and later [Access](#the-staff-identity-provider) signs its staff in to
-other software under it. It's decided before the first token is issued, since a relying party bakes the issuer in:
+portal signs external accounts in under it, and, where a workspace chooses, its members sign in to its other tools
+under it ([the identity provider for connected tools](#the-identity-provider-for-connected-tools)). It's decided before the first token is issued, since a relying party bakes the issuer in:
 moving it later breaks every one. Apps' OAuth tokens are another thing, opaque, from
 [the API's authorization server](apps.md#the-authorization-server).
 
@@ -262,8 +262,13 @@ External accounts count only through the meters they already move (records, requ
 per monthly active user, and no connection, single sign-on or SCIM, costs anything
 ([Pricing](../product/pricing.md#our-promises)).
 
-### The staff identity provider
+### The identity provider for connected tools
 
-A workspace as the identity provider for its own staff (an OpenID Connect and SAML provider, SCIM out to other
-software, access reviews, joined to Employees) is **Access**, a first-party app for wave 7, built on the issuer above.
-It isn't core.
+Sign-in goes either way, at the workspace's choice: its identity provider for Harbinger (above), or Harbinger as the
+identity provider for its other tools. Neither is required, and being an identity provider isn't a goal in itself
+([single sign-on and SCIM](../product/universal-capabilities.md#single-sign-on-and-scim)). The second is the core's,
+optional, in wave 2, on the issuer above: an OpenID Connect and SAML provider, with SCIM out to the tools. A connector
+offers it where the tool supports it, and none waits on it. Each person's last sign-in to each tool is exposed to apps,
+for reclaiming unused seats and access reviews. Governing that access (requests, reviews and
+certifications, birthright access, joiners, movers and leavers, joined to Employees) is **Access**, a first-party app
+for wave 5. It isn't core.

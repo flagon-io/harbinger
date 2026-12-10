@@ -324,8 +324,17 @@ person reports two ways. Every part effective-dated, so a reorganization is plan
 
 #### Single sign-on and SCIM
 
-A workspace's members sign in through its identity provider, and are added, changed and removed by it (SCIM), teams
-included. Every plan includes both ([Pricing](pricing.md)).
+Sign-in is the workspace's choice, in either direction, and neither is required. Being an identity provider isn't a
+goal of Harbinger's; letting a business choose is, [swappable both ways](#replace-or-integrate) like every other
+capability:
+
+- **Their identity provider for Harbinger.** A workspace's members sign in to Harbinger through its own identity
+  provider, and are added, changed and removed by it (SCIM), teams included.
+- **Harbinger as the identity provider for their other tools.** A workspace may sign its members in to its other tools
+  through [its own issuer](../engineering/single-sign-on.md#a-workspaces-own-issuer), and provision their accounts
+  there by SCIM out ([the identity provider for connected tools](../engineering/single-sign-on.md#the-identity-provider-for-connected-tools)).
+
+Every plan includes both ([Pricing](pricing.md)).
 
 - **Needed by:** every archetype, once a business is big enough.
 - **In Harbinger:** OpenID Connect, SAML and SCIM through maintained libraries, each conformance-tested in CI, with
@@ -333,8 +342,9 @@ included. Every plan includes both ([Pricing](pricing.md)).
   policy may ask for a fresh second factor before a given action, an agent's sensitive writes included. A workspace
   with a verified domain may claim the accounts at it and govern them as managed accounts, after the managed-users
   pattern ([managed accounts](../engineering/single-sign-on.md#managed-accounts)).
-- **Status:** domain verification Built and single sign-on Planned
-  ([verified domains and single sign-on](../engineering/single-sign-on.md)); SCIM, managed accounts and step-up New.
+- **Status:** domain verification and single sign-on by OpenID Connect Built
+  ([verified domains and single sign-on](../engineering/single-sign-on.md)); SAML, SCIM, managed accounts and step-up
+  New, and Harbinger as the identity provider for other tools New, for wave 2.
 
 #### People outside the workspace
 
@@ -358,8 +368,11 @@ A business's customers sign in to its portal; partners and subcontractors see so
   External accounts are never priced per person: they count only through the meters they already move (records,
   requests) ([Pricing](pricing.md#our-promises)).
 - **Hard questions:** whether an external account can become a member. Abuse of the portal's sign-in.
-- **Not core:** a workspace as the identity provider for its own staff (signing them in to other software, SCIM out,
-  access reviews) is **Access**, a first-party app for wave 7 ([Core and apps](core-and-apps.md#sequencing)).
+- **Core, and not:** signing a workspace's members in to its other tools, as an OpenID Connect and SAML provider on
+  its own issuer, with SCIM out, is the core's, an optional capability in wave 2
+  ([single sign-on and SCIM](#single-sign-on-and-scim)). Governing that access (requests, reviews and certifications,
+  birthright access, joiners, movers and leavers) is **Access**, a first-party app for wave 5
+  ([Core and apps](core-and-apps.md#sequencing)).
 
 #### Workspace settings and modules
 
@@ -438,6 +451,19 @@ Deals, jobs, orders, purchase orders, tickets and submissions are all a record m
   the owner's write, and a `record.stage_changed` event. The board view draws it.
 - **Status:** New.
 - **Hard questions:** a stage that waits on an approval. Moving records when a stage is removed.
+
+#### Renewal clocks
+
+Any record can carry a **renewal clock**: a start, a term, a notice period, whether it renews on its own, an owner, and
+reminders before each date. Contracts, subscriptions, certificates, warranties and suppliers' documents all keep
+one, so "what renews or lapses in the next 90 days" is one list across apps.
+
+- **Needed by:** operations (suppliers' contracts and documents), field service (agreements, warranties), the suite
+  and the CRM (customers' contracts), placement (credentials), and every business's own software and subscriptions.
+- **In Harbinger:** a core field type, its dates triggering [workflows](#triggers-and-workflows). Contract extraction,
+  an [AI](#ai) step, reads dates, parties, renewal terms and price-uplift clauses from a document into the clock,
+  metered as all AI is ([pass-through](pricing.md#pass-through-rates)).
+- **Status:** New, for wave 3 with Agreements.
 
 ### Search and views
 
@@ -555,6 +581,8 @@ app's action or a URL; an AI step.
   permissions its owner gave it, and its steps call operations through the edge, as MCP tools do. Runs are metered,
   and concurrency is per plan ([Pricing](pricing.md#where-the-plans-differ)).
 - **Status:** New.
+- **On employees' events,** in wave 5 with Employees: joiner, mover and leaver journeys, whose steps run across apps
+  and connectors (accounts opened and closed, devices issued, equipment returned).
 - **Hard questions:** one engine for both workflows and journeys (recommended below). Loops: a workflow changing the
   record that triggered it. Code steps.
 
@@ -576,6 +604,9 @@ limit), by members, roles, teams or a manager, in sequence or together, from the
   journeys (content before it's sent), placement (time, approved by the organization), the CRM. Every plan includes it ([Pricing](pricing.md)).
 - **In Harbinger:** `automation`; a stage or an action waits on it.
 - **Status:** New.
+- **With budgets,** in wave 5: rules by amount, department, category and risk, and budget commitments checked before
+  anything is spent. Core, because Purchasing, Access's requests, Help desk's service catalog and Agreements all need
+  them.
 - **Later, never precluded:** approvals with conditions; delegation scoped to some approvals and limited in time;
   escalation when one waits too long; approvers found by walking up [the organization](#the-organization).
 
@@ -622,7 +653,7 @@ conversation on the record.
   from the record), journeys (everything), operations (documents to customers and suppliers), placement (outreach to
   its pool by email and text, interview reminders, replies threaded on the person).
 - **In Harbinger:** a new `messaging` service. Providers are adapters behind it (Resend for email, which we run on;
-  SMS later, at pass-through rates). **Every module, workflow, app and agent sends through it**, never to a provider.
+  SMS later, at pass-through rates), each [swappable both ways](#replace-or-integrate). **Every module, workflow, app and agent sends through it**, never to a provider.
 - **Status:** New, inbound email included. `internal/mail` sends our own account email only.
 - **Hard questions:** a workspace's sending reputation (its own verified domain, shared or dedicated sending), and
   stopping one workspace's spam from harming everyone's. Inbound abuse: mail sent to a workspace's addresses to flood,
@@ -752,7 +783,46 @@ members' own calendars synced both ways.
   service's.
 - **Status:** New.
 - **Hard questions:** double-booking under a race, refused by an exclusion constraint on time ranges in the owner's
-  table. Slot-finding with travel time.
+  table. Slot-finding with travel time. An urgent job slotted into a day whose arrival windows are already promised:
+  what moves, and who's told. Multi-day jobs held by a crew: one booking across several days and several people, some
+  of them only part of the way.
+
+**One model, used four ways.** Scheduling is one model in the core and its foundation app, and a business climbs it
+as it grows, with the same records all the way through:
+
+| Level                        | What it adds                                                                                      | Where it lives                                                                                                                                    |
+| ---------------------------- | ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1. Booking page              | Event types, a public page, calendar sync, round-robin, reminders                                 | Scheduling's default                                                                                                                              |
+| 2. Appointments and capacity | Multi-resource, seats, stays, deposits, no-show rules, waitlists                                  | Scheduling configured, the bundles ([capacity and multi-resource booking](#capacity-and-multi-resource-booking))                                  |
+| 3. Dispatch                  | Jobs at an address, arrival windows, travel-aware slots, skills and territory, the dispatch board | Field service                                                                                                                                     |
+| 4. Route planning            | Many stops, vehicle capacity, time windows, re-planning during the day                            | [Routing](#routing), Harbinger's own routing engine, used by Field service, or on its own beside another field-service system through a connector |
+
+What sets it apart:
+
+- **One record from booking to bill.** The booking someone makes on a page is the same record the dispatcher moves,
+  the route orders, the technician checks into and the invoice bills.
+- **Grow without switching.** A business goes from level 1 to level 4 without changing tools or losing history.
+- **Simple by default.** A booking type picks its shape, and a business that only takes meetings never sees resources
+  or routes.
+- **No per-seat pricing**, at any level ([Pricing](pricing.md)).
+- **Agents book over MCP** under the same rules as people: availability, eligibility, deposits and consent.
+
+**Levels 3 and 4 are first-class.** Field service is one of the first products made excellent
+([Sequencing](#sequencing)), and the businesses it's built for run on dispatch and routes, so the model specifies
+them from the start:
+
+- **Arrival windows** are their own kind of time: a promise to arrive between two times, kept apart from the slot the
+  work takes, so a booking can hold "between 8 and 12" while the route places it at 9:40.
+- **Urgent, same-day work** is slotted in as it arrives, matched by skill, territory and who's nearest, against the
+  windows already promised.
+- **Recurring visits to the same stops**: a series on a customer's place, monthly or quarterly, made from an
+  agreement's recurrence, each visit its own booking, kept on the same day and route where it can be.
+- **Density by territory and day:** each territory's days planned so the stops on a route sit close together, and a
+  new or moved visit offered first on the days a route already passes nearby.
+- **Travel time from a provider**, through a provider adapter in the core beside geocoding, cached and metered, so
+  slot-finding and the dispatch board see real driving time.
+- **Multi-day jobs and crews**: a job that runs over days, held by several people and the equipment they bring
+  (the hard question above).
 
 #### Time entries
 
@@ -783,15 +853,56 @@ areas); queries within a distance, within an area, nearest; the map view.
 - **Needed by:** field service (central), operations (warehouses, delivery), the suite and the CRM (territories),
   journeys (audiences by place), placement (openings within reach of the people who'd fill them).
 - **In Harbinger:** the types in `internal/fields`, with a spatial index in Postgres; geocoding through a provider
-  adapter in the core, cached and metered.
+  adapter in the core, cached and metered, [swappable both ways](#replace-or-integrate).
 - **Status:** New.
 - **Hard questions:** the geocoding provider, and what its terms let us keep.
 
 #### Routing
 
-Ordering and assigning stops for people on the road, with time windows, skills and capacities. **Not the core's**:
-one archetype needs it, and a solver isn't neutral. Field service builds it on the core's geography, the scheduling
-building block, and travel times from a provider.
+Ordering and assigning stops for people on the road, with time windows, skills and capacities: level 4 of
+[scheduling's ladder](#calendars-availability-and-scheduling). It's a **routing engine of Harbinger's own**, one of
+the first things made excellent, beside field service. **Not the core's**: one archetype needs it, and a solver
+isn't neutral. It's **Routing**, a first-party app ([Core and apps](core-and-apps.md#service)), which Field service
+uses and a business can use on its own.
+
+- **A provider contract.** Route planning is a provider contract in the core, and Harbinger's engine is one provider
+  on it; an outside route planner plugs into the same contract, and Field service keeps everything else (the dispatch
+  board, "on the way" updates, history, reporting), [swappable both ways](#replace-or-integrate).
+- **The stack.**
+  - **Our own problem model, in Go:** stops, visits, technicians, vehicles, windows and the office's policy, so no
+    solver's model leaks into the product.
+  - **Weekday and territory planning is native:** periodic routing (which visits go on which day of the week, in which
+    territory, across a whole cycle), which no open-source engine solves.
+  - **An embedded open-source solver,** [VROOM](https://github.com/VROOM-Project/vroom) (BSD-2), runs as a sidecar
+    for each day's solve and the re-plans during it.
+  - **Travel times from a self-hosted engine** on OpenStreetMap's data, [Valhalla](https://github.com/valhalla/valhalla)
+    (MIT) or [OSRM](https://github.com/Project-OSRM/osrm-backend) (BSD-2), through the core's provider adapter beside
+    geocoding, cached.
+  - **Commercial travel-time services and other solvers** are optional adapters on the same contracts.
+- **Policy by office.** Each office (a unit of [the organization](#the-organization), or a location) sets its own
+  rules for how routing works there:
+  - its territories, and the days of the week each one is serviced;
+  - how much density matters against each customer's time windows;
+  - technicians' skills and licenses ([requirements and eligibility](#requirements-and-eligibility));
+  - where each technician starts and ends the day;
+  - shift limits: lunch, overtime and the most stops in a day;
+  - how evenly work is balanced across technicians;
+  - stickiness: whether recurring visits keep their day and their technician;
+  - a freeze horizon, inside which the plan no longer moves, and how far the day is re-planned as it runs.
+- **Nothing silently dropped.** Work the plan can't place goes back to the pool with the reason it couldn't be placed.
+- **What-if before publishing.** A change of policy or territory is previewed as a plan, with its difference from
+  the current one, before it's published.
+- **On its own, beside another field-service system.** A business that keeps another field-service system can use
+  Harbinger as its routing engine: a connector pulls the stops, visits and technicians from that system, Routing plans
+  the routes, and the connector writes the routes, the assignments and the dates back. The connector is built on
+  [the connector framework](#connections-and-sync) and ships what [replace or integrate](#replace-or-integrate) asks:
+  sync of the stops, visits and routes, events both ways by webhooks, and sign-in through Harbinger where the other
+  system supports it. It's "ours, used alone", from
+  [swappable both ways](#replace-or-integrate), metered per stop planned a month, with re-plans free and no fee per
+  vehicle ([Pricing](pricing.md#platform-rates)).
+- **Status:** New.
+- **Hard questions:** how fast a re-plan must answer during the day, at a large office's size. Which changes a re-plan
+  may make to visits already confirmed to customers. What the other system owns when both edit a visit's date.
 
 ### Money and quantities
 
@@ -805,7 +916,8 @@ provider, never card data here, charges, refunds and payouts, and the provider's
 - **Needed by:** all six: quotes, invoices, orders, the value of a deal, revenue a journey brought in, the pay and
   bill rates of a placement and the margin between them.
 - **In Harbinger:** the types in `internal/fields`; exchange rates in the core; tax and payment providers as connector
-  kinds the core defines, so an app can provide one and any module can call it. Invoices, payments and the ledger are
+  kinds the core defines, so an app can provide one and any module can call it, each
+  [swappable both ways](#replace-or-integrate). Invoices, payments and the ledger are
   the invoicing and payments building block's. Harbinger Cloud's own billing
   ([Billing](../engineering/go-live.md#billing)) is a different thing.
 - **Status:** New.
@@ -880,6 +992,11 @@ always free ([our promises](pricing.md#our-promises)).
 - **Needed by:** all six: nobody starts on Harbinger with nothing.
 - **In Harbinger:** `records` runs imports and exports as jobs; each object's owner answers a bulk upsert and a paged
   export, a contract every object keeps.
+- **Migration importers**, for a business moving off another system whole: a **crosswalk** from that system's
+  records and codes to ours, kept and reused; **dry runs** that report every change before any is made; **side
+  effects suppressed** while importing (no reminders, invoices or workflows fired by history coming in); and **cutover
+  in cohorts** (an office, a territory, a set of customers at a time), so both systems run side by side until the last
+  cohort moves. Field service's first patterns need them in wave 3.
 - **Status:** workspace export Planned ([what's still to build](pricing.md#whats-still-to-build)); import New.
 
 #### Connections and sync
@@ -891,9 +1008,13 @@ cursors, a rule for conflicts, a log of each run, and the credentials for each c
 - **Needed by:** all six; placement posts its openings out and takes others in, the larger organizations' through
   the systems they manage suppliers in.
 - **In Harbinger:** the core keeps the framework (external IDs, sync state, inbound webhooks, a one-click importer,
-  and a vault for a workspace's credentials to other systems, encrypted); connectors are apps or modules, each
-  shipping what [replace or integrate](#replace-or-integrate) asks. The sync and the importer come in wave 1, with the
-  mailbox sync and importers built on them, before wave 3's first market. Connector kinds include bulk
+  and a vault for a workspace's credentials to other systems, encrypted); connectors are
+  apps or modules, each shipping what [replace or integrate](#replace-or-integrate) asks. The sync and the importer
+  come in wave 1, with the mailbox sync and importers built on them, before wave 3's field operations. Where a
+  workspace signs in to a connected tool through Harbinger (an optional capability, in wave 2;
+  [single sign-on and SCIM](#single-sign-on-and-scim)), the connector offers it if the tool supports it, and no
+  connector waits on it. **Sign-in events reach apps:** when Harbinger is the identity provider, the issuer records each person's last sign-in to each connected tool and exposes it to apps and reports,
+  which drives finding the software a business uses, reclaiming unused seats, and access reviews, at no cost. Connector kinds include bulk
   files over SFTP, for systems that exchange nothing else. We don't build an integration platform: our triggers and
   actions are published into the common ones, on
   [the API's conventions for them](../engineering/architecture.md#integration-platforms).
@@ -910,12 +1031,14 @@ business already uses:
 - **Integrated for engineering and craft:** the tools people write code, design or make things in. Harbinger
   connects to them, never rebuilds them.
 - **Every connector ships three things:**
-  1. **Sign-in through Harbinger.** The workspace is the tool's identity provider, by OpenID Connect or SAML, on
-     [its own issuer](../engineering/single-sign-on.md#a-workspaces-own-issuer), and provisions the tool's accounts
-     by SCIM, so joining and leaving the business reaches the tool too.
+  1. **Sync** of what both sides keep, through [the framework](#connections-and-sync).
   2. **Events both ways,** by [webhooks](#webhooks-out-and-in): the tool's changes become Harbinger's events, and
      Harbinger's reach the tool.
   3. **A one-click importer** of the tool's data, so leaving the tool is easy, and keeping it costs nothing.
+- **Sign-in through Harbinger, where the tool supports it.** A connector offers signing in to the tool through the
+  workspace's [own issuer](../engineering/single-sign-on.md#a-workspaces-own-issuer), with SCIM out, when the
+  workspace has chosen Harbinger as its identity provider ([single sign-on and SCIM](#single-sign-on-and-scim)). It's
+  offered, never required, and never gates a connector.
 - **Two-way sync only where both sides edit the same object,** a contact or a calendar's event. Anywhere else, a
   record links out to the tool, with a preview in Harbinger.
 - **Native when it can be immaculate.** Native is where those areas end up, not where each starts: Harbinger ships
@@ -927,12 +1050,38 @@ business already uses:
 Signing is one example: native, since it touches the business's records and money, with
 [connectors](#documents) for businesses that keep their signing provider.
 
+**Swappable both ways.** Wherever there's a real market of outside providers for a capability (routing, signing,
+payments, tax, email, the calendar, text messages, geocoding and travel times, AI models), Harbinger keeps it open in
+both directions:
+
+1. **Ours, used alone.** A business that runs everything else elsewhere can use Harbinger's own version of the
+   capability by itself, through a connector: Harbinger's [routing engine](#routing) planning the routes for a
+   business that runs another field-service system, and writing them back.
+2. **Theirs, inside ours.** A business can plug an outside provider into a capability and keep everything else
+   Harbinger does: an outside route planner ordering the stops while Harbinger's field service does the rest.
+
+How it's built: the capability is a **provider contract** in the core. Harbinger's own implementation is one provider
+on it, and outside providers plug into the same contract. Using an outside provider never pares the rest of the
+product down to the lowest common denominator:
+
+- **Everything that doesn't truly depend on our implementation keeps working**: with outside routes, the dispatch
+  board, the customer's "on the way" updates, history and reporting all work as they do with ours.
+- **What does depend on it degrades gracefully**, with a clear explanation where it shows, and is never silently
+  removed.
+- **The contract is rich enough** for a good outside provider to supply what our own does.
+
+The provider contracts the core already has follow it: [payments and tax](#money-and-quantities),
+[email and text messages](#messaging-channels), and [geocoding](#addresses-geography-and-maps).
+
 - **Needed by:** all six.
 - **Status:** New. What it needs before wave 3: the framework's sync and importer
   ([above](#connections-and-sync)), and Knowledge as a workspace's own docs (a knowledge base, procedures, pages on
   the portal; [Core and apps](core-and-apps.md#service)), so its records never live in a separate wiki.
-- **Hard questions:** what a connector's sign-in needs from the workspace as an identity provider before
-  [Access](../engineering/single-sign-on.md#the-staff-identity-provider) is built, and how much of it is core.
+- **What's decided:** sign-in to a connected tool through Harbinger is optional and never a connector's
+  prerequisite. Where a workspace wants it, it's the core's, not Access's: the workspace's issuer, its keys, an OpenID
+  Connect and SAML provider and SCIM out, in wave 2, with no wave-1 connector waiting on it.
+  [Access](../engineering/single-sign-on.md#the-identity-provider-for-connected-tools), in wave 5, governs who gets
+  which tool, for workspaces that use it.
 
 ### Reporting
 
@@ -1007,6 +1156,21 @@ words and [by meaning](#search-by-meaning-and-matching), filtered by permission.
 - **Hard questions:** erasure against the duty to keep invoices (anonymize the person, keep the money). Erasure and
   backups (it expires with the backup window). Global services, identity's included, beside regional data.
 
+**Regulated records.** A record type of the core's for what a business must keep and report to a regulator: the
+materials a technician applied, refrigerant added and recovered, an inspection's findings. One type serves them all:
+
+- **Append-only**: a correction is an amendment that points at what it corrects, never an edit.
+- **Snapshots at the time:** the license, the product's label and the like are copied into the record as they stood
+  when it was made, so a later change to either never rewrites it.
+- **Two clocks:** the device's time, when the work was done (offline included), and the server's, when it arrived.
+- **Filings reproducible:** a report to a regulator is generated from the records as of a date, can be generated
+  again identically, and keeps its filed status (drafted, filed, accepted, rejected).
+- **Status:** New, for wave 3 with field service.
+
+**Jurisdictions as data.** What differs by place (which records a jurisdiction requires, its report formats, how long
+each is kept) is versioned configuration, dated and updatable without a release, as payroll's rules are
+([Core and apps](core-and-apps.md#people-and-work)); taking on a new place is data, never code. New, for wave 3.
+
 ### Language and locale
 
 The product in a person's language; dates, numbers, money, addresses and names in their locale's formats; content a
@@ -1028,7 +1192,10 @@ field by field, the server deciding and the losing edit shown; photos wait and r
 - **Needed by:** field service (central), operations (counting stock), the suite and the CRM (people on the road).
 - **In Harbinger:** a core sync contract, "what changed since", that every object's owner answers, for the offline
   sets modules declare; the app shell for phones is the core's, and modules add screens. Removing a member wipes
-  their devices' copies.
+  their devices' copies. The contract has three parts: **a command queue** on the device, replayed in order;
+  **conflict rules for each command**, declared with it (a material applied is never lost; a reschedule loses to
+  dispatch's); and **reference material synced to the device** (labels, rates, checklists, the price book) for the
+  work it holds. It gates both of field service's first patterns, so it comes with them in wave 3.
 - **Status:** idempotency Built ([retries](../engineering/architecture.md#requests)); the rest New.
 - **Hard questions:** an installable web app or native apps (background sync, the camera and location). Conflict rules
   by field type. Data on a lost phone.
@@ -1098,7 +1265,8 @@ and can be named as **what's served** on a booking, a job, an invoice's line or 
 
 #### Capacity and multi-resource booking
 
-Scheduling, specified wide enough for every shape of booking a business takes.
+Scheduling, specified wide enough for every shape of booking a business takes. It's level 2 of
+[scheduling's ladder](#calendars-availability-and-scheduling), one model from a booking page to route planning.
 
 - **Resources** are typed (a person, a room, a court, a kennel, a table, a slip, a vehicle, equipment, a site), with
   attributes and rules for what fits (a party of eight at a table for eight); **pools**, any one of several; **quantity** (twelve
@@ -1227,8 +1395,22 @@ and its movements) and **time** (time worked, its sheets and its rates).
   (people and vehicles as resources), inventory (each vehicle a location), invoicing and payments (on site, and
   recurring under an agreement).
 - **Its modules:** agreements that make visits from their recurrence; visits and work orders; the dispatch board;
-  routes (the solver); the screens people use in the field; materials used, taken from the vehicle's stock through
-  inventory's client. What differs between service businesses is configuration: their fields, checklists and forms.
+  routes, planned by the [Routing](#routing) app; the screens people use in the field;
+  materials used, taken from the vehicle's stock through inventory's client. What differs between service businesses
+  is configuration: their fields, checklists and forms.
+- **Made excellent first for two shapes of business, in this order:** recurring, route-dense service first; then
+  install, repair and maintenance of equipment, the second configuration of the same Field service bundle, sharing
+  about 70% of it.
+  - **Recurring, route-dense service.** The same customers visited on a schedule, monthly or quarterly, profitable
+    only when routes are dense: recurring visits to the same stops, planned by territory and day
+    ([scheduling's ladder](#calendars-availability-and-scheduling)); the materials each technician applied, recorded
+    on the visit as [regulated records](#audit-and-compliance); agreements that renew
+    on their own; and selling door to door, on a phone, from a route of prospects.
+  - **Install, repair and maintenance of equipment on site.** The customer's equipment tracked as
+    [a customer's things](#a-customers-things), with its service history; maintenance agreements that generate
+    visits; urgent same-day calls matched by skill and slotted in by dispatch; a flat-rate price book and proposals
+    in tiers (good, better, best); demand that surges with the season; and regulated materials tracked where they're
+    used.
 
 ### The CRM
 
@@ -1291,9 +1473,10 @@ and its movements) and **time** (time worked, its sheets and its rates).
   - **Rates:** rate cards, burden, pay and bill rates effective-dated ([effective dating](#effective-dating)), and
     overtime rules as versioned data.
 - **What it waits on:** wave 2's portal and external accounts, the scheduling, time, and invoicing and payments
-  building blocks, and text messages; then text from files and search by meaning, which come with it. It's wave 3's
-  archetype if a design partner commits ([Core and apps](core-and-apps.md#sequencing)); its matching can come a step
-  behind, since people can be put forward by hand first.
+  building blocks, and text messages; then text from files and search by meaning, which come with it. It comes in
+  wave 4, after field operations, and takes wave 3 in field operations' place only if a design partner commits
+  ([Core and apps](core-and-apps.md#sequencing)); its matching can come a step behind, since people can be put
+  forward by hand first.
 
 ## Sequencing
 
@@ -1326,15 +1509,15 @@ What the later waves bring to the core, by wave. It's an order of intent, not a 
 ones before it are excellent, and connectors serve each category until its native version clears the bar
 ([integrate first](positioning.md#integrate-first-build-when-it-can-be-immaculate)).
 
-| Wave | The core and foundation apps gain                                                                                                                                                                                                                                       |
-| ---- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1    | Contacts and Customers; members' mailboxes and calendars synced, and mail received at a verified domain (through wave 2); the connector framework's sync and one-click importer, and importers on it; configured apps, proven by Projects.                              |
-| 2    | [The vertical kit](#the-vertical-kit); [Checkout](#checkout); the catalog, invoicing and payments, scheduling and time building blocks; the portal and external accounts; text messages with carrier registration, and voice; a tax provider; the app shell for phones. |
-| 3    | What the first market needs: text from files and search by meaning, for placement.                                                                                                                                                                                      |
-| 4    | Offline sync and the native app; geography and maps; the inventory building block.                                                                                                                                                                                      |
-| 5    | The organization, delegation and scoped security; sandboxes and the preview channel; the security log streamed out; customers' own single sign-on.                                                                                                                      |
-| 6    | Tracked events and segments on behavior, for Journeys; consolidation across entities; data residency (cells).                                                                                                                                                           |
-| 7    | Segregation of duties' controls.                                                                                                                                                                                                                                        |
+| Wave | The core and foundation apps gain                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| ---- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1    | Contacts and Customers; members' mailboxes and calendars synced, and mail received at a verified domain (through wave 2); the connector framework's sync and one-click importer, and importers on it; configured apps, proven by Projects.                                                                                                                                                                                                                                                                                                                            |
+| 2    | [The vertical kit](#the-vertical-kit); [Checkout](#checkout); the catalog, invoicing and payments, scheduling and time building blocks; optionally, Harbinger as the identity provider for a workspace's other tools (its own issuer, OpenID Connect and SAML, SCIM out); the portal and external accounts; text messages with carrier registration, and voice; a tax provider; the app shell for phones.                                                                                                                                                             |
+| 3    | Renewal clocks, with Agreements, and contract extraction feeding them. What field operations needs: offline sync, by its command queue, and the native app; regulated records and jurisdictions as data; migration importers; geography and maps, with travel times from a provider; scheduling's levels 3 and 4 (arrival windows, urgent work slotted in, recurring visits planned by territory and day); the inventory building block. If placement takes the wave instead, text from files and search by meaning come here, and field operations' moves to wave 4. |
+| 4    | What placement needs: text from files and search by meaning.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| 5    | The organization, delegation and scoped security; approvals with budgets; workflows on employees' events; Access, governing who gets which connected tool; sandboxes and the preview channel; the security log streamed out; customers' own single sign-on.                                                                                                                                                                                                                                                                                                           |
+| 6    | Tracked events and segments on behavior, for Journeys; consolidation across entities; data residency (cells).                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| 7    | Segregation of duties' controls.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 
 The reporting store across modules, hosted UI extensions and a business's own code come when an app first needs them,
 after the apps design's phases.

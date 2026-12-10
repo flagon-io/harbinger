@@ -28,7 +28,8 @@ Harbinger will cover every category in time. But it ships its own version of som
 exceptional, never a stab at it. Until then, an integration fills the gap: a business can always use a connector for a
 category or a kind of business before Harbinger makes its own.
 
-So the first suites ship first and are made great: the CRM, then field operations. Wider coverage comes as those are
+So the first suites ship first and are made great: the CRM, then field operations, with placement taking field
+operations' place only if a design partner commits to it. Wider coverage comes as those are
 great and as we have the hands for it. Integrations carry the rest meanwhile, which is why the connector framework comes
 before the breadth. The waves in [Core and apps](core-and-apps.md#sequencing) are an order of intent, not a promise.
 
