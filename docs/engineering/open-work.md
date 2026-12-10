@@ -345,6 +345,24 @@ install, whatever stands in front of it:
 
 **Waits on:** nothing; the console ships first without it.
 
+### The consent manager on public pages
+
+The [consent manager](../../web/docs/content/docs/design-system/components/consent-manager.mdx) is built in
+`@harbinger/ui`: its store, the banner, the preference center, gated slots, the "Do Not Sell or Share" link, Global
+Privacy Control and a mode for pages for children. What finishes it, in wave 1:
+
+- **Notices by place.** The page's server finds the visitor's place (the edge's country and region) and asks the
+  jurisdiction rules which notices a public page needs there, passing them as `notices`; today every page gets every
+  notice.
+- **The ledger.** `onChange`'s evidence goes to the consent ledger, with the page or form, the IP address and the user
+  agent the server adds, under the workspace's tenant.
+- **The portal and public forms** wrap their pages in it, and their Content-Security-Policy allows a gated tag's host
+  only once the workspace adds it.
+- **Asking again** no sooner than 12 months after a visitor opted out, and the preference center's text translated
+  with the rest of a workspace's public content.
+
+**Waits on:** the consent ledger and the portal, in wave 1.
+
 ## Engineering
 
 ### Published images for self-hosting
