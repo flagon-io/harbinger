@@ -190,6 +190,7 @@ func TestRecordRefuses(t *testing.T) {
 	t.Parallel()
 	pool, l := open(t)
 	ctx := t.Context()
+	start := head(t, l)
 	team := typeid.TeamID(uuid.NewV7())
 	undeclared := events.Type[changed]{Name: "test.team.undeclared", Version: 1, Subject: "team",
 		Visibility: events.Internal, Description: "Never declared."}
@@ -222,7 +223,7 @@ func TestRecordRefuses(t *testing.T) {
 	if err == nil {
 		t.Error("an event about nothing was recorded")
 	}
-	got, _ := drain(t, l, head(t, l)-1, about(team))
+	got, _ := drain(t, l, start, about(team))
 	if len(got) != 0 {
 		t.Errorf("logged %+v, want nothing", got)
 	}
