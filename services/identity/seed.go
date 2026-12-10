@@ -23,10 +23,16 @@ import (
 // personal access token of theirs, as setting any password does), with every session ended, every code sent to them
 // forgotten, and no wrong passwords counted against their address.
 //
+// A sample person (seed.Account.Sample) has no password, and their address is on example.com, where mail reaches
+// nobody: they're never signed in as, only seen in their workspace.
+//
 // Each person is seeded in a transaction of their own, holding their lock, so two seedings at once take turns.
 func (s *Service) Seed(ctx context.Context, mode seed.Mode, accounts []seed.Account) error {
 	for _, a := range accounts {
-		if problem := passwordProblem(a.Password); problem != "" {
+		if a.Sample != (a.Password == "") {
+			return fmt.Errorf("seeding %s: a sample person has no password, and everyone else one", a.Email)
+		}
+		if problem := passwordProblem(a.Password); !a.Sample && problem != "" {
 			return fmt.Errorf("seeding %s: the password %s", a.Email, problem)
 		}
 		if err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error { return seedAccount(ctx, tx, mode, a) }); err != nil {
@@ -47,10 +53,6 @@ func seedAccount(ctx context.Context, tx pgx.Tx, mode seed.Mode, a seed.Account)
 			return err // there already: left as it is
 		}
 	}
-	h, err := hashPassword(a.Password)
-	if err != nil {
-		return err
-	}
 	if err := q.PutSeededUser(ctx, store.PutSeededUserParams{ID: a.ID.UUID(), Name: &a.Name}); err != nil {
 		return err
 	}
@@ -60,15 +62,25 @@ func seedAccount(ctx context.Context, tx pgx.Tx, mode seed.Mode, a seed.Account)
 	if err := q.DeleteUserUnverifiedEmails(ctx, a.ID.UUID()); err != nil {
 		return err
 	}
-	err = q.AddEmail(ctx, store.AddEmailParams{UserID: a.ID.UUID(), Email: a.Email, IsPrimary: true})
+	err := q.AddEmail(ctx, store.AddEmailParams{UserID: a.ID.UUID(), Email: a.Email, IsPrimary: true})
 	if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok && pgErr.ConstraintName == "emails_email_key" {
 		return errors.New("the address is another account's")
 	}
 	if err != nil {
 		return err
 	}
-	if err := q.SetPassword(ctx, store.SetPasswordParams{UserID: a.ID.UUID(), Hash: h}); err != nil {
-		return err
+	if a.Sample {
+		if err := q.DeletePassword(ctx, a.ID.UUID()); err != nil {
+			return err
+		}
+	} else {
+		h, err := hashPassword(a.Password)
+		if err != nil {
+			return err
+		}
+		if err := q.SetPassword(ctx, store.SetPasswordParams{UserID: a.ID.UUID(), Hash: h}); err != nil {
+			return err
+		}
 	}
 	if err := q.DeleteUserSessions(ctx, a.ID.UUID()); err != nil {
 		return err

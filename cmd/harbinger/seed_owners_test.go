@@ -225,3 +225,54 @@ func sameInvitation(a, b ownerInvitation) bool {
 	return a.Email == b.Email && a.Role == b.Role && a.InvitedBy == b.InvitedBy && a.SentAt.Equal(b.SentAt) &&
 		a.ExpiresAt.Equal(b.ExpiresAt)
 }
+
+// A sample workspace, as the demo is seeded: labelled sample data, with made-up people who have no password, and the
+// real owners owning it beside the other workspace they own, in one seeding. Another workspace isn't sample data.
+func TestSeedASampleWorkspace(t *testing.T) {
+	t.Parallel()
+	a := newPlatformAPI(t)
+	ours, sample := workspace("Ours"), workspace("Sample")
+	sample.SampleData = true
+	owner := seed.Account{ID: typeid.UserID(uuid.NewV7()), Name: "Owner", Email: address("owner"),
+		Password: "a-test-password-of-length", Memberships: []seed.Membership{{Workspace: ours, Role: auth.RoleOwner},
+			{Workspace: sample, Role: auth.RoleOwner}}}
+	madeUp := seed.Account{ID: typeid.UserID(uuid.NewV7()), Name: "Made Up", Email: "made.up-" + uuid.NewV7().String() +
+		"@example.com", Sample: true, Memberships: []seed.Membership{{Workspace: sample, Role: auth.RoleMember}}}
+	own := a.seedAccount(t, "Real", address("real"))
+	owners := a.p.tenants.Seeder(seed.Owners{Workspace: ours, InvitedBy: owner, Emails: []string{own.Email}},
+		seed.Owners{Workspace: sample, InvitedBy: owner, Emails: []string{own.Email}})
+	for _, mode := range []seed.Mode{seed.Missing, seed.Reset} {
+		if err := seed.Run(t.Context(), config.EnvTest, mode, []seed.Account{owner, madeUp}, a.p.identity,
+			owners); err != nil {
+			t.Fatalf("seeding (%s): %v", mode, err)
+		}
+		if owners.Owners != 2 {
+			t.Errorf("%s: counted %d owners, want them in both", mode, owners.Owners)
+		}
+	}
+	rec := a.do(own.Token, http.MethodGet, "/workspaces", "")
+	var list []tenants.Workspace
+	decodeJSON(t, rec, &list)
+	got := map[typeid.WorkspaceID]bool{}
+	for _, w := range list {
+		if w.Role != auth.RoleOwner {
+			t.Errorf("%s: %s, want owner", w.Slug, w.Role)
+		}
+		got[w.ID] = w.SampleData
+	}
+	if len(got) != 2 || !got[sample.ID] || got[ours.ID] {
+		t.Errorf("their workspaces: %+v, want both, the sample one alone labelled sample data", list)
+	}
+	var passwords int
+	err := pgx.BeginFunc(t.Context(), a.db, func(tx pgx.Tx) error {
+		return tx.QueryRow(t.Context(), `SELECT count(*) FROM identity.passwords WHERE user_id = $1`,
+			madeUp.ID.UUID()).Scan(&passwords)
+	})
+	if err != nil || passwords != 0 {
+		t.Errorf("the made-up person has %d passwords (%v), want none", passwords, err)
+	}
+	if err := a.p.identity.Seed(t.Context(), seed.Missing, []seed.Account{{ID: typeid.UserID(uuid.NewV7()),
+		Name: "Half", Email: address("half"), Sample: true, Password: "a-test-password-of-length"}}); err == nil {
+		t.Error("a sample person with a password: want refused")
+	}
+}
