@@ -9,6 +9,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/credential"
 	"github.com/flagon-io/harbinger/internal/httpapi"
 	"github.com/flagon-io/harbinger/internal/scope"
+	"github.com/flagon-io/harbinger/internal/service"
 )
 
 // AuthorizationServerMetadataPath is where the authorization server's metadata is.
@@ -43,7 +44,7 @@ func (s *Service) resourceURL(r auth.Resource) string {
 
 // Routes implements service.Router: the authorization server's metadata, and the REST API's. The MCP server serves
 // its own, on its host (internal/mcp).
-func (s *Service) Routes(mux *http.ServeMux) {
+func (s *Service) Routes(mux service.Mux) {
 	mux.HandleFunc("GET "+AuthorizationServerMetadataPath, s.authorizationServerMetadata)
 	mux.HandleFunc("GET "+httpapi.ResourceMetadataPath(s.publicURL), s.resourceMetadata(auth.ResourceAPI))
 	mux.HandleFunc("POST "+TokenPath, s.token)

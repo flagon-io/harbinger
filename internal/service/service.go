@@ -44,6 +44,15 @@ type Background interface {
 // format a specification fixes: OAuth's form-encoded requests and {"error": …} answers, and its metadata documents.
 // They're served behind the same request ID, headers, access log and challenges as every operation, but aren't in the
 // OpenAPI document and never pass the edge: each authenticates its caller as its specification says.
+//
+// Routes registers them on mux: the API's router, or, for a service in another process, one forwarding each route
+// there, which is why it takes this rather than a *http.ServeMux.
 type Router interface {
-	Routes(mux *http.ServeMux)
+	Routes(mux Mux)
+}
+
+// Mux is where a service's plain routes are registered, as on an http.ServeMux, which is one.
+type Mux interface {
+	Handle(pattern string, handler http.Handler)
+	HandleFunc(pattern string, handler func(http.ResponseWriter, *http.Request))
 }

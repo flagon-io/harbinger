@@ -173,7 +173,7 @@ func (s *Service) Authenticate(ctx context.Context, token string) (auth.Principa
 		return auth.Principal{}, err
 	}
 	return auth.Principal{User: session.UserID, Kind: credential.Session, CredentialID: session.ID,
-		SignedInAt: session.CreatedAt}, nil
+		SignedInAt: session.CreatedAt, SignInMethod: session.Method}, nil
 }
 
 // Register implements service.Service.
@@ -637,23 +637,30 @@ func (s *Service) startSession(ctx context.Context, q *store.Queries, id uuid.UU
 }
 
 func (s *Service) deleteCurrentSession(ctx context.Context, _ *struct{}) (*struct{}, error) {
-	token, ok := auth.SessionTokenFrom(ctx)
+	user, session, ok := sessionOf(ctx)
 	if !ok {
 		return nil, errSignIn
 	}
-	if _, err := store.New(s.pool).DeleteSession(ctx, hash(token)); err != nil {
-		return nil, err
+	return nil, store.New(s.pool).DeleteUserSession(ctx, store.DeleteUserSessionParams{ID: session, UserID: user})
+}
+
+// sessionOf is the person ctx acts for and the ID of the session they signed in with, and false for any other
+// credential: the session as the edge proved it, by its ID, never its token, which stays at the edge.
+func sessionOf(ctx context.Context) (user, session uuid.UUID, ok bool) {
+	p, ok := auth.PrincipalFrom(ctx)
+	if !ok || p.Kind != credential.Session || p.CredentialID == uuid.Nil() {
+		return uuid.Nil(), uuid.Nil(), false
 	}
-	return nil, nil
+	return p.User, p.CredentialID, true
 }
 
 // currentSession is the live session ctx acts under.
 func (s *Service) currentSession(ctx context.Context, q *store.Queries) (store.IdentitySession, error) {
-	token, ok := auth.SessionTokenFrom(ctx)
+	user, id, ok := sessionOf(ctx)
 	if !ok {
 		return store.IdentitySession{}, errSignIn
 	}
-	session, err := q.LiveSession(ctx, store.LiveSessionParams{TokenHash: hash(token),
+	session, err := q.CurrentSession(ctx, store.CurrentSessionParams{ID: id, UserID: user,
 		IdleSince: time.Now().Add(-SessionIdle)})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return store.IdentitySession{}, errSignIn // ended since the edge found it
@@ -719,13 +726,12 @@ func (s *Service) deleteSession(ctx context.Context, in *sessionInput) (*struct{
 
 // deleteOtherSessions ends every session of the caller's but the one the request carries.
 func (s *Service) deleteOtherSessions(ctx context.Context, _ *struct{}) (*struct{}, error) {
-	user, ok := auth.UserFrom(ctx)
-	token, signedIn := auth.SessionTokenFrom(ctx)
-	if !ok || !signedIn {
+	user, session, ok := sessionOf(ctx)
+	if !ok {
 		return nil, errSignIn
 	}
 	return nil, store.New(s.pool).DeleteOtherSessions(ctx, store.DeleteOtherSessionsParams{UserID: user,
-		TokenHash: hash(token)})
+		ID: session})
 }
 
 // signUp creates a person, with the address they've just proven as their primary.

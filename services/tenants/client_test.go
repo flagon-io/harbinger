@@ -2,17 +2,18 @@ package tenants_test
 
 import (
 	"errors"
-	"net/http/httptest"
-	"strings"
+	"net/http"
 	"testing"
 	"uuid"
 
 	"github.com/flagon-io/harbinger/internal/auth"
 	"github.com/flagon-io/harbinger/internal/rpc"
+	"github.com/flagon-io/harbinger/internal/rpc/rpctest"
+	"github.com/flagon-io/harbinger/internal/servicetoken"
 	tenantsclient "github.com/flagon-io/harbinger/services/tenants/client"
 )
 
-// The client answers the edge's question as the service does, in process and remotely behind the internal token:
+// The client answers the edge's question as the service does, in process and remotely behind its service token:
 // alice owns acme, bob globex, and neither is in the other's.
 func TestClient(t *testing.T) {
 	t.Parallel()
@@ -21,12 +22,11 @@ func TestClient(t *testing.T) {
 	acme := uuid.MustParse(a.create(alice, "Acme Supply", slug("acme")).ID)
 	globex := uuid.MustParse(a.create(bob, "Globex", slug("globex")).ID)
 
-	token := strings.Repeat("t", rpc.MinTokenLength)
-	srv := httptest.NewServer(rpc.Guard(token, a.svc.Internal()))
-	defer srv.Close()
+	keys := servicetoken.Ephemeral()
+	srv := rpctest.Server(t, keys.Verifier, map[string]http.Handler{"tenants": a.svc.Internal()})
 	for name, c := range map[string]*tenantsclient.Client{
-		"in process": tenantsclient.New(rpc.InProcess(a.svc.Internal())),
-		"remote":     tenantsclient.New(rpc.Remote(srv.URL, token)),
+		"in process": tenantsclient.New(rpc.InProcess("tenants", a.svc.Internal(), keys)),
+		"remote":     tenantsclient.New(rpc.Remote("tenants", srv.URL, keys.Signer)),
 	} {
 		if m, err := c.Membership(t.Context(), alice, acme); err != nil || m.Workspace != acme || m.Role != auth.RoleOwner {
 			t.Errorf("%s: alice in acme: %+v %v", name, m, err)
@@ -50,8 +50,8 @@ func TestClient(t *testing.T) {
 			t.Errorf("%s: nobody's workspaces: %v %v, want none", name, ids, err)
 		}
 	}
-	if _, err := tenantsclient.New(rpc.Remote(srv.URL, strings.Repeat("u", rpc.MinTokenLength))).
+	if _, err := tenantsclient.New(rpc.Remote("tenants", srv.URL, servicetoken.Ephemeral().Signer)).
 		Membership(t.Context(), alice, acme); err == nil || errors.Is(err, auth.ErrNoWorkspace) {
-		t.Errorf("another token: %v, want a failure to tell", err)
+		t.Errorf("another key's token: %v, want a failure to tell", err)
 	}
 }

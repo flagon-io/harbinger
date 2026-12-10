@@ -16,6 +16,7 @@ import (
 
 	"github.com/flagon-io/harbinger/internal/config"
 	"github.com/flagon-io/harbinger/internal/errortracking"
+	"github.com/flagon-io/harbinger/internal/service"
 )
 
 // A request that panics is answered 500, in the API's error shape, with its Request-Id, rather than a dropped
@@ -99,7 +100,7 @@ func (failingService) Register(api huma.API) {
 		return nil, errors.New("the database is down") // an unexpected failure, as a service returns one
 	})
 }
-func (failingService) Routes(mux *http.ServeMux) {
+func (failingService) Routes(mux service.Mux) {
 	mux.HandleFunc("GET /failures/panic", func(http.ResponseWriter, *http.Request) { panic("boom") })
 	mux.HandleFunc("GET /failures/abort", func(http.ResponseWriter, *http.Request) { panic(http.ErrAbortHandler) })
 }

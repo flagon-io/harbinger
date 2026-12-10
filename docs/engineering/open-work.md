@@ -154,6 +154,26 @@ request, when installations do; their listings when listings do. Each service se
 
 **Waits on:** registered apps, then installations (phase 2).
 
+### The platform's tables in each service
+
+A service can run in a process of its own and on a database of its own
+([splitting a service out](architecture.md#splitting-a-service-out)), but the platform's tables still sit beside
+everyone's: a service writes the security log (`internal/securitylog`) inside its own transaction, the rate limit
+counts at the API, and a service on its own database gets its own copy of `securitylog` and `ratelimit`. So a split
+service with no database of its own shares the install's, and a workspace's security log is spread over every database
+that wrote it. Each service should keep the platform's tables it writes in its own schema (`<service>.security_events`,
+as each already keeps `<service>.idempotency_keys`), its outbox beside them, and the log be read whole from the event
+spine.
+
+What's in place: a pool per service (`pools.of` in `cmd/harbinger`), each database migrated as its own target with
+the platform's sources (`targets`), and the pooler rules on every pool. What it needs: `internal/securitylog` (and the
+outbox, when it comes; the job queue already does) to take the schema they write to, a migration source a service embeds for
+it, as `services/example` does its idempotency keys, and one move per service, expand then contract. A consumer that
+needs `LISTEN` needs the app role's direct URL as well, a setting beside `<NAME>_DATABASE_URL`, since the pooler
+drops it.
+
+**Waits on:** the event spine's design. Start with `securitylog.ForWorkspace` and `ForUser` taking the schema, and tenants' writes.
+
 ### Single sign-on
 
 Build [the design](single-sign-on.md#single-sign-on): a workspace's OpenID Connect connection in tenants, the sign-in

@@ -1,31 +1,31 @@
 package apps
 
 import (
-	"net/http/httptest"
+	"net/http"
 	"slices"
-	"strings"
 	"testing"
 	"uuid"
 
 	"github.com/flagon-io/harbinger/internal/databasetest"
 	"github.com/flagon-io/harbinger/internal/rpc"
+	"github.com/flagon-io/harbinger/internal/rpc/rpctest"
 	"github.com/flagon-io/harbinger/internal/securitylog"
+	"github.com/flagon-io/harbinger/internal/servicetoken"
 	appsclient "github.com/flagon-io/harbinger/services/apps/client"
 )
 
 // A person leaving a workspace takes it from their grants for good, through the apps client, in process and remotely
-// behind the internal token. alice's grant to acme and globex keeps globex, and her token goes on working there;
+// behind its service token. alice's grant to acme and globex keeps globex, and her token goes on working there;
 // carol's grant to acme alone reaches nothing, so its tokens stop proving her. Each change is logged to the person and
 // to acme, by who removed them; bob's grant to acme, someone else's, is left alone, and saying it twice changes nothing.
 func TestDepartingTakesTheWorkspaceFromGrants(t *testing.T) {
 	t.Parallel()
 	c := newConsent(t)
-	token := strings.Repeat("t", rpc.MinTokenLength)
-	srv := httptest.NewServer(rpc.Guard(token, c.svc.Internal()))
-	defer srv.Close()
+	keys := servicetoken.Ephemeral()
+	srv := rpctest.Server(t, keys.Verifier, map[string]http.Handler{"apps": c.svc.Internal()})
 	for name, client := range map[string]*appsclient.Client{
-		"in process": appsclient.New(rpc.InProcess(c.svc.Internal())),
-		"remote":     appsclient.New(rpc.Remote(srv.URL, token)),
+		"in process": appsclient.New(rpc.InProcess("apps", c.svc.Internal(), keys)),
+		"remote":     appsclient.New(rpc.Remote("apps", srv.URL, keys.Signer)),
 	} {
 		alice, bob, carol, admin := uuid.NewV7(), uuid.NewV7(), uuid.NewV7(), uuid.NewV7()
 		acme, globex := databasetest.NewTenant(), databasetest.NewTenant()
@@ -64,8 +64,8 @@ func TestDepartingTakesTheWorkspaceFromGrants(t *testing.T) {
 				c.inWorkspace(acme, removed), c.inWorkspace(globex, removed))
 		}
 	}
-	if err := appsclient.New(rpc.Remote(srv.URL, "")).Depart(t.Context(), appsclient.Departure{User: uuid.NewV7(),
+	if err := appsclient.New(rpc.Remote("apps", srv.URL, nil)).Depart(t.Context(), appsclient.Departure{User: uuid.NewV7(),
 		Workspace: databasetest.NewTenant(), By: uuid.NewV7()}); err == nil {
-		t.Error("without the internal token: no failure")
+		t.Error("without a service token: no failure")
 	}
 }

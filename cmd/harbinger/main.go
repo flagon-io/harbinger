@@ -1,6 +1,10 @@
 // Command harbinger is Harbinger's API: one binary, with a subcommand for each thing it does.
 //
-//	harbinger serve        serve the API (the default)
+//	harbinger serve [--services=all | api,<service>,...]
+//	                       serve what this process runs (SERVICES, or the flag, which wins): the API, the edge and
+//	                       only public door, and the services it hosts; any other service it reaches in the process
+//	                       its <NAME>_URL names. A process without the API serves its services on INTERNAL_PORT alone
+//	                       (the default command)
 //	harbinger migrate      apply every hosted service's migrations, as the owner role: production's release command,
 //	                       run before a deploy's new code starts
 //	harbinger seed         make the seeded accounts (internal/seed) as written, signing them out (--reset, the
@@ -18,8 +22,13 @@
 //	harbinger complimentary <workspace ID> pay-as-you-go | unlimited | none
 //	                       grant a workspace capacity without payment, or take it back: an operator's, never the
 //	                       workspace's own, recorded in its security log (docs/engineering/billing.md)
-//	harbinger healthcheck  ask the API on this machine for /livez, for a container's health check (the image has
-//	                       no shell or curl), and exit 0 if it answers 200
+//	harbinger service-token-key <file>
+//	                       make a service token key pair: the signing key into file, never printed, and the public
+//	                       key on stdout (docs/engineering/deployment.md)
+//	harbinger healthcheck [--internal]
+//	                       ask this machine's API (PORT), or with --internal its internal listener (INTERNAL_PORT),
+//	                       for /livez, for a container's health check (the image has no shell or curl), and exit 0
+//	                       if it answers 200
 package main
 
 import (
@@ -29,11 +38,13 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"net"
 	"net/http"
 	"net/url"
 	"os"
 	"os/signal"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
@@ -55,6 +66,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/seed"
 	"github.com/flagon-io/harbinger/internal/server"
 	"github.com/flagon-io/harbinger/internal/service"
+	"github.com/flagon-io/harbinger/internal/servicetoken"
 	"github.com/flagon-io/harbinger/internal/storage"
 	"github.com/flagon-io/harbinger/services/apps"
 	appsclient "github.com/flagon-io/harbinger/services/apps/client"
@@ -67,9 +79,10 @@ import (
 	"github.com/flagon-io/harbinger/services/webhooks"
 )
 
-// platform is the services the API runs, every one but services/example (the reference no environment runs), on pool
-// as the app role, sender sends their email, and pwned checks new passwords against known breaches. pool and sender
-// are nil, and pwned empty, where nothing is queried or sent: migrating, and writing the OpenAPI document.
+// platform is the services the API runs, every one but services/example (the reference no environment runs), each on
+// its pool as the app role, sender sends their email, and pwned checks new passwords against known breaches. The
+// pools, sender and pwned are empty where nothing is queried or sent: migrating, and writing the OpenAPI document, and
+// a service another process runs.
 type platform struct {
 	identity *identity.Service
 	tenants  *tenants.Service
@@ -79,6 +92,10 @@ type platform struct {
 	limits   *ratelimit.Limiter
 	// log serves the security log to those it belongs to, naming people through identity's client.
 	log *securitylog.Reader
+	// keys sign the service tokens this process's calls carry, and verify those of the calls it takes.
+	keys servicetoken.Keys
+	// remote are the services another process runs, by name: that process's internal origin (<NAME>_URL).
+	remote map[string]string
 	// appsClient is the edge's way to the apps service: in process, unless APPS_URL says where it runs.
 	appsClient *appsclient.Client
 	// tenantsClient and identityClient are the edge's ways to the tenants and identity services, the same way.
@@ -88,14 +105,41 @@ type platform struct {
 	billingClient *billingclient.Client
 }
 
+// pools are the databases the services query, as the app role: a service's own (<NAME>_DATABASE_URL), by its name,
+// and the install's shared one (DATABASE_URL), under "", which every other service and the rate limit use. A service
+// another process runs is nil: nothing here may query it.
+type pools map[string]*pgxpool.Pool
+
+func (ps pools) of(name string) *pgxpool.Pool {
+	if p, ok := ps[name]; ok {
+		return p
+	}
+	return ps[""]
+}
+
+func (ps pools) close() {
+	for _, p := range ps {
+		if p != nil {
+			p.Close()
+		}
+	}
+}
+
+// newPlatform is the platform on one shared pool, with keys of its own: for what runs every service in one process
+// against one database (seeding, the tests).
 func newPlatform(pool *pgxpool.Pool, sender mail.Sender, pwned identity.PwnedPasswords) platform {
-	p := platform{identity: identity.New(pool, sender, pwned), tenants: tenants.New(pool), webhooks: webhooks.New(pool),
-		apps: apps.New(pool), billing: billing.New(pool), limits: ratelimit.New(pool, ratelimit.Default),
-		log: securitylog.NewReader(pool)}
-	p.appsClient = appsclient.New(rpc.InProcess(p.apps.Internal()))
-	p.tenantsClient = tenantsclient.New(rpc.InProcess(p.tenants.Internal()))
-	p.identityClient = identityclient.New(rpc.InProcess(p.identity.Internal()))
-	p.billingClient = billingclient.New(rpc.InProcess(p.billing.Internal()))
+	return newPlatformOn(pools{"": pool}, sender, pwned, servicetoken.Ephemeral())
+}
+
+func newPlatformOn(ps pools, sender mail.Sender, pwned identity.PwnedPasswords, keys servicetoken.Keys) platform {
+	p := platform{identity: identity.New(ps.of("identity"), sender, pwned), tenants: tenants.New(ps.of("tenants")),
+		webhooks: webhooks.New(ps.of("webhooks")), apps: apps.New(ps.of("apps")), billing: billing.New(ps.of("billing")),
+		limits: ratelimit.New(ps[""], ratelimit.Default), log: securitylog.NewReader(ps[""]), keys: keys,
+		remote: map[string]string{}}
+	p.appsClient = appsclient.New(rpc.InProcess("apps", p.apps.Internal(), keys))
+	p.tenantsClient = tenantsclient.New(rpc.InProcess("tenants", p.tenants.Internal(), keys))
+	p.identityClient = identityclient.New(rpc.InProcess("identity", p.identity.Internal(), keys))
+	p.billingClient = billingclient.New(rpc.InProcess("billing", p.billing.Internal(), keys))
 	p.wire()
 	return p
 }
@@ -107,6 +151,16 @@ func (p platform) wire() {
 	p.identity.WithWorkspaces(p.tenantsClient).WithApps(p.appsClient)
 	p.billing.WithTenants(p.tenantsClient)
 	p.log.WithPeople(people{p.identityClient}).WithTokens(p.tenantsClient)
+}
+
+// calls are the services each calls, through their clients, as wire hands them over: a process hosting one must
+// reach each of these, here or at its URL (config.Topology). The edge, the API's, calls identity, apps and tenants, and
+// so does the security log's reader, which the API hosts: identity and tenants.
+var calls = map[string][]string{
+	"identity": {"tenants", "apps"},
+	"apps":     {"tenants", "identity"},
+	"tenants":  {"identity", "apps", "billing"},
+	"billing":  {"tenants"},
 }
 
 func (p platform) services() []service.Service {
@@ -132,11 +186,28 @@ func (p people) People(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]secu
 	return out, nil
 }
 
+// hosting is the services of names, in services()'s order.
+func (p platform) hosting(names []string) []service.Service {
+	var out []service.Service
+	for _, svc := range p.services() {
+		if slices.Contains(names, svc.Name()) {
+			out = append(out, svc)
+		}
+	}
+	return out
+}
+
 // edge wires the services that answer the edge's questions into it, each through its client: who a credential is,
-// and whether its user is in a workspace. The platform never imports a service; this is where they meet.
+// and whether its user is in a workspace; and where each service another process runs is, to forward its operations
+// to. The platform never imports a service; this is where they meet.
 func (p platform) edge() server.Edge {
+	remotes := map[string]server.Remote{}
+	for name, origin := range p.remote {
+		remotes[name] = server.Remote{Origin: origin, Signer: p.keys.Signer}
+	}
 	return server.Edge{Credentials: credentials{identity: p.identityClient, apps: p.appsClient,
-		tenants: p.tenantsClient}, Workspaces: p.tenantsClient, Limits: p.limits}
+		tenants: p.tenantsClient},
+		Workspaces: p.tenantsClient, Limits: p.limits, Remotes: remotes}
 }
 
 // teller is apps' way to email a person, and to say who people are (apps.Teller): the identity client. Everything apps
@@ -175,56 +246,75 @@ func (c credentials) Authenticate(ctx context.Context, secret string) (auth.Prin
 	return c.identity.Authenticate(ctx, secret)
 }
 
-// connect is p with its clients pointed at the services in.URLs names, remotely, with the internal token; the rest
-// stay in process.
+// connect is p with its clients pointed at the services in.URLs names, in the processes there, with service tokens
+// its keys sign; the rest stay in process. The edge forwards those services' operations there too (edge).
 func (p platform) connect(in config.Internal) platform {
+	p.remote = map[string]string{}
+	maps.Copy(p.remote, in.URLs)
 	if u := in.URLs["apps"]; u != "" {
-		p.appsClient = appsclient.New(rpc.Remote(u, in.Token))
+		p.appsClient = appsclient.New(rpc.Remote("apps", u, p.keys.Signer))
 	}
 	if u := in.URLs["tenants"]; u != "" {
-		p.tenantsClient = tenantsclient.New(rpc.Remote(u, in.Token))
+		p.tenantsClient = tenantsclient.New(rpc.Remote("tenants", u, p.keys.Signer))
 	}
 	if u := in.URLs["identity"]; u != "" {
-		p.identityClient = identityclient.New(rpc.Remote(u, in.Token))
+		p.identityClient = identityclient.New(rpc.Remote("identity", u, p.keys.Signer))
 	}
 	if u := in.URLs["billing"]; u != "" {
-		p.billingClient = billingclient.New(rpc.Remote(u, in.Token))
+		p.billingClient = billingclient.New(rpc.Remote("billing", u, p.keys.Signer))
 	}
 	p.wire()
 	return p
 }
 
-// internal is each service's internal handler, by name: what the internal listener serves (rpc.Serve).
-func (p platform) internal() map[string]http.Handler {
-	return map[string]http.Handler{"apps": p.apps.Internal(), "identity": p.identity.Internal(),
+// internal is the internal handler of each of names that has one, by name: what the internal listener serves to
+// other processes (server.NewInternal).
+func (p platform) internal(names []string) map[string]http.Handler {
+	all := map[string]http.Handler{"apps": p.apps.Internal(), "identity": p.identity.Internal(),
 		"tenants": p.tenants.Internal(), "billing": p.billing.Internal()}
+	out := map[string]http.Handler{}
+	for _, name := range names {
+		if h, ok := all[name]; ok {
+			out[name] = h
+		}
+	}
+	return out
 }
 
-// run serves the API on cfg's address and, when in.Port is set, the services' internal endpoints on theirs, until ctx
-// is done or either fails. A request's panic, or its 5xx's cause, is reported to tracker (nil: nowhere).
-func run(ctx context.Context, log *slog.Logger, cfg config.Config, in config.Internal, p platform,
-	tracker *errortracking.Tracker, services []service.Service) error {
+// run serves what sel runs until ctx is done or a listener fails: the API on cfg's address, and, when in.Port is
+// set, the internal listener on its own, with the hosted services' internal endpoints and, in a process without the
+// API, their public operations, for the API to forward to. A request's panic, or its 5xx's cause, is reported to
+// tracker (nil: nowhere).
+func run(ctx context.Context, log *slog.Logger, cfg config.Config, sel config.Selection, in config.Internal,
+	p platform, tracker *errortracking.Tracker) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	internalErr := make(chan error, 1)
-	if in.Port == "" {
-		internalErr <- nil
-	} else {
-		go func() {
-			internalErr <- rpc.Serve(ctx, log, net.JoinHostPort(cfg.Host, in.Port), in.Token, p.internal())
-			cancel()
-		}()
+	type listener struct {
+		addr string
+		h    server.Drainer
 	}
-	// The webhooks' worker sends what's due until the API stops, then lets its attempts in flight finish.
-	working := make(chan struct{})
-	go func() {
-		defer close(working)
-		p.webhooks.Work(ctx)
-	}()
-	// Each service's background work (its job runner, over its own queue), on every machine: it stops claiming once
-	// the server stops, and drains what's running beside the server's own draining.
+	var listeners []listener
+	if sel.API {
+		// New builds the handler, and each request it serves brings its own context.
+		h := server.New(log, cfg, p.edge(), p.hosts()...).ReportTo(tracker) //nolint:contextcheck // not a request's
+		listeners = append(listeners, listener{cfg.Addr(), h})
+	}
+	if in.Port != "" {
+		var public http.Handler
+		if !sel.API {
+			public = server.NewService(log, cfg, p.hosting(sel.Services)...).ReportTo(tracker) //nolint:contextcheck // as New
+		}
+		h := server.NewInternal(p.keys.Verifier, p.internal(sel.Services), public, sel.Services)
+		listeners = append(listeners, listener{net.JoinHostPort(cfg.Host, in.Port), h})
+	}
+	// The hosted services' background work, on every machine running them: the webhooks' worker, and each service's
+	// job runner over its own queue. Each stops claiming once ctx ends, and drains what's running beside the
+	// listeners' own draining.
 	var background sync.WaitGroup
-	for _, svc := range services {
+	for _, svc := range p.hosting(sel.Services) {
+		if svc.Name() == p.webhooks.Name() {
+			background.Go(func() { p.webhooks.Work(ctx) })
+		}
 		if b, ok := svc.(service.Background); ok {
 			background.Go(func() {
 				if err := b.Background(ctx); err != nil {
@@ -234,14 +324,19 @@ func run(ctx context.Context, log *slog.Logger, cfg config.Config, in config.Int
 			})
 		}
 	}
-	// New builds the handler, and each request it serves brings its own context.
-	h := server.New(log, cfg, p.edge(), services...).ReportTo(tracker) //nolint:contextcheck // ctx isn't a request's
-	err := server.Run(ctx, log, cfg.Addr(), h)
-	cancel()
-	<-working
-	background.Wait()
-	if ierr := <-internalErr; err == nil {
-		err = ierr
+	defer background.Wait()
+	errs := make(chan error, len(listeners))
+	for _, l := range listeners {
+		go func() {
+			errs <- server.Run(ctx, log, l.addr, l.h)
+			cancel()
+		}()
+	}
+	var err error
+	for range listeners {
+		if e := <-errs; err == nil {
+			err = e
+		}
 	}
 	return err
 }
@@ -249,19 +344,127 @@ func run(ctx context.Context, log *slog.Logger, cfg config.Config, in config.Int
 // hosted are the services the API runs, without a database: for what only needs their names and migrations.
 func hosted() []service.Service { return newPlatform(nil, nil, identity.PwnedPasswords{}).services() }
 
-// sources are the migrations `harbinger migrate` applies: the platform's own (the rate limit's counts and the
-// security log), then each hosted service's, after the platform components it keeps in its schema (its job queue).
+// names are the hosted services' names, as SERVICES and the <NAME>_ settings name them.
+func names() []string {
+	var out []string
+	for _, svc := range hosted() {
+		out = append(out, svc.Name())
+	}
+	return out
+}
+
+// sources are the migrations `harbinger migrate` applies to one database: the platform's own (the rate limit's counts
+// and the security log), then each hosted service's, with every service in it.
 func sources() []migrate.Source {
 	srcs := []migrate.Source{ratelimit.Source(), securitylog.Source()}
 	for _, svc := range hosted() {
-		if c, ok := svc.(service.Components); ok {
-			srcs = append(srcs, c.Components()...)
-		}
-		if m := svc.Migrations(); m != nil {
-			srcs = append(srcs, migrate.Source{Schema: svc.Name(), FS: m})
-		}
+		srcs = append(srcs, serviceSource(svc)...)
 	}
 	return srcs
+}
+
+// serviceSource is a service's migrations, after the platform components it keeps in its schema (its job queue).
+func serviceSource(svc service.Service) []migrate.Source {
+	var srcs []migrate.Source
+	if c, ok := svc.(service.Components); ok {
+		srcs = append(srcs, c.Components()...)
+	}
+	if m := svc.Migrations(); m != nil {
+		srcs = append(srcs, migrate.Source{Schema: svc.Name(), FS: m})
+	}
+	return srcs
+}
+
+// target is one database `harbinger migrate` applies migrations to, as its owner: the setting naming it, its
+// connection (a secret), and what goes in it.
+type target struct {
+	setting, url string
+	sources      []migrate.Source
+}
+
+// targets are the databases to migrate: the shared one (DATABASE_OWNER_URL), with the platform's own schemas and every
+// service without a database of its own; and each service's own (<NAME>_DATABASE_OWNER_URL), with its schema and the
+// platform's, since what a service's operations write through internal/securitylog and the rest lands in its own
+// database, inside its own transaction.
+func targets(getenv func(string) string, env config.Env) ([]target, error) {
+	ownerURL, err := config.LocalDefault(getenv, env, "DATABASE_OWNER_URL", localOwnerURL)
+	if err != nil {
+		return nil, err
+	}
+	shared := target{setting: "DATABASE_OWNER_URL", url: ownerURL,
+		sources: []migrate.Source{ratelimit.Source(), securitylog.Source()}}
+	var own []target
+	for _, svc := range hosted() {
+		db, ok, err := config.ServiceDatabase(getenv, svc.Name())
+		if err != nil {
+			return nil, err
+		}
+		if !ok {
+			shared.sources = append(shared.sources, serviceSource(svc)...)
+			continue
+		}
+		own = append(own, target{setting: config.ServiceSetting(svc.Name(), "DATABASE_OWNER_URL"), url: db.OwnerURL,
+			sources: append([]migrate.Source{ratelimit.Source(), securitylog.Source()}, serviceSource(svc)...)})
+	}
+	return append([]target{shared}, own...), nil
+}
+
+// openPools opens, as the app role, a pool for each of names with a database of its own (<NAME>_DATABASE_URL), and
+// the shared one (DATABASE_URL) when shared is true or any of them has none. Every setting is read before anything
+// connects. open is database.Open, or for a server database.OpenWarm.
+func openPools(ctx context.Context, getenv func(string) string, env config.Env, names []string, shared bool,
+	open func(context.Context, string) (*pgxpool.Pool, error)) (pools, error) {
+	urls := map[string]string{}
+	for _, name := range names {
+		db, ok, err := config.ServiceDatabase(getenv, name)
+		if err != nil {
+			return nil, err
+		}
+		if ok {
+			urls[name] = db.URL
+		} else {
+			shared = true
+		}
+	}
+	if shared {
+		u, err := config.LocalDefault(getenv, env, "DATABASE_URL", localDatabaseURL)
+		if err != nil {
+			return nil, err
+		}
+		urls[""] = u
+	}
+	ps := pools{}
+	for name, u := range urls {
+		// As the app role, under row-level security: Open refuses a role that would see every tenant's rows.
+		pool, err := open(ctx, u)
+		if err != nil {
+			ps.close()
+			return nil, err
+		}
+		ps[name] = pool
+	}
+	return ps, nil
+}
+
+// hostKinds is the kind of host each pool's URL names (pooled, direct, local or other), never the URL: for the
+// hosting log line.
+func hostKinds(getenv func(string) string, ps pools, env config.Env) map[string]string {
+	kinds := map[string]string{}
+	for name, pool := range ps {
+		if pool == nil {
+			continue
+		}
+		setting := "DATABASE_URL"
+		if name != "" {
+			setting = config.ServiceSetting(name, "DATABASE_URL")
+		}
+		u := getenv(setting)
+		if u == "" && env == config.EnvLocal {
+			u = localDatabaseURL
+		}
+		kinds[setting] = database.HostKind(u)
+	}
+	return kinds
 }
 
 // localDatabaseURL is compose.yml's database as the app role, through its pooler (PgBouncer, in transaction mode), as
@@ -286,9 +489,13 @@ func main() {
 func command(cmd string) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	var args []string
+	if len(os.Args) > 2 {
+		args = os.Args[2:]
+	}
 	switch cmd {
 	case "serve":
-		return serve(ctx, os.Getenv, slog.SetDefault)
+		return serve(ctx, os.Getenv, args, slog.SetDefault)
 	case "migrate":
 		return runMigrate(ctx, os.Getenv)
 	case "seed":
@@ -304,11 +511,13 @@ func command(cmd string) error {
 		return importClientDocument(ctx, os.Getenv, os.Args[2:], os.Stdin, os.Stdout)
 	case "complimentary":
 		return runComplimentary(ctx, os.Getenv, os.Args[2:], os.Stdout)
+	case "service-token-key":
+		return serviceTokenKey(args, os.Stdout)
 	case "healthcheck":
-		return healthcheck(ctx, os.Getenv("PORT"))
+		return runHealthcheck(ctx, os.Getenv, args)
 	default:
 		return fmt.Errorf("unknown command %q: serve, migrate, seed, release, emails, database-hosts, complimentary, "+
-			"import-client-document or healthcheck", cmd)
+			"import-client-document, service-token-key or healthcheck", cmd)
 	}
 }
 
@@ -345,16 +554,12 @@ func runSeed(ctx context.Context, getenv func(string) string, args []string) err
 	if !seed.Allowed(env) {
 		return fmt.Errorf("seeding is never done in %s: only local, test and staging have seeded accounts", env)
 	}
-	dbURL, err := config.LocalDefault(getenv, env, "DATABASE_URL", localDatabaseURL)
+	ps, err := openPools(ctx, getenv, env, names(), true, database.Open)
 	if err != nil {
 		return err
 	}
-	pool, err := database.Open(ctx, dbURL)
-	if err != nil {
-		return err
-	}
-	defer pool.Close()
-	p := newPlatform(pool, nil, identity.PwnedPasswords{})
+	defer ps.close()
+	p := newPlatformOn(ps, nil, identity.PwnedPasswords{}, servicetoken.Ephemeral())
 	if err := seed.Run(ctx, env, mode, seed.Accounts, p.identity, p.tenants); err != nil {
 		return err
 	}
@@ -391,12 +596,33 @@ func release(ctx context.Context, getenv func(string) string) error {
 
 // serve runs the API, its settings from getenv. It hands its logger to setDefault, which main makes the process's
 // (slog.SetDefault), so whatever logs without one of its own logs the same; tests, side by side, leave theirs be.
-func serve(ctx context.Context, getenv func(string) string, setDefault func(*slog.Logger)) error {
+func serve(ctx context.Context, getenv func(string) string, args []string, setDefault func(*slog.Logger)) error {
+	flags := flag.NewFlagSet("serve", flag.ContinueOnError)
+	flags.SetOutput(io.Discard)
+	only := flags.String("services", "", "what this process runs: all, or api and the services, comma-separated")
+	if err := flags.Parse(args); err != nil || flags.NArg() > 0 {
+		return errors.New("usage: harbinger serve [--services=all | api,<service>,...]")
+	}
 	cfg, err := config.Load(getenv)
 	if err != nil {
 		return err
 	}
-	in, err := config.LoadInternal(getenv)
+	// What this process runs, and where everything else does: it must reach each service it doesn't host.
+	sel, err := config.LoadSelection(getenv, cfg.Env, *only, names())
+	if err != nil {
+		return err
+	}
+	in, err := config.LoadInternal(getenv, names())
+	if err != nil {
+		return err
+	}
+	if err := config.Topology(sel, in, names(), calls); err != nil {
+		return err
+	}
+	in = in.Elsewhere(sel)
+	// The service tokens' keys: a signing key wherever a call leaves the process, the public keys wherever one comes
+	// in (internal/servicetoken).
+	keys, err := servicetoken.Load(getenv, cfg.Env, servicetoken.Need{Sign: len(in.URLs) > 0, Verify: in.Port != ""})
 	if err != nil {
 		return err
 	}
@@ -456,31 +682,33 @@ func serve(ctx context.Context, getenv func(string) string, setDefault func(*slo
 		return err
 	}
 	defer func() { _ = tracker.Close() }()
-	dbURL, err := config.LocalDefault(getenv, cfg.Env, "DATABASE_URL", localDatabaseURL)
+	// The hosted services' databases, and the shared one where the API's rate limit, or a service without one of its
+	// own, needs it. Warm: a few connections stay open however quiet it gets, so a request after a quiet spell never
+	// waits for one to open.
+	ps, err := openPools(ctx, getenv, cfg.Env, sel.Services, sel.API, database.OpenWarm)
 	if err != nil {
 		return err
 	}
-	// As the app role, under row-level security: Open refuses a role that would see every tenant's rows. Warm: a few
-	// connections stay open however quiet it gets, so a request after a quiet spell never waits for one to open.
-	pool, err := database.OpenWarm(ctx, dbURL)
-	if err != nil {
-		return err
+	defer ps.close()
+	for _, name := range names() {
+		if !sel.Hosts(name) {
+			ps[name] = nil // another process's: never queried from here
+		}
 	}
-	defer pool.Close()
-	p := newPlatform(pool, sender, pwned).connect(in)
+	p := newPlatformOn(ps, sender, pwned, keys).connect(in)
 	p.identity.WithAvatars(avatars).WithLayout(layout)
 	p.apps.WithPublicURL(cfg.PublicURL, cfg.MCPPublicURL, cfg.Sites).WithLayout(layout)
 	p.tenants.WithMail(sender).WithLayout(layout).WithBilling(bill.On())
 	p.billing.WithProvider(provider(bill)).WithSites(cfg.Sites)
-	services := p.services()
-	names := make([]string, len(services))
-	for i, svc := range services {
-		names[i] = svc.Name()
+	remote := make([]string, 0, len(in.URLs))
+	for name := range in.URLs {
+		remote = append(remote, name)
 	}
-	// The kind of host the pool connects to (pooled, once the cluster has a pooler), never the URL.
-	log.InfoContext(ctx, "hosting", "services", names, "database_host", database.HostKind(dbURL),
-		"billing", string(bill.Provider))
-	return run(ctx, log, cfg, in, p, tracker, p.hosts())
+	slices.Sort(remote)
+	// The kind of host each pool connects to (pooled, once the cluster has a pooler), never the URL.
+	log.InfoContext(ctx, "hosting", "api", sel.API, "services", sel.Services, "remote", remote,
+		"database_hosts", hostKinds(getenv, ps, cfg.Env), "billing", string(bill.Provider))
+	return run(ctx, log, cfg, sel, in, p, tracker)
 }
 
 // runMigrate applies the platform's and the hosted services' migrations. DATABASE_OWNER_URL must be set outside
@@ -493,21 +721,24 @@ func runMigrate(ctx context.Context, getenv func(string) string) error {
 		return err
 	}
 	log := logger(cfg)
-	ownerURL, err := config.LocalDefault(getenv, cfg.Env, "DATABASE_OWNER_URL", localOwnerURL)
+	ts, err := targets(getenv, cfg.Env)
 	if err != nil {
 		return err
 	}
-	host := database.HostKind(ownerURL)
-	if host == database.HostPooled {
-		return errors.New("DATABASE_OWNER_URL is on the connection pooler's host: migrations need the direct one " +
-			"(the install guide's Postgres section: web/docs/content/docs/get-started/self-hosting/install.mdx, " +
-			"\"Set up Postgres\")")
+	for _, t := range ts { // every one checked before any is touched
+		if database.HostKind(t.url) == database.HostPooled {
+			return fmt.Errorf("%s is on the connection pooler's host: migrations need the direct one (the install "+
+				"guide's Postgres section: web/docs/content/docs/get-started/self-hosting/install.mdx, \"Set up "+
+				"Postgres\")", t.setting)
+		}
 	}
-	srcs := sources()
-	if err := migrate.Up(ctx, log, ownerURL, srcs); err != nil {
-		return err
+	for _, t := range ts {
+		if err := migrate.Up(ctx, log, t.url, t.sources); err != nil {
+			return fmt.Errorf("%s: %w", t.setting, err)
+		}
+		log.InfoContext(ctx, "migrated", "database", t.setting, "schemas", len(t.sources),
+			"database_host", database.HostKind(t.url))
 	}
-	log.InfoContext(ctx, "migrated", "schemas", len(srcs), "database_host", host)
 	return nil
 }
 
@@ -515,7 +746,15 @@ func runMigrate(ctx context.Context, getenv func(string) string) error {
 // a secret. On a Machine, `fly ssh console --app harbinger-staging-api -C "/harbinger database-hosts"` checks the
 // app's secrets.
 func databaseHosts(w io.Writer, getenv func(string) string) {
-	for _, name := range []string{"DATABASE_URL", "DATABASE_OWNER_URL"} {
+	settings := []string{"DATABASE_URL", "DATABASE_OWNER_URL"}
+	for _, name := range names() { // a service's own, only where it has one
+		for _, what := range []string{"DATABASE_URL", "DATABASE_OWNER_URL"} {
+			if setting := config.ServiceSetting(name, what); getenv(setting) != "" {
+				settings = append(settings, setting)
+			}
+		}
+	}
+	for _, name := range settings {
 		kind := "not set"
 		if u := getenv(name); u != "" {
 			kind = database.HostKind(u)
@@ -540,18 +779,72 @@ func pwnedPasswords(getenv func(string) string, env config.Env) (identity.PwnedP
 	return identity.PwnedPasswords{URL: strings.TrimSuffix(origin, "/")}, nil
 }
 
+// runHealthcheck asks this machine's API (PORT) for /livez, or with --internal its internal listener (INTERNAL_PORT).
+// With nothing said, a process whose SERVICES leaves the API out is asked on its internal listener, its only one, so
+// the image's health check holds for every process it runs.
+func runHealthcheck(ctx context.Context, getenv func(string) string, args []string) error {
+	switch {
+	case len(args) == 0 && getenv("INTERNAL_PORT") != "" && withoutAPI(getenv("SERVICES")):
+		return healthcheck(ctx, getenv("INTERNAL_PORT"))
+	case len(args) == 0:
+		return healthcheck(ctx, getenv("PORT"))
+	case len(args) == 1 && args[0] == "--internal" && getenv("INTERNAL_PORT") != "":
+		return healthcheck(ctx, getenv("INTERNAL_PORT"))
+	}
+	return errors.New("usage: harbinger healthcheck [--internal], --internal with INTERNAL_PORT set")
+}
+
+// withoutAPI reports whether a SERVICES value leaves the API out: it's set, and names neither api nor all.
+func withoutAPI(services string) bool {
+	if strings.TrimSpace(services) == "" {
+		return false
+	}
+	for name := range strings.SplitSeq(services, ",") {
+		if n := strings.TrimSpace(name); n == config.RoleAPI || n == config.All {
+			return false
+		}
+	}
+	return true
+}
+
+// serviceTokenKey makes a service token key pair (internal/servicetoken): the signing key goes into the file args
+// names, made with only its owner able to read it and never over one that exists, as the setting's line to import
+// (fly secrets import < file); the public key, which isn't a secret, is written to out. The signing key is never
+// printed.
+func serviceTokenKey(args []string, out io.Writer) error {
+	if len(args) != 1 || strings.HasPrefix(args[0], "-") {
+		return errors.New("usage: harbinger service-token-key <file>: the signing key goes into the file, the " +
+			"public key to stdout")
+	}
+	signing, public := servicetoken.NewKey()
+	// The operator's own path, on their own machine: where they asked for the key to go.
+	f, err := os.OpenFile(args[0], os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600) //nolint:gosec // the operator's path
+	if err != nil {
+		return err
+	}
+	if _, err := fmt.Fprintf(f, "%s=%s\n", servicetoken.SigningKeySetting, signing); err != nil {
+		_ = f.Close()
+		return err
+	}
+	if err := f.Close(); err != nil {
+		return err
+	}
+	_, err = fmt.Fprintf(out, "%s: the signing key, for %s; add the public key to %s wherever this key's tokens "+
+		"are taken:\n%s\n", args[0], servicetoken.SigningKeySetting, servicetoken.PublicKeysSetting, public)
+	return err
+}
+
 func healthcheck(ctx context.Context, port string) error {
 	if port == "" {
 		port = "8080"
 	}
-	// gosec's G704 takes PORT for a request to anywhere: it's only ever this process's, on loopback.
 	live := "http://127.0.0.1:" + port + server.LivePath
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, live, http.NoBody) //nolint:gosec // loopback only
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, live, http.NoBody)
 	if err != nil {
 		return fmt.Errorf("unhealthy: %w", err)
 	}
 	c := http.Client{Timeout: 2 * time.Second}
-	res, err := c.Do(req) //nolint:gosec // loopback only
+	res, err := c.Do(req)
 	if err != nil {
 		return fmt.Errorf("unhealthy: %w", err)
 	}

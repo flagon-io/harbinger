@@ -10,6 +10,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/config"
 	"github.com/flagon-io/harbinger/internal/database"
 	"github.com/flagon-io/harbinger/internal/entitlements"
+	"github.com/flagon-io/harbinger/internal/servicetoken"
 	"github.com/flagon-io/harbinger/services/billing"
 	"github.com/flagon-io/harbinger/services/identity"
 )
@@ -47,16 +48,12 @@ func runComplimentary(ctx context.Context, getenv func(string) string, args []st
 	if err != nil {
 		return err
 	}
-	dbURL, err := config.LocalDefault(getenv, env, "DATABASE_URL", localDatabaseURL)
+	ps, err := openPools(ctx, getenv, env, []string{"tenants"}, false, database.Open)
 	if err != nil {
 		return err
 	}
-	pool, err := database.Open(ctx, dbURL)
-	if err != nil {
-		return err
-	}
-	defer pool.Close()
-	w, err := newPlatform(pool, nil, identity.PwnedPasswords{}).tenants.SetComplimentary(ctx, workspace, g)
+	defer ps.close()
+	w, err := newPlatformOn(ps, nil, identity.PwnedPasswords{}, servicetoken.Ephemeral()).tenants.SetComplimentary(ctx, workspace, g)
 	if err != nil {
 		return fmt.Errorf("no workspace %s, or it couldn't be changed: %w", workspace, err)
 	}

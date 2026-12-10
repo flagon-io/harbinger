@@ -224,6 +224,63 @@ Before that, every item in [Before real users](go-live.md) is done.
 Migrations don't roll back. They're forward-only and written to work beside the previous code (expand, then contract,
 a deploy apart), so rolling the code back never needs the schema rolled back with it.
 
+## A service in a process of its own
+
+Both environments run every service in the API's Machines (`SERVICES = "all"`). When one needs to move, because it
+needs to scale apart or deploy apart ([splitting a service out](architecture.md#splitting-a-service-out)), it runs as
+a process of its own from the same image, with every request still coming through the API. Shown for tenants on
+staging.
+
+**Where it runs.** A process group of the API's app first: one deploy, one release command, the same secrets, and
+Machines of its own that scale apart. An app of its own (`harbinger-staging-tenants`, the same image, deployed by the
+same workflow) once it needs its own deploy cadence, secrets or region. As a process group, in `api.fly.toml`:
+
+```toml
+[processes]
+  app = "serve --services=api,identity,apps,billing,webhooks"
+  tenants = "serve --services=tenants"
+
+[http_service]
+  processes = ["app"] # the public service stays the API's alone
+  # ...as before
+
+[[checks]] # the tenants Machines, which have no public port, checked on their internal listener
+  processes = ["tenants"]
+  type = "http"
+  port = 8081
+  path = "/readyz"
+  interval = "15s"
+  timeout = "2s"
+  grace_period = "5s"
+```
+
+**Settings,** in `[env]`, which every process group shares: each process ignores the URL of a service it runs itself.
+`INTERNAL_PORT = "8081"`, so the API takes tenants' calls to identity, apps and billing, and tenants takes the API's;
+`TENANTS_URL = "http://tenants.process.harbinger-staging-api.internal:8081"`; and `IDENTITY_URL`, `APPS_URL` and
+`BILLING_URL` at `http://app.process.harbinger-staging-api.internal:8081`. `SERVICES` stays `all` for anything run
+without `--services` (`harbinger release`, a console). An app of its own is the same, at
+`http://harbinger-staging-tenants.internal:8081`. The internal listener answers on every interface, IPv6 included, as
+Fly's private network needs; it's never in `[http_service]` or `[[services]]`, so nothing outside the private network
+reaches it.
+
+**Service token keys,** one pair per environment, or one per app once a service has an app of its own, so each app's
+secrets hold only its own signing key. Make the pair without printing the signing key, import it, and add the public
+key to every process that takes calls:
+
+```sh
+harbinger service-token-key signing.env      # prints the public key
+fly secrets import --stage --app harbinger-staging-api < signing.env
+rm signing.env
+fly secrets set --stage --app harbinger-staging-api SERVICE_TOKEN_PUBLIC_KEYS="<the public key>"
+```
+
+To rotate: add the new public key to `SERVICE_TOKEN_PUBLIC_KEYS` everywhere and deploy, then the new signing key, then
+drop the old public key. A token lives 30 seconds, so a deploy apart is plenty.
+
+**Its own database,** if it gets one: `TENANTS_DATABASE_URL` (the app role, through the pooler) and
+`TENANTS_DATABASE_OWNER_URL` (the owner, direct), as `scripts/database-secrets.sh` sets the shared pair. `harbinger
+migrate` then migrates that database too; the data moves over first, by a migration of its own, expand then contract.
+
 ## Setting up an environment
 
 Done once per environment, by hand, by someone in the `flagon` Fly organization. Shown for staging; production is the

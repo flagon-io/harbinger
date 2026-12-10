@@ -13,6 +13,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/credential"
 	"github.com/flagon-io/harbinger/internal/httpapi"
 	"github.com/flagon-io/harbinger/internal/ratelimit"
+	"github.com/flagon-io/harbinger/internal/servicetoken"
 	"github.com/flagon-io/harbinger/internal/tenancy"
 )
 
@@ -24,7 +25,8 @@ import (
 //     to hear about, never a quiet answer as nobody. So is an OAuth access token issued for another resource (the MCP
 //     server's, at the REST API), with error="invalid_token": a token is accepted only where it was meant for. A dead session's token is a caller who hasn't signed in, not an error, so a browser with a stale
 //     cookie can still sign in again; and either is 401 to an operation that declares it needs a caller. When
-//     Credentials can't tell (its database is down), 503: never 401, which would tell the client to drop it.
+//     Credentials can't tell (its database or its process is down), 503 with Retry-After: never 401, which would tell
+//     the client to drop it.
 //
 //   - What: an operation's Security (auth.User, auth.SessionOnly) says which kinds of credential it takes, and the
 //     scopes a token needs: an OAuth access token's are those it was issued with that its grant still allows. A credential of another kind, or a token without them, is 403 before it runs, with
@@ -38,7 +40,8 @@ import (
 //     must reach the workspace as well (auth.Principal.InWorkspace): one its grant doesn't reach is the same 404. The
 //     grant only narrows: it never makes a workspace the tenant without the membership. A principal with no user, a
 //     workspace acting as itself (auth.Principal.AsWorkspace), reaches its own workspace alone, its credential's
-//     issuer having found it there: any other is the same 404, and there it acts with its principal's role.
+//     issuer having found it there: any other is the same 404, and there it acts with its principal's role. When
+//     Workspaces can't tell, 503 with Retry-After, never a guess either way.
 //
 //   - How much: every operation counts against Limits, the general rate limit, per user, whichever their credential
 //     (so making tokens buys no more), per workspace for a workspace's own tokens, all of them together, else per
@@ -50,11 +53,19 @@ import (
 //     an operation that's a tool (httpapi.Tool), anything else being 404, and isn't counted again: the MCP request
 //     that carried it was. From there it's checked like any request.
 //
+//   - Where it runs: an operation of a service in another process (Remotes) is checked here like any other, then
+//     forwarded to that process (forward.go), with a service token asserting what was proved. The process verifies it
+//     and runs the operation behind this same edge (NewService), which takes the request as proved: its principal and
+//     membership are the token's (servicetoken.Memberships), and it's neither authenticated nor counted again.
+//
 // With none set (the OpenAPI document, tests of the platform alone), no request has a user, and none is counted.
 type Edge struct {
 	Credentials auth.Credentials
 	Workspaces  auth.Workspaces
 	Limits      *ratelimit.Limiter
+	// Remotes are the services that run in another process, by name: their operations are registered here, so the
+	// document is whole, and forwarded there.
+	Remotes map[string]Remote
 
 	// The metadata (RFC 9728) a refusal's challenge names, the REST API's and the MCP server's: set by New.
 	apiMetadata, mcpMetadata string
@@ -68,6 +79,8 @@ func (e Edge) middleware(api huma.API) func(huma.Context, func(huma.Context)) {
 	return func(hctx huma.Context, next func(huma.Context)) {
 		ctx := hctx.Context()
 		p, dispatched := ctx.Value(dispatchedKey{}).(auth.Principal)
+		// Proved by the API already, in a service's process: its service token says who, and where (Guard).
+		_, asserted := servicetoken.Asserted(ctx)
 		switch {
 		case dispatched && (!httpapi.IsTool(hctx.Operation()) || p.Resource != auth.ResourceMCP):
 			_ = huma.WriteErr(api, hctx, http.StatusNotFound, "There's no such tool.")
@@ -75,7 +88,7 @@ func (e Edge) middleware(api huma.API) func(huma.Context, func(huma.Context)) {
 		case dispatched: // a tool call (dispatch): its principal proved at /mcp, its request counted there
 			ctx = auth.WithPrincipal(ctx, p)
 		}
-		if secret, ok := bearer(hctx.Header("Authorization")); ok && e.Credentials != nil && !dispatched {
+		if secret, ok := bearer(hctx.Header("Authorization")); ok && e.Credentials != nil && !dispatched && !asserted {
 			p, err := e.Credentials.Authenticate(ctx, secret)
 			switch {
 			case err == nil && p.Kind == credential.OAuthAccessToken && p.Resource != resourceOf(hctx):
@@ -85,9 +98,6 @@ func (e Edge) middleware(api huma.API) func(huma.Context, func(huma.Context)) {
 				return
 			case err == nil:
 				ctx = auth.WithPrincipal(ctx, p)
-				if p.Kind == credential.Session {
-					ctx = auth.WithSessionToken(ctx, secret)
-				}
 			case errors.Is(err, auth.ErrNoCredential) && bearerToken(secret):
 				rejectToken(ctx)
 				_ = huma.WriteErr(api, hctx, http.StatusUnauthorized,
@@ -96,11 +106,12 @@ func (e Edge) middleware(api huma.API) func(huma.Context, func(huma.Context)) {
 			case errors.Is(err, auth.ErrNoCredential):
 				rejectToken(ctx) // a 401 says so: error="invalid_token"
 			default:
+				hctx.SetHeader("Retry-After", "1")
 				_ = huma.WriteErr(api, hctx, http.StatusServiceUnavailable, "authenticating", err)
 				return
 			}
 		}
-		if e.Limits != nil && !dispatched {
+		if e.Limits != nil && !dispatched && !asserted {
 			r := e.Limits.Take(ctx, ratelimit.Caller(ctx))
 			for name, value := range e.Limits.Headers(r) {
 				hctx.SetHeader(name, value)
@@ -125,9 +136,13 @@ func (e Edge) middleware(api huma.API) func(huma.Context, func(huma.Context)) {
 			ctx, status = e.inWorkspaceAs(ctx, hctx.Param(WorkspaceParam))
 			if status != 0 {
 				msg := map[int]string{
-					http.StatusUnauthorized: "Sign in to continue.",
-					http.StatusNotFound:     "There's no such workspace.",
+					http.StatusUnauthorized:       "Sign in to continue.",
+					http.StatusNotFound:           "There's no such workspace.",
+					http.StatusServiceUnavailable: "Workspaces can't be reached right now. Try again in a moment.",
 				}[status]
+				if status == http.StatusServiceUnavailable {
+					hctx.SetHeader("Retry-After", "1")
+				}
 				_ = huma.WriteErr(api, hctx, status, msg)
 				return
 			}
@@ -236,7 +251,7 @@ func (e Edge) inWorkspaceAs(ctx context.Context, workspace string) (context.Cont
 		return ctx, http.StatusNotFound
 	}
 	if err != nil {
-		return ctx, http.StatusInternalServerError
+		return ctx, http.StatusServiceUnavailable
 	}
 	return tenancy.WithTenant(auth.WithMembership(ctx, m), m.Workspace), 0
 }
