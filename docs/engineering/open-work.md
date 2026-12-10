@@ -79,15 +79,53 @@ CONTRIBUTING.md and the product docs. The brand's module (a square) and Go's mod
 
 **Waits on:** nothing: [decided](marketplace.md#decided).
 
-### Which archetype goes first
+### A design partner for placement
 
-[Universal capabilities](../product/universal-capabilities.md#sequencing) puts the CRM first, since it's the
-archetype that's most the core. If field service goes first instead, scheduling, the portal and offline sync move up;
-if placement does, the portal, the time and invoicing building blocks, SMS, and text from files with search by
-meaning.
-Decide it, and change the sequence to match.
+Wave 3 is placement's if a business filling openings from a pool of people commits as a design partner, and field
+service's otherwise ([Sequencing](../product/core-and-apps.md#sequencing)). Find one before wave 2 ends. Apply early to
+job boards' and background-check providers' partner programs, and find the partner who checks work eligibility as the
+employer's agent: each takes months to approve, whichever archetype goes first.
 
-**Waits on:** the owner's call.
+**Waits on:** nothing.
+
+### The vertical kit's designs
+
+Design [the eight primitives](../product/universal-capabilities.md#the-vertical-kit) and
+[Checkout](../product/universal-capabilities.md#checkout), each in the engineering docs before its pull requests:
+Scheduling first, specified wide (typed resources, pools, dependencies, every shape, holds and the exclusion
+constraints), since the rest lean on it. Checkout's design settles whether it's a foundation app of its own or part of
+Invoicing. Then build a bundle from public configuration alone, someone outside the core team doing it, as the kit's
+test.
+
+**Waits on:** the foundation's designs, below, and the Catalog, Invoicing and Customers apps.
+
+### Customers that nest, and entities on money
+
+Two things decided for wave 0, because what's stored can't take them on later
+([Core and apps](../product/core-and-apps.md#foundation-apps)): a customer's parent, so customers nest (client,
+division, cost centre), with consolidated invoices and a remit-to per invoice; and an entity on every record that
+holds money, as many entities as a workspace runs. Put both in the first schemas of Customers and Invoicing.
+
+**Waits on:** Customers and Invoicing's first designs.
+
+### The enterprise hooks
+
+What [Not now, never precluded](../product/core-and-apps.md#not-now-never-precluded) asks the foundation to keep:
+effective dating in `internal/fields` before the first object ships; declared conflicting permissions in the
+permissions design, so segregation of duties can be checked later; and approvals designed to take conditions,
+delegation and escalation without a new model. The rest (the organization, scoped roles, sandboxes with a preview
+channel, SFTP files, the security log streamed out) are built in their waves.
+
+**Waits on:** the foundation's designs, below; effective dating with objects and fields.
+
+### Commerce connectors
+
+The back office for a business whose store runs elsewhere (catalog, orders, stock and customers, synced through a
+connector) in wave 4, before a full Storefront. In the same wave, checkout by agents on both open agentic-commerce
+protocols, booking through search engines' reservation programs, a consumer-financing connector, and publishing our
+integrations into the common integration platforms ([their conventions](architecture.md#integration-platforms)).
+
+**Waits on:** Checkout, and installable apps.
 
 ## Platform
 
@@ -175,9 +213,45 @@ single sign-on, an account made on the provider's word for someone without one.
 
 SAML 2.0 beside OpenID Connect as a connection's protocol, and SCIM 2.0 directory sync (provisioning and removing
 members from the provider), on [single sign-on's](single-sign-on.md#single-sign-on) model: tenants keeps the
-workspace's settings, identity proves the person, and only verified domains' addresses. Free on every plan.
+workspace's settings, identity proves the person, and only verified domains' addresses. Free on every plan. Through
+maintained libraries, each checked against its conformance suite in CI
+([protocols](single-sign-on.md#protocols-by-maintained-libraries)).
 
 **Waits on:** single sign-on.
+
+### A workspace's own issuer
+
+Each workspace an OpenID Connect issuer at its subdomain or verified domain, with its own signing keys rotated on the
+key ring and its own JWKS ([the decision](single-sign-on.md#a-workspaces-own-issuer)), and sign-in on custom
+hostnames at the edge with bot and rate-limit controls. The portal's external accounts are its first users. Design
+it before the first ID token is issued.
+
+**Waits on:** a key management design, shared with [webhook secrets](#webhook-secrets-encrypted-at-rest), and the
+portal's external accounts.
+
+### Passkeys and step-up
+
+Two-factor authentication's design includes passkeys and step-up: a workspace's policy asking for a fresh second
+factor before a given action, agents' sensitive writes included ([the decision](single-sign-on.md#passkeys-and-step-up)).
+Passkeys for every account come first, with [the operators' console](#the-operators-console).
+
+**Waits on:** passkeys in identity, the console's first step.
+
+### Managed accounts
+
+A workspace with a verified domain claiming and governing the accounts at it
+([the decision](single-sign-on.md#managed-accounts)).
+
+**Waits on:** single sign-on, and SCIM.
+
+### The API's conventions for integration platforms
+
+REST hooks, sample data per event, lists a poller can follow, fields from objects' schemas, and batch operations
+([the conventions](architecture.md#integration-platforms)), each with the first operations that need it: REST hooks
+and sample data with the event catalog, fields with objects, batches with the first bulk writes. Then publish
+Harbinger into the common integration platforms, in wave 4.
+
+**Waits on:** the event spine and objects and fields.
 
 ### Webhook delivery on the job runner
 

@@ -234,6 +234,21 @@ run uses the version it started with.
 - **Hard questions:** sensitive fields' history (kept redacted). Restoring a record to a past version. How long
   history is kept, and metered.
 
+#### Effective dating
+
+A field's value as of a date: a pay rate that changes from the first of next month, a price from a season's start, a
+manager from a reorganization's day. Future-dated values are kept, never purged, and take effect on their day; a
+**correction** (the value was always wrong) is told apart from an **update** (the value changes from a date), so the
+past stays as it was known; and any record can be read as of any date.
+
+- **Needed by:** placement (pay and bill rates), operations (prices, costs), field service (agreements' prices), and
+  every later app that models an organization or pays people.
+- **In Harbinger:** a capability of `internal/fields`, turned on per field, built before the first object ships, since
+  stored values can't take it on afterwards. Reads default to today; read operations and the filter language take an
+  as-of date.
+- **Status:** New.
+- **Hard questions:** how corrections show in history beside updates. Rollups and search as of a past date.
+
 #### Deleting, restoring and concurrent edits
 
 Deleting moves a record to a trash it can be restored from for a time, then purges it. Two people editing one record
@@ -277,6 +292,11 @@ Who may do what, at four levels:
   ([roles](../engineering/workspaces.md#roles)); object, record and field levels New.
 - **Hard questions:** the record policy's cost on large tables. Managers seeing their reports' records (teams in a
   hierarchy). An installed app's bot has no team: it sees what its scopes allow, all of it.
+- **Later, never precluded:** roles scoped to a part of [the organization](#the-organization) or an entity; groups by
+  intersection (the managers in one entity); restrictions by field on top of a role. **Segregation of duties:** pairs
+  of permissions declared as conflicting (raising a supplier's bill and approving it), checked when a role is given,
+  and refused or flagged. The permission model keeps the hooks now; the controls come in wave 7
+  ([Core and apps](core-and-apps.md#not-now-never-precluded)).
 
 #### Teams
 
@@ -286,14 +306,35 @@ Groups of members, for record access, assignment, notifications and territories.
 - **Status:** groups with their maintainers and members Built ([teams](../engineering/workspaces.md#teams)); what
   they grant Planned ([what teams wait for](../engineering/open-work.md#what-teams-wait-for)).
 
+#### The organization
+
+How a business is put together, apart from who's in its workspace: **positions** apart from the people who hold them,
+organizations and cost centres, **entities** (the legal companies it runs), and reporting lines, a matrix where one
+person reports two ways. Every part effective-dated, so a reorganization is planned ahead and history reads as it was.
+
+- **Needed by:** operations and the suite at size; placement (clients' divisions and cost centres); every approval
+  that goes up a line.
+- **In Harbinger:** entities first, since money can't take them on later: every record that holds money names its
+  entity from the first one stored, as many entities as a workspace runs and no fee for any of them
+  ([Pricing](pricing.md#our-promises)). Positions, organizations and reporting lines in wave 5, beside Employees;
+  approvals, roles and delegation then reach along them.
+- **Status:** New.
+- **Hard questions:** what's core (entities, the tree permissions and approvals walk) and what's Employees' (positions
+  and the people in them). Consolidation across entities, with Accounting.
+
 #### Single sign-on and SCIM
 
 A workspace's members sign in through its identity provider, and are added, changed and removed by it (SCIM), teams
 included. Every plan includes both ([Pricing](pricing.md)).
 
 - **Needed by:** every archetype, once a business is big enough.
-- **Status:** single sign-on and domain verification Planned
-  ([where what comes later fits](../engineering/workspaces.md#where-what-comes-later-fits)); SCIM New.
+- **In Harbinger:** OpenID Connect, SAML and SCIM through maintained libraries, each conformance-tested in CI, with
+  OpenID Certification as a goal. Passkeys and step-up are part of two-factor authentication's design: a workspace's
+  policy may ask for a fresh second factor before a given action, an agent's sensitive writes included. A workspace
+  with a verified domain may claim the accounts at it and govern them as managed accounts, after the managed-users
+  pattern ([managed accounts](../engineering/single-sign-on.md#managed-accounts)).
+- **Status:** domain verification Built and single sign-on Planned
+  ([verified domains and single sign-on](../engineering/single-sign-on.md)); SCIM, managed accounts and step-up New.
 
 #### People outside the workspace
 
@@ -309,8 +350,16 @@ A business's customers sign in to its portal; partners and subcontractors see so
   accounts stay a grant on records, as planned.
 - **Status:** external accounts New; outside collaborators Planned
   ([where what comes later fits](../engineering/workspaces.md#where-what-comes-later-fits)).
-- **Hard questions:** the same person as a customer of two workspaces has two external accounts, since workspaces
-  share nobody outside them. Whether an external account can become a member. Abuse of the portal's sign-in.
+- **Two populations, never merged.** Identity keeps members and each workspace's external accounts apart, for good:
+  the same person as a customer of two workspaces has two external accounts, since workspaces share nobody outside
+  them. A workspace signs its external accounts in under
+  [its own issuer](../engineering/single-sign-on.md#a-workspaces-own-issuer), on its subdomain or a verified domain,
+  with bot and rate-limit controls at the edge; in wave 5, a business's customers may bring their own single sign-on.
+  External accounts are never priced per person: they count only through the meters they already move (records,
+  requests) ([Pricing](pricing.md#our-promises)).
+- **Hard questions:** whether an external account can become a member. Abuse of the portal's sign-in.
+- **Not core:** a workspace as the identity provider for its own staff (signing them in to other software, SCIM out,
+  access reviews) is **Access**, a first-party app for wave 7 ([Core and apps](core-and-apps.md#sequencing)).
 
 #### Workspace settings and modules
 
@@ -527,6 +576,8 @@ limit), by members, roles, teams or a manager, in sequence or together, from the
   journeys (content before it's sent), placement (time, approved by the organization), the CRM. Every plan includes it ([Pricing](pricing.md)).
 - **In Harbinger:** `automation`; a stage or an action waits on it.
 - **Status:** New.
+- **Later, never precluded:** approvals with conditions; delegation scoped to some approvals and limited in time;
+  escalation when one waits too long; approvers found by walking up [the organization](#the-organization).
 
 #### Rules, defaults and computed fields
 
@@ -687,7 +738,9 @@ members' own calendars synced both ways.
 - **Needed by:** field service (its heart), the suite and the CRM (booking meetings), placement (interviews, against
   members' calendars and the organization's), operations (capacity, deliveries), journeys (when to send).
 - **In Harbinger:** the core keeps business hours and availability, in tenants; a scheduling building block owns
-  resources, bookings and finding slots; dispatch boards are field service's.
+  resources, bookings and finding slots, specified as wide as
+  [capacity and multi-resource booking](#capacity-and-multi-resource-booking) needs; dispatch boards are field
+  service's.
 - **Status:** New.
 - **Hard questions:** double-booking under a race, refused by an exclusion constraint on time ranges in the owner's
   table. Slot-finding with travel time.
@@ -749,6 +802,21 @@ provider, never card data here, charges, refunds and payouts, and the provider's
 - **Status:** New.
 - **Hard questions:** rounding by currency, and where it happens. Rates' provider. Keeping card data out of every
   path, the portal's included.
+- **Entities:** every record holding money names its [entity](#the-organization), from the first one stored.
+
+#### Checkout
+
+One cart for whatever any app sells. Apps register **sellable line types** (a catalog item, a booking's hold, a seat in
+a class, a ticket, a registration, a pass or membership, a gift card, a donation, a deposit), each saying how it's
+priced, held and fulfilled. Checkout takes lines of any type together; works out tax through the tax hook, discounts,
+stored value redeemed ([stored value and entitlements](#stored-value-and-entitlements)), deposits and holds; takes
+payment through the payment contract; and hands off to Orders and Invoicing, each line back to the app it came from.
+
+- **Needed by:** every archetype that takes money when a customer chooses: bookings, classes, events, a shop, giving.
+- **In Harbinger:** a foundation app, or part of Invoicing (its design settles which). Agents check out on it too,
+  through both open agentic-commerce protocols, and the business stays the seller of record.
+- **Status:** New; a first version in wave 2.
+- **Hard questions:** a hold that expires mid-checkout. A cart whose lines need different deposits or policies.
 
 ### Forms and the portal
 
@@ -812,7 +880,10 @@ cursors, a rule for conflicts, a log of each run, and the credentials for each c
 - **Needed by:** all six; placement posts its openings out and takes others in, the larger organizations' through
   the systems they manage suppliers in.
 - **In Harbinger:** the core keeps the framework (external IDs, sync state, inbound webhooks, and a vault for a
-  workspace's credentials to other systems, encrypted); connectors are apps or modules.
+  workspace's credentials to other systems, encrypted); connectors are apps or modules. Connector kinds include bulk
+  files over SFTP, for systems that exchange nothing else. We don't build an integration platform: our triggers and
+  actions are published into the common ones, on
+  [the API's conventions for them](../engineering/architecture.md#integration-platforms).
 - **Status:** New.
 - **Hard questions:** how the vault encrypts (a key per workspace). Others' rate limits.
 
@@ -829,6 +900,10 @@ reports by email on a schedule, and numbers across modules (revenue by the campa
   product page are its surfaces.
 - **Status:** New.
 - **Hard questions:** a sum over records the person can't each see. How fresh the store is, and its engine.
+- **Decided:** metrics are governed definitions, versioned configuration like any other, so a number means one thing
+  everywhere it's shown; analytics embed in the portal, for a business's customers; every number keeps the
+  permissions of the records under it, row by row. Syncing to a business's own data warehouse is a connector. Planning
+  and budgeting are left to partners, or a later app on Accounting.
 
 ### Integrations and extensibility
 
@@ -875,6 +950,8 @@ words and [by meaning](#search-by-meaning-and-matching), filtered by permission.
 | Purging a deleted workspace from every service                                        | Planned ([workspace settings](../engineering/workspaces.md#workspace-settings))         |
 | Data residency: a workspace's data in a region                                        | Planned as cells ([tenancy](../engineering/architecture.md#tenancy)); sold as Retention |
 | Backups and point-in-time restore by plan                                             | Planned ([Billing](../engineering/go-live.md#billing))                                  |
+| Support access: just in time, approved by the customer, every read logged             | Planned ([viewing a workspace](../engineering/operators.md#viewing-a-workspace))        |
+| The security log streamed to a business's own security monitoring                     | New, wave 5                                                                             |
 
 - **Needed by:** all six; operations and field service carry the most rules, and placement the most personal data: a
   large pool of people, each of whom may ask to be erased or be kept only so long.
@@ -945,8 +1022,133 @@ A copy of a workspace's configuration, with a sample of its data if asked, to tr
 back as a reviewed set of definitions. Also a workspace to build an app against.
 
 - **Needed by:** operations and the suite at size, and anyone building apps.
-- **Status:** New, and late. It's possible only if configuration is versioned data
+- **Status:** New, in wave 5. It's possible only if configuration is versioned data
   ([decided below](#configuration-is-versioned-data)).
+- **Decided:** a sandbox can be refreshed from production. Harbinger Cloud's releases reach a preview channel first,
+  so a business can try one in a sandbox; new behavior is opt-in, with stated notice, never forced on a timer.
+
+### The vertical kit
+
+Eight primitives that most kinds of business turn out to be made of, beyond what's above. Each passes the core's
+tests: it's said without a domain's words, several archetypes need it, and it works across apps. With them, a business
+of almost any kind is a bundle of configuration ([the vertical kit](core-and-apps.md#the-vertical-kit)). They're built
+in wave 2, in the core or in the foundation app named.
+
+#### A customer's things
+
+Any object can be marked as **belonging to a customer**: a dependent, an animal, a vehicle, a unit, a piece of
+equipment, a place. Each such record has its own timeline, files and [requirements](#requirements-and-eligibility),
+and can be named as **what's served** on a booking, a job, an invoice's line or a portal page.
+
+- **Needed by:** field service (equipment at a customer's place), stays and day care (who or what is in the business's
+  care), classes and memberships (a parent booking for a child), repairs on what customers bring in, spaces let out.
+- **In Harbinger:** a flag on an object's definition in `objects`, with a reference to a customer; Customers lists a
+  customer's things, and the portal shows them to the customer's roles. It generalizes Customers' places and Assets'
+  equipment: both are a customer's things.
+- **Status:** New.
+- **Hard questions:** a thing that moves between customers (a vehicle sold, a dependent who grows up). A thing that
+  belongs to two customers at once.
+
+#### Capacity and multi-resource booking
+
+Scheduling, specified wide enough for every shape of booking a business takes.
+
+- **Resources** are typed (a person, a room, a court, a kennel, a table, a slip, a vehicle, equipment, a site), with
+  attributes and rules for what fits (a party of eight at a table for eight); **pools**, any one of several; **quantity** (twelve
+  identical bikes) or **serialized** (bike number 7); and **dependencies**, a booking that needs several at once (a
+  person and a chair; a guide and a boat).
+- **Availability:** hours and exceptions, members' calendars synced, round-robin and collective, notice before a
+  booking, how far ahead, limits per day, buffers, turnaround (cleaning, downtime), and time zones.
+- **Shapes:** slots; gaps while something processes; nightly and multi-day stays; rentals by the hour or the day;
+  recurring series; sessions with seats; party size; prices per person or per unit; tickets.
+- **Integrity:** never double-booked across channels, enforced by Postgres's exclusion constraints on time ranges;
+  holds that expire while someone checks out; overbooking only where a business allows it; bookings that need
+  approval.
+- **Money and policy:** deposits, a card on file, holds against damage, cancellation and no-show policies, prices by
+  season or demand, add-ons, passes and gift cards ([stored value](#stored-value-and-entitlements)).
+- **Flow:** waitlists that promote automatically, rescheduling by the customer, reminders, check-in
+  ([presence](#presence)), [eligibility](#requirements-and-eligibility), intake and routing forms.
+- **Distribution:** booking pages and widgets, iCalendar feeds in and out, connectors to booking channels, and agents booking
+  over MCP.
+
+- **Needed by:** every archetype that sells time or space; field service and placement for people's time.
+- **In Harbinger:** the Scheduling foundation app; money through [Checkout](#checkout).
+- **Status:** New.
+- **Hard questions:** finding a slot across several dependent resources fast enough. Holds across channels that
+  confirm at different speeds.
+
+#### Requirements and eligibility
+
+Declarative rules that **block or flag** a booking, an enrollment or an assignment unless something holds: a waiver's
+current version signed, a vaccination or a certificate unexpired, an age on a date, a credential valid, a deposit paid,
+a check clear. They rest on **documents that expire**: uploaded, verified, their expiry kept, and reminders before it.
+
+- **Needed by:** stays and day care, classes and memberships, placement (people's credentials), field service
+  (technicians' certificates).
+- **In Harbinger:** rules in the one expression language, on [a customer's things](#a-customers-things), people and
+  members; verified documents as files with an expiry and a verifier. One credential object serves placement's
+  credentials and technicians' certificates alike.
+- **Status:** New.
+- **Hard questions:** a rule that changes after bookings were made under it. Who may verify a document.
+
+#### Presence
+
+**Check-in and check-out** events on a booking or a customer's thing: when, and who dropped off and who picked up,
+checked against Customers' roles and the people a customer authorized. A kiosk mode (a PIN or a QR code), labels
+printed, and a live view of who's here.
+
+- **Needed by:** stays and day care, classes and memberships, gatherings, field service (arriving on site).
+- **In Harbinger:** events on the booking or the thing, checked by Customers' roles; the kiosk an app shell mode;
+  printers through a connector kind.
+- **Status:** New.
+- **Hard questions:** checking out to someone not authorized, in an emergency. Presence offline.
+
+#### Stored value and entitlements
+
+One **ledger per customer** of what they've paid for ahead: credits, passes, packs, punch cards, gift cards, banked
+units and spending accounts, each with an expiry and restrictions, redeemed against bookings and invoices. Memberships
+draw on it.
+
+- **Needed by:** classes and memberships, stays and day care (packages of days), appointments, a shop (gift cards),
+  members and giving.
+- **In Harbinger:** a ledger kept with double entry's rules (never edited, only reversed), redeemed through
+  [Checkout](#checkout) and Invoicing.
+- **Status:** New.
+- **Hard questions:** what stored value means for revenue recognition and tax, place by place. Breakage.
+
+#### Updates to the customer
+
+A **curated feed** per customer's thing, for the customer: photos, notes, report cards, daily reports, inspection
+results, chosen by the business, shown on the portal and sent through messaging, under consent.
+
+- **Needed by:** stays and day care, classes and memberships, field service (what was found and done), projects at
+  sites.
+- **In Harbinger:** entries on [a customer's thing](#a-customers-things), marked for the customer, apart from the
+  internal timeline; sent through `messaging`.
+- **Status:** New.
+
+#### Capacity tied to staffing
+
+Rules relating **who's on shift to what's booked or present**: ratios by room, staff to animals, coaches to a class's
+size, with alerts when a ratio is about to break.
+
+- **Needed by:** stays and day care, classes and memberships, placement (shifts filled).
+- **In Harbinger:** rules over Scheduling's bookings, [presence](#presence) and Shifts, in the expression language;
+  alerts through notifications and workflows.
+- **Status:** New.
+
+#### Annotated plans and images
+
+A **field type**: an image, a PDF or a floor plan with pins, shapes and measurements on it, each pin optionally linked
+to a record. Not CAD.
+
+- **Needed by:** field service and inspections (where the fault is), spaces let out (which unit), projects at sites,
+  stays and day care (which run).
+- **In Harbinger:** a type in `internal/fields`, its annotations kept with the file in `files`.
+- **Status:** New.
+
+What still needs code after the kit is connectors or small apps: solvers (routes, assigning people), licensed data,
+hardware (door and gate access, label printers, card terminals), and regulatory filings.
 
 ## Assembling the archetypes
 
@@ -1025,59 +1227,68 @@ and its movements) and **time** (time worked, its sheets and its rates).
   elsewhere and take them in from the systems large organizations manage their suppliers in, as apps. Placement is
   the core's stress test of people's data: a large pool, consent per endpoint, duplicates from every direction, and
   erasure that reaches every module.
-- **What it waits on:** most of what it needs beyond the CRM's is in [Later](#later): the portal and external
-  accounts, the scheduling, time, and invoicing and payments building blocks, SMS, text from files and search by
-  meaning.
+- **What's decided:**
+  - **Recruiting serves both** hiring for oneself and for clients, one app, whose opening it is deciding the rest
+    ([Core and apps](core-and-apps.md#people-and-work)).
+  - **Clients' supplier systems** are reached through their official supplier APIs first; automating their portals is
+    only ever a connector app a workspace consents to, never core.
+  - **Pay:** export to payroll first; payroll embedded from a partner later, in wave 4; Harbinger never holds the
+    money.
+  - **Work eligibility** is checked through a partner that acts as the employer's agent. We apply to job boards' and
+    background-check providers' partner programs early, since their approval takes time.
+  - **Resumes** are read by AI extraction into our own schema. Search is Boolean and by meaning together, at a target
+    of about 5 million people per workspace, load-tested.
+  - **Credentials** are one shared object with expiry workflows ([requirements](#requirements-and-eligibility)).
+  - **Worker types:** an employee, a contractor, and a contractor's company, with its supplier bills and insurance
+    certificates.
+  - **Rates:** rate cards, burden, pay and bill rates effective-dated ([effective dating](#effective-dating)), and
+    overtime rules as versioned data.
+- **What it waits on:** wave 2's portal and external accounts, the scheduling, time, and invoicing and payments
+  building blocks, and text messages; then text from files and search by meaning, which come with it. It's wave 3's
+  archetype if a design partner commits ([Core and apps](core-and-apps.md#sequencing)); its matching can come a step
+  behind, since people can be put forward by hand first.
 
 ## Sequencing
 
-### Before the first module
-
-What every module needs on its first day. Built later, each would mean rewriting modules already shipped.
+The waves, and what each proves, are in [Core and apps](core-and-apps.md#sequencing). This is the order inside the
+first, the foundation (wave 0): what every module needs on its first day. Built later, each would mean rewriting
+modules already shipped.
 
 1. **The edge's two Go hooks replaced by clients** ([the gap](../engineering/architecture.md#how-services-talk-to-each-other)).
 2. **The event spine:** each service's outbox, the relay, the bus, the event registry and the change events.
-3. **Objects and fields:** `objects`, `internal/fields`, custom fields on module objects, references, numbering.
-4. **Permissions:** module permissions, custom roles, teams, and the object, record and field levels.
+3. **Objects and fields:** `objects`, `internal/fields`, custom fields on module objects, references, numbering, and
+   [effective dating](#effective-dating).
+4. **Permissions:** module permissions, custom roles, teams, and the object, record and field levels, with the hooks
+   segregation of duties will need.
 5. **The filter language**, taken by every object's list operation, and saved views.
 6. **A record's life:** history, the timeline, comments and notes, tasks, tags, files in the private bucket.
 7. **Search**, on Postgres.
 8. **Modules on and off**, with the registries for first-party modules (phase 3 of the apps design, brought forward):
-   installing first-party apps, with their requirements ([Core and apps](core-and-apps.md#sequencing)).
+   installing first-party apps, with their requirements.
 9. **Metering seams:** each chokepoint counts from the start, so billing reads counts rather than adds them.
 10. **`If-Match` on writes.**
 
-Then the first building block, parties, and the first module, the CRM: the archetype that's most the core.
+Then, still in wave 0 and before Cloud charges anyone: two-factor authentication with passkeys, single sign-on and
+SCIM, which every plan promises; triggers, workflows, schedules and approvals; notifications to members; email, the
+first channel, with consent, suppression and templates; import and export; and the API's conventions for integration
+platforms. Three decisions are made here, because what's stored can't take them on afterwards: an
+[entity](#the-organization) on every money record, [each workspace's own issuer](../engineering/single-sign-on.md#a-workspaces-own-issuer),
+and customers that nest ([Core and apps](core-and-apps.md#foundation-apps)).
 
-### Next
+What the later waves bring to the core, by wave:
 
-With the first modules, and before Cloud charges anyone:
+| Wave | The core and foundation apps gain                                                                                                                                                                                                                                       |
+| ---- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1    | Contacts and Customers; members' mailboxes and calendars synced; importers; configured apps, proven by Projects.                                                                                                                                                        |
+| 2    | [The vertical kit](#the-vertical-kit); [Checkout](#checkout); the catalog, invoicing and payments, scheduling and time building blocks; the portal and external accounts; text messages with carrier registration, and voice; a tax provider; the app shell for phones. |
+| 3    | What the first market needs: text from files and search by meaning, for placement.                                                                                                                                                                                      |
+| 4    | Offline sync and the native app; geography and maps; the inventory building block.                                                                                                                                                                                      |
+| 5    | The organization, delegation and scoped security; sandboxes and the preview channel; the security log streamed out; customers' own single sign-on.                                                                                                                      |
+| 6    | Tracked events and segments on behavior, for Journeys; consolidation across entities; data residency (cells).                                                                                                                                                           |
+| 7    | Segregation of duties' controls.                                                                                                                                                                                                                                        |
 
-- automation: triggers, workflows, schedules and approvals;
-- notifications to members;
-- messaging's first channel, email, with consent, suppression and templates;
-- forms, import and export, documents;
-- custom objects in the product, pipelines and the board;
-- single sign-on, SCIM and two-factor authentication, which every plan promises;
-- locale and time zone on the workspace and each member;
-- AI steps, and a workspace's policy for agents' writes through MCP.
-
-### Later
-
-- the portal and external accounts;
-- the catalog, invoicing and payments, scheduling, inventory and time building blocks;
-- text from files, then search by meaning and matching;
-- geography and maps, then offline sync and the app for phones;
-- SMS and other channels, and frequency caps across them;
-- tracked events, segments on behavior, experiments;
-- the reporting store across modules;
-- configured modules as packages, then sandboxes;
-- data residency (cells), hosted UI extensions, a business's own code.
-
-If field service is the first archetype we go after, scheduling, the portal and offline sync move up to "Next":
-that's the choice the order depends on most. If placement is, the portal and external accounts, the time and
-invoicing building blocks, SMS, and text from files with search by meaning move up instead; its matching can come a
-step behind, since people can be put forward by hand first.
+The reporting store across modules, hosted UI extensions and a business's own code come when an app first needs them,
+after the apps design's phases.
 
 ## The decisions to get right early
 

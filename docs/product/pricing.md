@@ -180,6 +180,14 @@ These are the plans' terms, on every plan:
 - **Limits are published**, and changes come with notice.
 - **A new pay-as-you-go workspace gets a $100 spend cap**, changeable, so a mistake can't run up a surprise bill.
 - **Account and security email is always free.**
+- **No meter on people outside the workspace.** A business's customers signing in to its portal (external accounts)
+  count only through the meters they already move, records and requests, never per person or per monthly active user.
+- **No fee per connection.** Single sign-on and SCIM connections, a workspace's or its customers', are never charged
+  for, however many.
+- **No fee per entity.** A workspace runs as many legal entities as it has, at no cost for any of them.
+- **No fee for using another payment provider**, and no fee per order on a subscription.
+- **Apps and bundles are free to install.** Harbinger's own cost only the usage they make; a third party's may charge
+  for its own service ([Core and apps](core-and-apps.md#pricing-and-positioning)).
 
 ## What's still to build
 
