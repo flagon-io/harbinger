@@ -91,7 +91,7 @@ const (
 	changesOf = "/workspaces/{" + httpapi.WorkspaceParam + "}/"
 )
 
-// The roles a contact may hold on a customer.
+// Roles are the roles a contact may hold on a customer.
 var Roles = []string{"primary", "admin", "billing", "authorized", "read_only"}
 
 // Register implements service.Service.
@@ -257,8 +257,8 @@ type Place struct {
 	DeletedAt  *time.Time        `json:"deleted_at" nullable:"true" doc:"When it was removed, in UTC: set only in the changes feed's tombstones." example:"2026-12-09T10:00:00Z"`
 }
 
-// Role is a contact's role on a customer.
-type Role struct {
+// CustomerRole is a contact's role on a customer.
+type CustomerRole struct {
 	ID         typeid.CustomerRoleID `json:"id" doc:"The role's ID."`
 	CustomerID typeid.CustomerID     `json:"customer_id" doc:"The customer."`
 	ContactID  typeid.ContactID      `json:"contact_id" doc:"The contact who holds the role."`
@@ -903,12 +903,12 @@ type createRoleInput struct {
 type roleOutput struct {
 	Status   int
 	Location string `header:"Location" doc:"The role's path."`
-	Body     Role
+	Body     CustomerRole
 }
 
 type listRolesOutput struct {
-	Link string `header:"Link" doc:"The next page, as <url>; rel=\"next\", when there is one."`
-	Body []Role `nullable:"false"`
+	Link string         `header:"Link" doc:"The next page, as <url>; rel=\"next\", when there is one."`
+	Body []CustomerRole `nullable:"false"`
 }
 
 type roleInput struct {
@@ -918,8 +918,8 @@ type roleInput struct {
 }
 
 type roleChangesOutput struct {
-	Link string `header:"Link" doc:"Where to ask next, as <url>; rel=\"next\": the next page, or, once caught up, the same place again later."`
-	Body []Role `nullable:"false"`
+	Link string         `header:"Link" doc:"Where to ask next, as <url>; rel=\"next\": the next page, or, once caught up, the same place again later."`
+	Body []CustomerRole `nullable:"false"`
 }
 
 func (s *Service) createRole(ctx context.Context, in *createRoleInput) (*roleOutput, error) {
@@ -994,7 +994,7 @@ func (s *Service) listRoles(ctx context.Context, in *listPlacesInput) (*listRole
 	if err != nil {
 		return nil, err
 	}
-	out := make([]Role, 0, len(rows))
+	out := make([]CustomerRole, 0, len(rows))
 	for _, r := range rows {
 		out = append(out, toRole(r))
 	}
@@ -1008,7 +1008,7 @@ func (s *Service) roleChanges(ctx context.Context, in *changesInput) (*roleChang
 	if err != nil {
 		return nil, err
 	}
-	out := make([]Role, 0, len(rows))
+	out := make([]CustomerRole, 0, len(rows))
 	for _, r := range rows {
 		out = append(out, toRole(r))
 	}
@@ -1053,8 +1053,8 @@ func toPlace(r store.CustomersPlace) Place {
 		CreatedBy: userID(r.CreatedBy), UpdatedBy: userID(r.UpdatedBy), DeletedAt: deletedAt(r.DeletedAt)}
 }
 
-func toRole(r store.CustomersRole) Role {
-	return Role{ID: typeid.CustomerRoleID(r.ID), CustomerID: typeid.CustomerID(r.CustomerID),
+func toRole(r store.CustomersRole) CustomerRole {
+	return CustomerRole{ID: typeid.CustomerRoleID(r.ID), CustomerID: typeid.CustomerID(r.CustomerID),
 		ContactID: typeid.ContactID(r.ContactID), Role: r.Role, Version: r.Version, CreatedAt: r.CreatedAt.UTC(),
 		CreatedBy: userID(r.CreatedBy), DeletedAt: deletedAt(r.DeletedAt)}
 }
@@ -1149,6 +1149,7 @@ func (s *Service) Internal() http.Handler {
 }
 
 func (s *Service) lookupEndpoint(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
 	var in customersclient.Lookup
 	if err := json.UnmarshalRead(http.MaxBytesReader(w, r.Body, 16<<10), &in); err != nil || in.Workspace.IsZero() ||
 		len(in.IDs) > customersclient.MaxLookup {
@@ -1156,8 +1157,8 @@ func (s *Service) lookupEndpoint(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	found := customersclient.Found{Customers: []customersclient.Customer{}}
-	err := database.InTenant(r.Context(), s.pool, in.Workspace.UUID(), func(tx pgx.Tx) error {
-		rows, err := store.New(tx).LookupCustomers(r.Context(), typeid.UUIDs(in.IDs))
+	err := database.InTenant(ctx, s.pool, in.Workspace.UUID(), func(tx pgx.Tx) error {
+		rows, err := store.New(tx).LookupCustomers(ctx, typeid.UUIDs(in.IDs))
 		for _, row := range rows {
 			c := customersclient.Customer{ID: typeid.CustomerID(row.ID), Contact: typeid.ContactID(row.ContactID),
 				Kind: row.Kind, Name: row.Name, Deleted: row.DeletedAt.Valid}
@@ -1172,6 +1173,7 @@ func (s *Service) lookupEndpoint(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Service) placeLookupEndpoint(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
 	var in customersclient.PlaceLookup
 	if err := json.UnmarshalRead(http.MaxBytesReader(w, r.Body, 32<<10), &in); err != nil || in.Workspace.IsZero() ||
 		len(in.IDs) > customersclient.MaxLookup || len(in.Customers) > customersclient.MaxLookup {
@@ -1179,13 +1181,13 @@ func (s *Service) placeLookupEndpoint(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	found := customersclient.FoundPlaces{Places: []customersclient.Place{}}
-	err := database.InTenant(r.Context(), s.pool, in.Workspace.UUID(), func(tx pgx.Tx) error {
+	err := database.InTenant(ctx, s.pool, in.Workspace.UUID(), func(tx pgx.Tx) error {
 		q := store.New(tx)
-		byID, err := q.LookupPlaces(r.Context(), typeid.UUIDs(in.IDs))
+		byID, err := q.LookupPlaces(ctx, typeid.UUIDs(in.IDs))
 		if err != nil {
 			return err
 		}
-		byCustomer, err := q.PlacesOfCustomers(r.Context(), typeid.UUIDs(in.Customers))
+		byCustomer, err := q.PlacesOfCustomers(ctx, typeid.UUIDs(in.Customers))
 		if err != nil {
 			return err
 		}

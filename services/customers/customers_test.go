@@ -1,12 +1,15 @@
 package customers_test
 
 import (
+	"context"
 	"encoding/json/v2"
 	"maps"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 	"uuid"
 
 	"github.com/flagon-io/harbinger/internal/config"
@@ -17,32 +20,59 @@ import (
 	"github.com/flagon-io/harbinger/internal/servicetoken"
 	"github.com/flagon-io/harbinger/internal/tenancy"
 	"github.com/flagon-io/harbinger/internal/typeid"
-	"github.com/flagon-io/harbinger/services/contacts"
 	contactsclient "github.com/flagon-io/harbinger/services/contacts/client"
 	"github.com/flagon-io/harbinger/services/customers"
 	customersclient "github.com/flagon-io/harbinger/services/customers/client"
 )
 
-// api is Customers' routes, with Contacts beside it, reached through its client as in the API's process.
+// api is Customers' routes, and its client as other services reach it.
 type api struct {
 	t      *testing.T
 	mux    *http.ServeMux
 	client *customersclient.Client
+	people *directory
+}
+
+// directory stands in for Contacts, which a service never imports: the contacts each workspace has, answered as its
+// client answers a lookup.
+type directory struct {
+	mu       sync.Mutex
+	contacts map[uuid.UUID]map[uuid.UUID]contactsclient.Contact
+}
+
+func (d *directory) Lookup(_ context.Context, workspace uuid.UUID, ids []uuid.UUID) (map[uuid.UUID]contactsclient.Contact, error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	out := map[uuid.UUID]contactsclient.Contact{}
+	for _, id := range ids {
+		if c, ok := d.contacts[workspace][id]; ok {
+			out[id] = c
+		}
+	}
+	return out, nil
+}
+
+// contact adds a contact to the workspace, as Contacts would make it.
+func (a *api) contact(workspace uuid.UUID, kind, name string) contactsclient.Contact {
+	a.people.mu.Lock()
+	defer a.people.mu.Unlock()
+	c := contactsclient.Contact{ID: typeid.ContactID(uuid.NewV7()), Kind: kind, Name: name}
+	if a.people.contacts[workspace] == nil {
+		a.people.contacts[workspace] = map[uuid.UUID]contactsclient.Contact{}
+	}
+	a.people.contacts[workspace][c.ID.UUID()] = c
+	return c
 }
 
 func newAPI(t *testing.T) *api {
 	t.Helper()
-	pool := databasetest.Open(t,
-		migrate.Source{Schema: contacts.Name, FS: contacts.New(nil).Migrations()},
-		migrate.Source{Schema: customers.Name, FS: customers.New(nil).Migrations()})
-	keys := servicetoken.Ephemeral()
-	ct := contacts.New(pool)
-	cu := customers.New(pool).WithContacts(contactsclient.New(rpc.InProcess("contacts", ct.Internal(), keys)))
+	pool := databasetest.Open(t, migrate.Source{Schema: customers.Name, FS: customers.New(nil).Migrations()})
+	people := &directory{contacts: map[uuid.UUID]map[uuid.UUID]contactsclient.Contact{}}
+	cu := customers.New(pool).WithContacts(people)
 	mux := http.NewServeMux()
-	h := httpapi.New(mux, "", config.Sites{})
-	ct.Register(h)
-	cu.Register(h)
-	return &api{t: t, mux: mux, client: customersclient.New(rpc.InProcess("customers", cu.Internal(), keys))}
+	cu.Register(httpapi.New(mux, "", config.Sites{}))
+	return &api{t: t, mux: mux, people: people,
+		client: customersclient.New(rpc.InProcess("customers", cu.Internal(), servicetoken.Ephemeral()))}
 }
 
 func (a *api) do(tenant uuid.UUID, method, path, body string, headers ...http.Header) *httptest.ResponseRecorder {
@@ -78,9 +108,7 @@ func TestCustomers(t *testing.T) {
 	t.Parallel()
 	a := newAPI(t)
 	tenant := databasetest.NewTenant()
-	var org, person contacts.Contact
-	a.post(tenant, "/contacts", `{"kind":"organization","name":"Brightwater Dental"}`, &org)
-	a.post(tenant, "/contacts", `{"kind":"person","name":"Maya Okafor"}`, &person)
+	org, person := a.contact(tenant, "organization", "Brightwater Dental"), a.contact(tenant, "person", "Maya Okafor")
 
 	// The holder's kind and name, unless a name is given.
 	var acct, home customers.Customer
@@ -110,7 +138,7 @@ func TestCustomers(t *testing.T) {
 	}
 
 	// Roles: the person acts for the organization's account; the same role twice is 409.
-	var billing customers.Role
+	var billing customers.CustomerRole
 	a.post(tenant, "/customers/"+acct.ID.String()+"/roles", `{"contact_id":"`+person.ID.String()+`","role":"billing"}`, &billing)
 	if rec := a.do(tenant, http.MethodPost, "/customers/"+acct.ID.String()+"/roles",
 		`{"contact_id":"`+person.ID.String()+`","role":"billing"}`); rec.Code != http.StatusConflict {
@@ -143,18 +171,25 @@ func TestCustomers(t *testing.T) {
 	if rec := a.do(tenant, http.MethodGet, "/customers/"+acct.ID.String(), ""); rec.Code != http.StatusNotFound {
 		t.Errorf("GET a deleted customer: %d", rec.Code)
 	}
+	// A change shows in a feed once every transaction older than it has finished: other tests' share the database.
+	var custFeed []customers.Customer
+	for range 50 {
+		decode(t, a.do(tenant, http.MethodGet, "/customers/changes", ""), &custFeed)
+		if len(custFeed) == 2 && custFeed[1].DeletedAt != nil {
+			break
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
 	var placeFeed []customers.Place
 	decode(t, a.do(tenant, http.MethodGet, "/customer-places/changes", ""), &placeFeed)
 	if len(placeFeed) != 1 || placeFeed[0].DeletedAt == nil {
 		t.Errorf("places' feed: %+v", placeFeed)
 	}
-	var roleFeed []customers.Role
+	var roleFeed []customers.CustomerRole
 	decode(t, a.do(tenant, http.MethodGet, "/customer-roles/changes", ""), &roleFeed)
 	if len(roleFeed) != 1 || roleFeed[0].DeletedAt == nil {
 		t.Errorf("roles' feed: %+v", roleFeed)
 	}
-	var custFeed []customers.Customer
-	decode(t, a.do(tenant, http.MethodGet, "/customers/changes", ""), &custFeed)
 	if len(custFeed) != 2 || custFeed[1].ID != acct.ID || custFeed[1].DeletedAt == nil {
 		t.Errorf("customers' feed: %+v", custFeed)
 	}
@@ -165,8 +200,7 @@ func TestAnotherWorkspace(t *testing.T) {
 	t.Parallel()
 	a := newAPI(t)
 	owner, other := databasetest.NewTenant(), databasetest.NewTenant()
-	var org contacts.Contact
-	a.post(owner, "/contacts", `{"kind":"organization","name":"Mine"}`, &org)
+	org := a.contact(owner, "organization", "Mine")
 	var c customers.Customer
 	a.post(owner, "/customers", `{"contact_id":"`+org.ID.String()+`"}`, &c)
 
@@ -198,8 +232,7 @@ func TestCreateCustomerWithClientID(t *testing.T) {
 	t.Parallel()
 	a := newAPI(t)
 	tenant := databasetest.NewTenant()
-	var org contacts.Contact
-	a.post(tenant, "/contacts", `{"kind":"organization","name":"Northgate"}`, &org)
+	org := a.contact(tenant, "organization", "Northgate")
 	id := typeid.CustomerID(uuid.NewV7())
 	body := `{"id":"` + id.String() + `","contact_id":"` + org.ID.String() + `"}`
 	var first customers.Customer

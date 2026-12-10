@@ -148,14 +148,14 @@ func (s *Service) Register(api huma.API) {
 	}), s.deleteContact)
 }
 
-// Email is one of a contact's email addresses.
-type Email struct {
+// ContactEmail is one of a contact's email addresses.
+type ContactEmail struct {
 	Address string  `json:"address" minLength:"3" maxLength:"254" doc:"The address; its domain is kept lowercase." example:"maya@example.com"`
 	Label   *string `json:"label" required:"false" maxLength:"40" nullable:"true" doc:"What it's for, such as work or home, or null." example:"work"`
 }
 
-// Phone is one of a contact's phone numbers.
-type Phone struct {
+// ContactPhone is one of a contact's phone numbers.
+type ContactPhone struct {
 	Number string  `json:"number" minLength:"8" maxLength:"16" doc:"The number in E.164: a plus, the country code, then the number, no spaces." example:"+14155550123"`
 	Label  *string `json:"label" required:"false" maxLength:"40" nullable:"true" doc:"What it's for, such as mobile or office, or null." example:"mobile"`
 }
@@ -168,8 +168,8 @@ type Contact struct {
 	Title          *string           `json:"title" nullable:"true" doc:"A person's job title, or null; always null for an organization." example:"Operations lead"`
 	OrganizationID *typeid.ContactID `json:"organization_id" nullable:"true" doc:"A person's organization, a contact of kind organization, or null."`
 	Website        *string           `json:"website" nullable:"true" doc:"An organization's website, or null; always null for a person." example:"https://brightwater.example.com"`
-	Emails         []Email           `json:"emails" nullable:"false" doc:"Email addresses, the first the primary."`
-	Phones         []Phone           `json:"phones" nullable:"false" doc:"Phone numbers, the first the primary."`
+	Emails         []ContactEmail    `json:"emails" nullable:"false" doc:"ContactEmail addresses, the first the primary."`
+	Phones         []ContactPhone    `json:"phones" nullable:"false" doc:"ContactPhone numbers, the first the primary."`
 	OwnerID        *typeid.UserID    `json:"owner_id" nullable:"true" doc:"The member who owns the contact, or null."`
 	CustomFields   map[string]any    `json:"custom_fields" doc:"The workspace's own fields, by key. Empty until the workspace defines some." example:"{}"`
 	Version        int32             `json:"version" doc:"Bumped by each change; also the ETag, for If-Match." example:"1"`
@@ -187,8 +187,8 @@ type contactBody struct {
 	Title          *string           `json:"title,omitempty" required:"false" maxLength:"200" doc:"A person's job title." example:"Operations lead"`
 	OrganizationID *typeid.ContactID `json:"organization_id,omitempty" required:"false" doc:"A person's organization: a contact of kind organization."`
 	Website        *string           `json:"website,omitempty" required:"false" maxLength:"2048" doc:"An organization's website, an http or https URL." example:"https://brightwater.example.com"`
-	Emails         []Email           `json:"emails,omitempty" required:"false" maxItems:"20" doc:"Email addresses, the first the primary."`
-	Phones         []Phone           `json:"phones,omitempty" required:"false" maxItems:"20" doc:"Phone numbers in E.164, the first the primary."`
+	Emails         []ContactEmail    `json:"emails,omitempty" required:"false" maxItems:"20" doc:"ContactEmail addresses, the first the primary."`
+	Phones         []ContactPhone    `json:"phones,omitempty" required:"false" maxItems:"20" doc:"ContactPhone numbers in E.164, the first the primary."`
 	OwnerID        *typeid.UserID    `json:"owner_id,omitempty" required:"false" doc:"The member who owns the contact."`
 }
 
@@ -232,8 +232,8 @@ type updateContactInput struct {
 		Title          httpapi.Patch[string]           `json:"title" required:"false" minLength:"1" maxLength:"200" doc:"A person's job title, or null to clear it." example:"Operations lead"`
 		OrganizationID httpapi.Patch[typeid.ContactID] `json:"organization_id" required:"false" doc:"A person's organization, or null to clear it."`
 		Website        httpapi.Patch[string]           `json:"website" required:"false" minLength:"1" maxLength:"2048" doc:"An organization's website, or null to clear it." example:"https://brightwater.example.com"`
-		Emails         httpapi.Patch[[]Email]          `json:"emails" required:"false" maxItems:"20" doc:"Every email address, replacing the list; null or [] clears it."`
-		Phones         httpapi.Patch[[]Phone]          `json:"phones" required:"false" maxItems:"20" doc:"Every phone number, replacing the list; null or [] clears it."`
+		Emails         httpapi.Patch[[]ContactEmail]   `json:"emails" required:"false" maxItems:"20" doc:"Every email address, replacing the list; null or [] clears it."`
+		Phones         httpapi.Patch[[]ContactPhone]   `json:"phones" required:"false" maxItems:"20" doc:"Every phone number, replacing the list; null or [] clears it."`
 		OwnerID        httpapi.Patch[typeid.UserID]    `json:"owner_id" required:"false" doc:"The member who owns the contact, or null for none."`
 	} `contentType:"application/merge-patch+json"`
 }
@@ -570,12 +570,12 @@ func (s *Service) loadAll(ctx context.Context, q *store.Queries, rows []store.Co
 	if err != nil {
 		return nil, err
 	}
-	byEmail, byPhone := map[uuid.UUID][]Email{}, map[uuid.UUID][]Phone{}
+	byEmail, byPhone := map[uuid.UUID][]ContactEmail{}, map[uuid.UUID][]ContactPhone{}
 	for _, e := range emails {
-		byEmail[e.ContactID] = append(byEmail[e.ContactID], Email{Address: e.Address, Label: e.Label})
+		byEmail[e.ContactID] = append(byEmail[e.ContactID], ContactEmail{Address: e.Address, Label: e.Label})
 	}
 	for _, p := range phones {
-		byPhone[p.ContactID] = append(byPhone[p.ContactID], Phone{Number: p.Number, Label: p.Label})
+		byPhone[p.ContactID] = append(byPhone[p.ContactID], ContactPhone{Number: p.Number, Label: p.Label})
 	}
 	out := make([]Contact, 0, len(rows))
 	for _, r := range rows {
@@ -583,10 +583,10 @@ func (s *Service) loadAll(ctx context.Context, q *store.Queries, rows []store.Co
 			Emails: byEmail[r.ID], Phones: byPhone[r.ID], Version: r.Version, CreatedAt: r.CreatedAt.UTC(),
 			UpdatedAt: r.UpdatedAt.UTC(), CustomFields: map[string]any{}}
 		if c.Emails == nil {
-			c.Emails = []Email{}
+			c.Emails = []ContactEmail{}
 		}
 		if c.Phones == nil {
-			c.Phones = []Phone{}
+			c.Phones = []ContactPhone{}
 		}
 		if r.OrganizationID != nil {
 			c.OrganizationID = new(typeid.ContactID(*r.OrganizationID))
@@ -613,15 +613,15 @@ func (s *Service) loadAll(ctx context.Context, q *store.Queries, rows []store.Co
 	return out, nil
 }
 
-func saveChannels(ctx context.Context, q *store.Queries, id uuid.UUID, emails []Email, phones []Phone) error {
+func saveChannels(ctx context.Context, q *store.Queries, id uuid.UUID, emails []ContactEmail, phones []ContactPhone) error {
 	for i, e := range emails {
-		if err := q.AddEmail(ctx, store.AddEmailParams{ContactID: id, Position: int16(i), Address: e.Address, //nolint:gosec // at most MaxEmails
+		if err := q.AddEmail(ctx, store.AddEmailParams{ContactID: id, Position: int16(i), Address: e.Address,
 			Label: e.Label}); err != nil {
 			return err
 		}
 	}
 	for i, p := range phones {
-		if err := q.AddPhone(ctx, store.AddPhoneParams{ContactID: id, Position: int16(i), Number: p.Number, //nolint:gosec // at most MaxPhones
+		if err := q.AddPhone(ctx, store.AddPhoneParams{ContactID: id, Position: int16(i), Number: p.Number,
 			Label: p.Label}); err != nil {
 			return err
 		}
@@ -629,11 +629,11 @@ func saveChannels(ctx context.Context, q *store.Queries, id uuid.UUID, emails []
 	return nil
 }
 
-var e164 = regexp.MustCompile(`^\+[1-9][0-9]{6,14}$`)
+var e164 = regexp.MustCompile(`^\+[1-9]\d{6,14}$`)
 
 // normalize checks what depends on the kind and the values' forms, and returns the emails (domains lowercased) and
 // phones as they're kept.
-func normalize(kind string, title, website *string, emails []Email, phones []Phone) ([]Email, []Phone, error) {
+func normalize(kind string, title, website *string, emails []ContactEmail, phones []ContactPhone) ([]ContactEmail, []ContactPhone, error) {
 	var details []error
 	if kind == contactsclient.KindOrganization && title != nil {
 		details = append(details, detail("body.title", "is a person's: an organization has none"))
@@ -645,7 +645,7 @@ func normalize(kind string, title, website *string, emails []Email, phones []Pho
 			details = append(details, detail("body.website", "must be an http or https URL"))
 		}
 	}
-	outEmails := make([]Email, 0, len(emails))
+	outEmails := make([]ContactEmail, 0, len(emails))
 	seen := map[string]bool{}
 	for i, e := range emails {
 		addr := strings.TrimSpace(e.Address)
@@ -661,9 +661,9 @@ func normalize(kind string, title, website *string, emails []Email, phones []Pho
 			continue
 		}
 		seen[strings.ToLower(addr)] = true
-		outEmails = append(outEmails, Email{Address: addr, Label: trimmed(e.Label)})
+		outEmails = append(outEmails, ContactEmail{Address: addr, Label: trimmed(e.Label)})
 	}
-	outPhones := make([]Phone, 0, len(phones))
+	outPhones := make([]ContactPhone, 0, len(phones))
 	for i, p := range phones {
 		n := strings.TrimSpace(p.Number)
 		if !e164.MatchString(n) {
@@ -671,11 +671,11 @@ func normalize(kind string, title, website *string, emails []Email, phones []Pho
 				"must be in E.164: a plus, the country code, then the number, such as +14155550123"))
 			continue
 		}
-		if slices.ContainsFunc(outPhones, func(o Phone) bool { return o.Number == n }) {
+		if slices.ContainsFunc(outPhones, func(o ContactPhone) bool { return o.Number == n }) {
 			details = append(details, detail("body.phones["+strconv.Itoa(i)+"].number", "is listed twice"))
 			continue
 		}
-		outPhones = append(outPhones, Phone{Number: n, Label: trimmed(p.Label)})
+		outPhones = append(outPhones, ContactPhone{Number: n, Label: trimmed(p.Label)})
 	}
 	if len(details) > 0 {
 		return nil, nil, httpapi.NewError(http.StatusUnprocessableEntity, "The given data was invalid.", details...)
@@ -756,6 +756,7 @@ func (s *Service) Internal() http.Handler {
 }
 
 func (s *Service) lookupEndpoint(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
 	var in contactsclient.Lookup
 	if err := json.UnmarshalRead(http.MaxBytesReader(w, r.Body, 16<<10), &in); err != nil || in.Workspace.IsZero() ||
 		len(in.IDs) > contactsclient.MaxLookup {
@@ -763,8 +764,8 @@ func (s *Service) lookupEndpoint(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	found := contactsclient.Found{Contacts: []contactsclient.Contact{}}
-	err := database.InTenant(r.Context(), s.pool, in.Workspace.UUID(), func(tx pgx.Tx) error {
-		rows, err := store.New(tx).LookupContacts(r.Context(), typeid.UUIDs(in.IDs))
+	err := database.InTenant(ctx, s.pool, in.Workspace.UUID(), func(tx pgx.Tx) error {
+		rows, err := store.New(tx).LookupContacts(ctx, typeid.UUIDs(in.IDs))
 		for _, row := range rows {
 			found.Contacts = append(found.Contacts, contactsclient.Contact{ID: typeid.ContactID(row.ID), Kind: row.Kind,
 				Name: row.Name, Deleted: row.DeletedAt.Valid})
@@ -772,7 +773,7 @@ func (s *Service) lookupEndpoint(w http.ResponseWriter, r *http.Request) {
 		return err
 	})
 	if err != nil {
-		slog.ErrorContext(r.Context(), "looking up contacts", "error", err.Error())
+		slog.ErrorContext(ctx, "looking up contacts", "error", err.Error())
 		w.WriteHeader(http.StatusInternalServerError)
 		return
 	}
