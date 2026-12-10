@@ -4,8 +4,9 @@
 //   node web/ui/scripts/icons.ts --check   fail if any isn't what the shapes draw now (make generate-check)
 //
 // Each site gets the favicon as an SVG that follows the system's theme (app/icon.svg) and as favicon.ico for what
-// reads no SVG; the home screen's icon for iOS (app/apple-icon.png); and the manifest's icons (public/icons/). The MCP
-// page embeds the same favicon, and brand/ keeps the app icon and the favicon as files to download. The emails'
+// reads no SVG; the home screen's icon for iOS (app/apple-icon.png); and the manifest's icons (public/icons/). The API
+// serves the same three, and its MCP page embeds the same favicon, from internal/brand; brand/ keeps the app icon and the
+// favicon as files to download. The emails'
 // wordmark (www's public/brand/email) is brand/'s lockup on its own ground, drawn the same way.
 //
 // PNGs are rendered by next/og, the renderer the sites already ship (Satori and resvg, in WebAssembly), so the same
@@ -87,7 +88,9 @@ const faviconIco = async () =>
 const files: Record<string, () => string | Promise<Buffer>> = {
   "brand/harbinger-app-icon.svg": () => appIcon(1024, "rounded", "Harbinger"),
   "brand/harbinger-favicon.svg": () => favicon(),
-  "internal/mcp/favicon.svg": () => favicon(),
+  "internal/brand/favicon.svg": () => favicon(),
+  "internal/brand/favicon.ico": faviconIco,
+  "internal/brand/apple-touch-icon.png": appPng(180, "square"),
   "web/www/public/brand/email/wordmark-void-on-bone.png": () => emailWordmark("void", 1),
   "web/www/public/brand/email/wordmark-void-on-bone@2x.png": () => emailWordmark("void", 2),
   "web/www/public/brand/email/wordmark-bone-on-void.png": () => emailWordmark("bone", 1),

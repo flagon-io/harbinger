@@ -177,7 +177,7 @@ func TestMCPOnTheAPIsHost(t *testing.T) {
 	}
 }
 
-// Coming soon closes the MCP server's host too: everything there is 404, with nothing about the probes.
+// Coming soon closes the MCP server's host too: everything there but the icons is 404, with nothing about the probes.
 func TestMCPHostComingSoon(t *testing.T) {
 	t.Parallel()
 	cfg := testConfig

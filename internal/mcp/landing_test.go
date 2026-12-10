@@ -97,7 +97,7 @@ func TestLandingShowsTheMarkAndTheSteps(t *testing.T) {
 	}
 }
 
-// The page's favicon is the sites' own (make icons writes favicon.svg beside the page), so a tab of it looks like a
+// The page's favicon is the sites' own (internal/brand, which make icons writes), so a tab of it looks like a
 // tab of theirs, in either theme.
 func TestLandingWearsTheSitesFavicon(t *testing.T) {
 	t.Parallel()
@@ -106,7 +106,7 @@ func TestLandingWearsTheSitesFavicon(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !bytes.Equal(site, favicon) {
-		t.Error("favicon.svg isn't www's icon.svg: run make icons")
+		t.Error("internal/brand's favicon.svg isn't www's icon.svg: run make icons")
 	}
 	if !strings.Contains(string(favicon), "prefers-color-scheme:dark") {
 		t.Error("the favicon doesn't follow the browser's theme")
