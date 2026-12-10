@@ -471,10 +471,11 @@ test.describe("signed in", () => {
     });
   }
 
-  // What's built is a link; what isn't says it's coming, to a screen reader too, and can't be reached or followed.
-  // Collapsed to icons, each row, the first under a group's hidden label included, still names itself when pointed at.
-  // The workspace's own pages are its apps' (Relationships and Sales) and its people, each group under its heading; what configures it is in its settings, grouped under their headings.
-  test("a workspace's sidebar links what's built and lists what's coming", async ({ page }) => {
+  // Every page is a link. Collapsed to icons, each row, the first under a group's hidden label included, still names
+  // itself when pointed at. The workspace's own pages are its apps' (Relationships, and Sales once installed) and its
+  // people, each group under its heading; what configures it is in its settings, grouped under their headings, every
+  // one of them built.
+  test("a workspace's sidebar and its settings link every page", async ({ page }) => {
     await visit(page, `${origins.app}/${workspace}`);
     const nav = page.getByRole("navigation", { name: "Workspace" });
     for (const name of [
@@ -506,27 +507,24 @@ test.describe("signed in", () => {
       "Authentication security",
       "Webhooks",
       "Verified domains",
+      "Directory sync",
       "Installed apps",
       "Access tokens",
+      "Token lifetime",
+      "Agents and MCP",
       "Security log",
     ]) {
       await expect(settings.getByRole("link", { name, exact: true })).toBeVisible();
     }
     // Apps twice: those reaching the workspace, under Third-party access, and those it builds, under Developer settings.
     await expect(settings.getByRole("link", { name: "Apps", exact: true })).toHaveCount(2);
-    const soon = settings.locator("[data-soon]");
-    expect(await soon.count()).toBeGreaterThan(1);
-    for (const item of await soon.all()) {
-      await expect(item).toContainText(/, coming soon/);
-      await expect(item.locator("a, button, [tabindex]")).toHaveCount(0);
-      expect(await item.evaluate((el) => el.tagName)).toBe("SPAN");
-    }
+    await expect(settings.locator("[data-soon]")).toHaveCount(0);
 
     await page.getByRole("button", { name: "Collapse sidebar" }).click();
     await settings.getByRole("link", { name: "Verified domains", exact: true }).hover();
     await expect(page.locator("[data-slot=tooltip-content]", { hasText: /^Verified domains$/ })).toBeVisible();
-    await settings.locator("[data-soon]").filter({ hasText: "Agents and MCP" }).hover();
-    await expect(page.locator("[data-slot=tooltip-content]", { hasText: "Agents and MCP, coming soon" })).toBeVisible();
+    await settings.getByRole("link", { name: "Agents and MCP", exact: true }).hover();
+    await expect(page.locator("[data-slot=tooltip-content]", { hasText: /^Agents and MCP$/ })).toBeVisible();
     await page.getByRole("button", { name: "Expand sidebar" }).click();
   });
 

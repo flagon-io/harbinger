@@ -5,11 +5,13 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"uuid"
 
 	"github.com/flagon-io/harbinger/internal/auth"
 	"github.com/flagon-io/harbinger/internal/idempotency"
 	"github.com/flagon-io/harbinger/internal/securitylog"
 	"github.com/flagon-io/harbinger/internal/seed"
+	"github.com/flagon-io/harbinger/internal/typeid"
 	"github.com/flagon-io/harbinger/services/tenants"
 )
 
@@ -284,6 +286,76 @@ func TestCreatingATeamTwiceWithAKeyMakesOne(t *testing.T) {
 	decodeJSON(t, a.do(ps["Alice"].Token, http.MethodGet, "/workspaces/"+acme.ID.String()+"/teams", ""), &list)
 	if len(list) != 1 {
 		t.Errorf("teams: %d, want 1", len(list))
+	}
+}
+
+// A client that works offline names the team it creates: sent again, the same ID is the same team, answered as it is
+// with 200 when its body is the same too, and 409 when it isn't; never a second. The ID is the workspace's own: another
+// workspace may make a team with it, unaware of the first. An ID that isn't a UUIDv7's, or a team's, is refused. Each
+// change is the team's next version, its ETag, and a change or delete at a version it no longer has is 412.
+func TestCreatingATeamWithItsIDMakesOne(t *testing.T) {
+	t.Parallel()
+	a := newPlatformAPI(t)
+	acme, globex := workspace("Acme"), workspace("Globex")
+	ps := a.seedPeople(t, map[string][]seed.Membership{
+		"Alice": {{Workspace: acme, Role: auth.RoleOwner}},
+		"Bob":   {{Workspace: globex, Role: auth.RoleOwner}},
+	})
+	id := typeid.TeamID(uuid.NewV7())
+	body := `{"id":"` + id.String() + `","name":"Design"}`
+	made := a.newTeam(ps["Alice"].Token, acme, body)
+	if made.ID != id || made.Version != 1 {
+		t.Fatalf("made: %+v, want %s at version 1", made, id)
+	}
+	if rec := a.do(ps["Alice"].Token, http.MethodPost, "/workspaces/"+acme.ID.String()+"/teams",
+		`{"id":"`+id.String()+`","name":"Design, again"}`); rec.Code != http.StatusConflict {
+		t.Errorf("sent again, changed: %d %s, want 409", rec.Code, rec.Body)
+	}
+	rec := a.do(ps["Alice"].Token, http.MethodPost, "/workspaces/"+acme.ID.String()+"/teams", body)
+	var again tenants.Team
+	decodeJSON(t, rec, &again)
+	if rec.Code != http.StatusOK || again.ID != id || again.Name != "Design" ||
+		rec.Header().Get("Location") != "/workspaces/"+acme.ID.String()+"/teams/"+id.String() {
+		t.Errorf("sent again: %d %+v, want 200 and the team as it is", rec.Code, again)
+	}
+	var list []tenants.Team
+	decodeJSON(t, a.do(ps["Alice"].Token, http.MethodGet, "/workspaces/"+acme.ID.String()+"/teams", ""), &list)
+	if len(list) != 1 {
+		t.Errorf("Acme's teams: %d, want 1", len(list))
+	}
+	if theirs := a.newTeam(ps["Bob"].Token, globex, body); theirs.ID != id {
+		t.Errorf("Globex's team with the same ID: %+v", theirs)
+	}
+	path := "/workspaces/" + acme.ID.String() + "/teams/" + id.String()
+	if rec := a.doWith(ps["Alice"].Token, http.MethodPatch, path, `{"name":"Product design"}`,
+		http.Header{"If-Match": {`"1"`}}); rec.Code != http.StatusOK ||
+		!strings.Contains(rec.Body.String(), `"version":2`) || rec.Header().Get("ETag") != `"2"` {
+		t.Errorf("renamed at version 1: %d %s %q, want version 2", rec.Code, rec.Body, rec.Header().Get("ETag"))
+	}
+	// The create, sent again after the change, is still the create that made it.
+	if rec := a.do(ps["Alice"].Token, http.MethodPost, "/workspaces/"+acme.ID.String()+"/teams",
+		body); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"name":"Product design"`) {
+		t.Errorf("sent again after a change: %d %s, want 200 and the team as it is", rec.Code, rec.Body)
+	}
+	if rec := a.do(ps["Alice"].Token, http.MethodGet, path, ""); rec.Header().Get("ETag") != `"2"` {
+		t.Errorf("its ETag: %q, want \"2\"", rec.Header().Get("ETag"))
+	}
+	for _, method := range []string{http.MethodPatch, http.MethodDelete} {
+		if rec := a.doWith(ps["Alice"].Token, method, path, `{"name":"Stale"}`,
+			http.Header{"If-Match": {`"1"`}}); rec.Code != http.StatusPreconditionFailed {
+			t.Errorf("%s at a version it no longer has: %d %s, want 412", method, rec.Code, rec.Body)
+		}
+	}
+	if rec := a.doWith(ps["Alice"].Token, http.MethodDelete, path, "",
+		http.Header{"If-Match": {`"2"`}}); rec.Code != http.StatusNoContent {
+		t.Errorf("deleted at its version: %d %s, want 204", rec.Code, rec.Body)
+	}
+	for _, bad := range []string{typeid.TeamID(uuid.NewV4()).String(), typeid.UserID(uuid.NewV7()).String()} {
+		if rec := a.do(ps["Alice"].Token, http.MethodPost, "/workspaces/"+acme.ID.String()+"/teams",
+			`{"id":"`+bad+`","name":"Ops"}`); rec.Code != http.StatusUnprocessableEntity ||
+			!strings.Contains(rec.Body.String(), `"errors":{"id":`) {
+			t.Errorf("an ID of %s: %d %s, want 422 on id", bad, rec.Code, rec.Body)
+		}
 	}
 }
 

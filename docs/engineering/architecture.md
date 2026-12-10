@@ -376,6 +376,15 @@ A large or regulated tenant can then have a database of its own, and tenants can
   schema (by Huma's own validator), every list paginated, and every POST that creates taking an `Idempotency-Key`.
   The reference people read is
   the docs site's (`/api/reference`), rendered from the running API's document, so it's always what's deployed.
+- **Schema names.** Each schema in the document is named for the service that owns its Go type, then the type:
+  `customers.Customer`, `sales.Deal` ([`httpapi.SchemaName`](../../internal/httpapi/schemas.go)). A type is its
+  package's service (`services/<name>/` or below), a generic platform type over a service's type is that service's,
+  and a type with no name (an operation's `Body` struct, `customers.CreateCustomerInputBody`) is the service's that
+  registers the operation. So two services may each have a `Customer` and neither can take the other's name. The
+  platform's own types, under `internal/`, keep their name alone (`Error`, `Actor`): one name across every service,
+  which two platform packages may not share, or the API won't start. The assistant's tool schemas use the same names
+  (`httpapi.NewRegistry`), and the house-rules test refuses any other form, a prefix that isn't a service, and Huma's
+  numbered fallback (`CreateInputBody1`) for two unnamed types given one name.
 - **Authentication.** Two kinds of credential, each sent as `Authorization: Bearer <token>` and each a security
   scheme in the document: a session's token (`session`: `hbs_` and 256 random bits, what the app holds for a
   person signed in), a personal access token (`personal_access_token`: `hbp_` with a checksum, what a script holds), an
@@ -482,7 +491,10 @@ without going through every operation again.
 1. **The client may make the ID.** A create takes an optional `id`, a TypeID of the record's own type whose UUID is
    version 7; a wrong prefix or another version is 422. A create naming an ID that exists answers the record as it is
    (200, no change) when the body is the same, and 409 when it isn't. A record made offline keeps that ID for good, so
-   records that refer to it need nothing rewritten.
+   records that refer to it need nothing rewritten. An ID is unique in its workspace, never across them (the table's
+   primary key leads with `tenant_id`), so another workspace holding the same one is never a conflict, and never
+   told; a record with a secret never shows it again on the retry. An import creates through the same writes, keeping
+   each row's ID ([import and export](import-and-export.md)).
 2. **Every write takes an `Idempotency-Key`** ([retries](#requests)), not only creates.
 3. **Every record has a `version`**, an integer from 1 bumped by each change in its transaction, in every response
    and as its `ETag`. A write may send `If-Match` with it, and is 412 if the record has changed since. A `PATCH` is a
@@ -521,6 +533,10 @@ without going through every operation again.
 Each one an operation's document can show (an `id` on creates, `Idempotency-Key` on writes, `version` and `If-Match`
 on records, a changes feed per object) becomes a house rule in the test over the OpenAPI document
 ([operations](#requests)) with the first operation that needs it.
+
+Built so far: contacts, customers and sales keep 1 to 4. Teams and webhooks keep 1 to 3: a client's `id`, and a
+`version` as their `ETag`, which `If-Match` checks; their deletes are still final, with no changes feed. Batches
+come with the phone app.
 
 ### Integration platforms
 
@@ -706,6 +722,7 @@ A prefix is short, lowercase and singular, one per type of resource, and given o
 | `prop`       | A change the assistant proposed, for the person to confirm or decline.              |
 | `export`     | A workspace's export: everything it holds, built as an archive to download.         |
 | `import`     | A workspace's import: an export's archive, checked, applied, and undone if need be. |
+| `hold`       | A workspace's legal hold: what it keeps past its retention.                         |
 
 A new type of resource adds its kind and alias in `prefixes.go` and its line in `typeid.Types`, and its line here.
 The web apps check an ID they take from a URL before asking for it

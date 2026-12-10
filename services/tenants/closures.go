@@ -143,6 +143,13 @@ func closureOutcome(ctx context.Context, q *store.Queries, user uuid.UUID) (stri
 		return "", 0, err
 	}
 	if count.Members <= 1 {
+		holds, err := holdsIn(ctx, q)
+		if err != nil {
+			return "", 0, err
+		}
+		if len(holds) > 0 {
+			return tenantsclient.OutcomeHeld, count.Members, nil
+		}
 		return tenantsclient.OutcomeDeleted, count.Members, nil
 	}
 	if auth.Role(m.Role) == auth.RoleOwner {
@@ -196,6 +203,12 @@ func (s *Service) deleteWithAccount(ctx context.Context, workspace, user uuid.UU
 	}
 	return database.InTenant(ctx, s.pool, workspace, func(tx pgx.Tx) error {
 		q := store.New(tx)
+		// A legal hold placed since the plan keeps it, before billing is told anything (settings.go).
+		if err := refuseHeld(ctx, q); errors.Is(err, errHeld) {
+			return errClosureChanged
+		} else if err != nil {
+			return err
+		}
 		// Billing first, before the members' lock, as deleting a workspace does (settings.go).
 		if err := s.payments.Forget(ctx, workspace); err != nil {
 			return err
@@ -238,7 +251,14 @@ func (s *Service) leaveWithAccount(ctx context.Context, workspace, user uuid.UUI
 		if outcome != tenantsclient.OutcomeLeft {
 			return errClosureChanged
 		}
+		current, err := q.Member(ctx, user)
+		if err != nil {
+			return err
+		}
 		if _, err := q.RemoveMember(ctx, user); err != nil {
+			return err
+		}
+		if err := s.memberRemoved(ctx, tx, user, current.Role, tenantsclient.ReasonAccountClosed); err != nil {
 			return err
 		}
 		// Before the removal commits, as removing a member does (members.go).

@@ -17,6 +17,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/httpapi"
 	"github.com/flagon-io/harbinger/internal/securitylog"
 	"github.com/flagon-io/harbinger/internal/typeid"
+	tenantsclient "github.com/flagon-io/harbinger/services/tenants/client"
 	"github.com/flagon-io/harbinger/services/tenants/internal/store"
 )
 
@@ -47,7 +48,8 @@ func (s *Service) registerSettings(api huma.API, tags []string) {
 			"the slug). Its memberships, invitations and old slugs go at once, and the slug is free; nobody reaches " +
 			"anything else of it from that moment, and every service's data for it is purged. Where the installation " +
 			"bills, its payment method and its customer at the payment provider are deleted first, so nothing of it is " +
-			"charged again. It can't be undone.",
+			"charged again. A workspace with a legal hold in force isn't deleted: 409, until every hold is released. " +
+			"It can't be undone.",
 	}), s.deleteWorkspace)
 }
 
@@ -147,6 +149,11 @@ func (s *Service) updateWorkspace(ctx context.Context, in *updateWorkspaceInput)
 				return err
 			}
 		}
+		if after.Name != before.Name || after.Slug != before.Slug {
+			if err := s.workspaceEvent(ctx, tx, tenantsclient.WorkspaceUpdated, after); err != nil {
+				return err
+			}
+		}
 		if after.Name != before.Name {
 			return record(ctx, tx, m.Workspace, securitylog.Event{Action: securitylog.WorkspaceRenamed, User: user})
 		}
@@ -187,6 +194,11 @@ func (s *Service) deleteWorkspace(ctx context.Context, in *deleteWorkspaceInput)
 		if err := confirmed(); err != nil {
 			return err
 		}
+		// A legal hold in force keeps the workspace, before billing is told anything: placing one waits for this
+		// transaction, which holds the holds' lock to the end.
+		if err := refuseHeld(ctx, q); err != nil {
+			return err
+		}
 		// Billing is told before the deletion commits, so a failure to tell it keeps the workspace, to be deleted
 		// again: billing's change is the one that stands should this transaction fail after it, and a workspace with
 		// nothing to bill is the safe way to be wrong. And before the members' lock: billing holds its account's lock
@@ -211,6 +223,9 @@ func (s *Service) deleteWorkspace(ctx context.Context, in *deleteWorkspaceInput)
 		return record(ctx, tx, m.Workspace, securitylog.Event{Action: securitylog.WorkspaceDeleted, User: user,
 			Subjects: map[string]uuid.UUID{"workspace_id": m.Workspace}}, user)
 	})
+	if isHeld(err) {
+		return nil, errHeld
+	}
 	if err != nil {
 		return nil, err
 	}

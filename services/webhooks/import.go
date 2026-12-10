@@ -14,6 +14,7 @@ import (
 
 	"github.com/flagon-io/harbinger/internal/export"
 	"github.com/flagon-io/harbinger/internal/securitylog"
+	"github.com/flagon-io/harbinger/internal/typeid"
 	"github.com/flagon-io/harbinger/services/webhooks/internal/store"
 )
 
@@ -85,6 +86,19 @@ func (s *Service) importWebhook(ctx context.Context, tx pgx.Tx, row export.Row) 
 		}
 		found = err == nil
 	}
+	// The webhook keeps its ID where it can, as a client that names what it adds does: one the workspace has already
+	// is the same webhook, imported before or never gone.
+	var keep *uuid.UUID
+	if source, err := typeid.Parse[typeid.WebhookID](row.Source); !found && err == nil && typeid.IsV7(source) {
+		id := source.UUID()
+		have, err = q.GetEndpoint(ctx, id)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return export.Result{}, err
+		}
+		if found = err == nil; !found {
+			keep = &id
+		}
+	}
 	if !found {
 		have, err = q.EndpointByURL(ctx, u)
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
@@ -105,21 +119,18 @@ func (s *Service) importWebhook(ctx context.Context, tx pgx.Tx, row export.Row) 
 			"remove one, then import again."}, nil
 	}
 	note := "Switched off, with a new signing secret: rotate it, give the receiver the new one, then turn it on."
+	if keep == nil {
+		id := uuid.NewV7()
+		keep = &id
+	}
+	res := export.Result{Outcome: export.Create, Target: keep.String(), Message: note}
 	if row.DryRun {
-		return export.Result{Outcome: export.Create, Target: uuid.NewV7().String(), Message: note}, nil
+		return res, nil
 	}
 	actor := row.Actor
-	e, err := q.CreateEndpoint(ctx, store.CreateEndpointParams{Url: u, Description: description, Active: false,
-		EventTypes: types, CreatedBy: &actor})
-	if err != nil {
-		return export.Result{}, err
-	}
-	if _, _, err := s.newSecret(ctx, tx, q, row.Workspace, e.ID); err != nil {
-		return export.Result{}, err
-	}
-	return export.Result{Outcome: export.Create, Target: e.ID.String(), Message: note},
-		securitylog.ForWorkspace(ctx, tx, row.Workspace, securitylog.Event{Action: securitylog.WebhookCreated,
-			User: row.Actor, Subjects: map[string]uuid.UUID{"webhook_id": e.ID}})
+	_, _, _, err = s.addEndpoint(ctx, tx, q, row.Workspace, row.Actor, store.CreateEndpointParams{ID: keep, Url: u,
+		Description: description, Active: false, EventTypes: types, CreatedBy: &actor})
+	return res, err
 }
 
 // updateImported brings a webhook the workspace has in line with an imported one: its description and event types.
@@ -164,7 +175,7 @@ func revertWebhook(ctx context.Context, tx pgx.Tx, c export.Change) error {
 	}
 	q := store.New(tx)
 	if c.Action == export.Create {
-		n, err := q.DeleteEndpoint(ctx, id)
+		n, err := q.DeleteEndpoint(ctx, store.DeleteEndpointParams{ID: id})
 		if err != nil || n == 0 {
 			return err
 		}

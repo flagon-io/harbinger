@@ -85,6 +85,16 @@ SELECT hash FROM identity.passwords WHERE user_id = @user_id;
 -- A password for someone who has none: a sign-up never replaces one already set.
 INSERT INTO identity.passwords (user_id, hash) VALUES (@user_id, @hash) ON CONFLICT (user_id) DO NOTHING;
 
+-- name: ExpireSessions :execrows
+-- Removes up to row_limit of the sessions that expired before cutoff, the longest expired first: retention's batch
+-- (retention.go).
+DELETE FROM identity.sessions
+WHERE id IN (SELECT s.id FROM identity.sessions s WHERE s.expires_at < @cutoff ORDER BY s.expires_at LIMIT @row_limit);
+
+-- name: UserIDsAfter :many
+-- People's IDs after after, in order, a page at a time: retention's walk over every person's log (retention.go).
+SELECT id FROM identity.users WHERE id > @after ORDER BY id LIMIT @row_limit;
+
 -- name: SetNameIfUnset :exec
 UPDATE identity.users SET name = @name WHERE id = @id AND name IS NULL;
 

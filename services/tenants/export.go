@@ -60,6 +60,7 @@ type ExportedTeam struct {
 	Name        string        `json:"name"`
 	Description *string       `json:"description"`
 	CreatedAt   time.Time     `json:"created_at"`
+	Version     int32         `json:"version"`
 }
 
 // ExportedTeamMember is someone in a team, as the export holds them.
@@ -139,7 +140,7 @@ func (s *Service) exportKinds() []export.Kind {
 		kind("invitations", "An invitation not yet answered, expired ones included.",
 			[]string{"id", "email", "user_id", "role", "invited_by", "created_at", "sent_at", "expires_at"},
 			exportInvitations),
-		kind("teams", "A team.", []string{"id", "slug", "name", "description", "created_at"}, exportTeams),
+		kind("teams", "A team.", []string{"id", "slug", "name", "description", "created_at", "version"}, exportTeams),
 		kind("team_members", "Someone in a team, and their role in it.",
 			[]string{"team_id", "user_id", "role", "added_at"}, exportTeamMembers),
 		kind("domains", "A domain the workspace added, verified or not.",
@@ -152,6 +153,9 @@ func (s *Service) exportKinds() []export.Kind {
 				"revoked_at"}, exportAccessTokens),
 		kind("scim_tokens", "A directory sync token: never the token.",
 			[]string{"id", "name", "hint", "created_by", "created_at", "last_used_at"}, exportSCIMTokens),
+		kind("legal_holds", "A legal hold, in force or released: what it keeps past its retention, and who placed "+
+			"and released it.", []string{"id", "name", "reason", "kinds", "in_force", "placed_by", "placed_at",
+			"released_by", "released_at"}, exportLegalHolds),
 	}
 }
 
@@ -245,7 +249,7 @@ func exportTeams(ctx context.Context, q *store.Queries, cursor string, limit int
 	out := make([]ExportedTeam, 0, len(rows))
 	for _, r := range rows {
 		out = append(out, ExportedTeam{ID: typeid.TeamID(r.ID), Slug: r.Slug, Name: r.Name,
-			Description: r.Description, CreatedAt: r.CreatedAt.UTC()})
+			Description: r.Description, CreatedAt: r.CreatedAt.UTC(), Version: r.Version})
 	}
 	page, next := export.Rows(out, limit, func(t ExportedTeam) any { return t.ID.UUID() })
 	return page, next, nil
@@ -361,5 +365,22 @@ func exportSCIMTokens(ctx context.Context, q *store.Queries, cursor string, limi
 			CreatedAt: r.CreatedAt.UTC(), LastUsedAt: utc(r.LastUsedAt)})
 	}
 	page, next := export.Rows(out, limit, func(t ExportedSCIMToken) any { return t.ID.UUID() })
+	return page, next, nil
+}
+
+func exportLegalHolds(ctx context.Context, q *store.Queries, cursor string, limit int) ([]any, string, error) {
+	after, err := afterID(cursor)
+	if err != nil {
+		return nil, "", err
+	}
+	rows, err := q.ExportLegalHolds(ctx, store.ExportLegalHoldsParams{After: after, RowLimit: int32(limit)}) //nolint:gosec // a page's size, at most export.MaxPage
+	if err != nil {
+		return nil, "", err
+	}
+	out := make([]LegalHold, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, toLegalHold(r))
+	}
+	page, next := export.Rows(out, limit, func(h LegalHold) any { return h.ID.UUID() })
 	return page, next, nil
 }

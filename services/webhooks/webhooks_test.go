@@ -704,6 +704,77 @@ func TestCreateRetried(t *testing.T) {
 	}
 }
 
+// A client that works offline names the webhook it adds: sent again, the same ID is the same webhook, answered as it
+// is with 200 and without its secret, never a second. The ID is the workspace's own: another workspace may add a
+// webhook with it, unaware of the first. An ID that isn't a UUIDv7's is refused. Each change is its next version, its
+// ETag, and a change or removal at a version it no longer has is 412.
+func TestCreateWithItsID(t *testing.T) {
+	t.Parallel()
+	acme, globex := databasetest.NewTenant(), databasetest.NewTenant()
+	a := newAPI(t, acme, globex)
+	id := typeid.WebhookID(uuid.NewV7())
+	body := `{"id":"` + id.String() + `","url":"https://hooks.example.com/in","active":false}`
+	made := a.create(acme, body)
+	if made.ID != id || made.Version != 1 || made.Secret == "" {
+		t.Fatalf("added: %+v, want %s at version 1, with its secret", made, id)
+	}
+	rec := a.do(acme, auth.RoleAdmin, http.MethodPost, "/webhooks", body)
+	var again created
+	decode(t, rec, &again)
+	if rec.Code != http.StatusOK || again.ID != id || again.Secret != "" || again.SecretHint != made.SecretHint {
+		t.Errorf("sent again: %d %s, want 200 and the webhook as it is, without its secret", rec.Code, rec.Body)
+	}
+	if rec := a.do(acme, auth.RoleAdmin, http.MethodPost, "/webhooks", `{"id":"`+id.String()+
+		`","url":"https://hooks.example.com/elsewhere","active":false}`); rec.Code != http.StatusConflict {
+		t.Errorf("sent again, changed: %d %s, want 409", rec.Code, rec.Body)
+	}
+	var list []webhooks.Webhook
+	decode(t, a.do(acme, auth.RoleAdmin, http.MethodGet, "/webhooks", ""), &list)
+	if len(list) != 1 {
+		t.Errorf("Acme's webhooks: %d, want 1", len(list))
+	}
+	if theirs := a.create(globex, body); theirs.ID != id || theirs.Secret == made.Secret {
+		t.Errorf("Globex's webhook with the same ID: %+v", theirs)
+	}
+	rec = a.doWith(acme, auth.RoleAdmin, http.MethodPatch, "/webhooks/"+id.String(), `{"description":"Sync"}`,
+		http.Header{"If-Match": {`"1"`}})
+	var changed webhooks.Webhook
+	decode(t, rec, &changed)
+	if rec.Code != http.StatusOK || changed.Version != 2 || rec.Header().Get("ETag") != `"2"` {
+		t.Errorf("changed at version 1: %d %s, want version 2", rec.Code, rec.Body)
+	}
+	// The add, sent again after the change, is still the add that made it.
+	if rec := a.do(acme, auth.RoleAdmin, http.MethodPost, "/webhooks", body); rec.Code != http.StatusOK ||
+		!strings.Contains(rec.Body.String(), `"description":"Sync"`) {
+		t.Errorf("sent again after a change: %d %s, want 200 and the webhook as it is", rec.Code, rec.Body)
+	}
+	if rec := a.do(acme, auth.RoleAdmin, http.MethodGet, "/webhooks/"+id.String(), ""); rec.Header().Get("ETag") !=
+		`"2"` {
+		t.Errorf("its ETag: %q, want \"2\"", rec.Header().Get("ETag"))
+	}
+	for _, method := range []string{http.MethodPatch, http.MethodDelete} {
+		if rec := a.doWith(acme, auth.RoleAdmin, method, "/webhooks/"+id.String(), `{"description":"Stale"}`,
+			http.Header{"If-Match": {`"1"`}}); rec.Code != http.StatusPreconditionFailed {
+			t.Errorf("%s at a version it no longer has: %d %s, want 412", method, rec.Code, rec.Body)
+		}
+	}
+	for range 2 { // and removed again, gone already, is 204 too
+		if rec := a.doWith(acme, auth.RoleAdmin, http.MethodDelete, "/webhooks/"+id.String(), "",
+			http.Header{"If-Match": {`"2"`}}); rec.Code != http.StatusNoContent {
+			t.Errorf("removed at its version: %d %s, want 204", rec.Code, rec.Body)
+		}
+	}
+	if theirs := a.do(globex, auth.RoleAdmin, http.MethodGet, "/webhooks/"+id.String(), ""); theirs.Code !=
+		http.StatusOK {
+		t.Errorf("Globex's webhook with the same ID, after Acme's went: %d, want 200", theirs.Code)
+	}
+	rec = a.do(acme, auth.RoleAdmin, http.MethodPost, "/webhooks",
+		`{"id":"`+typeid.WebhookID(uuid.NewV4()).String()+`","url":"https://hooks.example.com/v4"}`)
+	if rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), `"errors":{"id":`) {
+		t.Errorf("a UUIDv4's ID: %d %s, want 422 on id", rec.Code, rec.Body)
+	}
+}
+
 // Two runners at once, as on two API machines, never send one delivery twice: each claims what the other hasn't.
 func TestRunnersShareTheWork(t *testing.T) {
 	t.Parallel()

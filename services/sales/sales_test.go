@@ -12,6 +12,8 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/danielgtaylor/huma/v2"
+
 	"github.com/flagon-io/harbinger/internal/config"
 	"github.com/flagon-io/harbinger/internal/databasetest"
 	"github.com/flagon-io/harbinger/internal/httpapi"
@@ -316,5 +318,27 @@ func TestOfflineDeals(t *testing.T) {
 	}
 	if len(got) != 1 || got[0].DeletedAt == nil {
 		t.Errorf("after deleting, the feed: %+v, want its tombstone", got)
+	}
+}
+
+// Every operation is part of the Pipeline app, so the edge answers 404 for it in a workspace without it installed.
+func TestEveryOperationIsTheApps(t *testing.T) {
+	t.Parallel()
+	api := httpapi.New(http.NewServeMux(), "", config.Sites{})
+	sales.New(nil).Register(api)
+	n := 0
+	for path, item := range api.OpenAPI().Paths {
+		for _, op := range []*huma.Operation{item.Get, item.Post, item.Patch, item.Delete} {
+			if op == nil || !strings.HasPrefix(path, "/workspaces/") {
+				continue
+			}
+			n++
+			if httpapi.AppOf(op) != sales.App {
+				t.Errorf("%s %s: app %q, want %q", op.Method, path, httpapi.AppOf(op), sales.App)
+			}
+		}
+	}
+	if n != 12 {
+		t.Errorf("%d operations, want 12", n)
 	}
 }

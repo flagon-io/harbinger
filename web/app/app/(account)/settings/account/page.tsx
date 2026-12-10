@@ -71,13 +71,15 @@ function Deletion({ check, email }: { check: DeletionCheck; email: string }) {
       description={
         check.ready
           ? "Everything here goes, and can't be brought back. The security log keeps a record that it was deleted."
-          : "First, each workspace below needs another owner, or deleting: you're its only owner, and others are in it."
+          : groups.blocks.length > 0
+            ? "First, each workspace below needs another owner, or deleting: you're its only owner, and others are in it."
+            : "First, each workspace below needs its legal hold released: a hold keeps it."
       }
       action={<DeleteAccount email={email} deletes={groups.deleted.length} disabled={!check.ready} />}
     >
       {check.workspaces.length > 0 && (
         <SettingsList label="Your workspaces, and what deleting your account does to each">
-          {[...groups.blocks, ...groups.deleted, ...groups.left].map((w) => (
+          {[...groups.blocks, ...groups.held, ...groups.deleted, ...groups.left].map((w) => (
             <WorkspaceRow key={w.id} workspace={w} />
           ))}
         </SettingsList>

@@ -842,6 +842,26 @@ func (q *Queries) DeleteUserUnverifiedEmails(ctx context.Context, userID uuid.UU
 	return err
 }
 
+const expireSessions = `-- name: ExpireSessions :execrows
+DELETE FROM identity.sessions
+WHERE id IN (SELECT s.id FROM identity.sessions s WHERE s.expires_at < $1 ORDER BY s.expires_at LIMIT $2)
+`
+
+type ExpireSessionsParams struct {
+	Cutoff   time.Time
+	RowLimit int32
+}
+
+// Removes up to row_limit of the sessions that expired before cutoff, the longest expired first: retention's batch
+// (retention.go).
+func (q *Queries) ExpireSessions(ctx context.Context, arg ExpireSessionsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, expireSessions, arg.Cutoff, arg.RowLimit)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const exportPersonalAccessTokens = `-- name: ExportPersonalAccessTokens :many
 SELECT id, name, token_hint, scopes, created_at, expires_at, last_used_at, revoked_at
 FROM identity.personal_access_tokens WHERE user_id = $1
@@ -2222,6 +2242,36 @@ func (q *Queries) UserIDByPrimaryEmail(ctx context.Context, email string) (uuid.
 	var user_id uuid.UUID
 	err := row.Scan(&user_id)
 	return user_id, err
+}
+
+const userIDsAfter = `-- name: UserIDsAfter :many
+SELECT id FROM identity.users WHERE id > $1 ORDER BY id LIMIT $2
+`
+
+type UserIDsAfterParams struct {
+	After    uuid.UUID
+	RowLimit int32
+}
+
+// People's IDs after after, in order, a page at a time: retention's walk over every person's log (retention.go).
+func (q *Queries) UserIDsAfter(ctx context.Context, arg UserIDsAfterParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, userIDsAfter, arg.After, arg.RowLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const userPasskey = `-- name: UserPasskey :one

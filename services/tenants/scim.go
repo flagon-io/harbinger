@@ -589,6 +589,9 @@ func (s *Service) syncMember(ctx context.Context, tx pgx.Tx, q *store.Queries, c
 	if err := q.AddMember(ctx, store.AddMemberParams{UserID: *member, Role: string(auth.RoleMember)}); err != nil {
 		return err
 	}
+	if err := s.memberAdded(ctx, tx, *member, string(auth.RoleMember), tenantsclient.ViaDirectory); err != nil {
+		return err
+	}
 	return record(ctx, tx, c.workspace, securitylog.Event{Action: securitylog.SCIMMemberAdded,
 		Subjects: c.subjects(*member, after.ID)}, *member)
 }
@@ -624,6 +627,9 @@ func (s *Service) deprovision(ctx context.Context, tx pgx.Tx, q *store.Queries, 
 	}
 	if err := s.apps.Depart(ctx, appsclient.Departure{User: typeid.UserID(user),
 		Workspace: typeid.WorkspaceID(c.workspace)}); err != nil {
+		return err
+	}
+	if err := s.memberRemoved(ctx, tx, user, current.Role, tenantsclient.ReasonDeprovisioned); err != nil {
 		return err
 	}
 	return record(ctx, tx, c.workspace, securitylog.Event{Action: securitylog.SCIMMemberRemoved,

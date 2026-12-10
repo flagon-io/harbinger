@@ -1,9 +1,9 @@
 # sales
 
 The Sales app: pipelines with stages, and deals that move through them
-([Core and apps](../../docs/product/core-and-apps.md)). It's a first-party app a workspace installs, and it requires
-Contacts. It names Contacts' contacts and Customers' customers by ID, and checks them through those apps' clients,
-never their tables.
+([Core and apps](../../docs/product/core-and-apps.md)). It's a first-party app a workspace installs, the catalog's
+Pipeline: its operations answer 404 in a workspace without it. It requires Contacts. It names Contacts' contacts and
+Customers' customers by ID, and checks them through those apps' clients, never their tables.
 
 | What                                        | Where                                                      |
 | ------------------------------------------- | ---------------------------------------------------------- |

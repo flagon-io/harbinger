@@ -174,6 +174,9 @@ export const productRoutes: Record<string, Say> = {
     "member",
     { from: `/${workspace}/settings/access-tokens` },
   ),
+  // Its MCP server and how to connect a client, and the agents members connected, for its owner, the member: none, as
+  // nothing seeds a grant.
+  "/[workspace]/settings/agents": visit(`/${workspace}/settings/agents`, "member"),
   // Its maximum token lifetime, for its owner, the member: none set, the form to set one.
   "/[workspace]/settings/token-lifetime": visit(`/${workspace}/settings/token-lifetime`, "member"),
   // Add apps, for its owner, the member: Harbinger's bundles, apps and those included in every workspace.
@@ -231,6 +234,8 @@ export const productRoutes: Record<string, Say> = {
     },
   ],
   "/[workspace]/settings/security": visit(`/${workspace}/settings/security`, "member"),
+  // Directory sync, for its owner, the member: its endpoint, no tokens yet, the test and no requests.
+  "/[workspace]/settings/directory-sync": visit(`/${workspace}/settings/directory-sync`, "member"),
   // And with the New team dialog open over it.
   "/[workspace]/teams": [
     { path: `/${workspace}/teams`, as: "member" },

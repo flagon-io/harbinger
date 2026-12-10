@@ -40,6 +40,7 @@ type ExportedWebhook struct {
 	CreatedBy   *typeid.UserID   `json:"created_by"`
 	CreatedAt   time.Time        `json:"created_at"`
 	UpdatedAt   time.Time        `json:"updated_at"`
+	Version     int32            `json:"version"`
 }
 
 // ExportedDelivery is one event's delivery to one webhook, as the export holds it, with the event it sent.
@@ -82,7 +83,7 @@ func (s *Service) exportKinds() []export.Kind {
 	return []export.Kind{
 		{Name: "webhooks", Description: "A webhook: where events are sent. Never its " +
 			"secret.", Columns: []string{"id", "url", "description", "active", "event_types", "created_by",
-			"created_at", "updated_at"}, Read: s.exportWebhooks},
+			"created_at", "updated_at", "version"}, Read: s.exportWebhooks},
 		{Name: "deliveries", Description: "One event's delivery to one webhook, with the " +
 			"event it sent: those of the last 30 days.", Columns: []string{"id", "webhook_id", "event_id", "event_type",
 			"payload", "redelivery_of", "state", "attempts", "next_attempt_at", "created_at", "updated_at"},
@@ -131,7 +132,7 @@ func (s *Service) exportWebhooks(ctx context.Context, workspace uuid.UUID, curso
 	out := make([]ExportedWebhook, 0, len(rows))
 	for _, r := range rows {
 		w := ExportedWebhook{ID: typeid.WebhookID(r.ID), URL: r.Url, Description: r.Description, Active: r.Active,
-			EventTypes: r.EventTypes, CreatedAt: r.CreatedAt.UTC(), UpdatedAt: r.UpdatedAt.UTC()}
+			EventTypes: r.EventTypes, CreatedAt: r.CreatedAt.UTC(), UpdatedAt: r.UpdatedAt.UTC(), Version: r.Version}
 		if r.CreatedBy != nil {
 			by := typeid.UserID(*r.CreatedBy)
 			w.CreatedBy = &by

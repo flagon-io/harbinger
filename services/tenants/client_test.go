@@ -8,7 +8,10 @@ import (
 	"testing"
 	"uuid"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/flagon-io/harbinger/internal/auth"
+	"github.com/flagon-io/harbinger/internal/database"
 	"github.com/flagon-io/harbinger/internal/rpc"
 	"github.com/flagon-io/harbinger/internal/rpc/rpctest"
 	"github.com/flagon-io/harbinger/internal/servicetoken"
@@ -69,5 +72,47 @@ func TestClient(t *testing.T) {
 	if _, err := tenantsclient.New(rpc.Remote("tenants", srv.URL, servicetoken.Ephemeral().Signer)).
 		Membership(t.Context(), alice, acme); err == nil || errors.Is(err, auth.ErrNoWorkspace) {
 		t.Errorf("another key's token: %v, want a failure to tell", err)
+	}
+}
+
+// The client says a workspace's legal holds in force as the service keeps them, in process and remotely: each
+// workspace's own, none once released, none for a workspace that isn't there, and an error, never none, when the
+// service can't be reached.
+func TestClientSaysTheHolds(t *testing.T) {
+	t.Parallel()
+	a := newAPI(t)
+	alice, bob := uuid.NewV7(), uuid.NewV7()
+	acme := a.create(alice, "Acme", slug("acme")).ID.UUID()
+	globex := a.create(bob, "Globex", slug("globex")).ID.UUID()
+	held := a.placeHold(alice, acme, `{"name":"Deliveries","reason":"An audit.","kinds":["webhook_deliveries"]}`)
+	a.placeHold(alice, acme, `{"name":"Everything","reason":"A subpoena."}`)
+	released := a.placeHold(bob, globex, `{"name":"Old","reason":"Settled."}`)
+	if err := database.InTenant(t.Context(), a.pool, globex, func(tx pgx.Tx) error {
+		_, err := tx.Exec(t.Context(), `UPDATE tenants.legal_holds SET released_by = $1, released_at = now()
+			WHERE id = $2`, bob, released.ID.UUID())
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	keys := servicetoken.Ephemeral()
+	srv := rpctest.Server(t, keys.Verifier, map[string]http.Handler{"tenants": a.svc.Internal()})
+	for name, c := range map[string]*tenantsclient.Client{
+		"in process": tenantsclient.New(rpc.InProcess("tenants", a.svc.Internal(), keys)),
+		"remote":     tenantsclient.New(rpc.Remote("tenants", srv.URL, keys.Signer)),
+	} {
+		holds, err := c.Holds(t.Context(), acme)
+		if err != nil || len(holds) != 2 || holds[0].ID != held.ID.UUID() ||
+			!slices.Equal(holds[0].Kinds, []string{"webhook_deliveries"}) || len(holds[1].Kinds) != 0 {
+			t.Errorf("%s: acme's holds: %+v %v, want its two, oldest first", name, holds, err)
+		}
+		for ws, what := range map[uuid.UUID]string{globex: "globex, its hold released", uuid.NewV7(): "nowhere"} {
+			if holds, err := c.Holds(t.Context(), ws); err != nil || holds == nil || len(holds) != 0 {
+				t.Errorf("%s: %s: %+v %v, want none", name, what, holds, err)
+			}
+		}
+	}
+	if _, err := tenantsclient.New(rpc.Remote("tenants", srv.URL, servicetoken.Ephemeral().Signer)).
+		Holds(t.Context(), acme); err == nil {
+		t.Error("another key's token: no error, want a failure to tell")
 	}
 }

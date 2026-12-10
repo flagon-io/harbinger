@@ -1,33 +1,40 @@
 ---
 title: Compliance's foundation
 description: >-
-  The jurisdiction rules engine and its dataset, how the rules are kept current, and the invariants every app,
-  workflow and agent is held to.
+  The jurisdiction rules engine and its dataset, how the rules are kept current, retention and legal hold, and the
+  invariants every app, workflow and agent is held to.
 kind: explanation
 owner: "@syntaqx"
 reviewed: 2026-12-10
 ---
 
 Every business on Harbinger is compliant by default ([compliance by default](../product/universal-capabilities.md#compliance-by-default)).
-This page is how that's built: what the law asks, as data; the engine that answers from it; and the process that keeps
-it current. It's not legal advice: the rules say what the law asks as of a date, and whether a law applies to a
+This page is how that's built: what the law asks, as data; the engine that answers from it; the process that keeps
+it current; and how long what's kept is kept, and what a legal hold does to it. It's not legal advice: the rules say what the law asks as of a date, and whether a law applies to a
 business is the business's to decide.
 
 ## The invariants
 
 Each is enforced by a test, named beside it, so none holds by habit alone.
 
-| Invariant                                                                                                           | Enforced by                                                          |
-| ------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
-| Every rule has a source (a citation and a URL), the day it takes effect, and the day it was last checked.           | `Load` refuses the dataset; `TestEveryRuleHasASourceAndADate`        |
-| A rule is effective-dated: it decides only while in force, and two versions of one rule are never in force at once. | `Load`; `TestRulesAreEffectiveDated`, `TestLoadRefusesWhatIsntSound` |
-| A rule past its review fails CI, and so blocks a release.                                                           | `TestNothingPastReview`                                              |
-| A workspace may tighten a default, never loosen it.                                                                 | `TestWorkspacesOnlyTighten`                                          |
-| A question the rules can't answer is refused, never guessed: an unknown channel, purpose or time zone.              | `TestContactFailsClosed`                                             |
-| A dataset with one unsound row isn't used at all.                                                                   | `TestLoadRefusesWhatIsntSound`                                       |
+| Invariant                                                                                                                    | Enforced by                                                                                                          |
+| ---------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| Every rule has a source (a citation and a URL), the day it takes effect, and the day it was last checked.                    | `Load` refuses the dataset; `TestEveryRuleHasASourceAndADate`                                                        |
+| A rule is effective-dated: it decides only while in force, and two versions of one rule are never in force at once.          | `Load`; `TestRulesAreEffectiveDated`, `TestLoadRefusesWhatIsntSound`                                                 |
+| A rule past its review fails CI, and so blocks a release.                                                                    | `TestNothingPastReview`                                                                                              |
+| A workspace may tighten a default, never loosen it.                                                                          | `TestWorkspacesOnlyTighten`                                                                                          |
+| A question the rules can't answer is refused, never guessed: an unknown channel, purpose or time zone.                       | `TestContactFailsClosed`                                                                                             |
+| A dataset with one unsound row isn't used at all.                                                                            | `TestLoadRefusesWhatIsntSound`                                                                                       |
+| A legal hold always beats retention: nothing a hold covers is removed, a hold placed mid-sweep stops it.                     | `TestALegalHoldAlwaysBeatsRetention`, `TestAHoldPlacedMidSweepStopsIt`, `TestAHoldPlacedDuringASweepKeepsEverything` |
+| Retention fails closed: with no way to ask for a workspace's holds, or no answer, nothing is removed.                        | `TestRetentionFailsClosed`, `TestRetentionRemovesDeliveriesUnlessHeld`                                               |
+| Nothing is removed before every minimum in force allows it.                                                                  | `TestCutoffKeepsTheMinimums`, `TestRetentionKeepsUsageForItsMinimumUnlessHeld`                                       |
+| No security log entry younger than 90 days is removed, whoever asks: the tables' own policy refuses it.                      | `TestExpiringKeeps90Days`                                                                                            |
+| A workspace with a hold in force isn't deleted, by its owner, with an account, or by anything else: the database refuses it. | `TestTheDatabaseKeepsAHeldWorkspace`, `TestALegalHoldKeepsItsWorkspace`                                              |
 
 There's no way around them: no flag, role or setting skips a rule, and Harbinger's own apps reach the engine through
-the same chokepoints a third party's do (the contact gate, in wave 1), never directly.
+the same chokepoints a third party's do (the contact gate, in wave 1), never directly. Kept data is removed through
+`retention.Run` alone, which asks for holds; placing or releasing a hold takes a person's session, never a token, so
+no app lifts one.
 
 ## The jurisdiction rules engine
 
@@ -116,3 +123,60 @@ public pages' notices for the EU, the UK, California and Colorado; and retention
   an issue when there's a newer one. A source it can't read fails the run, never reads as unchanged. Statutes and
   other sources are caught by the quarterly review.
 - **Reviewing** means reading the source as it stands, then dating the check or adding the rule's next version.
+
+## Retention and legal hold
+
+How long each kind of kept data is kept, and the legal holds that keep it longer, are the platform's
+(`internal/retention`), so every service, and every app later, removes what it keeps the same way.
+
+### Policies
+
+| Kind                  | Kept                                                                                                                      | Removed by                                                                              | A hold keeps it                   |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- | --------------------------------- |
+| `security_log`        | 90 days, the audit history every plan includes                                                                            | `tenants.retention`, each workspace's, daily                                            | Yes                               |
+| `webhook_deliveries`  | 30 days, with their attempts                                                                                              | `webhooks.retention`, each workspace's, daily                                           | Yes                               |
+| `usage_events`        | 13 months, or the tax records' minimum from the latest a return they support is filed (22 months on), whichever is longer | `billing.retention`, each workspace's, daily                                            | Yes                               |
+| `person_security_log` | 90 days                                                                                                                   | `identity.retention`, the install's, daily; a deleted account's, its own job 91 days on | No: a person's, not a workspace's |
+| `sessions`            | Until they expire                                                                                                         | `identity.retention`                                                                    | No                                |
+
+- **A policy's cutoff** is the later of its own time and every jurisdiction minimum in force for its record kind
+  (`Policy.Cutoff`), the minimum measured from `Lead` past the data's making, so a minimum counted from a later event
+  (a filing) is still kept. A workspace's place isn't known yet, so every minimum applies.
+- **A sweep** (`retention.Run`) removes a batch at a time, oldest first, pacing between batches (`jobs.Pace`), and
+  asks for the workspace's holds before the first batch and before each after. A service's batch is a statement over
+  its own index, never a scan of everything.
+- **Each workspace has its jobs from the start.** `tenants.retention` is made with the workspace, and
+  `webhooks.retention` with its first webhook, both by a trigger, so every way of making one has it; `billing.retention`
+  when usage is first recorded. A job stops once there's nothing left to remove, and starts again with the next.
+- **The security log's floor is the database's.** Its tables let a row be removed only past 90 days, so a bug or a
+  wrong cutoff can't cut a log short.
+
+### Legal holds
+
+A workspace's owners place a hold (`POST /workspaces/{workspaceId}/legal-holds`) naming what it keeps, `kinds`, or
+nothing, which keeps everything the workspace keeps, with a name and a reason. While it's in force:
+
+- Nothing it covers is removed: each sweep asks for the workspace's holds, through tenants' client
+  (`LegalHoldsPath`), and an error asking removes nothing.
+- The workspace isn't deleted: deleting it is 409, and deleting the account of its only member waits (`held`). A
+  trigger on `tenants.workspaces` refuses it whatever asks.
+- Placing a hold waits for a security log batch being removed, and that batch's transaction reads the holds after
+  the lock, so a hold placed mid-sweep keeps everything from the next batch on.
+
+Releasing one (`.../releases`) asks for a recent sign-in; what it kept goes at retention's next turn, unless another
+hold covers it. A hold is never deleted: released, it says by whom and when. Placing and releasing are in the
+workspace's security log. Listing and reading take `legal-holds:read`; placing and releasing take a session alone.
+
+| Operation                                                           | Scope              | Who    |
+| ------------------------------------------------------------------- | ------------------ | ------ |
+| `POST /workspaces/{workspaceId}/legal-holds`                        | session only       | Owners |
+| `GET /workspaces/{workspaceId}/legal-holds`                         | `legal-holds:read` | Owners |
+| `GET /workspaces/{workspaceId}/legal-holds/{legalHoldId}`           | `legal-holds:read` | Owners |
+| `POST /workspaces/{workspaceId}/legal-holds/{legalHoldId}/releases` | session only       | Owners |
+
+### What an app does
+
+An app's kept data gets a policy, and its removal goes through `retention.Run` with the tenants client as its holds:
+the same cutoff, the same holds, the same fail-closed answer. A hold naming no kind covers an app's kinds too, and
+any narrower scope a hold comes to have (a person, a stretch of time) only narrows what it keeps, so a sweep that
+reads a hold as covering its whole kind keeps at least what was asked.
