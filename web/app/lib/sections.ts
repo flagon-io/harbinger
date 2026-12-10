@@ -1,12 +1,19 @@
 // An area's sections, down its left (your settings): which is the page you're on. Kept free of Next.js and React so
 // node --test runs it as it is.
 
+import type { Audience } from "./workspaces.ts";
+
 /** One section. Icon is whatever the nav draws: a component, for the app's. */
 export type Section<Icon = unknown> = {
   label: string;
   icon: Icon;
   /** absent while it's still to be built: listed dimmed, with Soon, so the area's shape is plain before its pages */
   href?: string;
+  /**
+   * In a workspace's settings, whom the page has something for (everyone, when absent): the sidebar lists it for
+   * everyone, the command palette only for them.
+   */
+  who?: Audience;
 };
 
 /** Sections under a heading; the first group, the area's own, has none. */

@@ -133,10 +133,12 @@ export const productRoutes: Record<string, Say> = {
       heading: /^What will you use Harbinger for\?$/,
     },
   ],
-  // A workspace's home, with Ask's chat in it, and with Ask's panel open over it; and a workspace its visitor isn't in:
-  // the app's 404, answered with a 404, with their account's way on.
+  // A workspace's home, its overview: the command palette's field and its columns; with the palette open over it, and
+  // with Ask's panel open over it; and a workspace its visitor isn't in: the app's 404, answered with a 404, with their
+  // account's way on.
   "/[workspace]": [
-    { path: `/${workspace}`, as: "member" },
+    { path: `/${workspace}`, as: "member", heading: /^Welcome to / },
+    { path: `/${workspace}`, as: "member", state: "searching", open: "Search" },
     { path: `/${workspace}`, as: "member", state: "asking", open: "Ask" },
     {
       path: "/no-such-workspace",
