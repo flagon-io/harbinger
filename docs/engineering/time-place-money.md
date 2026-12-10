@@ -275,7 +275,7 @@ An address is structured, in its country's shape, and keeps what was typed:
   "postal_code": "80202",
   "sorting_code": null,
   "location": {
-    "point": { "type": "Point", "coordinates": [-105.0006521, 39.7527321] },
+    "point": { "latitude": 39.752732, "longitude": -105.000652 },
     "precision": "rooftop",
     "source": "person_pin"
   },
@@ -310,9 +310,11 @@ area: nothing in the core computes a territory or a tax from one.
 
 ### Coordinates and areas
 
-**A point** is WGS 84, written as a GeoJSON Point (RFC 7946), longitude first, as objects and fields' `geo_point`
-type has it: `{"type": "Point", "coordinates": [-105.0006521, 39.7527321]}`, seven decimal places at most (about a
-centimetre). Stored as `geography(Point, 4326)`. Every stored point carries its **precision** (`rooftop`, `parcel`, `street`, `locality`,
+**A point** is WGS 84 in decimal degrees, written as named fields, as objects and fields' `geo_point` type has it:
+`{"latitude": 39.752732, "longitude": -105.000652}`. Names make the order impossible to get wrong; GeoJSON's bare
+`[longitude, latitude]` pair is for shapes, and one function converts at the boundary with a map library. Six decimal
+places on the way out (about 10 centimetres): more digits say nothing about how accurate the point is, which its
+precision says. Stored as `geography(Point, 4326)`. Every stored point carries its **precision** (`rooftop`, `parcel`, `street`, `locality`,
 `postal_code`) and its **source**, and uses are gated on precision: a postal-code point is fine for a regional report
 and wrong for a route, so routing and area membership ask for `street` or better, and ask a person for a pin when it
 isn't.
