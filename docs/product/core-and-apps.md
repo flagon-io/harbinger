@@ -146,18 +146,26 @@ built ([Sequencing](#sequencing)).
 
 ### Foundation apps
 
-| App            | What it is                                                                                                                                                                          | Requires                      | Wave |
-| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------- | ---- |
-| **Contacts**   | Everyone a business talks to, people and organizations, before or without any sale: places, identifiers, profiles, duplicates and merging.                                          | —                             | 1    |
-| **Customers**  | The commercial relationship: an account, usually an organization, with its billing details, payment methods, tax IDs, currency, terms and balance, and the contacts who act for it. | Contacts                      | 1    |
-| **Catalog**    | What a business sells and buys: items and services, variants, units, prices and price lists.                                                                                        | —                             | 3    |
-| **Invoicing**  | Invoices, credit notes, payments through a payment provider, recurring billing, what's owed and paid.                                                                               | Customers, Catalog            | 3    |
-| **Scheduling** | Resources (people, rooms, equipment, vehicles), their availability, bookings and finding open slots.                                                                                | —                             | 4    |
-| **Inventory**  | Stock at locations (a warehouse, a shelf, a vehicle), its movements, counts, lots and serial numbers.                                                                               | Catalog                       | 5    |
-| **Time**       | Time worked against any record, timesheets and their approval, pay and bill rates.                                                                                                  | —                             | 4    |
-| **Agreements** | Recurring commitments to a customer: what's provided, how often and at what price, renewals and their terms.                                                                        | Customers, Catalog, Invoicing | 5    |
-| **Employees**  | The people who work for the business, distinct from members: positions, managers, employment dates, documents.                                                                      | —                             | 5    |
-| **Inbox**      | Conversations from every channel, shared or personal, assigned and answered; members' mailboxes and calendars synced.                                                               | Contacts                      | 2    |
+| App            | What it is                                                                                                                                                                                      | Requires                      | Wave |
+| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------- | ---- |
+| **Contacts**   | Everyone a business talks to, people and organizations, before or without any sale: places, identifiers, profiles, duplicates and merging.                                                      | —                             | 1    |
+| **Customers**  | The commercial relationship: an account, held by a person or an organization, with its billing details, payment methods, tax IDs, currency, terms and balance, and the contacts who act for it. | Contacts                      | 1    |
+| **Catalog**    | What a business sells and buys: items and services, variants, units, prices and price lists.                                                                                                    | —                             | 3    |
+| **Invoicing**  | Invoices, credit notes, payments through a payment provider, recurring billing, what's owed and paid.                                                                                           | Customers, Catalog            | 3    |
+| **Scheduling** | Resources (people, rooms, equipment, vehicles), their availability, bookings and finding open slots.                                                                                            | —                             | 4    |
+| **Inventory**  | Stock at locations (a warehouse, a shelf, a vehicle), its movements, counts, lots and serial numbers.                                                                                           | Catalog                       | 5    |
+| **Time**       | Time worked against any record, timesheets and their approval, pay and bill rates.                                                                                                              | —                             | 4    |
+| **Agreements** | Recurring commitments to a customer: what's provided, how often and at what price, renewals and their terms.                                                                                    | Customers, Catalog, Invoicing | 5    |
+| **Employees**  | The people who work for the business, distinct from members: positions, managers, employment dates, documents.                                                                                  | —                             | 5    |
+| **Inbox**      | Conversations from every channel, shared or personal, assigned and answered; members' mailboxes and calendars synced.                                                                           | Contacts                      | 2    |
+
+**A customer is a person as often as an organization.** A business that serves households bills people, not
+companies, so a customer is held by either kind of contact, and nothing in the flow assumes an organization: making a
+person a customer is one step, from the contact or from the first quote, job or invoice, and a person customer needs
+no roles, since its one contact holds them all. A customer keeps its places apart from its billing address (the home or
+site where work happens, several of them, each with its own notes and access instructions), and a place may outlive its
+customer when the people living there change. A household is a person customer with more people on it, under the same
+roles as a company's: one pays, another books visits.
 
 **A customer can have many people, each with their own access.** A customer is an account, and the contacts on it
 hold roles there: its admin, who manages the rest; billing, who sees invoices and pays; authorized users, who place
