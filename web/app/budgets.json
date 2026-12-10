@@ -21,13 +21,13 @@
     "/settings/appearance": 290,
     "/settings/emails": 290,
     "/settings/security": 290,
+    "/settings/security-log": 285,
     "/settings/sessions": 285,
     "/settings/sessions/[sessionId]": 285,
     "/settings/tokens": 285,
     "/settings/tokens/[tokenId]": 285,
     "/settings/tokens/new": 305,
     "/settings/workspaces": 285,
-    "/signup": 210,
-    "C:/Program Files/Git/settings/security-log": 285
+    "/signup": 210
   }
 }
