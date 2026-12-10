@@ -6,7 +6,11 @@ import { api } from "@/lib/api";
 import type { Visit, VisitEvent, VisitEventBody } from "@/lib/agreements";
 
 import { visitsPath } from "@/app/[workspace]/(workspace)/(agreements)/_agreements/data";
-import { type WriteResult, writeFailure, writeHeaders } from "@/app/[workspace]/(workspace)/(agreements)/_agreements/write-result";
+import {
+  type WriteResult,
+  writeFailure,
+  writeHeaders,
+} from "@/app/[workspace]/(workspace)/(agreements)/_agreements/write-result";
 
 // What a technician records on their day, sent exactly as the phone app's queue will replay it: each event with the
 // ID the device made (a visitevent_ TypeID), its Idempotency-Key, and when and where the device says it was done, so

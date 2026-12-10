@@ -30,9 +30,17 @@ import { api, requestTime, toSignIn, workspaceBySlug } from "@/lib/api";
 import { displayName } from "@/lib/account";
 import { signedOut } from "@/lib/result";
 
-import { agreementAt, agreementsPath, memberMap, memberName } from "@/app/[workspace]/(workspace)/(agreements)/_agreements/data";
+import {
+  agreementAt,
+  agreementsPath,
+  memberMap,
+  memberName,
+} from "@/app/[workspace]/(workspace)/(agreements)/_agreements/data";
 import { RecordHeader } from "@/app/[workspace]/(workspace)/(agreements)/_agreements/record-header";
-import { AgreementStatusBadge, VisitStatusBadge } from "@/app/[workspace]/(workspace)/(agreements)/_agreements/status-badge";
+import {
+  AgreementStatusBadge,
+  VisitStatusBadge,
+} from "@/app/[workspace]/(workspace)/(agreements)/_agreements/status-badge";
 import { historySection, summarySection, upcomingSection } from "../agreements-sections";
 import { DeleteAgreement } from "./delete-agreement";
 import { StatusActions } from "./status-actions";

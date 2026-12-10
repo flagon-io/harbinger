@@ -7,7 +7,11 @@ import { api } from "@/lib/api";
 import type { Agreement, AgreementBody, Visit } from "@/lib/agreements";
 
 import { agreementsPath, visitsPath } from "@/app/[workspace]/(workspace)/(agreements)/_agreements/data";
-import { type WriteResult, writeFailure, writeHeaders } from "@/app/[workspace]/(workspace)/(agreements)/_agreements/write-result";
+import {
+  type WriteResult,
+  writeFailure,
+  writeHeaders,
+} from "@/app/[workspace]/(workspace)/(agreements)/_agreements/write-result";
 
 // A workspace's agreements' changes: making one, changing it, pausing, resuming and cancelling it, deleting it, and
 // giving its visits to members. Every member may; the page is drawn again from the API once something changes. Each
