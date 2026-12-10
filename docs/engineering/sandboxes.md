@@ -24,8 +24,9 @@ every field that holds personal data.
 
 1. **A sandbox is a workspace,** a tenant of its own, linked to the production workspace it came from. Postgres keeps
    it apart exactly as it keeps any two workspaces apart; no rule is new ([isolation](#isolation)).
-2. **It starts as a copy of production's configuration,** every service's definitions at their published versions,
-   through the same export and import a configured app uses ([copying configuration](#copying-configuration)).
+2. **It starts as a copy of production's configuration,** the set at production's latest configuration revision,
+   through the export and import that configuration revisions already have
+   ([copying configuration](#copying-configuration)).
 3. **Data is optional, and personal data is never copied as it is.** A sandbox takes none, a sample, or all of
    production's records; every field marked sensitive is replaced by a consistent fake, and free text and files stay
    behind unless a field is marked safe to copy ([copying data](#copying-data)).
@@ -33,9 +34,9 @@ every field that holds personal data.
    sandbox's members and a list of test addresses, the rest caught where members can read them; webhooks, connectors
    and payments start off ([what never leaves](#what-never-leaves-a-sandbox)).
 5. **Changes go back as a change set,** a reviewed list of definition changes, each against the version it was made
-   from, applied in production by someone allowed to change configuration there. A conflict is shown, never
-   overwritten ([promoting](#promoting-changes)).
-6. **Promotion is undone by promotion:** a change set's reverse, back to the versions before it, since every version is
+   from, applied in production as one configuration revision by someone allowed to change configuration there. A
+   conflict is shown, never overwritten ([promoting](#promoting-changes)).
+6. **Promotion is undone by revert:** the revision before it applied again as a new one, since every revision is
    kept ([undoing a promotion](#undoing-a-promotion)).
 7. **A sandbox bills to its production workspace,** its usage counted in the same month, against the same allowance,
    cap and spend cap. Free has one sandbox, pay as you go five; sandboxes are a capacity, never a feature held back
@@ -43,14 +44,14 @@ every field that holds personal data.
 
 ## What it waits on
 
-| From                            | What this design needs                                                                                                                                                                                                                                                                                                           |
-| ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Objects and fields              | Configuration as versioned data, with every definition exportable and importable as a set, by key, with its version; the `sensitive` flag on every field and a type's own way to make a fake value (in `internal/fields`); references declared on fields, so a copy can re-point them; a "safe to copy" flag beside `sensitive`. |
-| Permissions, filters and search | Roles and permission sets as definitions that travel in a change set; the permission to change configuration and to promote; the filter language, to choose a sample.                                                                                                                                                            |
-| Workflows and notifications     | Workflows as definitions, pinned to versions, so a promoted workflow's runs already under way finish on the version they started; approvals, for a change set that needs one.                                                                                                                                                    |
-| Time, place and money           | Nothing beyond the field types: money, dates and addresses each make their own fakes.                                                                                                                                                                                                                                            |
-| The event spine                 | Change events for definitions (`definition.published`), so a sandbox can tell when production moved under it; tenants' `workspace.deleted`, which a sandbox follows when its production is deleted.                                                                                                                              |
-| Compliance                      | The sandbox registered as a store in privacy requests and retention, even though it holds no personal data as it is, so a request reaches it and confirms; legal hold on production never copied into a sandbox.                                                                                                                 |
+| From                            | What this design needs                                                                                                                                                                                                                                                                                                                                             |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Objects and fields              | Designed in [Objects and fields](objects-and-fields.md): configuration revisions, their export, import and revert, which this design uses as they are; the `sensitive` flag on every field and a type's own way to make a fake value (in `internal/fields`); references declared on fields, so a copy can re-point them; a "safe to copy" flag beside `sensitive`. |
+| Permissions, filters and search | Roles and permission sets as definitions that travel in a change set; the permission to change configuration and to promote; the filter language, to choose a sample.                                                                                                                                                                                              |
+| Workflows and notifications     | Workflows as definitions, pinned to versions, so a promoted workflow's runs already under way finish on the version they started; approvals, for a change set that needs one.                                                                                                                                                                                      |
+| Time, place and money           | Nothing beyond the field types: money, dates and addresses each make their own fakes.                                                                                                                                                                                                                                                                              |
+| The event spine                 | Change events for definitions (`definition.published`), so a sandbox can tell when production moved under it; tenants' `workspace.deleted`, which a sandbox follows when its production is deleted.                                                                                                                                                                |
+| Compliance                      | The sandbox registered as a store in privacy requests and retention, even though it holds no personal data as it is, so a request reaches it and confirms; legal hold on production never copied into a sandbox.                                                                                                                                                   |
 
 Where one of those designs settles something differently, this page changes to match it.
 
@@ -86,17 +87,18 @@ of a sandbox except production's owners and admins, as above.
 
 ## Copying configuration
 
-Every service that keeps definitions answers two internal operations, a contract every definition owner keeps, as
-every object's owner keeps bulk upsert and paged export:
+Every definition a workspace configures is kept in `objects`, by kind, and every change to them is a **configuration
+revision** ([configuration is versioned data](objects-and-fields.md#configuration-is-versioned-data)). That design
+already gives a sandbox what it needs:
 
-- **Export:** every definition it keeps for a workspace, each with its key and published version, in the format a
-  configured app's package uses (`manifest_version` 2, [installable apps](apps.md#installable-apps)).
-- **Import:** a set in that format, applied in one transaction in the service, as new versions.
+- **Export:** the set at any revision, `GET .../configuration-revisions/{configurationRevisionId}/definitions`, a page
+  at a time, in the form the import takes.
+- **Import:** a set applied as one revision, whole or not at all, with a `dry_run` that answers what would change.
+- **Revert:** the set as it was at an earlier revision, applied as a new one.
 
-Making a sandbox exports production's set from every service and imports it into the sandbox, in the order
-definitions depend on each other: objects and fields first, then pipelines, roles, views, templates, forms and
-workflows. The set exported is the sandbox's **baseline**: for each definition, the production version it began
-from. Apps installed in production are installed in the sandbox: first-party apps at the binary's version, as always;
+Making a sandbox exports production's set at its latest revision and imports it into the sandbox as the sandbox's first
+revision (`source` `import`). That production revision is the sandbox's **baseline**. Apps installed in production are
+installed in the sandbox: first-party apps at the binary's version, as always; configured apps from their packages;
 third-party apps listed, but installed only when someone in the sandbox accepts them, since an install grants an
 outside server access and that's never copied.
 
@@ -138,9 +140,10 @@ permissions.
 
 ### How copies and promotions run
 
-A copy is a job in tenants' queue ([background jobs](architecture.md#background-jobs)), which calls each service's
-export and import through its client, a page at a time, paced to the database, resumable after a restart from the
-last page it finished. Its report lists, per object, what was copied, faked, cleared and left behind. A sandbox being
+A copy is a job in tenants' queue ([background jobs](architecture.md#background-jobs)), which reads production's
+configuration and each object owner's paged export, and writes the sandbox through its import and each owner's bulk
+upsert, through their clients, a page at a time, paced to the database, resumable after a restart from the last page it
+finished. Its report lists, per object, what was copied, faked, cleared and left behind. A sandbox being
 copied is read-only until the copy finishes.
 
 ### Refreshing
@@ -169,14 +172,14 @@ A sandbox is where people try things, so what it does mustn't reach anyone who i
 
 ### The change set
 
-A **change set** is a list of definition changes, each naming its definition by key, the production version it was
-made from (its base), and what changes: added, changed (to the content of the sandbox's version) or archived.
-`tenants` works it out from the sandbox's definitions against its baseline, and a member can pick which changes go
+A **change set** is the difference between the sandbox's configuration and its baseline: a list of changes in the
+configuration revision's own form (create, update or archive a definition), each also naming the version production
+had at the baseline (its base). `tenants` works it out by exporting both sets, and a member can pick which changes go
 into it, with what each depends on brought along (a view can't go without the field it shows).
 
-A change set is also a file: exported in the configured-app package format, it can be kept beside a business's own
-code, reviewed as a diff, and applied to another workspace whose versions match its bases, so a chain (one sandbox
-to try, another to test, then production) works with the same file.
+A change set is also a file, in the same form: it can be kept beside a business's own code, reviewed as a diff, and
+applied to another workspace whose versions match its bases, so a chain (one sandbox to try, another to test, then
+production) works with the same file.
 
 ### Reviewing it
 
@@ -187,27 +190,23 @@ approval, through approvals, and on a fresh second factor (step-up).
 
 ### Applying it
 
-Applying runs as a job, as the person who applied it, in the same dependency order the copy uses. Each service's import
-checks every change's base against production's current version first:
+Applying is one configuration revision in production, as the person who applied it, with its message naming the
+sandbox and the change set. Before it's written, every change's base is checked against production's current version:
 
-- **The same:** applied, as a new version of the definition.
-- **Different:** a **conflict.** Production changed the definition since the sandbox's baseline, and the change set
-  stops before applying anything to that service, listing every conflict with both versions. It's resolved in the
-  sandbox (refreshed, or changed again on top of production's version), never by overwriting production.
+- **All the same:** the revision is written, whole, by the rules every configuration change follows
+  ([changing a field](objects-and-fields.md#changing-a-field)): a changed type refused, a removed field archived with
+  its values kept.
+- **Any different:** a **conflict.** Production changed a definition since the sandbox's baseline, and nothing is
+  applied; every conflict is listed with both versions. It's resolved in the sandbox (refreshed, or changed again on
+  top of production's version), never by overwriting production.
 
-Each service applies its part in one transaction, so a service's definitions are never half changed. Across services,
-the job records each step it finished, so a failure resumes where it stopped and the change set shows which services
-have it. Changes that need data to move with them (a new required field needs a default, an archived field's values
-stay as they are) follow the rule every definition change follows: expand, then contract, never a change that breaks
-records already stored.
-
-Runs already under way (a workflow halfway through) finish on the version they started; new runs take the new one.
+A revision is applied whole or not at all, so production's configuration is never half changed. Runs already under
+way (a workflow halfway through) finish on the revision they started; new runs take the new one.
 
 ### Undoing a promotion
 
-Every version is kept, so a change set's reverse is another change set: each definition back to the version it had
-before. It's proposed and applied the same way, and it conflicts, as any change set does, with whatever changed
-production since.
+Every revision is kept, so undoing a promotion is a revert to the revision before it, applied as a new revision. It's
+proposed and applied the same way, and it conflicts, as any change set does, with whatever changed production since.
 
 ## Releases and the preview channel
 
@@ -238,13 +237,13 @@ A sandbox is billed to its production workspace:
 
 ## The tables
 
-| Table                       | Kept                                                                                                  |
-| --------------------------- | ----------------------------------------------------------------------------------------------------- |
-| `tenants.workspaces`        | Gains `parent_id`, null for every workspace that isn't a sandbox.                                     |
-| `tenants.sandboxes`         | Each sandbox: its baseline (definition keys and versions), its data choice, when it was last copied.  |
-| `tenants.change_sets`       | Each change set: its changes and their bases, its state, who proposed and applied it, each step done. |
-| `tenants.sandbox_copies`    | Each copy's progress and its report.                                                                  |
-| `messaging.caught_messages` | Messages a sandbox didn't send, kept a week.                                                          |
+| Table                       | Kept                                                                                                             |
+| --------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `tenants.workspaces`        | Gains `parent_id`, null for every workspace that isn't a sandbox.                                                |
+| `tenants.sandboxes`         | Each sandbox: its baseline (definition keys and versions), its data choice, when it was last copied.             |
+| `tenants.change_sets`       | Each change set: its changes and their bases, its state, who proposed and applied it, its revision once applied. |
+| `tenants.sandbox_copies`    | Each copy's progress and its report.                                                                             |
+| `messaging.caught_messages` | Messages a sandbox didn't send, kept a week.                                                                     |
 
 `tenants.change_sets` is tenant-owned by the production workspace it's applied to; the others by the sandbox.
 
@@ -260,26 +259,24 @@ and a second, unrelated workspace.
 | Nothing personal crosses | After a full copy, no value of a sensitive field, long text or file from production is anywhere in the sandbox's schemas.                    |
 | Fakes are consistent     | The same value in production maps to the same fake across records and objects, and two copies use unrelated fakes.                           |
 | Nothing leaves           | A workflow in a sandbox emailing an outside address is caught; a copied webhook doesn't fire; no secret exists in the sandbox's tables.      |
-| Promotion                | A change set applies exactly its changes; one whose base production has since changed stops before that service, naming the conflict.        |
-| Resuming                 | A copy or a promotion killed at any step resumes and finishes with the same result as one that wasn't.                                       |
-| Undo                     | A change set's reverse returns every definition to its version before.                                                                       |
+| Promotion                | A change set applies exactly its changes; one whose base production has since changed applies nothing, naming the conflict.                  |
+| Resuming                 | A copy killed at any step resumes and finishes with the same result as one that wasn't; a promotion is one revision or none.                 |
+| Undo                     | Reverting a promotion's revision returns every definition to its version before.                                                             |
 | Billing                  | A sandbox's usage appears in production's month, against production's allowance, and a sandbox can't be given one of its own.                |
 
 ## Delivery plan
 
 Each is one pull request, with its tests. What's needed early ships with the definitions it concerns, years ahead of
-the sandboxes themselves: the export and import contract with the first definitions in wave 0, as configured apps need
-it in wave 1; the safe-to-copy flag and each type's fake with `internal/fields`.
+the sandboxes themselves: configuration revisions' export and import, which objects and fields already brings in wave 0; the safe-to-copy flag and each type's fake with `internal/fields`.
 
 1. `docs(engineering): design sandboxes`: this page.
 2. `feat(fields)`: each type's fake and the safe-to-copy flag, with the first field types.
-3. `feat(definitions)`: the export and import contract every definition owner keeps, with the first definitions.
-4. `feat(tenants)`: sandboxes: `parent_id`, making one from configuration, membership from production, the app's band.
-5. `feat(messaging)`: sandboxes' sending rules and caught messages; webhooks, connectors and payments off in sandboxes.
-6. `feat(tenants)`: copying data: samples and full copies, anonymized, with the copy's report; refreshing.
-7. `feat(tenants)`: change sets: working them out, proposing, reviewing, applying with conflicts, undoing, and as files.
-8. `feat(tenants)`: billing sandboxes to production, their limits by plan, and pausing idle ones.
-9. `feat(server)`: release flags and the preview channel.
+3. `feat(tenants)`: sandboxes: `parent_id`, making one from configuration, membership from production, the app's band.
+4. `feat(messaging)`: sandboxes' sending rules and caught messages; webhooks, connectors and payments off in sandboxes.
+5. `feat(tenants)`: copying data: samples and full copies, anonymized, with the copy's report; refreshing.
+6. `feat(tenants)`: change sets: working them out, proposing, reviewing, applying with conflicts, undoing, and as files.
+7. `feat(tenants)`: billing sandboxes to production, their limits by plan, and pausing idle ones.
+8. `feat(server)`: release flags and the preview channel.
 
 ## Decided, and when to revisit
 
