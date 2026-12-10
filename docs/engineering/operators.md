@@ -462,9 +462,9 @@ operator's roles and no operation outside it does.
 | `POST /operator-sessions`, `DELETE /operator-sessions/current`                           | identity    | Any operator        |
 | `POST /operator/confirmations`                                                           | identity    | Any operator        |
 | `GET /operator/people`, `GET /operator/people/{userId}`                                  | identity    | support             |
-| `GET /operator/people/{userId}/sessions`, `DELETE …/sessions`                            | identity    | support             |
+| `GET`, `DELETE /operator/people/{userId}/sessions`, `DELETE …/sessions/{sessionId}`      | identity    | support             |
 | `POST /operator/people/{userId}/locks`, `DELETE /operator/people/{userId}/locks/current` | identity    | support, admin      |
-| `GET /operator/workspaces`, `GET /operator/workspaces/{workspaceId}`                     | tenants     | support             |
+| `GET /operator/workspaces`, `GET /operator/workspaces/{workspaceId}`                     | tenants     | support, billing    |
 | `GET`, `POST /operator/workspaces/{workspaceId}/complimentary-grants`                    | tenants     | billing             |
 | `PATCH /operator/workspaces/{workspaceId}/complimentary-grants/{grantId}`                | tenants     | billing             |
 | `POST /operator/workspaces/{workspaceId}/accesses`                                       | tenants     | support             |
@@ -527,17 +527,14 @@ Postgres:
 ## Delivery plan
 
 Each a pull request, with its tests, in this order; the open-work items are
-[the console](open-work.md#the-operators-console), then [complimentary capacity in it](open-work.md#complimentary-capacity-in-the-console),
+[complimentary capacity in the console](open-work.md#complimentary-capacity-in-the-console), [the rest of the console](open-work.md#the-rest-of-the-operators-console),
 then [deals](open-work.md#deals).
 
-1. `feat(identity)`: passkeys and security keys for every account, in the product's settings. The console needs them;
-   so do people.
-2. `feat(identity)`: `identity.operators`, `harbinger operators`, the operator session, confirmations, and
-   `auth.Operator`, with the `/operator/` check and the deny-list test.
-3. `feat(securitylog)`: the `operator` actor and `securitylog.operator_events`.
-4. `feat(sudo)`: `web/sudo`, its target, Fly apps, the gate and its settings, signing in, tenants' workspace directory,
-   finding people and workspaces, a person's and a workspace's pages read-only, the operator log.
-5. `feat(identity)`: revoking sessions, locking and unlocking, resending account email.
+Built: passkeys and security keys for every account; `identity.operators`, `harbinger operators`, the operator
+session, confirmations and `auth.Operator`; the `operator` actor and the operator log; and `web/sudo` behind its gate,
+with tenants' workspace directory, finding people and workspaces, their pages, revoking sessions, and locking and
+unlocking accounts. Next:
+
 6. `feat(tenants)`: complimentary grants, their table, operations and lapse job, the console's controls, the owners'
    note, and the command's `--reason` and `--until`.
 7. `feat(tenants)`: accesses, the owners' consent, and viewing a workspace.

@@ -219,6 +219,14 @@ type TenantsWorkspaceAccessToken struct {
 	RevokedAt  pgtype.Timestamptz
 }
 
+type TenantsWorkspaceDirectory struct {
+	ID        uuid.UUID
+	Slug      string
+	Name      string
+	CreatedAt time.Time
+	Domains   []string
+}
+
 type TenantsWorkspaceTally struct {
 	ID        uuid.UUID
 	Delta     int32

@@ -112,6 +112,9 @@ var postsWithoutKeys = map[string]bool{
 	// Its answer is a stream, the assistant's reply as it's written, which a key can't keep to replay; and a retry is
 	// another message in the conversation, the person's to send, counted against their limit.
 	"create-conversation-message": true,
+	// Locking a locked account leaves it as it was, and the operator's confirmation it takes is good once: a retry
+	// asks for another.
+	"create-operator-person-lock": true,
 	// Its answer carries a session's token, which a key would keep, to replay; and a retried sign-in is harmless: it
 	// starts another session.
 	"create-session": true,
@@ -234,6 +237,8 @@ var (
 	// (/workspaces/{workspaceId}/ai-policy) and its one setup plan (/workspaces/{workspaceId}/setup-plan), and the
 	// operators' console's own operations (/operator/people), which are its namespace, not a collection.
 	singletons = []string{"me", "current", "password", "sso-connection", "ai-policy", "setup-plan", "operator"}
+	// irregularPlurals are plural nouns that don't end in s.
+	irregularPlurals = []string{"people"}
 )
 
 // checkPath: plural kebab-case nouns, and placeholders in camelCase, the resource's name plus Id ({noteId}).
@@ -250,7 +255,7 @@ func checkPath(t *testing.T, path string) {
 			}
 		case !kebab.MatchString(seg):
 			t.Errorf("%s: segment %q isn't kebab-case", path, seg)
-		case !strings.HasSuffix(seg, "s") && !slices.Contains(singletons, seg):
+		case !strings.HasSuffix(seg, "s") && !slices.Contains(singletons, seg) && !slices.Contains(irregularPlurals, seg):
 			t.Errorf("%s: segment %q isn't a plural noun", path, seg)
 		}
 	}

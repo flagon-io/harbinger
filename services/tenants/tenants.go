@@ -175,6 +175,7 @@ func (s *Service) Register(api huma.API) {
 		Description: "What a workspace may do, and how much: its plan, where the installation bills, and its " +
 			"entitlements, which every check asks."})
 	s.registerPlans(api, []string{"Plans"})
+	s.registerOperators(api)
 	api.OpenAPI().Tags = append(api.OpenAPI().Tags, &huma.Tag{Name: "Single sign-on",
 		Description: "A workspace's connection to its identity provider, by OpenID Connect or SAML 2.0: people at its " +
 			"verified domains sign in through it, and its owners may require it of every member."})

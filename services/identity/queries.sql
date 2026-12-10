@@ -58,9 +58,11 @@ VALUES (@token_hash, @user_id, @method, @expires_at, sqlc.narg(sign_in_workspace
 RETURNING *;
 
 -- name: LiveSession :one
--- A session by its token's hash, while it lives: before its end, and used within the idle limit.
+-- A session by its token's hash, while it lives: before its end, and used within the idle limit, of an account that
+-- isn't locked.
 SELECT * FROM identity.sessions
-WHERE token_hash = @token_hash AND expires_at > now() AND last_seen_at > @idle_since;
+WHERE token_hash = @token_hash AND expires_at > now() AND last_seen_at > @idle_since
+  AND NOT EXISTS (SELECT 1 FROM identity.users u WHERE u.id = user_id AND u.locked_at IS NOT NULL);
 
 -- name: TouchSession :exec
 -- Marks it used, at most once a minute (every request reads the session, few need to write it), and rolls its end
@@ -193,6 +195,7 @@ RETURNING *;
 WITH found AS (
   SELECT t.id, t.user_id, t.scopes, t.created_at, t.expires_at FROM identity.personal_access_tokens t
   WHERE t.token_hash = @token_hash AND t.revoked_at IS NULL AND (t.expires_at IS NULL OR t.expires_at > now())
+    AND NOT EXISTS (SELECT 1 FROM identity.users u WHERE u.id = t.user_id AND u.locked_at IS NOT NULL)
 ), touched AS (
   UPDATE identity.personal_access_tokens u SET last_used_at = now()
   FROM found
@@ -567,7 +570,8 @@ RETURNING *;
 SELECT s.*, o.roles
 FROM identity.operator_sessions s
 JOIN identity.operators o ON o.user_id = s.user_id AND (o.expires_at IS NULL OR o.expires_at > now())
-WHERE s.token_hash = @token_hash AND s.expires_at > now() AND s.last_seen_at > @idle_since;
+WHERE s.token_hash = @token_hash AND s.expires_at > now() AND s.last_seen_at > @idle_since
+  AND NOT EXISTS (SELECT 1 FROM identity.users u WHERE u.id = s.user_id AND u.locked_at IS NOT NULL);
 
 -- name: TouchOperatorSession :exec
 UPDATE identity.operator_sessions SET last_seen_at = now() WHERE id = @id;
@@ -591,3 +595,37 @@ RETURNING digest, session_data, (expires_at > now())::boolean AS live;
 -- name: DeleteExpiredOperatorConfirmations :exec
 DELETE FROM identity.operator_confirmations
 WHERE id IN (SELECT id FROM identity.operator_confirmations WHERE expires_at <= now() ORDER BY expires_at LIMIT 100);
+
+-- name: UserLockedAt :one
+-- When a person's account was locked, null while it isn't: no row without an account.
+SELECT locked_at FROM identity.users WHERE id = @id;
+
+-- name: OperatorPerson :one
+-- A person as an operator sees them: their name, when they joined, whether they're locked, and how many passkeys
+-- they have.
+SELECT u.id, u.name, u.created_at, u.locked_at,
+       (SELECT count(*) FROM identity.passkeys p WHERE p.user_id = u.id)::bigint AS passkeys
+FROM identity.users u WHERE u.id = @id;
+
+-- name: OperatorPeople :many
+-- The people with these IDs, as the operator search shows them: their name, primary address, when they joined and
+-- whether they're locked.
+SELECT u.id, u.name, u.created_at, u.locked_at, e.email
+FROM identity.users u
+JOIN identity.emails e ON e.user_id = u.id AND e.is_primary
+WHERE u.id = ANY (@ids::uuid[])
+ORDER BY u.id;
+
+-- name: SetUserLocked :exec
+-- Locks a person's account (locked true), from now unless it's locked already, or unlocks it.
+UPDATE identity.users
+SET locked_at = CASE WHEN @locked::boolean THEN coalesce(locked_at, now()) ELSE NULL END
+WHERE id = @user_id;
+
+-- name: DeleteUserSessionCount :execrows
+-- One of a person's sessions, by its ID, saying whether there was one.
+DELETE FROM identity.sessions WHERE id = @id AND user_id = @user_id;
+
+-- name: DeleteUserSessionsCount :execrows
+-- Every one of a person's sessions, saying how many there were.
+DELETE FROM identity.sessions WHERE user_id = @user_id;

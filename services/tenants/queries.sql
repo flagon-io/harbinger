@@ -999,3 +999,25 @@ ORDER BY id;
 UPDATE tenants.legal_holds SET released_by = @released_by, released_at = now()
 WHERE tenant_id = current_setting('app.tenant_id')::uuid AND id = @id AND released_at IS NULL
 RETURNING *;
+
+
+-- The workspace directory (operators.go): what finds a workspace for the operators' search.
+
+-- name: SearchDirectory :many
+-- The workspaces this finds, by their ID, their slug or a verified domain exactly, or their name's start (however
+-- it's cased), by ID, a page at a time: those after the cursor's (keyset pagination).
+SELECT id, slug, name, created_at FROM tenants.workspace_directory
+WHERE (id = sqlc.narg(id)::uuid OR slug = lower(@query) OR lower(@query) = ANY (domains)
+       OR lower(name) LIKE replace(replace(replace(lower(@query), '\', '\'), '%', '\%'), '_', '\_') || '%')
+  AND (sqlc.narg(after)::uuid IS NULL OR id > sqlc.narg(after)::uuid)
+ORDER BY id
+LIMIT @row_limit;
+
+-- name: OperatorWorkspace :one
+-- The transaction's workspace, as an operator sees it: with how many members it has.
+SELECT w.*, (SELECT count(*) FROM tenants.memberships m WHERE m.tenant_id = w.id)::bigint AS members
+FROM tenants.workspaces w WHERE w.id = tenants.current_tenant();
+
+-- name: VerifiedDomains :many
+-- The transaction's workspace's domains, each with when it was verified, by name.
+SELECT domain, verified_at FROM tenants.domains WHERE tenant_id = tenants.current_tenant() ORDER BY domain;

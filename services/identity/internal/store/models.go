@@ -196,4 +196,5 @@ type IdentityUser struct {
 	ID        uuid.UUID
 	Name      *string
 	CreatedAt time.Time
+	LockedAt  *time.Time
 }

@@ -155,6 +155,12 @@ const (
 	OperatorGranted      = "operator.granted"
 	OperatorRolesChanged = "operator.roles_changed"
 	OperatorRevoked      = "operator.revoked"
+	// SessionsRevoked, AccountLocked and AccountUnlocked are an operator ending a person's sessions, one or every one
+	// (the session_id subject says which), locking their account so nothing signs in to it, or unlocking it: in their
+	// own log, the operator as the actor.
+	SessionsRevoked = "account.sessions_revoked"
+	AccountLocked   = "account.locked"
+	AccountUnlocked = "account.unlocked"
 	// AccountExported is a person downloading everything their account holds.
 	AccountExported = "account.exported"
 	// AccountDeleted is a person deleting their account. Their log outlives it, holding no personal data, and no one
@@ -334,6 +340,7 @@ var subjectPrefixes = map[string]string{
 	"invitation_id":           typeid.InvitationID{}.Prefix(),
 	"member_id":               typeid.UserID{}.Prefix(),
 	"passkey_id":              typeid.PasskeyID{}.Prefix(),
+	"session_id":              typeid.SessionID{}.Prefix(),
 	"user_id":                 typeid.UserID{}.Prefix(),
 	"team_id":                 typeid.TeamID{}.Prefix(),
 	"token_family_id":         typeid.TokenFamilyID{}.Prefix(),

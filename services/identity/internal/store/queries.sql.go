@@ -538,13 +538,18 @@ func (q *Queries) CreateUnverifiedEmail(ctx context.Context, arg CreateUnverifie
 
 const createUser = `-- name: CreateUser :one
 INSERT INTO identity.users DEFAULT VALUES
-RETURNING id, name, created_at
+RETURNING id, name, created_at, locked_at
 `
 
 func (q *Queries) CreateUser(ctx context.Context) (IdentityUser, error) {
 	row := q.db.QueryRow(ctx, createUser)
 	var i IdentityUser
-	err := row.Scan(&i.ID, &i.Name, &i.CreatedAt)
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.CreatedAt,
+		&i.LockedAt,
+	)
 	return i, err
 }
 
@@ -823,6 +828,24 @@ func (q *Queries) DeleteUserSession(ctx context.Context, arg DeleteUserSessionPa
 	return err
 }
 
+const deleteUserSessionCount = `-- name: DeleteUserSessionCount :execrows
+DELETE FROM identity.sessions WHERE id = $1 AND user_id = $2
+`
+
+type DeleteUserSessionCountParams struct {
+	ID     uuid.UUID
+	UserID uuid.UUID
+}
+
+// One of a person's sessions, by its ID, saying whether there was one.
+func (q *Queries) DeleteUserSessionCount(ctx context.Context, arg DeleteUserSessionCountParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteUserSessionCount, arg.ID, arg.UserID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const deleteUserSessions = `-- name: DeleteUserSessions :exec
 DELETE FROM identity.sessions WHERE user_id = $1
 `
@@ -831,6 +854,19 @@ DELETE FROM identity.sessions WHERE user_id = $1
 func (q *Queries) DeleteUserSessions(ctx context.Context, userID uuid.UUID) error {
 	_, err := q.db.Exec(ctx, deleteUserSessions, userID)
 	return err
+}
+
+const deleteUserSessionsCount = `-- name: DeleteUserSessionsCount :execrows
+DELETE FROM identity.sessions WHERE user_id = $1
+`
+
+// Every one of a person's sessions, saying how many there were.
+func (q *Queries) DeleteUserSessionsCount(ctx context.Context, userID uuid.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteUserSessionsCount, userID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const deleteUserUnverifiedEmails = `-- name: DeleteUserUnverifiedEmails :exec
@@ -1097,6 +1133,7 @@ SELECT s.id, s.token_hash, s.user_id, s.passkey_id, s.created_at, s.last_seen_at
 FROM identity.operator_sessions s
 JOIN identity.operators o ON o.user_id = s.user_id AND (o.expires_at IS NULL OR o.expires_at > now())
 WHERE s.token_hash = $1 AND s.expires_at > now() AND s.last_seen_at > $2
+  AND NOT EXISTS (SELECT 1 FROM identity.users u WHERE u.id = s.user_id AND u.locked_at IS NOT NULL)
 `
 
 type LiveOperatorSessionParams struct {
@@ -1137,6 +1174,7 @@ const livePersonalAccessToken = `-- name: LivePersonalAccessToken :one
 WITH found AS (
   SELECT t.id, t.user_id, t.scopes, t.created_at, t.expires_at FROM identity.personal_access_tokens t
   WHERE t.token_hash = $1 AND t.revoked_at IS NULL AND (t.expires_at IS NULL OR t.expires_at > now())
+    AND NOT EXISTS (SELECT 1 FROM identity.users u WHERE u.id = t.user_id AND u.locked_at IS NOT NULL)
 ), touched AS (
   UPDATE identity.personal_access_tokens u SET last_used_at = now()
   FROM found
@@ -1171,6 +1209,7 @@ func (q *Queries) LivePersonalAccessToken(ctx context.Context, tokenHash []byte)
 const liveSession = `-- name: LiveSession :one
 SELECT id, token_hash, user_id, method, created_at, last_seen_at, expires_at, sign_in_workspace_id FROM identity.sessions
 WHERE token_hash = $1 AND expires_at > now() AND last_seen_at > $2
+  AND NOT EXISTS (SELECT 1 FROM identity.users u WHERE u.id = user_id AND u.locked_at IS NOT NULL)
 `
 
 type LiveSessionParams struct {
@@ -1178,7 +1217,8 @@ type LiveSessionParams struct {
 	IdleSince time.Time
 }
 
-// A session by its token's hash, while it lives: before its end, and used within the idle limit.
+// A session by its token's hash, while it lives: before its end, and used within the idle limit, of an account that
+// isn't locked.
 func (q *Queries) LiveSession(ctx context.Context, arg LiveSessionParams) (IdentitySession, error) {
 	row := q.db.QueryRow(ctx, liveSession, arg.TokenHash, arg.IdleSince)
 	var i IdentitySession
@@ -1408,6 +1448,79 @@ func (q *Queries) NotificationRoutes(ctx context.Context, userID uuid.UUID) ([]N
 		return nil, err
 	}
 	return items, nil
+}
+
+const operatorPeople = `-- name: OperatorPeople :many
+SELECT u.id, u.name, u.created_at, u.locked_at, e.email
+FROM identity.users u
+JOIN identity.emails e ON e.user_id = u.id AND e.is_primary
+WHERE u.id = ANY ($1::uuid[])
+ORDER BY u.id
+`
+
+type OperatorPeopleRow struct {
+	ID        uuid.UUID
+	Name      *string
+	CreatedAt time.Time
+	LockedAt  *time.Time
+	Email     string
+}
+
+// The people with these IDs, as the operator search shows them: their name, primary address, when they joined and
+// whether they're locked.
+func (q *Queries) OperatorPeople(ctx context.Context, ids []uuid.UUID) ([]OperatorPeopleRow, error) {
+	rows, err := q.db.Query(ctx, operatorPeople, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []OperatorPeopleRow
+	for rows.Next() {
+		var i OperatorPeopleRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.CreatedAt,
+			&i.LockedAt,
+			&i.Email,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const operatorPerson = `-- name: OperatorPerson :one
+SELECT u.id, u.name, u.created_at, u.locked_at,
+       (SELECT count(*) FROM identity.passkeys p WHERE p.user_id = u.id)::bigint AS passkeys
+FROM identity.users u WHERE u.id = $1
+`
+
+type OperatorPersonRow struct {
+	ID        uuid.UUID
+	Name      *string
+	CreatedAt time.Time
+	LockedAt  *time.Time
+	Passkeys  int64
+}
+
+// A person as an operator sees them: their name, when they joined, whether they're locked, and how many passkeys
+// they have.
+func (q *Queries) OperatorPerson(ctx context.Context, id uuid.UUID) (OperatorPersonRow, error) {
+	row := q.db.QueryRow(ctx, operatorPerson, id)
+	var i OperatorPersonRow
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.CreatedAt,
+		&i.LockedAt,
+		&i.Passkeys,
+	)
+	return i, err
 }
 
 const operatorSession = `-- name: OperatorSession :one
@@ -1867,6 +1980,23 @@ func (q *Queries) SetPrimaryEmail(ctx context.Context, arg SetPrimaryEmailParams
 	return i, err
 }
 
+const setUserLocked = `-- name: SetUserLocked :exec
+UPDATE identity.users
+SET locked_at = CASE WHEN $1::boolean THEN coalesce(locked_at, now()) ELSE NULL END
+WHERE id = $2
+`
+
+type SetUserLockedParams struct {
+	Locked bool
+	UserID uuid.UUID
+}
+
+// Locks a person's account (locked true), from now unless it's locked already, or unlocks it.
+func (q *Queries) SetUserLocked(ctx context.Context, arg SetUserLockedParams) error {
+	_, err := q.db.Exec(ctx, setUserLocked, arg.Locked, arg.UserID)
+	return err
+}
+
 const setUserName = `-- name: SetUserName :exec
 UPDATE identity.users SET name = $1 WHERE id = $2
 `
@@ -2272,6 +2402,18 @@ func (q *Queries) UserIDsAfter(ctx context.Context, arg UserIDsAfterParams) ([]u
 		return nil, err
 	}
 	return items, nil
+}
+
+const userLockedAt = `-- name: UserLockedAt :one
+SELECT locked_at FROM identity.users WHERE id = $1
+`
+
+// When a person's account was locked, null while it isn't: no row without an account.
+func (q *Queries) UserLockedAt(ctx context.Context, id uuid.UUID) (*time.Time, error) {
+	row := q.db.QueryRow(ctx, userLockedAt, id)
+	var locked_at *time.Time
+	err := row.Scan(&locked_at)
+	return locked_at, err
 }
 
 const userPasskey = `-- name: UserPasskey :one

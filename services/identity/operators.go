@@ -287,6 +287,10 @@ func (s *Service) createOperatorSession(ctx context.Context, in *createOperatorS
 		if err != nil {
 			return err
 		}
+		if locked, err := q.UserLockedAt(ctx, used); err != nil || locked != nil {
+			refused = err == nil
+			return err
+		}
 		if op, err = operatorOf(ctx, q, row); err != nil {
 			return err
 		}

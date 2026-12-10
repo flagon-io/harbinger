@@ -2374,6 +2374,43 @@ func (q *Queries) Members(ctx context.Context, arg MembersParams) ([]MembersRow,
 	return items, nil
 }
 
+const operatorWorkspace = `-- name: OperatorWorkspace :one
+SELECT w.id, w.slug, w.name, w.created_at, w.plan, w.plan_status, w.complimentary, w.sso_required, w.max_token_lifetime, (SELECT count(*) FROM tenants.memberships m WHERE m.tenant_id = w.id)::bigint AS members
+FROM tenants.workspaces w WHERE w.id = tenants.current_tenant()
+`
+
+type OperatorWorkspaceRow struct {
+	ID               uuid.UUID
+	Slug             string
+	Name             string
+	CreatedAt        time.Time
+	Plan             string
+	PlanStatus       string
+	Complimentary    *string
+	SsoRequired      bool
+	MaxTokenLifetime pgtype.Interval
+	Members          int64
+}
+
+// The transaction's workspace, as an operator sees it: with how many members it has.
+func (q *Queries) OperatorWorkspace(ctx context.Context) (OperatorWorkspaceRow, error) {
+	row := q.db.QueryRow(ctx, operatorWorkspace)
+	var i OperatorWorkspaceRow
+	err := row.Scan(
+		&i.ID,
+		&i.Slug,
+		&i.Name,
+		&i.CreatedAt,
+		&i.Plan,
+		&i.PlanStatus,
+		&i.Complimentary,
+		&i.SsoRequired,
+		&i.MaxTokenLifetime,
+		&i.Members,
+	)
+	return i, err
+}
+
 const overlappingClaims = `-- name: OverlappingClaims :many
 SELECT id, tenant_id, domain, token FROM tenants.domains
 WHERE tenant_id <> tenants.current_tenant() AND verified_at IS NOT NULL
@@ -3150,6 +3187,63 @@ func (q *Queries) SSOSlugWorkspace(ctx context.Context, slug string) (uuid.UUID,
 	var id uuid.UUID
 	err := row.Scan(&id)
 	return id, err
+}
+
+const searchDirectory = `-- name: SearchDirectory :many
+
+SELECT id, slug, name, created_at FROM tenants.workspace_directory
+WHERE (id = $1::uuid OR slug = lower($2) OR lower($2) = ANY (domains)
+       OR lower(name) LIKE replace(replace(replace(lower($2), '\', '\'), '%', '\%'), '_', '\_') || '%')
+  AND ($3::uuid IS NULL OR id > $3::uuid)
+ORDER BY id
+LIMIT $4
+`
+
+type SearchDirectoryParams struct {
+	ID       *uuid.UUID
+	Query    string
+	After    *uuid.UUID
+	RowLimit int32
+}
+
+type SearchDirectoryRow struct {
+	ID        uuid.UUID
+	Slug      string
+	Name      string
+	CreatedAt time.Time
+}
+
+// The workspace directory (operators.go): what finds a workspace for the operators' search.
+// The workspaces this finds, by their ID, their slug or a verified domain exactly, or their name's start (however
+// it's cased), by ID, a page at a time: those after the cursor's (keyset pagination).
+func (q *Queries) SearchDirectory(ctx context.Context, arg SearchDirectoryParams) ([]SearchDirectoryRow, error) {
+	rows, err := q.db.Query(ctx, searchDirectory,
+		arg.ID,
+		arg.Query,
+		arg.After,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []SearchDirectoryRow
+	for rows.Next() {
+		var i SearchDirectoryRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Slug,
+			&i.Name,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const setComplimentary = `-- name: SetComplimentary :one
@@ -4067,6 +4161,36 @@ func (q *Queries) UseSCIMToken(ctx context.Context, tokenHash []byte) (uuid.UUID
 	var id uuid.UUID
 	err := row.Scan(&id)
 	return id, err
+}
+
+const verifiedDomains = `-- name: VerifiedDomains :many
+SELECT domain, verified_at FROM tenants.domains WHERE tenant_id = tenants.current_tenant() ORDER BY domain
+`
+
+type VerifiedDomainsRow struct {
+	Domain     string
+	VerifiedAt pgtype.Timestamptz
+}
+
+// The transaction's workspace's domains, each with when it was verified, by name.
+func (q *Queries) VerifiedDomains(ctx context.Context) ([]VerifiedDomainsRow, error) {
+	rows, err := q.db.Query(ctx, verifiedDomains)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []VerifiedDomainsRow
+	for rows.Next() {
+		var i VerifiedDomainsRow
+		if err := rows.Scan(&i.Domain, &i.VerifiedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const verifyDomain = `-- name: VerifyDomain :one

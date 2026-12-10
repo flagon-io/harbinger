@@ -19,14 +19,17 @@ off in the same pull request.
 The plans in [Pricing](../product/pricing.md) promise things the platform doesn't do yet. Each is part of billing, so
 it's listed under [Billing](go-live.md#billing) in Before real users.
 
-### The operators' console
+### The rest of the operators' console
 
-Build the rest of [the design](operators.md) on the operators identity has (`harbinger operators`, their sessions,
-confirmations and `auth.Operator`, behind the gate the API checks, writing the operator log and acting as the
-`operator` actor): `web/sudo` at `sudo.<domain>`: finding people and workspaces, their pages, revoking sessions,
-locking accounts. Its delivery plan is [on the page](operators.md#delivery-plan), steps 4 and 5. Every test with two workspaces.
+The console ([the design](operators.md)) finds people and workspaces, shows their pages, revokes sessions, and locks
+and unlocks accounts. What's left of it: operator rate limits (600 reads, 60 actions and 120 searches an hour, past
+them 429 and an entry in the operator log); managing operators from the console (`POST`, `PATCH`, `DELETE
+/operator/operators/{userId}`, admins); revealing a whole address as its own logged step; resending a sign-in code's
+or a verification's email; a person's sign-ins, second factors and security log; and accesses, the owners' consent to
+let support see a workspace's content ([delivery plan](operators.md#delivery-plan), step 7). Deployed installs gate it
+by a closed network until an identity-aware proxy stands in front of it ([deployment](deployment.md)).
 
-**Waits on:** nothing; it comes before the two items below.
+**Waits on:** nothing.
 
 ### Complimentary capacity in the console
 
@@ -34,7 +37,7 @@ Make `harbinger complimentary` first-class ([complimentary capacity](operators.m
 `tenants.complimentary_grants` with a reason, an optional end it lapses at by the clock, and who granted it; the lapse
 job; the console's controls; the note on owners' Billing page; and the command's `--reason` and `--until`.
 
-**Waits on:** the operators' console.
+**Waits on:** nothing.
 
 ### Deals
 
