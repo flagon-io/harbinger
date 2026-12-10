@@ -239,7 +239,10 @@ Harbinger's apps (a CRM, an ERP, and whatever else a business needs) are **first
 Harbinger workspace, through the same manifest, listing and installation as anyone's, and labelled "by Harbinger".
 Everyone else's are **third-party apps**. **Foundation apps** are first-party apps others require, what
 [universal capabilities](../product/universal-capabilities.md#three-tiers) calls building blocks. What any app can do
-comes from what its manifest declares, and how it's reached comes from where its code runs.
+comes from what its manifest declares, and how it's reached comes from where its code runs. Which apps we make, and
+what's core rather than an app, is [Core and apps](../product/core-and-apps.md); this is how they're published and
+installed, and [what they may do that others can't](../product/core-and-apps.md#what-first-party-apps-may-do-that-others-cant)
+holds here too.
 
 ### Where their code runs
 
