@@ -36,6 +36,7 @@ type ListingCategory struct {
 	Name     string `json:"name" doc:"Its name." example:"Sales"`
 	Summary  string `json:"summary" doc:"What its apps are for, in a line." example:"From the first conversation to the signed deal."`
 	Listings int    `json:"listings" doc:"How many listings the catalog shows in it." example:"5"`
+	position int
 }
 
 // Publisher is who's behind a listed app, as the catalog shows them.
@@ -88,8 +89,13 @@ type ListingRevision struct {
 	DecidedAt   *time.Time               `json:"decided_at" doc:"When the operator decided, in UTC, or null while it's in review." example:"2026-12-10T11:00:00Z"`
 }
 
+type listingCategoriesInput struct {
+	httpapi.Page
+}
+
 type listingCategoriesOutput struct {
 	CacheControl string            `header:"Cache-Control"`
+	Link         string            `header:"Link" doc:"The next page, as <url>; rel=\"next\", when there is one."`
 	Body         []ListingCategory `nullable:"false"`
 }
 
@@ -147,7 +153,7 @@ func (s *Service) registerListings(api huma.API) {
 		OperationID: "list-listing-categories", Method: http.MethodGet, Path: "/listing-categories", Tags: tags,
 		Summary: "List the marketplace's categories",
 		Description: "The install's categories, in order, each with how many listings the catalog shows in it. " +
-			"Anyone may read them.",
+			"Anyone may read them. A page at a time, as every list.",
 	}, s.listListingCategories)
 	huma.Register(api, huma.Operation{
 		OperationID: "list-listings", Method: http.MethodGet, Path: "/workspaces/{workspaceId}/listings", Tags: tags,
@@ -179,16 +185,30 @@ func (s *Service) registerListings(api huma.API) {
 	}), s.createListingRevision)
 }
 
-func (s *Service) listListingCategories(ctx context.Context, _ *struct{}) (*listingCategoriesOutput, error) {
+func (s *Service) listListingCategories(ctx context.Context, in *listingCategoriesInput) (*listingCategoriesOutput,
+	error) {
 	rows, err := store.New(s.pool).ListingCategories(ctx)
 	if err != nil {
 		return nil, err
 	}
 	out := make([]ListingCategory, 0, len(rows))
-	for _, r := range rows {
-		out = append(out, ListingCategory{Slug: r.Slug, Name: r.Name, Summary: r.Summary, Listings: int(r.Listings)})
+	for i, r := range rows {
+		out = append(out, ListingCategory{Slug: r.Slug, Name: r.Name, Summary: r.Summary, Listings: int(r.Listings),
+			position: i})
 	}
-	return &listingCategoriesOutput{CacheControl: "public, max-age=60", Body: out}, nil
+	// In the install's order: a cursor is the last category's place in it.
+	var after int
+	if ok, err := in.After(ctx, &after); err != nil {
+		return nil, err
+	} else if ok {
+		out = out[min(after+1, len(out)):]
+	}
+	out = out[:min(len(out), int(in.Fetch()))]
+	out, link, err := httpapi.Paginate(ctx, in.Page, out, func(c ListingCategory) any { return c.position })
+	if err != nil {
+		return nil, err
+	}
+	return &listingCategoriesOutput{CacheControl: "public, max-age=60", Link: link, Body: out}, nil
 }
 
 // catalogLimit is how many listings one search reads before it filters and orders them: far more than an install's
