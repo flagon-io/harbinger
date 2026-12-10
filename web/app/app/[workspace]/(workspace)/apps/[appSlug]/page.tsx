@@ -29,7 +29,8 @@ export async function generateMetadata({ params }: PageProps<"/[workspace]/apps/
   const workspace = await workspaceBySlug(slug);
   const res = workspace.ok ? await availableApps(workspace.data.id) : undefined;
   const app = res?.ok ? res.data.find((a) => a.slug === appSlug) : undefined;
-  return { title: app ? app.name : "Add apps" };
+  // Named as Add apps' too: an app shares its name with its pages (Contacts).
+  return { title: app ? `${app.name} · Add apps` : "Add apps" };
 }
 
 // An app's install screen, from Add apps: what it adds, what it needs (the apps it brings, those installed already,

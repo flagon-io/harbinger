@@ -8,11 +8,13 @@ import { parseSidebarWidth, SIDEBAR_WIDTH_COOKIE } from "@harbinger/ui/lib/sideb
 
 import { AccountButton, AccountButtonSkeleton } from "@/app/_shell/account-menu";
 import { accountOf } from "@/lib/account";
+import { aiPolicy, availableApps, currentUser, myWorkspaces, workspaceBySlug } from "@/lib/api";
 import { aiPolicy, currentUser, installedApps, myWorkspaces, workspaceBySlug } from "@/lib/api";
 import { askState } from "@/lib/palette";
 import { aiPolicy, currentUser, myWorkspaces, workspaceBySlug } from "@/lib/api";
 import { SIDEBAR_COOKIE, sidebarOpen } from "@/lib/nav";
 import { installStatus, resourceLinks } from "@/lib/resource-links";
+import { installedSlugs } from "@/lib/apps";
 import { singleWorkspace } from "@/lib/workspace-mode";
 
 import { AssistantPanel } from "./_assistant/assistant-panel";
@@ -57,6 +59,7 @@ export default async function WorkspaceFrame({ children, params }: LayoutProps<"
       <WorkspaceSidebar
         resources={resources}
         status={installStatus()}
+        installed={installed(slug)}
         apps={appsOf(slug)}
         header={
           <Suspense fallback={<SidebarRowSkeleton />}>
@@ -138,6 +141,9 @@ async function Switcher({ slug }: { slug: Promise<string> }) {
   return <WorkspaceSwitcher current={res.data} workspaces={await myWorkspaces()} single={false} />;
 }
 
+// The apps the workspace has, by slug, for the sidebar's groups that are an app's: none when they can't be loaded, so
+// an app's group is left out rather than shown where it may not be.
+async function installed(slug: Promise<string>): Promise<readonly string[]> {
 // The slugs of the apps the workspace has installed, for the sidebar to list their pages: none where the workspace
 // can't be shown, or its installations can't be read.
 async function appsOf(slug: Promise<string>): Promise<string[]> {
@@ -145,6 +151,8 @@ async function appsOf(slug: Promise<string>): Promise<string[]> {
   if (!res.ok) {
     return [];
   }
+  const apps = await availableApps(res.data.id);
+  return apps.ok ? installedSlugs(apps.data) : [];
   const apps = await installedApps(res.data.id);
   return apps.ok ? apps.data : [];
 }

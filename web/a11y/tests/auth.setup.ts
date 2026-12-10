@@ -11,6 +11,8 @@ import { visit } from "../lib/streamed.ts";
 // reuses the session the API gave them: signing in for each would soon meet the API's limit on passwords tried for one
 // address. The member is the seeded owner of Northwind Supply, the invitee the seeded account new to Harbinger
 // (internal/seed), both seeded into the run's own database, made empty as it started (playwright.config.ts): nothing
+// is left from an earlier run, so the token, the team, the records and the invitation below are always made, never
+// looked for.
 // is left from an earlier run, so the token, the team, the catalog item, the resource and its booking, the customer and
 // its job, and the invitation below are always made, never looked for.
 // is left from an earlier run, so the token, the team, the catalog item, the resource and its booking and the
@@ -60,6 +62,28 @@ setup("the member signs in, has things to show, and invites the invitee, who sig
   await newTeam.getByRole("button", { name: "Create team" }).click();
   await page.waitForURL(`${origins.app}/${workspace}/teams/accessibility`);
 
+  // A contact's, a customer's and a deal's pages need one each: an organization added through the form, made a
+  // customer from its page, and a deal for it on the pipeline the member sets up once Sales is installed.
+  await visit(page, `${origins.app}/${workspace}/contacts/new`);
+  await page.getByRole("radio", { name: "An organization" }).click();
+  await page.getByLabel("Name", { exact: true }).fill("Accessibility Works");
+  await page.getByRole("button", { name: "Add contact" }).click();
+  await page.waitForURL(/\/contacts\/[a-z]+_[0-9a-z]{26}$/);
+  await page.getByRole("button", { name: "Make a customer" }).first().click();
+  await page.waitForURL(/\/customers\/[a-z]+_[0-9a-z]{26}$/);
+  const customer = new URL(page.url()).pathname.split("/").at(-1)!;
+  // Sales is the Pipeline app, which nothing seeds: the member installs it from Add apps, as an owner would.
+  await visit(page, `${origins.app}/${workspace}/apps/pipeline`);
+  await page.getByRole("button", { name: "Install Pipeline" }).click();
+  await page.getByRole("button", { name: "Install", exact: true }).click();
+  await expect(page.getByText("Pipeline installed")).toBeVisible();
+  await visit(page, `${origins.app}/${workspace}/sales`);
+  await page.getByRole("button", { name: "Set up a pipeline" }).click();
+  await page.waitForURL(/\/sales\?pipeline=/);
+  await visit(page, `${origins.app}/${workspace}/sales/deals/new?customer=${customer}`);
+  await page.getByLabel("Name", { exact: true }).fill("Accessibility review");
+  await page.getByRole("button", { name: "Add deal" }).click();
+  await page.waitForURL(/\/sales\/deals\/[a-z]+_[0-9a-z]{26}$/);
   // So does a catalog item's: added through the New item dialog, which goes on to its page.
   await visit(page, `${origins.app}/${workspace}/catalog`);
   await page.getByRole("button", { name: "New item" }).click();

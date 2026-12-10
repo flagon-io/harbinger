@@ -294,6 +294,16 @@ export function appErrors(errors: Record<string, string> | undefined, body: AppB
   return out;
 }
 
+/**
+ * The apps a workspace has, by slug, from its list (GET /workspaces/{id}/available-apps): those installed in it, and
+ * the foundation apps every workspace has. What decides whether an app's pages and sidebar group are there.
+ */
+export function installedSlugs(
+  apps: readonly Pick<InstallableApp, "slug" | "installation_id" | "included">[],
+): string[] {
+  return apps.filter((a) => a.installation_id !== null || a.included).map((a) => a.slug);
+}
+
 /** Whether someone with this role in a workspace manages its apps and installs others': its owners and admins. */
 export function managesApps(role: string): boolean {
   return role === "owner" || role === "admin";

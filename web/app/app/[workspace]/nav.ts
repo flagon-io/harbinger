@@ -1,5 +1,9 @@
 import {
   BlocksIcon,
+  Building2Icon,
+  ContactRoundIcon,
+  HandshakeIcon,
+  KanbanIcon,
   CalendarClockIcon,
   CalendarRangeIcon,
   ClipboardListIcon,
@@ -13,7 +17,14 @@ import {
 } from "lucide-react";
 
 import { type NavGroup, type NavItem, workspacePages } from "@/lib/nav";
+import { SALES_APP } from "@/lib/sales-app";
 
+// What every workspace's sidebar lists: the core's, which every business has, in the platform's own words: the
+// workspace's own page and the way to add apps (the marketplace), then its people. Apps add groups of their own, in
+// their words, between the two: the foundation apps every workspace has (Contacts and Customers, as Relationships),
+// then Sales (its pipeline's board, and its deals), where the workspace has installed it (groupApps). An entry with
+// somewhere to go links there; one without isn't built yet, and is listed with Soon. Only what members work with is
+// here: what configures the workspace
 // What every workspace's sidebar lists with no app installed: the core's, which every business has, in the
 // platform's own words: the workspace's own page and the way to add apps (the marketplace), then its operations (what
 // it does and sells, in its catalog, and when, on its schedule), then its people. An installed app adds a group of its own, in its words, before
@@ -30,6 +41,23 @@ export const workspaceGroups: readonly NavGroup<LucideIcon>[] = [
       { id: "add-apps", label: "Add apps", icon: BlocksIcon, to: { path: "apps" } },
     ],
   },
+  // Everyone the business deals with: the people and organizations it talks to, and the customers it bills.
+  {
+    id: "relationships",
+    label: "Relationships",
+    entries: [
+      { id: "contacts", label: "Contacts", icon: ContactRoundIcon, to: { path: "contacts" } },
+      { id: "customers", label: "Customers", icon: Building2Icon, to: { path: "customers" } },
+    ],
+  },
+  // Selling: the pipeline's board, where deals move from stage to stage, and every deal in a list.
+  {
+    id: "sales",
+    label: "Sales",
+    entries: [
+      { id: "pipeline", label: "Pipeline", icon: KanbanIcon, to: { path: "sales" } },
+      { id: "deals", label: "Deals", icon: HandshakeIcon, to: { path: "sales/deals" } },
+    ],
   // What the business does and sells: its catalog of services and products, each with its price, and its schedule:
   // who and what it books, and when.
   {
@@ -73,6 +101,10 @@ export const workspaceGroups: readonly NavGroup<LucideIcon>[] = [
     ],
   },
 ];
+
+// The groups that are an app a workspace installs, by the app's slug: listed only where the workspace has it. The
+// foundation apps' groups (Relationships) are every workspace's, so aren't here.
+export const groupApps: Readonly<Record<string, string>> = { sales: SALES_APP };
 
 // The workspace's pages under its own address: what the header's breadcrumb names, and what can be the page you're on.
 export const workspaceNav: readonly NavItem<LucideIcon>[] = workspacePages(workspaceGroups);
