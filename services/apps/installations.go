@@ -922,7 +922,11 @@ func (s *Service) approveRequest(ctx context.Context, tx pgx.Tx, p auth.Principa
 		if err != nil {
 			return securitylog.Event{}, err
 		}
-		if _, err := s.bring(ctx, tx, p, ws, r.AppID, a.Name, a.Slug, m, "body.status"); err != nil {
+		if _, err := s.bring(ctx, tx, p, uuid.Nil(), ws, r.AppID, a.Name, a.Slug, m, "body.status"); err != nil {
+			return securitylog.Event{}, err
+		}
+		from, err := q.AppVersion(ctx, store.AppVersionParams{ID: i.AppVersionID, AppID: r.AppID})
+		if err != nil {
 			return securitylog.Event{}, err
 		}
 		if err := q.UpgradeInstallation(ctx, store.UpgradeInstallationParams{ID: i.ID, AppVersionID: v.ID,
@@ -930,8 +934,9 @@ func (s *Service) approveRequest(ctx context.Context, tx pgx.Tx, p auth.Principa
 			return securitylog.Event{}, err
 		}
 		return securitylog.Event{Action: securitylog.InstallationUpgraded, User: p.User,
+			Details: upgradeDetails(from.Version, v.Version, added(i.Scopes, scopes), added(i.Events, events)),
 			Subjects: map[string]uuid.UUID{"installation_id": i.ID, "app_id": r.AppID, "app_version_id": v.ID,
-				"installation_request_id": r.ID}}, nil
+				"previous_app_version_id": i.AppVersionID, "installation_request_id": r.ID}}, nil
 	}
 	a, err := s.installableByID(ctx, q, r.AppID)
 	if err != nil {
@@ -949,67 +954,97 @@ func (s *Service) approveRequest(ctx context.Context, tx pgx.Tx, p auth.Principa
 			"installation_request_id": r.ID}}, nil
 }
 
-// reachInstallations brings a newly published version to every workspace the app is installed on, in tx, acting as
-// the app: an installation whose accepted version asked for at least as much takes it at once; one it asks more of
-// gets a request, for an owner or admin to accept, replacing any older version's. Each is written to its workspace's
-// security log. Asking more is asking for a scope or an event the installation doesn't hold, or requiring an app the
-// workspace doesn't have, which accepting it installs. The same for every app, Harbinger's own included. It returns
-// the workspaces asked to accept more, for their owners and admins to be told once it commits.
-func (s *Service) reachInstallations(ctx context.Context, tx pgx.Tx, app, version uuid.UUID,
-	m *manifest.Manifest) ([]uuid.UUID, error) {
+// reachInstallations brings a version, the app's current one, to every installation of it at another, in tx, acting
+// as the app: Harbinger's own apps (firstParty) are kept on their current version, so each installation takes it at
+// once, with whatever more it asks for; anyone else's installation takes it at once only when it asks for nothing
+// more, and gets a request for an owner or admin to accept when it does, replacing any older version's. Asking more is
+// asking for a scope or an event the installation doesn't hold, or requiring an app the workspace doesn't have, which
+// taking the version installs. Each is written to its workspace's security log, an upgrade with both versions and
+// what it added. It returns the workspaces asked to accept more, for their owners and admins to be told once it
+// commits.
+func (s *Service) reachInstallations(ctx context.Context, tx pgx.Tx, app, version uuid.UUID, m *manifest.Manifest,
+	firstParty bool) ([]uuid.UUID, error) {
 	if _, err := tx.Exec(ctx, `SELECT set_config('app.app_id', $1, true)`, app.String()); err != nil {
 		return nil, err
 	}
-	installs, err := store.New(tx).AppInstallations(ctx)
+	installs, err := store.New(tx).AppInstallations(ctx, version)
 	if err != nil {
+		return nil, err
+	}
+	// The rest happens in each installation's tenant, as the workspace: acting as the app would hide its other apps.
+	if _, err := tx.Exec(ctx, `SELECT set_config('app.app_id', '', true)`); err != nil {
 		return nil, err
 	}
 	asked := []uuid.UUID{}
 	scopes, events := asks(m)
 	for _, i := range installs {
-		more := slices.ContainsFunc(scopes, func(n string) bool { return !slices.Contains(i.Scopes, n) }) ||
-			slices.ContainsFunc(events, func(n string) bool { return !slices.Contains(i.Events, n) })
+		addedScopes, addedEvents := added(i.Scopes, scopes), added(i.Events, events)
+		more := len(addedScopes) > 0 || len(addedEvents) > 0
 		e := securitylog.Event{Action: securitylog.InstallationUpgraded, App: app,
-			Subjects: map[string]uuid.UUID{"installation_id": i.ID, "app_id": app, "app_version_id": version}}
+			Details: upgradeDetails(i.Version, m.Version, addedScopes, addedEvents),
+			Subjects: map[string]uuid.UUID{"installation_id": i.ID, "app_id": app, "app_version_id": version,
+				"previous_app_version_id": i.AppVersionID}}
 		err := database.InTenant(ctx, tx, i.TenantID, func(tx pgx.Tx) error {
 			q := store.New(tx)
 			if err := q.LockInstallations(ctx); err != nil {
 				return err
 			}
-			if !more && len(m.Requires) > 0 {
+			if len(m.Requires) > 0 {
 				have, err := q.InstalledApps(ctx)
 				if err != nil {
 					return err
 				}
-				more = missing(m, have)
+				more = more || missing(m, have)
 			}
 			installation := i.ID
-			if more {
+			if more && !firstParty {
 				e.Action = securitylog.InstallationUpgradeRequested
 				if err := q.RequestUpgrade(ctx, store.RequestUpgradeParams{AppID: app, AppVersionID: version,
 					InstallationID: &installation}); err != nil {
 					return err
 				}
-			} else {
-				if err := q.UpgradeInstallation(ctx, store.UpgradeInstallationParams{ID: i.ID, AppVersionID: version,
-					Scopes: scopes, Events: events, ConfigurationVersion: configurationVersion(m)}); err != nil {
+				return securitylog.ForWorkspace(ctx, tx, i.TenantID, e)
+			}
+			if more { // Harbinger's own: what it requires now is installed with it, by the app, for its installer
+				if _, err := s.bring(ctx, tx, auth.Principal{User: i.InstalledBy}, app, i.TenantID, app, m.Name,
+					m.Slug, m, "requires"); err != nil {
 					return err
 				}
-				if err := q.DropPendingUpgrade(ctx, &installation); err != nil {
-					return err
-				}
+			}
+			if err := q.UpgradeInstallation(ctx, store.UpgradeInstallationParams{ID: i.ID, AppVersionID: version,
+				Scopes: scopes, Events: events, ConfigurationVersion: configurationVersion(m)}); err != nil {
+				return err
+			}
+			if err := q.DropPendingUpgrade(ctx, &installation); err != nil {
+				return err
 			}
 			return securitylog.ForWorkspace(ctx, tx, i.TenantID, e)
 		})
 		if err != nil {
 			return nil, err
 		}
-		if more {
+		if more && !firstParty {
 			asked = append(asked, i.TenantID)
 		}
 	}
-	_, err = tx.Exec(ctx, `SELECT set_config('app.app_id', '', true)`)
-	return asked, err
+	return asked, nil
+}
+
+// added is what asked holds that held doesn't, in asked's order.
+func added(held, asked []string) []string {
+	out := []string{}
+	for _, n := range asked {
+		if !slices.Contains(held, n) {
+			out = append(out, n)
+		}
+	}
+	return out
+}
+
+// upgradeDetails is what the security log records of an installation moving from one version to another: both
+// versions, and the scopes and events the newer asks for that the installation didn't hold.
+func upgradeDetails(from, to string, scopes, events []string) map[string]any {
+	return map[string]any{"previous_version": from, "version": to, "added_scopes": scopes, "added_events": events}
 }
 
 // intOf is n as an int, or nil.

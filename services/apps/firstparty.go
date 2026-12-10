@@ -434,9 +434,12 @@ const firstPartyLock = 0x617070_7331 // "apps1"
 // Publish writes the first-party registry's apps, foundation apps, and bundles into the registry's tables, through db, as
 // `harbinger migrate` runs (service.Publisher): each a public first-party app owned by the install, verified, its
 // manifest a published version. A version already there stays as it is; a manifest changed under the same version is
-// refused, so a change asks for the next version, which becomes the app's current one and moves every installation of
-// it there at once, each written to its workspace's security log (installation.upgraded): what a first-party version
-// asks for was reviewed in the pull request that changed it. A slug a registered app took first is refused.
+// refused, so a change asks for the next version, which becomes the app's current one. Harbinger's own apps are kept on
+// their current version: then every installation not on it moves there at once, whatever more it asks for, with no
+// request and no approval, each written to its workspace's security log (installation.upgraded, with both versions and
+// what it added). What a first-party version asks for was reviewed in the pull request that changed it. Apps go
+// after those they require, so a requirement is current before what needs it. A slug a registered app took first is
+// refused.
 func (s *Service) Publish(ctx context.Context, db service.Beginner) error {
 	reg := registries()
 	for _, a := range FirstParty {
@@ -456,8 +459,41 @@ func (s *Service) Publish(ctx context.Context, db service.Beginner) error {
 				return fmt.Errorf("apps: publishing %s: %w", a.Slug, err)
 			}
 		}
+		done := map[string]bool{}
+		for _, a := range FirstParty {
+			order, _ := requirementsOf(a.Slug, firstPartyRequires)
+			for _, slug := range append(order, a.Slug) {
+				if done[slug] {
+					continue
+				}
+				done[slug] = true
+				if err := s.keepCurrent(ctx, tx, slug); err != nil {
+					return fmt.Errorf("apps: keeping %s current: %w", slug, err)
+				}
+			}
+		}
 		return nil
 	})
+}
+
+// keepCurrent moves every installation of Harbinger's own app slug to its current version (reachInstallations), and
+// with that settles any upgrade request still waiting for one.
+func (s *Service) keepCurrent(ctx context.Context, tx pgx.Tx, slug string) error {
+	var app, version uuid.UUID
+	var doc []byte
+	err := tx.QueryRow(ctx, `
+		SELECT a.id, v.id, v.manifest
+		FROM apps.apps a JOIN apps.app_versions v ON v.id = a.current_version_id
+		WHERE a.slug = $1 AND a.source = 'first_party'`, slug).Scan(&app, &version, &doc)
+	if err != nil {
+		return err
+	}
+	m, err := manifest.Parse(doc)
+	if err != nil {
+		return err
+	}
+	_, err = s.reachInstallations(ctx, tx, app, version, m, true)
+	return err
 }
 
 var _ service.Publisher = (*Service)(nil)
@@ -494,25 +530,15 @@ func (s *Service) publishOne(ctx context.Context, tx pgx.Tx, a FirstPartyApp) er
 	case !errors.Is(err, pgx.ErrNoRows):
 		return err
 	}
-	var newer bool
 	err = tx.QueryRow(ctx, `
-		WITH v AS (
-		  INSERT INTO apps.app_versions (app_id, version, manifest, state, published_at)
-		  VALUES ($1, $2, $3, 'published', now()) RETURNING id)
-		SELECT v.id, (SELECT current_version_id IS NOT NULL FROM apps.apps WHERE id = $1) FROM v`,
-		id, a.Manifest.Version, doc).Scan(&versionID, &newer)
+		INSERT INTO apps.app_versions (app_id, version, manifest, state, published_at)
+		VALUES ($1, $2, $3, 'published', now()) RETURNING id`,
+		id, a.Manifest.Version, doc).Scan(&versionID)
 	if err != nil {
 		return err
 	}
-	if _, err := tx.Exec(ctx, `UPDATE apps.apps SET current_version_id = $2, updated_at = now() WHERE id = $1`,
-		id, versionID); err != nil {
-		return err
-	}
-	if !newer {
-		return nil
-	}
-
-	_, err = s.reachInstallations(ctx, tx, id, versionID, &a.Manifest)
+	_, err = tx.Exec(ctx, `UPDATE apps.apps SET current_version_id = $2, updated_at = now() WHERE id = $1`,
+		id, versionID)
 	return err
 }
 
