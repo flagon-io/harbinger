@@ -81,7 +81,9 @@ test.
 Two things decided for wave 0, because what's stored can't take them on later
 ([Core and apps](../product/core-and-apps.md#foundation-apps)): a customer's parent, so customers nest (client,
 division, cost centre), with consolidated invoices and a remit-to per invoice; and an entity on every record that
-holds money, as many entities as a workspace runs. Put both in the first schemas of Customers and Invoicing.
+holds money, as many entities as a workspace runs, designed in
+[Time, place and money](time-place-money.md#the-entity-on-every-money-record). Put both in the first schemas of
+Customers and Invoicing.
 
 **Waits on:** Customers and Invoicing's first designs.
 
@@ -150,6 +152,10 @@ Five designs, in this order, each following the page's
 
 5. **A record's life:** designed in [A record's life](records-life.md): `activity`, `tasks`, `files` in the private
    bucket, and tags, owners and statuses, with [its delivery plan](records-life.md#delivery-plan), after the four above.
+
+Beside them, designed in [Time, place and money](time-place-money.md): the values of time, place and money every
+field type uses, the `places` service, and the entity on every money record, with
+[its delivery plan](time-place-money.md#delivery-plan).
 
 **Waits on:** nothing. Configuration as versioned data is decided with the first
 ([versioned configuration](objects-and-fields.md#configuration-is-versioned-data)), since it shapes how every

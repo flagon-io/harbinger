@@ -769,8 +769,8 @@ its IANA zone and its rule (RFC 5545), so 9 o'clock stays 9 o'clock across a clo
 - **Needed by:** all six: recurring visits, recurring billing, recurring tasks, schedules, weekly time, interviews
   across zones, sending in the recipient's morning.
 - **In Harbinger:** a `recurrence` field type and a platform package that expands rules, with exceptions.
-- **Status:** New.
-- **Hard questions:** changing one occurrence, or every one from here on.
+- **Status:** Planned ([Time, place and money](../engineering/time-place-money.md#time)), changing one occurrence or
+  every one from here on included.
 
 #### Calendars, availability and scheduling
 
@@ -780,7 +780,8 @@ members' own calendars synced both ways.
 
 - **Needed by:** field service (its heart), the suite and the CRM (booking meetings), placement (interviews, against
   members' calendars and the organization's), operations (capacity, deliveries), journeys (when to send).
-- **In Harbinger:** the core keeps business hours and availability, in tenants; a scheduling foundation app owns
+- **In Harbinger:** the core keeps business hours and availability, in `places`
+  ([working calendars](../engineering/time-place-money.md#working-calendars)); a scheduling foundation app owns
   resources, bookings and finding slots, specified as wide as
   [capacity and multi-resource booking](#capacity-and-multi-resource-booking) needs; dispatch boards are field
   service's.
@@ -882,8 +883,8 @@ areas); queries within a distance, within an area, nearest; the map view.
   journeys (audiences by place), placement (openings within reach of the people who'd fill them).
 - **In Harbinger:** the types in `internal/fields`, with a spatial index in Postgres; geocoding through a provider
   adapter in the core, cached and metered, [swappable both ways](#replace-or-integrate).
-- **Status:** New.
-- **Hard questions:** the geocoding provider, and what its terms let us keep.
+- **Status:** Planned ([places](../engineering/time-place-money.md#places)), with every point keeping what its
+  provider's license allows.
 
 **Disruptions.** An event that hits an area for a period: severe weather, a natural disaster, an outage, a road
 closed. It's declared by hand, or arrives from a weather or alerts provider through an adapter,
@@ -911,7 +912,8 @@ the record. Registries are imported as datasets and kept current by scheduled re
 
 Both are the core's, since every business that works at places meets them: as [effective-dated](#effective-dating)
 records on places and areas, checked by the one [expression language](#one-filter-and-expression-language), with
-disruptions and rules alike in the history of what they changed. Status: New.
+disruptions and rules alike in the history of what they changed. Status: Planned
+([calendars per place, disruptions and place rules](../engineering/time-place-money.md#calendars-per-place-disruptions-and-place-rules)).
 
 #### Routing
 
@@ -962,7 +964,7 @@ uses and a business can use on its own.
 
 ### Money and quantities
 
-An amount is a decimal and an ISO 4217 currency: strings on the wire, never floats. A workspace has a base currency,
+An amount is an integer in its currency's minor units and an ISO 4217 currency, never a float. A workspace has a base currency,
 and exchange rates by date for reporting across currencies. Quantities carry units (each, hour, kilogram) and
 conversions (a case of 12). A **rate** is an amount per unit (per hour, per mile), so a quantity at a rate is a
 line's amount. **Tax** is a hook: given lines, addresses and items' tax codes, it answers each line's
@@ -976,9 +978,9 @@ provider, never card data here, charges, refunds and payouts, and the provider's
   [swappable both ways](#replace-or-integrate). Invoices, payments and the ledger are
   the invoicing and payments foundation app's. Harbinger Cloud's own billing
   ([Billing](../engineering/go-live.md#billing)) is a different thing.
-- **Status:** New.
-- **Hard questions:** rounding by currency, and where it happens. Rates' provider. Keeping card data out of every
-  path, the portal's included.
+- **Status:** Planned ([money](../engineering/time-place-money.md#money)): amounts, rounding, exchange rates, tax
+  and the entity on every money record.
+- **Hard questions:** keeping card data out of every path, the portal's included.
 - **Entities:** every record holding money names its [entity](#the-organization), from the first one stored.
 
 #### Checkout

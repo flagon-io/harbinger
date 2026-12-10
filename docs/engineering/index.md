@@ -14,6 +14,7 @@ every change follows are in [AGENTS.md](../../AGENTS.md); the rest is here:
 | [Architecture](architecture.md)                          | How it's built, and why: the services, how they talk, tenancy, requests, the web apps, data.    |
 | [Events and the outbox](events.md)                       | The design for side effects and events: the outbox, the log, followers, behind a pooler.        |
 | [Objects and fields](objects-and-fields.md)              | The design for the data model: objects, field types, custom fields, versioned configuration.    |
+| [Time, place and money](time-place-money.md)             | The design for time, calendars and recurrence; addresses and areas; money, tax and entities.    |
 | [A record's life](records-life.md)                       | The design for history, the timeline, comments, tasks, files and tags on any record.            |
 | [Workflows and automation](workflows.md)                 | The design for automation: triggers, conditions, steps, durable runs, and the builder.          |
 | [Approvals](approvals.md)                                | The design for sign-off: requests, policies, approvers, delegation, deadlines, the trail.       |
