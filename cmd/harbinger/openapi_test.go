@@ -36,8 +36,16 @@ func TestOpenAPIHouseRules(t *testing.T) {
 		server.Edge{}, services...)
 	doc := h.OpenAPI()
 	reg := doc.Components.Schemas
+	// Each top-level name is given out once (httpapi.Resources); server.New has refused a service's operation under
+	// another's.
+	if err := httpapi.Resources.Check(); err != nil {
+		t.Error(err)
+	}
 	for _, path := range slices.Sorted(maps.Keys(doc.Paths)) {
 		checkPath(t, path)
+		if _, ok := httpapi.Resources.Of(path); !ok && path != "/" {
+			t.Errorf("%s: under no name given out (httpapi.Resources)", path)
+		}
 		item := doc.Paths[path]
 		for _, op := range []*huma.Operation{item.Get, item.Put, item.Post, item.Delete, item.Patch} {
 			if op == nil || op.Hidden {

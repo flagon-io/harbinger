@@ -50,22 +50,24 @@ func (h *Handler) ReportTo(t *errortracking.Tracker) *Handler {
 }
 
 // New returns the API's handler for cfg's environment and public URL, hosting services, logging each request to log.
-// edge resolves each request's user and workspace before its operation runs. Two services claiming the same route is a
-// mistake caught here, as the API starts (http.ServeMux panics), never at the first request.
+// edge resolves each request's user and workspace before its operation runs. A service's operation under a name that
+// isn't given to it (httpapi.Resources), or two services claiming the same route, is a mistake caught here, as the API
+// starts, never at the first request.
 func New(log *slog.Logger, cfg config.Config, edge Edge, services ...service.Service) *Handler {
 	h := &Handler{mux: http.NewServeMux(), log: log, env: cfg.Env, headers: responseHeaders(), closed: cfg.ComingSoon,
 		origin: newOriginLock(cfg.Origin), clients: clientSource{ClientIP: cfg.ClientIP, internalToken: []byte(cfg.InternalToken)},
 		apiMetadata: httpapi.ResourceMetadataURL(cfg.PublicURL), mcpMetadata: httpapi.ResourceMetadataURL(cfg.MCPPublicURL)}
 	edge.apiMetadata, edge.mcpMetadata = h.apiMetadata, h.mcpMetadata
 	h.api = httpapi.New(h.mux, cfg.PublicURL, cfg.Sites)
+	as := httpapi.ClaimResources(h.api, httpapi.Resources)
 	h.api.OpenAPI().OnAddOperation = append(h.api.OpenAPI().OnAddOperation, requireSecurity)
 	h.api.UseMiddleware(edge.middleware(h.api))
 	for _, svc := range services {
 		if remote, ok := edge.Remotes[svc.Name()]; ok {
-			newForwarder(svc.Name(), remote, log).register(h.api, h.mux, svc)
+			as(svc.Name(), func() { newForwarder(svc.Name(), remote, log).register(h.api, h.mux, svc) })
 			continue
 		}
-		svc.Register(h.api)
+		as(svc.Name(), func() { svc.Register(h.api) })
 		if r, ok := svc.(service.Router); ok {
 			r.Routes(h.mux)
 		}
@@ -88,10 +90,11 @@ func NewService(log *slog.Logger, cfg config.Config, services ...service.Service
 		apiMetadata: httpapi.ResourceMetadataURL(cfg.PublicURL), mcpMetadata: httpapi.ResourceMetadataURL(cfg.MCPPublicURL)}
 	edge := Edge{Workspaces: servicetoken.Memberships{}, apiMetadata: h.apiMetadata, mcpMetadata: h.mcpMetadata}
 	h.api = httpapi.New(h.mux, cfg.PublicURL, cfg.Sites)
+	as := httpapi.ClaimResources(h.api, httpapi.Resources)
 	h.api.OpenAPI().OnAddOperation = append(h.api.OpenAPI().OnAddOperation, requireSecurity)
 	h.api.UseMiddleware(edge.middleware(h.api))
 	for _, svc := range services {
-		svc.Register(h.api)
+		as(svc.Name(), func() { svc.Register(h.api) })
 		if r, ok := svc.(service.Router); ok {
 			r.Routes(h.mux)
 		}
