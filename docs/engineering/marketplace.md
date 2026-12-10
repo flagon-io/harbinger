@@ -248,7 +248,7 @@ holds here too.
 
 | Where its code runs     | First-party: in the API's binary, from this repository                                                                                        | Third-party: on its publisher's servers                                                                                   |
 | ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| What it is              | A service under `services/<name>`, with its own schema, migrations, operations and client, as every service is.                               | Anything that speaks HTTPS.                                                                                               |
+| What it is              | Its services under `services/` and its pages, named on its catalog entry; each service has its own schema and client.                         | Anything that speaks HTTPS.                                                                                               |
 | Its manifest            | `services/<name>/manifest.json`, in the binary. `harbinger migrate` writes it into the registry as a version, so each release brings its own. | Published through the developer surface.                                                                                  |
 | How it reaches the core | In process, through the core's clients, as its installation: the same principal, scopes and edge an installation token gets.                  | Over HTTPS, with an installation token (`hbi_`), or a person's token for user-to-server.                                  |
 | How it hears of events  | Subscribes on the bus, filtered by its installations.                                                                                         | Signed webhooks.                                                                                                          |
@@ -345,6 +345,10 @@ job that doesn't need the app.
   the registries every manifest is validated against, and refusing requirements that loop. A manifest changed under
   the same version is refused, so a change takes the next version. A slug the registry holds, or the catalog names,
   can't be registered by anyone else.
+- **Its parts.** Each app's catalog entry names the services it's made of (`Services`; Pipeline is `sales`), anything
+  else only its own (`Paths`) and its team (`Team`); its pages are its route group in the app. They're deployed as
+  one (`harbinger serve --services=pipeline`, or a bundle's `crm-bundle`) and owned as one (`.github/CODEOWNERS`):
+  [apps own their parts](architecture.md#apps-own-their-parts).
 - **Kinds.** An entry is a foundation app, an app or a bundle. A bundle is an app whose requirements are the apps it
   puts together; in the registry its slug ends in `-bundle` (the catalog's `crm` is `crm-bundle`), since apps and
   bundles share one namespace there.

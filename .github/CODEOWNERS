@@ -1,0 +1,20 @@
+# Written by go generate ./services/apps, from services/apps/catalog_data.go (each app's Services, Paths
+# and Team) and services/apps/owners.go (the core's): change them there, never here.
+#
+# Every part of the repository is the core's or one app's. The last line matching a path wins, so each app's
+# section takes its own from the core's; one without a team of its own is the core team's.
+
+# core
+*
+
+# contacts (Contacts)
+/services/contacts/
+/web/app/app/*/(workspace)/(contacts)/
+
+# customers (Customers)
+/services/customers/
+/web/app/app/*/(workspace)/(customers)/
+
+# pipeline (Pipeline)
+/services/sales/
+/web/app/app/*/(workspace)/(pipeline)/

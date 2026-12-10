@@ -22,6 +22,12 @@ It's never hosted or deployed: the API doesn't wire it, and no environment has i
 2. Run `make generate`.
 3. Add it to the hosted services in [`cmd/harbinger/main.go`](../../cmd/harbinger/main.go). Its operations appear in
    the API's OpenAPI document, and the docs' reference, on their own.
+4. Name whose it is: add it to its app's `Services` in
+   [`services/apps/catalog_data.go`](../apps/catalog_data.go), or, if it knows no domain, to the core's in
+   [`services/apps/owners.go`](../apps/owners.go), then run `make generate` for `.github/CODEOWNERS`. Every service is
+   one app's or the core's, and `cmd/harbinger`'s `TestOwnership` fails until it is
+   ([apps own their parts](../../docs/engineering/architecture.md#apps-own-their-parts)). Its pages go in the app's
+   route group, `web/app/app/[workspace]/(workspace)/(<app>)/`.
 
 A tenant-owned table always has `tenant_id`, row-level security enabled and forced, and a policy:
 `harbinger migrate` refuses to finish otherwise. The policy reads the tenant as

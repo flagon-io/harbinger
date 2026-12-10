@@ -139,6 +139,57 @@ The platform serves one collection of its own beside them: the security log's (`
 and reads only its own schema. The names it shows come from identity, through identity's client, which `cmd/harbinger`
 hands it as `securitylog.People`: the platform still imports no service.
 
+### Apps own their parts
+
+Every service, every page and every piece of code is one app's or the core's: never both, never two apps'. An app
+isn't always one service: it's whatever services, pages and other files make it up, deployed and owned as a unit, so
+the code still makes sense as the teams behind it grow.
+
+**One map, in the apps registry.** Each first-party app's entry in the catalog
+([`services/apps/catalog_data.go`](../../services/apps/catalog_data.go)) names its parts: `Services`, the services under
+`services/` it's made of; `Paths`, anything else that's only its own (its docs, an image of its own); and `Team`, who
+owns it, none yet. Its pages are its route group in the app, named for it (below). Whatever no app names is the
+core's, whose services and page folders [`services/apps/owners.go`](../../services/apps/owners.go) names: today
+`identity`, `tenants`, `webhooks`, `apps`, `billing`, `ai` and `exports`. A core entry in the catalog (Webhooks, API,
+MCP and agents) is part of the core, so it names none. The names needn't match: the Pipeline app is the `sales`
+service.
+
+| Owner     | Services    | Pages                          |
+| --------- | ----------- | ------------------------------ |
+| Core      | the above   | members, teams, Add apps       |
+| Contacts  | `contacts`  | its route group, `(contacts)`  |
+| Customers | `customers` | its route group, `(customers)` |
+| Pipeline  | `sales`     | its route group, `(pipeline)`  |
+
+**Checked on every change.** [`cmd/harbinger`'s `TestOwnership`](../../cmd/harbinger/owners_test.go) fails when a
+service under `services/`, or one the API hosts, is no one's or claimed twice; when an app that's past planned names
+no services; when an app's slug would mean another's service to `--services`; and when a folder of a workspace's pages
+is neither the core's nor an app's route group. `services/example`, the reference, is no one's: it never runs. A new
+service names its app in the change that adds it
+([`services/example`](../../services/example/README.md#making-a-service-from-it)).
+
+**Deployed as a unit.** `harbinger serve --services=` takes an app's slug for its services, a bundle's for its apps'
+(`crm-bundle`), and `core` for the core's, beside services by name: `--services=pipeline` runs `sales`, and
+`--services=api,core` runs the API and the core. A name that's a service's means that service, so an app named as a
+service is made of that service alone, which the test holds to. Splitting an app out is
+[splitting a service out](#splitting-a-service-out), for each of its services at once: a process (or a Fly process
+group) running `--services=<app>`, `<NAME>_URL` set for each of its services in every other process, and, when it
+needs one, a database of its own for each, through `<NAME>_DATABASE_URL` and `<NAME>_DATABASE_OWNER_URL`
+([a service's own database](#a-services-own-database)).
+
+**Its pages, together.** The app's pages are under `web/app/app/[workspace]/(workspace)/`, each app's in a route group
+named for it (`(pipeline)/sales/`), which leaves its addresses as they are. Next.js splits one domain over several
+deployments by path, as multi-zones: when an app needs its pages deployed on their own, its route group moves to a
+Next.js app of its own in `web/`, with an `assetPrefix` of its own and the shared layout from `web/ui`, and the app's
+rewrites send its paths (`/:workspace/sales/:path*`) there, under the same domain. Within an app a link is a soft
+navigation; into another app's pages it's a full page load, which is why the seam is an app's edge. Until one needs
+it, every app's pages ship in the one app. The core's own pages are outside any route group: the workspace's
+overview, its people, Add apps, and its settings.
+
+**Owned as a unit.** [`.github/CODEOWNERS`](../../.github/CODEOWNERS) is written from the map by `make generate`, a
+section an app (its services, its route group and its paths) after the core's, which is everything else; a test keeps
+it current. Giving an app a team is its entry's `Team`, one line.
+
 ## How services talk to each other
 
 **A service calls another only over RPC: HTTP, against that service's own contract. Never as an in-process Go
@@ -174,7 +225,8 @@ project ([deployment](deployment.md#a-service-in-a-process-of-its-own)).
 ### Processes
 
 One binary and one image run every process. `harbinger serve` runs what `SERVICES` names, or `--services`, which wins:
-`all`, or a list of `api` and services' names (`api,apps,billing,webhooks`, or `tenants` alone). Outside local it's
+`all`, or a list of `api` and services' names (`api,apps,billing,webhooks`, or `tenants` alone), an app's slug
+standing for its services ([apps own their parts](#apps-own-their-parts)). Outside local it's
 required, and a name that isn't a service, or one named twice, stops the process before it starts; locally, unset is
 `all`. `api` is a role of its own: the process with it serves the public API and the MCP server on `PORT`, and it's the
 only one that does.
