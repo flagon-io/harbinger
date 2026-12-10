@@ -11,6 +11,10 @@
 html {
   /* An anchor lands below the sticky header's two rows. */
   scroll-padding-top: calc(var(--header-row) + var(--tabs-row) + 1rem);
+  /* The page stops at its ends, without the bounce a touchpad or a touch screen draws past them: a bounce moves all
+     that's in the page, the sticky header too, so at the bottom it would slide the header's top row up out of view.
+     The header holds still at every scroll position. */
+  overscroll-behavior-y: none;
 }
 
 /* A Tailwind utility, so the lint knows it: `prose-docs` on a page's body. What's inside `not-prose` keeps none of it:
