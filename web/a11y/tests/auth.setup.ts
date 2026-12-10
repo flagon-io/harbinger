@@ -37,6 +37,14 @@ setup("the member signs in, has things to show, and invites the invitee, who sig
   await expect(page.getByText("Accessibility checks", { exact: false }).first()).toBeVisible();
   await expect(page.getByRole("button", { name: "Generate token" })).toBeHidden();
 
+  // So does a workspace token's: made through the workspace's form, by its owner.
+  await visit(page, `${origins.app}/${workspace}/settings/access-tokens/new`);
+  await page.getByLabel("Name").fill("Accessibility checks");
+  await page.getByRole("checkbox", { name: /members:read/ }).check();
+  await page.getByRole("button", { name: "Generate token" }).click();
+  await expect(page.getByText("Accessibility checks", { exact: false }).first()).toBeVisible();
+  await expect(page.getByRole("button", { name: "Generate token" })).toBeHidden();
+
   // A team's page needs a team: made through the New team dialog, which goes on to its page.
   await visit(page, `${origins.app}/${workspace}/teams`);
   await page.getByRole("button", { name: "New team" }).click();

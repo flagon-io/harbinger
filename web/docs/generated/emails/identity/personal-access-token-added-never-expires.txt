@@ -1,0 +1,17 @@
+A personal access token named "Acme Supply inventory sync" was added to your Harbinger account.
+
+Name: Acme Supply inventory sync
+It can: user:read, workspaces:read
+Expires: Never: it works until it's revoked
+When: Saturday 14 March 2026 at 09:30 UTC
+
+This token never expires. A token that never expires is a risk: anyone who gets hold of it can use it for as long as nobody revokes it. Consider revoking it and making one with an expiration date.
+
+If this was you, there's nothing more to do.
+
+If it wasn't you, revoke it now from your account's personal access tokens, and change your password: someone else may be able to sign in as you.
+
+Review your tokens: https://app.useharbinger.com/settings/tokens
+
+-- 
+You got this email because it's about your Harbinger account.

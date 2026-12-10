@@ -65,6 +65,7 @@ func (s *Service) depart(ctx context.Context, d appsclient.Departure) error {
 		}
 		for _, g := range grants {
 			e := securitylog.Event{Action: securitylog.AuthorizationWorkspaceRemoved, User: d.By,
+				WorkspaceAccessToken: d.ByWorkspaceAccessToken,
 				Subjects: map[string]uuid.UUID{"authorization_id": g.ID, "client_id": g.ClientID,
 					"workspace_id": d.Workspace}}
 			if err := securitylog.ForUser(ctx, tx, d.User, e); err != nil {

@@ -137,6 +137,15 @@ export const productRoutes: Record<string, Say> = {
   "/[workspace]/settings/apps": visit(`/${workspace}/settings/apps`, "member"),
   "/[workspace]/settings/apps/new": visit(`/${workspace}/settings/apps/new`, "member"),
   "/[workspace]/settings/apps/[appId]": { skip: "nothing seeds a registered app, and registering one isn't a visit" },
+  // The workspace's tokens, for its owner, the member; one of them, made through the form as they sign in
+  // (auth.setup.ts): nothing seeds one.
+  "/[workspace]/settings/access-tokens": visit(`/${workspace}/settings/access-tokens`, "member"),
+  "/[workspace]/settings/access-tokens/new": visit(`/${workspace}/settings/access-tokens/new`, "member"),
+  "/[workspace]/settings/access-tokens/[accessTokenId]": visit(
+    `/${workspace}/settings/access-tokens/[accessTokenId]`,
+    "member",
+    { from: `/${workspace}/settings/access-tokens` },
+  ),
   "/[workspace]/members": visit(`/${workspace}/members`, "member"),
   "/[workspace]/members/invitations": visit(`/${workspace}/members/invitations`, "member"),
   // For its owner, the member: none added yet, and with the dialog to add one open over it.

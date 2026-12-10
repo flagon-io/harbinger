@@ -36,6 +36,10 @@ func TestCatalog(t *testing.T) {
 		if Holds(credential.PersonalAccessToken, s.Name) != Holds(credential.OAuthAccessToken, s.Name) {
 			t.Errorf("%q: a personal access token and an OAuth access token differ", s.Name)
 		}
+		// A workspace's own token acts in its workspace alone, with no person behind it: never a user scope.
+		if Holds(credential.WorkspaceAccessToken, s.Name) && s.Level != LevelWorkspace {
+			t.Errorf("%q: a workspace access token holds a %s scope", s.Name, s.Level)
+		}
 		if i > 0 && all[i-1].Name > s.Name {
 			t.Errorf("All isn't by name: %q before %q", all[i-1].Name, s.Name)
 		}
@@ -45,5 +49,12 @@ func TestCatalog(t *testing.T) {
 	}
 	if !Holds(credential.PersonalAccessToken, UserRead) {
 		t.Errorf("a token may hold %s", UserRead)
+	}
+	// An invitation names who sent it, and a workspace's token is nobody to name.
+	for name, want := range map[string]bool{MembersRead: true, MembersWrite: true, InvitationsRead: true,
+		InvitationsWrite: false, UserRead: false, WorkspacesRead: false} {
+		if Holds(credential.WorkspaceAccessToken, name) != want {
+			t.Errorf("a workspace access token holds %s: %v, want %v", name, !want, want)
+		}
 	}
 }

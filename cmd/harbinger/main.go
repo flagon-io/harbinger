@@ -106,7 +106,7 @@ func (p platform) wire() {
 	p.tenants.WithPeople(p.identityClient).WithApps(p.appsClient).WithPayments(p.billingClient)
 	p.identity.WithWorkspaces(p.tenantsClient).WithApps(p.appsClient)
 	p.billing.WithTenants(p.tenantsClient)
-	p.log.WithPeople(people{p.identityClient})
+	p.log.WithPeople(people{p.identityClient}).WithTokens(p.tenantsClient)
 }
 
 func (p platform) services() []service.Service {
@@ -135,8 +135,8 @@ func (p people) People(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]secu
 // edge wires the services that answer the edge's questions into it, each through its client: who a credential is,
 // and whether its user is in a workspace. The platform never imports a service; this is where they meet.
 func (p platform) edge() server.Edge {
-	return server.Edge{Credentials: credentials{identity: p.identityClient, apps: p.appsClient},
-		Workspaces: p.tenantsClient, Limits: p.limits}
+	return server.Edge{Credentials: credentials{identity: p.identityClient, apps: p.appsClient,
+		tenants: p.tenantsClient}, Workspaces: p.tenantsClient, Limits: p.limits}
 }
 
 // teller is apps' way to email a person, and to say who people are (apps.Teller): the identity client. Everything apps
@@ -160,13 +160,17 @@ func (t teller) People(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]apps
 	return out, nil
 }
 
-// credentials routes a secret to the service that issued it, by its prefix: an OAuth access token (hba_) to apps,
-// through its client; anything else, a session's token or a personal access token, to identity.
-type credentials struct{ identity, apps auth.Credentials }
+// credentials routes a secret to the service that issued it, by its prefix: an OAuth access token (hba_) to apps, a
+// workspace access token (hbw_) to tenants, each through its client; anything else, a session's token or a personal
+// access token, to identity.
+type credentials struct{ identity, apps, tenants auth.Credentials }
 
 func (c credentials) Authenticate(ctx context.Context, secret string) (auth.Principal, error) {
-	if strings.HasPrefix(secret, credential.AccessTokenPrefix) {
+	switch {
+	case strings.HasPrefix(secret, credential.AccessTokenPrefix):
 		return c.apps.Authenticate(ctx, secret)
+	case strings.HasPrefix(secret, credential.WorkspaceTokenPrefix):
+		return c.tenants.Authenticate(ctx, secret)
 	}
 	return c.identity.Authenticate(ctx, secret)
 }

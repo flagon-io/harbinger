@@ -128,4 +128,13 @@ func TestCaller(t *testing.T) {
 	if got := ratelimit.Caller(byToken); got != "user:"+user.String() {
 		t.Errorf("by a token: %q, want its user", got)
 	}
+	// A workspace's own tokens count together, against the workspace: making more buys no more either.
+	acme := uuid.NewV7()
+	for range 2 {
+		byWorkspace := auth.WithPrincipal(ctx, auth.Principal{Kind: credential.WorkspaceAccessToken,
+			CredentialID: uuid.NewV7(), Workspace: acme, Role: auth.RoleAdmin, Scopes: []string{"members:read"}})
+		if got := ratelimit.Caller(byWorkspace); got != "workspace:"+acme.String() {
+			t.Errorf("by a workspace access token: %q, want its workspace", got)
+		}
+	}
 }

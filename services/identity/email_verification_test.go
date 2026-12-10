@@ -156,8 +156,8 @@ func TestMakeAnAddressPrimary(t *testing.T) {
 	t.Parallel()
 	a := newAPI(t)
 	ada, bob := a.person("ada"), a.person("bob")
-	_, token := a.makeToken(ada.Token, `{"name":"x","scopes":["user:read"]}`, nil)
-	_, bobs := a.makeToken(bob.Token, `{"name":"x","scopes":["user:read"]}`, nil)
+	_, token := a.makeToken(ada.Token, `{"name":"x","scopes":["user:read"],"expires_at":null}`, nil)
+	_, bobs := a.makeToken(bob.Token, `{"name":"x","scopes":["user:read"],"expires_at":null}`, nil)
 	work := address("ada-work")
 	_, added := a.addEmail(ada.Token, work, nil)
 	patch := func(token, id, body string) *httptest.ResponseRecorder {

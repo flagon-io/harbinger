@@ -16,7 +16,7 @@ func TestEntriesNameWhoTheyCan(t *testing.T) {
 	at := time.Date(2026, 12, 8, 9, 30, 0, 0, time.FixedZone("x", 3600))
 
 	b := toBody(row{ID: uuid.NewV7(), Action: MemberRoleChanged, User: &alice, CreatedAt: at,
-		Subjects: map[string]string{"member_id": dan.String(), "invitation_id": gone.String()}}, people)
+		Subjects: map[string]string{"member_id": dan.String(), "invitation_id": gone.String()}}, people, nil)
 	if b.Actor.Name == nil || *b.Actor.Name != "Alice" || b.Actor.AppID != nil || !b.CreatedAt.Equal(at) ||
 		b.CreatedAt.Location() != time.UTC {
 		t.Errorf("the actor: %+v at %v", b.Actor, b.CreatedAt)
@@ -31,10 +31,27 @@ func TestEntriesNameWhoTheyCan(t *testing.T) {
 		user, app *uuid.UUID
 	}{{"no one", nil, nil}, {"an app alone", nil, &app}, {"a person whose account is gone", &gone, nil}} {
 		b := toBody(row{ID: uuid.NewV7(), Action: PlanChanged, User: tc.user, App: tc.app,
-			Subjects: map[string]string{"member_id": gone.String()}}, people)
+			Subjects: map[string]string{"member_id": gone.String()}}, people, nil)
 		if b.Actor.Name != nil || b.Actor.AvatarURL != nil || (tc.app == nil) != (b.Actor.AppID == nil) ||
 			(tc.user == nil) != (b.Actor.UserID == nil) || b.Subjects[0].Name != nil {
 			t.Errorf("%s: %+v %+v", tc.what, b.Actor, b.Subjects)
 		}
+	}
+}
+
+// A workspace access token that acted is named by its ID and, where the log's workspace knows it, its name: never as
+// a person.
+func TestEntriesNameTheTokenThatActed(t *testing.T) {
+	t.Parallel()
+	token, revoked := uuid.NewV7(), uuid.NewV7()
+	tokens := map[uuid.UUID]string{token: "Nightly sync"}
+	b := toBody(row{ID: uuid.NewV7(), Action: MemberRemoved, Token: &token, Subjects: map[string]string{}}, nil, tokens)
+	if b.Actor.WorkspaceAccessTokenID == nil || *b.Actor.WorkspaceAccessTokenID != token.String() ||
+		b.Actor.Name == nil || *b.Actor.Name != "Nightly sync" || b.Actor.UserID != nil || b.Actor.AppID != nil {
+		t.Errorf("a named token: %+v", b.Actor)
+	}
+	b = toBody(row{ID: uuid.NewV7(), Action: MemberRemoved, Token: &revoked, Subjects: map[string]string{}}, nil, nil)
+	if b.Actor.WorkspaceAccessTokenID == nil || b.Actor.Name != nil {
+		t.Errorf("a token its log can't name: %+v", b.Actor)
 	}
 }

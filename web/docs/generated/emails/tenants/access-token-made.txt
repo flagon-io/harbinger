@@ -1,0 +1,17 @@
+An access token named "Nightly sync" was made in the workspace Acme Supply. It acts as the workspace itself, whoever leaves, until it expires or is revoked.
+
+Workspace: Acme Supply
+Name: Nightly sync
+It can: members:read
+Expires: Friday 12 June 2026, 09:30 UTC
+By: Alex Rivera (alex@example.com)
+When: Saturday 14 March 2026 at 09:30 UTC
+
+If you expected this, there's nothing more to do.
+
+If not, revoke it now from the workspace's access tokens, and review its security log.
+
+Review the token: https://app.useharbinger.com/acme-supply/settings/access-tokens/019b0a4e-0000-7000-8000-0000000000b2
+
+-- 
+You got this email because you're an owner of the workspace Acme Supply on Harbinger.

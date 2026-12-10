@@ -79,7 +79,7 @@ export function workspaceSettingsGroups(slug: string, { billing }: { billing: bo
         { label: "Apps", icon: "apps", href: `${base}/installations` },
         { label: "Installed apps", icon: "installed-apps", href: `${base}/installed-apps` },
         { label: "Agents and MCP", icon: "agents" },
-        { label: "Access tokens", icon: "tokens" },
+        { label: "Access tokens", icon: "tokens", href: `${base}/access-tokens` },
       ],
     },
     // Its records: who did what in it.

@@ -100,9 +100,9 @@ rather than mutual TLS: one Fly secret per environment, and the private network 
 machines.
 
 No service is called as Go, by the edge or another service. The edge proves a session's token or a
-personal access token through the identity client, an OAuth access token through the apps client (`cmd/harbinger`
-routes each by its prefix), and asks whether a person belongs to a workspace through the tenants client
-(`POST /memberships`). identity also emails a person for another service (`POST /messages`), so the address never
+personal access token through the identity client, an OAuth access token through the apps client, a workspace access
+token through the tenants client (`cmd/harbinger` routes each by its prefix), and asks whether a person belongs to a
+workspace through the tenants client (`POST /memberships`). identity also emails a person for another service (`POST /messages`), so the address never
 leaves it: the sender names the notification's category and the workspace it's about, and identity sends it where the
 person's notification settings say, or not at all when they've turned it off.
 
@@ -230,15 +230,17 @@ A large or regulated tenant can then have a database of its own, and tenants can
   the docs site's (`/api/reference`), rendered from the running API's document, so it's always what's deployed.
 - **Authentication.** Two kinds of credential, each sent as `Authorization: Bearer <token>` and each a security
   scheme in the document: a session's token (`session`: `hbs_` and 256 random bits, what the app holds for a
-  person signed in), a personal access token (`personal_access_token`: `hbp_` with a checksum, what a script holds), and an
-  app's OAuth access token (`oauth_access_token`: `hba_` with a checksum, acting as the person who authorized it), each
-  with a prefix secret scanners can match. A session holds every scope; a token only those its maker chose, or its
-  person granted, from the catalog in [`internal/scope`](../../internal/scope/scope.go), which `GET /scopes` lists
+  person signed in), a personal access token (`personal_access_token`: `hbp_` with a checksum, what a script holds), an
+  app's OAuth access token (`oauth_access_token`: `hba_` with a checksum, acting as the person who authorized it), and
+  a workspace access token (`workspace_access_token`: `hbw_` with a checksum, acting as the workspace itself, with no
+  person: [workspaces](workspaces.md#access-tokens)), each with a prefix secret scanners can match. A session holds
+  every scope; a token only those its maker chose, or its person granted, from the catalog in [`internal/scope`](../../internal/scope/scope.go), which `GET /scopes` lists
   with each scope's level (`user` or `workspace`). An OAuth access token also reaches only the workspaces its grant
   does, among the person's (`auth.Principal.InWorkspace`), and only the resource it was issued for
   ([Apps, authorization and MCP](apps.md)). An operation declares what it takes in its `Security`
-  ([`internal/auth`](../../internal/auth/security.go)): `auth.User(scopes...)`, a session or either token holding
-  those scopes, or `auth.SessionOnly()`, for managing the account itself (its sessions,
+  ([`internal/auth`](../../internal/auth/security.go)): `auth.User(scopes...)`, a session or a person's token holding
+  those scopes; `auth.Workspace(scopes...)`, the same or the workspace's own token, for what needs no person; or
+  `auth.SessionOnly()`, for managing the account itself (its sessions,
   tokens, password and addresses), which no token may do. Declaring it is what enforces it: before the operation runs,
   the edge answers 401 to a request proving no one, and 403 to a credential of a kind it doesn't take or a token
   without its scopes, with `WWW-Authenticate` saying why (`error="insufficient_scope"`, and the scopes). A scope not in
@@ -273,8 +275,8 @@ A large or regulated tenant can then have a database of its own, and tenants can
   which a platform's health checks ask directly, and calls carrying the internal token are let through. Ours is
   Cloudflare ([deployment](deployment.md#the-edge)).
 - **Rate limits.** Every operation counts against one general limit
-  ([`internal/ratelimit`](../../internal/ratelimit/ratelimit.go)), 5,000 requests an hour per signed-in user, else per
-  client network, at the edge before the operation runs: the generic cell rate algorithm, so an allowance spent comes
+  ([`internal/ratelimit`](../../internal/ratelimit/ratelimit.go)), 5,000 requests an hour per signed-in user, per
+  workspace for its own access tokens together, else per client network, at the edge before the operation runs: the generic cell rate algorithm, so an allowance spent comes
   back a request at a time. Every answer says where the caller stands (`RateLimit-Policy` and `RateLimit`, from the
   IETF draft, and the `X-RateLimit-*` trio); past it, 429 with `Retry-After`. The counts are the platform's, in its
   own schema (`ratelimit`), migrated beside the services': they count requests to every service alike and hold
@@ -305,7 +307,7 @@ A large or regulated tenant can then have a database of its own, and tenants can
   claimed in the same transaction as the write it guards, so the key is kept exactly when the write is. A retry with
   the same key and body gets the first answer again, byte for byte, with `Idempotent-Replayed: true`, and nothing
   happens twice; the same key with another body is 400, and one still being answered is 409. A request refused before
-  it runs keeps nothing. Keys are scoped to the caller (their workspace and user, or their client network), kept for
+  it runs keeps nothing. Keys are scoped to the caller (their workspace and user, or the workspace's own token, or their client network), kept for
   24 hours; the key and the request are kept only as hashes, the answer as it was, so an answer carrying a secret
   either takes no key (a session's token) or is kept without it (`idempotency.WithoutField`: a personal access token, an
   upload's presigned URL), and a replay answers without it. Each service keeps its keys in a table of its own, `<schema>.idempotency_keys`,

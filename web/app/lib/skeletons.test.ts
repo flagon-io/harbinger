@@ -73,6 +73,7 @@ for (const dir of [
   "(account)/settings/applications/[authorizedAppId]",
   "(account)/settings/sessions/[sessionId]",
   "(account)/settings/tokens/[tokenId]",
+  "[workspace]/settings/access-tokens/[accessTokenId]",
 ]) {
   test(`${dir}'s skeleton names the page's facts, in order`, () => {
     const terms = /terms=\{\[([^\]]+)\]\}/.exec(read(dir, "loading.tsx"))?.[1] ?? "";

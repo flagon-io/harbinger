@@ -52,8 +52,8 @@ func TestChangeYourPassword(t *testing.T) {
 		t.Fatalf("a person who signed up with a password: has_password %v", ada.User.HasPassword)
 	}
 	_, elsewhere := a.passwordSignIn(ada.User.Email, firstPassword)
-	_, token := a.makeToken(ada.Token, `{"name":"x","scopes":["user:read"]}`, nil)
-	_, bobs := a.makeToken(bob.Token, `{"name":"x","scopes":["user:read"]}`, nil)
+	_, token := a.makeToken(ada.Token, `{"name":"x","scopes":["user:read"],"expires_at":null}`, nil)
+	_, bobs := a.makeToken(bob.Token, `{"name":"x","scopes":["user:read"],"expires_at":null}`, nil)
 
 	for body, field := range map[string]string{
 		`{"password":"plum kettle orbit lantern meadow"}`:                                        "current_password",

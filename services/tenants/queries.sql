@@ -418,3 +418,66 @@ ORDER BY m.created_at, w.id;
 -- Every invitation to a person's account, in every workspace: run as that person (database.AsUser), who may delete
 -- their own. Invitations to an address stay: they're the address's, which someone else may prove later.
 DELETE FROM tenants.invitations WHERE user_id = @user_id::uuid;
+-- name: LockAccessTokens :exec
+-- Holds the transaction's workspace's access tokens until it ends: making one takes it first, so two at once can't
+-- both count under the limit and both make one.
+SELECT pg_advisory_xact_lock(hashtextextended('tenants.access_tokens:' || tenants.current_tenant()::text, 0));
+
+-- name: WorkingAccessTokenCount :one
+-- How many of the transaction's workspace's access tokens work: neither revoked nor expired.
+SELECT count(*) FROM tenants.workspace_access_tokens
+WHERE tenant_id = tenants.current_tenant() AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > now());
+
+-- name: CreateAccessToken :one
+-- One of the transaction's workspace's access tokens, kept as its hash.
+INSERT INTO tenants.workspace_access_tokens (name, token_hash, token_hint, scopes, created_by, expires_at)
+VALUES (@name, @token_hash, @token_hint, @scopes, @created_by, sqlc.narg(expires_at))
+RETURNING *;
+
+-- name: AccessTokens :many
+-- The transaction's workspace's access tokens that haven't been revoked, expired ones included, the newest first, a
+-- page at a time: those after the cursor's token (keyset pagination), LIMIT one past the page.
+SELECT * FROM tenants.workspace_access_tokens
+WHERE tenant_id = tenants.current_tenant() AND revoked_at IS NULL
+  AND (sqlc.narg(after)::uuid IS NULL OR id < sqlc.narg(after)::uuid)
+ORDER BY id DESC
+LIMIT @row_limit;
+
+-- name: AccessToken :one
+-- One of the transaction's workspace's access tokens, by its ID, unless it's revoked.
+SELECT * FROM tenants.workspace_access_tokens
+WHERE tenant_id = tenants.current_tenant() AND id = @id AND revoked_at IS NULL;
+
+-- name: RevokeAccessToken :one
+-- Revokes one of the transaction's workspace's access tokens, returning it: no row when it's revoked already, or isn't
+-- the workspace's.
+UPDATE tenants.workspace_access_tokens SET revoked_at = now()
+WHERE tenant_id = tenants.current_tenant() AND id = @id AND revoked_at IS NULL
+RETURNING *;
+
+-- name: AccessTokenNames :many
+-- The names of the transaction's workspace's access tokens with these IDs, revoked ones included: for the security
+-- log, which names who acted.
+SELECT id, name FROM tenants.workspace_access_tokens
+WHERE tenant_id = tenants.current_tenant() AND id = ANY(sqlc.arg(ids)::uuid[])
+ORDER BY id;
+
+-- name: HoldToken :exec
+-- The token the transaction holds, by its hash: what lets it see that token's row alone, whatever its workspace, before
+-- anyone knows whose it is (the table's policy).
+SELECT set_config('app.token_hash', encode(sqlc.arg(token_hash)::bytea, 'hex'), true);
+
+-- name: LiveAccessToken :one
+-- A token by its hash, while it works: neither revoked nor expired. Run holding it (HoldToken).
+SELECT id, tenant_id, scopes FROM tenants.workspace_access_tokens
+WHERE token_hash = @token_hash AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > now());
+
+-- name: ActInTenant :exec
+-- The workspace the transaction acts in from here on: what a write to a tenant's row needs.
+SELECT set_config('app.tenant_id', sqlc.arg(tenant_id)::uuid::text, true);
+
+-- name: TouchAccessToken :exec
+-- Marks a token used, at most once a minute: every request reads the token, few need to write it. Run holding it, in
+-- its workspace's tenant (HoldToken, then ActInTenant).
+UPDATE tenants.workspace_access_tokens SET last_used_at = now()
+WHERE token_hash = @token_hash AND (last_used_at IS NULL OR last_used_at < now() - interval '1 minute');

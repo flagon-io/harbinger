@@ -29,12 +29,15 @@ const (
 	// manageTeams is creating, changing and deleting any of the workspace's teams, and choosing who's in each. A
 	// team's maintainers manage that team's details and members without it, but don't delete it (teams.go).
 	manageTeams permission = "teams:manage"
+	// manageAccessTokens is making, listing and revoking the workspace's own access tokens.
+	manageAccessTokens permission = "access-tokens:manage"
 )
 
 // roles are the built-in roles' permissions. Every member may see the workspace and its members, and leave it.
 var roles = map[auth.Role][]permission{
-	auth.RoleOwner:  {manageMembers, manageOwners, renameWorkspace, administer, seeDomains, manageDomains, manageTeams},
-	auth.RoleAdmin:  {manageMembers, renameWorkspace, seeDomains, manageTeams},
+	auth.RoleOwner: {manageMembers, manageOwners, renameWorkspace, administer, seeDomains, manageDomains, manageTeams,
+		manageAccessTokens},
+	auth.RoleAdmin:  {manageMembers, renameWorkspace, seeDomains, manageTeams, manageAccessTokens},
 	auth.RoleMember: {},
 }
 

@@ -46,6 +46,7 @@ test("a workspace's settings are all under its settings' address, and its people
     "/acme/settings/domains",
     "/acme/settings/installations",
     "/acme/settings/installed-apps",
+    "/acme/settings/access-tokens",
     "/acme/settings/security-log",
     "/acme/settings/apps",
   ]);
@@ -75,6 +76,8 @@ test("a page under a setting, however deep, is that setting's in the sidebar", (
   assert.equal(current("/acme/settings/domains"), "Verified domains");
   assert.equal(current("/acme/settings/installations"), "Apps");
   assert.equal(current("/acme/settings/installed-apps"), "Installed apps");
+  assert.equal(current("/acme/settings/access-tokens/new"), "Access tokens");
+  assert.equal(current("/acme/settings/access-tokens/019b0a4e"), "Access tokens");
   // A registered app and registering one are Developer settings' Apps.
   assert.equal(current("/acme/settings/apps/new"), "Apps");
   assert.equal(current("/acme/settings/apps/019b0a4e"), "Apps");

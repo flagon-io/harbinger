@@ -2,11 +2,18 @@
 // the app words it: a sentence for every action internal/securitylog records, the filters a log page takes, and its
 // exports. Kept free of Next.js so node --test runs it as it is.
 
-/** Who did something: a person, an app acting for them, or neither (the installation itself). */
+/**
+ * Who did something: a person, an app acting for them, a workspace's own access token (acting as the workspace, with
+ * no person), or none of them (the installation itself).
+ */
 export type SecurityActor = {
   user_id: string | null;
   app_id: string | null;
-  /** the person's name, or their address while they've given none; null for no person, or one whose account is gone */
+  workspace_access_token_id: string | null;
+  /**
+   * the person's name, or their address while they've given none; a workspace access token's name, in its workspace's
+   * log; null for none of them, or a person whose account is gone
+   */
   name: string | null;
   avatar_url: string | null;
 };
@@ -55,6 +62,8 @@ export const ACTION_SENTENCES: Readonly<Record<string, Words>> = {
   "oauth.token.revoked": () => "Revoked an app's token",
   "account.exported": () => "Downloaded everything the account holds",
   "account.deleted": () => "Deleted the account",
+  "workspace.access_token.created": () => "Made a workspace access token",
+  "workspace.access_token.revoked": () => "Revoked a workspace access token",
   "app.registered": () => "Registered an app",
   "app.version.published": () => "Published a version of an app",
   "app.deleted": () => "Deleted an app",
@@ -110,10 +119,13 @@ export function describe(e: SecurityEvent, log: LogOf): string {
 }
 
 /**
- * Who acted, by name: the person, "An app" for an app alone, "Someone" for a person whose account is gone, and
- * "Harbinger" for neither, which is the installation itself (its operator, or the payment provider's word).
+ * Who acted, by name: the person, "A workspace token" for a workspace's own access token (with its name where the log
+ * knows it: its workspace's, not a person's), "An app" for an app alone, "Someone" for a person whose account is
+ * gone, and "Harbinger" for none of them, which is the installation itself (its operator, or the payment provider's
+ * word).
  */
 export function actorName(actor: SecurityActor): string {
+  if (actor.workspace_access_token_id) return actor.name ? `A workspace token: ${actor.name}` : "A workspace token";
   if (actor.name) return actor.name;
   if (actor.user_id) return "Someone";
   if (actor.app_id) return "An app";
@@ -125,6 +137,7 @@ export const ACTION_AREAS: readonly { prefix: string; label: string }[] = [
   { prefix: "app", label: "Registered apps" },
   { prefix: "installation", label: "Installed apps" },
   { prefix: "oauth", label: "Apps and their tokens" },
+  { prefix: "workspace.access_token", label: "Access tokens" },
   { prefix: "workspace.domain", label: "Domains" },
   { prefix: "workspace.invitation", label: "Invitations" },
   { prefix: "workspace.member", label: "Members" },
@@ -252,6 +265,7 @@ const CSV_COLUMNS = [
   "actor_name",
   "actor_user_id",
   "actor_app_id",
+  "actor_workspace_access_token_id",
   "subjects",
   "request_id",
 ] as const;
@@ -275,6 +289,7 @@ export function toCSV(events: readonly SecurityEvent[], log: LogOf): string {
     actorName(e.actor),
     e.actor.user_id ?? "",
     e.actor.app_id ?? "",
+    e.actor.workspace_access_token_id ?? "",
     e.subjects.map((s) => `${s.type}:${s.id}`).join(" "),
     e.request_id,
   ]);

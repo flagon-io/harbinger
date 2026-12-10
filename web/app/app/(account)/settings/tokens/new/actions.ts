@@ -10,8 +10,8 @@ import { type ActionResult, failure } from "../../_settings/action-result";
 export type CreateTokenResult = { ok: true; token: NewPersonalAccessToken } | (ActionResult & { ok: false });
 
 /**
- * Makes a personal access token: its name, its scopes, and its expiration, chosen as a number of days (or none) and
- * reckoned here, by the server's clock, so a browser's wrong one can't put it in the past. It needs a recent sign-in
+ * Makes a personal access token: its name, its scopes, and its expiration, chosen as a number of days (or none, sent
+ * as null, explicitly, as the API asks) and reckoned here, by the server's clock, so a browser's wrong one can't put it in the past. It needs a recent sign-in
  * (stepUp, to confirm it's you and try again). The answer carries the token, for the page to show once; nothing here
  * keeps or logs it.
  */
@@ -26,7 +26,7 @@ export async function createToken(form: FormData): Promise<CreateTokenResult> {
   const res = await api<NewPersonalAccessToken>(
     "POST",
     "/personal-access-tokens",
-    { name, scopes, ...(expires === null ? {} : { expires_at: expires }) },
+    { name, scopes, expires_at: expires },
     idempotencyHeader(form.get(IDEMPOTENCY_FIELD)),
   );
   if (!res.ok) {

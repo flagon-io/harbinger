@@ -14,16 +14,25 @@ export const rowClass = "grid gap-x-6 gap-y-0.5 px-4 py-1.5 sm:grid-cols-[minmax
 export const descriptionClass = (nested: boolean) =>
   nested ? "ps-14 text-sm text-muted-foreground sm:ps-0" : "ps-7 text-sm text-muted-foreground sm:ps-0";
 
+/** What a personal token's scopes are, above them. */
+export const SCOPES_DESCRIPTION = "What this token may do as you. Choose only what it needs.";
+
 /**
  * The scopes while the catalog loads: the same legend and line, and the same table, an area's row over each of its
  * scopes', drawn with the rows' own classes. `areas` is how many scopes each area has; a new scope in the catalog
  * adds one here.
  */
-export function ScopeFieldsSkeleton({ areas }: { areas: readonly number[] }) {
+export function ScopeFieldsSkeleton({
+  areas,
+  description = SCOPES_DESCRIPTION,
+}: {
+  areas: readonly number[];
+  description?: string;
+}) {
   return (
     <FieldSet>
       <FieldLegend variant="label">Scopes</FieldLegend>
-      <FieldDescription>What this token may do as you. Choose only what it needs.</FieldDescription>
+      <FieldDescription>{description}</FieldDescription>
       <div className="flex flex-col divide-y rounded-lg border">
         {areas.map((count, area) => (
           <div key={area} className="py-1.5">

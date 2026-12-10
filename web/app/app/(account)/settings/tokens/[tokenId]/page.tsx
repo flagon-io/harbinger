@@ -12,7 +12,7 @@ import { sentence, within } from "@/lib/when";
 import { LoadError } from "../../_settings/load-error";
 import { SettingsHeader } from "../../_settings/settings-header";
 import { RevokeToken } from "../revoke-token";
-import { ExpiryWarning } from "../token-status";
+import { ExpiryWarning, NeverExpires } from "../token-status";
 import { scopesSection, tokenSection } from "./token-sections";
 
 // Titled by the token's name, for its owner: anyone else's is the same 404 as none.
@@ -51,7 +51,7 @@ export default async function TokenPage({ params }: PageProps<"/settings/tokens/
       <SettingsHeader title={t.name} />
       <div className="flex flex-col gap-10">
         <SettingsSection {...tokenSection} action={<RevokeToken id={t.id} name={t.name} back />}>
-          <ExpiryWarning expiresAt={t.expires_at} now={now} />
+          {t.expires_at && <ExpiryWarning expiresAt={t.expires_at} now={now} />}
           <FactList
             facts={[
               [
@@ -73,7 +73,14 @@ export default async function TokenPage({ params }: PageProps<"/settings/tokens/
                   )}
                 </span>,
               ],
-              ["Expires", t.expires_at ? <LocalTime key="expires" value={t.expires_at} withTime /> : "Never"],
+              [
+                "Expires",
+                t.expires_at ? (
+                  <LocalTime key="expires" value={t.expires_at} withTime />
+                ) : (
+                  <NeverExpires key="expires" />
+                ),
+              ],
             ]}
           />
         </SettingsSection>

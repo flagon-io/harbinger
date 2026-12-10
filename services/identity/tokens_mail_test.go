@@ -16,7 +16,7 @@ func TestMakingATokenSendsWord(t *testing.T) {
 	ada := a.person("ada")
 	before := a.inbox.count(ada.User.Email)
 	key := http.Header{"Idempotency-Key": {"tell-" + ada.User.ID}}
-	body := `{"name":"Nightly backup","scopes":["workspaces:read","user:read"]}`
+	body := `{"name":"Nightly backup","scopes":["workspaces:read","user:read"],"expires_at":null}`
 	rec, made := a.makeToken(ada.Token, body, key)
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("making a token: %d %s", rec.Code, rec.Body)
@@ -27,7 +27,7 @@ func TestMakingATokenSendsWord(t *testing.T) {
 	}
 	m := a.inbox.last(t, ada.User.Email)
 	for _, want := range []string{"Nightly backup", "user:read, workspaces:read", made.CreatedAt.Format("2006"),
-		"until it's revoked", "revoke it", "change your password"} {
+		"Never: it works until it's revoked", "never expires is a risk", "revoke it", "change your password"} {
 		if !strings.Contains(m.Subject+m.Text, want) {
 			t.Errorf("the email doesn't say %q: %s\n%s", want, m.Subject, m.Text)
 		}
@@ -47,7 +47,7 @@ func TestSettingAPasswordRevokesTokens(t *testing.T) {
 	var tokens []string
 	for _, acct := range []seed.Account{ada, bob} {
 		_, s := a.passwordSignIn(acct.Email, acct.Password)
-		_, made := a.makeToken(s.Token, `{"name":"x","scopes":["user:read"]}`, nil)
+		_, made := a.makeToken(s.Token, `{"name":"x","scopes":["user:read"],"expires_at":null}`, nil)
 		if made.Token == "" {
 			t.Fatalf("making %s's token", acct.Name)
 		}

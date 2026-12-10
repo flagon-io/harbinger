@@ -19,8 +19,8 @@ import (
 // Edge resolves who each request is from, and where it acts, before any operation runs.
 //
 //   - Who: the credential in `Authorization: Bearer <secret>`, which Credentials proves: a session's token, which www
-//     holds for the browser, which never sees it, a personal access token, for a script, or an app's OAuth access
-//     token. A token (credential.Bearers) that proves no one is 401 on any operation: a script sending one has a bug
+//     holds for the browser, which never sees it, a personal access token, for a script, an app's OAuth access
+//     token, or a workspace's own access token, which proves no person, only the workspace itself. A token (credential.Bearers) that proves no one is 401 on any operation: a script sending one has a bug
 //     to hear about, never a quiet answer as nobody. So is an OAuth access token issued for another resource (the MCP
 //     server's, at the REST API), with error="invalid_token": a token is accepted only where it was meant for. A dead session's token is a caller who hasn't signed in, not an error, so a browser with a stale
 //     cookie can still sign in again; and either is 401 to an operation that declares it needs a caller. When
@@ -28,17 +28,21 @@ import (
 //
 //   - What: an operation's Security (auth.User, auth.SessionOnly) says which kinds of credential it takes, and the
 //     scopes a token needs: an OAuth access token's are those it was issued with that its grant still allows. A credential of another kind, or a token without them, is 403 before it runs, with
-//     WWW-Authenticate saying why (error="insufficient_scope", and the scopes it lacks).
+//     WWW-Authenticate saying why (error="insufficient_scope", and the scopes it lacks). A workspace access token is
+//     taken only where the Security says so (auth.Workspace): every operation acting on or as a person refuses it.
 //
 //   - Where: an operation under a workspace has {workspaceId} in its path, the workspace's ID. The caller names it,
 //     and their membership, which Workspaces looks up, decides whether they may act there: the request's tenant is the
 //     membership's workspace, never a value the caller supplied. A workspace they don't belong to is 404, as if it
 //     didn't exist, and so is an ID that isn't one: anything but a UUID in its canonical form. An OAuth access token
 //     must reach the workspace as well (auth.Principal.InWorkspace): one its grant doesn't reach is the same 404. The
-//     grant only narrows: it never makes a workspace the tenant without the membership.
+//     grant only narrows: it never makes a workspace the tenant without the membership. A principal with no user, a
+//     workspace acting as itself (auth.Principal.AsWorkspace), reaches its own workspace alone, its credential's
+//     issuer having found it there: any other is the same 404, and there it acts with its principal's role.
 //
 //   - How much: every operation counts against Limits, the general rate limit, per user, whichever their credential
-//     (so making tokens buys no more), else per client network, and every answer says where the caller stands (RateLimit-Policy, RateLimit). Past it, 429 with
+//     (so making tokens buys no more), per workspace for a workspace's own tokens, all of them together, else per
+//     client network, and every answer says where the caller stands (RateLimit-Policy, RateLimit). Past it, 429 with
 //     Retry-After, before the operation runs.
 //
 //   - Tool calls: the MCP server's tools/call is served through here too (dispatch), with no token: its principal,
@@ -159,11 +163,18 @@ func rejectToken(ctx context.Context) {
 // inWorkspace reports whether op acts in a workspace: {workspaceId} is in its path.
 func inWorkspace(op *huma.Operation) bool { return strings.Contains(op.Path, "{"+WorkspaceParam+"}") }
 
-// requireSecurity refuses an operation under a workspace that doesn't declare it needs a caller (auth.User or
-// auth.SessionOnly): only a member acts in a workspace, so the document must say so, or the API doesn't start.
+// requireSecurity refuses an operation under a workspace that doesn't declare it needs a caller (auth.User,
+// auth.Workspace or auth.SessionOnly): only a member, or the workspace itself, acts in a workspace, so the document
+// must say so, or the API doesn't start. So does one taking a workspace access token outside a workspace: with no user,
+// it has nowhere else to act.
 func requireSecurity(_ *huma.OpenAPI, op *huma.Operation) {
-	if inWorkspace(op) && !auth.Required(op.Security).Declared() {
+	req := auth.Required(op.Security)
+	if inWorkspace(op) && !req.Declared() {
 		panic("server: operation " + op.OperationID + " acts in a workspace: it needs Security: auth.User(...)")
+	}
+	if !inWorkspace(op) && req.Takes(credential.WorkspaceAccessToken) {
+		panic("server: operation " + op.OperationID + " takes a workspace access token outside a workspace: it " +
+			"needs {workspaceId} in its path, or Security: auth.User(...)")
 	}
 }
 
@@ -178,6 +189,11 @@ func permit(ctx context.Context, hctx huma.Context, resourceMetadata string) (in
 	p, ok := auth.PrincipalFrom(ctx)
 	if !ok {
 		return http.StatusUnauthorized, "Sign in to continue."
+	}
+	if !req.Takes(p.Kind) && p.AsWorkspace() && len(req.Kinds) > 1 {
+		hctx.SetHeader("WWW-Authenticate",
+			httpapi.ScopeChallenge(resourceMetadata, "This acts as a person: a workspace's token can't do it."))
+		return http.StatusForbidden, "Only a person can do this, not a workspace access token."
 	}
 	if !req.Takes(p.Kind) {
 		hctx.SetHeader("WWW-Authenticate",
@@ -197,6 +213,9 @@ func permit(ctx context.Context, hctx huma.Context, resourceMetadata string) (in
 // refusing it. An ID that isn't a UUID's canonical form names no workspace: 404, as one that doesn't exist, with the
 // database never asked; and a workspace has the one address, never a second spelling of it. A workspace the
 // principal's credential doesn't reach is the same 404, the membership never asked either: the two are one answer.
+//
+// A principal with no user (auth.Principal.AsWorkspace) has no membership to ask for: its credential's issuer found it
+// in its one workspace, which InWorkspace reaches alone, and it acts there with its own role, at most.
 func (e Edge) inWorkspaceAs(ctx context.Context, workspace string) (context.Context, int) {
 	p, ok := auth.PrincipalFrom(ctx)
 	if !ok || e.Workspaces == nil {
@@ -204,6 +223,12 @@ func (e Edge) inWorkspaceAs(ctx context.Context, workspace string) (context.Cont
 	}
 	id, err := uuid.Parse(workspace)
 	if err != nil || id.String() != workspace || !p.InWorkspace(id) {
+		return ctx, http.StatusNotFound
+	}
+	if p.AsWorkspace() {
+		return tenancy.WithTenant(auth.WithMembership(ctx, auth.Membership{Workspace: id, Role: p.Role}), id), 0
+	}
+	if p.User == uuid.Nil() { // no one InWorkspace should have let by: fail closed
 		return ctx, http.StatusNotFound
 	}
 	m, err := e.Workspaces.Membership(ctx, p.User, id)

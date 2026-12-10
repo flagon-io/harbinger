@@ -25,20 +25,21 @@ Three roles, each a set of permissions. The code asks whether a membership has a
 in `services/tenants`), never which role it is, so roles can later be defined by a workspace without the operations
 changing.
 
-| Permission                                                          | Owner | Admin | Member |
-| ------------------------------------------------------------------- | :---: | :---: | :----: |
-| See the workspace and its members                                   |   ✓   |   ✓   |   ✓    |
-| Leave it                                                            |   ✓   |   ✓   |   ✓    |
-| See, send, resend and revoke invitations, as admin or member        |   ✓   |   ✓   |        |
-| Change a member's role between admin and member; remove either      |   ✓   |   ✓   |        |
-| Rename the workspace                                                |   ✓   |   ✓   |        |
-| Invite an owner, make anyone an owner, demote or remove an owner    |   ✓   |       |        |
-| Change the workspace's slug                                         |   ✓   |       |        |
-| Delete the workspace                                                |   ✓   |       |        |
-| Manage apps with access and installed apps ([apps](apps.md))        |   ✓   |   ✓   |        |
-| Create, change and delete any team, and choose who's in it          |   ✓   |   ✓   |        |
-| See the workspace's domains ([verified domains](single-sign-on.md)) |   ✓   |   ✓   |        |
-| Add, verify and remove its domains                                  |   ✓   |       |        |
+| Permission                                                           | Owner | Admin | Member |
+| -------------------------------------------------------------------- | :---: | :---: | :----: |
+| See the workspace and its members                                    |   ✓   |   ✓   |   ✓    |
+| Leave it                                                             |   ✓   |   ✓   |   ✓    |
+| See, send, resend and revoke invitations, as admin or member         |   ✓   |   ✓   |        |
+| Change a member's role between admin and member; remove either       |   ✓   |   ✓   |        |
+| Rename the workspace                                                 |   ✓   |   ✓   |        |
+| Invite an owner, make anyone an owner, demote or remove an owner     |   ✓   |       |        |
+| Change the workspace's slug                                          |   ✓   |       |        |
+| Delete the workspace                                                 |   ✓   |       |        |
+| Manage apps with access and installed apps ([apps](apps.md))         |   ✓   |   ✓   |        |
+| Create, change and delete any team, and choose who's in it           |   ✓   |   ✓   |        |
+| See the workspace's domains ([verified domains](single-sign-on.md))  |   ✓   |   ✓   |        |
+| Add, verify and remove its domains                                   |   ✓   |       |        |
+| Make, see and revoke the workspace's [access tokens](#access-tokens) |   ✓   |   ✓   |        |
 
 **Why admin.** A team of more than a few people needs someone who can add and remove colleagues without also
 being able to delete the workspace or take it from its owners. That's the split code-hosting organizations draw
@@ -183,6 +184,44 @@ team is 404 by its own path or the caller's; a member without the role for a cha
 - **Transfer ownership** is two steps, each an ordinary role change: make another member an owner, then lower your own
   role or leave. The app does both from one dialog.
 
+## Access tokens
+
+A workspace access token (`hbw_`) is the workspace's own credential, for a script or a service that works for the
+workspace rather than for anyone in it. It acts as the workspace itself: no person is behind it, so it survives
+anyone leaving, its maker included. A person's own tokens (`hbp_`, identity's) stay as they are, for acting as them.
+
+- **Who.** Owners and admins make, list and revoke them (`access-tokens:manage`), from a session alone, and making one
+  asks for a recent sign-in, as a personal access token does. A member is told who to ask (403); anyone else, 404.
+- **What it holds.** A name, its scopes, an expiry, when it was last used, and who made it, for the record alone: it
+  never acts as them. Its scopes are workspace scopes a workspace access token may hold (`scope.Holds`): never a user
+  scope, nor one whose operations name the person who did them, so `invitations:write` isn't one (an invitation says
+  who sent it). Today: `members:read`, `members:write`, `invitations:read`.
+- **It expires when its maker chooses,** at most 366 days after it's made, or never: `expires_at` is required, and
+  `null`, sent explicitly, is a token that works until it's revoked. Nobody's account ends one, and nobody leaving
+  does, so the form starts at 90 days, offers "No expiration" last, and warns against it; one that never expires is
+  marked "Never expires" wherever it's shown. Revoking ends any at once. A workspace policy capping how long its tokens
+  may live is [later work](open-work.md).
+- **Its owners are told.** Making or revoking one emails each of the workspace's owners, whoever did it among them:
+  who did it, the token's name, its scopes, its expiry ("Never" when it has none, with a warning), and a link to it.
+  Tenants sends it through identity's `POST /messages` (identity's client), as only identity knows their addresses.
+  The token is made or revoked whether or not the email goes.
+- **Where it reaches.** Its own workspace alone: any other is 404, as if it didn't exist. Only operations declaring
+  `auth.Workspace(scopes...)` take it; everything a person does (`auth.User`) or only a session may
+  (`auth.SessionOnly`) is 403. Where an operation checks a member's role, it acts as an admin, never as an owner, so
+  no token takes the workspace from its owners, nor does more than an admin who made it could.
+- **Shown once,** checksummed, hashed at rest, its last four characters kept as its hint, like every token
+  ([credentials](apps.md#credentials)). At most 50 of a workspace's work at once.
+- **Counted per workspace.** Its requests count against the general rate limit as the workspace's
+  (`workspace:<id>`), every token of a workspace's together, so making more buys no more, as a person's tokens all
+  count as theirs.
+
+**How it's isolated.** A token is its workspace's row (`tenants.workspace_access_tokens`, `tenant_id`, row-level
+security forced), listed, read and revoked in the workspace's tenant alone. The edge must find a token by its hash
+before anyone knows whose it is, so the table's policy also shows a row to a transaction holding that token
+(`app.token_hash`, its SHA-256): that row alone, whatever its workspace, and only to someone who has the token. It's
+how the edge proves one (`POST /authenticate`, tenants' internal endpoint, through its client) and marks it used, in
+its workspace's tenant; nothing can be listed or guessed that way. With neither set, a query errors.
+
 ## Where what comes later fits
 
 None of this is built but verified domains. The model leaves room for each:
@@ -204,10 +243,10 @@ Huma operation with a summary, a description and examples.
 
 | Operation                                                            | Security                     | Who                                  | MCP tool, later |
 | -------------------------------------------------------------------- | ---------------------------- | ------------------------------------ | --------------- |
-| `GET /workspaces/{workspaceId}/members`                              | `members:read`               | Any member                           | Yes             |
-| `PATCH /workspaces/{workspaceId}/members/{memberId}`                 | `members:write`              | Owners, admins                       | No              |
-| `DELETE /workspaces/{workspaceId}/members/{memberId}`                | `members:write`              | Owners, admins; oneself              | No              |
-| `GET /workspaces/{workspaceId}/invitations`                          | `invitations:read`           | Owners, admins                       | Yes             |
+| `GET /workspaces/{workspaceId}/members`                              | `members:read`               | Any member; its token                | Yes             |
+| `PATCH /workspaces/{workspaceId}/members/{memberId}`                 | `members:write`              | Owners, admins; its token            | No              |
+| `DELETE /workspaces/{workspaceId}/members/{memberId}`                | `members:write`              | Owners, admins; oneself; its token   | No              |
+| `GET /workspaces/{workspaceId}/invitations`                          | `invitations:read`           | Owners, admins; its token            | Yes             |
 | `POST /workspaces/{workspaceId}/invitations`                         | `invitations:write`          | Owners, admins                       | No              |
 | `POST /workspaces/{workspaceId}/invitations/{invitationId}/sends`    | `invitations:write`          | Owners, admins                       | No              |
 | `DELETE /workspaces/{workspaceId}/invitations/{invitationId}`        | `invitations:write`          | Owners, admins                       | No              |
@@ -226,6 +265,13 @@ Huma operation with a summary, a description and examples.
 | `PATCH /workspaces/{workspaceId}`                                    | session only                 | Owners, admins (slug: owners)        | No              |
 | `DELETE /workspaces/{workspaceId}`                                   | session only, recent sign-in | Owners                               | No              |
 | `GET /workspaces/{workspaceId}/security-events`                      | `security-events:read`       | Owners                               | Yes             |
+| `GET /workspaces/{workspaceId}/access-tokens`                        | session only                 | Owners, admins                       | No              |
+| `POST /workspaces/{workspaceId}/access-tokens`                       | session only, recent sign-in | Owners, admins                       | No              |
+| `GET /workspaces/{workspaceId}/access-tokens/{accessTokenId}`        | session only                 | Owners, admins                       | No              |
+| `DELETE /workspaces/{workspaceId}/access-tokens/{accessTokenId}`     | session only                 | Owners, admins                       | No              |
+
+"Its token" is the workspace's own [access token](#access-tokens), holding the scope: those operations declare
+`auth.Workspace`, and every other is 403 to it.
 
 And the invited person's, outside any workspace, since they aren't in it yet:
 
@@ -268,9 +314,12 @@ change's own transaction, so the change and its entries are written together, or
 | `workspace.deleted`                                                      | An owner deletes it. Its log outlives it, but no one can read it.                                                              | The workspace's; the deleting owner's |
 | `workspace.team.created`, `.renamed`, `.deleted`                         | A team is made, its name or address changes, or it's deleted.                                                                  | The workspace's                       |
 | `workspace.team.member_added`, `.member_removed`, `.member_role_changed` | Someone is added to a team, taken out of it or leaves it, or their role in it changes.                                         | The workspace's                       |
+| `workspace.access_token.created`, `.revoked`                             | An owner or admin makes or revokes an access token.                                                                            | The workspace's                       |
 
-Each entry holds who acted and the IDs of what they acted on: never an address or a name. Someone leaving or being
-removed also takes the workspace from their app grants for good ([only their workspaces](apps.md#consent)), which
+Each entry holds who acted and the IDs of what they acted on: never an address or a name. Who acted is a person
+(`actor_user_id`), or, when the workspace's own access token did it, that token (`actor_workspace_access_token_id`),
+with no person; tenants names it for the log's readers (`POST /access-token-names`, through its client). Someone
+leaving or being removed also takes the workspace from their app grants for good ([only their workspaces](apps.md#consent)), which
 apps logs as `oauth.authorization.workspace_removed`.
 
 The workspace's owners read its log (`GET /workspaces/{workspaceId}/security-events`), newest first and filtered by
@@ -299,20 +348,20 @@ usually are, and every page's address says where it sits in them: a list, its ne
 pages are all under the list's, so the sidebar marks the list however deep the page is
 ([`web/app/lib/settings-nav.ts`](../../web/app/lib/settings-nav.ts)):
 
-| Group              | Page                    | Path                              | Who            | Shows                                                                                                                                                                                                       |
-| ------------------ | ----------------------- | --------------------------------- | -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-|                    | General                 | `/<slug>/settings/profile`        | Any member     | The name and slug (editable by those who may), and the danger zone.                                                                                                                                         |
-| Access             | Billing and plans       | `/<slug>/settings/billing`        | Any member     | Its plan and what it allows; for owners, its card, to add, replace or remove. Only where the install bills ([Billing](billing.md)): elsewhere the group isn't listed, and the page is a 404.                |
-| Automation         | Webhooks                | `/<slug>/settings/webhooks`       | Owners, admins | Its webhooks, newest first: where each goes, whether it's on; adding one (`.../new`), and each one's page (`.../<webhookId>`): its settings, secret and deliveries. Others are told who manages them.       |
-| Security           | Authentication security | `/<slug>/settings/security`       | Any member     | How members sign in: single sign-on, what it needs and whether the workspace has a verified domain yet ([single sign-on](single-sign-on.md)).                                                               |
-| Security           | Verified domains        | `/<slug>/settings/domains`        | Owners, admins | Its domains, verified or with the record to publish ([single sign-on](single-sign-on.md)). Others are told who handles them.                                                                                |
-| Security           | Directory sync          | Soon                              |                |                                                                                                                                                                                                             |
-| Third-party access | Apps                    | `/<slug>/settings/installations`  | Owners, admins | The apps reaching the workspace, a section each kind: those members authorized ([apps](apps.md#settings-and-admin-surfaces)), to remove from it. Others are told who to ask.                                |
-| Third-party access | Installed apps          | `/<slug>/settings/installed-apps` | Any member     | The apps installed on the workspace, and what's waiting for an owner or admin ([apps](apps.md#settings-and-admin-surfaces)); owners and admins answer, suspend and uninstall.                               |
-| Third-party access | Agents and MCP          | Soon                              |                |                                                                                                                                                                                                             |
-| Third-party access | Access tokens           | Soon                              |                |                                                                                                                                                                                                             |
-| Archive            | Security log            | `/<slug>/settings/security-log`   | Owners         | Who did what, newest first, filtered by action and days; exporting it as JSON or CSV (`.../security-log/export`). Others are told who can.                                                                  |
-| Developer settings | Apps                    | `/<slug>/settings/apps`           | Owners, admins | The apps the workspace has registered, each with its own page (`.../<appId>`): its versions, client and secrets; registering one (`.../new`) ([apps](apps.md#registered-apps)). Others are told who to ask. |
+| Group              | Page                    | Path                              | Who            | Shows                                                                                                                                                                                                                                |
+| ------------------ | ----------------------- | --------------------------------- | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+|                    | General                 | `/<slug>/settings/profile`        | Any member     | The name and slug (editable by those who may), and the danger zone.                                                                                                                                                                  |
+| Access             | Billing and plans       | `/<slug>/settings/billing`        | Any member     | Its plan and what it allows; for owners, its card, to add, replace or remove. Only where the install bills ([Billing](billing.md)): elsewhere the group isn't listed, and the page is a 404.                                         |
+| Automation         | Webhooks                | `/<slug>/settings/webhooks`       | Owners, admins | Its webhooks, newest first: where each goes, whether it's on; adding one (`.../new`), and each one's page (`.../<webhookId>`): its settings, secret and deliveries. Others are told who manages them.                                |
+| Security           | Authentication security | `/<slug>/settings/security`       | Any member     | How members sign in: single sign-on, what it needs and whether the workspace has a verified domain yet ([single sign-on](single-sign-on.md)).                                                                                        |
+| Security           | Verified domains        | `/<slug>/settings/domains`        | Owners, admins | Its domains, verified or with the record to publish ([single sign-on](single-sign-on.md)). Others are told who handles them.                                                                                                         |
+| Security           | Directory sync          | Soon                              |                |                                                                                                                                                                                                                                      |
+| Third-party access | Apps                    | `/<slug>/settings/installations`  | Owners, admins | The apps reaching the workspace, a section each kind: those members authorized ([apps](apps.md#settings-and-admin-surfaces)), to remove from it. Others are told who to ask.                                                         |
+| Third-party access | Installed apps          | `/<slug>/settings/installed-apps` | Any member     | The apps installed on the workspace, and what's waiting for an owner or admin ([apps](apps.md#settings-and-admin-surfaces)); owners and admins answer, suspend and uninstall.                                                        |
+| Third-party access | Agents and MCP          | Soon                              |                |                                                                                                                                                                                                                                      |
+| Third-party access | Access tokens           | `/<slug>/settings/access-tokens`  | Owners, admins | The workspace's tokens, with who made each, its scopes, when last used and when it expires; making one (`.../new`: name, scopes, expiry, the token shown once) and revoking one (`.../<accessTokenId>`). Others are told who to ask. |
+| Archive            | Security log            | `/<slug>/settings/security-log`   | Owners         | Who did what, newest first, filtered by action and days; exporting it as JSON or CSV (`.../security-log/export`). Others are told who can.                                                                                           |
+| Developer settings | Apps                    | `/<slug>/settings/apps`           | Owners, admins | The apps the workspace has registered, each with its own page (`.../<appId>`): its versions, client and secrets; registering one (`.../new`) ([apps](apps.md#registered-apps)). Others are told who to ask.                          |
 
 The danger zone holds transferring ownership, leaving, and deleting, which asks for the slug typed out and, if the
 session is older than 10 minutes, for the person to confirm it's them, the way personal access tokens do.

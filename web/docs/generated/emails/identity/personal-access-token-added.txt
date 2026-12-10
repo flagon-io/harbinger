@@ -2,7 +2,7 @@ A personal access token named "Acme Supply inventory sync" was added to your Har
 
 Name: Acme Supply inventory sync
 It can: user:read, workspaces:read
-It works: until Friday 12 June 2026, 09:30 UTC
+Expires: Friday 12 June 2026, 09:30 UTC
 When: Saturday 14 March 2026 at 09:30 UTC
 
 If this was you, there's nothing more to do.

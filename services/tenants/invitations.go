@@ -39,11 +39,12 @@ func (s *Service) WithLayout(l mail.Layout) *Service {
 
 func (s *Service) registerInvitations(api huma.API, tags []string) {
 	huma.Register(api, huma.Operation{
-		OperationID: "list-workspace-invitations", Security: auth.User(scope.InvitationsRead),
+		OperationID: "list-workspace-invitations", Security: auth.Workspace(scope.InvitationsRead),
 		Method: http.MethodGet, Path: "/workspaces/{workspaceId}/invitations", Tags: tags,
 		Summary: "List a workspace's invitations",
 		Description: "The invitations waiting for an answer, newest first, expired ones included (`expires_at` " +
-			"says), for owners and admins. Accepted, declined and revoked ones are gone. A page at a time: `limit` " +
+			"says), for owners and admins, and the workspace's own access token. Accepted, declined and revoked " +
+			"ones are gone. A page at a time: `limit` " +
 			"of them (25 unless it says, 100 at most), and, when there are more, the next page's URL in `Link` " +
 			"(rel=\"next\").",
 	}, s.listInvitations)
@@ -124,7 +125,22 @@ type invitationOutput struct {
 
 var errNoInvitation = huma.Error404NotFound("There's no such invitation.")
 
-// manager is the caller of an invitation operation, with their membership, refused unless their role manages members.
+// reader is the caller listing invitations, a person or the workspace itself by its access token, with their
+// membership, refused unless their role manages members.
+func reader(ctx context.Context) (auth.Membership, error) {
+	_, ok := auth.PrincipalFrom(ctx)
+	m, inWorkspace := auth.MembershipFrom(ctx)
+	if !ok || !inWorkspace {
+		return m, errSignIn
+	}
+	if !can(m.Role, manageMembers) {
+		return m, errForbidden("manage invitations")
+	}
+	return m, nil
+}
+
+// manager is the person behind an invitation operation that names who did it, with their membership, refused unless
+// their role manages members. The workspace acting as itself is nobody to name: its operations don't take it.
 func manager(ctx context.Context) (uuid.UUID, auth.Membership, error) {
 	user, ok := auth.UserFrom(ctx)
 	m, inWorkspace := auth.MembershipFrom(ctx)
@@ -138,7 +154,7 @@ func manager(ctx context.Context) (uuid.UUID, auth.Membership, error) {
 }
 
 func (s *Service) listInvitations(ctx context.Context, in *listInvitationsInput) (*listInvitationsOutput, error) {
-	_, m, err := manager(ctx)
+	m, err := reader(ctx)
 	if err != nil {
 		return nil, err
 	}

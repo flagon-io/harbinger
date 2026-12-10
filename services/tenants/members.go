@@ -39,24 +39,24 @@ func (s *Service) WithApps(apps *appsclient.Client) *Service {
 
 func (s *Service) registerMembers(api huma.API, tags []string) {
 	huma.Register(api, huma.Operation{
-		OperationID: "list-workspace-members", Security: auth.User(scope.MembersRead),
+		OperationID: "list-workspace-members", Security: auth.Workspace(scope.MembersRead),
 		Method: http.MethodGet, Path: "/workspaces/{workspaceId}/members", Tags: tags,
 		Summary: "List a workspace's members",
 		Description: "Everyone in the workspace, by when they joined, oldest first: their name, primary address, " +
-			"avatar and role. Any member may list them. A page at a time: `limit` of them (25 unless it says, 100 " +
+			"avatar and role. Any member may list them, and the workspace's own access token. A page at a time: `limit` of them (25 unless it says, 100 " +
 			"at most), and, when there are more, the next page's URL in `Link` (rel=\"next\").",
 	}, s.listMembers)
 	huma.Register(api, huma.Operation{
-		OperationID: "update-workspace-member", Security: auth.User(scope.MembersWrite),
+		OperationID: "update-workspace-member", Security: auth.Workspace(scope.MembersWrite),
 		Method: http.MethodPatch, Path: "/workspaces/{workspaceId}/members/{memberId}", Tags: tags,
 		Summary: "Change a member's role",
 		Description: "Changes a member's `role`, as a JSON merge patch. Owners and admins change admins and members; " +
 			"only an owner makes someone an owner or changes an owner's role. Anyone may lower their own role. The " +
 			"last owner can't be demoted: 422. A member who isn't in the workspace is 404. Takes effect on their " +
-			"next request.",
+			"next request. The workspace's own access token changes roles as an admin would: never an owner's.",
 	}, s.updateMember)
 	huma.Register(api, huma.Operation{
-		OperationID: "delete-workspace-member", Security: auth.User(scope.MembersWrite),
+		OperationID: "delete-workspace-member", Security: auth.Workspace(scope.MembersWrite),
 		Method: http.MethodDelete, Path: "/workspaces/{workspaceId}/members/{memberId}", Tags: tags,
 		DefaultStatus: http.StatusNoContent,
 		Summary:       "Remove a member, or leave",
@@ -64,7 +64,8 @@ func (s *Service) registerMembers(api huma.API, tags []string) {
 			"owner removes an owner. Your own ID is leaving, which anyone may do, except the last owner (422). " +
 			"From their next request on, they reach nothing in the workspace, by any credential, an app's included; " +
 			"their account and their other workspaces are as they were. Their apps lose the workspace for good: " +
-			"should they join again, no app reaches it until they grant it anew.",
+			"should they join again, no app reaches it until they grant it anew. The workspace's own access token " +
+			"removes people as an admin would: never an owner.",
 	}, s.deleteMember)
 }
 
@@ -153,10 +154,11 @@ func (s *Service) listMembers(ctx context.Context, in *listMembersInput) (*listM
 }
 
 func (s *Service) updateMember(ctx context.Context, in *updateMemberInput) (*memberOutput, error) {
-	user, caller, target, err := s.memberRequest(ctx, &in.MemberPath)
+	p, caller, target, err := s.memberRequest(ctx, &in.MemberPath)
 	if err != nil {
 		return nil, err
 	}
+	user := p.User
 	to := in.Body.Role
 	if !validRole(to) {
 		return nil, huma.Error422UnprocessableEntity("The given data was invalid.", &huma.ErrorDetail{
@@ -171,10 +173,10 @@ func (s *Service) updateMember(ctx context.Context, in *updateMemberInput) (*mem
 		if err != nil {
 			return err
 		}
-		self, _ := q.Member(ctx, user)
+		self := actingRole(ctx, q, p, caller)
 		from := auth.Role(current.Role)
 		lowering := target == user && rank(to) <= rank(from)
-		if !lowering && !canManage(auth.Role(self.Role), from, to) {
+		if !lowering && !canManage(self, from, to) {
 			return errForbidden("give or change that role")
 		}
 		if err := keepOwner(ctx, q, from, to); err != nil {
@@ -197,8 +199,8 @@ func (s *Service) updateMember(ctx context.Context, in *updateMemberInput) (*mem
 		if to == auth.RoleOwner {
 			action = securitylog.OwnershipGranted
 		}
-		return record(ctx, tx, caller.Workspace, securitylog.Event{Action: action, User: user,
-			Subjects: map[string]uuid.UUID{"member_id": target}}, target)
+		return record(ctx, tx, caller.Workspace, securitylog.Event{Action: action,
+			Subjects: map[string]uuid.UUID{"member_id": target}}.By(p), target)
 	})
 	if err != nil {
 		return nil, err
@@ -211,10 +213,11 @@ func (s *Service) updateMember(ctx context.Context, in *updateMemberInput) (*mem
 }
 
 func (s *Service) deleteMember(ctx context.Context, in *MemberPath) (*struct{}, error) {
-	user, caller, target, err := s.memberRequest(ctx, in)
+	p, caller, target, err := s.memberRequest(ctx, in)
 	if err != nil {
 		return nil, err
 	}
+	user := p.User
 	err = s.changeMembers(ctx, caller.Workspace, func(tx pgx.Tx, q *store.Queries) error {
 		current, err := q.Member(ctx, target)
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -223,9 +226,9 @@ func (s *Service) deleteMember(ctx context.Context, in *MemberPath) (*struct{}, 
 		if err != nil {
 			return err
 		}
-		self, _ := q.Member(ctx, user)
+		self := actingRole(ctx, q, p, caller)
 		role := auth.Role(current.Role)
-		if target != user && !canManage(auth.Role(self.Role), role, role) {
+		if target != user && !canManage(self, role, role) {
 			return errForbidden("remove them")
 		}
 		if err := keepOwner(ctx, q, role, ""); err != nil {
@@ -239,12 +242,15 @@ func (s *Service) deleteMember(ctx context.Context, in *MemberPath) (*struct{}, 
 		if s.apps == nil {
 			return errors.New("tenants: no apps client to tell of a departure (WithApps)")
 		}
-		if err := s.apps.Depart(ctx, appsclient.Departure{User: target, Workspace: caller.Workspace,
-			By: user}); err != nil {
+		d := appsclient.Departure{User: target, Workspace: caller.Workspace, By: user}
+		if p.AsWorkspace() {
+			d.ByWorkspaceAccessToken = p.CredentialID
+		}
+		if err := s.apps.Depart(ctx, d); err != nil {
 			return err
 		}
-		e := securitylog.Event{Action: securitylog.MemberRemoved, User: user,
-			Subjects: map[string]uuid.UUID{"member_id": target}}
+		e := securitylog.Event{Action: securitylog.MemberRemoved,
+			Subjects: map[string]uuid.UUID{"member_id": target}}.By(p)
 		if target == user {
 			e.Action = securitylog.MemberLeft
 		}
@@ -256,20 +262,31 @@ func (s *Service) deleteMember(ctx context.Context, in *MemberPath) (*struct{}, 
 	return nil, nil
 }
 
-// memberRequest is who's asking, their membership, and the member they name, which must be a user ID: anything else
-// names nobody, 404.
-func (s *Service) memberRequest(ctx context.Context, in *MemberPath) (user uuid.UUID, m auth.Membership,
+// memberRequest is who's asking (a person, or the workspace itself by its access token, with no user), their
+// membership, and the member they name, which must be a user ID: anything else names nobody, 404.
+func (s *Service) memberRequest(ctx context.Context, in *MemberPath) (p auth.Principal, m auth.Membership,
 	target uuid.UUID, err error) {
-	user, ok := auth.UserFrom(ctx)
+	p, ok := auth.PrincipalFrom(ctx)
 	m, inWorkspace := auth.MembershipFrom(ctx)
 	if !ok || !inWorkspace {
-		return user, m, target, errSignIn
+		return p, m, target, errSignIn
 	}
 	target, err = uuid.Parse(in.MemberID)
 	if err != nil {
-		return user, m, target, errNoMember
+		return p, m, target, errNoMember
 	}
-	return user, m, target, nil
+	return p, m, target, nil
+}
+
+// actingRole is the role the caller acts with, read under the memberships' lock: a person's own, as it is now, or, for
+// the workspace acting as itself, the role its principal acts with at most (auth.Principal.Role), which the edge put in
+// its membership. A person who's no longer a member has none.
+func actingRole(ctx context.Context, q *store.Queries, p auth.Principal, m auth.Membership) auth.Role {
+	if p.AsWorkspace() {
+		return m.Role
+	}
+	self, _ := q.Member(ctx, p.User)
+	return auth.Role(self.Role)
 }
 
 // changeMembers runs fn in the workspace's tenant, holding its memberships' lock, so changes to them take turns and

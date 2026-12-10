@@ -1,5 +1,7 @@
 // Package auth is who a request comes from and where it acts: the principal its credential proves (a user, by a
-// session, a personal access token or an app's OAuth access token, with what it may do, and where), and, for a route under a workspace, the caller's membership there, which makes the workspace the request's tenant. The edge
+// session, a personal access token or an app's OAuth access token; or a workspace itself, by its own access token,
+// with no user at all; each with what it may do, and where), and, for a route under a workspace, the caller's
+// membership there, which makes the workspace the request's tenant. The edge
 // (internal/server) resolves both once, from the caller's credential and the path, and puts them in the request's
 // context; services read them here and from package tenancy, nowhere else.
 //
@@ -22,17 +24,19 @@ import (
 	"github.com/flagon-io/harbinger/internal/scope"
 )
 
-// Credentials proves who holds a credential: a session's token, a personal access token or an OAuth access token.
-// identity implements it for the first two, apps for the third.
+// Credentials proves who holds a credential: a session's token, a personal access token, an OAuth access token or a
+// workspace access token. identity implements it for the first two, apps for the third, tenants for the fourth.
 type Credentials interface {
 	// Authenticate returns the principal the secret proves, or ErrNoCredential when it proves no one. Any other
 	// error is a failure to tell, never an answer.
 	Authenticate(ctx context.Context, secret string) (Principal, error)
 }
 
-// Principal is who a request acts for, and by which credential.
+// Principal is who a request acts for, and by which credential: a person (User), or, with no user, a workspace itself
+// (Workspace), by its own access token. A principal with no user never does what only a person may: an operation takes
+// it only where its Security says so (Workspace, security.go), and UserFrom answers false for it.
 type Principal struct {
-	// User is the person.
+	// User is the person: zero for a principal acting as a workspace.
 	User uuid.UUID
 	// Kind is the kind of credential they sent.
 	Kind credential.Kind
@@ -55,6 +59,15 @@ type Principal struct {
 	// it reaches. Either only narrows: a workspace the person doesn't belong to is never reached.
 	AllWorkspaces bool
 	Workspaces    []uuid.UUID
+
+	// What follows is a principal's with no user alone: a workspace access token's (later an installation token's),
+	// zero for any other kind.
+
+	// Workspace is the one workspace it acts in, as that workspace itself, not as any person.
+	Workspace uuid.UUID
+	// Role is the role whose permissions it acts with there, at most: what an operation's own checks of a member's
+	// role ask of it (a workspace access token acts with an admin's, never an owner's). With none, it reaches nothing.
+	Role Role
 }
 
 // Resource is what an OAuth access token was issued for (RFC 8707): it's accepted there and nowhere else.
@@ -70,8 +83,9 @@ const (
 
 // InWorkspace reports whether the principal's credential reaches the workspace with this ID: a session's or a personal
 // access token's reaches every workspace (their membership alone decides), an OAuth access token's those its grant
-// does. Any other kind reaches none, so a kind added without saying how it reaches a workspace fails closed. It never
-// makes anyone a member: the edge asks for the membership too.
+// does, and a workspace access token's its own workspace alone. Any other kind reaches none, so a kind added without
+// saying how it reaches a workspace fails closed. It never makes anyone a member: for a person, the edge asks for the
+// membership too.
 func (p Principal) InWorkspace(id uuid.UUID) bool {
 	ids, all := p.Reach()
 	return all || slices.Contains(ids, id)
@@ -88,8 +102,19 @@ func (p Principal) Reach() ([]uuid.UUID, bool) {
 			return nil, true
 		}
 		return append([]uuid.UUID{}, p.Workspaces...), false
+	case credential.WorkspaceAccessToken:
+		if p.AsWorkspace() {
+			return []uuid.UUID{p.Workspace}, false
+		}
 	}
 	return []uuid.UUID{}, false
+}
+
+// AsWorkspace reports whether the principal acts as a workspace itself, with no user: a workspace access token's, for
+// its one workspace, with a role to act with. Any other kind, or one missing either, is no such principal.
+func (p Principal) AsWorkspace() bool {
+	return p.Kind == credential.WorkspaceAccessToken && p.User == uuid.Nil() && p.Workspace != uuid.Nil() &&
+		p.Role != ""
 }
 
 // Has reports whether the principal holds the scope with this name.
@@ -172,10 +197,11 @@ func WithPrincipal(ctx context.Context, p Principal) context.Context {
 	return context.WithValue(ctx, principalKey{}, p)
 }
 
-// PrincipalFrom returns who ctx acts for, and false when the request proved no one.
+// PrincipalFrom returns who ctx acts for, a person or a workspace itself (Principal.AsWorkspace), and false when the
+// request proved no one.
 func PrincipalFrom(ctx context.Context) (Principal, bool) {
 	p, ok := ctx.Value(principalKey{}).(Principal)
-	return p, ok && p.User != uuid.Nil()
+	return p, ok && (p.User != uuid.Nil() || p.AsWorkspace())
 }
 
 // WithUser returns ctx acting for user by a session: for tests of what only needs to know who.
@@ -183,10 +209,11 @@ func WithUser(ctx context.Context, user uuid.UUID) context.Context {
 	return WithPrincipal(ctx, Principal{User: user, Kind: credential.Session})
 }
 
-// UserFrom returns the user ctx acts for, by whichever credential, and false when the request proved no one.
+// UserFrom returns the user ctx acts for, by whichever credential, and false when the request proved no one, or only a
+// workspace acting as itself (Principal.AsWorkspace): there's no person to answer with.
 func UserFrom(ctx context.Context) (uuid.UUID, bool) {
 	p, ok := PrincipalFrom(ctx)
-	return p.User, ok
+	return p.User, ok && p.User != uuid.Nil()
 }
 
 // WithSessionToken returns ctx carrying the session token the request proved its user with: what signing out ends.

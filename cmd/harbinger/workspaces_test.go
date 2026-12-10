@@ -42,12 +42,15 @@ func (i *inbox) Send(_ context.Context, m mail.Message) error {
 	return nil
 }
 
-// withApps proves sessions and personal access tokens by identity, and real OAuth access tokens by apps, and stands
-// in for apps for brevity: hba_<user> is an app's OAuth access token acting as the user, granted every scope a token
-// may hold in every workspace they're in, now or later.
-type withApps struct{ identity, apps auth.Credentials }
+// withApps proves sessions and personal access tokens by identity, workspace access tokens by tenants, and real
+// OAuth access tokens by apps, and stands in for apps for brevity: hba_<user> is an app's OAuth access token acting
+// as the user, granted every scope a token may hold in every workspace they're in, now or later.
+type withApps struct{ identity, apps, tenants auth.Credentials }
 
 func (c withApps) Authenticate(ctx context.Context, secret string) (auth.Principal, error) {
+	if strings.HasPrefix(secret, credential.WorkspaceTokenPrefix) {
+		return c.tenants.Authenticate(ctx, secret)
+	}
 	user, ok := strings.CutPrefix(secret, credential.AccessTokenPrefix)
 	if !ok {
 		return c.identity.Authenticate(ctx, secret)
@@ -87,7 +90,8 @@ func newPlatformAPI(t *testing.T) *platformAPI {
 	p.tenants.WithMail(box).WithLayout(mail.PreviewLayout)
 	p.apps.WithPublicURL(testAPIURL, "https://mcp.test", config.Sites{App: "https://app.test", Docs: "https://docs.test"}).WithLayout(mail.PreviewLayout)
 	log := slog.New(slog.DiscardHandler)
-	edge := server.Edge{Credentials: withApps{identity: p.identity, apps: p.appsClient}, Workspaces: p.tenants}
+	edge := server.Edge{Credentials: withApps{identity: p.identity, apps: p.appsClient,
+		tenants: p.tenantsClient}, Workspaces: p.tenants}
 	return &platformAPI{t: t, client: newClient(), h: server.New(log, config.Config{Env: config.EnvTest}, edge, p.hosts()...), p: p, db: pool,
 		inbox: box}
 }

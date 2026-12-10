@@ -92,11 +92,15 @@ type Result struct {
 	RetryAfter time.Duration
 }
 
-// Caller is who a request is counted against: its user, by a session or a personal access token alike, so making
-// tokens buys no more allowance; else the client network.
+// Caller is who a request is counted against: its user, by a session or any token of theirs alike, so making tokens
+// buys no more allowance; a workspace acting as itself, by its own access tokens, all of them together, for the same
+// reason; else the client network.
 func Caller(ctx context.Context) string {
 	if user, ok := auth.UserFrom(ctx); ok {
 		return "user:" + user.String()
+	}
+	if p, ok := auth.PrincipalFrom(ctx); ok && p.AsWorkspace() {
+		return "workspace:" + p.Workspace.String()
 	}
 	addr, _ := auth.ClientIPFrom(ctx)
 	return "network:" + auth.ClientNetwork(addr)

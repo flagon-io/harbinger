@@ -199,3 +199,59 @@ func TestSecurityLogsAreFilteredAndPaged(t *testing.T) {
 		}
 	}
 }
+
+// A workspace's log names its own access token as who acted, by its ID and its name, revoked or not, and never as a
+// person; a person's own log shows the token's ID alone, since a token's name is its workspace's. Another workspace's
+// log shows none of it.
+func TestTheWorkspaceLogNamesItsTokens(t *testing.T) {
+	t.Parallel()
+	a := newPlatformAPI(t)
+	acme, globex := workspace("Acme"), workspace("Globex")
+	ps := a.seedPeople(t, map[string][]seed.Membership{
+		"Alice": {{Workspace: acme, Role: auth.RoleOwner}},
+		"Erin":  {{Workspace: acme, Role: auth.RoleMember}},
+		"Bob":   {{Workspace: globex, Role: auth.RoleOwner}},
+	})
+	_, made := a.makeToken(ps["Alice"].Token, acme, "Offboarding", "members:write")
+	if rec := a.do(made.Token, http.MethodDelete, "/workspaces/"+acme.ID.String()+"/members/"+ps["Erin"].ID.String(),
+		""); rec.Code != http.StatusNoContent {
+		t.Fatalf("removing Erin by the token: %d %s", rec.Code, rec.Body)
+	}
+	if rec := a.do(ps["Alice"].Token, http.MethodDelete,
+		"/workspaces/"+acme.ID.String()+"/access-tokens/"+made.ID, ""); rec.Code != http.StatusNoContent {
+		t.Fatalf("revoking the token: %d %s", rec.Code, rec.Body)
+	}
+
+	byAction := map[string]securitylog.EventBody{}
+	for _, e := range a.securityEvents(ps["Alice"].Token, "/workspaces/"+acme.ID.String()+"/security-events") {
+		byAction[e.Action] = e
+	}
+	removed := byAction[securitylog.MemberRemoved].Actor
+	if removed.WorkspaceAccessTokenID == nil || *removed.WorkspaceAccessTokenID != made.ID || removed.Name == nil ||
+		*removed.Name != "Offboarding" || removed.UserID != nil || removed.AppID != nil {
+		t.Errorf("Erin's removal, in Acme's log, by %+v: want the token, by name", removed)
+	}
+	for _, action := range []string{securitylog.WorkspaceTokenCreated, securitylog.WorkspaceTokenRevoked} {
+		if by := byAction[action].Actor; by.UserID == nil || *by.UserID != ps["Alice"].ID.String() ||
+			by.WorkspaceAccessTokenID != nil {
+			t.Errorf("%s, in Acme's log, by %+v: want Alice", action, by)
+		}
+	}
+
+	var erins *securitylog.Actor
+	for _, e := range a.securityEvents(ps["Erin"].Token, "/users/me/security-events") {
+		if e.Action == securitylog.MemberRemoved {
+			erins = &e.Actor
+		}
+	}
+	if erins == nil || erins.WorkspaceAccessTokenID == nil || *erins.WorkspaceAccessTokenID != made.ID ||
+		erins.Name != nil {
+		t.Errorf("Erin's removal, in her own log, by %+v: want the token, unnamed", erins)
+	}
+
+	for _, e := range a.securityEvents(ps["Bob"].Token, "/workspaces/"+globex.ID.String()+"/security-events") {
+		if e.Actor.WorkspaceAccessTokenID != nil || strings.HasPrefix(e.Action, "workspace.access_token.") {
+			t.Errorf("Globex's log holds Acme's token: %+v", e)
+		}
+	}
+}

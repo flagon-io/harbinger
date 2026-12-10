@@ -49,6 +49,27 @@ Sessions are resources people manage, and no token is ever shown again after sig
 - [`DELETE /sessions`](/api/reference/sign-in#delete-other-sessions) signs out everywhere else: every session but this
   one ends, and this one stays signed in. To sign out here too, end it after.
 
+### Tokens for scripts
+
+A script shouldn't sign in. Give it a token instead, made by someone signed in, holding only the scopes it needs
+([`GET /scopes`](/api/reference/personal-access-tokens#list-scopes) lists them):
+
+- **A personal access token** (`hbp_`) acts as the person who made it, wherever they're a member. Make one with
+  [`POST /personal-access-tokens`](/api/reference/personal-access-tokens#create-personal-access-token).
+- **A workspace access token** (`hbw_`) acts as one workspace itself, not as any person, so it keeps working when
+  whoever made it leaves. Its owners and admins make one with
+  [`POST /workspaces/{workspaceId}/access-tokens`](/api/reference/workspace-access-tokens#create-workspace-access-token).
+  It reaches that workspace alone (any other is 404), and holds only the workspace scopes a workspace token may.
+  What only a person may do, it can't: anything about "me", and whatever needs someone signed in, is 403. Making or
+  revoking one emails each of the workspace's owners.
+
+Either needs `expires_at` when it's made: a time at most 366 days ahead, or `null`, sent explicitly, for a token that
+never expires. Leaving it out is 422. A token that never expires is a risk, since anyone who gets hold of it can use it
+until it's revoked: give every token an expiry unless you have a reason not to.
+
+Either is shown once, when it's made, and is sent the way a session's token is. A token that's expired or revoked is
+401, on any request.
+
 Signing in is limited. An address may have 10 passwords tried in 15 minutes, and one network may try 30 times in 15
 minutes, whatever the addresses. Past either, the answer is 429 with `Retry-After`, the seconds to wait; a code sent by
 email still signs in when an address's passwords are limited.
@@ -88,8 +109,8 @@ The versions: `2026-12-08`, the first.
 
 ## Rate limits
 
-Every operation counts against a limit of 5,000 requests an hour: yours, once you're signed in, and otherwise your
-network's. You can spend it at once, and it comes back steadily, about one request every 0.72 seconds, rather than all
+Every operation counts against a limit of 5,000 requests an hour: yours, once you're signed in, by whichever
+credential; a workspace's, shared by all its workspace access tokens; and otherwise your network's. You can spend it at once, and it comes back steadily, about one request every 0.72 seconds, rather than all
 at the top of the hour. Every response says where you stand:
 
 ```http

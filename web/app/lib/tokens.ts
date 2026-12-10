@@ -65,7 +65,10 @@ export function expiryOf(at: string | null, now: number): Expiry {
   return days <= EXPIRES_SOON_DAYS ? { state: "soon", days } : { state: "later" };
 }
 
-/** How long a new token works: a choice of days, or none (until it's revoked). The API allows at most 366 days. */
+/**
+ * How long a new token works: a choice of days, or, last, none: until it's revoked, a risk the form warns of. The API
+ * allows at most 366 days, and takes null, sent explicitly, for none.
+ */
 export const EXPIRATIONS = [
   { value: "7", days: 7, label: "7 days" },
   { value: "30", days: 30, label: "30 days" },
