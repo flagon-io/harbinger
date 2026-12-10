@@ -13,6 +13,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/flagon-io/harbinger/internal/auth"
+	"github.com/flagon-io/harbinger/internal/httpapi"
 	appsclient "github.com/flagon-io/harbinger/services/apps/client"
 	tenantsclient "github.com/flagon-io/harbinger/services/tenants/client"
 )
@@ -180,7 +181,7 @@ var tools = schemas([]tool{
 })
 
 // registry holds the tools' input schemas, and those of the objects inside them, which they refer to.
-var registry = huma.NewMapRegistry("#/components/schemas/", huma.DefaultSchemaNamer)
+var registry = httpapi.NewRegistry()
 
 // schemas makes each tool's input schema from its type: an object of exactly its fields, nothing else allowed, and
 // so is each object inside it.
@@ -205,7 +206,7 @@ var unenforced = map[string]bool{"$schema": true, "minLength": true, "maxLength"
 // a strict tool can't carry (unenforced): the provider is given each tool's schema whole.
 func inline(schema, defs map[string]any) map[string]any {
 	if ref, ok := schema["$ref"].(string); ok {
-		if def, ok := defs[strings.TrimPrefix(ref, "#/components/schemas/")].(map[string]any); ok {
+		if def, ok := defs[strings.TrimPrefix(ref, httpapi.SchemaPrefix)].(map[string]any); ok {
 			return inline(def, defs)
 		}
 	}
