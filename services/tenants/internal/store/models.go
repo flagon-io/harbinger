@@ -219,6 +219,13 @@ type TenantsWorkspaceAccessToken struct {
 	RevokedAt  pgtype.Timestamptz
 }
 
+type TenantsWorkspacePurge struct {
+	WorkspaceID uuid.UUID
+	Service     string
+	DeletedAt   time.Time
+	PurgedAt    pgtype.Timestamptz
+}
+
 type TenantsWorkspaceTally struct {
 	ID        uuid.UUID
 	Delta     int32

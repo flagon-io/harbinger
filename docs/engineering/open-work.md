@@ -80,8 +80,8 @@ as the foundation lands, each additive:
   they exist rather than kept as a column of Contacts' own.
 - **Customers' depth** from [Core and apps](../product/core-and-apps.md#foundation-apps): roles with a from, an until
   and an authority; parties (payer, served at); nesting; billing details and tax IDs. Places becoming uses of
-  `places`' addresses, with their point and zone from there, and their unit, entrance pin, handoff, instructions and
-  encrypted gate code, captured in four steps, as
+  `places`' addresses, with their point (only entered or seeded now) and zone from there, and their unit, entrance
+  pin, handoff, instructions and encrypted gate code, captured in four steps, as
   [the time, place and money design](time-place-money.md#one-address-many-uses) has it.
 - **Duplicates and merging** of contacts.
 - **Sales' depth**: notes and activity on a deal's timeline once the core keeps notes and the timeline (a deal's
@@ -120,6 +120,80 @@ holds money, as many entities as a workspace runs, designed in
 Customers and Invoicing.
 
 **Waits on:** Customers and Invoicing's first designs.
+
+### The catalog's depth
+
+The [catalog](../../services/catalog/README.md) has items with a price per unit, and the changes feed. Left for after
+its first use:
+
+- **An entity on each price**, with the entities above: an item's price has none yet.
+- **Custom fields, numbering and permissions** from [objects and fields](objects-and-fields.md): an item is a coded
+  app's typed columns, and `custom_fields` adds beside them. Any member may change the catalog until object
+  permissions land.
+- **Restoring a deleted item** from the trash: a delete is soft, so it's a column cleared.
+- **A tombstone carries the whole item** with `deleted_at` set, a superset of `{"id", "version", "deleted_at"}`.
+- **Tombstones are kept for good**: the 30-day window, and 410 for a cursor older than it, come with a job that purges
+  them.
+- **`Harbinger-Recorded-At`** isn't taken on the catalog's writes: it's kept beside a change in its history, which
+  comes with [a record's life](records-life.md). Merging a replayed write field by field waits for the batch
+  operation.
+- **Price lists, tiers and bundles**, and a product's stock, when Inventory comes.
+- **Its part of a workspace's export and import**
+  ([the seam](import-and-export.md#the-seam), `services/catalog/export.go` and `import.go`): a workspace's export
+  leaves its items out until it has one.
+
+**Waits on:** objects and fields, and tenants' entities.
+
+### Scheduling's depth
+
+[Scheduling](../../services/scheduling/README.md) has resources with a working calendar, bookings no race can double
+book, and open slots. Left for after its first use:
+
+- **Calendars in the places service**: a resource's calendar is its own today, whole. Layering (the workspace's, a
+  location's, an area's, then the resource's), holiday sets and disruptions come with
+  [places](time-place-money.md#calendars-per-place-disruptions-and-place-rules); the calendar's JSON is already that
+  design's, so the move is additive.
+- **The workspace's zone**: a booking takes its zone from the request, and the app uses the resource's. A workspace's
+  own zone, set when it's made, comes with tenants.
+- **Recomputing future bookings when a zone's rules change**: the fingerprint at startup and the job, as
+  [one zone database](time-place-money.md#one-zone-database) designs. `ZONEINFO` in the image is that design's too;
+  the binary carries `time/tzdata` meanwhile.
+- **Capacity and several resources per booking** (a crew, a room and its projector), buffers between bookings, travel
+  time between places, and arrival windows apart from the slot.
+- **A member's own resource**: `user_id` isn't checked against the workspace's members yet; tenants' client will.
+- **Permissions**: any member may book anyone, until object permissions land.
+- **Recurrence** (`internal/recurrence`) for series of bookings, with overrides.
+- **Internal calls' errors**: a 409 to the client is "already booked" whatever the reason, an ID taken included.
+- **Its part of a workspace's export and import**
+  ([the seam](import-and-export.md#the-seam), `services/scheduling/export.go` and `import.go`): a workspace's export
+  leaves its resources and bookings out until it has one.
+
+**Waits on:** places, tenants' zone, objects and fields.
+
+### Field service's depth
+
+[Field service](../../services/fieldservice/README.md) has jobs for customers at their places, priced from the
+catalog, a technician and a visit booked through Scheduling, the status from new to done, a dispatch board and a
+week of demo jobs. Left for after its first use:
+
+- **Invoicing**: a done job's lines are ready through the client (`Jobs`); making the invoice is Invoicing's.
+- **The visit in the feed**: a visit moved in Scheduling alone shows in the bookings' feed, not the jobs'; a job's
+  feed entry carries the visit as it is when read.
+- **Several visits per job**, crews, and arrival windows; a job has one visit today.
+- **Routes**: the routing engine's order of a technician's day, and travel time between visits.
+- **What's used on site**: materials from inventory, photos, signatures, notes per visit, the on-site screens.
+- **The demo's week**: seeded jobs are dated from the first seeding and stay there; a reset brings the week back
+  around today.
+- **Recorded times on every write**: only status changes keep `Harbinger-Recorded-At` today.
+- **Permissions**: any member may change any job, until object permissions land.
+- **Its part of a workspace's export and import**
+  ([the seam](import-and-export.md#the-seam), `services/fieldservice/export.go` and `import.go`): a workspace's export
+  leaves its jobs out until it has one.
+
+**Waits on:** Invoicing, routing, inventory, objects and fields.
+
+
+**Waits on:** places, tenants' zone, objects and fields.
 
 ### The enterprise hooks
 
@@ -299,27 +373,29 @@ more yet. What's left, each where it starts:
 
 ### Each service's own events
 
-Each service keeps its side effects in its own schema already ([the outbox](events.md#the-outbox)). Its events go
-there too ([the tables each service keeps](events.md#the-tables-each-service-keeps)), and webhooks follows every
-service's public events. When they're built, correct [the apps design's data model](apps.md#the-data-model), which
-still shows `webhooks.outbox`, and move the security log into each service's schema
+Each service keeps its side effects ([the outbox](events.md#the-outbox)) and its events
+([the tables each service keeps](events.md#the-tables-each-service-keeps)) in its own schema, and webhooks follows every
+service's public events. What's left is the security log, which moves into each service's schema
 ([the security log moves](events.md#the-security-log-moves)).
 
 **Waits on:** the event spine's next pull requests ([delivery plan](events.md#delivery-plan)).
 
 ### The event spine's proof
 
-Every guarantee [the outbox](events.md#what-it-guarantees) gives has its test, its crashes real: a child process killed
-mid-batch. The events' guarantees get the same, each written down in [Events and the outbox](events.md) beside its
-test, as [Proof](events.md#proof) lists: exactly one append inside the writer's transaction, order per stream,
-at-least-once delivery to idempotent followers, no loss across crashes and redeploys, each workspace's own, and safe
-behind the transaction-mode pooler. The tests: a follower killed mid-batch, competing followers on one subscription,
-replay from an offset and from zero, behind the horizon, and the load benchmark. Then a conformance check that every
-service's events, foundation apps' included, are declared, typed, documented and versioned, failing the build
-otherwise, as `internal/service`'s boundaries test does. Each is a test or tool added beside what's built: none changes
-the envelope, the names, the versions, how an event is written, or the follower's contract.
+Each guarantee of [the outbox](events.md#what-it-guarantees), [the events](events.md#events) and
+[a follower](events.md#what-a-follower-is-guaranteed) has its test, crashes real (a child process killed mid-batch),
+and every type of event conforms (`TestEveryEventConforms`); [Proof](events.md#proof) says which. What's left, each a
+test or tool added beside what's built, none changing the envelope, the names, the versions, how an event is written,
+or the follower's contract:
 
-**Waits on:** each step of [the delivery plan](events.md#delivery-plan) it proves.
+- **Tests:** a transaction killed at every statement between apply and cursor; a split service over two databases;
+  replay from zero and a rebuild behind the horizon, with the tooling below; the load benchmark; and a schema
+  compatibility check, each payload's JSON Schema kept and a new version refused when it breaks the last.
+- **The operators' tooling** the runbooks use: `harbinger events` (status, reset with a subscription's rebuild, dead
+  letters listed, replayed and discarded), the `events.stats` line each minute, and the alert on a deleted workspace's
+  purge unconfirmed after a day (`UnconfirmedPurges`).
+
+**Waits on:** nothing.
 
 ### The marketplace
 
@@ -438,6 +514,17 @@ scope catalog, so an installation can't ask for a scope only a person may hold.
 **Waits on:** the principal without a user: `internal/auth`, `internal/scope` and `cmd/harbinger`'s credential router
 learning a caller that isn't a person, which the workspace access tokens' work lays. Build `hbi_` as one more route on
 it.
+
+### The assistant's tools from the same registry
+
+The MCP server lists tools by what a token reaches: the core's, Harbinger's own apps' where installed, and the tools
+installed apps add ([tools apps add](apps.md#tools-apps-add)). The Ask assistant should offer the same, from the same
+list, so an app installed in a workspace is something the assistant can use there too: the person's session reaching
+the workspace in view, with `app-tools:write` and the tool's scopes as their role allows, and each call through
+`POST /workspaces/{workspaceId}/tool-calls`, logged the same way.
+
+**Waits on:** the assistant's actions moving onto operations, in flight; then the assistant asks `mcp.Reach` (or the
+apps client's `ToolReach`) for the workspace in view.
 
 ### What an installed app hears
 

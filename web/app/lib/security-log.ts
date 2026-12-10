@@ -88,6 +88,7 @@ export const ACTION_SENTENCES: Readonly<Record<string, Words>> = {
   "installation.suspended": () => "Suspended an installed app",
   "installation.resumed": () => "Resumed an installed app",
   "installation.removed": () => "Uninstalled an app",
+  "installation.tool_called": () => "Called a tool an installed app adds",
   "workspace.invitation.created": () => "Invited someone",
   "workspace.invitation.sent": () => "Sent an invitation again",
   "workspace.invitation.revoked": () => "Revoked an invitation",

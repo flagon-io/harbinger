@@ -9,7 +9,7 @@ import { SidebarTrigger } from "@harbinger/ui/components/ui/sidebar";
 // opens the sidebar's sheet, then where you are (children, the breadcrumbs), and at the far end, always, your account
 // (AccountButton, streamed in). On a desktop the sidebar collapses from its foot (CollapseButton). The breadcrumbs
 // shrink and cut short before the account or the sidebar's button ever move, so neither is pushed off a phone's row.
-// actions, before the account, are the page's own: a workspace's Ask button.
+// actions, before the account, are the page's own: a workspace's Search and Ask.
 export function PageBar({
   account,
   actions,

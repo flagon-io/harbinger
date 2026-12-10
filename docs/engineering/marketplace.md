@@ -253,16 +253,16 @@ holds here too.
 
 ### Where their code runs
 
-| Where its code runs     | First-party: in the API's binary, from this repository                                                                                        | Third-party: on its publisher's servers                                                                                   |
-| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| What it is              | A service under `services/<name>`, with its own schema, migrations, operations and client, as every service is.                               | Anything that speaks HTTPS.                                                                                               |
-| Its manifest            | `services/<name>/manifest.json`, in the binary. `harbinger migrate` writes it into the registry as a version, so each release brings its own. | Published through the developer surface.                                                                                  |
-| How it reaches the core | In process, through the core's clients, as its installation: the same principal, scopes and edge an installation token gets.                  | Over HTTPS, with an installation token (`hbi_`), or a person's token for user-to-server.                                  |
-| How it hears of events  | Subscribes on the bus, filtered by its installations.                                                                                         | Signed webhooks.                                                                                                          |
-| Its operations          | In the API, under its namespace. A workspace without it installed gets 404 from them, as from any workspace it can't reach.                   | Its own.                                                                                                                  |
-| Its UI                  | Pages drawn natively from its objects' schemas, and panels at the extension points its manifest names.                                        | Its objects drawn the same way; anything else in sandboxed frames ([hosted UI extensions](apps.md#hosted-ui-extensions)). |
-| Its versions            | Each app's own, published by the release that carries it, and applied to every installation at once, whatever more it asks for.               | Each published, and one that asks for more waits for an owner or admin.                                                   |
-| Its listing             | `services/<name>/listing.json`, reviewed in its pull request, published by the release that ships it.                                         | Written by its publisher, reviewed by the operator.                                                                       |
+| Where its code runs     | First-party: in the API's binary, from this repository                                                                                                                                                                                                                                  | Third-party: on its publisher's servers                                                                                   |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| What it is              | Its services under `services/` and its pages, named on its catalog entry; each service has its own schema and client.                                                                                                                                                                   | Anything that speaks HTTPS.                                                                                               |
+| Its manifest            | `services/<name>/manifest.json`, in the binary. `harbinger migrate` writes it into the registry as a version, so each release brings its own.                                                                                                                                           | Published through the developer surface.                                                                                  |
+| How it reaches the core | In process, through the core's clients, as its installation: the same principal, scopes and edge an installation token gets.                                                                                                                                                            | Over HTTPS, with an installation token (`hbi_`), or a person's token for user-to-server.                                  |
+| How it hears of events  | Subscribes on the bus, filtered by its installations.                                                                                                                                                                                                                                   | Signed webhooks.                                                                                                          |
+| Its operations          | In the API, at flat paths with no app in them (`/workspaces/{workspaceId}/deals`), each top-level name given to its service once in `httpapi.Resources` ([paths](architecture.md#requests)). A workspace without it installed gets 404 from them, as from any workspace it can't reach. | Its own, on its own servers: never a path under the API's.                                                                |
+| Its UI                  | Pages drawn natively from its objects' schemas, and panels at the extension points its manifest names.                                                                                                                                                                                  | Its objects drawn the same way; anything else in sandboxed frames ([hosted UI extensions](apps.md#hosted-ui-extensions)). |
+| Its versions            | Each app's own, published by the release that carries it, and applied to every installation at once, whatever more it asks for.                                                                                                                                                         | Each published, and one that asks for more waits for an owner or admin.                                                   |
+| Its listing             | `services/<name>/listing.json`, reviewed in its pull request, published by the release that ships it.                                                                                                                                                                                   | Written by its publisher, reviewed by the operator.                                                                       |
 
 In the registry, a first-party app's `source` is `first_party`, as the local OAuth client's is: it says the app
 reached the registry from the binary, as `metadata_document` and `registered` say how others did. It decides two
@@ -356,6 +356,10 @@ job that doesn't need the app.
   current version, the apps they require first: every installation on another moves there, with what it now requires
   installed by the app, any upgrade request for it settled, and an `installation.upgraded` entry in its workspace's
   security log. A slug the registry holds, or the catalog names, can't be registered by anyone else.
+- **Its parts.** Each app's catalog entry names the services it's made of (`Services`; Pipeline is `sales`), anything
+  else only its own (`Paths`) and its team (`Team`); its pages are its route group in the app. They're deployed as
+  one (`harbinger serve --services=pipeline`, or a bundle's `crm-bundle`) and owned as one (`.github/CODEOWNERS`):
+  [apps own their parts](architecture.md#apps-own-their-parts).
 - **Kinds.** An entry is a foundation app, an app or a bundle. A bundle is an app whose requirements are the apps it
   puts together; in the registry its slug ends in `-bundle` (the catalog's `crm` is `crm-bundle`), since apps and
   bundles share one namespace there.
@@ -368,8 +372,8 @@ job that doesn't need the app.
   `GET /workspaces/{workspaceId}/available-apps`, which says of each whether it's installed (`installation_id`), which
   installed apps use it (`used_by`), what it requires, and its listing.
 - **The install screen**, at `/<workspace>/apps/<slug>`: what it is and who it's for, the records it keeps and the
-  pages it adds, its configuration's version and how far along it is (none of Harbinger's apps does anything yet, and
-  the screen says so), the apps installed with it (each with what it may do), those installed already, those included
+  pages it adds, its configuration's version and how far along it is (a planned app does nothing yet, and the screen
+  says so; one in development, such as Field service, works once installed), the apps installed with it (each with what it may do), those installed already, those included
   in every workspace (never as added), and what it may do, each scope with its reason. An owner or admin installs it
   after confirming, or removes it; a member asks them. A foundation app's screen says which installed apps use it, with
   nothing to install or remove.
@@ -384,6 +388,9 @@ job that doesn't need the app.
 - **Installed is checked** through apps' client (`Installed`, `InstalledApps`): the foundation apps and the
   workspace's active installations. Tenants' entitlements say them (`apps`), and an operation that declares its app
   (`httpapi.App`) is 404 at the edge in a workspace without it.
+- **An app's pages follow its installation.** A group of the workspace's sidebar can name its app (`app` in
+  `web/app/app/[workspace]/nav.ts`), and is listed only where the app is installed; the app's pages sit under a route
+  group whose layout answers not found elsewhere (Field service's `(field-service)`), as its operations do.
 - **Listings.** A manifest's `listing` says who the app is for (`audience`), what installing it adds (`adds.objects`,
   `adds.pages`) and the tags that match it to a business (`tags.activities`, `tags.sizes`, `tags.sells`, by the
   official catalog's slugs, which the onboarding reads). Its purpose, in a line, is its `description`. What it may do
@@ -527,7 +534,10 @@ third app's as a draft so the review queue has something in it, and Harbinger ve
 
 Seeded workspaces also have Harbinger's own apps installed where `seed.Installs` names them, each with what it
 requires, as a seeded owner adding it would: Northwind Supply has Pipeline (`pipeline`), installed by Sam Rivera, so
-selling is tried there. Either mode installs one that's missing and never removes one, which would take what the
+selling is tried there; the demo has Field service (`field-service`), installed by Avery, so its jobs and dispatch
+board show. Either mode installs one that's missing and never removes one, which would take what the workspace keeps
+in it.
+selling is tried there, and so does the demo, installed by Avery Brooks, so its deals answer. Either mode installs one that's missing and never removes one, which would take what the
 workspace keeps in it.
 
 ## Phasing

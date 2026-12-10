@@ -66,8 +66,16 @@ type Place struct {
 	Customer typeid.CustomerID `json:"customer_id"`
 	Label    string            `json:"label"`
 	Address  Address           `json:"address"`
-	Notes    string            `json:"notes"`
-	Deleted  bool              `json:"deleted"`
+	// Point is where it is on the map, or nil when that isn't known.
+	Point   *Point `json:"point"`
+	Notes   string `json:"notes"`
+	Deleted bool   `json:"deleted"`
+}
+
+// Point is a place on the map, in WGS 84 degrees.
+type Point struct {
+	Longitude float64 `json:"longitude"`
+	Latitude  float64 `json:"latitude"`
 }
 
 // Address is a place's address as entered: the country (ISO 3166-1 alpha-2) leads, then lines and the

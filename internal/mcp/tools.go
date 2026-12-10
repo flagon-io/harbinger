@@ -3,8 +3,10 @@ package mcp
 import (
 	"bytes"
 	"context"
+	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -18,13 +20,18 @@ import (
 	"github.com/flagon-io/harbinger/internal/httpapi"
 )
 
-// Tool is an operation that opted in as a tool (httpapi.Tool), as the MCP server lists and calls it.
+// Tool is an operation that opted in as a tool (httpapi.Tool), as the MCP server lists and calls it; or a tool an
+// installed app adds (AppTool), which the server lists as one and calls through the operation that calls apps' tools.
 type Tool struct {
 	Name, Title, Description  string
 	InputSchema, OutputSchema map[string]any
 	Annotations               map[string]any
 	// Scopes are those an OAuth access token needs to call it: it's listed only to a token holding them all.
 	Scopes []string
+	// App is the app it's part of, by slug: for an operation, its httpapi.App, one of Harbinger's own apps, and empty
+	// for the core's, which every workspace has; for a tool an app adds, that app's. An app's tools are listed only
+	// where it's on in a workspace the token reaches (Reach).
+	App string
 
 	method, path, contentType string
 	params                    map[string]param // by argument name
@@ -59,8 +66,20 @@ func ToolsFrom(doc *huma.OpenAPI) []Tool {
 	return tools
 }
 
+// AppToolsFrom is the document's operation that calls the tools apps add (httpapi.AppTools), as a tool: what a call
+// to one of them is served through. False when the document has none.
+func AppToolsFrom(doc *huma.OpenAPI) (Tool, bool) {
+	for path, item := range doc.Paths {
+		if item.Post != nil && httpapi.IsAppTools(item.Post) {
+			return tool(doc.Components.Schemas, http.MethodPost, path, item.Post), true
+		}
+	}
+	return Tool{}, false
+}
+
 func tool(reg huma.Registry, method, path string, op *huma.Operation) Tool {
 	t := Tool{Name: op.OperationID, Title: op.Summary, Description: op.Description, method: method, path: path,
+		App:    httpapi.AppOf(op),
 		params: map[string]param{}, Scopes: auth.Required(op.Security).Scopes[credential.OAuthAccessToken],
 		Annotations: map[string]any{
 			"readOnlyHint":    method == http.MethodGet,
@@ -240,4 +259,87 @@ func result(version string, res Response) map[string]any {
 
 func errorResult(text string) map[string]any {
 	return map[string]any{"content": []any{map[string]any{"type": "text", "text": text}}, "isError": true}
+}
+
+// Reach says what's on in the workspaces a principal reaches: those of its person's its grant does. tools/list shows
+// an app's operations only where the app is on, and the tools installed apps add there.
+type Reach func(ctx context.Context, p auth.Principal) (Reached, error)
+
+// Reached is what's on where a principal reaches: Harbinger's own apps, by slug, foundation apps included, and the
+// tools installed apps add, each as the version installed has it.
+type Reached struct {
+	Apps  []string
+	Tools []AppTool
+}
+
+// AppTool is a tool an installed app adds, from its manifest (docs/engineering/apps.md#tools-apps-add).
+type AppTool struct {
+	// App is the app's slug, and AppName its name. The tool is named <App>.<Name>.
+	App, AppName string
+	// Name, Description, InputSchema and Scopes are the manifest's: Scopes those a token needs to call it, beyond
+	// the scopes of the operation calling apps' tools.
+	Name, Description string
+	InputSchema       map[string]any
+	Scopes            []string
+}
+
+// WorkspaceArgument is the argument every tool an app adds takes beside its own: the workspace it's called in, by
+// ID. An app's tool may not take an argument of that name (internal/manifest).
+const WorkspaceArgument = "workspace_id"
+
+// appTool is a as the MCP server lists it, called through caller, the operation calling apps' tools: named by the
+// app's slug and the tool's name, its input the manifest's with the workspace added, its scopes caller's and the
+// manifest's. It runs on the app's servers, so nothing vouches for it: not read-only, maybe destructive, and reaching
+// beyond Harbinger.
+func appTool(a AppTool, caller Tool) Tool {
+	input := map[string]any{"type": "object"}
+	maps.Copy(input, a.InputSchema)
+	properties := map[string]any{}
+	if p, ok := input["properties"].(map[string]any); ok {
+		maps.Copy(properties, p)
+	}
+	properties[WorkspaceArgument] = map[string]any{"type": "string",
+		"description": "The workspace to call it in, by ID: one the app is installed on."}
+	input["properties"] = properties
+	required := []any{WorkspaceArgument}
+	if r, ok := input["required"].([]any); ok {
+		for _, name := range r {
+			if name != WorkspaceArgument {
+				required = append(required, name)
+			}
+		}
+	}
+	input["required"] = required
+	scopes := slices.Clone(caller.Scopes)
+	for _, s := range a.Scopes {
+		if !slices.Contains(scopes, s) {
+			scopes = append(scopes, s)
+		}
+	}
+	return Tool{Name: a.App + "." + a.Name, Title: a.AppName + ": " + a.Name, Description: a.Description,
+		InputSchema: input, Scopes: scopes, App: a.App, Annotations: map[string]any{
+			"readOnlyHint": false, "idempotentHint": false, "destructiveHint": true, "openWorldHint": true}}
+}
+
+// appToolCall is what the operation calling apps' tools answers (services/apps' ToolCall): whether the app's tool
+// failed, and its result or what went wrong.
+type appToolCall struct {
+	IsError bool           `json:"is_error"`
+	Result  jsontext.Value `json:"result"`
+	Message string         `json:"message"`
+}
+
+// appToolResult is a tool call's result from the operation calling apps' tools, in version: the app's result as a
+// tool's result, or its failure as an error result in the API's error shape. A refusal of the call itself is the
+// operation's, as for any tool.
+func appToolResult(version string, res Response) map[string]any {
+	var out appToolCall
+	if res.Status != http.StatusOK || json.Unmarshal(res.Body, &out) != nil {
+		return result(version, res)
+	}
+	if out.IsError {
+		b, _ := json.Marshal(httpapi.Error{Message: out.Message})
+		return errorResult(string(b))
+	}
+	return result(version, Response{Status: http.StatusOK, Header: http.Header{}, Body: out.Result})
 }

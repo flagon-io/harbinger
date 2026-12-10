@@ -54,10 +54,10 @@ SELECT * FROM customers.customers WHERE id = ANY(@ids::uuid[]);
 
 -- name: CreatePlace :one
 INSERT INTO customers.places (id, customer_id, label, country, lines, dependent_locality, locality, region,
-  postal_code, sorting_code, notes, create_digest, created_by, updated_by)
+  postal_code, sorting_code, notes, longitude, latitude, create_digest, created_by, updated_by)
 VALUES (@id, @customer_id, @label, @country, @lines, sqlc.narg(dependent_locality), sqlc.narg(locality),
-  sqlc.narg(region), sqlc.narg(postal_code), sqlc.narg(sorting_code), sqlc.narg(notes), @create_digest,
-  sqlc.narg(created_by), sqlc.narg(created_by))
+  sqlc.narg(region), sqlc.narg(postal_code), sqlc.narg(sorting_code), sqlc.narg(notes), sqlc.narg(longitude),
+  sqlc.narg(latitude), @create_digest, sqlc.narg(created_by), sqlc.narg(created_by))
 ON CONFLICT (tenant_id, id) DO NOTHING
 RETURNING *;
 
@@ -71,7 +71,8 @@ SELECT * FROM customers.places WHERE id = @id FOR UPDATE;
 UPDATE customers.places
 SET label = @label, country = @country, lines = @lines, dependent_locality = sqlc.narg(dependent_locality),
     locality = sqlc.narg(locality), region = sqlc.narg(region), postal_code = sqlc.narg(postal_code),
-    sorting_code = sqlc.narg(sorting_code), notes = sqlc.narg(notes), updated_by = sqlc.narg(updated_by),
+    sorting_code = sqlc.narg(sorting_code), notes = sqlc.narg(notes), longitude = sqlc.narg(longitude),
+    latitude = sqlc.narg(latitude), updated_by = sqlc.narg(updated_by),
     version = version + 1, updated_at = now(), change_xid = pg_current_xact_id()
 WHERE id = @id AND deleted_at IS NULL
 RETURNING *;
@@ -135,6 +136,31 @@ LIMIT @row_limit;
 
 -- name: PlacesOfCustomers :many
 SELECT * FROM customers.places WHERE customer_id = ANY(@customer_ids::uuid[]) AND deleted_at IS NULL ORDER BY customer_id, id;
+
+-- name: SeedCustomer :execrows
+-- A seeded customer (internal/seed), as written: made when it's missing; with reset, put back over whatever was
+-- changed since, out of the trash. Otherwise nothing changes, and no row is affected.
+INSERT INTO customers.customers AS c (id, contact_id, kind, name, currency, create_digest)
+VALUES (@id, @contact_id, @kind, @name, sqlc.narg(currency), @create_digest)
+ON CONFLICT (tenant_id, id) DO UPDATE
+SET contact_id = EXCLUDED.contact_id, kind = EXCLUDED.kind, name = EXCLUDED.name, currency = EXCLUDED.currency,
+    owner_id = NULL, custom_fields = '{}', deleted_at = NULL, updated_by = NULL, version = c.version + 1,
+    updated_at = now(), change_xid = pg_current_xact_id()
+WHERE @reset::boolean;
+
+-- name: SeedPlace :execrows
+-- A seeded customer's place, as SeedCustomer seeds the customer.
+INSERT INTO customers.places AS p (id, customer_id, label, country, lines, locality, region, postal_code, longitude,
+  latitude, create_digest)
+VALUES (@id, @customer_id, @label, @country, @lines, sqlc.narg(locality), sqlc.narg(region), sqlc.narg(postal_code),
+  sqlc.narg(longitude), sqlc.narg(latitude), @create_digest)
+ON CONFLICT (tenant_id, id) DO UPDATE
+SET customer_id = EXCLUDED.customer_id, label = EXCLUDED.label, country = EXCLUDED.country, lines = EXCLUDED.lines,
+    dependent_locality = NULL, locality = EXCLUDED.locality, region = EXCLUDED.region,
+    postal_code = EXCLUDED.postal_code, sorting_code = NULL, notes = NULL, longitude = EXCLUDED.longitude,
+    latitude = EXCLUDED.latitude, deleted_at = NULL, updated_by = NULL, version = p.version + 1, updated_at = now(),
+    change_xid = pg_current_xact_id()
+WHERE @reset::boolean;
 
 -- name: ExportCustomers :many
 -- A page of the workspace's customers for its export, after the cursor's.

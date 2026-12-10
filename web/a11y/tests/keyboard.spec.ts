@@ -391,6 +391,110 @@ test.describe("signed in", () => {
     await expect.poll(async () => (await focused(page))?.name).toBe("Ask");
   });
 
+  // The header's Search, as focused() reads it: its word, and the shortcut's keys beside it, which its name leaves out.
+  const search = /^Search(Ctrl|⌘)K$/;
+
+  // The command palette, from the header's Search: a dialog whose box, a combobox over a listbox, takes focus; ↑ and ↓
+  // move the selected row (aria-activedescendant) without moving focus, Tab stays inside, and Escape closes it and gives
+  // focus back to Search. Its groups are named; the footer says the keys. Ctrl K opens it from anywhere.
+  test("the command palette takes focus, moves by arrows, closes on Escape and gives it back", async ({ page }) => {
+    await visit(page, `${origins.app}/${workspace}/members`);
+    const keys = new Keyboard(page);
+    await keys.tabTo(named(search));
+    await page.keyboard.press("Enter");
+    const dialog = page.getByRole("dialog", { name: "Search or ask" });
+    await expect(dialog).toBeVisible();
+    const box = dialog.getByRole("combobox", { name: "Search or ask" });
+    await expect(box).toBeFocused();
+    await expect(box).toHaveAttribute("aria-expanded", "true");
+    const list = dialog.getByRole("listbox");
+    await expect(box).toHaveAttribute("aria-controls", (await list.getAttribute("id")) ?? "");
+    // Members was opened just now: it's the first of Recents, selected, then every other page.
+    await expect(dialog.getByRole("group", { name: "Recents" })).toBeVisible();
+    await expect(dialog.getByRole("group", { name: "Pages" })).toBeVisible();
+    const selected = () => dialog.locator("[role=option][aria-selected=true]");
+    await expect(selected()).toHaveCount(1);
+    await expect(selected()).toContainText("Members");
+    await expect(box).toHaveAttribute("aria-activedescendant", /.+/);
+    const first = await box.getAttribute("aria-activedescendant");
+    await page.keyboard.press("ArrowDown");
+    await expect(box).toBeFocused();
+    await expect(box).not.toHaveAttribute("aria-activedescendant", first ?? "");
+    await page.keyboard.press("ArrowUp");
+    await expect(box).toHaveAttribute("aria-activedescendant", first ?? "");
+    await expect(dialog.locator("footer")).toContainText("to move");
+    for (const key of ["Tab", "Tab", "Shift+Tab", "Shift+Tab"]) {
+      const f = await keys.press(key);
+      expect(f?.inDialog, `${key} kept focus in the palette`).toBe(true);
+    }
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    await expect.poll(async () => (await focused(page))?.name).toMatch(search);
+    await page.keyboard.press("Control+K");
+    await expect(dialog).toBeVisible();
+    await page.keyboard.press("Control+K");
+    await expect(dialog).toBeHidden();
+  });
+
+  // Typing narrows it to what matches, and Enter goes there; the page is noted among Recents, on the overview too.
+  test("the command palette finds a page as you type, and Enter opens it", async ({ page }) => {
+    await visit(page, `${origins.app}/${workspace}`);
+    await page.keyboard.press("Control+K");
+    const dialog = page.getByRole("dialog", { name: "Search or ask" });
+    await expect(dialog).toBeVisible();
+    await page.keyboard.type("webhooks");
+    const selected = dialog.locator("[role=option][aria-selected=true]");
+    await expect(selected).toContainText("Webhooks");
+    await expect(selected).toContainText("Settings");
+    // Ask AI is offered, last, whenever there's text.
+    await expect(dialog.getByRole("option").last()).toContainText("Ask AI — “webhooks”");
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(`${origins.app}/${workspace}/settings/webhooks`);
+    await expect(dialog).toBeHidden();
+    await visit(page, `${origins.app}/${workspace}`);
+    const recents = page.getByRole("region", { name: "Recents" });
+    await expect(recents.getByRole("link", { name: "Settings / Webhooks" })).toBeVisible();
+  });
+
+  // Text nothing matches makes Ask AI the first row, selected: Enter opens Ask's panel with it sent as a new
+  // conversation. The reply here is the test's own (the model's API is a closed port in this run).
+  test("the command palette's Ask AI opens Ask with the question sent", async ({ page }) => {
+    let sent: { conversation_id?: unknown; text?: unknown } | null = null;
+    await page.route(`**/${workspace}/assistant`, async (route) => {
+      sent = route.request().postDataJSON() as typeof sent;
+      await route.fulfill({
+        status: 200,
+        headers: { "Content-Type": "text/event-stream" },
+        body:
+          'event: conversation\ndata: {"id":"conv_01kc54x3swfmn9p7jcbnq7z2mv"}\n\n' +
+          'event: text\ndata: {"text":"Members invites them."}\n\n' +
+          'event: done\ndata: {"message_id":"msg_01kc54x3swfmn9p7jcbnq7z2mv"}\n\n',
+      });
+    });
+    await visit(page, `${origins.app}/${workspace}`);
+    // The overview's field opens the same palette, what's typed into it carried over, however fast.
+    await page.getByRole("button", { name: /^Search pages, apps and teams, or ask anything/ }).focus();
+    await page.keyboard.type("how do I bring in my crew?");
+    const dialog = page.getByRole("dialog", { name: "Search or ask" });
+    const box = dialog.getByRole("combobox", { name: "Search or ask" });
+    await expect(box).toBeFocused();
+    await expect(box).toHaveValue("how do I bring in my crew?");
+    const ask = dialog.getByRole("option", { name: /^Ask AI — “how do I bring in my crew\?”/ });
+    await expect(ask).toHaveAttribute("aria-selected", "true");
+    await expect(dialog.getByRole("option")).toHaveCount(1);
+    await page.keyboard.press("Enter");
+    const panel = page.getByRole("dialog", { name: "Ask" });
+    await expect(panel).toBeVisible();
+    await expect(dialog).toBeHidden();
+    const log = panel.getByRole("log", { name: "Conversation with Ask" });
+    await expect(log).toContainText("how do I bring in my crew?");
+    await expect(log).toContainText("Members invites them.");
+    expect(sent).toEqual({ conversation_id: null, text: "how do I bring in my crew?", purpose: "assistant" });
+    await expect.poll(async () => focused(page)).toMatchObject({ inDialog: true });
+    await page.keyboard.press("Escape");
+    await expect(panel).toBeHidden();
+  });
+
   // The onboarding's questions as a form, from the keyboard: an answer picked with Space, the recommendation asked
   // for with Enter, and what it recommends offered with nothing picked, starting from the core beside it.
   test("the onboarding form answers from the keyboard, and picks nothing for you", async ({ page }) => {
@@ -472,8 +576,9 @@ test.describe("signed in", () => {
   }
 
   // Every page is a link. Collapsed to icons, each row, the first under a group's hidden label included, still names
-  // itself when pointed at. The workspace's own pages are its people; what configures it is in its settings, grouped
-  // under their headings, every one of them built.
+  // itself when pointed at. The workspace's own pages are its apps' (Relationships, and Sales once installed) and its
+  // people, each group under its heading; what configures it is in its settings, grouped under their headings, every
+  // one of them built.
   test("a workspace's sidebar and its settings link every page", async ({ page }) => {
     await visit(page, `${origins.app}/${workspace}`);
     const nav = page.getByRole("navigation", { name: "Workspace" });
@@ -482,12 +587,19 @@ test.describe("signed in", () => {
       "Add apps",
       "Agreements",
       "My day",
+      "Contacts",
+      "Customers",
+      "Pipeline",
+      "Deals",
       "Members",
       "Invitations",
       "Teams",
       "Settings",
     ]) {
       await expect(nav.getByRole("link", { name, exact: true })).toBeVisible();
+    }
+    for (const name of ["Relationships", "Sales", "People"]) {
+      await expect(nav.getByRole("heading", { name, exact: true })).toBeVisible();
     }
 
     await visit(page, `${origins.app}/${workspace}/settings/profile`);
@@ -661,7 +773,8 @@ test.describe("signed in", () => {
   // came from heads their sidebar, outside their nav, and the tab's title and the breadcrumbs say they're yours.
   test("your settings say whose they are, and lead back to the workspace you came from", async ({ page }) => {
     await visit(page, `${origins.app}/${workspace}`);
-    const name = (await page.getByRole("heading", { level: 1 }).textContent())?.trim();
+    // The workspace's name, as the overview's title has it.
+    const name = (await page.title()).split(" · ")[0];
     expect(name).toBeTruthy();
     await visit(page, `${origins.app}/settings/profile`);
     await expect(page).toHaveTitle("Profile · Your settings · Harbinger");

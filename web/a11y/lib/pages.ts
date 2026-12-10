@@ -136,10 +136,12 @@ export const productRoutes: Record<string, Say> = {
       heading: /^What will you use Harbinger for\?$/,
     },
   ],
-  // A workspace's home, with Ask's chat in it, and with Ask's panel open over it; and a workspace its visitor isn't in:
-  // the app's 404, answered with a 404, with their account's way on.
+  // A workspace's home, its overview: the command palette's field and its columns; with the palette open over it, and
+  // with Ask's panel open over it; and a workspace its visitor isn't in: the app's 404, answered with a 404, with their
+  // account's way on.
   "/[workspace]": [
-    { path: `/${workspace}`, as: "member" },
+    { path: `/${workspace}`, as: "member", heading: /^Welcome to / },
+    { path: `/${workspace}`, as: "member", state: "searching", open: "Search" },
     { path: `/${workspace}`, as: "member", state: "asking", open: "Ask" },
     {
       path: "/no-such-workspace",
@@ -197,6 +199,41 @@ export const productRoutes: Record<string, Say> = {
     from: `/${workspace}/agreements`,
   }),
   "/[workspace]/my-day": visit(`/${workspace}/my-day?tz=UTC`, "member", { heading: /^My day$/ }),
+  // The organization, its customer, the pipeline and the deal the member makes as they sign in (auth.setup.ts):
+  // nothing seeds them.
+  "/[workspace]/contacts": visit(`/${workspace}/contacts`, "member"),
+  "/[workspace]/contacts/new": visit(`/${workspace}/contacts/new`, "member"),
+  "/[workspace]/contacts/[contactId]": visit(`/${workspace}/contacts/[contactId]`, "member", {
+    from: `/${workspace}/contacts`,
+  }),
+  "/[workspace]/contacts/[contactId]/edit": visit(`/${workspace}/contacts/[contactId]/edit`, "member", {
+    from: `/${workspace}/contacts`,
+  }),
+  "/[workspace]/customers": visit(`/${workspace}/customers`, "member"),
+  "/[workspace]/customers/new": visit(`/${workspace}/customers/new`, "member"),
+  // And with the dialog to add a place open over it.
+  "/[workspace]/customers/[customerId]": [
+    { path: `/${workspace}/customers/[customerId]`, as: "member", from: `/${workspace}/customers` },
+    {
+      path: `/${workspace}/customers/[customerId]`,
+      as: "member",
+      state: "adding a place",
+      from: `/${workspace}/customers`,
+      open: "Add a place",
+    },
+  ],
+  "/[workspace]/customers/[customerId]/edit": visit(`/${workspace}/customers/[customerId]/edit`, "member", {
+    from: `/${workspace}/customers`,
+  }),
+  "/[workspace]/sales": visit(`/${workspace}/sales`, "member"),
+  "/[workspace]/sales/deals": visit(`/${workspace}/sales/deals`, "member"),
+  "/[workspace]/sales/deals/new": visit(`/${workspace}/sales/deals/new`, "member"),
+  "/[workspace]/sales/deals/[dealId]": visit(`/${workspace}/sales/deals/[dealId]`, "member", {
+    from: `/${workspace}/sales/deals`,
+  }),
+  "/[workspace]/sales/deals/[dealId]/edit": visit(`/${workspace}/sales/deals/[dealId]/edit`, "member", {
+    from: `/${workspace}/sales/deals`,
+  }),
   "/[workspace]/members": visit(`/${workspace}/members`, "member"),
   "/[workspace]/members/invitations": visit(`/${workspace}/members/invitations`, "member"),
   // For its owner, the member: none added yet, and with the dialog to add one open over it.
@@ -219,6 +256,37 @@ export const productRoutes: Record<string, Say> = {
   ],
   // The team the member makes as they sign in (auth.setup.ts): nothing seeds one.
   "/[workspace]/teams/[team]": visit(`/${workspace}/teams/[team]`, "member", { from: `/${workspace}/teams` }),
+  // And with the New item dialog open over it.
+  "/[workspace]/catalog": [
+    { path: `/${workspace}/catalog`, as: "member" },
+    { path: `/${workspace}/catalog`, as: "member", state: "adding an item", open: "New item" },
+  ],
+  // The item the member adds as they sign in (auth.setup.ts): nothing seeds one.
+  "/[workspace]/catalog/[item]": visit(`/${workspace}/catalog/[item]`, "member", { from: `/${workspace}/catalog` }),
+  // Today's board, with the resource and the booking the member makes as they sign in (auth.setup.ts), and with the
+  // Book time dialog open over it.
+  "/[workspace]/schedule": [
+    { path: `/${workspace}/schedule`, as: "member" },
+    { path: `/${workspace}/schedule`, as: "member", state: "booking time", open: "Book time" },
+  ],
+  // And with the Add resource dialog open over it.
+  "/[workspace]/schedule/resources": [
+    { path: `/${workspace}/schedule/resources`, as: "member" },
+    { path: `/${workspace}/schedule/resources`, as: "member", state: "adding a resource", open: "Add resource" },
+  ],
+  // The resource the member adds as they sign in (auth.setup.ts): nothing seeds one.
+  "/[workspace]/schedule/resources/[resource]": visit(`/${workspace}/schedule/resources/[resource]`, "member", {
+    from: `/${workspace}/schedule/resources`,
+  }),
+  // The jobs, with the job the member adds as they sign in (auth.setup.ts), and with the New job dialog open over them.
+  "/[workspace]/jobs": [
+    { path: `/${workspace}/jobs`, as: "member" },
+    { path: `/${workspace}/jobs`, as: "member", state: "adding a job", open: "New job" },
+  ],
+  // The job the member adds as they sign in (auth.setup.ts): nothing seeds one.
+  "/[workspace]/jobs/[jobId]": visit(`/${workspace}/jobs/[jobId]`, "member", { from: `/${workspace}/jobs` }),
+  // Today's dispatch board, with the member's resource and their job waiting for a visit beside it.
+  "/[workspace]/dispatch": visit(`/${workspace}/dispatch`, "member"),
   // For its owner, the member, whose invitation at sign-in (auth.setup.ts) is in it.
   "/[workspace]/settings/security-log": visit(`/${workspace}/settings/security-log`, "member"),
   // Its exports and imports, for its owner, the member: none yet, so the button to export and the archive chooser.
