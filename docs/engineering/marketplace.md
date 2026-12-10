@@ -1,0 +1,502 @@
+---
+title: The marketplace
+description:
+  How apps are listed, found and installed, how Harbinger's own apps are apps like any other, and what a self-hosted
+  install's catalog holds.
+kind: explanation
+owner: "@syntaqx"
+reviewed: 2026-12-09
+---
+
+This is a design: nothing here is built yet. It grows out of [Apps, authorization and MCP](apps.md), whose registry,
+manifests and [installable apps](apps.md#installable-apps) it builds on, and it changes none of their rules. It's
+spitballed on purpose: each choice that could go another way is in [owner decisions](#owner-decisions), with a
+recommendation.
+
+The marketplace is where a workspace finds an app and installs it. Everything Harbinger does beyond its core arrives
+the same way: Harbinger's own apps (what the site calls modules today) are published by a workspace, described by a
+manifest, listed, and installed into a workspace, like anyone else's. What sets them apart is what they declare and
+where their code runs, never a check for who made them.
+
+![A publisher workspace owns an app; the app's versions are manifests; a listing describes the app, goes from draft through review to published, and is found in the marketplace's catalog; an owner or admin of another workspace installs it from the listing, after reviewing what it asks for, and the installation records the version accepted; Harbinger's apps run in the API's process as services, and other apps run on their own servers, reached over HTTPS through webhooks and their tokens.](diagrams/marketplace.svg)
+
+## The words
+
+| Word             | Means                                                                                                                                            |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **App**          | An entry in the registry, owned by one workspace, with versions ([apps and versions](apps.md#apps-and-versions)).                                |
+| **Manifest**     | One version's declarative document: what the app asks for and adds. The listing's permissions come from it, never typed again.                   |
+| **Publisher**    | The workspace that owns an app, as the marketplace shows it: a name, a handle, links, and whether it's verified.                                 |
+| **Listing**      | What the marketplace shows of a public app: its name, summary, description, categories, screenshots, links and plans. Reviewed before it's seen. |
+| **Installation** | An app in a workspace: the version accepted, the scopes granted, who installed it ([the data model](apps.md#the-data-model)).                    |
+| **Catalog**      | Every published listing on an install: what search and categories browse.                                                                        |
+| **Bundled app**  | An app whose code ships in this repository, as a service in the API's binary. Harbinger's own apps are bundled.                                  |
+| **Remote app**   | An app whose code runs on its publisher's servers, reached over HTTPS.                                                                           |
+
+## The decisions, and why
+
+1. **The marketplace is part of the `apps` service.** A listing is an app's, its permissions are its manifest's, and
+   installing is apps' already. A service of its own would read apps' versions over HTTP for every listing it shows,
+   to describe what apps already holds.
+2. **A publisher is a workspace.** Apps are owned by workspaces only, never by a person, and anyone can make a free
+   workspace to build in. So there's no publisher account to sign up for: listing an app is something a workspace's
+   owners and admins do.
+3. **Permissions come from the manifest.** A listing shows the scopes, events, extensions and origins of the version
+   a new installation would accept, with each scope's reason. A publisher writes the words around them, never them.
+4. **Listings are reviewed; apps aren't hidden without one.** A listing goes from draft to review to published. An app
+   that's public but unlisted can still be installed by its link, behind a warning that nobody has reviewed it, as an
+   OAuth app's consent screen warns of an unverified one.
+5. **Verification comes from the model.** A publisher is verified when the install's operator has checked it, on a
+   domain the workspace has verified by DNS ([verified domains](single-sign-on.md#verified-domains)). It lapses on its
+   own when that domain is removed. Nothing anywhere asks for a workspace's slug or ID to decide what it may do.
+6. **Harbinger's apps are apps.** They're published by Harbinger's own workspace, through the same manifest, listing
+   and installation. Switching one on in a workspace is installing it.
+7. **What an app can do is what it declares.** Scopes, events, extension points and, for bundled apps, the services
+   they bring. Where an app's code runs (in the API's process, or on its own servers) decides how it's reached, never
+   what it's allowed.
+8. **Each install has its own catalog.** Cloud's is Cloud's; a self-hosted install's holds the bundled apps and what's
+   registered on it. A shared catalog is a later, opt-in feed ([the self-hosted catalog](#the-self-hosted-catalog)).
+9. **Paid listings are a seam, not a feature.** A listing has plans, and Free is the only kind accepted. A paid plan,
+   when it comes, is billed through [entitlements](billing.md#entitlements).
+
+## Publishers
+
+A publisher is a workspace that owns an app. The marketplace shows it by its **publisher profile**, kept by apps: a
+name (the workspace's, to start), a handle of its own for the publisher's page (`/marketplace/publishers/<handle>`),
+a website, a support address, and whether it's verified. The handle isn't the workspace's slug, so a public listing
+never says what a workspace's address is, nor that one exists. The profile is made the first time the workspace
+submits a listing.
+
+**Who acts for it.** A workspace's owners and admins register its apps, publish versions, write listings and submit
+them, as they manage its tokens. Members see its apps and listings, and are told who changes them.
+
+### Publisher verification
+
+A verified publisher has a badge on its listings and its page, and may do what's held for verified publishers
+([what verification allows](#what-verification-allows)). A workspace's owner asks for it; the install's operator grants it:
+
+- **The workspace has a verified domain**, by DNS, and its publisher profile's website and support address are on
+  it. The request names the domain.
+- **Its owners have two-factor authentication on**, once there is two-factor authentication to have.
+- **It can be reached**: the support address works, and the operator has spoken with someone at it.
+- **It's not impersonating anyone**: its name and its apps' names are its own.
+
+The operator grants it with a command run beside the database, as [complimentary grants](billing.md#the-operators-override)
+are, and an operator console later:
+
+```sh
+harbinger publishers verify <workspace ID> <domain>
+harbinger publishers revoke <workspace ID> "<reason>"
+```
+
+`verify` asks tenants, through its client, whether the workspace has that domain verified, and refuses otherwise. The
+verification records the domain's ID. When tenants removes the domain (`workspace.domain.removed`, on the
+[event spine](open-work.md#the-foundations-designs)), apps follows the event and the verification lapses, the
+publisher's owners are emailed, and its listings lose the badge. Its listings stay published: they were reviewed, and
+an unverified publisher may list. What's held for verified publishers stops being offered to new installations, and
+existing ones keep what they accepted.
+
+### What verification allows
+
+| Held for verified publishers                                                              | Why                                                                                                              |
+| ----------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| The badge                                                                                 | It's the claim.                                                                                                  |
+| A listed or link-installed app asking for a **sensitive scope** outside its own workspace | Sensitive scopes ([below](#sensitive-scopes)) reach a workspace's people and security. Someone answers for them. |
+| A paid plan                                                                               | Money changes hands: we have to know who's paid.                                                                 |
+| A logo shown on consent and install screens                                               | [Consent shows no logo we haven't vetted](apps.md#threat-model); a verified publisher's logo is vetted with it.  |
+
+### Sensitive scopes
+
+Some scopes are marked **sensitive** in the scope registry: those that change who's in a workspace or what they may
+do, read its security log, or act on its domains and sign-in (`members:write`, `security-events:read`, and their
+kind). The registry says which, as data, the way it says a scope's level. A remote app may ask for them in its own
+workspace freely; another workspace installs it only if its publisher is verified, and the install screen marks them.
+The rule asks the publisher's verification and the scope's flag, never which publisher it is.
+
+## Listings
+
+A listing is a public app's. An app is **private** (installed only in the workspace that owns it) or **public**
+(installable by any workspace); only a public app with a published version that has an `installation` section can be
+listed.
+
+### What a listing holds
+
+| Field         | Rules                                                                                                                                                              | From         |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------ |
+| Name          | 1 to 50 characters; the app's name to start. Unique among published listings, compared case-folded. Never a verified publisher's name unless it's the publisher's. | The listing  |
+| Summary       | 1 to 80 characters, one line, no ending punctuation: shown on cards and in search.                                                                                 | The listing  |
+| Description   | Up to 4,000 characters of Markdown: headings, lists, links and emphasis. No images or HTML: screenshots are their own field.                                       | The listing  |
+| Categories    | One primary, up to two more, from the install's category list.                                                                                                     | The listing  |
+| Logo          | Square, at least 256 pixels, PNG or WebP, re-encoded and served from the user-content domain as avatars are.                                                       | The listing  |
+| Screenshots   | Up to five, at least 1,280 pixels wide, the same aspect ratio, each with an optional caption of up to 100 characters; re-encoded the same way.                     | The listing  |
+| Links         | Support (a URL or an address), privacy policy and terms are required; documentation, status and website optional. All `https`.                                     | The listing  |
+| Plans         | Free alone, for now ([paid listings](#paid-listings)).                                                                                                             | The listing  |
+| Setup URL     | Optional: where an installation sends the person who installed it, with the installation's ID, to finish setting up on the app's side.                             | The listing  |
+| Permissions   | The scopes with their reasons, events, extensions, `connect_origins` and the bundled apps it requires.                                                             | The manifest |
+| Publisher     | Name, handle, verified or not.                                                                                                                                     | The profile  |
+| Installations | How many workspaces have it installed, rounded down to a bucket (10+, 100+, 1,000+), so a listing never gives away a small number.                                 | Counted      |
+
+**Categories are data**, a list the install keeps (`apps.categories`), seeded by a migration, never an enum in code.
+They're named by what an app does, never by an industry: communication, documents, data and reporting, developer
+tools, finance, forms, productivity, scheduling, security and compliance, sales and service. An operator adds one
+with a migration. Harbinger's own apps are listed in them like anyone's.
+
+### From draft to published
+
+A listing is edited as **revisions**. Each is one draft of every field above, and goes through these states:
+
+| State               | Means                                                                                                       | Next                                                |
+| ------------------- | ----------------------------------------------------------------------------------------------------------- | --------------------------------------------------- |
+| `draft`             | Being written by the publisher's owners and admins. Seen only in that workspace.                            | `in_review`, by submitting it                       |
+| `in_review`         | Submitted, with the publisher's acceptance of the install's developer terms (the version accepted is kept). | `published` or `changes_requested`, by the operator |
+| `changes_requested` | Sent back, with the reviewer's reasons, which the publisher sees.                                           | `draft`, by editing it                              |
+| `published`         | What the catalog shows. One revision of a listing at a time; publishing one makes the last `superseded`.    | `superseded`                                        |
+| `superseded`        | Kept, read-only, so what was shown when is never lost.                                                      | —                                                   |
+
+The listing itself is `unlisted` until a revision is first published, then `published`, `delisted` (its publisher
+took it out of the catalog, and can put it back) or `removed` (the operator took it out, with a reason the publisher
+sees; only the operator puts it back). Delisting or removing a listing leaves existing installations as they are:
+uninstalling is each workspace's to do, and suspending an app ([apps' threat model](apps.md#threat-model)) is how an
+operator stops an app outright.
+
+**Every revision is reviewed**, the first and every change: a listing is what a workspace reads before it trusts an
+app, so a published listing never changes unseen. A revision that changes only the description's wording or the
+screenshots is a short review. **Review** follows the install's published listing policy: the rules a reviewer applies
+are written down, each decision records the policy version it applied and its reasons, and a removal names the rule
+it broke. The operator reviews with commands first, and a console later:
+
+```sh
+harbinger listings queue
+harbinger listings approve <revision ID>
+harbinger listings request-changes <revision ID> "<reasons>"
+harbinger listings remove <app slug> "<rule>" "<reasons>"
+```
+
+**Who may list:** any workspace, verified or not, for a free listing. What review checks: the listing is accurate to
+the manifest and to what the app does, its links work, its name and logo are its own, and its support address answers.
+
+### Search and categories
+
+The catalog is searched in Postgres: a generated `tsvector` over the published revision's name (weighted most),
+summary and description, under a GIN index, with the categories as a filter. That's enough for thousands of listings,
+and a dedicated search engine waits until relevance needs one.
+
+- **Browse**: the catalog's home shows a few listings the operator features, then every category; a category's page
+  lists its listings.
+- **Search**: words, narrowed by category, by verified publishers only, and by what an app adds (extensions, tools).
+- **Sort**: most installed (the default), recently added, or name.
+- **A publisher's page** lists its published listings.
+
+## Installing
+
+Everything here is phase 2's [installations](apps.md#installable-apps): the marketplace adds the way to them.
+
+### From a listing
+
+1. **The listing**, at `/marketplace/<app slug>` on the app's host. Anyone can read it, signed in or not. Its button
+   is Install.
+2. **Choose a workspace.** Signed out, Install signs in first and comes back. Your workspaces are listed by what you
+   can do in each: those where you're an owner or admin can install it; where you're a member, you can ask; where it's
+   installed already, you're taken to its installation. A workspace with none of those isn't listed.
+3. **Review what it asks for.** The same screen apps.md describes for installing: the app and its publisher, verified
+   or not; the version; each scope with its reason, sensitive ones marked; the events it receives; its extensions and
+   `connect_origins`; the bundled apps it requires, which are installed with it; and its plan. Nothing is preselected,
+   and a write or sensitive scope asks for a recent sign-in, as consent does.
+4. **Install.** The installation records the version accepted and its scopes, and is in the workspace's security log
+   and its owners' and admins' email. The app hears of it (`installation.created`, to its webhook), and, if the listing
+   has a setup URL, the person is sent there with the installation's ID.
+
+A public app that isn't listed has the same page at `/marketplace/<app slug>`, marked as not reviewed, reached only by
+its link. A private app has no page: it's installed from its own workspace's developer settings.
+
+### A member's request
+
+A member who can't install an app asks for it, from the listing, with an optional note of up to 500 characters. The
+request is an `installation_request` of kind `install`: one open request an app a workspace, with every member who
+asked added to it. Its owners and admins are emailed and see it on the workspace's Apps page. Approving opens the same
+review screen, as the approver, and installs; declining takes an optional reason. Either way, everyone who asked is
+emailed.
+
+### Updates that ask for more
+
+A new version of an app moves its installations to it on its own when it asks for nothing more: the same scopes or
+fewer, no new event, extension or origin. One that asks for more makes an `installation_request` of kind `upgrade`
+for each installation, which owners and admins see with only what's new. Until one of them accepts, the installation
+keeps the version and scopes it accepted, and its tokens hold only those. Declining keeps it there, and the app is
+told (`installation.upgrade_declined`), so it can work with what it has. The rule is the same for Harbinger's own apps
+([below](#updates-to-a-bundled-app)).
+
+### Uninstalling
+
+Owners and admins uninstall from the workspace's Apps page. The installation's tokens stop at once, its webhook
+subscriptions end, and the app is told. What a remote app keeps on its side is governed by its listing's privacy
+policy. What a bundled app keeps in Harbinger is [below](#uninstalling-a-bundled-app).
+
+## Harbinger's own apps
+
+Harbinger's apps (a CRM, an ERP, and whatever else a business needs) are apps. Each has a manifest, a listing and
+installations, and a workspace that publishes it. What they can do comes from what their manifests declare, and how
+they're reached comes from where their code runs.
+
+### Bundled and remote
+
+| Where its code runs     | Bundled: in the API's binary, from this repository                                                                                            | Remote: on its publisher's servers                                                                |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| What it is              | A service under `services/<name>`, with its own schema, migrations, operations and client, as every service is.                               | Anything that speaks HTTPS.                                                                       |
+| Its manifest            | `services/<name>/manifest.json`, in the binary. `harbinger migrate` writes it into the registry as a version, so each release brings its own. | Published through the developer surface.                                                          |
+| How it reaches the core | In process, through the core's clients, as its installation: the same principal, scopes and edge an installation token gets.                  | Over HTTPS, with an installation token (`hbi_`), or a person's token for user-to-server.          |
+| How it hears of events  | Subscribes on the bus, filtered by its installations.                                                                                         | Signed webhooks.                                                                                  |
+| Its operations          | In the API, under its namespace. A workspace without it installed gets 404 from them, as from any workspace it can't reach.                   | Its own.                                                                                          |
+| Its UI                  | Pages and panels in the product, at the extension points its manifest names.                                                                  | Hosted UI extensions, in sandboxed frames ([hosted UI extensions](apps.md#hosted-ui-extensions)). |
+| Its listing             | `services/<name>/listing.json`, reviewed in its pull request, published by the release that ships it.                                         | Written by its publisher, reviewed by the operator.                                               |
+
+A bundled app's `source` is `bundled`: it says how the app reached the registry, as `metadata_document` and
+`registered` do. The one place it matters is review: a bundled app's manifest and listing were reviewed in this
+repository's pull requests, so the release publishes them, where a remote app's listing waits for the operator. That's
+true of any binary's bundled apps, a fork's included, so it isn't a test of who made them.
+
+### What first-party apps get, and how
+
+The "special things" Harbinger's apps need are capabilities any app could declare:
+
+- **Their own scopes, events and extension points**, under their namespace, through the registries the core owns
+  ([one vocabulary](apps.md#one-vocabulary)). A bundled app registers them in Go at startup; a remote app will declare
+  them in its manifest (a later `manifest_version`). The registries check the shape and the namespace, never who.
+- **Their own objects and data.** A bundled app brings a schema and migrations, under the same rules as every service:
+  tenant-owned tables, row-level security, forward-only migrations. A remote app keeps its data on its side, and later
+  adds objects to the core's model through the manifest, as [configured apps](../product/universal-capabilities.md#coded-and-configured-modules) will.
+- **Requiring other apps.** A manifest's `requires` names the apps it builds on, the building blocks of
+  [three tiers](../product/universal-capabilities.md#three-tiers). Installing it installs them, on the same review
+  screen. Uninstalling one another needs is refused, naming what needs it.
+- **Sensitive scopes**, which their publisher's verification allows, as anyone's would.
+- **Running in process**, which is what bundled means: their code is in the binary because it's in this repository,
+  under the MIT License, reviewed as every change is.
+
+Namespaces are app slugs, so they're unique. Every bundled app's slug is held at migrate, so no registered app takes
+`crm` before the CRM ships, and a short list of the core's own namespaces (`workspace`, `user`, `app`, `installation`)
+is held for good.
+
+### Harbinger's own publisher
+
+The workspace that publishes Harbinger's apps is a workspace like any other: made, verified and named by the same
+paths as everyone's.
+
+- **On Cloud**, before launch, the operator makes the workspace Harbinger, verifies `useharbinger.com` on it by DNS,
+  grants it publisher verification (`harbinger publishers verify`), and names it the install's **bundled publisher**:
+  `harbinger publishers bundle <workspace ID>`, which moves every bundled app's ownership to it and is in its security
+  log. From then on, its owners and admins answer for Harbinger's apps: they see their installations and requests, as
+  any publisher does.
+- **Self-hosted**, the bundled apps arrive with the binary, owned by the install (`owner_kind = platform`, as the local
+  OAuth client is), and listed as included with the install, so a fresh install has them before anyone has signed up.
+  The operator may name one of the install's workspaces their bundled publisher with the same command, verified on
+  their own domain if they like. Either way, the publisher shown is the install's own, never Flagon's.
+- **Locally and on staging**, the seed makes it: the workspace Harbinger (`harbinger`), owned by a seeded account,
+  with `harbinger.test` verified. Seeding verifies it without DNS, since nothing on `.test` resolves.
+
+Nothing checks for the bundled publisher's ID either: naming it changes who owns the bundled apps, and ownership is
+what every rule reads.
+
+### Installed is on
+
+A workspace switches an app on by installing it, which replaces the "which modules are on" setting
+[universal capabilities](../product/universal-capabilities.md#workspace-settings-and-modules) gave tenants. A new
+workspace starts with none installed, and the optional step after making one offers them. The edge answers 404 for
+a bundled app's operations in a workspace without its installation, the way it answers for a workspace you aren't in:
+each operation knows its app, and apps' client answers whether the workspace has it, from the principal's request.
+
+### Updates to a bundled app
+
+A release that ships a version asking for more makes upgrade requests, the same as a remote app's new version. Until a
+workspace accepts, its installation's scopes are the old ones, so a bundled app's code checks what its installation
+holds before it uses something new, and says what's waiting for approval rather than failing. That's the price of
+there being one rule.
+
+### Uninstalling a bundled app
+
+Its operations answer 404 at once, its pages leave the sidebar, and its data is kept for 30 days, untouched, so
+reinstalling within them brings it all back. The owners are emailed on the day it's uninstalled and a week before it's
+deleted, with an export offered. After 30 days its rows are deleted, in the workspace's tenant, by the app's own job.
+
+## The self-hosted catalog
+
+Each install's catalog is its own. On a self-hosted install it holds the bundled apps, and whatever its own
+workspaces register and list, reviewed by its own operator.
+
+| Option                                                                         | For                                                                                                      | Against                                                                                                                                                             |
+| ------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Its own catalog only** (recommended)                                         | Nothing calls out; nothing to trust but its own operator; every listing it shows can be installed on it. | A remote app built for Cloud isn't found on a self-hosted install unless its developer registers there too.                                                         |
+| A feed of Cloud's listings, opted into, from which the operator imports an app | Self-hosted installs find remote apps without each developer registering on each.                        | A remote app registered on Cloud has its OAuth client and keys on Cloud's authorization server: importing it means a second registration the developer must accept. |
+| Browsing Cloud's marketplace live                                              | The widest catalog.                                                                                      | Installs that run offline or air-gapped can't; it puts Cloud in the path of every self-hosted install.                                                              |
+
+**Recommended: its own catalog only, for now.** When remote apps ask to reach self-hosted installs, the second becomes
+an opt-in feed: a signed list of listings whose publishers chose it, each with a manifest URL the operator imports the
+way an OAuth client's metadata document is imported today, so the developer's app registers on that install with its
+consent.
+
+## Paid listings
+
+Only a seam. A listing revision has `plans`, each with a name and a kind; the only kind accepted is `free`, and an
+installation records the plan it chose. When paid plans come, a plan's kinds are flat and per unit, a verified
+publisher sets them, and a workspace's installation of one is billed through its entitlements, a line on its own
+bill, where the install bills. Where billing is off, a paid plan isn't offered. Payouts aren't designed here.
+
+Harbinger's own apps are free on every plan: the plans sell capacity, never features ([pricing](../product/pricing.md)).
+
+## The data model
+
+Every table is apps', in its schema. A publisher's drafts are tenant-owned, in the publisher's tenant, under forced
+row-level security; what the catalog shows is global, as `apps.apps` is, and read by anyone.
+
+| Table                                  | Holds                                                                                                                                                                                         | Tenant-owned         |
+| -------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------- |
+| `apps.apps` (changes)                  | Gains `visibility` (`private`, `public`). `source` gains `bundled`. `owner_kind` `platform` remains for what the install owns: its local client, and bundled apps until it names a publisher. | No                   |
+| `apps.publishers`                      | A workspace's publisher profile: `workspace_id`, name, handle (unique), website, support address, and its verification: the domain's ID, granted, lapsed or revoked, and why.                 | No: it's public      |
+| `apps.categories`                      | The install's categories: slug, name, position. Seeded by migration.                                                                                                                          | No                   |
+| `apps.listings`                        | One per listed app: `app_id`, its state, its published revision, featured or not, the bucketed installation count, the search `tsvector`, first published.                                    | No: the catalog      |
+| `apps.listing_revisions`               | Every revision: its fields, its categories, its plans, its state, who submitted it, which developer terms they accepted, and the review's decision, policy version and reasons.               | Yes, the publisher's |
+| `apps.installations` (changes)         | Gains the plan chosen and how it came (`marketplace`, `link`, `own_workspace`, `requirement`).                                                                                                | Yes                  |
+| `apps.installation_requests` (changes) | Gains `kind` (`install`, `upgrade`), the note, and its requesters (`installation_request_requesters`).                                                                                        | Yes                  |
+| `apps.held_namespaces`                 | Slugs no registered app may take: every bundled app's, and the core's own namespaces.                                                                                                         | No                   |
+
+A published revision is copied into `listings` when it's published, so the catalog never reads a tenant's table. The
+installation count is a bucket written as installations are made and removed, never counted across tenants at read.
+Screenshots and logos are files on the user-content domain, as avatars are, re-encoded, and named by their revision.
+
+## API operations
+
+Under the house rules: Huma operations, each with a summary, a description and examples; snake_case; empty lists `[]`.
+
+| Operation                                                                     | Who                                                                            |
+| ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| `GET /listings` (`q`, `category`, `verified`, `sort`, cursor)                 | Anyone, no credential; rate-limited by network.                                |
+| `GET /listings/{appSlug}`                                                     | Anyone. An unlisted public app answers too, marked unreviewed.                 |
+| `GET /categories`                                                             | Anyone.                                                                        |
+| `GET /publishers/{handle}`                                                    | Anyone.                                                                        |
+| `GET`, `PATCH /workspaces/{workspaceId}/publisher`                            | Owners and admins; session only.                                               |
+| `POST /workspaces/{workspaceId}/publisher/verification-requests`              | Owners; session only.                                                          |
+| `GET`, `POST /workspaces/{workspaceId}/apps/{appId}/listing-revisions`        | Owners and admins; members read.                                               |
+| `PATCH`, `DELETE .../listing-revisions/{revisionId}`                          | Owners and admins, while it's a draft.                                         |
+| `POST .../listing-revisions/{revisionId}/submissions`                         | Owners and admins; session only.                                               |
+| `PATCH /workspaces/{workspaceId}/apps/{appId}/listing` (`listed`)             | Owners and admins: delisting and listing again.                                |
+| `POST /workspaces/{workspaceId}/installations`                                | Owners and admins; session only, recent sign-in for write or sensitive scopes. |
+| `PATCH /workspaces/{workspaceId}/installations/{installationId}`              | Owners and admins: accept an upgrade, suspend, resume.                         |
+| `DELETE /workspaces/{workspaceId}/installations/{installationId}`             | Owners and admins.                                                             |
+| `GET`, `POST /workspaces/{workspaceId}/installation-requests`                 | Any member asks; owners and admins see every one.                              |
+| `PATCH /workspaces/{workspaceId}/installation-requests/{requestId}` (`state`) | Owners and admins approve or decline.                                          |
+
+Installing, approving and accepting an upgrade are session only: what reaches a workspace is a person's decision, never
+an app's, as narrowing a grant is. Another workspace's listing revision, installation or request is 404. Review and
+verification are operator commands, not operations.
+
+## Events
+
+Apps publishes these on the bus, in its namespace, each with the scope a subscriber needs, as every event declares:
+
+| Event                                                                                                                    | When                                                   |
+| ------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------ |
+| `app.listing.submitted`, `.published`, `.changes_requested`, `.delisted`, `.removed`                                     | A listing moves. In the publisher's workspace.         |
+| `app.publisher.verified`, `.verification_lapsed`, `.verification_revoked`                                                | A publisher's verification changes. In its workspace.  |
+| `app.installation.created`, `.upgrade_requested`, `.upgraded`, `.upgrade_declined`, `.suspended`, `.resumed`, `.removed` | An installation changes. In the installing workspace.  |
+| `app.installation_request.created`, `.approved`, `.declined`                                                             | A member's request moves. In the installing workspace. |
+
+An app's own webhook receives its installations' events, without the `app.` prefix (`installation.created`), signed
+as every delivery is. Apps follows tenants' `workspace.domain.removed`, for verification, and `workspace.deleted`,
+which removes its installations and its listings.
+
+## The security log
+
+Added to [apps.md's table](apps.md#the-security-log):
+
+| Action                                                                                               | Log                       | Email                                        |
+| ---------------------------------------------------------------------------------------------------- | ------------------------- | -------------------------------------------- |
+| `app.listing.submitted`, `.published`, `.changes_requested`, `.delisted`, `.removed`                 | The publisher's workspace | Its owners and admins, for all but submitted |
+| `app.publisher.verification_requested`, `.verified`, `.verification_lapsed`, `.verification_revoked` | The publisher's workspace | Its owners                                   |
+| `app.bundled_publisher.named`                                                                        | The workspace named       | Its owners                                   |
+| `installation.requested`, `.request_approved`, `.request_declined`                                   | The installing workspace  | Owners and admins; the requesters            |
+| `installation.upgrade_declined`, `.resumed`                                                          | The installing workspace  | Owners and admins                            |
+
+An operator's action has no person as its actor, as complimentary grants don't: the log says the operator did it.
+
+## Naming: apps, not modules
+
+We retire "modules". What a business installs is an **app**, and Harbinger's own are **Harbinger's apps**, made by
+Harbinger, beside apps made by anyone else. One word for one thing: the marketplace, the sidebar, the API and the site
+all say app.
+
+**Which word where.** "App" everywhere a person reads it: the marketplace, buttons, the sidebar, the site, the API's
+paths (`/installations`, `/listings`, `/authorized-apps`). "Applications" stays only as the title of a person's
+Settings › Applications, where it's the long form beside Sessions and Tokens, the pattern people know from other
+settings pages. "Building block" stays, for an app others build on.
+
+**User-facing words**, which change in one follow-up:
+
+| Where                                                                                    | Says now                                                                               | Becomes                                                                                           |
+| ---------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| www's home (`web/www/app/(site)/page.tsx`)                                               | "as modules you switch on", "See the modules", "Start with one module", "every module" | "as apps you switch on", "See the apps", "Start with one app", "every app"                        |
+| www's product page (`platform/page.tsx`), its catalog (`modules.tsx`, `lib/modules.ts`)  | The Modules eyebrow, "a module is one switch", "write your own module or app"          | Apps; "an app is one switch"; "write your own app"                                                |
+| www's mocks and marketing frame (`mocks.tsx`, `marketing.tsx`)                           | "Modules", "Your own module"                                                           | "Apps", "Your own app"                                                                            |
+| www's open source, cloud and about pages, the footer, page descriptions (`lib/pages.ts`) | "every module", "Modules and services", the footer's Modules                           | "every app", "Apps and services", Apps                                                            |
+| Pricing (`docs/product/pricing.md`, `pricing/page.tsx`)                                  | "every module"                                                                         | "every Harbinger app": a third party's paid app, later, isn't free                                |
+| The app's sidebar (`workspace-sidebar.tsx`, `nav.ts`) and the workspace's overview       | The Modules group, "No modules yet", "modules will add what a business works with"     | No group of its own: an item, Add apps, to the marketplace; each installed app adds its own group |
+| The public docs (`web/docs/content/docs/platform`, `get-started`)                        | "every module", "modules on top"                                                       | "every app", "apps on top"                                                                        |
+| AGENTS.md, README.md, CONTRIBUTING.md                                                    | "modules on top", "every module and feature"                                           | "apps on top", "every app and feature"                                                            |
+| Product docs (`positioning.md`, `index.md`, `universal-capabilities.md`)                 | Modules, coded and configured modules, the Modules tier                                | Apps, coded and configured apps, the Apps tier; building blocks stay                              |
+
+**Engineering words**, which change as their code is built, not before:
+
+| Term                                                                                                                                     | Becomes                                                                             | When                                                    |
+| ---------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- | ------------------------------------------------------- |
+| "A module registers its scopes" (`<module>.<resource>:<action>`), in apps.md, workspaces.md, `services/tenants/permissions.go`'s comment | "An app registers…" (`<app>.<resource>:<action>`)                                   | With the follow-up: they're words in docs and comments. |
+| `lib/modules.ts`'s `Module`, `ModuleStatus`, `modulesIn`, `ModuleCatalog`, `ModulesMock`, `ModulesEmpty`                                 | `App`, `AppStatus`, `appsIn`, `AppCatalog`, `AppsMock`, the sidebar's Add apps item | With the follow-up, beside the copy they render.        |
+| The sidebar's `#modules` anchors and tests (`keyboard.spec.ts`, `current-page.test.ts`)                                                  | `#apps`                                                                             | With the follow-up.                                     |
+
+**What doesn't change:** a Go module (`go.mod`) and "a module of the modular monolith" (`internal/service`), which
+are Go's and architecture's words for a package; and the brand's **module**, the square the marks and corners are drawn
+from (`brandModule`, `ModuleCorners`, [the brand](../design/brand.md)), which names a shape, not a product.
+
+## Seeded data
+
+The seed has the workspace Harbinger (`harbinger`), owned by Avery Brooks, with `harbinger.test` verified, as
+[Harbinger's own publisher](#harbingers-own-publisher) says. As each piece lands, the seed gains it, so there's always
+a first-party side and a third-party side to build against:
+
+| With                    | The seed gains                                                                                                                            |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| Registered apps         | Harbinger's app Daily Digest (`daily-digest`), public; and a developer workspace, Kestrel Labs, owning Form Relay (`form-relay`), public. |
+| Installations (phase 2) | Form Relay installed in Northwind Supply, and a member's open request for it in Bluebird Services.                                        |
+| Listings                | Both listed and published, and a third, a draft, so the review queue has something in it. Harbinger verified as a publisher.              |
+
+## Phasing
+
+Relative to [apps.md's phases](apps.md#what-ships-when):
+
+| Phase                   | Ships                                                                                                                                                                                                                    |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 2. Installable apps     | As apps.md has it, plus: an app's visibility; installing a public app from its link; members' requests; upgrade requests with declining; uninstalling.                                                                   |
+| 2½. The marketplace     | Publisher profiles; listings and their revisions; categories; review and verification by command; the catalog's search; the marketplace's pages on the app's host; held namespaces; sensitive scopes.                    |
+| Harbinger's apps        | Bundled apps: manifests and listings in the binary, written at migrate; the bundled publisher; installed is on, with the edge's 404; `requires`. Before the first of Harbinger's apps, so none is ever built outside it. |
+| 3. Extending the inside | As apps.md has it; registries are written by apps, bundled first.                                                                                                                                                        |
+| Later                   | Paid plans; a shared catalog feed for self-hosted installs; an operator console; configured apps (`manifest_version` 2).                                                                                                 |
+
+The rename of modules to apps is a follow-up of its own, before any of these: it's [open work](open-work.md#modules-become-apps).
+
+## Owner decisions
+
+Each with what's recommended.
+
+| Decision                                            | Recommended                                                                                                                                                                         | Otherwise                                                                                          |
+| --------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| Retire "modules" for "apps"?                        | **Yes**: one word, "app"; "Applications" only as Settings › Applications' title. A follow-up renames ([naming](#naming-apps-not-modules)).                                          | Modules stay a kind of app, and two words describe one thing.                                      |
+| Where the marketplace's pages live                  | **The app's host** (`app.useharbinger.com/marketplace`), readable signed out, since installing needs the session there. Add `marketplace` to the reserved slugs before it's served. | www, which then calls the API, and stops being a site that calls nothing.                          |
+| What it's called                                    | **Marketplace**, since it has room for paid plans; the sidebar's way in says Add apps.                                                                                              | Apps, or an app directory.                                                                         |
+| Who may list                                        | **Any workspace, for free listings**; verification for the badge, sensitive scopes, paid plans and logos on consent.                                                                | Verified publishers only: safer, and a wall for the first developers.                              |
+| Review every revision, or only the first?           | **Every revision**: a listing never changes unseen.                                                                                                                                 | Only the first, with edits reviewed after they're live: faster for publishers, a window for abuse. |
+| What verification asks                              | **A verified domain, owners with two-factor, a working support address, and the operator's check.**                                                                                 | The domain alone, automatically: no one answers for it.                                            |
+| Public apps installable by link without a listing?  | **Yes**, marked unreviewed, and sensitive scopes only from verified publishers.                                                                                                     | Listed apps only: every integration waits on review.                                               |
+| A self-hosted install's catalog                     | **Its own only**, an opt-in feed later ([the self-hosted catalog](#the-self-hosted-catalog)).                                                                                       | A feed from day one, or browsing Cloud's live.                                                     |
+| Who publishes bundled apps on a self-hosted install | **The install until the operator names a workspace**, then that workspace.                                                                                                          | Always the install; or the first workspace made, which surprises whoever made it.                  |
+| What a new workspace starts with                    | **No apps installed**; the step after making a workspace offers them.                                                                                                               | A default set, which every workspace then has to remove what it doesn't use from.                  |
+| A bundled app's version asking for more             | **Asks, as any app's does**; its code works with what it was granted.                                                                                                               | Upgrades with the release: faster, and a rule with an exception for our own.                       |
+| Uninstalling a bundled app                          | **Data kept 30 days, export offered, then deleted.**                                                                                                                                | Kept until an owner deletes it: safer for an accident, and data nobody remembers is there.         |
+| The marketplace's service                           | **`apps`.**                                                                                                                                                                         | A `marketplace` service, reading apps over HTTP for every listing.                                 |
+| When the Harbinger workspace is made on Cloud       | **Before launch**, with `useharbinger.com` verified on it, and `harbinger` taken by it before anyone else can.                                                                      | Later, with the slug reserved until then.                                                          |

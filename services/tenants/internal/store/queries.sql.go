@@ -1116,6 +1116,24 @@ func (q *Queries) PersonMemberships(ctx context.Context, userID uuid.UUID) ([]Pe
 	return items, nil
 }
 
+const putSeededDomain = `-- name: PutSeededDomain :exec
+INSERT INTO tenants.domains (domain, token, verified_at) VALUES ($1, $2, now())
+ON CONFLICT (tenant_id, domain) DO UPDATE SET verified_at = now() WHERE tenants.domains.verified_at IS NULL
+`
+
+type PutSeededDomainParams struct {
+	Domain string
+	Token  string
+}
+
+// A seeded workspace's domain, verified with no record looked for, unless it is already: in its own tenant
+// (database.InTenant). Verifying claims it, by domains' trigger, so one another workspace has verified is a unique
+// violation of claimed_domains_pkey.
+func (q *Queries) PutSeededDomain(ctx context.Context, arg PutSeededDomainParams) error {
+	_, err := q.db.Exec(ctx, putSeededDomain, arg.Domain, arg.Token)
+	return err
+}
+
 const putSeededWorkspace = `-- name: PutSeededWorkspace :exec
 INSERT INTO tenants.workspaces (id, slug, name) VALUES ($1, $2, $3)
 ON CONFLICT (id) DO UPDATE SET slug = excluded.slug, name = excluded.name

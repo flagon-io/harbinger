@@ -724,7 +724,9 @@ as its text, and so is an argument the tool doesn't take. A 5xx says only that s
 
 ## Installable apps
 
-Phase 2. An installable app is registered by its team, with a manifest that has an `installation` section.
+Phase 2. An installable app is registered by its team, with a manifest that has an `installation` section. How a
+public one is listed, found and installed from a listing, and how Harbinger's own apps are installable apps too, is
+[the marketplace](marketplace.md).
 
 - **Installing** (built). An owner or admin of a workspace installs it at `/apps/<slug>/install`, after a screen
   listing its scopes, each with its reason, and its events. `POST /workspaces/{workspaceId}/installations` names the

@@ -28,6 +28,13 @@
       "holds": "Owner of Bluebird Services; Admin of Northwind Supply",
       "email": "casey@harbinger.test",
       "password": "casey-seeded-harbinger"
+    },
+    {
+      "name": "Avery Brooks",
+      "kind": "Publishes Harbinger's apps",
+      "holds": "Owner of Harbinger",
+      "email": "avery@harbinger.test",
+      "password": "avery-seeded-harbinger"
     }
   ]
 }

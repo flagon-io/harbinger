@@ -42,6 +42,8 @@ func (s *Service) Seed(ctx context.Context, mode seed.Mode, accounts []seed.Acco
 		})
 		if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok && pgErr.ConstraintName == "workspaces_slug_key" {
 			err = errors.New("the slug is another workspace's")
+		} else if ok && pgErr.ConstraintName == "claimed_domains_pkey" {
+			err = fmt.Errorf("%s is verified by another workspace", w.VerifiedDomain)
 		}
 		if err != nil {
 			return fmt.Errorf("seeding the workspace %s: %w", w.Slug, err)
@@ -81,6 +83,9 @@ func seedWorkspace(ctx context.Context, tx pgx.Tx, mode seed.Mode, w seed.Worksp
 		if err := q.AddSeededWorkspace(ctx, store.AddSeededWorkspaceParams{ID: w.ID, Slug: w.Slug, Name: w.Name}); err != nil {
 			return err
 		}
+		if err := seedDomain(ctx, q, w); err != nil {
+			return err
+		}
 		for _, m := range members {
 			if err := q.AddMemberIfMissing(ctx, store.AddMemberIfMissingParams{UserID: m.user,
 				Role: string(m.role)}); err != nil {
@@ -100,6 +105,9 @@ func seedWorkspace(ctx context.Context, tx pgx.Tx, mode seed.Mode, w seed.Worksp
 	if err := q.PutSeededWorkspace(ctx, store.PutSeededWorkspaceParams{ID: w.ID, Slug: w.Slug, Name: w.Name}); err != nil {
 		return err
 	}
+	if err := seedDomain(ctx, q, w); err != nil {
+		return err
+	}
 	if err := q.DeleteMembers(ctx, w.ID); err != nil {
 		return err
 	}
@@ -109,4 +117,15 @@ func seedWorkspace(ctx context.Context, tx pgx.Tx, mode seed.Mode, w seed.Worksp
 		}
 	}
 	return nil
+}
+
+// seedDomain makes a seeded workspace's verified domain, if it has one, verified in it: in both modes, since the
+// domain is part of the workspace as written, and adding it again changes nothing. No DNS is asked: it's on .test,
+// where no record could be found. The workspace's other domains are left as they are.
+func seedDomain(ctx context.Context, q *store.Queries, w seed.Workspace) error {
+	if w.VerifiedDomain == "" {
+		return nil
+	}
+	return q.PutSeededDomain(ctx, store.PutSeededDomainParams{Domain: w.VerifiedDomain,
+		Token: tokens.EncodeToString(randomBytes())})
 }

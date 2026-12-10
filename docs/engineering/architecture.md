@@ -17,7 +17,9 @@ A platform, not an application: the core every business needs (tenants, identity
 the rules about it), and modules on top for what a business does. A CRM and an ERP are each a module, and
 neither of them is the core. We prefer configuration over convention: a business shapes Harbinger to itself, and
 where configuration runs out, a module extends it. So the core stays domain-agnostic. A domain's words (deals,
-invoices, stock) live in its module, never in `internal/` or the platform's services.
+invoices, stock) live in its module, never in `internal/` or the platform's services. A module is to be an app,
+published, listed and installed in a workspace as anyone's app is, its code a service here
+([the marketplace](marketplace.md#harbingers-own-apps)).
 
 ## The shape
 
