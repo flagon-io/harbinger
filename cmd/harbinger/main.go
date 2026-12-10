@@ -90,6 +90,7 @@ import (
 	appsclient "github.com/flagon-io/harbinger/services/apps/client"
 	"github.com/flagon-io/harbinger/services/billing"
 	billingclient "github.com/flagon-io/harbinger/services/billing/client"
+	"github.com/flagon-io/harbinger/services/catalog"
 	"github.com/flagon-io/harbinger/services/contacts"
 	contactsclient "github.com/flagon-io/harbinger/services/contacts/client"
 	"github.com/flagon-io/harbinger/services/customers"
@@ -114,9 +115,10 @@ type platform struct {
 	apps     *apps.Service
 	billing  *billing.Service
 	ai       *ai.Service
-	// contacts and customers are foundation apps: every workspace has them.
+	// contacts, customers and catalog are foundation apps: every workspace has them.
 	contacts  *contacts.Service
 	customers *customers.Service
+	catalog   *catalog.Service
 	// sales is the Sales app, a first-party app a workspace installs.
 	sales   *sales.Service
 	exports *exports.Service
@@ -191,7 +193,8 @@ func newPlatformOn(ps pools, sender mail.Sender, pwned identity.PwnedPasswords, 
 		contacts: contacts.New(ps.of("contacts")), customers: customers.New(ps.of("customers")),
 		sales:   sales.New(ps.of("sales")),
 		exports: exports.New(ps.of("exports")), agreements: agreements.New(ps.of("agreements")),
-		limits: ratelimit.New(ps[""], ratelimit.Default), usage: metering.New(nil), log: securitylog.NewReader(ps[""]),
+		catalog: catalog.New(ps.of("catalog")),
+		limits:  ratelimit.New(ps[""], ratelimit.Default), usage: metering.New(nil), log: securitylog.NewReader(ps[""]),
 		keys:   keys,
 		remote: map[string]string{}}
 	p.parts = map[string]*rpc.Client{"tenants": rpc.InProcess("tenants", p.tenants.Internal(), keys),
@@ -254,7 +257,7 @@ var calls = map[string][]string{
 
 func (p platform) services() []service.Service {
 	return []service.Service{p.identity, p.tenants, p.webhooks, p.apps, p.billing, p.ai, p.contacts, p.customers,
-		p.sales, p.exports, p.agreements}
+		p.sales, p.exports, p.agreements, p.catalog}
 }
 
 // hosts is everything the API serves operations from: its services, and the platform's own (the security log's
@@ -376,7 +379,7 @@ func (p platform) internal(names []string) map[string]http.Handler {
 	all := map[string]http.Handler{"apps": p.apps.Internal(), "identity": p.identity.Internal(),
 		"tenants": p.tenants.Internal(), "billing": p.billing.Internal(), "contacts": p.contacts.Internal(),
 		"customers": p.customers.Internal(), "webhooks": p.webhooks.Internal(), "ai": p.ai.Internal(),
-		"sales": p.sales.Internal()}
+		"sales": p.sales.Internal(), "catalog": p.catalog.Internal()}
 	out := map[string]http.Handler{}
 	for _, name := range names {
 		if h, ok := all[name]; ok {
