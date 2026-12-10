@@ -28,6 +28,7 @@
     "/invitations/[invitationId]": 285,
     "/login": 210,
     "/new": 260,
+    "/new/[workspace]": 275,
     "/oauth/authorize": 210,
     "/settings/[...missing]": 285,
     "/settings/account": 290,
