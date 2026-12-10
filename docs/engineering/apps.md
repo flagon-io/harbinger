@@ -249,10 +249,10 @@ with row-level security forced and a policy, as every tenant-owned table does.
 | `apps.installation_requests`    | `apps`     | A newer version's request for more, waiting for an owner or admin; also a member's request to install.                                                                                                                                 | Yes          | 2     |
 | `apps.installation_tokens`      | `apps`     | An installation token's hash, its installation, scopes and expiry.                                                                                                                                                                     | Yes          | 2     |
 | `webhooks.endpoints`            | `webhooks` | Where events go: a workspace's own endpoint, later an app's `webhook_url` too: its URL, description, whether it's active, and the event types it receives.                                                                             | Yes          | 1     |
-| `webhooks.secrets`              | `webhooks` | An endpoint's `whsec_` signing secrets: the current one, and the one before for a day after a rotation.                                                                                                                                | Yes          | 1     |
+| `webhooks.secrets`              | `webhooks` | An endpoint's `whsec_` signing secrets, [sealed](secrets.md) with a hint beside each: the current one, and the one before for a day after a rotation.                                                                                  | Yes          | 1     |
 | `webhooks.deliveries`           | `webhooks` | One event sent to one endpoint: its payload, its state (`pending`, `succeeded`, `failed`) and when it's next tried.                                                                                                                    | Yes          | 1     |
 | `webhooks.attempts`             | `webhooks` | Each try at a delivery: the request's headers, the response's status, headers and first 4 KB, or why it couldn't be sent.                                                                                                              | Yes          | 1     |
-| `webhooks.queue`                | `webhooks` | The deliveries due, by ID, workspace and time: what the worker claims across workspaces, holding nothing of the delivery itself.                                                                                                       | No           | 1     |
+| `webhooks.jobs`                 | `webhooks` | The service's [job queue](architecture.md#background-jobs): a delivery's job, by its ID and its workspace's, holding nothing of the delivery itself, and each workspace's re-sealing.                                                  | No           | 1     |
 | `webhooks.subscriptions`        | `webhooks` | Which event types an app's endpoint receives in a workspace, and for which installation.                                                                                                                                               | Yes          | 2     |
 | `securitylog.user_events`       | platform   | What happened to a person's account: [the security log](#the-security-log).                                                                                                                                                            | No, by user  | 1     |
 | `securitylog.workspace_events`  | platform   | What happened in a workspace.                                                                                                                                                                                                          | Yes          | 1     |
@@ -268,9 +268,9 @@ Neither imports the other's Go package. The webhooks service learns of installat
 apps service's events, never its tables.
 
 Each service records its own events in its own outbox ([open work](open-work.md#each-services-own-outbox)); the
-webhooks service only delivers them. `webhooks.queue` is its one table without a `tenant_id`: it holds a
-delivery's ID, its workspace and when it's due, so the worker finds work across workspaces with `FOR UPDATE SKIP
-LOCKED`, then reads and writes the delivery itself in its workspace, under row-level security.
+webhooks service only delivers them. Its job queue, `webhooks.jobs`, is its one table without a `tenant_id`: a
+delivery's job holds the delivery's ID and its workspace's, so the job runner claims work across workspaces with `FOR
+UPDATE SKIP LOCKED`, then the job reads and writes the delivery itself in its workspace, under row-level security.
 
 Tables "by user" have no `tenant_id`. Their rows are a person's across workspaces, read under `database.AsUser`, the
 way memberships are. A policy matches `user_id` to `app.user_id`, and errors when none is set.

@@ -81,6 +81,39 @@ func TestRotatingKeys(t *testing.T) {
 	}
 }
 
+// Reseal moves a value an old key sealed to the current key, leaving one the current key sealed as it is; the keys
+// after the first only open; Prefix is how a sealed value starts, by its key.
+func TestReseal(t *testing.T) {
+	t.Parallel()
+	old, next := key("k1"), key("k10")
+	before, _ := secretbox.Parse(old)
+	sealed := before.Seal([]byte("s"), []byte("row"))
+	both, _ := secretbox.Parse(next + "," + old)
+	if r := both.Retiring(); len(r) != 1 || r[0] != "k1" {
+		t.Errorf("retiring: %v", r)
+	}
+	resealed, changed, err := both.Reseal(sealed, []byte("row"))
+	if err != nil || !changed || secretbox.SealedBy(resealed) != "k10" {
+		t.Fatalf("resealing: %v %v by %q", changed, err, secretbox.SealedBy(resealed))
+	}
+	if !bytes.HasPrefix(resealed, secretbox.Prefix("k10")) || bytes.HasPrefix(resealed, secretbox.Prefix("k1")) ||
+		!bytes.HasPrefix(sealed, secretbox.Prefix("k1")) {
+		t.Error("a sealed value doesn't start with its key's prefix alone")
+	}
+	if again, changed, err := both.Reseal(resealed, []byte("row")); err != nil || changed || !bytes.Equal(again, resealed) {
+		t.Errorf("resealing what the current key sealed: %v %v", changed, err)
+	}
+	if _, _, err := both.Reseal(sealed, []byte("another row")); !errors.Is(err, secretbox.ErrOpen) {
+		t.Errorf("resealing for another row: %v, want ErrOpen", err)
+	}
+	if got, err := both.Open(resealed, []byte("row")); err != nil || string(got) != "s" {
+		t.Errorf("the resealed value: %q %v", got, err)
+	}
+	if c := (secretbox.Count{Resealed: 1}).Add(secretbox.Count{Resealed: 2, Unopened: 1}); c.Resealed != 3 || c.Unopened != 1 {
+		t.Errorf("adding counts: %+v", c)
+	}
+}
+
 // A bad setting is refused, its error never holding a key; unset, it's required everywhere but local.
 func TestTheSettingFailsClosed(t *testing.T) {
 	t.Parallel()

@@ -25,9 +25,10 @@ cp example.env .env
 
 - **Three passwords and a token**: `POSTGRES_PASSWORD`, `HARBINGER_OWNER_PASSWORD`, `HARBINGER_APP_PASSWORD` and
   `HARBINGER_INTERNAL_TOKEN`, each its own. `openssl rand -hex 32` makes one with nothing to escape.
-- **An encryption key**: `HARBINGER_ENCRYPTION_KEY`, what the secrets the API keeps are sealed with, such as a
-  workspace's single sign-on client secret. `echo "k1:$(openssl rand -base64 32)"` makes one. Keep a copy somewhere
-  safe: without it, every workspace's single sign-on has to be saved again.
+- **An encryption key**: `HARBINGER_ENCRYPTION_KEY`, what the secrets the API keeps are sealed with, a workspace's
+  single sign-on client secret and its webhooks' signing secrets. `echo "k1:$(openssl rand -base64 32)"` makes one.
+  Keep a copy somewhere safe: without it, every workspace's single sign-on has to be saved again, and its webhooks'
+  secrets rotated.
 - **Email**: `MAIL_FROM`, the address it's from, and `SMTP_URL`, your SMTP server. Without one, use the Mailpit the
   compose file brings along, which catches every email instead of sending it: `SMTP_URL=smtp://mailpit:1025`, with any
   `MAIL_FROM`, such as `Harbinger <hello@example.com>`.

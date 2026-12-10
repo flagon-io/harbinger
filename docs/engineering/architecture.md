@@ -639,7 +639,8 @@ The web apps check an ID they take from a URL before asking for it
 
 ## Background jobs
 
-Work a service does outside a request (checking each verified domain's record every day, first) is a job,
+Work a service does outside a request (checking each verified domain's record every day, sending each webhook
+delivery, re-sealing secrets) is a job,
 [`internal/jobs`](../../internal/jobs/jobs.go), never a goroutine started from a handler or a loop of a service's own.
 No separate worker, broker or scheduler: every API machine runs every hosted service's jobs beside its requests, and
 more machines run more of them.
@@ -667,7 +668,8 @@ fails once its attempts are spent. Work runs at least once: a handler must be sa
 doubling to its maximum: 30 seconds to an hour by default), jittered a fifth either way so failures that happened
 together don't retry together. The last attempt's failure (5 by default, `jobs.MaxAttempts`) fails a one-off job, kept
 7 days with its last error, then deleted by the runner's hourly sweep. A handler can ask to run again later without a
-failure counted (`jobs.Again`) or end the job for good (`jobs.ErrStop`). A panic is a failure, not a crash.
+failure counted (`jobs.Again`), end the job for good (`jobs.ErrStop`), or fail it for good, its own schedule spent,
+whatever attempts it has left (`jobs.Fail`). A panic is a failure, not a crash.
 
 **Periodic jobs** are rows too, one per thing to check (`Queue.Schedule`, keyed by kind and key), never a scan of a
 table for what's due. Each runs at its own offset within its period, a hash of its key (`jobs.Next`), so 100,000 daily
@@ -696,9 +698,17 @@ notices. Each failed attempt is logged with its kind, job ID and error.
 its requests over the same seconds, within Fly's 15), then ends their contexts and hands what's still running back, due
 at once, its attempt uncounted, for another machine.
 
-| Kind                   | Of                   | Every                                         | At once on a machine | Attempts, backoff     |
-| ---------------------- | -------------------- | --------------------------------------------- | -------------------- | --------------------- |
-| `tenants.domain_check` | each verified domain | 24 hours; 6 hours while its record is missing | 8                    | 8, 1 minute to 1 hour |
+| Kind                   | Of                                              | Every                                                        | At once on a machine | Attempts, backoff         |
+| ---------------------- | ----------------------------------------------- | ------------------------------------------------------------ | -------------------- | ------------------------- |
+| `tenants.domain_check` | each verified domain                            | 24 hours; 6 hours while its record is missing                | 8                    | 8, 1 minute to 1 hour     |
+| `tenants.reseal`       | each workspace with a single sign-on connection | 7 days                                                       | 1                    | 5, 30 seconds to 1 hour   |
+| `webhooks.deliver`     | each webhook delivery                           | once, its attempts on the delivery's schedule (`jobs.Again`) | 16                   | 5, 5 seconds to 5 minutes |
+| `webhooks.reseal`      | each workspace with a webhook                   | 7 days                                                       | 1                    | 5, 30 seconds to 1 hour   |
+
+A delivery's attempts are its own schedule's, not the runner's: a receiver's failure is an attempt recorded and the
+next one asked for later, and only once the schedule is spent does the job fail (`jobs.Fail`), kept for an operator
+beside the delivery. The runner's attempts and backoff are for the database's errors. The re-sealing jobs are
+[secrets at rest's](secrets.md#rotating-a-key).
 
 ## Not built yet
 

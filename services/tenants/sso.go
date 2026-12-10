@@ -426,6 +426,10 @@ func (s *Service) putSSO(ctx context.Context, in *putSSOInput) (*ssoOutput, erro
 		if _, required, left, err = ssoState(ctx, q, user); err != nil {
 			return err
 		}
+		// What's sealed here is looked over by the workspace's re-sealing job, so a key rotated out can be dropped.
+		if err := scheduleReseal(ctx, tx, m.Workspace); err != nil {
+			return err
+		}
 		return record(ctx, tx, m.Workspace, securitylog.Event{Action: securitylog.SSOConnectionSaved, User: user,
 			Subjects: map[string]uuid.UUID{"connection_id": row.ID}})
 	})

@@ -124,7 +124,7 @@ func toWebhook(e store.WebhooksEndpoint, secrets []store.WebhooksSecret) Webhook
 			continue
 		}
 		if sec.ExpiresAt == nil {
-			w.SecretHint = secretHint(sec.Secret)
+			w.SecretHint = hintOf(sec)
 		} else {
 			at := sec.ExpiresAt.UTC()
 			w.PreviousSecretExpiresAt = &at
@@ -305,12 +305,9 @@ func (s *Service) createEndpoint(ctx context.Context, in *createEndpointInput) (
 		return nil, err
 	}
 	active := in.Body.Active == nil || *in.Body.Active
-	secret, err := NewSecret()
-	if err != nil {
-		return nil, err
-	}
 	var e store.WebhooksEndpoint
 	var sec store.WebhooksSecret
+	var secret string
 	err = s.inTenant(ctx, m, func(tx pgx.Tx, q *store.Queries) (err error) {
 		if err := idempotency.Claim(ctx, tx); err != nil {
 			return err
@@ -328,12 +325,12 @@ func (s *Service) createEndpoint(ctx context.Context, in *createEndpointInput) (
 		if err != nil {
 			return err
 		}
-		if sec, err = q.CreateSecret(ctx, store.CreateSecretParams{EndpointID: e.ID, Secret: secret}); err != nil {
+		if sec, secret, err = s.newSecret(ctx, tx, q, m.Workspace, e.ID); err != nil {
 			return err
 		}
 		if active {
-			if _, err := s.enqueue(ctx, q, e.ID, Ping, uuid.NewV7(), pingPayload(s.now(), m.Workspace, e.ID),
-				nil); err != nil {
+			if _, err := s.enqueue(ctx, tx, q, m.Workspace, e.ID, Ping, uuid.NewV7(),
+				pingPayload(s.now(), m.Workspace, e.ID), nil); err != nil {
 				return err
 			}
 		}
@@ -347,7 +344,6 @@ func (s *Service) createEndpoint(ctx context.Context, in *createEndpointInput) (
 	if err != nil {
 		return nil, err
 	}
-	s.nudge()
 	out := &createdEndpointOutput{Location: webhookPath(m.Workspace, e.ID), CacheControl: "no-store"}
 	out.Body.Webhook, out.Body.Secret = toWebhook(e, []store.WebhooksSecret{sec}), secret
 	return out, nil
@@ -434,10 +430,11 @@ func (s *Service) updateEndpoint(ctx context.Context, in *updateEndpointInput) (
 			return err
 		}
 		if before.Active && !e.Active {
-			if err := q.UnqueuePending(ctx, id); err != nil {
+			failed, err := q.FailPending(ctx, id)
+			if err != nil {
 				return err
 			}
-			if err := q.FailPending(ctx, id); err != nil {
+			if err := cancelDeliveries(ctx, tx, failed); err != nil {
 				return err
 			}
 		}
@@ -477,10 +474,7 @@ func (s *Service) rotateSecret(ctx context.Context, in *WebhookPath) (*secretOut
 		return nil, err
 	}
 	id := in.WebhookID.UUID()
-	secret, err := NewSecret()
-	if err != nil {
-		return nil, err
-	}
+	var secret string
 	out := &secretOutput{CacheControl: "no-store"}
 	err = s.inTenant(ctx, m, func(tx pgx.Tx, q *store.Queries) error {
 		if err := idempotency.Claim(ctx, tx); err != nil {
@@ -501,7 +495,7 @@ func (s *Service) rotateSecret(ctx context.Context, in *WebhookPath) (*secretOut
 			at := retired.ExpiresAt.UTC()
 			out.Body.PreviousSecretExpiresAt = &at
 		}
-		if _, err := q.CreateSecret(ctx, store.CreateSecretParams{EndpointID: id, Secret: secret}); err != nil {
+		if _, secret, err = s.newSecret(ctx, tx, q, m.Workspace, id); err != nil {
 			return err
 		}
 		return securitylog.ForWorkspace(ctx, tx, m.Workspace, securitylog.Event{
@@ -532,23 +526,23 @@ func (s *Service) ping(ctx context.Context, in *WebhookPath) (*deliveryOutput, e
 		if !e.Active {
 			return errInactive
 		}
-		d, err = s.enqueue(ctx, q, id, Ping, uuid.NewV7(), pingPayload(s.now(), m.Workspace, id), nil)
+		d, err = s.enqueue(ctx, tx, q, m.Workspace, id, Ping, uuid.NewV7(), pingPayload(s.now(), m.Workspace, id),
+			nil)
 		return err
 	})
 	if err != nil {
 		return nil, err
 	}
-	s.nudge()
 	return &deliveryOutput{Location: deliveryPath(m.Workspace, id, d.ID), Body: toDelivery(d, nil)}, nil
 }
 
 var errInactive = huma.Error422UnprocessableEntity("The webhook is inactive, so nothing is sent to it: switch it " +
 	"on first.")
 
-// enqueue makes a delivery of an event to an endpoint, due now, and puts it on the worker's schedule, in q's
+// enqueue makes a delivery of an event to an endpoint in the workspace, due now, and enqueues its job, in tx, q's
 // transaction; and clears a few of the workspace's deliveries past keeping.
-func (s *Service) enqueue(ctx context.Context, q *store.Queries, endpoint uuid.UUID, eventType string,
-	event uuid.UUID, payload string, redeliveryOf *uuid.UUID) (store.WebhooksDelivery, error) {
+func (s *Service) enqueue(ctx context.Context, tx pgx.Tx, q *store.Queries, workspace, endpoint uuid.UUID,
+	eventType string, event uuid.UUID, payload string, redeliveryOf *uuid.UUID) (store.WebhooksDelivery, error) {
 	now := s.now()
 	if err := q.PruneDeliveries(ctx, now.Add(-Keep)); err != nil {
 		return store.WebhooksDelivery{}, err
@@ -558,7 +552,7 @@ func (s *Service) enqueue(ctx context.Context, q *store.Queries, endpoint uuid.U
 	if err != nil {
 		return d, err
 	}
-	return d, q.Enqueue(ctx, store.EnqueueParams{DeliveryID: d.ID, DueAt: now})
+	return d, scheduleDelivery(ctx, tx, workspace, d.ID)
 }
 
 // pingPayload is a ping's body, in the shape Standard Webhooks suggests every event's take: its type, when it

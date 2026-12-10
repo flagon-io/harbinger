@@ -70,10 +70,12 @@ type WebhooksQueue struct {
 }
 
 type WebhooksSecret struct {
-	ID         uuid.UUID
-	TenantID   uuid.UUID
-	EndpointID uuid.UUID
-	Secret     string
-	CreatedAt  time.Time
-	ExpiresAt  *time.Time
+	ID           uuid.UUID
+	TenantID     uuid.UUID
+	EndpointID   uuid.UUID
+	Secret       *string
+	CreatedAt    time.Time
+	ExpiresAt    *time.Time
+	SealedSecret []byte
+	SecretHint   *string
 }

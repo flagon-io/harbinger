@@ -2,7 +2,7 @@
 
 A workspace's own webhooks: the endpoints its owners and admins add, each with a signing secret, and every delivery
 sent to them, signed, retried with backoff, and recorded attempt by attempt. Hosted by the API (`cmd/harbinger`), which
-also runs its worker.
+also runs its job runner.
 
 | What                                                  | Where                                                            |
 | ----------------------------------------------------- | ---------------------------------------------------------------- |
@@ -11,7 +11,8 @@ also runs its worker.
 | Deliveries: list, read with their attempts, redeliver | [`deliveries.go`](deliveries.go)                                 |
 | The event types an endpoint can receive               | [`events.go`](events.go)                                         |
 | Secrets and signatures                                | [`sign.go`](sign.go)                                             |
-| The worker: claiming due deliveries and sending each  | [`worker.go`](worker.go)                                         |
+| Secrets sealed at rest, and re-sealed                 | [`seal.go`](seal.go)                                             |
+| Delivery: each delivery's job, sending it             | [`deliver.go`](deliver.go)                                       |
 | Tables, under forced row-level security               | [`migrations/00001_webhooks.sql`](migrations/00001_webhooks.sql) |
 
 ## The API
@@ -51,6 +52,14 @@ Each delivery is signed in the Standard Webhooks format, so a receiver can use a
 
 How a receiver checks it: the docs site's [Webhooks](../../web/docs/content/docs/api/webhooks.mdx) page.
 
+Signing needs the secret itself, not a hash, so each is sealed at rest under the install's key (`ENCRYPTION_KEY`,
+[`internal/secretbox`](../../internal/secretbox/secretbox.go)), its workspace's and its own ID the associated data, with
+a hint beside it (`whsec_…` and its last four characters) to show; a copy of the database alone signs nothing. It's
+opened only to sign an attempt. Each workspace with a secret has a weekly re-sealing job, `webhooks.reseal`, which
+seals again under the current key what an older key sealed, so a key rotated out can be dropped
+([secrets at rest](../../docs/engineering/secrets.md)). Secrets stored before sealing are sealed by the same job, and
+read as they are until then.
+
 ## Delivery
 
 A delivery is sent at least once, in no promised order. A 2xx answer within 10 seconds succeeds it. Anything else (a
@@ -65,11 +74,13 @@ After the eighth, about a day and a few hours in, it has failed. Turning a webho
 Each attempt keeps the request's headers and the response's status, headers and first 4 KB. Deliveries are kept for 30
 days.
 
-The worker runs in every API machine. It claims up to 10 due deliveries at a time from `webhooks.queue` with
-`FOR UPDATE SKIP LOCKED` and a 2-minute lease, so machines never send the same one at once, and one that stops mid-send
-leaves its deliveries to be claimed again. Each is then sent by `deliver`, which reads and writes the delivery in its
-workspace. It polls every 5 seconds, and at once when a delivery is added in this machine. On shutdown it stops
-claiming, and finishes what it has.
-
-`deliver` is the one seam to the queue: delivery moves onto `internal/jobs` once that lands, by swapping the poller
-([open work](../../docs/engineering/open-work.md)).
+Each delivery is a one-off job on the platform's [job runner](../../docs/engineering/architecture.md#background-jobs),
+`webhooks.deliver`, in the service's own queue (`webhooks.jobs`), keyed by the delivery's ID and enqueued in the
+transaction that makes the delivery. Every API machine runs the runner: it claims due jobs with `FOR UPDATE SKIP
+LOCKED` under a lease it renews, so machines never send the same delivery at once, and one a stopped machine held is
+claimed again; each machine sends up to 16 at once, and pauses while the database is busy. The job calls `deliver`, the
+one seam, which reads and writes the delivery in its workspace: it makes an attempt and settles the delivery, or
+answers the runner with when the next attempt is due (`jobs.Again`). A delivery whose schedule runs out fails, and so
+does its job (`jobs.Fail`), kept failed in `webhooks.jobs` for 7 days, with its error, for an operator to see beside
+the delivery. An error of the database's is retried by the runner's own backoff. On shutdown the runner stops
+claiming, gives what's sending up to 10 seconds, and hands back the rest.

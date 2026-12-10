@@ -37,7 +37,8 @@ tenant-owned: a workspace is the thing the others are owned by, and its ID is th
 - **Each workspace's single sign-on** (`sso.go`, `oidc.go`, `ssokeys.go`, `sso_connections`, `sso_recovery_codes`):
   its connection to an identity provider by OpenID Connect, which takes a verified domain, proving itself by a client
   secret or by a key of its own (`private_key_jwt`, its public half at `/sso-connections/{id}/keys`), either sealed
-  with `internal/secretbox` (`ENCRYPTION_KEY`) and never answered; tested by an owner before it can be required
+  with `internal/secretbox` (`ENCRYPTION_KEY`), re-sealed under a new key by the workspace's weekly job (`reseal.go`,
+  [Secrets at rest](../../docs/engineering/secrets.md)), and never answered; tested by an owner before it can be required
   (`workspaces.sso_required`), and owners' recovery codes, kept as hashes. Identity proves the person through the
   internal `/sso-authorizations` and `/sso-exchanges` endpoints: tenants fetches the provider's discovery document and
   keys, exchanges the code with the secret or the key, which never leave it, and checks the ID token

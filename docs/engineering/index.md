@@ -18,6 +18,7 @@ every change follows are in [AGENTS.md](../../AGENTS.md); the rest is here:
 | [The marketplace](marketplace.md)                        | How apps are listed, found and installed, and how Harbinger's own apps are apps like any other. |
 | [Workspaces and their members](workspaces.md)            | How a workspace works for a team: roles, invitations, members and settings.                     |
 | [Verified domains and single sign-on](single-sign-on.md) | How a workspace proves a domain, what it unlocks, and the design for single sign-on.            |
+| [Secrets at rest](secrets.md)                            | How secrets kept for use are sealed, the install's keys, rotating them, and re-sealing.         |
 | [Billing and entitlements](billing.md)                   | Billing on or off, entitlements, the payment provider, and how an invoice is worked out.        |
 | [Operators and the console](operators.md)                | Who runs an install, the console they run it from, and what they may see and do.                |
 | [Accessibility checks](accessibility.md)                 | What checks each page's accessibility, running the checks, and allowing a known exception.      |
