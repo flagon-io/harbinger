@@ -190,7 +190,7 @@ part of a run, the approval costs nothing more than the run.
 
 ## Notifying approvers
 
-Through [notifications](#what-we-need-from-the-other-designs), with their own types, each in the approvals category:
+Through [notifications](notifications.md), with their own types, each in the approvals category:
 
 | Type                            | To                                                  | Default              |
 | ------------------------------- | --------------------------------------------------- | -------------------- |

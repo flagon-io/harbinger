@@ -637,9 +637,9 @@ What a member needs to know: in the product, by email, by push, as each person p
 Apps register their notification types.
 
 - **Needed by:** all six.
-- **In Harbinger:** a new `notifications` service, sending email through `internal/mail`. Notification email is metered;
+- **In Harbinger:** a new `notifications` service, sending email through identity, which keeps the addresses. Notification email is metered;
   account email never is ([Pricing](pricing.md#the-free-allowance)).
-- **Status:** account email Built; notifications New.
+- **Status:** account email Built; notifications Planned ([notifications](../engineering/notifications.md)).
 
 #### Messaging channels
 
