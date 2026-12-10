@@ -2,7 +2,7 @@
 title: Billing and entitlements
 description: >-
   How an install bills its workspaces, or doesn't: the two modes, their settings, entitlements, the payment provider
-  and its webhook, the operator's override, how an invoice comes to max($25, usage), and what's left to build.
+  and its webhook, the operator's override, how an invoice comes to max($25, usage), deals, and what's left to build.
 kind: explanation
 owner: "@syntaqx"
 reviewed: 2026-12-09
@@ -160,6 +160,10 @@ no person as the actor. Nothing is billed while a grant stands. Taking a grant b
 count toward its owners' one Free workspace again, checked as a move to Free is, under the same locks: where an owner
 has another on Free already, it moves to Pay as you go pending instead, and the command prints the plan it's left on.
 
+The design that makes it first-class is in [Operators and the console](operators.md#complimentary-capacity): a grant
+with a reason, an optional end it lapses at on its own, the operator who made it, set from the operators' console, and
+a note on the workspace's Billing page.
+
 ## Billing correctly
 
 The design every invoice follows. [`entitlements.Bill`](../../internal/entitlements/bill.go) is the arithmetic, exact
@@ -198,10 +202,184 @@ silently.
 workspace keeps Pay as you go and its owners are emailed; after them, it moves to Free's caps, with nothing deleted,
 until a card works again. Paid and failed invoices come by the same webhook.
 
+## Deals
+
+This is a design: nothing of it is built. A **deal** is a workspace's own terms over the published ones, for a
+reason: founding customers first, then the [programs](../product/pricing.md#programs) the pricing page promises, then
+Enterprise commitments. It changes what a workspace is billed and how much it may use, through the same rating every
+invoice goes through, and never through a plan.
+
+### The patterns
+
+Custom terms in usage-billed software come in a handful of shapes. Each is a rule over a price someone could check:
+
+| Pattern                          | What it is                                                                                               | Here                                                                            |
+| -------------------------------- | -------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| A percentage off                 | Usage costs a fraction less, forever or for some months.                                                 | Yes: on platform meters only, never under cost.                                 |
+| A price ceiling (grandfathering) | Rates as they were on a date: a later rise doesn't apply.                                                | Yes: rises never apply, falls always do.                                        |
+| A bigger allowance               | More of each meter free each month.                                                                      | Yes: a multiple of the catalog's, for some months or always.                    |
+| Granted credits                  | An amount the workspace's usage draws down, once or each month, that may expire.                         | Yes: a ledger, never a counter, metered usage only.                             |
+| A different platform fee         | The monthly minimum, and its credit, at another amount, or none.                                         | Yes.                                                                            |
+| A custom rate card               | Rates negotiated for one customer.                                                                       | No ([why](#the-founding-offer-and-the-rules-around-deals)).                     |
+| A contract, invoiced             | A commitment for a term, paid on invoice, its usage drawing it down at published rates, overage past it. | Later: Enterprise, as [Pricing](../product/pricing.md#enterprise) describes it. |
+
+### Terms, templates and deals
+
+A deal's terms come from a fixed vocabulary, a Go type in `internal/entitlements` beside the catalog, never code per
+customer:
+
+```json
+{
+  "usage_discount_percent": "50",
+  "usage_discount_months": 24,
+  "rate_ceiling": true,
+  "allowance_multiple": "2",
+  "allowance_months": 24,
+  "minimum_usd": "25",
+  "credit_usd": null,
+  "credit_every": null,
+  "credit_expires_months": null,
+  "months": null
+}
+```
+
+Every field is optional; `null` is the published term. `months` is how long the deal lasts, `null` for as long as the
+workspace does. A discount or allowance with months of its own ends sooner, and the rest carries on.
+
+- **A template** (`billing.deal_templates`, global) is a named offer: its key (`founding`), its name ("Founding
+  customer"), the words owners read, whether it's a published program or a contract, and who may have it (at most so
+  many workspaces, offered until a date).
+- **Its versions** (`billing.deal_template_versions`, global) hold the terms, and never change once published: editing
+  the terms publishes a new version, for new deals; a deal already made keeps the version it was made with.
+- **A deal** (`billing.deals`, tenant-owned, under row-level security) is one workspace's: the template's version, when
+  it starts and ends, the catalog version its ceiling is at where the terms set one, who applied it and why, the owner who
+  accepted it and when, and when, why and by whom it ended early.
+
+A workspace has at most one deal in force. Deals don't stack: an offer combining two is a template of its own, so what
+a workspace pays never depends on the order two discounts were applied in. A complimentary grant wins over a deal:
+nothing is billed while one stands, and the deal waits, its months still counting.
+
+**A founding customer is a template**, `founding`, whose terms are
+[below](#the-founding-offer-and-the-rules-around-deals). Nothing in the code knows the word: a program, a partner's terms or an
+Enterprise contract is the same tables with other rows.
+
+### Rating, in one order
+
+[`entitlements.Bill`](../../internal/entitlements/bill.go) takes the period's usage, the catalog version and the
+deal's terms, and works the month out, exact, in this order:
+
+1. **Allowance.** Each meter's allowance is the catalog's, times the deal's multiple while it lasts.
+2. **Rates.** Each meter's usage past its allowance, graduated at the period's catalog. With a rate ceiling, the meter is
+   rated at the ceiling's version too, and the lower of the two is taken: a rise never reaches it, a fall always does.
+3. **Rounding**, to the cent once per meter, half up, as now.
+4. **Discount.** A platform meter's amount, less the deal's percentage, rounded once, and never below what the meter
+   costs us at those volumes (the amount over its markup). Pass-through meters, AI and email, are never discounted:
+   they're priced at cost plus 40%, so half off would sell them under cost.
+5. **The minimum.** The month is max(minimum, usage): the deal's minimum where it sets one, else $25, as a fee in advance
+   and a credit of the same amount for metered usage only.
+6. **Credits.** Granted credits pay what usage is left past the minimum's credit, the one expiring soonest first,
+   metered usage only, never the fee.
+7. **The spend cap** applies to what the workspace pays after all of that: a discount means more usage before the cap,
+   never a cap the deal ignores. A cap under the deal's minimum counts as the minimum.
+
+Each period records the catalog version and the deal's terms version it was rated by, so any invoice can be worked out
+again from what it says it used. `Bill`'s tests are worked examples, one or more for each step, with deals: a founding
+workspace's month, a discount meeting its cost floor, a ceiling across a rise and a fall, a credit expiring mid-period.
+
+### Reported to Stripe, idempotently
+
+Our rating is the source of truth; the provider only ever bills what we tell it, and reconciliation checks it did.
+
+- **Allowances** need nothing at the provider: we report only usage past the workspace's allowance, the deal's
+  included, so a bigger allowance is a smaller report.
+- **Rates**: each catalog version is its own set of prices at the provider (a price never changes there either). A
+  workspace's subscription has the prices of the version it's rated at, meter by meter; a ceiling keeps a meter on its
+  ceiling version's price until a newer one is lower.
+- **Discounts** are a negative line on the period's invoice, the amount `Bill` worked out, named for the deal
+  ("Founding customer: 50% off platform usage"), added while the invoice is a draft, with an idempotency key from the
+  deal and the period, and found by its metadata before it's added, so a retry or a second webhook never adds two.
+  The provider's own coupons would round and order differently from `Bill`, and reconciliation would chase the
+  differences forever.
+- **Credits** are the provider's credit grants, scoped to metered prices, expiring as the terms say, each made with our
+  grant's ID as its idempotency key; our ledger (`billing.credit_entries`, append-only: a grant, each draw-down,
+  expiry, a void) is the balance, and the provider's is checked against it.
+- **A different minimum** is the fee's price at that amount, and a credit grant of the same.
+
+**Reconciliation** compares the invoice's preview, its discount line included, with `Bill` on our count, the period's
+catalog version and the deal's terms, daily and once more before the invoice finalizes. A difference is reported and
+corrected by an adjustment, never silently, as now.
+
+### When list prices change
+
+The catalog becomes versioned: each version effective from a date, the old ones kept in the code, since periods
+already billed cite them.
+
+- **A rise** is announced to every paying workspace's owners at least 30 days before it applies, and reaches each from
+  its first period after the date. A deal with a rate ceiling never gets it.
+- **A fall** reaches every workspace from its next period, those with a ceiling included: rates follow cost.
+- **A new meter** has no ceiling, so it's at its rate for everyone; a ceiling covers the meters there were.
+- **A smaller allowance** is a rise, and a ceiling covers it too.
+
+This is what grandfathering means here, and it's honoured by construction: the ceiling's version is a row the deal
+points to, and `Bill` takes the lower of two rates.
+
+### Offered, accepted and honoured
+
+1. **Offered.** An operator with the billing role applies a template's current version to a workspace from
+   [the console](operators.md#a-workspace), with a reason, confirmed with their key. It's an offer until an owner
+   accepts it, and nothing changes until then.
+2. **Accepted.** The workspace's owners see the offer on their Billing page, with the terms in the template's words and
+   a link to the published program, and one accepts it. The acceptance is recorded with the version accepted: the
+   terms the workspace agreed to are exactly those it's rated by.
+3. **Honoured.** A deal ends when its terms say, or when the workspace is deleted; never by a change to the template,
+   the catalog or the plan. Ending one early needs an owner's agreement, or an admin's reason (fraud, the program's
+   terms broken), and its owners are told. A move to Free keeps it, waiting; ownership changing hands keeps it: a deal
+   belongs to the workspace.
+
+### What owners see
+
+- **Their Billing page**: a "Your terms" card with the deal's name, its terms in plain words, when it started and when
+  it ends (or "for as long as this workspace exists"), and what it saved this period. The estimate there uses them.
+- **Their invoices**: the usage at the published rates, then the deal's line taking its amount off, so the published
+  price and the difference are both on the page.
+- **Their security log**: `workspace.deal_applied` (offered), `_accepted`, `_changed`, `_ended`, `_lapsed`, and
+  `workspace.credit_granted`, with the operator as who acted.
+
+### Its record
+
+Templates and their versions, published by an admin, approved by a second where the install asks for two people
+([two people](operators.md#two-people)), are in the operator log (`deal_template.published`). Every deal and credit
+is in the operator log, with the operator's reason, and in the workspace's security log. Deals over the install's
+threshold, and credits over it, need a second operator's approval.
+
+### The founding offer, and the rules around deals
+
+1. **Founding customers never pay more than launch prices, for life, and get twice the allowance for 24 months.** The
+   `founding` template: a ceiling on each meter's rates at the catalog version in force when the deal starts, for as
+   long as the workspace exists, and each meter's allowance doubled for its first 24 months. The $25 minimum stays.
+   It's offered to the first 100 workspaces that start Pay as you go before a published date, and printed on the
+   pricing page.
+
+   It's a ceiling, never a fixed price: each meter is rated at the lower of the ceiling and the current rate, so a cut
+   always reaches a founding customer and a rise never does. That's why it can last for life: it costs us only if our
+   prices rise, and our costs per unit fall over time. What costs us real capacity, the doubled allowance, ends. When a
+   meter is retired for a new one, the ceiling carries to its successor at the price the catalog version mapping them
+   sets, never higher than the old meter's ceiling for the same usage.
+
+2. **Programs are published, never private.** Founding, startup, non-profit, education and open-source terms are each
+   on the pricing page, the same for everyone who qualifies; no customer gets terms for negotiating harder. So there's
+   no custom rate card, ever: a customer who needs a fixed bill buys an Enterprise commitment at the published rates.
+3. **Discounts never reach pass-through.** AI and email are resold at cost plus 40%; a discount there sells below cost.
+4. **A deal belongs to the workspace**, kept through a move to Free and a change of owner: transfers are how businesses
+   reorganize, not how they game an offer.
+5. **Owners accept a deal before it applies**, so the terms on record are the ones agreed. A credit granted as an
+   apology needs no acceptance.
+
 ## What's left
 
 Built: the modes and their settings, the catalog and entitlements, the plans and the one-Free rule, the Free member
 cap, the operator's override, the provider seam with Stripe's implementation and its webhook, the plan choice on a new
 workspace, the Billing page, and the invoice arithmetic. Left, each listed in [Before real users](go-live.md#billing):
 metering, reporting usage, the subscription and its credit grant, spend caps, invoice and payment-failure webhooks,
-reconciliation, usage emails, and the other limits each plan prints.
+reconciliation, usage emails, and the other limits each plan prints. Designed and left, in [Open work](open-work.md):
+[the operators' console](operators.md), complimentary capacity in it, and [deals](#deals).
