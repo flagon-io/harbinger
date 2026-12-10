@@ -176,8 +176,14 @@ export const productRoutes: Record<string, Say> = {
   "/[workspace]/settings/agents": visit(`/${workspace}/settings/agents`, "member"),
   // Its maximum token lifetime, for its owner, the member: none set, the form to set one.
   "/[workspace]/settings/token-lifetime": visit(`/${workspace}/settings/token-lifetime`, "member"),
-  // Add apps, for its owner, the member: Harbinger's bundles, apps and those included in every workspace.
-  "/[workspace]/apps": visit(`/${workspace}/apps`, "member"),
+  // The marketplace, for its owner, the member: its home's curated sections, a category's listings, a search's
+  // results, and a search that finds nothing.
+  "/[workspace]/apps": [
+    { path: `/${workspace}/apps`, as: "member", heading: /^Marketplace$/ },
+    { path: `/${workspace}/apps?category=sales`, as: "member", state: "a category", heading: /^Sales$/ },
+    { path: `/${workspace}/apps?q=pipe`, as: "member", state: "a search", heading: /^Marketplace$/ },
+    { path: `/${workspace}/apps?q=zzzz`, as: "member", state: "a search with no results", heading: /^Marketplace$/ },
+  ],
   // An app's install screen, and a foundation app's, which has nothing to install.
   "/[workspace]/apps/[appSlug]": [
     { path: `/${workspace}/apps/quotes`, as: "member" },

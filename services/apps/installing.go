@@ -33,7 +33,7 @@ const (
 )
 
 // via is how an installation of a, chosen in ws from where the caller says (marketplace or link), came: the
-// workspace's own app is its own, whichever way it was chosen; Harbinger's own apps have no link, only Add apps.
+// workspace's own app is its own, whichever way it was chosen; Harbinger's own apps have no link, only the Marketplace.
 func via(a installable, ws uuid.UUID, chosen string) string {
 	switch {
 	case a.OwnerKind == ownerWorkspace && a.workspace() == ws:

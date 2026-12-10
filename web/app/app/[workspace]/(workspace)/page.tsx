@@ -79,7 +79,7 @@ function PlanSection({ workspace, plan }: { workspace: Workspace; plan: SetupPla
           <p className="text-sm text-muted-foreground">
             {plan.start === "core"
               ? "The workspace starts from the core: apps can be added whenever it needs them."
-              : "A plan installs nothing by itself: add its apps from Add apps when you're ready."}
+              : "A plan installs nothing by itself: add its apps from the marketplace when you're ready."}
           </p>
         </>
       ) : (
@@ -129,7 +129,7 @@ function AppsSection({ slug, apps }: { slug: string; apps: InstallableApp[] | nu
       )}
       <div>
         <Link href={addAppsBase(slug)} className={buttonVariants({ variant: "outline", size: "sm" })}>
-          Add apps
+          Browse the marketplace
         </Link>
       </div>
     </section>

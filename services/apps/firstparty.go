@@ -449,6 +449,9 @@ func (s *Service) Publish(ctx context.Context, db service.Beginner) error {
 				return fmt.Errorf("apps: publishing %s: %w", a.Slug, err)
 			}
 		}
+		if err := publishListings(ctx, tx); err != nil {
+			return fmt.Errorf("apps: listing Harbinger's apps: %w", err)
+		}
 		return nil
 	})
 }

@@ -5,7 +5,7 @@ import { refresh } from "next/cache";
 import { type ActionResult, failure } from "@/app/(account)/settings/_settings/action-result";
 import { api } from "@/lib/api";
 
-// Installing an app from Add apps, asking for it, and removing it. The API decides who may (owners and admins install
+// Installing an app from the marketplace, asking for it, and removing it. The API decides who may (owners and admins install
 // and remove; members ask) and what's refused: an app every workspace has, or one others still require. The screen is
 // drawn again from it once something changes.
 

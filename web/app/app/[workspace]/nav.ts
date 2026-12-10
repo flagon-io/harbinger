@@ -1,9 +1,9 @@
 import {
-  BlocksIcon,
   LayoutDashboardIcon,
   type LucideIcon,
   MailPlusIcon,
   SettingsIcon,
+  StoreIcon,
   UsersIcon,
   UsersRoundIcon,
 } from "lucide-react";
@@ -11,7 +11,7 @@ import {
 import { type NavGroup, type NavItem, workspacePages } from "@/lib/nav";
 
 // What every workspace's sidebar lists with no app installed: the core's, which every business has, in the
-// platform's own words: the workspace's own page and the way to add apps (the marketplace), then its people. An
+// platform's own words: the workspace's own page and the marketplace, where its apps are found and added, then its people. An
 // installed app adds a group of its own, in its words, between the two. An entry with somewhere to go links there; one
 // without isn't built yet, and is listed with Soon. Only what members work with is here: what configures the workspace
 // (its billing, security, apps, webhooks and log) is in its settings (lib/settings-nav.ts), the way in below these.
@@ -22,7 +22,7 @@ export const workspaceGroups: readonly NavGroup<LucideIcon>[] = [
     id: "workspace",
     entries: [
       { id: "overview", label: "Overview", icon: LayoutDashboardIcon, to: { path: "" } },
-      { id: "add-apps", label: "Add apps", icon: BlocksIcon, to: { path: "apps" } },
+      { id: "marketplace", label: "Marketplace", icon: StoreIcon, to: { path: "apps" } },
     ],
   },
   // Who's in the workspace: its members and how they join, then teams of them.

@@ -30,6 +30,7 @@ type (
 	oat           struct{}
 	install       struct{}
 	installReq    struct{}
+	listingRev    struct{}
 	webhook       struct{}
 	event         struct{}
 	delivery      struct{}
@@ -78,6 +79,7 @@ func (family) prefix() string        { return "family" }
 func (oat) prefix() string           { return "oat" }
 func (install) prefix() string       { return "install" }
 func (installReq) prefix() string    { return "installreq" }
+func (listingRev) prefix() string    { return "listingrev" }
 func (webhook) prefix() string       { return "webhook" }
 func (event) prefix() string         { return "event" }
 func (delivery) prefix() string      { return "delivery" }
@@ -151,6 +153,8 @@ type (
 	InstallationID = ID[install]
 	// InstallationRequestID is an ID starting installreq_.
 	InstallationRequestID = ID[installReq]
+	// ListingRevisionID is an ID starting listingrev_.
+	ListingRevisionID = ID[listingRev]
 	// WebhookID is an ID starting webhook_.
 	WebhookID = ID[webhook]
 	// EventID is an ID starting event_.
@@ -229,6 +233,7 @@ var Types = []Type{
 	{"oat", "An app's OAuth access token's record, never the token."},
 	{"install", "An app installed on a workspace."},
 	{"installreq", "A member's request to install an app, or to upgrade one."},
+	{"listingrev", "A revision of an app's marketplace listing, submitted for review."},
 	{"webhook", "One of a workspace's webhooks: an endpoint it sends events to."},
 	{"event", "An event a webhook is sent: its webhook-id, the same on every attempt."},
 	{"delivery", "One event's delivery to one webhook."},

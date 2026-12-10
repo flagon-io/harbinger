@@ -182,6 +182,15 @@ type App struct {
 	Installations []Installation
 	// Requests are members' pending requests for it, on workspaces it isn't installed on.
 	Requests []Request
+	// Listing is its marketplace listing, published as if the operator had approved it, or nil for none.
+	Listing *Listing
+}
+
+// Listing is a seeded app's published listing: its name and description are the app's.
+type Listing struct {
+	Summary string
+	// Categories are the marketplace's categories' slugs, the primary first.
+	Categories []string
 }
 
 // Scope is a scope a seeded app asks for, and why.
@@ -230,6 +239,7 @@ var (
 		},
 		Requests: []Request{{ID: typeid.InstallationRequestID(uuid.MustParse("019b0000-5eed-7000-8000-000000000205")), Workspace: Northwind,
 			By: Jordan}},
+		Listing: &Listing{Summary: "A short summary of each day's changes, for every member", Categories: []string{"work"}},
 	}
 	// FormRelay is Kestrel Labs': an app a workspace made, which other workspaces install.
 	FormRelay = App{
@@ -250,6 +260,8 @@ var (
 		},
 		Installations: []Installation{{ID: typeid.InstallationID(uuid.MustParse("019b0000-5eed-7000-8000-000000000215")),
 			Workspace: Northwind, By: Sam}},
+		Listing: &Listing{Summary: "Your site's form submissions, sent to the members they're for",
+			Categories: []string{"marketing", "integrations"}},
 	}
 )
 
@@ -266,6 +278,10 @@ type Install struct {
 // Installs are Harbinger's own apps the seeded workspaces have beyond the foundation apps every workspace has:
 // Northwind has Pipeline, so selling is tried there.
 var Installs = []Install{{Workspace: Northwind, Slug: "pipeline"}}
+
+// Featured are the apps, by slug, the marketplace's home features in a seeded install, as its operator would choose
+// them (harbinger listings feature): some of Harbinger's own, and a developer's app beside them.
+var Featured = []string{"pipeline", "support-desk", "projects", "form-relay"}
 
 // Mode is how seeding treats what already exists.
 type Mode string
