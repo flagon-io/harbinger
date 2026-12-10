@@ -1,6 +1,6 @@
 ---
 title: Workflows and automation
-description:
+description: >-
   How a workspace automates its work: triggers from events and schedules, conditions in the shared filter language,
   steps that act through the owners' operations, apps' actions, URLs and AI, durable runs on internal/jobs, and the
   builder people make them in.
