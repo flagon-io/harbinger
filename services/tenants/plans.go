@@ -204,8 +204,7 @@ func (s *Service) getEntitlements(ctx context.Context, _ *workspaceInput) (*enti
 		if n, ok := e.Limit(l.ID); ok {
 			v.Limit = &n
 		}
-		if l.ID == "members" {
-			used := count.Members + count.Invitations
+		if used, ok := limitsUsed(count)[l.ID]; ok {
 			v.Used = &used
 		}
 		body.Limits = append(body.Limits, v)
@@ -280,6 +279,13 @@ func (s *Service) checkNewOwner(ctx context.Context, q *store.Queries, w store.T
 		"workspace or theirs to Pay as you go first.")
 }
 
+// limitsUsed is how much of each limit a workspace uses, by the catalog's limit ID, where that's counted: members,
+// its members and its open invitations together, as inviting checks them (checkHeadcount). The entitlements operation
+// shows it, and billing's month asks for it (the standings endpoint), so both say what the check would.
+func limitsUsed(n store.HeadcountRow) map[string]int64 {
+	return map[string]int64{"members": n.Members + n.Invitations}
+}
+
 // checkHeadcount refuses one more person, a member or an invitation, past the workspace's members limit: members and
 // open invitations together, plus adding. A workspace over it keeps everyone; only adding is refused.
 func (s *Service) checkHeadcount(ctx context.Context, q *store.Queries, w store.TenantsWorkspace,
@@ -295,7 +301,7 @@ func (s *Service) checkHeadcount(ctx context.Context, q *store.Queries, w store.
 	}
 	used := n.Members
 	if countInvitations {
-		used += n.Invitations
+		used = limitsUsed(n)["members"]
 	}
 	if e.Allows("members", used+1) {
 		return nil

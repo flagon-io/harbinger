@@ -82,6 +82,19 @@ func (q *Queries) DeleteAccount(ctx context.Context, customerID string) (int64, 
 	return result.RowsAffected(), nil
 }
 
+const deleteUsage = `-- name: DeleteUsage :execrows
+DELETE FROM billing.usage_events WHERE tenant_id = current_setting('app.tenant_id')::uuid
+`
+
+// The transaction's workspace's ledger, gone with its workspace.
+func (q *Queries) DeleteUsage(ctx context.Context) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteUsage)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const lockAccount = `-- name: LockAccount :exec
 SELECT pg_advisory_xact_lock(hashtextextended('billing.account:' || current_setting('app.tenant_id'), 0))
 `
@@ -90,6 +103,34 @@ SELECT pg_advisory_xact_lock(hashtextextended('billing.account:' || current_sett
 func (q *Queries) LockAccount(ctx context.Context) error {
 	_, err := q.db.Exec(ctx, lockAccount)
 	return err
+}
+
+const recordUsage = `-- name: RecordUsage :execrows
+INSERT INTO billing.usage_events (meter, key, quantity, occurred_at)
+VALUES ($1, $2, CAST($3::text AS numeric), $4)
+ON CONFLICT (tenant_id, meter, key) DO NOTHING
+`
+
+type RecordUsageParams struct {
+	Meter      string
+	Key        string
+	Quantity   string
+	OccurredAt time.Time
+}
+
+// One event into the transaction's workspace's ledger: none when its meter has one by this identifier already, so a
+// retry counts once.
+func (q *Queries) RecordUsage(ctx context.Context, arg RecordUsageParams) (int64, error) {
+	result, err := q.db.Exec(ctx, recordUsage,
+		arg.Meter,
+		arg.Key,
+		arg.Quantity,
+		arg.OccurredAt,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const setPaymentMethod = `-- name: SetPaymentMethod :one
@@ -127,4 +168,43 @@ func (q *Queries) SetPaymentMethod(ctx context.Context, arg SetPaymentMethodPara
 		&i.UpdatedAt,
 	)
 	return i, err
+}
+
+const usageBetween = `-- name: UsageBetween :many
+SELECT meter, sum(quantity)::text AS quantity
+FROM billing.usage_events
+WHERE tenant_id = current_setting('app.tenant_id')::uuid AND occurred_at >= $1 AND occurred_at < $2
+GROUP BY meter
+ORDER BY meter
+`
+
+type UsageBetweenParams struct {
+	Since time.Time
+	Until time.Time
+}
+
+type UsageBetweenRow struct {
+	Meter    string
+	Quantity string
+}
+
+// The transaction's workspace's usage from one time until another, meter by meter, each an exact decimal.
+func (q *Queries) UsageBetween(ctx context.Context, arg UsageBetweenParams) ([]UsageBetweenRow, error) {
+	rows, err := q.db.Query(ctx, usageBetween, arg.Since, arg.Until)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []UsageBetweenRow
+	for rows.Next() {
+		var i UsageBetweenRow
+		if err := rows.Scan(&i.Meter, &i.Quantity); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }

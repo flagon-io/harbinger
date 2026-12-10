@@ -7,6 +7,7 @@ package store
 import (
 	"time"
 
+	"github.com/jackc/pgx/v5/pgtype"
 	"uuid"
 )
 
@@ -19,4 +20,13 @@ type BillingAccount struct {
 	PaymentMethodAt *time.Time
 	CreatedAt       time.Time
 	UpdatedAt       time.Time
+}
+
+type BillingUsageEvent struct {
+	TenantID   uuid.UUID
+	Meter      string
+	Key        string
+	Quantity   pgtype.Numeric
+	OccurredAt time.Time
+	RecordedAt time.Time
 }

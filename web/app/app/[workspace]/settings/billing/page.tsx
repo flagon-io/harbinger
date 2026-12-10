@@ -3,18 +3,27 @@ import { notFound } from "next/navigation";
 
 import { FactList, SettingsSection } from "@harbinger/ui/components/settings-section";
 
-import { api, type LimitValue, type PaymentMethod, type Workspace, workspaceBySlug } from "@/lib/api";
+import {
+  api,
+  type BillingMonth,
+  type LimitValue,
+  type PaymentMethod,
+  type Workspace,
+  workspaceBySlug,
+} from "@/lib/api";
 import { planLabel, waitingForCard } from "@/lib/plans";
 
 import { MembersOnly } from "../../members-only";
 import { BillingHeader, planFacts } from "./billing-header";
+import { Month } from "./month";
 import { PaymentMethods } from "./payment-methods";
 
 export const metadata: Metadata = { title: "Billing" };
 
-// A workspace's plan, what it allows, and, for its owners, the card it's paid with. Only where the install bills its
-// workspaces: where it doesn't, the workspace has no plan, and this page is the workspace's 404, as an address that
-// isn't anything. For its members only (MembersOnly, inside the page, so its loading.tsx stands in while that's asked).
+// A workspace's plan, what it allows, and, for its owners, the card it's paid with and the month so far. Where the
+// install doesn't bill, the workspace has no plan, and its owners see what the month would cost, nothing charged; to
+// anyone else it's the workspace's 404, as an address that isn't anything. For its members only (MembersOnly, inside
+// the page, so its loading.tsx stands in while that's asked).
 export default function BillingPage({ params, searchParams }: PageProps<"/[workspace]/settings/billing">) {
   const slug = params.then((p) => p.workspace);
   return (
@@ -30,14 +39,26 @@ async function Billing({ slug, returned }: { slug: Promise<string>; returned: Pr
     return null;
   }
   const workspace = res.data;
-  if (!workspace.plan) {
+  const owner = workspace.role === "owner";
+  if (!workspace.plan && !owner) {
     notFound();
   }
-  const owner = workspace.role === "owner";
-  const [limits, methods] = await Promise.all([
+  const [limits, methods, month] = await Promise.all([
     api<{ limits: LimitValue[] }>("GET", `/workspaces/${workspace.id}/entitlements`),
-    owner ? api<PaymentMethod[]>("GET", `/workspaces/${workspace.id}/payment-methods`) : Promise.resolve(null),
+    owner && workspace.plan
+      ? api<PaymentMethod[]>("GET", `/workspaces/${workspace.id}/payment-methods`)
+      : Promise.resolve(null),
+    owner ? api<BillingMonth>("GET", `/workspaces/${workspace.id}/billing-periods/current`) : Promise.resolve(null),
   ]);
+  if (!workspace.plan) {
+    // Billing is off: its owners see what the month would cost, and nothing else here applies.
+    return (
+      <>
+        <BillingHeader />
+        <div className="flex flex-col gap-10">{month?.ok ? <Month month={month.data} /> : <MonthUnavailable />}</div>
+      </>
+    );
+  }
   const limit = (id: string) => (limits.ok ? limits.data.limits.find((l) => l.id === id) : undefined);
   return (
     <>
@@ -74,8 +95,17 @@ async function Billing({ slug, returned }: { slug: Promise<string>; returned: Pr
             />
           )}
         </SettingsSection>
+        {owner && (month?.ok ? <Month month={month.data} /> : <MonthUnavailable />)}
       </div>
     </>
+  );
+}
+
+function MonthUnavailable() {
+  return (
+    <p className="text-sm text-muted-foreground">
+      This month&apos;s usage can&apos;t be shown right now. Try again soon.
+    </p>
   );
 }
 

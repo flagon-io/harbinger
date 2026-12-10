@@ -44,8 +44,10 @@ catalog's versions, `Bill` rating in its order with worked examples, discount li
 provider idempotently, reconciliation over them, and the "Your terms" card, with the founding template's terms
 ([the founding offer](billing.md#the-founding-offer-and-the-rules-around-deals)).
 
-**Waits on:** complimentary capacity in the console, and the subscription and metering in
-[Before real users](go-live.md#billing): there's nothing to discount until usage is billed.
+**Waits on:** complimentary capacity in the console, and the subscription and reporting usage in
+[Before real users](go-live.md#billing): there's nothing to discount until usage is billed. Usage is counted already
+([the ledger](billing.md#the-usage-ledger)), and a deal's month can be previewed on the Billing page once `Bill` takes
+its terms.
 
 ### An optional step after making a workspace
 

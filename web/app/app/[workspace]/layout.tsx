@@ -97,11 +97,11 @@ async function WorkspaceName({ slug }: { slug: Promise<string> }) {
   return res.ok ? res.data.name : null;
 }
 
-// The settings' Access group, Billing and plans, where the install bills its workspaces: there, every workspace has a
-// plan.
+// The settings' Access group, Billing and plans, where the install bills its workspaces (there, every workspace has a
+// plan), and for a workspace's owners anywhere: where it doesn't bill, they see what the month would cost.
 async function Access({ slug }: { slug: Promise<string> }) {
   const res = await workspaceBySlug(await slug);
-  return res.ok && res.data.plan ? <AccessNav /> : null;
+  return res.ok && (res.data.plan || res.data.role === "owner") ? <AccessNav /> : null;
 }
 
 // The header's end: your account menu.

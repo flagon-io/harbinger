@@ -19,6 +19,10 @@
 //	harbinger import-client-document <client_id>
 //	                       record the metadata document on stdin as that client's, for one whose host refuses our
 //	                       servers: it stands in while a live fetch fails (docs/engineering/apps.md)
+//	harbinger billing preview --workspace <workspace ID>
+//	                       print a workspace's month so far, on Free and on Pay as you go, projected to its end: what it
+//	                       would cost where the installation doesn't bill, and nothing is charged
+//	                       (docs/engineering/billing.md)
 //	harbinger complimentary <workspace ID> pay-as-you-go | unlimited | none
 //	                       grant a workspace capacity without payment, or take it back: an operator's, never the
 //	                       workspace's own, recorded in its security log (docs/engineering/billing.md)
@@ -59,6 +63,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/database"
 	"github.com/flagon-io/harbinger/internal/errortracking"
 	"github.com/flagon-io/harbinger/internal/mail"
+	"github.com/flagon-io/harbinger/internal/metering"
 	"github.com/flagon-io/harbinger/internal/migrate"
 	"github.com/flagon-io/harbinger/internal/ratelimit"
 	"github.com/flagon-io/harbinger/internal/rpc"
@@ -92,6 +97,8 @@ type platform struct {
 	apps     *apps.Service
 	billing  *billing.Service
 	limits   *ratelimit.Limiter
+	// usage counts the edge's requests in each workspace, and records them to billing's ledger through its client.
+	usage *metering.Tally
 	// log serves the security log to those it belongs to, naming people through identity's client.
 	log *securitylog.Reader
 	// keys sign the service tokens this process's calls carry, and verify those of the calls it takes.
@@ -139,7 +146,7 @@ func newPlatformOn(ps pools, sender mail.Sender, pwned identity.PwnedPasswords, 
 	p := platform{identity: identity.New(ps.of("identity"), sender, pwned),
 		tenants:  tenants.New(ps.of("tenants")).WithSecrets(secretbox.Ephemeral()),
 		webhooks: webhooks.New(ps.of("webhooks")), apps: apps.New(ps.of("apps")), billing: billing.New(ps.of("billing")),
-		limits: ratelimit.New(ps[""], ratelimit.Default), log: securitylog.NewReader(ps[""]), keys: keys,
+		limits: ratelimit.New(ps[""], ratelimit.Default), usage: metering.New(nil), log: securitylog.NewReader(ps[""]), keys: keys,
 		remote: map[string]string{}}
 	p.appsClient = appsclient.New(rpc.InProcess("apps", p.apps.Internal(), keys))
 	p.tenantsClient = tenantsclient.New(rpc.InProcess("tenants", p.tenants.Internal(), keys))
@@ -155,6 +162,7 @@ func (p platform) wire() {
 	p.tenants.WithPeople(p.identityClient).WithApps(p.appsClient).WithPayments(p.billingClient)
 	p.identity.WithWorkspaces(p.tenantsClient).WithApps(p.appsClient)
 	p.billing.WithTenants(p.tenantsClient)
+	p.usage.RecordTo(usageRecorder{p.billingClient})
 	p.log.WithPeople(people{p.identityClient}).WithTokens(p.tenantsClient)
 }
 
@@ -212,7 +220,7 @@ func (p platform) edge() server.Edge {
 	}
 	return server.Edge{Credentials: credentials{identity: p.identityClient, apps: p.appsClient,
 		tenants: p.tenantsClient},
-		Workspaces: p.tenantsClient, SignOns: p.identityClient, Limits: p.limits, Remotes: remotes}
+		Workspaces: p.tenantsClient, SignOns: p.identityClient, Limits: p.limits, Usage: p.usage, Remotes: remotes}
 }
 
 // teller is apps' way to email a person, and to say who people are (apps.Teller): the identity client. Everything apps
@@ -328,6 +336,10 @@ func run(ctx context.Context, log *slog.Logger, cfg config.Config, sel config.Se
 				}
 			})
 		}
+	}
+	if sel.API {
+		// The edge's count of requests, recorded every few seconds, and once more as the process stops.
+		background.Go(func() { p.usage.Run(ctx, metering.Every) })
 	}
 	defer background.Wait()
 	errs := make(chan error, len(listeners))
@@ -514,6 +526,8 @@ func command(cmd string) error {
 		return nil
 	case "import-client-document":
 		return importClientDocument(ctx, os.Getenv, os.Args[2:], os.Stdin, os.Stdout)
+	case "billing":
+		return runBilling(ctx, os.Getenv, os.Args[2:], os.Stdout)
 	case "complimentary":
 		return runComplimentary(ctx, os.Getenv, os.Args[2:], os.Stdout)
 	case "service-token-key":
@@ -521,7 +535,7 @@ func command(cmd string) error {
 	case "healthcheck":
 		return runHealthcheck(ctx, os.Getenv, args)
 	default:
-		return fmt.Errorf("unknown command %q: serve, migrate, seed, release, emails, database-hosts, complimentary, "+
+		return fmt.Errorf("unknown command %q: serve, migrate, seed, release, emails, database-hosts, billing, complimentary, "+
 			"import-client-document, service-token-key or healthcheck", cmd)
 	}
 }

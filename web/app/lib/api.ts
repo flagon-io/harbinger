@@ -76,6 +76,66 @@ export type PaymentMethod = { id: string; brand: string; last4: string };
 /** One of a workspace's limits: its cap (null for none), and how much is in use where that's counted. */
 export type LimitValue = { id: string; limit: number | null; used?: number };
 
+/** One meter's month: its usage so far and at this pace by the month's end, in its raw measure. */
+export type MeterMonth = {
+  meter: string;
+  name: string;
+  unit: string;
+  counted: boolean;
+  note: string;
+  used: number;
+  projected: number;
+  allowance: number;
+};
+
+/** One meter on Free, where its allowance is a ceiling. */
+export type FreeMeter = { meter: string; left: number; over: number; paused: boolean; pauses_by_month_end: boolean };
+
+/** One meter's line on a Pay as you go invoice, in US cents. */
+export type InvoiceLine = { meter: string; used: number; allowance: number; past_allowance: number; cents: number };
+
+/** A month's invoice on Pay as you go: max(fee, usage), the fee all of it usage credit. */
+export type Invoice = {
+  lines: InvoiceLine[];
+  usage_cents: number;
+  fee_cents: number;
+  credit_cents: number;
+  total_cents: number;
+  capped: boolean;
+};
+
+/** A limit on a plan, and where the workspace stands: room is the enforcement's own check of one more. */
+export type LimitMonth = {
+  id: string;
+  name: string;
+  limit: number | null;
+  used: number | null;
+  room: boolean | null;
+  enforced: boolean;
+  note: string;
+};
+
+/**
+ * A workspace's month (GET /workspaces/{id}/billing-periods/current), for its owners: where the install doesn't bill
+ * (billing "off"), what it would cost, nothing charged; where it does, the month so far.
+ */
+export type BillingMonth = {
+  billing: "off" | "on";
+  period_start: string;
+  period_end: string;
+  as_of: string;
+  plan: WorkspacePlan;
+  meters: MeterMonth[];
+  free: { meters: FreeMeter[]; limits: LimitMonth[] };
+  pay_as_you_go: {
+    minimum_usd: number;
+    spend_cap_usd: number | null;
+    so_far: Invoice;
+    projected: Invoice;
+    limits: LimitMonth[];
+  };
+};
+
 /** Someone in a workspace, with what identity says of them, as everyone in it sees them. */
 export type Member = {
   id: string;

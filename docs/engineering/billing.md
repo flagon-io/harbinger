@@ -15,10 +15,10 @@ every workspace is entitled to everything, and nothing says a word about plans. 
 
 ## The two modes
 
-| `BILLING_PROVIDER` | What it means                                                                                                                                         |
-| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `none`             | No billing. No plans, no caps, no allowances: every workspace is unlimited. The API lists no plans (`GET /plans` is `[]`), and workspaces carry none. |
-| `stripe`           | Billing through Stripe. Every workspace is on Free or Pay as you go, and Free's caps apply. Needs `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET`.    |
+| `BILLING_PROVIDER` | What it means                                                                                                                                                                                                                                                        |
+| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `none`             | No billing. No plans, no caps, no allowances: every workspace is unlimited. The API lists no plans (`GET /plans` is `[]`), and workspaces carry none. Usage is still counted, and owners see what the month would cost ([a workspace's month](#a-workspaces-month)). |
+| `stripe`           | Billing through Stripe. Every workspace is on Free or Pay as you go, and Free's caps apply. Needs `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET`.                                                                                                                   |
 
 It fails closed, as every setting does: outside `APP_ENV=local`, `BILLING_PROVIDER` must be set, `none` included, so
 billing is never on or off because nobody said. With `stripe`, both keys are required; they're checked only for being
@@ -176,8 +176,9 @@ first. The total is $25 + usage − min(usage, $25), which is max($25, usage), n
 
 - **Usage is priced from the catalog**: each meter graduated, each step at its own rate, rounded to the cent once per
   meter, half up. The provider's prices are made from the same catalog, so a test can compare them.
-- **Our meters are the source of truth.** We count usage ourselves and report it to the provider's meters, each report
-  with an identifier, so a retry never counts twice.
+- **Our meters are the source of truth.** We count usage ourselves, in [the usage ledger](#the-usage-ledger), and
+  report it to the provider's meters, each report with an identifier, so a retry never counts twice. The counting is
+  built; the reporting isn't yet.
 - **Spend caps are ours to enforce.** A cap under the minimum counts as the minimum. Reaching it pauses metered
   usage, as Free's ceiling does; the provider only ever bills what we reported.
 - **Periods start when the card goes on file**, a whole month each, with nothing prorated. Removing the card ends the
@@ -201,6 +202,71 @@ silently.
 **When a payment fails**, the provider retries (its smart retries, about two weeks). For those two weeks the
 workspace keeps Pay as you go and its owners are emailed; after them, it moves to Free's caps, with nothing deleted,
 until a card works again. Paid and failed invoices come by the same webhook.
+
+## The usage ledger
+
+Every workspace's usage is counted, in either mode, in billing's ledger, `billing.usage_events`: tenant-owned, under
+forced row-level security, append-only.
+
+- **A row is an event**: its meter (the catalog's ID), its quantity in the meter's raw measure (requests, emails, US
+  dollars of model cost), exact as `numeric`, when it happened, and its recorder's **identifier**. The primary key is
+  the workspace, the meter and the identifier, and a row already there is left as it is (`ON CONFLICT DO NOTHING`):
+  the same identifier twice counts once, however often a retry sends it.
+- **A month's usage** is the sum of its events whose time falls in it, meter by meter. Nothing is aggregated ahead:
+  the sum is the count, and an index on the workspace and the time keeps it quick.
+- **Recording goes through one seam**: billing's client, `Record` (`POST /usage-events`, internal), from any service
+  or the platform, in process or remote. A service never writes the ledger itself, and a future app meters through
+  the same call. A meter the catalog doesn't have, or a quantity that isn't a plain non-negative decimal, is 422.
+- **Something used now and then** (an email, a run, an envelope) is recorded as it happens, its identifier one it
+  already has: the message's ID, the run's.
+- **Requests** are too many to record one at a time. The edge counts each request acting in a workspace by a token or
+  an app, the REST API's or an MCP tool call's, in memory (`internal/metering`'s tally), and every 10 seconds records
+  each workspace's count as one event with an identifier made for the batch. A batch that fails is kept, its
+  identifier with it, and sent again, so it's never counted twice nor lost while billing is out of reach; the last
+  batch is recorded as the process stops. The app's own requests, a person's session in a browser, aren't API usage
+  and aren't counted.
+- **Amounts held** (records, storage, audit history past 90 days) are readings, not events: their recorder will
+  record one reading a day, its identifier the meter and the date, and their month is the mean of its days' readings,
+  the latest carried to the month's end.
+- **Deleting a workspace** deletes its ledger with it (`Forget`).
+
+What's counted today, and what reads zero:
+
+| Meter                      | Counted                                                                    |
+| -------------------------- | -------------------------------------------------------------------------- |
+| API and MCP requests       | Yes, by the edge, as above.                                                |
+| Notification email         | Not yet: nothing sends notification email. Account email is never counted. |
+| Records                    | Not yet: no module keeps records.                                          |
+| File storage               | Not yet: workspaces keep no files. Avatars are people's, not workspaces'.  |
+| Automation runs            | Not yet: automations aren't built.                                         |
+| Audit history past 90 days | Not yet: keeping history past the included 90 days isn't offered.          |
+| Envelopes for signature    | Not yet: signing isn't built.                                              |
+| AI                         | Not yet: AI isn't built.                                                   |
+
+A meter not counted yet reads zero, and says why: never a number made up. Each one's recorder comes with what it
+measures, and adds it to `billing.Counting`.
+
+## A workspace's month
+
+`GET /workspaces/{workspaceId}/billing-periods/current`, for its owners, works out the month so far from the ledger,
+in both modes, with the same arithmetic an invoice uses (`entitlements.Bill`):
+
+- **On Free**, each meter against its allowance as a ceiling: what's left, how far past it the usage went, and what
+  the ceiling would pause, now or, at this pace, by the month's end.
+- **On Pay as you go**, the invoice so far and projected: each meter's line (the allowance used, the part past it and
+  what that comes to), the usage, the $25 fee, the credit it spent, and the total, max($25, usage), within the spend
+  cap. Until spend caps are kept, the cap is a new workspace's, $100.
+- **The projection** is the pace so far over the whole month: the usage times the month's length over the time gone,
+  counting at least a day gone, so a month's first hours don't project a burst across it.
+- **Each limit** on each plan, with where the workspace stands where its use is counted (members, open invitations
+  included), and whether the plan's check would let one more in. That's the enforcement's own question
+  (`entitlements.For` and `Allows`, on tenants' count, through its client), never a copy of the rule.
+- **The month** is the calendar's, in UTC, until the subscription is built; then a paying workspace's is its period.
+
+Where the install doesn't bill, it says so (`billing` is `off`): nothing is charged, and it's what the month would
+cost if billing were on. The workspace's Billing page shows it to its owners in either mode, headed "Billing is off:
+this is what this month would cost" or "This month so far", and so does `harbinger billing preview --workspace <ID>`
+for operators, on a Machine. A complimentary grant is shown with it: nothing is billed while it stands.
 
 ## Deals
 
@@ -379,7 +445,9 @@ threshold, and credits over it, need a second operator's approval.
 
 Built: the modes and their settings, the catalog and entitlements, the plans and the one-Free rule, the Free member
 cap, the operator's override, the provider seam with Stripe's implementation and its webhook, the plan choice on a new
-workspace, the Billing page, and the invoice arithmetic. Left, each listed in [Before real users](go-live.md#billing):
-metering, reporting usage, the subscription and its credit grant, spend caps, invoice and payment-failure webhooks,
+workspace, the Billing page, the invoice arithmetic, the usage ledger with the requests meter counted, and a
+workspace's month on the Billing page and by command. Left, each listed in [Before real users](go-live.md#billing):
+the other meters' recorders as what they measure is built, reporting usage, the subscription and its credit grant,
+spend caps, invoice and payment-failure webhooks,
 reconciliation, usage emails, and the other limits each plan prints. Designed and left, in [Open work](open-work.md):
 [the operators' console](operators.md), complimentary capacity in it, and [deals](#deals).
