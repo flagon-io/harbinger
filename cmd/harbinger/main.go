@@ -84,6 +84,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/storage"
 	"github.com/flagon-io/harbinger/internal/sudogate"
 	"github.com/flagon-io/harbinger/internal/typeid"
+	"github.com/flagon-io/harbinger/services/agreements"
 	"github.com/flagon-io/harbinger/services/ai"
 	"github.com/flagon-io/harbinger/services/apps"
 	appsclient "github.com/flagon-io/harbinger/services/apps/client"
@@ -126,6 +127,8 @@ type platform struct {
 	// sales is the Sales app, a first-party app a workspace installs.
 	sales   *sales.Service
 	exports *exports.Service
+	// agreements is the Agreements foundation app: service agreements and the visits they make.
+	agreements *agreements.Service
 	// fieldservice is an installable app: its operations answer only in a workspace that installed it.
 	fieldservice *fieldservice.Service
 	limits       *ratelimit.Limiter
@@ -199,23 +202,26 @@ func newPlatformOn(ps pools, sender mail.Sender, pwned identity.PwnedPasswords, 
 		ai:       ai.New(ps.of("ai")),
 		contacts: contacts.New(ps.of("contacts")), customers: customers.New(ps.of("customers")),
 		sales:   sales.New(ps.of("sales")),
-		exports: exports.New(ps.of("exports")),
+		exports: exports.New(ps.of("exports")), agreements: agreements.New(ps.of("agreements")),
 		catalog: catalog.New(ps.of("catalog")), scheduling: scheduling.New(ps.of("scheduling")),
 		fieldservice: fieldservice.New(ps.of("fieldservice")),
 		limits:       ratelimit.New(ps[""], ratelimit.Default), usage: metering.New(nil), log: securitylog.NewReader(ps[""]),
 		keys:   keys,
 		remote: map[string]string{}}
 	p.parts = map[string]*rpc.Client{"tenants": rpc.InProcess("tenants", p.tenants.Internal(), keys),
-		"webhooks": rpc.InProcess("webhooks", p.webhooks.Internal(), keys),
-		"apps":     rpc.InProcess("apps", p.apps.Internal(), keys),
-		"billing":  rpc.InProcess("billing", p.billing.Internal(), keys),
-		"ai":       rpc.InProcess("ai", p.ai.Internal(), keys)}
+		"webhooks":  rpc.InProcess("webhooks", p.webhooks.Internal(), keys),
+		"apps":      rpc.InProcess("apps", p.apps.Internal(), keys),
+		"billing":   rpc.InProcess("billing", p.billing.Internal(), keys),
+		"ai":        rpc.InProcess("ai", p.ai.Internal(), keys),
+		"contacts":  rpc.InProcess("contacts", p.contacts.Internal(), keys),
+		"customers": rpc.InProcess("customers", p.customers.Internal(), keys),
+		"sales":     rpc.InProcess("sales", p.sales.Internal(), keys)}
 	p.appsClient = appsclient.New(p.parts["apps"])
 	p.tenantsClient = tenantsclient.New(p.parts["tenants"])
 	p.identityClient = identityclient.New(rpc.InProcess("identity", p.identity.Internal(), keys))
 	p.billingClient = billingclient.New(p.parts["billing"])
-	p.contactsClient = contactsclient.New(rpc.InProcess("contacts", p.contacts.Internal(), keys))
-	p.customersClient = customersclient.New(rpc.InProcess("customers", p.customers.Internal(), keys))
+	p.contactsClient = contactsclient.New(p.parts["contacts"])
+	p.customersClient = customersclient.New(p.parts["customers"])
 	p.catalogClient = catalogclient.New(rpc.InProcess("catalog", p.catalog.Internal(), keys))
 	p.schedulingClient = schedulingclient.New(rpc.InProcess("scheduling", p.scheduling.Internal(), keys))
 	p.wire()
@@ -245,8 +251,8 @@ func (p platform) wire() {
 }
 
 // exportParts are the services with a part of a workspace's export (internal/export), each serving it on its internal
-// handler.
-var exportParts = []string{"tenants", "apps", "webhooks", "billing", "ai"}
+// handler, in the archive's order: each before those whose rows name its own (contacts, then customers, then sales).
+var exportParts = []string{"tenants", "apps", "webhooks", "billing", "ai", "contacts", "customers", "sales"}
 
 // calls are the services each calls, through their clients, as wire hands them over: a process hosting one must
 // reach each of these, here or at its URL (config.Topology). The edge, the API's, calls identity, apps and tenants, and
@@ -259,14 +265,14 @@ var calls = map[string][]string{
 	"customers":    {"contacts"},
 	"sales":        {"contacts", "customers"},
 	"ai":           {"tenants", "apps"},
-	"exports":      {"identity", "tenants", "apps", "webhooks", "billing", "ai"},
+	"exports":      {"identity", "tenants", "apps", "webhooks", "billing", "ai", "contacts", "customers", "sales"},
 	"fieldservice": {"customers", "catalog", "scheduling"},
 	"webhooks":     {"tenants"},
 }
 
 func (p platform) services() []service.Service {
 	return []service.Service{p.identity, p.tenants, p.webhooks, p.apps, p.billing, p.ai, p.contacts, p.customers,
-		p.sales, p.exports, p.catalog, p.scheduling, p.fieldservice}
+		p.sales, p.exports, p.agreements, p.catalog, p.scheduling, p.fieldservice}
 }
 
 // hosts is everything the API serves operations from: its services, and the platform's own (the security log's
@@ -372,11 +378,11 @@ func (p platform) connect(in config.Internal) platform {
 	if in.URLs["billing"] != "" {
 		p.billingClient = billingclient.New(p.parts["billing"])
 	}
-	if u := in.URLs["contacts"]; u != "" {
-		p.contactsClient = contactsclient.New(rpc.Remote("contacts", u, p.keys.Signer))
+	if in.URLs["contacts"] != "" {
+		p.contactsClient = contactsclient.New(p.parts["contacts"])
 	}
-	if u := in.URLs["customers"]; u != "" {
-		p.customersClient = customersclient.New(rpc.Remote("customers", u, p.keys.Signer))
+	if in.URLs["customers"] != "" {
+		p.customersClient = customersclient.New(p.parts["customers"])
 	}
 	if u := in.URLs["catalog"]; u != "" {
 		p.catalogClient = catalogclient.New(rpc.Remote("catalog", u, p.keys.Signer))
@@ -394,7 +400,7 @@ func (p platform) internal(names []string) map[string]http.Handler {
 	all := map[string]http.Handler{"apps": p.apps.Internal(), "identity": p.identity.Internal(),
 		"tenants": p.tenants.Internal(), "billing": p.billing.Internal(), "contacts": p.contacts.Internal(),
 		"customers": p.customers.Internal(), "webhooks": p.webhooks.Internal(), "ai": p.ai.Internal(),
-		"catalog":      p.catalog.Internal(),
+		"sales": p.sales.Internal(), "catalog": p.catalog.Internal(),
 		"scheduling":   p.scheduling.Internal(),
 		"fieldservice": p.fieldservice.Internal()}
 	out := map[string]http.Handler{}

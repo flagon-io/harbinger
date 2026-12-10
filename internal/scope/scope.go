@@ -57,6 +57,10 @@ const (
 	InvitationsWrite = "invitations:write"
 	TeamsRead        = "teams:read"
 	TeamsWrite       = "teams:write"
+	// AgreementsRead and AgreementsWrite are a workspace's service agreements and the visits they make
+	// (services/agreements).
+	AgreementsRead  = "agreements:read"
+	AgreementsWrite = "agreements:write"
 	// SecurityEventsRead reads a workspace's security log (internal/securitylog).
 	SecurityEventsRead = "security-events:read"
 	WebhooksRead       = "webhooks:read"
@@ -155,6 +159,10 @@ var catalog = []Scope{
 		Level: LevelWorkspace, Kinds: workspaceTokens},
 	{Name: JobsWrite, Description: "Create and change a workspace's jobs: their lines, their visits and their status.",
 		Level: LevelWorkspace, Kinds: workspaceTokens},
+	{Name: AgreementsRead, Description: "Read a workspace's service agreements, the visits they make and what was " +
+		"recorded at each.", Level: LevelWorkspace, Kinds: tokens},
+	{Name: AgreementsWrite, Description: "Make, change, pause and cancel a workspace's service agreements, plan " +
+		"their visits, and record visits' starts, completions and notes.", Level: LevelWorkspace, Kinds: tokens},
 }
 
 // All is every scope, by name.

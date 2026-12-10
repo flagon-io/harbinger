@@ -728,6 +728,9 @@ A prefix is short, lowercase and singular, one per type of resource, and given o
 | `export`     | A workspace's export: everything it holds, built as an archive to download.          |
 | `import`     | A workspace's import: an export's archive, checked, applied, and undone if need be.  |
 | `hold`       | A workspace's legal hold: what it keeps past its retention.                          |
+| `agreement`  | A service agreement: recurring work for a customer at a place, at a price.           |
+| `visit`      | A visit a service agreement made: one occurrence of its recurrence.                  |
+| `visitevent` | Something recorded at a visit, appended and never edited.                            |
 
 A new type of resource adds its kind and alias in `prefixes.go` and its line in `typeid.Types`, and its line here.
 The web apps check an ID they take from a URL before asking for it
