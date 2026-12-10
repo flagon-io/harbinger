@@ -246,7 +246,7 @@ same workflow) once it needs its own deploy cadence, secrets or region. As a pro
   processes = ["app"] # the public service stays the API's alone
   # ...as before
 
-[[checks]] # the tenants Machines, which have no public port, checked on their internal listener
+[checks.tenants] # the tenants Machines, which have no public port, checked on their internal listener
   processes = ["tenants"]
   type = "http"
   port = 8081
