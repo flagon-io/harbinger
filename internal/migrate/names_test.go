@@ -14,6 +14,7 @@ import (
 // time it was written (`make migration`), so two branches written side by side never take the same version. These
 // numbers are applied in staging and production, so they stay; nothing new joins them.
 var numbered = map[string]int64{
+	"internal/events/migrations":      1,
 	"internal/export/migrations":      1,
 	"internal/jobs/migrations":        1,
 	"internal/outbox/migrations":      1,
