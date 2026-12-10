@@ -91,7 +91,7 @@ harbinger publishers revoke <workspace ID> "<reason>"
 
 `verify` asks tenants, through its client, whether the workspace has that domain verified, and refuses otherwise. The
 verification records the domain's ID. When tenants removes the domain (`workspace.domain.removed`, on the
-[event spine](open-work.md#the-foundations-designs)), apps follows the event and the verification lapses, the
+[event spine](events.md#consuming-events)), apps follows the event and the verification lapses, the
 publisher's owners are emailed, and its listings lose the badge. Its listings stay published: they were reviewed, and
 an unverified publisher may list. What's held for verified publishers stops being offered to new installations, and
 existing ones keep what they accepted.
@@ -273,8 +273,8 @@ The "special things" Harbinger's apps need are capabilities any app could declar
   under the MIT License, reviewed as every change is.
 
 Namespaces are app slugs, so they're unique. Every bundled app's slug is held at migrate, so no registered app takes
-`crm` before the CRM ships, and a short list of the core's own namespaces (`workspace`, `user`, `app`, `installation`)
-is held for good.
+`crm` before the CRM ships, and the core's own namespaces ([the event registry's](events.md#the-registry):
+`workspace`, `user`, `app`, `webhook`, `record`, `billing`) are held for good.
 
 ### Harbinger's own publisher
 
@@ -390,7 +390,8 @@ verification are operator commands, not operations.
 
 ## Events
 
-Apps publishes these on the bus, in its namespace, each with the scope a subscriber needs, as every event declares:
+Apps publishes these on the bus ([the event spine](events.md)), in its namespace, each with the scope a subscriber
+needs, as every event type declares:
 
 | Event                                                                                                                    | When                                                   |
 | ------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------ |
@@ -444,11 +445,11 @@ settings pages. "Building block" stays, for an app others build on.
 
 **Engineering words**, which change as their code is built, not before:
 
-| Term                                                                                                                                     | Becomes                                                                             | When                                                    |
-| ---------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- | ------------------------------------------------------- |
-| "A module registers its scopes" (`<module>.<resource>:<action>`), in apps.md, workspaces.md, `services/tenants/permissions.go`'s comment | "An app registers…" (`<app>.<resource>:<action>`)                                   | With the follow-up: they're words in docs and comments. |
-| `lib/modules.ts`'s `Module`, `ModuleStatus`, `modulesIn`, `ModuleCatalog`, `ModulesMock`, `ModulesEmpty`                                 | `App`, `AppStatus`, `appsIn`, `AppCatalog`, `AppsMock`, the sidebar's Add apps item | With the follow-up, beside the copy they render.        |
-| The sidebar's `#modules` anchors and tests (`keyboard.spec.ts`, `current-page.test.ts`)                                                  | `#apps`                                                                             | With the follow-up.                                     |
+| Term                                                                                                                                                                   | Becomes                                                                             | When                                                    |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- | ------------------------------------------------------- |
+| "A module registers its scopes" (`<module>.<resource>:<action>`), in apps.md, events.md ("a module's key"), workspaces.md, `services/tenants/permissions.go`'s comment | "An app registers…" (`<app>.<resource>:<action>`)                                   | With the follow-up: they're words in docs and comments. |
+| `lib/modules.ts`'s `Module`, `ModuleStatus`, `modulesIn`, `ModuleCatalog`, `ModulesMock`, `ModulesEmpty`                                                               | `App`, `AppStatus`, `appsIn`, `AppCatalog`, `AppsMock`, the sidebar's Add apps item | With the follow-up, beside the copy they render.        |
+| The sidebar's `#modules` anchors and tests (`keyboard.spec.ts`, `current-page.test.ts`)                                                                                | `#apps`                                                                             | With the follow-up.                                     |
 
 **What doesn't change:** a Go module (`go.mod`) and "a module of the modular monolith" (`internal/service`), which
 are Go's and architecture's words for a package; and the brand's **module**, the square the marks and corners are drawn
