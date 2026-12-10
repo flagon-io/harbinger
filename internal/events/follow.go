@@ -304,6 +304,9 @@ func (f *Follower) hold(ctx context.Context, s Subscription, p int, pos Position
 	names := s.names()
 	for ctx.Err() == nil {
 		if err := f.renew(ctx, s, p, pos); err != nil {
+			if errors.Is(err, errLost) {
+				return nil // another replica holds it now, or an operator moved it: claimed again in turn
+			}
 			return err
 		}
 		b, err := s.Source.Read(ctx, pos, Filter{Types: names, Partition: p, Partitions: s.partitions()}, ReadLimit,
