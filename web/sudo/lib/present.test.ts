@@ -1,7 +1,37 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { logFilters, logQuery, planLabel, searchTargets, signInMethod } from "./present.ts";
+import {
+  grantedBy,
+  grantKindLabel,
+  grantState,
+  logFilters,
+  logQuery,
+  planLabel,
+  searchTargets,
+  signInMethod,
+  utcDay,
+} from "./present.ts";
+
+test("a grant says what it gives, who granted it, and where it stands", () => {
+  assert.equal(grantKindLabel("unlimited"), "Unlimited");
+  assert.equal(grantKindLabel("pay_as_you_go"), "Pay as you go, nothing billed");
+  assert.equal(grantedBy({ granted_by_id: null }), "the command line");
+  assert.equal(grantedBy({ granted_by_id: "user_01kc54x3swfmn9p7jcbnq7z2mv" }), "user_01kc54x3swfmn9p7jcbnq7z2mv");
+  const now = new Date("2026-12-10T12:00:00Z");
+  const grant = { standing: false, starts_at: "2026-01-01T00:00:00Z", ends_at: null, ended_at: null };
+  assert.equal(grantState({ ...grant, standing: true }, now), "standing");
+  assert.equal(grantState({ ...grant, ended_at: "2026-06-01T00:00:00Z" }, now), "ended");
+  assert.equal(grantState({ ...grant, ends_at: "2026-06-01T00:00:00Z" }, now), "lapsed");
+  assert.equal(grantState({ ...grant, starts_at: "2027-01-01T00:00:00Z" }, now), "scheduled");
+});
+
+test("a grant's end, as a date field shows it, is its day in UTC", () => {
+  assert.equal(utcDay("2027-06-30T00:00:00Z"), "2027-06-30");
+  assert.equal(utcDay("2027-06-30T23:30:00-02:00"), "2027-07-01");
+  assert.equal(utcDay(null), "");
+  assert.equal(utcDay("soon"), "");
+});
 
 test("a search asks for people and workspaces both, but an ID asks only of its own kind", () => {
   assert.deepEqual(searchTargets("  ada@example.com "), { q: "ada@example.com", people: true, workspaces: true });

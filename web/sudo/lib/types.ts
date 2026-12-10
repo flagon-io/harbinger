@@ -61,10 +61,27 @@ export type Workspace = {
   slug: string;
   created_at: string;
   /** Its plan, as the API names it: a plan's ID, or its plan with its status; absent where the install doesn't bill. */
-  plan?: string | { id: string; status?: string; complimentary?: string } | null;
+  plan?: string | { id: string; status?: string; complimentary?: string; complimentary_ends_at?: string } | null;
   members: number;
   owners: { user_id: string; name: string | null }[];
   domains: { domain: string; verified_at: string | null }[];
+};
+
+/**
+ * A workspace's complimentary grant (GET /operator/workspaces/{workspaceId}/complimentary-grants), newest first:
+ * capacity without a bill, for a reason, from starts_at until ends_at (null for no end), or until ended_at where it was
+ * ended early. granted_by_id is the operator who granted it, null for the command line. standing: in force now.
+ */
+export type ComplimentaryGrant = {
+  id: string;
+  kind: "pay_as_you_go" | "unlimited";
+  reason: string;
+  starts_at: string;
+  ends_at: string | null;
+  ended_at: string | null;
+  granted_by_id: string | null;
+  standing: boolean;
+  created_at: string;
 };
 
 /** One entry of the operator log (GET /operator/operator-events). */

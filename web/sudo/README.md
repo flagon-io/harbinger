@@ -29,12 +29,12 @@ runs it alone. Locally the gate is `none` and the cookie is `harbinger-sudo`, ov
 
 ## Its pages
 
-| Path                        | What                                                                                         | Roles                   |
-| --------------------------- | -------------------------------------------------------------------------------------------- | ----------------------- |
-| `/`                         | Search: people and workspaces, by name, email, slug or ID                                    | support                 |
-| `/people/[userId]`          | A person: their account, addresses, workspaces and sessions; revoking sessions, lock, unlock | support (unlock: admin) |
-| `/workspaces/[workspaceId]` | A workspace: its plan, owners (each linked to their page) and domains                        | support                 |
-| `/operator-log`             | The operator log, by action and dates                                                        | support, billing        |
+| Path                        | What                                                                                                                                                            | Roles                                              |
+| --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
+| `/`                         | Search: people and workspaces, by name, email, slug or ID                                                                                                       | support                                            |
+| `/people/[userId]`          | A person: their account, addresses, workspaces and sessions; revoking sessions, lock, unlock                                                                    | support (unlock: admin)                            |
+| `/workspaces/[workspaceId]` | A workspace: its plan, owners (each linked to their page) and domains; complimentary capacity: its grants, granting, changing the standing one's end, ending it | support, billing (complimentary capacity: billing) |
+| `/operator-log`             | The operator log, by action and dates                                                                                                                           | support, billing                                   |
 
 An admin can do everything. What an operator's roles can't use is never shown.
 

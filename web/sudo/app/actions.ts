@@ -7,9 +7,8 @@ import { redirect } from "next/navigation";
 import { failure, type ActionResult } from "@/lib/action-result";
 import {
   actionBody,
+  actionHeaders,
   actionRequest,
-  confirmationHeader,
-  confirmationHeaderName,
   confirmationRequest,
   type ActionArgs,
   type ActionKind,
@@ -62,7 +61,7 @@ export async function signOut(): Promise<void> {
 export async function startConfirmation(kind: ActionKind, args: ActionArgs): Promise<Started> {
   const request = actionRequest(kind, args);
   if ("error" in request) {
-    return { ok: false, message: request.error, errors: { reason: request.error } };
+    return { ok: false, message: request.error, errors: { [request.field]: request.error } };
   }
   const res = await api<Challenge>("POST", "/operator/confirmations", confirmationRequest(request));
   if (!res.ok) {
@@ -83,11 +82,14 @@ export async function performAction(
 ): Promise<ActionResult> {
   const request = actionRequest(kind, args);
   if ("error" in request) {
-    return { ok: false, message: request.error, errors: { reason: request.error } };
+    return { ok: false, message: request.error, errors: { [request.field]: request.error } };
   }
-  const res = await api(request.method, request.path, actionBody(request), {
-    [confirmationHeaderName]: confirmationHeader(confirmationId, credential),
-  });
+  const res = await api(
+    request.method,
+    request.path,
+    actionBody(request),
+    actionHeaders(request, confirmationId, credential),
+  );
   if (!res.ok) {
     return failure(res);
   }

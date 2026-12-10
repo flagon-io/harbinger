@@ -15,12 +15,22 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@harbinger/ui/components/ui/dialog";
+import { Input } from "@harbinger/ui/components/ui/input";
+import { NativeSelect, NativeSelectOption } from "@harbinger/ui/components/ui/native-select";
 import { Spinner } from "@harbinger/ui/components/ui/spinner";
 import { Textarea } from "@harbinger/ui/components/ui/textarea";
 import { toast } from "@harbinger/ui/components/ui/toast";
 
 import type { ActionResult } from "@/lib/action-result";
-import { actionWords, REASON_MAX_LENGTH, type ActionArgs, type ActionKind } from "@/lib/actions";
+import {
+  actionWords,
+  grantFormArgs,
+  grantKinds,
+  REASON_MAX_LENGTH,
+  type ActionArgs,
+  type ActionKind,
+} from "@/lib/actions";
+import { grantKindLabel } from "@/lib/present";
 import { SESSION_REFUSED_PATH } from "@/lib/session";
 
 import { performAction, startConfirmation } from "../actions";
@@ -56,24 +66,33 @@ async function confirmed(kind: ActionKind, args: ActionArgs): Promise<ActionResu
   return { ok: false, message: "Your key's confirmation wasn't taken. Try again." };
 }
 
+/** The fields an action asks for besides its reason: a grant's kind and its end, or a grant's new end. */
+const fieldsOf: Partial<Record<ActionKind, { kind?: true; end?: true }>> = {
+  "grant-complimentary": { kind: true, end: true },
+  "change-complimentary-end": { end: true },
+};
+
 /**
- * An action's button, and the dialog it opens: what it does, a reason (the operator log keeps it), then the browser's
- * own prompt for the key. The dialog stays open, its button busy, until it's done; what went wrong is shown in it.
- * labelledBy names the row a button is for, where every row's reads the same.
+ * An action's button, and the dialog it opens: what it does, what it needs besides (a grant's kind and end), a
+ * reason (the operator log keeps it), then the browser's own prompt for the key. The dialog stays open, its button
+ * busy, until it's done; what went wrong is shown in it, beside the field it's about where there is one. labelledBy
+ * names the row a button is for, where every row's reads the same. endsOn is the end a change starts from, a day.
  */
 export function ActionDialog({
   kind,
   args,
   description,
   destructive = true,
+  endsOn,
   id,
   labelledBy,
   variant = "outline",
 }: {
   kind: ActionKind;
-  args: Omit<ActionArgs, "reason">;
+  args: Omit<ActionArgs, "reason" | "grantKind" | "endsAt">;
   description: string;
   destructive?: boolean;
+  endsOn?: string;
   id?: string;
   labelledBy?: string;
   variant?: "outline" | "destructive" | "default";
@@ -90,11 +109,13 @@ export function ActionDialog({
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const reason = String(new FormData(event.currentTarget).get("reason") ?? "");
+    const data = new FormData(event.currentTarget);
+    const reason = String(data.get("reason") ?? "");
+    const given = grantFormArgs(kind, data, new Date());
     setPending(true);
     let res: ActionResult;
     try {
-      res = await confirmed(kind, { ...args, reason });
+      res = await confirmed(kind, { ...args, ...given, reason });
     } finally {
       setPending(false);
     }
@@ -109,7 +130,11 @@ export function ActionDialog({
     }
   }
 
-  const fieldId = `${id ?? kind}-reason`;
+  const prefix = id ?? kind;
+  const fieldId = `${prefix}-reason`;
+  const fields = fieldsOf[kind] ?? {};
+  const shownError =
+    failed?.errors?.reason || (fields.kind && failed?.errors?.kind) || (fields.end && failed?.errors?.ends_at);
   return (
     <>
       <Button
@@ -132,7 +157,7 @@ export function ActionDialog({
               <DialogTitle>{words.title}</DialogTitle>
               <DialogDescription>{description}</DialogDescription>
             </DialogHeader>
-            {failed && !failed.errors?.reason && (
+            {failed && !shownError && (
               <Alert variant="destructive">
                 <AlertTitle>It wasn&apos;t done</AlertTitle>
                 <AlertDescription>
@@ -145,10 +170,57 @@ export function ActionDialog({
                 </AlertDescription>
               </Alert>
             )}
+            {fields.kind && (
+              <FormField
+                id={`${prefix}-kind`}
+                label="What it gives"
+                description="Pay as you go's capacity with nothing billed, or no limits at all. It ends any grant standing."
+                error={failed?.errors?.kind}
+              >
+                {(control) => (
+                  <NativeSelect
+                    {...control}
+                    name="kind"
+                    required
+                    defaultValue={grantKinds[0]}
+                    className="w-full"
+                    // eslint-disable-next-line jsx-a11y/no-autofocus -- the dialog just opened: focus goes to its first field
+                    autoFocus
+                  >
+                    {grantKinds.map((k) => (
+                      <NativeSelectOption key={k} value={k}>
+                        {grantKindLabel(k)}
+                      </NativeSelectOption>
+                    ))}
+                  </NativeSelect>
+                )}
+              </FormField>
+            )}
+            {fields.end && (
+              <FormField
+                id={`${prefix}-ends-on`}
+                label="Ends on (UTC)"
+                description="It lapses as that day starts, in UTC. Leave it empty for no end."
+                error={failed?.errors?.ends_at}
+              >
+                {(control) => (
+                  <Input
+                    {...control}
+                    name="ends_on"
+                    type="date"
+                    defaultValue={endsOn}
+                    // eslint-disable-next-line jsx-a11y/no-autofocus -- the dialog just opened: focus goes to its first field
+                    autoFocus={!fields.kind}
+                  />
+                )}
+              </FormField>
+            )}
             <FormField
               id={fieldId}
               label="Reason"
-              description="Why, for the operator log: a case's reference, and what was asked. The person never sees it."
+              description={`Why, for the operator log: a case's reference, and what was asked. ${
+                kind.endsWith("complimentary") ? "The workspace's owners never see it." : "The person never sees it."
+              }`}
               error={failed?.errors?.reason}
             >
               {(control) => (
@@ -158,8 +230,8 @@ export function ActionDialog({
                   required
                   maxLength={REASON_MAX_LENGTH}
                   rows={3}
-                  // eslint-disable-next-line jsx-a11y/no-autofocus -- the dialog just opened: focus goes to its one field
-                  autoFocus
+                  // eslint-disable-next-line jsx-a11y/no-autofocus -- the dialog just opened: focus goes to its first field
+                  autoFocus={!fields.kind && !fields.end}
                 />
               )}
             </FormField>

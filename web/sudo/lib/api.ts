@@ -30,7 +30,8 @@ export async function sessionToken(): Promise<string | undefined> {
 /**
  * Calls the API as the operator signed in, if anyone. Never cached: every answer depends on who's asking. Never throws:
  * when the API can't be reached or doesn't answer in time, the result says so (status 0). body is sent as it is when
- * it's text, so an action's body is byte for byte what its confirmation named, and as JSON otherwise.
+ * it's text, so an action's body is byte for byte what its confirmation named, and as JSON otherwise; its Content-Type
+ * is JSON's unless extra names another (a merge patch's).
  */
 export async function api<T>(
   method: string,
@@ -61,7 +62,7 @@ export async function apiAs<T>(
   if (assertion) {
     headers[assertionHeader] = assertion;
   }
-  if (body !== undefined) {
+  if (body !== undefined && !headers["Content-Type"]) {
     headers["Content-Type"] = "application/json";
   }
   if (token) {

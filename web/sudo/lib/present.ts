@@ -3,7 +3,7 @@
 
 import { isAnyTypeId, isTypeId } from "@harbinger/config/typeid";
 
-import type { Workspace } from "./types.ts";
+import type { ComplimentaryGrant, Workspace } from "./types.ts";
 
 /** The longest search the box takes: an address or a domain is never longer. */
 export const SEARCH_MAX_LENGTH = 320;
@@ -34,6 +34,39 @@ export function planLabel(plan: Workspace["plan"]): string {
     parts.push(plan.complimentary === "unlimited" ? "complimentary, unlimited" : "complimentary");
   }
   return parts.join(", ");
+}
+
+/** What a complimentary grant gives, in words. */
+export function grantKindLabel(kind: string): string {
+  if (kind === "unlimited") return "Unlimited";
+  if (kind === "pay_as_you_go") return "Pay as you go, nothing billed";
+  return kind.replaceAll("_", " ");
+}
+
+/** Who granted a grant: the operator's ID, or the command line, which grants without one. */
+export function grantedBy(grant: Pick<ComplimentaryGrant, "granted_by_id">): string {
+  return grant.granted_by_id ?? "the command line";
+}
+
+/**
+ * Where a grant stands: standing (in force now), ended early, lapsed at its end, or yet to start. now is when the
+ * page is drawn.
+ */
+export function grantState(
+  grant: Pick<ComplimentaryGrant, "standing" | "starts_at" | "ends_at" | "ended_at">,
+  now: Date,
+): "standing" | "ended" | "lapsed" | "scheduled" {
+  if (grant.standing) return "standing";
+  if (grant.ended_at) return "ended";
+  if (Date.parse(grant.starts_at) > now.getTime()) return "scheduled";
+  return "lapsed";
+}
+
+/** A moment's day in UTC (2027-06-30): what a date field shows of a grant's end. Empty for none. */
+export function utcDay(iso: string | null | undefined): string {
+  if (!iso) return "";
+  const t = Date.parse(iso);
+  return Number.isNaN(t) ? "" : new Date(t).toISOString().slice(0, 10);
 }
 
 /** How a session was signed in, in words. */

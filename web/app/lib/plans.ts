@@ -74,6 +74,25 @@ export function planLabel(plan: WorkspacePlan): string {
   return plan.status === "pending" ? `${name}: add a card to start` : name;
 }
 
+/** A day as the Billing page says it, in UTC, where a grant's end falls: "30 June 2027". */
+function dayLabel(iso: string): string {
+  return new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+}
+
+/**
+ * What a workspace's owners are told of a complimentary grant, or null where it has none: what it gives and until
+ * when, never why or who granted it (docs/engineering/operators.md, "What the owners see"). endsAt is the grant's end,
+ * absent for none.
+ */
+export function complimentaryNote(plan: WorkspacePlan, endsAt = plan.complimentary_ends_at): string | null {
+  if (!plan.complimentary) {
+    return null;
+  }
+  const what = plan.complimentary === "unlimited" ? "Unlimited" : `${catalogPlan("pay_as_you_go").name}'s capacity`;
+  const until = endsAt && !Number.isNaN(Date.parse(endsAt)) ? `until ${dayLabel(endsAt)}` : "with no end date";
+  return `${what}, complimentary from this install's operators, ${until}. Nothing is billed while it lasts.`;
+}
+
 /** Whether the workspace is waiting for a payment method: Pay as you go chosen, nothing but adding one until it's on file. */
 export function waitingForCard(plan: WorkspacePlan | undefined): boolean {
   return plan?.status === "pending" && !plan.complimentary;
