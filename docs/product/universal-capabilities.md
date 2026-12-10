@@ -1412,7 +1412,7 @@ A copy of a workspace's configuration, with a sample of its data if asked, to tr
 back as a reviewed set of definitions. Also a workspace to build an app against.
 
 - **Needed by:** operations and the suite at size, and anyone building apps.
-- **Status:** New, in wave 5. It's possible only if configuration is versioned data
+- **Status:** Planned, in wave 5 ([Sandboxes](../engineering/sandboxes.md)). It's possible only if configuration is versioned data
   ([decided below](#configuration-is-versioned-data)).
 - **Decided:** a sandbox can be refreshed from production. Harbinger Cloud's releases reach a preview channel first,
   so a business can try one in a sandbox; new behavior is opt-in, with stated notice, never forced on a timer.

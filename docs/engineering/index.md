@@ -22,6 +22,7 @@ every change follows are in [AGENTS.md](../../AGENTS.md); the rest is here:
 | [Apps, authorization and MCP](apps.md)                   | How apps reach a person's workspaces, by OAuth and the MCP server, what grows from it, and why. |
 | [The marketplace](marketplace.md)                        | How apps are listed, found and installed, and how Harbinger's own apps are apps like any other. |
 | [Workspaces and their members](workspaces.md)            | How a workspace works for a team: roles, invitations, members and settings.                     |
+| [Sandboxes](sandboxes.md)                                | The design for a workspace's sandboxes: copied configuration, anonymized data, promotion.       |
 | [Verified domains and single sign-on](single-sign-on.md) | How a workspace proves a domain, what it unlocks, and the design for single sign-on.            |
 | [The routing engine](routing.md)                         | How stops are ordered and assigned to vehicles: our model, the engine, its fallback, settings.  |
 | [Secrets at rest](secrets.md)                            | How secrets kept for use are sealed, the install's keys, rotating them, and re-sealing.         |
