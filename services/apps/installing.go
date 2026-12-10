@@ -72,7 +72,7 @@ func (s *Service) install(ctx context.Context, tx pgx.Tx, p auth.Principal, ws u
 	if err := q.LockInstallations(ctx); err != nil {
 		return installed{}, nil, err
 	}
-	brought, err := s.bring(ctx, tx, p, ws, a.ID, a.Name, a.Slug, m, field)
+	brought, err := s.bring(ctx, tx, p, uuid.Nil(), ws, a.ID, a.Name, a.Slug, m, field)
 	if err != nil {
 		return installed{}, nil, err
 	}
@@ -81,10 +81,11 @@ func (s *Service) install(ctx context.Context, tx pgx.Tx, p auth.Principal, ws u
 }
 
 // bring installs, in tx, every app the app with this ID and slug (its manifest m) requires that ws doesn't have,
-// deepest first, each written to the security log as it's made (installation.created, naming the app it came for).
-// One installed already must be at a version the requirement takes. The caller holds LockInstallations.
-func (s *Service) bring(ctx context.Context, tx pgx.Tx, p auth.Principal, ws, app uuid.UUID, name, slug string,
-	m *manifest.Manifest, field string) ([]installed, error) {
+// deepest first, each written to the security log as it's made (installation.created, naming the app it came for):
+// installed by p, and done by p, or by the app asApp when it isn't zero, as when a new version of Harbinger's own app
+// brings one. One installed already must be at a version the requirement takes. The caller holds LockInstallations.
+func (s *Service) bring(ctx context.Context, tx pgx.Tx, p auth.Principal, asApp, ws, app uuid.UUID, name,
+	slug string, m *manifest.Manifest, field string) ([]installed, error) {
 	q := store.New(tx)
 	required, err := requirements(ctx, q, slug, name, m, field)
 	if err != nil {
@@ -107,9 +108,13 @@ func (s *Service) bring(ctx context.Context, tx pgx.Tx, p auth.Principal, ws, ap
 		if err != nil {
 			return nil, err
 		}
-		if err := securitylog.ForWorkspace(ctx, tx, ws, securitylog.Event{Action: securitylog.InstallationCreated,
-			User: p.User, Subjects: map[string]uuid.UUID{"installation_id": made.id, "app_id": made.app,
-				"app_version_id": made.version, "required_by_app_id": app}}); err != nil {
+		e := securitylog.Event{Action: securitylog.InstallationCreated, User: p.User,
+			Subjects: map[string]uuid.UUID{"installation_id": made.id, "app_id": made.app,
+				"app_version_id": made.version, "required_by_app_id": app}}
+		if asApp != uuid.Nil() {
+			e.User, e.App = uuid.Nil(), asApp
+		}
+		if err := securitylog.ForWorkspace(ctx, tx, ws, e); err != nil {
 			return nil, err
 		}
 		brought = append(brought, made)

@@ -233,11 +233,18 @@ emailed.
 
 ### Updates that ask for more
 
-A new version of an app moves its installations to it on its own when it asks for nothing more: the same scopes or
-fewer, no new event, extension or origin. One that asks for more makes an `installation_request` of kind `upgrade`
-for each installation, which owners and admins see with only what's new. Until one of them accepts, the installation
-keeps the version and scopes it accepted, and its tokens hold only those. Declining keeps it there, and the app is
-told (`installation.upgrade_declined`), so it can work with what it has. Harbinger's own apps are no different.
+A new version of a third-party app moves its installations to it on its own when it asks for nothing more: the same
+scopes or fewer, no new event, extension or origin. One that asks for more makes an `installation_request` of kind
+`upgrade` for each installation, which owners and admins see with only what's new. Until one of them accepts, the
+installation keeps the version and scopes it accepted, and its tokens hold only those. Declining keeps it there, and
+the app is told (`installation.upgrade_declined`), so it can work with what it has.
+
+Harbinger's own apps are always kept on their current version. A new one applies to every installation at once,
+including one that asks for more scopes, events, extensions or origins, or requires an app the workspace doesn't have
+(installed with it, as installing would): there's no upgrade request and no approval
+([why](#harbingers-own-apps)). Every upgrade, an automatic one included, is written to the workspace's security log
+(`installation.upgraded`), with the version it left, the version it took, and the scopes and events it added.
+Installing one still takes an owner or admin and the review screen, and uninstalling works as for any app.
 
 ### Uninstalling
 
@@ -267,17 +274,19 @@ holds here too.
 | How it hears of events  | Subscribes on the bus, filtered by its installations.                                                                                         | Signed webhooks.                                                                                                          |
 | Its operations          | In the API, under its namespace. A workspace without it installed gets 404 from them, as from any workspace it can't reach.                   | Its own.                                                                                                                  |
 | Its UI                  | Pages drawn natively from its objects' schemas, and panels at the extension points its manifest names.                                        | Its objects drawn the same way; anything else in sandboxed frames ([hosted UI extensions](apps.md#hosted-ui-extensions)). |
-| Its versions            | Each app's own, published by the release that carries it; one that asks for more waits for an owner or admin, as anyone's does.               | Each published, and one that asks for more waits for an owner or admin.                                                   |
+| Its versions            | Each app's own, published by the release that carries it, and applied to every installation at once, whatever more it asks for.               | Each published, and one that asks for more waits for an owner or admin.                                                   |
 | Its listing             | `services/<name>/listing.json`, reviewed in its pull request, published by the release that ships it.                                         | Written by its publisher, reviewed by the operator.                                                                       |
 
 In the registry, a first-party app's `source` is `first_party`, as the local OAuth client's is: it says the app
 reached the registry from the binary, as `metadata_document` and `registered` say how others did. It decides two
 things, both about where code and its review live, and nothing else. A first-party app's manifest and listing were
 reviewed in this repository's pull requests, so the release publishes them rather than queueing them for the operator.
-Its versions reach installations as anyone's do: one that asks for no more applies at once, written to each
-workspace's security log (`installation.upgraded`), and one that asks for more (a scope, an event, or an app the
-workspace doesn't have) waits for an owner or admin. Any binary's first-party apps are treated so, a fork's included,
-so it isn't a test of who made them.
+And what a new version asks for was reviewed there too, so it doesn't wait on each workspace: `harbinger migrate`
+moves every installation not on the app's current version to it, whatever more it asks for (a scope, an event, or an
+app the workspace doesn't have), settling any upgrade request still open for it, each written to the workspace's
+security log (`installation.upgraded`, with both versions and what it added). A workspace that installed one of
+Harbinger's apps runs the version the platform carries, as the platform itself does. Any binary's first-party apps are
+treated so, a fork's included, so it isn't a test of who made them.
 
 ### What first-party apps get, and how
 
@@ -356,8 +365,10 @@ job that doesn't need the app.
   what it requires, its listing and its version. `harbinger migrate` publishes them (`apps.Publish`) as apps owned by
   the install (`owner_kind = platform`, `source = first_party`), verified and public, after validating each against
   the registries every manifest is validated against, and refusing requirements that loop. A manifest changed under
-  the same version is refused, so a change takes the next version. A slug the registry holds, or the catalog names,
-  can't be registered by anyone else.
+  the same version is refused, so a change takes the next version. Then it keeps each app's installations on its
+  current version, the apps they require first: every installation on another moves there, with what it now requires
+  installed by the app, any upgrade request for it settled, and an `installation.upgraded` entry in its workspace's
+  security log. A slug the registry holds, or the catalog names, can't be registered by anyone else.
 - **Kinds.** An entry is a foundation app, an app or a bundle. A bundle is an app whose requirements are the apps it
   puts together; in the registry its slug ends in `-bundle` (the catalog's `crm` is `crm-bundle`), since apps and
   bundles share one namespace there.
@@ -477,8 +488,10 @@ Under the house rules: Huma operations, each with a summary, a description and e
 | `PATCH /workspaces/{workspaceId}/installation-requests/{requestId}` (`state`)                                                    | Owners and admins approve or decline.                                                               |
 
 Installing, approving and accepting an upgrade are session only: what reaches a workspace is a person's decision, never
-an app's, as narrowing a grant is. Another workspace's listing revision, installation or request is 404. Review and
-verification are operator commands, not operations.
+an app's, as narrowing a grant is. A new version of one of Harbinger's own apps needs no decision: it was reviewed in
+this repository's pull request, and installing the app was the decision to run it as the platform carries it.
+Another workspace's listing revision, installation or request is 404. Review and verification are operator commands,
+not operations.
 
 ## Events
 
@@ -565,6 +578,7 @@ Relative to [apps.md's phases](apps.md#what-ships-when):
 
 Each with the alternative it was chosen over.
 
+<<<<<<< HEAD
 | Decision                                                | Decided                                                                                                                                                                             | Otherwise                                                                                          |
 | ------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
 | What a business installs is called                      | **An app**: one word; "Applications" only as Settings › Applications' title ([naming](#naming)).                                                                                    | Modules stay a kind of app, and two words describe one thing.                                      |
@@ -580,3 +594,21 @@ Each with the alternative it was chosen over.
 | Uninstalling a first-party app                          | **Data kept 90 days by default (longer under a policy or hold), exportable whole without the app, then deleted.**                                                                   | Kept until an owner deletes it: safer for an accident, and data nobody remembers is there.         |
 | The marketplace's service                               | **`apps`.**                                                                                                                                                                         | A `marketplace` service, reading apps over HTTP for every listing.                                 |
 | When the Harbinger workspace is made on Cloud           | **Before launch**, with `useharbinger.com` verified on it, and `harbinger` taken by it before anyone else can.                                                                      | Later, with the slug reserved until then.                                                          |
+=======
+| Decision                                                | Decided                                                                                                                                                                                                       | Otherwise                                                                                                                                        |
+| ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| What a business installs is called                      | **An app**: one word; "Applications" only as Settings › Applications' title ([naming](#naming)).                                                                                                              | Modules stay a kind of app, and two words describe one thing.                                                                                    |
+| Where the marketplace's pages live                      | **The app's host** (`app.useharbinger.com/marketplace`), readable signed out, since installing needs the session there. Add `marketplace` to the reserved slugs before it's served.                           | www, which then calls the API, and stops being a site that calls nothing.                                                                        |
+| What it's called                                        | **Marketplace**, since it has room for paid plans; the sidebar's way in says Add apps.                                                                                                                        | Apps, or an app directory.                                                                                                                       |
+| Who may list                                            | **Any workspace, for free listings**; verification for the badge, sensitive scopes, paid plans and logos on consent.                                                                                          | Verified publishers only: safer, and a wall for the first developers.                                                                            |
+| Review every revision, or only the first?               | **Every revision**: a listing never changes unseen.                                                                                                                                                           | Only the first, with edits reviewed after they're live: faster for publishers, a window for abuse.                                               |
+| What verification asks                                  | **A verified domain, owners with two-factor, a working support address, and the operator's check.**                                                                                                           | The domain alone, automatically: no one answers for it.                                                                                          |
+| Public apps installable by link without a listing?      | **Yes**, marked unreviewed, and sensitive scopes only from verified publishers.                                                                                                                               | Listed apps only: every integration waits on review.                                                                                             |
+| A self-hosted install's catalog                         | **Its own only**, an opt-in feed later ([the self-hosted catalog](#the-self-hosted-catalog)).                                                                                                                 | A feed from day one, or browsing Cloud's live.                                                                                                   |
+| Who publishes first-party apps on a self-hosted install | **The operator's own workspace**, once they name it; the install until then.                                                                                                                                  | Always the install; or the first workspace made, which surprises whoever made it.                                                                |
+| A first-party version that asks for more                | **Applies to every installation at once**, in each workspace's security log with both versions and what it added: what it asks for was reviewed in its pull request, and Harbinger's apps track the platform. | Waits for each workspace's owners or admins, as a third-party version does, leaving workspaces on different versions of the platform's own apps. |
+| What a new workspace starts with                        | **No apps installed**; foundation apps are always there, and the step after making a workspace offers the rest.                                                                                               | A default set, which every workspace then has to remove what it doesn't use from.                                                                |
+| Uninstalling a first-party app                          | **Data kept 90 days by default (longer under a policy or hold), exportable whole without the app, then deleted.**                                                                                             | Kept until an owner deletes it: safer for an accident, and data nobody remembers is there.                                                       |
+| The marketplace's service                               | **`apps`.**                                                                                                                                                                                                   | A `marketplace` service, reading apps over HTTP for every listing.                                                                               |
+| When the Harbinger workspace is made on Cloud           | **Before launch**, with `useharbinger.com` verified on it, and `harbinger` taken by it before anyone else can.                                                                                                | Later, with the slug reserved until then.                                                                                                        |
+>>>>>>> origin/main
