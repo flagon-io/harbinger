@@ -48,9 +48,13 @@ type Principal struct {
 	// SignedInAt is when a session started: when its holder last proved who they are, by password or code. Zero for
 	// a token. Sensitive operations ask that it be recent (httpapi.RecentSignIn).
 	SignedInAt time.Time
-	// SignInMethod is how a session started (identity's sessions.method: "password" or "email_code"), for what
-	// depends on how someone proved who they are; empty for a token.
+	// SignInMethod is how a session started (identity's sessions.method: "password", "email_code", "sso" or
+	// "recovery_code"), for what depends on how someone proved who they are; empty for a token.
 	SignInMethod string
+	// SignInWorkspace is the workspace whose single sign-on a session signed in through (SignInSSO), or whose
+	// recovery code it used (SignInRecoveryCode): what a workspace requiring single sign-on asks of a session
+	// (SignedInThrough). Zero for any other.
+	SignInWorkspace uuid.UUID
 
 	// What follows is an OAuth access token's alone, zero for any other kind.
 
@@ -128,6 +132,41 @@ func (p Principal) Has(name string) bool {
 	return p.Kind == credential.Session || slices.Contains(p.Scopes, name)
 }
 
+// The ways a session signs in that single sign-on asks about (docs/engineering/single-sign-on.md#requiring-it), and
+// how long each satisfies a workspace that requires it.
+const (
+	// SignInSSO is a session signed in through a workspace's single sign-on: it satisfies that workspace's
+	// requirement for SSOWindow.
+	SignInSSO = "sso"
+	// SignInRecoveryCode is a session an owner started with one of their recovery codes for a workspace: it satisfies
+	// that workspace's requirement for RecoveryWindow, enough to fix or turn off its connection.
+	SignInRecoveryCode = "recovery_code"
+	SSOWindow          = 24 * time.Hour
+	RecoveryWindow     = time.Hour
+)
+
+// SignedInThrough reports whether the principal's session satisfies a workspace's requirement of single sign-on at
+// now: it signed in through that workspace's single sign-on within SSOWindow, or by one of its recovery codes within
+// RecoveryWindow. A token never does by itself: its person's sessions decide (SignOns).
+func (p Principal) SignedInThrough(workspace uuid.UUID, now time.Time) bool {
+	if p.Kind != credential.Session || workspace == uuid.Nil() || p.SignInWorkspace != workspace {
+		return false
+	}
+	switch p.SignInMethod {
+	case SignInSSO:
+		return now.Sub(p.SignedInAt) < SSOWindow
+	case SignInRecoveryCode:
+		return now.Sub(p.SignedInAt) < RecoveryWindow
+	}
+	return false
+}
+
+// SignOns says whether a person has a live session signed in through a workspace's single sign-on since a time: what
+// lets their tokens into a workspace that requires it. identity implements it.
+type SignOns interface {
+	SignedInThrough(ctx context.Context, user, workspace uuid.UUID, since time.Time) (bool, error)
+}
+
 // Workspaces says whether a user belongs to a workspace. tenants implements it.
 type Workspaces interface {
 	// Membership returns user's membership of the workspace with this ID, or ErrNoWorkspace when there's no
@@ -140,6 +179,10 @@ type Membership struct {
 	// Workspace is the workspace's ID, which is its tenant's: the rows it owns carry it as tenant_id.
 	Workspace uuid.UUID
 	Role      Role
+	// SSORequired is the workspace requiring single sign-on of its members, and Slug its address, where its sign-in
+	// link is (/sso/<slug>): the edge lets the membership count only for a principal that signed in through it.
+	SSORequired bool
+	Slug        string
 }
 
 // Role is what a member may do in a workspace.

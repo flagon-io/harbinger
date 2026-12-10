@@ -162,7 +162,7 @@ more yet. What's left, each where it starts:
   nullable `parent_id` on `tenants.teams`, kept free of cycles.
 - **Mentioning a team.** Naming a team in a thread notifies its members. **Waits on:** threads and notifications.
 - **Teams from the identity provider.** Directory sync (SCIM) adds, changes and removes teams and who's in them.
-  **Waits on:** single sign-on and directory sync.
+  **Waits on:** directory sync.
 
 ### Each service's own outbox
 
@@ -213,12 +213,17 @@ drops it.
 
 ### Single sign-on
 
-Build [the design](single-sign-on.md#single-sign-on): a workspace's OpenID Connect connection in tenants, the sign-in
-in identity (PKCE, state, nonce, the ID token's checks, the address at a verified domain of that workspace), sessions
-recording that they came through it, the edge asking for one where it's required, testing before requiring, and
-owners' recovery codes. Its tests run the whole flow against a fake provider in Go, with two workspaces.
+[Single sign-on](single-sign-on.md#single-sign-on) by OpenID Connect is in place. What's left of it:
 
-**Waits on:** nothing: [its decisions](single-sign-on.md#decided) are made.
+- **Offered by the address.** The sign-in page links to single sign-on; it doesn't yet offer it as soon as the
+  address typed is at a workspace's verified domain with a connection.
+- **`private_key_jwt`**, for providers that take it, so no client secret is stored.
+- **Accounts on the provider's word**: an address with no account is refused for now
+  ([joining at a verified domain](#joining-at-a-verified-domain)).
+- **Re-sealing** what an old `ENCRYPTION_KEY` key sealed, so a rotated-out key can be dropped without owners saving
+  their secrets again.
+
+**Waits on:** nothing.
 
 ### Joining at a verified domain
 
@@ -236,7 +241,7 @@ workspace's settings, identity proves the person, and only verified domains' add
 maintained libraries, each checked against its conformance suite in CI
 ([protocols](single-sign-on.md#protocols-by-maintained-libraries)).
 
-**Waits on:** single sign-on.
+**Waits on:** nothing: [single sign-on](single-sign-on.md#single-sign-on) is in place.
 
 ### A workspace's own issuer
 
@@ -261,7 +266,7 @@ Passkeys for every account come first, with [the operators' console](#the-operat
 A workspace with a verified domain claiming and governing the accounts at it
 ([the decision](single-sign-on.md#managed-accounts)).
 
-**Waits on:** single sign-on, and SCIM.
+**Waits on:** SCIM.
 
 ### The API's conventions for integration platforms
 
@@ -337,7 +342,7 @@ What registering and installing apps left for later, none blocking:
 
 A workspace setting, owners alone, capping how long a token may reach the workspace: its own access tokens (`hbw_`),
 and its members' personal access tokens (`hbp_`) and apps' grants where they act in it. It's an organization policy,
-as single sign-on will be: a token past the cap, or with no expiry, is refused in that workspace (403, saying the
+as requiring single sign-on is: a token past the cap, or with no expiry, is refused in that workspace (403, saying the
 workspace's policy), while it keeps working everywhere else its holder reaches. The forms for a workspace's tokens
 then offer only what the policy allows, and stop offering "No expiration".
 

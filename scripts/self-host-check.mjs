@@ -44,6 +44,7 @@ writeFileSync(
     `HARBINGER_OWNER_PASSWORD=${secret()}`,
     `HARBINGER_APP_PASSWORD=${secret()}`,
     `HARBINGER_INTERNAL_TOKEN=${secret()}`,
+    `HARBINGER_ENCRYPTION_KEY=k1:${randomBytes(32).toString("base64")}`,
     `API_PUBLIC_URL=${api}`,
     `APP_PUBLIC_URL=${app}`,
     "SITE_PUBLIC_URL=none",

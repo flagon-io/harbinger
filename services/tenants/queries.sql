@@ -58,7 +58,7 @@ INSERT INTO tenants.memberships (user_id, role) VALUES (@user_id, @role);
 -- finds where it went. Given reach, only those of them: the workspaces an app's grant reaches (auth.Principal.Reach),
 -- so a page is never cut short by filtering after it.
 SELECT w.id, w.slug, w.name, w.created_at, m.role, lower(w.name)::text AS sort_name, w.plan, w.plan_status,
-       w.complimentary
+       w.complimentary, w.sso_required
 FROM tenants.workspaces w
 JOIN tenants.memberships m ON m.tenant_id = w.id
 WHERE m.user_id = @user_id
@@ -74,7 +74,7 @@ LIMIT @row_limit;
 
 -- name: MemberWorkspace :one
 -- One workspace, by its ID, with the person's role in it: no row if there's no such workspace or they aren't in it.
-SELECT w.id, w.slug, w.name, w.created_at, m.role, w.plan, w.plan_status, w.complimentary
+SELECT w.id, w.slug, w.name, w.created_at, m.role, w.plan, w.plan_status, w.complimentary, w.sso_required
 FROM tenants.workspaces w
 JOIN tenants.memberships m ON m.tenant_id = w.id
 WHERE w.id = @id AND m.user_id = @user_id;
@@ -513,3 +513,102 @@ SELECT set_config('app.tenant_id', sqlc.arg(tenant_id)::uuid::text, true);
 -- its workspace's tenant (HoldToken, then ActInTenant).
 UPDATE tenants.workspace_access_tokens SET last_used_at = now()
 WHERE token_hash = @token_hash AND (last_used_at IS NULL OR last_used_at < now() - interval '1 minute');
+
+-- Single sign-on (sso.go).
+
+-- name: SSOConnection :one
+-- The transaction's workspace's connection, locked until the transaction ends.
+SELECT * FROM tenants.sso_connections WHERE tenant_id = current_setting('app.tenant_id')::uuid
+FOR UPDATE;
+
+-- name: CreateSSOConnection :one
+-- The transaction's workspace's connection, its ID given: its secret is sealed with the ID as associated data.
+INSERT INTO tenants.sso_connections (id, issuer, client_id, client_secret)
+VALUES (@id, @issuer, @client_id, @client_secret)
+RETURNING *;
+
+-- name: UpdateSSOConnection :one
+-- New settings, untested: a test of them records it again.
+UPDATE tenants.sso_connections
+SET issuer = @issuer, client_id = @client_id, client_secret = @client_secret, pending_issuer = NULL,
+    pending_client_id = NULL, pending_client_secret = NULL, tested_at = NULL, tested_by = NULL, updated_at = now()
+WHERE tenant_id = current_setting('app.tenant_id')::uuid
+RETURNING *;
+
+-- name: SetPendingSSOSettings :one
+-- A required connection's new settings, kept beside its own until a test of them succeeds.
+UPDATE tenants.sso_connections
+SET pending_issuer = @issuer, pending_client_id = @client_id, pending_client_secret = @client_secret,
+    updated_at = now()
+WHERE tenant_id = current_setting('app.tenant_id')::uuid
+RETURNING *;
+
+-- name: TestedSSOConnection :one
+-- A test succeeded: its settings, the pending ones put in place if it tested those, are tested, by this owner.
+UPDATE tenants.sso_connections
+SET issuer = coalesce(pending_issuer, issuer), client_id = coalesce(pending_client_id, client_id),
+    client_secret = coalesce(pending_client_secret, client_secret), pending_issuer = NULL,
+    pending_client_id = NULL, pending_client_secret = NULL, tested_at = now(), tested_by = @tested_by,
+    updated_at = now()
+WHERE tenant_id = current_setting('app.tenant_id')::uuid AND id = @id AND updated_at = @version
+RETURNING *;
+
+-- name: RequireSSO :exec
+-- Whether the transaction's workspace requires single sign-on of its members.
+UPDATE tenants.workspaces SET sso_required = @required WHERE id = current_setting('app.tenant_id')::uuid;
+
+-- name: DeleteSSOConnection :execrows
+DELETE FROM tenants.sso_connections WHERE tenant_id = current_setting('app.tenant_id')::uuid;
+
+-- name: HasVerifiedDomain :one
+-- Whether the transaction's workspace has verified a domain.
+SELECT EXISTS (SELECT 1 FROM tenants.domains
+               WHERE tenant_id = current_setting('app.tenant_id')::uuid AND verified_at IS NOT NULL);
+
+-- name: MemberIDs :many
+-- Every member of the transaction's workspace, by user ID.
+SELECT user_id FROM tenants.memberships WHERE tenant_id = current_setting('app.tenant_id')::uuid
+ORDER BY user_id;
+
+-- name: SSORequired :one
+-- Whether the transaction's workspace requires single sign-on of its members, and its slug.
+SELECT sso_required, slug FROM tenants.workspaces WHERE id = current_setting('app.tenant_id')::uuid;
+
+-- name: DeleteRecoveryCodes :exec
+-- A person's recovery codes in the transaction's workspace, or everyone's with no person named.
+DELETE FROM tenants.sso_recovery_codes
+WHERE tenant_id = current_setting('app.tenant_id')::uuid
+  AND (sqlc.narg(user_id)::uuid IS NULL OR user_id = sqlc.narg(user_id)::uuid);
+
+-- name: AddRecoveryCodes :exec
+INSERT INTO tenants.sso_recovery_codes (user_id, code_hash)
+SELECT @user_id::uuid, unnest(@code_hashes::bytea[]);
+
+-- name: RecoveryCodesLeft :one
+-- How many unused recovery codes a person has, in the transaction's workspace.
+SELECT count(*) FROM tenants.sso_recovery_codes
+WHERE tenant_id = current_setting('app.tenant_id')::uuid AND user_id = @user_id AND used_at IS NULL;
+
+-- name: UseRecoveryCode :execrows
+-- Spends one of a person's recovery codes: once only.
+UPDATE tenants.sso_recovery_codes SET used_at = now()
+WHERE tenant_id = current_setting('app.tenant_id')::uuid AND user_id = @user_id AND code_hash = @code_hash
+  AND used_at IS NULL;
+
+-- name: LookUpSSO :exec
+-- Acting as no one (no workspace, and a person with no memberships), for this transaction alone, naming the domain
+-- an address is at and the slug a link names: what shows the verified domain it's at (the sso_domain policy) and the
+-- workspace with that slug (sso_slug), and nothing else.
+SELECT set_config('app.user_id', '00000000-0000-0000-0000-000000000000', true),
+       set_config('app.sso_domain', sqlc.arg(domain)::text, true),
+       set_config('app.sso_slug', sqlc.arg(slug)::text, true);
+
+-- name: SSODomainWorkspaces :many
+-- The workspaces with a verified domain the named address's domain is, or is under (LookUpSSO).
+SELECT DISTINCT tenant_id FROM tenants.domains
+WHERE verified_at IS NOT NULL
+  AND (domain = sqlc.arg(domain)::text OR right(sqlc.arg(domain)::text, char_length(domain) + 1) = '.' || domain);
+
+-- name: SSOSlugWorkspace :one
+-- The workspace with the named slug (LookUpSSO).
+SELECT id FROM tenants.workspaces WHERE slug = sqlc.arg(slug)::text;

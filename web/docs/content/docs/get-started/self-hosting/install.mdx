@@ -102,6 +102,7 @@ PWNED_PASSWORDS_URL=https://api.pwnedpasswords.com
 CLIENT_IP_HEADER=X-Forwarded-For
 TRUSTED_PROXIES=127.0.0.1,::1
 INTERNAL_TOKEN=…
+ENCRYPTION_KEY=k1:…
 ORIGIN_LOCK=off
 POSTHOG_KEY=off
 BILLING_PROVIDER=none
@@ -128,7 +129,10 @@ POSTHOG_KEY=off
 `API_ORIGIN` is where the app's server reaches the API. Keep it on your private network if you can: on the same
 machine, `http://127.0.0.1:8080`; in containers, the API's on a network they share, such as `http://api:8080`. People's
 browsers never call it. `INTERNAL_TOKEN` is the same secret on both (`openssl rand -hex 32`): with it, the app forwards
-each person's address to the API, which counts sign-ins and codes per client. `SERVICES=all` runs the API and every
+each person's address to the API, which counts sign-ins and codes per client. `ENCRYPTION_KEY` is the API's alone: the
+key the secrets it keeps are sealed with, such as a workspace's single sign-on client secret, `k1:` and 32 random bytes
+in base64 (`echo "k1:$(openssl rand -base64 32)"`). Keep a copy: without it, every workspace's single sign-on has to be
+saved again. `SERVICES=all` runs the API and every
 service in one process, which is all an install needs.
 
 `TRUSTED_PROXIES=127.0.0.1,::1` is for processes your reverse proxy reaches over this machine's loopback, as binaries

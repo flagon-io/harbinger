@@ -44,8 +44,8 @@ export function endedSessionCookie() {
 export const SESSION_REFUSED_PATH = "/login/expired";
 
 // Paths that are never a page someone's using: Next's own files, the sign-in pages (where a session starts or is
-// cleared), probes and icons. Files (a last segment with an extension: robots.txt, the manifest) are told apart below.
-const notPages = /^\/(?:_next|login|signup|livez|readyz|icons|apple-icon|icon|\.well-known)(?:[/.]|$)/;
+// cleared, single sign-on's among them), probes and icons. Files (a last segment with an extension: robots.txt, the manifest) are told apart below.
+const notPages = /^\/(?:_next|login|signup|sso|livez|readyz|icons|apple-icon|icon|\.well-known)(?:[/.]|$)/;
 
 /**
  * Whether a request is someone using the site with their session, so its cookie's lifetime is moved on: a GET for a

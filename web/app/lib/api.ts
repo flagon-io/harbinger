@@ -47,6 +47,11 @@ export type Workspace = {
   created_at: string;
   /** its plan, where the install bills its workspaces; absent where it doesn't, and every workspace is unlimited */
   plan?: WorkspacePlan;
+  /**
+   * whether it requires its members to sign in through its single sign-on: until they have, in the last 24 hours,
+   * everything in it answers 403 (lib/sso.ts)
+   */
+  sso_required: boolean;
 };
 
 /** A plan as the API names it. */
@@ -108,6 +113,44 @@ export type Domain = {
   failing_since: string | null;
   record: { type: "TXT"; name: string; value: string };
   created_at: string;
+};
+
+/** A workspace's identity provider's settings, as the API shows them: never the client secret, which is write-only. */
+export type SSOSettings = { issuer: string; client_id: string };
+
+/**
+ * A workspace's single sign-on (GET /workspaces/{id}/sso-connection), as its owners and admins see it: the provider's
+ * settings, the redirect URI to register there, when an owner last tested it and who (a user ID), whether it's
+ * required, settings saved on a required connection waiting for a test (pending), the members who haven't signed in
+ * through it yet (user IDs), and how many recovery codes the caller has left.
+ */
+export type SSOConnection = SSOSettings & {
+  id: string;
+  redirect_uri: string;
+  tested_at: string | null;
+  tested_by: string | null;
+  required: boolean;
+  pending: SSOSettings | null;
+  members_not_signed_in: string[];
+  recovery_codes_left: number;
+  created_at: string;
+  updated_at: string;
+};
+
+/** A sign-in through single sign-on, started (POST /sso-sign-ins): where to send the browser, and its binding. */
+export type SSOSignIn = { authorization_url: string; binding: string; expires_at: string };
+
+/**
+ * A sign-in through single sign-on, finished (POST /sso-callbacks): an owner's test, or a session (its token, shown
+ * this once), and the workspace it was for.
+ */
+export type SSOCallback = {
+  test: boolean;
+  workspace_id: string;
+  workspace_slug: string;
+  token?: string;
+  expires_at?: string;
+  user?: User;
 };
 
 /** One of a workspace's teams, as every member sees it, with the caller's role in it (null: not in it). */
@@ -287,6 +330,17 @@ export async function myWorkspaces(): Promise<Workspace[]> {
 export const myInvitations = cache(async (): Promise<MyInvitation[]> => {
   const res = await api<MyInvitation[]>("GET", "/invitations");
   return res.ok ? res.data : [];
+});
+
+/**
+ * Whether a workspace that requires single sign-on turns this session away: everything under it answers 403 until
+ * its member has signed in through it (lib/sso.ts). Asked of one call any member may make, its first member, and only
+ * for a workspace whose answer says it requires it (sso_required), so other workspaces cost nothing more. Once a
+ * request.
+ */
+export const ssoRefusesSession = cache(async (workspaceId: string): Promise<boolean> => {
+  const res = await api<Member[]>("GET", `/workspaces/${encodeURIComponent(workspaceId)}/members?limit=1`);
+  return res.status === 403;
 });
 
 /**

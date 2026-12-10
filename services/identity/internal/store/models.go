@@ -34,6 +34,17 @@ type IdentityEmail struct {
 	CreatedAt  time.Time
 }
 
+type IdentityExternalIdentity struct {
+	ID             uuid.UUID
+	UserID         uuid.UUID
+	WorkspaceID    uuid.UUID
+	ConnectionID   uuid.UUID
+	Issuer         string
+	Subject        string
+	CreatedAt      time.Time
+	LastSignedInAt time.Time
+}
+
 type IdentityIdempotencyKey struct {
 	Key         []byte
 	Fingerprint []byte
@@ -87,13 +98,14 @@ type IdentityPersonalAccessToken struct {
 }
 
 type IdentitySession struct {
-	ID         uuid.UUID
-	TokenHash  []byte
-	UserID     uuid.UUID
-	Method     string
-	CreatedAt  time.Time
-	LastSeenAt time.Time
-	ExpiresAt  time.Time
+	ID                uuid.UUID
+	TokenHash         []byte
+	UserID            uuid.UUID
+	Method            string
+	CreatedAt         time.Time
+	LastSeenAt        time.Time
+	ExpiresAt         time.Time
+	SignInWorkspaceID *uuid.UUID
 }
 
 type IdentitySignInCode struct {
@@ -105,6 +117,20 @@ type IdentitySignInCode struct {
 	CreatedAt    time.Time
 	PasswordHash *string
 	Name         *string
+}
+
+type IdentitySsoRequest struct {
+	ID              uuid.UUID
+	StateHash       []byte
+	BindingHash     []byte
+	Nonce           string
+	CodeVerifier    string
+	WorkspaceID     uuid.UUID
+	ConnectionID    uuid.UUID
+	SettingsVersion int64
+	TesterID        *uuid.UUID
+	CreatedAt       time.Time
+	ExpiresAt       time.Time
 }
 
 type IdentityUnverifiedEmail struct {

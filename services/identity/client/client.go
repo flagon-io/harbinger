@@ -54,12 +54,16 @@ type Principal struct {
 	CredentialID uuid.UUID `json:"credential_id"`
 	Scopes       []string  `json:"scopes"`
 	SignedInAt   time.Time `json:"signed_in_at"`
+	// SignInMethod is how a session signed in, and SignInWorkspace the workspace whose single sign-on, or recovery
+	// code, it came through (auth.Principal).
+	SignInMethod    string    `json:"sign_in_method,omitempty"`
+	SignInWorkspace uuid.UUID `json:"sign_in_workspace_id"`
 }
 
 // FromPrincipal is p on the wire.
 func FromPrincipal(p auth.Principal) Principal {
 	return Principal{User: p.User, Kind: string(p.Kind), CredentialID: p.CredentialID, Scopes: p.Scopes,
-		SignedInAt: p.SignedInAt}
+		SignedInAt: p.SignedInAt, SignInMethod: p.SignInMethod, SignInWorkspace: p.SignInWorkspace}
 }
 
 // Message is an email to a person, its words the sender's: its plain text, and the HTML beside it (mail.Layout.Compose
@@ -109,7 +113,8 @@ func (c *Client) Authenticate(ctx context.Context, secret string) (auth.Principa
 		return auth.Principal{}, fmt.Errorf("identity: authenticating: %d", status)
 	}
 	return auth.Principal{User: p.User, Kind: credential.Kind(p.Kind), CredentialID: p.CredentialID,
-		Scopes: p.Scopes, SignedInAt: p.SignedInAt}, nil
+		Scopes: p.Scopes, SignedInAt: p.SignedInAt, SignInMethod: p.SignInMethod,
+		SignInWorkspace: p.SignInWorkspace}, nil
 }
 
 // Tell emails the person m names at their primary address.

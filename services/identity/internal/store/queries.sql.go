@@ -272,25 +272,64 @@ func (q *Queries) CreatePersonalAccessToken(ctx context.Context, arg CreatePerso
 	return i, err
 }
 
+const createSSORequest = `-- name: CreateSSORequest :exec
+
+INSERT INTO identity.sso_requests (state_hash, binding_hash, nonce, code_verifier, workspace_id, connection_id,
+  settings_version, tester_id, expires_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7,
+  $8, $9)
+`
+
+type CreateSSORequestParams struct {
+	StateHash       []byte
+	BindingHash     []byte
+	Nonce           string
+	CodeVerifier    string
+	WorkspaceID     uuid.UUID
+	ConnectionID    uuid.UUID
+	SettingsVersion int64
+	TesterID        *uuid.UUID
+	ExpiresAt       time.Time
+}
+
+// Single sign-on (sso.go).
+func (q *Queries) CreateSSORequest(ctx context.Context, arg CreateSSORequestParams) error {
+	_, err := q.db.Exec(ctx, createSSORequest,
+		arg.StateHash,
+		arg.BindingHash,
+		arg.Nonce,
+		arg.CodeVerifier,
+		arg.WorkspaceID,
+		arg.ConnectionID,
+		arg.SettingsVersion,
+		arg.TesterID,
+		arg.ExpiresAt,
+	)
+	return err
+}
+
 const createSession = `-- name: CreateSession :one
-INSERT INTO identity.sessions (token_hash, user_id, method, expires_at)
-VALUES ($1, $2, $3, $4)
-RETURNING id, token_hash, user_id, method, created_at, last_seen_at, expires_at
+INSERT INTO identity.sessions (token_hash, user_id, method, expires_at, sign_in_workspace_id)
+VALUES ($1, $2, $3, $4, $5)
+RETURNING id, token_hash, user_id, method, created_at, last_seen_at, expires_at, sign_in_workspace_id
 `
 
 type CreateSessionParams struct {
-	TokenHash []byte
-	UserID    uuid.UUID
-	Method    string
-	ExpiresAt time.Time
+	TokenHash         []byte
+	UserID            uuid.UUID
+	Method            string
+	ExpiresAt         time.Time
+	SignInWorkspaceID *uuid.UUID
 }
 
+// A session signed in by method: through a workspace's single sign-on, or by its recovery code, naming the workspace.
 func (q *Queries) CreateSession(ctx context.Context, arg CreateSessionParams) (IdentitySession, error) {
 	row := q.db.QueryRow(ctx, createSession,
 		arg.TokenHash,
 		arg.UserID,
 		arg.Method,
 		arg.ExpiresAt,
+		arg.SignInWorkspaceID,
 	)
 	var i IdentitySession
 	err := row.Scan(
@@ -301,6 +340,7 @@ func (q *Queries) CreateSession(ctx context.Context, arg CreateSessionParams) (I
 		&i.CreatedAt,
 		&i.LastSeenAt,
 		&i.ExpiresAt,
+		&i.SignInWorkspaceID,
 	)
 	return i, err
 }
@@ -379,7 +419,7 @@ func (q *Queries) CreateUser(ctx context.Context) (IdentityUser, error) {
 }
 
 const currentSession = `-- name: CurrentSession :one
-SELECT id, token_hash, user_id, method, created_at, last_seen_at, expires_at FROM identity.sessions
+SELECT id, token_hash, user_id, method, created_at, last_seen_at, expires_at, sign_in_workspace_id FROM identity.sessions
 WHERE id = $1 AND user_id = $2 AND expires_at > now() AND last_seen_at > $3
 `
 
@@ -402,6 +442,7 @@ func (q *Queries) CurrentSession(ctx context.Context, arg CurrentSessionParams) 
 		&i.CreatedAt,
 		&i.LastSeenAt,
 		&i.ExpiresAt,
+		&i.SignInWorkspaceID,
 	)
 	return i, err
 }
@@ -440,6 +481,17 @@ DELETE FROM identity.client_limits WHERE key = $1
 // One limit's count, forgotten.
 func (q *Queries) DeleteClientLimit(ctx context.Context, key []byte) error {
 	_, err := q.db.Exec(ctx, deleteClientLimit, key)
+	return err
+}
+
+const deleteExpiredSSORequests = `-- name: DeleteExpiredSSORequests :exec
+DELETE FROM identity.sso_requests
+WHERE id IN (SELECT id FROM identity.sso_requests WHERE expires_at <= now() ORDER BY expires_at LIMIT 100)
+`
+
+// Sign-ins nobody finished, a batch at a time, as new ones start.
+func (q *Queries) DeleteExpiredSSORequests(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, deleteExpiredSSORequests)
 	return err
 }
 
@@ -684,6 +736,32 @@ func (q *Queries) ExportSessions(ctx context.Context, arg ExportSessionsParams) 
 	return items, nil
 }
 
+const externalIdentity = `-- name: ExternalIdentity :one
+UPDATE identity.external_identities SET last_signed_in_at = now(), connection_id = $1
+WHERE workspace_id = $2 AND issuer = $3 AND subject = $4
+RETURNING user_id
+`
+
+type ExternalIdentityParams struct {
+	ConnectionID uuid.UUID
+	WorkspaceID  uuid.UUID
+	Issuer       string
+	Subject      string
+}
+
+// The account a provider's identity is linked to, through a workspace's single sign-on.
+func (q *Queries) ExternalIdentity(ctx context.Context, arg ExternalIdentityParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, externalIdentity,
+		arg.ConnectionID,
+		arg.WorkspaceID,
+		arg.Issuer,
+		arg.Subject,
+	)
+	var user_id uuid.UUID
+	err := row.Scan(&user_id)
+	return user_id, err
+}
+
 const latestSignInCode = `-- name: LatestSignInCode :one
 SELECT id, email, code_hash, attempts, expires_at, created_at, password_hash, name FROM identity.sign_in_codes
 WHERE lower(email) = lower($1) AND expires_at > now()
@@ -706,6 +784,35 @@ func (q *Queries) LatestSignInCode(ctx context.Context, email string) (IdentityS
 		&i.Name,
 	)
 	return i, err
+}
+
+const linkExternalIdentity = `-- name: LinkExternalIdentity :one
+INSERT INTO identity.external_identities (user_id, workspace_id, connection_id, issuer, subject)
+VALUES ($1, $2, $3, $4, $5)
+ON CONFLICT ON CONSTRAINT external_identities_subject_key DO UPDATE SET last_signed_in_at = now()
+RETURNING user_id
+`
+
+type LinkExternalIdentityParams struct {
+	UserID       uuid.UUID
+	WorkspaceID  uuid.UUID
+	ConnectionID uuid.UUID
+	Issuer       string
+	Subject      string
+}
+
+// Links a provider's identity to an account: the account it's linked to already, if another sign-in linked it first.
+func (q *Queries) LinkExternalIdentity(ctx context.Context, arg LinkExternalIdentityParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, linkExternalIdentity,
+		arg.UserID,
+		arg.WorkspaceID,
+		arg.ConnectionID,
+		arg.Issuer,
+		arg.Subject,
+	)
+	var user_id uuid.UUID
+	err := row.Scan(&user_id)
+	return user_id, err
 }
 
 const livePersonalAccessToken = `-- name: LivePersonalAccessToken :one
@@ -736,7 +843,7 @@ func (q *Queries) LivePersonalAccessToken(ctx context.Context, tokenHash []byte)
 }
 
 const liveSession = `-- name: LiveSession :one
-SELECT id, token_hash, user_id, method, created_at, last_seen_at, expires_at FROM identity.sessions
+SELECT id, token_hash, user_id, method, created_at, last_seen_at, expires_at, sign_in_workspace_id FROM identity.sessions
 WHERE token_hash = $1 AND expires_at > now() AND last_seen_at > $2
 `
 
@@ -757,6 +864,7 @@ func (q *Queries) LiveSession(ctx context.Context, arg LiveSessionParams) (Ident
 		&i.CreatedAt,
 		&i.LastSeenAt,
 		&i.ExpiresAt,
+		&i.SignInWorkspaceID,
 	)
 	return i, err
 }
@@ -1130,6 +1238,38 @@ func (q *Queries) RevokeUserTokens(ctx context.Context, userID uuid.UUID) error 
 	return err
 }
 
+const sSOLinked = `-- name: SSOLinked :many
+SELECT DISTINCT user_id FROM identity.external_identities
+WHERE workspace_id = $1 AND issuer = $2 AND user_id = ANY ($3::uuid[])
+`
+
+type SSOLinkedParams struct {
+	WorkspaceID uuid.UUID
+	Issuer      string
+	UserIds     []uuid.UUID
+}
+
+// Which of these people have signed in through a workspace's single sign-on with this issuer.
+func (q *Queries) SSOLinked(ctx context.Context, arg SSOLinkedParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, sSOLinked, arg.WorkspaceID, arg.Issuer, arg.UserIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var user_id uuid.UUID
+		if err := rows.Scan(&user_id); err != nil {
+			return nil, err
+		}
+		items = append(items, user_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const setCurrentAvatar = `-- name: SetCurrentAvatar :exec
 UPDATE identity.avatars SET set_at = now() WHERE id = $1 AND user_id = $2
 `
@@ -1274,6 +1414,73 @@ type SetUserNameParams struct {
 func (q *Queries) SetUserName(ctx context.Context, arg SetUserNameParams) error {
 	_, err := q.db.Exec(ctx, setUserName, arg.Name, arg.ID)
 	return err
+}
+
+const signedInThrough = `-- name: SignedInThrough :one
+SELECT EXISTS (SELECT 1 FROM identity.sessions
+               WHERE user_id = $1 AND method = 'sso' AND sign_in_workspace_id = $2
+                 AND created_at > $3 AND expires_at > now() AND last_seen_at > $4)
+`
+
+type SignedInThroughParams struct {
+	UserID      uuid.UUID
+	WorkspaceID *uuid.UUID
+	Since       time.Time
+	IdleSince   time.Time
+}
+
+// Whether a person has a live session signed in through a workspace's single sign-on since a time.
+func (q *Queries) SignedInThrough(ctx context.Context, arg SignedInThroughParams) (bool, error) {
+	row := q.db.QueryRow(ctx, signedInThrough,
+		arg.UserID,
+		arg.WorkspaceID,
+		arg.Since,
+		arg.IdleSince,
+	)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
+const takeSSORequest = `-- name: TakeSSORequest :one
+DELETE FROM identity.sso_requests WHERE state_hash = $1
+RETURNING id, state_hash, binding_hash, nonce, code_verifier, workspace_id, connection_id, settings_version, tester_id, created_at, expires_at, (expires_at > now())::boolean AS live
+`
+
+type TakeSSORequestRow struct {
+	ID              uuid.UUID
+	StateHash       []byte
+	BindingHash     []byte
+	Nonce           string
+	CodeVerifier    string
+	WorkspaceID     uuid.UUID
+	ConnectionID    uuid.UUID
+	SettingsVersion int64
+	TesterID        *uuid.UUID
+	CreatedAt       time.Time
+	ExpiresAt       time.Time
+	Live            bool
+}
+
+// A sign-in by its state, used up: it answers once, and only before it expires.
+func (q *Queries) TakeSSORequest(ctx context.Context, stateHash []byte) (TakeSSORequestRow, error) {
+	row := q.db.QueryRow(ctx, takeSSORequest, stateHash)
+	var i TakeSSORequestRow
+	err := row.Scan(
+		&i.ID,
+		&i.StateHash,
+		&i.BindingHash,
+		&i.Nonce,
+		&i.CodeVerifier,
+		&i.WorkspaceID,
+		&i.ConnectionID,
+		&i.SettingsVersion,
+		&i.TesterID,
+		&i.CreatedAt,
+		&i.ExpiresAt,
+		&i.Live,
+	)
+	return i, err
 }
 
 const touchSession = `-- name: TouchSession :exec
@@ -1562,7 +1769,7 @@ func (q *Queries) UserPersonalAccessTokens(ctx context.Context, arg UserPersonal
 }
 
 const userSessions = `-- name: UserSessions :many
-SELECT id, token_hash, user_id, method, created_at, last_seen_at, expires_at FROM identity.sessions
+SELECT id, token_hash, user_id, method, created_at, last_seen_at, expires_at, sign_in_workspace_id FROM identity.sessions
 WHERE user_id = $1 AND expires_at > now() AND last_seen_at > $2
   AND ($3::uuid IS NULL OR id < $3::uuid)
 ORDER BY id DESC
@@ -1600,6 +1807,7 @@ func (q *Queries) UserSessions(ctx context.Context, arg UserSessionsParams) ([]I
 			&i.CreatedAt,
 			&i.LastSeenAt,
 			&i.ExpiresAt,
+			&i.SignInWorkspaceID,
 		); err != nil {
 			return nil, err
 		}

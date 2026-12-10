@@ -29,6 +29,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/idempotency"
 	"github.com/flagon-io/harbinger/internal/mail"
 	"github.com/flagon-io/harbinger/internal/scope"
+	"github.com/flagon-io/harbinger/internal/secretbox"
 	appsclient "github.com/flagon-io/harbinger/services/apps/client"
 	billingclient "github.com/flagon-io/harbinger/services/billing/client"
 	"github.com/flagon-io/harbinger/services/identity/client"
@@ -60,10 +61,17 @@ type Service struct {
 	payments *billingclient.Client
 	// resolver looks up the records that verify domains (WithResolver): DNS, unless a test says otherwise.
 	resolver Resolver
+	// secrets seal single sign-on's client secrets (WithSecrets), oidc reaches identity providers (WithFetcher), and
+	// redirectURI is what a provider is told to send people back to (WithRedirectURI).
+	secrets     *secretbox.Keys
+	oidc        *oidc
+	redirectURI string
 }
 
 // New returns the service, querying through pool as the app role.
-func New(pool *pgxpool.Pool) *Service { return &Service{pool: pool, keys: idempotency.New(pool, Name)} }
+func New(pool *pgxpool.Pool) *Service {
+	return &Service{pool: pool, keys: idempotency.New(pool, Name), oidc: defaultOIDC()}
+}
 
 // Name implements service.Service.
 func (s *Service) Name() string { return Name }
@@ -91,7 +99,8 @@ func (s *Service) Membership(ctx context.Context, user, workspace uuid.UUID) (au
 	if err != nil {
 		return auth.Membership{}, err
 	}
-	return auth.Membership{Workspace: row.ID, Role: auth.Role(row.Role)}, nil
+	return auth.Membership{Workspace: row.ID, Role: auth.Role(row.Role), SSORequired: row.SsoRequired,
+		Slug: row.Slug}, nil
 }
 
 // Register implements service.Service.
@@ -144,6 +153,10 @@ func (s *Service) Register(api huma.API) {
 		Description: "What a workspace may do, and how much: its plan, where the installation bills, and its " +
 			"entitlements, which every check asks."})
 	s.registerPlans(api, []string{"Plans"})
+	api.OpenAPI().Tags = append(api.OpenAPI().Tags, &huma.Tag{Name: "Single sign-on",
+		Description: "A workspace's connection to its identity provider, by OpenID Connect: people at its verified " +
+			"domains sign in through it, and its owners may require it of every member."})
+	s.registerSSO(api, []string{"Single sign-on"})
 	s.registerAccessTokens(api)
 }
 
@@ -154,6 +167,9 @@ type Workspace struct {
 	Name      string    `json:"name" doc:"Its name, as people see it." example:"Acme Supply"`
 	Role      auth.Role `json:"role" enum:"owner,admin,member" doc:"The caller's role in it." example:"owner"`
 	CreatedAt time.Time `json:"created_at" doc:"When it was created, in UTC." example:"2026-12-08T09:30:00Z"`
+	// SSORequired says the app sends a member signed in any other way to the workspace's single sign-on: everything
+	// under the workspace answers them 403 until they sign in through it.
+	SSORequired bool `json:"sso_required" doc:"Whether the workspace requires its members to sign in through its single sign-on: until they have, in the last 24 hours, everything in it answers 403." example:"false"`
 	// Plan is absent where the installation doesn't bill.
 	Plan *WorkspacePlan `json:"plan,omitempty" required:"false" doc:"Its plan, where the installation bills; absent where it doesn't, and every workspace is unlimited."`
 }
@@ -205,7 +221,7 @@ var reserved = []string{
 	"webmail",
 	// The sites' pages and files: the signed-in product's, and the public site's.
 	"about", "account", "accounts", "admin", "auth", "billing", "blog", "dashboard", "help", "home", "login", "logout",
-	"new", "oauth", "settings", "sign-in", "sign-out", "sign-up", "signin", "signup", "support", "workspaces",
+	"new", "oauth", "settings", "sso", "callback", "sign-in", "sign-out", "sign-up", "signin", "signup", "support", "workspaces",
 	"invitations", "livez", "readyz", "healthz", "ingest", "brand", "icon", "icons", "apple-icon", "opengraph-image",
 	"terms", "privacy", "security", "legal", "cookies", "pricing", "contact", "careers", "press", "changelog", "cloud",
 	"open-source", "platform",
@@ -306,7 +322,8 @@ func (s *Service) listWorkspaces(ctx context.Context, in *listWorkspacesInput) (
 	out := make([]Workspace, 0, len(rows)) // an empty list is [], never null
 	for _, r := range rows {
 		out = append(out, Workspace{ID: r.ID.String(), Slug: r.Slug, Name: r.Name, Role: auth.Role(r.Role),
-			CreatedAt: r.CreatedAt.UTC(), Plan: s.planOf(r.Plan, r.PlanStatus, r.Complimentary)})
+			CreatedAt: r.CreatedAt.UTC(), Plan: s.planOf(r.Plan, r.PlanStatus, r.Complimentary),
+			SSORequired: r.SsoRequired})
 	}
 	return &listWorkspacesOutput{Link: link, Body: out}, nil
 }
@@ -331,5 +348,5 @@ func (s *Service) getWorkspace(ctx context.Context, _ *workspaceInput) (*workspa
 	}
 	return &workspaceOutput{Body: Workspace{ID: row.ID.String(), Slug: row.Slug, Name: row.Name,
 		Role: auth.Role(row.Role), CreatedAt: row.CreatedAt.UTC(),
-		Plan: s.planOf(row.Plan, row.PlanStatus, row.Complimentary)}}, nil
+		Plan: s.planOf(row.Plan, row.PlanStatus, row.Complimentary), SSORequired: row.SsoRequired}}, nil
 }
