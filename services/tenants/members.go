@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/flagon-io/harbinger/internal/auth"
+	tenantsclient "github.com/flagon-io/harbinger/services/tenants/client"
 
 	"github.com/flagon-io/harbinger/internal/database"
 	"github.com/flagon-io/harbinger/internal/httpapi"
@@ -196,6 +197,9 @@ func (s *Service) updateMember(ctx context.Context, in *updateMemberInput) (*mem
 		if row, err = q.SetRole(ctx, store.SetRoleParams{UserID: target, Role: string(to)}); err != nil || from == to {
 			return err
 		}
+		if err := s.memberRoleChanged(ctx, tx, target, string(to), string(from)); err != nil {
+			return err
+		}
 		// Making someone an owner is the first of transferring ownership's two steps, and the one that hands it on.
 		action := securitylog.MemberRoleChanged
 		if to == auth.RoleOwner {
@@ -253,8 +257,13 @@ func (s *Service) deleteMember(ctx context.Context, in *MemberPath) (*struct{}, 
 		}
 		e := securitylog.Event{Action: securitylog.MemberRemoved,
 			Subjects: map[string]uuid.UUID{"member_id": target}}.By(p)
+		reason := tenantsclient.ReasonRemoved
 		if target == user {
 			e.Action = securitylog.MemberLeft
+			reason = tenantsclient.ReasonLeft
+		}
+		if err := s.memberRemoved(ctx, tx, target, current.Role, reason); err != nil {
+			return err
 		}
 		return record(ctx, tx, caller.Workspace, e, target)
 	})
