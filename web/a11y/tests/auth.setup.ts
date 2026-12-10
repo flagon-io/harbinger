@@ -11,6 +11,8 @@ import { visit } from "../lib/streamed.ts";
 // reuses the session the API gave them: signing in for each would soon meet the API's limit on passwords tried for one
 // address. The member is the seeded owner of Northwind Supply, the invitee the seeded account new to Harbinger
 // (internal/seed), both seeded into the run's own database, made empty as it started (playwright.config.ts): nothing
+// is left from an earlier run, so the token, the team, the catalog item, the resource and its booking and the
+// invitation below are always made, never looked for.
 // is left from an earlier run, so the token, the team, the catalog item and the invitation below are always made,
 // never looked for.
 export const member = { email: "sam@harbinger.test", password: "sam-seeded-harbinger" };
@@ -64,6 +66,21 @@ setup("the member signs in, has things to show, and invites the invitee, who sig
   await newItem.getByLabel("Price", { exact: true }).fill("125");
   await newItem.getByRole("button", { name: "Add item" }).click();
   await page.waitForURL((url) => /^\/[^/]+\/catalog\/item_[0-9a-z]{26}$/.test(url.pathname));
+
+  // And a resource's: added through the Add resource dialog, which goes on to its page. Then a booking of it, through
+  // the board's Book time dialog, so the board has a row and a block to show.
+  await visit(page, `${origins.app}/${workspace}/schedule/resources`);
+  await page.getByRole("button", { name: "Add resource" }).click();
+  const newResource = page.getByRole("dialog", { name: "Add resource" });
+  await newResource.getByLabel("Name").fill("Service van");
+  await newResource.getByRole("button", { name: "Add resource" }).click();
+  await page.waitForURL((url) => /^\/[^/]+\/schedule\/resources\/resource_[0-9a-z]{26}$/.test(url.pathname));
+  await visit(page, `${origins.app}/${workspace}/schedule`);
+  await page.getByRole("button", { name: "Book time" }).click();
+  const bookTime = page.getByRole("dialog", { name: "Book time" });
+  await bookTime.getByLabel("Title").fill("Accessibility review");
+  await bookTime.getByRole("button", { name: "Book", exact: true }).click();
+  await expect(bookTime).toBeHidden();
 
   // An invitation's page needs an invitation: the member sends the invitee one through the dialog. The list names it
   // by the address, or by the invitee's name, as they have an account; its ID is the row's title's.

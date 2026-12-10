@@ -214,6 +214,21 @@ export const productRoutes: Record<string, Say> = {
   ],
   // The item the member adds as they sign in (auth.setup.ts): nothing seeds one.
   "/[workspace]/catalog/[item]": visit(`/${workspace}/catalog/[item]`, "member", { from: `/${workspace}/catalog` }),
+  // Today's board, with the resource and the booking the member makes as they sign in (auth.setup.ts), and with the
+  // Book time dialog open over it.
+  "/[workspace]/schedule": [
+    { path: `/${workspace}/schedule`, as: "member" },
+    { path: `/${workspace}/schedule`, as: "member", state: "booking time", open: "Book time" },
+  ],
+  // And with the Add resource dialog open over it.
+  "/[workspace]/schedule/resources": [
+    { path: `/${workspace}/schedule/resources`, as: "member" },
+    { path: `/${workspace}/schedule/resources`, as: "member", state: "adding a resource", open: "Add resource" },
+  ],
+  // The resource the member adds as they sign in (auth.setup.ts): nothing seeds one.
+  "/[workspace]/schedule/resources/[resource]": visit(`/${workspace}/schedule/resources/[resource]`, "member", {
+    from: `/${workspace}/schedule/resources`,
+  }),
   // For its owner, the member, whose invitation at sign-in (auth.setup.ts) is in it.
   "/[workspace]/settings/security-log": visit(`/${workspace}/settings/security-log`, "member"),
   // Its exports and imports, for its owner, the member: none yet, so the button to export and the archive chooser.

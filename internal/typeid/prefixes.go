@@ -53,6 +53,8 @@ type (
 	importJob     struct{}
 	legalHold     struct{}
 	item          struct{}
+	resource      struct{}
+	booking       struct{}
 	agreement     struct{}
 	visit         struct{}
 	visitEvent    struct{}
@@ -105,6 +107,8 @@ func (export) prefix() string        { return "export" }
 func (importJob) prefix() string     { return "import" }
 func (legalHold) prefix() string     { return "hold" }
 func (item) prefix() string          { return "item" }
+func (resource) prefix() string      { return "resource" }
+func (booking) prefix() string       { return "booking" }
 func (agreement) prefix() string     { return "agreement" }
 func (visit) prefix() string         { return "visit" }
 func (visitEvent) prefix() string    { return "visitevent" }
@@ -205,6 +209,10 @@ type (
 	LegalHoldID = ID[legalHold]
 	// ItemID is an ID starting item_.
 	ItemID = ID[item]
+	// ResourceID is an ID starting resource_.
+	ResourceID = ID[resource]
+	// BookingID is an ID starting booking_.
+	BookingID = ID[booking]
 	// AgreementID is an ID starting agreement_.
 	AgreementID = ID[agreement]
 	// VisitID is an ID starting visit_.
@@ -268,6 +276,8 @@ var Types = []Type{
 	{"import", "A workspace's import: an export's archive, checked, then applied to it, and undone if need be."},
 	{"hold", "A workspace's legal hold: what it keeps past its retention."},
 	{"item", "An item in a workspace's catalog: a service it performs or a product it supplies."},
+	{"resource", "Something a workspace books: a member, such as a technician, or equipment or a room."},
+	{"booking", "Time booked on a resource, from a local start to a local end in a zone."},
 	{"agreement", "A service agreement: recurring work for a customer at a place, at a price."},
 	{"visit", "A visit made from a service agreement: one occurrence of its recurrence."},
 	{"visitevent", "Something recorded at a visit, appended and never edited: a start, a completion, a note."},

@@ -94,6 +94,12 @@ const (
 	// (services/catalog).
 	CatalogItemsRead  = "catalog-items:read"
 	CatalogItemsWrite = "catalog-items:write"
+	// ResourcesRead and ResourcesWrite are what a workspace books, and when each is open (services/scheduling).
+	ResourcesRead  = "resources:read"
+	ResourcesWrite = "resources:write"
+	// BookingsRead and BookingsWrite are the time booked on them, and the open slots left (services/scheduling).
+	BookingsRead  = "bookings:read"
+	BookingsWrite = "bookings:write"
 )
 
 // tokens are the kinds that may hold what a person may hand a token: a session, which holds everything, and the
@@ -163,6 +169,14 @@ var catalog = []Scope{
 		Level: LevelWorkspace, Kinds: workspaceTokens},
 	{Name: CatalogItemsWrite, Description: "Add and change the services and products in a workspace's catalog, " +
 		"their prices included.", Level: LevelWorkspace, Kinds: workspaceTokens},
+	{Name: ResourcesRead, Description: "Read what a workspace books, its technicians among them, and their working " +
+		"hours.", Level: LevelWorkspace, Kinds: workspaceTokens},
+	{Name: ResourcesWrite, Description: "Add and change what a workspace books, and their working hours.",
+		Level: LevelWorkspace, Kinds: workspaceTokens},
+	{Name: BookingsRead, Description: "Read the time booked in a workspace's schedule, and find open slots.",
+		Level: LevelWorkspace, Kinds: workspaceTokens},
+	{Name: BookingsWrite, Description: "Book, move and cancel time in a workspace's schedule.",
+		Level: LevelWorkspace, Kinds: workspaceTokens},
 	{Name: AgreementsRead, Description: "Read a workspace's service agreements, the visits they make and what was " +
 		"recorded at each.", Level: LevelWorkspace, Kinds: tokens},
 	{Name: AgreementsWrite, Description: "Make, change, pause and cancel a workspace's service agreements, plan " +

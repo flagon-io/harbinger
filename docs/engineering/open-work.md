@@ -141,6 +141,29 @@ its first use:
 
 **Waits on:** objects and fields, and tenants' entities.
 
+### Scheduling's depth
+
+[Scheduling](../../services/scheduling/README.md) has resources with a working calendar, bookings no race can double
+book, and open slots. Left for after its first use:
+
+- **Calendars in the places service**: a resource's calendar is its own today, whole. Layering (the workspace's, a
+  location's, an area's, then the resource's), holiday sets and disruptions come with
+  [places](time-place-money.md#calendars-per-place-disruptions-and-place-rules); the calendar's JSON is already that
+  design's, so the move is additive.
+- **The workspace's zone**: a booking takes its zone from the request, and the app uses the resource's. A workspace's
+  own zone, set when it's made, comes with tenants.
+- **Recomputing future bookings when a zone's rules change**: the fingerprint at startup and the job, as
+  [one zone database](time-place-money.md#one-zone-database) designs. `ZONEINFO` in the image is that design's too;
+  the binary carries `time/tzdata` meanwhile.
+- **Capacity and several resources per booking** (a crew, a room and its projector), buffers between bookings, travel
+  time between places, and arrival windows apart from the slot.
+- **A member's own resource**: `user_id` isn't checked against the workspace's members yet; tenants' client will.
+- **Permissions**: any member may book anyone, until object permissions land.
+- **Recurrence** (`internal/recurrence`) for series of bookings, with overrides.
+- **Internal calls' errors**: a 409 to the client is "already booked" whatever the reason, an ID taken included.
+
+**Waits on:** places, tenants' zone, objects and fields.
+
 ### The enterprise hooks
 
 What [Not now, never precluded](../product/core-and-apps.md#not-now-never-precluded) asks the foundation to keep:
