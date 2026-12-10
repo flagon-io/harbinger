@@ -603,7 +603,7 @@ limit), by members, roles, teams or a manager, in sequence or together, from the
 - **Needed by:** the suite (discounts), field service (estimates), operations (purchase orders, invoices, expenses),
   journeys (content before it's sent), placement (time, approved by the organization), the CRM. Every plan includes it ([Pricing](pricing.md)).
 - **In Harbinger:** `automation`; a stage or an action waits on it.
-- **Status:** New.
+- **Status:** Planned ([approvals](../engineering/approvals.md)).
 - **With budgets,** in wave 5: rules by amount, department, category and risk, and budget commitments checked before
   anything is spent. Core, because Purchasing, Access's requests, Help desk's service catalog and Agreements all need
   them.
