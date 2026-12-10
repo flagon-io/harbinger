@@ -580,7 +580,7 @@ app's action or a URL; an AI step.
   keys, each run on the version of the workflow it started with. A workflow acts as a principal of its own, with the
   permissions its owner gave it, and its steps call operations through the edge, as MCP tools do. Runs are metered,
   and concurrency is per plan ([Pricing](pricing.md#where-the-plans-differ)).
-- **Status:** New.
+- **Status:** Planned ([workflows and automation](../engineering/workflows.md)).
 - **On employees' events,** in wave 5 with Employees: joiner, mover and leaver journeys, whose steps run across apps
   and connectors (accounts opened and closed, devices issued, equipment returned).
 - **Hard questions:** one engine for both workflows and journeys (recommended below). Loops: a workflow changing the
