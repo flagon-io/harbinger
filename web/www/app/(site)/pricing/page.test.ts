@@ -89,12 +89,19 @@ test("the hero's card is both plans, side by side, each by its heading and with 
   assert.match(columns[1], new RegExp(`A \\$${defaultSpendCapUsd} spend cap from the start, yours to change`));
 });
 
-test("the hero says every feature is on both plans, and under them the allowance once, every amount the catalog's", () => {
+test("the hero says every feature is on both plans, and under it the allowance once, every amount the catalog's", () => {
   const hero = html.slice(0, html.indexOf('id="plans"'));
   assert.equal(hero.match(/The same allowance on both/g)?.length, 1);
+  // Outside the card, under the hero's words and card both: after the plans' list ends.
+  const card = hero.indexOf('aria-label="The two plans"');
+  const allowance = hero.indexOf("The same allowance on both");
+  assert.ok(
+    allowance > hero.indexOf("</ul>", hero.indexOf("Start on pay as you go", card)),
+    "the allowance follows the card",
+  );
   for (const a of freeAllowance) {
-    assert.equal(hero.split(`>${a.name}</span>`).length - 1, 1, `${a.name} once`);
-    assert.ok(hero.includes(`>${a.amount}</span>`), `${a.name}: ${a.amount}`);
+    assert.equal(hero.split(`>${a.name}</dt>`).length - 1, 1, `${a.name} once`);
+    assert.ok(hero.includes(`>${a.amount}</dd>`), `${a.name}: ${a.amount}`);
   }
   assert.match(hero, /<h1[^>]*>Two plans\. Every feature\.<\/h1>/);
 });

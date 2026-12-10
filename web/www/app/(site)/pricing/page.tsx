@@ -217,12 +217,12 @@ const cell = "h-auto px-3 py-3 align-top whitespace-normal md:px-4";
 
 /**
  * The hero's card: both plans side by side (stacked on a phone), each a heading, its price and what it is, with its own
- * way to start; under them, once, the allowance both get. A list of the two plans, so a screen reader hears two, and
- * each by its heading.
+ * way to start. A list of the two plans, so a screen reader hears two, and each by its heading. The allowance both get
+ * is the hero's foot (Allowance), not the card's, so the card stays about as tall as the words beside it.
  */
 function PlanCard() {
   return (
-    <div className="dark flex flex-col gap-6 rounded-2xl bg-card p-6 text-card-foreground scheme-dark md:p-8">
+    <div className="dark rounded-2xl bg-card p-6 text-card-foreground scheme-dark md:p-8">
       <ul aria-label="The two plans" className="grid gap-6 sm:grid-cols-2 sm:gap-0">
         {plans.map((plan) => (
           <li
@@ -251,19 +251,28 @@ function PlanCard() {
           </li>
         ))}
       </ul>
-      <div className="flex flex-col gap-3 border-t pt-5">
-        <h2 className="text-xs font-bold tracking-widest text-muted-foreground uppercase">
-          The same allowance on both, every month
-        </h2>
-        <ul className="grid gap-x-6 text-sm sm:grid-cols-2 lg:grid-cols-1">
-          {freeAllowance.map((a) => (
-            <li key={a.name} className="flex justify-between gap-4 border-b py-2">
-              <span className="text-muted-foreground">{a.name}</span>
-              <span className="text-right font-mono">{a.amount}</span>
-            </li>
-          ))}
-        </ul>
-      </div>
+    </div>
+  );
+}
+
+/**
+ * Under the hero, the page's full width: the allowance both plans get, once, as a row of figures (two to a row on a
+ * phone, four on a tablet, all seven on a desktop), each its amount over its name.
+ */
+function Allowance() {
+  return (
+    <div className="flex flex-col gap-4 border-t-2 pt-6">
+      <h2 className="text-xs font-bold tracking-widest text-muted-foreground uppercase">
+        The same allowance on both, every month
+      </h2>
+      <dl className="grid grid-cols-2 gap-x-6 gap-y-5 sm:grid-cols-4 lg:grid-cols-7">
+        {freeAllowance.map((a) => (
+          <div key={a.name} className="flex flex-col gap-1">
+            <dt className="order-last text-sm text-muted-foreground">{a.name}</dt>
+            <dd className="font-mono font-medium text-pretty">{a.amount}</dd>
+          </div>
+        ))}
+      </dl>
     </div>
   );
 }
@@ -276,7 +285,7 @@ export default function Pricing() {
         title="Two plans. Every feature."
         lede={`Free up to a ceiling, or $${monthlyMinimumUsd} a month in usage credit past it. Both get the same allowance and every feature; past the allowance, you pay for what you use, never per seat.`}
         aside={<PlanCard />}
-        tallAside
+        foot={<Allowance />}
       >
         <AppLink path={signup} className={cta()}>
           Make a workspace
