@@ -91,7 +91,8 @@ var WorkspaceMemberRemoved = events.Type[MemberRemoved]{Name: "workspace.member.
 // EventTypes are every type of event tenants records.
 func EventTypes() []events.Declaration {
 	return []events.Declaration{WorkspaceCreated.Declared(), WorkspaceUpdated.Declared(),
-		WorkspaceMemberAdded.Declared(), WorkspaceMemberRoleChanged.Declared(), WorkspaceMemberRemoved.Declared()}
+		WorkspaceDeleted.Declared(), WorkspaceMemberAdded.Declared(), WorkspaceMemberRoleChanged.Declared(),
+		WorkspaceMemberRemoved.Declared()}
 }
 
 // Events is tenants' log, as a follower reads it, through this client: in process, or remote over TENANTS_URL.

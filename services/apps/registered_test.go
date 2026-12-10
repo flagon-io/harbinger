@@ -23,7 +23,9 @@ import (
 	"github.com/flagon-io/harbinger/internal/mail"
 	"github.com/flagon-io/harbinger/internal/migrate"
 	"github.com/flagon-io/harbinger/internal/scope"
+	"github.com/flagon-io/harbinger/internal/secretbox"
 	"github.com/flagon-io/harbinger/internal/securitylog"
+	"github.com/flagon-io/harbinger/internal/signing"
 	"github.com/flagon-io/harbinger/internal/tenancy"
 	"github.com/flagon-io/harbinger/internal/typeid"
 	tenantsclient "github.com/flagon-io/harbinger/services/tenants/client"
@@ -101,6 +103,9 @@ type devs struct {
 	mux    *http.ServeMux
 	pool   *pgxpool.Pool
 	roster *devRoster
+	svc    *Service
+	// apps answers calls to apps' tools, as the apps registered would (tools_test.go).
+	apps *toolApps
 	// letters is what each person was emailed.
 	letters *letters
 	// Two workspaces: alice owns acme, carol is a member there; bob owns globex, dave is a member there.
@@ -112,7 +117,7 @@ func newDevs(t *testing.T) *devs {
 	t.Helper()
 	pool := databasetest.Open(t, migrate.Source{Schema: Name, FS: New(nil).Migrations()}, securitylog.Source())
 	r := &devRoster{roles: map[[2]uuid.UUID]auth.Role{}}
-	d := &devs{t: t, mux: http.NewServeMux(), pool: pool, roster: r, letters: &letters{},
+	d := &devs{t: t, mux: http.NewServeMux(), pool: pool, roster: r, letters: &letters{}, apps: &toolApps{},
 		acme: databasetest.NewTenant(), globex: databasetest.NewTenant(), alice: uuid.NewV7(), bob: uuid.NewV7(),
 		carol: uuid.NewV7(), dave: uuid.NewV7()}
 	r.names = map[uuid.UUID]string{d.acme: "Acme Supply", d.globex: "Globex"}
@@ -121,9 +126,11 @@ func newDevs(t *testing.T) *devs {
 	r.set(d.bob, d.globex, auth.RoleOwner)
 	r.set(d.dave, d.globex, auth.RoleMember)
 	svc := New(pool).WithFetcher(newDocuments(t)).WithPublicURL(testAPI, testMCP, testSites).
-		WithPeople(r, d.letters).WithLayout(mail.PreviewLayout)
+		WithPeople(r, d.letters).WithLayout(mail.PreviewLayout).WithSigner(signing.New(secretbox.Ephemeral())).
+		WithPoster(d.apps)
 	svc.Register(httpapi.New(d.mux, testAPI, testSites))
 	svc.Routes(d.mux)
+	d.svc = svc
 	return d
 }
 
@@ -330,7 +337,7 @@ func TestRegisteringChecks(t *testing.T) {
 		{"a person's scope for an installation", map[string]any{"installation_scopes": []map[string]string{
 			{"name": "user:read", "reason": "r"}}}, "installation_scopes.0.name"},
 		{"a scope that isn't", map[string]any{"installation_scopes": []map[string]string{
-			{"name": "deals:read", "reason": "r"}}}, "installation_scopes.0.name"},
+			{"name": "nothing:read", "reason": "r"}}}, "installation_scopes.0.name"},
 		{"no reason", map[string]any{"installation_scopes": []map[string]string{
 			{"name": "members:read", "reason": " "}}}, "installation_scopes.0.reason"},
 		{"a webhook on an address", map[string]any{"webhook_url": "https://10.0.0.1/hooks"}, "webhook_url"},

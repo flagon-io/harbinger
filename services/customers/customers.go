@@ -21,6 +21,7 @@ import (
 	"errors"
 	"io/fs"
 	"log/slog"
+	"math"
 	"net/http"
 	"regexp"
 	"strconv"
@@ -39,6 +40,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/export"
 	"github.com/flagon-io/harbinger/internal/httpapi"
 	"github.com/flagon-io/harbinger/internal/idempotency"
+	"github.com/flagon-io/harbinger/internal/scope"
 	"github.com/flagon-io/harbinger/internal/tenancy"
 	"github.com/flagon-io/harbinger/internal/typeid"
 	contactsclient "github.com/flagon-io/harbinger/services/contacts/client"
@@ -101,8 +103,17 @@ func (s *Service) Register(api huma.API) {
 		Description: "The accounts the workspace bills, each held by a person or an organization, with its places " +
 			"and the contacts who act for it."})
 	tags := []string{"Customers"}
-	sec := auth.SessionOnly()
-	reg := func(op huma.Operation) huma.Operation { op.Tags, op.Security = tags, sec; return op }
+	// Reads take customers:read and writes customers:write; each is an MCP tool, but for the changes feeds.
+	reg := func(op huma.Operation) huma.Operation {
+		op.Tags, op.Security, op.Extensions = tags, auth.User(scope.CustomersWrite), httpapi.Tool()
+		if op.Method == http.MethodGet {
+			op.Security = auth.User(scope.CustomersRead)
+		}
+		if strings.HasSuffix(op.Path, "/changes") {
+			op.Extensions = httpapi.NotTool(httpapi.ChangesFeed)
+		}
+		return op
+	}
 	writes := func(op huma.Operation) huma.Operation { return s.keys.Accept(api, reg(op)) }
 
 	huma.Register(api, writes(huma.Operation{
@@ -154,8 +165,9 @@ func (s *Service) Register(api huma.API) {
 		OperationID: "create-place", Method: http.MethodPost, Path: places, DefaultStatus: http.StatusCreated,
 		Summary: "Add a place to a customer",
 		Description: "Adds a place where work happens for the customer: a `label`, an `address` (the country, " +
-			"ISO 3166-1 alpha-2, and at least one line are required; the rest as the country uses them) and " +
-			"`notes`, such as how to get in. Send `id`, a place TypeID you made (UUIDv7), to create it offline. " +
+			"ISO 3166-1 alpha-2, and at least one line are required; the rest as the country uses them), its " +
+			"`point` on the map (`{\"latitude\": 39.7447, \"longitude\": -75.5466}`, to six decimals) and `notes`, " +
+			"such as how to get in. Send `id`, a place TypeID you made (UUIDv7), to create it offline. " +
 			"Send an `Idempotency-Key` to retry safely.",
 	}), s.createPlace)
 	huma.Register(api, reg(huma.Operation{
@@ -177,7 +189,7 @@ func (s *Service) Register(api huma.API) {
 	huma.Register(api, writes(huma.Operation{
 		OperationID: "update-place", Method: http.MethodPatch, Path: place,
 		Summary: "Update a customer's place",
-		Description: "Changes the place's `label`, `address` (replaced whole when sent) or `notes`, as a merge " +
+		Description: "Changes the place's `label`, `address` (replaced whole when sent), `point` or `notes`, as a merge " +
 			"patch. Send `If-Match` to refuse (412) if it changed since. Send an `Idempotency-Key` to retry safely.",
 	}), s.updatePlace)
 	huma.Register(api, writes(huma.Operation{
@@ -243,12 +255,44 @@ type Address struct {
 	SortingCode       *string  `json:"sorting_code" required:"false" nullable:"true" maxLength:"20" doc:"A sorting code, where the country uses one." example:"CEDEX 7"`
 }
 
+// GeoPoint is a point on the map as the core's geo_point field keeps it: WGS 84 decimal degrees, as named fields,
+// to six decimals (about 11 cm) (docs/engineering/time-place-money.md).
+type GeoPoint struct {
+	Latitude  float64 `json:"latitude" minimum:"-90" maximum:"90" doc:"Degrees north of the equator, south negative." example:"39.744700"`
+	Longitude float64 `json:"longitude" minimum:"-180" maximum:"180" doc:"Degrees east of Greenwich, west negative." example:"-75.546600"`
+}
+
+// checkPoint checks a point is on the earth, and rounds it to six decimals.
+func checkPoint(p *GeoPoint, field string) (lng, lat *float64, err error) {
+	if p == nil {
+		return nil, nil, nil
+	}
+	if p.Latitude < -90 || p.Latitude > 90 {
+		return nil, nil, httpapi.Invalid(field+".latitude", "must be a latitude, from -90 to 90")
+	}
+	if p.Longitude < -180 || p.Longitude > 180 {
+		return nil, nil, httpapi.Invalid(field+".longitude", "must be a longitude, from -180 to 180")
+	}
+	x, y := sixDecimals(p.Longitude), sixDecimals(p.Latitude)
+	return &x, &y, nil
+}
+
+func sixDecimals(v float64) float64 { return math.Round(v*1e6) / 1e6 }
+
+func toPoint(lng, lat *float64) *GeoPoint {
+	if lng == nil || lat == nil {
+		return nil
+	}
+	return &GeoPoint{Latitude: *lat, Longitude: *lng}
+}
+
 // Place is one of a customer's places.
 type Place struct {
 	ID         typeid.PlaceID    `json:"id" doc:"The place's ID."`
 	CustomerID typeid.CustomerID `json:"customer_id" doc:"The customer it's for."`
 	Label      string            `json:"label" doc:"What the customer calls it." example:"Main office"`
 	Address    Address           `json:"address" doc:"Where it is."`
+	Point      *GeoPoint         `json:"point" doc:"Where it is on the map; null when that isn't known."`
 	Notes      *string           `json:"notes" nullable:"true" doc:"Notes for whoever goes there, or null." example:"Ring at the side door."`
 	Version    int32             `json:"version" doc:"Bumped by each change; also the ETag, for If-Match." example:"1"`
 	CreatedAt  time.Time         `json:"created_at" doc:"When it was added, in UTC." example:"2026-12-08T09:30:00Z"`
@@ -636,6 +680,7 @@ type placeBody struct {
 	ID      *typeid.PlaceID `json:"id,omitempty" required:"false" doc:"An ID you made for the place (UUIDv7), to create it offline and retry safely."`
 	Label   string          `json:"label" minLength:"1" maxLength:"100" doc:"What the customer calls it." example:"Main office"`
 	Address Address         `json:"address" doc:"Where it is."`
+	Point   *GeoPoint       `json:"point,omitempty" required:"false" doc:"Where it is on the map."`
 	Notes   *string         `json:"notes,omitempty" required:"false" maxLength:"2000" doc:"Notes for whoever goes there." example:"Ring at the side door."`
 }
 
@@ -675,9 +720,10 @@ type updatePlaceInput struct {
 	CustomerID typeid.CustomerID `path:"customerId" doc:"The customer's ID."`
 	PlaceID    typeid.PlaceID    `path:"placeId" doc:"The place's ID."`
 	Body       struct {
-		Label   httpapi.Patch[string] `json:"label" required:"false" minLength:"1" maxLength:"100" doc:"What the customer calls it; it can't be cleared." example:"Main office"`
-		Address *Address              `json:"address,omitempty" required:"false" doc:"Where it is, replaced whole; it can't be cleared."`
-		Notes   httpapi.Patch[string] `json:"notes" required:"false" maxLength:"2000" doc:"Notes for whoever goes there, or null to clear them." example:"Ring at the side door."`
+		Label   httpapi.Patch[string]   `json:"label" required:"false" minLength:"1" maxLength:"100" doc:"What the customer calls it; it can't be cleared." example:"Main office"`
+		Address *Address                `json:"address,omitempty" required:"false" doc:"Where it is, replaced whole; it can't be cleared."`
+		Point   httpapi.Patch[GeoPoint] `json:"point" required:"false" doc:"Where it is on the map, or null when that isn't known."`
+		Notes   httpapi.Patch[string]   `json:"notes" required:"false" maxLength:"2000" doc:"Notes for whoever goes there, or null to clear them." example:"Ring at the side door."`
 	} `contentType:"application/merge-patch+json"`
 }
 
@@ -716,6 +762,10 @@ func (s *Service) createPlace(ctx context.Context, in *createPlaceInput) (*place
 	if err != nil {
 		return nil, err
 	}
+	lng, lat, err := checkPoint(b.Point, "body.point")
+	if err != nil {
+		return nil, err
+	}
 	digest, err := httpapi.CreateDigest(b)
 	if err != nil {
 		return nil, err
@@ -729,8 +779,8 @@ func (s *Service) createPlace(ctx context.Context, in *createPlaceInput) (*place
 		row, err = q.CreatePlace(ctx, store.CreatePlaceParams{ID: id, CustomerID: in.CustomerID.UUID(),
 			Label: strings.TrimSpace(b.Label), Country: addr.Country, Lines: addr.Lines,
 			DependentLocality: addr.DependentLocality, Locality: addr.Locality, Region: addr.Region,
-			PostalCode: addr.PostalCode, SortingCode: addr.SortingCode, Notes: trimmed(b.Notes), CreateDigest: digest,
-			CreatedBy: actor(ctx)})
+			PostalCode: addr.PostalCode, SortingCode: addr.SortingCode, Notes: trimmed(b.Notes), Longitude: lng,
+			Latitude: lat, CreateDigest: digest, CreatedBy: actor(ctx)})
 		if errors.Is(err, pgx.ErrNoRows) {
 			existing, err := q.GetPlace(ctx, id)
 			if errors.Is(err, pgx.ErrNoRows) || (err == nil && (!bytes.Equal(existing.CreateDigest, digest) ||
@@ -831,6 +881,10 @@ func (s *Service) updatePlace(ctx context.Context, in *updatePlaceInput) (*place
 	if b.Label.Sent && b.Label.Null {
 		return nil, httpapi.Invalid("body.label", "can't be cleared")
 	}
+	lng, lat, err := checkPoint(patchValue(b.Point), "body.point")
+	if err != nil {
+		return nil, err
+	}
 	var saved store.CustomersPlace
 	err = s.write(ctx, func(q *store.Queries) error {
 		row, err := thePlace(q.LockPlace(ctx, in.PlaceID.UUID()))(in.CustomerID)
@@ -842,7 +896,8 @@ func (s *Service) updatePlace(ctx context.Context, in *updatePlaceInput) (*place
 		}
 		p := store.SavePlaceParams{ID: row.ID, Label: row.Label, Country: row.Country, Lines: row.Lines,
 			DependentLocality: row.DependentLocality, Locality: row.Locality, Region: row.Region,
-			PostalCode: row.PostalCode, SortingCode: row.SortingCode, Notes: row.Notes, UpdatedBy: actor(ctx)}
+			PostalCode: row.PostalCode, SortingCode: row.SortingCode, Notes: row.Notes, Longitude: row.Longitude,
+			Latitude: row.Latitude, UpdatedBy: actor(ctx)}
 		if b.Label.Set() {
 			p.Label = strings.TrimSpace(b.Label.Value)
 		}
@@ -856,6 +911,9 @@ func (s *Service) updatePlace(ctx context.Context, in *updatePlaceInput) (*place
 		}
 		if b.Notes.Sent {
 			p.Notes = trimmed(patchValue(b.Notes))
+		}
+		if b.Point.Sent {
+			p.Longitude, p.Latitude = lng, lat
 		}
 		saved, err = q.SavePlace(ctx, p)
 		return err
@@ -1050,8 +1108,8 @@ func toPlace(r store.CustomersPlace) Place {
 	return Place{ID: typeid.PlaceID(r.ID), CustomerID: typeid.CustomerID(r.CustomerID), Label: r.Label,
 		Address: Address{Country: r.Country, Lines: r.Lines, DependentLocality: r.DependentLocality,
 			Locality: r.Locality, Region: r.Region, PostalCode: r.PostalCode, SortingCode: r.SortingCode},
-		Notes: r.Notes, Version: r.Version, CreatedAt: r.CreatedAt.UTC(), UpdatedAt: r.UpdatedAt.UTC(),
-		CreatedBy: userID(r.CreatedBy), UpdatedBy: userID(r.UpdatedBy), DeletedAt: deletedAt(r.DeletedAt)}
+		Point: toPoint(r.Longitude, r.Latitude), Notes: r.Notes, Version: r.Version, CreatedAt: r.CreatedAt.UTC(),
+		UpdatedAt: r.UpdatedAt.UTC(), CreatedBy: userID(r.CreatedBy), UpdatedBy: userID(r.UpdatedBy), DeletedAt: deletedAt(r.DeletedAt)}
 }
 
 func toRole(r store.CustomersRole) CustomerRole {
@@ -1216,10 +1274,14 @@ func clientPlace(p store.CustomersPlace) customersclient.Place {
 		}
 		return *v
 	}
-	return customersclient.Place{ID: typeid.PlaceID(p.ID), Customer: typeid.CustomerID(p.CustomerID), Label: p.Label,
+	out := customersclient.Place{ID: typeid.PlaceID(p.ID), Customer: typeid.CustomerID(p.CustomerID), Label: p.Label,
 		Notes: s(p.Notes), Deleted: p.DeletedAt.Valid, Address: customersclient.Address{Country: p.Country,
 			Lines: p.Lines, DependentLocality: s(p.DependentLocality), Locality: s(p.Locality), Region: s(p.Region),
 			PostalCode: s(p.PostalCode), SortingCode: s(p.SortingCode)}}
+	if p.Longitude != nil && p.Latitude != nil {
+		out.Point = &customersclient.Point{Longitude: *p.Longitude, Latitude: *p.Latitude}
+	}
+	return out
 }
 
 func answer(w http.ResponseWriter, r *http.Request, v any, err error) {

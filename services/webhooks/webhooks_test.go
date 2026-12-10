@@ -37,6 +37,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/securitylog"
 	"github.com/flagon-io/harbinger/internal/tenancy"
 	"github.com/flagon-io/harbinger/internal/typeid"
+	tenantsclient "github.com/flagon-io/harbinger/services/tenants/client"
 	"github.com/flagon-io/harbinger/services/webhooks"
 )
 
@@ -146,6 +147,7 @@ func newAPI(t *testing.T, workspaces ...uuid.UUID) *api {
 	a := &api{t: t, pool: pool, recv: newReceiver(t), clock: &clock{at: time.Now()}, user: uuid.NewV7(),
 		keys: secretbox.Ephemeral(), workspaces: workspaces}
 	a.svc = webhooks.New(pool).WithSender(a.recv).WithClock(a.clock.now).WithSecrets(a.keys).
+		WithProducers(webhooks.Producer{Types: tenantsclient.EventTypes()}).
 		WithWorkspaces(workspaces...)
 	a.mux = http.NewServeMux()
 	a.svc.Register(httpapi.New(a.mux, "", config.Sites{}))
@@ -445,7 +447,7 @@ func TestEventTypes(t *testing.T) {
 	t.Parallel()
 	ws := databasetest.NewTenant()
 	a := newAPI(t, ws)
-	for _, types := range []string{`["ping"]`, `["workspace.member.added"]`, `["nope"]`} {
+	for _, types := range []string{`["ping"]`, `["workspace.created"]`, `["nope"]`} {
 		if rec := a.do(ws, auth.RoleOwner, http.MethodPost, "/webhooks",
 			`{"url":"https://hooks.example.com/a","event_types":`+types+`}`); rec.Code != http.StatusUnprocessableEntity {
 			t.Errorf("event_types %s: %d %s", types, rec.Code, rec.Body)
@@ -454,7 +456,7 @@ func TestEventTypes(t *testing.T) {
 	rec := a.do(ws, auth.RoleOwner, http.MethodGet, "/webhook-event-types", "")
 	var catalog []webhooks.EventTypeOut
 	decode(t, rec, &catalog)
-	if rec.Code != http.StatusOK || len(catalog) != 1 || catalog[0].Name != "ping" || !catalog[0].Always ||
+	if rec.Code != http.StatusOK || len(catalog) < 2 || catalog[0].Name != "ping" || !catalog[0].Always ||
 		!strings.HasPrefix(rec.Header().Get("Cache-Control"), "public") {
 		t.Errorf("the catalog: %d %v %s", rec.Code, rec.Header(), rec.Body)
 	}
