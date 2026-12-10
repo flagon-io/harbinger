@@ -10,8 +10,8 @@ export default function CopyButtonInAFactList() {
           ["Workspace", "Acme Supply"],
           [
             "Workspace ID",
-            <span key="id" className="flex items-center gap-2">
-              <code className="font-mono">workspace_01jejw4zryfh5stagv7h6nwvvg</code>
+            <span key="id" className="flex min-w-0 items-center gap-2">
+              <code className="min-w-0 font-mono break-all">workspace_01jejw4zryfh5stagv7h6nwvvg</code>
               <CopyButton
                 value="workspace_01jejw4zryfh5stagv7h6nwvvg"
                 label="Copy the workspace ID"
