@@ -198,6 +198,21 @@
         ]
       },
       {
+        "id": "envelopes",
+        "name": "Envelopes for signature",
+        "unit": "per envelope",
+        "unitSize": 1,
+        "free": 25,
+        "markup": "platform",
+        "tiers": [
+          {
+            "upTo": null,
+            "range": "Any amount",
+            "rate": 0.5
+          }
+        ]
+      },
+      {
         "id": "email",
         "name": "Notification email",
         "unit": "per 1,000 emails",

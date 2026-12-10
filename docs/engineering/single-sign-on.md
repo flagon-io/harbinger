@@ -8,10 +8,11 @@ owner: "@syntaqx"
 reviewed: 2026-12-09
 ---
 
-A workspace that proves it owns a domain can do more for the people at it: invite them freely now, and, with single
+A workspace that proves it owns a domain can do more for the people at it: invite them freely, and, with single
 sign-on, have them sign in through the business's own identity provider. Both are free on every plan
-([Pricing](../product/pricing.md)). Verified domains are built, and checked again every day; single sign-on is
-designed here, its [decisions](#decided) made, and is [open work](open-work.md#single-sign-on).
+([Pricing](../product/pricing.md)). Verified domains are built, and checked again every day; single sign-on by OpenID
+Connect is built, as this page describes, and what's left of it, SAML and directory sync included, is
+[open work](open-work.md#single-sign-on).
 
 Both are the `tenants` service's ([`services/tenants`](../../services/tenants/README.md)), beside the workspace they
 belong to. Single sign-on also needs identity, which proves who a person is: [the sign-in](#signing-in) says which

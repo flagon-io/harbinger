@@ -689,12 +689,14 @@ preference center on the portal, and suppression lists (bounces, complaints, by 
 
 - **Needed by:** journeys and the suite above all; placement's outreach to its pool; field service's texts; the CRM;
   operations rarely.
-- **In Harbinger:** `messaging`, checked at send time, every send. A message without a purpose is refused. Changes are
-  events (`consent.changed`), so a workflow can react.
-- **Status:** New.
+- **In Harbinger:** `messaging`, checked at send time, every send, by the
+  [contact gate](#the-capabilities-that-carry-it); kept in the [consent ledger](#the-capabilities-that-carry-it), per
+  seller, with its evidence. A message without a purpose is refused. Changes are events (`consent.changed`), so a
+  workflow can react. Where rules differ by place, the strictest applies everywhere
+  ([compliance by default](#jurisdiction-rules-as-data)).
+- **Status:** New: email's consent and suppression in wave 0, the ledger in wave 1.
 - **Hard questions:** consent belongs to the endpoint, since laws attach to the address or number; a person's
-  preferences are their endpoints' together. Rules that differ by place (opting in versus opting out, quiet hours in
-  the recipient's time zone) as a workspace's policy. Marketing sent as if it were a service message.
+  preferences are their endpoints' together. Marketing sent as if it were a service message.
 
 #### Frequency caps and quiet hours
 
@@ -703,8 +705,9 @@ during the recipient's quiet hours; service messages exempt.
 
 - **Needed by:** journeys, the suite, placement (the same person reached about many openings).
 - **In Harbinger:** `messaging`, at send time, with counters per endpoint the way the rate limiter counts. A capped
-  message is an event, so a journey can branch on it.
-- **Status:** New.
+  message is held, never dropped, and is an event, so a journey can branch on it. The defaults (8 a.m. to 8 p.m., 3
+  marketing attempts per 24 hours) are [on until a workspace tightens them](#on-by-default).
+- **Status:** New, waves 1 and 2 with the [contact gate](#the-capabilities-that-carry-it).
 
 ### Audiences
 
@@ -1029,6 +1032,11 @@ they proved it, and the document's hash.
 - **In Harbinger:** `files`, with `internal/template`. Signing is core and Harbinger's own: a business needs no
   separate signing tool. One that keeps its own has a connector to it, under
   [replace or integrate](#replace-or-integrate), and the signed document comes back to the record either way.
+- **Pricing:** signing works on every plan, Free included. Each month brings 25 envelopes, an envelope being one
+  document sent for signature however many sign it; past that, envelopes are metered at
+  [$0.50 each](pricing.md#platform-rates) on pay as you go, and on Free sending pauses at the ceiling while documents
+  already signed stay readable and exportable. No per-seat fee: every signer, the audit trail, templates and the API
+  are included.
 - **Status:** New.
 - **Hard questions:** how PDFs are drawn (fidelity against what it costs to run). What a signature proves, place by
   place.
@@ -1039,8 +1047,9 @@ they proved it, and the document's hash.
 
 Import a spreadsheet into any object: map columns (and keep the mapping), convert by field type, match on a unique
 field or external ID (create, update or skip), try it first with a report of every error, bring related records in
-together, undo it. Export any view, or a whole workspace (records, files, definitions) in open formats. Export is
-always free ([our promises](pricing.md#our-promises)).
+together, undo it. Export any view, or a whole workspace (records, files, definitions) in open formats. Export and
+switching to another provider are always free and self-serve ([our promises](pricing.md#our-promises)), as the EU
+Data Act asks.
 
 - **Needed by:** all six: nobody starts on Harbinger with nothing.
 - **In Harbinger:** `records` runs imports and exports as jobs; each object's owner answers a bulk upsert and a paged
@@ -1182,7 +1191,8 @@ words and [by meaning](#search-by-meaning-and-matching), filtered by permission.
 
 - **Needed by:** all six; placement's matching and its reading of documents run on it.
 - **In Harbinger:** the MCP server (Built); a new `ai` service for models, embeddings, metering and the workspace's
-  policy.
+  policy. An agent that talks with people says it's AI, and each automated decision is recorded for review
+  ([AI disclosure and the decision log](#the-capabilities-that-carry-it)).
 - **Status:** MCP Built; the rest New.
 - **Hard questions:** text in a record is data, never instructions, and tool calls stay inside scopes and approvals
   whatever a prompt says. An agent's own identity (an installation's bot, an OAuth app, or a kind of its own). A
@@ -1190,17 +1200,17 @@ words and [by meaning](#search-by-meaning-and-matching), filtered by permission.
 
 ### Audit and compliance
 
-| Capability                                                                            | Status                                                                                  |
-| ------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| The security log: access, grants, membership                                          | Built ([the security log](../engineering/apps.md#the-security-log))                     |
-| The record audit trail: every change, field by field                                  | New ([history and versions](#history-and-versions))                                     |
-| Retention per object (delete or anonymize after a time), and legal hold               | New; audit history past 90 days is metered ([Pricing](pricing.md#platform-rates))       |
-| Requests about a person's data: find, export, erase or anonymize, across every module | New                                                                                     |
-| Purging a deleted workspace from every service                                        | Planned ([workspace settings](../engineering/workspaces.md#workspace-settings))         |
-| Data residency: a workspace's data in a region                                        | Planned as cells ([tenancy](../engineering/architecture.md#tenancy)); sold as Retention |
-| Backups and point-in-time restore by plan                                             | Planned ([Billing](../engineering/go-live.md#billing))                                  |
-| Support access: just in time, approved by the customer, every read logged             | Planned ([viewing a workspace](../engineering/operators.md#viewing-a-workspace))        |
-| The security log streamed to a business's own security monitoring                     | New, wave 5                                                                             |
+| Capability                                                                            | Status                                                                                                                                                  |
+| ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The security log: access, grants, membership                                          | Built ([the security log](../engineering/apps.md#the-security-log))                                                                                     |
+| The record audit trail: every change, field by field                                  | New ([history and versions](#history-and-versions))                                                                                                     |
+| Retention per object (delete or anonymize after a time), and legal hold               | New, waves 0–1 ([compliance by default](#the-capabilities-that-carry-it)); audit history past 90 days is metered ([Pricing](pricing.md#platform-rates)) |
+| Requests about a person's data: find, export, erase or anonymize, across every module | New, wave 1 ([privacy requests](#the-capabilities-that-carry-it))                                                                                       |
+| Purging a deleted workspace from every service                                        | Planned ([workspace settings](../engineering/workspaces.md#workspace-settings))                                                                         |
+| Data residency: a workspace's data in a region                                        | Planned as cells ([tenancy](../engineering/architecture.md#tenancy)); sold as Retention                                                                 |
+| Backups and point-in-time restore by plan                                             | Planned ([Billing](../engineering/go-live.md#billing))                                                                                                  |
+| Support access: just in time, approved by the customer, every read logged             | Planned ([viewing a workspace](../engineering/operators.md#viewing-a-workspace))                                                                        |
+| The security log streamed to a business's own security monitoring                     | New, wave 5                                                                                                                                             |
 
 - **Needed by:** all six; operations and field service carry the most rules, and placement the most personal data: a
   large pool of people, each of whom may ask to be erased or be kept only so long.
@@ -1210,7 +1220,7 @@ words and [by meaning](#search-by-meaning-and-matching), filtered by permission.
   backups (it expires with the backup window). Global services, identity's included, beside regional data.
 
 **Regulated records.** A record type of the core's for what a business must keep and report to a regulator: the
-materials a technician applied, refrigerant added and recovered, an inspection's findings. One type serves them all:
+materials a technician applied, regulated materials added to or recovered from equipment, an inspection's findings. One type serves them all:
 
 - **Append-only**: a correction is an amendment that points at what it corrects, never an edit.
 - **Snapshots at the time:** the license, the product's label and the like are copied into the record as they stood
@@ -1218,11 +1228,113 @@ materials a technician applied, refrigerant added and recovered, an inspection's
 - **Two clocks:** the device's time, when the work was done (offline included), and the server's, when it arrived.
 - **Filings reproducible:** a report to a regulator is generated from the records as of a date, can be generated
   again identically, and keeps its filed status (drafted, filed, accepted, rejected).
+- **Rules by place:** which records a jurisdiction requires, its report formats and how long each is kept are
+  [rules as data](#jurisdiction-rules-as-data).
 - **Status:** New, for wave 3 with field service.
 
-**Jurisdictions as data.** What differs by place (which records a jurisdiction requires, its report formats, how long
-each is kept) is versioned configuration, dated and updatable without a release, as payroll's rules are
-([Core and apps](core-and-apps.md#people-and-work)); taking on a new place is data, never code. New, for wave 3.
+### Compliance by default
+
+Every business on Harbinger is compliant by default. The controls the law asks for exist in the core, are on from a
+workspace's first day, and are enforced at the chokepoints every module, workflow, app and agent passes through, so
+none can forget them. **A workspace may tighten a default, never loosen it.** The design was checked against the law
+on 2026-12-09.
+
+#### On by default
+
+- **Marketing texts, and calls by AI or a prerecorded voice, only with written consent**, recorded, that names the
+  brand sending them.
+- **Marketing between 8 a.m. and 8 p.m.** in the recipient's local time.
+- **At most 3 marketing attempts per 24 hours** to one person, across all of a workspace's numbers.
+- **STOP to a marketing message revokes all marketing.**
+- **Marketing email carries an unsubscribe link, a postal address and a one-click unsubscribe header**, as CAN-SPAM
+  and RFC 8058 ask.
+- **Public pages honor Global Privacy Control**, and load no third-party tags, session replay or pixels before consent.
+- **AI says it's AI, and recorded calls are announced.**
+- **An advertised price includes every mandatory fee.**
+- **Cancellation from any channel**, and renewal notices generated from the rules.
+- **Retention minimums and legal hold.**
+- **Templates that meet WCAG 2.2 AA.**
+
+The windows for informational messages are configurable. Every change to a default logs who made it and why.
+
+#### What Harbinger never does
+
+- Sends marketing without consent naming the seller.
+- Moves opt-in lists between workspaces.
+- Lets a workspace switch off STOP, unsubscribe, the AI disclosure or the recording notice.
+- Loads tags before consent, or ignores Global Privacy Control.
+- Uses a workspace's data for its own purposes.
+- Surcharges debit or prepaid cards, or surcharges where a state bans it.
+- Hard-codes a legal window: every one is a [rule](#jurisdiction-rules-as-data).
+- Charges for export or switching.
+- Collects biometrics in the core.
+
+#### The capabilities that carry it
+
+| Capability                         | What it carries                                                                                                                                                                                                                                                                                                                                                                            | Wave                                    |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------- |
+| The consent ledger, with evidence  | Append-only, per contact point, seller (the brand), channel and purpose. Each entry keeps the exact version of the consent text, the page or form it was given on, the time, the IP address and user agent, how it was given, and any double opt-in reply; revocations are scoped the same way. It holds [consent and subscription preferences](#consent-and-subscription-preferences).    | 1; email's consent in 0                 |
+| The outbound contact gate          | The purpose is declared on the template. Every send is checked in order: consent, then suppression and do-not-call lists, then quiet hours in the recipient's local time, then [caps](#frequency-caps-and-quiet-hours) (per number, across all numbers, per debt). A message that fails is held and checked again when released, never dropped. Every send and every skip is logged.       | 1–2                                     |
+| A consent manager for public pages | For the forms, portal and sites a workspace publishes: a banner and preference center by the visitor's jurisdiction; Global Privacy Control honored; consent passed to every tag; first-party, server-side analytics by default; third-party tags only through a gated slot; a "Do Not Sell or Share" link (CCPA) whenever a tag that shares is on; a mode for pages directed at children. | 0–1                                     |
+| Jurisdiction rules as data         | [Below](#jurisdiction-rules-as-data).                                                                                                                                                                                                                                                                                                                                                      | The engine in 0, then each wave's rules |
+| Privacy requests                   | Intake, verification, a clock per law (GDPR, CCPA and the rest), fan-out to every store and vendor holding the person's data, then suppression and deletion. In processor mode a request about a workspace's data goes to the workspace; in controller mode Harbinger answers for its own accounts.                                                                                        | 1                                       |
+| Retention and legal hold           | Per record type, a minimum and a maximum. A hold overrides deletion, and a deletion leaves a keyed hash of the contact point, so a person deleted stays suppressed.                                                                                                                                                                                                                        | 0–1                                     |
+| The agreements deadline engine     | Records the facts of a sale, computes its cancellation deadlines, holds charges until they pass, and sends the notices: the three-day cooling-off rule for sales made at a customer's home and the states' variants, rescission holds for financed work, consent to electronic records, and renewal notices with cancellation from any channel, on the [renewal clocks](#renewal-clocks).  | 2; renewal notices 3–4                  |
+| AI disclosure and the decision log | A mandatory greeting, versioned; "are you a bot?" always answered truthfully; labels on generated content; and a record of each automated decision, with review by a person.                                                                                                                                                                                                               | 1–2                                     |
+| The accessibility release gate     | WCAG 2.2 AA, checked on every pull request ([accessibility checks](../engineering/accessibility.md)).                                                                                                                                                                                                                                                                                      | Built                                   |
+| Export and switching               | A full export, self-serve and free, and moving to another provider at no charge; the EU Data Act bans switching charges from January 12, 2027 ([import and export](#import-and-export)).                                                                                                                                                                                                   | 0–1                                     |
+| The rules-update process           | An owner for each family of rules, a review every quarter, and CI that fails on a row past its review.                                                                                                                                                                                                                                                                                     | 0                                       |
+
+#### Jurisdiction rules as data
+
+What differs by place is data, never code: which records a jurisdiction requires and how long each is kept, its report
+formats, its contact windows, notice periods and cooling-off periods. Each rule is an effective-dated row with its
+source, an owner and the date it was last checked, updatable without a release; taking on a new place is data. Rules
+combine strictest-wins, and count days on business-day [calendars per place](#calendars-availability-and-scheduling).
+Every decision records the version of each rule it used, so it can be explained later. The engine lands in wave 0,
+and each wave adds the rules its apps need: contact rules in waves 1 and 2, those for
+[regulated records](#audit-and-compliance) in wave 3, and pay rules ([Core and apps](core-and-apps.md#people-and-work))
+with Time.
+
+Flagon curates the rules as an open dataset in this repository, under the MIT License. It ships with each release, the
+same for self-hosted installations and Harbinger Cloud, and a release is blocked while any row is past its review. The
+product shows each rule's last-checked date; the data is not legal advice.
+
+**Contact rules apply the strictest standard everywhere**, so one message is lawful wherever its recipient is. A rule
+applies per jurisdiction only where one standard is unworkable: renewal notice windows, cooling-off variants, pay and
+scheduling.
+
+#### Shared responsibility
+
+Harbinger guarantees that the controls exist, are on by default and are enforced; that every decision is logged with
+the version of the rule it used; that the rules carry their sources and dates; and its commitments on export,
+deletion and processing.
+
+The business stays responsible for whether a law applies to it, the truth of its consent language, its registrations
+(the do-not-call registry, registering to send texts), its permits and licenses, legal review of its own templates,
+and the outcomes of its tax, payroll and collections.
+
+#### Before launch
+
+These stay out, or behind connectors, until launch:
+
+- **First-party dunning only**: a business collecting what it's owed, never a mode for collecting others' debts.
+- **No outbound AI voice** until the consent ledger and the contact gate are in production.
+- **Connectors only** for scrubbing against the national do-not-call registry, tax, sanctions screening, employment
+  eligibility (I-9), background checks and biometrics.
+
+#### In the EU
+
+- **Harbinger is the processor** for a workspace's data, **and the controller** for its own accounts.
+- **A data processing agreement on every plan**, and a public list of subprocessors, with notice before it changes.
+- **Transfers** under Data Privacy Framework self-certification, with standard contractual clauses and a transfer
+  impact assessment as the fallback.
+- **Ready for regions**: [data residency](#audit-and-compliance) is designed in, and an EU region is built on the first
+  committed demand.
+- **Notice-and-action intake** under the DSA wherever Harbinger hosts public content.
+
+Flagon's side of this (the agreement, the list, the certification, the notices) is
+[open work](../engineering/open-work.md#compliance-paperwork).
 
 ### Language and locale
 
@@ -1267,9 +1379,9 @@ filtered to the tenant, kept by plan.
 
 #### Usage metering
 
-Records, file storage, API and MCP requests, automation runs, notification email, AI, audit history, and SMS later
-([Pricing](pricing.md)). Counted where the core already stands: the edge counts requests, `automation` runs,
-`messaging` sends, `files` bytes, `records` the directory's records. A module adds no meter of its own without a change
+Records, file storage, API and MCP requests, automation runs, notification email, envelopes for signature, AI, audit
+history, and SMS later ([Pricing](pricing.md)). Counted where the core already stands: the edge counts requests,
+`automation` runs, `messaging` sends, `files` bytes and envelopes, `records` the directory's records. A module adds no meter of its own without a change
 to pricing.
 
 - **Needed by:** Harbinger Cloud, so every workspace.
@@ -1553,8 +1665,10 @@ modules already shipped.
 
 Then, still in wave 0 and before Cloud charges anyone: two-factor authentication with passkeys, single sign-on and
 SCIM, which every plan promises; triggers, workflows, schedules and approvals; notifications to members; email, the
-first channel, with consent, suppression and templates; import and export; and the API's conventions for integration
-platforms. Three decisions are made here, because what's stored can't take them on afterwards: an
+first channel, with consent, suppression and templates; import and export, free, with switching; and the API's
+conventions for integration platforms. Compliance's foundation comes with them
+([compliance by default](#the-capabilities-that-carry-it)): the jurisdiction rules engine and the process that keeps
+its rules current, retention and legal hold begun, and the consent manager for public pages begun. Three decisions are made here, because what's stored can't take them on afterwards: an
 [entity](#the-organization) on every money record, [each workspace's own issuer](../engineering/single-sign-on.md#a-workspaces-own-issuer),
 and customers that nest ([Core and apps](core-and-apps.md#foundation-apps)).
 
@@ -1562,15 +1676,15 @@ What the later waves bring to the core, by wave. It's an order of intent, not a 
 ones before it are excellent, and connectors serve each category until its native version clears the bar
 ([integrate first](positioning.md#integrate-first-build-when-it-can-be-immaculate)).
 
-| Wave | The core and foundation apps gain                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| ---- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1    | Contacts and Customers; members' mailboxes and calendars synced, and the core's own shared calendars begun (through wave 2), and mail received at a verified domain (through wave 2); the connector framework's sync and one-click importer, and importers on it; configured apps, proven by Projects.                                                                                                                                                                                                                                                                |
-| 2    | [The vertical kit](#the-vertical-kit); [Checkout](#checkout); the catalog, invoicing and payments, scheduling and time building blocks; optionally, Harbinger as the identity provider for a workspace's other tools (its own issuer, OpenID Connect and SAML, SCIM out); the portal and external accounts; text messages with carrier registration, and voice; a tax provider; the app shell for phones.                                                                                                                                                             |
-| 3    | Renewal clocks, with Agreements, and contract extraction feeding them. What field operations needs: offline sync, by its command queue, and the native app; regulated records and jurisdictions as data; migration importers; geography and maps, with travel times from a provider; scheduling's levels 3 and 4 (arrival windows, urgent work slotted in, recurring visits planned by territory and day); the inventory building block. If placement takes the wave instead, text from files and search by meaning come here, and field operations' moves to wave 4. |
-| 4    | What placement needs: text from files and search by meaning.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| 5    | The organization, delegation and scoped security; approvals with budgets; workflows on employees' events; Access, governing who gets which connected tool; sandboxes and the preview channel; the security log streamed out; customers' own single sign-on.                                                                                                                                                                                                                                                                                                           |
-| 6    | Tracked events and segments on behavior, for Journeys; consolidation across entities; data residency (cells).                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| 7    | Segregation of duties' controls.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| Wave | The core and foundation apps gain                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| ---- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1    | Contacts and Customers; members' mailboxes and calendars synced, and the core's own shared calendars begun (through wave 2), and mail received at a verified domain (through wave 2); the connector framework's sync and one-click importer, and importers on it; configured apps, proven by Projects. For compliance: the consent ledger, the contact gate for email, privacy requests, retention and legal hold and the consent manager finished, and AI disclosure.                                                                                                                                                                   |
+| 2    | [The vertical kit](#the-vertical-kit); [Checkout](#checkout); the catalog, invoicing and payments, scheduling and time building blocks; optionally, Harbinger as the identity provider for a workspace's other tools (its own issuer, OpenID Connect and SAML, SCIM out); the portal and external accounts; text messages with carrier registration, and voice, behind the contact gate; the agreements deadline engine's cooling-off, rescission and electronic-records consent; the AI decision log; a tax provider; the app shell for phones.                                                                                         |
+| 3    | Renewal clocks, with Agreements, and contract extraction feeding them, with renewal notices from the deadline engine (through wave 4). What field operations needs: offline sync, by its command queue, and the native app; regulated records and their jurisdiction rules; migration importers; geography and maps, with travel times from a provider; scheduling's levels 3 and 4 (arrival windows, urgent work slotted in, recurring visits planned by territory and day); the inventory building block. If placement takes the wave instead, text from files and search by meaning come here, and field operations' moves to wave 4. |
+| 4    | What placement needs: text from files and search by meaning.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| 5    | The organization, delegation and scoped security; approvals with budgets; workflows on employees' events; Access, governing who gets which connected tool; sandboxes and the preview channel; the security log streamed out; customers' own single sign-on.                                                                                                                                                                                                                                                                                                                                                                              |
+| 6    | Tracked events and segments on behavior, for Journeys; consolidation across entities; data residency (cells), with an EU region sooner on the first committed demand.                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| 7    | Segregation of duties' controls.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 
 The reporting store across modules, hosted UI extensions and a business's own code come when an app first needs them,
 after the apps design's phases.
@@ -1634,11 +1748,12 @@ make a platform feel like five products, and the hardest to undo.
 ### One way to send, and consent by endpoint
 
 **Recommendation:** every message to anyone outside goes through `messaging`, with a purpose, past consent,
-suppression, frequency caps and quiet hours, checked at send time. Consent is kept per endpoint, purpose and channel,
-with its proof.
+suppression, frequency caps and quiet hours, checked at send time. Consent is kept per endpoint, seller, purpose and
+channel, with its evidence. Every legal window is a dated rule, and every decision records the rule version it used
+([compliance by default](#compliance-by-default)).
 
 **Why:** a business is liable for every message, whichever module, workflow, app or agent sent it; one module with a
-way around the check undoes the rest.
+way around the check undoes the rest. A decision stored without its rule version can't be explained afterwards.
 
 **Revisit when:** a channel's rules can't be put as a purpose and a policy.
 

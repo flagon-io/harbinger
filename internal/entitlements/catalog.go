@@ -67,7 +67,7 @@ type Limit struct {
 type Markup string
 
 const (
-	// Platform is usage of what we run: requests, records, storage, runs and audit history.
+	// Platform is usage of what we run: requests, records, storage, runs, audit history and envelopes for signature.
 	Platform Markup = "platform"
 	// PassThrough is what we resell at a markup over its provider's price: email and AI.
 	PassThrough Markup = "passThrough"
@@ -157,6 +157,11 @@ var Catalog = struct {
 				{UpTo: new(int64(100)), Range: "Up to 100M", Rate: "1"},
 				{UpTo: new(int64(1_000)), Range: "100M to 1B", Rate: "0.8"},
 				{Range: "Past 1B", Rate: "0.6"},
+			}},
+		// An envelope is one document sent for signature, however many people sign it.
+		{ID: "envelopes", Name: "Envelopes for signature", Unit: "per envelope", UnitSize: 1,
+			Allowance: "25", Markup: Platform, Tiers: []Tier{
+				{Range: "Any amount", Rate: "0.5"},
 			}},
 		{ID: "email", Name: "Notification email", Unit: "per 1,000 emails", UnitSize: 1_000,
 			Allowance: "1000", Markup: PassThrough, Tiers: []Tier{

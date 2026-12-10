@@ -46,6 +46,7 @@ test("the free allowance is the catalog's, as the page says it", () => {
     { name: "Notification email", amount: "1k a month" },
     { name: "Audit log history", amount: "90 days" },
     { name: "AI", amount: "$0.50 of model cost a month" },
+    { name: "Envelopes for signature", amount: "25 a month" },
   ]);
   assert.equal(freeAllowance[0].amount, compactCount(meter("records").free));
   assert.equal(freeAllowance[2].amount, `${compactCount(meter("requests").free)} a month`);
@@ -91,6 +92,8 @@ test("the rates are the published ones", () => {
   assert.deepEqual(rates("audit"), ["$1.00", "$0.80", "$0.60"]);
   assert.deepEqual(rates("email"), ["$1.00", "$0.80", "$0.65"]);
   assert.deepEqual(rates("ai"), ["$1.40"]);
+  assert.deepEqual(rates("envelopes"), ["$0.50"]);
+  assert.equal(meter("envelopes").markup, "platform");
   assert.equal(meter("email").markup, "passThrough");
   assert.equal(meter("ai").markup, "passThrough");
 });

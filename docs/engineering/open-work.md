@@ -127,6 +127,30 @@ integrations into the common integration platforms ([their conventions](architec
 
 **Waits on:** Checkout, and installable apps.
 
+### Compliance paperwork
+
+Flagon's side of [compliance by default](../product/universal-capabilities.md#compliance-by-default), as the
+processor for workspaces' data and the controller for its own accounts:
+
+- **A data processing agreement on every plan.** The pricing page, the docs' plans page and the terms list a DPA under
+  Assurance today (`web/www/lib/pricing.ts`); move it to every plan, and say so in
+  [our promises](../product/pricing.md#our-promises).
+- **A public subprocessor list**, with notice before a change. The privacy page's processors
+  ([/privacy](https://useharbinger.com/privacy#processors)) are where it starts.
+- **Data Privacy Framework self-certification**, with standard contractual clauses and a transfer impact assessment
+  as the fallback.
+- **The privacy notice** split into what Harbinger does as a controller and what it does as a processor.
+- **An accessibility statement** on the site, from [ACCESSIBILITY.md](../../ACCESSIBILITY.md).
+- **Registering as a platform that sends texts for many businesses** with the carriers' registry, before text messages
+  ship in wave 2.
+- **The shared-responsibility statement**, published from
+  [the line](../product/universal-capabilities.md#shared-responsibility): what Harbinger guarantees, what each business
+  answers for, and that the rules are not legal advice.
+- **Switching at no charge**, written into the terms before January 12, 2027, when the EU Data Act bans switching
+  charges.
+
+**Waits on:** nothing; legal review of each.
+
 ## Platform
 
 What [Universal capabilities](../product/universal-capabilities.md) found the core needs before its first module.
