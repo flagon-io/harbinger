@@ -37,7 +37,6 @@ export async function AccountShell({ children }: { children: ReactNode }) {
     <ResizableSidebarProvider
       defaultOpen={sidebarOpen(jar.get(SIDEBAR_COOKIE)?.value)}
       defaultWidth={parseSidebarWidth(jar.get(SIDEBAR_WIDTH_COOKIE)?.value)}
-      data-private
     >
       <SettingsSidebar
         resources={resources}

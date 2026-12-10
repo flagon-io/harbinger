@@ -56,11 +56,12 @@ export const viewport: Viewport = {
 // scripts; the theme's are ours to pass it to, and CSPProvider hands it to the components that write their own.
 //
 // Analytics start once the page is idle (@harbinger/ui/lib/analytics-react), with the settings read here as the page
-// is served.
+// is served: none when the request carries Global Privacy Control.
 export const instant = false;
 
 export default async function RootLayout({ children }: LayoutProps<"/">) {
-  const nonce = (await headers()).get(nonceHeader) ?? undefined;
+  const request = await headers();
+  const nonce = request.get(nonceHeader) ?? undefined;
   const jar = await cookies();
   const theme = chosenTheme(jar.get(themeCookieName)?.value);
   const brand = chosenBrand(jar.get(brandCookieName)?.value, process.env.APP_ENV);
@@ -76,7 +77,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
         <NavigationProgress />
         <ThemeProvider nonce={nonce} cookieDomain={cookieDomain(process.env)}>
           <CSPProvider nonce={nonce}>
-            <Analytics settings={browserAnalytics(process.env)} maskAllText={false} />
+            <Analytics settings={browserAnalytics(process.env, request)} />
             <ErrorEnvironment appEnv={process.env.APP_ENV}>{children}</ErrorEnvironment>
           </CSPProvider>
         </ThemeProvider>

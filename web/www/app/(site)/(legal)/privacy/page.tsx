@@ -26,13 +26,13 @@ const processors: readonly { name: string; does: string }[] = [
   },
   {
     name: "PostHog",
-    does: "Product analytics, error tracking and session replay, in its United States cloud, as the next section describes.",
+    does: "Product analytics and error tracking, in its United States cloud, as the analytics section describes.",
   },
 ];
 
 export default function PrivacyPolicy() {
   return (
-    <LegalPage title="Privacy Policy" updated="2026-12-09">
+    <LegalPage title="Privacy Policy" updated="2026-12-10">
       <LegalSection id="who-we-are" title="Who we are">
         <p>
           Harbinger is built and run by Flagon, Inc. This policy covers Harbinger Cloud, the product at
@@ -110,15 +110,21 @@ export default function PrivacyPolicy() {
         </p>
       </LegalSection>
 
-      <LegalSection id="analytics" title="Analytics, errors and session replay">
+      <LegalSection id="analytics" title="Analytics and errors">
         <p>
-          We use PostHog to see how Harbinger is used and to find what breaks. It&apos;s set up to learn as little about
-          you as it can:
+          We use PostHog to count how Harbinger is used and to find what breaks. It&apos;s set up to learn as little
+          about you as it can, so there&apos;s no cookie banner to answer:
         </p>
         <LegalList>
           <li>
             Nothing is stored on your device: no cookie, and nothing in your browser&apos;s storage. It runs in memory,
-            and forgets you when you leave or reload.
+            and forgets you when you leave or reload. On the site and the docs, a visit is one page load, counted and
+            never tied to another.
+          </li>
+          <li>
+            If your browser sends Global Privacy Control, nothing you do is measured: PostHog never starts in your
+            browser, and our servers send none of the events above for you. An error our servers hit is still reported,
+            so we can fix it.
           </li>
           <li>
             Your browser sends to our own domain, which passes events on. It doesn&apos;t pass on your cookies or your
@@ -130,16 +136,11 @@ export default function PrivacyPolicy() {
           </li>
           <li>
             Only the events we choose: pages viewed, signing up and in, making a workspace, accepting an invitation, and
-            errors. No recording of every click, no form contents and no heatmaps.
+            errors. No recording of your screen or your clicks, no form contents, no heatmaps and no surveys.
           </li>
           <li>
             Every address an event carries is cut to its path and any campaign tags (utm_*). Never the rest, which can
             hold a code or a token.
-          </li>
-          <li>
-            Session replay masks every input, always, and everything marked private: the sign-in and sign-up pages, the
-            product, the account menu, and every page for someone who&apos;s signed in. What it shows of the marketing
-            pages and the docs is their own text.
           </li>
         </LegalList>
       </LegalSection>

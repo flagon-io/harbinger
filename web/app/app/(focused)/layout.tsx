@@ -18,13 +18,12 @@ import { WayOut } from "./focused-header";
 // A page that's one task, start to finish, outside every sidebar: making a workspace (/new). Nothing to wander off to
 // but the way out, back to the workspace you came from or to your workspaces, and your account menu at the top
 // right, where it is on every signed-in page; the install's fine print at the foot. The frame is drawn at once, from the cookies alone; who
-// you are and your workspaces stream into it. Anyone signed out is sent to sign in by the page. Private, all of it
-// (data-private): session replay masks every word.
+// you are and your workspaces stream into it. Anyone signed out is sent to sign in by the page.
 export default async function FocusedLayout({ children }: { children: ReactNode }) {
   const jar = await cookies();
   const docs = siteUrl(process.env, "docs");
   return (
-    <div className="flex min-h-svh flex-col" data-private>
+    <div className="flex min-h-svh flex-col">
       <header className="flex h-header-row shrink-0 items-center justify-between gap-4 px-4 sm:px-6">
         <Link href="/" prefetch={false} className="flex text-2xl">
           <Wordmark markColor="var(--mark)" />

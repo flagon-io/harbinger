@@ -18,8 +18,6 @@ import { chosenTheme, themeCookieName } from "@harbinger/ui/lib/theme";
 
 import { siteMetadata } from "@harbinger/ui/lib/metadata";
 
-import { SESSION_COOKIE } from "@/lib/session";
-
 import "./globals.css";
 
 // The app's defaults (@harbinger/ui/lib/metadata), every address resolved against the app's own (APP_PUBLIC_URL):
@@ -44,11 +42,12 @@ export const viewport: Viewport = {
 // The signed-in product's root, as www's is the site's (web/www/app/layout.tsx), and for the same reasons: the brand
 // and the chosen theme on <html> from the server, so the first frame is that choice before any script runs; each page
 // rendered per request, from the top, for its Content-Security-Policy's nonce (proxy.ts), which `instant = false`
-// says; and analytics once the page is idle, every word masked in session replay for someone signed in.
+// says; and analytics once the page is idle, unless the request carries Global Privacy Control.
 export const instant = false;
 
 export default async function RootLayout({ children }: LayoutProps<"/">) {
-  const nonce = (await headers()).get(nonceHeader) ?? undefined;
+  const request = await headers();
+  const nonce = request.get(nonceHeader) ?? undefined;
   const jar = await cookies();
   const theme = chosenTheme(jar.get(themeCookieName)?.value);
   const brand = chosenBrand(jar.get(brandCookieName)?.value, process.env.APP_ENV);
@@ -64,7 +63,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
         <NavigationProgress />
         <ThemeProvider nonce={nonce} cookieDomain={cookieDomain(process.env)}>
           <CSPProvider nonce={nonce}>
-            <Analytics settings={browserAnalytics(process.env)} maskAllText={jar.has(SESSION_COOKIE)} />
+            <Analytics settings={browserAnalytics(process.env, request)} />
             <ErrorEnvironment appEnv={process.env.APP_ENV}>{children}</ErrorEnvironment>
           </CSPProvider>
         </ThemeProvider>

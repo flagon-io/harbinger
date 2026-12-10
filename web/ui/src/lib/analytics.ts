@@ -1,7 +1,7 @@
-// The browser's side of PostHog: product and web analytics, exceptions and session replay
-// (docs/engineering/observability.md). posthog-js is never in a page's first load: it's imported once the page is idle,
-// after hydration, and what's asked of it before then waits in a short queue. When analytics are off, it's never
-// imported at all, and the queue is dropped.
+// The browser's side of PostHog: product and web analytics, and exceptions (docs/engineering/observability.md).
+// posthog-js is never in a page's first load: it's imported once the page is idle, after hydration, and what's asked of
+// it before then waits in a short queue. When analytics are off, or the browser sends Global Privacy Control, it's
+// never imported at all, and the queue is dropped.
 import type { PostHog } from "posthog-js";
 
 // Types alone from @harbinger/config/analytics: what runs from it (sanitizing URLs) comes with the configuration.
@@ -41,10 +41,27 @@ export function pageviewTracker(): (pathname: string) => boolean {
 const queueLimit = 50;
 
 /**
- * One page's analytics: startAnalytics once, with the settings the server gave or null when they're off; the rest
- * whenever. load is how posthog-js and its configuration are imported, and idle when: the tests give their own.
+ * Whether the browser sends Global Privacy Control (navigator.globalPrivacyControl): the visitor opts out, and nothing
+ * of theirs is measured. The server checks the request's Sec-GPC header first (browserAnalytics); this stops a page the
+ * server served with analytics on, for a browser that says so only to scripts.
  */
-export function createAnalytics(load: () => Promise<Loaded> = loadPostHog, idle: (run: () => void) => void = whenIdle) {
+export function globalPrivacyControl(): boolean {
+  return (
+    typeof navigator !== "undefined" &&
+    (navigator as Navigator & { globalPrivacyControl?: unknown }).globalPrivacyControl === true
+  );
+}
+
+/**
+ * One page's analytics: start once, with the settings the server gave or null when they're off; the rest whenever.
+ * load is how posthog-js and its configuration are imported, idle when, and optedOut whether the browser sends Global
+ * Privacy Control: the tests give their own.
+ */
+export function createAnalytics(
+  load: () => Promise<Loaded> = loadPostHog,
+  idle: (run: () => void) => void = whenIdle,
+  optedOut: () => boolean = globalPrivacyControl,
+) {
   let state: "waiting" | "loading" | "on" | "off" = "waiting";
   let client: PostHog | null = null;
   let queue: Call[] = [];
@@ -59,10 +76,13 @@ export function createAnalytics(load: () => Promise<Loaded> = loadPostHog, idle:
   };
 
   return {
-    /** Starts PostHog once the page is idle, or, with null, stops everything for good. */
+    /**
+     * Starts PostHog once the page is idle, or, with null or Global Privacy Control, stops everything for good:
+     * posthog-js is never imported.
+     */
     start(settings: BrowserAnalytics | null, options: AnalyticsOptions) {
       if (state !== "waiting") return;
-      if (!settings) {
+      if (!settings || optedOut()) {
         state = "off";
         queue = [];
         return;

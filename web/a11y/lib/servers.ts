@@ -1,7 +1,9 @@
 // Where the scan finds the apps: the API, www, the app and the docs, each on a port of its own, away from `make dev`'s
 // (8080, 3000, 3002 and 3001), so both can run at once. A11Y_API_PORT, A11Y_WWW_PORT, A11Y_APP_PORT and
 // A11Y_DOCS_PORT move them. The docs run a second time as production would (A11Y_DOCS_PRODUCTION_PORT), for what
-// production alone hides: the team's pages.
+// production alone hides: the team's pages. The site and the app run a second time as production would too
+// (A11Y_WWW_MEASURED_PORT, A11Y_APP_MEASURED_PORT), with analytics on, for what analytics may and may not do in a
+// browser (privacy.spec.ts); the docs' second run has analytics on as well.
 import { join } from "node:path";
 
 import type { App } from "./pages.ts";
@@ -14,10 +16,22 @@ export const ports = {
   app: port("A11Y_APP_PORT", 13783),
   docs: port("A11Y_DOCS_PORT", 13781),
   docsProduction: port("A11Y_DOCS_PRODUCTION_PORT", 13782),
+  wwwMeasured: port("A11Y_WWW_MEASURED_PORT", 13784),
+  appMeasured: port("A11Y_APP_MEASURED_PORT", 13785),
 };
 
 /** The docs as production serves them: APP_ENV=production, open (not coming soon). */
 export const docsProductionOrigin = `http://127.0.0.1:${ports.docsProduction}`;
+
+/**
+ * The apps as production serves them with analytics on: their events go through each app's own /ingest to a PostHog
+ * that's a closed port, so nothing leaves the machine.
+ */
+export const measuredOrigins = {
+  www: `http://127.0.0.1:${ports.wwwMeasured}`,
+  app: `http://127.0.0.1:${ports.appMeasured}`,
+  docs: docsProductionOrigin,
+};
 
 /**
  * Each app's origin, on 127.0.0.1: a secure context, as localhost is, so the session's __Host- cookie is kept. A cookie

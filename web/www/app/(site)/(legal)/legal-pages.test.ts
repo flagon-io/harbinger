@@ -42,10 +42,11 @@ async function render(path: string): Promise<string> {
   return renderToStaticMarkup(createElement(Page));
 }
 
-// Each page, and the sections it must have, by id, in order.
+// Each page, when its text last changed, and the sections it must have, by id, in order.
 const pages = {
   privacy: {
     file: "./privacy/page.tsx",
+    updated: ["2026-12-10", "December 10, 2026"],
     sections: [
       "who-we-are",
       "what-we-collect",
@@ -62,6 +63,7 @@ const pages = {
   },
   terms: {
     file: "./terms/page.tsx",
+    updated: ["2026-12-09", "December 9, 2026"],
     sections: [
       "these-terms",
       "accounts",
@@ -79,6 +81,7 @@ const pages = {
   },
   security: {
     file: "./security/page.tsx",
+    updated: ["2026-12-09", "December 9, 2026"],
     sections: [
       "report",
       "workspaces-apart",
@@ -114,7 +117,7 @@ for (const [name, page] of Object.entries(pages)) {
     assert.match(markup, /aria-labelledby="draft-notice"/);
     assert.match(markup, /A draft, not in effect yet/);
     assert.match(markup, /before Harbinger\s+opens to customers/);
-    assert.match(markup, /Last updated <time dateTime="2026-12-09">December 9, 2026<\/time>/);
+    assert.ok(markup.includes(`Last updated <time dateTime="${page.updated[0]}">${page.updated[1]}</time>`));
     assert.doesNotMatch(markup, /role="alert"/, "it's no alarm");
     assert.doesNotMatch(markup, /destructive/, "it isn't a danger");
     assert.doesNotMatch(markup, /Not yet published|is being written/, "no placeholder is left");
@@ -147,7 +150,9 @@ test("privacy: describes PostHog as it's set up", () => {
   assert.match(analytics, /by their user ID alone/);
   assert.match(analytics, /no heatmaps/);
   assert.match(analytics, /utm_\*/);
-  assert.match(analytics, /masks every input/);
+  assert.match(analytics, /Global Privacy Control/);
+  assert.match(analytics, /no cookie banner/);
+  assert.doesNotMatch(analytics, /replay masks/);
 });
 
 test("privacy: says how to reach us, by the privacy address and through the contact page", () => {
