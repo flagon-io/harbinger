@@ -142,7 +142,7 @@ CREATE UNIQUE INDEX field_values_unique_idx ON <schema>.field_values (tenant_id,
 - **Unique** custom fields (text, email, phone, number, decimal, url) are enforced by the partial unique index. A
   record in the trash keeps its value, so restoring it can't collide.
 - Built-in fields of an app are filtered and sorted by the app's own indexes, which it declares with its columns.
-- Text search over every field is search's projection, not this table.
+- Text search over every field is search's projection, not this table. So are the types this table can't hold (`long_text`, `rich_text`, `address`, `geo_point`, `area`, `recurrence` and `file`): none can be marked filterable.
 
 The cost is a write per filterable value, which is why filterable custom fields are capped per object
 ([limits](#limits)). We revisit when a workspace's lists measurably outgrow it, by moving a hot field to a column the
@@ -375,7 +375,7 @@ upsert by one (`POST .../objects/{objectId}/record-upserts`), creating (201) or 
 
 A field marked `effective_dated` keeps its value by **period**: from a day, until the next change or for good. Days
 are dates, in the workspace's time zone ("effective on", the playbook's daterange), never instants. Any of the value
-types may be dated but `formula`, `rollup`, `file` and `status` (whose history is its own).
+types may be dated but `formula`, `rollup`, `file` and `status` (whose history is its own). A dated field isn't filterable or unique until `record.period_started` keeps the index table's copy current on the day.
 
 ```sql
 CREATE TABLE <schema>.field_periods (
