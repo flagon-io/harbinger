@@ -476,14 +476,20 @@ from (`brandModule`, `ModuleCorners`, [the brand](../design/brand.md)), which na
 ## Seeded data
 
 The seed has the workspace Harbinger (`harbinger`), owned by Avery Brooks, with `harbinger.test` verified and not billed, as
-[Harbinger's own publisher](#harbingers-own-publisher) says. As each piece lands, the seed gains it, so there's always
-a first-party side and a third-party side to build against:
+[Harbinger's own publisher](#harbingers-own-publisher) says, and a developer's workspace, Kestrel Labs
+(`kestrel-labs`), owned by Drew Patel. Each publishes an app, registered and published as its team would through the
+API, so there's always a first-party side and a third-party side to build against
+([`internal/seed`](../../internal/seed/seed.go), seeded by the apps service's seeder):
 
-| With                    | The seed gains                                                                                                                            |
-| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| Registered apps         | Harbinger's app Daily Digest (`daily-digest`), public; and a developer workspace, Kestrel Labs, owning Form Relay (`form-relay`), public. |
-| Installations (phase 2) | Form Relay installed in Northwind Supply, and a member's open request for it in Bluebird Services.                                        |
-| Listings                | Both listed and published, and a third, a draft, so the review queue has something in it. Harbinger verified as a publisher.              |
+| App                           | Owned by     | What's seeded                                                                                                                                         |
+| ----------------------------- | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Daily Digest (`daily-digest`) | Harbinger    | Public, asking people for access (OAuth) and workspaces for `members:read` and `teams:read`. Jordan Lee, a member, has asked Northwind Supply for it. |
+| Form Relay (`form-relay`)     | Kestrel Labs | Public, asking workspaces for `members:read` and `teams:read`. Installed on Northwind Supply by Sam Rivera, its owner, accepting version 1.           |
+
+Their IDs and client IDs are fixed. Seeding what's missing leaves an app, an installation or a request that exists as
+it is; resetting puts each back as written: undeleted, version 1 current with no draft, its client secrets revoked,
+installed and asked for exactly where it's seeded. When listings land, the seed gains both apps' listings, published, a
+third app's as a draft so the review queue has something in it, and Harbinger verified as a publisher.
 
 ## Phasing
 

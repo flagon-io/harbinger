@@ -8,10 +8,11 @@ import { docsPages, repoDocs } from "./routes.ts";
 export type App = "www" | "app" | "docs";
 
 /**
- * Who's looking: someone signed out; a seeded workspace owner, the member; or the seeded account new to Harbinger,
- * whom the member invites, the invitee. Both sign in through the sign-in form (auth.setup.ts).
+ * Who's looking: someone signed out; a seeded workspace owner, the member; the seeded account new to Harbinger, whom
+ * the member invites, the invitee; or the seeded owner of a developer's workspace, which made an app, the developer.
+ * Each signs in through the sign-in form (auth.setup.ts).
  */
-export type Visitor = "visitor" | "member" | "invitee";
+export type Visitor = "visitor" | "member" | "invitee" | "developer";
 
 export type Page = {
   app: App;
@@ -34,6 +35,9 @@ export type Page = {
 
 /** The seeded workspace the member owns (internal/seed). */
 export const workspace = "northwind-supply";
+
+/** The seeded workspace the developer owns, which made the seeded app Form Relay (internal/seed). */
+export const developerWorkspace = "kestrel-labs";
 
 type Say = Omit<Page, "app" | "route">[] | { skip: string };
 
@@ -62,8 +66,8 @@ export const wwwRoutes: Record<string, Say> = {
 export const productRoutes: Record<string, Say> = {
   "/login": visit("/login"),
   "/signup": visit("/signup"),
-  // Its error states: a link that isn't a request, and a request from an app Harbinger doesn't know. Consent itself
-  // needs a registered app, which nothing seeds yet.
+  // Its error states: a link that isn't a request, and a request from an app Harbinger doesn't know; and consent, for
+  // the seeded app Daily Digest (internal/seed), by its client ID and redirect URI.
   "/oauth/authorize": [
     { path: "/oauth/authorize", as: "visitor", state: "unreadable link", heading: /isn't a valid request/ },
     {
@@ -71,6 +75,12 @@ export const productRoutes: Record<string, Say> = {
       as: "member",
       state: "unknown app",
       heading: /can't connect this app/,
+    },
+    {
+      path: "/oauth/authorize?response_type=code&client_id=019b0000-5eed-7000-8000-000000000204&redirect_uri=https%3A%2F%2Fdaily-digest.harbinger.test%2Foauth%2Fcallback&code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM&code_challenge_method=S256",
+      as: "member",
+      state: "consent",
+      heading: /^Allow Daily Digest to use your account\?$/,
     },
   ],
   // An invitation's page, from its email's link: signed out, it asks who you are; signed in as the one invited, it's
@@ -131,12 +141,15 @@ export const productRoutes: Record<string, Say> = {
   "/[workspace]/settings/billing": visit(`/${workspace}/settings/billing`, "member"),
   // The apps members have let into it, for its owner, the member: none, as nothing seeds a grant.
   "/[workspace]/settings/installations": visit(`/${workspace}/settings/installations`, "member"),
-  // The apps installed on it, and what's waiting: none, as nothing seeds an installation.
+  // The apps installed on it, and what's waiting: the seeded Form Relay, and a member's request for Daily Digest.
   "/[workspace]/settings/installed-apps": visit(`/${workspace}/settings/installed-apps`, "member"),
   // The apps it has registered, for its owner, the member: none, and registering one.
   "/[workspace]/settings/apps": visit(`/${workspace}/settings/apps`, "member"),
   "/[workspace]/settings/apps/new": visit(`/${workspace}/settings/apps/new`, "member"),
-  "/[workspace]/settings/apps/[appId]": { skip: "nothing seeds a registered app, and registering one isn't a visit" },
+  // An app it has registered, for the developer: the seeded Form Relay, from their workspace's list.
+  "/[workspace]/settings/apps/[appId]": visit(`/${developerWorkspace}/settings/apps/[appId]`, "developer", {
+    from: `/${developerWorkspace}/settings/apps`,
+  }),
   // The workspace's tokens, for its owner, the member; one of them, made through the form as they sign in
   // (auth.setup.ts): nothing seeds one.
   "/[workspace]/settings/access-tokens": visit(`/${workspace}/settings/access-tokens`, "member"),
@@ -173,18 +186,19 @@ export const productRoutes: Record<string, Say> = {
   "/[workspace]/settings/webhooks/[webhookId]": {
     skip: "needs a webhook, which nothing seeds: adding one would send a ping out of the run to a real address",
   },
-  // An install link to no app the member can see: the page says so, in their account's frame.
-  "/apps/[appSlug]/install": visit("/apps/no-such-app/install", "member", {
-    state: "no such app",
-    heading: /^This app isn't here$/,
-  }),
+  // An install link to a seeded app, Daily Digest, to choose where; and to no app the member can see: the page says
+  // so, in their account's frame.
+  "/apps/[appSlug]/install": [
+    { path: "/apps/daily-digest/install", as: "member", heading: /^Install Daily Digest$/ },
+    { path: "/apps/no-such-app/install", as: "member", state: "no such app", heading: /^This app isn't here$/ },
+  ],
   "/settings/account": visit("/settings/account", "member"),
   "/settings/profile": visit("/settings/profile", "member"),
   "/settings/appearance": visit("/settings/appearance", "member"),
   // The member's authorized apps: none, as nothing seeds a grant.
   "/settings/applications": visit("/settings/applications", "member"),
   "/settings/applications/[authorizedAppId]": {
-    skip: "an app's page needs a grant, which only consent makes, and consent needs a registered app nothing seeds yet",
+    skip: "an app's page needs a grant, which only approving consent makes, and the scan approves nothing",
   },
   // And with a dialog open over it.
   "/settings/emails": [

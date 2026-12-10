@@ -153,26 +153,28 @@ build provenance. The public repository makes both possible on the free plan
 ## Seeded accounts
 
 Staging has the seeded accounts ([`internal/seed`](../../internal/seed/seed.go)): people to sign in as while trying
-things, each in a situation worth trying (new, a workspace's owner, a member of one, someone in two), with fixed IDs,
-addresses on `.test` and published passwords. The app's sign-in page offers them from a menu in the email field, locally
-and on staging, never in production.
+things, each in a situation worth trying (new, a workspace's owner, a member of one, someone in two, an app's
+publisher), with fixed IDs, addresses on `.test` and published passwords. The app's sign-in page offers them from a
+menu in the email field, locally and on staging, never in production. It has the seeded apps too, installed and asked
+for ([seeded data](marketplace.md#seeded-data)).
 
 Staging is public, with no gate in front of it, so their passwords sign anyone into staging as them. That's by choice:
 staging holds only test data. Nothing real belongs there, and production never has them: `harbinger seed` refuses to
 run anywhere but local, test and staging.
 
-- **Every deploy** makes whichever seeded account or workspace is missing (`harbinger release`, staging's release
+- **Every deploy** makes whichever seeded account, workspace or app is missing (`harbinger release`, staging's release
   command), and leaves every one that exists as it is, so nobody testing on staging is signed out by a merge. If that
   seeding fails, it's logged and the release goes on: the code's migrations are what it needs.
 - **By hand**, [Seed staging](../../.github/workflows/seed-staging.yml) (Actions, Seed staging, Run workflow, on `main`)
   puts every seeded account back as written: its password, name and workspaces restored, and everyone signed in as it
-  signed out. It runs `harbinger seed --reset` on staging's API Machine over `flyctl ssh console`, with the API's
+  signed out; and every seeded app, with its installations and requests. It runs `harbinger seed --reset` on staging's API Machine over `flyctl ssh console`, with the API's
   staging deploy token (`FLY_DEPLOY_TOKEN_STAGING_API`).
 - **Locally**, `make seed` resets them in local Postgres and `make seed-missing` makes what's missing; `make setup` runs
   the second.
 
 A seeded workspace's slug is fixed. If someone on staging has made a workspace with one of those slugs, seeding that
-workspace stops there, saying which; the other workspace is never taken from its owner. Change the seeded slug.
+workspace stops there, saying which; the other workspace is never taken from its owner. Change the seeded slug. A
+seeded app's slug is fixed the same way, and an app registered on staging with one stops its seeding the same way.
 
 ## The smoke tests
 

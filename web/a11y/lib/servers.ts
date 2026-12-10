@@ -38,5 +38,8 @@ export const memberState = join(auth, "member.json");
 /** The invitee's session, kept the same way. */
 export const inviteeState = join(auth, "invitee.json");
 
+/** The developer's session, kept the same way. */
+export const developerState = join(auth, "developer.json");
+
 /** The invitation the member sends the invitee as they sign in (auth.setup.ts): its ID, for its page. */
 export const invitationFile = join(auth, "invitation.json");

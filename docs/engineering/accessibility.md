@@ -23,7 +23,8 @@ an `autoFocus` on a page that has just loaded. shadcn's files aren't linted, so 
 `next start` with their real Content-Security-Policy, and the API on the test database, migrated and seeded. All run
 as `APP_ENV=test`, on their own ports (the API on 18780, www on 13780, the app on 13783, the docs on 13781), so `make dev` can run beside
 them. The seeded workspace owner signs in once, through the sign-in form, and invites the seeded account new to
-Harbinger, who signs in too; the signed-in pages reuse their sessions. Inviting tries to send an email, so the API runs
+Harbinger, who signs in too, as does the seeded owner of the developer's workspace, for its seeded app's page; the
+signed-in pages reuse their sessions. Inviting tries to send an email, so the API runs
 with `HTTPS_PROXY` on a closed port: nothing leaves the machine. Go's toolchain, which builds it, stays online, to fetch
 any module its cache lacks ([`lib/api.ts`](../../web/a11y/lib/api.ts)). In CI, a server that fails to start says why in
 the log: the list reporter prints what the servers write to stderr.

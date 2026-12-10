@@ -552,3 +552,65 @@ DO UPDATE SET app_version_id = excluded.app_version_id, updated_at = now();
 -- name: DropPendingUpgrade :exec
 DELETE FROM apps.installation_requests
 WHERE installation_id = @installation_id AND kind = 'upgrade' AND status = 'pending';
+
+-- name: LockSeededApp :exec
+-- Holds a seeded app's lock until the transaction ends: two seedings at once take turns over it.
+SELECT pg_advisory_xact_lock(hashtextextended('apps.seed:' || @id::text, 0));
+
+-- name: AddSeededApp :execrows
+-- A seeded app, by its fixed ID, unless it's there: 0 rows when it is.
+INSERT INTO apps.apps (id, slug, name, owner_kind, owner_id, source, visibility, created_by)
+VALUES (@id, @slug, @name, 'workspace', @owner_id, 'registered', @visibility, @created_by)
+ON CONFLICT (id) DO NOTHING;
+
+-- name: PutSeededApp :exec
+-- A seeded app as written: undeleted, active, its owner's, its visibility restored.
+INSERT INTO apps.apps (id, slug, name, owner_kind, owner_id, source, visibility, created_by)
+VALUES (@id, @slug, @name, 'workspace', @owner_id, 'registered', @visibility, @created_by)
+ON CONFLICT (id) DO UPDATE
+SET slug = excluded.slug, name = excluded.name, owner_kind = excluded.owner_kind, owner_id = excluded.owner_id,
+    source = excluded.source, visibility = excluded.visibility, created_by = excluded.created_by, verified = false,
+    status = 'active', deleted_at = NULL, updated_at = now();
+
+-- name: AddSeededClient :exec
+INSERT INTO apps.clients (id, app_id, client_id, client_type, token_endpoint_auth_method)
+VALUES (@id, @app_id, @client_id, 'confidential', 'client_secret_basic')
+ON CONFLICT (id) DO NOTHING;
+
+-- name: AddSeededVersion :exec
+-- A seeded app's version 1, published, unless it's there: once published, it never changes.
+INSERT INTO apps.app_versions (id, app_id, version, manifest, state, published_at)
+VALUES (@id, @app_id, '1', @manifest, 'published', now())
+ON CONFLICT (id) DO NOTHING;
+
+-- name: DeleteDrafts :exec
+DELETE FROM apps.app_versions WHERE app_id = @app_id AND state = 'draft';
+
+-- name: AddSeededInstallation :exec
+-- In its tenant: a seeded installation, unless the app is installed there already.
+INSERT INTO apps.installations (id, app_id, app_version_id, scopes, events, installed_by)
+VALUES (@id, @app_id, @app_version_id, @scopes, @events, @installed_by)
+ON CONFLICT DO NOTHING;
+
+-- name: PutSeededInstallation :exec
+-- In its tenant: a seeded installation as written, active, holding the version and scopes it was seeded with.
+INSERT INTO apps.installations (id, app_id, app_version_id, scopes, events, installed_by)
+VALUES (@id, @app_id, @app_version_id, @scopes, @events, @installed_by)
+ON CONFLICT (tenant_id, id) DO UPDATE
+SET app_version_id = excluded.app_version_id, scopes = excluded.scopes, events = excluded.events,
+    installed_by = excluded.installed_by, status = 'active', suspended_at = NULL, updated_at = now();
+
+-- name: DeleteAppInstallationsExcept :exec
+-- In a tenant: the app's installation there, unless it's the one kept (NULL keeps none).
+DELETE FROM apps.installations WHERE app_id = @app_id AND id IS DISTINCT FROM sqlc.narg(keep)::uuid;
+
+-- name: DeleteAppRequests :exec
+-- In a tenant: every request there for the app, pending or decided.
+DELETE FROM apps.installation_requests WHERE app_id = @app_id;
+
+-- name: AddSeededRequest :exec
+-- In its tenant: a member's seeded request, unless the app is installed there, or a request for it is pending.
+INSERT INTO apps.installation_requests (id, kind, app_id, app_version_id, requested_by)
+SELECT @id, 'install', @app_id, @app_version_id, @requested_by
+WHERE NOT EXISTS (SELECT 1 FROM apps.installations WHERE app_id = @app_id)
+ON CONFLICT DO NOTHING;

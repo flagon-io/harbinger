@@ -182,15 +182,14 @@ catalog's search and its pages, then first-party apps' registration from the bin
 **Waits on:** phase 2's installations for everything past
 listings.
 
-### Seeding apps and installations
+### Seeding listings
 
-The seed has Harbinger's own workspace, with a verified domain, to publish Harbinger's apps
-([seeded data](marketplace.md#seeded-data)). As each piece lands, add its share to the seed: an app Harbinger's
-workspace owns and a developer workspace's app when registered apps land; an installation of one, and a member's
-request, when installations do; their listings when listings do. Each service seeds its own tables, through a
-`seed.Seeder`, so apps seeds apps and their installations, and never another service's.
+The seed has Harbinger's app Daily Digest and Kestrel Labs' Form Relay, installed and asked for
+([seeded data](marketplace.md#seeded-data)). When listings land, add theirs to the apps service's seeder
+(`services/apps/seed.go`, from `seed.Apps`): both listed and published, a third app's listing as a draft so the review
+queue has something in it, and Harbinger verified as a publisher.
 
-**Waits on:** registered apps, then installations (phase 2).
+**Waits on:** listings (phase 2½).
 
 ### The platform's tables in each service
 

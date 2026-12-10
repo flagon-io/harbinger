@@ -3,17 +3,19 @@ import { dirname } from "node:path";
 
 import { expect, type Page, test as setup } from "@playwright/test";
 
-import { workspace } from "../lib/pages.ts";
-import { invitationFile, inviteeState, memberState, origins } from "../lib/servers.ts";
+import { developerWorkspace, workspace } from "../lib/pages.ts";
+import { developerState, invitationFile, inviteeState, memberState, origins } from "../lib/servers.ts";
 import { visit } from "../lib/streamed.ts";
 
-// The member and the invitee each sign in once, through the sign-in form as anyone would, and every signed-in page
+// The member, the invitee and the developer each sign in once, through the sign-in form as anyone would, and every signed-in page
 // reuses the session the API gave them: signing in for each would soon meet the API's limit on passwords tried for one
 // address. The member is the seeded owner of Northwind Supply, the invitee the seeded account new to Harbinger
 // (internal/seed), both seeded into the run's own database, made empty as it started (playwright.config.ts): nothing
 // is left from an earlier run, so the token, the team and the invitation below are always made, never looked for.
 export const member = { email: "sam@harbinger.test", password: "sam-seeded-harbinger" };
 const invitee = { email: "riley@harbinger.test", name: "Riley Chen", password: "riley-seeded-harbinger" };
+// The developer is the seeded owner of Kestrel Labs, which made the seeded app Form Relay: its own page is theirs.
+const developer = { email: "drew@harbinger.test", password: "drew-seeded-harbinger" };
 
 async function signIn(page: Page, who: { email: string; password: string }) {
   await visit(page, `${origins.app}/login`);
@@ -77,4 +79,11 @@ setup("the member signs in, has things to show, and invites the invitee, who sig
   await signIn(await theirs.newPage(), invitee);
   await theirs.storageState({ path: inviteeState });
   await theirs.close();
+
+  const developers = await browser.newContext();
+  const theirPage = await developers.newPage();
+  await signIn(theirPage, developer);
+  await expect(theirPage).toHaveURL(`${origins.app}/${developerWorkspace}`);
+  await developers.storageState({ path: developerState });
+  await developers.close();
 });
