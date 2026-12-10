@@ -67,12 +67,12 @@ func (q *Queries) CreateCustomer(ctx context.Context, arg CreateCustomerParams) 
 
 const createPlace = `-- name: CreatePlace :one
 INSERT INTO customers.places (id, customer_id, label, country, lines, dependent_locality, locality, region,
-  postal_code, sorting_code, notes, create_digest, created_by, updated_by)
+  postal_code, sorting_code, notes, longitude, latitude, create_digest, created_by, updated_by)
 VALUES ($1, $2, $3, $4, $5, $6, $7,
   $8, $9, $10, $11, $12,
-  $13, $13)
+  $13, $14, $15, $15)
 ON CONFLICT (id) DO NOTHING
-RETURNING id, tenant_id, customer_id, label, country, lines, dependent_locality, locality, region, postal_code, sorting_code, notes, version, create_digest, created_at, updated_at, created_by, updated_by, deleted_at, change_xid
+RETURNING id, tenant_id, customer_id, label, country, lines, dependent_locality, locality, region, postal_code, sorting_code, notes, version, create_digest, created_at, updated_at, created_by, updated_by, deleted_at, change_xid, longitude, latitude
 `
 
 type CreatePlaceParams struct {
@@ -87,6 +87,8 @@ type CreatePlaceParams struct {
 	PostalCode        *string
 	SortingCode       *string
 	Notes             *string
+	Longitude         *float64
+	Latitude          *float64
 	CreateDigest      []byte
 	CreatedBy         *uuid.UUID
 }
@@ -104,6 +106,8 @@ func (q *Queries) CreatePlace(ctx context.Context, arg CreatePlaceParams) (Custo
 		arg.PostalCode,
 		arg.SortingCode,
 		arg.Notes,
+		arg.Longitude,
+		arg.Latitude,
 		arg.CreateDigest,
 		arg.CreatedBy,
 	)
@@ -129,6 +133,8 @@ func (q *Queries) CreatePlace(ctx context.Context, arg CreatePlaceParams) (Custo
 		&i.UpdatedBy,
 		&i.DeletedAt,
 		&i.ChangeXid,
+		&i.Longitude,
+		&i.Latitude,
 	)
 	return i, err
 }
@@ -259,7 +265,7 @@ func (q *Queries) GetCustomer(ctx context.Context, id uuid.UUID) (CustomersCusto
 }
 
 const getPlace = `-- name: GetPlace :one
-SELECT id, tenant_id, customer_id, label, country, lines, dependent_locality, locality, region, postal_code, sorting_code, notes, version, create_digest, created_at, updated_at, created_by, updated_by, deleted_at, change_xid FROM customers.places WHERE id = $1
+SELECT id, tenant_id, customer_id, label, country, lines, dependent_locality, locality, region, postal_code, sorting_code, notes, version, create_digest, created_at, updated_at, created_by, updated_by, deleted_at, change_xid, longitude, latitude FROM customers.places WHERE id = $1
 `
 
 func (q *Queries) GetPlace(ctx context.Context, id uuid.UUID) (CustomersPlace, error) {
@@ -286,6 +292,8 @@ func (q *Queries) GetPlace(ctx context.Context, id uuid.UUID) (CustomersPlace, e
 		&i.UpdatedBy,
 		&i.DeletedAt,
 		&i.ChangeXid,
+		&i.Longitude,
+		&i.Latitude,
 	)
 	return i, err
 }
@@ -384,7 +392,7 @@ func (q *Queries) ListCustomers(ctx context.Context, arg ListCustomersParams) ([
 }
 
 const listPlaces = `-- name: ListPlaces :many
-SELECT id, tenant_id, customer_id, label, country, lines, dependent_locality, locality, region, postal_code, sorting_code, notes, version, create_digest, created_at, updated_at, created_by, updated_by, deleted_at, change_xid FROM customers.places
+SELECT id, tenant_id, customer_id, label, country, lines, dependent_locality, locality, region, postal_code, sorting_code, notes, version, create_digest, created_at, updated_at, created_by, updated_by, deleted_at, change_xid, longitude, latitude FROM customers.places
 WHERE customer_id = $1 AND deleted_at IS NULL AND ($2::uuid IS NULL OR id > $2::uuid)
 ORDER BY id
 LIMIT $3
@@ -427,6 +435,8 @@ func (q *Queries) ListPlaces(ctx context.Context, arg ListPlacesParams) ([]Custo
 			&i.UpdatedBy,
 			&i.DeletedAt,
 			&i.ChangeXid,
+			&i.Longitude,
+			&i.Latitude,
 		); err != nil {
 			return nil, err
 		}
@@ -514,7 +524,7 @@ func (q *Queries) LockCustomer(ctx context.Context, id uuid.UUID) (CustomersCust
 }
 
 const lockPlace = `-- name: LockPlace :one
-SELECT id, tenant_id, customer_id, label, country, lines, dependent_locality, locality, region, postal_code, sorting_code, notes, version, create_digest, created_at, updated_at, created_by, updated_by, deleted_at, change_xid FROM customers.places WHERE id = $1 FOR UPDATE
+SELECT id, tenant_id, customer_id, label, country, lines, dependent_locality, locality, region, postal_code, sorting_code, notes, version, create_digest, created_at, updated_at, created_by, updated_by, deleted_at, change_xid, longitude, latitude FROM customers.places WHERE id = $1 FOR UPDATE
 `
 
 func (q *Queries) LockPlace(ctx context.Context, id uuid.UUID) (CustomersPlace, error) {
@@ -541,6 +551,8 @@ func (q *Queries) LockPlace(ctx context.Context, id uuid.UUID) (CustomersPlace, 
 		&i.UpdatedBy,
 		&i.DeletedAt,
 		&i.ChangeXid,
+		&i.Longitude,
+		&i.Latitude,
 	)
 	return i, err
 }
@@ -612,7 +624,7 @@ func (q *Queries) LookupCustomers(ctx context.Context, ids []uuid.UUID) ([]Custo
 }
 
 const lookupPlaces = `-- name: LookupPlaces :many
-SELECT id, tenant_id, customer_id, label, country, lines, dependent_locality, locality, region, postal_code, sorting_code, notes, version, create_digest, created_at, updated_at, created_by, updated_by, deleted_at, change_xid FROM customers.places WHERE id = ANY($1::uuid[])
+SELECT id, tenant_id, customer_id, label, country, lines, dependent_locality, locality, region, postal_code, sorting_code, notes, version, create_digest, created_at, updated_at, created_by, updated_by, deleted_at, change_xid, longitude, latitude FROM customers.places WHERE id = ANY($1::uuid[])
 `
 
 func (q *Queries) LookupPlaces(ctx context.Context, ids []uuid.UUID) ([]CustomersPlace, error) {
@@ -645,6 +657,8 @@ func (q *Queries) LookupPlaces(ctx context.Context, ids []uuid.UUID) ([]Customer
 			&i.UpdatedBy,
 			&i.DeletedAt,
 			&i.ChangeXid,
+			&i.Longitude,
+			&i.Latitude,
 		); err != nil {
 			return nil, err
 		}
@@ -657,7 +671,7 @@ func (q *Queries) LookupPlaces(ctx context.Context, ids []uuid.UUID) ([]Customer
 }
 
 const placeChanges = `-- name: PlaceChanges :many
-SELECT id, tenant_id, customer_id, label, country, lines, dependent_locality, locality, region, postal_code, sorting_code, notes, version, create_digest, created_at, updated_at, created_by, updated_by, deleted_at, change_xid FROM customers.places p
+SELECT id, tenant_id, customer_id, label, country, lines, dependent_locality, locality, region, postal_code, sorting_code, notes, version, create_digest, created_at, updated_at, created_by, updated_by, deleted_at, change_xid, longitude, latitude FROM customers.places p
 WHERE p.change_xid < pg_snapshot_xmin(pg_current_snapshot())
   AND ($1::xid8 IS NULL OR (p.change_xid, p.id) > ($1::xid8, $2::uuid))
 ORDER BY p.change_xid, p.id
@@ -700,6 +714,8 @@ func (q *Queries) PlaceChanges(ctx context.Context, arg PlaceChangesParams) ([]C
 			&i.UpdatedBy,
 			&i.DeletedAt,
 			&i.ChangeXid,
+			&i.Longitude,
+			&i.Latitude,
 		); err != nil {
 			return nil, err
 		}
@@ -712,7 +728,7 @@ func (q *Queries) PlaceChanges(ctx context.Context, arg PlaceChangesParams) ([]C
 }
 
 const placesOfCustomers = `-- name: PlacesOfCustomers :many
-SELECT id, tenant_id, customer_id, label, country, lines, dependent_locality, locality, region, postal_code, sorting_code, notes, version, create_digest, created_at, updated_at, created_by, updated_by, deleted_at, change_xid FROM customers.places WHERE customer_id = ANY($1::uuid[]) AND deleted_at IS NULL ORDER BY customer_id, id
+SELECT id, tenant_id, customer_id, label, country, lines, dependent_locality, locality, region, postal_code, sorting_code, notes, version, create_digest, created_at, updated_at, created_by, updated_by, deleted_at, change_xid, longitude, latitude FROM customers.places WHERE customer_id = ANY($1::uuid[]) AND deleted_at IS NULL ORDER BY customer_id, id
 `
 
 func (q *Queries) PlacesOfCustomers(ctx context.Context, customerIds []uuid.UUID) ([]CustomersPlace, error) {
@@ -745,6 +761,8 @@ func (q *Queries) PlacesOfCustomers(ctx context.Context, customerIds []uuid.UUID
 			&i.UpdatedBy,
 			&i.DeletedAt,
 			&i.ChangeXid,
+			&i.Longitude,
+			&i.Latitude,
 		); err != nil {
 			return nil, err
 		}
@@ -855,10 +873,11 @@ const savePlace = `-- name: SavePlace :one
 UPDATE customers.places
 SET label = $1, country = $2, lines = $3, dependent_locality = $4,
     locality = $5, region = $6, postal_code = $7,
-    sorting_code = $8, notes = $9, updated_by = $10,
+    sorting_code = $8, notes = $9, longitude = $10,
+    latitude = $11, updated_by = $12,
     version = version + 1, updated_at = now(), change_xid = pg_current_xact_id()
-WHERE id = $11 AND deleted_at IS NULL
-RETURNING id, tenant_id, customer_id, label, country, lines, dependent_locality, locality, region, postal_code, sorting_code, notes, version, create_digest, created_at, updated_at, created_by, updated_by, deleted_at, change_xid
+WHERE id = $13 AND deleted_at IS NULL
+RETURNING id, tenant_id, customer_id, label, country, lines, dependent_locality, locality, region, postal_code, sorting_code, notes, version, create_digest, created_at, updated_at, created_by, updated_by, deleted_at, change_xid, longitude, latitude
 `
 
 type SavePlaceParams struct {
@@ -871,6 +890,8 @@ type SavePlaceParams struct {
 	PostalCode        *string
 	SortingCode       *string
 	Notes             *string
+	Longitude         *float64
+	Latitude          *float64
 	UpdatedBy         *uuid.UUID
 	ID                uuid.UUID
 }
@@ -886,6 +907,8 @@ func (q *Queries) SavePlace(ctx context.Context, arg SavePlaceParams) (Customers
 		arg.PostalCode,
 		arg.SortingCode,
 		arg.Notes,
+		arg.Longitude,
+		arg.Latitude,
 		arg.UpdatedBy,
 		arg.ID,
 	)
@@ -911,8 +934,99 @@ func (q *Queries) SavePlace(ctx context.Context, arg SavePlaceParams) (Customers
 		&i.UpdatedBy,
 		&i.DeletedAt,
 		&i.ChangeXid,
+		&i.Longitude,
+		&i.Latitude,
 	)
 	return i, err
+}
+
+const seedCustomer = `-- name: SeedCustomer :execrows
+INSERT INTO customers.customers AS c (id, contact_id, kind, name, currency, create_digest)
+VALUES ($1, $2, $3, $4, $5, $6)
+ON CONFLICT (id) DO UPDATE
+SET contact_id = EXCLUDED.contact_id, kind = EXCLUDED.kind, name = EXCLUDED.name, currency = EXCLUDED.currency,
+    owner_id = NULL, custom_fields = '{}', deleted_at = NULL, updated_by = NULL, version = c.version + 1,
+    updated_at = now(), change_xid = pg_current_xact_id()
+WHERE $7::boolean
+`
+
+type SeedCustomerParams struct {
+	ID           uuid.UUID
+	ContactID    uuid.UUID
+	Kind         string
+	Name         string
+	Currency     *string
+	CreateDigest []byte
+	Reset        bool
+}
+
+// A seeded customer (internal/seed), as written: made when it's missing; with reset, put back over whatever was
+// changed since, out of the trash. Otherwise nothing changes, and no row is affected.
+func (q *Queries) SeedCustomer(ctx context.Context, arg SeedCustomerParams) (int64, error) {
+	result, err := q.db.Exec(ctx, seedCustomer,
+		arg.ID,
+		arg.ContactID,
+		arg.Kind,
+		arg.Name,
+		arg.Currency,
+		arg.CreateDigest,
+		arg.Reset,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const seedPlace = `-- name: SeedPlace :execrows
+INSERT INTO customers.places AS p (id, customer_id, label, country, lines, locality, region, postal_code, longitude,
+  latitude, create_digest)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8,
+  $9, $10, $11)
+ON CONFLICT (id) DO UPDATE
+SET customer_id = EXCLUDED.customer_id, label = EXCLUDED.label, country = EXCLUDED.country, lines = EXCLUDED.lines,
+    dependent_locality = NULL, locality = EXCLUDED.locality, region = EXCLUDED.region,
+    postal_code = EXCLUDED.postal_code, sorting_code = NULL, notes = NULL, longitude = EXCLUDED.longitude,
+    latitude = EXCLUDED.latitude, deleted_at = NULL, updated_by = NULL, version = p.version + 1, updated_at = now(),
+    change_xid = pg_current_xact_id()
+WHERE $12::boolean
+`
+
+type SeedPlaceParams struct {
+	ID           uuid.UUID
+	CustomerID   uuid.UUID
+	Label        string
+	Country      string
+	Lines        []string
+	Locality     *string
+	Region       *string
+	PostalCode   *string
+	Longitude    *float64
+	Latitude     *float64
+	CreateDigest []byte
+	Reset        bool
+}
+
+// A seeded customer's place, as SeedCustomer seeds the customer.
+func (q *Queries) SeedPlace(ctx context.Context, arg SeedPlaceParams) (int64, error) {
+	result, err := q.db.Exec(ctx, seedPlace,
+		arg.ID,
+		arg.CustomerID,
+		arg.Label,
+		arg.Country,
+		arg.Lines,
+		arg.Locality,
+		arg.Region,
+		arg.PostalCode,
+		arg.Longitude,
+		arg.Latitude,
+		arg.CreateDigest,
+		arg.Reset,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const trashCustomer = `-- name: TrashCustomer :one
@@ -957,7 +1071,7 @@ UPDATE customers.places
 SET deleted_at = now(), updated_by = $1, version = version + 1, updated_at = now(),
     change_xid = pg_current_xact_id()
 WHERE id = $2 AND deleted_at IS NULL
-RETURNING id, tenant_id, customer_id, label, country, lines, dependent_locality, locality, region, postal_code, sorting_code, notes, version, create_digest, created_at, updated_at, created_by, updated_by, deleted_at, change_xid
+RETURNING id, tenant_id, customer_id, label, country, lines, dependent_locality, locality, region, postal_code, sorting_code, notes, version, create_digest, created_at, updated_at, created_by, updated_by, deleted_at, change_xid, longitude, latitude
 `
 
 type TrashPlaceParams struct {
@@ -989,6 +1103,8 @@ func (q *Queries) TrashPlace(ctx context.Context, arg TrashPlaceParams) (Custome
 		&i.UpdatedBy,
 		&i.DeletedAt,
 		&i.ChangeXid,
+		&i.Longitude,
+		&i.Latitude,
 	)
 	return i, err
 }
