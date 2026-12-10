@@ -5,7 +5,15 @@ import { expect, test, type Page as Tab } from "@playwright/test";
 
 import { loadAllowlist } from "../lib/allowlist.ts";
 import { pageName, pages, type Page } from "../lib/pages.ts";
-import { developerState, invitationFile, inviteeState, memberState, origins, sudoGatedOrigin } from "../lib/servers.ts";
+import {
+  developerState,
+  invitationFile,
+  inviteeState,
+  memberState,
+  origins,
+  severalState,
+  sudoGatedOrigin,
+} from "../lib/servers.ts";
 import { streamed } from "../lib/streamed.ts";
 import { structure } from "../lib/structure.ts";
 
@@ -21,7 +29,7 @@ const widths = [
 const schemes = ["light", "dark"] as const;
 const allowlist = loadAllowlist();
 // Each signed-in visitor's session, from their sign-in (auth.setup.ts).
-const states = { member: memberState, invitee: inviteeState, developer: developerState };
+const states = { member: memberState, invitee: inviteeState, developer: developerState, several: severalState };
 
 type Finding = { rule: string; impact?: string; where: string; detail: string; help?: string };
 

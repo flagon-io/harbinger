@@ -10,10 +10,10 @@ export type App = "www" | "app" | "docs" | "sudo";
 
 /**
  * Who's looking: someone signed out; a seeded workspace owner, the member; the seeded account new to Harbinger, whom
- * the member invites, the invitee; or the seeded owner of a developer's workspace, which made an app, the developer.
- * Each signs in through the sign-in form (auth.setup.ts).
+ * the member invites, the invitee; the seeded owner of a developer's workspace, which made an app, the developer; or
+ * the seeded account in two workspaces, several. Each signs in through the sign-in form (auth.setup.ts).
  */
-export type Visitor = "visitor" | "member" | "invitee" | "developer";
+export type Visitor = "visitor" | "member" | "invitee" | "developer" | "several";
 
 export type Page = {
   app: App;
@@ -134,6 +134,8 @@ export const productRoutes: Record<string, Say> = {
     { path: "/new", as: "member", heading: /^Make a workspace$/ },
     { path: "/new", as: "invitee", state: "the first, invited", heading: /^Make your first workspace$/ },
   ],
+  // Choosing a workspace, where someone in several lands as they sign in.
+  "/workspaces": visit("/workspaces", "several", { heading: /^Choose a workspace$/ }),
   // The step after making a workspace, for its owner: Ask's interview, and the same questions as a form.
   "/new/[workspace]": [
     { path: `/new/${workspace}`, as: "member", heading: /^What will you use Harbinger for\?$/ },

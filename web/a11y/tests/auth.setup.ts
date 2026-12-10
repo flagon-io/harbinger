@@ -4,27 +4,22 @@ import { dirname } from "node:path";
 import { expect, type Page, test as setup } from "@playwright/test";
 
 import { developerWorkspace, workspace } from "../lib/pages.ts";
-import { developerState, invitationFile, inviteeState, memberState, origins } from "../lib/servers.ts";
+import { developerState, invitationFile, inviteeState, memberState, origins, severalState } from "../lib/servers.ts";
 import { visit } from "../lib/streamed.ts";
 
-// The member, the invitee and the developer each sign in once, through the sign-in form as anyone would, and every signed-in page
-// reuses the session the API gave them: signing in for each would soon meet the API's limit on passwords tried for one
-// address. The member is the seeded owner of Northwind Supply, the invitee the seeded account new to Harbinger
-// (internal/seed), both seeded into the run's own database, made empty as it started (playwright.config.ts): nothing
-// is left from an earlier run, so the token, the team, the agreement and the invitation below are always made, never
-// looked for.
-// is left from an earlier run, so the token, the team, the records and the invitation below are always made, never
-// looked for.
-// is left from an earlier run, so the token, the team, the catalog item, the resource and its booking, the customer and
-// its job, and the invitation below are always made, never looked for.
-// is left from an earlier run, so the token, the team, the catalog item, the resource and its booking and the
-// invitation below are always made, never looked for.
-// is left from an earlier run, so the token, the team, the catalog item and the invitation below are always made,
+// The member, the invitee, the developer and the one in several workspaces each sign in once, through the sign-in form
+// as anyone would, and every signed-in page reuses the session the API gave them: signing in for each would soon meet
+// the API's limit on passwords tried for one address. The member is the seeded owner of Northwind Supply, the invitee
+// the seeded account new to Harbinger (internal/seed), both seeded into the run's own database, made empty as it
+// started (playwright.config.ts): nothing is left from an earlier run, so the token, the team, the records, the
+// catalog item, the resource and its booking, the customer and its job, and the invitation below are always made,
 // never looked for.
 export const member = { email: "sam@harbinger.test", password: "sam-seeded-harbinger" };
 const invitee = { email: "riley@harbinger.test", name: "Riley Chen", password: "riley-seeded-harbinger" };
 // The developer is the seeded owner of Kestrel Labs, which made the seeded app Form Relay: its own page is theirs.
 const developer = { email: "drew@harbinger.test", password: "drew-seeded-harbinger" };
+// In two workspaces, Bluebird Services' owner and Northwind Supply's admin: signing in, they choose one.
+const several = { email: "casey@harbinger.test", password: "casey-seeded-harbinger" };
 
 async function signIn(page: Page, who: { email: string; password: string }) {
   await visit(page, `${origins.app}/login`);
@@ -191,4 +186,13 @@ setup("the member signs in, has things to show, and invites the invitee, who sig
   await expect(theirPage).toHaveURL(`${origins.app}/${developerWorkspace}`);
   await developers.storageState({ path: developerState });
   await developers.close();
+
+  // In several workspaces, signing in lands on choosing one, never whichever happens to come first.
+  const choosers = await browser.newContext();
+  const choosing = await choosers.newPage();
+  await signIn(choosing, several);
+  await expect(choosing).toHaveURL(`${origins.app}/workspaces`);
+  await expect(choosing.getByRole("heading", { level: 1 })).toHaveText("Choose a workspace");
+  await choosers.storageState({ path: severalState });
+  await choosers.close();
 });

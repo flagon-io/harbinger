@@ -63,5 +63,8 @@ export const inviteeState = join(auth, "invitee.json");
 /** The developer's session, kept the same way. */
 export const developerState = join(auth, "developer.json");
 
+/** The session of the seeded account in two workspaces, kept the same way. */
+export const severalState = join(auth, "several.json");
+
 /** The invitation the member sends the invitee as they sign in (auth.setup.ts): its ID, for its page. */
 export const invitationFile = join(auth, "invitation.json");

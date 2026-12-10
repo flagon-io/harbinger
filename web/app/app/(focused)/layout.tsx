@@ -10,16 +10,17 @@ import { FinePrint, FinePrintLinks } from "@/app/(auth)/_auth/fine-print";
 import { AccountButton, AccountButtonSkeleton } from "@/app/_shell/account-menu";
 import { accountOf } from "@/lib/account";
 import { currentUser, myWorkspaces, type Workspace } from "@/lib/api";
-import { LAST_WORKSPACE_COOKIE, wayBack } from "@/lib/last-workspace";
+import { LAST_WORKSPACE_COOKIE, wayBack, WORKSPACE_PICKER } from "@/lib/last-workspace";
 import { ApiUnavailableError } from "@/lib/result";
 import { singleWorkspace, WORKSPACES_PAGE } from "@/lib/workspace-mode";
 
 import { WayOut } from "./focused-header";
 
-// A page that's one task, start to finish, outside every sidebar: making a workspace (/new). Nothing to wander off to
-// but the way out, back to the workspace you came from or to your workspaces, and your account menu at the top
-// right, where it is on every signed-in page; the install's fine print at the foot. The frame is drawn at once, from the cookies alone; who
-// you are and your workspaces stream into it. Anyone signed out is sent to sign in by the page.
+// A page that's one task, start to finish, outside every sidebar: making a workspace (/new), or choosing one
+// (/workspaces). Nothing to wander off to but the way out, back to the workspace you came from or to your workspaces,
+// and your account menu at the top right, where it is on every signed-in page; the install's fine print at the foot.
+// The frame is drawn at once, from the cookies alone; who you are and your workspaces stream into it. Anyone signed out
+// is sent to sign in by the page.
 export default async function FocusedLayout({ children }: { children: ReactNode }) {
   const jar = await cookies();
   const docs = siteUrl(process.env, "docs");
@@ -51,7 +52,8 @@ export default async function FocusedLayout({ children }: { children: ReactNode 
 }
 
 // The way out: back to the workspace you came from (last), while you're still in it; your workspaces otherwise, where
-// your invitations are too, or, where the install runs a single workspace and has no such page, your settings.
+// your invitations are too, never choosing one, which may be this very page; or, where the install runs a single
+// workspace and has no such page, your settings.
 // Nothing while signed out: the page sends you to sign in.
 async function Out({ last }: { last: string | undefined }) {
   if (!(await currentUser())) {
@@ -62,7 +64,7 @@ async function Out({ last }: { last: string | undefined }) {
   const elsewhere = single
     ? { href: "/settings/profile", label: "Your settings" }
     : { href: WORKSPACES_PAGE, label: "Your workspaces" };
-  const out = back.make || back.href === "/" ? elsewhere : back;
+  const out = back.make || back.href === "/" || back.href === WORKSPACE_PICKER ? elsewhere : back;
   return <WayOut href={out.href} label={out.label} />;
 }
 

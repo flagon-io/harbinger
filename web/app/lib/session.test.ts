@@ -16,6 +16,7 @@ import {
   signedInHint,
   slugFrom,
 } from "./session.ts";
+import { WORKSPACE_PICKER } from "./last-workspace.ts";
 
 test("the session cookie is host-only, secure, hidden from scripts, and lasts as long as a session unused", () => {
   assert.match(SESSION_COOKIE, /^__Host-/);
@@ -72,9 +73,17 @@ test("nothing moves the cookie on without one, nor for anything that isn't someo
   assert.equal(page("/icons-and-co"), true);
 });
 
-test("signed in, you land in your first workspace, or make one", () => {
-  assert.equal(landing([{ slug: "acme" }, { slug: "globex" }]), "/acme");
+test("signed in, you make a workspace, land in your only one, or choose among several", () => {
   assert.equal(landing([]), "/new");
+  assert.equal(landing([{ slug: "acme" }]), "/acme");
+  assert.equal(landing([{ slug: "acme" }, { slug: "globex" }]), WORKSPACE_PICKER);
+  assert.equal(WORKSPACE_PICKER, "/workspaces");
+});
+
+test("where the install runs a single workspace, you land in it, never choosing", () => {
+  assert.equal(landing([{ slug: "acme" }], true), "/acme");
+  assert.equal(landing([{ slug: "acme" }, { slug: "globex" }], true), "/acme");
+  assert.equal(landing([], true), "/new");
 });
 
 test("home is decided before it's drawn, signed in or not; nothing else is", () => {

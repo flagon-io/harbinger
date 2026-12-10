@@ -4,11 +4,12 @@ import { Suspense } from "react";
 
 import { loadEnvironment, policyUrl, siteUrl } from "@harbinger/config";
 
-import { currentUser, myWorkspaces } from "@/lib/api";
+import { currentUser, myWorkspaces, type Workspace } from "@/lib/api";
 import { knownSignedIn } from "@/lib/result";
 import { RETURN_TO, safeReturnTo } from "@/lib/return-to";
 import { seededAccountsFor } from "@/lib/seeded-accounts";
 import { landing } from "@/lib/session";
+import { singleWorkspace } from "@/lib/workspace-mode";
 
 import { LoginForm } from "./login-form";
 import { SignupForm } from "./signup-form";
@@ -16,8 +17,8 @@ import { SignupForm } from "./signup-form";
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
 // /login and /signup: whole pages of their own, without the site's header and footer, for someone signed out; anyone
-// signed in goes home, to their workspace. With the API down, the form shows all the same (knownSignedIn): submitting
-// it says what's wrong, where an error page would leave nothing to try.
+// signed in goes where they land (landing): their workspace, or choosing one. With the API down, the form shows all
+// the same (knownSignedIn): submitting it says what's wrong, where an error page would leave nothing to try.
 //
 // A page that sent someone here to sign in names itself in ?return_to= (lib/return-to.ts): signing in, or up, goes
 // back there instead of home, and so does arriving already signed in. Only a path on www is ever followed.
@@ -58,7 +59,8 @@ async function SignedOutOnly({ searchParams }: { searchParams: SearchParams }) {
     // Straight to where they land: a redirect to / would leave / in the address bar over their workspace.
     // Should the list fail, home decides instead.
     const returnTo = safeReturnTo((await searchParams)[RETURN_TO]) ?? undefined;
-    redirect(returnTo ?? (await myWorkspaces().then(landing, () => "/")));
+    const lands = (workspaces: Workspace[]) => landing(workspaces, singleWorkspace());
+    redirect(returnTo ?? (await myWorkspaces().then(lands, () => "/")));
   }
   return null;
 }
