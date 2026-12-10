@@ -676,6 +676,12 @@ func serve(ctx context.Context, getenv func(string) string, args []string, setDe
 	if cfg.Sites, err = config.LoadSites(getenv, cfg.Env); err != nil {
 		return err
 	}
+	// Where passkeys are made and used: the install's domain, required outside local, which the app and the console
+	// are both under.
+	passkeys, err := config.LoadPasskeys(getenv, cfg.Env, cfg.Sites)
+	if err != nil {
+		return err
+	}
 	// The origin lock: required outside local and test, as enforce, report or off.
 	if cfg.Origin, err = config.LoadOrigin(getenv, cfg.Env); err != nil {
 		return err
@@ -748,7 +754,7 @@ func serve(ctx context.Context, getenv func(string) string, args []string, setDe
 	p := newPlatformOn(ps, sender, pwned, keys).connect(in)
 	// Single sign-on's redirect URI, one for every workspace: the app's /sso/callback.
 	redirect := cfg.Sites.AppURL("/sso/callback")
-	p.identity.WithAvatars(avatars).WithLayout(layout).WithRedirectURI(redirect)
+	p.identity.WithAvatars(avatars).WithLayout(layout).WithRedirectURI(redirect).WithPasskeys(passkeys)
 	if secrets != nil {
 		p.tenants.WithSecrets(secrets)
 		p.webhooks.WithSecrets(secrets)

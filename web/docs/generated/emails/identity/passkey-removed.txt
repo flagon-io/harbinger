@@ -1,0 +1,13 @@
+A passkey named "Work laptop" was removed from your Harbinger account.
+
+Name: Work laptop
+When: Saturday 14 March 2026 at 09:30 UTC
+
+If this was you, there's nothing more to do.
+
+If it wasn't you, someone else may be signed in as you: sign in with a code sent to this address, and sign out everywhere else from your account's sessions.
+
+Review your passkeys: https://app.useharbinger.com/settings/security
+
+-- 
+You got this email because it's about your Harbinger account.

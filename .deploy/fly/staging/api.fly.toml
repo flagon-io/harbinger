@@ -27,6 +27,10 @@ kill_timeout = 15
   APP_PUBLIC_URL = "https://app.useharbinger.dev"
   SITE_PUBLIC_URL = "https://useharbinger.dev"
   DOCS_PUBLIC_URL = "https://docs.useharbinger.dev"
+  SUDO_PUBLIC_URL = "https://sudo.useharbinger.dev"
+  # Passkeys are made for the install's domain, which the app and the console are both under: a key added in the
+  # app's settings signs an operator in to the console. Never changed: keys made for one domain don't work for another.
+  PASSKEY_RP_ID = "useharbinger.dev"
   # Open: staging is where everything is tried, launched or not.
   COMING_SOON = "false"
   # Where error tracking goes: PostHog's US cloud, with the project's key in POSTHOG_KEY, a secret

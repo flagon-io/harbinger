@@ -634,6 +634,8 @@ A prefix is short, lowercase and singular, one per type of resource, and given o
 | `delivery`   | One event's delivery to one webhook.                                        |
 | `attempt`    | One attempt at a delivery.                                                  |
 | `secevent`   | An entry in a person's or a workspace's security log.                       |
+| `passkey`    | One of a person's passkeys or security keys, never its public key.          |
+| `ceremony`   | A passkey's registration or sign-in, waiting for the key's answer.          |
 | `note`       | A note, the reference service's.                                            |
 
 A new type of resource adds its kind and alias in `prefixes.go` and its line in `typeid.Types`, and its line here.
@@ -715,5 +717,6 @@ beside the delivery. The runner's attempts and backoff are for the database's er
 
 ## Not built yet
 
-Added when a change needs them, not before: two-factor authentication and passkeys (identity), tenants' placement, the
+Added when a change needs them, not before: two-factor authentication and signing in to the app with a passkey
+(identity), tenants' placement, the
 outbox and events ([designed](events.md)), OpenTelemetry tracing, and `If-Match` on writes (with the first resource more than one person changes).

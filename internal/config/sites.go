@@ -23,6 +23,9 @@ type Sites struct {
 	// Docs is the docs' origin (https://docs.useharbinger.com), or empty where the install has none: the links to the
 	// API's reference are left out then.
 	Docs string
+	// Sudo is the operators' console's origin (https://sudo.useharbinger.com), or empty where the install runs none
+	// (docs/engineering/operators.md): its operators then have the commands alone, and no operator session starts.
+	Sudo string
 }
 
 // AppURL is the app's page at path.
@@ -51,9 +54,9 @@ func (s Sites) Home() string {
 	return s.App
 }
 
-// LoadSites reads APP_PUBLIC_URL, SITE_PUBLIC_URL and DOCS_PUBLIC_URL, the same settings the web apps read. Each is
-// required outside local, where it's `make dev`'s; the site and the docs may say "none", and must say it, so neither
-// is left out by a setting someone forgot. Each is an origin, HTTPS outside local and test but for a loopback host. An
+// LoadSites reads APP_PUBLIC_URL, SITE_PUBLIC_URL, DOCS_PUBLIC_URL and SUDO_PUBLIC_URL, the same settings the web apps
+// read. Each is required outside local, where it's `make dev`'s; the site, the docs and the console may say "none",
+// and must say it, so none is left out by a setting someone forgot. Each is an origin, HTTPS outside local and test but for a loopback host. An
 // error names the setting and what it takes, never its value.
 func LoadSites(getenv func(string) string, env Env) (Sites, error) {
 	var s Sites
@@ -65,6 +68,7 @@ func LoadSites(getenv func(string) string, env Env) (Sites, error) {
 		{"APP_PUBLIC_URL", "http://localhost:3002", "https://app.example.com", false, &s.App},
 		{"SITE_PUBLIC_URL", "http://localhost:3000", "https://example.com", true, &s.Site},
 		{"DOCS_PUBLIC_URL", "http://localhost:3001", "https://docs.example.com", true, &s.Docs},
+		{"SUDO_PUBLIC_URL", "http://localhost:3003", "https://sudo.example.com", true, &s.Sudo},
 	} {
 		takes := "an origin, such as " + a.example
 		if a.optional {

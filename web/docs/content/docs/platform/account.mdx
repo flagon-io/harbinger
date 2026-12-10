@@ -1,9 +1,9 @@
 ---
 title: Your account
-description: Where Harbinger's email reaches you, exporting everything kept about you, and deleting your account.
+description: Where Harbinger's email reaches you, your passkeys and security keys, exporting everything kept about you, and deleting your account.
 kind: reference
 owner: "@syntaqx"
-reviewed: 2026-12-09
+reviewed: 2026-12-10
 ---
 
 Your account is yours, across every workspace you belong to. Its settings are at `app.useharbinger.com/settings`.
@@ -23,6 +23,15 @@ Under **Notifications** you choose where Harbinger's email reaches you, and whic
   your primary address, never where you've sent the workspace's notifications. An invitation to an address is always sent to that address: it's how someone without an account hears of it.
 
 Through the [API](/api), the same settings are at `/users/me/notification-settings`.
+
+## Passkeys and security keys
+
+Under **Security** you add passkeys and security keys to your account: a passkey your devices sync between them, or a
+key that lives on one device alone. Each asks your device to check it's you (a fingerprint, a face or a PIN) every
+time it's used. You can have up to 20, name each, and remove any. Adding or removing one asks you to have signed in
+recently, emails your primary address, and is in your security log.
+
+Through the [API](/api), they're at `/users/me/passkeys`.
 
 ## Exporting your data
 

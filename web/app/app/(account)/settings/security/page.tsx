@@ -2,19 +2,23 @@ import type { Metadata } from "next";
 
 import { SettingsSection } from "@harbinger/ui/components/settings-section";
 
-import { currentUser, toSignIn } from "@/lib/api";
+import { api, currentUser, type Passkey, toSignIn } from "@/lib/api";
+import { signedOut } from "@/lib/result";
 
+import { LoadError } from "../_settings/load-error";
 import { PasswordForm } from "./password-form";
+import { Passkeys } from "./passkeys";
 import { RemovePassword } from "./remove-password";
-import { MoreWays, SecurityHeader } from "./security-sections";
+import { MoreWays, passkeysSection, SecurityHeader } from "./security-sections";
 
 export const metadata: Metadata = { title: "Password and authentication" };
 
-// How you sign in: your password (changed, set if you sign in only by codes, or removed), and what's to come here,
-// two-factor authentication and passkeys, listed as Soon so the page's shape is plain before them.
+// How you sign in: your password (changed, set if you sign in only by codes, or removed), your passkeys (added,
+// renamed, removed), and what's to come here, two-factor authentication, listed as Soon so the page's shape is plain
+// before it.
 export default async function SecurityPage() {
-  const user = await currentUser();
-  if (!user) {
+  const [user, passkeys] = await Promise.all([currentUser(), api<Passkey[]>("GET", "/users/me/passkeys")]);
+  if (!user || signedOut(passkeys)) {
     return toSignIn();
   }
   return (
@@ -33,6 +37,13 @@ export default async function SecurityPage() {
         >
           <PasswordForm email={user.email} hasPassword={user.has_password} />
         </SettingsSection>
+        {passkeys.ok ? (
+          <Passkeys passkeys={passkeys.data} />
+        ) : (
+          <SettingsSection {...passkeysSection}>
+            <LoadError title="Your passkeys can't be loaded just now" requestId={passkeys.requestId} />
+          </SettingsSection>
+        )}
         <MoreWays />
       </div>
     </>

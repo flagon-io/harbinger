@@ -1,7 +1,9 @@
-import { FingerprintIcon, SmartphoneIcon } from "lucide-react";
+import { SmartphoneIcon } from "lucide-react";
 
 import { SettingsSection } from "@harbinger/ui/components/settings-section";
 import { Badge } from "@harbinger/ui/components/ui/badge";
+
+import { MAX_PASSKEYS } from "@/lib/passkeys";
 
 import { ListRow, SettingsList } from "../_settings/list-row";
 import { SettingsHeader } from "../_settings/settings-header";
@@ -16,7 +18,14 @@ export function SecurityHeader() {
   );
 }
 
-// Two-factor authentication and passkeys, listed as Soon so the page's shape is plain before them.
+/** The passkeys section's heading and words, the same while it loads. */
+export const passkeysSection = {
+  id: "passkeys",
+  title: "Passkeys",
+  description: `Sign in with your fingerprint, face, device PIN or a security key, with nothing to type. Up to ${MAX_PASSKEYS}.`,
+} as const;
+
+// Two-factor authentication, listed as Soon so the page's shape is plain before it.
 export function MoreWays() {
   return (
     <SettingsSection id="more" title="More ways to protect your account">
@@ -29,15 +38,6 @@ export function MoreWays() {
             </>
           }
           description="A code from an app on your phone, as well as your password."
-        />
-        <ListRow
-          icon={<FingerprintIcon />}
-          title={
-            <>
-              Passkeys <Soon />
-            </>
-          }
-          description="Sign in with your fingerprint, face or device PIN, with nothing to type."
         />
       </SettingsList>
     </SettingsSection>

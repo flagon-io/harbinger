@@ -33,6 +33,7 @@ import (
 	"uuid"
 
 	"github.com/danielgtaylor/huma/v2"
+	"github.com/go-webauthn/webauthn/webauthn"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -106,6 +107,10 @@ type Service struct {
 	// single says the install runs one workspace (WithWorkspaceMode): once it has it, a code makes an account only for
 	// an address invited to it, which tenants decides.
 	single bool
+	// webauthn makes and checks passkeys for passkeys' relying party (WithPasskeys): nil until it's set, and the
+	// passkey operations answer 503.
+	webauthn *webauthn.WebAuthn
+	passkeys config.Passkeys
 }
 
 // WithWorkspaceMode returns the service making accounts as mode says: for anyone, or, where the install runs a single
@@ -301,6 +306,7 @@ func (s *Service) Register(api huma.API) {
 	s.registerTokens(api)
 	s.registerNotifications(api)
 	s.registerAccount(api)
+	s.registerPasskeys(api)
 	api.OpenAPI().Tags = append(api.OpenAPI().Tags, &huma.Tag{Name: "Single sign-on",
 		Description: "A workspace's connection to its identity provider, by OpenID Connect: people at its verified " +
 			"domains sign in through it, and its owners may require it of every member."})

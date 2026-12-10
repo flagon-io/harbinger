@@ -18,7 +18,8 @@ import (
 func processEnv() map[string]string {
 	return map[string]string{"APP_ENV": "staging", "PORT": "8080", "PUBLIC_URL": "https://api.example.test",
 		"MCP_PUBLIC_URL": "https://mcp.example.test", "APP_PUBLIC_URL": "https://app.example.test",
-		"SITE_PUBLIC_URL": "none", "DOCS_PUBLIC_URL": "none", "MAIL_FROM": "hello@example.test",
+		"SITE_PUBLIC_URL": "none", "DOCS_PUBLIC_URL": "none", "SUDO_PUBLIC_URL": "none",
+		"PASSKEY_RP_ID": "example.test", "MAIL_FROM": "hello@example.test",
 		"RESEND_API_KEY": "set", "PWNED_PASSWORDS_URL": "https://pwned.example.test", "POSTHOG_KEY": "off",
 		"ORIGIN_LOCK": "off", "CLIENT_IP_HEADER": "none", "BILLING_PROVIDER": "none", "ENCRYPTION_KEY": testEncryptionKey}
 }

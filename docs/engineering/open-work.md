@@ -21,11 +21,11 @@ it's listed under [Billing](go-live.md#billing) in Before real users.
 
 ### The operators' console
 
-Build [the design](operators.md): passkeys and security keys for every account first, then operators in identity
+Build [the design](operators.md) on the passkeys every account has: operators in identity
 (`identity.operators`, `harbinger operators`), their own session and per-action confirmations, `auth.Operator` with
 its roles, the `operator` actor and the operator log, and `web/sudo` at `sudo.<domain>`, behind its gate: finding
 people and workspaces, their pages, revoking sessions, locking accounts. Its delivery plan is
-[on the page](operators.md#delivery-plan), steps 1 to 5. Every test with two workspaces.
+[on the page](operators.md#delivery-plan), steps 2 to 5. Every test with two workspaces.
 
 **Waits on:** nothing; it comes before the two items below.
 
@@ -244,11 +244,12 @@ own re-sealing job.
 
 ### Passkeys and step-up
 
-Two-factor authentication's design includes passkeys and step-up: a workspace's policy asking for a fresh second
-factor before a given action, agents' sensitive writes included ([the decision](single-sign-on.md#passkeys-and-step-up)).
-Passkeys for every account come first, with [the operators' console](#the-operators-console).
+Every account adds passkeys and security keys in its settings (identity's `/users/me/passkeys`). What's left of
+two-factor authentication's design ([the decision](single-sign-on.md#passkeys-and-step-up)): signing in to the app with
+a passkey, and step-up, a workspace's policy asking for a fresh second factor before a given action, agents' sensitive
+writes included.
 
-**Waits on:** passkeys in identity, the console's first step.
+**Waits on:** nothing.
 
 ### Managed accounts
 

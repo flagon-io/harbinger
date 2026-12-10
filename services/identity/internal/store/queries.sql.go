@@ -178,6 +178,17 @@ func (q *Queries) ClientRetryAfter(ctx context.Context, arg ClientRetryAfterPara
 	return column_1, err
 }
 
+const countPasskeys = `-- name: CountPasskeys :one
+SELECT count(*) FROM identity.passkeys WHERE user_id = $1
+`
+
+func (q *Queries) CountPasskeys(ctx context.Context, userID uuid.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, countPasskeys, userID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const countSignInAttempt = `-- name: CountSignInAttempt :exec
 UPDATE identity.sign_in_codes SET attempts = attempts + 1 WHERE id = $1
 `
@@ -229,6 +240,68 @@ func (q *Queries) CreateAvatar(ctx context.Context, arg CreateAvatarParams) (Ide
 		&i.CreatedAt,
 		&i.SetAt,
 	)
+	return i, err
+}
+
+const createPasskey = `-- name: CreatePasskey :one
+INSERT INTO identity.passkeys (user_id, credential_id, credential, name, backup_eligible)
+VALUES ($1, $2, $3, $4, $5)
+ON CONFLICT ON CONSTRAINT passkeys_credential_id_key DO NOTHING
+RETURNING id, user_id, credential_id, credential, name, backup_eligible, created_at, last_used_at
+`
+
+type CreatePasskeyParams struct {
+	UserID         uuid.UUID
+	CredentialID   []byte
+	Credential     []byte
+	Name           string
+	BackupEligible bool
+}
+
+func (q *Queries) CreatePasskey(ctx context.Context, arg CreatePasskeyParams) (IdentityPasskey, error) {
+	row := q.db.QueryRow(ctx, createPasskey,
+		arg.UserID,
+		arg.CredentialID,
+		arg.Credential,
+		arg.Name,
+		arg.BackupEligible,
+	)
+	var i IdentityPasskey
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.CredentialID,
+		&i.Credential,
+		&i.Name,
+		&i.BackupEligible,
+		&i.CreatedAt,
+		&i.LastUsedAt,
+	)
+	return i, err
+}
+
+const createPasskeyCeremony = `-- name: CreatePasskeyCeremony :one
+INSERT INTO identity.passkey_ceremonies (purpose, user_id, session_data, expires_at)
+VALUES ($1, $2, $3, now() + interval '5 minutes')
+RETURNING id, expires_at
+`
+
+type CreatePasskeyCeremonyParams struct {
+	Purpose     string
+	UserID      *uuid.UUID
+	SessionData []byte
+}
+
+type CreatePasskeyCeremonyRow struct {
+	ID        uuid.UUID
+	ExpiresAt time.Time
+}
+
+// A ceremony waiting for its authenticator's answer, for five minutes.
+func (q *Queries) CreatePasskeyCeremony(ctx context.Context, arg CreatePasskeyCeremonyParams) (CreatePasskeyCeremonyRow, error) {
+	row := q.db.QueryRow(ctx, createPasskeyCeremony, arg.Purpose, arg.UserID, arg.SessionData)
+	var i CreatePasskeyCeremonyRow
+	err := row.Scan(&i.ID, &i.ExpiresAt)
 	return i, err
 }
 
@@ -484,6 +557,17 @@ func (q *Queries) DeleteClientLimit(ctx context.Context, key []byte) error {
 	return err
 }
 
+const deleteExpiredPasskeyCeremonies = `-- name: DeleteExpiredPasskeyCeremonies :exec
+DELETE FROM identity.passkey_ceremonies
+WHERE id IN (SELECT id FROM identity.passkey_ceremonies WHERE expires_at <= now() ORDER BY expires_at LIMIT 100)
+`
+
+// Ceremonies nobody finished, a hundred at a time.
+func (q *Queries) DeleteExpiredPasskeyCeremonies(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, deleteExpiredPasskeyCeremonies)
+	return err
+}
+
 const deleteExpiredSSORequests = `-- name: DeleteExpiredSSORequests :exec
 DELETE FROM identity.sso_requests
 WHERE id IN (SELECT id FROM identity.sso_requests WHERE expires_at <= now() ORDER BY expires_at LIMIT 100)
@@ -523,6 +607,31 @@ type DeleteOtherSessionsParams struct {
 func (q *Queries) DeleteOtherSessions(ctx context.Context, arg DeleteOtherSessionsParams) error {
 	_, err := q.db.Exec(ctx, deleteOtherSessions, arg.UserID, arg.ID)
 	return err
+}
+
+const deletePasskey = `-- name: DeletePasskey :one
+DELETE FROM identity.passkeys WHERE id = $1 AND user_id = $2 RETURNING id, user_id, credential_id, credential, name, backup_eligible, created_at, last_used_at
+`
+
+type DeletePasskeyParams struct {
+	ID     uuid.UUID
+	UserID uuid.UUID
+}
+
+func (q *Queries) DeletePasskey(ctx context.Context, arg DeletePasskeyParams) (IdentityPasskey, error) {
+	row := q.db.QueryRow(ctx, deletePasskey, arg.ID, arg.UserID)
+	var i IdentityPasskey
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.CredentialID,
+		&i.Credential,
+		&i.Name,
+		&i.BackupEligible,
+		&i.CreatedAt,
+		&i.LastUsedAt,
+	)
+	return i, err
 }
 
 const deletePassword = `-- name: DeletePassword :exec
@@ -1092,6 +1201,27 @@ func (q *Queries) NotificationRoutes(ctx context.Context, userID uuid.UUID) ([]N
 	return items, nil
 }
 
+const passkeyByCredentialID = `-- name: PasskeyByCredentialID :one
+SELECT id, user_id, credential_id, credential, name, backup_eligible, created_at, last_used_at FROM identity.passkeys WHERE credential_id = $1
+`
+
+// A key by the ID its authenticator gives it, whoever's it is.
+func (q *Queries) PasskeyByCredentialID(ctx context.Context, credentialID []byte) (IdentityPasskey, error) {
+	row := q.db.QueryRow(ctx, passkeyByCredentialID, credentialID)
+	var i IdentityPasskey
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.CredentialID,
+		&i.Credential,
+		&i.Name,
+		&i.BackupEligible,
+		&i.CreatedAt,
+		&i.LastUsedAt,
+	)
+	return i, err
+}
+
 const passwordChangedAt = `-- name: PasswordChangedAt :one
 SELECT updated_at FROM identity.passwords WHERE user_id = $1
 `
@@ -1200,6 +1330,32 @@ func (q *Queries) RecentSignInCodes(ctx context.Context, arg RecentSignInCodesPa
 	var count int64
 	err := row.Scan(&count)
 	return count, err
+}
+
+const renamePasskey = `-- name: RenamePasskey :one
+UPDATE identity.passkeys SET name = $1 WHERE id = $2 AND user_id = $3 RETURNING id, user_id, credential_id, credential, name, backup_eligible, created_at, last_used_at
+`
+
+type RenamePasskeyParams struct {
+	Name   string
+	ID     uuid.UUID
+	UserID uuid.UUID
+}
+
+func (q *Queries) RenamePasskey(ctx context.Context, arg RenamePasskeyParams) (IdentityPasskey, error) {
+	row := q.db.QueryRow(ctx, renamePasskey, arg.Name, arg.ID, arg.UserID)
+	var i IdentityPasskey
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.CredentialID,
+		&i.Credential,
+		&i.Name,
+		&i.BackupEligible,
+		&i.CreatedAt,
+		&i.LastUsedAt,
+	)
+	return i, err
 }
 
 const renewVerificationCode = `-- name: RenewVerificationCode :exec
@@ -1450,6 +1606,31 @@ func (q *Queries) SignedInThrough(ctx context.Context, arg SignedInThroughParams
 	return exists, err
 }
 
+const takePasskeyCeremony = `-- name: TakePasskeyCeremony :one
+DELETE FROM identity.passkey_ceremonies
+WHERE id = $1 AND purpose = $2 AND user_id IS NOT DISTINCT FROM $3::uuid
+RETURNING session_data, (expires_at > now())::boolean AS live
+`
+
+type TakePasskeyCeremonyParams struct {
+	ID      uuid.UUID
+	Purpose string
+	UserID  *uuid.UUID
+}
+
+type TakePasskeyCeremonyRow struct {
+	SessionData []byte
+	Live        bool
+}
+
+// A ceremony by its ID, for its purpose and person, used up: it answers once, and only before it expires.
+func (q *Queries) TakePasskeyCeremony(ctx context.Context, arg TakePasskeyCeremonyParams) (TakePasskeyCeremonyRow, error) {
+	row := q.db.QueryRow(ctx, takePasskeyCeremony, arg.ID, arg.Purpose, arg.UserID)
+	var i TakePasskeyCeremonyRow
+	err := row.Scan(&i.SessionData, &i.Live)
+	return i, err
+}
+
 const takeSSORequest = `-- name: TakeSSORequest :one
 DELETE FROM identity.sso_requests WHERE state_hash = $1
 RETURNING id, state_hash, binding_hash, nonce, code_verifier, workspace_id, connection_id, settings_version, tester_id, created_at, expires_at, (expires_at > now())::boolean AS live
@@ -1523,6 +1704,21 @@ func (q *Queries) UnsetPrimaryEmail(ctx context.Context, userID uuid.UUID) (stri
 	var email string
 	err := row.Scan(&email)
 	return email, err
+}
+
+const usePasskey = `-- name: UsePasskey :exec
+UPDATE identity.passkeys SET credential = $1, last_used_at = now() WHERE id = $2
+`
+
+type UsePasskeyParams struct {
+	Credential []byte
+	ID         uuid.UUID
+}
+
+// A key just used: its credential as it now stands (its counter moved on), and when.
+func (q *Queries) UsePasskey(ctx context.Context, arg UsePasskeyParams) error {
+	_, err := q.db.Exec(ctx, usePasskey, arg.Credential, arg.ID)
+	return err
 }
 
 const userAddressCount = `-- name: UserAddressCount :one
@@ -1699,6 +1895,65 @@ func (q *Queries) UserIDByEmail(ctx context.Context, email string) (uuid.UUID, e
 	var user_id uuid.UUID
 	err := row.Scan(&user_id)
 	return user_id, err
+}
+
+const userPasskey = `-- name: UserPasskey :one
+SELECT id, user_id, credential_id, credential, name, backup_eligible, created_at, last_used_at FROM identity.passkeys WHERE id = $1 AND user_id = $2
+`
+
+type UserPasskeyParams struct {
+	ID     uuid.UUID
+	UserID uuid.UUID
+}
+
+func (q *Queries) UserPasskey(ctx context.Context, arg UserPasskeyParams) (IdentityPasskey, error) {
+	row := q.db.QueryRow(ctx, userPasskey, arg.ID, arg.UserID)
+	var i IdentityPasskey
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.CredentialID,
+		&i.Credential,
+		&i.Name,
+		&i.BackupEligible,
+		&i.CreatedAt,
+		&i.LastUsedAt,
+	)
+	return i, err
+}
+
+const userPasskeys = `-- name: UserPasskeys :many
+SELECT id, user_id, credential_id, credential, name, backup_eligible, created_at, last_used_at FROM identity.passkeys WHERE user_id = $1 ORDER BY id
+`
+
+// A person's keys, the oldest first.
+func (q *Queries) UserPasskeys(ctx context.Context, userID uuid.UUID) ([]IdentityPasskey, error) {
+	rows, err := q.db.Query(ctx, userPasskeys, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []IdentityPasskey
+	for rows.Next() {
+		var i IdentityPasskey
+		if err := rows.Scan(
+			&i.ID,
+			&i.UserID,
+			&i.CredentialID,
+			&i.Credential,
+			&i.Name,
+			&i.BackupEligible,
+			&i.CreatedAt,
+			&i.LastUsedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const userPersonalAccessToken = `-- name: UserPersonalAccessToken :one

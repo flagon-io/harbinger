@@ -76,6 +76,26 @@ type IdentityNotificationSetting struct {
 	UpdatedAt time.Time
 }
 
+type IdentityPasskey struct {
+	ID             uuid.UUID
+	UserID         uuid.UUID
+	CredentialID   []byte
+	Credential     []byte
+	Name           string
+	BackupEligible bool
+	CreatedAt      time.Time
+	LastUsedAt     *time.Time
+}
+
+type IdentityPasskeyCeremony struct {
+	ID          uuid.UUID
+	Purpose     string
+	UserID      *uuid.UUID
+	SessionData []byte
+	CreatedAt   time.Time
+	ExpiresAt   time.Time
+}
+
 type IdentityPassword struct {
 	UserID      uuid.UUID
 	Hash        string
