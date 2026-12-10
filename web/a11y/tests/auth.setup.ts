@@ -95,7 +95,7 @@ setup("the member signs in, has things to show, and invites the invitee, who sig
   await visit(page, `${origins.app}/${workspace}/catalog`);
   await page.getByRole("button", { name: "New item" }).click();
   const newItem = page.getByRole("dialog", { name: "New item" });
-  await newItem.getByLabel("Name").fill("Accessibility review");
+  await newItem.getByLabel("Name").fill("Accessibility audit");
   await newItem.getByLabel("Price", { exact: true }).fill("125");
   await newItem.getByRole("button", { name: "Add item" }).click();
   await page.waitForURL((url) => /^\/[^/]+\/catalog\/item_[0-9a-z]{26}$/.test(url.pathname));

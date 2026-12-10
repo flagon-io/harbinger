@@ -489,7 +489,12 @@ test.describe("signed in", () => {
     const log = panel.getByRole("log", { name: "Conversation with Ask" });
     await expect(log).toContainText("how do I bring in my crew?");
     await expect(log).toContainText("Members invites them.");
-    expect(sent).toEqual({ conversation_id: null, text: "how do I bring in my crew?", purpose: "assistant" });
+    expect(sent).toEqual({
+      conversation_id: null,
+      text: "how do I bring in my crew?",
+      purpose: "assistant",
+      page: expect.any(String),
+    });
     await expect.poll(async () => focused(page)).toMatchObject({ inDialog: true });
     await page.keyboard.press("Escape");
     await expect(panel).toBeHidden();
