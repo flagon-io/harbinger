@@ -36,6 +36,19 @@ func TestClient(t *testing.T) {
 				t.Errorf("%s: %v in %v: %v, want ErrNoWorkspace", name, tc.user, tc.workspace, err)
 			}
 		}
+		if r, err := c.Roster(t.Context(), acme); err != nil || r.Name != "Acme Supply" ||
+			len(r.Members) != 1 || r.Members[0] != alice {
+			t.Errorf("%s: acme's roster: %+v %v, want alice alone", name, r, err)
+		}
+		if _, err := c.Roster(t.Context(), uuid.NewV7()); !errors.Is(err, auth.ErrNoWorkspace) {
+			t.Errorf("%s: no workspace's roster: %v, want ErrNoWorkspace", name, err)
+		}
+		if ids, err := c.UserWorkspaces(t.Context(), bob); err != nil || len(ids) != 1 || ids[0] != globex {
+			t.Errorf("%s: bob's workspaces: %v %v, want globex alone", name, ids, err)
+		}
+		if ids, err := c.UserWorkspaces(t.Context(), uuid.NewV7()); err != nil || ids == nil || len(ids) != 0 {
+			t.Errorf("%s: nobody's workspaces: %v %v, want none", name, ids, err)
+		}
 	}
 	if _, err := tenantsclient.New(rpc.Remote(srv.URL, strings.Repeat("u", rpc.MinTokenLength))).
 		Membership(t.Context(), alice, acme); err == nil || errors.Is(err, auth.ErrNoWorkspace) {

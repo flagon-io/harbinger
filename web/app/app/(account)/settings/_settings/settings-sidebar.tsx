@@ -85,6 +85,7 @@ export const settingsGroups: readonly SectionGroup<LucideIcon>[] = [
       { label: "Emails", icon: MailIcon, href: "/settings/emails" },
       { label: "Password and security", icon: ShieldCheckIcon, href: "/settings/security" },
       { label: "Sessions", icon: MonitorSmartphoneIcon, href: "/settings/sessions" },
+      { label: "Applications", icon: AppWindowIcon, href: "/settings/applications" },
     ],
   },
   {
@@ -93,10 +94,7 @@ export const settingsGroups: readonly SectionGroup<LucideIcon>[] = [
   },
   {
     title: "Developers",
-    sections: [
-      { label: "Personal access tokens", icon: KeyRoundIcon, href: "/settings/tokens" },
-      { label: "Applications", icon: AppWindowIcon },
-    ],
+    sections: [{ label: "Personal access tokens", icon: KeyRoundIcon, href: "/settings/tokens" }],
   },
   {
     title: "Archives",

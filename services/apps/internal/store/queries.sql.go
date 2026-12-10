@@ -103,6 +103,143 @@ func (q *Queries) AuthorizationWorkspaces(ctx context.Context, authorizationID u
 	return items, nil
 }
 
+const authorizedApp = `-- name: AuthorizedApp :one
+SELECT g.id, g.scopes, g.workspace_mode, g.created_at, g.last_used_at, c.client_id, a.id AS app_id, a.name,
+       a.verified, a.source,
+       ARRAY(SELECT w.tenant_id FROM apps.authorization_workspaces w WHERE w.authorization_id = g.id
+             ORDER BY w.tenant_id)::uuid[] AS workspaces
+FROM apps.authorizations g
+JOIN apps.clients c ON c.id = g.client_id
+JOIN apps.apps a ON a.id = c.app_id
+WHERE g.id = $1 AND g.user_id = current_setting('app.user_id')::uuid AND g.revoked_at IS NULL
+`
+
+type AuthorizedAppRow struct {
+	ID            uuid.UUID
+	Scopes        []string
+	WorkspaceMode string
+	CreatedAt     time.Time
+	LastUsedAt    *time.Time
+	ClientID      string
+	AppID         uuid.UUID
+	Name          string
+	Verified      bool
+	Source        string
+	Workspaces    []uuid.UUID
+}
+
+// One of the person's live grants (database.AsUser), as AuthorizedApps has it.
+func (q *Queries) AuthorizedApp(ctx context.Context, id uuid.UUID) (AuthorizedAppRow, error) {
+	row := q.db.QueryRow(ctx, authorizedApp, id)
+	var i AuthorizedAppRow
+	err := row.Scan(
+		&i.ID,
+		&i.Scopes,
+		&i.WorkspaceMode,
+		&i.CreatedAt,
+		&i.LastUsedAt,
+		&i.ClientID,
+		&i.AppID,
+		&i.Name,
+		&i.Verified,
+		&i.Source,
+		&i.Workspaces,
+	)
+	return i, err
+}
+
+const authorizedApps = `-- name: AuthorizedApps :many
+
+SELECT g.id, g.scopes, g.workspace_mode, g.created_at, g.last_used_at, c.client_id, a.id AS app_id, a.name,
+       a.verified, a.source, lower(a.name)::text AS sort_name,
+       coalesce(g.last_used_at, 'epoch'::timestamptz)::timestamptz AS sort_used,
+       ARRAY(SELECT w.tenant_id FROM apps.authorization_workspaces w WHERE w.authorization_id = g.id
+             ORDER BY w.tenant_id)::uuid[] AS workspaces
+FROM apps.authorizations g
+JOIN apps.clients c ON c.id = g.client_id
+JOIN apps.apps a ON a.id = c.app_id
+WHERE g.user_id = current_setting('app.user_id')::uuid AND g.revoked_at IS NULL
+  AND ($1::uuid IS NULL OR CASE $2::text
+    WHEN 'name' THEN (lower(a.name), g.id) > ($3::text, $1::uuid)
+    WHEN 'last_used' THEN (coalesce(g.last_used_at, 'epoch'::timestamptz), g.id) <
+                          ($4::timestamptz, $1::uuid)
+    ELSE g.id < $1::uuid END)
+ORDER BY CASE WHEN $2::text = 'name' THEN lower(a.name) END,
+         CASE WHEN $2::text = 'last_used' THEN coalesce(g.last_used_at, 'epoch'::timestamptz) END DESC,
+         CASE WHEN $2::text = 'name' THEN g.id END,
+         CASE WHEN $2::text <> 'name' THEN g.id END DESC
+LIMIT $5
+`
+
+type AuthorizedAppsParams struct {
+	AfterID   *uuid.UUID
+	Sort      string
+	AfterName *string
+	AfterUsed *time.Time
+	RowLimit  int32
+}
+
+type AuthorizedAppsRow struct {
+	ID            uuid.UUID
+	Scopes        []string
+	WorkspaceMode string
+	CreatedAt     time.Time
+	LastUsedAt    *time.Time
+	ClientID      string
+	AppID         uuid.UUID
+	Name          string
+	Verified      bool
+	Source        string
+	SortName      string
+	SortUsed      time.Time
+	Workspaces    []uuid.UUID
+}
+
+// Authorized apps (docs/engineering/apps.md#settings-and-admin-surfaces): a person's grants as they see them, and the
+// grants reaching a workspace as its owners and admins do.
+// The person's live grants (database.AsUser), with their apps and the workspaces each reaches, a page at a time, in
+// the order sort names: granted (newest first), last_used (most recently first, never used last) or name (A to Z).
+// A page starts after the cursor's grant (keyset pagination), by the same key the list is sorted by.
+func (q *Queries) AuthorizedApps(ctx context.Context, arg AuthorizedAppsParams) ([]AuthorizedAppsRow, error) {
+	rows, err := q.db.Query(ctx, authorizedApps,
+		arg.AfterID,
+		arg.Sort,
+		arg.AfterName,
+		arg.AfterUsed,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []AuthorizedAppsRow
+	for rows.Next() {
+		var i AuthorizedAppsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Scopes,
+			&i.WorkspaceMode,
+			&i.CreatedAt,
+			&i.LastUsedAt,
+			&i.ClientID,
+			&i.AppID,
+			&i.Name,
+			&i.Verified,
+			&i.Source,
+			&i.SortName,
+			&i.SortUsed,
+			&i.Workspaces,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const clientByClientID = `-- name: ClientByClientID :one
 SELECT c.id, c.client_id, c.client_type, c.metadata_fetched_at, c.metadata_expires_at, c.metadata_attempted_at,
        c.metadata_imported, a.id AS app_id, a.name, a.source, a.verified, a.status, v.id AS version_id, v.manifest
@@ -327,6 +464,23 @@ func (q *Queries) DeleteAuthorizationRequest(ctx context.Context, id uuid.UUID) 
 	return err
 }
 
+const deleteAuthorizationWorkspace = `-- name: DeleteAuthorizationWorkspace :execrows
+DELETE FROM apps.authorization_workspaces WHERE authorization_id = $1 AND tenant_id = $2
+`
+
+type DeleteAuthorizationWorkspaceParams struct {
+	AuthorizationID uuid.UUID
+	TenantID        uuid.UUID
+}
+
+func (q *Queries) DeleteAuthorizationWorkspace(ctx context.Context, arg DeleteAuthorizationWorkspaceParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteAuthorizationWorkspace, arg.AuthorizationID, arg.TenantID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const deleteRedirectURIs = `-- name: DeleteRedirectURIs :exec
 DELETE FROM apps.redirect_uris WHERE client_id = $1
 `
@@ -447,6 +601,31 @@ func (q *Queries) LiveAuthorizationByID(ctx context.Context, id uuid.UUID) (Apps
 	return i, err
 }
 
+const lockAuthorizationByID = `-- name: LockAuthorizationByID :one
+SELECT id, user_id, client_id, app_version_id, scopes, workspace_mode, created_at, updated_at, last_used_at, revoked_at FROM apps.authorizations
+WHERE id = $1 AND user_id = current_setting('app.user_id')::uuid AND revoked_at IS NULL
+FOR UPDATE
+`
+
+// One of the person's live grants (database.AsUser), held until the transaction ends.
+func (q *Queries) LockAuthorizationByID(ctx context.Context, id uuid.UUID) (AppsAuthorization, error) {
+	row := q.db.QueryRow(ctx, lockAuthorizationByID, id)
+	var i AppsAuthorization
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.ClientID,
+		&i.AppVersionID,
+		&i.Scopes,
+		&i.WorkspaceMode,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.LastUsedAt,
+		&i.RevokedAt,
+	)
+	return i, err
+}
+
 const lockAuthorizationRequest = `-- name: LockAuthorizationRequest :one
 SELECT id, user_id, client_id, app_version_id, redirect_uri, scopes, resource, state, code_challenge, created_at, expires_at FROM apps.authorization_requests WHERE id = $1 AND expires_at > now() FOR UPDATE
 `
@@ -545,6 +724,59 @@ UPDATE apps.clients SET metadata_attempted_at = now(), updated_at = now() WHERE 
 // A refresh that failed for a reason saying nothing about the client: its host refused us or didn't answer.
 func (q *Queries) MarkMetadataAttempt(ctx context.Context, clientID string) error {
 	_, err := q.db.Exec(ctx, markMetadataAttempt, clientID)
+	return err
+}
+
+const narrowAccessTokens = `-- name: NarrowAccessTokens :exec
+UPDATE apps.access_tokens t
+SET scopes = ARRAY(SELECT s FROM unnest(t.scopes) s WHERE s = ANY($1::text[]) ORDER BY s)
+FROM apps.token_families f
+WHERE f.id = t.family_id AND f.authorization_id = $2 AND t.expires_at > now()
+  AND NOT t.scopes <@ $1::text[]
+`
+
+type NarrowAccessTokensParams struct {
+	Scopes          []string
+	AuthorizationID uuid.UUID
+}
+
+// The live tokens under a grant keep only the scopes it still holds: narrowing a grant narrows what was issued under
+// it for good, so growing the grant again later never widens a token issued before.
+func (q *Queries) NarrowAccessTokens(ctx context.Context, arg NarrowAccessTokensParams) error {
+	_, err := q.db.Exec(ctx, narrowAccessTokens, arg.Scopes, arg.AuthorizationID)
+	return err
+}
+
+const narrowAuthorization = `-- name: NarrowAuthorization :exec
+UPDATE apps.authorizations SET scopes = $1, workspace_mode = $2, updated_at = now() WHERE id = $3
+`
+
+type NarrowAuthorizationParams struct {
+	Scopes        []string
+	WorkspaceMode string
+	ID            uuid.UUID
+}
+
+func (q *Queries) NarrowAuthorization(ctx context.Context, arg NarrowAuthorizationParams) error {
+	_, err := q.db.Exec(ctx, narrowAuthorization, arg.Scopes, arg.WorkspaceMode, arg.ID)
+	return err
+}
+
+const narrowRefreshTokens = `-- name: NarrowRefreshTokens :exec
+UPDATE apps.refresh_tokens t
+SET scopes = ARRAY(SELECT s FROM unnest(t.scopes) s WHERE s = ANY($1::text[]) ORDER BY s)
+FROM apps.token_families f
+WHERE f.id = t.family_id AND f.authorization_id = $2 AND t.used_at IS NULL
+  AND t.expires_at > now() AND NOT t.scopes <@ $1::text[]
+`
+
+type NarrowRefreshTokensParams struct {
+	Scopes          []string
+	AuthorizationID uuid.UUID
+}
+
+func (q *Queries) NarrowRefreshTokens(ctx context.Context, arg NarrowRefreshTokensParams) error {
+	_, err := q.db.Exec(ctx, narrowRefreshTokens, arg.Scopes, arg.AuthorizationID)
 	return err
 }
 
@@ -692,6 +924,15 @@ func (q *Queries) RemoveGrantWorkspace(ctx context.Context, tenantID uuid.UUID) 
 	return items, nil
 }
 
+const revokeAuthorization = `-- name: RevokeAuthorization :exec
+UPDATE apps.authorizations SET revoked_at = now(), updated_at = now() WHERE id = $1 AND revoked_at IS NULL
+`
+
+func (q *Queries) RevokeAuthorization(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, revokeAuthorization, id)
+	return err
+}
+
 const revokeTokenFamilies = `-- name: RevokeTokenFamilies :exec
 UPDATE apps.token_families SET revoked_at = now() WHERE authorization_id = $1 AND revoked_at IS NULL
 `
@@ -708,6 +949,27 @@ UPDATE apps.token_families SET revoked_at = now() WHERE id = $1 AND revoked_at I
 
 func (q *Queries) RevokeTokenFamily(ctx context.Context, id uuid.UUID) error {
 	_, err := q.db.Exec(ctx, revokeTokenFamily, id)
+	return err
+}
+
+const setMembers = `-- name: SetMembers :exec
+SELECT set_config('app.member_ids', $1::text, true)
+`
+
+// The transaction's workspace's members, as tenants named them, for the grants to every workspace that reach it.
+func (q *Queries) SetMembers(ctx context.Context, memberIds string) error {
+	_, err := q.db.Exec(ctx, setMembers, memberIds)
+	return err
+}
+
+const touchAuthorization = `-- name: TouchAuthorization :exec
+UPDATE apps.authorizations SET last_used_at = now()
+WHERE id = $1 AND (last_used_at IS NULL OR last_used_at < now() - interval '1 minute')
+`
+
+// A grant's last use, to the minute: written at most once a minute, however often its tokens are used.
+func (q *Queries) TouchAuthorization(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, touchAuthorization, id)
 	return err
 }
 
@@ -755,4 +1017,112 @@ UPDATE apps.refresh_tokens SET used_at = now() WHERE id = $1
 func (q *Queries) UseRefreshToken(ctx context.Context, id uuid.UUID) error {
 	_, err := q.db.Exec(ctx, useRefreshToken, id)
 	return err
+}
+
+const workspaceAuthorizedApp = `-- name: WorkspaceAuthorizedApp :one
+SELECT g.id, g.user_id, g.client_id, g.workspace_mode
+FROM apps.authorizations g
+WHERE g.id = $1 AND g.revoked_at IS NULL
+  AND (EXISTS (SELECT 1 FROM apps.authorization_workspaces w
+               WHERE w.authorization_id = g.id AND w.tenant_id = apps.current_tenant())
+       OR (g.workspace_mode = 'all' AND g.user_id = ANY (apps.current_members())))
+`
+
+type WorkspaceAuthorizedAppRow struct {
+	ID            uuid.UUID
+	UserID        uuid.UUID
+	ClientID      uuid.UUID
+	WorkspaceMode string
+}
+
+// One live grant reaching the transaction's workspace, as WorkspaceAuthorizedApps has it.
+func (q *Queries) WorkspaceAuthorizedApp(ctx context.Context, id uuid.UUID) (WorkspaceAuthorizedAppRow, error) {
+	row := q.db.QueryRow(ctx, workspaceAuthorizedApp, id)
+	var i WorkspaceAuthorizedAppRow
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.ClientID,
+		&i.WorkspaceMode,
+	)
+	return i, err
+}
+
+const workspaceAuthorizedApps = `-- name: WorkspaceAuthorizedApps :many
+SELECT g.id, g.user_id, g.scopes, g.workspace_mode, g.created_at, g.last_used_at, c.client_id, a.id AS app_id,
+       a.name, a.verified, a.source, lower(a.name)::text AS sort_name
+FROM apps.authorizations g
+JOIN apps.clients c ON c.id = g.client_id
+JOIN apps.apps a ON a.id = c.app_id
+WHERE g.revoked_at IS NULL
+  AND (EXISTS (SELECT 1 FROM apps.authorization_workspaces w
+               WHERE w.authorization_id = g.id AND w.tenant_id = apps.current_tenant())
+       OR (g.workspace_mode = 'all' AND g.user_id = ANY (apps.current_members())))
+  AND ($1::uuid IS NULL
+       OR (lower(a.name), a.id, g.id) > ($2::text, $3::uuid,
+                                        $1::uuid))
+ORDER BY lower(a.name), a.id, g.id
+LIMIT $4
+`
+
+type WorkspaceAuthorizedAppsParams struct {
+	AfterID    *uuid.UUID
+	AfterName  *string
+	AfterAppID *uuid.UUID
+	RowLimit   int32
+}
+
+type WorkspaceAuthorizedAppsRow struct {
+	ID            uuid.UUID
+	UserID        uuid.UUID
+	Scopes        []string
+	WorkspaceMode string
+	CreatedAt     time.Time
+	LastUsedAt    *time.Time
+	ClientID      string
+	AppID         uuid.UUID
+	Name          string
+	Verified      bool
+	Source        string
+	SortName      string
+}
+
+// The live grants reaching the transaction's workspace (database.InTenant, SetMembers first): by its row, or to every
+// workspace of a member's. By app name, then app, then grant, so an app's grants are together, a page at a time.
+func (q *Queries) WorkspaceAuthorizedApps(ctx context.Context, arg WorkspaceAuthorizedAppsParams) ([]WorkspaceAuthorizedAppsRow, error) {
+	rows, err := q.db.Query(ctx, workspaceAuthorizedApps,
+		arg.AfterID,
+		arg.AfterName,
+		arg.AfterAppID,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []WorkspaceAuthorizedAppsRow
+	for rows.Next() {
+		var i WorkspaceAuthorizedAppsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.UserID,
+			&i.Scopes,
+			&i.WorkspaceMode,
+			&i.CreatedAt,
+			&i.LastUsedAt,
+			&i.ClientID,
+			&i.AppID,
+			&i.Name,
+			&i.Verified,
+			&i.Source,
+			&i.SortName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }

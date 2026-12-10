@@ -2,6 +2,7 @@
   "firstLoadJsGzipKb": {
     "/[workspace]": 275,
     "/[workspace]/[...missing]": 275,
+    "/[workspace]/apps": 290,
     "/[workspace]/domains": 290,
     "/[workspace]/members": 285,
     "/[workspace]/members/invitations": 290,
@@ -19,6 +20,8 @@
     "/settings": 295,
     "/settings/[...missing]": 285,
     "/settings/appearance": 290,
+    "/settings/applications": 290,
+    "/settings/applications/[authorizedAppId]": 290,
     "/settings/emails": 290,
     "/settings/security": 290,
     "/settings/security-log": 285,

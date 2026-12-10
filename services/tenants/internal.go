@@ -4,14 +4,17 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"math"
 	"net/http"
 	"uuid"
 
 	"github.com/jackc/pgx/v5"
 
 	"github.com/flagon-io/harbinger/internal/auth"
+	"github.com/flagon-io/harbinger/internal/database"
 	"github.com/flagon-io/harbinger/internal/entitlements"
 	tenantsclient "github.com/flagon-io/harbinger/services/tenants/client"
+	"github.com/flagon-io/harbinger/services/tenants/internal/store"
 )
 
 // Internal is the service's internal endpoints, for the edge and other services through its client
@@ -20,7 +23,74 @@ func (s *Service) Internal() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST "+tenantsclient.MembershipPath, s.membershipEndpoint)
 	mux.HandleFunc("POST "+tenantsclient.PlanPath, s.planEndpoint)
+	mux.HandleFunc("POST "+tenantsclient.RosterPath, s.rosterEndpoint)
+	mux.HandleFunc("POST "+tenantsclient.UserWorkspacesPath, s.userWorkspacesEndpoint)
 	return mux
+}
+
+// rosterEndpoint names a workspace and its members: apps', to find the grants to every workspace of a member's that
+// reach it, for its owners and admins to see.
+func (s *Service) rosterEndpoint(w http.ResponseWriter, r *http.Request) {
+	var in tenantsclient.RosterRequest
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&in); err != nil ||
+		in.Workspace == uuid.Nil() {
+		w.WriteHeader(http.StatusBadRequest)
+		return
+	}
+	ctx := r.Context()
+	out := tenantsclient.Roster{Members: []uuid.UUID{}}
+	err := database.InTenant(ctx, s.pool, in.Workspace, func(tx pgx.Tx) error {
+		q := store.New(tx)
+		ws, err := q.CurrentWorkspace(ctx)
+		if err != nil {
+			return err
+		}
+		out.Name = ws.Name
+		rows, err := q.Members(ctx, store.MembersParams{RowLimit: math.MaxInt32})
+		for _, m := range rows {
+			out.Members = append(out.Members, m.UserID)
+		}
+		return err
+	})
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		w.WriteHeader(http.StatusNotFound)
+		return
+	case err != nil:
+		slog.ErrorContext(r.Context(), "naming a workspace's members", "error", err.Error())
+		w.WriteHeader(http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(out)
+}
+
+// userWorkspacesEndpoint lists the workspaces a person belongs to, by ID: apps', to keep the rest of a grant to every
+// workspace when one of them is taken from it.
+func (s *Service) userWorkspacesEndpoint(w http.ResponseWriter, r *http.Request) {
+	var in tenantsclient.UserWorkspacesRequest
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&in); err != nil ||
+		in.User == uuid.Nil() {
+		w.WriteHeader(http.StatusBadRequest)
+		return
+	}
+	ctx := r.Context()
+	out := []uuid.UUID{}
+	err := database.AsUser(ctx, s.pool, in.User, func(tx pgx.Tx) error {
+		rows, err := store.New(tx).MemberWorkspaces(ctx, store.MemberWorkspacesParams{UserID: in.User,
+			RowLimit: math.MaxInt32})
+		for _, ws := range rows {
+			out = append(out, ws.ID)
+		}
+		return err
+	})
+	if err != nil {
+		slog.ErrorContext(r.Context(), "listing a person's workspaces", "error", err.Error())
+		w.WriteHeader(http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(out)
 }
 
 // planEndpoint moves a workspace's plan: billing's, when a payment method goes on file or comes off. Idempotent: the

@@ -137,11 +137,23 @@ func (p platform) edge() server.Edge {
 		Workspaces: p.tenantsClient, Limits: p.limits}
 }
 
-// teller is apps' way to email a person (apps.Teller): the identity client.
+// teller is apps' way to email a person, and to say who people are (apps.Teller): the identity client.
 type teller struct{ identity *identityclient.Client }
 
 func (t teller) Tell(ctx context.Context, user uuid.UUID, m mail.Message) error {
 	return t.identity.Tell(ctx, identityclient.Message{User: user, Subject: m.Subject, Text: m.Text, HTML: m.HTML})
+}
+
+func (t teller) People(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]apps.Person, error) {
+	people, err := t.identity.People(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[uuid.UUID]apps.Person, len(people))
+	for id, p := range people {
+		out[id] = apps.Person{Name: p.Name, Email: p.Email, AvatarURL: p.AvatarURL}
+	}
+	return out, nil
 }
 
 // credentials routes a secret to the service that issued it, by its prefix: an OAuth access token (hba_) to apps,

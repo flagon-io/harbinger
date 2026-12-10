@@ -231,9 +231,16 @@ apps service's events, never its tables.
 Tables "by user" have no `tenant_id`. Their rows are a person's across workspaces, read under `database.AsUser`, the
 way memberships are. A policy matches `user_id` to `app.user_id`, and errors when none is set.
 `authorization_workspaces`' policy lets a workspace see and remove its rows, and only the person add them: an admin
-never adds to a member's grant. Two things wait for the apps-with-access surface (delivery item 12): an `all` grant
-has no rows, so a workspace's admins can't see it yet, and a grant's scopes are the person's alone, unreadable from a
-workspace.
+never adds to a member's grant.
+
+A workspace reads the grants reaching it in its tenant (`database.InTenant`), through a second policy on
+`authorizations`, `workspace_view`, for reading alone: a live grant with a row for the workspace, or a grant to every
+workspace whose person is one of its members. An `all` grant has no rows, since it reaches whichever workspaces its
+person is in, now or later, so the workspace finds it the way the edge does, by membership: apps asks tenants for the
+workspace's roster through its client (`POST /rosters`) and names its members for the transaction
+(`app.member_ids`), which the policy reads. Membership is tenants' answer, as it is at the edge; the rows a selected
+grant reaches through stay Postgres's alone. A workspace never changes a grant: taking itself from one is done as the
+grant's person, once the workspace has found the grant reaching it.
 
 ## Credentials
 
@@ -739,18 +746,41 @@ as a schema, and the sizes it allows. A manifest's extension names a point, a UR
 
 ## Settings and admin surfaces
 
-| Surface                               | Who               | Shows                                                                                                                  | Does                                                                                                       | Phase |
-| ------------------------------------- | ----------------- | ---------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- | ----- |
-| Settings › Applications               | The person        | Each authorized app: name, hostname, verified, the workspaces it reaches, its scopes, when granted, when last used.    | Revoke; remove a workspace or a scope (narrowing applies to live tokens at once).                          | 1     |
-| Workspace settings › Apps with access | Owners and admins | The apps members have granted this workspace: app, which members, scopes, last used. Never another workspace's grants. | Remove this workspace from a member's grant. Later: a policy that only admin-approved apps may be granted. | 1     |
-| Workspace settings › Installed apps   | Owners and admins | Installations: app, version, scopes, events, who installed it, pending requests.                                       | Install, accept an upgrade, suspend, uninstall.                                                            | 2     |
-| Developer settings › Apps             | An app's owners   | Their apps, versions, clients, redirect URIs, keys, client secrets, webhook deliveries.                                | Register, publish a version, add or revoke keys and secrets, redeliver a webhook.                          | 2     |
+| Surface                                    | Who               | Shows                                                                                                                                                     | Does                                                                                                       | Phase |
+| ------------------------------------------ | ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- | ----- |
+| Surface                                    | Who               | Shows                                                                                                                                                     | Does                                                                                                       | Phase |
+| ------------------------------------------ | ----------------- | -----------------------------------------------------------------------------------------------------------------------------------------------------     | ---------------------------------------------------------------------------------------------------------- | ----- |
+| Settings › Applications                    | The person        | Each authorized app: name, hostname, verified, the workspaces it reaches, its scopes, when granted, when last used. Sorted by granted, last used or name. | Revoke one, or all; remove a workspace or a scope (narrowing applies to live tokens at once).              | 1     |
+| A workspace's Apps (`/<slug>/apps`)        | Owners and admins | The apps members have granted this workspace, by app: which members, scopes, last used. Never another workspace's grants.                                 | Remove this workspace from a member's grant. Later: a policy that only admin-approved apps may be granted. | 1     |
+| A workspace's Apps, installed (a section)  | Owners and admins | Installations: app, version, scopes, events, who installed it, pending requests.                                                                          | Install, accept an upgrade, suspend, uninstall.                                                            | 2     |
+| Developer settings › Apps                  | An app's owners   | Their apps, versions, clients, redirect URIs, keys, client secrets, webhook deliveries.                                                                   | Register, publish a version, add or revoke keys and secrets, redeliver a webhook.                          | 2     |
 
-Their operations: `GET /authorized-apps`, `GET`, `PATCH` and `DELETE /authorized-apps/{authorizedAppId}`
-(`auth.SessionOnly()`); `GET /workspaces/{workspaceId}/authorized-apps` and `DELETE
-/workspaces/{workspaceId}/authorized-apps/{authorizedAppId}` (owner or admin); later
+Settings › Applications is in the Access group of a person's settings, beside their sessions: it's who can reach their
+account. A workspace's Apps is a workspace page, in its sidebar's Apps and API group, a section each kind of app
+reaching it; members who aren't owners or admins are told who to ask, and where their own apps are.
+
+Their operations: `GET /authorized-apps`, `GET`, `PATCH` and `DELETE /authorized-apps/{authorizedAppId}`;
+`GET /workspaces/{workspaceId}/authorized-apps` and `DELETE /workspaces/{workspaceId}/authorized-apps/{authorizedAppId}`
+(owner or admin, else 403; another workspace is 404). Every one is `auth.SessionOnly()`: deciding which apps reach an
+account or a workspace is a person's, never an app's. An authorized app's ID is its grant's. Later
 `/workspaces/{workspaceId}/installations` and `/apps`, `/apps/{appId}/versions`, `/apps/{appId}/keys`,
 `/apps/{appId}/client-secrets`.
+
+What each does:
+
+- **Narrowing never widens.** `PATCH` takes the scopes and workspaces the grant keeps, some of those it holds; one it
+  doesn't is 422, as is keeping none (revoke instead). The grant's tokens are narrowed in the same transaction, the
+  refresh tokens too, so growing the grant again later never widens a token issued before. Narrowing an `all` grant
+  to some workspaces makes it `selected`: it no longer reaches those the person joins later.
+- **Revoking ends every token family** under the grant at once, and is idempotent, as revoking a personal access
+  token is.
+- **A workspace removing itself** from a `selected` grant takes its row; from an `all` grant, it makes the grant
+  `selected` over the other workspaces the person is in now (`POST /user-workspaces`, through tenants' client), so
+  the workspace's choice never spreads to the rest of theirs, and their future workspaces wait for them to grant
+  again. A grant left reaching nothing has its token families revoked, as a departure's does. The member is emailed.
+- **A workspace sees every scope** a member's grant holds, the user-level ones too: what the app can do as them is
+  what decides whether it belongs there. Last used is the grant's, in any workspace: a token isn't tied to one.
+- **Last used** is written as the edge proves a token, at most once a minute.
 
 ## The security log
 
@@ -865,9 +895,9 @@ a tenant.
 11. `feat(apps)`: refresh rotation, reuse detection, revocation (RFC 7009). Tests: a reused refresh token revokes its
     family and leaves another family alone.
 12. `feat(apps)`: Settings' authorized-apps operations and the workspace's apps with access. Tests: narrowing applies
-    to live tokens; an admin of one workspace sees nothing of another's.
+    to live tokens; an admin of one workspace sees nothing of another's. Built, with item 14.
 13. `feat(www)`: the `/oauth/authorize` consent page, and its return through sign-in.
-14. `feat(www)`: Settings › Applications and Workspace settings › Apps with access.
+14. `feat(app)`: Settings › Applications and a workspace's Apps. Built, with item 12.
 15. `feat(mcp)`: the MCP endpoint: versions, header validation, `Origin`, 405s, 401 discovery, an empty
     `tools/list`. Tests: each refusal.
 16. `feat(mcp)`: tools from operations (`httpapi.Tool()`), and in-process dispatch through the edge. Tests: scope 403

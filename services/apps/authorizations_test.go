@@ -51,8 +51,8 @@ func count(t *testing.T, run func(func(pgx.Tx) error) error, table string) (int,
 }
 
 // Two people and two workspaces: alice grants acme and globex, bob globex. Each person sees their own grant and its
-// workspaces, never the other's; each workspace sees the rows reaching it, never another's, and no person's grant
-// itself; with no one set, every query errors.
+// workspaces, never the other's; each workspace sees the rows reaching it and the grants they belong to, never
+// another's, and changes no grant; with no one set, every query errors.
 func TestAuthorizationsAreEachSidesAlone(t *testing.T) {
 	t.Parallel()
 	pool := open(t)
@@ -82,7 +82,9 @@ func TestAuthorizationsAreEachSidesAlone(t *testing.T) {
 		{"bob's grants' workspaces", as(bob), "apps.authorization_workspaces", 1, false},
 		{"acme's grants' rows", in(acme), "apps.authorization_workspaces", 1, false},
 		{"globex's grants' rows", in(globex), "apps.authorization_workspaces", 2, false},
-		{"a grant, from a workspace", in(acme), "apps.authorizations", 0, true},
+		{"acme's grants", in(acme), "apps.authorizations", 1, false},
+		{"globex's grants", in(globex), "apps.authorizations", 2, false},
+		{"a workspace no grant reaches", in(uuid.NewV7()), "apps.authorizations", 0, false},
 		{"grants, as no one", nobody, "apps.authorizations", 0, true},
 		{"grants' workspaces, as no one", nobody, "apps.authorization_workspaces", 0, true},
 	} {
@@ -126,6 +128,58 @@ func TestAuthorizationsAreEachSidesAlone(t *testing.T) {
 	})
 	if err != nil {
 		t.Fatal(err)
+	}
+	err = in(acme)(func(tx pgx.Tx) error {
+		tag, err := tx.Exec(ctx, `UPDATE apps.authorizations SET scopes = '{user:write}' WHERE id = $1`, hers)
+		if err == nil && tag.RowsAffected() != 0 {
+			t.Errorf("acme changed alice's grant")
+		}
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// carol's grant to every workspace has no rows: a workspace sees it only while tenants names her among its
+	// members, and alice, as herself, never does.
+	carol := uuid.NewV7()
+	if err := database.AsUser(ctx, pool, carol, func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, `INSERT INTO apps.authorizations (client_id, app_version_id, scopes, workspace_mode)
+			VALUES ($1, $2, '{workspaces:read}', 'all')`, localClient, localVersion)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	withMembers := func(tenant uuid.UUID, members string) func(func(pgx.Tx) error) error {
+		return func(fn func(pgx.Tx) error) error {
+			return database.InTenant(ctx, pool, tenant, func(tx pgx.Tx) error {
+				if _, err := tx.Exec(ctx, `SELECT set_config('app.member_ids', $1, true)`, members); err != nil {
+					return err
+				}
+				return fn(tx)
+			})
+		}
+	}
+	for _, tc := range []struct {
+		name string
+		run  func(func(pgx.Tx) error) error
+		want int
+	}{
+		{"acme, carol among its members", withMembers(acme, "{"+carol.String()+"}"), 2},
+		{"acme, carol not among them", withMembers(acme, "{"+bob.String()+"}"), 1},
+		{"alice, carol named", func(fn func(pgx.Tx) error) error {
+			return database.AsUser(ctx, pool, alice, func(tx pgx.Tx) error {
+				if _, err := tx.Exec(ctx, `SELECT set_config('app.member_ids', $1, true)`,
+					"{"+carol.String()+"}"); err != nil {
+					return err
+				}
+				return fn(tx)
+			})
+		}, 1},
+	} {
+		if n, err := count(t, tc.run, "apps.authorizations"); err != nil || n != tc.want {
+			t.Errorf("%s: %d grants (%v), want %d", tc.name, n, err, tc.want)
+		}
 	}
 
 	// acme's admins remove acme from her grant, and only that: globex's row is out of their reach.

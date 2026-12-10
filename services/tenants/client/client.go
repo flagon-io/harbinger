@@ -29,6 +29,31 @@ type Membership struct {
 	Role      string    `json:"role"`
 }
 
+// RosterPath is the endpoint naming a workspace and its members, for a service to find what of theirs reaches it
+// (apps: the grants to every workspace of a member's): RosterRequest in; Roster out, 200, or 404 when there's no such
+// workspace.
+const RosterPath = "/rosters"
+
+// RosterRequest names the workspace.
+type RosterRequest struct {
+	Workspace uuid.UUID `json:"workspace_id"`
+}
+
+// Roster is a workspace's name and its members, by user ID.
+type Roster struct {
+	Name    string      `json:"name"`
+	Members []uuid.UUID `json:"user_ids"`
+}
+
+// UserWorkspacesPath is the endpoint listing the workspaces a person belongs to, by ID: UserWorkspacesRequest in;
+// []uuid.UUID out, 200, none for someone in none.
+const UserWorkspacesPath = "/user-workspaces"
+
+// UserWorkspacesRequest names the person.
+type UserWorkspacesRequest struct {
+	User uuid.UUID `json:"user_id"`
+}
+
 // PlanPath is the endpoint moving a workspace's plan, or where it stands: PlanMove in; Plan out, 200; 404 when
 // there's no such workspace; 409 when moving to Free and an owner has a Free workspace already (and OrPending isn't
 // set).
@@ -75,6 +100,34 @@ func (c *Client) Membership(ctx context.Context, user, workspace uuid.UUID) (aut
 		return auth.Membership{}, fmt.Errorf("tenants: membership: %d", status)
 	}
 	return auth.Membership{Workspace: m.Workspace, Role: auth.Role(m.Role)}, nil
+}
+
+// Roster returns a workspace's name and its members, or auth.ErrNoWorkspace when there's no such workspace.
+func (c *Client) Roster(ctx context.Context, workspace uuid.UUID) (Roster, error) {
+	var r Roster
+	status, err := c.rpc.Post(ctx, RosterPath, RosterRequest{Workspace: workspace}, &r)
+	switch {
+	case err != nil:
+		return Roster{}, err
+	case status == http.StatusNotFound:
+		return Roster{}, auth.ErrNoWorkspace
+	case status != http.StatusOK:
+		return Roster{}, fmt.Errorf("tenants: roster: %d", status)
+	}
+	return r, nil
+}
+
+// UserWorkspaces returns the workspaces a person belongs to, by ID.
+func (c *Client) UserWorkspaces(ctx context.Context, user uuid.UUID) ([]uuid.UUID, error) {
+	var ids []uuid.UUID
+	status, err := c.rpc.Post(ctx, UserWorkspacesPath, UserWorkspacesRequest{User: user}, &ids)
+	switch {
+	case err != nil:
+		return nil, err
+	case status != http.StatusOK:
+		return nil, fmt.Errorf("tenants: user workspaces: %d", status)
+	}
+	return ids, nil
 }
 
 // MovePlan moves a workspace's plan.

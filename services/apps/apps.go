@@ -13,7 +13,6 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/flagon-io/harbinger/internal/auth"
 	"github.com/flagon-io/harbinger/internal/config"
 	"github.com/flagon-io/harbinger/internal/fetch"
 	"github.com/flagon-io/harbinger/internal/mail"
@@ -32,7 +31,7 @@ type Service struct {
 	publicURL string
 	mcpURL    string
 	sites     config.Sites
-	members   auth.Workspaces
+	members   Members
 	teller    Teller
 	// layout is where its emails link to (WithLayout): until it's set, composing one panics.
 	layout mail.Layout
@@ -69,4 +68,7 @@ func (s *Service) Migrations() fs.FS {
 }
 
 // Register implements service.Service.
-func (s *Service) Register(api huma.API) { s.registerConsent(api) }
+func (s *Service) Register(api huma.API) {
+	s.registerConsent(api)
+	s.registerAuthorizedApps(api)
+}

@@ -1,0 +1,12 @@
+An owner or admin of "Acme Supply" removed that workspace from what "Acme Supply assistant" can reach as you. Whatever else you authorized it to do stays as it was.
+
+App: Acme Supply assistant
+Workspace: Acme Supply
+When: Saturday 14 March 2026 at 09:30 UTC
+
+If you need the app in that workspace, ask its owners and admins why it was removed.
+
+Review your apps: https://app.useharbinger.com/settings/applications
+
+-- 
+You got this email because it's about an app's access to your Harbinger account.

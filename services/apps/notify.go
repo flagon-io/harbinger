@@ -13,17 +13,37 @@ import (
 	"github.com/flagon-io/harbinger/internal/mail"
 	"github.com/flagon-io/harbinger/internal/securitylog"
 	"github.com/flagon-io/harbinger/services/apps/internal/store"
+	tenantsclient "github.com/flagon-io/harbinger/services/tenants/client"
 )
 
-// Teller emails a person at their primary address, which apps never learns: identity's client, through its internal
-// endpoint (services/identity/client), wired in cmd/harbinger. The message's To is left empty, for identity to fill.
+// Teller emails a person at their primary address, which apps never learns, and says who people are, to show a
+// workspace's owners and admins which members granted an app: identity's client, through its internal endpoints
+// (services/identity/client), wired in cmd/harbinger. A message's To is left empty, for identity to fill.
 type Teller interface {
 	Tell(ctx context.Context, user uuid.UUID, m mail.Message) error
+	People(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]Person, error)
 }
 
-// WithPeople returns the service asking members whether a person belongs to a workspace they pick (the tenants
-// client), and telling people what happens to their grants through teller (the identity client).
-func (s *Service) WithPeople(members auth.Workspaces, teller Teller) *Service {
+// Person is someone as identity shows them to the members of a workspace they share: their name (nil until they give
+// one), their primary address and their avatar's URL, or nil.
+type Person struct {
+	Name      *string
+	Email     string
+	AvatarURL *string
+}
+
+// Members is what apps asks tenants: whether a person belongs to a workspace, a workspace's name and members, and the
+// workspaces a person is in. The tenants client, wired in cmd/harbinger.
+type Members interface {
+	auth.Workspaces
+	Roster(ctx context.Context, workspace uuid.UUID) (tenantsclient.Roster, error)
+	UserWorkspaces(ctx context.Context, user uuid.UUID) ([]uuid.UUID, error)
+}
+
+// WithPeople returns the service asking members whether a person belongs to a workspace they pick, and who a
+// workspace's members are (the tenants client), and telling people what happens to their grants through teller (the
+// identity client).
+func (s *Service) WithPeople(members Members, teller Teller) *Service {
 	s.members, s.teller = members, teller
 	return s
 }
@@ -107,10 +127,27 @@ func access(heading, what, name, can string, scopes []string, at time.Time) mail
 				mail.Row{Label: "When", Value: when(at)}),
 			mail.Paragraph("If this was you, there's nothing more to do."),
 			mail.Paragraph("If it wasn't you, " + notYou),
-			mail.Button("Open your account's settings", "/settings"),
+			mail.Button("Review your apps", "/settings/applications"),
 		},
 		Reason: appReason,
 	}
+}
+
+// removedEmail tells a person that an owner or admin of the workspace named workspace took it from what the app named
+// name can reach as them, at at.
+func removedEmail(l mail.Layout, name, workspace string, at time.Time) mail.Message {
+	return l.Compose("", "An app lost access to one of your workspaces", mail.Email{
+		Blocks: []mail.Block{
+			mail.Heading("An app lost access to a workspace"),
+			mail.Paragraph("An owner or admin of \"" + workspace + "\" removed that workspace from what \"" + name +
+				"\" can reach as you. Whatever else you authorized it to do stays as it was."),
+			mail.Details(mail.Row{Label: "App", Value: name}, mail.Row{Label: "Workspace", Value: workspace},
+				mail.Row{Label: "When", Value: when(at)}),
+			mail.Paragraph("If you need the app in that workspace, ask its owners and admins why it was removed."),
+			mail.Button("Review your apps", "/settings/applications"),
+		},
+		Reason: appReason,
+	})
 }
 
 // reusedEmail tells a person a replaced refresh token of the app named name was used again at at, and the app was
@@ -124,7 +161,7 @@ func reusedEmail(l mail.Layout, name string, at time.Time) mail.Message {
 				"will ask you to authorize it again."),
 			mail.Details(mail.Row{Label: "App", Value: name}, mail.Row{Label: "When", Value: when(at)}),
 			mail.Paragraph("If you didn't expect this, " + notYou),
-			mail.Button("Open your account's settings", "/settings"),
+			mail.Button("Review your apps", "/settings/applications"),
 		},
 		Reason: appReason,
 	})
