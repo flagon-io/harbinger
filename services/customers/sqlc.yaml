@@ -1,0 +1,26 @@
+# sqlc compiles queries.sql against the schema the migrations build, into internal/store (make generate).
+version: "2"
+sql:
+  - engine: postgresql
+    schema: [schema.sql, migrations]
+    queries: queries.sql
+    gen:
+      go:
+        package: store
+        out: internal/store
+        sql_package: pgx/v5
+        emit_pointers_for_null_types: true
+        overrides:
+          # Keys are native uuid columns, as Go's standard library type.
+          - db_type: uuid
+            go_type:
+              import: uuid
+              type: UUID
+          - db_type: uuid
+            nullable: true
+            go_type:
+              import: uuid
+              type: UUID
+              pointer: true
+          - db_type: timestamptz
+            go_type: time.Time

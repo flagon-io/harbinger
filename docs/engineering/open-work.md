@@ -56,6 +56,34 @@ features. Every feature is part of every workspace on every plan, SSO, SAML, 2FA
 
 **Waits on:** billing. Until then, the step can only say "Talk to us", so it isn't worth a step of its own.
 
+### CRM on objects and fields
+
+Contacts and Customers (`services/contacts`, `services/customers`) are shaped as
+the objects and fields design ([the foundation's designs](#the-foundations-designs)) stores a coded app's objects: typed columns, `custom_fields jsonb` on the
+row, `version`, `created_by` and `updated_by`, tombstones, and every write through one path (`write`). What joins them
+as the foundation lands, each additive:
+
+- **Their objects declared** in their client packages (`contacts.contact`, `customers.customer`, `customers.place`,
+  `customers.role`), handed to `objects`; `custom_fields` then accepted on creates and changes, validated by
+  `fields.Validate`, and projected into `field_values`.
+- **`record.*` events** recorded in `write`'s transaction once the event spine's outbox is on main, feeding the
+  directory; `on_delete` for the references customers and deals hold (a person's organization, a customer's holder,
+  a role's contact), which today keep the ID of a trashed contact.
+- **Scopes** (`contacts:read`, `customers:write` and the rest) so tokens and installed apps reach the operations,
+  which are session-only today; and the permission check in `write`.
+- **`owner_id` checked** against the workspace's members, through tenants' client.
+- **Offline-ready writes' remaining parts** ([the rules](architecture.md#offline-ready-writes)): `add`/`remove` on
+  set fields (emails, phones), `Harbinger-Recorded-At`, batches, the 30-day purge of tombstones and 410 for a cursor
+  older than it.
+- **Search** through the core's search rather than each list's `q`; **tags** through the core's tags, left out until
+  they exist rather than kept as a column of Contacts' own.
+- **Customers' depth** from [Core and apps](../product/core-and-apps.md#foundation-apps): roles with a from, an until
+  and an authority; parties (payer, served at); nesting; billing details and tax IDs. Places learning their point and
+  zone from the `places` service, as the time, place and money design has it.
+- **Duplicates and merging** of contacts.
+
+**Waits on:** objects and fields' build, the event spine's outbox and the permissions design.
+
 ### A design partner for placement
 
 Wave 3 is field operations', and placement takes it instead only if a business filling openings from a pool of people
