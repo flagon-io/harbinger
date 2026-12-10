@@ -623,10 +623,19 @@ conversation on the record.
   its pool by email and text, interview reminders, replies threaded on the person).
 - **In Harbinger:** a new `messaging` service. Providers are adapters behind it (Resend for email, which we run on;
   SMS later, at pass-through rates). **Every module, workflow, app and agent sends through it**, never to a provider.
-- **Status:** New. `internal/mail` sends our own account email only.
+- **Status:** New, inbound email included. `internal/mail` sends our own account email only.
 - **Hard questions:** a workspace's sending reputation (its own verified domain, shared or dedicated sending), and
-  stopping one workspace's spam from harming everyone's. Members' own mailboxes and calendars, connected and synced.
-  Throughput at journeys' volume.
+  stopping one workspace's spam from harming everyone's. Inbound abuse: mail sent to a workspace's addresses to flood,
+  phish or carry malware into it. Throughput at journeys' volume.
+
+**Email in Inbox comes at three levels, each optional.** A workspace takes as many as it wants, and none is needed to
+send through `messaging`.
+
+| Level                                 | What it is                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | When                       |
+| ------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------- |
+| 1. Members' own mailboxes             | Members connect the mailboxes and calendars they already have, by OAuth: two-way sync with push, sending as themselves, threading, and messages matched to contacts.                                                                                                                                                                                                                                                                                                                           | Wave 1                     |
+| 2. Mail at the workspace's own domain | Harbinger receives mail for a [verified domain](../engineering/single-sign-on.md#verified-domains): a subdomain, addresses forwarded to it, or the whole domain by MX. Inbound arrives through the email provider's inbound webhooks, filtered for spam and malware and checked by SPF, DKIM and DMARC; outbound is DKIM-signed and aligned for DMARC. Shared addresses and each member's own, read in Harbinger's web and phone apps, so a small business needs no separate mailbox provider. | Waves 1 and 2              |
+| 3. A full mailbox host                | Mailboxes any mail client reads, by IMAP or JMAP, with storage and search at a mailbox's scale, migration of old mail, and legal hold. Built only if level 2's users keep asking for it; and since Harbinger Cloud runs only what's in this repository, it would ship as open source like everything else.                                                                                                                                                                                     | After launch, decided then |
 
 #### Templates
 
@@ -852,7 +861,9 @@ they proved it, and the document's hash.
 
 - **Needed by:** the suite (quotes, contracts), field service (estimates, agreements, invoices, signed on a phone), the
   CRM, operations, placement (agreements with organizations and with the people placed).
-- **In Harbinger:** `files`, with `internal/template`.
+- **In Harbinger:** `files`, with `internal/template`. Signing is core and Harbinger's own: a business needs no
+  separate signing tool. One that keeps its own has a connector to it, under
+  [replace or integrate](#replace-or-integrate), and the signed document comes back to the record either way.
 - **Status:** New.
 - **Hard questions:** how PDFs are drawn (fidelity against what it costs to run). What a signature proves, place by
   place.
@@ -879,13 +890,49 @@ cursors, a rule for conflicts, a log of each run, and the credentials for each c
 
 - **Needed by:** all six; placement posts its openings out and takes others in, the larger organizations' through
   the systems they manage suppliers in.
-- **In Harbinger:** the core keeps the framework (external IDs, sync state, inbound webhooks, and a vault for a
-  workspace's credentials to other systems, encrypted); connectors are apps or modules. Connector kinds include bulk
+- **In Harbinger:** the core keeps the framework (external IDs, sync state, inbound webhooks, a one-click importer,
+  and a vault for a workspace's credentials to other systems, encrypted); connectors are apps or modules, each
+  shipping what [replace or integrate](#replace-or-integrate) asks. The sync and the importer come in wave 1, with the
+  mailbox sync and importers built on them, before wave 3's first market. Connector kinds include bulk
   files over SFTP, for systems that exchange nothing else. We don't build an integration platform: our triggers and
   actions are published into the common ones, on
   [the API's conventions for them](../engineering/architecture.md#integration-platforms).
 - **Status:** New.
 - **Hard questions:** how the vault encrypts (a key per workspace). Others' rate limits.
+
+#### Replace or integrate
+
+How [the north star](positioning.md#the-north-star) decides what Harbinger does itself and what it hands to a tool a
+business already uses:
+
+- **Native wherever work touches the business's customers, its money, its schedule or its records.** Those are what a
+  business runs on, so Harbinger does them itself, whole: no business should need another tool for them.
+- **Integrated for engineering and craft:** the tools people write code, design or make things in. Harbinger
+  connects to them, never rebuilds them.
+- **Every connector ships three things:**
+  1. **Sign-in through Harbinger.** The workspace is the tool's identity provider, by OpenID Connect or SAML, on
+     [its own issuer](../engineering/single-sign-on.md#a-workspaces-own-issuer), and provisions the tool's accounts
+     by SCIM, so joining and leaving the business reaches the tool too.
+  2. **Events both ways,** by [webhooks](#webhooks-out-and-in): the tool's changes become Harbinger's events, and
+     Harbinger's reach the tool.
+  3. **A one-click importer** of the tool's data, so leaving the tool is easy, and keeping it costs nothing.
+- **Two-way sync only where both sides edit the same object,** a contact or a calendar's event. Anywhere else, a
+  record links out to the tool, with a preview in Harbinger.
+- **Native when it can be immaculate.** Native is where those areas end up, not where each starts: Harbinger ships
+  its own only when it can be exceptional, and a connector serves the business until then
+  ([integrate first](positioning.md#integrate-first-build-when-it-can-be-immaculate)).
+- **Nothing is required.** Every capability is optional, a native one as much as a connector, and a business that
+  keeps its tool loses nothing by it.
+
+Signing is one example: native, since it touches the business's records and money, with
+[connectors](#documents) for businesses that keep their signing provider.
+
+- **Needed by:** all six.
+- **Status:** New. What it needs before wave 3: the framework's sync and importer
+  ([above](#connections-and-sync)), and Knowledge as a workspace's own docs (a knowledge base, procedures, pages on
+  the portal; [Core and apps](core-and-apps.md#service)), so its records never live in a separate wiki.
+- **Hard questions:** what a connector's sign-in needs from the workspace as an identity provider before
+  [Access](../engineering/single-sign-on.md#the-staff-identity-provider) is built, and how much of it is core.
 
 ### Reporting
 
@@ -1275,11 +1322,13 @@ platforms. Three decisions are made here, because what's stored can't take them 
 [entity](#the-organization) on every money record, [each workspace's own issuer](../engineering/single-sign-on.md#a-workspaces-own-issuer),
 and customers that nest ([Core and apps](core-and-apps.md#foundation-apps)).
 
-What the later waves bring to the core, by wave:
+What the later waves bring to the core, by wave. It's an order of intent, not a promise: a wave starts only when the
+ones before it are excellent, and connectors serve each category until its native version clears the bar
+([integrate first](positioning.md#integrate-first-build-when-it-can-be-immaculate)).
 
 | Wave | The core and foundation apps gain                                                                                                                                                                                                                                       |
 | ---- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1    | Contacts and Customers; members' mailboxes and calendars synced; importers; configured apps, proven by Projects.                                                                                                                                                        |
+| 1    | Contacts and Customers; members' mailboxes and calendars synced, and mail received at a verified domain (through wave 2); the connector framework's sync and one-click importer, and importers on it; configured apps, proven by Projects.                              |
 | 2    | [The vertical kit](#the-vertical-kit); [Checkout](#checkout); the catalog, invoicing and payments, scheduling and time building blocks; the portal and external accounts; text messages with carrier registration, and voice; a tax provider; the app shell for phones. |
 | 3    | What the first market needs: text from files and search by meaning, for placement.                                                                                                                                                                                      |
 | 4    | Offline sync and the native app; geography and maps; the inventory building block.                                                                                                                                                                                      |
