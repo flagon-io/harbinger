@@ -124,6 +124,18 @@ separately versioned modules. A single `go.mod` means one set of dependency vers
 [`services/example`](../../services/example/README.md) is the reference every service is copied from. It does each thing
 a service does once, the way every service does it, and is never deployed.
 
+| Service      | What it owns                                                                                                                                            | State                                 |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------- |
+| `identity`   | Who people are and how they sign in: their addresses, passwords, sessions, codes, tokens and avatars.                                                   | Users, sessions, tokens, avatars      |
+| `tenants`    | The control plane: workspaces (tenants), who belongs to each with what role, and each one's plan.                                                       | Workspaces, plans                     |
+| `webhooks`   | A workspace's webhooks: its endpoints and their secrets, delivering signed events with retries.                                                         | Endpoints, `ping`                     |
+| `apps`       | The registry of apps, their manifests and installations, and the OAuth 2.1 authorization server ([apps](apps.md)).                                      | OAuth, registered and installed apps  |
+| `billing`    | The payment provider's side of a workspace: its customer, its card, the webhook ([billing](billing.md)).                                                | Cards; off unless configured          |
+| `ai`         | Models behind a provider seam, the assistant's conversations, what they use, and each workspace's AI policy ([the assistant](assistant.md)).            | The assistant; off without a provider |
+| `exports`    | A workspace's exports and imports, through every part's seam ([import and export](import-and-export.md)).                                               | Export, import with dry run and undo  |
+| `agreements` | Service agreements: recurring work for a customer at a place, at a price, and the visits they make ([its README](../../services/agreements/README.md)). | Agreements, visits                    |
+| `routing`    | Territories and route plans: a day's visits ordered into technicians' routes by the routing engine ([its README](../../services/routing/README.md)).    | Territories, plans                    |
+| `example`    | Notes: the reference, never deployed.                                                                                                                   | Complete, tested                      |
 | Service      | What it owns                                                                                                                                 | State                                 |
 | ------------ | -------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------- |
 | `identity`   | Who people are and how they sign in: their addresses, passwords, sessions, codes, tokens and avatars.                                        | Users, sessions, tokens, avatars      |
@@ -870,6 +882,8 @@ A prefix is short, lowercase and singular, one per type of resource, and given o
 | `agreement`  | A service agreement: recurring work for a customer at a place, at a price.          |
 | `visit`      | A visit a service agreement made: one occurrence of its recurrence.                 |
 | `visitevent` | Something recorded at a visit, appended and never edited.                           |
+| `territory`  | A territory: where a team works, by postal codes or a drawn area.                   |
+| `routeplan`  | A day's route plan: the visits it ordered into each technician's route.             |
 
 A new type of resource adds its kind and alias in `prefixes.go` and its line in `typeid.Types`, and its line here.
 The web apps check an ID they take from a URL before asking for it

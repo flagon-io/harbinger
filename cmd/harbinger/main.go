@@ -77,6 +77,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/migrate"
 	"github.com/flagon-io/harbinger/internal/purge"
 	"github.com/flagon-io/harbinger/internal/ratelimit"
+	engine "github.com/flagon-io/harbinger/internal/routing"
 	"github.com/flagon-io/harbinger/internal/rpc"
 	"github.com/flagon-io/harbinger/internal/secretbox"
 	"github.com/flagon-io/harbinger/internal/securitylog"
@@ -89,6 +90,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/sudogate"
 	"github.com/flagon-io/harbinger/internal/typeid"
 	"github.com/flagon-io/harbinger/services/agreements"
+	agreementsclient "github.com/flagon-io/harbinger/services/agreements/client"
 	"github.com/flagon-io/harbinger/services/ai"
 	"github.com/flagon-io/harbinger/services/apps"
 	appsclient "github.com/flagon-io/harbinger/services/apps/client"
@@ -104,6 +106,7 @@ import (
 	"github.com/flagon-io/harbinger/services/fieldservice"
 	"github.com/flagon-io/harbinger/services/identity"
 	identityclient "github.com/flagon-io/harbinger/services/identity/client"
+	"github.com/flagon-io/harbinger/services/routing"
 	"github.com/flagon-io/harbinger/services/sales"
 	"github.com/flagon-io/harbinger/services/scheduling"
 	schedulingclient "github.com/flagon-io/harbinger/services/scheduling/client"
@@ -136,6 +139,9 @@ type platform struct {
 	exports *exports.Service
 	// agreements is the Agreements foundation app: service agreements and the visits they make.
 	agreements *agreements.Service
+	// routing is the Routing app: territories, and days planned into each technician's route.
+	routing *routing.Service
+	limits  *ratelimit.Limiter
 	// fieldservice is an installable app: its operations answer only in a workspace that installed it.
 	fieldservice *fieldservice.Service
 	limits       *ratelimit.Limiter
@@ -163,6 +169,8 @@ type platform struct {
 	// parts are the internal clients of the services with a part of a workspace's export (internal/export), by name:
 	// in process, or remote where <NAME>_URL says, as the clients above.
 	parts map[string]*rpc.Client
+	// agreementsClient is Routing's way to Agreements' visits, the same way.
+	agreementsClient *agreementsclient.Client
 	// catalogClient and schedulingClient are how apps reach the Catalog and Scheduling, the same way.
 	catalogClient    *catalogclient.Client
 	schedulingClient *schedulingclient.Client
@@ -212,6 +220,7 @@ func newPlatformOn(ps pools, sender mail.Sender, pwned identity.PwnedPasswords, 
 		contacts: contacts.New(ps.of("contacts")), customers: customers.New(ps.of("customers")),
 		sales:   sales.New(ps.of("sales")),
 		exports: exports.New(ps.of("exports")), agreements: agreements.New(ps.of("agreements")),
+		routing: routing.New(ps.of("routing")),
 		catalog: catalog.New(ps.of("catalog")), scheduling: scheduling.New(ps.of("scheduling")),
 		fieldservice: fieldservice.New(ps.of("fieldservice")),
 		limits:       ratelimit.New(ps[""], ratelimit.Default), usage: metering.New(nil), log: securitylog.NewReader(ps[""]),
@@ -234,6 +243,7 @@ func newPlatformOn(ps pools, sender mail.Sender, pwned identity.PwnedPasswords, 
 	p.billingClient = billingclient.New(p.parts["billing"])
 	p.contactsClient = contactsclient.New(p.parts["contacts"])
 	p.customersClient = customersclient.New(p.parts["customers"])
+	p.agreementsClient = agreementsclient.New(rpc.InProcess("agreements", p.agreements.Internal(), keys))
 	p.catalogClient = catalogclient.New(rpc.InProcess("catalog", p.catalog.Internal(), keys))
 	p.schedulingClient = schedulingclient.New(rpc.InProcess("scheduling", p.scheduling.Internal(), keys))
 	p.wire()
@@ -260,6 +270,7 @@ func (p platform) wire() {
 		parts = append(parts, export.Remote(name, p.parts[name]))
 	}
 	p.exports.WithPeople(p.identityClient, p.tenantsClient).WithParts(parts...)
+	p.routing.WithAgreements(p.agreementsClient)
 	p.webhooks.WithProducers(webhooks.Producer{Source: p.tenantsClient.Events(), Types: tenantsclient.EventTypes()})
 	p.tenants.WithPurgers(purged(p.services())...)
 }
@@ -272,6 +283,16 @@ var exportParts = []string{"tenants", "apps", "webhooks", "billing", "ai", "cont
 // reach each of these, here or at its URL (config.Topology). The edge, the API's, calls identity, apps and tenants, and
 // so does the security log's reader, which the API hosts: identity and tenants.
 var calls = map[string][]string{
+	"identity":  {"tenants", "apps"},
+	"apps":      {"tenants", "identity"},
+	"tenants":   {"identity", "apps", "billing"},
+	"billing":   {"tenants"},
+	"customers": {"contacts"},
+	"sales":     {"contacts", "customers"},
+	"ai":        {"tenants", "apps"},
+	"exports":   {"identity", "tenants", "apps", "webhooks", "billing", "ai", "contacts", "customers", "sales"},
+	"webhooks":  {"tenants"},
+	"routing":   {"agreements"},
 	"identity":     {"tenants", "apps"},
 	"apps":         {"tenants", "identity"},
 	"tenants":      {"identity", "apps", "billing"},
@@ -286,6 +307,7 @@ var calls = map[string][]string{
 
 func (p platform) services() []service.Service {
 	return []service.Service{p.identity, p.tenants, p.webhooks, p.apps, p.billing, p.ai, p.contacts, p.customers,
+		p.sales, p.exports, p.agreements, p.routing}
 		p.sales, p.exports, p.agreements, p.catalog, p.scheduling, p.fieldservice}
 		p.sales, p.exports, p.agreements, p.catalog, p.scheduling}
 		p.sales, p.exports, p.agreements, p.catalog}
@@ -423,6 +445,8 @@ func (p platform) connect(in config.Internal) platform {
 	if in.URLs["customers"] != "" {
 		p.customersClient = customersclient.New(p.parts["customers"])
 	}
+	if u := in.URLs["agreements"]; u != "" {
+		p.agreementsClient = agreementsclient.New(rpc.Remote("agreements", u, p.keys.Signer))
 	if u := in.URLs["catalog"]; u != "" {
 		p.catalogClient = catalogclient.New(rpc.Remote("catalog", u, p.keys.Signer))
 	}
@@ -439,6 +463,7 @@ func (p platform) internal(names []string) map[string]http.Handler {
 	all := map[string]http.Handler{"apps": p.apps.Internal(), "identity": p.identity.Internal(),
 		"tenants": p.tenants.Internal(), "billing": p.billing.Internal(), "contacts": p.contacts.Internal(),
 		"customers": p.customers.Internal(), "webhooks": p.webhooks.Internal(), "ai": p.ai.Internal(),
+		"sales": p.sales.Internal(), "agreements": p.agreements.Internal()}
 		"sales": p.sales.Internal(), "catalog": p.catalog.Internal(),
 		"scheduling":   p.scheduling.Internal(),
 		"fieldservice": p.fieldservice.Internal()}
@@ -1053,6 +1078,12 @@ func serve(ctx context.Context, getenv func(string) string, args []string, setDe
 	if err != nil {
 		return err
 	}
+	// The routing engine Routing plans with: required outside local, none included, so plans are never on straight
+	// lines because nobody said.
+	routes, err := engine.LoadConfig(getenv, cfg.Env)
+	if err != nil {
+		return err
+	}
 	log := logger(cfg)
 	setDefault(log)
 	sender, err := mail.FromEnv(getenv, cfg.Env)
@@ -1130,6 +1161,7 @@ func serve(ctx context.Context, getenv func(string) string, args []string, setDe
 	p.ai.WithProvider(modelProvider(models))
 	// Workspace exports are built into the same bucket, under exports/: without one, asking for an export answers 503.
 	p.exports.WithBucket(bucket).WithLayout(layout)
+	p.routing.WithSolver(routes.Solver(nil), routes.Engine())
 	remote := make([]string, 0, len(in.URLs))
 	for name := range in.URLs {
 		remote = append(remote, name)

@@ -67,6 +67,8 @@ x-api: &api
     # No assistant until you bring a model provider's key: AI_PROVIDER anthropic, with ANTHROPIC_API_KEY.
     AI_PROVIDER: ${HARBINGER_AI_PROVIDER:-none}
     ANTHROPIC_API_KEY: ${HARBINGER_ANTHROPIC_API_KEY:-}
+    # Routes are ordered on straight lines until you run the routing engine: its travel times' origin here.
+    ROUTING_TRAVEL_URL: ${HARBINGER_ROUTING_TRAVEL_URL:-none}
 
 services:
   # Postgres 18. On its first start, postgres-init.sh makes the two roles and the database, with your passwords.

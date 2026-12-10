@@ -53,6 +53,7 @@ const testEncryptionKey = "test:AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="
 // client's address comes from (CLIENT_IP_HEADER, a header
 // or "none"), the origin lock (ORIGIN_LOCK, a mode or "off"), the keys secrets are sealed with (ENCRYPTION_KEY),
 // billing (BILLING_PROVIDER, a provider or "none"), the assistant's models (AI_PROVIDER, a provider or "none"), the
+// routing engine (ROUTING_TRAVEL_URL, an origin or "none"), the
 // email it sends (MAIL_FROM, and RESEND_API_KEY here, where SMTP_URL would do), where new passwords are checked
 // against breaches, error tracking (POSTHOG_KEY, a key or "off"), and the app role's connection.
 func TestServeFailsClosed(t *testing.T) {
@@ -60,6 +61,7 @@ func TestServeFailsClosed(t *testing.T) {
 	env := map[string]string{"APP_ENV": "staging", "PORT": "8080", "PUBLIC_URL": "https://api.example.test",
 		"MCP_PUBLIC_URL": "https://mcp.example.test", "APP_PUBLIC_URL": "https://app.example.test",
 		"SITE_PUBLIC_URL": "none", "DOCS_PUBLIC_URL": "none", "SUDO_PUBLIC_URL": "none"}
+	for _, missing := range []string{"SERVICES", "CLIENT_IP_HEADER", "PASSKEY_RP_ID", "SUDO_GATE", "ORIGIN_LOCK", "ENCRYPTION_KEY", "BILLING_PROVIDER", "AI_PROVIDER", "ROUTING_TRAVEL_URL", "MAIL_FROM", "RESEND_API_KEY", "PWNED_PASSWORDS_URL", "POSTHOG_KEY", "DATABASE_URL"} {
 	for _, missing := range []string{"SERVICES", "CLIENT_IP_HEADER", "PASSKEY_RP_ID", "SUDO_GATE", "ORIGIN_LOCK", "ENCRYPTION_KEY", "BILLING_PROVIDER", "AI_PROVIDER", "MAIL_FROM", "RESEND_API_KEY", "PWNED_PASSWORDS_URL", "POSTHOG_KEY", "DATABASE_DIRECT_URL", "DATABASE_URL"} {
 		err := serve(t.Context(), func(k string) string { return env[k] }, nil, keepDefault)
 		if err == nil || !strings.Contains(err.Error(), missing) {
@@ -75,7 +77,7 @@ func TestServeFailsClosed(t *testing.T) {
 			env[missing] = "example.test"
 		case "POSTHOG_KEY", "ORIGIN_LOCK":
 			env[missing] = "off"
-		case "BILLING_PROVIDER", "AI_PROVIDER":
+		case "BILLING_PROVIDER", "AI_PROVIDER", "ROUTING_TRAVEL_URL":
 			env[missing] = "none"
 		case "ENCRYPTION_KEY":
 			env[missing] = testEncryptionKey
@@ -99,7 +101,7 @@ func TestServeChecksStorageWhenConfigured(t *testing.T) {
 		"MCP_PUBLIC_URL": "https://mcp.example.test", "APP_PUBLIC_URL": "https://app.example.test",
 		"SITE_PUBLIC_URL": "none", "DOCS_PUBLIC_URL": "none", "SUDO_PUBLIC_URL": "none",
 		"PASSKEY_RP_ID": "example.test", "SUDO_GATE": "none", "MAIL_FROM": "hello@example.test", "RESEND_API_KEY": "set", "PWNED_PASSWORDS_URL": "https://pwned.example.test",
-		"POSTHOG_KEY": "off", "ORIGIN_LOCK": "off", "CLIENT_IP_HEADER": "none", "BILLING_PROVIDER": "none", "AI_PROVIDER": "none", "ENCRYPTION_KEY": testEncryptionKey,
+		"POSTHOG_KEY": "off", "ORIGIN_LOCK": "off", "CLIENT_IP_HEADER": "none", "BILLING_PROVIDER": "none", "AI_PROVIDER": "none", "ROUTING_TRAVEL_URL": "none", "ENCRYPTION_KEY": testEncryptionKey,
 		"SERVICES": "all", "DATABASE_DIRECT_URL": testDirectURL}
 	if err := serve(t.Context(), func(k string) string { return env[k] }, nil, keepDefault); err == nil ||
 		!strings.Contains(err.Error(), "DATABASE_URL") {
@@ -120,7 +122,7 @@ func TestServeRefusesABadPwnedPasswordsURL(t *testing.T) {
 			"MCP_PUBLIC_URL": "https://mcp.example.test", "APP_PUBLIC_URL": "https://app.example.test",
 			"SITE_PUBLIC_URL": "none", "DOCS_PUBLIC_URL": "none", "SUDO_PUBLIC_URL": "none",
 			"PASSKEY_RP_ID": "example.test", "SUDO_GATE": "none", "MAIL_FROM": "hello@example.test", "RESEND_API_KEY": "set", "PWNED_PASSWORDS_URL": bad,
-			"ORIGIN_LOCK": "off", "CLIENT_IP_HEADER": "none", "BILLING_PROVIDER": "none", "AI_PROVIDER": "none", "ENCRYPTION_KEY": testEncryptionKey, "SERVICES": "all"}
+			"ORIGIN_LOCK": "off", "CLIENT_IP_HEADER": "none", "BILLING_PROVIDER": "none", "AI_PROVIDER": "none", "ROUTING_TRAVEL_URL": "none", "ENCRYPTION_KEY": testEncryptionKey, "SERVICES": "all"}
 		err := serve(t.Context(), func(k string) string { return env[k] }, nil, keepDefault)
 		if err == nil || !strings.Contains(err.Error(), "PWNED_PASSWORDS_URL") {
 			t.Errorf("serve with PWNED_PASSWORDS_URL %q: %v, want it named", bad, err)

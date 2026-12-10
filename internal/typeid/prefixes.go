@@ -60,6 +60,8 @@ type (
 	agreement     struct{}
 	visit         struct{}
 	visitEvent    struct{}
+	territory     struct{}
+	routePlan     struct{}
 )
 
 func (user) prefix() string          { return "user" }
@@ -102,6 +104,8 @@ func (place) prefix() string         { return "place" }
 func (custRole) prefix() string      { return "custrole" }
 func (pipeline) prefix() string      { return "pipeline" }
 func (deal) prefix() string          { return "deal" }
+func (territory) prefix() string     { return "territory" }
+func (routePlan) prefix() string     { return "routeplan" }
 func (conversation) prefix() string  { return "conv" }
 func (message) prefix() string       { return "msg" }
 func (proposal) prefix() string      { return "prop" }
@@ -227,6 +231,10 @@ type (
 	VisitID = ID[visit]
 	// VisitEventID is an ID starting visitevent_.
 	VisitEventID = ID[visitEvent]
+	// TerritoryID is an ID starting territory_.
+	TerritoryID = ID[territory]
+	// RoutePlanID is an ID starting routeplan_.
+	RoutePlanID = ID[routePlan]
 )
 
 // Type is a type of ID: its prefix, and what it identifies.
@@ -277,6 +285,8 @@ var Types = []Type{
 	{"custrole", "A contact's role on a customer: billing, primary and the like."},
 	{"pipeline", "A sales pipeline: the stages its deals move through."},
 	{"deal", "A deal in a sales pipeline."},
+	{"territory", "A territory: an area technicians work on given weekdays."},
+	{"routeplan", "A route plan: a day of visits ordered into each technician route."},
 	{"conv", "A person's conversation with the assistant, in a workspace."},
 	{"msg", "One message in a conversation with the assistant."},
 	{"prop", "A change the assistant proposed, for the person to confirm or decline."},

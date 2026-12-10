@@ -98,6 +98,8 @@ const apiEnv = {
   AI_PROVIDER: "anthropic",
   ANTHROPIC_API_KEY: "never-reaches-anthropic",
   ANTHROPIC_BASE_URL: closedPort,
+  // Routes are planned on straight lines: no routing engine to reach.
+  ROUTING_TRAVEL_URL: "none",
 };
 
 // The install's addresses, which every web app links by: this run's own, so every link leads to what it serves, and its

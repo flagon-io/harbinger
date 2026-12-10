@@ -21,7 +21,7 @@ func processEnv() map[string]string {
 		"SITE_PUBLIC_URL": "none", "DOCS_PUBLIC_URL": "none", "SUDO_PUBLIC_URL": "none",
 		"PASSKEY_RP_ID": "example.test", "SUDO_GATE": "none", "MAIL_FROM": "hello@example.test",
 		"RESEND_API_KEY": "set", "PWNED_PASSWORDS_URL": "https://pwned.example.test", "POSTHOG_KEY": "off",
-		"ORIGIN_LOCK": "off", "CLIENT_IP_HEADER": "none", "BILLING_PROVIDER": "none", "AI_PROVIDER": "none", "ENCRYPTION_KEY": testEncryptionKey,
+		"ORIGIN_LOCK": "off", "CLIENT_IP_HEADER": "none", "BILLING_PROVIDER": "none", "AI_PROVIDER": "none", "ROUTING_TRAVEL_URL": "none", "ENCRYPTION_KEY": testEncryptionKey,
 		"DATABASE_DIRECT_URL": testDirectURL}
 }
 
@@ -44,6 +44,7 @@ func TestServeChecksTheProcess(t *testing.T) {
 		"FIELDSERVICE_URL": "http://fieldservice-x7q.internal:8081"}
 		"SALES_URL":      "http://sales-x7q.internal:8081",
 		"EXPORTS_URL":    "http://exports-x7q.internal:8081",
+		"AGREEMENTS_URL": "http://agreements-x7q.internal:8081", "ROUTING_URL": "http://routing-x7q.internal:8081"}
 		"AGREEMENTS_URL": "http://agreements-x7q.internal:8081",
 		"CATALOG_URL":    "http://catalog-x7q.internal:8081",
 		"SCHEDULING_URL": "http://scheduling-x7q.internal:8081"}
@@ -62,6 +63,9 @@ func TestServeChecksTheProcess(t *testing.T) {
 		{"the API alone, nowhere to reach identity", "", map[string]string{"SERVICES": "api"}, "IDENTITY_URL"},
 		{"tenants alone, nowhere to reach billing", "", map[string]string{"SERVICES": "tenants", "INTERNAL_PORT": "8081",
 			"IDENTITY_URL": urls["IDENTITY_URL"], "APPS_URL": urls["APPS_URL"]}, "BILLING_URL"},
+		{"a URL that isn't an origin", "", map[string]string{"SERVICES": "api,identity,webhooks,apps,billing,ai,contacts,customers,sales,exports,agreements,routing",
+			"TENANTS_URL": "http://tenants-x7q.internal:8081/tenants"}, "TENANTS_URL"},
+		{"calls out without a signing key", "", map[string]string{"SERVICES": "api,identity,webhooks,apps,billing,ai,contacts,customers,sales,exports,agreements,routing",
 		{"a URL that isn't an origin", "", map[string]string{"SERVICES": "api,identity,webhooks,apps,billing,ai,contacts,customers,sales,exports,agreements,catalog,scheduling,fieldservice",
 			"TENANTS_URL": "http://tenants-x7q.internal:8081/tenants"}, "TENANTS_URL"},
 		{"calls out without a signing key", "", map[string]string{"SERVICES": "api,identity,webhooks,apps,billing,ai,contacts,customers,sales,exports,agreements,catalog,scheduling,fieldservice",
@@ -75,11 +79,13 @@ func TestServeChecksTheProcess(t *testing.T) {
 		{"calls in without public keys", "", map[string]string{"SERVICES": "all", "INTERNAL_PORT": "8081"},
 			servicetoken.PublicKeysSetting},
 		// Process groups share their settings: a URL for a service this process runs is another process's to use.
+		{"every URL, the services here among them", "api,identity,webhooks,apps,billing,ai,contacts,customers,sales,exports,agreements,routing", map[string]string{
 		{"every URL, the services here among them", "api,identity,webhooks,apps,billing,ai,contacts,customers,sales,exports,agreements,catalog,scheduling,fieldservice", map[string]string{
 			"SERVICES": "tenants", "IDENTITY_URL": urls["IDENTITY_URL"], "TENANTS_URL": urls["TENANTS_URL"],
 			"APPS_URL": urls["APPS_URL"], "BILLING_URL": urls["BILLING_URL"], "WEBHOOKS_URL": urls["WEBHOOKS_URL"], "AI_URL": urls["AI_URL"],
 			"CONTACTS_URL": urls["CONTACTS_URL"], "CUSTOMERS_URL": urls["CUSTOMERS_URL"], "SALES_URL": urls["SALES_URL"], "CATALOG_URL": urls["CATALOG_URL"], "SCHEDULING_URL": urls["SCHEDULING_URL"], "FIELDSERVICE_URL": urls["FIELDSERVICE_URL"],
 			servicetoken.SigningKeySetting: seed}, "DATABASE_URL"},
+		{"the development key outside local", "", map[string]string{"SERVICES": "api,identity,webhooks,apps,billing,ai,contacts,customers,sales,exports,agreements,routing",
 		{"the development key outside local", "", map[string]string{"SERVICES": "api,identity,webhooks,apps,billing,ai,contacts,customers,sales,exports,agreements,catalog,scheduling,fieldservice",
 		{"every URL, the services here among them", "api,identity,webhooks,apps,billing,ai,contacts,customers,sales,exports,agreements,catalog,scheduling", map[string]string{
 			"SERVICES": "tenants", "IDENTITY_URL": urls["IDENTITY_URL"], "TENANTS_URL": urls["TENANTS_URL"],
@@ -98,6 +104,7 @@ func TestServeChecksTheProcess(t *testing.T) {
 			"TENANTS_URL": urls["TENANTS_URL"], "APPS_URL": urls["APPS_URL"], "BILLING_URL": urls["BILLING_URL"],
 			"WEBHOOKS_URL": urls["WEBHOOKS_URL"], "AI_URL": urls["AI_URL"],
 			"CONTACTS_URL": urls["CONTACTS_URL"], "CUSTOMERS_URL": urls["CUSTOMERS_URL"], "SALES_URL": urls["SALES_URL"],
+			"EXPORTS_URL": urls["EXPORTS_URL"], "AGREEMENTS_URL": urls["AGREEMENTS_URL"], "ROUTING_URL": urls["ROUTING_URL"], servicetoken.SigningKeySetting: seed},
 			"EXPORTS_URL": urls["EXPORTS_URL"], "AGREEMENTS_URL": urls["AGREEMENTS_URL"], "CATALOG_URL": urls["CATALOG_URL"], "SCHEDULING_URL": urls["SCHEDULING_URL"], "FIELDSERVICE_URL": urls["FIELDSERVICE_URL"], servicetoken.SigningKeySetting: seed},
 			"EXPORTS_URL": urls["EXPORTS_URL"], "AGREEMENTS_URL": urls["AGREEMENTS_URL"], "CATALOG_URL": urls["CATALOG_URL"], "SCHEDULING_URL": urls["SCHEDULING_URL"], servicetoken.SigningKeySetting: seed},
 			"EXPORTS_URL": urls["EXPORTS_URL"], "AGREEMENTS_URL": urls["AGREEMENTS_URL"], "CATALOG_URL": urls["CATALOG_URL"], servicetoken.SigningKeySetting: seed},
