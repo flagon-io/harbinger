@@ -2,21 +2,38 @@
 // plans, which differ in capacity, never in features: Free, the monthly allowance as a hard ceiling, and pay as you
 // go, the same allowance and then usage, metered at our cost times a markup we print, for a monthly minimum that is
 // all usage credit. Packages sell service and commitments on top, never features. Kept free of Next.js and React so
-// node --test runs it as it is. The numbers the API enforces and bills (the minimum, the member cap, the spend cap,
-// the markups and every meter's rates) come from the shared catalog (@harbinger/config/pricing), so the page can't
-// print a price the API doesn't charge; the words around them are the page's own.
+// node --test runs it as it is. The numbers the API enforces and bills (the minimum, the member cap, the spend cap, the
+// allowance, every limit, the markups and every meter's rates) come from the shared catalog
+// (@harbinger/config/pricing), so the page can't print a price the API doesn't charge; the words around them are the
+// page's own.
 
 import { catalog, catalogLimit, catalogPlan, type CatalogMeter, type CatalogTier } from "@harbinger/config/pricing";
 
-/** What every workspace gets free, every month, on either plan. */
+// A meter's free allowance, in its raw measure, from the catalog; throws for a meter it doesn't have.
+function allowance(id: string): number {
+  const meter = catalog.meters.find((m) => m.id === id);
+  if (!meter) {
+    throw new Error(`no meter ${id}`);
+  }
+  return meter.free;
+}
+
+/** A count as the page says it: 25k, 250k, 2M. */
+export function compactCount(n: number): string {
+  if (n >= 1_000_000) return `${n / 1_000_000}M`;
+  if (n >= 1_000) return `${n / 1_000}k`;
+  return String(n);
+}
+
+/** What every workspace gets free, every month, on either plan: the catalog's allowances, as the page says them. */
 export const freeAllowance: readonly { name: string; amount: string }[] = [
-  { name: "Records", amount: "25k" },
-  { name: "File storage", amount: "1 GB" },
-  { name: "API and MCP requests", amount: "250k a month" },
-  { name: "Automation runs", amount: "1k a month" },
-  { name: "Notification email", amount: "1k a month" },
-  { name: "Audit log history", amount: "90 days" },
-  { name: "AI", amount: "$0.50 of model cost a month" },
+  { name: "Records", amount: compactCount(allowance("records")) },
+  { name: "File storage", amount: `${allowance("storage")} GB` },
+  { name: "API and MCP requests", amount: `${compactCount(allowance("requests"))} a month` },
+  { name: "Automation runs", amount: `${compactCount(allowance("runs"))} a month` },
+  { name: "Notification email", amount: `${compactCount(allowance("email"))} a month` },
+  { name: "Audit log history", amount: `${catalogLimit("audit_history_days", "free")} days` },
+  { name: "AI", amount: `$${allowance("ai").toFixed(2)} of model cost a month` },
 ];
 
 /**
@@ -41,10 +58,10 @@ export type PlanId = "free" | "payg";
 export type Plan = {
   id: PlanId;
   name: string;
-  /** The price, as the card heads it, and the line beside it. */
+  /** The price, as the plan's column heads it, the line beside it, and what the price is, under them. */
   price: string;
   priceNote: string;
-  summary: string;
+  priceMeans: string;
   /** The least a month costs on it, in US dollars. */
   minimumUsd: number;
   /** Whether it needs billing set up (a card). */
@@ -53,57 +70,88 @@ export type Plan = {
   pastAllowance: "pauses" | "billed";
   /** The most members a workspace on it can have, pending invitations included; null when there's no cap. */
   members: number | null;
+  /** What it is, in a few short lines. */
   points: readonly string[];
-  /** What starting on it takes, under its call to action. */
-  note: string;
+  /**
+   * Its own call to action: signing up, then a new workspace with this plan chosen (the app's /new?plan=, which it
+   * ignores where the install doesn't bill). Someone already signed in goes straight to the new workspace.
+   */
+  start: { label: string; path: string };
 };
+
+const free = catalogPlan("free");
+const payg = catalogPlan("pay_as_you_go");
+
+/** Signing up, then a new workspace with the plan the app's address names (free or pay-as-you-go) chosen. */
+export function startOn(plan: "free" | "pay-as-you-go"): string {
+  return `/signup?return_to=${encodeURIComponent(`/new?plan=${plan}`)}`;
+}
+
+const pastAllowance = (p: typeof free) => (p.past_allowance === "pause" ? "pauses" : "billed");
 
 export const plans: readonly Plan[] = [
   {
     id: "free",
-    name: "Free",
-    price: "$0",
+    name: free.name,
+    price: `$${free.minimum_usd}`,
     priceNote: "a month",
-    summary: "The free allowance, as a ceiling. Nothing is ever billed.",
-    minimumUsd: 0,
-    needsCard: false,
-    pastAllowance: "pauses",
+    priceMeans: "Nothing is ever billed",
+    minimumUsd: free.minimum_usd,
+    needsCard: free.needs_card,
+    pastAllowance: pastAllowance(free),
     members: freeMemberCap,
     points: [
-      "The free allowance, every month",
-      `Every feature, for up to ${freeMemberCap} members`,
-      "At the ceiling, metered usage pauses until next month. Nothing is deleted.",
+      "The allowance, as a ceiling",
+      `Up to ${freeMemberCap} members`,
+      "No card",
+      "At the ceiling, metered usage pauses; nothing is deleted",
     ],
-    note: "No card.",
+    start: { label: "Start on Free", path: startOn("free") },
   },
   {
     id: "payg",
-    name: "Pay as you go",
+    name: payg.name,
     price: `$${monthlyMinimumUsd}`,
-    priceNote: "a month, all of it usage credit",
-    summary: "The same allowance, then usage past it at the printed rates.",
+    priceNote: "a month",
+    priceMeans: "All of it usage credit",
     minimumUsd: monthlyMinimumUsd,
-    needsCard: true,
-    pastAllowance: "billed",
-    members: null,
+    needsCard: payg.needs_card,
+    pastAllowance: pastAllowance(payg),
+    members: catalogLimit("members", "pay_as_you_go"),
     points: [
-      "The free allowance, every month, then usage at the printed rates",
-      "Unlimited members, never priced per seat",
-      `A month costs $${monthlyMinimumUsd} or your usage, whichever is more, never both`,
-      `A spend cap from the start: $${defaultSpendCapUsd}, until you change it`,
+      "The allowance, then usage at printed rates",
+      `$${monthlyMinimumUsd} or your usage, whichever is more, never both`,
+      "Unlimited members, never per seat",
+      `A $${defaultSpendCapUsd} spend cap from the start, yours to change`,
     ],
-    note: "Add a card when you want to go past the ceiling.",
+    start: { label: "Start on pay as you go", path: startOn("pay-as-you-go") },
   },
 ];
+
+// A limit on each plan, from the catalog.
+const limit = (id: string) => ({ free: catalogLimit(id, "free"), payg: catalogLimit(id, "pay_as_you_go") });
+const audit = limit("audit_history_days");
+const perSecond = limit("requests_per_second");
+const automations = limit("automations_at_once");
+const backups = limit("backup_days");
+const pointInTime = limit("point_in_time_days");
 
 /** Where the two plans differ: capacity and care, never features. The page and the doc print the same table. */
 export const planDifferences: readonly { name: string; free: string; payg: string }[] = [
   { name: "Members", free: `Up to ${freeMemberCap}`, payg: "Unlimited, never per seat" },
   { name: "Past the allowance", free: "Usage pauses at the ceiling", payg: "Keeps running, billed, within your cap" },
-  { name: "Audit log history", free: "90 days", payg: "90 days included, longer metered" },
-  { name: "API and MCP rate limit", free: "10 requests a second", payg: "100 a second, more on request" },
-  { name: "Automations running at once", free: "2", payg: "20" },
-  { name: "Backups", free: "Daily, restore from the last 7 days", payg: "Daily plus point-in-time, last 30 days" },
+  { name: "Audit log history", free: `${audit.free} days`, payg: `${audit.payg} days included, longer metered` },
+  {
+    name: "API and MCP rate limit",
+    free: `${perSecond.free} requests a second`,
+    payg: `${perSecond.payg} a second, more on request`,
+  },
+  { name: "Automations running at once", free: `${automations.free}`, payg: `${automations.payg}` },
+  {
+    name: "Backups",
+    free: `Daily, restore from the last ${backups.free} days`,
+    payg: `Daily plus point-in-time, last ${pointInTime.payg} days`,
+  },
   {
     name: "Support",
     free: "Community, on Discord; security reports always answered",

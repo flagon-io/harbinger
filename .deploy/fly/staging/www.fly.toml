@@ -17,6 +17,8 @@ kill_timeout = 15
   DOCS_PUBLIC_URL = "https://docs.useharbinger.dev"
   # The domain the cookies its sites share are set on: the theme chosen, and the hint that someone's signed in.
   COOKIE_DOMAIN = "useharbinger.dev"
+  # Where the footer's Status leads: Harbinger's status page, run apart from Fly so it stays up when the rest is down.
+  STATUS_PAGE_URL = "https://status.useharbinger.com"
   # Where security.txt says to report a vulnerability: the repository's private advisories.
   SECURITY_CONTACT = "https://github.com/flagon-io/harbinger/security/advisories/new"
   # Open: staging is where everything is tried, launched or not.

@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { catalogLimit } from "@harbinger/config/pricing";
+
 import {
+  compactCount,
   examples,
   exampleCost,
   freeAllowance,
@@ -19,6 +22,7 @@ import {
   usageCost,
   defaultSpendCapUsd,
   rateLabel,
+  startOn,
 } from "./pricing.ts";
 
 const meter = (id: string) => {
@@ -31,6 +35,28 @@ test("every free allowance says how much, audit history and a taste of AI includ
   for (const a of freeAllowance) {
     assert.ok(a.name.trim() && a.amount.trim(), a.name);
   }
+});
+
+test("the free allowance is the catalog's, as the page says it", () => {
+  assert.deepEqual(freeAllowance, [
+    { name: "Records", amount: "25k" },
+    { name: "File storage", amount: "1 GB" },
+    { name: "API and MCP requests", amount: "250k a month" },
+    { name: "Automation runs", amount: "1k a month" },
+    { name: "Notification email", amount: "1k a month" },
+    { name: "Audit log history", amount: "90 days" },
+    { name: "AI", amount: "$0.50 of model cost a month" },
+  ]);
+  assert.equal(freeAllowance[0].amount, compactCount(meter("records").free));
+  assert.equal(freeAllowance[2].amount, `${compactCount(meter("requests").free)} a month`);
+  assert.equal(freeAllowance[5].amount, `${catalogLimit("audit_history_days", "free")} days`);
+});
+
+test("a count reads short: thousands as k, millions as M", () => {
+  assert.equal(compactCount(500), "500");
+  assert.equal(compactCount(1_000), "1k");
+  assert.equal(compactCount(25_000), "25k");
+  assert.equal(compactCount(2_500_000), "2.5M");
 });
 
 test("the minimum and markups are the ones we print", () => {
@@ -106,9 +132,26 @@ test("there are two plans, Free and pay as you go, and only pay as you go bills 
     ],
   );
   for (const p of plans) {
-    assert.ok(p.summary.trim() && p.note.trim() && p.points.length > 0, p.id);
+    assert.ok(p.points.length > 0 && p.start.label.trim(), p.id);
   }
-  assert.equal(plans[1].priceNote, "a month, all of it usage credit");
+  assert.deepEqual(
+    plans.map((p) => [p.price, p.priceNote, p.priceMeans]),
+    [
+      ["$0", "a month", "Nothing is ever billed"],
+      ["$25", "a month", "All of it usage credit"],
+    ],
+  );
+  assert.ok(plans[0].points.includes("No card"));
+  assert.ok(plans[1].points.includes("$25 or your usage, whichever is more, never both"));
+  assert.ok(plans[1].points.includes(`A $${defaultSpendCapUsd} spend cap from the start, yours to change`));
+});
+
+test("each plan starts at sign-up, then a new workspace with it chosen, as the app's address names it", () => {
+  assert.equal(startOn("free"), "/signup?return_to=%2Fnew%3Fplan%3Dfree");
+  assert.deepEqual(
+    plans.map((p) => p.start.path),
+    ["/signup?return_to=%2Fnew%3Fplan%3Dfree", "/signup?return_to=%2Fnew%3Fplan%3Dpay-as-you-go"],
+  );
 });
 
 test("the plans differ in capacity and care, and each difference says what both plans get", () => {
@@ -127,6 +170,14 @@ test("the plans differ in capacity and care, and each difference says what both 
   for (const d of planDifferences) {
     assert.ok(d.free.trim() && d.payg.trim() && d.free !== d.payg, d.name);
   }
+  const row = (name: string) => planDifferences.find((d) => d.name === name);
+  assert.deepEqual(row("API and MCP rate limit"), {
+    name: "API and MCP rate limit",
+    free: `${catalogLimit("requests_per_second", "free")} requests a second`,
+    payg: `${catalogLimit("requests_per_second", "pay_as_you_go")} a second, more on request`,
+  });
+  assert.deepEqual(row("Automations running at once"), { name: "Automations running at once", free: "2", payg: "20" });
+  assert.equal(row("Backups")?.free, "Daily, restore from the last 7 days");
 });
 
 test("Free is capped at three members, and pay as you go has no cap and no seats", () => {
@@ -138,9 +189,9 @@ test("Free is capped at three members, and pay as you go has no cap and no seats
       ["payg", null],
     ],
   );
-  assert.ok(plans[0].points.includes("Every feature, for up to 3 members"));
+  assert.ok(plans[0].points.includes("Up to 3 members"));
   assert.ok(!plans[0].points.some((p) => /unlimited/i.test(p)), "Free never claims unlimited members");
-  assert.ok(plans[1].points.includes("Unlimited members, never priced per seat"));
+  assert.ok(plans[1].points.includes("Unlimited members, never per seat"));
   assert.deepEqual(planDifferences[0], { name: "Members", free: "Up to 3", payg: "Unlimited, never per seat" });
 });
 
