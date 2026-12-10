@@ -1,6 +1,7 @@
 package apps
 
 import (
+	"bytes"
 	"context"
 	"encoding/json/v2"
 	"errors"
@@ -983,7 +984,7 @@ func invalidFields(problems []*huma.ErrorDetail) error {
 func sameDefinitions(a, b []ToolDefinition) bool {
 	x, errA := json.Marshal(a, json.Deterministic(true))
 	y, errB := json.Marshal(b, json.Deterministic(true))
-	return errA == nil && errB == nil && string(x) == string(y)
+	return errA == nil && errB == nil && bytes.Equal(x, y)
 }
 
 func isUnique(err error) bool {

@@ -387,6 +387,17 @@ scope catalog, so an installation can't ask for a scope only a person may hold.
 learning a caller that isn't a person, which the workspace access tokens' work lays. Build `hbi_` as one more route on
 it.
 
+### The assistant's tools from the same registry
+
+The MCP server lists tools by what a token reaches: the core's, Harbinger's own apps' where installed, and the tools
+installed apps add ([tools apps add](apps.md#tools-apps-add)). The Ask assistant should offer the same, from the same
+list, so an app installed in a workspace is something the assistant can use there too: the person's session reaching
+the workspace in view, with `app-tools:write` and the tool's scopes as their role allows, and each call through
+`POST /workspaces/{workspaceId}/tool-calls`, logged the same way.
+
+**Waits on:** the assistant's actions moving onto operations, in flight; then the assistant asks `mcp.Reach` (or the
+apps client's `ToolReach`) for the workspace in view.
+
 ### What an installed app hears
 
 Installing records an app's `events` and `webhook_url`, and nothing is delivered. [Delivery item

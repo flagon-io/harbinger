@@ -1140,13 +1140,13 @@ func serviceTokenKey(args []string, out io.Writer) error {
 		return errors.New("usage: harbinger service-token-key <file>: the signing key goes into the file, the " +
 			"public key to stdout")
 	}
-	signing, public := servicetoken.NewKey()
+	key, public := servicetoken.NewKey()
 	// The operator's own path, on their own machine: where they asked for the key to go.
 	f, err := os.OpenFile(args[0], os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600) //nolint:gosec // the operator's path
 	if err != nil {
 		return err
 	}
-	if _, err := fmt.Fprintf(f, "%s=%s\n", servicetoken.SigningKeySetting, signing); err != nil {
+	if _, err := fmt.Fprintf(f, "%s=%s\n", servicetoken.SigningKeySetting, key); err != nil {
 		_ = f.Close()
 		return err
 	}

@@ -11,7 +11,10 @@
 //
 // Its tools are the API's operations that opted in (httpapi.Tool, ToolsFrom), listed to a token holding their
 // scopes. A call is served through the API's own router, edge included, as the token's person (Dispatch): the edge's
-// answer is the tool's result, a 4xx an error result in the API's error shape.
+// answer is the tool's result, a 4xx an error result in the API's error shape. A tool of one of Harbinger's own
+// apps (Tool.App) is listed only where the token reaches a workspace with the app on (Reach), and installed apps'
+// own tools (AppTool), named <app slug>.<tool name>, are listed the same way and called through the one operation
+// that calls them (AppTools, httpapi.AppTools), which sends the call to the app.
 package mcp
 
 import (
