@@ -70,6 +70,8 @@ Each environment is one Cloudflare zone in front of four Fly apps in `iad`, and 
 - **Postgres** is Fly's Managed Postgres, a cluster per environment. The API queries it as the app role through
   PgBouncer in transaction mode, where the plan has one, and migrates it as the owner directly
   ([deployment](deployment.md#behind-the-pooler)).
+- **The routing engine** is two private Fly apps the API calls on Flycast alone, with no public address: Valhalla for
+  travel times on one region's roads, and VROOM, the solver, each stopped when idle ([routing](routing.md)).
 - **Tigris** keeps people's pictures, a bucket per environment; the browser uploads to it by a URL the API presigns
   ([data](#data)).
 - **Resend** sends the API's email, from each environment's own domain.

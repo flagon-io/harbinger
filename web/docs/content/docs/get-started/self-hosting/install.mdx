@@ -261,6 +261,11 @@ Open `https://app.example.com`, sign up with the code that's emailed to you, and
   their addresses share (`example.com` for `app.example.com` and `example.com`), so a theme chosen on one holds on the
   others and the site knows who's signed in. `COMING_SOON=true` keeps everything but the site's coming-soon page closed
   until you launch.
+- **The routing engine.** Routes are ordered on straight lines unless you run it: two containers on your private
+  network, built from `.docker/routing.Dockerfile` (Valhalla, with one region's roads built in; the region is a build
+  argument) and `.docker/routing-solver.Dockerfile` (VROOM). Set `ROUTING_TRAVEL_URL` and `ROUTING_SOLVER_URL` on the
+  API to their addresses, or `ROUTING_TRAVEL_URL=none` to say there's none. `harbinger routing check` plans a sample day
+  to prove the API reaches them.
 - **One workspace.** `WORKSPACE_MODE=single` on the API, the app and the site runs the install as a single workspace,
   for your own business alone: [Single-workspace mode](/get-started/self-hosting#single-workspace-mode).
 - **Your name on emails.** `MAIL_FOOTER_ATTRIBUTION` on the API ends every email's footer with a line of yours, such as

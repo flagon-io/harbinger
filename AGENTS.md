@@ -10,21 +10,22 @@ built, and why: [docs/engineering/architecture.md](docs/engineering/architecture
 
 ## Layout
 
-| Path                 | What                                                                                             |
-| -------------------- | ------------------------------------------------------------------------------------------------ |
-| `cmd/harbinger/`     | The API's one binary: `serve`, `migrate` (Fly's release command) and `healthcheck`.              |
-| `internal/`          | The platform every service uses: config, the HTTP server, the database, migrations, tenancy.     |
-| `services/<name>/`   | One service each: its routes, its schema and its migrations. `example` is the reference to copy. |
-| `web/www/`           | The public site, at the bare domain: Next.js (App Router, TypeScript, Tailwind).                 |
-| `web/app/`           | The signed-in product, at `app.` (later a workspace's own subdomain too): Next.js, as www.       |
-| `web/docs/`          | The documentation site: Next.js on Fumadocs, served at `docs.`.                                  |
-| `web/ui/`            | The design system: shadcn/ui's components (Base UI), our tokens, themes and faces.               |
-| `web/config/`        | What the web apps share: the environment check at boot, the headers, and the pricing catalog.    |
-| `web/a11y/`          | The accessibility checks, in a browser: axe, each page's structure, the keyboard (`make a11y`).  |
-| `compose.yml`        | Local Postgres (`make up`).                                                                      |
-| `.docker/`           | The images: the API, and the web apps (a target each).                                           |
-| `.deploy/fly/<env>/` | Each environment's Fly apps.                                                                     |
-| `docs/`              | The team's docs, a folder a section, rendered by the docs site: product, engineering, design.    |
+| Path                  | What                                                                                             |
+| --------------------- | ------------------------------------------------------------------------------------------------ |
+| `cmd/harbinger/`      | The API's one binary: `serve`, `migrate` (Fly's release command) and `healthcheck`.              |
+| `cmd/routing-solver/` | The routing engine's solver: VROOM behind a small HTTP front, in an image of its own.            |
+| `internal/`           | The platform every service uses: config, the HTTP server, the database, migrations, tenancy.     |
+| `services/<name>/`    | One service each: its routes, its schema and its migrations. `example` is the reference to copy. |
+| `web/www/`            | The public site, at the bare domain: Next.js (App Router, TypeScript, Tailwind).                 |
+| `web/app/`            | The signed-in product, at `app.` (later a workspace's own subdomain too): Next.js, as www.       |
+| `web/docs/`           | The documentation site: Next.js on Fumadocs, served at `docs.`.                                  |
+| `web/ui/`             | The design system: shadcn/ui's components (Base UI), our tokens, themes and faces.               |
+| `web/config/`         | What the web apps share: the environment check at boot, the headers, and the pricing catalog.    |
+| `web/a11y/`           | The accessibility checks, in a browser: axe, each page's structure, the keyboard (`make a11y`).  |
+| `compose.yml`         | Local Postgres (`make up`).                                                                      |
+| `.docker/`            | The images: the API, and the web apps (a target each).                                           |
+| `.deploy/fly/<env>/`  | Each environment's Fly apps.                                                                     |
+| `docs/`               | The team's docs, a folder a section, rendered by the docs site: product, engineering, design.    |
 
 One Go module at the root; one pnpm workspace over `web/*`.
 
