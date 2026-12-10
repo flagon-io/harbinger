@@ -775,6 +775,27 @@ policies let a row be read and added, never changed or removed.
 
 Tokens minted and tool calls aren't logged here: they're routine, counted in "last used", and in the access log.
 
+Each log is read by those it belongs to, newest first, a page at a time by cursor, narrowed by an action or the start
+of one at a dot (`workspace.member`) and by a time range (`since`, `until`):
+
+| Operation                                       | Security               | Who                    | MCP tool |
+| ----------------------------------------------- | ---------------------- | ---------------------- | -------- |
+| `GET /users/me/security-events`                 | session only           | The person, their own  | No       |
+| `GET /workspaces/{workspaceId}/security-events` | `security-events:read` | The workspace's owners | Not yet  |
+
+Each entry says who acted (a person's ID, an app's, both or neither: neither is the installation itself, its operator
+or the payment provider's word), the action, what it was done to by type and ID, the request's ID and when. Who acted,
+and a member it was done to, are named through identity's client (`securitylog.People`), never by reading identity's
+tables. The network's hash is never shown. A person's log takes a session alone, as their sessions and tokens do: no
+token reads what happened to the account it acts for. A workspace's takes a token holding `security-events:read`, so
+an owner's own token, or an app they granted, can export it elsewhere.
+
+In the app, a person's is Settings › Security log (`/settings/security-log`) and a workspace's is in its sidebar
+([the app's surface](workspaces.md#the-apps-surface)). Both have the same filter, a row an event (who acted, the action,
+a sentence saying what it means, and how long ago, the exact moment on hover) and an export of what's filtered, as JSON
+or CSV, the newest 10,000. The sentences are one map, `web/app/lib/security-log.ts`, whose test fails when
+`internal/securitylog` defines an action it has no sentence for.
+
 ## Threat model
 
 | Threat                                     | Mitigation                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |

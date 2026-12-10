@@ -100,7 +100,7 @@ export const settingsGroups: readonly SectionGroup<LucideIcon>[] = [
   },
   {
     title: "Archives",
-    sections: [{ label: "Security log", icon: HistoryIcon }],
+    sections: [{ label: "Security log", icon: HistoryIcon, href: "/settings/security-log" }],
   },
 ];
 

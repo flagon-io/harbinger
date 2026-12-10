@@ -56,7 +56,7 @@ func TestFirstTools(t *testing.T) {
 	edge.Credentials, edge.Limits = mcpTokens{p.identity}, nil
 	h := server.New(slog.New(slog.DiscardHandler),
 		config.Config{Env: config.EnvTest, PublicURL: "https://api.example.test",
-			MCPPublicURL: "https://mcp.example.test"}, edge, p.services()...)
+			MCPPublicURL: "https://mcp.example.test"}, edge, p.hosts()...)
 
 	for token, want := range map[string][]string{
 		"hba_basic":      {"get-current-user", "get-workspace", "list-workspaces"},

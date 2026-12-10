@@ -54,6 +54,8 @@ const (
 	InvitationsWrite = "invitations:write"
 	TeamsRead        = "teams:read"
 	TeamsWrite       = "teams:write"
+	// SecurityEventsRead reads a workspace's security log (internal/securitylog).
+	SecurityEventsRead = "security-events:read"
 )
 
 // tokens are the kinds that may hold what a person may hand a token: a session, which holds everything, and the
@@ -81,6 +83,8 @@ var catalog = []Scope{
 	{Name: TeamsWrite, Description: "Create, change and delete a workspace's teams, and add and remove their " +
 		"members, as your role or your place in a team allows, or leave a team.", Level: LevelWorkspace,
 		Kinds: tokens},
+	{Name: SecurityEventsRead, Description: "Read a workspace's security log: who did what in it, and when, if you " +
+		"own it.", Level: LevelWorkspace, Kinds: tokens},
 }
 
 // All is every scope, by name.

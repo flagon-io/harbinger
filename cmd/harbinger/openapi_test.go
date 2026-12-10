@@ -20,13 +20,14 @@ import (
 	"github.com/flagon-io/harbinger/internal/server"
 	"github.com/flagon-io/harbinger/internal/service"
 	"github.com/flagon-io/harbinger/services/example"
+	"github.com/flagon-io/harbinger/services/identity"
 )
 
 // The API's house rules, checked over the document it serves (and the example's operations, which every service is
 // copied from), so a new operation can't quietly break one. They're the playbook's API conventions, as a test.
 func TestOpenAPIHouseRules(t *testing.T) {
 	t.Parallel()
-	services := append(hosted(), service.Service(example.New(nil)))
+	services := append(newPlatform(nil, nil, identity.PwnedPasswords{}).hosts(), service.Service(example.New(nil)))
 	h := server.New(slog.New(slog.DiscardHandler), config.Config{Env: config.EnvTest},
 		server.Edge{}, services...)
 	doc := h.OpenAPI()

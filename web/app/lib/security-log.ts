@@ -1,0 +1,245 @@
+// The security log, as the API shows it (GET /users/me/security-events, GET /workspaces/{id}/security-events), and how
+// the app words it: a sentence for every action internal/securitylog records, the filters a log page takes, and its
+// exports. Kept free of Next.js so node --test runs it as it is.
+
+/** Who did something: a person, an app acting for them, or neither (the installation itself). */
+export type SecurityActor = {
+  user_id: string | null;
+  app_id: string | null;
+  /** the person's name, or their address while they've given none; null for no person, or one whose account is gone */
+  name: string | null;
+  avatar_url: string | null;
+};
+
+/** One thing an event was done to: a member's named, as who acted is. */
+export type SecuritySubject = { type: string; id: string; name: string | null };
+
+/** One entry of a log: never the client's network, which the API keeps only as a hash. */
+export type SecurityEvent = {
+  id: string;
+  action: string;
+  actor: SecurityActor;
+  subjects: SecuritySubject[];
+  request_id: string;
+  created_at: string;
+};
+
+/** Whose log a sentence is read in: a person's own (where "you" is them) or a workspace's. */
+export type LogOf = { kind: "user"; userId: string } | { kind: "workspace" };
+
+type Words = (e: SecurityEvent, log: LogOf) => string;
+
+/** The member an event was done to, by name: "you" in their own log, "someone" when they can't be named. */
+function member(e: SecurityEvent, log: LogOf, possessive = false): string {
+  const s = e.subjects.find((x) => x.type === "member");
+  if (s && log.kind === "user" && s.id === log.userId) {
+    return possessive ? "your" : "you";
+  }
+  const name = s?.name ?? "someone";
+  return possessive ? `${name}'s` : name;
+}
+
+/**
+ * What every action says, as a sentence whose subject is the actor ("Revoked an invitation"): one entry for each
+ * action internal/securitylog defines, which security-log.test.ts checks against its Go source, so a new action can't
+ * be shown as its raw name.
+ */
+export const ACTION_SENTENCES: Readonly<Record<string, Words>> = {
+  "oauth.authorization.created": () => "Authorized an app",
+  "oauth.authorization.expanded": () => "Gave an app more access",
+  "oauth.authorization.workspace_removed": (_, log) =>
+    log.kind === "workspace" ? "Took this workspace from an app's access" : "Took a workspace from an app's access",
+  "oauth.refresh_token.reused": () => "An app's retired token came back, so its access was revoked",
+  "oauth.token.revoked": () => "Revoked an app's token",
+  "workspace.invitation.created": () => "Invited someone",
+  "workspace.invitation.sent": () => "Sent an invitation again",
+  "workspace.invitation.revoked": () => "Revoked an invitation",
+  "workspace.invitation.accepted": () => "Accepted an invitation",
+  "workspace.invitation.declined": () => "Declined an invitation",
+  "workspace.member.added": () => "Joined the workspace",
+  "workspace.member.role_changed": (e, log) => `Changed ${member(e, log, true)} role`,
+  "workspace.ownership.granted": (e, log) => `Made ${member(e, log)} an owner`,
+  "workspace.member.removed": (e, log) => `Removed ${member(e, log)} from the workspace`,
+  "workspace.member.left": () => "Left the workspace",
+  "workspace.renamed": () => "Renamed the workspace",
+  "workspace.slug_changed": () => "Changed the workspace's address",
+  "workspace.deleted": () => "Deleted the workspace",
+  "workspace.plan_changed": () => "Changed the workspace's plan",
+  "workspace.complimentary_granted": () => "Granted the workspace capacity without payment",
+  "workspace.complimentary_removed": () => "Took back the workspace's capacity without payment",
+  "workspace.payment_method.added": () => "Added a payment method",
+  "workspace.payment_method.removed": () => "Removed a payment method",
+};
+
+/** An event in words: its action's sentence, or, for one the app doesn't know yet, its name. */
+export function describe(e: SecurityEvent, log: LogOf): string {
+  const words = ACTION_SENTENCES[e.action];
+  return words ? words(e, log) : e.action;
+}
+
+/**
+ * Who acted, by name: the person, "An app" for an app alone, "Someone" for a person whose account is gone, and
+ * "Harbinger" for neither, which is the installation itself (its operator, or the payment provider's word).
+ */
+export function actorName(actor: SecurityActor): string {
+  if (actor.name) return actor.name;
+  if (actor.user_id) return "Someone";
+  if (actor.app_id) return "An app";
+  return "Harbinger";
+}
+
+/** The areas a log can be narrowed to, by the start of their actions: what the filter suggests. */
+export const ACTION_AREAS: readonly { prefix: string; label: string }[] = [
+  { prefix: "oauth", label: "Apps and their tokens" },
+  { prefix: "workspace.invitation", label: "Invitations" },
+  { prefix: "workspace.member", label: "Members" },
+  { prefix: "workspace.ownership", label: "Ownership" },
+  { prefix: "workspace.payment_method", label: "Payment methods" },
+];
+
+/** An action, or the start of one at a dot, as the API takes it. */
+const ACTION = /^[a-z][a-z_]*(\.[a-z][a-z_]*)*$/;
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** What a log page is narrowed by, from its address: each is "" when it isn't given. */
+export type LogFilter = { action: string; from: string; to: string };
+
+/** A filter's problem, by the field it's in, for the form to show. */
+export type FilterProblems = Partial<Record<keyof LogFilter, string>>;
+
+function one(value: string | string[] | undefined): string {
+  return typeof value === "string" ? value.trim() : "";
+}
+
+/** A log page's filter, from its query (?action=&from=&to=), and what's wrong with it, if anything. */
+export function readFilter(query: Record<string, string | string[] | undefined>): {
+  filter: LogFilter;
+  problems: FilterProblems;
+} {
+  const filter = { action: one(query.action).toLowerCase(), from: one(query.from), to: one(query.to) };
+  const problems: FilterProblems = {};
+  if (filter.action && (filter.action.length > 100 || !ACTION.test(filter.action))) {
+    problems.action = "Use an action's name, or the start of one, such as workspace.member.";
+  }
+  for (const field of ["from", "to"] as const) {
+    if (filter[field] && !validDate(filter[field])) {
+      problems[field] = "Use a date, as YYYY-MM-DD.";
+    }
+  }
+  if (!problems.from && !problems.to && filter.from && filter.to && filter.from > filter.to) {
+    problems.to = "Use a date on or after the first.";
+  }
+  return { filter, problems };
+}
+
+function validDate(day: string): boolean {
+  return DATE.test(day) && new Date(`${day}T00:00:00Z`).toISOString().startsWith(day);
+}
+
+/** Whether a filter narrows anything. */
+export function filtered(f: LogFilter): boolean {
+  return f.action !== "" || f.from !== "" || f.to !== "";
+}
+
+/**
+ * The API's query for a filter, and a page of it: from the start of `from` to the end of `to`, each a day in UTC, so a
+ * page's address names the same moments however late it's opened, and the API's cursor stays good for it.
+ */
+export function apiQuery(f: LogFilter, more: { cursor?: string; limit?: number } = {}): string {
+  const q = new URLSearchParams();
+  if (f.action) q.set("action", f.action);
+  if (f.from) q.set("since", `${f.from}T00:00:00Z`);
+  if (f.to) {
+    const end = new Date(`${f.to}T00:00:00Z`);
+    end.setUTCDate(end.getUTCDate() + 1);
+    q.set("until", end.toISOString().replace(".000Z", "Z"));
+  }
+  if (more.cursor) q.set("cursor", more.cursor);
+  if (more.limit) q.set("limit", String(more.limit));
+  const s = q.toString();
+  return s ? `?${s}` : "";
+}
+
+/** A log page's own address, with its filter and, for a later page, its cursor. */
+export function pageHref(base: string, f: LogFilter, cursor?: string): string {
+  const q = new URLSearchParams();
+  if (f.action) q.set("action", f.action);
+  if (f.from) q.set("from", f.from);
+  if (f.to) q.set("to", f.to);
+  if (cursor) q.set("cursor", cursor);
+  const s = q.toString();
+  return s ? `${base}?${s}` : base;
+}
+
+const UNITS: readonly [unit: Intl.RelativeTimeFormatUnit, ms: number][] = [
+  ["year", 365 * 86_400_000],
+  ["month", 30 * 86_400_000],
+  ["week", 7 * 86_400_000],
+  ["day", 86_400_000],
+  ["hour", 3_600_000],
+  ["minute", 60_000],
+];
+
+const relative = new Intl.RelativeTimeFormat("en", { numeric: "auto" });
+
+/**
+ * How long before now something happened, in the largest whole unit ("3 minutes ago", "yesterday"), or "just now"
+ * within the minute. The same wherever it's said, so the server says it; the exact moment is the title's.
+ */
+export function ago(at: string, now: number): string {
+  const age = now - new Date(at).getTime();
+  for (const [unit, ms] of UNITS) {
+    if (age >= ms) {
+      return relative.format(-Math.floor(age / ms), unit);
+    }
+  }
+  return "just now";
+}
+
+/** The most an export holds: the newest this many events matching the filter. */
+export const EXPORT_LIMIT = 10_000;
+
+/** The formats a log exports in. */
+export type ExportFormat = "json" | "csv";
+
+/** An export's file name: whose log, and the day it was made. */
+export function exportName(of: string, format: ExportFormat, now: number): string {
+  return `${of}-security-log-${new Date(now).toISOString().slice(0, 10)}.${format}`;
+}
+
+const CSV_COLUMNS = [
+  "id",
+  "created_at",
+  "action",
+  "description",
+  "actor_name",
+  "actor_user_id",
+  "actor_app_id",
+  "subjects",
+  "request_id",
+] as const;
+
+/**
+ * A cell, quoted when it must be, and kept from being read as a formula by a spreadsheet: a name someone chose can
+ * start with = or +, and a cell starting so is prefixed with ', so it's read as text (CSV injection).
+ */
+function cell(value: string): string {
+  const safe = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
+  return /[",\r\n]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe;
+}
+
+/** Events as CSV, a header row and one row each, every one in words as the page shows it. */
+export function toCSV(events: readonly SecurityEvent[], log: LogOf): string {
+  const rows = events.map((e) => [
+    e.id,
+    e.created_at,
+    e.action,
+    describe(e, log),
+    actorName(e.actor),
+    e.actor.user_id ?? "",
+    e.actor.app_id ?? "",
+    e.subjects.map((s) => `${s.type}:${s.id}`).join(" "),
+    e.request_id,
+  ]);
+  return [CSV_COLUMNS as readonly string[], ...rows].map((r) => r.map(cell).join(",")).join("\r\n") + "\r\n";
+}

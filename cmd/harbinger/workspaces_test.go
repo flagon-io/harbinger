@@ -88,7 +88,7 @@ func newPlatformAPI(t *testing.T) *platformAPI {
 	p.apps.WithPublicURL(testAPIURL, "https://mcp.test", config.Sites{App: "https://app.test", Docs: "https://docs.test"}).WithLayout(mail.PreviewLayout)
 	log := slog.New(slog.DiscardHandler)
 	edge := server.Edge{Credentials: withApps{identity: p.identity, apps: p.appsClient}, Workspaces: p.tenants}
-	return &platformAPI{t: t, client: newClient(), h: server.New(log, config.Config{Env: config.EnvTest}, edge, p.services()...), p: p, db: pool,
+	return &platformAPI{t: t, client: newClient(), h: server.New(log, config.Config{Env: config.EnvTest}, edge, p.hosts()...), p: p, db: pool,
 		inbox: box}
 }
 

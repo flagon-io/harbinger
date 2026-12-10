@@ -1,0 +1,313 @@
+package securitylog
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io/fs"
+	"net/http"
+	"slices"
+	"strings"
+	"time"
+	"uuid"
+
+	"github.com/danielgtaylor/huma/v2"
+	"github.com/jackc/pgx/v5"
+
+	"github.com/flagon-io/harbinger/internal/auth"
+	"github.com/flagon-io/harbinger/internal/database"
+	"github.com/flagon-io/harbinger/internal/httpapi"
+	"github.com/flagon-io/harbinger/internal/scope"
+)
+
+// Person is someone a log names, as the service that knows people shows them to another: their name (nil until they
+// give one), their primary address, and their picture's URL (nil for none).
+type Person struct {
+	Name      *string
+	Email     string
+	AvatarURL *string
+}
+
+// People finds the people a page of the log names, by ID, leaving out an ID that's nobody's any more. The platform
+// knows no one: cmd/harbinger answers it with identity's client, over its contract.
+type People interface {
+	People(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]Person, error)
+}
+
+// Reader serves the log to those it belongs to: a person their own, a workspace's owners the workspace's. It's hosted
+// beside the services (service.Service), owning the security-events collections under /users/me and under a
+// workspace; its migrations are Source's, applied first with the rate limit's.
+type Reader struct {
+	db     database.Beginner
+	people People
+}
+
+// NewReader returns the log's reader, querying through db as the app role. Without WithPeople, reading fails.
+func NewReader(db database.Beginner) *Reader { return &Reader{db: db} }
+
+// WithPeople is the reader naming who acted and whom it was done to, through people.
+func (r *Reader) WithPeople(people People) *Reader {
+	r.people = people
+	return r
+}
+
+// Name implements service.Service: the log's schema.
+func (r *Reader) Name() string { return Schema }
+
+// Migrations implements service.Service: none here, since Source is applied with the platform's own, before any
+// service's.
+func (r *Reader) Migrations() fs.FS { return nil }
+
+// Register implements service.Service.
+func (r *Reader) Register(api huma.API) {
+	api.OpenAPI().Tags = append(api.OpenAPI().Tags, &huma.Tag{Name: "Security log",
+		Description: "What happened to a person's account, and in a workspace: who acted, what they did and to " +
+			"what, newest first. Append-only: nothing in it is ever changed or removed."})
+	tags := []string{"Security log"}
+	filters := "Narrowed by `action`, an action or the start of one (`workspace.member` is every " +
+		"`workspace.member.*`), and by `since` and `until`, a time range in RFC 3339. A page at a time: `limit` of " +
+		"them (25 unless it says, 100 at most), and, when there are more, the next page's URL in `Link` " +
+		"(rel=\"next\")."
+	huma.Register(api, huma.Operation{
+		OperationID: "list-my-security-events", Security: auth.SessionOnly(),
+		Method: http.MethodGet, Path: "/users/me/security-events", Tags: tags,
+		Middlewares: httpapi.NoStore(),
+		Summary:     "List your security events",
+		Description: "What happened to your account, newest first: apps you granted and tokens revoked, invitations " +
+			"you answered, your role changing in a workspace, being removed from one. Each says who acted, by name " +
+			"where they can be named, and the IDs of what it was done to. Yours alone, by your session. " + filters,
+	}, r.listMine)
+	huma.Register(api, huma.Operation{
+		OperationID: "list-workspace-security-events", Security: auth.User(scope.SecurityEventsRead),
+		Method: http.MethodGet, Path: "/workspaces/{workspaceId}/security-events", Tags: tags,
+		Middlewares: httpapi.NoStore(),
+		Summary:     "List a workspace's security events",
+		Description: "What happened in the workspace, newest first: invitations, members joining, leaving and " +
+			"changing role, its settings, its plan, apps granted it. Each says who acted, by name where they can " +
+			"be named, and the IDs of what it was done to. For its owners: anyone else in it is 403. " + filters,
+	}, r.listWorkspace)
+}
+
+// Actor is who did something: a person, an app acting for them, both, or neither (the installation itself, from its
+// command line, or the payment provider's word).
+type Actor struct {
+	UserID    *string `json:"user_id" nullable:"true" format:"uuid" doc:"The person who acted, or null: no person." example:"019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9b"`
+	AppID     *string `json:"app_id" nullable:"true" format:"uuid" doc:"The app that acted, for the person or alone, or null: no app." example:"019b0a4e-9d21-7c4e-8a3f-2b6c7d8e9f01"`
+	Name      *string `json:"name" nullable:"true" doc:"The person's name, or their primary address while they've given none; null when there's no person, or their account is gone." example:"Ada Lovelace"`
+	AvatarURL *string `json:"avatar_url" nullable:"true" format:"uri" doc:"The person's picture's URL, or null: none." example:"https://harbingerusercontent.com/avatars/019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9b.webp"`
+}
+
+// Subject is one thing an event was done to.
+type Subject struct {
+	Type string  `json:"type" doc:"What it is: member, invitation, workspace, authorization, client or token_family." example:"member"`
+	ID   string  `json:"id" format:"uuid" doc:"Its ID." example:"019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9b"`
+	Name *string `json:"name" nullable:"true" doc:"A member's name, or their primary address while they've given none; null for anything else, or someone whose account is gone." example:"Alex Rivera"`
+}
+
+// EventBody is one entry of a log, as the API shows it: never the client's network, which is kept only as a hash.
+type EventBody struct {
+	ID        string    `json:"id" format:"uuid" doc:"The entry's ID." example:"019b0a50-1a2b-7c3d-8e4f-5a6b7c8d9e0f"`
+	Action    string    `json:"action" doc:"What happened, as <area>.<thing>.<what>." example:"workspace.member.role_changed"`
+	Actor     Actor     `json:"actor" doc:"Who did it."`
+	Subjects  []Subject `json:"subjects" nullable:"false" doc:"What it was done to, by type; [] for nothing named."`
+	RequestID string    `json:"request_id" doc:"The Request-Id of the request that did it, what support searches its logs by; empty for none." example:"01JF3Q7W5Y4K8P2M6N9R0T1V3X"`
+	CreatedAt time.Time `json:"created_at" doc:"When it happened, in UTC." example:"2026-12-08T09:30:00Z"`
+}
+
+// Filter is a list's query: the page, and what narrows it.
+type Filter struct {
+	httpapi.Page
+	Action string    `query:"action" maxLength:"100" pattern:"^[a-z][a-z_]*(\\.[a-z][a-z_]*)*$" doc:"Only this action, or those it starts: workspace.member is every workspace.member.* action." example:"workspace.member"`
+	Since  time.Time `query:"since" doc:"Only what happened at or after this time, in RFC 3339." example:"2026-12-01T00:00:00Z"`
+	Until  time.Time `query:"until" doc:"Only what happened before this time, in RFC 3339." example:"2026-12-09T00:00:00Z"`
+}
+
+type listMineInput struct {
+	Filter
+}
+
+type listWorkspaceInput struct {
+	httpapi.InWorkspace
+	Filter
+}
+
+type listOutput struct {
+	Link string      `header:"Link" doc:"The next page, as <url>; rel=\"next\", when there is one."`
+	Body []EventBody `nullable:"false"`
+}
+
+var (
+	errSignIn = huma.Error401Unauthorized("Sign in to continue.")
+	errOwners = huma.Error403Forbidden("Only the workspace's owners can read its security log.")
+)
+
+func (r *Reader) listMine(ctx context.Context, in *listMineInput) (*listOutput, error) {
+	user, ok := auth.UserFrom(ctx)
+	if !ok {
+		return nil, errSignIn
+	}
+	return r.list(ctx, in.Filter, "securitylog.user_events", func(fn func(pgx.Tx) error) error {
+		return database.AsUser(ctx, r.db, user, fn)
+	})
+}
+
+func (r *Reader) listWorkspace(ctx context.Context, in *listWorkspaceInput) (*listOutput, error) {
+	m, ok := auth.MembershipFrom(ctx)
+	if !ok {
+		return nil, errSignIn
+	}
+	if m.Role != auth.RoleOwner {
+		return nil, errOwners
+	}
+	return r.list(ctx, in.Filter, "securitylog.workspace_events", func(fn func(pgx.Tx) error) error {
+		return database.InTenant(ctx, r.db, m.Workspace, fn)
+	})
+}
+
+// row is an entry as it's stored, but for the network's hash, which is never read.
+type row struct {
+	ID        uuid.UUID
+	Action    string
+	User, App *uuid.UUID
+	Subjects  map[string]string
+	RequestID string
+	CreatedAt time.Time
+}
+
+// list reads a page of table, newest first, in the transaction in gives it (as the person, or in the workspace's
+// tenant), under its row-level security: it never names whose rows it wants.
+func (r *Reader) list(ctx context.Context, f Filter, table string, in func(func(pgx.Tx) error) error) (*listOutput,
+	error) {
+	if !f.Since.IsZero() && !f.Until.IsZero() && !f.Since.Before(f.Until) {
+		return nil, huma.Error422UnprocessableEntity("The given data was invalid.", &huma.ErrorDetail{
+			Location: "query.until", Message: "must be after since"})
+	}
+	var after *uuid.UUID
+	var key uuid.UUID
+	if ok, err := f.After(ctx, &key); err != nil {
+		return nil, err
+	} else if ok {
+		after = &key
+	}
+	var rows []row
+	err := in(func(tx pgx.Tx) error {
+		var err error
+		rows, err = query(ctx, tx, table, f, after)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	rows, link, err := httpapi.Paginate(ctx, f.Page, rows, func(e row) any { return e.ID })
+	if err != nil {
+		return nil, err
+	}
+	people, err := r.named(ctx, rows)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]EventBody, 0, len(rows))
+	for _, e := range rows {
+		out = append(out, toBody(e, people))
+	}
+	return &listOutput{Link: link, Body: out}, nil
+}
+
+// query is the page's rows, one more than its limit, newest first.
+func query(ctx context.Context, tx pgx.Tx, table string, f Filter, after *uuid.UUID) ([]row, error) {
+	var action *string
+	if f.Action != "" {
+		action = &f.Action
+	}
+	var since, until *time.Time
+	if !f.Since.IsZero() {
+		since = &f.Since
+	}
+	if !f.Until.IsZero() {
+		until = &f.Until
+	}
+	rows, err := tx.Query(ctx, `SELECT id, action, actor_user_id, actor_app_id, subjects, request_id, created_at
+		FROM `+table+`
+		WHERE ($1::text IS NULL OR action = $1 OR starts_with(action, $1 || '.'))
+		  AND ($2::timestamptz IS NULL OR created_at >= $2)
+		  AND ($3::timestamptz IS NULL OR created_at < $3)
+		  AND ($4::uuid IS NULL OR id < $4)
+		ORDER BY id DESC
+		LIMIT $5`, action, since, until, after, f.Fetch())
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (row, error) {
+		var e row
+		var subjects []byte
+		if err := r.Scan(&e.ID, &e.Action, &e.User, &e.App, &subjects, &e.RequestID, &e.CreatedAt); err != nil {
+			return e, err
+		}
+		return e, json.Unmarshal(subjects, &e.Subjects)
+	})
+}
+
+// personSubjects are the subjects that are people, by their user IDs: named, as who acted is.
+var personSubjects = []string{"member_id"}
+
+// named finds the people a page names: who acted, and the members it was done to.
+func (r *Reader) named(ctx context.Context, rows []row) (map[uuid.UUID]Person, error) {
+	var ids []uuid.UUID
+	for _, e := range rows {
+		if e.User != nil {
+			ids = append(ids, *e.User)
+		}
+		for _, name := range personSubjects {
+			if id, err := uuid.Parse(e.Subjects[name]); err == nil {
+				ids = append(ids, id)
+			}
+		}
+	}
+	if len(ids) == 0 {
+		return map[uuid.UUID]Person{}, nil
+	}
+	if r.people == nil {
+		return nil, errNoPeople
+	}
+	return r.people.People(ctx, ids)
+}
+
+var errNoPeople = errors.New("securitylog: no way to name people (WithPeople)")
+
+func toBody(e row, people map[uuid.UUID]Person) EventBody {
+	b := EventBody{ID: e.ID.String(), Action: e.Action, Subjects: []Subject{}, RequestID: e.RequestID,
+		CreatedAt: e.CreatedAt.UTC()}
+	if e.User != nil {
+		id := e.User.String()
+		b.Actor.UserID = &id
+		if p, ok := people[*e.User]; ok {
+			b.Actor.Name, b.Actor.AvatarURL = displayName(p), p.AvatarURL
+		}
+	}
+	if e.App != nil {
+		id := e.App.String()
+		b.Actor.AppID = &id
+	}
+	for key, value := range e.Subjects {
+		s := Subject{Type: strings.TrimSuffix(key, "_id"), ID: value}
+		if slices.Contains(personSubjects, key) {
+			if id, err := uuid.Parse(value); err == nil {
+				if p, ok := people[id]; ok {
+					s.Name = displayName(p)
+				}
+			}
+		}
+		b.Subjects = append(b.Subjects, s)
+	}
+	slices.SortFunc(b.Subjects, func(a, b Subject) int { return strings.Compare(a.Type, b.Type) })
+	return b
+}
+
+// displayName is how a person is named: their name, or their address while they've given none.
+func displayName(p Person) *string {
+	if p.Name != nil && *p.Name != "" {
+		return p.Name
+	}
+	email := p.Email
+	return &email
+}

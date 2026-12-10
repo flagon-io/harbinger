@@ -144,6 +144,8 @@ export const productRoutes: Record<string, Say> = {
   ],
   // The team the member makes as they sign in (auth.setup.ts): nothing seeds one.
   "/[workspace]/teams/[team]": visit(`/${workspace}/teams/[team]`, "member", { from: `/${workspace}/teams` }),
+  // For its owner, the member, whose invitation at sign-in (auth.setup.ts) is in it.
+  "/[workspace]/security-log": visit(`/${workspace}/security-log`, "member"),
   "/settings": visit("/settings", "member"),
   "/settings/appearance": visit("/settings/appearance", "member"),
   // And with a dialog open over it.
@@ -152,6 +154,7 @@ export const productRoutes: Record<string, Say> = {
     { path: "/settings/emails", as: "member", state: "adding an address", open: "Add an address" },
   ],
   "/settings/security": visit("/settings/security", "member"),
+  "/settings/security-log": visit("/settings/security-log", "member"),
   "/settings/sessions": visit("/settings/sessions", "member"),
   "/settings/sessions/[sessionId]": visit("/settings/sessions/[sessionId]", "member", { from: "/settings/sessions" }),
   "/settings/tokens": visit("/settings/tokens", "member"),
