@@ -193,7 +193,8 @@ func newPlatformOn(ps pools, sender mail.Sender, pwned identity.PwnedPasswords, 
 	p.parts = map[string]*rpc.Client{"tenants": rpc.InProcess("tenants", p.tenants.Internal(), keys),
 		"webhooks": rpc.InProcess("webhooks", p.webhooks.Internal(), keys),
 		"apps":     rpc.InProcess("apps", p.apps.Internal(), keys),
-		"billing":  rpc.InProcess("billing", p.billing.Internal(), keys)}
+		"billing":  rpc.InProcess("billing", p.billing.Internal(), keys),
+		"ai":       rpc.InProcess("ai", p.ai.Internal(), keys)}
 	p.appsClient = appsclient.New(p.parts["apps"])
 	p.tenantsClient = tenantsclient.New(p.parts["tenants"])
 	p.identityClient = identityclient.New(rpc.InProcess("identity", p.identity.Internal(), keys))
@@ -226,7 +227,7 @@ func (p platform) wire() {
 
 // exportParts are the services with a part of a workspace's export (internal/export), each serving it on its internal
 // handler.
-var exportParts = []string{"tenants", "apps", "webhooks", "billing"}
+var exportParts = []string{"tenants", "apps", "webhooks", "billing", "ai"}
 
 // calls are the services each calls, through their clients, as wire hands them over: a process hosting one must
 // reach each of these, here or at its URL (config.Topology). The edge, the API's, calls identity, apps and tenants, and
@@ -239,7 +240,7 @@ var calls = map[string][]string{
 	"customers": {"contacts"},
 	"sales":     {"contacts", "customers"},
 	"ai":        {"tenants", "apps"},
-	"exports":   {"identity", "tenants", "apps", "webhooks", "billing"},
+	"exports":   {"identity", "tenants", "apps", "webhooks", "billing", "ai"},
 }
 
 func (p platform) services() []service.Service {
@@ -365,7 +366,7 @@ func (p platform) connect(in config.Internal) platform {
 func (p platform) internal(names []string) map[string]http.Handler {
 	all := map[string]http.Handler{"apps": p.apps.Internal(), "identity": p.identity.Internal(),
 		"tenants": p.tenants.Internal(), "billing": p.billing.Internal(), "contacts": p.contacts.Internal(),
-		"customers": p.customers.Internal(), "webhooks": p.webhooks.Internal()}
+		"customers": p.customers.Internal(), "webhooks": p.webhooks.Internal(), "ai": p.ai.Internal()}
 	out := map[string]http.Handler{}
 	for _, name := range names {
 		if h, ok := all[name]; ok {

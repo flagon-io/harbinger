@@ -160,6 +160,9 @@ func TestWorkspaceImport(t *testing.T) {
 		`{"url":"https://hooks.example.com/acme","description":"Sync"}`); rec.Code != http.StatusCreated {
 		t.Fatalf("adding a webhook: %d %s", rec.Code, rec.Body)
 	}
+	if rec := a.do(alice, http.MethodPut, acmePath+"/ai-policy", `{"assistant_enabled":false}`); rec.Code != http.StatusOK {
+		t.Fatalf("turning Acme's assistant off: %d %s", rec.Code, rec.Body)
+	}
 	archive := a.exportArchive(alice, acme)
 
 	// Only owners import.
@@ -198,6 +201,7 @@ func TestWorkspaceImport(t *testing.T) {
 	expect("tenants", "teams", 1, 0, 0, 0)
 	expect("tenants", "team_members", 1, 0, 0, 1) // Dan isn't one of Initech's members
 	expect("webhooks", "webhooks", 1, 0, 0, 0)
+	expect("ai", "policies", 0, 1, 0, 0) // Initech has the default, on
 	if k := kindOf(i, "tenants", "members"); k.Imported || k.Note == "" || k.Rows != 3 {
 		t.Errorf("members: %+v, want them not imported, saying why", k)
 	}
@@ -206,8 +210,8 @@ func TestWorkspaceImport(t *testing.T) {
 	}
 	var results []exports.ImportResult
 	decodeJSON(t, a.do(alice, http.MethodGet, initechPath+"/imports/"+i.ID.String()+"/results", ""), &results)
-	if len(results) != 5 {
-		t.Errorf("the check's results: %+v, want the 5 rows that change something", results)
+	if len(results) != 6 {
+		t.Errorf("the check's results: %+v, want the 6 rows that change something", results)
 	}
 	var teams []tenants.Team
 	decodeJSON(t, a.do(alice, http.MethodGet, initechPath+"/teams", ""), &teams)
@@ -232,13 +236,16 @@ func TestWorkspaceImport(t *testing.T) {
 	if got := rows(t, again, "tenants", "workspace"); len(got) != 1 || got[0]["max_token_lifetime_days"] != 90.0 {
 		t.Errorf("Initech's settings: %v", got)
 	}
+	if got := rows(t, again, "ai", "policies"); len(got) != 1 || got[0]["assistant_enabled"] != false {
+		t.Errorf("Initech's AI policy: %v, want the assistant off", got)
+	}
 	if got := rows(t, again, "tenants", "team_members"); len(got) != 1 ||
 		got[0]["user_id"] != ps["Carol"].ID.String() || got[0]["role"] != "member" {
 		t.Errorf("Initech's team members: %v, want Carol", got)
 	}
 	log := a.workspaceLog(initech.ID.UUID())
 	if log[securitylog.ImportApplied] != 1 || log[securitylog.TeamCreated] != 1 ||
-		log[securitylog.WebhookCreated] != 1 {
+		log[securitylog.WebhookCreated] != 1 || log[securitylog.AssistantTurnedOff] != 1 {
 		t.Errorf("Initech's log: %v", log)
 	}
 
@@ -246,7 +253,7 @@ func TestWorkspaceImport(t *testing.T) {
 	second := a.startImport(alice, initech, archive)
 	second = a.importStep(alice, initech, second, "checks")
 	for _, kind := range [][2]string{{"tenants", "workspace"}, {"tenants", "teams"}, {"tenants", "team_members"},
-		{"webhooks", "webhooks"}} {
+		{"webhooks", "webhooks"}, {"ai", "policies"}} {
 		if k := kindOf(second, kind[0], kind[1]); k.Create != 0 || k.Update != 0 || k.Unchanged != 1 {
 			t.Errorf("%s/%s imported again: %+v", kind[0], kind[1], k)
 		}
@@ -264,7 +271,8 @@ func TestWorkspaceImport(t *testing.T) {
 	decodeJSON(t, a.do(alice, http.MethodGet, initechPath+"/teams", ""), &teams)
 	after := a.exportArchive(alice, initech)
 	if len(teams) != 0 || len(rows(t, after, "webhooks", "webhooks")) != 0 ||
-		rows(t, after, "tenants", "workspace")[0]["max_token_lifetime_days"] != nil {
+		rows(t, after, "tenants", "workspace")[0]["max_token_lifetime_days"] != nil ||
+		len(rows(t, after, "ai", "policies")) != 0 {
 		t.Errorf("after undoing: teams %v, webhooks %v, settings %v", teams, rows(t, after, "webhooks", "webhooks"),
 			rows(t, after, "tenants", "workspace"))
 	}
