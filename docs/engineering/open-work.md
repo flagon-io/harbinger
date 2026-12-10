@@ -514,6 +514,15 @@ service exists yet, so a contacts import previews only. Each wires its client in
 
 **Waits on:** Contacts and Scheduling.
 
+### A member's accounts removed as they leave
+
+A member's linked accounts go once they've left the workspace, asked about at each sync
+([connectors](connectors.md#the-registry)), so within minutes, and only for connections that sync. Once followers can
+read tenants' events, the connectors service follows `workspace.member.removed` and removes them as the event arrives,
+whatever they do.
+
+**Waits on:** the events' consumer side ([events](events.md#delivery-plan)).
+
 ### Calendars beyond the main one
 
 Sync reads and writes a member's main calendar. Members with several (a work and a team calendar) choose which block

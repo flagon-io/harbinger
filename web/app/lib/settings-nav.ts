@@ -34,8 +34,8 @@ export type SettingsIcon =
   | "sessions"
   | "workspaces"
   | "applications"
-  | "connections"
-  | "calendars";
+  | "integrations"
+  | "connected-accounts";
 
 /** Where a workspace's settings land: their first page, General. /<slug>/settings itself goes there. */
 export function workspaceSettingsHome(slug: string): string {
@@ -68,8 +68,12 @@ export function workspaceSettingsGroups(slug: string, { billing }: { billing: bo
     ...(billing ? [accessGroup(slug)] : []),
     // What the workspace tells other systems when something happens in it.
     { title: "Automation", sections: [{ label: "Webhooks", icon: "webhooks", href: `${base}/webhooks` }] },
-    // The other systems it uses, connected: the contacts it imports. Members connect their own calendars in theirs.
-    { title: "Integrations", sections: [{ label: "Connections", icon: "connections", href: `${base}/connections` }] },
+    // The other systems the workspace itself uses, connected: the contacts it imports. Members link their own
+    // accounts (their calendars) in their settings, under Connected accounts.
+    {
+      title: "Integrations",
+      sections: [{ label: "Integrations", icon: "integrations", href: `${base}/integrations` }],
+    },
     // How its members sign in, the domains it has proven it owns, and its people kept in step with a directory.
     {
       title: "Security",
@@ -132,7 +136,7 @@ export const personalSettingsGroups: readonly SectionGroup<SettingsIcon>[] = [
   {
     title: "Integrations",
     sections: [
-      { label: "Calendars", icon: "calendars", href: "/settings/calendars" },
+      { label: "Connected accounts", icon: "connected-accounts", href: "/settings/connected-accounts" },
       { label: "Applications", icon: "applications", href: "/settings/applications" },
     ],
   },

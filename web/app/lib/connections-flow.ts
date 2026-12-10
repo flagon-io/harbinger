@@ -9,6 +9,7 @@ import {
   type ConnectionRequest,
   NOTICE_COOKIE,
   type Notice,
+  type Owner,
   type Started,
   bindingCookie,
   bindingValue,
@@ -25,13 +26,22 @@ import {
 // (POST .../connection-callbacks with the state, the code and the binding), whose outcome is kept for the page it goes
 // back to. Server-side only. Not kept free of Next.js, unlike lib/connections.ts.
 
-/** What starts a connection: the connector, where to come back to, and, to reconnect, the connection. */
-export type ConnectStart = { workspaceId: string; connector: string; returnTo: string; connectionId?: string };
+/** What starts a connection: the connector, whose it is to be, where to come back to, and, to reconnect, the connection. */
+export type ConnectStart = {
+  workspaceId: string;
+  connector: string;
+  owner?: Owner;
+  returnTo: string;
+  connectionId?: string;
+};
 
 /** Starts connecting, keeps the binding, and answers where to send the browser: the provider's consent page. */
 export async function startConnection(start: ConnectStart): Promise<Result<string>> {
   const returnTo = safeReturn(start.returnTo);
   const body: Record<string, string> = { connector: start.connector, return_to: returnTo };
+  if (start.owner) {
+    body.owner = start.owner;
+  }
   if (start.connectionId) {
     body.connection_id = start.connectionId;
   }

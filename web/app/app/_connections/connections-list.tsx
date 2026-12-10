@@ -1,4 +1,4 @@
-import { CalendarIcon, ContactIcon, PlugZapIcon } from "lucide-react";
+import { CalendarIcon, ContactIcon, PlugIcon, PlugZapIcon } from "lucide-react";
 
 import { LocalTime } from "@harbinger/ui/components/local-time";
 import { NewTabLink } from "@harbinger/ui/components/new-tab-link";
@@ -6,24 +6,41 @@ import { Alert, AlertDescription, AlertTitle } from "@harbinger/ui/components/ui
 import { Badge } from "@harbinger/ui/components/ui/badge";
 
 import { ListRow, SettingsList } from "@/app/(account)/settings/_settings/list-row";
-import { type Connection, type Connector, type Notice, healthLabel, unavailableWords } from "@/lib/connections";
+import {
+  type Capability,
+  type Connection,
+  type Connector,
+  type Notice,
+  type Owner,
+  healthLabel,
+  unavailableWords,
+} from "@/lib/connections";
 
 import { ConnectButton, ConnectionChecks, DisconnectButton, TestBadge } from "./connection-controls";
 import { ContactsImport } from "./contacts-import";
 
-// A workspace's connectors and the connections made with them, one list: each connection with how it stands, when it
-// last worked and why it last failed, and its checks; and each connector not yet connected, to connect, or, where the
-// server hasn't its OAuth app, saying so with the guide to set it up. A test connector, and its connection, says it's
-// a test, with what that means. Drawn the same on a member's calendars and a workspace's connections.
+// A workspace's connections and the connectors to make more with, drawn from the connectors' registry alone, with
+// nothing written for one connector: what's linked, each with how it stands, when it last worked and why it last
+// failed, and its checks; then what can be linked, each connector the owner may link that isn't yet, or, where the
+// server hasn't its OAuth app, saying so with the guide to set it up and its button disabled. A test connector, and
+// its connection, says it's a test, with what that means. Drawn the same on a member's connected accounts (owner
+// member: "Link an account") and a workspace's integrations (owner workspace: "Connect an integration").
 
 /** The guide to setting up a connector's OAuth app, on the docs site, or undefined where the install has none. */
 export function setupGuide(docs: string | undefined): string | undefined {
   return docs ? `${docs.replace(/\/+$/, "")}/get-started/self-hosting/connectors` : undefined;
 }
 
+/** What linking is called, for each owner: its heading, and its button's word. */
+const linking: Record<Owner, { heading: string; verb: string }> = {
+  member: { heading: "Link an account", verb: "Link" },
+  workspace: { heading: "Connect an integration", verb: "Connect" },
+};
+
 export function ConnectionsList({
   label,
   workspaceId,
+  owner,
   connectors,
   connections,
   returnTo,
@@ -31,6 +48,7 @@ export function ConnectionsList({
 }: {
   label: string;
   workspaceId: string;
+  owner: Owner;
   connectors: Connector[];
   connections: Connection[];
   returnTo: string;
@@ -39,35 +57,65 @@ export function ConnectionsList({
   const bySlug = new Map(connectors.map((c) => [c.slug, c]));
   const connected = new Set(connections.map((c) => c.connector));
   const open = connectors.filter((c) => !connected.has(c.slug));
+  const headingId = `link-${owner}-${workspaceId}`;
   return (
-    <SettingsList label={label}>
-      {connections.map((c) => (
-        <ConnectionRow
-          key={c.id}
-          workspaceId={workspaceId}
-          connection={c}
-          connector={bySlug.get(c.connector)}
-          returnTo={returnTo}
-        />
-      ))}
-      {open.map((c) => (
-        <ConnectorRow key={c.slug} workspaceId={workspaceId} connector={c} returnTo={returnTo} guide={guide} />
-      ))}
-    </SettingsList>
+    <div className="flex flex-col gap-6">
+      {connections.length > 0 && (
+        <SettingsList label={label}>
+          {connections.map((c) => (
+            <ConnectionRow
+              key={c.id}
+              workspaceId={workspaceId}
+              connection={c}
+              connector={bySlug.get(c.connector)}
+              returnTo={returnTo}
+            />
+          ))}
+        </SettingsList>
+      )}
+      {open.length > 0 && (
+        <section aria-labelledby={headingId} className="flex flex-col gap-3">
+          <h3 id={headingId} className="text-sm font-medium">
+            {linking[owner].heading}
+          </h3>
+          <SettingsList label={`${linking[owner].heading}: ${label}`}>
+            {open.map((c) => (
+              <ConnectorRow
+                key={c.slug}
+                workspaceId={workspaceId}
+                owner={owner}
+                connector={c}
+                returnTo={returnTo}
+                guide={guide}
+              />
+            ))}
+          </SettingsList>
+        </section>
+      )}
+    </div>
   );
 }
 
-function icon(capability: Connector["capability"]) {
-  return capability === "calendar" ? <CalendarIcon /> : <ContactIcon />;
+/** A connector's or a connection's icon, by its first capability. */
+function icon(capabilities: Capability[]) {
+  return capabilities[0] === "calendar" ? (
+    <CalendarIcon />
+  ) : capabilities[0] === "contacts" ? (
+    <ContactIcon />
+  ) : (
+    <PlugIcon />
+  );
 }
 
 function ConnectorRow({
   workspaceId,
+  owner,
   connector: c,
   returnTo,
   guide,
 }: {
   workspaceId: string;
+  owner: Owner;
   connector: Connector;
   returnTo: string;
   guide?: string;
@@ -77,7 +125,7 @@ function ConnectorRow({
   const why = c.available ? null : c.unavailable;
   return (
     <ListRow
-      icon={icon(c.capability)}
+      icon={icon(c.capabilities)}
       title={
         <>
           <span id={titleId}>{c.name}</span>
@@ -106,8 +154,9 @@ function ConnectorRow({
         <ConnectButton
           workspaceId={workspaceId}
           connector={c.slug}
+          owner={owner}
           returnTo={returnTo}
-          label="Connect"
+          label={linking[owner].verb}
           labelledBy={titleId}
           unavailableBy={why ? whyId : undefined}
         />
@@ -130,7 +179,7 @@ function ConnectionRow({
   const titleId = `connection-${c.id}`;
   return (
     <ListRow
-      icon={connector?.test ? <PlugZapIcon /> : icon(c.capability)}
+      icon={connector?.test ? <PlugZapIcon /> : icon(c.capabilities)}
       title={
         <>
           <span id={titleId}>{c.connector_name}</span>
@@ -153,7 +202,7 @@ function ConnectionRow({
           ) : (
             " · hasn't worked yet"
           )}
-          {c.capability === "calendar" &&
+          {c.capabilities.includes("calendar") &&
             c.health === "working" &&
             (c.notified_until ? " · syncs as it changes" : " · syncs every few minutes")}
           {connector?.test && <span className="block">Test data: a built-in provider, nothing real is connected.</span>}
@@ -175,7 +224,9 @@ function ConnectionRow({
             </Alert>
           )}
           <ConnectionChecks workspaceId={workspaceId} connection={c} titleId={titleId} />
-          {c.capability === "contacts" && <ContactsImport workspaceId={workspaceId} connection={c} titleId={titleId} />}
+          {c.capabilities.includes("contacts") && (
+            <ContactsImport workspaceId={workspaceId} connection={c} titleId={titleId} />
+          )}
         </>
       }
       actions={

@@ -209,7 +209,7 @@ func (s *Service) receiveNotification(ctx context.Context, in *notificationInput
 		return nil, err
 	}
 	c, ok := connectorBySlug(n.Connector)
-	if !ok || c.Capability != CapabilityCalendar {
+	if !ok || !c.Has(CapabilityCalendar) {
 		return nil, errNoChannel
 	}
 	if in.validation != "" {

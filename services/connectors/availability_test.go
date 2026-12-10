@@ -87,6 +87,16 @@ func TestAvailability(t *testing.T) {
 		t.Fatalf("testing a connection whose app went: %+v", result)
 	}
 
+	// Whose a connection is to be follows the registry: a calendar is a member's own, never the workspace's.
+	if c := got["google-calendar"]; !slices.Equal(c.Owners, []string{"member"}) || !slices.Equal(c.Capabilities, []string{"calendar"}) {
+		t.Fatalf("a calendar's owners and capabilities: %+v", c)
+	}
+	rec = a.do(ws, pat, auth.RoleOwner, http.MethodPost, "/connection-requests",
+		`{"connector":"google-calendar","owner":"workspace"}`)
+	if rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), `"owner":["The owner must be member."]`) {
+		t.Fatalf("a calendar asked for as the workspace's: %d %s", rec.Code, rec.Body)
+	}
+
 	// The other workspace reads the same server's answer.
 	if got, _ := list(other); got["microsoft-calendar"].Available || !got["google-calendar"].Available {
 		t.Fatalf("the other workspace's catalog: %+v", got)

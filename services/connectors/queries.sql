@@ -44,15 +44,14 @@ WHERE connector = sqlc.arg(connector)
   AND account_id = sqlc.arg(account_id) AND deleted_at IS NULL;
 
 -- name: ListConnections :many
--- The workspace's live connections, newest first: every one, or only a member's own (only_user), or only the
--- workspace's (workspace_only).
+-- The workspace's live connections, newest first: a member's own (mine), the workspace's (workspace), or both. A
+-- member's own is theirs alone: nobody else lists it, owners and admins included.
 SELECT id, connector, user_id, connected_by, account_id, account_email, scopes, status, access_token_expires_at,
   last_success_at, last_synced_at, last_error, last_error_at, last_test, last_tested_at, version, created_at,
   updated_at, deleted_at, sealed_access_token, sealed_refresh_token, channel_id, channel_resource, channel_expires_at
 FROM connectors.connections
 WHERE deleted_at IS NULL
-  AND (sqlc.narg(only_user)::uuid IS NULL OR user_id = sqlc.narg(only_user)::uuid)
-  AND (NOT sqlc.arg(workspace_only)::boolean OR user_id IS NULL)
+  AND (user_id = sqlc.narg(mine)::uuid OR (sqlc.arg(workspace)::boolean AND user_id IS NULL))
   AND (NOT sqlc.arg(has_after)::boolean OR id < sqlc.arg(after)::uuid)
 ORDER BY id DESC
 LIMIT sqlc.arg(row_limit);
@@ -67,7 +66,7 @@ SELECT id, connector, user_id, connected_by, account_id, account_email, scopes, 
 FROM connectors.connections
 WHERE (changed_xid, id) > (sqlc.arg(after_xid)::text::xid8, sqlc.arg(after_id)::uuid)
   AND changed_xid < pg_snapshot_xmin(pg_current_snapshot())
-  AND (sqlc.narg(only_user)::uuid IS NULL OR user_id = sqlc.narg(only_user)::uuid)
+  AND (user_id = sqlc.narg(mine)::uuid OR (sqlc.arg(workspace)::boolean AND user_id IS NULL))
 ORDER BY changed_xid, id
 LIMIT sqlc.arg(row_limit);
 

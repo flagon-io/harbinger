@@ -17,6 +17,7 @@ import {
   type Connection,
   type ConnectionTest,
   type Connector,
+  type Owner,
   activityKind,
   disconnectWords,
   testSteps,
@@ -43,6 +44,7 @@ export function TestBadge() {
 export function ConnectButton({
   workspaceId,
   connector,
+  owner,
   returnTo,
   connectionId,
   label,
@@ -51,6 +53,7 @@ export function ConnectButton({
 }: {
   workspaceId: string;
   connector: string;
+  owner?: Owner;
   returnTo: string;
   connectionId?: string;
   label: string;
@@ -78,6 +81,7 @@ export function ConnectButton({
     >
       <input type="hidden" name="workspace_id" value={workspaceId} />
       <input type="hidden" name="connector" value={connector} />
+      {owner && <input type="hidden" name="owner" value={owner} />}
       <input type="hidden" name="return_to" value={returnTo} />
       {connectionId && <input type="hidden" name="connection_id" value={connectionId} />}
       <Button
@@ -182,7 +186,7 @@ export function ConnectionChecks({
           {testing ? <Spinner aria-hidden /> : <StethoscopeIcon aria-hidden data-icon="inline-start" />}
           Test
         </Button>
-        {c.capability === "calendar" && c.health !== "reconnect" && (
+        {c.capabilities.includes("calendar") && c.health !== "reconnect" && (
           <Button
             variant="outline"
             size="sm"

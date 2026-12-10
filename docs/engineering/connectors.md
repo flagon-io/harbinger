@@ -13,24 +13,42 @@ A connector links a workspace, or one of its members, to an account at another s
 core capability, not an app's: any app (Scheduling first) asks it when a member is busy, and puts entries on their
 calendar, through its client (`services/connectors/client`), never its tables.
 
-## The catalog
+## The registry
 
-Connectors are defined in the binary (`catalog.go`), each with what it connects to, what it does (`calendar` or
-`contacts`), whose its connections are (a member's own, or the workspace's), and what it asks the provider for, each
-with why. They're first-party apps in all but the registry: when the marketplace lists them, a connector becomes an
-app's manifest and a connection gains the installation it belongs to, added beside what's here.
+Connectors are a registry defined in the binary (`catalog.go`). Each entry declares, as data:
 
-| Connector                               | Whose               | Where it's managed                                               |
-| --------------------------------------- | ------------------- | ---------------------------------------------------------------- |
-| Google Calendar, Microsoft 365 calendar | a member's own      | their account settings, Calendars (one connection per workspace) |
-| Google Contacts, Microsoft 365 contacts | the workspace's     | workspace settings, Connections (owners and admins)              |
-| Test calendar, Test contacts            | as their real kinds | the same, labeled Test                                           |
+- the provider it speaks to;
+- its **capabilities**, what Harbinger does over its connections (`calendar`, `contacts`);
+- the **owners** it supports, whose its connections may be (`member`, `workspace`, or both);
+- the scopes it asks the provider for, and what it asks for in words, each with why.
+
+Its Test follows from its capabilities: the steps every connection has, then each capability's own. The API lists the
+registry (`GET .../connectors`) and the app's pages render from it, with nothing written for one connector. Another
+provider is a `Provider` (one file speaking its protocol) and its entries. Another capability (mail, a scheduling-link
+service, a code host) is its constant, what it does over a connection, and its Test's steps. Connecting one that
+supports both owners names whose it's to be (`owner` on the connection request). Connectors are first-party apps in
+all but the marketplace: when it lists them, an entry becomes an app's manifest and a connection gains the
+installation it belongs to, added beside what's here.
+
+| Owner       | Whose                                     | Where it's managed                                            | Today                                   |
+| ----------- | ----------------------------------------- | ------------------------------------------------------------- | --------------------------------------- |
+| `member`    | a member's own, linked in one workspace   | your settings, **Connected accounts** (a section a workspace) | Google Calendar, Microsoft 365 calendar |
+| `workspace` | the workspace's, by its owners and admins | workspace settings, **Integrations**                          | Google Contacts, Microsoft 365 contacts |
+
+The test connectors (Test calendar, Test contacts) are listed as their real kinds, labeled Test.
+
+**A member's accounts are theirs alone.** A member links an account in each workspace on its own, so each workspace can
+use a different account or calendar. Only they link, test, sync and remove it, and nobody else sees it, the
+workspace's owners and admins included: they see the workspace's integrations, and their own accounts. A calendar is a
+member's alone, since busy times are a person's. **Leaving a workspace removes the accounts linked there**: each is
+asked about at its sync, every few minutes, through tenants' client (`auth.Workspaces`), and once its member is no
+longer one it's forgotten and its grant revoked, as if they'd removed it.
 
 A connector whose provider's OAuth app the install lacks is still listed, with `available: false` and `unavailable`
 saying why ("Not set up on this Harbinger yet"), what its operator does, and the names of the settings that make it
-available, never their values. The app shows that beside a disabled Connect, the AI reads the same answer, and asking
-to connect it anyway is a 422 saying the same. It fails closed for that feature, never for the install: the API starts
-without any provider's app ([Connectors](/get-started/self-hosting/connectors)).
+available, never their values. The app shows that beside a disabled Link or Connect, the AI reads the same answer, and
+asking to connect it anyway is a 422 saying the same. It fails closed for that feature, never for the install: the API
+starts without any provider's app ([Connectors](/get-started/self-hosting/connectors)).
 
 ## A connection
 

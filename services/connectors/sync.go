@@ -9,6 +9,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/flagon-io/harbinger/internal/auth"
 	"github.com/flagon-io/harbinger/internal/jobs"
 	"github.com/flagon-io/harbinger/services/connectors/internal/store"
 	"github.com/flagon-io/harbinger/services/connectors/syncengine"
@@ -131,8 +132,14 @@ func (s *Service) Sync(ctx context.Context, workspace, id uuid.UUID) error {
 		return err
 	}
 	c, ok := connectorBySlug(r.Connector)
-	if !ok || c.Capability != CapabilityCalendar || r.UserID == nil {
+	if !ok || !c.Has(CapabilityCalendar) || r.UserID == nil {
 		return jobs.ErrStop
+	}
+	if left, err := s.leave(ctx, workspace, r); err != nil || left {
+		if left {
+			return jobs.ErrStop
+		}
+		return err
 	}
 	if r.Status == statusReauthorize {
 		return nil // nothing to read with until it's connected again
@@ -158,6 +165,39 @@ func (s *Service) Sync(ctx context.Context, workspace, id uuid.UUID) error {
 	}
 	s.recordIn(ctx, workspace, id, activity{kind: "sync", ok: true, summary: res.summary(), duration: took}, "", false)
 	return nil
+}
+
+// leave removes r, a member's own, if its member has left the workspace: forgotten as if they'd removed it themselves,
+// its grant revoked. It's asked at each sync, every few minutes, so a member's accounts go within minutes of them.
+func (s *Service) leave(ctx context.Context, workspace uuid.UUID, r conn) (bool, error) {
+	if s.members == nil || r.UserID == nil {
+		return false, nil
+	}
+	_, err := s.members.Membership(ctx, *r.UserID, workspace)
+	if !errors.Is(err, auth.ErrNoWorkspace) {
+		return false, nil // still a member, or tenants can't say just now: asked again at the next sync
+	}
+	var rel released
+	gone := false
+	err = s.inTenant(ctx, workspace, func(tx pgx.Tx, q *store.Queries) error {
+		current, err := q.GetConnection(ctx, r.ID)
+		if errors.Is(err, pgx.ErrNoRows) || (err == nil && current.DeletedAt != nil) {
+			gone = true
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		rel, err = s.forget(ctx, tx, q, workspace, current, *r.UserID, "Removed: they left the workspace")
+		return err
+	})
+	if err != nil {
+		return false, err
+	}
+	if !gone {
+		s.release(ctx, rel)
+	}
+	return true, nil
 }
 
 func (s *Service) syncCalendar(ctx context.Context, workspace uuid.UUID, r conn, c Connector) (syncResult, error) {

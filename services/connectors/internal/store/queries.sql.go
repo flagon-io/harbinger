@@ -335,16 +335,17 @@ SELECT id, connector, user_id, connected_by, account_id, account_email, scopes, 
 FROM connectors.connections
 WHERE (changed_xid, id) > ($1::text::xid8, $2::uuid)
   AND changed_xid < pg_snapshot_xmin(pg_current_snapshot())
-  AND ($3::uuid IS NULL OR user_id = $3::uuid)
+  AND (user_id = $3::uuid OR ($4::boolean AND user_id IS NULL))
 ORDER BY changed_xid, id
-LIMIT $4
+LIMIT $5
 `
 
 type ConnectionChangesParams struct {
-	AfterXid string
-	AfterID  uuid.UUID
-	OnlyUser *uuid.UUID
-	RowLimit int32
+	AfterXid  string
+	AfterID   uuid.UUID
+	Mine      *uuid.UUID
+	Workspace bool
+	RowLimit  int32
 }
 
 type ConnectionChangesRow struct {
@@ -381,7 +382,8 @@ func (q *Queries) ConnectionChanges(ctx context.Context, arg ConnectionChangesPa
 	rows, err := q.db.Query(ctx, connectionChanges,
 		arg.AfterXid,
 		arg.AfterID,
-		arg.OnlyUser,
+		arg.Mine,
+		arg.Workspace,
 		arg.RowLimit,
 	)
 	if err != nil {
@@ -1064,19 +1066,18 @@ SELECT id, connector, user_id, connected_by, account_id, account_email, scopes, 
   updated_at, deleted_at, sealed_access_token, sealed_refresh_token, channel_id, channel_resource, channel_expires_at
 FROM connectors.connections
 WHERE deleted_at IS NULL
-  AND ($1::uuid IS NULL OR user_id = $1::uuid)
-  AND (NOT $2::boolean OR user_id IS NULL)
+  AND (user_id = $1::uuid OR ($2::boolean AND user_id IS NULL))
   AND (NOT $3::boolean OR id < $4::uuid)
 ORDER BY id DESC
 LIMIT $5
 `
 
 type ListConnectionsParams struct {
-	OnlyUser      *uuid.UUID
-	WorkspaceOnly bool
-	HasAfter      bool
-	After         uuid.UUID
-	RowLimit      int32
+	Mine      *uuid.UUID
+	Workspace bool
+	HasAfter  bool
+	After     uuid.UUID
+	RowLimit  int32
 }
 
 type ListConnectionsRow struct {
@@ -1106,12 +1107,12 @@ type ListConnectionsRow struct {
 	ChannelExpiresAt     *time.Time
 }
 
-// The workspace's live connections, newest first: every one, or only a member's own (only_user), or only the
-// workspace's (workspace_only).
+// The workspace's live connections, newest first: a member's own (mine), the workspace's (workspace), or both. A
+// member's own is theirs alone: nobody else lists it, owners and admins included.
 func (q *Queries) ListConnections(ctx context.Context, arg ListConnectionsParams) ([]ListConnectionsRow, error) {
 	rows, err := q.db.Query(ctx, listConnections,
-		arg.OnlyUser,
-		arg.WorkspaceOnly,
+		arg.Mine,
+		arg.Workspace,
 		arg.HasAfter,
 		arg.After,
 		arg.RowLimit,

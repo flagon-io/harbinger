@@ -42,10 +42,10 @@ test("the state names its workspace by its TypeID, and nothing else passes for o
 });
 
 test("coming back goes to a path in the app, never another site", () => {
-  assert.equal(safeReturn("/settings/calendars?x=1"), "/settings/calendars?x=1");
-  assert.equal(safeReturn("/acme/settings/connections"), "/acme/settings/connections");
+  assert.equal(safeReturn("/settings/connected-accounts?x=1"), "/settings/connected-accounts?x=1");
+  assert.equal(safeReturn("/acme/settings/integrations"), "/acme/settings/integrations");
   for (const bad of ["https://evil.example", "//evil.example", "/\\evil.example", "", null, undefined]) {
-    assert.equal(safeReturn(bad), "/settings/calendars", String(bad));
+    assert.equal(safeReturn(bad), "/settings/connected-accounts", String(bad));
   }
 });
 
@@ -61,13 +61,13 @@ test("the binding goes only to the callback, httpOnly, for ten minutes", () => {
 });
 
 test("a binding reads back with its page, and never sends the browser elsewhere", () => {
-  assert.deepEqual(readBinding(bindingValue({ binding: "b1", returnTo: "/acme/settings/connections" })), {
+  assert.deepEqual(readBinding(bindingValue({ binding: "b1", returnTo: "/acme/settings/integrations" })), {
     binding: "b1",
-    returnTo: "/acme/settings/connections",
+    returnTo: "/acme/settings/integrations",
   });
   assert.deepEqual(readBinding(JSON.stringify({ binding: "b1", returnTo: "https://evil.example" })), {
     binding: "b1",
-    returnTo: "/settings/calendars",
+    returnTo: "/settings/connected-accounts",
   });
   assert.equal(readBinding(JSON.stringify({ binding: "" })), null);
   assert.equal(readBinding("garbage"), null);

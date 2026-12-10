@@ -65,8 +65,10 @@ type Service struct {
 	// notify is the origin providers notify of calendar changes at (WithNotifications), or "" for none.
 	notify   string
 	contacts ContactsImporter
-	now      func() time.Time
-	only     []uuid.UUID
+	// members says who's still a member (tenants' client): a member's own connection goes once they leave.
+	members auth.Workspaces
+	now     func() time.Time
+	only    []uuid.UUID
 }
 
 // New returns the service, querying through pool as the app role, with no provider configured: every connector is
@@ -109,6 +111,13 @@ func (s *Service) WithRedirectURI(uri string) *Service {
 // be connected: there's nothing to seal with.
 func (s *Service) WithSecrets(keys *secretbox.Keys) *Service {
 	s.secrets = keys
+	return s
+}
+
+// WithMembers returns the service asking w (tenants' client) whether a connection's member is still one: a member's own
+// connection is removed, its grant revoked, once they've left the workspace. Without it, nobody is asked.
+func (s *Service) WithMembers(w auth.Workspaces) *Service {
+	s.members = w
 	return s
 }
 

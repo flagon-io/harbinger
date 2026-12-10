@@ -13,16 +13,19 @@ import (
 	"github.com/flagon-io/harbinger/internal/scope"
 )
 
-// A connector is one of Harbinger's apps that connects a workspace to another system: its slug, the provider it
-// speaks to, what it does (its capability), whose a connection is, and what it asks for at the other system, each
-// with why. The definitions are the binary's, as every first-party app's manifest is
+// The catalog is a registry: each connector declares, as data, the provider it speaks to, its capabilities (what
+// Harbinger does over its connections), the owners it supports (whose a connection may be), its scopes and what it
+// asks for at the other system, each with why. Its Test follows from its capabilities (tests.go), and the app's pages
+// render from the registry, with nothing written for one connector. Another provider is a Provider (provider.go) and
+// its entries here; another capability is its constant, what it does over a connection, and its Test's steps. The
+// definitions are the binary's, as every first-party app's manifest is
 // (docs/engineering/marketplace.md#harbingers-own-apps): once first-party apps are written into the registry at
 // migrate, each becomes its app's manifest, and a connection gains its installation.
 
 // The capabilities a connector has: what Harbinger does over its connections.
 const (
 	// CapabilityCalendar syncs a member's calendar both ways: their busy times in, the entries apps put on their
-	// calendar out.
+	// calendar out. Busy times are a person's, so a calendar connector is a member's alone.
 	CapabilityCalendar = "calendar"
 	// CapabilityContacts imports contacts, once, previewed first.
 	CapabilityContacts = "contacts"
@@ -30,21 +33,23 @@ const (
 
 // Whose a connection is.
 const (
-	// OwnerMember is a member's own: their calendar. Only they connect, test and sync it; the workspace's owners and
-	// admins see it, and may disconnect it.
+	// OwnerMember is a member's own, linked in one workspace (their connected accounts): only they link, test, sync
+	// and remove it, and nobody else sees it, owners and admins included. Leaving the workspace removes it.
 	OwnerMember = "member"
-	// OwnerWorkspace is the workspace's: connected, tested and disconnected by its owners and admins.
+	// OwnerWorkspace is the workspace's (its integrations): connected, tested and disconnected by its owners and
+	// admins.
 	OwnerWorkspace = "workspace"
 )
 
 // Connector is a connector, as the catalog lists it.
 type Connector struct {
-	Slug        string `json:"slug" doc:"The connector's slug, its app's." example:"google-calendar"`
-	Name        string `json:"name" doc:"Its name, naming the system it connects to." example:"Google Calendar"`
-	Provider    string `json:"provider" enum:"google,microsoft,test" doc:"Who it connects to: the provider whose OAuth app the install registers, or test, the built-in test provider." example:"google"`
-	Capability  string `json:"capability" enum:"calendar,contacts" doc:"What it does: calendar syncs a member's calendar both ways; contacts imports contacts once." example:"calendar"`
-	Owner       string `json:"owner" enum:"member,workspace" doc:"Whose its connections are: a member's own, or the workspace's." example:"member"`
-	Description string `json:"description" doc:"What it does, in a sentence." example:"Your busy times block your availability, and bookings assigned to you appear on your Google Calendar."`
+	Slug     string `json:"slug" doc:"The connector's slug, its app's." example:"google-calendar"`
+	Name     string `json:"name" doc:"Its name, naming the system it connects to." example:"Google Calendar"`
+	Provider string `json:"provider" enum:"google,microsoft,test" doc:"Who it connects to: the provider whose OAuth app the install registers, or test, the built-in test provider." example:"google"`
+	// Capabilities and Owners are what it does, and whose its connections may be.
+	Capabilities []string `json:"capabilities" nullable:"false" enum:"calendar,contacts" doc:"What it does: calendar syncs a member's calendar both ways; contacts imports contacts once." example:"[\"calendar\"]"`
+	Owners       []string `json:"owners" nullable:"false" enum:"member,workspace" doc:"Whose its connections may be: member, a member's own, linked among their connected accounts; workspace, the workspace's, among its integrations." example:"[\"member\"]"`
+	Description  string   `json:"description" doc:"What it does, in a sentence." example:"Your busy times block your availability, and bookings assigned to you appear on your Google Calendar."`
 	// Test marks a test connector: backed by a built-in fake provider, its data made up.
 	Test      bool   `json:"test" doc:"Whether it's a test connector: backed by a built-in test provider, with no account anywhere, and everything it syncs or imports is made-up test data, marked as such. Only on servers whose operator turned test providers on." example:"false"`
 	Publisher string `json:"publisher" doc:"Who publishes it." example:"Harbinger"`
@@ -57,31 +62,37 @@ type Connector struct {
 	scopes []string
 }
 
+// Has says whether c has the capability.
+func (c Connector) Has(capability string) bool { return slices.Contains(c.Capabilities, capability) }
+
+// Supports says whether c's connections may be owner's.
+func (c Connector) Supports(owner string) bool { return slices.Contains(c.Owners, owner) }
+
 // catalog is every connector the binary has.
 var catalog = []Connector{
-	{Slug: "google-calendar", Name: "Google Calendar", Provider: providerGoogle, Capability: CapabilityCalendar,
-		Owner: OwnerMember, Publisher: "Harbinger",
+	{Slug: "google-calendar", Name: "Google Calendar", Provider: providerGoogle, Capabilities: []string{CapabilityCalendar},
+		Owners: []string{OwnerMember}, Publisher: "Harbinger",
 		Description: "Your busy times block your availability, and what's assigned to you appears on your Google " +
 			"Calendar.",
 		Asks: []string{"Your Google account's address, to show which account is connected",
 			"See and change events on your calendars, to read when you're busy and add what's assigned to you"},
 		scopes: []string{"openid", "email", "https://www.googleapis.com/auth/calendar.events"}},
 	{Slug: "microsoft-calendar", Name: "Microsoft 365 calendar", Provider: providerMicrosoft,
-		Capability: CapabilityCalendar, Owner: OwnerMember, Publisher: "Harbinger",
+		Capabilities: []string{CapabilityCalendar}, Owners: []string{OwnerMember}, Publisher: "Harbinger",
 		Description: "Your busy times block your availability, and what's assigned to you appears on your Outlook " +
 			"calendar.",
 		Asks: []string{"Your Microsoft account's address, to show which account is connected",
 			"Read and write your calendars, to read when you're busy and add what's assigned to you",
 			"Stay connected, to keep your calendar in sync while you're away"},
 		scopes: []string{"openid", "email", "offline_access", "User.Read", "Calendars.ReadWrite"}},
-	{Slug: "google-contacts", Name: "Google Contacts", Provider: providerGoogle, Capability: CapabilityContacts,
-		Owner: OwnerWorkspace, Publisher: "Harbinger",
+	{Slug: "google-contacts", Name: "Google Contacts", Provider: providerGoogle, Capabilities: []string{CapabilityContacts},
+		Owners: []string{OwnerWorkspace}, Publisher: "Harbinger",
 		Description: "Import your Google contacts into the workspace's Contacts, previewed first.",
 		Asks: []string{"Your Google account's address, to show which account is connected",
 			"See your contacts, to import them"},
 		scopes: []string{"openid", "email", "https://www.googleapis.com/auth/contacts.readonly"}},
 	{Slug: "microsoft-contacts", Name: "Microsoft 365 contacts", Provider: providerMicrosoft,
-		Capability: CapabilityContacts, Owner: OwnerWorkspace, Publisher: "Harbinger",
+		Capabilities: []string{CapabilityContacts}, Owners: []string{OwnerWorkspace}, Publisher: "Harbinger",
 		Description: "Import your Outlook contacts into the workspace's Contacts, previewed first.",
 		Asks: []string{"Your Microsoft account's address, to show which account is connected",
 			"Read your contacts, to import them", "Stay connected, to import again later"},
@@ -102,7 +113,7 @@ func connectorBySlug(slug string) (Connector, bool) {
 func calendarConnectors() []string {
 	var out []string
 	for _, c := range catalog {
-		if c.Capability == CapabilityCalendar {
+		if c.Has(CapabilityCalendar) {
 			out = append(out, c.Slug)
 		}
 	}
@@ -155,7 +166,7 @@ func (s *Service) availability(c Connector) *Availability {
 func notAvailable(c Connector, why *Availability) error {
 	return httpapi.NewError(http.StatusUnprocessableEntity, c.Name+" can't be connected: it's "+
 		strings.ToLower(why.Reason[:1])+why.Reason[1:]+". "+why.Note,
-		&huma.ErrorDetail{Location: "body.connector", Message: why.Reason + ".", Value: c.Slug})
+		&huma.ErrorDetail{Location: "body.connector", Message: "isn't set up on this Harbinger yet", Value: c.Slug})
 }
 
 // provider is c's provider.
@@ -198,7 +209,7 @@ func (s *Service) registerCatalog(api huma.API) {
 			}
 			c.Unavailable = s.availability(c)
 			c.Available = c.Unavailable == nil
-			c.Asks = slices.Clone(c.Asks)
+			c.Asks, c.Capabilities, c.Owners = slices.Clone(c.Asks), slices.Clone(c.Capabilities), slices.Clone(c.Owners)
 			out = append(out, c)
 		}
 		out = out[:min(len(out), int(in.Fetch()))]

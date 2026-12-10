@@ -210,9 +210,19 @@ func TestConnectionChanges(t *testing.T) {
 			time.Sleep(100 * time.Millisecond)
 		}
 	}
-	all, _ := settled(uuid.NewV7(), auth.RoleOwner, "", 2)
-	if len(all) != 2 {
+	// An owner's feed is the workspace's integrations and their own accounts: never a member's own.
+	boss := uuid.NewV7()
+	integration := a.connect(ws, boss, auth.RoleOwner, "google-contacts")
+	all, _ := settled(boss, auth.RoleOwner, "", 1)
+	if len(all) != 1 || all[0].ID != integration.ID {
 		t.Fatalf("an owner's feed: %+v", all)
+	}
+	if rec := a.do(ws, boss, auth.RoleOwner, http.MethodGet, "/connections/"+mine.ID.String(), ""); rec.Code != http.StatusNotFound {
+		t.Fatalf("an owner reading a member's own account: %d", rec.Code)
+	}
+	if rec := a.do(ws, boss, auth.RoleOwner, http.MethodGet, "/connections", ""); !strings.Contains(rec.Body.String(), integration.ID.String()) ||
+		strings.Contains(rec.Body.String(), mine.ID.String()) {
+		t.Fatalf("an owner's list: %s", rec.Body)
 	}
 	own, cursor := settled(pat, auth.RoleMember, "", 1)
 	if len(own) != 1 || own[0].ID != mine.ID {

@@ -219,6 +219,7 @@ func (p platform) wire() {
 	p.customers.WithContacts(p.contactsClient)
 	p.sales.WithRecords(p.contactsClient, p.customersClient)
 	p.webhooks.WithHolds(p.tenantsClient)
+	p.connectors.WithMembers(p.tenantsClient)
 	p.usage.RecordTo(usageRecorder{p.billingClient})
 	p.log.WithPeople(people{p.identityClient}).WithTokens(p.tenantsClient)
 	p.ai.WithSetups(p.tenantsClient).WithSetupPlans(p.appsClient)
@@ -239,15 +240,16 @@ var exportParts = []string{"tenants", "apps", "webhooks", "billing", "ai"}
 // reach each of these, here or at its URL (config.Topology). The edge, the API's, calls identity, apps and tenants, and
 // so does the security log's reader, which the API hosts: identity and tenants.
 var calls = map[string][]string{
-	"identity":  {"tenants", "apps"},
-	"apps":      {"tenants", "identity"},
-	"tenants":   {"identity", "apps", "billing"},
-	"billing":   {"tenants"},
-	"customers": {"contacts"},
-	"sales":     {"contacts", "customers"},
-	"ai":        {"tenants", "apps"},
-	"exports":   {"identity", "tenants", "apps", "webhooks", "billing", "ai"},
-	"webhooks":  {"tenants"},
+	"identity":   {"tenants", "apps"},
+	"apps":       {"tenants", "identity"},
+	"tenants":    {"identity", "apps", "billing"},
+	"billing":    {"tenants"},
+	"customers":  {"contacts"},
+	"sales":      {"contacts", "customers"},
+	"ai":         {"tenants", "apps"},
+	"exports":    {"identity", "tenants", "apps", "webhooks", "billing", "ai"},
+	"webhooks":   {"tenants"},
+	"connectors": {"tenants"},
 }
 
 func (p platform) services() []service.Service {

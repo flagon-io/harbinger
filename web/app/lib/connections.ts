@@ -1,16 +1,24 @@
-// Connections to other systems (the connectors service): a member's own calendar, the workspace's contacts. What the
-// API answers for them, and how the settings pages show it: the connect flow's binding cookie and notice, the Test's
-// steps, health in words. Kept free of Next.js so node --test runs it as it is.
+// Connections to other systems (the connectors service): a member's own accounts, linked in each workspace, and the
+// workspace's integrations. What the API answers for them, and how the settings pages show it, from the connectors'
+// registry alone: the connect flow's binding cookie and notice, the Test's steps, health in words. Kept free of Next.js
+// so node --test runs it as it is.
 
 import type { ConnectionStep, StepStatus } from "./connection-checks.ts";
 
-/** A connector the server has (GET /workspaces/{id}/connectors). */
+/** What a connector does, as its registry entry declares it. */
+export type Capability = "calendar" | "contacts";
+
+/** Whose a connection is: a member's own (connected accounts), or the workspace's (integrations). */
+export type Owner = "member" | "workspace";
+
+/** A connector the server has (GET /workspaces/{id}/connectors): an entry in its registry. */
 export type Connector = {
   slug: string;
   name: string;
   provider: "google" | "microsoft" | "test";
-  capability: "calendar" | "contacts";
-  owner: "member" | "workspace";
+  capabilities: Capability[];
+  /** whose its connections may be */
+  owners: Owner[];
   description: string;
   publisher: string;
   asks: string[];
@@ -21,6 +29,16 @@ export type Connector = {
   /** a test connector: a built-in fake provider, everything it brings in made-up test data */
   test: boolean;
 };
+
+/** The connectors owner may link, in the registry's order: a page lists these, with nothing written for one. */
+export function linkableBy(connectors: Connector[], owner: Owner): Connector[] {
+  return connectors.filter((c) => c.owners.includes(owner));
+}
+
+/** A form's owner, if it's one: anything else is left out, for the API to decide. */
+export function ownerOf(value: unknown): Owner | undefined {
+  return value === "member" || value === "workspace" ? value : undefined;
+}
 
 /** Why a connector can't be connected on this server, as the API says it for the app and the AI alike. */
 export type Unavailable = { reason: string; note: string; settings: string[] };
@@ -46,8 +64,8 @@ export type Connection = {
   id: string;
   connector: string;
   connector_name: string;
-  capability: "calendar" | "contacts";
-  owner: "member" | "workspace";
+  capabilities: Capability[];
+  owner: Owner;
   user_id: string | null;
   connected_by: string;
   account_email: string;
@@ -167,7 +185,7 @@ export function workspaceOfState(state: string): string | null {
 }
 
 /** A path to come back to within the app, or the fallback: never another site. */
-export function safeReturn(path: string | null | undefined, fallback = "/settings/calendars"): string {
+export function safeReturn(path: string | null | undefined, fallback = "/settings/connected-accounts"): string {
   return path && path.startsWith("/") && !path.startsWith("//") && !path.startsWith("/\\") ? path : fallback;
 }
 

@@ -7,7 +7,7 @@ and why: [docs/engineering/connectors.md](../../docs/engineering/connectors.md).
 | What                                                        | Where                                                                                                                        |
 | ----------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
 | The service, its options and its jobs                       | [`connectors.go`](connectors.go)                                                                                             |
-| The catalog of connectors                                   | [`catalog.go`](catalog.go)                                                                                                   |
+| The registry of connectors: capabilities, owners, scopes    | [`catalog.go`](catalog.go)                                                                                                   |
 | Connections: connect (OAuth with PKCE), read, disconnect    | [`connections.go`](connections.go), [`feed.go`](feed.go)                                                                     |
 | Tokens: sealed, refreshed, re-sealed; activity              | [`tokens.go`](tokens.go)                                                                                                     |
 | The Test action                                             | [`tests.go`](tests.go)                                                                                                       |
@@ -17,12 +17,13 @@ and why: [docs/engineering/connectors.md](../../docs/engineering/connectors.md).
 | Calendar notifications: channels, and the public endpoint   | [`notifications.go`](notifications.go)                                                                                       |
 | The providers: Google, Microsoft, and the test provider     | [`provider.go`](provider.go), [`google.go`](google.go), [`microsoft.go`](microsoft.go), [`testprovider.go`](testprovider.go) |
 | The fake provider both protocols are tested against         | [`fake`](fake/fake.go)                                                                                                       |
-| Tables, under forced row-level security                     | [`migrations`](migrations/20261210190400_connectors.sql)                                                                              |
+| Tables, under forced row-level security                     | [`migrations`](migrations/20261210190400_connectors.sql)                                                                     |
 
 ## The API
 
-Under `/workspaces/{workspaceId}`. A member's calendar connection is theirs alone; the workspace's (contacts) are its
-owners' and admins'; another workspace's connection, or another member's, is 404. Reading needs `connections:read`,
+Under `/workspaces/{workspaceId}`. A member's connected account is theirs alone, owners and admins included, and goes
+when they leave the workspace; the workspace's integrations (contacts) are its owners' and admins'; another
+workspace's connection, or another member's, is 404. Reading needs `connections:read`,
 acting `connections:write`; busy times `calendar:read`, entries `calendar:write`.
 
 | Operation                                                                                     | Does                                                                                       |

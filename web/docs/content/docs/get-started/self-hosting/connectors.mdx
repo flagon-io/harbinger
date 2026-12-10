@@ -8,10 +8,12 @@ reviewed: 2026-12-10
 
 A connector links a workspace, or one of its members, to an account at another system: a member's calendar, so their
 busy times block their availability and what's assigned to them appears on it; or the workspace's contacts, imported
-once, previewed first. Each connects through an OAuth app the install registers at that provider. Every app is
-optional, and the API starts without any of them. A connector whose app isn't set is still listed, marked **Not set up
-on this Harbinger yet** with the settings below that make it available, and its Connect is disabled; the API reports the
-same to the AI (`available: false`, and why). The rest of the install runs as before.
+once, previewed first. Members link their own accounts in their settings, under **Connected accounts**, a section for
+each workspace they're in; owners and admins connect the workspace's own under its settings' **Integrations**. Each
+connects through an OAuth app the install registers at that provider. Every app is optional, and the API starts without
+any of them. A connector whose app isn't set is still listed, marked **Not set up on this Harbinger yet** with the
+settings below that make it available, and its Link or Connect is disabled; the API reports the same to the AI
+(`available: false`, and why). The rest of the install runs as before.
 
 | Connector              | Provider  | Settings                                                                               |
 | ---------------------- | --------- | -------------------------------------------------------------------------------------- |

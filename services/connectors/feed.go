@@ -81,10 +81,9 @@ func (s *Service) connectionChanges(ctx context.Context, in *connectionChangesIn
 	if err != nil {
 		return nil, err
 	}
-	params := store.ConnectionChangesParams{AfterXid: strconv.FormatInt(cur.xid, 10), AfterID: cur.id, RowLimit: int32(in.Limit) + 1} //nolint:gosec // at most 500
-	if !manages(m) {
-		params.OnlyUser = &user
-	}
+	mine, workspace, _ := listing(m, user, "")
+	params := store.ConnectionChangesParams{AfterXid: strconv.FormatInt(cur.xid, 10), AfterID: cur.id,
+		Mine: mine, Workspace: workspace, RowLimit: int32(in.Limit) + 1} //nolint:gosec // at most 500
 	var rows []store.ConnectionChangesRow
 	err = s.inTenant(ctx, m.Workspace, func(_ pgx.Tx, q *store.Queries) (err error) {
 		rows, err = q.ConnectionChanges(ctx, params)

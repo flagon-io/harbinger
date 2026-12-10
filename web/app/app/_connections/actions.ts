@@ -4,12 +4,12 @@ import { refresh } from "next/cache";
 
 import { type ActionResult, failure } from "@/app/(account)/settings/_settings/action-result";
 import { api } from "@/lib/api";
-import type { ActivityEntry, ConnectionTest, ContactImport } from "@/lib/connections";
+import { type ActivityEntry, type ConnectionTest, type ContactImport, ownerOf } from "@/lib/connections";
 import { startConnection } from "@/lib/connections-flow";
 import { idempotencyHeader } from "@/lib/forms";
 
-// What a person does with a connection, from either settings page that lists them (a member's calendars, a
-// workspace's contacts): connect or reconnect, test, sync now, read its activity, import contacts, disconnect. The
+// What a person does with a connection, from either settings page that lists them (a member's connected accounts, a
+// workspace's integrations): connect or reconnect, test, sync now, read its activity, import contacts, disconnect. The
 // API decides who may do what; the page is drawn again from it once something changes.
 
 const connection = (workspaceId: string, id: string) =>
@@ -26,6 +26,7 @@ export async function connect(form: FormData): Promise<ConnectResult> {
   const res = await startConnection({
     workspaceId: String(form.get("workspace_id") ?? ""),
     connector: String(form.get("connector") ?? ""),
+    owner: ownerOf(form.get("owner")),
     returnTo: String(form.get("return_to") ?? ""),
     connectionId: String(form.get("connection_id") ?? "") || undefined,
   });

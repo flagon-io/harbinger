@@ -115,7 +115,7 @@ func (s *Service) importContacts(ctx context.Context, in *importInput) (*importO
 		return nil, errManagersOnly
 	}
 	c, _ := connectorBySlug(r.Connector)
-	if c.Capability != CapabilityContacts {
+	if !c.Has(CapabilityContacts) {
 		return nil, httpapi.NewError(http.StatusUnprocessableEntity, c.Name+" doesn't import contacts.")
 	}
 	started := s.now()

@@ -150,7 +150,7 @@ type Connection struct {
 	ID            typeid.ConnectionID `json:"id" doc:"The connection's ID."`
 	Connector     string              `json:"connector" doc:"Its connector's slug (GET .../connectors)." example:"google-calendar"`
 	ConnectorName string              `json:"connector_name" doc:"Its connector's name." example:"Google Calendar"`
-	Capability    string              `json:"capability" enum:"calendar,contacts" doc:"What it does." example:"calendar"`
+	Capabilities  []string            `json:"capabilities" nullable:"false" enum:"calendar,contacts" doc:"What it does: its connector's capabilities." example:"[\"calendar\"]"`
 	Owner         string              `json:"owner" enum:"member,workspace" doc:"Whose it is: a member's own, or the workspace's." example:"member"`
 	UserID        *typeid.UserID      `json:"user_id" nullable:"true" doc:"The member it's theirs, for a member's own; null for the workspace's."`
 	ConnectedBy   typeid.UserID       `json:"connected_by" doc:"Who connected it."`
@@ -175,7 +175,7 @@ type conn = store.GetConnectionRow
 func toConnection(r conn) Connection {
 	c, _ := connectorBySlug(r.Connector)
 	out := Connection{ID: typeid.ConnectionID(r.ID), Connector: r.Connector, ConnectorName: c.Name,
-		Capability: c.Capability, Owner: OwnerWorkspace, ConnectedBy: typeid.UserID(r.ConnectedBy),
+		Capabilities: slices.Clone(c.Capabilities), Owner: OwnerWorkspace, ConnectedBy: typeid.UserID(r.ConnectedBy),
 		AccountEmail: r.AccountEmail, Scopes: append([]string{}, r.Scopes...), LastSuccessAt: utcp(r.LastSuccessAt),
 		LastSyncedAt: utcp(r.LastSyncedAt), NotifiedUntil: utcp(r.ChannelExpiresAt), LastError: r.LastError, LastErrorAt: utcp(r.LastErrorAt),
 		Version: r.Version, CreatedAt: r.CreatedAt.UTC(), UpdatedAt: r.UpdatedAt.UTC(), DeletedAt: utcp(r.DeletedAt)}
@@ -210,24 +210,36 @@ func utcp(t *time.Time) *time.Time {
 	return &u
 }
 
-// mayRead says whether the member may see r: their own, or, for owners and admins, any.
+// mayRead says whether the member may see r: a member's own is theirs alone, owners and admins included; the
+// workspace's is its owners' and admins'.
 func mayRead(m auth.Membership, user uuid.UUID, r conn) bool {
-	return manages(m) || (r.UserID != nil && *r.UserID == user)
-}
-
-// mayAct says whether the member may test, sync or import over r: their own for a member's, owners and admins for
-// the workspace's.
-func mayAct(m auth.Membership, user uuid.UUID, r conn) bool {
 	if r.UserID != nil {
 		return *r.UserID == user
 	}
 	return manages(m)
 }
 
+// mayAct says whether the member may test, sync, import over or remove r: whoever may see it.
+func mayAct(m auth.Membership, user uuid.UUID, r conn) bool { return mayRead(m, user, r) }
+
+// listing is which connections a caller lists, by owner (me, workspace, or empty for both): their own, and the
+// workspace's for its owners and admins.
+func listing(m auth.Membership, user uuid.UUID, owner string) (mine *uuid.UUID, workspace bool, err error) {
+	switch owner {
+	case "me":
+		return &user, false, nil
+	case "workspace":
+		if !manages(m) {
+			return nil, false, errManagersOnly
+		}
+		return nil, true, nil
+	}
+	return &user, manages(m), nil
+}
+
 var (
 	errNoConnection = huma.Error404NotFound("There's no such connection.")
-	errNotYours     = huma.Error403Forbidden("Only the member it belongs to acts on their own connection; owners " +
-		"and admins may disconnect it.")
+	errNotYours     = huma.Error403Forbidden("Only the member a connected account belongs to acts on it.")
 	errManagersOnly = huma.Error403Forbidden("Only the workspace's owners and admins manage its connections: ask " +
 		"one of them.")
 )
@@ -258,7 +270,7 @@ func (s *Service) load(ctx context.Context, id uuid.UUID) (auth.Membership, uuid
 type listConnectionsInput struct {
 	httpapi.InWorkspace
 	httpapi.Page
-	Owner string `query:"owner" enum:"me,workspace," doc:"me for the caller's own; workspace for the workspace's; empty for every one the caller may see." example:"me"`
+	Owner string `query:"owner" enum:"me,workspace," doc:"me for the caller's own connected accounts; workspace for the workspace's integrations, for its owners and admins; empty for both, as the caller may see them. A member's own is listed to them alone." example:"me"`
 }
 
 type listConnectionsOutput struct {
@@ -276,18 +288,12 @@ func (s *Service) listConnections(ctx context.Context, in *listConnectionsInput)
 	if err != nil {
 		return nil, err
 	}
-	params := store.ListConnectionsParams{HasAfter: has, After: after, RowLimit: in.Fetch()}
-	switch {
-	case in.Owner == "me":
-		params.OnlyUser = &user
-	case in.Owner == "workspace":
-		if !manages(m) {
-			return nil, errManagersOnly
-		}
-		params.WorkspaceOnly = true
-	case !manages(m):
-		params.OnlyUser = &user
+	mine, workspace, err := listing(m, user, in.Owner)
+	if err != nil {
+		return nil, err
 	}
+	params := store.ListConnectionsParams{Mine: mine, Workspace: workspace, HasAfter: has, After: after,
+		RowLimit: in.Fetch()}
 	var rows []store.ListConnectionsRow
 	err = s.inTenant(ctx, m.Workspace, func(_ pgx.Tx, q *store.Queries) (err error) {
 		rows, err = q.ListConnections(ctx, params)
@@ -323,9 +329,11 @@ func (s *Service) getConnection(ctx context.Context, in *ConnectionPath) (*conne
 type requestInput struct {
 	httpapi.InWorkspace
 	Body struct {
-		Connector    string               `json:"connector" doc:"The connector's slug (GET .../connectors)." example:"google-calendar"`
+		Connector string `json:"connector" doc:"The connector's slug (GET .../connectors)." example:"google-calendar"`
+		// Owner is whose the connection is to be, among its connector's owners.
+		Owner        string               `json:"owner,omitempty" required:"false" enum:"member,workspace" doc:"Whose it's to be: member, the caller's own; workspace, the workspace's. Left out, the connector's one owner; needed for a connector that supports both." example:"member"`
 		ConnectionID *typeid.ConnectionID `json:"connection_id,omitempty" required:"false" doc:"The connection to make, by an ID you chose, or one to connect again; left out, one is made."`
-		ReturnTo     string               `json:"return_to,omitempty" required:"false" maxLength:"500" doc:"The app's path to come back to once it's connected, starting with /." example:"/settings/calendars"`
+		ReturnTo     string               `json:"return_to,omitempty" required:"false" maxLength:"500" doc:"The app's path to come back to once it's connected, starting with /." example:"/settings/connected-accounts"`
 	}
 }
 
@@ -351,6 +359,26 @@ func digest(s string) []byte {
 	return sum[:]
 }
 
+// ownerOf is whose a connection through c is to be: asked, which c must support, or c's one owner.
+func ownerOf(c Connector, asked string) (string, error) {
+	switch {
+	case asked != "" && c.Supports(asked):
+		return asked, nil
+	case asked == "" && len(c.Owners) == 1:
+		return c.Owners[0], nil
+	}
+	whose := make([]string, 0, len(c.Owners))
+	for _, o := range c.Owners {
+		whose = append(whose, map[string]string{OwnerMember: "a member's own", OwnerWorkspace: "the workspace's"}[o])
+	}
+	msg := c.Name + " can be " + strings.Join(whose, " or ") + ": say whose it's to be."
+	if asked != "" {
+		msg = c.Name + " can only be " + strings.Join(whose, " or ") + "."
+	}
+	return "", httpapi.NewError(http.StatusUnprocessableEntity, msg,
+		&huma.ErrorDetail{Location: "body.owner", Message: "must be " + strings.Join(c.Owners, " or "), Value: asked})
+}
+
 func (s *Service) requestConnection(ctx context.Context, in *requestInput) (*requestOutput, error) {
 	m, user, err := caller(ctx)
 	if err != nil {
@@ -359,7 +387,7 @@ func (s *Service) requestConnection(ctx context.Context, in *requestInput) (*req
 	c, ok := connectorBySlug(in.Body.Connector)
 	if !ok {
 		return nil, httpapi.NewError(http.StatusUnprocessableEntity, "There's no such connector.",
-			&huma.ErrorDetail{Location: "body.connector", Message: "There's no such connector.", Value: in.Body.Connector})
+			&huma.ErrorDetail{Location: "body.connector", Message: "isn't one this server has", Value: in.Body.Connector})
 	}
 	if why := s.availability(c); why != nil {
 		return nil, notAvailable(c, why)
@@ -367,7 +395,11 @@ func (s *Service) requestConnection(ctx context.Context, in *requestInput) (*req
 	if s.secrets == nil || s.redirect == "" {
 		return nil, httpapi.Unavailable("Connecting accounts isn't available on this server just now.")
 	}
-	personal := c.Owner == OwnerMember
+	owner, err := ownerOf(c, in.Body.Owner)
+	if err != nil {
+		return nil, err
+	}
+	personal := owner == OwnerMember
 	if !personal && !manages(m) {
 		return nil, errManagersOnly
 	}
@@ -396,7 +428,7 @@ func (s *Service) requestConnection(ctx context.Context, in *requestInput) (*req
 			return err
 		case existing.DeletedAt != nil:
 			return errReused
-		case existing.Connector != c.Slug || !mayAct(m, user, existing):
+		case existing.Connector != c.Slug || (existing.UserID != nil) != personal || !mayAct(m, user, existing):
 			return errReused
 		}
 		if err := q.ClearExpiredRequests(ctx); err != nil {
@@ -436,7 +468,7 @@ type callbackOutput struct {
 	Location string `header:"Location" doc:"The connection's path."`
 	Body     struct {
 		Connection
-		ReturnTo string `json:"return_to" doc:"The app's path the flow started from, to go back to." example:"/settings/calendars"`
+		ReturnTo string `json:"return_to" doc:"The app's path the flow started from, to go back to." example:"/settings/connected-accounts"`
 		Renewed  bool   `json:"renewed" doc:"Whether it renewed an account already connected, rather than connecting a new one." example:"false"`
 	}
 }
@@ -574,7 +606,7 @@ func (s *Service) callback(ctx context.Context, in *callbackInput) (*callbackOut
 		if err := scheduleReseal(ctx, tx, m.Workspace); err != nil {
 			return err
 		}
-		if c.Capability == CapabilityCalendar {
+		if c.Has(CapabilityCalendar) && row.UserID != nil {
 			if err := s.startSync(ctx, tx, q, m.Workspace, row.ID, user); err != nil {
 				return err
 			}
@@ -662,9 +694,7 @@ func (s *Service) deleteConnection(ctx context.Context, in *deleteInput) (*struc
 		return nil, err
 	}
 	id := in.ConnectionID.UUID()
-	var refresh, access string
-	var c Connector
-	var ch Channel
+	var rel released
 	gone := false
 	err = s.inTenant(ctx, m.Workspace, func(tx pgx.Tx, q *store.Queries) error {
 		if err := idempotencyClaim(ctx, tx); err != nil {
@@ -678,61 +708,75 @@ func (s *Service) deleteConnection(ctx context.Context, in *deleteInput) (*struc
 		if err != nil {
 			return err
 		}
-		if !mayRead(m, user, r) {
-			gone = true // another member's own, which this caller can't see: as if it weren't there
+		if !mayRead(m, user, r) || r.DeletedAt != nil {
+			gone = true // gone, or another's own, which this caller can't see: as if it weren't there
 			return nil
-		}
-		if r.DeletedAt != nil {
-			gone = true
-			return nil
-		}
-		if r.UserID == nil && !manages(m) {
-			return errManagersOnly
 		}
 		if !matches(in.IfMatch, r.Version) {
 			return errPrecondition
 		}
-		c, _ = connectorBySlug(r.Connector)
-		refresh, _ = s.open(m.Workspace, id, purposeRefresh, r.SealedRefreshToken)
-		access, _ = s.open(m.Workspace, id, purposeAccess, r.SealedAccessToken)
-		if r.ChannelID != nil {
-			ch = channelOf(r)
-		}
-		if _, err := q.Tombstone(ctx, id); err != nil {
-			return err
-		}
-		if err := q.RemoveConnectionBusyTimes(ctx, id); err != nil {
-			return err
-		}
-		if err := queue.Cancel(ctx, tx, syncKind, id.String()); err != nil {
-			return err
-		}
-		if err := s.record(ctx, q, id, activity{kind: "disconnect", ok: true, summary: "Disconnected", by: &user},
-			"", false); err != nil {
-			return err
-		}
-		return securitylog.ForWorkspace(ctx, tx, m.Workspace, securitylog.Event{
-			Action: securitylog.ConnectionDisconnected, User: user, Subjects: map[string]uuid.UUID{"connection_id": id}})
+		rel, err = s.forget(ctx, tx, q, m.Workspace, r, user, "Disconnected")
+		return err
 	})
 	if err != nil || gone {
 		return nil, err
 	}
-	// Its notifications ended, then its access revoked, once it's forgotten, so a failure here never keeps a
-	// connection someone asked to end.
-	if ch.ID != "" {
-		s.unwatch(ctx, c, access, ch)
+	s.release(ctx, rel)
+	return nil, nil
+}
+
+// released is what a forgotten connection still holds at its provider: its notifications and its grant, ended once
+// it's forgotten (release).
+type released struct {
+	c               Connector
+	access, refresh string
+	ch              Channel
+}
+
+// forget tombstones r in tx, by whom and why (its activity's summary): its busy times gone, its syncs cancelled, and
+// the workspace's security log told. What it holds at its provider is ended after, by release.
+func (s *Service) forget(ctx context.Context, tx pgx.Tx, q *store.Queries, workspace uuid.UUID, r conn,
+	by uuid.UUID, summary string) (released, error) {
+	var rel released
+	rel.c, _ = connectorBySlug(r.Connector)
+	rel.refresh, _ = s.open(workspace, r.ID, purposeRefresh, r.SealedRefreshToken)
+	rel.access, _ = s.open(workspace, r.ID, purposeAccess, r.SealedAccessToken)
+	if r.ChannelID != nil {
+		rel.ch = channelOf(r)
 	}
-	token := refresh
+	if _, err := q.Tombstone(ctx, r.ID); err != nil {
+		return rel, err
+	}
+	if err := q.RemoveConnectionBusyTimes(ctx, r.ID); err != nil {
+		return rel, err
+	}
+	if err := queue.Cancel(ctx, tx, syncKind, r.ID.String()); err != nil {
+		return rel, err
+	}
+	if err := s.record(ctx, q, r.ID, activity{kind: "disconnect", ok: true, summary: summary, by: &by},
+		"", false); err != nil {
+		return rel, err
+	}
+	return rel, securitylog.ForWorkspace(ctx, tx, workspace, securitylog.Event{
+		Action: securitylog.ConnectionDisconnected, User: by, Subjects: map[string]uuid.UUID{"connection_id": r.ID}})
+}
+
+// release ends what a forgotten connection held at its provider: its notifications, then its grant, revoked where
+// the provider allows. It runs once the connection is forgotten, so a failure here never keeps one that was ended.
+func (s *Service) release(ctx context.Context, rel released) {
+	if rel.ch.ID != "" {
+		s.unwatch(ctx, rel.c, rel.access, rel.ch)
+	}
+	token := rel.refresh
 	if token == "" {
-		token = access
+		token = rel.access
 	}
-	if p := s.provider(c); p != nil && token != "" {
+	if p := s.provider(rel.c); p != nil && token != "" {
 		if err := p.Revoke(ctx, token); err != nil && !errors.Is(err, ErrNoRevocation) {
-			slog.WarnContext(ctx, "connectors: revoking a disconnected connection's access", "connector", c.Slug,
-				"reason", reasonOf(c, err))
+			slog.WarnContext(ctx, "connectors: revoking a disconnected connection's access", "connector", rel.c.Slug,
+				"reason", reasonOf(rel.c, err))
 		}
 	}
-	return nil, nil
 }
 
 type syncNowOutput struct {
@@ -750,7 +794,7 @@ func (s *Service) syncNow(ctx context.Context, in *ConnectionPath) (*syncNowOutp
 		return nil, errNotYours
 	}
 	c, _ := connectorBySlug(r.Connector)
-	if c.Capability != CapabilityCalendar {
+	if !c.Has(CapabilityCalendar) {
 		return nil, httpapi.NewError(http.StatusUnprocessableEntity, c.Name+" doesn't sync: it imports, when asked.")
 	}
 	err = s.inTenant(ctx, m.Workspace, func(tx pgx.Tx, _ *store.Queries) error {

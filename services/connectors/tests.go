@@ -134,11 +134,15 @@ func (s *Service) run(ctx context.Context, workspace uuid.UUID, r conn, c Connec
 		{Step: stepAccount, Title: "It's the account that was connected"},
 		{Step: stepPermissions, Title: "It allowed everything " + c.Name + " needs"},
 	}
-	if c.Capability == CapabilityCalendar {
-		steps = append(steps, ConnectionTestStep{Step: stepRead, Title: "Reads your calendar"},
-			ConnectionTestStep{Step: stepWrite, Title: "Can add what's assigned to you"})
-	} else {
-		steps = append(steps, ConnectionTestStep{Step: stepRead, Title: "Reads the contacts"})
+	// Then each capability's own steps, in the order the connector declares them.
+	for _, capability := range c.Capabilities {
+		switch capability {
+		case CapabilityCalendar:
+			steps = append(steps, ConnectionTestStep{Step: stepRead, Title: "Reads your calendar"},
+				ConnectionTestStep{Step: stepWrite, Title: "Can add what's assigned to you"})
+		case CapabilityContacts:
+			steps = append(steps, ConnectionTestStep{Step: stepRead, Title: "Reads the contacts"})
+		}
 	}
 	i := 0
 	pass := func(msg string) { steps[i].Status, steps[i].Message = "passed", msg; i++ }
@@ -183,33 +187,35 @@ func (s *Service) run(ctx context.Context, workspace uuid.UUID, r conn, c Connec
 	}
 	pass("It allowed everything " + c.Name + " asks for.")
 
-	switch c.Capability {
-	case CapabilityCalendar:
-		writable, err := p.CalendarAccess(ctx, access)
-		if err != nil {
-			if errors.Is(err, ErrForbidden) {
-				return fail(c.Name+" refused to show the calendar.", "Connect it again and allow calendar access.")
+	for _, capability := range c.Capabilities {
+		switch capability {
+		case CapabilityCalendar:
+			writable, err := p.CalendarAccess(ctx, access)
+			if err != nil {
+				if errors.Is(err, ErrForbidden) {
+					return fail(c.Name+" refused to show the calendar.", "Connect it again and allow calendar access.")
+				}
+				return fail(reasonOf(c, err), "Test again in a few minutes.")
 			}
-			return fail(reasonOf(c, err), "Test again in a few minutes.")
-		}
-		pass("Your calendar answered: we can read when you're busy.")
-		if !writable {
-			return fail("The account can't add events to its main calendar.",
-				"Use an account that owns its calendar, or ask its owner to let it make changes.")
-		}
-		pass("We can add what's assigned to you to your calendar.")
-	case CapabilityContacts:
-		list, _, err := p.Contacts(ctx, access, "")
-		if err != nil {
-			if errors.Is(err, ErrForbidden) {
-				return fail(c.Name+" refused to show the contacts.", "Connect it again and allow contacts access.")
+			pass("Your calendar answered: we can read when you're busy.")
+			if !writable {
+				return fail("The account can't add events to its main calendar.",
+					"Use an account that owns its calendar, or ask its owner to let it make changes.")
 			}
-			return fail(reasonOf(c, err), "Test again in a few minutes.")
-		}
-		if len(list) == 0 {
-			pass("The contacts answered: the account has none to import yet.")
-		} else {
-			pass("The contacts answered: we can read them to import.")
+			pass("We can add what's assigned to you to your calendar.")
+		case CapabilityContacts:
+			list, _, err := p.Contacts(ctx, access, "")
+			if err != nil {
+				if errors.Is(err, ErrForbidden) {
+					return fail(c.Name+" refused to show the contacts.", "Connect it again and allow contacts access.")
+				}
+				return fail(reasonOf(c, err), "Test again in a few minutes.")
+			}
+			if len(list) == 0 {
+				pass("The contacts answered: the account has none to import yet.")
+			} else {
+				pass("The contacts answered: we can read them to import.")
+			}
 		}
 	}
 	return ConnectionTest{Passed: true, Steps: steps, Summary: c.Name + " is working: every check passed."}
