@@ -1,0 +1,669 @@
+package tenants
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"strings"
+	"time"
+	"uuid"
+
+	"github.com/danielgtaylor/huma/v2"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/flagon-io/harbinger/internal/auth"
+	"github.com/flagon-io/harbinger/internal/database"
+	"github.com/flagon-io/harbinger/internal/httpapi"
+	"github.com/flagon-io/harbinger/internal/idempotency"
+	"github.com/flagon-io/harbinger/internal/scope"
+	"github.com/flagon-io/harbinger/internal/securitylog"
+	"github.com/flagon-io/harbinger/services/identity/client"
+	"github.com/flagon-io/harbinger/services/tenants/internal/store"
+)
+
+// Teams are a workspace's named groups of its members (docs/engineering/workspaces.md#teams). Every member sees them
+// all, and who's in each. Owners and admins create, change and delete any team and choose who's in it; a team's
+// maintainers change its details and choose who's in it, but don't delete it; anyone may leave a team. A team's
+// member is always a workspace member: removing someone from the workspace removes them from its teams too, in the
+// same statement (the database's team_members_tenant_id_user_id_fkey).
+
+// The roles in a team.
+const (
+	teamMaintainer = "maintainer"
+	teamMember     = "member"
+)
+
+func (s *Service) registerTeams(api huma.API, tags []string) {
+	huma.Register(api, huma.Operation{
+		OperationID: "list-workspace-teams", Security: auth.User(scope.TeamsRead),
+		Method: http.MethodGet, Path: "/workspaces/{workspaceId}/teams", Tags: tags,
+		Summary: "List a workspace's teams",
+		Description: "Every team in the workspace, by name, with how many are in each and the caller's role in it. " +
+			"Any member may list them. `q` narrows it to those whose name or slug contains it, however it's cased; " +
+			"`slug` to those with these slugs, comma-separated: the way to find a team by its address. A page at a " +
+			"time: `limit` of them (25 unless it says, 100 at most), and, when there are more, the next page's URL " +
+			"in `Link` (rel=\"next\").",
+	}, s.listTeams)
+	huma.Register(api, s.keys.Accept(api, huma.Operation{
+		OperationID: "create-workspace-team", Security: auth.User(scope.TeamsWrite),
+		Method: http.MethodPost, Path: "/workspaces/{workspaceId}/teams", Tags: tags,
+		DefaultStatus: http.StatusCreated,
+		Summary:       "Create a team",
+		Description: "Creates a team in the workspace, for its owners and admins, with nobody in it yet. Its `slug`, " +
+			"its address in the workspace, is made from its name unless one is given, and is unique in the " +
+			"workspace: 422 if another team has it. `Location` is its path. Send an `Idempotency-Key` to retry " +
+			"safely.",
+	}), s.createTeam)
+	huma.Register(api, huma.Operation{
+		OperationID: "get-workspace-team", Security: auth.User(scope.TeamsRead),
+		Method: http.MethodGet, Path: "/workspaces/{workspaceId}/teams/{teamId}", Tags: tags,
+		Summary: "Get a team",
+		Description: "One of the workspace's teams, by its ID, for any member. To find one by its slug, filter " +
+			"the list: `GET /workspaces/{workspaceId}/teams?slug=design`.",
+	}, s.getTeam)
+	huma.Register(api, huma.Operation{
+		OperationID: "update-workspace-team", Security: auth.User(scope.TeamsWrite),
+		Method: http.MethodPatch, Path: "/workspaces/{workspaceId}/teams/{teamId}", Tags: tags,
+		Summary: "Change a team",
+		Description: "Changes what's sent, as a JSON merge patch: `name`, `slug` (422 if another team has it) and " +
+			"`description` (null removes it). Owners, admins and the team's maintainers. Answers with the team.",
+	}, s.updateTeam)
+	huma.Register(api, huma.Operation{
+		OperationID: "delete-workspace-team", Security: auth.User(scope.TeamsWrite),
+		Method: http.MethodDelete, Path: "/workspaces/{workspaceId}/teams/{teamId}", Tags: tags,
+		DefaultStatus: http.StatusNoContent,
+		Summary:       "Delete a team",
+		Description: "Deletes the team, for owners and admins: everyone in it stays in the workspace. It can't be " +
+			"undone.",
+	}, s.deleteTeam)
+	huma.Register(api, huma.Operation{
+		OperationID: "list-workspace-team-members", Security: auth.User(scope.TeamsRead),
+		Method: http.MethodGet, Path: "/workspaces/{workspaceId}/teams/{teamId}/members", Tags: tags,
+		Summary: "List a team's members",
+		Description: "Everyone in the team, by when they were added, oldest first: their name, primary address, " +
+			"avatar and role in the team. Any member of the workspace may list them. A page at a time: `limit` of " +
+			"them (25 unless it says, 100 at most), and, when there are more, the next page's URL in `Link` " +
+			"(rel=\"next\").",
+	}, s.listTeamMembers)
+	huma.Register(api, s.keys.Accept(api, huma.Operation{
+		OperationID: "create-workspace-team-member", Security: auth.User(scope.TeamsWrite),
+		Method: http.MethodPost, Path: "/workspaces/{workspaceId}/teams/{teamId}/members", Tags: tags,
+		DefaultStatus: http.StatusCreated,
+		Summary:       "Add someone to a team",
+		Description: "Adds a member of the workspace (`user_id`) to the team, as a `maintainer` or a `member` (the " +
+			"default). Owners, admins and the team's maintainers. Someone who isn't in the workspace, or is in the " +
+			"team already, is 422. `Location` is their path in the team. Send an `Idempotency-Key` to retry safely.",
+	}), s.addTeamMember)
+	huma.Register(api, huma.Operation{
+		OperationID: "update-workspace-team-member", Security: auth.User(scope.TeamsWrite),
+		Method: http.MethodPatch, Path: "/workspaces/{workspaceId}/teams/{teamId}/members/{memberId}", Tags: tags,
+		Summary: "Change someone's role in a team",
+		Description: "Changes a team member's `role`, maintainer or member, as a JSON merge patch. Owners, admins " +
+			"and the team's maintainers. Someone who isn't in the team is 404.",
+	}, s.updateTeamMember)
+	huma.Register(api, huma.Operation{
+		OperationID: "delete-workspace-team-member", Security: auth.User(scope.TeamsWrite),
+		Method: http.MethodDelete, Path: "/workspaces/{workspaceId}/teams/{teamId}/members/{memberId}", Tags: tags,
+		DefaultStatus: http.StatusNoContent,
+		Summary:       "Remove someone from a team, or leave it",
+		Description: "Takes someone out of the team: owners, admins and the team's maintainers remove anyone, and " +
+			"your own ID is leaving it, which anyone in it may do. They stay in the workspace.",
+	}, s.deleteTeamMember)
+}
+
+// Team is one of a workspace's teams, as the API shows it, with the caller's role in it.
+type Team struct {
+	ID          string    `json:"id" format:"uuid" doc:"The team's ID, a UUIDv7." example:"019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9b"`
+	Slug        string    `json:"slug" doc:"Its address in the workspace: app.useharbinger.com/{workspace}/teams/{slug}. Unique in the workspace." example:"design"`
+	Name        string    `json:"name" doc:"Its name, as people see it." example:"Design"`
+	Description *string   `json:"description" nullable:"true" doc:"What it's for, or null: none given." example:"Everyone who draws the product."`
+	MemberCount int64     `json:"member_count" doc:"How many are in it." example:"4"`
+	Role        *string   `json:"role" nullable:"true" enum:"maintainer,member" doc:"The caller's role in it, or null: they aren't in it." example:"maintainer"`
+	CreatedAt   time.Time `json:"created_at" doc:"When it was created, in UTC." example:"2026-12-08T09:30:00Z"`
+}
+
+// TeamMember is someone in a team, as the API shows them.
+type TeamMember struct {
+	ID        string    `json:"id" format:"uuid" doc:"Their user ID: their ID in the team's paths, as in the workspace's." example:"019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9c"`
+	Name      *string   `json:"name" nullable:"true" doc:"Their name, once they've given one." example:"Ada Lovelace"`
+	Email     string    `json:"email" doc:"Their primary address." example:"ada@example.com"`
+	AvatarURL *string   `json:"avatar_url" nullable:"true" format:"uri" doc:"Their picture's URL, or null: none." example:"https://harbingerusercontent.com/avatars/019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9c.webp"`
+	Role      string    `json:"role" enum:"maintainer,member" doc:"Their role in the team: a maintainer changes it and chooses who's in it." example:"member"`
+	AddedAt   time.Time `json:"added_at" doc:"When they were added to the team, in UTC." example:"2026-12-08T09:30:00Z"`
+}
+
+// TeamPath is the path of an operation on one team: exported, so Huma reads it where it is embedded.
+type TeamPath struct {
+	httpapi.InWorkspace
+	TeamID string `path:"teamId" format:"uuid" doc:"The team's ID." example:"019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9b"`
+}
+
+// TeamMemberPath is the path of an operation on one of a team's members.
+type TeamMemberPath struct {
+	TeamPath
+	MemberID string `path:"memberId" format:"uuid" doc:"The member's user ID." example:"019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9c"`
+}
+
+type listTeamsInput struct {
+	httpapi.InWorkspace
+	httpapi.Page
+	Slug []string `query:"slug" maxItems:"100" doc:"Only the teams with these slugs, comma-separated." example:"design"`
+	Q    string   `query:"q" maxLength:"100" doc:"Only the teams whose name or slug contains this, however it's cased." example:"des"`
+}
+
+type listTeamsOutput struct {
+	Link string `header:"Link" doc:"The next page, as <url>; rel=\"next\", when there is one."`
+	Body []Team `nullable:"false"`
+}
+
+type createTeamInput struct {
+	httpapi.InWorkspace
+	Body struct {
+		Name        string `json:"name" minLength:"1" maxLength:"100" doc:"Its name, 1 to 100 characters." example:"Design"`
+		Slug        string `json:"slug,omitempty" required:"false" minLength:"1" maxLength:"100" pattern:"^[a-z0-9]+(-[a-z0-9]+)*$" patternDescription:"lowercase letters and digits, in words joined by single hyphens" doc:"Its address in the workspace, 1 to 100 characters; made from its name when not given." example:"design"`
+		Description string `json:"description,omitempty" required:"false" maxLength:"500" doc:"What it's for, up to 500 characters." example:"Everyone who draws the product."`
+	}
+}
+
+type updateTeamInput struct {
+	TeamPath
+	Body struct {
+		Name        httpapi.Patch[string] `json:"name" required:"false" minLength:"1" maxLength:"100" doc:"Its new name, 1 to 100 characters." example:"Product design"`
+		Slug        httpapi.Patch[string] `json:"slug" required:"false" minLength:"1" maxLength:"100" pattern:"^[a-z0-9]+(-[a-z0-9]+)*$" patternDescription:"lowercase letters and digits, in words joined by single hyphens" doc:"Its new address in the workspace." example:"product-design"`
+		Description httpapi.Patch[string] `json:"description" required:"false" maxLength:"500" doc:"What it's for, up to 500 characters; null, or empty, removes it." example:"Everyone who draws the product."`
+	} `contentType:"application/merge-patch+json"`
+}
+
+type teamOutput struct {
+	Location string `header:"Location" doc:"The team's path."`
+	Body     Team
+}
+
+type listTeamMembersInput struct {
+	TeamPath
+	httpapi.Page
+}
+
+type listTeamMembersOutput struct {
+	Link string       `header:"Link" doc:"The next page, as <url>; rel=\"next\", when there is one."`
+	Body []TeamMember `nullable:"false"`
+}
+
+type addTeamMemberInput struct {
+	TeamPath
+	Body struct {
+		UserID string `json:"user_id" format:"uuid" doc:"The workspace member to add: their user ID." example:"019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9c"`
+		Role   string `json:"role,omitempty" required:"false" enum:"maintainer,member" default:"member" doc:"Their role in the team: member unless it says." example:"member"`
+	}
+}
+
+type updateTeamMemberInput struct {
+	TeamMemberPath
+	Body struct {
+		Role string `json:"role" enum:"maintainer,member" doc:"Their new role in the team." example:"maintainer"`
+	} `contentType:"application/merge-patch+json"`
+}
+
+type teamMemberOutput struct {
+	Location string `header:"Location" doc:"Their path in the team."`
+	Body     TeamMember
+}
+
+// teamKey is where a page of teams starts after: the last one's (lower(name), ID).
+type teamKey struct {
+	Name string    `json:"n"`
+	ID   uuid.UUID `json:"i"`
+}
+
+var (
+	errNoTeam       = huma.Error404NotFound("There's no such team.")
+	errNoTeamMember = huma.Error404NotFound("There's no such member of the team.")
+)
+
+// inWorkspace is who's asking, and their membership: the edge has already found it, or answered 404.
+func inWorkspace(ctx context.Context) (uuid.UUID, auth.Membership, error) {
+	user, ok := auth.UserFrom(ctx)
+	m, in := auth.MembershipFrom(ctx)
+	if !ok || !in {
+		return user, m, errSignIn
+	}
+	return user, m, nil
+}
+
+// teamID parses a team's ID from its path: anything else names no team, 404.
+func teamID(in TeamPath) (uuid.UUID, error) {
+	id, err := uuid.Parse(in.TeamID)
+	if err != nil {
+		return id, errNoTeam
+	}
+	return id, nil
+}
+
+// maintains reports whether a member with role, who has callerRole in a team (nil: not in it), may change the team's
+// details and choose who's in it.
+func maintains(role auth.Role, callerRole *string) bool {
+	return can(role, manageTeams) || callerRole != nil && *callerRole == teamMaintainer
+}
+
+// onTeam runs fn in the workspace on its team with this ID, as the caller sees it: 404 when it has none.
+func (s *Service) onTeam(ctx context.Context, user uuid.UUID, m auth.Membership, id uuid.UUID,
+	fn func(tx pgx.Tx, q *store.Queries, team store.TeamRow) error) error {
+	return database.InTenant(ctx, s.pool, m.Workspace, func(tx pgx.Tx) error {
+		q := store.New(tx)
+		team, err := q.Team(ctx, store.TeamParams{ID: id, UserID: user})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return errNoTeam
+		}
+		if err != nil {
+			return err
+		}
+		return fn(tx, q, team)
+	})
+}
+
+func (s *Service) listTeams(ctx context.Context, in *listTeamsInput) (*listTeamsOutput, error) {
+	user, m, err := inWorkspace(ctx)
+	if err != nil {
+		return nil, err
+	}
+	params := store.TeamsParams{UserID: user, Slugs: in.Slug, RowLimit: in.Fetch()}
+	if q := strings.TrimSpace(in.Q); q != "" {
+		params.Query = &q
+	}
+	var after teamKey
+	if ok, err := in.After(ctx, &after); err != nil {
+		return nil, err
+	} else if ok {
+		params.AfterName, params.AfterID = &after.Name, &after.ID
+	}
+	var rows []store.TeamsRow
+	err = database.InTenant(ctx, s.pool, m.Workspace, func(tx pgx.Tx) (err error) {
+		rows, err = store.New(tx).Teams(ctx, params)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	rows, link, err := httpapi.Paginate(ctx, in.Page, rows, func(r store.TeamsRow) any {
+		return teamKey{Name: r.SortName, ID: r.ID}
+	})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Team, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, toTeam(store.TeamRow{ID: r.ID, Slug: r.Slug, Name: r.Name, Description: r.Description,
+			CreatedAt: r.CreatedAt, MemberCount: r.MemberCount, CallerRole: r.CallerRole}))
+	}
+	return &listTeamsOutput{Link: link, Body: out}, nil
+}
+
+func (s *Service) createTeam(ctx context.Context, in *createTeamInput) (*teamOutput, error) {
+	user, m, err := inWorkspace(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if !can(m.Role, manageTeams) {
+		return nil, errForbidden("create teams")
+	}
+	name := strings.TrimSpace(in.Body.Name)
+	if name == "" {
+		return nil, invalid("body.name", "is required: 1 to 100 characters")
+	}
+	slug, field := in.Body.Slug, "body.slug"
+	if slug == "" {
+		if slug, field = slugFrom(name), "body.name"; slug == "" {
+			return nil, invalid("body.slug", "is required: the name has no letters or digits to make one from")
+		}
+	}
+	params := store.CreateTeamParams{Name: name, Slug: slug}
+	if d := strings.TrimSpace(in.Body.Description); d != "" {
+		params.Description = &d
+	}
+	var team store.TenantsTeam
+	err = database.InTenant(ctx, s.pool, m.Workspace, func(tx pgx.Tx) (err error) {
+		if err := idempotency.Claim(ctx, tx); err != nil {
+			return err
+		}
+		if team, err = store.New(tx).CreateTeam(ctx, params); err != nil {
+			return err
+		}
+		return record(ctx, tx, m.Workspace, securitylog.Event{Action: securitylog.TeamCreated, User: user,
+			Subjects: map[string]uuid.UUID{"team_id": team.ID}})
+	})
+	if isTeamSlugTaken(err) {
+		return nil, teamSlugTaken(field)
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &teamOutput{
+		Location: "/workspaces/" + m.Workspace.String() + "/teams/" + team.ID.String(),
+		Body: toTeam(store.TeamRow{ID: team.ID, Slug: team.Slug, Name: team.Name, Description: team.Description,
+			CreatedAt: team.CreatedAt}),
+	}, nil
+}
+
+func (s *Service) getTeam(ctx context.Context, in *TeamPath) (*teamOutput, error) {
+	user, m, err := inWorkspace(ctx)
+	if err != nil {
+		return nil, err
+	}
+	id, err := teamID(*in)
+	if err != nil {
+		return nil, err
+	}
+	var team store.TeamRow
+	err = s.onTeam(ctx, user, m, id, func(_ pgx.Tx, _ *store.Queries, t store.TeamRow) error {
+		team = t
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &teamOutput{Body: toTeam(team)}, nil
+}
+
+func (s *Service) updateTeam(ctx context.Context, in *updateTeamInput) (*teamOutput, error) {
+	user, m, err := inWorkspace(ctx)
+	if err != nil {
+		return nil, err
+	}
+	id, err := teamID(in.TeamPath)
+	if err != nil {
+		return nil, err
+	}
+	params := store.UpdateTeamParams{ID: id}
+	if in.Body.Name.Sent {
+		name := strings.TrimSpace(in.Body.Name.Value)
+		if in.Body.Name.Null || name == "" {
+			return nil, invalid("body.name", "is required: 1 to 100 characters")
+		}
+		params.Name = &name
+	}
+	if in.Body.Slug.Sent {
+		if in.Body.Slug.Null {
+			return nil, invalid("body.slug", "is required")
+		}
+		params.Slug = &in.Body.Slug.Value
+	}
+	if in.Body.Description.Sent {
+		params.SetDescription = true
+		if d := strings.TrimSpace(in.Body.Description.Value); d != "" {
+			params.Description = &d
+		}
+	}
+	var after store.TeamRow
+	err = s.onTeam(ctx, user, m, id, func(tx pgx.Tx, q *store.Queries, before store.TeamRow) error {
+		if !maintains(m.Role, before.CallerRole) {
+			return errForbidden("change this team")
+		}
+		if _, err := q.UpdateTeam(ctx, params); err != nil {
+			return err
+		}
+		var err error
+		if after, err = q.Team(ctx, store.TeamParams{ID: id, UserID: user}); err != nil {
+			return err
+		}
+		if after.Name == before.Name && after.Slug == before.Slug {
+			return nil
+		}
+		return record(ctx, tx, m.Workspace, securitylog.Event{Action: securitylog.TeamRenamed, User: user,
+			Subjects: map[string]uuid.UUID{"team_id": id}})
+	})
+	if isTeamSlugTaken(err) {
+		return nil, teamSlugTaken("body.slug")
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &teamOutput{Body: toTeam(after)}, nil
+}
+
+func (s *Service) deleteTeam(ctx context.Context, in *TeamPath) (*struct{}, error) {
+	user, m, err := inWorkspace(ctx)
+	if err != nil {
+		return nil, err
+	}
+	id, err := teamID(*in)
+	if err != nil {
+		return nil, err
+	}
+	err = s.onTeam(ctx, user, m, id, func(tx pgx.Tx, q *store.Queries, _ store.TeamRow) error {
+		if !can(m.Role, manageTeams) {
+			return errForbidden("delete teams")
+		}
+		if _, err := q.DeleteTeam(ctx, id); err != nil {
+			return err
+		}
+		return record(ctx, tx, m.Workspace, securitylog.Event{Action: securitylog.TeamDeleted, User: user,
+			Subjects: map[string]uuid.UUID{"team_id": id}})
+	})
+	if err != nil {
+		return nil, err
+	}
+	return nil, nil
+}
+
+func (s *Service) listTeamMembers(ctx context.Context, in *listTeamMembersInput) (*listTeamMembersOutput, error) {
+	user, m, err := inWorkspace(ctx)
+	if err != nil {
+		return nil, err
+	}
+	id, err := teamID(in.TeamPath)
+	if err != nil {
+		return nil, err
+	}
+	params := store.TeamMembersParams{TeamID: id, RowLimit: in.Fetch()}
+	var after memberKey
+	if ok, err := in.After(ctx, &after); err != nil {
+		return nil, err
+	} else if ok {
+		params.AfterCreatedAt, params.AfterID = pgtype.Timestamptz{Time: after.At, Valid: true}, &after.ID
+	}
+	var rows []store.TeamMembersRow
+	err = s.onTeam(ctx, user, m, id, func(_ pgx.Tx, q *store.Queries, _ store.TeamRow) (err error) {
+		rows, err = q.TeamMembers(ctx, params)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	rows, link, err := httpapi.Paginate(ctx, in.Page, rows, func(r store.TeamMembersRow) any {
+		return memberKey{At: r.CreatedAt, ID: r.UserID}
+	})
+	if err != nil {
+		return nil, err
+	}
+	ids := make([]uuid.UUID, len(rows))
+	for i, r := range rows {
+		ids[i] = r.UserID
+	}
+	people, err := s.peopleByID(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]TeamMember, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, toTeamMember(r.UserID, r.Role, r.CreatedAt, people))
+	}
+	return &listTeamMembersOutput{Link: link, Body: out}, nil
+}
+
+func (s *Service) addTeamMember(ctx context.Context, in *addTeamMemberInput) (*teamMemberOutput, error) {
+	user, m, err := inWorkspace(ctx)
+	if err != nil {
+		return nil, err
+	}
+	id, err := teamID(in.TeamPath)
+	if err != nil {
+		return nil, err
+	}
+	target, err := uuid.Parse(in.Body.UserID)
+	if err != nil {
+		return nil, invalid("body.user_id", "isn't a member of the workspace")
+	}
+	role := in.Body.Role
+	if role == "" {
+		role = teamMember
+	}
+	var row store.AddTeamMemberRow
+	err = s.onTeam(ctx, user, m, id, func(tx pgx.Tx, q *store.Queries, team store.TeamRow) (err error) {
+		if !maintains(m.Role, team.CallerRole) {
+			return errForbidden("choose who's in this team")
+		}
+		if err := idempotency.Claim(ctx, tx); err != nil {
+			return err
+		}
+		if row, err = q.AddTeamMember(ctx, store.AddTeamMemberParams{TeamID: id, UserID: target,
+			Role: role}); err != nil {
+			return err
+		}
+		return record(ctx, tx, m.Workspace, securitylog.Event{Action: securitylog.TeamMemberAdded, User: user,
+			Subjects: map[string]uuid.UUID{"team_id": id, "member_id": target}})
+	})
+	if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok {
+		switch pgErr.ConstraintName {
+		case "team_members_tenant_id_user_id_fkey":
+			return nil, invalid("body.user_id", "isn't a member of the workspace")
+		case "team_members_pkey":
+			return nil, invalid("body.user_id", "is in the team already")
+		}
+	}
+	if err != nil {
+		return nil, err
+	}
+	people, err := s.peopleByID(ctx, []uuid.UUID{target})
+	if err != nil {
+		return nil, err
+	}
+	return &teamMemberOutput{
+		Location: "/workspaces/" + m.Workspace.String() + "/teams/" + id.String() + "/members/" + target.String(),
+		Body:     toTeamMember(row.UserID, row.Role, row.CreatedAt, people),
+	}, nil
+}
+
+func (s *Service) updateTeamMember(ctx context.Context, in *updateTeamMemberInput) (*teamMemberOutput, error) {
+	user, m, err := inWorkspace(ctx)
+	if err != nil {
+		return nil, err
+	}
+	id, err := teamID(in.TeamPath)
+	if err != nil {
+		return nil, err
+	}
+	target, err := uuid.Parse(in.MemberID)
+	if err != nil {
+		return nil, errNoTeamMember
+	}
+	var row store.SetTeamRoleRow
+	err = s.onTeam(ctx, user, m, id, func(tx pgx.Tx, q *store.Queries, team store.TeamRow) error {
+		current, err := q.TeamMember(ctx, store.TeamMemberParams{TeamID: id, UserID: target})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return errNoTeamMember
+		}
+		if err != nil {
+			return err
+		}
+		if !maintains(m.Role, team.CallerRole) {
+			return errForbidden("change roles in this team")
+		}
+		if row, err = q.SetTeamRole(ctx, store.SetTeamRoleParams{TeamID: id, UserID: target,
+			Role: in.Body.Role}); err != nil || current.Role == row.Role {
+			return err
+		}
+		return record(ctx, tx, m.Workspace, securitylog.Event{Action: securitylog.TeamMemberRoleChanged, User: user,
+			Subjects: map[string]uuid.UUID{"team_id": id, "member_id": target}})
+	})
+	if err != nil {
+		return nil, err
+	}
+	people, err := s.peopleByID(ctx, []uuid.UUID{target})
+	if err != nil {
+		return nil, err
+	}
+	return &teamMemberOutput{Body: toTeamMember(row.UserID, row.Role, row.CreatedAt, people)}, nil
+}
+
+func (s *Service) deleteTeamMember(ctx context.Context, in *TeamMemberPath) (*struct{}, error) {
+	user, m, err := inWorkspace(ctx)
+	if err != nil {
+		return nil, err
+	}
+	id, err := teamID(in.TeamPath)
+	if err != nil {
+		return nil, err
+	}
+	target, err := uuid.Parse(in.MemberID)
+	if err != nil {
+		return nil, errNoTeamMember
+	}
+	err = s.onTeam(ctx, user, m, id, func(tx pgx.Tx, q *store.Queries, team store.TeamRow) error {
+		if target != user && !maintains(m.Role, team.CallerRole) {
+			// Whether they're in it or not: someone who may not choose who's in a team learns no more by asking.
+			return errForbidden("choose who's in this team")
+		}
+		n, err := q.RemoveTeamMember(ctx, store.RemoveTeamMemberParams{TeamID: id, UserID: target})
+		if err != nil {
+			return err
+		}
+		if n == 0 {
+			return errNoTeamMember
+		}
+		return record(ctx, tx, m.Workspace, securitylog.Event{Action: securitylog.TeamMemberRemoved, User: user,
+			Subjects: map[string]uuid.UUID{"team_id": id, "member_id": target}})
+	})
+	if err != nil {
+		return nil, err
+	}
+	return nil, nil
+}
+
+// toTeam is a team as the API shows it.
+func toTeam(r store.TeamRow) Team {
+	return Team{ID: r.ID.String(), Slug: r.Slug, Name: r.Name, Description: r.Description,
+		MemberCount: r.MemberCount, Role: r.CallerRole, CreatedAt: r.CreatedAt.UTC()}
+}
+
+// toTeamMember is someone in a team as the API shows them, with what identity says of them.
+func toTeamMember(user uuid.UUID, role string, added time.Time, people map[uuid.UUID]client.Person) TeamMember {
+	p := people[user]
+	return TeamMember{ID: user.String(), Name: p.Name, Email: p.Email, AvatarURL: p.AvatarURL, Role: role,
+		AddedAt: added.UTC()}
+}
+
+// slugFrom makes a team's slug from its name: its letters and digits, lowercased, in words joined by single hyphens,
+// at most 100 characters. Empty when the name has no ASCII letters or digits.
+func slugFrom(name string) string {
+	var b strings.Builder
+	hyphen := false
+	for _, r := range strings.ToLower(name) {
+		switch {
+		case r >= 'a' && r <= 'z' || r >= '0' && r <= '9':
+			if hyphen && b.Len() > 0 {
+				b.WriteByte('-')
+			}
+			hyphen = false
+			b.WriteRune(r)
+		default:
+			hyphen = true
+		}
+	}
+	return strings.TrimRight(b.String()[:min(b.Len(), 100)], "-")
+}
+
+// isTeamSlugTaken reports whether err is another team in the workspace having the slug.
+func isTeamSlugTaken(err error) bool {
+	pgErr, ok := errors.AsType[*pgconn.PgError](err)
+	return ok && pgErr.ConstraintName == "teams_tenant_id_slug_key"
+}
+
+// teamSlugTaken is 422 for a slug another team has, on the field it came from: the slug, or the name it was made from.
+func teamSlugTaken(field string) error {
+	if field == "body.name" {
+		return invalid(field, "makes the address another team has: choose another name, or give a slug")
+	}
+	return invalid(field, "is taken by another team: choose another")
+}

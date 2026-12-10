@@ -1,8 +1,8 @@
 ---
 title: Workspaces and their members
 description: >-
-  How a workspace works for a team: its roles, inviting people, managing members, its settings, and where what comes
-  later fits.
+  How a workspace works for a team: its roles, inviting people, managing members, its teams, its settings, and where
+  what comes later fits.
 kind: explanation
 owner: "@syntaqx"
 reviewed: 2026-12-09
@@ -13,7 +13,7 @@ organizations work on code-hosting platforms: a person has one account and belon
 invited to, each membership carrying a role; owners run the workspace, and nobody is ever added without accepting.
 
 Everything here is the `tenants` service's ([`services/tenants`](../../services/tenants/README.md)): workspaces,
-memberships, invitations and the old addresses a workspace keeps. It knows people only by their IDs, and asks
+memberships, invitations, teams and the old addresses a workspace keeps. It knows people only by their IDs, and asks
 identity for their names and addresses over HTTP, through identity's client
 ([how services talk](architecture.md#how-services-talk-to-each-other)). Tenancy doesn't change: the edge makes a
 workspace the request's tenant only through the caller's membership, another workspace is 404, and every test uses
@@ -36,6 +36,7 @@ changing.
 | Change the workspace's slug                                         |   ✓   |       |        |
 | Delete the workspace                                                |   ✓   |       |        |
 | Manage apps with access and installed apps ([apps](apps.md))        |   ✓   |   ✓   |        |
+| Create, change and delete any team, and choose who's in it          |   ✓   |   ✓   |        |
 | See the workspace's domains ([verified domains](single-sign-on.md)) |   ✓   |   ✓   |        |
 | Add, verify and remove its domains                                  |   ✓   |       |        |
 
@@ -140,6 +141,31 @@ your settings; signed out, in the account pages' look.
 line under the form on `/new` points to them, so someone removed from their only workspace, or invited before they
 had one, finds them where they land.
 
+## Teams
+
+A team is a workspace's named group of its members: Design, Support, the people on one account. Each has a name (1 to
+100 characters), an address in the workspace (`/<slug>/teams/<team>`, its slug: lowercase letters and digits in words
+joined by single hyphens, made from its name unless one is given, unique in the workspace) and, optionally, a
+description of up to 500 characters. It's addressed in the API by its ID: `/workspaces/{workspaceId}/teams/{teamId}`.
+
+- **Everyone sees every team.** Any member lists the workspace's teams and who's in each, as they list its members:
+  there are no hidden teams.
+- **Two roles in a team.** Someone in a team is its **maintainer** or a **member** of it. A team's maintainers change
+  its name, address and description, add the workspace's members to it, change their roles in it and take them out of
+  it. Owners and admins do all of that for every team, and they alone create and delete teams. Anyone in a team may
+  leave it.
+- **A team holds only the workspace's members.** Adding someone who isn't a member of the workspace is 422, and says
+  nothing of whether they have an account. Removing someone from the workspace, or their leaving it, takes them out of
+  its teams in the same statement: `team_members` references the membership, `ON DELETE CASCADE`. The log has that as
+  the member's removal, not as a removal from each team. Deleting a team leaves everyone in it in the workspace.
+- **A team doesn't grant anything yet.** Permissions granted to a team, adding to a member's role, arrive with the
+  [permissions design](open-work.md#the-foundations-designs). A membership stays the one thing that lets anyone into a
+  workspace, whatever teams do later.
+
+**How it's isolated.** `tenants.teams` and `tenants.team_members` are the workspace's rows (`tenant_id` leading every
+index, row-level security forced), seen and written only from the workspace (`database.InTenant`). Another workspace's
+team is 404 by its own path or the caller's; a member without the role for a change gets 403.
+
 ## Workspace settings
 
 - **Rename** (owners and admins): 1 to 100 characters.
@@ -163,7 +189,7 @@ None of this is built but verified domains. The model leaves room for each:
 
 | Later                   | Where it fits                                                                                                                                                                                                                            |
 | ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Teams                   | A team is a workspace's group of members (`tenants.teams`, `team_members`, tenant-owned). Permissions granted to a team add to a member's role; a membership stays the one thing that lets anyone in.                                    |
+| Permissions by team     | Permissions granted to a [team](#teams) add to its members' roles; a membership stays the one thing that lets anyone in.                                                                                                                 |
 | Single sign-on          | Designed in [Verified domains and single sign-on](single-sign-on.md#single-sign-on): identity proves the person, tenants keeps the workspace's setting, and the edge asks for a session from that provider before the membership counts. |
 | Domain verification     | Built ([verified domains](single-sign-on.md#verified-domains)): addresses at a verified domain are invited without the 5-a-day limit. Joining without an invitation, and requiring single sign-on of them, come later.                   |
 | Billing managers        | A role with one permission, billing, and none of the members' rights to read the workspace's data: the first role defined by permissions alone.                                                                                          |
@@ -176,20 +202,29 @@ None of this is built but verified domains. The model leaves room for each:
 Under `/workspaces/{workspaceId}`, so the edge has found the caller's membership before any of them runs. Each is a
 Huma operation with a summary, a description and examples.
 
-| Operation                                                         | Security                     | Who                           | MCP tool, later |
-| ----------------------------------------------------------------- | ---------------------------- | ----------------------------- | --------------- |
-| `GET /workspaces/{workspaceId}/members`                           | `members:read`               | Any member                    | Yes             |
-| `PATCH /workspaces/{workspaceId}/members/{memberId}`              | `members:write`              | Owners, admins                | No              |
-| `DELETE /workspaces/{workspaceId}/members/{memberId}`             | `members:write`              | Owners, admins; oneself       | No              |
-| `GET /workspaces/{workspaceId}/invitations`                       | `invitations:read`           | Owners, admins                | Yes             |
-| `POST /workspaces/{workspaceId}/invitations`                      | `invitations:write`          | Owners, admins                | No              |
-| `POST /workspaces/{workspaceId}/invitations/{invitationId}/sends` | `invitations:write`          | Owners, admins                | No              |
-| `DELETE /workspaces/{workspaceId}/invitations/{invitationId}`     | `invitations:write`          | Owners, admins                | No              |
-| `PATCH /workspaces/{workspaceId}`                                 | session only                 | Owners, admins (slug: owners) | No              |
-| `DELETE /workspaces/{workspaceId}`                                | session only, recent sign-in | Owners                        | No              |
-| `GET /workspaces/{workspaceId}/domains`                           | session only                 | Owners, admins                | No              |
-| `POST /workspaces/{workspaceId}/domains`, `.../verifications`     | session only                 | Owners                        | No              |
-| `DELETE /workspaces/{workspaceId}/domains/{domainId}`             | session only                 | Owners                        | No              |
+| Operation                                                            | Security                     | Who                                  | MCP tool, later |
+| -------------------------------------------------------------------- | ---------------------------- | ------------------------------------ | --------------- |
+| `GET /workspaces/{workspaceId}/members`                              | `members:read`               | Any member                           | Yes             |
+| `PATCH /workspaces/{workspaceId}/members/{memberId}`                 | `members:write`              | Owners, admins                       | No              |
+| `DELETE /workspaces/{workspaceId}/members/{memberId}`                | `members:write`              | Owners, admins; oneself              | No              |
+| `GET /workspaces/{workspaceId}/invitations`                          | `invitations:read`           | Owners, admins                       | Yes             |
+| `POST /workspaces/{workspaceId}/invitations`                         | `invitations:write`          | Owners, admins                       | No              |
+| `POST /workspaces/{workspaceId}/invitations/{invitationId}/sends`    | `invitations:write`          | Owners, admins                       | No              |
+| `DELETE /workspaces/{workspaceId}/invitations/{invitationId}`        | `invitations:write`          | Owners, admins                       | No              |
+| `GET /workspaces/{workspaceId}/teams`                                | `teams:read`                 | Any member                           | Yes             |
+| `POST /workspaces/{workspaceId}/teams`                               | `teams:write`                | Owners, admins                       | No              |
+| `GET /workspaces/{workspaceId}/teams/{teamId}`                       | `teams:read`                 | Any member                           | Yes             |
+| `PATCH /workspaces/{workspaceId}/teams/{teamId}`                     | `teams:write`                | Owners, admins; maintainers          | No              |
+| `DELETE /workspaces/{workspaceId}/teams/{teamId}`                    | `teams:write`                | Owners, admins                       | No              |
+| `GET /workspaces/{workspaceId}/teams/{teamId}/members`               | `teams:read`                 | Any member                           | Yes             |
+| `POST /workspaces/{workspaceId}/teams/{teamId}/members`              | `teams:write`                | Owners, admins; maintainers          | No              |
+| `PATCH /workspaces/{workspaceId}/teams/{teamId}/members/{memberId}`  | `teams:write`                | Owners, admins; maintainers          | No              |
+| `DELETE /workspaces/{workspaceId}/teams/{teamId}/members/{memberId}` | `teams:write`                | Owners, admins; maintainers; oneself | No              |
+| `GET /workspaces/{workspaceId}/domains`                              | session only                 | Owners, admins                       | No              |
+| `POST /workspaces/{workspaceId}/domains`, `.../verifications`        | session only                 | Owners                               | No              |
+| `DELETE /workspaces/{workspaceId}/domains/{domainId}`                | session only                 | Owners                               | No              |
+| `PATCH /workspaces/{workspaceId}`                                    | session only                 | Owners, admins (slug: owners)        | No              |
+| `DELETE /workspaces/{workspaceId}`                                   | session only, recent sign-in | Owners                               | No              |
 
 And the invited person's, outside any workspace, since they aren't in it yet:
 
@@ -200,33 +235,37 @@ And the invited person's, outside any workspace, since they aren't in it yet:
 | `POST /invitations/{invitationId}/acceptances` | session only | Accepts: the caller becomes a member, with the invitation's role.         |
 | `DELETE /invitations/{invitationId}`           | session only | Declines it.                                                              |
 
-**Scopes.** `members:read`, `members:write`, `invitations:read` and `invitations:write` are workspace-level
+**Scopes.** `members:read`, `members:write`, `invitations:read`, `invitations:write`, `teams:read` and `teams:write`
+are workspace-level
 (`<resource>:<action>`, the resource as its collection is named in the path), so an app's token holding one reaches
 only the workspaces its grant does. A person's own invitations and a workspace's settings take a session alone: an
 app shouldn't join workspaces, rename them or delete them as someone, whatever it was granted. A member without the
 role for an operation gets 403 in their own workspace, which they know exists; anyone else, 404.
 
-**MCP tools.** The reads (members, invitations) become tools first. The writes wait: an agent sending email to
+**MCP tools.** The reads (members, invitations, teams) become tools first. The writes wait: an agent sending email to
 strangers, or removing people, is the kind of power a workspace should approve per app, which arrives with
 [admin approval](apps.md#decided-and-when-to-revisit). Session-only operations never become tools.
 
-**Retries.** Every POST takes an `Idempotency-Key`: a retried invitation or resend isn't sent twice.
+**Retries.** Every POST takes an `Idempotency-Key`: a retried invitation or resend isn't sent twice, and a retried
+team or addition to one isn't made twice.
 
 ## The security log
 
 Each change writes the workspace's log ([the security log](apps.md#the-security-log), `internal/securitylog`) in the
 change's own transaction, so the change and its entries are written together, or none of them:
 
-| Action                                               | Written when                                                      | Log                                   |
-| ---------------------------------------------------- | ----------------------------------------------------------------- | ------------------------------------- |
-| `workspace.invitation.created`, `.sent`, `.revoked`  | An invitation is sent, resent or revoked.                         | The workspace's                       |
-| `workspace.invitation.accepted`, `.declined`         | The invited person answers.                                       | The workspace's; the person's         |
-| `workspace.member.added`                             | Someone joins, by accepting an invitation.                        | The workspace's                       |
-| `workspace.member.role_changed`, `.removed`, `.left` | A role changes; someone is removed or leaves.                     | The workspace's; the member's         |
-| `workspace.ownership.granted`                        | Someone is made an owner: transferring ownership's first step.    | The workspace's; the new owner's      |
-| `workspace.renamed`, `workspace.slug_changed`        | Settings change.                                                  | The workspace's                       |
-| `workspace.domain.added`, `.verified`, `.removed`    | An owner adds, verifies or removes a domain.                      | The workspace's                       |
-| `workspace.deleted`                                  | An owner deletes it. Its log outlives it, but no one can read it. | The workspace's; the deleting owner's |
+| Action                                                                   | Written when                                                                           | Log                                   |
+| ------------------------------------------------------------------------ | -------------------------------------------------------------------------------------- | ------------------------------------- |
+| `workspace.invitation.created`, `.sent`, `.revoked`                      | An invitation is sent, resent or revoked.                                              | The workspace's                       |
+| `workspace.invitation.accepted`, `.declined`                             | The invited person answers.                                                            | The workspace's; the person's         |
+| `workspace.member.added`                                                 | Someone joins, by accepting an invitation.                                             | The workspace's                       |
+| `workspace.member.role_changed`, `.removed`, `.left`                     | A role changes; someone is removed or leaves.                                          | The workspace's; the member's         |
+| `workspace.ownership.granted`                                            | Someone is made an owner: transferring ownership's first step.                         | The workspace's; the new owner's      |
+| `workspace.renamed`, `workspace.slug_changed`                            | Settings change.                                                                       | The workspace's                       |
+| `workspace.domain.added`, `.verified`, `.removed`                        | An owner adds, verifies or removes a domain.                                           | The workspace's                       |
+| `workspace.deleted`                                                      | An owner deletes it. Its log outlives it, but no one can read it.                      | The workspace's; the deleting owner's |
+| `workspace.team.created`, `.renamed`, `.deleted`                         | A team is made, its name or address changes, or it's deleted.                          | The workspace's                       |
+| `workspace.team.member_added`, `.member_removed`, `.member_role_changed` | Someone is added to a team, taken out of it or leaves it, or their role in it changes. | The workspace's                       |
 
 Each entry holds who acted and the IDs of what they acted on: never an address or a name. Someone leaving or being
 removed also takes the workspace from their app grants for good ([only their workspaces](apps.md#consent)), which
@@ -237,10 +276,12 @@ apps logs as `oauth.authorization.workspace_removed`.
 A workspace's people are its own pages, in its sidebar and header, beside its other places: who's in a workspace is
 something its members work with, not something they configure.
 
-| Page        | Path                          | Who            | Shows                                                                           |
-| ----------- | ----------------------------- | -------------- | ------------------------------------------------------------------------------- |
-| Members     | `/<slug>/members`             | Any member     | Members with role and joined date; changing roles, removing.                    |
-| Invitations | `/<slug>/members/invitations` | Owners, admins | Pending invitations; inviting, resending, revoking. Others are told who to ask. |
+| Page        | Path                          | Who            | Shows                                                                                                                                                                              |
+| ----------- | ----------------------------- | -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Members     | `/<slug>/members`             | Any member     | Members with role and joined date; changing roles, removing.                                                                                                                       |
+| Invitations | `/<slug>/members/invitations` | Owners, admins | Pending invitations; inviting, resending, revoking. Others are told who to ask.                                                                                                    |
+| Teams       | `/<slug>/teams`               | Any member     | Every team, by name, with a filter; making one, for owners and admins.                                                                                                             |
+| A team      | `/<slug>/teams/<team>`        | Any member     | Who's in it, with their role in it; adding, changing, removing and leaving; its name, address and description; deleting it, for owners and admins. Others are told who changes it. |
 
 `/<slug>/settings/members` and `/<slug>/settings/invitations` redirect to them, permanently, with anything under
 them and the query kept (`movedFromSettings`, in `web/app/lib/workspaces.ts`).

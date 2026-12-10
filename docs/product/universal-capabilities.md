@@ -278,7 +278,8 @@ Who may do what, at four levels:
 Groups of members, for record access, assignment, notifications and territories.
 
 - **Needed by:** all six.
-- **Status:** Planned ([where what comes later fits](../engineering/workspaces.md#where-what-comes-later-fits)).
+- **Status:** groups with their maintainers and members Built ([teams](../engineering/workspaces.md#teams)); what
+  they grant Planned ([what teams wait for](../engineering/open-work.md#what-teams-wait-for)).
 
 #### Single sign-on and SCIM
 

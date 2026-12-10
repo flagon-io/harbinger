@@ -74,6 +74,14 @@ const (
 	DomainAdded    = "workspace.domain.added"
 	DomainVerified = "workspace.domain.verified"
 	DomainRemoved  = "workspace.domain.removed"
+	// The team actions are a workspace's teams changing: one made, renamed (its name or slug) or deleted, and who's
+	// in one, with what role.
+	TeamCreated           = "workspace.team.created"
+	TeamRenamed           = "workspace.team.renamed"
+	TeamDeleted           = "workspace.team.deleted"
+	TeamMemberAdded       = "workspace.team.member_added"
+	TeamMemberRemoved     = "workspace.team.member_removed"
+	TeamMemberRoleChanged = "workspace.team.member_role_changed"
 )
 
 // Event is one entry: an action, who did it, and the IDs of what it was done to, by name (authorization_id).

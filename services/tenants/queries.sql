@@ -295,3 +295,79 @@ DELETE FROM tenants.domains WHERE tenant_id = tenants.current_tenant() AND id = 
 -- Whether the transaction's workspace has verified this domain.
 SELECT EXISTS (SELECT 1 FROM tenants.domains
                WHERE tenant_id = tenants.current_tenant() AND domain = @domain AND verified_at IS NOT NULL);
+-- name: Teams :many
+-- The transaction's workspace's teams (teams.go), by name, a page at a time (keyset, by the (lower(name), id) it
+-- returns as sort_name), each with how many are in it and the caller's role in it (null: not in it). Given slugs, only
+-- those; given a query, only those whose name or slug contains it, however it's cased.
+SELECT t.id, t.slug, t.name, t.description, t.created_at, lower(t.name)::text AS sort_name,
+       (SELECT count(*) FROM tenants.team_members c
+        WHERE c.tenant_id = t.tenant_id AND c.team_id = t.id)::bigint AS member_count,
+       me.role AS caller_role
+FROM tenants.teams t
+LEFT JOIN tenants.team_members me ON me.tenant_id = t.tenant_id AND me.team_id = t.id AND me.user_id = @user_id
+WHERE t.tenant_id = tenants.current_tenant()
+  AND (sqlc.narg(slugs)::text[] IS NULL OR t.slug = ANY(sqlc.narg(slugs)::text[]))
+  AND (sqlc.narg(query)::text IS NULL OR strpos(lower(t.name), lower(sqlc.narg(query)::text)) > 0
+       OR strpos(t.slug, lower(sqlc.narg(query)::text)) > 0)
+  AND (sqlc.narg(after_id)::uuid IS NULL
+       OR (lower(t.name), t.id) > (sqlc.narg(after_name)::text, sqlc.narg(after_id)::uuid))
+ORDER BY lower(t.name), t.id
+LIMIT @row_limit;
+
+-- name: Team :one
+-- One of the transaction's workspace's teams, by its ID, as Teams shows it.
+SELECT t.id, t.slug, t.name, t.description, t.created_at,
+       (SELECT count(*) FROM tenants.team_members c
+        WHERE c.tenant_id = t.tenant_id AND c.team_id = t.id)::bigint AS member_count,
+       me.role AS caller_role
+FROM tenants.teams t
+LEFT JOIN tenants.team_members me ON me.tenant_id = t.tenant_id AND me.team_id = t.id AND me.user_id = @user_id
+WHERE t.tenant_id = tenants.current_tenant() AND t.id = @id;
+
+-- name: CreateTeam :one
+-- Into the transaction's workspace.
+INSERT INTO tenants.teams (slug, name, description) VALUES (@slug, @name, sqlc.narg(description))
+RETURNING *;
+
+-- name: UpdateTeam :one
+-- A team's new name, slug or description, each left as it is when not given; set_description says whether
+-- description is given, null removing it.
+UPDATE tenants.teams
+SET name = coalesce(sqlc.narg(name), name), slug = coalesce(sqlc.narg(slug), slug),
+    description = CASE WHEN @set_description::boolean THEN sqlc.narg(description) ELSE description END
+WHERE tenant_id = tenants.current_tenant() AND id = @id
+RETURNING *;
+
+-- name: DeleteTeam :execrows
+-- A team, and with it who was in it.
+DELETE FROM tenants.teams WHERE tenant_id = tenants.current_tenant() AND id = @id;
+
+-- name: TeamMembers :many
+-- A team's members, by when they were added, a page at a time (keyset), LIMIT one past the page.
+SELECT user_id, role, created_at FROM tenants.team_members
+WHERE tenant_id = tenants.current_tenant() AND team_id = @team_id
+  AND (sqlc.narg(after_id)::uuid IS NULL
+       OR (created_at, user_id) > (sqlc.narg(after_created_at)::timestamptz, sqlc.narg(after_id)::uuid))
+ORDER BY created_at, user_id
+LIMIT @row_limit;
+
+-- name: TeamMember :one
+-- One of a team's members, by their user ID.
+SELECT user_id, role, created_at FROM tenants.team_members
+WHERE tenant_id = tenants.current_tenant() AND team_id = @team_id AND user_id = @user_id;
+
+-- name: AddTeamMember :one
+-- A workspace member into one of its teams: team_members_tenant_id_user_id_fkey refuses anyone else.
+INSERT INTO tenants.team_members (team_id, user_id, role) VALUES (@team_id, @user_id, @role)
+RETURNING user_id, role, created_at;
+
+-- name: SetTeamRole :one
+-- A team member's new role in it.
+UPDATE tenants.team_members SET role = @role
+WHERE tenant_id = tenants.current_tenant() AND team_id = @team_id AND user_id = @user_id
+RETURNING user_id, role, created_at;
+
+-- name: RemoveTeamMember :execrows
+-- Someone out of a team.
+DELETE FROM tenants.team_members
+WHERE tenant_id = tenants.current_tenant() AND team_id = @team_id AND user_id = @user_id;

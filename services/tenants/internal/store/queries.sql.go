@@ -72,6 +72,31 @@ func (q *Queries) AddSeededWorkspace(ctx context.Context, arg AddSeededWorkspace
 	return err
 }
 
+const addTeamMember = `-- name: AddTeamMember :one
+INSERT INTO tenants.team_members (team_id, user_id, role) VALUES ($1, $2, $3)
+RETURNING user_id, role, created_at
+`
+
+type AddTeamMemberParams struct {
+	TeamID uuid.UUID
+	UserID uuid.UUID
+	Role   string
+}
+
+type AddTeamMemberRow struct {
+	UserID    uuid.UUID
+	Role      string
+	CreatedAt time.Time
+}
+
+// A workspace member into one of its teams: team_members_tenant_id_user_id_fkey refuses anyone else.
+func (q *Queries) AddTeamMember(ctx context.Context, arg AddTeamMemberParams) (AddTeamMemberRow, error) {
+	row := q.db.QueryRow(ctx, addTeamMember, arg.TeamID, arg.UserID, arg.Role)
+	var i AddTeamMemberRow
+	err := row.Scan(&i.UserID, &i.Role, &i.CreatedAt)
+	return i, err
+}
+
 const chargeInvitationLimit = `-- name: ChargeInvitationLimit :one
 WITH expired AS (
   DELETE FROM tenants.invitation_limits
@@ -165,6 +190,32 @@ func (q *Queries) CreateInvitation(ctx context.Context, arg CreateInvitationPara
 	return i, err
 }
 
+const createTeam = `-- name: CreateTeam :one
+INSERT INTO tenants.teams (slug, name, description) VALUES ($1, $2, $3)
+RETURNING id, tenant_id, slug, name, description, created_at
+`
+
+type CreateTeamParams struct {
+	Slug        string
+	Name        string
+	Description *string
+}
+
+// Into the transaction's workspace.
+func (q *Queries) CreateTeam(ctx context.Context, arg CreateTeamParams) (TenantsTeam, error) {
+	row := q.db.QueryRow(ctx, createTeam, arg.Slug, arg.Name, arg.Description)
+	var i TenantsTeam
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.Slug,
+		&i.Name,
+		&i.Description,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
 const createWorkspace = `-- name: CreateWorkspace :one
 INSERT INTO tenants.workspaces (id, slug, name, plan, plan_status) VALUES ($1, $2, $3, $4, $5)
 RETURNING id, slug, name, created_at, plan, plan_status, complimentary
@@ -254,6 +305,19 @@ DELETE FROM tenants.memberships WHERE tenant_id = $1
 func (q *Queries) DeleteMembers(ctx context.Context, tenantID uuid.UUID) error {
 	_, err := q.db.Exec(ctx, deleteMembers, tenantID)
 	return err
+}
+
+const deleteTeam = `-- name: DeleteTeam :execrows
+DELETE FROM tenants.teams WHERE tenant_id = tenants.current_tenant() AND id = $1
+`
+
+// A team, and with it who was in it.
+func (q *Queries) DeleteTeam(ctx context.Context, id uuid.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteTeam, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const deleteWorkspace = `-- name: DeleteWorkspace :execrows
@@ -938,6 +1002,25 @@ func (q *Queries) RemoveMember(ctx context.Context, userID uuid.UUID) (int64, er
 	return result.RowsAffected(), nil
 }
 
+const removeTeamMember = `-- name: RemoveTeamMember :execrows
+DELETE FROM tenants.team_members
+WHERE tenant_id = tenants.current_tenant() AND team_id = $1 AND user_id = $2
+`
+
+type RemoveTeamMemberParams struct {
+	TeamID uuid.UUID
+	UserID uuid.UUID
+}
+
+// Someone out of a team.
+func (q *Queries) RemoveTeamMember(ctx context.Context, arg RemoveTeamMemberParams) (int64, error) {
+	result, err := q.db.Exec(ctx, removeTeamMember, arg.TeamID, arg.UserID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const resendInvitation = `-- name: ResendInvitation :one
 UPDATE tenants.invitations SET sent_at = now(), expires_at = now() + interval '7 days'
 WHERE tenant_id = tenants.current_tenant() AND id = $1
@@ -1036,6 +1119,32 @@ func (q *Queries) SetRole(ctx context.Context, arg SetRoleParams) (SetRoleRow, e
 	return i, err
 }
 
+const setTeamRole = `-- name: SetTeamRole :one
+UPDATE tenants.team_members SET role = $1
+WHERE tenant_id = tenants.current_tenant() AND team_id = $2 AND user_id = $3
+RETURNING user_id, role, created_at
+`
+
+type SetTeamRoleParams struct {
+	Role   string
+	TeamID uuid.UUID
+	UserID uuid.UUID
+}
+
+type SetTeamRoleRow struct {
+	UserID    uuid.UUID
+	Role      string
+	CreatedAt time.Time
+}
+
+// A team member's new role in it.
+func (q *Queries) SetTeamRole(ctx context.Context, arg SetTeamRoleParams) (SetTeamRoleRow, error) {
+	row := q.db.QueryRow(ctx, setTeamRole, arg.Role, arg.TeamID, arg.UserID)
+	var i SetTeamRoleRow
+	err := row.Scan(&i.UserID, &i.Role, &i.CreatedAt)
+	return i, err
+}
+
 const setUserEmails = `-- name: SetUserEmails :exec
 SELECT set_config('app.user_emails', CAST($1::text[] AS text), true)
 `
@@ -1045,6 +1154,233 @@ SELECT set_config('app.user_emails', CAST($1::text[] AS text), true)
 func (q *Queries) SetUserEmails(ctx context.Context, emails []string) error {
 	_, err := q.db.Exec(ctx, setUserEmails, emails)
 	return err
+}
+
+const team = `-- name: Team :one
+SELECT t.id, t.slug, t.name, t.description, t.created_at,
+       (SELECT count(*) FROM tenants.team_members c
+        WHERE c.tenant_id = t.tenant_id AND c.team_id = t.id)::bigint AS member_count,
+       me.role AS caller_role
+FROM tenants.teams t
+LEFT JOIN tenants.team_members me ON me.tenant_id = t.tenant_id AND me.team_id = t.id AND me.user_id = $1
+WHERE t.tenant_id = tenants.current_tenant() AND t.id = $2
+`
+
+type TeamParams struct {
+	UserID uuid.UUID
+	ID     uuid.UUID
+}
+
+type TeamRow struct {
+	ID          uuid.UUID
+	Slug        string
+	Name        string
+	Description *string
+	CreatedAt   time.Time
+	MemberCount int64
+	CallerRole  *string
+}
+
+// One of the transaction's workspace's teams, by its ID, as Teams shows it.
+func (q *Queries) Team(ctx context.Context, arg TeamParams) (TeamRow, error) {
+	row := q.db.QueryRow(ctx, team, arg.UserID, arg.ID)
+	var i TeamRow
+	err := row.Scan(
+		&i.ID,
+		&i.Slug,
+		&i.Name,
+		&i.Description,
+		&i.CreatedAt,
+		&i.MemberCount,
+		&i.CallerRole,
+	)
+	return i, err
+}
+
+const teamMember = `-- name: TeamMember :one
+SELECT user_id, role, created_at FROM tenants.team_members
+WHERE tenant_id = tenants.current_tenant() AND team_id = $1 AND user_id = $2
+`
+
+type TeamMemberParams struct {
+	TeamID uuid.UUID
+	UserID uuid.UUID
+}
+
+type TeamMemberRow struct {
+	UserID    uuid.UUID
+	Role      string
+	CreatedAt time.Time
+}
+
+// One of a team's members, by their user ID.
+func (q *Queries) TeamMember(ctx context.Context, arg TeamMemberParams) (TeamMemberRow, error) {
+	row := q.db.QueryRow(ctx, teamMember, arg.TeamID, arg.UserID)
+	var i TeamMemberRow
+	err := row.Scan(&i.UserID, &i.Role, &i.CreatedAt)
+	return i, err
+}
+
+const teamMembers = `-- name: TeamMembers :many
+SELECT user_id, role, created_at FROM tenants.team_members
+WHERE tenant_id = tenants.current_tenant() AND team_id = $1
+  AND ($2::uuid IS NULL
+       OR (created_at, user_id) > ($3::timestamptz, $2::uuid))
+ORDER BY created_at, user_id
+LIMIT $4
+`
+
+type TeamMembersParams struct {
+	TeamID         uuid.UUID
+	AfterID        *uuid.UUID
+	AfterCreatedAt pgtype.Timestamptz
+	RowLimit       int32
+}
+
+type TeamMembersRow struct {
+	UserID    uuid.UUID
+	Role      string
+	CreatedAt time.Time
+}
+
+// A team's members, by when they were added, a page at a time (keyset), LIMIT one past the page.
+func (q *Queries) TeamMembers(ctx context.Context, arg TeamMembersParams) ([]TeamMembersRow, error) {
+	rows, err := q.db.Query(ctx, teamMembers,
+		arg.TeamID,
+		arg.AfterID,
+		arg.AfterCreatedAt,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []TeamMembersRow
+	for rows.Next() {
+		var i TeamMembersRow
+		if err := rows.Scan(&i.UserID, &i.Role, &i.CreatedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const teams = `-- name: Teams :many
+SELECT t.id, t.slug, t.name, t.description, t.created_at, lower(t.name)::text AS sort_name,
+       (SELECT count(*) FROM tenants.team_members c
+        WHERE c.tenant_id = t.tenant_id AND c.team_id = t.id)::bigint AS member_count,
+       me.role AS caller_role
+FROM tenants.teams t
+LEFT JOIN tenants.team_members me ON me.tenant_id = t.tenant_id AND me.team_id = t.id AND me.user_id = $1
+WHERE t.tenant_id = tenants.current_tenant()
+  AND ($2::text[] IS NULL OR t.slug = ANY($2::text[]))
+  AND ($3::text IS NULL OR strpos(lower(t.name), lower($3::text)) > 0
+       OR strpos(t.slug, lower($3::text)) > 0)
+  AND ($4::uuid IS NULL
+       OR (lower(t.name), t.id) > ($5::text, $4::uuid))
+ORDER BY lower(t.name), t.id
+LIMIT $6
+`
+
+type TeamsParams struct {
+	UserID    uuid.UUID
+	Slugs     []string
+	Query     *string
+	AfterID   *uuid.UUID
+	AfterName *string
+	RowLimit  int32
+}
+
+type TeamsRow struct {
+	ID          uuid.UUID
+	Slug        string
+	Name        string
+	Description *string
+	CreatedAt   time.Time
+	SortName    string
+	MemberCount int64
+	CallerRole  *string
+}
+
+// The transaction's workspace's teams (teams.go), by name, a page at a time (keyset, by the (lower(name), id) it
+// returns as sort_name), each with how many are in it and the caller's role in it (null: not in it). Given slugs, only
+// those; given a query, only those whose name or slug contains it, however it's cased.
+func (q *Queries) Teams(ctx context.Context, arg TeamsParams) ([]TeamsRow, error) {
+	rows, err := q.db.Query(ctx, teams,
+		arg.UserID,
+		arg.Slugs,
+		arg.Query,
+		arg.AfterID,
+		arg.AfterName,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []TeamsRow
+	for rows.Next() {
+		var i TeamsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Slug,
+			&i.Name,
+			&i.Description,
+			&i.CreatedAt,
+			&i.SortName,
+			&i.MemberCount,
+			&i.CallerRole,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const updateTeam = `-- name: UpdateTeam :one
+UPDATE tenants.teams
+SET name = coalesce($1, name), slug = coalesce($2, slug),
+    description = CASE WHEN $3::boolean THEN $4 ELSE description END
+WHERE tenant_id = tenants.current_tenant() AND id = $5
+RETURNING id, tenant_id, slug, name, description, created_at
+`
+
+type UpdateTeamParams struct {
+	Name           *string
+	Slug           *string
+	SetDescription bool
+	Description    *string
+	ID             uuid.UUID
+}
+
+// A team's new name, slug or description, each left as it is when not given; set_description says whether
+// description is given, null removing it.
+func (q *Queries) UpdateTeam(ctx context.Context, arg UpdateTeamParams) (TenantsTeam, error) {
+	row := q.db.QueryRow(ctx, updateTeam,
+		arg.Name,
+		arg.Slug,
+		arg.SetDescription,
+		arg.Description,
+		arg.ID,
+	)
+	var i TenantsTeam
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.Slug,
+		&i.Name,
+		&i.Description,
+		&i.CreatedAt,
+	)
+	return i, err
 }
 
 const updateWorkspace = `-- name: UpdateWorkspace :one

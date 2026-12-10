@@ -69,6 +69,23 @@ type TenantsSlugRedirect struct {
 	CreatedAt time.Time
 }
 
+type TenantsTeam struct {
+	ID          uuid.UUID
+	TenantID    uuid.UUID
+	Slug        string
+	Name        string
+	Description *string
+	CreatedAt   time.Time
+}
+
+type TenantsTeamMember struct {
+	TenantID  uuid.UUID
+	TeamID    uuid.UUID
+	UserID    uuid.UUID
+	Role      string
+	CreatedAt time.Time
+}
+
 type TenantsWorkspace struct {
 	ID            uuid.UUID
 	Slug          string

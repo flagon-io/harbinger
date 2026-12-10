@@ -13,7 +13,8 @@ tenant-owned: a workspace is the thing the others are owned by, and its ID is th
   address), get one by its ID; list its members, change their roles and remove them, or leave (`members.go`), each as
   the caller's role allows (`permissions.go`); invite people by address or account, and resend or revoke
   invitations (`invitations.go`, rate limited in `limits.go`); and, for the person invited, their invitations,
-  accepting and declining (`invitee.go`); rename it, change its slug or delete it (`settings.go`). How it all works for a team: [Workspaces and their
+  accepting and declining (`invitee.go`); its teams, and who's in each as a maintainer or a member (`teams.go`, in
+  `teams` and `team_members`, the workspace's rows alone); rename it, change its slug or delete it (`settings.go`). How it all works for a team: [Workspaces and their
   members](../../docs/engineering/workspaces.md).
 - **Each workspace's plan** (`plans.go`), where the install bills: Free or Pay as you go, pending until a card is on
   file (its owner alone, nothing metered), and an operator's complimentary grant. The plans a person may choose

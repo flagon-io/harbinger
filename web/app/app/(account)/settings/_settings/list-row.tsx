@@ -54,8 +54,21 @@ export function ListRow({
 }
 
 // A list's pages, by cursor, under it: back to the newest once you've gone on, and on to older ones while there are.
-// The cursor travels in the page's address, so each page is drawn by the server and can be linked to.
-export function Pager({ base, cursor, next }: { base: string; cursor?: string; next?: string }) {
+// The cursor travels in the page's address, so each page is drawn by the server and can be linked to. A base with a
+// query (a filter) keeps it; a list that isn't by date names its ends otherwise (first, more).
+export function Pager({
+  base,
+  cursor,
+  next,
+  first = "Newest",
+  more = "Older",
+}: {
+  base: string;
+  cursor?: string;
+  next?: string;
+  first?: string;
+  more?: string;
+}) {
   if (!cursor && !next) {
     return null;
   }
@@ -64,15 +77,15 @@ export function Pager({ base, cursor, next }: { base: string; cursor?: string; n
       {cursor && (
         <Link href={base} className={buttonVariants({ variant: "outline", size: "sm" })}>
           <ChevronLeftIcon aria-hidden data-icon="inline-start" />
-          Newest
+          {first}
         </Link>
       )}
       {next && (
         <Link
-          href={`${base}?cursor=${encodeURIComponent(next)}`}
+          href={`${base}${base.includes("?") ? "&" : "?"}cursor=${encodeURIComponent(next)}`}
           className={buttonVariants({ variant: "outline", size: "sm" })}
         >
-          Older
+          {more}
           <ChevronRightIcon aria-hidden data-icon="inline-end" />
         </Link>
       )}

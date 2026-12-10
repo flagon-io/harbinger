@@ -52,6 +52,8 @@ const (
 	MembersWrite     = "members:write"
 	InvitationsRead  = "invitations:read"
 	InvitationsWrite = "invitations:write"
+	TeamsRead        = "teams:read"
+	TeamsWrite       = "teams:write"
 )
 
 // tokens are the kinds that may hold what a person may hand a token: a session, which holds everything, and the
@@ -74,6 +76,11 @@ var catalog = []Scope{
 		Level: LevelWorkspace, Kinds: tokens},
 	{Name: InvitationsWrite, Description: "Invite people to a workspace, and resend or revoke invitations, if your " +
 		"role manages its members.", Level: LevelWorkspace, Kinds: tokens},
+	{Name: TeamsRead, Description: "List a workspace's teams and who's in each.", Level: LevelWorkspace,
+		Kinds: tokens},
+	{Name: TeamsWrite, Description: "Create, change and delete a workspace's teams, and add and remove their " +
+		"members, as your role or your place in a team allows, or leave a team.", Level: LevelWorkspace,
+		Kinds: tokens},
 }
 
 // All is every scope, by name.
