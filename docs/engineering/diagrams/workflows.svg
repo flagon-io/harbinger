@@ -1,0 +1,296 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="hb-diagram" viewBox="0 0 640 552" width="640" height="552" aria-labelledby="workflows-title workflows-desc">
+  <title id="workflows-title">A run's path</title>
+  <desc id="workflows-desc">An event from any producer reaches the automation service by its subscription, a long poll after its cursor. The subscription matches it against the workspace's triggers, conditions and waiting runs, and one transaction writes the run, pinned to its version, an outbox row for its usage, and a job for its first step. The step runner takes the job when the workspace has a slot under its entitlements, and runs the step: an operation through the edge as the workflow, an app's action by a signed POST, a URL through the guarded fetcher, an AI step on the ai service, or a message through messaging, past the contact gate. Each step's input, output and outcome go to the run history, kept 30 days.</desc>
+  <style>
+    /* How a diagram (an SVG file under docs/, beside its page) is drawn. Each SVG carries a copy of this file in its own
+       style element, so it draws alone, on GitHub or opened directly; this site drops that copy as it draws the SVG into
+       the page (lib/remark-repo-diagrams.ts), as its Content-Security-Policy refuses a style element without the page's
+       nonce, and reads this file instead (app/global.css). lib/remark-repo-diagrams.test.ts keeps the copies identical.
+
+       Colors are the site's tokens where the page has them, so the drawing follows its theme toggle and the brand; alone,
+       the brand's own values, bone or void as the system asks. Each has one role:
+         foreground, muted-foreground  text, and the lines of anything that isn't one of the two paths below
+         background, card, muted       the canvas, a box, a group
+         border                        every outline
+         brand (acid)                  the primary path, a person's request through the product, and nothing else
+         agent (ice)                   anything an agent does
+       A line's dash says how it travels: solid over HTTPS, dashed on the private network, dotted within one process. */
+    .hb-diagram {
+      --dg-background: #ece6da;
+      --dg-card: #f6f2ea;
+      --dg-muted: #e3dccd;
+      --dg-foreground: #0b0a0c;
+      --dg-muted-foreground: #5c574f;
+      --dg-border: rgb(11 10 12 / 16%);
+      --dg-brand: #4e7300;
+      --dg-agent: #1f4e9a;
+    }
+    @media (prefers-color-scheme: dark) {
+      .hb-diagram:not(:where(.light *)) {
+        --dg-background: #0b0a0c;
+        --dg-card: #16141a;
+        --dg-muted: #1c1a20;
+        --dg-foreground: #ece6da;
+        --dg-muted-foreground: #a39d92;
+        --dg-border: rgb(236 230 218 / 16%);
+        --dg-brand: #c6ff3d;
+        --dg-agent: #a9d3f0;
+      }
+    }
+    :where(.dark) .hb-diagram {
+      --dg-background: #0b0a0c;
+      --dg-card: #16141a;
+      --dg-muted: #1c1a20;
+      --dg-foreground: #ece6da;
+      --dg-muted-foreground: #a39d92;
+      --dg-border: rgb(236 230 218 / 16%);
+      --dg-brand: #c6ff3d;
+      --dg-agent: #a9d3f0;
+    }
+    .hb-diagram {
+      --dg-c-background: var(--background, var(--dg-background));
+      --dg-c-card: var(--card, var(--dg-card));
+      --dg-c-muted: var(--muted, var(--dg-muted));
+      --dg-c-foreground: var(--foreground, var(--dg-foreground));
+      --dg-c-muted-foreground: var(--muted-foreground, var(--dg-muted-foreground));
+      --dg-c-border: var(--border, var(--dg-border));
+      --dg-c-brand: var(--brand, var(--dg-brand));
+      --dg-c-agent: var(--agent, var(--dg-agent));
+    }
+
+    /* Type: the design system's faces, never below 12px, so it still reads where the page stops shrinking it. */
+    .hb-diagram text {
+      fill: var(--dg-c-foreground);
+      font-family:
+        var(--face-sans, "Schibsted Grotesk"),
+        ui-sans-serif,
+        system-ui,
+        -apple-system,
+        "Segoe UI",
+        sans-serif;
+      font-size: 13px;
+    }
+    .hb-diagram .label {
+      font-weight: 600;
+    }
+    .hb-diagram .title {
+      font-size: 14px;
+      font-weight: 600;
+    }
+    .hb-diagram .note {
+      fill: var(--dg-c-muted-foreground);
+      font-size: 12px;
+    }
+    .hb-diagram .mono {
+      font-family: var(--face-mono, "Azeret Mono"), ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12px;
+    }
+    .hb-diagram .eyebrow {
+      fill: var(--dg-c-muted-foreground);
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+    }
+    .hb-diagram .ellipsis {
+      fill: var(--dg-c-muted-foreground);
+      font-size: 16px;
+    }
+
+    /* Surfaces, outermost first: the canvas (the page draws its own frame, so it's clear there), a region of the network
+       (dashed, as the private network is), a group such as one process, a band inside it, and a box. */
+    .hb-diagram .canvas {
+      fill: var(--dg-c-background);
+      stroke: var(--dg-c-border);
+    }
+    .hb-diagram .region {
+      fill: color-mix(in oklch, var(--dg-c-foreground) 2.5%, transparent);
+      stroke: color-mix(in oklch, var(--dg-c-foreground) 28%, transparent);
+      stroke-dasharray: 6 5;
+    }
+    .hb-diagram .group {
+      fill: color-mix(in oklch, var(--dg-c-muted) 70%, transparent);
+      stroke: var(--dg-c-border);
+    }
+    .hb-diagram .band {
+      fill: color-mix(in oklch, var(--dg-c-foreground) 3%, transparent);
+      stroke: var(--dg-c-border);
+    }
+    .hb-diagram .box {
+      fill: var(--dg-c-card);
+      stroke: color-mix(in oklch, var(--dg-c-foreground) 20%, transparent);
+    }
+    .hb-diagram .box.more {
+      fill: none;
+      stroke-dasharray: 3 3;
+    }
+    .hb-diagram .box.agent {
+      fill: color-mix(in oklch, var(--dg-c-agent) 9%, var(--dg-c-card));
+      stroke: var(--dg-c-agent);
+    }
+    .hb-diagram .db-top {
+      fill: var(--dg-c-muted);
+      stroke: color-mix(in oklch, var(--dg-c-foreground) 20%, transparent);
+    }
+
+    /* A pill on an outline: a host where a path crosses into the network, or a group's name. */
+    .hb-diagram .tag {
+      fill: var(--dg-c-card);
+      stroke: color-mix(in oklch, var(--dg-c-foreground) 24%, transparent);
+    }
+    .hb-diagram .tag.primary {
+      stroke: var(--dg-c-brand);
+    }
+    .hb-diagram .tag.agent {
+      stroke: var(--dg-c-agent);
+    }
+
+    /* Lines and their heads. */
+    .hb-diagram .edge {
+      fill: none;
+      stroke: var(--dg-c-muted-foreground);
+      stroke-width: 1.5;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+    .hb-diagram .edge.private {
+      stroke-dasharray: 6 4;
+      stroke-linecap: butt;
+    }
+    .hb-diagram .edge.inproc {
+      stroke-dasharray: 0 4.5;
+      stroke-width: 2;
+    }
+    .hb-diagram .edge.primary {
+      stroke: var(--dg-c-brand);
+      stroke-width: 2;
+    }
+    .hb-diagram .edge.agent {
+      stroke: var(--dg-c-agent);
+      stroke-width: 2;
+    }
+    .hb-diagram .head {
+      fill: var(--dg-c-muted-foreground);
+    }
+    .hb-diagram .head.primary,
+    .hb-diagram .swatch.primary {
+      fill: var(--dg-c-brand);
+    }
+    .hb-diagram .head.agent,
+    .hb-diagram .swatch.agent {
+      fill: var(--dg-c-agent);
+    }
+
+    /* Glyphs: a browser, an agent, drawn in line like the rest. */
+    .hb-diagram .glyph {
+      fill: none;
+      stroke: var(--dg-c-foreground);
+      stroke-width: 1.5;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+    .hb-diagram .glyph.agent {
+      fill: var(--dg-c-agent);
+      stroke: none;
+    }
+  </style>
+
+  <rect class="canvas" x="0.5" y="0.5" width="639" height="551" rx="12" />
+
+  <!-- The automation service. -->
+  <rect class="group" x="16" y="112" width="392" height="352" rx="14" />
+
+  <!-- The run's path, under the boxes it joins. -->
+  <path class="edge primary private" d="M120 72V129" />
+  <path class="head primary" d="M115 129L120 136L125 129Z" />
+  <text class="note" x="130" y="96">long poll, after its cursor</text>
+
+  <path class="edge primary inproc" d="M120 192V209" />
+  <path class="head primary" d="M115 209L120 216L125 209Z" />
+
+  <path class="edge primary inproc" d="M208 345H225" />
+  <path class="head primary" d="M225 340L232 345L225 350Z" />
+
+  <path class="edge primary inproc" d="M392 156H433" />
+  <path class="head primary" d="M433 151L440 156L433 161Z" />
+
+  <path class="edge" d="M392 204H433" />
+  <path class="head" d="M433 199L440 204L433 209Z" />
+
+  <path class="edge" d="M392 252H433" />
+  <path class="head" d="M433 247L440 252L433 257Z" />
+
+  <path class="edge inproc" d="M392 300H433" />
+  <path class="head" d="M433 295L440 300L433 305Z" />
+
+  <path class="edge inproc" d="M392 348H433" />
+  <path class="head" d="M433 343L440 348L433 353Z" />
+
+  <path class="edge inproc" d="M312 368V385" />
+  <path class="head" d="M307 385L312 392L317 385Z" />
+
+  <!-- Any producer. -->
+  <rect class="box" x="32" y="24" width="176" height="48" rx="10" />
+  <text class="label" x="46" y="44">Any producer</text>
+  <text class="note" x="46" y="61">its log · its feed</text>
+
+  <!-- The service's name. -->
+  <rect class="tag" x="232" y="101" width="160" height="22" rx="11" />
+  <text x="246" y="116.5"><tspan class="title">automation</tspan><tspan class="note" dx="8">a service</tspan></text>
+
+  <rect class="box" x="32" y="136" width="176" height="56" rx="10" />
+  <text class="label" x="46" y="158">Subscription</text>
+  <text class="note" x="46" y="176">triggers · conditions · waits</text>
+
+  <!-- One transaction, with the cursor. -->
+  <rect class="box" x="32" y="216" width="176" height="152" rx="10" />
+  <text class="label" x="44" y="238">One transaction</text>
+  <rect class="band" x="44" y="250" width="152" height="30" rx="6" />
+  <text class="mono" x="56" y="269.5">runs</text>
+  <text class="note" x="184" y="269.5" text-anchor="end">pinned</text>
+  <rect class="band" x="44" y="290" width="152" height="30" rx="6" />
+  <text class="mono" x="56" y="309.5">outbox</text>
+  <text class="note" x="184" y="309.5" text-anchor="end">its usage</text>
+  <rect class="band" x="44" y="330" width="152" height="30" rx="6" />
+  <text class="mono" x="56" y="349.5">jobs</text>
+  <text class="note" x="184" y="349.5" text-anchor="end">its first step</text>
+
+  <rect class="box" x="232" y="136" width="160" height="232" rx="10" />
+  <text class="label" x="246" y="158">Step runner</text>
+  <text class="note" x="246" y="180">a job per step</text>
+  <text class="note" x="246" y="198">a slot, by entitlements</text>
+  <text class="note" x="246" y="216">a key on every call</text>
+  <text class="note" x="246" y="234">waits hold no slot</text>
+
+  <rect class="box" x="232" y="392" width="160" height="56" rx="10" />
+  <text class="label" x="246" y="414">Run history</text>
+  <text class="note" x="246" y="432">each step · 30 days</text>
+
+  <!-- What a step reaches. -->
+  <rect class="box" x="440" y="136" width="184" height="40" rx="10" />
+  <text class="label" x="454" y="154">The edge</text>
+  <text class="note" x="454" y="169">an operation, as the workflow</text>
+  <rect class="box" x="440" y="184" width="184" height="40" rx="10" />
+  <text class="label" x="454" y="202">An app's action</text>
+  <text class="note" x="454" y="217">a signed POST</text>
+  <rect class="box" x="440" y="232" width="184" height="40" rx="10" />
+  <text class="label" x="454" y="250">A URL</text>
+  <text class="note" x="454" y="265">the guarded fetcher</text>
+  <rect class="box" x="440" y="280" width="184" height="40" rx="10" />
+  <text class="label" x="454" y="298">ai</text>
+  <text class="note" x="454" y="313">an AI step, metered</text>
+  <rect class="box" x="440" y="328" width="184" height="40" rx="10" />
+  <text class="label" x="454" y="346">messaging</text>
+  <text class="note" x="454" y="361">past the contact gate</text>
+
+  <text class="note" x="32" y="490">The run, its usage, its first step and the cursor commit together.</text>
+
+  <!-- The key. -->
+  <path class="edge inproc" d="M36 520H60" />
+  <text class="note" x="68" y="524">In process</text>
+  <path class="edge private" d="M148 520H172" />
+  <text class="note" x="180" y="524">Private network</text>
+  <path class="edge" d="M292 520H316" />
+  <text class="note" x="324" y="524">HTTPS</text>
+  <circle class="swatch primary" cx="400" cy="520" r="4" />
+  <text class="note" x="410" y="524">A run's path</text>
+</svg>
