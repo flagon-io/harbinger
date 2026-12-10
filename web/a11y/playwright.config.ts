@@ -79,6 +79,8 @@ const apiEnv = {
   STRIPE_SECRET_KEY: "sk_test_a11y_never_reaches_stripe",
   STRIPE_WEBHOOK_SECRET: "whsec_a11y_never_used",
   STRIPE_API_URL: closedPort,
+  // No assistant: nothing here talks to a model.
+  AI_PROVIDER: "none",
 };
 
 // The install's addresses, which every web app links by: this run's own, so every link leads to what it serves, and its

@@ -81,6 +81,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/storage"
 	"github.com/flagon-io/harbinger/internal/sudogate"
 	"github.com/flagon-io/harbinger/internal/typeid"
+	"github.com/flagon-io/harbinger/services/ai"
 	"github.com/flagon-io/harbinger/services/apps"
 	appsclient "github.com/flagon-io/harbinger/services/apps/client"
 	"github.com/flagon-io/harbinger/services/billing"
@@ -102,6 +103,7 @@ type platform struct {
 	webhooks *webhooks.Service
 	apps     *apps.Service
 	billing  *billing.Service
+	ai       *ai.Service
 	limits   *ratelimit.Limiter
 	// usage counts the edge's requests in each workspace, and records them to billing's ledger through its client.
 	usage *metering.Tally
@@ -158,6 +160,7 @@ func newPlatformOn(ps pools, sender mail.Sender, pwned identity.PwnedPasswords, 
 		tenants:  tenants.New(ps.of("tenants")).WithSecrets(sealing),
 		webhooks: webhooks.New(ps.of("webhooks")).WithSecrets(sealing), apps: apps.New(ps.of("apps")),
 		billing: billing.New(ps.of("billing")),
+		ai:      ai.New(ps.of("ai")),
 		limits:  ratelimit.New(ps[""], ratelimit.Default), usage: metering.New(nil), log: securitylog.NewReader(ps[""]),
 		keys:   keys,
 		remote: map[string]string{}}
@@ -190,7 +193,7 @@ var calls = map[string][]string{
 }
 
 func (p platform) services() []service.Service {
-	return []service.Service{p.identity, p.tenants, p.webhooks, p.apps, p.billing}
+	return []service.Service{p.identity, p.tenants, p.webhooks, p.apps, p.billing, p.ai}
 }
 
 // hosts is everything the API serves operations from: its services, and the platform's own (the security log's
@@ -724,6 +727,11 @@ func serve(ctx context.Context, getenv func(string) string, args []string, setDe
 	if err != nil {
 		return err
 	}
+	// The assistant's models: required outside local, none included, so it's never on or off because nobody said.
+	models, err := config.LoadAI(getenv, cfg.Env)
+	if err != nil {
+		return err
+	}
 	log := logger(cfg)
 	setDefault(log)
 	sender, err := mail.FromEnv(getenv, cfg.Env)
@@ -790,6 +798,7 @@ func serve(ctx context.Context, getenv func(string) string, args []string, setDe
 	p.tenants.WithMail(sender).WithLayout(layout).WithBilling(bill.On()).WithWorkspaceMode(cfg.WorkspaceMode)
 	p.identity.WithWorkspaceMode(cfg.WorkspaceMode)
 	p.billing.WithProvider(provider(bill)).WithSites(cfg.Sites)
+	p.ai.WithProvider(modelProvider(models))
 	remote := make([]string, 0, len(in.URLs))
 	for name := range in.URLs {
 		remote = append(remote, name)
@@ -798,7 +807,7 @@ func serve(ctx context.Context, getenv func(string) string, args []string, setDe
 	// The kind of host each pool connects to (pooled, once the cluster has a pooler), never the URL.
 	log.InfoContext(ctx, "hosting", "api", sel.API, "services", sel.Services, "remote", remote,
 		"database_hosts", hostKinds(getenv, ps, cfg.Env), "billing", string(bill.Provider),
-		"workspace_mode", string(cfg.WorkspaceMode))
+		"workspace_mode", string(cfg.WorkspaceMode), "ai", string(models.Provider))
 	return run(ctx, log, cfg, sel, in, p, tracker)
 }
 

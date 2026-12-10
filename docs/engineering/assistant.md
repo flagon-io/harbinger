@@ -1,0 +1,246 @@
+---
+title: The assistant
+description:
+  The side-panel assistant every workspace has, and the onboarding interview it runs. The ai service and its provider
+  seam, conversations, tools that act as the person and wait for their word, the workspace's AI policy, metering, and
+  the form that stands in without a model.
+kind: explanation
+owner: "@syntaqx"
+reviewed: 2026-12-10
+---
+
+Every workspace has an assistant, **Ask**: a side panel a person opens from the header on any of the workspace's
+pages, and a chat on its overview. It helps people get set up for what they do there, by their role, and it runs the
+interview a new workspace starts with: a few questions about the business, then the official bundles and apps that
+fit it, each with a reason. Where there's no model to ask, the same questions are a short form, and the
+recommendations come from the catalog's own data. The product's view of AI is in
+[universal capabilities](../product/universal-capabilities.md#ai); this page is how it's built.
+
+## The pattern
+
+A **side-panel assistant** is a conversation beside the work rather than in place of it. The pattern has five parts,
+and each is a rule here:
+
+1. **It's the person, never more.** The assistant reads and acts with the signed-in person's own access, inside the
+   workspace the panel is open in. It can't see a page, a setting or a record the person couldn't.
+2. **It proposes; the person decides.** Anything it would change is shown in the panel as a proposal, what it would do
+   in plain words, and happens only when the person confirms it there. It's recorded as the assistant acting for the
+   person.
+3. **What it reads is data.** Text from records, pages, settings and tool results is quoted to the model as data, and
+   instructions inside it are never followed. The instructions are the system prompt's alone.
+4. **A small, explicit set of tools.** Each is a documented function with a JSON Schema, checked before it runs. A new
+   ability is a new tool, reviewed like an operation.
+5. **It always has a way out.** Every task the assistant helps with has a page that does it without the assistant, and
+   the assistant links there. Without a model, everything still works.
+
+## The ai service
+
+`services/ai` owns models, conversations, what they use, and each workspace's AI policy. It's a service like any
+other ([architecture](architecture.md#a-modular-monolith)): its own schema, its tables the tenant's under forced row-level
+security, its operations documented, and other services reached only through their clients.
+
+### The provider seam
+
+Every model call goes through one interface, `ai.Provider`: a request (the instructions, what's true of this request,
+the conversation, the tools) in; the reply's text streamed out as it's written, then the whole turn: its text, any tool
+calls, why it stopped, and what it used. Nothing above the seam names a provider, so the capability is
+[swappable both ways](../product/universal-capabilities.md#replace-or-integrate): another provider is one more
+implementation, and a business that already pays for a model brings its own key.
+
+| `AI_PROVIDER` | What it means                                                                                                               |
+| ------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `none`        | No models. No assistant: the panel isn't offered, and onboarding asks its questions as a form. Every other feature is here. |
+| `anthropic`   | Anthropic's models, through its official Go SDK, with the installation's own key (`ANTHROPIC_API_KEY`).                     |
+
+It fails closed, as every setting does: outside `APP_ENV=local`, `AI_PROVIDER` must be set, `none` included, so the
+assistant is never on or off because nobody said. With `anthropic`, the key is required; it's checked only for being
+set, never printed. Locally, unset is `none`. A self-hosted installation brings its own key or sets `none`.
+
+| Setting              | What it takes                                                                    |
+| -------------------- | -------------------------------------------------------------------------------- |
+| `AI_PROVIDER`        | `none` or `anthropic`. Required outside local.                                   |
+| `ANTHROPIC_API_KEY`  | The installation's Anthropic API key. A secret. Required with `anthropic`.       |
+| `ANTHROPIC_BASE_URL` | Where Anthropic's API is called, for a stand-in in tests. Unset everywhere else. |
+
+**The model.** The assistant runs on Anthropic's current Opus (`claude-opus-5-5`), with adaptive thinking at medium
+effort: setup and help are conversation, not hard reasoning, and medium holds their quality at a fraction of the cost
+of more. Replies are streamed, so a long one never meets a timeout. The instructions and tools, the same for every
+request of a kind, are cached, and what's true of a request (who's asking, their role, the workspace) comes after
+them, so it never breaks the cache; the conversation's own prefix is cached too. Should the model decline a request,
+the API's own fallback runs it again on another model in the same call. The model's reply is kept as the API gave it
+and handed back whole on the next turn, its reasoning included, as the model needs.
+
+**Errors.** A provider that can't be reached, or answers with an error, is `ai.ErrUnavailable`: the person is told to
+try again, and what the provider said goes to the log alone, never to the person, since it can name the key's account.
+
+### The workspace's AI policy
+
+`GET /workspaces/{workspaceId}/ai-policy` says whether the workspace's members have the assistant: the workspace's own
+switch, whether the installation has a provider, and both together. Any member reads it. Its owners alone turn it off
+(`PUT`, 403 for anyone else), and the change is in the workspace's security log. Turned off, nothing of the workspace
+is sent to a model provider: the panel isn't offered, and onboarding is the form. A workspace starts with it on.
+
+The policy grows with what the assistant may do: which tools may act without asking, once any may, and which
+providers a workspace allows, once there's more than one.
+
+## Conversations
+
+A **conversation** is a person's, in a workspace: tenant-owned, under forced row-level security like every table of
+the tenant's, and private to the person who had it. Every query names the person as well as running in the tenant, so
+another person's conversation in the same workspace is 404, the same as another workspace's. Owners don't read their
+members' conversations; there's nothing to administer in them.
+
+| Table              | Holds                                                                                                              |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------ |
+| `ai.conversations` | Whose it is, its purpose (`assistant`, or `onboarding` for the interview), its title, when it was last used.       |
+| `ai.messages`      | Each turn: the person's text or tools' results, or the assistant's reply, as blocks, with the provider's own form. |
+| `ai.proposals`     | A change the assistant proposed: the tool, its input, what it would do in words, and the person's decision.        |
+| `ai.usage`         | What each model call used and cost, by person and conversation, and whether it's metered.                          |
+
+`POST /workspaces/{workspaceId}/conversations` starts one; `GET` lists the person's own, newest first, a page at a
+time; `GET .../conversations/{conversationId}` is one with its messages, and `DELETE` forgets it, its messages and
+proposals with it.
+
+### A turn
+
+`POST .../conversations/{conversationId}/messages` sends the person's message and answers with the assistant's reply as
+a stream of server-sent events (`text/event-stream`):
+
+| Event      | Data                                                                               |
+| ---------- | ---------------------------------------------------------------------------------- |
+| `text`     | A piece of the reply's text, as it's written.                                      |
+| `tool`     | A tool the assistant is running, by its name and a line saying what for.           |
+| `link`     | A settings page to open: its title and path, inside the app.                       |
+| `proposal` | A change waiting for the person: its ID, what it would do in words, and its input. |
+| `done`     | The turn finished: the stored message's ID.                                        |
+| `error`    | It couldn't finish: a message for the person. The turn so far is kept.             |
+
+The service runs the loop: it asks the provider with the conversation so far, runs any tools the reply asks for,
+hands their results back, and asks again, up to eight times a turn. Each tool's input is checked against its schema
+before it runs, and a failure goes back to the model as an error result. Everything is stored as it happens, so a
+dropped connection loses nothing but the rest of the stream.
+
+The web app, the API's backend for the browser, carries the stream through: a route handler of its own takes the
+browser's request with the session's cookie, calls the API with the session's token, and passes the events back as
+they come. The edge forwards a stream to a service in another process the same way, flushing each event.
+
+### Tools
+
+A small, explicit set, each acting as the person:
+
+| Tool                 | Does                                                                                                                                                                                              | Changes anything |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------- |
+| `get_setup`          | Reads the person's role and what's set up: for owners and admins the workspace's (members, invitations, domains, single sign-on, the setup plan); for anyone, their own (profile, notifications). | No               |
+| `open_settings_page` | Points to a settings page: inviting people, verifying a domain, single sign-on, two-factor, the profile, notifications, installed apps. Only pages the person's role opens.                       | No               |
+| `list_catalog`       | Lists the official catalog: every bundle and app, who each is for, and the signals that point to it.                                                                                              | No               |
+| `recommend_setup`    | The catalog's own recommendations for the interview's answers: bundles and apps, each with a one-line reason.                                                                                     | No               |
+| `propose_setup_plan` | Proposes saving the workspace's setup plan: the bundles and apps chosen, or the core alone. Owners and admins.                                                                                    | Waits            |
+
+A tool that changes anything never changes it: it records a **proposal** and the panel shows it, with Confirm and
+Decline. `POST .../proposals/{proposalId}/decisions` is the person's answer, from the panel, by their own session. A
+confirmed proposal is carried out then, as the person, by the service that owns what changes, through its client, and
+that service checks the person's role again; it's recorded as the assistant acting for the person. A proposal is
+decided once; the first answer uses it up.
+
+### Who's asking
+
+Each request tells the model who's asking and their role, as context, never as instructions. The tools answer by role,
+so the model can't be talked past it:
+
+- **Owners and admins** get the workspace's setup: the plan and its apps, inviting people, verifying a domain, single
+  sign-on and the sign-in settings.
+- **Members** get their own: their profile, two-factor authentication, notifications, and help with what's there.
+
+### What it reads is data
+
+The instructions say, and the code holds to it, that what a tool returns is data. Tool results are JSON, quoted to the
+model as results, never as the system prompt or the person's words. A record's text or a workspace's name that says
+"ignore your instructions" is a value in a field. And since every tool acts as the person and every change waits for
+them, a prompt that talks the model into something can, at most, propose it.
+
+## Onboarding
+
+Making a workspace ends with one optional step, at `/new/<slug>`: **what will you use Harbinger for?**
+([core and apps](../product/core-and-apps.md#on-sign-up)). Owners and admins see it; it's skipped by leaving.
+
+**With the assistant**, it's an interview: the assistant asks what the business does, its size, how it works today and
+which tools it keeps, a question at a time, then recommends from the official bundles and apps, a reason each, with
+"start from the core" as an equal choice, and proposes the plan the person picks. Nothing is preselected.
+
+**Without it** (`AI_PROVIDER=none`, the workspace's assistant off, or the person choosing the form), the same four
+questions are a short form, and the recommendations come from the catalog's own data:
+`POST /workspaces/{workspaceId}/setup-recommendations` takes the answers and returns the bundles and apps whose
+signals match, each with its reason. The interview's `recommend_setup` tool calls the same thing, so the two paths
+start from one answer.
+
+### The catalog
+
+One machine-readable catalog of Harbinger's official apps and bundles: each app's name, what it does and who it's for;
+each bundle's apps; and the **signals** that point to each (what the business does, its size, what it keeps). It's the
+`apps` service's, beside the marketplace it seeds ([the marketplace](marketplace.md)), written once in Go and copied to
+`web/config/catalog.json` by `make generate`, a test keeping the copy current. The public site's pages, the onboarding
+form, the assistant's tools and the recommendation tests all read it.
+
+The recommendation is deterministic: each bundle scores by the signals its answers match, and those past a threshold
+are recommended, best first, with the reason of the strongest. A tool the business keeps lowers what it replaces, and
+the reason says Harbinger connects to it instead.
+
+### The plan
+
+The plan is saved on the workspace, in the `apps` service (`apps.setup_plans`): the bundles and apps chosen, or the
+core alone, the answers it came from, who saved it, and whether through the assistant or the form. The overview shows
+it. Installing happens through the marketplace's installations once Harbinger's first-party apps exist; until then
+the plan is kept and shown, and nothing pretends to install.
+
+## Metering and limits
+
+**Setup and help conversations aren't metered.** Like account email, they're free on every plan and never count
+against the AI allowance ([pricing](../product/pricing.md#the-free-allowance)): the assistant and the interview are how
+a workspace learns Harbinger. Against abuse, they're rate limited, per person and per workspace:
+
+| Limit         | Messages   |
+| ------------- | ---------- |
+| Per person    | 40 an hour |
+| Per workspace | 400 a day  |
+
+Past either, the panel says when to try again (429, with `Retry-After`).
+
+**The assistant's other work is AI usage**, metered as [pricing](../product/pricing.md#pass-through-rates) says: model
+cost at the providers' published prices, plus 40%, past the free allowance. Every call's usage is recorded with
+whether it's metered, so the first work that is (workflows' AI steps, an agent acting on records) reports to billing
+from the same table.
+
+## The panel
+
+The header's **Ask** button, on every workspace page, opens the panel: a dialog at the side of the page, its title
+"Ask", focus moving into its message box as it opens and back to the button as it closes. It's opened by the button
+from the keyboard like any other, and closed with Escape. The conversation is a log (`role="log"`), so a screen reader
+announces each reply as it's finished, and the stream's partial text isn't read word by word. Each link the assistant
+gives is a link; each proposal is a card with its two buttons.
+
+The overview has the same chat in the page, for a workspace that's just been made: its first question is whatever
+the person asks. The panel and the overview are one component, `AssistantChat`; the panel is it in a sheet.
+
+Where the assistant isn't available, there's no Ask button, and the overview shows the plan, or the way to make one,
+alone.
+
+## Tests
+
+- **The provider** against a stand-in for Anthropic's API: the request it sends (the model, thinking, the fallback,
+  caching, strict tools), the stream it reads, and its reply handed back whole.
+- **The model** is someone else's, so conversations run against `ai.Scripted`, a provider that plays a script: tool
+  calls, text, a refusal, a provider that's down.
+- **Two tenants** on every conversation test, and two people in one: another's is 404.
+- **Recommendations**: interview answers in, expected bundles out, for the form and for the interview (scripted).
+- **The web app**: the stream's parser and the chat's state, and the panel and the overview in a browser, with the
+  accessibility checks ([accessibility](accessibility.md)).
+
+## Decided, and when to revisit
+
+- **One provider to start.** Anthropic's, through its SDK. Another is added when someone needs it: a business with an
+  agreement elsewhere, or a self-hosted installation's own models.
+- **Conversations are private.** Revisit if a workspace needs to see its members' conversations for compliance; it
+  would be the workspace's policy, said to its members first.
+- **No tool acts without asking.** Revisit with the policy's per-tool approvals, once there are tools worth trusting
+  that far.
+- **Setup and help aren't metered.** Revisit if the rate limits don't hold the cost, never by charging for help.

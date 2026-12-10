@@ -37,6 +37,10 @@ envelope is one document sent for signature through Harbinger's own [signing](un
 however many people sign it. Signing has no per-seat fee, and every signer, the audit trail, templates and the API are
 included; only envelopes past the allowance are metered.
 
+Setup and help conversations with the assistant ([Ask](../engineering/assistant.md)) are free too: getting a workspace
+set up, and asking how Harbinger works, are free on every plan, never count against the AI allowance, and keep working
+past Free's ceiling. They're rate limited per person and per workspace, against abuse, never metered.
+
 ## The plans
 
 ### Free
@@ -111,7 +115,8 @@ no fee per vehicle.
 ### Pass-through rates
 
 - **AI**: $1.40 per $1 of model cost, at the providers' published prices, past the $0.50 free taste. Shown as dollar
-  credits.
+  credits. Setup and help conversations with the assistant are never metered
+  ([the free allowance](#the-free-allowance)).
 - **Notification email**, past the 1k allowance: $1.00 per 1,000 up to 100k, $0.80 up to 1M, $0.65 past that.
 
 ### Rates follow cost

@@ -377,8 +377,19 @@ What we hold ourselves to, so parity is real rather than claimed:
 ### On sign-up
 
 A new workspace has the core, and nothing installed. Making it ends with one optional step: **what will you use
-Harbinger for?** It offers a handful of starting bundles, by what the business does, and "start from the core" beside
+Harbinger for?** It's an interview: a few questions (what the business does, its size, how it works today, which tools
+it keeps), then the starting bundles and apps that fit, each with a one-line reason, and "start from the core" beside
 them as an equal choice. Nothing is preselected, and skipping it is starting from the core.
+
+Where the workspace has the assistant, the assistant asks the questions, a conversation rather than a form, and
+proposes the plan the person picks for them to confirm. Where it doesn't (an installation without a model provider, a
+workspace whose owners turned AI off, or a person who'd rather), the same questions are a short form, and the
+recommendations come from the official catalog's own data: who each bundle and app is for, and the signals that point
+to it. Both start from the same recommendations ([the assistant](../engineering/assistant.md#onboarding)).
+
+The plan is saved on the workspace and shown on its overview. Once Harbinger's first-party apps are installable, the
+plan installs through the marketplace like any installation; until then it's kept and shown, and nothing pretends to
+install.
 
 A workspace that starts from the core isn't empty: custom objects, pipelines, views, tasks, forms, workflows and
 reports are all there. Its home says what the core does and offers the marketplace.

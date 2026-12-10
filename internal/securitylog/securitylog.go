@@ -123,6 +123,10 @@ const (
 	WebhookUpdated       = "workspace.webhook.updated"
 	WebhookDeleted       = "workspace.webhook.deleted"
 	WebhookSecretRotated = "workspace.webhook.secret_rotated"
+	// AssistantTurnedOn and AssistantTurnedOff are a workspace's owner turning the assistant on or off for its
+	// members: off, nothing of the workspace is sent to a model provider.
+	AssistantTurnedOn  = "workspace.assistant.turned_on"
+	AssistantTurnedOff = "workspace.assistant.turned_off"
 
 	// SSOSignedIn is a person signing in through a workspace's single sign-on, and SSORefused one refused there once
 	// the provider named them (an address not at the workspace's verified domains, or not proven): in their own log.

@@ -57,6 +57,8 @@ kill_timeout = 15
   # Billing (docs/engineering/billing.md): none until the environment's Stripe account, its webhook endpoint and its
   # keys exist. Then stripe, with STRIPE_SECRET_KEY and STRIPE_WEBHOOK_SECRET set as secrets.
   BILLING_PROVIDER = "none"
+  # The assistant's models (docs/engineering/assistant.md): Anthropic's, with ANTHROPIC_API_KEY set as a secret.
+  AI_PROVIDER = "anthropic"
   # Resend sends it (RESEND_API_KEY, a secret), from a domain verified there.
   MAIL_FROM = "Harbinger <hey@useharbinger.dev>"
   # Every email's footer ends with who makes Harbinger.

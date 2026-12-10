@@ -205,6 +205,7 @@ var takes = map[string]string{
 	"SUDO_GATE_AUDIENCE": "the audience the proxy's assertions are for: the console's, as the proxy names it",
 	"SUDO_GATE_KEYS_URL": "where the keys signing the proxy's assertions are, a JSON Web Key Set, such as " +
 		"https://proxy.example.com/keys",
+	"AI_PROVIDER": "none, for no assistant and the onboarding's questions as a form, or anthropic",
 	"ENCRYPTION_KEY": "the keys secrets are sealed with at rest, comma-separated name:base64, each 32 random " +
 		"bytes (openssl rand -base64 32), the first sealing and the rest only opening, such as k1:<base64>",
 }
