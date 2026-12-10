@@ -54,9 +54,13 @@ One Go module at the root; one pnpm workspace over `web/*`.
   default, remote when `<NAME>_URL` is set), never as Go functions, even in one process
   ([how services talk](docs/engineering/architecture.md#how-services-talk-to-each-other)).
 - **Migrations are forward-only and safe to run beside the old code** (expand, then contract, a deploy apart). They run
-  before the code that needs them, as Fly's release command.
+  before the code that needs them, as Fly's release command. A new one is named for the UTC time it was written,
+  `YYYYMMDDHHMMSS_name.sql` (`make migration IN=services/<name> NAME=<what_it_does>`), never the next number, and may
+  land, and apply, before or after one written later.
 - **API responses**: bare JSON, snake_case fields, times in UTC (RFC 3339), empty lists `[]`. Every error is
-  `{"message": …, "errors": {field: [...]}}` (`internal/httpapi`). Paths are plural, kebab-case nouns.
+  `{"message": …, "errors": {field: [...]}}` (`internal/httpapi`). Paths are plural, kebab-case nouns, flat, with no
+  app in them. Each top-level resource name is given out once, to one service, in `internal/httpapi/resources.go`;
+  the API won't start with an operation under a name that isn't its service's own.
 - **Writes are offline-ready**: a create takes a client-made TypeID, every write an `Idempotency-Key`, every record a
   `version` (its `ETag`; `If-Match` is 412), every object a changes feed with tombstones (deletes are soft), and each
   object is append-only or mergeable ([offline-ready writes](docs/engineering/architecture.md#offline-ready-writes)).

@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/flagon-io/harbinger/internal/auth"
+	"github.com/flagon-io/harbinger/internal/databasetest"
 	"github.com/flagon-io/harbinger/internal/seed"
 	"github.com/flagon-io/harbinger/internal/storagetest"
 	"github.com/flagon-io/harbinger/services/exports"
@@ -44,7 +45,11 @@ func TestWorkspaceImportOfRecords(t *testing.T) {
 		"Alice": {{Workspace: acme, Role: auth.RoleOwner}, {Workspace: initech, Role: auth.RoleOwner}},
 		"Bob":   {{Workspace: globex, Role: auth.RoleOwner}},
 	})
-	// Sales answers only where Pipeline is installed: Alice installs it in both her workspaces, as an owner would.
+	// Sales answers only where Pipeline is installed: Harbinger's apps are published, as harbinger migrate does, rather
+	// than left to whichever test happened to publish them first, then Alice installs it in both her workspaces.
+	if err := a.p.apps.Publish(t.Context(), databasetest.Open(t, sources()...)); err != nil {
+		t.Fatalf("publishing Harbinger's apps: %v", err)
+	}
 	owner := []seed.Account{{ID: ps["Alice"].ID, Memberships: []seed.Membership{
 		{Workspace: acme, Role: auth.RoleOwner}, {Workspace: initech, Role: auth.RoleOwner}}}}
 	if err := a.p.apps.Installs([]seed.Install{{Workspace: acme, Slug: "pipeline"}, {Workspace: initech,

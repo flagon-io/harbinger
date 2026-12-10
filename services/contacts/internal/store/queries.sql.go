@@ -524,6 +524,42 @@ func (q *Queries) SaveContact(ctx context.Context, arg SaveContactParams) (Conta
 	return i, err
 }
 
+const seedContact = `-- name: SeedContact :execrows
+INSERT INTO contacts.contacts AS c (id, kind, name, title, create_digest)
+VALUES ($1, $2, $3, $4, $5)
+ON CONFLICT (tenant_id, id) DO UPDATE
+SET kind = EXCLUDED.kind, name = EXCLUDED.name, title = EXCLUDED.title, organization_id = NULL, website = NULL,
+    owner_id = NULL, custom_fields = '{}', deleted_at = NULL, updated_by = NULL, version = c.version + 1,
+    updated_at = now(), change_xid = pg_current_xact_id()
+WHERE $6::boolean
+`
+
+type SeedContactParams struct {
+	ID           uuid.UUID
+	Kind         string
+	Name         string
+	Title        *string
+	CreateDigest []byte
+	Reset        bool
+}
+
+// A seeded contact (internal/seed), as written: made when it's missing; with reset, put back over whatever was changed
+// since, out of the trash. Otherwise nothing changes, and no row is affected.
+func (q *Queries) SeedContact(ctx context.Context, arg SeedContactParams) (int64, error) {
+	result, err := q.db.Exec(ctx, seedContact,
+		arg.ID,
+		arg.Kind,
+		arg.Name,
+		arg.Title,
+		arg.CreateDigest,
+		arg.Reset,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const trashContact = `-- name: TrashContact :one
 UPDATE contacts.contacts
 SET deleted_at = now(), updated_by = $1, version = version + 1, updated_at = now(),

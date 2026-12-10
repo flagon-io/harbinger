@@ -211,19 +211,19 @@ export const opened = "data-popup-open:bg-sidebar-accent data-popup-open:text-si
 export function WorkspaceHeader({
   workspace,
   account,
-  ask,
+  commands,
 }: {
   workspace: ReactNode;
   account: ReactNode;
-  /** The Ask button, where the workspace's members have the assistant. */
-  ask?: ReactNode;
+  /** Search, which opens the command palette, and the Ask button, where the workspace's members have the assistant. */
+  commands?: ReactNode;
 }) {
   const slug = useWorkspaceSlug();
   const pathname = usePathname();
   const settings = navHref(slug, settingsNav.path);
   const inSettings = pathname === settings || pathname.startsWith(`${settings}/`);
   return (
-    <PageBar account={account} actions={ask}>
+    <PageBar account={account} actions={commands}>
       {inSettings ? (
         <WorkspaceSettingsCrumbs workspace={workspace} />
       ) : (

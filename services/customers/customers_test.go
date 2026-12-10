@@ -122,15 +122,28 @@ func TestCustomers(t *testing.T) {
 	// Places, with their addresses as entered, tidied.
 	var site customers.Place
 	a.post(tenant, "/customers/"+acct.ID.String()+"/places",
-		`{"label":"Main office","address":{"country":"US","lines":["  1550 Market St ","","Suite 200"],"locality":"Denver","region":"CO","postal_code":"80202"},"notes":"Ring at the side door."}`, &site)
-	if site.Address.Country != "US" || len(site.Address.Lines) != 2 || site.Address.Lines[0] != "1550 Market St" {
+		`{"label":"Main office","address":{"country":"US","lines":["  1550 Market St ","","Suite 200"],"locality":"Denver","region":"CO","postal_code":"80202"},"point":{"latitude":39.7392004,"longitude":-104.9903},"notes":"Ring at the side door."}`, &site)
+	if site.Address.Country != "US" || len(site.Address.Lines) != 2 || site.Address.Lines[0] != "1550 Market St" ||
+		site.Point == nil || site.Point.Longitude != -104.9903 || site.Point.Latitude != 39.7392 {
 		t.Errorf("place %+v", site)
 	}
 	rec := a.do(tenant, http.MethodPatch, "/customers/"+acct.ID.String()+"/places/"+site.ID.String(), `{"notes":null}`)
 	var moved customers.Place
 	decode(t, rec, &moved)
-	if rec.Code != http.StatusOK || moved.Notes != nil || moved.Version != 2 || moved.Label != "Main office" {
+	if rec.Code != http.StatusOK || moved.Notes != nil || moved.Version != 2 || moved.Label != "Main office" ||
+		moved.Point == nil {
 		t.Errorf("PATCH place: %d %+v", rec.Code, moved)
+	}
+	// A point off the earth is 422; null clears it.
+	rec = a.do(tenant, http.MethodPatch, "/customers/"+acct.ID.String()+"/places/"+site.ID.String(),
+		`{"point":{"latitude":95,"longitude":-104.99}}`)
+	if rec.Code != http.StatusUnprocessableEntity {
+		t.Errorf("a latitude of 95: %d %s", rec.Code, rec.Body)
+	}
+	rec = a.do(tenant, http.MethodPatch, "/customers/"+acct.ID.String()+"/places/"+site.ID.String(), `{"point":null}`)
+	decode(t, rec, &moved)
+	if rec.Code != http.StatusOK || moved.Point != nil || moved.Version != 3 {
+		t.Errorf("clearing the point: %d %+v", rec.Code, moved)
 	}
 	// A place is found only under its own customer.
 	if rec := a.do(tenant, http.MethodGet, "/customers/"+home.ID.String()+"/places/"+site.ID.String(), ""); rec.Code != http.StatusNotFound {

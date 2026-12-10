@@ -18,10 +18,18 @@ It's never hosted or deployed: the API doesn't wire it, and no environment has i
 ## Making a service from it
 
 1. Copy the directory to `services/<name>`, and rename the package, `Name`, the schema in the migrations, queries and
-   `schema.sql`, and the table.
+   `schema.sql`, and the table. Its migrations are new, so each is named for the UTC time it's written, never
+   numbered as this one's first ones are: make each with `make migration IN=services/<name> NAME=<what_it_does>` and
+   copy in what it needs (a test refuses a new numbered migration).
 2. Run `make generate`.
 3. Add it to the hosted services in [`cmd/harbinger/main.go`](../../cmd/harbinger/main.go). Its operations appear in
    the API's OpenAPI document, and the docs' reference, on their own.
+4. Name whose it is: add it to its app's `Services` in
+   [`services/apps/catalog_data.go`](../apps/catalog_data.go), or, if it knows no domain, to the core's in
+   [`services/apps/owners.go`](../apps/owners.go), then run `make generate` for `.github/CODEOWNERS`. Every service is
+   one app's or the core's, and `cmd/harbinger`'s `TestOwnership` fails until it is
+   ([apps own their parts](../../docs/engineering/architecture.md#apps-own-their-parts)). Its pages go in the app's
+   route group, `web/app/app/[workspace]/(workspace)/(<app>)/`.
 
 A tenant-owned table always has `tenant_id`, row-level security enabled and forced, and a policy:
 `harbinger migrate` refuses to finish otherwise. The policy reads the tenant as
@@ -38,7 +46,11 @@ workspace, or an ID that isn't one) before the operation runs. A route outside a
 query in it is refused.
 
 1. Put the path under `/workspaces/{workspaceId}/`, and embed `httpapi.InWorkspace` in the operation's input, which
-   declares that parameter.
+   declares that parameter. The path is flat, with no app or service in it (`/workspaces/{workspaceId}/notes`), and
+   its top-level name is given to the service in
+   [`internal/httpapi/resources.go`](../../internal/httpapi/resources.go), once: the API won't start with an
+   operation under a name that isn't the service's own, another service's included. A sub-resource
+   (`/notes/{noteId}/revisions`) is the parent's, and needs no line.
 2. Declare `Security: auth.SessionOnly()`, or `auth.User(...)` with the scopes a personal access token needs
    (`internal/scope`, adding one with the first operation that checks it): only a member acts in a workspace, and the
    API won't start otherwise.
@@ -67,8 +79,9 @@ Never `OFFSET`: rows added while someone pages would shift every page after, and
 A POST that creates takes an `Idempotency-Key` ([`internal/idempotency`](../../internal/idempotency/idempotency.go)),
 as `POST /workspaces/{workspaceId}/notes` does:
 
-1. Copy [`migrations/00003_idempotency_keys.sql`](migrations/00003_idempotency_keys.sql), renaming the schema: the
-   service's own `idempotency_keys` table. Where the writes belong to no tenant yet, drop `tenant_id` and the policy,
+1. Copy [`migrations/00003_idempotency_keys.sql`](migrations/00003_idempotency_keys.sql) into a new migration
+   (`make migration IN=services/<name> NAME=idempotency_keys`), renaming the schema: the service's own
+   `idempotency_keys` table. Where the writes belong to no tenant yet, drop `tenant_id` and the policy,
    as [`services/tenants`](../tenants/migrations/00003_idempotency_keys.sql)' does.
 2. Make the service's keys, `idempotency.New(pool, Name)`, and register the operation through `keys.Accept(api, op)`.
 3. In the transaction of the write, call `idempotency.Claim(ctx, tx)` before writing, and return its error.
