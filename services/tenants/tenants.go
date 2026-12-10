@@ -23,6 +23,8 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/flagon-io/harbinger/internal/auth"
+	"github.com/flagon-io/harbinger/internal/events"
+	tenantsclient "github.com/flagon-io/harbinger/services/tenants/client"
 
 	"github.com/flagon-io/harbinger/internal/database"
 	"github.com/flagon-io/harbinger/internal/entitlements"
@@ -51,6 +53,8 @@ type Service struct {
 	keys *idempotency.Keys
 	// box is its outbox (outbox.go): invitations' emails, sent after the commit.
 	box *outbox.Box
+	// events is its log: what it records, relayed, and read by followers through its client.
+	events *events.Log
 	// people is identity's client: who members are, and the addresses a person has verified.
 	people *client.Client
 	// apps is apps' client: told when someone leaves a workspace, so no app grant of theirs reaches it again.
@@ -85,6 +89,7 @@ type Service struct {
 func New(pool *pgxpool.Pool) *Service {
 	s := &Service{pool: pool, keys: idempotency.New(pool, Name), oidc: defaultOIDC()}
 	s.box = s.newOutbox()
+	s.events = events.NewLog(pool, Name, tenantsclient.EventTypes()...)
 	return s
 }
 
@@ -299,7 +304,13 @@ func (s *Service) createWorkspace(ctx context.Context, in *createWorkspaceInput)
 			Plan: string(plan), PlanStatus: string(status)}); err != nil {
 			return err
 		}
-		return q.AddMember(ctx, store.AddMemberParams{UserID: user, Role: string(auth.RoleOwner)})
+		if err := q.AddMember(ctx, store.AddMemberParams{UserID: user, Role: string(auth.RoleOwner)}); err != nil {
+			return err
+		}
+		if err := s.workspaceEvent(ctx, tx, tenantsclient.WorkspaceCreated, w); err != nil {
+			return err
+		}
+		return s.memberAdded(ctx, tx, user, string(auth.RoleOwner), tenantsclient.ViaCreated)
 	})
 	if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok && pgErr.ConstraintName == "workspaces_slug_key" {
 		return nil, slugTaken()

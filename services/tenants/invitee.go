@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/flagon-io/harbinger/internal/auth"
+	tenantsclient "github.com/flagon-io/harbinger/services/tenants/client"
 
 	"github.com/flagon-io/harbinger/internal/database"
 	"github.com/flagon-io/harbinger/internal/httpapi"
@@ -177,6 +178,9 @@ func (s *Service) acceptInvitation(ctx context.Context, in *myInvitationInput) (
 				}
 			}
 			if err := q.AddMember(ctx, store.AddMemberParams{UserID: user, Role: inv.Role}); err != nil {
+				return err
+			}
+			if err := s.memberAdded(ctx, tx, user, inv.Role, tenantsclient.ViaInvitation); err != nil {
 				return err
 			}
 		} else {

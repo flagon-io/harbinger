@@ -17,6 +17,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/httpapi"
 	"github.com/flagon-io/harbinger/internal/securitylog"
 	"github.com/flagon-io/harbinger/internal/typeid"
+	tenantsclient "github.com/flagon-io/harbinger/services/tenants/client"
 	"github.com/flagon-io/harbinger/services/tenants/internal/store"
 )
 
@@ -144,6 +145,11 @@ func (s *Service) updateWorkspace(ctx context.Context, in *updateWorkspaceInput)
 			}
 			if err := record(ctx, tx, m.Workspace, securitylog.Event{Action: securitylog.SlugChanged,
 				User: user}); err != nil {
+				return err
+			}
+		}
+		if after.Name != before.Name || after.Slug != before.Slug {
+			if err := s.workspaceEvent(ctx, tx, tenantsclient.WorkspaceUpdated, after); err != nil {
 				return err
 			}
 		}

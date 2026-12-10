@@ -68,6 +68,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/credential"
 	"github.com/flagon-io/harbinger/internal/database"
 	"github.com/flagon-io/harbinger/internal/errortracking"
+	"github.com/flagon-io/harbinger/internal/events"
 	"github.com/flagon-io/harbinger/internal/export"
 	"github.com/flagon-io/harbinger/internal/mail"
 	"github.com/flagon-io/harbinger/internal/metering"
@@ -382,6 +383,9 @@ func (p platform) internal(names []string) map[string]http.Handler {
 // tracker (nil: nowhere).
 func run(ctx context.Context, log *slog.Logger, cfg config.Config, sel config.Selection, in config.Internal,
 	p platform, tracker *errortracking.Tracker) error {
+	if _, err := registerEvents(p.hosting(sel.Services)); err != nil {
+		return err
+	}
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	type listener struct {
@@ -550,6 +554,20 @@ func openPools(ctx context.Context, getenv func(string) string, env config.Env, 
 		ps[name] = pool
 	}
 	return ps, nil
+}
+
+// registerEvents registers every type of event the hosted services record, refusing what isn't sound: a type
+// declared twice, outside its producer's namespaces, or public without a scope in the catalog.
+func registerEvents(svcs []service.Service) (*events.Registry, error) {
+	r := events.NewRegistry()
+	for _, svc := range svcs {
+		if p, ok := svc.(service.Producer); ok {
+			if err := r.Register(svc.Name(), p.EventNamespaces(), p.EventLog().Types()...); err != nil {
+				return nil, fmt.Errorf("registering %s's events: %w", svc.Name(), err)
+			}
+		}
+	}
+	return r, nil
 }
 
 // directs are the app role's connections straight to Postgres, by pool as pools names them, for what needs a session

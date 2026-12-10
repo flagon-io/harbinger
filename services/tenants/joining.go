@@ -288,6 +288,9 @@ func (s *Service) join(ctx context.Context, user, workspace uuid.UUID) (store.Te
 		if err := q.AddMember(ctx, store.AddMemberParams{UserID: user, Role: role}); err != nil {
 			return err
 		}
+		if err := s.memberAdded(ctx, tx, user, role, tenantsclient.ViaDomain); err != nil {
+			return err
+		}
 		subjects := map[string]uuid.UUID{"domain_id": d.ID, "member_id": user}
 		if err := record(ctx, tx, workspace, securitylog.Event{Action: securitylog.MemberJoined, User: user,
 			Subjects: subjects}, user); err != nil {
