@@ -3,6 +3,7 @@ package connectors
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 	"strings"
@@ -246,4 +247,47 @@ func (m *microsoft) Contacts(ctx context.Context, access, page string) ([]Extern
 		out = append(out, ec)
 	}
 	return out, res.NextLink, nil
+}
+
+// graphSubscription is a change notification subscription as Microsoft Graph speaks of it.
+type graphSubscription struct {
+	ID                 string `json:"id,omitempty"`
+	ChangeType         string `json:"changeType,omitempty"`
+	NotificationURL    string `json:"notificationUrl,omitempty"`
+	Resource           string `json:"resource,omitempty"`
+	ExpirationDateTime string `json:"expirationDateTime,omitempty"`
+	ClientState        string `json:"clientState,omitempty"`
+}
+
+// graphLongest is the longest Graph keeps a subscription to Outlook events: 4,230 minutes, a little under three days.
+const graphLongest = 4230 * time.Minute
+
+// Watch subscribes to the account's events. Graph first checks the address answers, posting it a validation token
+// to send back, before it answers here.
+func (m *microsoft) Watch(ctx context.Context, access, address, token string, until time.Time) (Channel, error) {
+	if longest := time.Now().Add(graphLongest - time.Minute); until.After(longest) {
+		until = longest
+	}
+	body := graphSubscription{ChangeType: "created,updated,deleted", NotificationURL: address, Resource: "me/events",
+		ExpirationDateTime: until.UTC().Format(time.RFC3339), ClientState: token}
+	var res graphSubscription
+	if err := m.doJSON(ctx, access, http.MethodPost, m.urls.Graph+"/subscriptions", "Microsoft Graph", nil, body,
+		&res); err != nil {
+		return Channel{}, err
+	}
+	expires, err := time.Parse(time.RFC3339Nano, res.ExpirationDateTime)
+	if err != nil || res.ID == "" {
+		return Channel{}, fmt.Errorf("Microsoft Graph's subscription: %w", errMalformed)
+	}
+	return Channel{ID: res.ID, Expires: expires.UTC()}, nil
+}
+
+// Unwatch deletes the subscription.
+func (m *microsoft) Unwatch(ctx context.Context, access string, ch Channel) error {
+	err := m.doJSON(ctx, access, http.MethodDelete, m.urls.Graph+"/subscriptions/"+url.PathEscape(ch.ID),
+		"Microsoft Graph", nil, nil, nil)
+	if errors.Is(err, ErrNotFound) {
+		return nil
+	}
+	return err
 }

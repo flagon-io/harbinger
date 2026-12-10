@@ -80,6 +80,10 @@ type ConnectorsConnection struct {
 	CreatedAt            time.Time
 	UpdatedAt            time.Time
 	DeletedAt            *time.Time
+	ChannelID            *string
+	ChannelResource      *string
+	ChannelTokenHash     []byte
+	ChannelExpiresAt     *time.Time
 }
 
 type ConnectorsConnectionRequest struct {

@@ -985,9 +985,10 @@ func serve(ctx context.Context, getenv func(string) string, args []string, setDe
 	p.ai.WithProvider(modelProvider(models))
 	// Workspace exports are built into the same bucket, under exports/: without one, asking for an export answers 503.
 	p.exports.WithBucket(bucket).WithLayout(layout)
-	// Every provider sends a person back to the app's /connections/callback, which hands the code to the API.
+	// Every provider sends a person back to the app's /connections/callback, which hands the code to the API, and
+	// tells the API's public address when a connected calendar changes.
 	p.connectors.WithConnectors(connecting).WithTestProviders(connecting.TestProviders).
-		WithRedirectURI(cfg.Sites.AppURL("/connections/callback"))
+		WithRedirectURI(cfg.Sites.AppURL("/connections/callback")).WithNotifications(cfg.PublicURL)
 	remote := make([]string, 0, len(in.URLs))
 	for name := range in.URLs {
 		remote = append(remote, name)

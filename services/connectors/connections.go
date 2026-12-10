@@ -159,6 +159,7 @@ type Connection struct {
 	Health        string              `json:"health" enum:"working,failing,reconnect,disconnected" doc:"How it stands: working; failing, its last sync or test having failed (last_error says why); reconnect, the other system no longer accepting its access; disconnected, a tombstone." example:"working"`
 	LastSuccessAt *time.Time          `json:"last_success_at" nullable:"true" doc:"When it last worked, in UTC; null if it never has." example:"2026-12-10T09:30:00Z"`
 	LastSyncedAt  *time.Time          `json:"last_synced_at" nullable:"true" doc:"When it last synced, for a calendar; null otherwise." example:"2026-12-10T09:30:00Z"`
+	NotifiedUntil *time.Time          `json:"notified_until" nullable:"true" doc:"For a calendar the other system tells us about as it changes, so it syncs within seconds: until when, renewed a day before. Null for one read every few minutes alone." example:"2026-12-17T09:30:00Z"`
 	LastError     *string             `json:"last_error" nullable:"true" doc:"Why it last failed and what to do, in plain words, while it's failing; null when it's working." example:"Google Calendar couldn't be reached. It's tried again shortly."`
 	LastErrorAt   *time.Time          `json:"last_error_at" nullable:"true" doc:"When it last failed, while it's failing." example:"2026-12-10T09:30:00Z"`
 	LastTest      *ConnectionTest     `json:"last_test,omitempty" required:"false" doc:"Its last test, step by step; left out if it hasn't been tested."`
@@ -176,7 +177,7 @@ func toConnection(r conn) Connection {
 	out := Connection{ID: typeid.ConnectionID(r.ID), Connector: r.Connector, ConnectorName: c.Name,
 		Capability: c.Capability, Owner: OwnerWorkspace, ConnectedBy: typeid.UserID(r.ConnectedBy),
 		AccountEmail: r.AccountEmail, Scopes: append([]string{}, r.Scopes...), LastSuccessAt: utcp(r.LastSuccessAt),
-		LastSyncedAt: utcp(r.LastSyncedAt), LastError: r.LastError, LastErrorAt: utcp(r.LastErrorAt),
+		LastSyncedAt: utcp(r.LastSyncedAt), NotifiedUntil: utcp(r.ChannelExpiresAt), LastError: r.LastError, LastErrorAt: utcp(r.LastErrorAt),
 		Version: r.Version, CreatedAt: r.CreatedAt.UTC(), UpdatedAt: r.UpdatedAt.UTC(), DeletedAt: utcp(r.DeletedAt)}
 	if r.UserID != nil {
 		u := typeid.UserID(*r.UserID)
@@ -663,6 +664,7 @@ func (s *Service) deleteConnection(ctx context.Context, in *deleteInput) (*struc
 	id := in.ConnectionID.UUID()
 	var refresh, access string
 	var c Connector
+	var ch Channel
 	gone := false
 	err = s.inTenant(ctx, m.Workspace, func(tx pgx.Tx, q *store.Queries) error {
 		if err := idempotencyClaim(ctx, tx); err != nil {
@@ -693,6 +695,9 @@ func (s *Service) deleteConnection(ctx context.Context, in *deleteInput) (*struc
 		c, _ = connectorBySlug(r.Connector)
 		refresh, _ = s.open(m.Workspace, id, purposeRefresh, r.SealedRefreshToken)
 		access, _ = s.open(m.Workspace, id, purposeAccess, r.SealedAccessToken)
+		if r.ChannelID != nil {
+			ch = channelOf(r)
+		}
 		if _, err := q.Tombstone(ctx, id); err != nil {
 			return err
 		}
@@ -712,7 +717,11 @@ func (s *Service) deleteConnection(ctx context.Context, in *deleteInput) (*struc
 	if err != nil || gone {
 		return nil, err
 	}
-	// Revoked once it's forgotten, so a failure here never keeps a connection someone asked to end.
+	// Its notifications ended, then its access revoked, once it's forgotten, so a failure here never keeps a
+	// connection someone asked to end.
+	if ch.ID != "" {
+		s.unwatch(ctx, c, access, ch)
+	}
 	token := refresh
 	if token == "" {
 		token = access

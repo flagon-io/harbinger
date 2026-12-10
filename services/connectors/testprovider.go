@@ -58,6 +58,8 @@ const testBase = "https://test-provider.invalid"
 func NewTestProvider() Provider {
 	f := fake.New(fake.Account{ID: "test-account", Email: "test.person@example.com"})
 	f.Seed = seed
+	// Its notifications go out over the network, to the API's public address, as a provider's would.
+	f.Notifier = httpClient
 	return newTestProvider(f)
 }
 
