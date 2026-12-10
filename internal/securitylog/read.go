@@ -99,6 +99,7 @@ func (r *Reader) Register(api huma.API) {
 		Description: "What happened in the workspace, newest first: invitations, members joining, leaving and " +
 			"changing role, its settings, its plan, apps granted it. Each says who acted, by name where they can " +
 			"be named, and the IDs of what it was done to. For its owners: anyone else in it is 403. " + filters,
+		Extensions: httpapi.Tool(),
 	}, r.listWorkspace)
 	r.registerOperators(api, filters)
 }

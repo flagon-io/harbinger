@@ -40,6 +40,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/export"
 	"github.com/flagon-io/harbinger/internal/httpapi"
 	"github.com/flagon-io/harbinger/internal/idempotency"
+	"github.com/flagon-io/harbinger/internal/scope"
 	"github.com/flagon-io/harbinger/internal/tenancy"
 	"github.com/flagon-io/harbinger/internal/typeid"
 	contactsclient "github.com/flagon-io/harbinger/services/contacts/client"
@@ -102,8 +103,17 @@ func (s *Service) Register(api huma.API) {
 		Description: "The accounts the workspace bills, each held by a person or an organization, with its places " +
 			"and the contacts who act for it."})
 	tags := []string{"Customers"}
-	sec := auth.SessionOnly()
-	reg := func(op huma.Operation) huma.Operation { op.Tags, op.Security = tags, sec; return op }
+	// Reads take customers:read and writes customers:write; each is an MCP tool, but for the changes feeds.
+	reg := func(op huma.Operation) huma.Operation {
+		op.Tags, op.Security, op.Extensions = tags, auth.User(scope.CustomersWrite), httpapi.Tool()
+		if op.Method == http.MethodGet {
+			op.Security = auth.User(scope.CustomersRead)
+		}
+		if strings.HasSuffix(op.Path, "/changes") {
+			op.Extensions = httpapi.NotTool(httpapi.ChangesFeed)
+		}
+		return op
+	}
 	writes := func(op huma.Operation) huma.Operation { return s.keys.Accept(api, reg(op)) }
 
 	huma.Register(api, writes(huma.Operation{

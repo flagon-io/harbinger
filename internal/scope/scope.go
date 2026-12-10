@@ -78,6 +78,18 @@ const (
 	ExportsWrite = "exports:write"
 	// LegalHoldsRead reads a workspace's legal holds. Placing and releasing one take a session: no token does.
 	LegalHoldsRead = "legal-holds:read"
+	// ContactsRead and ContactsWrite are a workspace's contacts (services/contacts), CustomersRead and
+	// CustomersWrite its customers with their places and roles (services/customers), and DealsRead and DealsWrite
+	// the Sales app's deals and the pipelines they move through (services/sales).
+	ContactsRead   = "contacts:read"
+	ContactsWrite  = "contacts:write"
+	CustomersRead  = "customers:read"
+	CustomersWrite = "customers:write"
+	DealsRead      = "deals:read"
+	DealsWrite     = "deals:write"
+	// AppToolsWrite calls the tools installed apps add to a workspace (services/apps): each also needs the scopes it
+	// names, and runs in the app, outside Harbinger.
+	AppToolsWrite = "app-tools:write"
 	// CatalogItemsRead and CatalogItemsWrite are a workspace's catalog: the services and products it sells
 	// (services/catalog).
 	CatalogItemsRead  = "catalog-items:read"
@@ -133,6 +145,20 @@ var catalog = []Scope{
 		Kinds: tokens},
 	{Name: LegalHoldsRead, Description: "Read a workspace's legal holds, in force and released, if you own it.",
 		Level: LevelWorkspace, Kinds: tokens},
+	{Name: ContactsRead, Description: "Read a workspace's contacts: people and organizations, with their emails and " +
+		"phones.", Level: LevelWorkspace, Kinds: tokens},
+	{Name: ContactsWrite, Description: "Add, change and delete a workspace's contacts.", Level: LevelWorkspace,
+		Kinds: tokens},
+	{Name: CustomersRead, Description: "Read a workspace's customers, with their places and the contacts in their " +
+		"roles.", Level: LevelWorkspace, Kinds: tokens},
+	{Name: CustomersWrite, Description: "Add, change and delete a workspace's customers, their places and roles.",
+		Level: LevelWorkspace, Kinds: tokens},
+	{Name: DealsRead, Description: "Read the deals in a workspace's sales pipelines, and the pipelines.",
+		Level: LevelWorkspace, Kinds: tokens},
+	{Name: DealsWrite, Description: "Add, move, change and delete deals, and a workspace's sales pipelines.",
+		Level: LevelWorkspace, Kinds: tokens},
+	{Name: AppToolsWrite, Description: "Call the tools of apps installed on a workspace, each within the scopes it " +
+		"needs: the app runs it, on its own servers, and is told who asked.", Level: LevelWorkspace, Kinds: tokens},
 	{Name: CatalogItemsRead, Description: "Read a workspace's catalog: its services and products and their prices.",
 		Level: LevelWorkspace, Kinds: workspaceTokens},
 	{Name: CatalogItemsWrite, Description: "Add and change the services and products in a workspace's catalog, " +

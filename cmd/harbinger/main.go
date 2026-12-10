@@ -72,6 +72,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/events"
 	"github.com/flagon-io/harbinger/internal/export"
 	"github.com/flagon-io/harbinger/internal/mail"
+	"github.com/flagon-io/harbinger/internal/mcp"
 	"github.com/flagon-io/harbinger/internal/metering"
 	"github.com/flagon-io/harbinger/internal/migrate"
 	"github.com/flagon-io/harbinger/internal/purge"
@@ -83,6 +84,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/server"
 	"github.com/flagon-io/harbinger/internal/service"
 	"github.com/flagon-io/harbinger/internal/servicetoken"
+	"github.com/flagon-io/harbinger/internal/signing"
 	"github.com/flagon-io/harbinger/internal/storage"
 	"github.com/flagon-io/harbinger/internal/sudogate"
 	"github.com/flagon-io/harbinger/internal/typeid"
@@ -191,7 +193,7 @@ func newPlatformOn(ps pools, sender mail.Sender, pwned identity.PwnedPasswords, 
 	sealing := secretbox.Ephemeral()
 	p := platform{identity: identity.New(ps.of("identity"), sender, pwned),
 		tenants:  tenants.New(ps.of("tenants")).WithSecrets(sealing),
-		webhooks: webhooks.New(ps.of("webhooks")).WithSecrets(sealing), apps: apps.New(ps.of("apps")),
+		webhooks: webhooks.New(ps.of("webhooks")).WithSecrets(sealing), apps: apps.New(ps.of("apps")).WithSigner(signing.New(sealing)),
 		billing:  billing.New(ps.of("billing")),
 		ai:       ai.New(ps.of("ai")),
 		contacts: contacts.New(ps.of("contacts")), customers: customers.New(ps.of("customers")),
@@ -307,7 +309,30 @@ func (p platform) edge() server.Edge {
 	return server.Edge{Credentials: credentials{identity: p.identityClient, apps: p.appsClient,
 		tenants: p.tenantsClient},
 		Workspaces: p.tenantsClient, SignOns: p.identityClient, Apps: p.appsClient, Limits: p.limits, Usage: p.usage,
-		Remotes: remotes, Gate: p.gate, Confirmations: p.identityClient}
+		Remotes: remotes, Gate: p.gate, Confirmations: p.identityClient, Reach: p.reach}
+}
+
+// reach is what's on where an MCP token reaches (mcp.Reach), for tools/list: the workspaces its person is in that its
+// grant reaches, as tenants says, and in them, as apps says, the apps on and the tools installed apps add.
+func (p platform) reach(ctx context.Context, pr auth.Principal) (mcp.Reached, error) {
+	in, err := p.tenantsClient.UserWorkspaces(ctx, pr.User)
+	if err != nil {
+		return mcp.Reached{}, err
+	}
+	reached := slices.DeleteFunc(in, func(ws uuid.UUID) bool { return !pr.InWorkspace(ws) })
+	if len(reached) == 0 {
+		return mcp.Reached{}, nil
+	}
+	r, err := p.appsClient.ToolReach(ctx, reached)
+	if err != nil {
+		return mcp.Reached{}, err
+	}
+	out := mcp.Reached{Apps: r.Apps}
+	for _, t := range r.Tools {
+		out.Tools = append(out.Tools, mcp.AppTool{App: t.App, AppName: t.AppName, Name: t.Name,
+			Description: t.Description, InputSchema: t.InputSchema, Scopes: t.Scopes})
+	}
+	return out, nil
 }
 
 // teller is apps' way to email a person, and to say who people are (apps.Teller): the identity client. Everything apps
@@ -965,10 +990,11 @@ func serve(ctx context.Context, getenv func(string) string, args []string, setDe
 	if cfg.InternalToken == "" && cfg.Env == config.EnvLocal {
 		cfg.InternalToken = config.LocalInternalToken
 	}
-	// The keys secrets are sealed with at rest (single sign-on's client secrets, webhooks' signing secrets): required
-	// outside local wherever the tenants or the webhooks service runs, which seal and open them. Never printed.
+	// The keys secrets are sealed with at rest (single sign-on's client secrets, webhooks' signing secrets), which the
+	// keys signing calls to apps' tools derive from: required outside local wherever the tenants, the webhooks or the apps
+	// service runs. Never printed.
 	var secrets *secretbox.Keys
-	if sel.Hosts("tenants") || sel.Hosts("webhooks") {
+	if sel.Hosts("tenants") || sel.Hosts("webhooks") || sel.Hosts("apps") {
 		if secrets, err = secretbox.FromEnv(getenv, cfg.Env); err != nil {
 			return err
 		}
@@ -1048,6 +1074,7 @@ func serve(ctx context.Context, getenv func(string) string, args []string, setDe
 	if secrets != nil {
 		p.tenants.WithSecrets(secrets)
 		p.webhooks.WithSecrets(secrets)
+		p.apps.WithSigner(signing.New(secrets))
 	}
 	// Each connection proving itself by its own key publishes its public half under the API's own URL, as each
 	// workspace's SCIM endpoint is; SAML's service providers are each workspace's under the app's /sso/saml.
@@ -1198,13 +1225,13 @@ func serviceTokenKey(args []string, out io.Writer) error {
 		return errors.New("usage: harbinger service-token-key <file>: the signing key goes into the file, the " +
 			"public key to stdout")
 	}
-	signing, public := servicetoken.NewKey()
+	key, public := servicetoken.NewKey()
 	// The operator's own path, on their own machine: where they asked for the key to go.
 	f, err := os.OpenFile(args[0], os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600) //nolint:gosec // the operator's path
 	if err != nil {
 		return err
 	}
-	if _, err := fmt.Fprintf(f, "%s=%s\n", servicetoken.SigningKeySetting, signing); err != nil {
+	if _, err := fmt.Fprintf(f, "%s=%s\n", servicetoken.SigningKeySetting, key); err != nil {
 		_ = f.Close()
 		return err
 	}

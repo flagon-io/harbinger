@@ -42,6 +42,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/export"
 	"github.com/flagon-io/harbinger/internal/httpapi"
 	"github.com/flagon-io/harbinger/internal/idempotency"
+	"github.com/flagon-io/harbinger/internal/scope"
 	"github.com/flagon-io/harbinger/internal/tenancy"
 	"github.com/flagon-io/harbinger/internal/typeid"
 	contactsclient "github.com/flagon-io/harbinger/services/contacts/client"
@@ -96,8 +97,10 @@ func (s *Service) Register(api huma.API) {
 	api.OpenAPI().Tags = append(api.OpenAPI().Tags, &huma.Tag{Name: "Contacts",
 		Description: "Everyone the workspace talks to: people and organizations, with their emails, phones and owner."})
 	tags := []string{"Contacts"}
+	read, write := auth.User(scope.ContactsRead), auth.User(scope.ContactsWrite)
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
-		OperationID: "create-contact", Method: http.MethodPost, Path: contacts, Tags: tags, Security: auth.SessionOnly(),
+		OperationID: "create-contact", Method: http.MethodPost, Path: contacts, Tags: tags, Security: write,
+		Extensions:    httpapi.Tool(),
 		DefaultStatus: http.StatusCreated,
 		Summary:       "Create a contact",
 		Description: "Adds a person or an organization to the workspace's contacts. `kind` is `person` or " +
@@ -108,8 +111,9 @@ func (s *Service) Register(api huma.API) {
 			"that ID is 409. Send an `Idempotency-Key` to retry safely. Answers the contact, its path in `Location`.",
 	}), s.createContact)
 	huma.Register(api, huma.Operation{
-		OperationID: "list-contacts", Method: http.MethodGet, Path: contacts, Tags: tags, Security: auth.SessionOnly(),
-		Summary: "List contacts",
+		OperationID: "list-contacts", Method: http.MethodGet, Path: contacts, Tags: tags, Security: read,
+		Extensions: httpapi.Tool(),
+		Summary:    "List contacts",
 		Description: "The workspace's contacts, by name (A to Z), a page at a time, the next page's URL in `Link`. " +
 			"`q` finds a name containing it or an email address starting with it, case aside; `kind` keeps people " +
 			"or organizations; `organization_id` keeps an organization's people; `id`, repeated, fetches up to 100 " +
@@ -117,22 +121,24 @@ func (s *Service) Register(api huma.API) {
 	}, s.listContacts)
 	huma.Register(api, huma.Operation{
 		OperationID: "list-contact-changes", Method: http.MethodGet, Path: contacts + "/changes", Tags: tags,
-		Security: auth.SessionOnly(),
-		Summary:  "List changes to contacts",
+		Security: read, Extensions: httpapi.NotTool(httpapi.ChangesFeed),
+		Summary: "List changes to contacts",
 		Description: "The changes feed, for keeping a copy in step (an offline app's): every contact created, changed " +
 			"or deleted since `cursor`, at its current version, in the order they were written. A deleted contact " +
 			"comes with `deleted_at` set: remove your copy. Start with no cursor; follow `Link` for the next page, " +
 			"and when a page comes back empty you're caught up: ask the same `Link` again later. Changes nothing.",
 	}, s.contactChanges)
 	huma.Register(api, huma.Operation{
-		OperationID: "get-contact", Method: http.MethodGet, Path: contact, Tags: tags, Security: auth.SessionOnly(),
-		Summary: "Get a contact",
+		OperationID: "get-contact", Method: http.MethodGet, Path: contact, Tags: tags, Security: read,
+		Extensions: httpapi.Tool(),
+		Summary:    "Get a contact",
 		Description: "One of the workspace's contacts, its version in `ETag`. A deleted contact, or another " +
 			"workspace's, is 404. Changes nothing.",
 	}, s.getContact)
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
-		OperationID: "update-contact", Method: http.MethodPatch, Path: contact, Tags: tags, Security: auth.SessionOnly(),
-		Summary: "Update a contact",
+		OperationID: "update-contact", Method: http.MethodPatch, Path: contact, Tags: tags, Security: write,
+		Extensions: httpapi.Tool(),
+		Summary:    "Update a contact",
 		Description: "Changes the contact's fields given, as a merge patch: a field left out stays as it is, and one " +
 			"sent as `null` is cleared (`name` can't be). `emails` and `phones`, when sent, replace the whole list. " +
 			"`kind` never changes. Send the version you last saw in `If-Match` to refuse the change (412) if someone " +
@@ -140,7 +146,7 @@ func (s *Service) Register(api huma.API) {
 	}), s.updateContact)
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "delete-contact", Method: http.MethodDelete, Path: contact, Tags: tags,
-		Security: auth.SessionOnly(), DefaultStatus: http.StatusNoContent,
+		Security: write, Extensions: httpapi.Tool(), DefaultStatus: http.StatusNoContent,
 		Summary: "Delete a contact",
 		Description: "Moves the contact to the trash: it leaves lists and lookups, and the changes feed reports it " +
 			"deleted. Customers and deals that name it keep its ID. Deleting one already deleted, or that never was, " +
