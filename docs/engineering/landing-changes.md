@@ -64,9 +64,17 @@ Left off on purpose, until something changes:
 ## Merge when ready
 
 Work merges as soon as it's ready: reviewed, green and wanted. Independent pull requests go in parallel, in whatever
-order they're done, not one after another in a long serial queue. A queue holds finished work back, piles conflicts up
-and puts several changes on staging at once, which makes a problem harder to find. When one pull request depends on
-another, it waits only for that one.
+order they're done. When one pull request depends on another, it waits only for that one.
+
+**Through the merge queue.** A pull request that's green turns on auto-merge, and enters `main`'s merge queue as
+soon as its own checks pass. The queue tests it on top of `main` and everything queued ahead of it, up to five pull
+requests to a group, and lands the group only if that passes. A pull request that passed against an older `main`
+can't break the newer one, so no pull request needs to be brought up to date to merge, and none is rebased only to
+stay current. A group that fails is taken apart: the pull requests ahead of the failure land, the one that failed
+leaves the queue with its result, and the rest are tested again without it.
+
+**Push only to fix.** Every push to a pull request runs its checks again. Push when its checks fail on its own code
+or it conflicts with `main`, and bring each fix in as one push.
 
 ## The pull request
 
