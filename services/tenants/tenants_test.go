@@ -22,6 +22,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/databasetest"
 	"github.com/flagon-io/harbinger/internal/jobs"
 	"github.com/flagon-io/harbinger/internal/migrate"
+	"github.com/flagon-io/harbinger/internal/outbox"
 	"github.com/flagon-io/harbinger/internal/scope"
 	"github.com/flagon-io/harbinger/internal/securitylog"
 	"github.com/flagon-io/harbinger/internal/server"
@@ -55,8 +56,8 @@ type api struct {
 
 func newAPI(t *testing.T) *api {
 	t.Helper()
-	// Its job queue, its own tables, and the workspace events it writes.
-	pool := databasetest.Open(t, jobs.Migrations(tenants.Name),
+	// Its job queue, its outbox, its own tables, and the workspace events it writes.
+	pool := databasetest.Open(t, jobs.Migrations(tenants.Name), outbox.Migrations(tenants.Name),
 		migrate.Source{Schema: tenants.Name, FS: tenants.New(nil).Migrations()}, securitylog.Source())
 	svc := tenants.New(pool)
 	log := slog.New(slog.DiscardHandler)

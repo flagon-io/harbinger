@@ -28,6 +28,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/databasetest"
 	"github.com/flagon-io/harbinger/internal/mail"
 	"github.com/flagon-io/harbinger/internal/migrate"
+	"github.com/flagon-io/harbinger/internal/outbox"
 	"github.com/flagon-io/harbinger/internal/server"
 	"github.com/flagon-io/harbinger/services/identity"
 )
@@ -152,7 +153,8 @@ func newAPI(t *testing.T) *api {
 func newAPIWith(t *testing.T, cfg config.Config) *api {
 	t.Helper()
 	box := &inbox{}
-	pool := databasetest.Open(t, migrate.Source{Schema: identity.Name, FS: identity.New(nil, nil, identity.PwnedPasswords{}).Migrations()})
+	pool := databasetest.Open(t, outbox.Migrations(identity.Name),
+		migrate.Source{Schema: identity.Name, FS: identity.New(nil, nil, identity.PwnedPasswords{}).Migrations()})
 	fake, pwnedPasswords := newPwned(t, breachedPassword)
 	svc := identity.New(pool, box, pwnedPasswords).WithLayout(mail.PreviewLayout)
 	log := slog.New(slog.DiscardHandler)

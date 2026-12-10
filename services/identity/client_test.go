@@ -16,6 +16,37 @@ import (
 	identityclient "github.com/flagon-io/harbinger/services/identity/client"
 )
 
+// A message is accepted once per idempotency key: a sender delivering the same message again (its outbox's at least
+// once) emails the person once, and another key is another email.
+func TestMessagesAreAcceptedOncePerKey(t *testing.T) {
+	t.Parallel()
+	a := newAPI(t)
+	ada := address("ada")
+	a.askCode(ada)
+	_, s := a.signIn(ada, a.inbox.code(t, ada))
+	c := identityclient.New(rpc.InProcess("identity", a.svc.Internal(), servicetoken.Ephemeral()))
+	m := identityclient.Message{User: typeid.UserID(s.User.ID.UUID()), Category: identityclient.CategorySecurity,
+		Subject: "An app was authorized", Text: "Acme Supply Assistant can now act as you."}
+	before := a.inbox.count(ada)
+	key := uuid.NewV7().String()
+	for range 3 {
+		if err := c.Tell(rpc.WithIdempotencyKey(t.Context(), key), m); err != nil {
+			t.Fatal(err)
+		}
+	}
+	a.svc.Outbox().Wait()
+	if got := a.inbox.count(ada) - before; got != 1 {
+		t.Errorf("the same key three times sent %d, want 1", got)
+	}
+	if err := c.Tell(rpc.WithIdempotencyKey(t.Context(), uuid.NewV7().String()), m); err != nil {
+		t.Fatal(err)
+	}
+	a.svc.Outbox().Wait()
+	if got := a.inbox.count(ada) - before; got != 2 {
+		t.Errorf("another key: %d sent in all, want 2", got)
+	}
+}
+
 // The client proves sessions and tells people as the service does, in process and remotely behind its service token:
 // each of two people's sessions proves them alone, and a message to one reaches their primary address alone.
 func TestClient(t *testing.T) {
@@ -60,7 +91,9 @@ func TestClient(t *testing.T) {
 		m := identityclient.Message{User: typeid.UserID(people[ada].User.ID.UUID()),
 			Category: identityclient.CategorySecurity, Subject: "An app was authorized",
 			Text: "Acme Supply Assistant can now act as you."}
-		if err := c.Tell(t.Context(), m); err != nil || a.inbox.count(ada) != before+1 ||
+		err := c.Tell(t.Context(), m)
+		a.svc.Outbox().Wait() // accepted, then sent: what was sent is read at once
+		if err != nil || a.inbox.count(ada) != before+1 ||
 			a.inbox.last(t, ada).Subject != m.Subject {
 			t.Errorf("%s: telling ada: %v", name, err)
 		}

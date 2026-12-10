@@ -3,7 +3,7 @@ package tenants
 import (
 	"context"
 	"errors"
-	"log/slog"
+	"fmt"
 	"net/http"
 	"strings"
 	"time"
@@ -244,6 +244,9 @@ func (s *Service) createInvitation(ctx context.Context, in *createInvitationInpu
 		if inv, err = q.CreateInvitation(ctx, params); err != nil {
 			return err
 		}
+		if err := s.enqueueInvitation(ctx, tx, inv); err != nil {
+			return err
+		}
 		return record(ctx, tx, m.Workspace, securitylog.Event{Action: securitylog.InvitationCreated, User: user,
 			Subjects: map[string]uuid.UUID{"invitation_id": inv.ID}})
 	})
@@ -257,7 +260,6 @@ func (s *Service) createInvitation(ctx context.Context, in *createInvitationInpu
 	if err != nil {
 		return nil, err
 	}
-	s.send(ctx, w, inv)
 	out, err := s.toInvitations(ctx, inv)
 	if err != nil {
 		return nil, err
@@ -276,15 +278,15 @@ func (s *Service) resendInvitation(ctx context.Context, in *InvitationPath) (*in
 		return nil, err
 	}
 	var inv store.TenantsInvitation
-	var w store.TenantsWorkspace
 	err = s.onInvitation(ctx, m, id, func(tx pgx.Tx, q *store.Queries) (err error) {
 		if err := idempotency.Claim(ctx, tx); err != nil {
 			return err
 		}
-		if w, err = q.CurrentWorkspace(ctx); err != nil {
+		if inv, err = q.ResendInvitation(ctx, id); err != nil {
 			return err
 		}
-		if inv, err = q.ResendInvitation(ctx, id); err != nil {
+		// Its email again: the one waiting, if any, is replaced.
+		if err := s.enqueueInvitation(ctx, tx, inv); err != nil {
 			return err
 		}
 		return record(ctx, tx, m.Workspace, securitylog.Event{Action: securitylog.InvitationSent, User: user,
@@ -293,7 +295,6 @@ func (s *Service) resendInvitation(ctx context.Context, in *InvitationPath) (*in
 	if err != nil {
 		return nil, err
 	}
-	s.send(ctx, w, inv)
 	out, err := s.toInvitations(ctx, inv)
 	if err != nil {
 		return nil, err
@@ -309,6 +310,10 @@ func (s *Service) revokeInvitation(ctx context.Context, in *InvitationPath) (*st
 	id := in.InvitationID.UUID()
 	err = s.onInvitation(ctx, m, id, func(tx pgx.Tx, q *store.Queries) error {
 		if _, err := q.DeleteInvitation(ctx, id); err != nil {
+			return err
+		}
+		// Its email, if it's still waiting, goes with it.
+		if _, err := s.box.Drop(ctx, tx, invitationEmail, invitationKey(id)); err != nil {
 			return err
 		}
 		return record(ctx, tx, m.Workspace, securitylog.Event{Action: securitylog.InvitationRevoked, User: user,
@@ -343,50 +348,48 @@ func (s *Service) onInvitation(ctx context.Context, m auth.Membership, id uuid.U
 // send emails an invitation, unless its address has had its fill today (invitationsToAddress), which no answer
 // reveals. One to an address goes to that address. One to an account goes through identity (client.Tell), as an
 // invitation: to the address its person gets notifications at, unless they've turned invitations off, and counted
-// against their primary address's limit. It's sent once the invitation is kept, and a failure is logged: the
-// invitation stands, to resend.
-func (s *Service) send(ctx context.Context, w store.TenantsWorkspace, inv store.TenantsInvitation) {
+// against their primary address's limit. It's the invitation's email's delivery from the outbox (outbox.go), which
+// retries an error on its schedule; past the address's limit is done, with nothing sent.
+func (s *Service) send(ctx context.Context, w store.TenantsWorkspace, inv store.TenantsInvitation) error {
 	ids := []uuid.UUID{inv.InvitedBy}
 	if inv.UserID != nil {
 		ids = append(ids, *inv.UserID)
 	}
 	people, err := s.peopleByID(ctx, ids)
-	if err == nil {
-		counted := ""
-		if inv.Email != nil {
-			counted = *inv.Email
-		} else if p, ok := people[*inv.UserID]; ok {
-			counted = p.Email
-		}
-		if counted == "" {
-			return
-		}
-		// An address at a domain the workspace has verified is its own to write to: no limit on it. Anyone else's
-		// gets at most 5 a day.
-		if own, err := s.atVerifiedDomain(ctx, w.ID, counted); err != nil {
-			slog.ErrorContext(ctx, "finding an invitation's domain", "error", err.Error())
-			return
-		} else if !own && s.charge(ctx, invitationsToAddress, strings.ToLower(counted)) != nil {
-			return // past the address's limit: nothing more is sent today
-		}
-		inviter := ""
-		if name := people[inv.InvitedBy].Name; name != nil {
-			inviter = *name
-		}
-		e := InvitationEmail{InvitationID: inv.ID, Workspace: w.Name, Role: auth.Role(inv.Role), Inviter: inviter,
-			ExpiresAt: inv.ExpiresAt}
-		if inv.Email != nil {
-			e.To = *inv.Email
-			err = s.mail.Send(ctx, invitationMessage(s.layout, e))
-		} else {
-			m := invitationMessage(s.layout, e) // its To is identity's to fill
-			err = s.people.Tell(ctx, client.Message{User: typeid.UserID(*inv.UserID), Category: client.CategoryInvitations,
-				Subject: m.Subject, Text: m.Text, HTML: m.HTML})
-		}
-	}
 	if err != nil {
-		slog.ErrorContext(ctx, "sending an invitation", "error", err.Error())
+		return err
 	}
+	counted := ""
+	if inv.Email != nil {
+		counted = *inv.Email
+	} else if p, ok := people[*inv.UserID]; ok {
+		counted = p.Email
+	}
+	if counted == "" {
+		return nil
+	}
+	// An address at a domain the workspace has verified is its own to write to: no limit on it. Anyone else's
+	// gets at most 5 a day.
+	own, err := s.atVerifiedDomain(ctx, w.ID, counted)
+	if err != nil {
+		return fmt.Errorf("finding an invitation's domain: %w", err)
+	}
+	if limited := !own && s.charge(ctx, invitationsToAddress, strings.ToLower(counted)) != nil; limited {
+		return nil // past the address's limit: nothing more is sent today
+	}
+	inviter := ""
+	if name := people[inv.InvitedBy].Name; name != nil {
+		inviter = *name
+	}
+	e := InvitationEmail{InvitationID: inv.ID, Workspace: w.Name, Role: auth.Role(inv.Role), Inviter: inviter,
+		ExpiresAt: inv.ExpiresAt}
+	if inv.Email != nil {
+		e.To = *inv.Email
+		return s.mail.Send(ctx, invitationMessage(s.layout, e))
+	}
+	m := invitationMessage(s.layout, e) // its To is identity's to fill
+	return s.people.Tell(ctx, client.Message{User: typeid.UserID(*inv.UserID), Category: client.CategoryInvitations,
+		Subject: m.Subject, Text: m.Text, HTML: m.HTML})
 }
 
 // InvitationEmail is what the email inviting someone says: plain values, so a preview builds it from sample data.
