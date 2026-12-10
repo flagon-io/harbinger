@@ -79,8 +79,11 @@ const apiEnv = {
   STRIPE_SECRET_KEY: "sk_test_a11y_never_reaches_stripe",
   STRIPE_WEBHOOK_SECRET: "whsec_a11y_never_used",
   STRIPE_API_URL: closedPort,
-  // No assistant: nothing here talks to a model.
-  AI_PROVIDER: "none",
+  // The assistant on, so its panel and the overview's chat are scanned: a placeholder key, and the model provider's
+  // API on the closed port, so nothing reaches it. Nothing here sends a message.
+  AI_PROVIDER: "anthropic",
+  ANTHROPIC_API_KEY: "never-reaches-anthropic",
+  ANTHROPIC_BASE_URL: closedPort,
 };
 
 // The install's addresses, which every web app links by: this run's own, so every link leads to what it serves, and its

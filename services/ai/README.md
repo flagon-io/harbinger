@@ -8,8 +8,16 @@ the assistant works, and why: [The assistant](../../docs/engineering/assistant.m
   request, the conversation, the tools), the reply's text streamed out, then the whole turn, with its tool calls and
   what it used. `anthropic.go` is Anthropic's, on its official Go SDK, tested against a stand-in for its API;
   `scripted.go` plays a script, the tests' stand-in for a model.
-- **Its table** (`migrations/`): `ai.policies`, one row a workspace (its `tenant_id`) whose owners changed its policy,
-  under forced row-level security. A workspace without one has the assistant on.
-- **Its operations** (`ai.go`): `GET /workspaces/{workspaceId}/ai-policy`, for any member, and `PUT`, for its owners,
-  to turn the assistant on or off.
+- **Its tables** (`migrations/`), each the tenant's under forced row-level security: `ai.policies`, one row a
+  workspace whose owners changed its policy (without one, the assistant is on); `ai.conversations` and `ai.messages`,
+  each conversation its person's alone, which every query holds to by naming them; `ai.usage`, what each model call
+  used; `ai.limits`, the limits on asking; and `ai.idempotency_keys`.
+- **Its operations**: the policy (`ai.go`), `GET /workspaces/{workspaceId}/ai-policy` for any member and `PUT` for its
+  owners; the conversations (`conversations.go`), started, listed, read and deleted by their person; and a message
+  (`turn.go`), `POST .../conversations/{conversationId}/messages`, whose reply is a stream of server-sent events.
+- **A turn** (`turn.go`) asks the model, runs the tools it asks for (`tools.go`), each input checked against its schema
+  and each answering by the person's role, and asks again, up to `MaxSteps` times. The instructions are
+  `instructions.go`'s; who's asking is the request's context, as data.
+- **Its limits** (`limits.go`): `MessagesPerPerson` an hour and `MessagesPerWorkspace` a day; past either, 429.
+- **What it calls**: the tenants service, through its client, for what's set up in a workspace (`Setups`).
 - **What changes** it records to the security log: `workspace.assistant.turned_on` and `.turned_off`.

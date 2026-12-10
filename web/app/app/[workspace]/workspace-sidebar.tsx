@@ -208,13 +208,22 @@ export const opened = "data-popup-open:bg-sidebar-accent data-popup-open:text-si
 // Harbinger's mark (the way home), the workspace and the page; in its settings, the settings' (WorkspaceSettingsCrumbs).
 // Going between them changes only the breadcrumbs, never your account. workspace is its name and account your account
 // button, each streamed in.
-export function WorkspaceHeader({ workspace, account }: { workspace: ReactNode; account: ReactNode }) {
+export function WorkspaceHeader({
+  workspace,
+  account,
+  ask,
+}: {
+  workspace: ReactNode;
+  account: ReactNode;
+  /** The Ask button, where the workspace's members have the assistant. */
+  ask?: ReactNode;
+}) {
   const slug = useWorkspaceSlug();
   const pathname = usePathname();
   const settings = navHref(slug, settingsNav.path);
   const inSettings = pathname === settings || pathname.startsWith(`${settings}/`);
   return (
-    <PageBar account={account}>
+    <PageBar account={account} actions={ask}>
       {inSettings ? (
         <WorkspaceSettingsCrumbs workspace={workspace} />
       ) : (

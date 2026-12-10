@@ -870,3 +870,17 @@ WHERE tenant_id = current_setting('app.tenant_id')::uuid AND received_at >= now(
   AND (sqlc.narg(after)::uuid IS NULL OR id < sqlc.narg(after)::uuid)
 ORDER BY id DESC
 LIMIT @row_limit;
+
+-- name: Setup :one
+-- What the transaction's workspace has set up, for the assistant to say what's left (internal.go's setupEndpoint):
+-- its name and plan, its people, its domains, and its single sign-on.
+SELECT w.name, w.plan, w.sso_required,
+       (SELECT count(*) FROM tenants.memberships m WHERE m.tenant_id = w.id)::bigint AS members,
+       (SELECT count(*) FROM tenants.invitations i WHERE i.tenant_id = w.id AND i.expires_at > now())::bigint
+         AS open_invitations,
+       (SELECT count(*) FROM tenants.domains d WHERE d.tenant_id = w.id)::bigint AS domains,
+       (SELECT count(*) FROM tenants.domains d WHERE d.tenant_id = w.id AND d.verified_at IS NOT NULL)::bigint
+         AS verified_domains,
+       EXISTS (SELECT 1 FROM tenants.sso_connections c WHERE c.tenant_id = w.id) AS sso_configured
+FROM tenants.workspaces w
+WHERE w.id = tenants.current_tenant();

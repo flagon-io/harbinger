@@ -688,6 +688,8 @@ A prefix is short, lowercase and singular, one per type of resource, and given o
 | `opsession`  | An operator's session in the console, never its token.                      |
 | `confirm`    | A challenge an operator's key answers to confirm one action.                |
 | `note`       | A note, the reference service's.                                            |
+| `conv`       | A person's conversation with the assistant, in a workspace.                 |
+| `msg`        | One message in a conversation with the assistant.                           |
 
 A new type of resource adds its kind and alias in `prefixes.go` and its line in `typeid.Types`, and its line here.
 The web apps check an ID they take from a URL before asking for it

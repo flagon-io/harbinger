@@ -40,6 +40,8 @@ type (
 	ceremony      struct{}
 	opSession     struct{}
 	confirmation  struct{}
+	conversation  struct{}
+	message       struct{}
 )
 
 func (user) prefix() string          { return "user" }
@@ -76,6 +78,8 @@ func (passkey) prefix() string       { return "passkey" }
 func (ceremony) prefix() string      { return "ceremony" }
 func (opSession) prefix() string     { return "opsession" }
 func (confirmation) prefix() string  { return "confirm" }
+func (conversation) prefix() string  { return "conv" }
+func (message) prefix() string       { return "msg" }
 
 // The ID types, one for each kind.
 type (
@@ -147,6 +151,10 @@ type (
 	OperatorSessionID = ID[opSession]
 	// ConfirmationID is an ID starting confirm_.
 	ConfirmationID = ID[confirmation]
+	// ConversationID is an ID starting conv_.
+	ConversationID = ID[conversation]
+	// MessageID is an ID starting msg_.
+	MessageID = ID[message]
 )
 
 // Type is a type of ID: its prefix, and what it identifies.
@@ -191,4 +199,6 @@ var Types = []Type{
 	{"ceremony", "A passkey ceremony waiting for its answer: adding a key, or signing with one."},
 	{"opsession", "An operator's session in the operators' console, never its token."},
 	{"confirm", "A challenge an operator's key signs to confirm one action."},
+	{"conv", "A person's conversation with the assistant, in a workspace."},
+	{"msg", "One message in a conversation with the assistant."},
 }

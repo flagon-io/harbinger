@@ -11,6 +11,7 @@ import { apiCallFields, logsApiCalls } from "./api-log";
 import type { SSOTestResult } from "./connection-checks";
 import { apiOrigin } from "./api-origin";
 import { forwardedClient } from "./client-ip";
+import type { AIPolicy } from "./assistant";
 import { ApiUnavailableError, settle, signedInUser, type Result } from "./result";
 import { withReturnTo } from "./return-to";
 import { SESSION_COOKIE, SESSION_REFUSED_PATH } from "./session";
@@ -391,6 +392,41 @@ export async function apiAs<T>(
   return res;
 }
 
+/**
+ * Calls the API for a stream, as whoever's signed in: the assistant's reply, as server-sent events. The answer is
+ * handed back as it comes, its body unread, for a route handler to pass on; the call's time limit is on its answer
+ * starting, never on the stream, which runs as long as the reply does. null when the API couldn't be reached.
+ */
+export async function apiStream(path: string, body: unknown, signal: AbortSignal): Promise<Response | null> {
+  await connection();
+  const incoming = await incomingHeaders();
+  const token = (await cookies()).get(SESSION_COOKIE)?.value;
+  const headers: Record<string, string> = {
+    Accept: "text/event-stream",
+    "Content-Type": "application/json",
+    ...forwardedClient(incoming, clientSource(process.env), internalToken(process.env)),
+  };
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+  }
+  // Up to 30 seconds for the answer to start; once it has, only the person leaving (signal) ends it.
+  const starting = new AbortController();
+  const timer = setTimeout(() => starting.abort(), 30_000);
+  try {
+    return await fetch(apiOrigin() + path, {
+      method: "POST",
+      headers,
+      body: JSON.stringify(body),
+      cache: "no-store",
+      signal: AbortSignal.any([signal, starting.signal]),
+    });
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 // What a page asks the API for is asked once a request, however many of its parts (layouts, the page, its metadata)
 // need it: each lookup below is wrapped in React's cache(), which lasts the request and no longer. Nothing is kept
 // between requests: every answer depends on who's asking, and is read fresh.
@@ -505,3 +541,6 @@ export const workspaceBySlug = cache(
     workspaceFromList(await workspaceList(), slug) ??
     workspaceFound(await api<Workspace[]>("GET", `/workspaces?slug=${encodeURIComponent(slug)}`), slug),
 );
+
+/** The workspace's AI policy: whether its members have the assistant (lib/assistant.ts). */
+export const aiPolicy = cache((workspaceId: string) => api<AIPolicy>("GET", `/workspaces/${workspaceId}/ai-policy`));

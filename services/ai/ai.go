@@ -21,6 +21,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/auth"
 	"github.com/flagon-io/harbinger/internal/database"
 	"github.com/flagon-io/harbinger/internal/httpapi"
+	"github.com/flagon-io/harbinger/internal/idempotency"
 	"github.com/flagon-io/harbinger/internal/securitylog"
 	"github.com/flagon-io/harbinger/internal/tenancy"
 	"github.com/flagon-io/harbinger/internal/typeid"
@@ -37,10 +38,18 @@ var migrations embed.FS
 type Service struct {
 	pool     *pgxpool.Pool
 	provider Provider
+	setups   Setups
+	keys     *idempotency.Keys
 }
 
 // New returns the service, querying through pool as the app role, with no provider until WithProvider gives it one.
-func New(pool *pgxpool.Pool) *Service { return &Service{pool: pool} }
+func New(pool *pgxpool.Pool) *Service { return &Service{pool: pool, keys: idempotency.New(pool, Name)} }
+
+// WithSetups sets where the assistant reads what's set up in a workspace: the tenants service's client.
+func (s *Service) WithSetups(setups Setups) *Service {
+	s.setups = setups
+	return s
+}
 
 // WithProvider sets who runs the models, or nil for none: the installation has no assistant, and says so.
 func (s *Service) WithProvider(p Provider) *Service {
@@ -84,6 +93,7 @@ func (s *Service) Register(api huma.API) {
 			"else is 403. Turned off, nothing of the workspace is sent to a model provider. Recorded in the " +
 			"workspace's security log.",
 	}, s.setPolicy)
+	s.registerConversations(api, tags)
 }
 
 // policyPath is a workspace's one AI policy.
