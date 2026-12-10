@@ -1,6 +1,6 @@
 ---
 title: Positioning
-description: "What we lead with: Harbinger Cloud first, open source as a plain fact, no gated features, and support by plan."
+description: "The north star, and what we lead with: Harbinger Cloud first, open source as a plain fact, no gated features, and support by plan."
 kind: explanation
 owner: "@syntaqx"
 reviewed: 2026-12-09
@@ -9,6 +9,28 @@ reviewed: 2026-12-09
 Harbinger is a product of Flagon, Inc. People use it in one of two ways: on **Harbinger Cloud**, which Flagon runs, or
 on their own servers, from the open-source repository. We lead with Cloud. Open source is true, stated plainly and easy
 to find, but it isn't the pitch.
+
+## The north star
+
+**Harbinger is the one place a business runs on, so it doesn't need a stack of separate tools.** Every capability in
+it is optional: a business uses what it needs and leaves the rest off. And where a business already uses a tool it
+likes, Harbinger integrates with it rather than asking it to switch, so it gets the best of both.
+
+Every product decision answers to this. Which work Harbinger does itself and which it hands to another tool, and what
+every connector ships, is [replace or integrate](universal-capabilities.md#replace-or-integrate).
+
+### Integrate first; build when it can be immaculate
+
+This is the most important part of the north star, and it's Flagon's own philosophy: quality over quantity, and build
+up, not sideways ([Flagon's values](https://flagon.io/handbook/values)).
+
+Harbinger will cover every category in time. But it ships its own version of something only when that version can be
+exceptional, never a stab at it. Until then, an integration fills the gap: a business can always use a connector for a
+category or a kind of business before Harbinger makes its own.
+
+So the first suites ship first and are made great: the CRM, then field operations. Wider coverage comes as those are
+great and as we have the hands for it. Integrations carry the rest meanwhile, which is why the connector framework comes
+before the breadth. The waves in [Core and apps](core-and-apps.md#sequencing) are an order of intent, not a promise.
 
 ## Cloud first
 

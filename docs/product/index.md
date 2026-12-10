@@ -9,6 +9,10 @@ reviewed: 2026-12-09
 Harbinger is the platform a business runs on, whatever the business. This section is where we work out what that
 means: who it's for, what each module does for them, and what comes first.
 
+Its north star: Harbinger is the one place a business runs on, so it doesn't need a stack of separate tools; every
+capability is optional, and a tool a business already likes is integrated, not replaced
+([the north star](positioning.md#the-north-star)).
+
 ## What goes here
 
 - **Who it's for**: the businesses Harbinger serves, and the people in them.
@@ -18,7 +22,8 @@ means: who it's for, what each module does for them, and what comes first.
 
 ## Pages
 
-- [Positioning](positioning.md): what we lead with, open source as a fact, no gated features, and support by tier.
+- [Positioning](positioning.md): the north star, what we lead with, open source as a fact, no gated features, and
+  support by tier.
 - [Pricing](pricing.md): how Harbinger Cloud is priced, and why.
 - [Universal capabilities](universal-capabilities.md): what the core gives every module, where the line between core
   and module falls, and what to build first.
