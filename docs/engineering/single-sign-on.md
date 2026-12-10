@@ -2,7 +2,7 @@
 title: Verified domains and single sign-on
 description: >-
   How a workspace proves it owns a domain, what that unlocks, and the design for single sign-on by OpenID Connect
-  built on it: the flow, requiring it, testing before requiring, and recovery.
+  built on it: the flow, requiring it, testing before requiring, and recovery; and what identity decides now for later.
 kind: explanation
 owner: "@syntaqx"
 reviewed: 2026-12-09
@@ -71,6 +71,8 @@ alone: no app changes who may sign in to a workspace, whatever it was granted.
 | Inviting addresses at it without the 5-a-day limit on an address                 | Yes. An address at a verified domain, or a name under it, gets every invitation the workspace sends; the workspace's own 50 a day still counts them ([invitations](workspaces.md#invitations)). |
 | Someone with a verified address at it joining without an invitation, as a member | No: [open work](open-work.md#joining-at-a-verified-domain).                                                                                                                                     |
 | Single sign-on, and requiring it                                                 | No: [designed below](#single-sign-on).                                                                                                                                                          |
+| Claiming the accounts at it, as managed accounts                                 | No: [decided below](#managed-accounts).                                                                                                                                                         |
+| Signing its portal's external accounts in on it                                  | No: [decided below](#a-workspaces-own-issuer).                                                                                                                                                  |
 
 **The security log.** `workspace.domain.added`, `workspace.domain.verified`, `workspace.domain.removed`,
 `workspace.domain.check_failed` (a check didn't find its record) and `workspace.domain.unverified` (it stopped being
@@ -208,3 +210,56 @@ its refusals, in theirs.
 - **POST through `internal/fetch`:** the code exchange, and the provider's keys, fetched guarded as documents are.
 - **Tokens under a requirement:** a token reaches the workspace only while its person has a recent single sign-on
   session there, as [above](#requiring-it), for every member.
+
+## Identity as it grows
+
+Decided now, built in the waves named in [Core and apps](../product/core-and-apps.md#sequencing), because each would be
+expensive to change once anyone relies on it.
+
+### Two populations
+
+Identity keeps two kinds of people, and never merges them: **members**, identity's own accounts, who may belong to many
+workspaces; and each workspace's **external accounts**, its customers and partners signing in to its portal, the
+workspace's alone ([people outside the workspace](../product/universal-capabilities.md#people-outside-the-workspace)).
+The same person may be both, as two accounts that know nothing of each other.
+
+### A workspace's own issuer
+
+Each workspace is an OpenID Connect issuer of its own: at its subdomain, or at a verified domain of its own once it
+sets one, with its own signing keys, rotated on the platform's key ring and published at its own JWKS address. Its
+portal signs external accounts in under it, and later [Access](#the-staff-identity-provider) signs its staff in to
+other software under it. It's decided before the first token is issued, since a relying party bakes the issuer in:
+moving it later breaks every one. Apps' OAuth tokens are another thing, opaque, from
+[the API's authorization server](apps.md#the-authorization-server).
+
+Sign-in on a workspace's own hostname is served at the edge, which issues certificates for custom hostnames and puts
+bot and rate-limit controls in front of every sign-in page, as it does for ours.
+
+### Managed accounts
+
+A workspace with a verified domain may claim the accounts at it and govern them, after the managed-users pattern: the
+accounts are created and removed by its identity provider, sign in only through it, and the workspace's owners decide
+what else they may do, such as joining other workspaces.
+
+### Protocols, by maintained libraries
+
+OpenID Connect, SAML and SCIM go through maintained libraries, each checked against its conformance suite in CI; the
+checks above and the decisions about who may sign in stay ours. OpenID Certification is the goal.
+
+### Passkeys and step-up
+
+Two-factor authentication's design includes passkeys and **step-up**: a workspace's policy may ask for a fresh second
+factor before a given action (exporting everything, changing who may sign in, an agent's sensitive writes), answered
+with RFC 9470's challenge as [confirming it's you](architecture.md#requests) already is.
+
+### Pricing
+
+External accounts count only through the meters they already move (records, requests), never a meter per person or
+per monthly active user, and no connection, single sign-on or SCIM, costs anything
+([Pricing](../product/pricing.md#our-promises)).
+
+### The staff identity provider
+
+A workspace as the identity provider for its own staff (an OpenID Connect and SAML provider, SCIM out to other
+software, access reviews, joined to Employees) is **Access**, a first-party app for wave 7, built on the issuer above.
+It isn't core.

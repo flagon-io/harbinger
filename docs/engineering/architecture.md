@@ -323,6 +323,27 @@ A large or regulated tenant can then have a database of its own, and tenants can
   from another list, or with other filters, is 422. No total count.
 - **Shutdown.** On SIGTERM, readiness fails, the listener closes, and requests in flight get 10 seconds to finish.
 
+### Integration platforms
+
+We don't build an integration platform: we publish Harbinger into the common ones, so a business connects it to
+whatever else it runs there. They all expect the same few things of an API, and every service's operations keep to
+them as they arrive:
+
+- **REST hooks.** A subscription is a resource: subscribing is a POST naming the event and a target URL, answering 201
+  with the subscription's ID; a DELETE of it unsubscribes. A target answering 410 Gone stops its deliveries, and the
+  subscription with them. A subscription states when it expires, and is renewed by subscribing again. Deliveries are
+  [the webhooks service's](apps.md#installable-apps), signed as every other.
+- **Sample data per event.** Each event type has a list operation answering recent examples of its payload, real ones
+  where the workspace has them, so a platform can show the fields while someone maps them.
+- **Lists a poller can follow.** Every list can be read newest first, with stable IDs, so a platform polling for new
+  records finds them by the IDs it hasn't seen.
+- **An OAuth 2 app with refresh tokens**, on [the authorization server](apps.md#the-authorization-server), so a
+  connection lasts without a person signing in again.
+- **Fields from the objects' schemas.** A platform asks an object's schema for its fields, so a workspace's custom
+  fields appear in its forms the moment they're made.
+- **Idempotency keys and cursor pagination**, as above, already built.
+- **Batch operations** for creating or changing many records in one request, each item answered on its own.
+
 ## The web apps
 
 All three (www, the app and the docs) are Next.js on the App Router, in one pnpm workspace (`web/*`), with
