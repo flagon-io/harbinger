@@ -6,7 +6,7 @@ app in every way: its own service and schema, and a client ([`client`](client/cl
 
 | What                                              | Where                                                                                             |
 | ------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| Contacts, their emails and phones                 | [`migrations/00001_contacts.sql`](migrations/00001_contacts.sql), under forced row-level security |
+| Contacts, their emails and phones                 | [`migrations/00001_baseline.sql`](migrations/00001_baseline.sql), under forced row-level security |
 | The operations, under `/workspaces/{id}/contacts` | [`contacts.go`](contacts.go)                                                                      |
 | Finding contacts for other services               | [`client`](client/client.go): `Lookup`, by ID, in one workspace                                   |
 | The people holding the demo's customers           | [`seed.go`](seed.go), at the seed's IDs, before Customers seeds the customers                     |

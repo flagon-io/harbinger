@@ -3,8 +3,8 @@
 //
 //   - Its own schema, named after it, built by its own goose migrations (migrations/), embedded here and applied by
 //     `harbinger migrate`, recorded in its own version table.
-//   - Tenant-owned rows under forced row-level security (migrations/00001_notes.sql, its policy as
-//     migrations/00002_tenant_required.sql left it): its queries never name a tenant, and a query run without one
+//   - Tenant-owned rows under forced row-level security (migrations/00001_baseline.sql, its policy as
+//     migrations/00001_baseline.sql left it): its queries never name a tenant, and a query run without one
 //     errors.
 //   - Queries written in SQL and compiled by sqlc (queries.sql into internal/store: make generate).
 //   - Its operations, registered with Huma (package httpapi), which validates their requests and writes the API's
@@ -14,7 +14,7 @@
 //     before one runs. Each acts for the tenant in the request's context (package tenancy), never for the path's ID.
 //     Another tenant's note is 404, never 403: 403 would confirm it exists.
 //   - A create that's safe to retry (package idempotency): it claims the request's Idempotency-Key in the transaction
-//     of its write, in a table of the service's own, its rows the tenant's (migrations/00003_idempotency_keys.sql).
+//     of its write, in a table of the service's own, its rows the tenant's (migrations/00001_baseline.sql).
 //   - A list paginated by cursor (httpapi.Page, httpapi.Paginate) over a keyset query: a page at a time, the next
 //     page's URL in Link.
 //   - Custom fields (docs/engineering/objects-and-fields.md#how-a-service-defines-its-objects): it declares its

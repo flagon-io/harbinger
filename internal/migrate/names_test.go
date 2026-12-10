@@ -10,27 +10,36 @@ import (
 	"time"
 )
 
-// numbered is the last numbered migration of each folder that has them. Every migration since is named for the UTC
-// time it was written (`make migration`), so two branches written side by side never take the same version. These
-// numbers are applied in staging and production, so they stay; nothing new joins them.
+// numbered are the folders whose first migration is numbered, 00001: for most, the baseline that makes their
+// schema. Every migration since is named for the UTC time it was written (`make migration`), so two branches
+// written side by side never take the same version.
 var numbered = map[string]int64{
-	"internal/events/migrations":      1,
-	"internal/export/migrations":      1,
-	"internal/jobs/migrations":        1,
-	"internal/outbox/migrations":      1,
-	"internal/ratelimit/migrations":   1,
-	"internal/securitylog/migrations": 4,
-	"services/ai/migrations":          3,
-	"services/apps/migrations":        13,
-	"services/billing/migrations":     3,
-	"services/contacts/migrations":    2,
-	"services/customers/migrations":   2,
-	"services/example/migrations":     3,
-	"services/exports/migrations":     2,
-	"services/identity/migrations":    12,
-	"services/sales/migrations":       2,
-	"services/tenants/migrations":     20,
-	"services/webhooks/migrations":    6,
+	"internal/events/migrations":             1,
+	"internal/export/migrations":             1,
+	"internal/jobs/migrations":               1,
+	"internal/outbox/migrations":             1,
+	"internal/ratelimit/migrations":          1,
+	"internal/securitylog/migrations":        1,
+	"services/agreements/migrations":         1,
+	"services/ai/migrations":                 1,
+	"services/applicationrecords/migrations": 1,
+	"services/apps/migrations":               1,
+	"services/billing/migrations":            1,
+	"services/catalog/migrations":            1,
+	"services/connectors/migrations":         1,
+	"services/contacts/migrations":           1,
+	"services/customers/migrations":          1,
+	"services/example/migrations":            1,
+	"services/exports/migrations":            1,
+	"services/fieldservice/migrations":       1,
+	"services/identity/migrations":           1,
+	"services/objects/migrations":            1,
+	"services/records/migrations":            1,
+	"services/routing/migrations":            1,
+	"services/sales/migrations":              1,
+	"services/scheduling/migrations":         1,
+	"services/tenants/migrations":            1,
+	"services/webhooks/migrations":           1,
 }
 
 // migrationName is a goose SQL migration's: its version, then its name.
@@ -110,9 +119,8 @@ func TestCheckMigrationName(t *testing.T) {
 		dir, name string
 		ok        bool
 	}{
-		{"services/tenants/migrations", "00001_workspaces.sql", true},
-		{"services/tenants/migrations", "00020_team_versions.sql", true},
-		{"services/tenants/migrations", "00021_next.sql", false},
+		{"services/tenants/migrations", "00001_baseline.sql", true},
+		{"services/tenants/migrations", "00002_next.sql", false},
 		{"services/newservice/migrations", "00001_first.sql", false},
 		{"services/newservice/migrations", "20261210115900_first.sql", true},
 		{"services/tenants/migrations", "20261210115900_things.sql", true},

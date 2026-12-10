@@ -16,7 +16,7 @@ import (
 )
 
 // Each workspace's retention (docs/engineering/compliance.md#retention-and-legal-hold): a daily job,
-// tenants.retention, made with the workspace (a trigger, migrations/00019_legal_holds.sql), which removes its security
+// tenants.retention, made with the workspace (a trigger, migrations/00001_baseline.sql), which removes its security
 // log's entries past their time (internal/retention) unless a legal hold keeps them. A deleted workspace's log outlives
 // it, so the job goes on until that's gone too.
 

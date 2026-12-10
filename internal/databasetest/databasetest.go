@@ -16,6 +16,7 @@ package databasetest
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"os"
 	"strings"
@@ -24,6 +25,7 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/flagon-io/harbinger/internal/database"
@@ -51,7 +53,7 @@ func SuperuserURL() string { return env("HARBINGER_TEST_DATABASE_SUPERUSER_URL",
 func Open(tb testing.TB, sources ...migrate.Source) *pgxpool.Pool {
 	tb.Helper()
 	hold(tb)
-	ctx, cancel := context.WithTimeout(tb.Context(), 30*time.Second)
+	ctx, cancel := context.WithTimeout(tb.Context(), 2*time.Minute)
 	defer cancel()
 	pool, err := database.Open(ctx, AppURL())
 	if err == nil {
@@ -89,11 +91,31 @@ func migrateOnce(ctx context.Context, sources []migrate.Source) error {
 	if migrated[key] {
 		return nil
 	}
-	if err := migrate.Up(ctx, slog.New(slog.DiscardHandler), OwnerURL(), sources); err != nil {
-		return err
+	for {
+		err := migrate.Up(ctx, slog.New(slog.DiscardHandler), OwnerURL(), sources)
+		if err == nil {
+			migrated[key] = true
+			return nil
+		}
+		// Other test binaries migrate the same database side by side, and wait on migrate's lock together: a wait
+		// past migrate.LockTimeout fails, which for a deploy is right, but here only means another package was first.
+		if !lockTimedOut(err) || ctx.Err() != nil {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return err
+		case <-time.After(250 * time.Millisecond):
+		}
 	}
-	migrated[key] = true
-	return nil
+}
+
+// lockTimedOut is whether err is Postgres giving up a wait for a lock (lock_not_available, 55P03).
+func lockTimedOut(err error) bool {
+	if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok {
+		return pgErr.Code == "55P03"
+	}
+	return strings.Contains(err.Error(), "(SQLSTATE 55P03)")
 }
 
 // NewTenant returns a tenant ID no other test uses.
