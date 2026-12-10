@@ -106,12 +106,33 @@ client works offline and catches up:
 
 Each calendar connection is read every five minutes, and at once when connected or asked (`POST .../syncs`, the
 assistant's "sync my calendar"): its main calendar's events from a day ago to 120 days ahead, incrementally after the
-first read. An event that isn't free, declined or cancelled is a busy time for its member. Push notifications are
-the next step (open work); polling with incremental tokens is what runs.
+first read. An event that isn't free, declined or cancelled is a busy time for its member. Where the provider can tell
+us a calendar changed, it's read then too, within seconds ([notifications](#notifications)).
 
 An entry put on a member's calendar is written to each calendar they've connected, when it changes, and taken off a
 calendar it no longer belongs on. A provider asking to slow down (429 or 503 with `Retry-After`) is waited for, as
 long as it said; anything else failing is tried again with backoff, and said in the connection's activity.
+
+### Notifications
+
+A calendar connection asks its provider to notify the API whenever the calendar changes: a Google Calendar watch
+channel on the main calendar's events, or a Microsoft Graph subscription to the member's events. Each is sent to
+`POST /connection-notifications/{connectionId}` on the API's public address (`PUBLIC_URL`), which queues the
+connection's sync, as `POST .../syncs` does; several notifications at once queue one.
+
+- **Proven by a token, not a credential.** The address is public, for the provider to call. Each channel is made with
+  a random token, which the provider sends with every notification (Google's `X-Goog-Channel-Token`, Graph's
+  `clientState`); only its hash is kept. A notification whose channel ID and token aren't the connection's is 404,
+  as is one for a connection that isn't there. Finding the connection's workspace takes a policy of its own: a
+  transaction naming the connection (`app.notified_connection`) sees that one row and nothing else.
+- **Microsoft's validation.** Before Graph makes a subscription it posts a `validationToken` to the address, which is
+  sent back as plain text. Graph names it in camelCase, so the operation reads it itself rather than declaring it.
+- **Renewed before it ends.** Google keeps a channel up to a week; Graph a subscription a little under three days.
+  Each sync makes sure its connection has a channel ending more than a day out: a new one is made, then the old one
+  ended. Disconnecting ends it.
+- **Only faster, never needed.** Providers only send to HTTPS, so an API without an HTTPS `PUBLIC_URL` (local
+  development) makes no channels. A channel the provider won't make is logged and left. Either way, every calendar is
+  still read every five minutes. A connection says which in `notified_until`: when its channel ends, or null.
 
 ### Contacts import
 
@@ -136,7 +157,9 @@ what to fix, or is skipped once an earlier one failed. Its summary is a sentence
   Sample answers shaped like the providers' documented examples go through our parsers.
 - **The fake provider** (`services/connectors/fake`) speaks both protocols from one account store: OAuth with PKCE,
   codes spent once and bound to their challenge, refresh and revocation; sync tokens and delta links that answer 410
-  after a reset; cancelled and `@removed` events; and injected 429s with `Retry-After` and 5xx. The integration tests
+  after a reset; cancelled and `@removed` events; notification channels that only take HTTPS addresses, a Graph
+  subscription made only once its address sends the validation token back, and notifications sent as each provider
+  sends them; and injected 429s with `Retry-After` and 5xx. The integration tests
   run the whole cycle against it over HTTP, for each protocol, on real Postgres with two workspaces.
 - **The test provider** is the same fake, in process, for people: `CONNECTORS_TEST_PROVIDERS`, on locally, on staging
   by its config, and refused in production.

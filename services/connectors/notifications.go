@@ -134,9 +134,9 @@ func (in *notificationInput) Resolve(ctx huma.Context) []error {
 	if len(in.validation) > maxValidation {
 		tooLong("query.validationToken")
 	}
-	for name, max := range map[string]int{"X-Goog-Channel-ID": 255, "X-Goog-Channel-Token": 256,
+	for name, longest := range map[string]int{"X-Goog-Channel-ID": 255, "X-Goog-Channel-Token": 256,
 		"X-Goog-Resource-State": 32} {
-		if len(ctx.Header(name)) > max {
+		if len(ctx.Header(name)) > longest {
 			tooLong("header." + name)
 		}
 	}
@@ -177,7 +177,7 @@ func (s *Service) registerNotifications(api huma.API) {
 		DefaultStatus: http.StatusAccepted,
 		// Graph's validationToken isn't a parameter of ours (Resolve reads it), so the parameters are checked there.
 		SkipValidateParams: true,
-		Summary:       "Receive a calendar's change notification",
+		Summary:            "Receive a calendar's change notification",
 		Description: "Where a connected calendar's provider says the calendar changed, at the address the connection " +
 			"gave it: the connection's calendar is read at once, as asking for a sync does. Public, for the provider to " +
 			"call, and proven by the channel's token each notification carries (Google Calendar's " +

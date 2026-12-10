@@ -79,13 +79,13 @@ func TestCalendarNotifications(t *testing.T) {
 			// Anyone else's notification: refused, and nothing queued.
 			address := srv.URL + "/connection-notifications/" + conn.ID.String()
 			for name, req := range map[string]*http.Request{
-				"google, a wrong token": googleNotification(t, address, "chan", "not-the-token"),
+				"google, a wrong token": googleNotification(t, address, "not-the-token"),
 				"graph, a wrong token": graphNotification(t, address,
 					`{"value":[{"subscriptionId":"sub","clientState":"not-the-token","changeType":"updated"}]}`),
 				"no such connection": googleNotification(t,
-					srv.URL+"/connection-notifications/"+typeid.ConnectionID(uuid.NewV7()).String(), "chan", "t"),
+					srv.URL+"/connection-notifications/"+typeid.ConnectionID(uuid.NewV7()).String(), "t"),
 				"not a connection's ID": googleNotification(t,
-					srv.URL+"/connection-notifications/"+typeid.UserID(pat).String(), "chan", "t"),
+					srv.URL+"/connection-notifications/"+typeid.UserID(pat).String(), "t"),
 			} {
 				res, err := srv.Client().Do(req)
 				if err != nil {
@@ -120,7 +120,7 @@ func TestCalendarNotifications(t *testing.T) {
 			case connector == "google-calendar" && res.StatusCode != http.StatusNotFound:
 				t.Errorf("validation of a Google channel: %d", res.StatusCode)
 			}
-			unknown := googleNotification(t, address+"?colour=red", "chan", "t")
+			unknown := googleNotification(t, address+"?colour=red", "t")
 			if res, err = srv.Client().Do(unknown); err != nil {
 				t.Fatal(err)
 			}
@@ -180,13 +180,13 @@ func TestCalendarWithoutNotifications(t *testing.T) {
 	}
 }
 
-func googleNotification(t *testing.T, address, channel, token string) *http.Request {
+func googleNotification(t *testing.T, address, token string) *http.Request {
 	t.Helper()
 	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, address, http.NoBody)
 	if err != nil {
 		t.Fatal(err)
 	}
-	req.Header.Set("X-Goog-Channel-ID", channel)
+	req.Header.Set("X-Goog-Channel-ID", "chan")
 	req.Header.Set("X-Goog-Channel-Token", token)
 	req.Header.Set("X-Goog-Resource-State", "exists")
 	return req
@@ -201,4 +201,3 @@ func graphNotification(t *testing.T, address, body string) *http.Request {
 	req.Header.Set("Content-Type", "application/json")
 	return req
 }
-

@@ -478,17 +478,6 @@ the page follows its next link once a workspace has more than a page of them.
 
 **Waits on:** nothing; it's small.
 
-### Calendar push notifications
-
-Calendar sync reads every five minutes with incremental tokens ([connectors](connectors.md#calendar-sync)). Push makes it
-seconds: Google's watch channels on the events collection and Graph's change notifications on the member's events, each
-to an endpoint of the API's that checks the channel's token (Google) or answers the validation token and checks the
-client state (Graph), then queues the connection's sync. Channels and subscriptions expire (days), so each is renewed
-by a periodic job before it does, and polling stays as the fallback. The fake provider gains both, with their
-validation, for the tests.
-
-**Waits on:** nothing.
-
 ### Contacts and Scheduling on the connectors
 
 The connectors expose the seams: Scheduling asks `connectors/client` for members' busy times and puts its bookings on
