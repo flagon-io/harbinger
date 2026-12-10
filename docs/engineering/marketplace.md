@@ -530,8 +530,9 @@ third app's as a draft so the review queue has something in it, and Harbinger ve
 
 Seeded workspaces also have Harbinger's own apps installed where `seed.Installs` names them, each with what it
 requires, as a seeded owner adding it would: Northwind Supply has Pipeline (`pipeline`), installed by Sam Rivera, so
-selling is tried there. Either mode installs one that's missing and never removes one, which would take what the
-workspace keeps in it.
+selling is tried there; the demo has Field service (`field-service`), installed by Avery, so its jobs and dispatch
+board show. Either mode installs one that's missing and never removes one, which would take what the workspace keeps
+in it.
 
 ## Phasing
 

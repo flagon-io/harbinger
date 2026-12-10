@@ -14,7 +14,7 @@ needs Customers, the Catalog and Scheduling. Hosted by the API (`cmd/harbinger`)
 | Their status                            | [`status.go`](status.go)                                                       |
 | Calls from other services (Invoicing)   | [`internal.go`](internal.go), through [`client`](client/client.go)             |
 | The demo's jobs                         | [`seed.go`](seed.go), from [`internal/seed`](../../internal/seed/demo_work.go) |
-| Tables, under forced row-level security | [`migrations/00001_jobs.sql`](migrations/00001_jobs.sql)                       |
+| Tables, under forced row-level security | [`migrations/20261210190342_jobs.sql`](migrations/20261210190342_jobs.sql)     |
 
 ## The API
 

@@ -176,10 +176,6 @@ book, and open slots. Left for after its first use:
 catalog, a technician and a visit booked through Scheduling, the status from new to done, a dispatch board and a
 week of demo jobs. Left for after its first use:
 
-- **Gated on installation**: it's registered as an installable app, but its operations and pages answer in every
-  workspace until the first-party apps' install gate (`httpapi.App`) lands; then its operations take
-  `httpapi.App("field-service")`, its nav entries show only where it's installed, and the demo installs it through
-  the normal install path.
 - **Invoicing**: a done job's lines are ready through the client (`Jobs`); making the invoice is Invoicing's.
 - **The visit in the feed**: a visit moved in Scheduling alone shows in the bookings' feed, not the jobs'; a job's
   feed entry carries the visit as it is when read.
@@ -190,8 +186,11 @@ week of demo jobs. Left for after its first use:
   around today.
 - **Recorded times on every write**: only status changes keep `Harbinger-Recorded-At` today.
 - **Permissions**: any member may change any job, until object permissions land.
+- **Its part of a workspace's export and import**
+  ([the seam](import-and-export.md#the-seam), `services/fieldservice/export.go` and `import.go`): a workspace's export
+  leaves its jobs out until it has one.
 
-**Waits on:** the first-party apps' install gate, Invoicing, routing, inventory, objects and fields.
+**Waits on:** Invoicing, routing, inventory, objects and fields.
 
 ### The enterprise hooks
 

@@ -188,15 +188,15 @@ run anywhere but local, test and staging.
 
 Each seed has a plain name and one purpose (`runSeed` in [`cmd/harbinger`](../../cmd/harbinger/main.go) lists them):
 
-| Seed          | What it's for                                                                                                                           |
-| ------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| accounts      | The seeded people to sign in as, one for each situation worth trying, and their workspaces                                              |
-| owners        | The Harbinger workspace's and the demo's real owners, the people `SEED_WORKSPACE_OWNERS` names                                          |
-| apps          | Harbinger's own app and a developer's, installed and asked for                                                                          |
-| demo          | A sample recurring home-services company, for walkthroughs ([`demo.go`](../../internal/seed/demo.go))                                   |
-| demo catalog  | What the demo sells: four services and three products, in US dollars ([`demo_work.go`](../../internal/seed/demo_work.go))               |
-| demo schedule | The demo's four technicians, bookable weekdays 8:00 to 17:00 in Delaware's zone, and their jobs' visits                                 |
-| demo jobs     | A week of jobs around the day it's seeded: done, under way and scheduled, three a day for each technician, and six new ones to dispatch |
+| Seed          | What it's for                                                                                                                               |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| accounts      | The seeded people to sign in as, one for each situation worth trying, and their workspaces                                                  |
+| owners        | The Harbinger workspace's and the demo's real owners, the people `SEED_WORKSPACE_OWNERS` names                                              |
+| apps          | Harbinger's own app and a developer's, installed and asked for, and Harbinger's apps the seeded workspaces have (Field service on the demo) |
+| demo          | A sample recurring home-services company, for walkthroughs ([`demo.go`](../../internal/seed/demo.go))                                       |
+| demo catalog  | What the demo sells: four services and three products, in US dollars ([`demo_work.go`](../../internal/seed/demo_work.go))                   |
+| demo schedule | The demo's four technicians, bookable weekdays 8:00 to 17:00 in Delaware's zone, and their jobs' visits                                     |
+| demo jobs     | A week of jobs around the day it's seeded: done, under way and scheduled, three a day for each technician, and six new ones to dispatch     |
 
 The demo is its own workspace, **Demo: recurring home services (sample data)** (`demo-home-services`), marked as
 sample data (the workspace's `sample_data`, which only seeding sets), so the app shows a "Sample data" badge beside
