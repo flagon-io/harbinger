@@ -198,6 +198,23 @@ come, with the platform pieces they need:
 
 **Waits on:** the batch endpoint and merge rules in the platform, which every service's records will share.
 
+### Routes, the rest
+
+[Routing](../../services/routing/README.md) plans a territory's day and assigns it. Still to come:
+
+- **Moving the recurring book onto route days.** A territory's route days don't yet move an agreement's visits: an
+  action that proposes, for each agreement in a territory, the route day nearest its current weekday, and changes the
+  agreements' recurrence once the office accepts.
+- **Balancing the week.** Spreading a territory's agreements across its route days and technicians by hours, not only
+  by day, through the engine's vehicle capacities.
+- **Time windows.** A customer's window ("mornings only") on the agreement, passed to the engine as the stop's window.
+- **The map.** The day view lists each route's stops in order; drawing the routes and a territory's area on a map
+  needs a map tile provider behind a connector.
+- **Re-planning a started day.** Planning again re-orders every scheduled visit; once a technician starts, keep the
+  visits behind them and plan only what's left, from where they are.
+
+**Waits on:** the map needs a tile provider; the rest can start now.
+
 ## Platform
 
 What [Universal capabilities](../product/universal-capabilities.md) found the core needs before its first app.
