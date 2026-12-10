@@ -15,7 +15,7 @@ export const metadata: Metadata = { title: "Workspace settings" };
 // The workspace itself: its name and address, editable by those whose role allows it and shown to everyone else, and
 // what can't be undone: leaving it, and, for its owners, deleting it. For its members only (MembersOnly, inside the
 // page, so its loading.tsx stands in while that's asked).
-export default function GeneralPage({ params }: PageProps<"/[workspace]/settings">) {
+export default function GeneralPage({ params }: PageProps<"/[workspace]/settings/profile">) {
   const slug = params.then((p) => p.workspace);
   return (
     <MembersOnly slug={slug}>

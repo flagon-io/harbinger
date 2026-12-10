@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeftIcon, CreditCardIcon, SlidersHorizontalIcon, type LucideIcon } from "lucide-react";
+import { ChevronLeftIcon } from "lucide-react";
 import Link from "next/link";
 import { useParams, usePathname } from "next/navigation";
 import type { ReactNode } from "react";
@@ -15,8 +15,6 @@ import {
 } from "@harbinger/ui/components/ui/breadcrumb";
 import { Separator } from "@harbinger/ui/components/ui/separator";
 import {
-  SidebarGroup,
-  SidebarGroupLabel,
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
@@ -25,144 +23,75 @@ import {
 } from "@harbinger/ui/components/ui/sidebar";
 
 import { HomeCrumb } from "@/app/_shell/home-crumb";
-import { SoonItem } from "@/app/_shell/soon";
-import { currentSection, type SectionGroup } from "@/lib/sections";
-
-// A workspace's settings' pages, as groups, at its address: the workspace itself first, then who and what else reaches
-// it. Only what configures the workspace: its people are workspace pages (/<slug>/members), in the workspace's own
-// sidebar. A page gets its href when it exists; until then it's listed dimmed, with Soon, as your own settings list
-// theirs. What it pays is its own group (billingGroup), only where the install bills.
-export function workspaceSettingsGroups(slug: string): SectionGroup<LucideIcon>[] {
-  const base = `/${slug}/settings`;
-  return [
-    {
-      sections: [{ label: "General", icon: SlidersHorizontalIcon, href: base }],
-    },
-  ];
-}
-
-/** What the workspace pays: its plan and its card. Listed only where the install bills its workspaces. */
-export function billingGroup(slug: string): SectionGroup<LucideIcon> {
-  return {
-    title: "Billing",
-    sections: [{ label: "Billing", icon: CreditCardIcon, href: `/${slug}/settings/billing` }],
-  };
-}
+import { SettingsGroups } from "@/app/_shell/settings-groups";
+import { currentSection } from "@/lib/sections";
+import { accessGroup, workspaceSettingsGroups } from "@/lib/settings-nav";
 
 function useSlug(): string {
   return useParams<{ workspace: string }>().workspace;
 }
 
-const row = "max-md:h-11";
-const active = "data-active:bg-brand-tint data-active:text-brand data-active:hover:text-brand";
-
-// A workspace's settings' pages in its sidebar, in place of the workspace's own (WorkspaceSidebar draws the rest: the
-// way back at its top, and its foot, unchanged), as your settings have theirs. Going to a page calls onNavigate, which
-// closes a phone's sheet. billing is the server's, streamed in where the install bills (BillingNav), since only the API
-// knows.
+// A workspace's settings' pages in its sidebar, in place of the workspace's own (WorkspaceSidebar swaps them, and its
+// top, and keeps its foot), grouped as lib/settings-nav.ts has them. Going to a page calls onNavigate, which closes a
+// phone's sheet. access is the server's, streamed in after General where the install bills (AccessNav), since only
+// the API knows.
 export function WorkspaceSettingsNav({
   slug,
   pathname,
   onNavigate,
-  billing,
+  access,
 }: {
   slug: string;
   pathname: string;
   onNavigate: () => void;
-  billing?: ReactNode;
+  access?: ReactNode;
 }) {
-  const groups = workspaceSettingsGroups(slug);
-  const current = currentSection(groups, `/${slug}/settings`, pathname);
+  const [general, ...rest] = workspaceSettingsGroups(slug, { billing: false });
+  const current = currentSection(workspaceSettingsGroups(slug, { billing: true }), `/${slug}/settings`, pathname);
   return (
     <nav aria-label="Workspace settings">
-      {groups.map((group, i) => (
-        <SidebarGroup key={group.title ?? i}>
-          {group.title && <SidebarGroupLabel render={<h2 />}>{group.title}</SidebarGroupLabel>}
-          <SidebarMenu>
-            {group.sections.map((section) =>
-              section.href ? (
-                <SidebarMenuItem key={section.label}>
-                  <SidebarMenuButton
-                    isActive={section === current}
-                    tooltip={section.label}
-                    className={`${row} ${active}`}
-                    render={
-                      <Link
-                        href={section.href}
-                        aria-current={section === current ? "page" : undefined}
-                        onClick={onNavigate}
-                      />
-                    }
-                  >
-                    <section.icon />
-                    <span>{section.label}</span>
-                  </SidebarMenuButton>
-                </SidebarMenuItem>
-              ) : (
-                <SoonItem key={section.label} label={section.label} icon={section.icon} />
-              ),
-            )}
-          </SidebarMenu>
-        </SidebarGroup>
-      ))}
-      {billing}
+      <SettingsGroups groups={[general]} current={current} onNavigate={onNavigate} />
+      {access}
+      <SettingsGroups groups={rest} current={current} onNavigate={onNavigate} />
     </nav>
   );
 }
 
-// The Billing group, in the sidebar, where the install bills its workspaces: its one page, current on it.
-export function BillingNav() {
+// The Access group, in the sidebar, where the install bills its workspaces: Billing and plans, current on it.
+export function AccessNav() {
   const slug = useSlug();
   const pathname = usePathname();
   const { isMobile, setOpenMobile } = useSidebar();
-  const group = billingGroup(slug);
+  const group = accessGroup(slug);
   return (
-    <SidebarGroup>
-      <SidebarGroupLabel render={<h2 />}>{group.title}</SidebarGroupLabel>
-      <SidebarMenu>
-        {group.sections.map((section) => {
-          const current = section.href !== undefined && pathname.startsWith(section.href);
-          return (
-            <SidebarMenuItem key={section.label}>
-              <SidebarMenuButton
-                isActive={current}
-                tooltip={section.label}
-                className={`${row} ${active}`}
-                render={
-                  <Link
-                    href={section.href ?? ""}
-                    aria-current={current ? "page" : undefined}
-                    onClick={() => isMobile && setOpenMobile(false)}
-                  />
-                }
-              >
-                <section.icon />
-                <span>{section.label}</span>
-              </SidebarMenuButton>
-            </SidebarMenuItem>
-          );
-        })}
-      </SidebarMenu>
-    </SidebarGroup>
+    <SettingsGroups
+      groups={[group]}
+      current={currentSection([group], `/${slug}/settings`, pathname)}
+      onNavigate={() => isMobile && setOpenMobile(false)}
+    />
   );
 }
 
-// The way back into the workspace, at the sidebar's top: its name, under an arrow back.
+// The way back into the workspace, at the sidebar's top: Settings, under an arrow back, and the workspace it's
+// back to. A step back out of the settings rather than a page, so on a phone the sheet stays open, the workspace's
+// pages coming back in it. data-swap-focus: what someone who came out of the workspace's pages lands on.
 export function BackToWorkspace({ name }: { name: ReactNode }) {
   const slug = useSlug();
-  const { isMobile, setOpenMobile } = useSidebar();
   return (
     <SidebarMenu>
       <SidebarMenuItem>
         <SidebarMenuButton
           size="lg"
           tooltip="Back to the workspace"
-          render={<Link href={`/${slug}`} onClick={() => isMobile && setOpenMobile(false)} />}
+          render={<Link href={`/${slug}`} data-swap-focus="" />}
         >
-          <ArrowLeftIcon />
+          <ChevronLeftIcon />
           <span className="grid min-w-0 flex-1 text-left text-sm/tight">
-            <span className="truncate font-medium">{name}</span>
-            <span className="truncate text-xs text-muted-foreground">Back to the workspace</span>
+            <span className="truncate font-medium">Settings</span>
+            <span className="truncate text-xs text-muted-foreground">
+              <span className="sr-only">Back to the workspace, </span>
+              {name}
+            </span>
           </span>
         </SidebarMenuButton>
       </SidebarMenuItem>
@@ -175,7 +104,7 @@ export function BackToWorkspace({ name }: { name: ReactNode }) {
 export function WorkspaceSettingsBar({ workspace }: { workspace: ReactNode }) {
   const slug = useSlug();
   const pathname = usePathname();
-  const section = currentSection([...workspaceSettingsGroups(slug), billingGroup(slug)], `/${slug}/settings`, pathname);
+  const section = currentSection(workspaceSettingsGroups(slug, { billing: true }), `/${slug}/settings`, pathname);
   return (
     <header className="flex h-header-row shrink-0 items-center gap-2 border-b px-4 md:px-6">
       <SidebarTrigger className="-ms-2.5 size-11 md:hidden" />

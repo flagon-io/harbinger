@@ -14,7 +14,7 @@ export default function WorkspaceNotFound() {
       actions={<WorkspaceHomeLink />}
       links={[
         { href: "/settings/workspaces", label: "Your workspaces", description: "Every workspace you're in." },
-        { href: "/settings", label: "Settings", description: "Your profile, security and sessions." },
+        { href: "/settings/profile", label: "Settings", description: "Your profile, security and sessions." },
       ]}
       linksLabel="Elsewhere in Harbinger"
     />

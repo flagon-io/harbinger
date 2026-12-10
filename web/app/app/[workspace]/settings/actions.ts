@@ -30,7 +30,7 @@ export async function updateWorkspace(workspaceId: string, slug: string, form: F
     return failure(res);
   }
   if (res.data.slug !== slug) {
-    redirect(`/${res.data.slug}/settings`);
+    redirect(`/${res.data.slug}/settings/profile`);
   }
   refresh();
   return { ok: true };

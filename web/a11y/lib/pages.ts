@@ -126,19 +126,24 @@ export const productRoutes: Record<string, Say> = {
   ],
   // An address under the workspace that matches no page: its 404, inside its sidebar.
   "/[workspace]/[...missing]": visit(`/${workspace}/no-such-page`, "member", { heading: /^This page isn't here$/ }),
-  "/[workspace]/settings": visit(`/${workspace}/settings`, "member"),
+  "/[workspace]/settings/profile": visit(`/${workspace}/settings/profile`, "member"),
   // Its plan and its card, for its owner, the member: billing is on in this run.
   "/[workspace]/settings/billing": visit(`/${workspace}/settings/billing`, "member"),
   // The apps members have let into it, for its owner, the member: none, as nothing seeds a grant.
-  "/[workspace]/apps": visit(`/${workspace}/apps`, "member"),
+  "/[workspace]/settings/installations": visit(`/${workspace}/settings/installations`, "member"),
   "/[workspace]/members": visit(`/${workspace}/members`, "member"),
   "/[workspace]/members/invitations": visit(`/${workspace}/members/invitations`, "member"),
   // For its owner, the member: none added yet, and with the dialog to add one open over it.
-  "/[workspace]/domains": [
-    { path: `/${workspace}/domains`, as: "member" },
-    { path: `/${workspace}/domains`, as: "member", state: "adding a domain", open: "Add a domain" },
+  "/[workspace]/settings/domains": [
+    { path: `/${workspace}/settings/domains`, as: "member" },
+    {
+      path: `/${workspace}/settings/domains`,
+      as: "member",
+      state: "adding a domain",
+      open: "Add a domain",
+    },
   ],
-  "/[workspace]/sso": visit(`/${workspace}/sso`, "member"),
+  "/[workspace]/settings/security": visit(`/${workspace}/settings/security`, "member"),
   // And with the New team dialog open over it.
   "/[workspace]/teams": [
     { path: `/${workspace}/teams`, as: "member" },
@@ -147,14 +152,14 @@ export const productRoutes: Record<string, Say> = {
   // The team the member makes as they sign in (auth.setup.ts): nothing seeds one.
   "/[workspace]/teams/[team]": visit(`/${workspace}/teams/[team]`, "member", { from: `/${workspace}/teams` }),
   // For its owner, the member, whose invitation at sign-in (auth.setup.ts) is in it.
-  "/[workspace]/security-log": visit(`/${workspace}/security-log`, "member"),
-  "/[workspace]/webhooks": visit(`/${workspace}/webhooks`, "member"),
-  "/[workspace]/webhooks/new": visit(`/${workspace}/webhooks/new`, "member"),
-  "/[workspace]/webhooks/[webhookId]": {
+  "/[workspace]/settings/security-log": visit(`/${workspace}/settings/security-log`, "member"),
+  "/[workspace]/settings/webhooks": visit(`/${workspace}/settings/webhooks`, "member"),
+  "/[workspace]/settings/webhooks/new": visit(`/${workspace}/settings/webhooks/new`, "member"),
+  "/[workspace]/settings/webhooks/[webhookId]": {
     skip: "needs a webhook, which nothing seeds: adding one would send a ping out of the run to a real address",
   },
-  "/settings": visit("/settings", "member"),
   "/settings/account": visit("/settings/account", "member"),
+  "/settings/profile": visit("/settings/profile", "member"),
   "/settings/appearance": visit("/settings/appearance", "member"),
   // The member's authorized apps: none, as nothing seeds a grant.
   "/settings/applications": visit("/settings/applications", "member"),

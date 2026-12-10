@@ -754,18 +754,19 @@ as a schema, and the sizes it allows. A manifest's extension names a point, a UR
 
 ## Settings and admin surfaces
 
-| Surface                                    | Who               | Shows                                                                                                                                                     | Does                                                                                                       | Phase |
-| ------------------------------------------ | ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- | ----- |
-| Surface                                    | Who               | Shows                                                                                                                                                     | Does                                                                                                       | Phase |
-| ------------------------------------------ | ----------------- | -----------------------------------------------------------------------------------------------------------------------------------------------------     | ---------------------------------------------------------------------------------------------------------- | ----- |
-| Settings › Applications                    | The person        | Each authorized app: name, hostname, verified, the workspaces it reaches, its scopes, when granted, when last used. Sorted by granted, last used or name. | Revoke one, or all; remove a workspace or a scope (narrowing applies to live tokens at once).              | 1     |
-| A workspace's Apps (`/<slug>/apps`)        | Owners and admins | The apps members have granted this workspace, by app: which members, scopes, last used. Never another workspace's grants.                                 | Remove this workspace from a member's grant. Later: a policy that only admin-approved apps may be granted. | 1     |
-| A workspace's Apps, installed (a section)  | Owners and admins | Installations: app, version, scopes, events, who installed it, pending requests.                                                                          | Install, accept an upgrade, suspend, uninstall.                                                            | 2     |
-| Developer settings › Apps                  | An app's owners   | Their apps, versions, clients, redirect URIs, keys, client secrets, webhook deliveries.                                                                   | Register, publish a version, add or revoke keys and secrets, redeliver a webhook.                          | 2     |
+| Surface                                               | Who               | Shows                                                                                                                                                     | Does                                                                                                       | Phase |
+| ----------------------------------------------------- | ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- | ----- |
+| Surface                                               | Who               | Shows                                                                                                                                                     | Does                                                                                                       | Phase |
+| ------------------------------------------            | ----------------- | -----------------------------------------------------------------------------------------------------------------------------------------------------     | ---------------------------------------------------------------------------------------------------------- | ----- |
+| Settings › Applications                               | The person        | Each authorized app: name, hostname, verified, the workspaces it reaches, its scopes, when granted, when last used. Sorted by granted, last used or name. | Revoke one, or all; remove a workspace or a scope (narrowing applies to live tokens at once).              | 1     |
+| A workspace's Apps (`/<slug>/settings/installations`) | Owners and admins | The apps members have granted this workspace, by app: which members, scopes, last used. Never another workspace's grants.                                 | Remove this workspace from a member's grant. Later: a policy that only admin-approved apps may be granted. | 1     |
+| A workspace's Apps, installed (a section)             | Owners and admins | Installations: app, version, scopes, events, who installed it, pending requests.                                                                          | Install, accept an upgrade, suspend, uninstall.                                                            | 2     |
+| Developer settings › Apps                             | An app's owners   | Their apps, versions, clients, redirect URIs, keys, client secrets, webhook deliveries.                                                                   | Register, publish a version, add or revoke keys and secrets, redeliver a webhook.                          | 2     |
 
-Settings › Applications is in the Access group of a person's settings, beside their sessions: it's who can reach their
-account. A workspace's Apps is a workspace page, in its sidebar's Apps and API group, a section each kind of app
-reaching it; members who aren't owners or admins are told who to ask, and where their own apps are.
+Settings › Applications is in the Integrations group of a person's settings: what's connected to their account. A
+workspace's Apps is in its settings' Third-party access group, a section each kind of app reaching it; members who
+aren't owners or admins are told who to ask, and where their own apps are. A workspace's own registered apps will be
+its settings' Developer settings, as a person's tokens are theirs.
 
 Their operations: `GET /authorized-apps`, `GET`, `PATCH` and `DELETE /authorized-apps/{authorizedAppId}`;
 `GET /workspaces/{workspaceId}/authorized-apps` and `DELETE /workspaces/{workspaceId}/authorized-apps/{authorizedAppId}`
@@ -828,8 +829,8 @@ tables. The network's hash is never shown. A person's log takes a session alone,
 token reads what happened to the account it acts for. A workspace's takes a token holding `security-events:read`, so
 an owner's own token, or an app they granted, can export it elsewhere.
 
-In the app, a person's is Settings › Security log (`/settings/security-log`) and a workspace's is in its sidebar
-([the app's surface](workspaces.md#the-apps-surface)). Both have the same filter, a row an event (who acted, the action,
+In the app, a person's is Settings › Security log (`/settings/security-log`) and a workspace's is its settings'
+Archive › Security log (`/<slug>/settings/security-log`, [the app's surface](workspaces.md#the-apps-surface)). Both have the same filter, a row an event (who acted, the action,
 a sentence saying what it means, and how long ago, the exact moment on hover) and an export of what's filtered, as JSON
 or CSV, the newest 10,000. The sentences are one map, `web/app/lib/security-log.ts`, whose test fails when
 `internal/securitylog` defines an action it has no sentence for.

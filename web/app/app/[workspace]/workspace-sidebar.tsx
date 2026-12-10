@@ -36,6 +36,7 @@ import { useRememberWorkspace } from "@/app/_shell/remember-workspace";
 import { SidebarFoot } from "@/app/_shell/sidebar-foot";
 import { SidebarScroll } from "@/app/_shell/sidebar-scroll";
 import { SoonItem } from "@/app/_shell/soon";
+import { SidebarEnter, SidebarSwap, useNoteAddress } from "@/app/_shell/sidebar-swap";
 import { activeNavItem, navHref, type NavEntry } from "@/lib/nav";
 import type { ResourceLinks, StatusLevel } from "@/lib/resources";
 
@@ -54,11 +55,13 @@ function useWorkspaceSlug(): string {
 // resources, the collapse button and your account. Moving between the workspace's pages and its settings changes only
 // its top row and its pages, never its foot: the account there stays as it was, never loading again. In the
 // workspace's settings (/<slug>/settings and under) its top is the way back (settingsHeader) and its pages are the
-// settings' (WorkspaceSettingsNav); elsewhere the switcher (header) and the workspace's pages (WorkspaceNav).
+// settings' (WorkspaceSettingsNav); elsewhere the switcher (header) and the workspace's pages (WorkspaceNav). The
+// settings drill in from the side and back out again (SidebarSwap), by the address, so back and forward do too; and
+// coming back from your own settings, a frame of their own, the workspace's pages come in from the other side.
 //
 // On a desktop its edge drags it wider or narrower (SidebarResizeHandle), and it collapses to its icons (a click on
 // that edge, the button at its foot, or Ctrl/⌘+B); a sheet on a phone. Its width and state are kept in cookies, which
-// the layout reads, so it's drawn as it was left. header, settingsHeader, footer and billing are the server's, streamed in: the
+// the layout reads, so it's drawn as it was left. header, settingsHeader, footer and access are the server's, streamed in: the
 // sidebar itself needs nothing but the workspace's address, which it reads from the router. As a phone's sheet it has
 // the same top, pages and foot, a way to close it beside the top, and rows tall enough for a thumb; going to a page
 // closes it. It notes the workspace as the one you were last in, for your settings' way back. The resources
@@ -69,14 +72,14 @@ export function WorkspaceSidebar({
   header,
   settingsHeader,
   footer,
-  billing,
+  access,
   resources,
   status,
 }: {
   header: ReactNode;
   settingsHeader: ReactNode;
   footer: ReactNode;
-  billing: ReactNode;
+  access: ReactNode;
   resources: ResourceLinks;
   status: Promise<StatusLevel>;
 }) {
@@ -85,12 +88,15 @@ export function WorkspaceSidebar({
   const pathname = usePathname();
   const { isMobile, setOpenMobile } = useSidebar();
   const close = () => isMobile && setOpenMobile(false);
+  useNoteAddress(pathname);
   const settings = navHref(slug, settingsNav.path);
   const inSettings = pathname === settings || pathname.startsWith(`${settings}/`);
   return (
     <Sidebar collapsible="icon" variant="inset">
       <SidebarHeader className="max-md:flex-row max-md:items-center">
-        <div className="min-w-0 flex-1">{inSettings ? settingsHeader : header}</div>
+        <SidebarEnter side="start" came={fromYourSettings} className="min-w-0 flex-1">
+          <SidebarSwap inner={inSettings} main={header} nested={settingsHeader} />
+        </SidebarEnter>
         {isMobile && (
           <Button variant="ghost" size="icon" className="size-11" aria-label="Close menu" onClick={close}>
             <XIcon />
@@ -98,11 +104,15 @@ export function WorkspaceSidebar({
         )}
       </SidebarHeader>
       <SidebarScroll>
-        {inSettings ? (
-          <WorkspaceSettingsNav slug={slug} pathname={pathname} onNavigate={close} billing={billing} />
-        ) : (
-          <WorkspaceNav slug={slug} pathname={pathname} onNavigate={close} />
-        )}
+        <SidebarEnter side="start" came={fromYourSettings} className="flex flex-1 flex-col">
+          <SidebarSwap
+            focus
+            inner={inSettings}
+            className="flex-1"
+            main={<WorkspaceNav slug={slug} pathname={pathname} onNavigate={close} />}
+            nested={<WorkspaceSettingsNav slug={slug} pathname={pathname} onNavigate={close} access={access} />}
+          />
+        </SidebarEnter>
       </SidebarScroll>
       <SidebarFoot>
         <SidebarResources links={resources} status={status} />
@@ -115,7 +125,9 @@ export function WorkspaceSidebar({
 }
 
 // The workspace's pages, in groups (nav.ts): those built link to their page, and those to come say Soon; the modules'
-// group, with none installed, says they come later; the way into its settings below them.
+// group, with none installed, says they come later; the way into its settings below them, landing on their first page.
+// That's a step into the settings rather than a page, so on a phone the sheet stays open, the settings' pages coming
+// in it. data-swap-focus: what someone who came back out of the settings lands on.
 function WorkspaceNav({ slug, pathname, onNavigate }: { slug: string; pathname: string; onNavigate: () => void }) {
   const active = activeNavItem(workspaceNav, slug, pathname);
   return (
@@ -151,7 +163,7 @@ function WorkspaceNav({ slug, pathname, onNavigate }: { slug: string; pathname: 
             <SidebarMenuButton
               tooltip={settingsNav.label}
               className={row}
-              render={<Link href={navHref(slug, settingsNav.path)} onClick={onNavigate} />}
+              render={<Link href={navHref(slug, settingsNav.home)} data-swap-focus="" />}
             >
               <settingsNav.icon />
               <span>{settingsNav.label}</span>
@@ -162,6 +174,10 @@ function WorkspaceNav({ slug, pathname, onNavigate }: { slug: string; pathname: 
     </nav>
   );
 }
+
+// Coming from your own settings (/settings and under), a frame of their own: the workspace's pages come in from the
+// start, back out of them.
+const fromYourSettings = (path: string) => path === "/settings" || path.startsWith("/settings/");
 
 // Thumb-sized rows on a phone's sheet; the page you're on in the brand's tint.
 const row = "max-md:h-11";

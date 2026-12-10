@@ -261,7 +261,7 @@ test.describe("signed in", () => {
   test.use({ storageState: memberState });
 
   test("the skip link skips to a settings page's content", async ({ page }) => {
-    await visit(page, `${origins.app}/settings`);
+    await visit(page, `${origins.app}/settings/profile`);
     const keys = new Keyboard(page);
     expect((await keys.press("Tab"))?.name).toBe("Skip to content");
     await page.keyboard.press("Enter");
@@ -368,28 +368,87 @@ test.describe("signed in", () => {
 
   // What's built is a link; what isn't says it's coming, to a screen reader too, and can't be reached or followed.
   // Collapsed to icons, each row, the first under a group's hidden label included, still names itself when pointed at.
+  // The workspace's own pages are its people; what configures it is in its settings, grouped under their headings.
   test("a workspace's sidebar links what's built and lists what's coming", async ({ page }) => {
     await visit(page, `${origins.app}/${workspace}`);
     const nav = page.getByRole("navigation", { name: "Workspace" });
-    for (const name of ["Overview", "Members", "Invitations", "Teams", "Webhooks"]) {
+    for (const name of ["Overview", "Members", "Invitations", "Teams", "Settings"]) {
       await expect(nav.getByRole("link", { name, exact: true })).toBeVisible();
     }
-    const soon = nav.locator("[data-soon]");
-    expect(await soon.count()).toBeGreaterThan(0);
+    await expect(nav.getByRole("heading", { name: "Modules" })).toBeVisible();
+    await expect(nav.getByText("No modules yet, coming soon")).toBeVisible();
+
+    await visit(page, `${origins.app}/${workspace}/settings/profile`);
+    const settings = page.getByRole("navigation", { name: "Workspace settings" });
+    for (const name of ["Access", "Automation", "Security", "Third-party access", "Archive", "Developer settings"]) {
+      await expect(settings.getByRole("heading", { name, exact: true })).toBeVisible();
+    }
+    for (const name of [
+      "General",
+      "Billing and plans",
+      "Authentication security",
+      "Webhooks",
+      "Verified domains",
+      "Apps",
+      "Security log",
+    ]) {
+      await expect(settings.getByRole("link", { name, exact: true })).toBeVisible();
+    }
+    const soon = settings.locator("[data-soon]");
+    expect(await soon.count()).toBeGreaterThan(3);
     for (const item of await soon.all()) {
       await expect(item).toContainText(/, coming soon/);
       await expect(item.locator("a, button, [tabindex]")).toHaveCount(0);
       expect(await item.evaluate((el) => el.tagName)).toBe("SPAN");
     }
-    await expect(nav.getByRole("heading", { name: "Modules" })).toBeVisible();
-    await expect(nav.getByText("No modules yet, coming soon")).toBeVisible();
 
     await page.getByRole("button", { name: "Collapse sidebar" }).click();
-    await page.getByRole("link", { name: "Members", exact: true }).hover();
-    await expect(page.locator("[data-slot=tooltip-content]", { hasText: /^Members$/ })).toBeVisible();
-    await nav.locator("[data-soon]").filter({ hasText: "Agents and MCP" }).hover();
+    await settings.getByRole("link", { name: "Verified domains", exact: true }).hover();
+    await expect(page.locator("[data-slot=tooltip-content]", { hasText: /^Verified domains$/ })).toBeVisible();
+    await settings.locator("[data-soon]").filter({ hasText: "Agents and MCP" }).hover();
     await expect(page.locator("[data-slot=tooltip-content]", { hasText: "Agents and MCP, coming soon" })).toBeVisible();
     await page.getByRole("button", { name: "Expand sidebar" }).click();
+  });
+
+  // Settings drill in from the workspace's sidebar and back out, by the address: a link, back and forward all land on
+  // the right side. Only the side shown is there for a keyboard or a screen reader, its nav named for it, and someone
+  // who went in or out from the sidebar lands in the side now shown: on the page they're on, or the way they went in.
+  test("a workspace's settings drill in from its sidebar and back, by keyboard", async ({ page }) => {
+    await visit(page, `${origins.app}/${workspace}`);
+    const main = page.getByRole("navigation", { name: "Workspace", exact: true });
+    const settings = page.getByRole("navigation", { name: "Workspace settings" });
+    await expect(settings).toHaveCount(0);
+
+    await main.getByRole("link", { name: "Settings", exact: true }).focus();
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(`${origins.app}/${workspace}/settings/profile`);
+    await expect(settings).toBeVisible();
+    await expect(main).toHaveCount(0);
+    await expect(settings.getByRole("link", { name: "General", exact: true })).toHaveAttribute("aria-current", "page");
+    await expect.poll(async () => (await focused(page))?.name).toBe("General");
+
+    // Deeper under a setting, it's still that setting's.
+    await settings.getByRole("link", { name: "Verified domains", exact: true }).click();
+    await expect(page).toHaveURL(`${origins.app}/${workspace}/settings/domains`);
+    await expect(settings.getByRole("link", { name: "Verified domains", exact: true })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+
+    await page.getByRole("link", { name: /Back to the workspace/ }).focus();
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(`${origins.app}/${workspace}`);
+    await expect(main).toBeVisible();
+    await expect(settings).toHaveCount(0);
+    await expect.poll(async () => (await focused(page))?.name).toBe("Settings");
+
+    await page.goBack();
+    await expect(page).toHaveURL(`${origins.app}/${workspace}/settings/domains`);
+    await expect(settings).toBeVisible();
+    await expect(main).toHaveCount(0);
+    await page.goForward();
+    await expect(main).toBeVisible();
+    await expect(settings).toHaveCount(0);
   });
 
   // The workspace and its settings share one frame: going between them changes the sidebar's pages, never its foot.
@@ -413,7 +472,7 @@ test.describe("signed in", () => {
     await resources.evaluate((el) => (el.dataset.kept = "yes"));
 
     await page.getByRole("link", { name: "Settings", exact: true }).click();
-    await expect(page).toHaveURL(`${origins.app}/${workspace}/settings`);
+    await expect(page).toHaveURL(`${origins.app}/${workspace}/settings/profile`);
     await expect(page.getByRole("navigation", { name: "Workspace settings" })).toBeVisible();
     await page.getByRole("link", { name: /Back to the workspace/ }).click();
     await expect(page).toHaveURL(`${origins.app}/${workspace}`);
@@ -427,7 +486,7 @@ test.describe("signed in", () => {
   // The product's resources sit in every sidebar's foot, each leaving the app and saying where for; collapsed, their
   // tooltips name them.
   test("every sidebar has the product's resources at its foot", async ({ page }) => {
-    for (const path of [`/${workspace}`, `/${workspace}/settings`, "/settings"]) {
+    for (const path of [`/${workspace}`, `/${workspace}/settings/profile`, "/settings/profile"]) {
       await visit(page, origins.app + path);
       const resources = page.getByRole("navigation", { name: "Resources" });
       for (const name of ["Docs, on the docs site", "Status, on the status page", "Help, by email"]) {
@@ -461,7 +520,7 @@ test.describe("signed in", () => {
     };
     for (const [path, nav] of [
       [`/${workspace}`, "Workspace"],
-      [`/${workspace}/settings`, "Workspace settings"],
+      [`/${workspace}/settings/profile`, "Workspace settings"],
     ]) {
       await visit(page, origins.app + path);
       const found = await links(nav);
@@ -476,7 +535,7 @@ test.describe("signed in", () => {
       const { pathname } = new URL(href);
       return pathname === "/new" || pathname === "/settings" || pathname.startsWith("/settings/");
     };
-    await visit(page, `${origins.app}/settings`);
+    await visit(page, `${origins.app}/settings/profile`);
     const own = await links("Settings");
     expect(own.length).toBeGreaterThan(0);
     expect(
@@ -491,7 +550,7 @@ test.describe("signed in", () => {
     await visit(page, `${origins.app}/${workspace}`);
     const name = (await page.getByRole("heading", { level: 1 }).textContent())?.trim();
     expect(name).toBeTruthy();
-    await visit(page, `${origins.app}/settings`);
+    await visit(page, `${origins.app}/settings/profile`);
     await expect(page).toHaveTitle("Profile · Your settings · Harbinger");
     await expect(page.getByRole("navigation", { name: /breadcrumb/i })).toContainText("Your settings");
     const back = page.getByRole("link", { name: `Back to ${name}`, exact: true }).filter({ visible: true });
@@ -526,11 +585,11 @@ test.describe("signed in", () => {
         await expect(item).toBeVisible({ timeout: 1_000 });
       }).toPass();
       await item.click();
-      await expect(page).toHaveURL(`${origins.app}/settings`);
+      await expect(page).toHaveURL(`${origins.app}/settings/profile`);
     };
     const toWorkspaceSettings = async () => {
       await page.getByRole("link", { name: "Settings", exact: true }).click();
-      await expect(page).toHaveURL(`${origins.app}/${workspace}/settings`);
+      await expect(page).toHaveURL(`${origins.app}/${workspace}/settings/profile`);
     };
     const expectState = async (state: "collapsed" | "expanded", width?: string) => {
       await expect(sidebar).toHaveAttribute("data-state", state);
@@ -550,7 +609,7 @@ test.describe("signed in", () => {
     await page.getByRole("button", { name: "Expand sidebar" }).click();
     await expectState("expanded");
     await page.goBack();
-    await expect(page).toHaveURL(`${origins.app}/${workspace}/settings`);
+    await expect(page).toHaveURL(`${origins.app}/${workspace}/settings/profile`);
     await expectState("expanded");
     await page.goBack();
     await expect(page).toHaveURL(`${origins.app}/${workspace}`);
@@ -621,14 +680,14 @@ test.describe("signed in", () => {
       // All three layouts, drawn open.
       await visit(page, `${origins.app}/${workspace}`);
       await page.getByRole("link", { name: "Settings", exact: true }).click();
-      await expect(page).toHaveURL(`${origins.app}/${workspace}/settings`);
+      await expect(page).toHaveURL(`${origins.app}/${workspace}/settings/profile`);
       await toSettings();
-      await expect(page).toHaveURL(`${origins.app}/settings`);
+      await expect(page).toHaveURL(`${origins.app}/settings/profile`);
       await expect(sidebar).toHaveAttribute("data-state", "expanded");
 
       // Collapsed in your settings, then back to the workspace's settings and the workspace, each left open.
       await page.getByRole("button", { name: "Collapse sidebar" }).click();
-      await arrive(() => page.goBack(), `${origins.app}/${workspace}/settings`, "collapsed");
+      await arrive(() => page.goBack(), `${origins.app}/${workspace}/settings/profile`, "collapsed");
       await arrive(
         () => page.getByRole("link", { name: /Back to the workspace/ }).click(),
         `${origins.app}/${workspace}`,
@@ -637,7 +696,7 @@ test.describe("signed in", () => {
 
       // Expanded in the workspace, then to your settings, left collapsed.
       await page.getByRole("button", { name: "Expand sidebar" }).click();
-      await arrive(toSettings, `${origins.app}/settings`, "expanded");
+      await arrive(toSettings, `${origins.app}/settings/profile`, "expanded");
     });
   });
 
@@ -655,7 +714,7 @@ test.describe("signed in", () => {
       const nav = page.getByRole("navigation", { name: "Workspace" });
       await expect(nav.getByRole("link", { name: current, exact: true })).toHaveAttribute("aria-current", "page");
     }
-    await visit(page, `${origins.app}/${workspace}/settings`);
+    await visit(page, `${origins.app}/${workspace}/settings/profile`);
     const settings = page.getByRole("navigation", { name: "Workspace settings" });
     await expect(settings.getByRole("link", { name: "General", exact: true })).toBeVisible();
     for (const name of ["Members", "Invitations"]) {
@@ -787,7 +846,7 @@ test.describe("signed in, in no workspace", () => {
   });
 
   test("in your settings, with no workspace to go back to, the way back is making one", async ({ page }) => {
-    await visit(page, `${origins.app}/settings`);
+    await visit(page, `${origins.app}/settings/profile`);
     await expect(page.getByRole("link", { name: "Make a workspace", exact: true })).toHaveAttribute("href", "/new");
     await expect(page.getByRole("link", { name: /^Back to/ })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Open a workspace" })).toHaveCount(0);

@@ -19,6 +19,8 @@ import { LoadError } from "@/app/(account)/settings/_settings/load-error";
 import { api, toSignIn, workspaceBySlug } from "@/lib/api";
 import { signedOut } from "@/lib/result";
 import { type Webhook, eventsSummary } from "@/lib/webhooks";
+
+import { MembersOnly } from "../../members-only";
 import { cursorOf, listPath } from "@/lib/when";
 import { can } from "@/lib/workspaces";
 
@@ -28,9 +30,17 @@ export const metadata: Metadata = { title: "Webhooks" };
 
 // The workspace's webhooks (GET /workspaces/{id}/webhooks), newest first, for its owners and admins: where each
 // goes, what it's for, whether it's on, and what it's sent; each with its own page, and adding one at ./new. Anyone
-// else is told who manages them, rather than shown the page. The layout has already turned away anyone who isn't in
-// the workspace.
-export default async function WebhooksPage({ params, searchParams }: PageProps<"/[workspace]/webhooks">) {
+// else is told who manages them, rather than shown the page. For the workspace's members only (MembersOnly, inside
+// the page, so its loading.tsx stands in while that's asked).
+export default function WebhooksPage(props: PageProps<"/[workspace]/settings/webhooks">) {
+  return (
+    <MembersOnly slug={props.params.then((p) => p.workspace)}>
+      <Webhooks {...props} />
+    </MembersOnly>
+  );
+}
+
+async function Webhooks({ params, searchParams }: PageProps<"/[workspace]/settings/webhooks">) {
   const [{ workspace: slug }, { cursor }] = await Promise.all([params, searchParams]);
   const workspace = await workspaceBySlug(slug);
   if (!workspace.ok) {
@@ -61,7 +71,7 @@ export default async function WebhooksPage({ params, searchParams }: PageProps<"
   const next = res.ok ? cursorOf(res.next) : undefined;
   const empty = res.ok && res.data.length === 0 && !page && !next;
   const add = (
-    <Link href={`/${slug}/webhooks/new`} className={buttonVariants({ size: "sm" })}>
+    <Link href={`/${slug}/settings/webhooks/new`} className={buttonVariants({ size: "sm" })}>
       <PlusIcon aria-hidden data-icon="inline-start" />
       Add webhook
     </Link>
@@ -83,7 +93,7 @@ export default async function WebhooksPage({ params, searchParams }: PageProps<"
                 </EmptyDescription>
               </EmptyHeader>
               <EmptyContent>
-                <Link href={`/${slug}/webhooks/new`} className={buttonVariants()}>
+                <Link href={`/${slug}/settings/webhooks/new`} className={buttonVariants()}>
                   Add your first webhook
                 </Link>
               </EmptyContent>
@@ -97,7 +107,7 @@ export default async function WebhooksPage({ params, searchParams }: PageProps<"
                   title={
                     <>
                       <Link
-                        href={`/${slug}/webhooks/${w.id}`}
+                        href={`/${slug}/settings/webhooks/${w.id}`}
                         className="min-w-0 font-mono text-sm break-all text-foreground underline-offset-4 hover:underline"
                       >
                         {w.url}
@@ -119,7 +129,7 @@ export default async function WebhooksPage({ params, searchParams }: PageProps<"
               ))}
             </SettingsList>
           )}
-          <Pager base={`/${slug}/webhooks`} cursor={page} next={next} />
+          <Pager base={`/${slug}/settings/webhooks`} cursor={page} next={next} />
         </SettingsSection>
       ) : (
         <LoadError title="The webhooks can't be loaded just now" requestId={res.requestId} />

@@ -8,7 +8,7 @@ import { PasswordForm } from "./password-form";
 import { RemovePassword } from "./remove-password";
 import { MoreWays, SecurityHeader } from "./security-sections";
 
-export const metadata: Metadata = { title: "Password and security" };
+export const metadata: Metadata = { title: "Password and authentication" };
 
 // How you sign in: your password (changed, set if you sign in only by codes, or removed), and what's to come here,
 // two-factor authentication and passkeys, listed as Soon so the page's shape is plain before them.

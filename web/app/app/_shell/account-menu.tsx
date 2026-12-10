@@ -54,7 +54,7 @@ export function AccountMenuRoot({
         <DropdownMenuSeparator />
         <DropdownMenuGroup>
           {/* Settings come in a later change; the way to them is where it'll be. */}
-          <DropdownMenuItem render={<Link href="/settings" prefetch={false} />}>
+          <DropdownMenuItem render={<Link href="/settings/profile" prefetch={false} />}>
             <SettingsIcon />
             Settings
           </DropdownMenuItem>

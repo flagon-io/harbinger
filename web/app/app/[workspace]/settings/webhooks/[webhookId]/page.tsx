@@ -23,6 +23,8 @@ import {
   readableBody,
   webhookName,
 } from "@/lib/webhooks";
+
+import { MembersOnly } from "../../../members-only";
 import { cursorOf, listPath } from "@/lib/when";
 import { can } from "@/lib/workspaces";
 
@@ -40,7 +42,9 @@ const webhookOf = async (slug: string, id: string) => {
 };
 
 // Titled by what it's for, or where it goes.
-export async function generateMetadata({ params }: PageProps<"/[workspace]/webhooks/[webhookId]">): Promise<Metadata> {
+export async function generateMetadata({
+  params,
+}: PageProps<"/[workspace]/settings/webhooks/[webhookId]">): Promise<Metadata> {
   const { workspace, webhookId } = await params;
   const { webhook } = await webhookOf(workspace, webhookId);
   return { title: webhook?.ok ? webhookName(webhook.data) : "Webhook" };
@@ -49,7 +53,15 @@ export async function generateMetadata({ params }: PageProps<"/[workspace]/webho
 // One of the workspace's webhooks (GET /workspaces/{id}/webhooks/{webhookId}), for its owners and admins: its
 // settings, its secret's hint and rotating it, its recent deliveries (each opening to the request sent and the answer
 // that came back, and sent again on asking), and removing it. Anyone else, and another workspace's webhook, is 404.
-export default async function WebhookPage({ params, searchParams }: PageProps<"/[workspace]/webhooks/[webhookId]">) {
+export default function WebhookPage(props: PageProps<"/[workspace]/settings/webhooks/[webhookId]">) {
+  return (
+    <MembersOnly slug={props.params.then((p) => p.workspace)}>
+      <WebhookDetail {...props} />
+    </MembersOnly>
+  );
+}
+
+async function WebhookDetail({ params, searchParams }: PageProps<"/[workspace]/settings/webhooks/[webhookId]">) {
   const [{ workspace: slug, webhookId }, { cursor }] = await Promise.all([params, searchParams]);
   const { workspace, webhook: res } = await webhookOf(slug, webhookId);
   if (!workspace.ok) {
@@ -134,7 +146,7 @@ export default async function WebhookPage({ params, searchParams }: PageProps<"/
             </ul>
           )}
           <Pager
-            base={`/${slug}/webhooks/${w.id}`}
+            base={`/${slug}/settings/webhooks/${w.id}`}
             cursor={page}
             next={deliveries.ok ? cursorOf(deliveries.next) : undefined}
           />

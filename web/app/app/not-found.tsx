@@ -59,7 +59,7 @@ export default async function AppNotFound() {
                 Docs
               </a>
             )}
-            <Link href="/settings" className={headerLink()}>
+            <Link href="/settings/profile" className={headerLink()}>
               Settings
             </Link>
           </nav>
@@ -75,7 +75,7 @@ export default async function AppNotFound() {
         links={[
           { href: "/settings/workspaces", label: "Your workspaces", description: "Every workspace you're in." },
           { href: "/new", label: "Make a workspace", description: "Start another, for another business." },
-          { href: "/settings", label: "Settings", description: "Your profile, security and sessions." },
+          { href: "/settings/profile", label: "Settings", description: "Your profile, security and sessions." },
         ]}
         linksLabel="Where to go"
       />

@@ -5,7 +5,7 @@ import { ButtonSkeleton, SettingsLoading } from "../_settings/settings-header";
 import { PasswordFormSkeleton } from "./password-form-skeleton";
 import { MoreWays, SecurityHeader } from "./security-sections";
 
-// Password and security while it loads: the page's words; the password's section, which says whether you have one,
+// Password and authentication while it loads: the page's words; the password's section, which says whether you have one,
 // as a skeleton of most people's (changing it, with its remove button and both fields); then what's to come, as it is.
 export default function Loading() {
   return (

@@ -30,14 +30,16 @@ import {
   sessionCookie,
   signedInHint,
 } from "./lib/session";
+import { settingsLanding } from "./lib/settings-nav";
 import { movedFromSettings, workspaceAt, workspaceThere } from "./lib/workspaces";
 
 // Every response carries the headers for this environment: noindex everywhere but production, and a
 // Content-Security-Policy with a nonce of its own, allowing people's pictures and their uploads from where they're kept
 // (userContentOrigins). The page is handed the nonce and the policy on the request: Next puts the nonce on its scripts,
 // and the root layout on ours. A path ending in a slash redirects to the path without it (Next's own redirect is off,
-// for /ingest), and a workspace's members and invitations from their addresses under its settings to the workspace's
-// own (movedFromSettings), permanently (308 keeps the method and body). Coming soon, the app has nothing to show:
+// for /ingest), a workspace's members and invitations from their addresses under its settings to the workspace's
+// own (movedFromSettings), and an area of settings' own address to its first page (settingsLanding: /settings to
+// /settings/profile, /<slug>/settings to /<slug>/settings/profile), permanently (308 keeps the method and body). Coming soon, the app has nothing to show:
 // every page goes to www's coming-soon page (307).
 //
 // The app's home (/) is never a page: it's rewritten to HOME_PATH, which redirects to where someone lands, signed in or
@@ -80,8 +82,10 @@ export default async function proxy(request: NextRequest) {
   const requestId = createRequestId();
   forwarded.set(requestIdHeader, requestId);
   const slashless = trailingSlashRedirect(pathname);
-  // A workspace's members or invitations under its settings, to the workspace's own page.
-  const elsewhere = movedFromSettings(slashless ?? pathname) ?? slashless;
+  // A workspace's members or invitations under its settings, to the workspace's own page; settings' own address, to
+  // their first page.
+  const path = slashless ?? pathname;
+  const elsewhere = movedFromSettings(path) ?? settingsLanding(path) ?? slashless;
   const closedTo = appComingSoon(process.env);
   const closed = closedTo ? appComingSoonRedirect(pathname, closedTo) : null;
   let res: NextResponse;

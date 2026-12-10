@@ -16,6 +16,7 @@ import { lastUsed } from "@/lib/tokens";
 import { cursorOf, listPath } from "@/lib/when";
 import { can } from "@/lib/workspaces";
 
+import { MembersOnly } from "../../members-only";
 import { withAccessSection } from "./apps-sections";
 import { RemoveAccess } from "./remove-access";
 
@@ -24,9 +25,25 @@ export const metadata: Metadata = { title: "Apps" };
 // The apps that reach the workspace, a section each kind: for now, those its members have authorized to act as them
 // in it (GET /workspaces/{id}/authorized-apps), by app, each with who authorized it, what it may do and when it was
 // last used, for its owners and admins to take the workspace from any of them. Anyone else is told who to ask rather
-// than shown them. The layout has already turned away anyone who isn't in the workspace.
-export default async function AppsPage({ params, searchParams }: PageProps<"/[workspace]/apps">) {
-  const [{ workspace: slug }, { cursor }] = await Promise.all([params, searchParams]);
+// than shown them. For its members only (MembersOnly, inside the page, so its loading.tsx stands in while that's
+// asked).
+export default function AppsPage({ params, searchParams }: PageProps<"/[workspace]/settings/installations">) {
+  const slug = params.then((p) => p.workspace);
+  return (
+    <MembersOnly slug={slug}>
+      <Apps slug={slug} cursor={searchParams.then((p) => p.cursor)} />
+    </MembersOnly>
+  );
+}
+
+async function Apps({
+  slug: asked,
+  cursor: asking,
+}: {
+  slug: Promise<string>;
+  cursor: Promise<string | string[] | undefined>;
+}) {
+  const [slug, cursor] = await Promise.all([asked, asking]);
   const workspace = await workspaceBySlug(slug);
   if (!workspace.ok) {
     return null;
@@ -137,7 +154,7 @@ export default async function AppsPage({ params, searchParams }: PageProps<"/[wo
               ))}
             </div>
           )}
-          <Pager base={`/${slug}/apps`} cursor={page} next={next} />
+          <Pager base={`/${slug}/settings/installations`} cursor={page} next={next} />
         </SettingsSection>
       ) : (
         <LoadError title="The apps can't be loaded just now" requestId={res.requestId} />
