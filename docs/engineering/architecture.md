@@ -352,10 +352,8 @@ A large or regulated tenant can then have a database of its own, and tenants can
   person's own details), is `no-store`; the probes are too. Every GET's 200 carries a strong `ETag`, a hash of its
   body ([`internal/httpapi/etag.go`](../../internal/httpapi/etag.go)), and a request naming it in `If-None-Match` gets
   304 with no body, so revalidating costs a few bytes rather than the answer again; the operation still runs.
-  `If-Match` on writes, which would refuse a change made over someone else's, isn't asked for yet: the only changes
-  in place so far (`PATCH /users/me`, `PUT /users/me/password`, making an address primary) are a person's to their
-  own account, with no one else writing it, and a merge patch sends only what it changes. It comes with the first
-  resource more than one person changes, whose GET already has the ETag it needs.
+  A record's `ETag` is its version instead, which `If-Match` on its writes names
+  ([offline-ready writes](#offline-ready-writes)).
 - **`Request-Id`.** Every response carries one, a UUIDv7 the API issues (never one a caller sends), and every log line written for that request carries it as
   `request_id`, in every process it reaches: a service's process takes the API's with its service token. Someone
   reporting a problem quotes one value, and it finds everything.
@@ -452,7 +450,7 @@ A large or regulated tenant can then have a database of its own, and tenants can
   without one, the oldest supported version answers, so a caller built before a newer one never breaks the day it
   ships. Every response says which answered, with `Vary: Api-Version`; a version the API doesn't have is 400, listing
   those it does. A breaking change ships only in a new version; an addition, in every one. Never in the path.
-- **Retries.** A POST that creates takes an `Idempotency-Key` ([`internal/idempotency`](../../internal/idempotency/idempotency.go)),
+- **Retries.** Every write (`POST`, `PUT`, `PATCH`, `DELETE`) takes an `Idempotency-Key` ([`internal/idempotency`](../../internal/idempotency/idempotency.go)),
   claimed in the same transaction as the write it guards, so the key is kept exactly when the write is. A retry with
   the same key and body gets the first answer again, byte for byte, with `Idempotent-Replayed: true`, and nothing
   happens twice; the same key with another body is 400, and one still being answered is 409. A request refused before
@@ -469,6 +467,55 @@ A large or regulated tenant can then have a database of its own, and tenants can
   each page is a keyset query an index answers as fast as the first, and rows added elsewhere never shift a page; one
   from another list, or with other filters, is 422. No total count.
 - **Shutdown.** On SIGTERM, readiness fails, the listener closes, and requests in flight get 10 seconds to finish.
+
+### Offline-ready writes
+
+Every service's records are written as if the caller might have been offline for days, because the phone app's will
+have been. So every operation that stores a record follows these, from its first version: none can be added later
+without going through every operation again.
+
+1. **The client may make the ID.** A create takes an optional `id`, a TypeID of the record's own type whose UUID is
+   version 7; a wrong prefix or another version is 422. A create naming an ID that exists answers the record as it is
+   (200, no change) when the body is the same, and 409 when it isn't. A record made offline keeps that ID for good, so
+   records that refer to it need nothing rewritten.
+2. **Every write takes an `Idempotency-Key`** ([retries](#requests)), not only creates.
+3. **Every record has a `version`**, an integer from 1 bumped by each change in its transaction, in every response
+   and as its `ETag`. A write may send `If-Match` with it, and is 412 if the record has changed since. A `PATCH` is a
+   merge patch of only the fields it sends, so changes to different fields never undo each other; a set field also
+   takes `{"add": [...], "remove": [...]}`, and a field declared additive `{"increment": n}`. A replayed write (in a
+   batch, 6 below) names the version it was made against and, for each field it changes, the
+   value it saw; a field nobody else changed since is applied, and one changed on both sides is settled by its type:
+   - **A single value** (text, a number, a date, a select, money, a reference, an address): the server's stands; the
+     result lists the fields that didn't take, and the losing value goes into the record's history.
+   - **A set** (multi-select, tags, files, associations), sent as added and removed: both apply.
+   - **An additive number** (a quantity used), sent as an increment: both apply.
+   - **A status**: the transition is checked from the current stage; one that's no longer allowed (completing what the
+     office cancelled) is 409, and waits for a person.
+4. **Every object has a changes feed**: `GET /workspaces/{workspaceId}/<objects>/changes?cursor=`, in the workspace,
+   under the caller's permissions, as a list ([lists](#requests)): each record changed since the cursor, at its
+   current version, or a tombstone (`{"id", "version", "deleted_at"}`) for one deleted. An empty page means caught up,
+   and its `Link` is where to ask next. It's stable under concurrent writes: each row keeps the transaction that last
+   wrote it (`pg_current_xact_id()`), the feed is ordered by it and the row's ID, and it returns only transactions
+   older than every one still running (`pg_snapshot_xmin`), so nothing committed later can appear behind a cursor.
+   **Deletes are soft**: a tombstone is kept 30 days, the sync window; a cursor older than that is 410, and the client
+   takes the list again from the start.
+5. **The server's clock is the record's.** `created_at`, `updated_at` and `deleted_at` are always the server's. What a
+   client did offline also carries when it did it: `Harbinger-Recorded-At` on any write (an instant), kept beside the
+   change in its history; a fact the record holds (a visit's `completed_at`) is a field the client sets. Nothing that
+   grants value, ends a window or meets a deadline is decided by a client's clock.
+6. **Queued writes replay as a batch**: `POST /workspaces/{workspaceId}/batches`, up to 100 requests (`id`, `method`,
+   `path`, `base_version`, `base`, `recorded_at`, `body`), each run in order through the edge as if sent alone, as the
+   same caller, with its `id` as its idempotency key. Each gets its own status and body; a request naming others in `depends_on` is
+   skipped (424) when one of them failed, and the rest carry on.
+7. **Append-only or mergeable, declared per object.** What records that something happened (a note or comment, an
+   application or submission, a reading, a signature, a time punch, a payment, a ledger entry, a regulated record) is
+   append-only: created, never changed; a correction is a new record pointing at the one it corrects; never a
+   conflict, and always accepted when it arrives, whatever changed meanwhile. Everything else is mergeable, by the rules
+   in 3. An append-only object has no `PATCH` or `PUT`.
+
+Each one an operation's document can show (an `id` on creates, `Idempotency-Key` on writes, `version` and `If-Match`
+on records, a changes feed per object) becomes a house rule in the test over the OpenAPI document
+([operations](#requests)) with the first operation that needs it.
 
 ### Integration platforms
 
@@ -754,4 +801,6 @@ beside the delivery. The runner's attempts and backoff are for the database's er
 
 Added when a change needs them, not before: two-factor authentication and signing in to the app with a passkey
 (identity), tenants' placement, the
-outbox and events ([designed](events.md)), OpenTelemetry tracing, and `If-Match` on writes (with the first resource more than one person changes).
+outbox and events ([designed](events.md)), OpenTelemetry tracing, and the parts of
+[offline-ready writes](#offline-ready-writes) that come with the first record more than one person changes: versions,
+`If-Match`, changes feeds and batches.
