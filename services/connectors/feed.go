@@ -107,6 +107,6 @@ func (s *Service) connectionChanges(ctx context.Context, in *connectionChangesIn
 			CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, DeletedAt: r.DeletedAt}))
 		next = feedCursor{xid: r.Changed, id: r.ID}.String()
 	}
-	out.Link = httpapi.NextLink(ctx, next)
+	out.Link = httpapi.CursorLink(ctx, next)
 	return out, nil
 }

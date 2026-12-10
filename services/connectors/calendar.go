@@ -252,7 +252,7 @@ func (s *Service) busyTimeChanges(ctx context.Context, in *busyChangesInput) (*b
 			UpdatedAt: r.UpdatedAt.UTC(), DeletedAt: utcp(r.DeletedAt)})
 		next = feedCursor{xid: r.Changed, id: r.ID}.String()
 	}
-	out.Link = httpapi.NextLink(ctx, next)
+	out.Link = httpapi.CursorLink(ctx, next)
 	return out, nil
 }
 
@@ -359,7 +359,7 @@ func (s *Service) entryChanges(ctx context.Context, in *entryChangesInput) (*ent
 			DeletedAt: r.DeletedAt}))
 		next = feedCursor{xid: r.Changed, id: r.ID}.String()
 	}
-	out.Link = httpapi.NextLink(ctx, next)
+	out.Link = httpapi.CursorLink(ctx, next)
 	return out, nil
 }
 

@@ -133,7 +133,7 @@ INSERT INTO contacts.contacts (id, kind, name, title, organization_id, website, 
   updated_by)
 VALUES ($1, $2, $3, $4, $5, $6, $7,
   $8, $9, $9)
-ON CONFLICT (id) DO NOTHING
+ON CONFLICT (tenant_id, id) DO NOTHING
 RETURNING id, tenant_id, kind, name, title, organization_id, website, owner_id, custom_fields, version, create_digest, created_at, updated_at, created_by, updated_by, deleted_at, change_xid
 `
 
@@ -184,6 +184,60 @@ func (q *Queries) CreateContact(ctx context.Context, arg CreateContactParams) (C
 		&i.ChangeXid,
 	)
 	return i, err
+}
+
+const exportContacts = `-- name: ExportContacts :many
+SELECT id, tenant_id, kind, name, title, organization_id, website, owner_id, custom_fields, version, create_digest, created_at, updated_at, created_by, updated_by, deleted_at, change_xid FROM contacts.contacts
+WHERE deleted_at IS NULL
+  AND ($1::text IS NULL OR (kind, id) > ($1::text, $2::uuid))
+ORDER BY kind, id
+LIMIT $3
+`
+
+type ExportContactsParams struct {
+	AfterKind *string
+	AfterID   *uuid.UUID
+	RowLimit  int32
+}
+
+// A page of the workspace's contacts for its export, organizations first, so an import makes each before the people
+// in it: a page after the cursor's (kind, id).
+func (q *Queries) ExportContacts(ctx context.Context, arg ExportContactsParams) ([]ContactsContact, error) {
+	rows, err := q.db.Query(ctx, exportContacts, arg.AfterKind, arg.AfterID, arg.RowLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ContactsContact
+	for rows.Next() {
+		var i ContactsContact
+		if err := rows.Scan(
+			&i.ID,
+			&i.TenantID,
+			&i.Kind,
+			&i.Name,
+			&i.Title,
+			&i.OrganizationID,
+			&i.Website,
+			&i.OwnerID,
+			&i.CustomFields,
+			&i.Version,
+			&i.CreateDigest,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.CreatedBy,
+			&i.UpdatedBy,
+			&i.DeletedAt,
+			&i.ChangeXid,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const getContact = `-- name: GetContact :one
