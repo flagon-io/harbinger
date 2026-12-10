@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json/v2"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
@@ -172,11 +173,24 @@ func (a *platformAPI) do(token, method, path, body string) *httptest.ResponseRec
 	return a.from(a.client, token, method, path, body)
 }
 
+// doWith sends a request as do does, with headers too.
+func (a *platformAPI) doWith(token, method, path, body string, headers http.Header) *httptest.ResponseRecorder {
+	a.t.Helper()
+	return a.fromWith(a.client, token, method, path, body, headers)
+}
+
 func (a *platformAPI) from(client, token, method, path, body string) *httptest.ResponseRecorder {
+	a.t.Helper()
+	return a.fromWith(client, token, method, path, body, nil)
+}
+
+func (a *platformAPI) fromWith(client, token, method, path, body string,
+	headers http.Header) *httptest.ResponseRecorder {
 	a.t.Helper()
 	req := httptest.NewRequest(method, path, strings.NewReader(body))
 	req.RemoteAddr = netip.AddrPortFrom(netip.MustParseAddr(client), 40000).String()
 	req.Header.Set("Content-Type", "application/json")
+	maps.Copy(req.Header, headers)
 	if token != "" {
 		req.Header.Set("Authorization", "Bearer "+token)
 	}

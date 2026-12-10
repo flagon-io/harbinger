@@ -40,7 +40,7 @@ type ExportedWebhook struct {
 	CreatedBy   *typeid.UserID   `json:"created_by"`
 	CreatedAt   time.Time        `json:"created_at"`
 	UpdatedAt   time.Time        `json:"updated_at"`
-	Version     int64            `json:"version"`
+	Version     int32            `json:"version"`
 }
 
 // ExportedDelivery is one event's delivery to one webhook, as the export holds it, with the event it sent.

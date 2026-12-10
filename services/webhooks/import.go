@@ -175,7 +175,7 @@ func revertWebhook(ctx context.Context, tx pgx.Tx, c export.Change) error {
 	}
 	q := store.New(tx)
 	if c.Action == export.Create {
-		n, err := q.DeleteEndpoint(ctx, id)
+		n, err := q.DeleteEndpoint(ctx, store.DeleteEndpointParams{ID: id})
 		if err != nil || n == 0 {
 			return err
 		}

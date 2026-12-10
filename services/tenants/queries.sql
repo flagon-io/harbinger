@@ -455,23 +455,31 @@ WHERE t.tenant_id = tenants.current_tenant() AND t.id = @id;
 
 -- name: CreateTeam :one
 -- Into the transaction's workspace, with the ID given, or a new one: a client may name what it creates.
-INSERT INTO tenants.teams (id, slug, name, description)
-VALUES (coalesce(sqlc.narg(id)::uuid, uuidv7()), @slug, @name, sqlc.narg(description))
+INSERT INTO tenants.teams (id, slug, name, description, create_digest)
+VALUES (coalesce(sqlc.narg(id)::uuid, uuidv7()), @slug, @name, sqlc.narg(description), @create_digest)
 RETURNING *;
+
+-- name: TeamCreateDigest :one
+-- What a team of the transaction's workspace was made with, by its ID: to tell a create retried with its client-made
+-- ID from another naming the same ID.
+SELECT create_digest FROM tenants.teams WHERE tenant_id = tenants.current_tenant() AND id = @id;
 
 -- name: UpdateTeam :one
 -- A team's new name, slug or description, each left as it is when not given; set_description says whether
--- description is given, null removing it. Each change is the team's next version.
+-- description is given, null removing it. Each change is the team's next version; given the version expected (If-Match),
+-- only a team still at it changes, and none comes back otherwise.
 UPDATE tenants.teams
 SET name = coalesce(sqlc.narg(name), name), slug = coalesce(sqlc.narg(slug), slug),
     description = CASE WHEN @set_description::boolean THEN sqlc.narg(description) ELSE description END,
     version = version + 1
 WHERE tenant_id = tenants.current_tenant() AND id = @id
+  AND (sqlc.narg(expected)::integer IS NULL OR version = sqlc.narg(expected)::integer)
 RETURNING *;
 
 -- name: DeleteTeam :execrows
--- A team, and with it who was in it.
-DELETE FROM tenants.teams WHERE tenant_id = tenants.current_tenant() AND id = @id;
+-- A team, and with it who was in it; given the version expected (If-Match), only a team still at it.
+DELETE FROM tenants.teams WHERE tenant_id = tenants.current_tenant() AND id = @id
+  AND (sqlc.narg(expected)::integer IS NULL OR version = sqlc.narg(expected)::integer);
 
 -- name: TeamMembers :many
 -- A team's members, by when they were added, a page at a time (keyset), LIMIT one past the page.

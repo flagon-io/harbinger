@@ -1,6 +1,7 @@
 package tenants
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"net/http"
@@ -72,7 +73,8 @@ func (s *Service) registerTeams(api huma.API, tags []string) {
 		Method: http.MethodPatch, Path: "/workspaces/{workspaceId}/teams/{teamId}", Tags: tags,
 		Summary: "Change a team",
 		Description: "Changes what's sent, as a JSON merge patch: `name`, `slug` (422 if another team has it) and " +
-			"`description` (null removes it). Owners, admins and the team's maintainers. Answers with the team.",
+			"`description` (null removes it). Owners, admins and the team's maintainers. Answers with the team. " +
+			"Send its `version` in `If-Match` to change it only as you last saw it: 412 if it has changed since.",
 	}, s.updateTeam)
 	huma.Register(api, huma.Operation{
 		OperationID: "delete-workspace-team", Security: auth.User(scope.TeamsWrite),
@@ -80,7 +82,8 @@ func (s *Service) registerTeams(api huma.API, tags []string) {
 		DefaultStatus: http.StatusNoContent,
 		Summary:       "Delete a team",
 		Description: "Deletes the team, for owners and admins: everyone in it stays in the workspace. It can't be " +
-			"undone.",
+			"undone. Send its `version` in `If-Match` to delete it only as you last saw it: 412 if it has changed " +
+			"since.",
 	}, s.deleteTeam)
 	huma.Register(api, huma.Operation{
 		OperationID: "list-workspace-team-members", Security: auth.User(scope.TeamsRead),
@@ -126,7 +129,7 @@ type Team struct {
 	MemberCount int64         `json:"member_count" doc:"How many are in it." example:"4"`
 	Role        *string       `json:"role" nullable:"true" enum:"maintainer,member" doc:"The caller's role in it, or null: they aren't in it." example:"maintainer"`
 	CreatedAt   time.Time     `json:"created_at" doc:"When it was created, in UTC." example:"2026-12-08T09:30:00Z"`
-	Version     int64         `json:"version" doc:"Its version: 1 as it's made, and one more with each change to it." example:"3"`
+	Version     int32         `json:"version" doc:"Its version: 1 as it's made, and one more with each change to it, as its ETag is. Send it in If-Match to change or delete it only as you last saw it: 412 if it has changed since." example:"3"`
 }
 
 // TeamMember is someone in a team, as the API shows them.
@@ -175,6 +178,7 @@ type createTeamInput struct {
 
 type updateTeamInput struct {
 	TeamPath
+	httpapi.Precondition
 	Body struct {
 		Name        httpapi.Patch[string] `json:"name" required:"false" minLength:"1" maxLength:"100" doc:"Its new name, 1 to 100 characters." example:"Product design"`
 		Slug        httpapi.Patch[string] `json:"slug" required:"false" minLength:"1" maxLength:"100" pattern:"^[a-z0-9]+(-[a-z0-9]+)*$" patternDescription:"lowercase letters and digits, in words joined by single hyphens" doc:"Its new address in the workspace." example:"product-design"`
@@ -182,15 +186,21 @@ type updateTeamInput struct {
 	} `contentType:"application/merge-patch+json"`
 }
 
+type deleteTeamInput struct {
+	TeamPath
+	httpapi.Precondition
+}
+
 type teamOutput struct {
-	Location string `header:"Location" doc:"The team's path."`
-	Body     Team
+	ETag string `header:"ETag" doc:"The team's version, for If-Match."`
+	Body Team
 }
 
 type createdTeamOutput struct {
 	// Status is 201 for a team made, and 200 for a create that finds its team made already.
 	Status   int
 	Location string `header:"Location" doc:"The team's path."`
+	ETag     string `header:"ETag" doc:"The team's version, for If-Match."`
 	Body     Team
 }
 
@@ -327,8 +337,8 @@ func (s *Service) createTeam(ctx context.Context, in *createTeamInput) (*created
 		params.Description = &d
 	}
 	if in.Body.ID != nil {
-		if !typeid.IsV7(*in.Body.ID) {
-			return nil, invalid("body.id", "isn't a UUIDv7's: make it as every ID is made, from the time")
+		if err := httpapi.CheckClientID(in.Body.ID.UUID(), "body.id"); err != nil {
+			return nil, err
 		}
 		id := in.Body.ID.UUID()
 		params.ID = &id
@@ -343,17 +353,16 @@ func (s *Service) createTeam(ctx context.Context, in *createTeamInput) (*created
 	})
 	location := "/workspaces/" + typeid.WorkspaceID(m.Workspace).String() + "/teams/"
 	if isTeamIDTaken(err) {
-		// The client's retry of a create that was made: the team, as it is, when it's the team this would make.
+		// The client's retry of a create that was made: the team, as it is, when this create made it.
+		if err := s.sameTeamCreate(ctx, m.Workspace, params); err != nil {
+			return nil, err
+		}
 		out, err := s.getTeam(ctx, &TeamPath{InWorkspace: in.InWorkspace, TeamID: *in.Body.ID})
 		if err != nil {
 			return nil, err
 		}
-		if b := out.Body; b.Name != params.Name || b.Slug != params.Slug || !equalStrings(b.Description,
-			params.Description) {
-			return nil, huma.Error409Conflict("The workspace has a team with this ID, and it isn't the one this " +
-				"would make: change it with PATCH, or create this one with another ID.")
-		}
-		return &createdTeamOutput{Status: http.StatusOK, Location: location + in.Body.ID.String(), Body: out.Body}, nil
+		return &createdTeamOutput{Status: http.StatusOK, Location: location + in.Body.ID.String(),
+			ETag: out.ETag, Body: out.Body}, nil
 	}
 	if isTeamSlugTaken(err) {
 		return nil, teamSlugTaken(field)
@@ -362,22 +371,54 @@ func (s *Service) createTeam(ctx context.Context, in *createTeamInput) (*created
 		return nil, err
 	}
 	return &createdTeamOutput{Status: http.StatusCreated,
-		Location: location + typeid.TeamID(team.ID).String(),
+		Location: location + typeid.TeamID(team.ID).String(), ETag: httpapi.VersionTag(team.Version),
 		Body: toTeam(store.TeamRow{ID: team.ID, Slug: team.Slug, Name: team.Name, Description: team.Description,
 			CreatedAt: team.CreatedAt, Version: team.Version}),
 	}, nil
 }
 
-// createTeam makes a team in tx's workspace as actor, and records it: what every team is made by, an import's too.
-// A team ID the workspace has already is isTeamIDTaken's error.
+// createTeam makes a team in tx's workspace as actor, with its create's digest, and records it: what every team is made
+// by, an import's too. A team ID the workspace has already is isTeamIDTaken's error.
 func createTeam(ctx context.Context, tx pgx.Tx, workspace, actor uuid.UUID, params store.CreateTeamParams) (
 	store.TenantsTeam, error) {
+	digest, err := teamDigest(params)
+	if err != nil {
+		return store.TenantsTeam{}, err
+	}
+	params.CreateDigest = digest
 	team, err := store.New(tx).CreateTeam(ctx, params)
 	if err != nil {
 		return team, err
 	}
 	return team, record(ctx, tx, workspace, securitylog.Event{Action: securitylog.TeamCreated, User: actor,
 		Subjects: map[string]uuid.UUID{"team_id": team.ID}})
+}
+
+// teamDigest is a team's create's fingerprint: what it was made with, whoever sent it.
+func teamDigest(p store.CreateTeamParams) ([]byte, error) {
+	return httpapi.CreateDigest(struct {
+		Name        string  `json:"name"`
+		Slug        string  `json:"slug"`
+		Description *string `json:"description"`
+	}{p.Name, p.Slug, p.Description})
+}
+
+// sameTeamCreate is nil when the workspace's team with params' ID was made by this create, and IDTaken's 409 when it
+// was another, or made before creates kept their digest.
+func (s *Service) sameTeamCreate(ctx context.Context, workspace uuid.UUID, params store.CreateTeamParams) error {
+	want, err := teamDigest(params)
+	if err != nil {
+		return err
+	}
+	var have []byte
+	err = database.InTenant(ctx, s.pool, workspace, func(tx pgx.Tx) (err error) {
+		have, err = store.New(tx).TeamCreateDigest(ctx, *params.ID)
+		return err
+	})
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && !bytes.Equal(have, want)) {
+		return httpapi.IDTaken()
+	}
+	return err
 }
 
 func (s *Service) getTeam(ctx context.Context, in *TeamPath) (*teamOutput, error) {
@@ -394,7 +435,7 @@ func (s *Service) getTeam(ctx context.Context, in *TeamPath) (*teamOutput, error
 	if err != nil {
 		return nil, err
 	}
-	return &teamOutput{Body: toTeam(team)}, nil
+	return &teamOutput{ETag: httpapi.VersionTag(team.Version), Body: toTeam(team)}, nil
 }
 
 func (s *Service) updateTeam(ctx context.Context, in *updateTeamInput) (*teamOutput, error) {
@@ -402,8 +443,15 @@ func (s *Service) updateTeam(ctx context.Context, in *updateTeamInput) (*teamOut
 	if err != nil {
 		return nil, err
 	}
+	expected, check, err := in.Expected()
+	if err != nil {
+		return nil, err
+	}
 	id := in.TeamID.UUID()
 	params := store.UpdateTeamParams{ID: id}
+	if check {
+		params.Expected = &expected
+	}
 	if in.Body.Name.Sent {
 		name := strings.TrimSpace(in.Body.Name.Value)
 		if in.Body.Name.Null || name == "" {
@@ -428,7 +476,9 @@ func (s *Service) updateTeam(ctx context.Context, in *updateTeamInput) (*teamOut
 		if !maintains(m.Role, before.CallerRole) {
 			return errForbidden("change this team")
 		}
-		if _, err := q.UpdateTeam(ctx, params); err != nil {
+		if _, err := q.UpdateTeam(ctx, params); errors.Is(err, pgx.ErrNoRows) {
+			return httpapi.PreconditionFailed() // it's there (onTeam found it), at another version
+		} else if err != nil {
 			return err
 		}
 		var err error
@@ -447,21 +497,31 @@ func (s *Service) updateTeam(ctx context.Context, in *updateTeamInput) (*teamOut
 	if err != nil {
 		return nil, err
 	}
-	return &teamOutput{Body: toTeam(after)}, nil
+	return &teamOutput{ETag: httpapi.VersionTag(after.Version), Body: toTeam(after)}, nil
 }
 
-func (s *Service) deleteTeam(ctx context.Context, in *TeamPath) (*struct{}, error) {
+func (s *Service) deleteTeam(ctx context.Context, in *deleteTeamInput) (*struct{}, error) {
 	user, m, err := inWorkspace(ctx)
 	if err != nil {
 		return nil, err
 	}
+	expected, check, err := in.Expected()
+	if err != nil {
+		return nil, err
+	}
 	id := in.TeamID.UUID()
+	params := store.DeleteTeamParams{ID: id}
+	if check {
+		params.Expected = &expected
+	}
 	err = s.onTeam(ctx, user, m, id, func(tx pgx.Tx, q *store.Queries, _ store.TeamRow) error {
 		if !can(m.Role, manageTeams) {
 			return errForbidden("delete teams")
 		}
-		if _, err := q.DeleteTeam(ctx, id); err != nil {
+		if n, err := q.DeleteTeam(ctx, params); err != nil {
 			return err
+		} else if n == 0 {
+			return httpapi.PreconditionFailed() // it's there (onTeam found it), at another version
 		}
 		return record(ctx, tx, m.Workspace, securitylog.Event{Action: securitylog.TeamDeleted, User: user,
 			Subjects: map[string]uuid.UUID{"team_id": id}})

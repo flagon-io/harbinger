@@ -584,16 +584,17 @@ func (q *Queries) CreateSSOConnection(ctx context.Context, arg CreateSSOConnecti
 }
 
 const createTeam = `-- name: CreateTeam :one
-INSERT INTO tenants.teams (id, slug, name, description)
-VALUES (coalesce($1::uuid, uuidv7()), $2, $3, $4)
-RETURNING id, tenant_id, slug, name, description, created_at, version
+INSERT INTO tenants.teams (id, slug, name, description, create_digest)
+VALUES (coalesce($1::uuid, uuidv7()), $2, $3, $4, $5)
+RETURNING id, tenant_id, slug, name, description, created_at, version, create_digest
 `
 
 type CreateTeamParams struct {
-	ID          *uuid.UUID
-	Slug        string
-	Name        string
-	Description *string
+	ID           *uuid.UUID
+	Slug         string
+	Name         string
+	Description  *string
+	CreateDigest []byte
 }
 
 // Into the transaction's workspace, with the ID given, or a new one: a client may name what it creates.
@@ -603,6 +604,7 @@ func (q *Queries) CreateTeam(ctx context.Context, arg CreateTeamParams) (Tenants
 		arg.Slug,
 		arg.Name,
 		arg.Description,
+		arg.CreateDigest,
 	)
 	var i TenantsTeam
 	err := row.Scan(
@@ -613,6 +615,7 @@ func (q *Queries) CreateTeam(ctx context.Context, arg CreateTeamParams) (Tenants
 		&i.Description,
 		&i.CreatedAt,
 		&i.Version,
+		&i.CreateDigest,
 	)
 	return i, err
 }
@@ -840,11 +843,17 @@ func (q *Queries) DeleteSSOConnection(ctx context.Context) (int64, error) {
 
 const deleteTeam = `-- name: DeleteTeam :execrows
 DELETE FROM tenants.teams WHERE tenant_id = tenants.current_tenant() AND id = $1
+  AND ($2::integer IS NULL OR version = $2::integer)
 `
 
-// A team, and with it who was in it.
-func (q *Queries) DeleteTeam(ctx context.Context, id uuid.UUID) (int64, error) {
-	result, err := q.db.Exec(ctx, deleteTeam, id)
+type DeleteTeamParams struct {
+	ID       uuid.UUID
+	Expected *int32
+}
+
+// A team, and with it who was in it; given the version expected (If-Match), only a team still at it.
+func (q *Queries) DeleteTeam(ctx context.Context, arg DeleteTeamParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteTeam, arg.ID, arg.Expected)
 	if err != nil {
 		return 0, err
 	}
@@ -1399,7 +1408,7 @@ type ExportTeamsRow struct {
 	Name        string
 	Description *string
 	CreatedAt   time.Time
-	Version     int64
+	Version     int32
 }
 
 func (q *Queries) ExportTeams(ctx context.Context, arg ExportTeamsParams) ([]ExportTeamsRow, error) {
@@ -3270,7 +3279,7 @@ type TeamRow struct {
 	Name        string
 	Description *string
 	CreatedAt   time.Time
-	Version     int64
+	Version     int32
 	MemberCount int64
 	CallerRole  *string
 }
@@ -3290,6 +3299,19 @@ func (q *Queries) Team(ctx context.Context, arg TeamParams) (TeamRow, error) {
 		&i.CallerRole,
 	)
 	return i, err
+}
+
+const teamCreateDigest = `-- name: TeamCreateDigest :one
+SELECT create_digest FROM tenants.teams WHERE tenant_id = tenants.current_tenant() AND id = $1
+`
+
+// What a team of the transaction's workspace was made with, by its ID: to tell a create retried with its client-made
+// ID from another naming the same ID.
+func (q *Queries) TeamCreateDigest(ctx context.Context, id uuid.UUID) ([]byte, error) {
+	row := q.db.QueryRow(ctx, teamCreateDigest, id)
+	var create_digest []byte
+	err := row.Scan(&create_digest)
+	return create_digest, err
 }
 
 const teamMember = `-- name: TeamMember :one
@@ -3396,7 +3418,7 @@ type TeamsRow struct {
 	Name        string
 	Description *string
 	CreatedAt   time.Time
-	Version     int64
+	Version     int32
 	SortName    string
 	MemberCount int64
 	CallerRole  *string
@@ -3690,7 +3712,8 @@ SET name = coalesce($1, name), slug = coalesce($2, slug),
     description = CASE WHEN $3::boolean THEN $4 ELSE description END,
     version = version + 1
 WHERE tenant_id = tenants.current_tenant() AND id = $5
-RETURNING id, tenant_id, slug, name, description, created_at, version
+  AND ($6::integer IS NULL OR version = $6::integer)
+RETURNING id, tenant_id, slug, name, description, created_at, version, create_digest
 `
 
 type UpdateTeamParams struct {
@@ -3699,10 +3722,12 @@ type UpdateTeamParams struct {
 	SetDescription bool
 	Description    *string
 	ID             uuid.UUID
+	Expected       *int32
 }
 
 // A team's new name, slug or description, each left as it is when not given; set_description says whether
-// description is given, null removing it. Each change is the team's next version.
+// description is given, null removing it. Each change is the team's next version; given the version expected (If-Match),
+// only a team still at it changes, and none comes back otherwise.
 func (q *Queries) UpdateTeam(ctx context.Context, arg UpdateTeamParams) (TenantsTeam, error) {
 	row := q.db.QueryRow(ctx, updateTeam,
 		arg.Name,
@@ -3710,6 +3735,7 @@ func (q *Queries) UpdateTeam(ctx context.Context, arg UpdateTeamParams) (Tenants
 		arg.SetDescription,
 		arg.Description,
 		arg.ID,
+		arg.Expected,
 	)
 	var i TenantsTeam
 	err := row.Scan(
@@ -3720,6 +3746,7 @@ func (q *Queries) UpdateTeam(ctx context.Context, arg UpdateTeamParams) (Tenants
 		&i.Description,
 		&i.CreatedAt,
 		&i.Version,
+		&i.CreateDigest,
 	)
 	return i, err
 }

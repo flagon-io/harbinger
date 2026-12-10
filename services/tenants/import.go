@@ -249,7 +249,7 @@ func revertTeam(ctx context.Context, tx pgx.Tx, c export.Change) error {
 		return err
 	}
 	if c.Action == export.Create {
-		n, err := store.New(tx).DeleteTeam(ctx, id)
+		n, err := store.New(tx).DeleteTeam(ctx, store.DeleteTeamParams{ID: id})
 		if err != nil || n == 0 {
 			return err
 		}

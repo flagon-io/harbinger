@@ -41,16 +41,17 @@ type WebhooksDelivery struct {
 }
 
 type WebhooksEndpoint struct {
-	ID          uuid.UUID
-	TenantID    uuid.UUID
-	Url         string
-	Description string
-	Active      bool
-	EventTypes  []string
-	CreatedBy   *uuid.UUID
-	CreatedAt   time.Time
-	UpdatedAt   time.Time
-	Version     int64
+	ID           uuid.UUID
+	TenantID     uuid.UUID
+	Url          string
+	Description  string
+	Active       bool
+	EventTypes   []string
+	CreatedBy    *uuid.UUID
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
+	Version      int32
+	CreateDigest []byte
 }
 
 type WebhooksIdempotencyKey struct {

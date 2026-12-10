@@ -706,7 +706,8 @@ func TestCreateRetried(t *testing.T) {
 
 // A client that works offline names the webhook it adds: sent again, the same ID is the same webhook, answered as it
 // is with 200 and without its secret, never a second. The ID is the workspace's own: another workspace may add a
-// webhook with it, unaware of the first. An ID that isn't a UUIDv7's is refused. Each change is its next version.
+// webhook with it, unaware of the first. An ID that isn't a UUIDv7's is refused. Each change is its next version, its
+// ETag, and a change or removal at a version it no longer has is 412.
 func TestCreateWithItsID(t *testing.T) {
 	t.Parallel()
 	acme, globex := databasetest.NewTenant(), databasetest.NewTenant()
@@ -735,11 +736,37 @@ func TestCreateWithItsID(t *testing.T) {
 	if theirs := a.create(globex, body); theirs.ID != id || theirs.Secret == made.Secret {
 		t.Errorf("Globex's webhook with the same ID: %+v", theirs)
 	}
-	rec = a.do(acme, auth.RoleAdmin, http.MethodPatch, "/webhooks/"+id.String(), `{"description":"Sync"}`)
+	rec = a.doWith(acme, auth.RoleAdmin, http.MethodPatch, "/webhooks/"+id.String(), `{"description":"Sync"}`,
+		http.Header{"If-Match": {`"1"`}})
 	var changed webhooks.Webhook
 	decode(t, rec, &changed)
-	if rec.Code != http.StatusOK || changed.Version != 2 {
-		t.Errorf("changed: %d %s, want version 2", rec.Code, rec.Body)
+	if rec.Code != http.StatusOK || changed.Version != 2 || rec.Header().Get("ETag") != `"2"` {
+		t.Errorf("changed at version 1: %d %s, want version 2", rec.Code, rec.Body)
+	}
+	// The add, sent again after the change, is still the add that made it.
+	if rec := a.do(acme, auth.RoleAdmin, http.MethodPost, "/webhooks", body); rec.Code != http.StatusOK ||
+		!strings.Contains(rec.Body.String(), `"description":"Sync"`) {
+		t.Errorf("sent again after a change: %d %s, want 200 and the webhook as it is", rec.Code, rec.Body)
+	}
+	if rec := a.do(acme, auth.RoleAdmin, http.MethodGet, "/webhooks/"+id.String(), ""); rec.Header().Get("ETag") !=
+		`"2"` {
+		t.Errorf("its ETag: %q, want \"2\"", rec.Header().Get("ETag"))
+	}
+	for _, method := range []string{http.MethodPatch, http.MethodDelete} {
+		if rec := a.doWith(acme, auth.RoleAdmin, method, "/webhooks/"+id.String(), `{"description":"Stale"}`,
+			http.Header{"If-Match": {`"1"`}}); rec.Code != http.StatusPreconditionFailed {
+			t.Errorf("%s at a version it no longer has: %d %s, want 412", method, rec.Code, rec.Body)
+		}
+	}
+	for range 2 { // and removed again, gone already, is 204 too
+		if rec := a.doWith(acme, auth.RoleAdmin, http.MethodDelete, "/webhooks/"+id.String(), "",
+			http.Header{"If-Match": {`"2"`}}); rec.Code != http.StatusNoContent {
+			t.Errorf("removed at its version: %d %s, want 204", rec.Code, rec.Body)
+		}
+	}
+	if theirs := a.do(globex, auth.RoleAdmin, http.MethodGet, "/webhooks/"+id.String(), ""); theirs.Code !=
+		http.StatusOK {
+		t.Errorf("Globex's webhook with the same ID, after Acme's went: %d, want 200", theirs.Code)
 	}
 	rec = a.do(acme, auth.RoleAdmin, http.MethodPost, "/webhooks",
 		`{"id":"`+typeid.WebhookID(uuid.NewV4()).String()+`","url":"https://hooks.example.com/v4"}`)

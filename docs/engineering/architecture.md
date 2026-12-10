@@ -525,9 +525,9 @@ Each one an operation's document can show (an `id` on creates, `Idempotency-Key`
 on records, a changes feed per object) becomes a house rule in the test over the OpenAPI document
 ([operations](#requests)) with the first operation that needs it.
 
-Built so far: teams and webhooks take a client's `id` (1) and have a `version` (3), in their responses and in a
-workspace's export; `If-Match`, the version as `ETag`, changes feeds and batches come with the first record more than
-one person changes.
+Built so far: contacts, customers and sales keep 1 to 4. Teams and webhooks keep 1 to 3: a client's `id`, and a
+`version` as their `ETag`, which `If-Match` checks; their deletes are still final, with no changes feed. Batches
+come with the phone app.
 
 ### Integration platforms
 

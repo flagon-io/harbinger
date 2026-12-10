@@ -156,18 +156,20 @@ func (q *Queries) CreateDelivery(ctx context.Context, arg CreateDeliveryParams) 
 }
 
 const createEndpoint = `-- name: CreateEndpoint :one
-INSERT INTO webhooks.endpoints (id, url, description, active, event_types, created_by)
-VALUES (coalesce($1::uuid, uuidv7()), $2, $3, $4, $5, $6)
-RETURNING id, tenant_id, url, description, active, event_types, created_by, created_at, updated_at, version
+INSERT INTO webhooks.endpoints (id, url, description, active, event_types, created_by, create_digest)
+VALUES (coalesce($1::uuid, uuidv7()), $2, $3, $4, $5, $6,
+  $7)
+RETURNING id, tenant_id, url, description, active, event_types, created_by, created_at, updated_at, version, create_digest
 `
 
 type CreateEndpointParams struct {
-	ID          *uuid.UUID
-	Url         string
-	Description string
-	Active      bool
-	EventTypes  []string
-	CreatedBy   *uuid.UUID
+	ID           *uuid.UUID
+	Url          string
+	Description  string
+	Active       bool
+	EventTypes   []string
+	CreatedBy    *uuid.UUID
+	CreateDigest []byte
 }
 
 // With the ID given, or a new one: a client may name what it creates.
@@ -179,6 +181,7 @@ func (q *Queries) CreateEndpoint(ctx context.Context, arg CreateEndpointParams) 
 		arg.Active,
 		arg.EventTypes,
 		arg.CreatedBy,
+		arg.CreateDigest,
 	)
 	var i WebhooksEndpoint
 	err := row.Scan(
@@ -192,6 +195,7 @@ func (q *Queries) CreateEndpoint(ctx context.Context, arg CreateEndpointParams) 
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.Version,
+		&i.CreateDigest,
 	)
 	return i, err
 }
@@ -233,10 +237,17 @@ func (q *Queries) CreateSecret(ctx context.Context, arg CreateSecretParams) (Web
 
 const deleteEndpoint = `-- name: DeleteEndpoint :execrows
 DELETE FROM webhooks.endpoints WHERE id = $1
+  AND ($2::integer IS NULL OR version = $2::integer)
 `
 
-func (q *Queries) DeleteEndpoint(ctx context.Context, id uuid.UUID) (int64, error) {
-	result, err := q.db.Exec(ctx, deleteEndpoint, id)
+type DeleteEndpointParams struct {
+	ID       uuid.UUID
+	Expected *int32
+}
+
+// Given the version expected (If-Match), only a webhook still at it.
+func (q *Queries) DeleteEndpoint(ctx context.Context, arg DeleteEndpointParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteEndpoint, arg.ID, arg.Expected)
 	if err != nil {
 		return 0, err
 	}
@@ -290,7 +301,7 @@ func (q *Queries) DropRetiringSecrets(ctx context.Context, endpointID uuid.UUID)
 }
 
 const endpointByURL = `-- name: EndpointByURL :one
-SELECT id, tenant_id, url, description, active, event_types, created_by, created_at, updated_at, version FROM webhooks.endpoints WHERE url = $1 ORDER BY id LIMIT 1
+SELECT id, tenant_id, url, description, active, event_types, created_by, created_at, updated_at, version, create_digest FROM webhooks.endpoints WHERE url = $1 ORDER BY id LIMIT 1
 `
 
 // The workspace's first webhook to this URL: the one an imported webhook matches, where none was imported.
@@ -308,6 +319,7 @@ func (q *Queries) EndpointByURL(ctx context.Context, url string) (WebhooksEndpoi
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.Version,
+		&i.CreateDigest,
 	)
 	return i, err
 }
@@ -455,7 +467,7 @@ type ExportEndpointsRow struct {
 	CreatedBy   *uuid.UUID
 	CreatedAt   time.Time
 	UpdatedAt   time.Time
-	Version     int64
+	Version     int32
 }
 
 // A workspace's export (export.go): its webhooks, their deliveries and each delivery's attempts, a page at a time by
@@ -548,7 +560,7 @@ func (q *Queries) GetDelivery(ctx context.Context, arg GetDeliveryParams) (Webho
 }
 
 const getEndpoint = `-- name: GetEndpoint :one
-SELECT id, tenant_id, url, description, active, event_types, created_by, created_at, updated_at, version FROM webhooks.endpoints WHERE id = $1
+SELECT id, tenant_id, url, description, active, event_types, created_by, created_at, updated_at, version, create_digest FROM webhooks.endpoints WHERE id = $1
 `
 
 func (q *Queries) GetEndpoint(ctx context.Context, id uuid.UUID) (WebhooksEndpoint, error) {
@@ -565,6 +577,7 @@ func (q *Queries) GetEndpoint(ctx context.Context, id uuid.UUID) (WebhooksEndpoi
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.Version,
+		&i.CreateDigest,
 	)
 	return i, err
 }
@@ -668,7 +681,7 @@ func (q *Queries) ListDeliveries(ctx context.Context, arg ListDeliveriesParams) 
 }
 
 const listEndpoints = `-- name: ListEndpoints :many
-SELECT id, tenant_id, url, description, active, event_types, created_by, created_at, updated_at, version FROM webhooks.endpoints
+SELECT id, tenant_id, url, description, active, event_types, created_by, created_at, updated_at, version, create_digest FROM webhooks.endpoints
 WHERE $1::uuid IS NULL OR id < $1::uuid
 ORDER BY id DESC
 LIMIT $2
@@ -700,6 +713,7 @@ func (q *Queries) ListEndpoints(ctx context.Context, arg ListEndpointsParams) ([
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.Version,
+			&i.CreateDigest,
 		); err != nil {
 			return nil, err
 		}
@@ -902,8 +916,8 @@ SET url = coalesce($1, url),
     event_types = coalesce($4::text[], event_types),
     version = version + 1,
     updated_at = now()
-WHERE id = $5
-RETURNING id, tenant_id, url, description, active, event_types, created_by, created_at, updated_at, version
+WHERE id = $5 AND ($6::integer IS NULL OR version = $6::integer)
+RETURNING id, tenant_id, url, description, active, event_types, created_by, created_at, updated_at, version, create_digest
 `
 
 type UpdateEndpointParams struct {
@@ -912,9 +926,11 @@ type UpdateEndpointParams struct {
 	Active      *bool
 	EventTypes  []string
 	ID          uuid.UUID
+	Expected    *int32
 }
 
-// Each change is the webhook's next version.
+// Each change is the webhook's next version; given the version expected (If-Match), only a webhook still at it
+// changes, and none comes back otherwise.
 func (q *Queries) UpdateEndpoint(ctx context.Context, arg UpdateEndpointParams) (WebhooksEndpoint, error) {
 	row := q.db.QueryRow(ctx, updateEndpoint,
 		arg.Url,
@@ -922,6 +938,7 @@ func (q *Queries) UpdateEndpoint(ctx context.Context, arg UpdateEndpointParams) 
 		arg.Active,
 		arg.EventTypes,
 		arg.ID,
+		arg.Expected,
 	)
 	var i WebhooksEndpoint
 	err := row.Scan(
@@ -935,6 +952,7 @@ func (q *Queries) UpdateEndpoint(ctx context.Context, arg UpdateEndpointParams) 
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.Version,
+		&i.CreateDigest,
 	)
 	return i, err
 }

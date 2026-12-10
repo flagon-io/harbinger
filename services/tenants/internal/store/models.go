@@ -162,13 +162,14 @@ type TenantsSsoRecoveryCode struct {
 }
 
 type TenantsTeam struct {
-	ID          uuid.UUID
-	TenantID    uuid.UUID
-	Slug        string
-	Name        string
-	Description *string
-	CreatedAt   time.Time
-	Version     int64
+	ID           uuid.UUID
+	TenantID     uuid.UUID
+	Slug         string
+	Name         string
+	Description  *string
+	CreatedAt    time.Time
+	Version      int32
+	CreateDigest []byte
 }
 
 type TenantsTeamMember struct {

@@ -60,7 +60,7 @@ type ExportedTeam struct {
 	Name        string        `json:"name"`
 	Description *string       `json:"description"`
 	CreatedAt   time.Time     `json:"created_at"`
-	Version     int64         `json:"version"`
+	Version     int32         `json:"version"`
 }
 
 // ExportedTeamMember is someone in a team, as the export holds them.

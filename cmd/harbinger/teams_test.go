@@ -290,8 +290,9 @@ func TestCreatingATeamTwiceWithAKeyMakesOne(t *testing.T) {
 }
 
 // A client that works offline names the team it creates: sent again, the same ID is the same team, answered as it is
-// with 200 when its body is the same too, and 409 when it isn't; never a second. The ID is the workspace's own: another workspace may make a team with it, unaware of the
-// first. An ID that isn't a UUIDv7's, or a team's, is refused. Each change is the team's next version.
+// with 200 when its body is the same too, and 409 when it isn't; never a second. The ID is the workspace's own: another
+// workspace may make a team with it, unaware of the first. An ID that isn't a UUIDv7's, or a team's, is refused. Each
+// change is the team's next version, its ETag, and a change or delete at a version it no longer has is 412.
 func TestCreatingATeamWithItsIDMakesOne(t *testing.T) {
 	t.Parallel()
 	a := newPlatformAPI(t)
@@ -325,9 +326,29 @@ func TestCreatingATeamWithItsIDMakesOne(t *testing.T) {
 	if theirs := a.newTeam(ps["Bob"].Token, globex, body); theirs.ID != id {
 		t.Errorf("Globex's team with the same ID: %+v", theirs)
 	}
-	if rec := a.do(ps["Alice"].Token, http.MethodPatch, "/workspaces/"+acme.ID.String()+"/teams/"+id.String(),
-		`{"name":"Product design"}`); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"version":2`) {
-		t.Errorf("renamed: %d %s, want version 2", rec.Code, rec.Body)
+	path := "/workspaces/" + acme.ID.String() + "/teams/" + id.String()
+	if rec := a.doWith(ps["Alice"].Token, http.MethodPatch, path, `{"name":"Product design"}`,
+		http.Header{"If-Match": {`"1"`}}); rec.Code != http.StatusOK ||
+		!strings.Contains(rec.Body.String(), `"version":2`) || rec.Header().Get("ETag") != `"2"` {
+		t.Errorf("renamed at version 1: %d %s %q, want version 2", rec.Code, rec.Body, rec.Header().Get("ETag"))
+	}
+	// The create, sent again after the change, is still the create that made it.
+	if rec := a.do(ps["Alice"].Token, http.MethodPost, "/workspaces/"+acme.ID.String()+"/teams",
+		body); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"name":"Product design"`) {
+		t.Errorf("sent again after a change: %d %s, want 200 and the team as it is", rec.Code, rec.Body)
+	}
+	if rec := a.do(ps["Alice"].Token, http.MethodGet, path, ""); rec.Header().Get("ETag") != `"2"` {
+		t.Errorf("its ETag: %q, want \"2\"", rec.Header().Get("ETag"))
+	}
+	for _, method := range []string{http.MethodPatch, http.MethodDelete} {
+		if rec := a.doWith(ps["Alice"].Token, method, path, `{"name":"Stale"}`,
+			http.Header{"If-Match": {`"1"`}}); rec.Code != http.StatusPreconditionFailed {
+			t.Errorf("%s at a version it no longer has: %d %s, want 412", method, rec.Code, rec.Body)
+		}
+	}
+	if rec := a.doWith(ps["Alice"].Token, http.MethodDelete, path, "",
+		http.Header{"If-Match": {`"2"`}}); rec.Code != http.StatusNoContent {
+		t.Errorf("deleted at its version: %d %s, want 204", rec.Code, rec.Body)
 	}
 	for _, bad := range []string{typeid.TeamID(uuid.NewV4()).String(), typeid.UserID(uuid.NewV7()).String()} {
 		if rec := a.do(ps["Alice"].Token, http.MethodPost, "/workspaces/"+acme.ID.String()+"/teams",
