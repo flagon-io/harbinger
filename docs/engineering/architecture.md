@@ -70,6 +70,8 @@ Each environment is one Cloudflare zone in front of four Fly apps in `iad`, and 
 - **Postgres** is Fly's Managed Postgres, a cluster per environment. The API queries it as the app role through
   PgBouncer in transaction mode, where the plan has one, and migrates it as the owner directly
   ([deployment](deployment.md#behind-the-pooler)).
+- **The routing engine** is two private Fly apps the API calls on Flycast alone, with no public address: Valhalla for
+  travel times on one region's roads, and VROOM, the solver, each stopped when idle ([routing](routing.md)).
 - **Tigris** keeps people's pictures, a bucket per environment; the browser uploads to it by a URL the API presigns
   ([data](#data)).
 - **Resend** sends the API's email, from each environment's own domain.
@@ -106,7 +108,8 @@ test checks both.
 No service is called as Go, by the edge or another service. The edge proves a session's token or a
 personal access token through the identity client, an OAuth access token through the apps client, a workspace access
 token through the tenants client (`cmd/harbinger` routes each by its prefix), and asks whether a person belongs to a
-workspace through the tenants client (`POST /memberships`). identity also emails a person for another service (`POST /messages`), so the address never
+workspace through the tenants client (`POST /memberships`). identity also emails a person for another service (`POST /messages`, accepted with 202 and sent through its outbox,
+once per `Idempotency-Key`), so the address never
 leaves it: the sender names the notification's category and the workspace it's about, and identity sends it where the
 person's notification settings say, or not at all when they've turned it off.
 
@@ -281,7 +284,8 @@ schema, and the platform's that its transactions write to. Every owner URL is ch
 ### What still couples them
 
 The platform's own tables. A service writes the security log (`internal/securitylog`) and its idempotency keys inside
-its own transaction, and so will the outbox and jobs to come; the rate limit counts in the API's database, at the edge.
+its own transaction, as it does its outbox and its jobs, which are already in its own schema; the rate limit counts in
+the API's database, at the edge.
 So:
 
 - A split service without a database of its own shares the install's database with the API: its schema is still its
@@ -622,7 +626,9 @@ The API reaches Postgres through a connection pooler in transaction mode (PgBoun
 Nothing it runs may need a session: what a request sets is the transaction's (`SET LOCAL`, `set_config(..., true)`),
 locks are transactions' (`pg_advisory_xact_lock`), and no statement is prepared by name. Never `SET` without `LOCAL`,
 `LISTEN`, a temporary table, a cursor `WITH HOLD` or `pg_advisory_lock` on the app's pool: through the pooler, each
-either vanishes or reaches another client. Migrations, which do need a session, connect straight to Postgres. A
+either vanishes or reaches another client. Migrations, which do need a session, connect straight to Postgres, and so
+does `LISTEN`, on a connection of its own as the app role (`DATABASE_DIRECT_URL`,
+[events](events.md#behind-a-transaction-mode-pooler)). A
 service's own database is the same: its app role's URL may be the pooler's, its owner's never. The tests
 run through the same pooler, and one checks that nothing a transaction sets reaches the next client
 ([deployment](deployment.md#behind-the-pooler)).
@@ -696,6 +702,7 @@ A prefix is short, lowercase and singular, one per type of resource, and given o
 | `deal`       | A deal in a sales pipeline.                                                    |
 | `conv`       | A person's conversation with the assistant, in a workspace.                    |
 | `msg`        | One message in a conversation with the assistant.                              |
+| `prop`       | A change the assistant proposed, for the person to confirm or decline.         |
 
 A new type of resource adds its kind and alias in `prefixes.go` and its line in `typeid.Types`, and its line here.
 The web apps check an ID they take from a URL before asking for it
@@ -738,7 +745,9 @@ Work a service does outside a request (checking each verified domain's record ev
 delivery, re-sealing secrets) is a job,
 [`internal/jobs`](../../internal/jobs/jobs.go), never a goroutine started from a handler or a loop of a service's own.
 No separate worker, broker or scheduler: every API machine runs every hosted service's jobs beside its requests, and
-more machines run more of them.
+more machines run more of them. One thing done outside the database because of one change (an invitation's email) is
+a side effect instead, through the service's outbox ([`internal/outbox`](../../internal/outbox/outbox.go),
+[events](events.md#the-outbox)): delivered right after the commit, and swept beside the jobs.
 
 **Each service's own.** A service keeps its queue in its own schema (`tenants.jobs`): the table is a platform
 component, made by `internal/jobs`' own migrations, applied in the service's schema before the service's
@@ -808,7 +817,6 @@ beside the delivery. The runner's attempts and backoff are for the database's er
 ## Not built yet
 
 Added when a change needs them, not before: two-factor authentication and signing in to the app with a passkey
-(identity), tenants' placement, the
-outbox and events ([designed](events.md)), OpenTelemetry tracing, and the parts of
-[offline-ready writes](#offline-ready-writes) that come with the first record more than one person changes: versions,
-`If-Match`, changes feeds and batches.
+(identity), tenants' placement, events beyond the outbox ([designed](events.md), being built step by step),
+OpenTelemetry tracing, and the parts of [offline-ready writes](#offline-ready-writes) that come with the first record
+more than one person changes: versions, `If-Match`, changes feeds and batches.

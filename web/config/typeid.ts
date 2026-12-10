@@ -11,6 +11,7 @@ export const idPrefixes = {
   authorization: "grant",
   authorizationRequest: "authreq",
   conversation: "conv",
+  proposal: "prop",
   delivery: "delivery",
   invitation: "invite",
   personalAccessToken: "pat",

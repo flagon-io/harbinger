@@ -22,13 +22,56 @@ func TestMigrateRefusesThePooler(t *testing.T) {
 	}
 }
 
+// testDirectURL is a direct connection's URL, for what checks it without connecting.
+const testDirectURL = "postgres://harbinger_app:hunter2@direct.abc123.flympg.net/fly-db"
+
+// LISTEN needs a session of its own: DATABASE_DIRECT_URL, for each database a hosted service uses, optional until the
+// followers that listen ship, and refused on the pooler's host, naming the setting and never the URL. Locally, the
+// shared one defaults to compose.yml's Postgres.
+func TestDirectURLsFailClosed(t *testing.T) {
+	t.Parallel()
+	all := []string{"identity", "tenants"}
+	// Optional while nothing listens: unset is none.
+	if d, err := loadDirects(func(string) string { return "" }, "staging", all); err != nil || len(d) != 0 {
+		t.Errorf("unset in staging: %v (%v), want none", d.kinds(), err)
+	}
+	pooled := map[string]string{"DATABASE_DIRECT_URL": "postgres://harbinger_app:hunter2@pgbouncer.abc123.flympg.net/fly-db"}
+	_, err := loadDirects(func(k string) string { return pooled[k] }, "staging", all)
+	if err == nil || !strings.Contains(err.Error(), "pooler") || strings.Contains(err.Error(), "hunter2") ||
+		strings.Contains(err.Error(), "abc123") {
+		t.Errorf("on the pooler: %v, want a refusal without the URL", err)
+	}
+	// A service with a database of its own needs its own direct URL beside it.
+	own := map[string]string{"DATABASE_DIRECT_URL": testDirectURL,
+		"TENANTS_DATABASE_URL":       "postgres://app:hunter2@pgbouncer.tenants.flympg.net/tenants",
+		"TENANTS_DATABASE_OWNER_URL": "postgres://owner:hunter2@direct.tenants.flympg.net/tenants"}
+	own["TENANTS_DATABASE_DIRECT_URL"] = "postgres://app:hunter2@pgbouncer.tenants.flympg.net/tenants"
+	if _, err := loadDirects(func(k string) string { return own[k] }, "production", all); err == nil ||
+		!strings.Contains(err.Error(), "TENANTS_DATABASE_DIRECT_URL") {
+		t.Errorf("a service's own direct URL on the pooler: %v, want it named", err)
+	}
+	own["TENANTS_DATABASE_DIRECT_URL"] = "postgres://app:hunter2@direct.tenants.flympg.net/tenants"
+	d, err := loadDirects(func(k string) string { return own[k] }, "production", all)
+	if err != nil || len(d) != 2 || d["tenants"] != own["TENANTS_DATABASE_DIRECT_URL"] || d[""] != testDirectURL {
+		t.Errorf("both set: %v (%v)", d.kinds(), err)
+	}
+	// Nothing hosted here uses a database: nothing to listen on, nothing required.
+	if d, err := loadDirects(func(string) string { return "" }, "staging", nil); err != nil || len(d) != 0 {
+		t.Errorf("hosting nothing: %v (%v), want none", d.kinds(), err)
+	}
+	if d, err := loadDirects(func(string) string { return "" }, "local", all); err != nil ||
+		d[""] != localDirectURL {
+		t.Errorf("locally: %v (%v), want compose's Postgres", d.kinds(), err)
+	}
+}
+
 // database-hosts names each URL's kind of host, or that it isn't set, and nothing else of it.
 func TestDatabaseHostsShowsKindsAlone(t *testing.T) {
 	t.Parallel()
 	env := map[string]string{"DATABASE_URL": "postgres://harbinger_app:hunter2@pgbouncer.abc123.flympg.net/fly-db"}
 	var out strings.Builder
 	databaseHosts(&out, func(k string) string { return env[k] })
-	if want := "DATABASE_URL: pooled\nDATABASE_OWNER_URL: not set\n"; out.String() != want {
+	if want := "DATABASE_URL: pooled\nDATABASE_OWNER_URL: not set\nDATABASE_DIRECT_URL: not set\n"; out.String() != want {
 		t.Errorf("got %q, want %q", out.String(), want)
 	}
 }
@@ -60,9 +103,10 @@ func TestMigrateTargetsEachServicesDatabase(t *testing.T) {
 	if got := schemas(ts[0]); slices.Contains(got, "tenants") || !slices.Contains(got, "identity") {
 		t.Errorf("the shared database's schemas: %v, want every service's but tenants", got)
 	}
-	// tenants' schema holds two sources: its job queue, then its own migrations.
-	if got := schemas(ts[1]); !slices.Equal(got, []string{"ratelimit", "securitylog", "tenants", "tenants"}) {
-		t.Errorf("tenants' database's schemas: %v, want the platform's, then tenants' job queue and migrations", got)
+	// tenants' schema holds three sources: its job queue, its outbox, then its own migrations.
+	if got := schemas(ts[1]); !slices.Equal(got, []string{"ratelimit", "securitylog", "tenants", "tenants", "tenants"}) {
+		t.Errorf("tenants' database's schemas: %v, want the platform's, then tenants' job queue, outbox and "+
+			"migrations", got)
 	}
 	env["TENANTS_DATABASE_OWNER_URL"] = "postgres://owner:hunter2@pgbouncer.abc123.flympg.net/tenants"
 	err = runMigrate(t.Context(), func(k string) string { return env[k] })

@@ -6,6 +6,7 @@
   "exports": {
     ".": "./index.ts",
     "./analytics": "./analytics.ts",
+    "./catalog": "./catalog.ts",
     "./analytics-server": "./analytics-server.ts",
     "./log": "./log.ts",
     "./llms": "./llms.ts",

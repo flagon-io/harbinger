@@ -15,7 +15,7 @@ ACTIONLINT ?= MSYS_NO_PATHCONV=1 docker run --rm -v "$$(pwd -W 2>/dev/null || pw
 # govulncheck reports the known vulnerabilities the Go code calls, at a pinned version, so nobody installs it.
 GOVULNCHECK ?= go run golang.org/x/vuln/cmd/govulncheck@v1.10.0
 
-.PHONY: help setup install up down dev dev-api dev-www dev-app dev-docs migrate seed seed-missing generate generate-check \
+.PHONY: help setup install up routing down dev dev-api dev-www dev-app dev-docs migrate seed seed-missing generate generate-check \
 	test test-go test-race test-split test-web test-scripts test-web-node test-web-types lint lint-go lint-web lint-actions vulncheck fmt build build-go build-web budgets theme-flash a11y self-host-check stale-docs actions-lock smoke
 
 ## help: list the targets
@@ -35,9 +35,13 @@ install:
 up:
 	docker compose up -d --wait
 
-## down: stop them, keeping their data (docker compose down -v drops it)
+## routing: start the routing engine too, Valhalla on :8002 and its solver on :3100 (docs/engineering/routing.md)
+routing:
+	docker compose --profile routing up -d --wait
+
+## down: stop them, the routing engine included, keeping their data (docker compose down -v drops it)
 down:
-	docker compose down
+	docker compose --profile routing down
 
 ## dev: run the API (:8080), www (:3000), the app (:3002) and the docs (:3001) together; Ctrl+C stops them all
 dev:
@@ -70,11 +74,12 @@ seed-missing: migrate
 
 ## generate: regenerate each service's sqlc queries (services/*/internal/store) from its migrations and queries.sql,
 ## the app's copy of the seeded accounts (web/app/lib/seeded-accounts.json) from internal/seed, the web apps' copy of
-## the pricing catalog (web/config/pricing.json) from internal/entitlements, and the design system's email gallery
+## the pricing catalog (web/config/pricing.json) from internal/entitlements, the official app catalog
+## (web/config/catalog.json) from services/apps, and the design system's email gallery
 ## (web/docs/generated/emails, which its one page lists) from each service's email previews, and the icons (make icons)
 generate: icons
 	@for dir in $(SQLC_DIRS); do echo "sqlc generate $$dir"; (cd $$dir && $(SQLC) generate) || exit 1; done
-	go generate ./internal/seed ./internal/entitlements
+	go generate ./internal/seed ./internal/entitlements ./services/apps
 	go run ./cmd/harbinger emails
 
 ## icons: draw every icon file from the mark (web/ui/src/lib/icons.ts): each site's favicons, its home screen and
@@ -83,12 +88,12 @@ generate: icons
 icons:
 	node web/ui/scripts/icons.ts
 
-## generate-check: fail if any service's generated queries, the app's copy of the seeded accounts, the pricing catalog's
-## copy, the email gallery or the icons are out of date
+## generate-check: fail if any service's generated queries, the app's copy of the seeded accounts, the catalogs'
+## copies, the email gallery or the icons are out of date
 generate-check:
 	@node web/ui/scripts/icons.ts --check || { echo "run make generate"; exit 1; }
 	@for dir in $(SQLC_DIRS); do echo "sqlc diff $$dir"; (cd $$dir && $(SQLC) diff) || { echo "run make generate"; exit 1; }; done
-	@go test ./internal/seed ./internal/entitlements -run TestJSONIsCurrent -count=1 >/dev/null || { echo "run make generate"; exit 1; }
+	@go test ./internal/seed ./internal/entitlements ./services/apps -run TestJSONIsCurrent -count=1 >/dev/null || { echo "run make generate"; exit 1; }
 	@go test ./cmd/harbinger -run TestEmailGalleryIsCurrent -count=1 >/dev/null || { echo "run make generate"; exit 1; }
 
 ## test: every test (the database's and storage's need `make up`; without it they skip, except in CI, where they fail)

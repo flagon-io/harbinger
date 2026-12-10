@@ -1,0 +1,130 @@
+# The routing engine's two apps (docs/engineering/routing.md): Valhalla, with its region's tiles built into the image,
+# and VROOM behind our front. Built, scanned and pushed as CI's images are (.github/actions/image), deployed to staging
+# by digest (.github/actions/deploy) on Flycast alone, then smoke-tested from the API's Machine over the private
+# network: a matrix and a solve (`harbinger routing check`).
+#
+# Apart from CI's deploy, since these images change only with their own files: rebuilding and restarting them on every
+# commit would cost minutes and cold starts for nothing. They run on a push to main that changes them, weekly (Monday
+# 07:00 UTC, an hour after CI's own rebuild, so the base images' patches arrive), and by hand (Actions, Routing, Run
+# workflow). On a pull request that changes them, they're built and scanned, never pushed. Production's apps aren't
+# deployed until launch (docs/engineering/deployment.md#what-runs-where).
+name: Routing
+
+on:
+  pull_request:
+    paths:
+      - .docker/routing.Dockerfile
+      - .docker/routing-solver.Dockerfile
+      - cmd/routing-solver/**
+      - .deploy/fly/staging/routing.fly.toml
+      - .deploy/fly/staging/routing-solver.fly.toml
+      - .github/workflows/routing.yml
+  push:
+    branches: [main]
+    paths:
+      - .docker/routing.Dockerfile
+      - .docker/routing-solver.Dockerfile
+      - cmd/routing-solver/**
+      - .deploy/fly/staging/routing.fly.toml
+      - .deploy/fly/staging/routing-solver.fly.toml
+      - .github/workflows/routing.yml
+  workflow_dispatch:
+  schedule:
+    - cron: "0 7 * * 1"
+
+permissions:
+  contents: read
+
+env:
+  SHIP: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
+
+concurrency:
+  group: routing-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  image:
+    name: Image / ${{ matrix.app }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { app: routing, dockerfile: .docker/routing.Dockerfile, token: FLY_DEPLOY_TOKEN_STAGING_ROUTING }
+          - {
+              app: routing-solver,
+              dockerfile: .docker/routing-solver.Dockerfile,
+              token: FLY_DEPLOY_TOKEN_STAGING_ROUTING_SOLVER,
+            }
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - id: image
+        uses: $/.github/actions/image
+        with:
+          app: ${{ matrix.app }}
+          dockerfile: ${{ matrix.dockerfile }}
+          push: ${{ env.SHIP }}
+          fly-api-token: ${{ secrets[matrix.token] }}
+      # A matrix job's outputs can't be told apart, so each image's digest goes to an artifact named for its app.
+      - if: env.SHIP == 'true'
+        shell: bash
+        env:
+          IMAGE: ${{ steps.image.outputs.image }}
+        run: |
+          mkdir -p digest && printf '%s' "$IMAGE" > "digest/${{ matrix.app }}"
+      - if: env.SHIP == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: digest-${{ matrix.app }}
+          path: digest/${{ matrix.app }}
+          retention-days: 1
+
+  staging:
+    name: Staging / ${{ matrix.app }}
+    needs: image
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { app: routing, token: FLY_DEPLOY_TOKEN_STAGING_ROUTING }
+          - { app: routing-solver, token: FLY_DEPLOY_TOKEN_STAGING_ROUTING_SOLVER }
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: digest-${{ matrix.app }}
+          path: digest
+      - id: digest
+        shell: bash
+        run: echo "image=$(cat "digest/${{ matrix.app }}")" >> "$GITHUB_OUTPUT"
+      # Flycast alone, and no public address: only Fly's private network reaches it. One Machine, stopped when idle.
+      - uses: $/.github/actions/deploy
+        with:
+          app: ${{ matrix.app }}
+          environment: staging
+          image: ${{ steps.digest.outputs.image }}
+          fly-api-token: ${{ secrets[matrix.token] }}
+          deploy-flags: --flycast --no-public-ips --ha=false
+
+  # From the API's own Machine, over the private network, as the API reaches them: a matrix from Valhalla, then a solve.
+  smoke:
+    name: Staging / smoke test
+    needs: staging
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: superfly/flyctl-actions/setup-flyctl@v1
+        with:
+          version: 0.5.27
+      - name: Plan a day from the API's Machine
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_DEPLOY_TOKEN_STAGING_API }}
+        run: flyctl ssh console --app harbinger-staging-api --command "/harbinger routing check"

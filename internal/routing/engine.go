@@ -15,7 +15,7 @@ type Engine struct {
 	vroom  client
 }
 
-// NewEngine returns the engine: router for the travel, and VROOM (its HTTP front, vroom-express) at solver, such as
+// NewEngine returns the engine: router for the travel, and VROOM (its HTTP front, cmd/routing-solver) at solver, such as
 // http://harbinger-staging-routing-solver.flycast. A nil h is a client with a 30-second limit.
 func NewEngine(router Router, solver string, h *http.Client) *Engine {
 	return &Engine{Router: router, vroom: newClient("vroom", solver, h)}

@@ -1,6 +1,7 @@
 package service_test
 
 import (
+	"go/ast"
 	"go/parser"
 	"go/token"
 	"io/fs"
@@ -68,3 +69,54 @@ func TestBoundaries(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// The platform's ways across workspaces stay the platform's: only internal/outbox, internal/events and internal/jobs
+// act as a service's worker (database.AsWorker), whose transaction the platform tables' policies let read every
+// workspace's rows; and only internal/events empties a partition of the log (TRUNCATE), which row-level security
+// doesn't cover. Their tests, and internal/database's own, may too.
+func TestWorkerCallers(t *testing.T) {
+	t.Parallel()
+	root := filepath.Join("..", "..")
+	worker := map[string]bool{"internal/database": true, "internal/outbox": true, "internal/events": true,
+		"internal/jobs": true}
+	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() && (d.Name() == "node_modules" || d.Name() == "web" || strings.HasPrefix(d.Name(), ".")) && path != root {
+			return filepath.SkipDir
+		}
+		if d.IsDir() || !strings.HasSuffix(path, ".go") {
+			return nil
+		}
+		rel, _ := filepath.Rel(root, path)
+		rel = filepath.ToSlash(rel)
+		dir := filepath.ToSlash(filepath.Dir(rel))
+		f, err := parser.ParseFile(token.NewFileSet(), path, nil, 0)
+		if err != nil {
+			return err
+		}
+		ast.Inspect(f, func(n ast.Node) bool {
+			switch n := n.(type) {
+			case *ast.SelectorExpr:
+				if n.Sel.Name == "AsWorker" && !worker[dir] {
+					t.Errorf("%s calls AsWorker: only internal/outbox, internal/events and internal/jobs act as a "+
+						"service's worker", rel)
+				}
+			case *ast.BasicLit:
+				if n.Kind == token.STRING && truncate.MatchString(n.Value) && dir != "internal/events" &&
+					!strings.HasSuffix(rel, "_test.go") {
+					t.Errorf("%s truncates a table: only internal/events empties a partition of the log", rel)
+				}
+			}
+			return true
+		})
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// truncate is a statement truncating a table, which row-level security doesn't cover.
+var truncate = regexp.MustCompile(`(?i)\bTRUNCATE\s+(TABLE\s+)?[a-z_"]`)

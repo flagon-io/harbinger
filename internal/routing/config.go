@@ -14,7 +14,7 @@ import (
 const (
 	// URLSetting is Valhalla's origin, or none for the straight-line fallback.
 	URLSetting = "ROUTING_TRAVEL_URL"
-	// SolverURLSetting is VROOM's origin (vroom-express), required with an engine.
+	// SolverURLSetting is VROOM's origin (its HTTP front, cmd/routing-solver), required with an engine.
 	SolverURLSetting = "ROUTING_SOLVER_URL"
 )
 

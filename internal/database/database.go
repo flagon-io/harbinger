@@ -11,6 +11,8 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
+	"regexp"
+	"slices"
 	"strings"
 	"time"
 	"uuid"
@@ -193,17 +195,16 @@ func ensureRoleSettings(ctx context.Context, pool *pgxpool.Pool) (changed bool, 
 }
 
 // InTenant runs fn in a transaction acting for tenant: app.tenant_id is set for that transaction only (SET LOCAL,
-// never SET, which would stay on the pooled connection for whoever uses it next). fn's error rolls it back.
+// never SET, which would stay on the pooled connection for whoever uses it next). fn's error rolls it back; once it
+// commits, the hooks fn added run (OnCommit).
 func InTenant(ctx context.Context, db Beginner, tenant uuid.UUID, fn func(pgx.Tx) error) error {
 	if tenant == uuid.Nil() {
 		return errors.New("no tenant")
 	}
-	return pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, `SELECT set_config('app.tenant_id', $1, true)`, tenant.String()); err != nil {
-			return err
-		}
-		return fn(tx)
-	})
+	return inTx(ctx, db, func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, `SELECT set_config('app.tenant_id', $1, true)`, tenant.String())
+		return err
+	}, fn)
 }
 
 // AsUser runs fn in a transaction acting for user, across tenants: app.user_id is set for that transaction only. It's
@@ -213,12 +214,10 @@ func AsUser(ctx context.Context, db Beginner, user uuid.UUID, fn func(pgx.Tx) er
 	if user == uuid.Nil() {
 		return errors.New("no user")
 	}
-	return pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, `SELECT set_config('app.user_id', $1, true)`, user.String()); err != nil {
-			return err
-		}
-		return fn(tx)
-	})
+	return inTx(ctx, db, func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, `SELECT set_config('app.user_id', $1, true)`, user.String())
+		return err
+	}, fn)
 }
 
 // Beginner starts transactions: a pool or one of its connections.
@@ -251,3 +250,70 @@ func UnprotectedTables(ctx context.Context, q Querier, schemas []string) ([]stri
 	}
 	return pgx.CollectRows(rows, pgx.RowTo[string])
 }
+
+// WorkerTables are the platform's tables a service keeps in its own schema whose policies may let the service's worker
+// (AsWorker) across workspaces, by name, and the partitions of those that are partitioned: the outbox, the event
+// outbox, the event log and the parked events. Each one's policy is the same template, named platform:
+//
+//	CREATE POLICY platform ON <schema>.<table>
+//	  USING (CASE
+//	    WHEN current_setting('app.worker', true) = '<schema>' THEN true
+//	    WHEN tenant_id IS NULL THEN nullif(current_setting('app.tenant_id', true), '') IS NULL
+//	    ELSE tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid
+//	  END)
+//	  WITH CHECK (<the same>);
+//
+// so the service's worker reads and writes every row, a transaction in a workspace only that workspace's, and one in
+// none only the rows that belong to none. A component's migrations, which run in each schema that keeps them, make it
+// with the schema's own name (current_schema(), as they run).
+var WorkerTables = []string{"outbox", "event_outbox", "events", "event_dead_letters"}
+
+// MisplacedWorkerPolicies lists the policies in schemas that name app.worker on a table that isn't one of
+// WorkerTables (or a partition of one), or that let in another schema's worker than their own: either would open a
+// table to a worker across workspaces that mustn't be. migrate refuses to finish while there is one.
+func MisplacedWorkerPolicies(ctx context.Context, q Querier, schemas []string) ([]string, error) {
+	rows, err := q.Query(ctx, `
+		SELECT format('%I on %I.%I', p.polname, n.nspname, c.relname), n.nspname, c.relname,
+		       coalesce(parent.relname, ''),
+		       coalesce(pg_get_expr(p.polqual, p.polrelid), '') || ' ' ||
+		       coalesce(pg_get_expr(p.polwithcheck, p.polrelid), '')
+		FROM pg_policy p
+		JOIN pg_class c ON c.oid = p.polrelid
+		JOIN pg_namespace n ON n.oid = c.relnamespace
+		LEFT JOIN pg_inherits i ON i.inhrelid = c.oid
+		LEFT JOIN pg_class parent ON parent.oid = i.inhparent
+		WHERE n.nspname = ANY($1)
+		ORDER BY 1`, schemas)
+	if err != nil {
+		return nil, err
+	}
+	type policy struct{ name, schema, table, parent, expr string }
+	all, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (policy, error) {
+		var p policy
+		err := row.Scan(&p.name, &p.schema, &p.table, &p.parent, &p.expr)
+		return p, err
+	})
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, p := range all {
+		if !strings.Contains(p.expr, "app.worker") {
+			continue
+		}
+		platform := slices.Contains(WorkerTables, p.table) || slices.Contains(WorkerTables, p.parent)
+		// Whatever app.worker is compared to must be the table's own schema, and it must be compared to something.
+		literals := workerLiteral.FindAllStringSubmatch(p.expr, -1)
+		own := len(literals) > 0
+		for _, m := range literals {
+			own = own && m[1] == p.schema
+		}
+		if !platform || !own {
+			out = append(out, p.name)
+		}
+	}
+	return out, nil
+}
+
+// workerLiteral finds what app.worker is compared to, as Postgres prints a policy back.
+var workerLiteral = regexp.MustCompile(`current_setting\('app\.worker'::text, true\) = '([^']*)'::text`)

@@ -13,12 +13,23 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/flagon-io/harbinger/internal/auth"
+	appsclient "github.com/flagon-io/harbinger/services/apps/client"
 	tenantsclient "github.com/flagon-io/harbinger/services/tenants/client"
 )
 
 // Setups is what the assistant reads of what's set up in a workspace: the tenants service's, through its client.
 type Setups interface {
 	Setup(ctx context.Context, user, workspace uuid.UUID) (tenantsclient.Setup, error)
+}
+
+// SetupPlans is the official catalog, its recommendation, and a workspace's setup plan, read and saved as a person:
+// the apps service's, through its client. The catalog, answers, recommendations and plans travel as that service
+// writes them, and are handed to the model as they are.
+type SetupPlans interface {
+	Catalog(ctx context.Context) (jsontext.Value, error)
+	Recommend(ctx context.Context, answers jsontext.Value) (jsontext.Value, error)
+	SetupPlan(ctx context.Context, workspace uuid.UUID) (jsontext.Value, error)
+	SaveSetupPlan(ctx context.Context, user, workspace uuid.UUID, plan jsontext.Value) (jsontext.Value, error)
 }
 
 // asker is who a turn acts as: the person, their workspace, and their role in it. Every tool acts as them, and
@@ -32,6 +43,13 @@ type asker struct {
 // manages is the person being one of the workspace's owners or admins: who sets the workspace up.
 func (a asker) manages() bool { return a.role == auth.RoleOwner || a.role == auth.RoleAdmin }
 
+// call is one tool call in a turn: who it acts as, the conversation it's in, and the provider's ID for it.
+type call struct {
+	asker
+	conversation uuid.UUID
+	id           string
+}
+
 // tool is one of the assistant's tools: what the model is told of it, its input's type, from which its schema is
 // made and against which a call's input is checked before it runs, and what running it does.
 type tool struct {
@@ -40,7 +58,8 @@ type tool struct {
 	// title says what the assistant is doing while it runs, for the person: "Reading what's set up".
 	title string
 	input reflect.Type
-	run   func(ctx context.Context, s *Service, a asker, input any) (result any, link *Link, err error)
+	// run runs it: its result, for the model, and what it shows the person, a *Link or a *Proposal, or nil.
+	run func(ctx context.Context, s *Service, c call, input any) (result any, show any, err error)
 	// schema is input's JSON Schema, made once (schemas).
 	schema *huma.Schema
 }
@@ -60,6 +79,26 @@ var errToolInput = errors.New("ai: the tool's input doesn't match its schema")
 var errToolRole = errors.New("ai: not for the person's role")
 
 type getSetupInput struct{}
+
+type listCatalogInput struct{}
+
+// interviewAnswers are the interview's answers, as the model gives them to recommend_setup and propose_setup_plan:
+// the catalog's slugs (list_catalog's questions), and the person's own words.
+type interviewAnswers struct {
+	Activities  []string `json:"activities" maxItems:"9" doc:"What the business does: slugs of the catalog's activities."`
+	Size        string   `json:"size" doc:"Its size: a slug of the catalog's sizes, or empty if the person didn't say."`
+	Today       string   `json:"today" doc:"How it works today: a slug of the catalog's choices, or empty if the person didn't say."`
+	Keeps       []string `json:"keeps" maxItems:"6" doc:"The kinds of tool it keeps: slugs of the catalog's."`
+	Description string   `json:"description" maxLength:"500" doc:"What the business does, in a sentence of the person's own words."`
+}
+
+type proposeSetupPlanInput struct {
+	Start   string           `json:"start" enum:"bundles,core" doc:"bundles, with the bundles and apps the person picked; or core, to start from the core alone."`
+	Bundles []string         `json:"bundles" maxItems:"20" doc:"The bundles the person picked, by slug: none for core."`
+	Apps    []string         `json:"apps" maxItems:"50" doc:"Apps the person picked beside them, by slug: none for core."`
+	Answers interviewAnswers `json:"answers" doc:"The interview's answers the plan came from."`
+	Summary string           `json:"summary" minLength:"1" maxLength:"300" doc:"What confirming saves, in a sentence the person reads above Confirm and Decline."`
+}
 
 type openSettingsPageInput struct {
 	Page string `json:"page" enum:"invite_people,members,verify_domain,single_sign_on,workspace_profile,installed_apps,assistant_settings,your_profile,two_factor,notifications" doc:"The page to open."`
@@ -98,6 +137,36 @@ var tools = schemas([]tool{
 		run:   getSetup,
 	},
 	{
+		name: "list_catalog",
+		description: "Reads Harbinger's official catalog: its apps by area of a business, each with what it does and " +
+			"how far along it is; its bundles, each a set of apps for a kind of business; and the onboarding " +
+			"interview's questions with the answers each offers, by slug. Read it before the interview, and to answer " +
+			"what Harbinger has.",
+		title: "Reading the catalog",
+		input: reflect.TypeFor[listCatalogInput](),
+		run:   listCatalog,
+	},
+	{
+		name: "recommend_setup",
+		description: "Recommends bundles and apps for the interview's answers, from the catalog's own data: the same " +
+			"answers always get the same recommendation, the one the form without the assistant gives. Each comes " +
+			"with a one-line reason. Starting from the core alone is always an equal choice, and isn't listed. An " +
+			"answer the catalog doesn't offer is an error.",
+		title: "Finding what fits",
+		input: reflect.TypeFor[interviewAnswers](),
+		run:   recommendSetup,
+	},
+	{
+		name: "propose_setup_plan",
+		description: "Proposes saving the workspace's setup plan: the bundles and apps the person picked, or the core " +
+			"alone. It saves nothing: the person sees the proposal with Confirm and Decline, and only their " +
+			"confirming saves it. Propose only what the person picked; never pick for them. For the workspace's " +
+			"owners and admins only. Saving a plan installs nothing.",
+		title: "Proposing the plan",
+		input: reflect.TypeFor[proposeSetupPlanInput](),
+		run:   proposeSetupPlan,
+	},
+	{
 		name: "open_settings_page",
 		description: "Gives the person a link to a settings page, shown below your reply. Use it rather than " +
 			"writing an address. invite_people, verify_domain, single_sign_on, workspace_profile, installed_apps " +
@@ -110,18 +179,70 @@ var tools = schemas([]tool{
 	},
 })
 
-// schemas makes each tool's input schema from its type: an object of exactly its fields, nothing else allowed.
+// registry holds the tools' input schemas, and those of the objects inside them, which they refer to.
+var registry = huma.NewMapRegistry("#/components/schemas/", huma.DefaultSchemaNamer)
+
+// schemas makes each tool's input schema from its type: an object of exactly its fields, nothing else allowed, and
+// so is each object inside it.
 func schemas(ts []tool) []tool {
-	registry := huma.NewMapRegistry("#/components/schemas/", huma.DefaultSchemaNamer)
 	for i := range ts {
 		ts[i].schema = registry.Schema(ts[i].input, false, ts[i].name)
-		ts[i].schema.AdditionalProperties = false
+	}
+	for _, s := range registry.Map() {
+		if s.Type == huma.TypeObject {
+			s.AdditionalProperties = false
+		}
 	}
 	return ts
 }
 
+// unenforced are the schema keywords a strict tool's schema can't carry: the provider is given the schema without
+// them, and decode holds each call to them.
+var unenforced = map[string]bool{"$schema": true, "minLength": true, "maxLength": true, "minimum": true,
+	"maximum": true, "multipleOf": true, "minItems": true, "maxItems": true, "uniqueItems": true, "pattern": true}
+
+// inline is a schema, as JSON, with each reference to another in the registry replaced by that one, and without what
+// a strict tool can't carry (unenforced): the provider is given each tool's schema whole.
+func inline(schema, defs map[string]any) map[string]any {
+	if ref, ok := schema["$ref"].(string); ok {
+		if def, ok := defs[strings.TrimPrefix(ref, "#/components/schemas/")].(map[string]any); ok {
+			return inline(def, defs)
+		}
+	}
+	out := make(map[string]any, len(schema))
+	for k, v := range schema {
+		switch {
+		case unenforced[k]:
+		case k == "properties":
+			props, _ := v.(map[string]any)
+			inlined := make(map[string]any, len(props))
+			for name, p := range props {
+				if p, ok := p.(map[string]any); ok {
+					inlined[name] = inline(p, defs)
+				}
+			}
+			out[k] = inlined
+		case k == "items":
+			if items, ok := v.(map[string]any); ok {
+				out[k] = inline(items, defs)
+			}
+		default:
+			out[k] = v
+		}
+	}
+	return out
+}
+
 // providerTools are the tools as the provider is told of them.
 func providerTools() []Tool {
+	var defs map[string]any
+	raw, err := json.Marshal(registry.Map())
+	if err == nil {
+		err = json.Unmarshal(raw, &defs)
+	}
+	if err != nil {
+		panic(fmt.Sprintf("ai: the tools' schemas: %v", err)) // made from Go types above: they marshal
+	}
 	out := make([]Tool, 0, len(tools))
 	for _, t := range tools {
 		raw, err := json.Marshal(t.schema)
@@ -132,10 +253,10 @@ func providerTools() []Tool {
 		if err != nil {
 			panic(fmt.Sprintf("ai: the %s tool's schema: %v", t.name, err)) // made from a Go type above: it marshals
 		}
+		schema = inline(schema, defs)
 		if _, ok := schema["properties"]; !ok {
 			schema["properties"] = map[string]any{}
 		}
-		delete(schema, "$schema")
 		out = append(out, Tool{Name: t.name, Description: t.description, Schema: schema})
 	}
 	return out
@@ -162,7 +283,7 @@ func (t tool) decode(input jsontext.Value) (any, error) {
 		return nil, fmt.Errorf("%w: it isn't JSON", errToolInput)
 	}
 	res := &huma.ValidateResult{}
-	huma.Validate(nil, t.schema, huma.NewPathBuffer([]byte{}, 0), huma.ModeWriteToServer, loose, res)
+	huma.Validate(registry, t.schema, huma.NewPathBuffer([]byte{}, 0), huma.ModeWriteToServer, loose, res)
 	if len(res.Errors) > 0 {
 		msgs := make([]string, 0, len(res.Errors))
 		for _, e := range res.Errors {
@@ -177,24 +298,63 @@ func (t tool) decode(input jsontext.Value) (any, error) {
 	return v.Elem().Interface(), nil
 }
 
-func getSetup(ctx context.Context, s *Service, a asker, _ any) (any, *Link, error) {
-	if s.setups == nil {
-		return nil, nil, errors.New("ai: no setups client")
+// setupResult is what get_setup answers: the person's role and the workspace's setup (tenants'), and its setup plan
+// (apps'), or null before one is saved.
+type setupResult struct {
+	tenantsclient.Setup
+	Plan jsontext.Value `json:"setup_plan"`
+}
+
+func getSetup(ctx context.Context, s *Service, c call, _ any) (result, show any, err error) {
+	if s.setups == nil || s.plans == nil {
+		return nil, nil, errors.New("ai: no setups or setup plans client")
 	}
-	setup, err := s.setups.Setup(ctx, a.user, a.workspace)
+	setup, err := s.setups.Setup(ctx, c.user, c.workspace)
 	if err != nil {
 		return nil, nil, err
 	}
-	return setup, nil, nil
+	plan, err := s.plans.SetupPlan(ctx, c.workspace)
+	if errors.Is(err, appsclient.ErrNoPlan) {
+		plan, err = jsontext.Value("null"), nil
+	}
+	if err != nil {
+		return nil, nil, err
+	}
+	return setupResult{Setup: setup, Plan: plan}, nil, nil
 }
 
-func openSettingsPage(_ context.Context, _ *Service, a asker, input any) (any, *Link, error) {
+func listCatalog(ctx context.Context, s *Service, _ call, _ any) (result, show any, err error) {
+	if s.plans == nil {
+		return nil, nil, errors.New("ai: no setup plans client")
+	}
+	catalog, err := s.plans.Catalog(ctx)
+	return catalog, nil, err
+}
+
+func recommendSetup(ctx context.Context, s *Service, _ call, input any) (result, show any, err error) {
+	if s.plans == nil {
+		return nil, nil, errors.New("ai: no setup plans client")
+	}
+	in, _ := input.(interviewAnswers)
+	answers, err := json.Marshal(in)
+	if err != nil {
+		return nil, nil, err
+	}
+	rec, err := s.plans.Recommend(ctx, answers)
+	if refused := (*appsclient.RefusedError)(nil); errors.As(err, &refused) {
+		return nil, nil, fmt.Errorf("%w: an answer isn't one the catalog offers: read list_catalog's questions",
+			errToolInput)
+	}
+	return rec, nil, err
+}
+
+func openSettingsPage(_ context.Context, _ *Service, c call, input any) (result, show any, err error) {
 	in, _ := input.(openSettingsPageInput)
 	p, ok := pages[in.Page]
 	if !ok {
 		return nil, nil, fmt.Errorf("%w: no such page", errToolInput)
 	}
-	if p.workspace && !a.manages() {
+	if p.workspace && !c.manages() {
 		return nil, nil, fmt.Errorf("%w: that page is for the workspace's owners and admins", errToolRole)
 	}
 	return map[string]string{"shown": p.link.Title}, &p.link, nil

@@ -170,6 +170,9 @@ func (c *Client) attempt(ctx context.Context, path string, body []byte) (Answer,
 	if id := requestid.From(ctx); id != "" {
 		call.Metadata[requestid.Header] = id
 	}
+	if key, ok := ctx.Value(idempotencyKey{}).(string); ok {
+		call.Metadata[IdempotencyHeader] = key
+	}
 	if c.signer != nil {
 		// Signed for each attempt: a token handed out again is a lookup (servicetoken), and a retry long after the
 		// first attempt never carries one about to expire.
@@ -180,6 +183,18 @@ func (c *Client) attempt(ctx context.Context, path string, body []byte) (Answer,
 		call.Metadata[servicetoken.Header] = token
 	}
 	return c.transport.Call(ctx, call)
+}
+
+// IdempotencyHeader carries a call's idempotency key (WithIdempotencyKey).
+const IdempotencyHeader = "Idempotency-Key"
+
+type idempotencyKey struct{}
+
+// WithIdempotencyKey is ctx with key as its calls' idempotency key, sent as Idempotency-Key: an endpoint that takes
+// one does what the call asks once, however often the same key comes. A message's delivery from an outbox sends its
+// ID (internal/outbox), so the second delivery of one changes nothing.
+func WithIdempotencyKey(ctx context.Context, key string) context.Context {
+	return context.WithValue(ctx, idempotencyKey{}, key)
 }
 
 // HTTPTransport carries calls to base (the process's origin and the service's name) as HTTP POSTs, the metadata as

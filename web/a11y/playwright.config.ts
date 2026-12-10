@@ -40,6 +40,13 @@ function ownDatabase(u: string) {
   return url.toString();
 }
 
+/** The app role's URL app, on the run's own database, at the owner URL owner's host: Postgres itself. */
+function directDatabase(app: string, owner: string) {
+  const url = new URL(ownDatabase(app));
+  url.host = new URL(owner).host;
+  return url.toString();
+}
+
 // The internal token the app and the docs call the API with, and the API takes, as each environment has its own.
 const internalToken = "a11y-internal-token-0123456789abcdefghij";
 
@@ -61,6 +68,12 @@ const apiEnv = {
     process.env.HARBINGER_TEST_DATABASE_URL || "postgres://harbinger_app:harbinger_app@127.0.0.1:6432/harbinger_test",
   ),
   DATABASE_OWNER_URL: ownDatabase(
+    process.env.HARBINGER_TEST_DATABASE_OWNER_URL ||
+      "postgres://harbinger_owner:harbinger_owner@127.0.0.1:5432/harbinger_test",
+  ),
+  // The app role straight to Postgres, past the pooler, for LISTEN: the owner's host, as the app role.
+  DATABASE_DIRECT_URL: directDatabase(
+    process.env.HARBINGER_TEST_DATABASE_URL || "postgres://harbinger_app:harbinger_app@127.0.0.1:6432/harbinger_test",
     process.env.HARBINGER_TEST_DATABASE_OWNER_URL ||
       "postgres://harbinger_owner:harbinger_owner@127.0.0.1:5432/harbinger_test",
   ),

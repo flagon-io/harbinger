@@ -116,7 +116,7 @@ export async function signOut(returnTo?: string): Promise<void> {
 
 /**
  * Makes a workspace, its maker its owner, on the plan chosen where the install bills (none sent where it doesn't), and
- * goes there. On a plan that needs a payment method, it goes on to the provider's hosted page to add one, coming back
+ * goes on to its one optional step, what it'll be used for (/new/<slug>). On a plan that needs a payment method, it goes on to the provider's hosted page to add one, coming back
  * to the workspace, which waits for the provider's word (its plan pending) until the card is on file. Should the page
  * fail to open, the workspace is made all the same: it lands there, pending, and says how to add a card.
  */
@@ -141,5 +141,6 @@ export async function createWorkspace(_: FormState, form: FormData): Promise<For
     const setup = await paymentMethodSetup(res.data.id, `${workspace}?billing=returned`);
     redirect(setup.ok ? setup.data.url : workspace);
   }
-  redirect(workspace);
+  // The one optional step, what the workspace will be used for (/new/<slug>): skipped by leaving it.
+  redirect(`/new/${res.data.slug}`);
 }

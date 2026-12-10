@@ -618,3 +618,16 @@ INSERT INTO apps.installation_requests (id, kind, app_id, app_version_id, reques
 SELECT @id, 'install', @app_id, @app_version_id, @requested_by
 WHERE NOT EXISTS (SELECT 1 FROM apps.installations WHERE app_id = @app_id)
 ON CONFLICT DO NOTHING;
+
+-- name: SetupPlan :one
+-- In a tenant: its setup plan.
+SELECT * FROM apps.setup_plans;
+
+-- name: PutSetupPlan :one
+-- In a tenant: its setup plan, saved, replacing the one it had.
+INSERT INTO apps.setup_plans (start, bundles, apps, answers, source, saved_by)
+VALUES (@start, @bundles::text[], @apps::text[], @answers, @source, @saved_by)
+ON CONFLICT (tenant_id) DO UPDATE
+SET start = excluded.start, bundles = excluded.bundles, apps = excluded.apps, answers = excluded.answers,
+    source = excluded.source, saved_by = excluded.saved_by, saved_at = now()
+RETURNING *;

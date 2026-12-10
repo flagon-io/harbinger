@@ -23,11 +23,12 @@ const (
 	// AuthenticatePath proves a session's token or a personal access token: AuthenticateRequest in; Principal out,
 	// 200, or 401 when it proves no one.
 	AuthenticatePath = "/authenticate"
-	// MessagesPath emails a person: Message in; 204, or 404 when there's no such person, or 400 for a category
-	// identity doesn't know. Identity decides where, and whether, by the message's category and the person's
-	// notification settings: security mail always goes, to their primary address; any other category goes unless
-	// they've turned it off, to the address they route its workspace's mail to, or their default. The address never
-	// leaves identity, and a message the person turned off is 204 too.
+	// MessagesPath emails a person: Message in; 202, accepted and sent through identity's outbox, or 404 when
+	// there's no such person, or 400 for a category identity doesn't know. Identity decides where, and whether, by the
+	// message's category and the person's notification settings: security mail always goes, to their primary address;
+	// any other category goes unless they've turned it off, to the address they route its workspace's mail to, or
+	// their default. The address never leaves identity, and a message the person turned off is 202 too. A call with an
+	// Idempotency-Key (rpc.WithIdempotencyKey) is accepted once: the same key again is 202, and sends nothing more.
 	MessagesPath = "/messages"
 	// PeoplePath is the people with some IDs, as another service may show them to those it has found may see them
 	// (a workspace's members, to each other): PeopleRequest in, at most MaxPeople; []Person out, 200, leaving out an
@@ -194,7 +195,8 @@ func parseCredentialID(kind credential.Kind, s string) (uuid.UUID, error) {
 	return id.UUID(), err
 }
 
-// Tell emails the person m names at their primary address.
+// Tell has identity email the person m names, where their settings say, once it's accepted (202): with ctx's
+// idempotency key (rpc.WithIdempotencyKey), once however often it's called.
 func (c *Client) Tell(ctx context.Context, m Message) error {
 	status, err := c.rpc.Post(ctx, MessagesPath, m, nil)
 	switch {
@@ -202,7 +204,7 @@ func (c *Client) Tell(ctx context.Context, m Message) error {
 		return err
 	case status == http.StatusNotFound:
 		return ErrNoPerson
-	case status != http.StatusNoContent:
+	case status != http.StatusAccepted:
 		return fmt.Errorf("identity: telling: %d", status)
 	}
 	return nil

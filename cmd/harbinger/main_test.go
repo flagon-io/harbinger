@@ -98,7 +98,7 @@ func TestServeChecksStorageWhenConfigured(t *testing.T) {
 		"SITE_PUBLIC_URL": "none", "DOCS_PUBLIC_URL": "none", "SUDO_PUBLIC_URL": "none",
 		"PASSKEY_RP_ID": "example.test", "SUDO_GATE": "none", "MAIL_FROM": "hello@example.test", "RESEND_API_KEY": "set", "PWNED_PASSWORDS_URL": "https://pwned.example.test",
 		"POSTHOG_KEY": "off", "ORIGIN_LOCK": "off", "CLIENT_IP_HEADER": "none", "BILLING_PROVIDER": "none", "AI_PROVIDER": "none", "ENCRYPTION_KEY": testEncryptionKey,
-		"SERVICES": "all"}
+		"SERVICES": "all", "DATABASE_DIRECT_URL": testDirectURL}
 	if err := serve(t.Context(), func(k string) string { return env[k] }, nil, keepDefault); err == nil ||
 		!strings.Contains(err.Error(), "DATABASE_URL") {
 		t.Errorf("serve without storage: %v, want it past storage, stopping at DATABASE_URL", err)

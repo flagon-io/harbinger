@@ -28,6 +28,10 @@ func (s *Service) Internal() http.Handler {
 	mux.HandleFunc("POST "+appsclient.DeparturesPath, s.departuresEndpoint)
 	mux.HandleFunc("POST "+appsclient.ClosuresPath, s.closuresEndpoint)
 	mux.HandleFunc("POST "+appsclient.PersonExportsPath, s.personExportsEndpoint)
+	mux.HandleFunc("POST "+appsclient.CatalogPath, s.catalogEndpoint)
+	mux.HandleFunc("POST "+appsclient.RecommendationsPath, s.recommendationsEndpoint)
+	mux.HandleFunc("POST "+appsclient.SetupPlanLookupsPath, s.setupPlanLookupsEndpoint)
+	mux.HandleFunc("POST "+appsclient.SetupPlansPath, s.setupPlansEndpoint)
 	return mux
 }
 
