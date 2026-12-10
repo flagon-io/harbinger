@@ -1,7 +1,7 @@
 // A workspace's access tokens, as the API shows them (GET /workspaces/{id}/access-tokens), and how the app words them:
 // tokens that act as the workspace itself, never as any person. Kept free of Next.js so node --test runs it as it is.
 
-import type { Scope } from "./tokens.ts";
+import { MAX_EXPIRATION_DAYS, type Scope } from "./tokens.ts";
 
 /** The credential a workspace access token is, as GET /scopes names it among a scope's credentials. */
 export const WORKSPACE_TOKEN_CREDENTIAL = "workspace_access_token";
@@ -39,6 +39,20 @@ export const WORKSPACE_SCOPES_DESCRIPTION =
  * token's, as a workspace's tokens run its integrations.
  */
 export const DEFAULT_WORKSPACE_TOKEN_EXPIRATION = "90";
+
+/** Where a workspace's maximum token lifetime starts when its owner first turns it on: the longest it may be. */
+export const DEFAULT_MAX_TOKEN_LIFETIME_DAYS = MAX_EXPIRATION_DAYS;
+
+/** A maximum token lifetime as typed: a whole number of days, 1 to 366, or undefined for anything else. */
+export function lifetimeDays(typed: string): number | undefined {
+  const days = Number(typed.trim());
+  return Number.isInteger(days) && days >= 1 && days <= MAX_EXPIRATION_DAYS ? days : undefined;
+}
+
+/** What a workspace's maximum token lifetime says, beside its tokens' expiration. */
+export function lifetimePolicy(maxDays: number): string {
+  return `This workspace's tokens must expire within ${maxDays === 1 ? "1 day" : `${maxDays} days`}: its owners set that under Token lifetime.`;
+}
 
 /** The app's page of a workspace's tokens, at its slug: /acme/settings/access-tokens. */
 export function accessTokensHref(slug: string): string {

@@ -24,9 +24,9 @@ test("a workspace's settings are grouped, in order, as an organization's setting
     ["Access", ["Billing and plans"]],
     ["Automation", ["Webhooks"]],
     ["Security", ["Authentication security", "Verified domains", "Directory sync"]],
-    ["Third-party access", ["Apps", "Installed apps", "Agents and MCP", "Access tokens"]],
+    ["Third-party access", ["Apps", "Installed apps", "Agents and MCP"]],
     ["Archive", ["Security log"]],
-    ["Developer settings", ["Apps"]],
+    ["Developer settings", ["Apps", "Access tokens", "Token lifetime"]],
   ]);
 });
 
@@ -47,9 +47,10 @@ test("a workspace's settings are all under its settings' address, and its people
     "/acme/settings/domains",
     "/acme/settings/installations",
     "/acme/settings/installed-apps",
-    "/acme/settings/access-tokens",
     "/acme/settings/security-log",
     "/acme/settings/apps",
+    "/acme/settings/access-tokens",
+    "/acme/settings/token-lifetime",
   ]);
   const labels = groups.flatMap((g) => g.sections.map((s) => s.label));
   for (const people of ["Members", "Invitations", "Teams"]) {
@@ -90,6 +91,7 @@ test("a page under a setting, however deep, is that setting's in the sidebar", (
   assert.equal(current("/acme/settings/installed-apps"), "Installed apps");
   assert.equal(current("/acme/settings/access-tokens/new"), "Access tokens");
   assert.equal(current("/acme/settings/access-tokens/019b0a4e"), "Access tokens");
+  assert.equal(current("/acme/settings/token-lifetime"), "Token lifetime");
   // A registered app and registering one are Developer settings' Apps.
   assert.equal(current("/acme/settings/apps/new"), "Apps");
   assert.equal(current("/acme/settings/apps/019b0a4e"), "Apps");

@@ -153,8 +153,10 @@ SELECT c.client_id, c.client_type, a.name FROM apps.clients c JOIN apps.apps a O
 
 -- name: LiveAccessToken :one
 -- A live access token by its hash, whoever's it is: unexpired, its family not revoked, its app active (a suspended or
--- deleted app's tokens stop at once).
-SELECT t.id, t.scopes, f.authorization_id, f.user_id, f.resource, c.app_id
+-- deleted app's tokens stop at once). With when it expires and when its family began: a workspace's maximum token
+-- lifetime holds the family's age to it (auth.Principal.WithinLifetime).
+SELECT t.id, t.scopes, t.expires_at, f.authorization_id, f.user_id, f.resource, f.created_at AS family_created_at,
+       c.app_id
 FROM apps.access_tokens t
 JOIN apps.token_families f ON f.id = t.family_id
 JOIN apps.clients c ON c.id = f.client_id

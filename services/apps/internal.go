@@ -163,7 +163,8 @@ func (s *Service) authenticate(ctx context.Context, token string) (auth.Principa
 		scopes := slices.DeleteFunc(t.Scopes, func(n string) bool { return !slices.Contains(g.Scopes, n) })
 		p = auth.Principal{User: t.UserID, Kind: credential.OAuthAccessToken, CredentialID: t.ID, Scopes: scopes,
 			App: t.AppID, Authorization: g.ID, Resource: auth.Resource(t.Resource),
-			AllWorkspaces: g.WorkspaceMode == "all", Workspaces: workspaces}
+			AllWorkspaces: g.WorkspaceMode == "all", Workspaces: workspaces,
+			CredentialCreatedAt: t.FamilyCreatedAt, CredentialExpiresAt: t.ExpiresAt}
 		return nil
 	})
 	if errors.Is(err, pgx.ErrNoRows) {

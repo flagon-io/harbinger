@@ -129,7 +129,8 @@ func (s *Service) authenticateEndpoint(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.MarshalWrite(w, tenantsclient.Principal{Workspace: typeid.WorkspaceID(p.Workspace), CredentialID: typeid.WorkspaceAccessTokenID(p.CredentialID),
-		Scopes: p.Scopes, Role: string(p.Role)})
+		Scopes: p.Scopes, Role: string(p.Role), CreatedAt: p.CredentialCreatedAt, ExpiresAt: p.CredentialExpiresAt,
+		MaxTokenLifetimeDays: auth.LifetimeDays(p.MaxTokenLifetime)})
 }
 
 // accessTokenNamesEndpoint names a workspace's access tokens, for the security log.
@@ -267,5 +268,5 @@ func (s *Service) membershipEndpoint(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.MarshalWrite(w, tenantsclient.Membership{Workspace: typeid.WorkspaceID(m.Workspace), Role: string(m.Role),
-		SSORequired: m.SSORequired, Slug: m.Slug})
+		SSORequired: m.SSORequired, Slug: m.Slug, MaxTokenLifetimeDays: auth.LifetimeDays(m.MaxTokenLifetime)})
 }

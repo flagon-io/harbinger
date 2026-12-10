@@ -107,7 +107,7 @@ func (s *Service) Membership(ctx context.Context, user, workspace uuid.UUID) (au
 		return auth.Membership{}, err
 	}
 	return auth.Membership{Workspace: row.ID, Role: auth.Role(row.Role), SSORequired: row.SsoRequired,
-		Slug: row.Slug}, nil
+		Slug: row.Slug, MaxTokenLifetime: lifetime(row.MaxTokenLifetime)}, nil
 }
 
 // Register implements service.Service.
@@ -180,6 +180,8 @@ type Workspace struct {
 	// SSORequired says the app sends a member signed in any other way to the workspace's single sign-on: everything
 	// under the workspace answers them 403 until they sign in through it.
 	SSORequired bool `json:"sso_required" doc:"Whether the workspace requires its members to sign in through its single sign-on: until they have, in the last 24 hours, everything in it answers 403." example:"false"`
+	// MaxTokenLifetimeDays is how long a token may be made to work and still reach the workspace.
+	MaxTokenLifetimeDays *int `json:"max_token_lifetime_days" nullable:"true" doc:"Its maximum token lifetime, in days: a token made to work longer, or forever, is 403 in it, and keeps working elsewhere. Null: none." example:"90"`
 	// Plan is absent where the installation doesn't bill.
 	Plan *WorkspacePlan `json:"plan,omitempty" required:"false" doc:"Its plan, where the installation bills; absent where it doesn't, and every workspace is unlimited."`
 }
@@ -338,7 +340,7 @@ func (s *Service) listWorkspaces(ctx context.Context, in *listWorkspacesInput) (
 	for _, r := range rows {
 		out = append(out, Workspace{ID: typeid.WorkspaceID(r.ID), Slug: r.Slug, Name: r.Name, Role: auth.Role(r.Role),
 			CreatedAt: r.CreatedAt.UTC(), Plan: s.planOf(r.Plan, r.PlanStatus, r.Complimentary),
-			SSORequired: r.SsoRequired})
+			SSORequired: r.SsoRequired, MaxTokenLifetimeDays: lifetimeDaysOf(r.MaxTokenLifetime)})
 	}
 	return &listWorkspacesOutput{Link: link, Body: out}, nil
 }
@@ -363,5 +365,6 @@ func (s *Service) getWorkspace(ctx context.Context, _ *workspaceInput) (*workspa
 	}
 	return &workspaceOutput{Body: Workspace{ID: typeid.WorkspaceID(row.ID), Slug: row.Slug, Name: row.Name,
 		Role: auth.Role(row.Role), CreatedAt: row.CreatedAt.UTC(),
-		Plan: s.planOf(row.Plan, row.PlanStatus, row.Complimentary), SSORequired: row.SsoRequired}}, nil
+		Plan: s.planOf(row.Plan, row.PlanStatus, row.Complimentary), SSORequired: row.SsoRequired,
+		MaxTokenLifetimeDays: lifetimeDaysOf(row.MaxTokenLifetime)}}, nil
 }

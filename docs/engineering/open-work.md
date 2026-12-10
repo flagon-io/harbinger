@@ -320,22 +320,6 @@ What registering and installing apps left for later, none blocking:
 **Waits on:** publishing, on [each service's own outbox](#each-services-own-outbox); moving an app, on someone asking
 for it.
 
-### A workspace's maximum token lifetime
-
-A workspace setting, owners alone, capping how long a token may reach the workspace: its own access tokens (`hbw_`),
-and its members' personal access tokens (`hbp_`) and apps' grants where they act in it. It's an organization policy,
-as requiring single sign-on is: a token past the cap, or with no expiry, is refused in that workspace (403, saying the
-workspace's policy), while it keeps working everywhere else its holder reaches. The forms for a workspace's tokens
-then offer only what the policy allows, and stop offering "No expiration".
-
-- Tenants keeps the setting (`tenants.workspaces`, say `max_token_lifetime`, null for none).
-- The edge already knows the workspace and the principal's credential; it needs the credential's creation and expiry
-  times to decide, so `auth.Principal` carries them, as it does `SignedInAt`.
-- The settings page is under Developers, beside Access tokens.
-
-**Waits on:** nothing. Today any token may be made with no expiry ([access tokens](workspaces.md#access-tokens)),
-warned against, and owners are emailed when one of the workspace's is made.
-
 ## Engineering
 
 ### Published images for self-hosting
@@ -367,7 +351,6 @@ and location only as long as the audit history (90 days included, longer when a 
 [Pricing](../product/pricing.md)).
 
 **Waits on:** the audit log itself. The security log keeps only a hash of the client's network, and stays that way.
-
 
 ## Design
 

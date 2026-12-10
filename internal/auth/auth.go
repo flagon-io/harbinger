@@ -45,6 +45,12 @@ type Principal struct {
 	// Scopes are a token's: what its maker allowed it, or, for an OAuth access token, what it was issued with that
 	// its grant still allows. A session holds every scope, whatever this says.
 	Scopes []string
+	// CredentialCreatedAt and CredentialExpiresAt are when a token was made and when it stops working, zero for one
+	// that never expires: what a workspace's maximum token lifetime is checked against (WithinLifetime). For an OAuth
+	// access token, which works an hour and is refreshed, made is when its line of tokens started (the code exchange
+	// that began its family, when the person last authorized the app), so the line's age is what's held to the cap.
+	// Both zero for a session.
+	CredentialCreatedAt, CredentialExpiresAt time.Time
 	// SignedInAt is when a session started: when its holder last proved who they are, by password or code. Zero for
 	// a token. Sensitive operations ask that it be recent (httpapi.RecentSignIn).
 	SignedInAt time.Time
@@ -75,6 +81,9 @@ type Principal struct {
 	// Role is the role whose permissions it acts with there, at most: what an operation's own checks of a member's
 	// role ask of it (a workspace access token acts with an admin's, never an owner's). With none, it reaches nothing.
 	Role Role
+	// MaxTokenLifetime is its workspace's maximum token lifetime, zero for none, as its issuer (tenants, which keeps
+	// the setting) read it with the token: what the edge holds it to, as a person's membership carries it for theirs.
+	MaxTokenLifetime time.Duration
 }
 
 // Resource is what an OAuth access token was issued for (RFC 8707): it's accepted there and nowhere else.
@@ -161,6 +170,23 @@ func (p Principal) SignedInThrough(workspace uuid.UUID, now time.Time) bool {
 	return false
 }
 
+// WithinLifetime reports whether the principal's credential keeps to a workspace's maximum token lifetime of limit
+// (docs/engineering/workspaces.md#maximum-token-lifetime): made to stop working at most limit after it was made. Zero
+// limit is no policy, and a session is never held to one: it isn't a token. A token that never expires never keeps to
+// one.
+func (p Principal) WithinLifetime(limit time.Duration) bool {
+	if limit <= 0 || p.Kind == credential.Session {
+		return true
+	}
+	if p.CredentialCreatedAt.IsZero() || p.CredentialExpiresAt.IsZero() {
+		return false
+	}
+	return !p.CredentialExpiresAt.After(p.CredentialCreatedAt.Add(limit))
+}
+
+// LifetimeDays is a maximum token lifetime as people set it, in whole days: 0 for none.
+func LifetimeDays(limit time.Duration) int { return int(limit / (24 * time.Hour)) }
+
 // SignOns says whether a person has a live session signed in through a workspace's single sign-on since a time: what
 // lets their tokens into a workspace that requires it. identity implements it.
 type SignOns interface {
@@ -183,6 +209,9 @@ type Membership struct {
 	// link is (/sso/<slug>): the edge lets the membership count only for a principal that signed in through it.
 	SSORequired bool
 	Slug        string
+	// MaxTokenLifetime is the workspace's maximum token lifetime, zero for none: the edge lets the membership count
+	// for a token only while it keeps to it (Principal.WithinLifetime).
+	MaxTokenLifetime time.Duration
 }
 
 // Role is what a member may do in a workspace.

@@ -59,7 +59,8 @@ func (s *Service) registerAccessTokens(api huma.API) {
 			"`credentials` naming `workspace_access_token`), reaches this workspace alone, and works until " +
 			"`expires_at`, at most 366 days ahead, or until it's revoked, whoever leaves meanwhile, you included. " +
 			"`expires_at` is required: send null, explicitly, for a token that never expires, which is a risk " +
-			"best avoided. " +
+			"best avoided. Where the workspace has a maximum token lifetime (`max_token_lifetime_days`), it must " +
+			"be within that many days, and null is refused (422). " +
 			"Where a member's role matters, it acts as an admin would, never as an owner. Only what needs no " +
 			"person takes it: anything about a person, or that only a session may do, is 403. The token is in " +
 			"`token`, shown this once: send it as `Authorization: Bearer <token>`. It starts hbw_ and ends in a " +
@@ -190,6 +191,11 @@ func (s *Service) createAccessToken(ctx context.Context, in *createAccessTokenIn
 	} else if e != nil && e.After(now.Add(AccessTokenMaxExpiry)) {
 		problems = append(problems, &huma.ErrorDetail{Location: "body.expires_at",
 			Message: "must be at most 366 days ahead"})
+	} else if limit := m.MaxTokenLifetime; limit > 0 && (e == nil || e.After(now.Add(limit))) {
+		// One past the workspace's own policy would be refused wherever it went: it's never made.
+		problems = append(problems, &huma.ErrorDetail{Location: "body.expires_at",
+			Message: fmt.Sprintf("must be at most %d days ahead: the workspace's maximum token lifetime",
+				auth.LifetimeDays(limit))})
 	}
 	if len(problems) > 0 {
 		return nil, huma.Error422UnprocessableEntity("The given data was invalid.", problems...)
@@ -392,6 +398,7 @@ func (s *Service) AuthenticateAccessToken(ctx context.Context, secret string) (a
 	}
 	h := tokenHash(secret)
 	var t store.LiveAccessTokenRow
+	var limit pgtype.Interval
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) (err error) {
 		q := store.New(tx)
 		if err := q.HoldToken(ctx, h); err != nil {
@@ -403,6 +410,9 @@ func (s *Service) AuthenticateAccessToken(ctx context.Context, secret string) (a
 		if err := q.ActInTenant(ctx, t.TenantID); err != nil {
 			return err
 		}
+		if limit, err = q.MaxTokenLifetime(ctx); err != nil { // the edge holds the token to it
+			return err
+		}
 		return q.TouchAccessToken(ctx, h)
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -411,8 +421,13 @@ func (s *Service) AuthenticateAccessToken(ctx context.Context, secret string) (a
 	if err != nil {
 		return auth.Principal{}, err
 	}
-	return auth.Principal{Kind: credential.WorkspaceAccessToken, CredentialID: t.ID, Scopes: t.Scopes,
-		Workspace: t.TenantID, Role: AccessTokenRole}, nil
+	p := auth.Principal{Kind: credential.WorkspaceAccessToken, CredentialID: t.ID, Scopes: t.Scopes,
+		Workspace: t.TenantID, Role: AccessTokenRole, CredentialCreatedAt: t.CreatedAt,
+		MaxTokenLifetime: lifetime(limit)}
+	if t.ExpiresAt.Valid {
+		p.CredentialExpiresAt = t.ExpiresAt.Time
+	}
+	return p, nil
 }
 
 // AccessTokenNames is the names of the workspace's access tokens with these IDs, revoked ones included, by ID: for

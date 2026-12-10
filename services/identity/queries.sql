@@ -181,14 +181,14 @@ RETURNING *;
 -- A token by its hash, while it works, marked used at most once a minute in the same statement: every request reads
 -- the token, few need to write it. Revoked or expired, no row: it takes effect at once, with nothing cached.
 WITH found AS (
-  SELECT t.id, t.user_id, t.scopes FROM identity.personal_access_tokens t
+  SELECT t.id, t.user_id, t.scopes, t.created_at, t.expires_at FROM identity.personal_access_tokens t
   WHERE t.token_hash = @token_hash AND t.revoked_at IS NULL AND (t.expires_at IS NULL OR t.expires_at > now())
 ), touched AS (
   UPDATE identity.personal_access_tokens u SET last_used_at = now()
   FROM found
   WHERE u.id = found.id AND (u.last_used_at IS NULL OR u.last_used_at < now() - interval '1 minute')
 )
-SELECT found.id, found.user_id, found.scopes FROM found;
+SELECT found.id, found.user_id, found.scopes, found.created_at, found.expires_at FROM found;
 
 -- name: UserPersonalAccessTokens :many
 -- A person's tokens that haven't been revoked, expired ones included, the newest first, a page at a time: those after

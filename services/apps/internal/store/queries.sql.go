@@ -1277,7 +1277,8 @@ func (q *Queries) Installed(ctx context.Context, appID uuid.UUID) (bool, error) 
 }
 
 const liveAccessToken = `-- name: LiveAccessToken :one
-SELECT t.id, t.scopes, f.authorization_id, f.user_id, f.resource, c.app_id
+SELECT t.id, t.scopes, t.expires_at, f.authorization_id, f.user_id, f.resource, f.created_at AS family_created_at,
+       c.app_id
 FROM apps.access_tokens t
 JOIN apps.token_families f ON f.id = t.family_id
 JOIN apps.clients c ON c.id = f.client_id
@@ -1288,23 +1289,28 @@ WHERE t.token_hash = $1 AND t.expires_at > now() AND f.revoked_at IS NULL AND a.
 type LiveAccessTokenRow struct {
 	ID              uuid.UUID
 	Scopes          []string
+	ExpiresAt       time.Time
 	AuthorizationID uuid.UUID
 	UserID          uuid.UUID
 	Resource        string
+	FamilyCreatedAt time.Time
 	AppID           uuid.UUID
 }
 
 // A live access token by its hash, whoever's it is: unexpired, its family not revoked, its app active (a suspended or
-// deleted app's tokens stop at once).
+// deleted app's tokens stop at once). With when it expires and when its family began: a workspace's maximum token
+// lifetime holds the family's age to it (auth.Principal.WithinLifetime).
 func (q *Queries) LiveAccessToken(ctx context.Context, tokenHash []byte) (LiveAccessTokenRow, error) {
 	row := q.db.QueryRow(ctx, liveAccessToken, tokenHash)
 	var i LiveAccessTokenRow
 	err := row.Scan(
 		&i.ID,
 		&i.Scopes,
+		&i.ExpiresAt,
 		&i.AuthorizationID,
 		&i.UserID,
 		&i.Resource,
+		&i.FamilyCreatedAt,
 		&i.AppID,
 	)
 	return i, err

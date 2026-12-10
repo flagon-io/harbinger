@@ -34,6 +34,8 @@ type Membership struct {
 	// SSORequired is the workspace requiring single sign-on of its members, and Slug its address.
 	SSORequired bool   `json:"sso_required"`
 	Slug        string `json:"slug"`
+	// MaxTokenLifetimeDays is the workspace's maximum token lifetime, in days, 0 for none.
+	MaxTokenLifetimeDays int `json:"max_token_lifetime_days,omitzero"`
 }
 
 // RosterPath is the endpoint naming a workspace and its members, for a service to find what of theirs reaches it
@@ -104,6 +106,11 @@ type Principal struct {
 	Scopes       []string                      `json:"scopes"`
 	// Role is the role whose permissions it acts with, at most.
 	Role string `json:"role"`
+	// CreatedAt and ExpiresAt are the token's making and expiry, zero for none; MaxTokenLifetimeDays is its
+	// workspace's maximum token lifetime, 0 for none (auth.Principal).
+	CreatedAt            time.Time `json:"created_at"`
+	ExpiresAt            time.Time `json:"expires_at,omitzero"`
+	MaxTokenLifetimeDays int       `json:"max_token_lifetime_days,omitzero"`
 }
 
 // AccessTokenNamesPath is the endpoint naming a workspace's access tokens, for the security log, which names who
@@ -242,7 +249,7 @@ func (c *Client) Membership(ctx context.Context, user, workspace uuid.UUID) (aut
 		return auth.Membership{}, fmt.Errorf("tenants: membership: %d", status)
 	}
 	return auth.Membership{Workspace: m.Workspace.UUID(), Role: auth.Role(m.Role), SSORequired: m.SSORequired,
-		Slug: m.Slug}, nil
+		Slug: m.Slug, MaxTokenLifetime: Days(m.MaxTokenLifetimeDays)}, nil
 }
 
 // Roster returns a workspace's name and its members, or auth.ErrNoWorkspace when there's no such workspace.
@@ -315,8 +322,12 @@ func (c *Client) Authenticate(ctx context.Context, secret string) (auth.Principa
 		return auth.Principal{}, fmt.Errorf("tenants: authenticating: %d", status)
 	}
 	return auth.Principal{Kind: credential.WorkspaceAccessToken, CredentialID: p.CredentialID.UUID(), Scopes: p.Scopes,
-		Workspace: p.Workspace.UUID(), Role: auth.Role(p.Role)}, nil
+		Workspace: p.Workspace.UUID(), Role: auth.Role(p.Role), CredentialCreatedAt: p.CreatedAt,
+		CredentialExpiresAt: p.ExpiresAt, MaxTokenLifetime: Days(p.MaxTokenLifetimeDays)}, nil
 }
+
+// Days is a maximum token lifetime of this many days, as auth holds it: 0 for none.
+func Days(n int) time.Duration { return time.Duration(n) * 24 * time.Hour }
 
 // AccessTokenNames is the names of the workspace's access tokens with these IDs, by ID.
 func (c *Client) AccessTokenNames(ctx context.Context, workspace uuid.UUID, ids []uuid.UUID) (

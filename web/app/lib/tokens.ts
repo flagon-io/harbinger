@@ -81,14 +81,62 @@ export const EXPIRATIONS = [
 /** The choice a new token starts with. */
 export const DEFAULT_EXPIRATION = "30";
 
+/** A choice of how long a new token works: EXPIRATIONS', or a workspace's maximum token lifetime (expirationsWithin). */
+export type Expiration = { value: string; days: number | null; label: string };
+
+/** The most days ahead the API lets a token expire, and so the longest a workspace's maximum token lifetime may be. */
+export const MAX_EXPIRATION_DAYS = 366;
+
 /**
- * When a token made at `now` with the expiration chosen (EXPIRATIONS' value) stops working, as the API takes it, or
- * null for one that works until it's revoked. A value that isn't a choice is undefined: refused, never guessed.
+ * When a token made at `now` with the expiration chosen stops working, as the API takes it, or null for one that works
+ * until it's revoked ("never"). A choice is a whole number of days, 1 to MAX_EXPIRATION_DAYS: EXPIRATIONS' values, or
+ * a workspace's maximum token lifetime, offered as its longest. Anything else is undefined: refused, never guessed.
  */
 export function expiresAt(choice: string, now: number): string | null | undefined {
-  const expiration = EXPIRATIONS.find((e) => e.value === choice);
-  if (!expiration) {
+  if (choice === "never") {
+    return null;
+  }
+  if (!/^[1-9][0-9]{0,2}$/.test(choice) || Number(choice) > MAX_EXPIRATION_DAYS) {
     return undefined;
   }
-  return expiration.days === null ? null : new Date(now + expiration.days * DAY).toISOString();
+  return new Date(now + Number(choice) * DAY).toISOString();
+}
+
+/**
+ * The expirations a new token may be made with where a workspace's maximum token lifetime is maxDays (null: none):
+ * EXPIRATIONS' choices within it, then the lifetime itself when it isn't one of them, and never "No expiration", which
+ * the policy refuses. With no policy, all of them.
+ */
+export function expirationsWithin(maxDays: number | null): Expiration[] {
+  if (maxDays === null) {
+    return [...EXPIRATIONS];
+  }
+  const within: Expiration[] = EXPIRATIONS.filter((e) => e.days !== null && e.days <= maxDays);
+  if (!within.some((e) => e.days === maxDays)) {
+    within.push({ value: String(maxDays), days: maxDays, label: maxDays === 1 ? "1 day" : `${maxDays} days` });
+  }
+  return within;
+}
+
+/** A workspace's maximum token lifetime, as a personal token's form weighs its choice against it. */
+export type LifetimePolicy = { name: string; max_token_lifetime_days: number | null };
+
+/**
+ * The workspaces a personal token made with this expiration wouldn't reach: those whose maximum token lifetime is
+ * shorter, or, for one that never expires, every one with a lifetime at all. It still works everywhere else.
+ */
+export function unreached<W extends LifetimePolicy>(workspaces: readonly W[], choice: string): W[] {
+  const days = choice === "never" ? null : Number(choice);
+  return workspaces.filter(
+    (w) => w.max_token_lifetime_days !== null && (days === null || days > w.max_token_lifetime_days),
+  );
+}
+
+/** The choice a new token starts with, of those offered: preferred if it's there, else the longest offered. */
+export function startingExpiration(offered: readonly Expiration[], preferred: string): string {
+  if (offered.some((e) => e.value === preferred)) {
+    return preferred;
+  }
+  const dated = offered.filter((e) => e.days !== null);
+  return (dated.at(-1) ?? offered[0]).value;
 }

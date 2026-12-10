@@ -59,13 +59,17 @@ type Principal struct {
 	// code, it came through (auth.Principal).
 	SignInMethod    string             `json:"sign_in_method,omitempty"`
 	SignInWorkspace typeid.WorkspaceID `json:"sign_in_workspace_id"`
+	// CredentialCreatedAt and CredentialExpiresAt are a token's making and expiry, zero for none (auth.Principal).
+	CredentialCreatedAt time.Time `json:"credential_created_at,omitzero"`
+	CredentialExpiresAt time.Time `json:"credential_expires_at,omitzero"`
 }
 
 // FromPrincipal is p on the wire.
 func FromPrincipal(p auth.Principal) Principal {
 	return Principal{User: typeid.UserID(p.User), Kind: string(p.Kind),
 		CredentialID: credentialID(p.Kind, p.CredentialID), Scopes: p.Scopes,
-		SignedInAt: p.SignedInAt, SignInMethod: p.SignInMethod, SignInWorkspace: typeid.WorkspaceID(p.SignInWorkspace)}
+		SignedInAt: p.SignedInAt, SignInMethod: p.SignInMethod, SignInWorkspace: typeid.WorkspaceID(p.SignInWorkspace),
+		CredentialCreatedAt: p.CredentialCreatedAt, CredentialExpiresAt: p.CredentialExpiresAt}
 }
 
 // Message is an email to a person, its words the sender's: its plain text, and the HTML beside it (mail.Layout.Compose
@@ -121,7 +125,8 @@ func (c *Client) Authenticate(ctx context.Context, secret string) (auth.Principa
 	}
 	return auth.Principal{User: p.User.UUID(), Kind: credential.Kind(p.Kind), CredentialID: id,
 		Scopes: p.Scopes, SignedInAt: p.SignedInAt, SignInMethod: p.SignInMethod,
-		SignInWorkspace: p.SignInWorkspace.UUID()}, nil
+		SignInWorkspace: p.SignInWorkspace.UUID(), CredentialCreatedAt: p.CredentialCreatedAt,
+		CredentialExpiresAt: p.CredentialExpiresAt}, nil
 }
 
 // credentialID is a credential's ID as it travels: a session's or a personal access token's, as its kind says.

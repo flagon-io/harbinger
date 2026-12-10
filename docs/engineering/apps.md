@@ -310,7 +310,9 @@ recognize each kind.
 never expires. Leaving it out is 422, so nobody gets a token that never expires by omission. The forms offer 7, 30, 60
 and 90 days and a year, then "No expiration" last, warning that a token that never expires is a risk; a personal
 token starts at 30 days, a workspace's at 90. One that never expires is marked "Never expires" wherever it's listed or
-shown, and the email saying it was made says so.
+shown, and the email saying it was made says so. A workspace's [maximum token
+lifetime](workspaces.md#maximum-token-lifetime) refuses, in that workspace alone, a token made to work longer or
+forever, an app's line of `hba_` tokens by how long ago the person last authorized it.
 
 A user-to-server token is an `hba_` with an installation attached, not a kind of its own: it acts as a person, within
 the installation's reach as well.

@@ -817,20 +817,22 @@ func (q *Queries) LinkExternalIdentity(ctx context.Context, arg LinkExternalIden
 
 const livePersonalAccessToken = `-- name: LivePersonalAccessToken :one
 WITH found AS (
-  SELECT t.id, t.user_id, t.scopes FROM identity.personal_access_tokens t
+  SELECT t.id, t.user_id, t.scopes, t.created_at, t.expires_at FROM identity.personal_access_tokens t
   WHERE t.token_hash = $1 AND t.revoked_at IS NULL AND (t.expires_at IS NULL OR t.expires_at > now())
 ), touched AS (
   UPDATE identity.personal_access_tokens u SET last_used_at = now()
   FROM found
   WHERE u.id = found.id AND (u.last_used_at IS NULL OR u.last_used_at < now() - interval '1 minute')
 )
-SELECT found.id, found.user_id, found.scopes FROM found
+SELECT found.id, found.user_id, found.scopes, found.created_at, found.expires_at FROM found
 `
 
 type LivePersonalAccessTokenRow struct {
-	ID     uuid.UUID
-	UserID uuid.UUID
-	Scopes []string
+	ID        uuid.UUID
+	UserID    uuid.UUID
+	Scopes    []string
+	CreatedAt time.Time
+	ExpiresAt *time.Time
 }
 
 // A token by its hash, while it works, marked used at most once a minute in the same statement: every request reads
@@ -838,7 +840,13 @@ type LivePersonalAccessTokenRow struct {
 func (q *Queries) LivePersonalAccessToken(ctx context.Context, tokenHash []byte) (LivePersonalAccessTokenRow, error) {
 	row := q.db.QueryRow(ctx, livePersonalAccessToken, tokenHash)
 	var i LivePersonalAccessTokenRow
-	err := row.Scan(&i.ID, &i.UserID, &i.Scopes)
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.Scopes,
+		&i.CreatedAt,
+		&i.ExpiresAt,
+	)
 	return i, err
 }
 
