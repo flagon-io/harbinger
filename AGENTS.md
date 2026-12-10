@@ -56,6 +56,9 @@ One Go module at the root; one pnpm workspace over `web/*`.
   before the code that needs them, as Fly's release command.
 - **API responses**: bare JSON, snake_case fields, times in UTC (RFC 3339), empty lists `[]`. Every error is
   `{"message": …, "errors": {field: [...]}}` (`internal/httpapi`). Paths are plural, kebab-case nouns.
+- **Writes are offline-ready**: a create takes a client-made TypeID, every write an `Idempotency-Key`, every record a
+  `version` (its `ETag`; `If-Match` is 412), every object a changes feed with tombstones (deletes are soft), and each
+  object is append-only or mergeable ([offline-ready writes](docs/engineering/architecture.md#offline-ready-writes)).
 - **JSON is `encoding/json/v2`** everywhere, with `encoding/json/jsontext` for tokens and raw values; lint refuses
   `encoding/json`. Names match exactly as written, so every struct read from JSON carries its tags, tests' too.
 - **IDs: TypeIDs over UUIDv7 storage.** Outside a service an ID is a TypeID (`user_01kc54x3swfmn9p7jcbnq7z2mv`); its

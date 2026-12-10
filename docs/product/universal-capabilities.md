@@ -603,7 +603,7 @@ limit), by members, roles, teams or a manager, in sequence or together, from the
 - **Needed by:** the suite (discounts), field service (estimates), operations (purchase orders, invoices, expenses),
   journeys (content before it's sent), placement (time, approved by the organization), the CRM. Every plan includes it ([Pricing](pricing.md)).
 - **In Harbinger:** `automation`; a stage or an action waits on it.
-- **Status:** New.
+- **Status:** Planned ([approvals](../engineering/approvals.md)).
 - **With budgets,** in wave 5: rules by amount, department, category and risk, and budget commitments checked before
   anything is spent. Core, because Purchasing, Access's requests, Help desk's service catalog and Agreements all need
   them.
@@ -637,9 +637,9 @@ What a member needs to know: in the product, by email, by push, as each person p
 Apps register their notification types.
 
 - **Needed by:** all six.
-- **In Harbinger:** a new `notifications` service, sending email through `internal/mail`. Notification email is metered;
+- **In Harbinger:** a new `notifications` service, sending email through identity, which keeps the addresses. Notification email is metered;
   account email never is ([Pricing](pricing.md#the-free-allowance)).
-- **Status:** account email Built; notifications New.
+- **Status:** account email Built; notifications Planned ([notifications](../engineering/notifications.md)).
 
 #### Messaging channels
 
@@ -1204,7 +1204,7 @@ model provider. Setup and help conversations are free on every plan, never meter
   policy, behind a provider seam (Anthropic's models first, an installation's own key); embeddings next. An agent
   that talks with people says it's AI, and each automated decision is recorded for review
   ([AI disclosure and the decision log](#the-capabilities-that-carry-it)).
-- **Status:** MCP Built; the `ai` service, its policy and the assistant Planned ([the assistant](../engineering/assistant.md)); the rest New.
+- **Status:** MCP Built; the `ai` service, its policy and the assistant's panel Built, the onboarding interview Planned ([the assistant](../engineering/assistant.md)); the rest New.
 - **Hard questions:** text in a record is data, never instructions, and tool calls stay inside scopes and approvals
   whatever a prompt says. An agent's own identity (an installation's bot, an OAuth app, or a kind of its own). A
   workspace choosing its providers. What leaves for a model provider, and where it's processed.

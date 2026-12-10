@@ -160,7 +160,7 @@ func (f *forwarder) forward(ctx context.Context, w http.ResponseWriter, r *http.
 		}
 	}
 	w.WriteHeader(res.StatusCode)
-	if _, err := io.Copy(w, res.Body); err != nil && !errors.Is(err, context.Canceled) {
+	if err := relay(w, res); err != nil && !errors.Is(err, context.Canceled) {
 		f.log.WarnContext(ctx, "forwarding the answer", "service", f.service, "error", err.Error())
 	}
 }
@@ -220,4 +220,32 @@ func (w *humaWriter) WriteHeader(status int) {
 func (w *humaWriter) Write(b []byte) (int, error) {
 	w.WriteHeader(http.StatusOK)
 	return w.hctx.BodyWriter().Write(b)
+}
+
+// relay copies a service's answer to the caller: whole, or, for a stream of server-sent events (text/event-stream, the
+// assistant's reply), each piece as it comes, flushed at once, so the caller reads the reply as it's written rather
+// than when it ends.
+func relay(w http.ResponseWriter, res *http.Response) error {
+	media, _, _ := strings.Cut(res.Header.Get("Content-Type"), ";")
+	if !strings.EqualFold(strings.TrimSpace(media), "text/event-stream") {
+		_, err := io.Copy(w, res.Body)
+		return err
+	}
+	flush := http.NewResponseController(w)
+	buf := make([]byte, 4<<10)
+	for {
+		n, err := res.Body.Read(buf)
+		if n > 0 {
+			if _, werr := w.Write(buf[:n]); werr != nil {
+				return werr
+			}
+			_ = flush.Flush()
+		}
+		if errors.Is(err, io.EOF) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+	}
 }
