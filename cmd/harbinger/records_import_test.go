@@ -44,6 +44,13 @@ func TestWorkspaceImportOfRecords(t *testing.T) {
 		"Alice": {{Workspace: acme, Role: auth.RoleOwner}, {Workspace: initech, Role: auth.RoleOwner}},
 		"Bob":   {{Workspace: globex, Role: auth.RoleOwner}},
 	})
+	// Sales answers only where Pipeline is installed: Alice installs it in both her workspaces, as an owner would.
+	owner := []seed.Account{{ID: ps["Alice"].ID, Memberships: []seed.Membership{
+		{Workspace: acme, Role: auth.RoleOwner}, {Workspace: initech, Role: auth.RoleOwner}}}}
+	if err := a.p.apps.Installs([]seed.Install{{Workspace: acme, Slug: "pipeline"}, {Workspace: initech,
+		Slug: "pipeline"}}).Seed(t.Context(), seed.Missing, owner); err != nil {
+		t.Fatalf("installing Pipeline: %v", err)
+	}
 	alice := ps["Alice"].Token
 	acmePath, initechPath := "/workspaces/"+acme.ID.String(), "/workspaces/"+initech.ID.String()
 

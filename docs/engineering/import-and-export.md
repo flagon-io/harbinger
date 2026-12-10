@@ -143,7 +143,7 @@ makes it afresh: the workspace's records count their own changes.
 | `ai`        | `policies`                                                   | Yes      | Whether the assistant is on, set by the owner who imports.                                    |
 | `contacts`  | `contacts`                                                   | Yes      | Organizations first, each with its emails and phones, keeping its ID.                         |
 | `customers` | `customers`, `places`, `roles`                               | Yes      | Each keeping its ID and naming the same contacts; a role a contact holds already is kept.     |
-| `sales`     | `pipelines`, `deals`                                         | Yes      | Each keeping its ID; a deal names the same customer and contacts.                             |
+| `sales`     | `pipelines`, `deals`                                         | Yes      | Each keeping its ID; a deal names the same customer and contacts. Shown once Pipeline is in.  |
 | `platform`  | `security_log`                                               | No       | A workspace's own record. The import is recorded in the new workspace's log.                  |
 
 A record names another by its ID, in its own part or another's: a person their organization, a customer its contact, a
