@@ -305,7 +305,8 @@ func TestRunShutsDownGracefully(t *testing.T) {
 	}
 }
 
-// Coming soon, the probes answer and nothing else does: not a service's routes, the root or the document.
+// Coming soon, the probes answer, and the icons (TestComingSoonServesTheIcons); nothing else does: not a service's
+// routes, the root or the document.
 func TestComingSoonServesTheProbesAlone(t *testing.T) {
 	t.Parallel()
 	cfg := testConfig

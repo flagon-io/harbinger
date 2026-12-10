@@ -332,6 +332,12 @@ A large or regulated tenant can then have a database of its own, and tenants can
   `?verbose` lists the checks, `?exclude=<check>` skips one, and `/<probe>/<check>` asks one alone. None checks a
   shared dependency: if every instance failed together, callers would get connection errors instead of a clean
   answer.
+- **The icons**, at the paths a browser asks any host for: `/favicon.ico`, `/favicon.svg`, `/apple-touch-icon.png`
+  and its `-precomposed` twin, on the API's host and the MCP server's
+  ([`internal/server/icons.go`](../../internal/server/icons.go)). They're the sites' own files, which `make icons`
+  writes into [`internal/brand`](../../internal/brand) too, so a tab on the API looks like a tab on any site. They
+  aren't operations, so the edge and the rate limit never see them; they're served before launch too, kept out of the
+  access log as the probes are, and cached `public, max-age=86400` with an `ETag`.
 - **Headers.** Every response carries HSTS and `nosniff`, and everywhere but production `X-Robots-Tag: noindex`.
 - **Caching.** Every response says how it may be cached: `private, no-cache` (the client's own cache alone, revalidated
   before reuse) unless its operation says otherwise. Every error, and everything identity returns (codes, tokens, a

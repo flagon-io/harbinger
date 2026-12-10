@@ -78,7 +78,8 @@ generate: icons
 	go run ./cmd/harbinger emails
 
 ## icons: draw every icon file from the mark (web/ui/src/lib/icons.ts): each site's favicons, its home screen and
-## manifest icons, the MCP page's favicon, brand/'s app icon and favicon, and the emails' wordmark (from brand/'s lockup)
+## manifest icons, the API's favicons and touch icon (internal/brand, the MCP page's too), brand/'s app icon and
+## favicon, and the emails' wordmark (from brand/'s lockup)
 icons:
 	node web/ui/scripts/icons.ts
 

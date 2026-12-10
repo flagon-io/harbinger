@@ -17,9 +17,9 @@ import (
 
 // registerMCP serves the MCP server (internal/mcp) at cfg.MCPPublicURL: POST to it is the endpoint, GET the landing
 // page, and its resource metadata is at the well-known path on its host. On a host of its own, as deployed, it gets a
-// router of its own (h.mcp), which ServeHTTP picks by the request's Host, compared with the configured one: every
-// other path there is 404, so the REST API can't be reached through it. On the API's host, as locally, its routes
-// join the API's. Unset, as in tests that don't need it, there's no MCP server.
+// router of its own (h.mcp), which ServeHTTP picks by the request's Host, compared with the configured one, serving
+// the icons (registerIcons) too: every other path there is 404, so the REST API can't be reached through it. On the
+// API's host, as locally, its routes join the API's. Unset, as in tests that don't need it, there's no MCP server.
 //
 // Callers are proved with the edge's credentials, and each request counts once against the same rate limit. Its
 // tools are the operations that opted in, each call dispatched through the API's own router. A method a route
@@ -36,6 +36,7 @@ func (h *Handler) registerMCP(cfg config.Config, edge Edge) {
 	if api, _ := url.Parse(cfg.PublicURL); !strings.EqualFold(u.Host, api.Host) {
 		h.mcp = &mcpHost{mux: http.NewServeMux(), host: strings.ToLower(u.Host), scheme: u.Scheme}
 		mux = h.mcp.mux
+		registerIcons(mux)
 	}
 	endpoint := u.Path
 	if endpoint == "" {

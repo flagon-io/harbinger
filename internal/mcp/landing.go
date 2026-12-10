@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/flagon-io/harbinger/internal/brand"
 	"github.com/flagon-io/harbinger/internal/httpapi"
 )
 
@@ -24,10 +25,8 @@ var (
 	landingJS string
 	//go:embed display.woff2
 	displayFont []byte
-	// The sites' favicon, the same file, written by make icons (web/ui/scripts/icons.ts): it follows the browser's
-	// theme, as theirs does.
-	//go:embed favicon.svg
-	favicon []byte
+	// The sites' favicon, the same file (internal/brand): it follows the browser's theme, as theirs does.
+	favicon = brand.FaviconSVG
 )
 
 // displayGlyphs are the characters display.woff2 draws: Big Shoulders ExtraBold (the brand's display face, under the

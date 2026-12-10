@@ -71,6 +71,7 @@ func New(log *slog.Logger, cfg config.Config, edge Edge, services ...service.Ser
 		}
 	}
 	registerProbes(h.mux, &h.draining)
+	registerIcons(h.mux)
 	h.registerMCP(cfg, edge)
 	return h
 }
@@ -105,7 +106,8 @@ func (h *Handler) Drain() { h.draining.Store(true) }
 
 // ServeHTTP gives the request its ID, finds its client's address (clientSource), checks it came through the proxy in
 // front (originLock), serves it, and logs it: one line per request, except the probes, which are asked every few
-// seconds and would bury everything else. A request the origin lock is about says so on its line (origin_lock), served or not.
+// seconds and would bury everything else, and the icons (isIcon). A request the origin lock is about says so on its
+// line (origin_lock), served or not.
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if h.forwarded {
 		h.serveForwarded(w, r)
@@ -138,10 +140,10 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if onMCP {
 		rec.resourceMetadata = h.mcpMetadata
 	}
-	probe := !onMCP && isProbe(r.URL.Path)
+	probe, icon := !onMCP && isProbe(r.URL.Path), isIcon(r.URL.Path)
 	unproven = unproven && !probe // a platform's health checks reach the process directly
-	h.serve(rec, r, mux, onMCP, probe, unproven && h.origin.refuses())
-	if probe {
+	h.serve(rec, r, mux, onMCP, probe || icon, unproven && h.origin.refuses())
+	if probe || icon {
 		return
 	}
 	var attrs []any
@@ -177,11 +179,11 @@ func (h *Handler) serveForwarded(w http.ResponseWriter, r *http.Request) {
 	h.logRequest(r, rec.status, start, "forwarded", true)
 }
 
-// serve answers the request with mux. A panic is recovered here, not by net/http, which would drop the connection
+// serve answers the request with mux; open is a path served before launch too (the probes and the icons). A panic is recovered here, not by net/http, which would drop the connection
 // with no answer and no access log line: it's logged with its stack, reported (internal/errortracking) and, unless
 // the response has begun, answered 500 in the API's error shape. http.ErrAbortHandler, a handler's deliberate abort,
 // goes on to net/http as it's meant to.
-func (h *Handler) serve(rec *statusRecorder, r *http.Request, mux *http.ServeMux, onMCP, probe, refused bool) {
+func (h *Handler) serve(rec *statusRecorder, r *http.Request, mux *http.ServeMux, onMCP, open, refused bool) {
 	ctx := r.Context()
 	defer func() {
 		v := recover()
@@ -202,7 +204,7 @@ func (h *Handler) serve(rec *statusRecorder, r *http.Request, mux *http.ServeMux
 	if refused {
 		// Came without the origin secret: around the proxy in front, its protections and the client's address missing.
 		httpapi.WriteError(rec, http.StatusForbidden, "Reach Harbinger at its own address, not this one.")
-	} else if h.closed && !probe {
+	} else if h.closed && !open {
 		// Before launch the API is there for the platform (Fly's checks, a deploy's smoke test), not for callers.
 		httpapi.WriteError(rec, http.StatusNotFound, "Harbinger isn't open yet.")
 	} else if _, pattern := mux.Handler(r); pattern == "" {
