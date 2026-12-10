@@ -494,7 +494,7 @@ func (q *Queries) CreateTeam(ctx context.Context, arg CreateTeamParams) (Tenants
 
 const createWorkspace = `-- name: CreateWorkspace :one
 INSERT INTO tenants.workspaces (id, slug, name, plan, plan_status) VALUES ($1, $2, $3, $4, $5)
-RETURNING id, slug, name, created_at, plan, plan_status, complimentary, sso_required
+RETURNING id, slug, name, created_at, plan, plan_status, complimentary, sso_required, max_token_lifetime
 `
 
 type CreateWorkspaceParams struct {
@@ -524,12 +524,13 @@ func (q *Queries) CreateWorkspace(ctx context.Context, arg CreateWorkspaceParams
 		&i.PlanStatus,
 		&i.Complimentary,
 		&i.SsoRequired,
+		&i.MaxTokenLifetime,
 	)
 	return i, err
 }
 
 const currentWorkspace = `-- name: CurrentWorkspace :one
-SELECT id, slug, name, created_at, plan, plan_status, complimentary, sso_required FROM tenants.workspaces WHERE id = tenants.current_tenant()
+SELECT id, slug, name, created_at, plan, plan_status, complimentary, sso_required, max_token_lifetime FROM tenants.workspaces WHERE id = tenants.current_tenant()
 `
 
 // The transaction's workspace.
@@ -545,6 +546,7 @@ func (q *Queries) CurrentWorkspace(ctx context.Context) (TenantsWorkspace, error
 		&i.PlanStatus,
 		&i.Complimentary,
 		&i.SsoRequired,
+		&i.MaxTokenLifetime,
 	)
 	return i, err
 }
@@ -1168,21 +1170,29 @@ func (q *Queries) LeaveWorkspacesExcept(ctx context.Context, arg LeaveWorkspaces
 }
 
 const liveAccessToken = `-- name: LiveAccessToken :one
-SELECT id, tenant_id, scopes FROM tenants.workspace_access_tokens
+SELECT id, tenant_id, scopes, created_at, expires_at FROM tenants.workspace_access_tokens
 WHERE token_hash = $1 AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > now())
 `
 
 type LiveAccessTokenRow struct {
-	ID       uuid.UUID
-	TenantID uuid.UUID
-	Scopes   []string
+	ID        uuid.UUID
+	TenantID  uuid.UUID
+	Scopes    []string
+	CreatedAt time.Time
+	ExpiresAt pgtype.Timestamptz
 }
 
 // A token by its hash, while it works: neither revoked nor expired. Run holding it (HoldToken).
 func (q *Queries) LiveAccessToken(ctx context.Context, tokenHash []byte) (LiveAccessTokenRow, error) {
 	row := q.db.QueryRow(ctx, liveAccessToken, tokenHash)
 	var i LiveAccessTokenRow
-	err := row.Scan(&i.ID, &i.TenantID, &i.Scopes)
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.Scopes,
+		&i.CreatedAt,
+		&i.ExpiresAt,
+	)
 	return i, err
 }
 
@@ -1293,6 +1303,18 @@ func (q *Queries) LookUpSSOKeys(ctx context.Context, id uuid.UUID) error {
 	return err
 }
 
+const maxTokenLifetime = `-- name: MaxTokenLifetime :one
+SELECT max_token_lifetime FROM tenants.workspaces WHERE id = current_setting('app.tenant_id')::uuid
+`
+
+// The transaction's workspace's maximum token lifetime, or null for none.
+func (q *Queries) MaxTokenLifetime(ctx context.Context) (pgtype.Interval, error) {
+	row := q.db.QueryRow(ctx, maxTokenLifetime)
+	var max_token_lifetime pgtype.Interval
+	err := row.Scan(&max_token_lifetime)
+	return max_token_lifetime, err
+}
+
 const member = `-- name: Member :one
 SELECT user_id, role, created_at FROM tenants.memberships
 WHERE tenant_id = tenants.current_tenant() AND user_id = $1
@@ -1339,7 +1361,8 @@ func (q *Queries) MemberIDs(ctx context.Context) ([]uuid.UUID, error) {
 }
 
 const memberWorkspace = `-- name: MemberWorkspace :one
-SELECT w.id, w.slug, w.name, w.created_at, m.role, w.plan, w.plan_status, w.complimentary, w.sso_required
+SELECT w.id, w.slug, w.name, w.created_at, m.role, w.plan, w.plan_status, w.complimentary, w.sso_required,
+       w.max_token_lifetime
 FROM tenants.workspaces w
 JOIN tenants.memberships m ON m.tenant_id = w.id
 WHERE w.id = $1 AND m.user_id = $2
@@ -1351,15 +1374,16 @@ type MemberWorkspaceParams struct {
 }
 
 type MemberWorkspaceRow struct {
-	ID            uuid.UUID
-	Slug          string
-	Name          string
-	CreatedAt     time.Time
-	Role          string
-	Plan          string
-	PlanStatus    string
-	Complimentary *string
-	SsoRequired   bool
+	ID               uuid.UUID
+	Slug             string
+	Name             string
+	CreatedAt        time.Time
+	Role             string
+	Plan             string
+	PlanStatus       string
+	Complimentary    *string
+	SsoRequired      bool
+	MaxTokenLifetime pgtype.Interval
 }
 
 // One workspace, by its ID, with the person's role in it: no row if there's no such workspace or they aren't in it.
@@ -1376,13 +1400,14 @@ func (q *Queries) MemberWorkspace(ctx context.Context, arg MemberWorkspaceParams
 		&i.PlanStatus,
 		&i.Complimentary,
 		&i.SsoRequired,
+		&i.MaxTokenLifetime,
 	)
 	return i, err
 }
 
 const memberWorkspaces = `-- name: MemberWorkspaces :many
 SELECT w.id, w.slug, w.name, w.created_at, m.role, lower(w.name)::text AS sort_name, w.plan, w.plan_status,
-       w.complimentary, w.sso_required
+       w.complimentary, w.sso_required, w.max_token_lifetime
 FROM tenants.workspaces w
 JOIN tenants.memberships m ON m.tenant_id = w.id
 WHERE m.user_id = $1
@@ -1407,16 +1432,17 @@ type MemberWorkspacesParams struct {
 }
 
 type MemberWorkspacesRow struct {
-	ID            uuid.UUID
-	Slug          string
-	Name          string
-	CreatedAt     time.Time
-	Role          string
-	SortName      string
-	Plan          string
-	PlanStatus    string
-	Complimentary *string
-	SsoRequired   bool
+	ID               uuid.UUID
+	Slug             string
+	Name             string
+	CreatedAt        time.Time
+	Role             string
+	SortName         string
+	Plan             string
+	PlanStatus       string
+	Complimentary    *string
+	SsoRequired      bool
+	MaxTokenLifetime pgtype.Interval
 }
 
 // The workspaces a person belongs to, with their role in each, by name: run as that person (database.AsUser). A page
@@ -1452,6 +1478,7 @@ func (q *Queries) MemberWorkspaces(ctx context.Context, arg MemberWorkspacesPara
 			&i.PlanStatus,
 			&i.Complimentary,
 			&i.SsoRequired,
+			&i.MaxTokenLifetime,
 		); err != nil {
 			return nil, err
 		}
@@ -1953,7 +1980,7 @@ func (q *Queries) SSOSlugWorkspace(ctx context.Context, slug string) (uuid.UUID,
 const setComplimentary = `-- name: SetComplimentary :one
 UPDATE tenants.workspaces SET complimentary = $1
 WHERE id = tenants.current_tenant()
-RETURNING id, slug, name, created_at, plan, plan_status, complimentary, sso_required
+RETURNING id, slug, name, created_at, plan, plan_status, complimentary, sso_required, max_token_lifetime
 `
 
 // An operator's grant to the transaction's workspace, or none (null).
@@ -1969,6 +1996,7 @@ func (q *Queries) SetComplimentary(ctx context.Context, complimentary *string) (
 		&i.PlanStatus,
 		&i.Complimentary,
 		&i.SsoRequired,
+		&i.MaxTokenLifetime,
 	)
 	return i, err
 }
@@ -2012,6 +2040,19 @@ SELECT set_config('app.join_domains', CAST($1::text[] AS text), true)
 // what shows them the verified domains open to joining at them, and those domains' workspaces (the join_ policies).
 func (q *Queries) SetJoinDomains(ctx context.Context, domains []string) error {
 	_, err := q.db.Exec(ctx, setJoinDomains, domains)
+	return err
+}
+
+const setMaxTokenLifetime = `-- name: SetMaxTokenLifetime :exec
+UPDATE tenants.workspaces
+SET max_token_lifetime = CASE WHEN $1::int IS NULL THEN NULL
+                              ELSE make_interval(days => $1::int) END
+WHERE id = tenants.current_tenant()
+`
+
+// The transaction's workspace's maximum token lifetime, in whole days, or none (null).
+func (q *Queries) SetMaxTokenLifetime(ctx context.Context, days *int32) error {
+	_, err := q.db.Exec(ctx, setMaxTokenLifetime, days)
 	return err
 }
 
@@ -2064,7 +2105,7 @@ func (q *Queries) SetPendingSSOSettings(ctx context.Context, arg SetPendingSSOSe
 const setPlan = `-- name: SetPlan :one
 UPDATE tenants.workspaces SET plan = $1, plan_status = $2
 WHERE id = tenants.current_tenant()
-RETURNING id, slug, name, created_at, plan, plan_status, complimentary, sso_required
+RETURNING id, slug, name, created_at, plan, plan_status, complimentary, sso_required, max_token_lifetime
 `
 
 type SetPlanParams struct {
@@ -2085,6 +2126,7 @@ func (q *Queries) SetPlan(ctx context.Context, arg SetPlanParams) (TenantsWorksp
 		&i.PlanStatus,
 		&i.Complimentary,
 		&i.SsoRequired,
+		&i.MaxTokenLifetime,
 	)
 	return i, err
 }
@@ -2540,7 +2582,7 @@ func (q *Queries) UpdateTeam(ctx context.Context, arg UpdateTeamParams) (Tenants
 const updateWorkspace = `-- name: UpdateWorkspace :one
 UPDATE tenants.workspaces SET name = coalesce($1, name), slug = coalesce($2, slug)
 WHERE id = tenants.current_tenant()
-RETURNING id, slug, name, created_at, plan, plan_status, complimentary, sso_required
+RETURNING id, slug, name, created_at, plan, plan_status, complimentary, sso_required, max_token_lifetime
 `
 
 type UpdateWorkspaceParams struct {
@@ -2561,6 +2603,7 @@ func (q *Queries) UpdateWorkspace(ctx context.Context, arg UpdateWorkspaceParams
 		&i.PlanStatus,
 		&i.Complimentary,
 		&i.SsoRequired,
+		&i.MaxTokenLifetime,
 	)
 	return i, err
 }
