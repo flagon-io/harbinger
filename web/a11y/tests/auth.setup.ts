@@ -140,10 +140,10 @@ setup("the member signs in, has things to show, and invites the invitee, who sig
     kind: "organization",
     name: "Accessibility Partners",
   });
-  const customer = await asMember<{ id: string }>("POST", `/workspaces/${workspaceId}/customers`, {
+  const placed = await asMember<{ id: string }>("POST", `/workspaces/${workspaceId}/customers`, {
     contact_id: contact.id,
   });
-  await asMember("POST", `/workspaces/${workspaceId}/customers/${customer.id}/places`, {
+  await asMember("POST", `/workspaces/${workspaceId}/customers/${placed.id}/places`, {
     label: "Main office",
     address: { country: "US", lines: ["1 Example Way"], locality: "Wilmington", region: "DE", postal_code: "19801" },
   });

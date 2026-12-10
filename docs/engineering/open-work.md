@@ -187,7 +187,6 @@ week of demo jobs. Left for after its first use:
 
 **Waits on:** Invoicing, routing, inventory, objects and fields.
 
-
 **Waits on:** places, tenants' zone, objects and fields.
 
 ### The enterprise hooks
@@ -364,17 +363,11 @@ Installing Harbinger's apps and bundles is [built](marketplace.md#built-so-far).
   [offline-ready writes](architecture.md#offline-ready-writes)' versions, once the platform's pattern lands.
 - **An app's offline sync scope**, a manifest section added to version 1, declaring what an offline client of the app
   keeps. **Waits on:** the offline design.
-  <<<<<<< HEAD
 - **A manifest's listing from the developer surface.** A registered app's manifest may hold a `listing` (who it's
   for, what it adds, its tags), but `POST` and `PATCH` of an app don't take one yet. Its catalog listing is submitted
   apart, for review.
 - **Upgrade requests from a release** are made, but the workspaces' owners and admins aren't emailed of them, since
   `harbinger migrate` has no mailer: they see them on the installed apps page.
-  \=======
-- **Listings from the developer surface.** A registered app's manifest may hold a `listing`, but `POST` and `PATCH`
-  of an app don't take one yet; the marketplace's listing fields come with it.
-
-> > > > > > > origin/main
 
 - **Uninstalled first-party data.** Kept, exported and deleted on the window
   [the marketplace sets](marketplace.md#uninstalling-a-first-party-app), once first-party apps keep data.
@@ -729,6 +722,7 @@ adds the workspace's own account (connected, not ours), a test-mode provider lab
 signed-webhook fake for its events. Invoicing calls it for a payment link when it lands.
 
 **Waits on:** Invoicing.
+
 ### Application records, the rest
 
 [Application records](../../services/applicationrecords/README.md) keeps records append-only, checks each against

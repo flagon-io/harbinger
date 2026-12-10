@@ -136,12 +136,11 @@ export function AssistantChat({
         method: "POST",
         headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
         body: JSON.stringify({
-          conversation_id: state.conversationId,
+          conversation_id: fresh ? null : state.conversationId,
           text: message,
           purpose,
           page: pageOf(pathname, slug),
         }),
-        body: JSON.stringify({ conversation_id: fresh ? null : state.conversationId, text: message, purpose }),
       });
     } catch {
       dispatch({ type: "failed", message: "We couldn't reach Harbinger just now. Try again in a moment." });

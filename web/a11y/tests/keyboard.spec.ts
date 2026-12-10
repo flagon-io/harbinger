@@ -582,16 +582,18 @@ test.describe("signed in", () => {
   test("a workspace's sidebar and its settings link every page", async ({ page }) => {
     await visit(page, `${origins.app}/${workspace}`);
     const nav = page.getByRole("navigation", { name: "Workspace" });
-    for (const name of ["Overview", "Marketplace", "Members", "Invitations", "Teams", "Settings"]) {
     for (const name of [
       "Overview",
-      "Add apps",
+      "Objects",
+      "Marketplace",
       "Agreements",
       "My day",
       "Contacts",
       "Customers",
       "Pipeline",
       "Deals",
+      "Catalog",
+      "Schedule",
       "Members",
       "Invitations",
       "Teams",
@@ -599,18 +601,27 @@ test.describe("signed in", () => {
     ]) {
       await expect(nav.getByRole("link", { name, exact: true })).toBeVisible();
     }
-    for (const name of ["Relationships", "Sales", "People"]) {
+    for (const name of ["Service", "Relationships", "Sales", "Operations", "People"]) {
       await expect(nav.getByRole("heading", { name, exact: true })).toBeVisible();
     }
 
     await visit(page, `${origins.app}/${workspace}/settings/profile`);
     const settings = page.getByRole("navigation", { name: "Workspace settings" });
-    for (const name of ["Access", "Automation", "Security", "Third-party access", "Archive", "Developer settings"]) {
+    for (const name of [
+      "Access",
+      "Integrations",
+      "Automation",
+      "Security",
+      "Third-party access",
+      "Archive",
+      "Developer settings",
+    ]) {
       await expect(settings.getByRole("heading", { name, exact: true })).toBeVisible();
     }
     for (const name of [
       "General",
       "Billing and plans",
+      "Integrations",
       "Authentication security",
       "Webhooks",
       "Verified domains",
