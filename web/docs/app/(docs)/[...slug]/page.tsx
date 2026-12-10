@@ -75,5 +75,6 @@ export async function generateMetadata(props: PageProps<"/[...slug]">): Promise<
     description: page.data.description,
     path: page.url,
     image: cardUrl(page.url),
+    markdown: `${page.url}.md`,
   });
 }

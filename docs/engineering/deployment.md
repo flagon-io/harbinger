@@ -210,11 +210,14 @@ environment's fly.toml says it's coming soon:
 
 - **Open** (staging): the API's root and OpenAPI document; the MCP server's host, with its landing page, its 401
   challenge, its resource metadata and none of the API's routes; the app reaching the API over Flycast (its /readyz, checked coming soon or not),
-  its `/` sending you to sign in, its sign-in page, and www sending an old signed-in address there (308); the docs' pages and `llms.txt`, and, on staging, the team's own docs.
+  its `/` sending you to sign in, its sign-in page, and www sending an old signed-in address there (308); the docs' pages,
+  a page's markdown and its `Link` header; each host's `llms.txt` (www's, the app's, the API's and the docs'), linking to
+  that environment's own addresses; and, on staging, the team's own docs, which the docs' `llms.txt` lists there and
+  nowhere else.
 - **Coming soon** (production, until launch): the API answers 404 "Harbinger isn't open yet." past its probes, and so does the MCP
-  server's host, everywhere; www
+  server's host, everywhere, its `llms.txt` included; www
   and the docs show the coming-soon page at `/` and redirect everything else there, the docs' search, markdown and
-  `llms.txt` included; and the app redirects every page, its `/` included, to www's.
+  each `llms.txt` included; and the app redirects every page, its `/` and its `llms.txt` included, to www's.
 
 So every deploy proves production is still closed, for as long as it's meant to be.
 

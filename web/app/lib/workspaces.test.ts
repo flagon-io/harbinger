@@ -94,7 +94,8 @@ test("every top-level address of the app's is known to be its own", () => {
           : [];
       }
       if (entry.name.startsWith("(")) return routes(join(dir, entry.name));
-      if (entry.name.startsWith("_") || entry.name.startsWith("[")) return [];
+      // A file's address (llms.txt) has a dot, which no slug can spell.
+      if (entry.name.startsWith("_") || entry.name.startsWith("[") || entry.name.includes(".")) return [];
       return [entry.name];
     });
   const publicDirs = readdirSync(join(import.meta.dirname, "..", "public"), { withFileTypes: true })

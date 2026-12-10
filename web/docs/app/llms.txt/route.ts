@@ -1,19 +1,16 @@
+import { llmsTxtHeaders } from "@harbinger/config/llms";
+
+import { docsLlmsTxt, inOrder, treeOrder } from "@/lib/llms";
+import { urls } from "@/lib/site";
 import { source } from "@/lib/source";
 import { visibleSections } from "@/lib/team";
 
 export const dynamic = "force-dynamic";
 
-// The index of every page this environment shows, by section, for agents (llmstxt.org).
+// The index of every page this environment shows, by section, in its sidebar's order, for agents (lib/llms.ts): the
+// team's sections only where they show, never in production.
 export function GET() {
-  const lines = ["# Harbinger Docs", ""];
-  for (const section of visibleSections()) {
-    lines.push(`## ${section.title}`, "");
-    for (const page of source.getPages()) {
-      if (page.url === section.url || page.url.startsWith(`${section.url}/`)) {
-        lines.push(`- [${page.data.title}](${page.url}.md): ${page.data.description ?? ""}`);
-      }
-    }
-    lines.push("");
-  }
-  return new Response(lines.join("\n"), { headers: { "Content-Type": "text/plain; charset=utf-8" } });
+  const pages = source.getPages().map((p) => ({ url: p.url, title: p.data.title, description: p.data.description }));
+  const ordered = inOrder(pages, treeOrder(source.getPageTree()));
+  return new Response(docsLlmsTxt(urls(), visibleSections(), ordered), { headers: llmsTxtHeaders });
 }

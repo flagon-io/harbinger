@@ -39,7 +39,8 @@ export function siteMetadata(origin: string): Metadata {
 
 /**
  * A page's: its title and description, its own address as its canonical and og:url, and its card: image, the address
- * of one drawn for it; none, when it has its own file (ownImage); otherwise the site's.
+ * of one drawn for it; none, when it has its own file (ownImage); otherwise the site's. A page with markdown of its own
+ * names it as an alternate (<link rel="alternate" type="text/markdown">), for an agent that reads the page's head.
  */
 export function docsPage({
   title,
@@ -47,18 +48,20 @@ export function docsPage({
   path,
   image,
   ownImage = false,
+  markdown,
 }: {
   title?: string;
   description?: string;
   path: string;
   image?: string;
   ownImage?: boolean;
+  markdown?: string;
 }) {
   const images = image ? [{ ...defaultImage, url: image, alt: title ?? siteName }] : ownImage ? null : [defaultImage];
   return {
     ...(title ? { title } : {}),
     ...(description ? { description } : {}),
-    alternates: { canonical: path },
+    alternates: { canonical: path, ...(markdown ? { types: { "text/markdown": markdown } } : {}) },
     openGraph: {
       ...openGraph,
       title: title ?? siteName,

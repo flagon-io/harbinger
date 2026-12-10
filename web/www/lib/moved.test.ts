@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
+import { readdirSync } from "node:fs";
+import { relative, sep } from "node:path";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 
 import { publicPaths } from "./marketing.ts";
 import { isWwwPath, movedToApp } from "./moved.ts";
@@ -55,5 +58,25 @@ test("www's own pages and files stay on www", () => {
 test("no page of www's is sent away", () => {
   for (const path of publicPaths) {
     assert.ok(isWwwPath(path), path);
+  }
+});
+
+// Every route www serves that isn't a page (llms.txt, security.txt, the probe) stays on www too: one in neither
+// wwwFiles nor comingSoonRedirect's list would be sent to the app.
+test("no route of www's is sent away", () => {
+  const app = fileURLToPath(new URL("../app", import.meta.url));
+  const routes = readdirSync(app, { withFileTypes: true, recursive: true })
+    .filter((entry) => entry.isFile() && entry.name === "route.ts")
+    .map(
+      (entry) =>
+        `/${relative(app, entry.parentPath)
+          .split(sep)
+          .filter((s) => !/^\(.+\)$/.test(s))
+          .join("/")}`,
+    );
+  assert.ok(routes.includes("/llms.txt"), "llms.txt is among them");
+  for (const path of routes) {
+    assert.ok(isWwwPath(path), path);
+    assert.equal(movedToApp(path, "", "https://app.useharbinger.dev"), null, path);
   }
 });
