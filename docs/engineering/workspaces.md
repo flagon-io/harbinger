@@ -374,7 +374,8 @@ change's own transaction, so the change and its entries are written together, or
 | `workspace.team.member_added`, `.member_removed`, `.member_role_changed` | Someone is added to a team, taken out of it or leaves it, or their role in it changes.                                         | The workspace's                       |
 | `workspace.access_token.created`, `.revoked`                             | An owner or admin makes or revokes an access token.                                                                            | The workspace's                       |
 
-Each entry holds who acted and the IDs of what they acted on: never an address or a name. Who acted is a person
+Each entry holds who acted, the IDs of what they acted on, and any details that say what changed: never an address or
+a name. Who acted is a person
 (`actor_user_id`), or, when the workspace's own access token did it, that token (`actor_workspace_access_token_id`),
 with no person; tenants names it for the log's readers (`POST /access-token-names`, through its client). Someone
 leaving or being removed also takes the workspace from their app grants for good ([only their workspaces](apps.md#consent)), which
