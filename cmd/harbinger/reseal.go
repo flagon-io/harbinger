@@ -39,7 +39,7 @@ func runReseal(ctx context.Context, getenv func(string) string, args []string, o
 	if err != nil {
 		return err
 	}
-	ps, err := openPools(ctx, getenv, env, []string{"tenants", "webhooks"}, false, database.Open)
+	ps, err := openPools(ctx, getenv, env, []string{"tenants", "webhooks", "connectors"}, false, database.Open)
 	if err != nil {
 		return err
 	}
@@ -47,7 +47,8 @@ func runReseal(ctx context.Context, getenv func(string) string, args []string, o
 	p := newPlatformOn(ps, nil, identity.PwnedPasswords{}, servicetoken.Ephemeral())
 	p.tenants.WithSecrets(keys)
 	p.webhooks.WithSecrets(keys)
-	return reseal(ctx, out, keys, []resealer{p.tenants, p.webhooks})
+	p.connectors.WithSecrets(keys)
+	return reseal(ctx, out, keys, []resealer{p.tenants, p.webhooks, p.connectors})
 }
 
 // reseal runs each service's re-sealing, one after another, and says what came of it.

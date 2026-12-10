@@ -1,0 +1,25 @@
+{
+  "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#users('pat%40example.com')/contacts(id,displayName,emailAddresses,mobilePhone,businessPhones,homePhones,companyName)",
+  "@odata.nextLink": "https://graph.microsoft.com/v1.0/me/contacts?$top=200&$select=id,displayName&$skip=200",
+  "value": [
+    {
+      "@odata.etag": "W/\"EQAAABYAAAA3jsfLFpu9QaKdgHJ5Z5WFAAAOtByO\"",
+      "id": "AAMkAGI2THVSAAA=",
+      "displayName": "Jordan Patel",
+      "companyName": "Bluebird Services",
+      "mobilePhone": null,
+      "businessPhones": ["+1 555 0101"],
+      "homePhones": [],
+      "emailAddresses": [{ "name": "Jordan Patel", "address": "jordan@example.com" }]
+    },
+    {
+      "id": "AAMkAGI2THVSAAB=",
+      "displayName": "Sam Okafor",
+      "companyName": null,
+      "mobilePhone": "+1 555 0102",
+      "businessPhones": [],
+      "homePhones": ["+1 555 0103"],
+      "emailAddresses": []
+    }
+  ]
+}

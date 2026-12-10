@@ -1,0 +1,212 @@
+// Connections to other systems (the connectors service): a member's own calendar, the workspace's contacts. What the
+// API answers for them, and how the settings pages show it: the connect flow's binding cookie and notice, the Test's
+// steps, health in words. Kept free of Next.js so node --test runs it as it is.
+
+import type { ConnectionStep, StepStatus } from "./connection-checks.ts";
+
+/** A connector the server has (GET /workspaces/{id}/connectors). */
+export type Connector = {
+  slug: string;
+  name: string;
+  provider: "google" | "microsoft" | "test";
+  capability: "calendar" | "contacts";
+  owner: "member" | "workspace";
+  description: string;
+  publisher: string;
+  asks: string[];
+  /** false: not configured on this server, so it can't be connected until its operator sets it up */
+  configured: boolean;
+  /** a test connector: a built-in fake provider, everything it brings in made-up test data */
+  test: boolean;
+};
+
+/** A connection's test, step by step (POST .../connections/{id}/tests, and a connection's last_test). */
+export type ConnectionTest = {
+  at: string;
+  passed: boolean;
+  summary: string;
+  steps: { step: string; title: string; status: StepStatus; message: string; fix?: string }[];
+};
+
+/** How a connection stands. */
+export type Health = "working" | "failing" | "reconnect" | "disconnected";
+
+/** A connection (GET /workspaces/{id}/connections). Never a token. */
+export type Connection = {
+  id: string;
+  connector: string;
+  connector_name: string;
+  capability: "calendar" | "contacts";
+  owner: "member" | "workspace";
+  user_id: string | null;
+  connected_by: string;
+  account_email: string;
+  scopes: string[];
+  health: Health;
+  last_success_at: string | null;
+  last_synced_at: string | null;
+  last_error: string | null;
+  last_error_at: string | null;
+  last_test: ConnectionTest | null;
+  version: number;
+  created_at: string;
+  updated_at: string;
+};
+
+/** One thing a connection did (GET .../connections/{id}/activities). */
+export type ActivityEntry = {
+  id: string;
+  at: string;
+  kind: "connect" | "test" | "sync" | "push" | "import" | "disconnect";
+  outcome: "succeeded" | "failed";
+  summary: string;
+  duration_ms: number;
+};
+
+/** A contacts import, or its preview (POST .../connections/{id}/contact-imports). */
+export type ContactImport = {
+  dry_run: boolean;
+  test: boolean;
+  available: boolean;
+  read: number;
+  importable: number;
+  skipped_empty: number;
+  skipped_duplicates: number;
+  created: number;
+  matched: number;
+  sample: { name: string; email: string; phone: string; company: string }[];
+  message: string;
+};
+
+/** What the API answers on starting a connection (POST .../connection-requests). */
+export type ConnectionRequest = {
+  authorize_url: string;
+  binding: string;
+  connection_id: string;
+  expires_at: string;
+};
+
+/** Where every provider sends the browser back: the app's own route, which hands the code to the API. */
+export const CALLBACK_PATH = "/connections/callback";
+
+/** The cookie the binding is kept in while the person is at the provider: only the callback reads it. */
+export const BINDING_COOKIE = "hb_connection_binding";
+
+/** The cookie the callback's outcome is kept in, for the page it goes back to, a minute at most. */
+export const NOTICE_COOKIE = "hb_connection_notice";
+
+/** How long the API waits for the person to come back: the binding lasts as long. */
+export const CONNECT_LIFETIME = 10 * 60;
+
+/** The binding's cookie: the browser's alone, sent only to the callback, for as long as the request lasts. */
+export function bindingCookie(maxAge = CONNECT_LIFETIME) {
+  return { httpOnly: true, secure: true, sameSite: "lax" as const, path: CALLBACK_PATH, maxAge };
+}
+
+/** The connection a browser started: the binding to send back, and the page it started from. */
+export type Started = { binding: string; returnTo: string };
+
+export function bindingValue(s: Started): string {
+  return JSON.stringify(s);
+}
+
+export function readBinding(value: string | undefined): Started | null {
+  if (!value) {
+    return null;
+  }
+  try {
+    const s = JSON.parse(value) as Partial<Started>;
+    return typeof s.binding === "string" && s.binding !== ""
+      ? { binding: s.binding, returnTo: safeReturn(s.returnTo) }
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The notice's cookie: for the next page, wherever it is. */
+export function noticeCookie(maxAge = 60) {
+  return { httpOnly: true, secure: true, sameSite: "lax" as const, path: "/", maxAge };
+}
+
+/** What the callback came to, for the page it returns to: connected, or why not. */
+export type Notice = { ok: boolean; message: string };
+
+export function noticeValue(n: Notice): string {
+  return JSON.stringify(n);
+}
+
+export function readNotice(value: string | undefined): Notice | null {
+  if (!value) {
+    return null;
+  }
+  try {
+    const n = JSON.parse(value) as Partial<Notice>;
+    return typeof n.ok === "boolean" && typeof n.message === "string" ? { ok: n.ok, message: n.message } : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The workspace a state names: its TypeID, before the first ".", or null for anything else. */
+export function workspaceOfState(state: string): string | null {
+  const id = state.split(".")[0];
+  return /^workspace_[0-9a-z]{26}$/.test(id) ? id : null;
+}
+
+/** A path to come back to within the app, or the fallback: never another site. */
+export function safeReturn(path: string | null | undefined, fallback = "/settings/calendars"): string {
+  return path && path.startsWith("/") && !path.startsWith("//") && !path.startsWith("/\\") ? path : fallback;
+}
+
+/** The message for a provider's refusal (error=...), in our words: never its own. */
+export function providerRefusal(error: string): string {
+  return error === "access_denied"
+    ? "You didn't allow the connection, so nothing was connected. Connect again whenever you're ready."
+    : "The other system didn't finish connecting. Try connecting again.";
+}
+
+/** Coming back with nothing to finish: no binding, or no code. */
+export const CONNECT_EXPIRED = "That sign-in took too long, or was already used. Start connecting again.";
+
+/** A test's steps, as every settings page shows a connection's. */
+export function testSteps(test: ConnectionTest): ConnectionStep[] {
+  return test.steps.map((s) => ({ id: s.step, title: s.title, status: s.status, message: s.message, fix: s.fix }));
+}
+
+/** How a connection stands, in a word for its badge. */
+export function healthLabel(h: Health): string {
+  switch (h) {
+    case "working":
+      return "Working";
+    case "failing":
+      return "Failing";
+    case "reconnect":
+      return "Needs reconnecting";
+    default:
+      return "Disconnected";
+  }
+}
+
+/** What disconnecting says it does: a provider that can't revoke one app's access is said so. */
+export function disconnectWords(c: Pick<Connector, "provider" | "name"> | undefined): string {
+  if (c?.provider === "microsoft") {
+    return (
+      "Harbinger forgets its access and stops syncing. Microsoft has no way for us to end its access ourselves: " +
+      "also remove Harbinger from your Microsoft account's apps."
+    );
+  }
+  return "Harbinger ends its access at the other system, forgets it, and stops syncing. You can connect it again later.";
+}
+
+/** An activity entry's kind, as a word. */
+export function activityKind(kind: ActivityEntry["kind"]): string {
+  return {
+    connect: "Connected",
+    test: "Test",
+    sync: "Sync",
+    push: "Write",
+    import: "Import",
+    disconnect: "Disconnected",
+  }[kind];
+}

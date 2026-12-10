@@ -1,0 +1,4 @@
+The People API v1's discovery document, whole, as published.
+Source: https://people.googleapis.com/$discovery/rest?version=v1
+Fetched: 2026-12-10 (its revision: 20261207)
+Used by: contract_test.go. Fetch it again by hand to move the pin; CI never fetches.

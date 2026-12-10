@@ -72,6 +72,14 @@ const (
 	// archives, and asking for one.
 	ExportsRead  = "exports:read"
 	ExportsWrite = "exports:write"
+	// ConnectionsRead and ConnectionsWrite are a workspace's connections to other systems (services/connectors): never
+	// their tokens, which nothing reads back.
+	ConnectionsRead  = "connections:read"
+	ConnectionsWrite = "connections:write"
+	// CalendarRead and CalendarWrite are members' calendars as connectors sync them: their busy times, and the entries
+	// apps put on them.
+	CalendarRead  = "calendar:read"
+	CalendarWrite = "calendar:write"
 )
 
 // tokens are the kinds that may hold what a person may hand a token: a session, which holds everything, and the
@@ -121,6 +129,16 @@ var catalog = []Scope{
 		"holds, if you own it.", Level: LevelWorkspace, Kinds: tokens},
 	{Name: ExportsWrite, Description: "Export everything a workspace holds, if you own it.", Level: LevelWorkspace,
 		Kinds: tokens},
+	{Name: ConnectionsRead, Description: "Read a workspace's connections to other systems, their tests and recent " +
+		"activity: every one if you own or administer it, otherwise your own. Never a token.", Level: LevelWorkspace,
+		Kinds: tokens},
+	{Name: ConnectionsWrite, Description: "Test, sync and disconnect a workspace's connections to other systems, and " +
+		"import from them, as your role allows. Connecting one is a signed-in person's alone.", Level: LevelWorkspace,
+		Kinds: tokens},
+	{Name: CalendarRead, Description: "Read when a workspace's members are busy by their connected calendars, and the " +
+		"entries apps put on their calendars.", Level: LevelWorkspace, Kinds: workspaceTokens},
+	{Name: CalendarWrite, Description: "Put entries on your own calendar, or, if you own or administer the workspace, " +
+		"on any member's, and remove them.", Level: LevelWorkspace, Kinds: tokens},
 }
 
 // All is every scope, by name.

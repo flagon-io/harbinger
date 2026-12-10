@@ -1,0 +1,23 @@
+{
+  "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#Collection(event)",
+  "@odata.deltaLink": "https://graph.microsoft.com/v1.0/me/calendarView/delta?$deltatoken=R0usmci39OQxqJrxK4",
+  "value": [
+    {
+      "@odata.type": "#microsoft.graph.event",
+      "id": "AAMkADNkNmCCC=",
+      "@removed": { "reason": "deleted" }
+    },
+    {
+      "@odata.type": "#microsoft.graph.event",
+      "id": "AAMkADNkNmDDD=",
+      "changeKey": "EZ9r3czxY0m2jz8c45czkwAAFXcvJQ==",
+      "subject": "Site visit",
+      "isAllDay": false,
+      "isCancelled": true,
+      "showAs": "busy",
+      "location": { "displayName": "14 Elm St" },
+      "start": { "dateTime": "2026-12-16T15:00:00.0000000", "timeZone": "UTC" },
+      "end": { "dateTime": "2026-12-16T16:00:00.0000000", "timeZone": "UTC" }
+    }
+  ]
+}

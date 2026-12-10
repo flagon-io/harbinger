@@ -23,6 +23,7 @@ test("a workspace's settings are grouped, in order, as an organization's setting
     ["", ["General"]],
     ["Access", ["Billing and plans"]],
     ["Automation", ["Webhooks"]],
+    ["Integrations", ["Connections"]],
     ["Security", ["Authentication security", "Verified domains", "Directory sync"]],
     ["Third-party access", ["Apps", "Installed apps", "Access tokens", "Token lifetime", "Agents and MCP"]],
     ["Archive", ["Security log", "Import and export"]],
@@ -43,6 +44,7 @@ test("a workspace's settings are all under its settings' address, and its people
     "/acme/settings/profile",
     "/acme/settings/billing",
     "/acme/settings/webhooks",
+    "/acme/settings/connections",
     "/acme/settings/security",
     "/acme/settings/domains",
     "/acme/settings/installations",
@@ -63,7 +65,7 @@ test("your settings are grouped, in order, as an account's settings are", () => 
   assert.deepEqual(shape(personalSettingsGroups), [
     ["", ["Profile", "Account", "Appearance", "Notifications"]],
     ["Access", ["Emails", "Password and authentication", "Sessions", "Workspaces"]],
-    ["Integrations", ["Applications"]],
+    ["Integrations", ["Calendars", "Applications"]],
     ["Archives", ["Security log"]],
     ["Developer settings", ["Personal access tokens"]],
   ]);
@@ -77,7 +79,7 @@ test("where the install runs a single workspace, your settings list no Workspace
   assert.deepEqual(shape(personalSettings({ single: true })), [
     ["", ["Profile", "Account", "Appearance", "Notifications"]],
     ["Access", ["Emails", "Password and authentication", "Sessions"]],
-    ["Integrations", ["Applications"]],
+    ["Integrations", ["Calendars", "Applications"]],
     ["Archives", ["Security log"]],
     ["Developer settings", ["Personal access tokens"]],
   ]);

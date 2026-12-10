@@ -7,6 +7,7 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"net/url"
+	"slices"
 	"strconv"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -97,6 +98,18 @@ func Paginate[T any](ctx context.Context, p Page, rows []T, key func(T) any) ([]
 	q.Set("cursor", base64.RawURLEncoding.EncodeToString(c))
 	q.Set("limit", strconv.Itoa(p.Limit))
 	return rows, "<" + info.publicURL + info.path + "?" + q.Encode() + `>; rel="next"`, nil
+}
+
+// NextLink is the Link header naming a changes feed's next page: the request again, from cursor, a feed's own cursor
+// rather than Paginate's, since a feed's reader keeps it to ask again later.
+func NextLink(ctx context.Context, cursor string) string {
+	info, _ := ctx.Value(requestKey{}).(requestInfo)
+	q := url.Values{}
+	for k, v := range info.query {
+		q[k] = slices.Clone(v)
+	}
+	q.Set("cursor", cursor)
+	return "<" + info.publicURL + info.path + "?" + q.Encode() + `>; rel="next"`
 }
 
 type requestKey struct{}
