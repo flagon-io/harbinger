@@ -145,7 +145,7 @@ func TestBill(t *testing.T) {
 	}{
 		{"no usage: the minimum", nil, new(100), 0, 2500, false},
 		{"inside the allowance: the minimum", entitlements.Usage{"requests": "250000", "records": "25000",
-			"storage": "1", "runs": "1000", "email": "1000", "ai": "0.5"}, new(100), 0, 2500, false},
+			"storage": "1", "runs": "1000", "email": "1000", "envelopes": "25", "ai": "0.5"}, new(100), 0, 2500, false},
 		{"$10 of usage: the minimum, $15 of credit unused", entitlements.Usage{"email": "11000"}, new(100), 1000,
 			2500, false},
 		{"$40 of usage: the usage, never $65", entitlements.Usage{"email": "41000"}, new(100), 4000, 4000, false},
@@ -166,6 +166,10 @@ func TestBill(t *testing.T) {
 		// the credit still covers the usage so far, so the period is max($25, its usage).
 		{"a card removed mid-month: the usage so far, at least the minimum", entitlements.Usage{"email": "41000"},
 			new(100), 4000, 4000, false},
+		// 25 envelopes a month free, then $0.50 each: 45 sent is 20 billed, $10, inside the minimum.
+		{"envelopes past the allowance, each at its rate", entitlements.Usage{"envelopes": "45"}, new(100), 1000,
+			2500, false},
+		{"envelopes past the minimum", entitlements.Usage{"envelopes": "125"}, nil, 5000, 5000, false},
 		// Fractions of a unit, at a rate: $1.40 per $1 of model cost past the 50 cents.
 		{"pass-through, to the cent", entitlements.Usage{"ai": "20.5"}, nil, 2800, 2800, false},
 	} {

@@ -1032,6 +1032,11 @@ they proved it, and the document's hash.
 - **In Harbinger:** `files`, with `internal/template`. Signing is core and Harbinger's own: a business needs no
   separate signing tool. One that keeps its own has a connector to it, under
   [replace or integrate](#replace-or-integrate), and the signed document comes back to the record either way.
+- **Pricing:** signing works on every plan, Free included. Each month brings 25 envelopes, an envelope being one
+  document sent for signature however many sign it; past that, envelopes are metered at
+  [$0.50 each](pricing.md#platform-rates) on pay as you go, and on Free sending pauses at the ceiling while documents
+  already signed stay readable and exportable. No per-seat fee: every signer, the audit trail, templates and the API
+  are included.
 - **Status:** New.
 - **Hard questions:** how PDFs are drawn (fidelity against what it costs to run). What a signature proves, place by
   place.
@@ -1374,9 +1379,9 @@ filtered to the tenant, kept by plan.
 
 #### Usage metering
 
-Records, file storage, API and MCP requests, automation runs, notification email, AI, audit history, and SMS later
-([Pricing](pricing.md)). Counted where the core already stands: the edge counts requests, `automation` runs,
-`messaging` sends, `files` bytes, `records` the directory's records. A module adds no meter of its own without a change
+Records, file storage, API and MCP requests, automation runs, notification email, envelopes for signature, AI, audit
+history, and SMS later ([Pricing](pricing.md)). Counted where the core already stands: the edge counts requests,
+`automation` runs, `messaging` sends, `files` bytes and envelopes, `records` the directory's records. A module adds no meter of its own without a change
 to pricing.
 
 - **Needed by:** Harbinger Cloud, so every workspace.

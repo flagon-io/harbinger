@@ -34,6 +34,7 @@ export const freeAllowance: readonly { name: string; amount: string }[] = [
   { name: "Notification email", amount: `${compactCount(allowance("email"))} a month` },
   { name: "Audit log history", amount: `${catalogLimit("audit_history_days", "free")} days` },
   { name: "AI", amount: `$${allowance("ai").toFixed(2)} of model cost a month` },
+  { name: "Envelopes for signature", amount: `${allowance("envelopes")} a month` },
 ];
 
 /**

@@ -21,17 +21,21 @@ can keep it, [What's still to build](#whats-still-to-build) lists it.
 
 Every workspace gets this every month, on either plan.
 
-| Allowance            | Free every month    |
-| -------------------- | ------------------- |
-| Records              | 25k                 |
-| File storage         | 1 GB                |
-| API and MCP requests | 250k                |
-| Automation runs      | 1k                  |
-| Notification email   | 1k                  |
-| Audit log history    | 90 days             |
-| AI                   | $0.50 of model cost |
+| Allowance               | Free every month    |
+| ----------------------- | ------------------- |
+| Records                 | 25k                 |
+| File storage            | 1 GB                |
+| API and MCP requests    | 250k                |
+| Automation runs         | 1k                  |
+| Notification email      | 1k                  |
+| Audit log history       | 90 days             |
+| AI                      | $0.50 of model cost |
+| Envelopes for signature | 25                  |
 
-Account email (sign-in codes, invitations, security notices) is always free and never counts against anything.
+Account email (sign-in codes, invitations, security notices) is always free and never counts against anything. An
+envelope is one document sent for signature through Harbinger's own [signing](universal-capabilities.md#documents),
+however many people sign it. Signing has no per-seat fee, and every signer, the audit trail, templates and the API are
+included; only envelopes past the allowance are metered.
 
 ## The plans
 
@@ -40,8 +44,8 @@ Account email (sign-in codes, invitations, security notices) is always free and 
 The free allowance, as a hard ceiling. No card, and nothing is ever billed.
 
 When a workspace reaches the ceiling, metered usage stops until the month turns over: what would go past it (new
-records and files, automation runs, notification email, AI) pauses. Nothing is deleted. Reading, editing and exporting
-what's there keep working. Setting up billing moves the workspace to pay as you go, and it carries on at once.
+records and files, automation runs, notification email, envelopes sent for signature, AI) pauses. Nothing is deleted.
+Reading, editing and exporting what's there keep working, documents already signed included. Setting up billing moves the workspace to pay as you go, and it carries on at once.
 
 A person can own one Free workspace. The limit counts workspaces an account **owns** on Free, never ones it belongs
 to: anyone can be invited to any number of workspaces, Free or pay as you go. A second workspace someone makes starts
@@ -98,6 +102,7 @@ Every tier starts past the free allowance, and each is billed at its own rate (g
 | File storage               | $0.05 per GB a month, up to 1 TB                    | $0.04, 1 to 10 TB  | $0.03, past 10 TB |
 | Automation runs            | $1.25 per 10k, up to 1M                             | $1.00, 1M to 10M   | $0.80, past 10M   |
 | Audit history past 90 days | $1.00 per million stored events a month, up to 100M | $0.80, 100M to 1B  | $0.60, past 1B    |
+| Envelopes for signature    | $0.50 per envelope, at any volume                   | The same           | The same          |
 
 **Stops planned** is a meter to come, for [Routing](universal-capabilities.md#routing) used on its own beside another
 field-service system: per stop planned a month, its rate printed here before it ships. Re-plans are free, and there's

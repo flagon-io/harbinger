@@ -129,6 +129,12 @@ export const inputs: readonly Input[] = [
     stops: [0, M, 5 * M, 10 * M, 20 * M, 50 * M, 100 * M, 250 * M, 500 * M, k * M],
   },
   {
+    id: "envelopes",
+    label: "Envelopes sent for signature a month",
+    format: "count",
+    stops: [0, 5, 10, 25, 50, 100, 250, 500, k, 2.5 * k, 5 * k],
+  },
+  {
     id: "ai",
     label: "AI, in model cost a month",
     format: "dollars",

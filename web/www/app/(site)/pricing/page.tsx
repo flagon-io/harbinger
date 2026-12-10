@@ -130,7 +130,7 @@ const questions = [
   },
   {
     q: "What happens when a Free workspace reaches the ceiling?",
-    a: "What would go past the allowance pauses until the month turns over: new records and files, automation runs, notification email and AI. Nothing is deleted, and reading, editing and exporting keep working. Add a card and it carries on.",
+    a: "What would go past the allowance pauses until the month turns over: new records and files, automation runs, notification email, envelopes sent for signature and AI. Nothing is deleted: reading, editing and exporting keep working, documents already signed included. Add a card and it carries on.",
   },
   {
     q: `What does the $${monthlyMinimumUsd} buy?`,
