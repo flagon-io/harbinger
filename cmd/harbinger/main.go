@@ -84,6 +84,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/storage"
 	"github.com/flagon-io/harbinger/internal/sudogate"
 	"github.com/flagon-io/harbinger/internal/typeid"
+	"github.com/flagon-io/harbinger/services/agreements"
 	"github.com/flagon-io/harbinger/services/ai"
 	"github.com/flagon-io/harbinger/services/apps"
 	appsclient "github.com/flagon-io/harbinger/services/apps/client"
@@ -119,7 +120,9 @@ type platform struct {
 	// sales is the Sales app, a first-party app a workspace installs.
 	sales   *sales.Service
 	exports *exports.Service
-	limits  *ratelimit.Limiter
+	// agreements is the Agreements foundation app: service agreements and the visits they make.
+	agreements *agreements.Service
+	limits     *ratelimit.Limiter
 	// usage counts the edge's requests in each workspace, and records them to billing's ledger through its client.
 	usage *metering.Tally
 	// log serves the security log to those it belongs to, naming people through identity's client.
@@ -189,21 +192,24 @@ func newPlatformOn(ps pools, sender mail.Sender, pwned identity.PwnedPasswords, 
 		ai:       ai.New(ps.of("ai")),
 		contacts: contacts.New(ps.of("contacts")), customers: customers.New(ps.of("customers")),
 		sales:   sales.New(ps.of("sales")),
-		exports: exports.New(ps.of("exports")),
-		limits:  ratelimit.New(ps[""], ratelimit.Default), usage: metering.New(nil), log: securitylog.NewReader(ps[""]),
+		exports: exports.New(ps.of("exports")), agreements: agreements.New(ps.of("agreements")),
+		limits: ratelimit.New(ps[""], ratelimit.Default), usage: metering.New(nil), log: securitylog.NewReader(ps[""]),
 		keys:   keys,
 		remote: map[string]string{}, pools: ps}
 	p.parts = map[string]*rpc.Client{"tenants": rpc.InProcess("tenants", p.tenants.Internal(), keys),
-		"webhooks": rpc.InProcess("webhooks", p.webhooks.Internal(), keys),
-		"apps":     rpc.InProcess("apps", p.apps.Internal(), keys),
-		"billing":  rpc.InProcess("billing", p.billing.Internal(), keys),
-		"ai":       rpc.InProcess("ai", p.ai.Internal(), keys)}
+		"webhooks":  rpc.InProcess("webhooks", p.webhooks.Internal(), keys),
+		"apps":      rpc.InProcess("apps", p.apps.Internal(), keys),
+		"billing":   rpc.InProcess("billing", p.billing.Internal(), keys),
+		"ai":        rpc.InProcess("ai", p.ai.Internal(), keys),
+		"contacts":  rpc.InProcess("contacts", p.contacts.Internal(), keys),
+		"customers": rpc.InProcess("customers", p.customers.Internal(), keys),
+		"sales":     rpc.InProcess("sales", p.sales.Internal(), keys)}
 	p.appsClient = appsclient.New(p.parts["apps"])
 	p.tenantsClient = tenantsclient.New(p.parts["tenants"])
 	p.identityClient = identityclient.New(rpc.InProcess("identity", p.identity.Internal(), keys))
 	p.billingClient = billingclient.New(p.parts["billing"])
-	p.contactsClient = contactsclient.New(rpc.InProcess("contacts", p.contacts.Internal(), keys))
-	p.customersClient = customersclient.New(rpc.InProcess("customers", p.customers.Internal(), keys))
+	p.contactsClient = contactsclient.New(p.parts["contacts"])
+	p.customersClient = customersclient.New(p.parts["customers"])
 	p.wire()
 	return p
 }
@@ -231,8 +237,8 @@ func (p platform) wire() {
 }
 
 // exportParts are the services with a part of a workspace's export (internal/export), each serving it on its internal
-// handler.
-var exportParts = []string{"tenants", "apps", "webhooks", "billing", "ai"}
+// handler, in the archive's order: each before those whose rows name its own (contacts, then customers, then sales).
+var exportParts = []string{"tenants", "apps", "webhooks", "billing", "ai", "contacts", "customers", "sales"}
 
 // calls are the services each calls, through their clients, as wire hands them over: a process hosting one must
 // reach each of these, here or at its URL (config.Topology). The edge, the API's, calls identity, apps and tenants, and
@@ -245,13 +251,13 @@ var calls = map[string][]string{
 	"customers": {"contacts"},
 	"sales":     {"contacts", "customers"},
 	"ai":        {"tenants", "apps"},
-	"exports":   {"identity", "tenants", "apps", "webhooks", "billing", "ai"},
+	"exports":   {"identity", "tenants", "apps", "webhooks", "billing", "ai", "contacts", "customers", "sales"},
 	"webhooks":  {"tenants"},
 }
 
 func (p platform) services() []service.Service {
 	return []service.Service{p.identity, p.tenants, p.webhooks, p.apps, p.billing, p.ai, p.contacts, p.customers,
-		p.sales, p.exports}
+		p.sales, p.exports, p.agreements}
 }
 
 // hosts is everything the API serves operations from: its services, and the platform's own (the security log's
@@ -357,11 +363,11 @@ func (p platform) connect(in config.Internal) platform {
 	if in.URLs["billing"] != "" {
 		p.billingClient = billingclient.New(p.parts["billing"])
 	}
-	if u := in.URLs["contacts"]; u != "" {
-		p.contactsClient = contactsclient.New(rpc.Remote("contacts", u, p.keys.Signer))
+	if in.URLs["contacts"] != "" {
+		p.contactsClient = contactsclient.New(p.parts["contacts"])
 	}
-	if u := in.URLs["customers"]; u != "" {
-		p.customersClient = customersclient.New(rpc.Remote("customers", u, p.keys.Signer))
+	if in.URLs["customers"] != "" {
+		p.customersClient = customersclient.New(p.parts["customers"])
 	}
 	p.wire()
 	return p
@@ -372,7 +378,8 @@ func (p platform) connect(in config.Internal) platform {
 func (p platform) internal(names []string) map[string]http.Handler {
 	all := map[string]http.Handler{"apps": p.apps.Internal(), "identity": p.identity.Internal(),
 		"tenants": p.tenants.Internal(), "billing": p.billing.Internal(), "contacts": p.contacts.Internal(),
-		"customers": p.customers.Internal(), "webhooks": p.webhooks.Internal(), "ai": p.ai.Internal()}
+		"customers": p.customers.Internal(), "webhooks": p.webhooks.Internal(), "ai": p.ai.Internal(),
+		"sales": p.sales.Internal()}
 	out := map[string]http.Handler{}
 	for _, name := range names {
 		if h, ok := all[name]; ok {
@@ -755,9 +762,18 @@ func logger(cfg config.Config) *slog.Logger {
 // runSeed makes the seeded accounts and apps (internal/seed) in this environment's database, as the app role, under
 // row-level security like any request: --reset (the default) puts each back as written, signing it out; --missing
 // makes only what doesn't exist yet. Either way, it makes the real people SEED_WORKSPACE_OWNERS names owners of
-// Harbinger's workspace, or invites them (seed.Owners), logging how many, never who; and installs Harbinger's own apps
-// on the seeded workspaces seed.Installs names, as their owners would. It refuses production, and any environment it
-// doesn't know, before reading anything else or connecting to anything.
+// Harbinger's workspace and of the demo's, or invites them (seed.Owners), logging how many, never who; and installs
+// Harbinger's own apps on the seeded workspaces seed.Installs names, as their owners would. It refuses production, and
+// any environment it doesn't know, before reading anything else or connecting to anything.
+//
+// The seeds, in order, each a plain name and what it's for:
+//
+//   - accounts: the seeded people to sign in as, one for each situation worth trying (seed.Accounts), and their
+//     workspaces.
+//   - owners: the Harbinger workspace's and the demo's real owners, the people SEED_WORKSPACE_OWNERS names.
+//   - apps: Harbinger's own app and a developer's, installed and asked for (seed.Apps), and the installs.
+//   - demo: a sample recurring home-services company, for walkthroughs (seed.Demo): its made-up people here, its
+//     records from each app's own seeder after.
 func runSeed(ctx context.Context, getenv func(string) string, args []string) error {
 	flags := flag.NewFlagSet("seed", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
@@ -790,8 +806,8 @@ func runSeed(ctx context.Context, getenv func(string) string, args []string) err
 	}
 	defer ps.close()
 	p := newPlatformOn(ps, nil, identity.PwnedPasswords{}, servicetoken.Ephemeral())
-	owners := p.tenants.Seeder(seed.HarbingerOwners(emails))
-	if err := seed.Run(ctx, env, mode, seed.Accounts, p.identity, owners, p.apps.Seeder(seed.Apps),
+	owners := p.tenants.Seeder(seed.HarbingerOwners(emails), seed.DemoOwners(emails))
+	if err := seed.Run(ctx, env, mode, seed.Everyone(), p.identity, owners, p.apps.Seeder(seed.Apps),
 		p.apps.Installs(seed.Installs)); err != nil {
 		return err
 	}
@@ -800,7 +816,7 @@ func runSeed(ctx context.Context, getenv func(string) string, args []string) err
 		version = "dev"
 	}
 	logger(config.Config{Env: env, Version: version}).
-		InfoContext(ctx, "seeded", "mode", string(mode), "accounts", len(seed.Accounts), "apps", len(seed.Apps),
+		InfoContext(ctx, "seeded", "mode", string(mode), "accounts", len(seed.Everyone()), "apps", len(seed.Apps),
 			"owners", owners.Owners, "owners_invited", owners.Invited)
 	return nil
 }
