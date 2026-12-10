@@ -3,6 +3,7 @@ title: Connectors
 description: Give the install the OAuth apps its calendar and contacts connectors use, and turn on the test connectors where people try them.
 kind: how-to
 owner: "@syntaqx"
+reviewed: 2026-12-10
 ---
 
 A connector links a workspace, or one of its members, to an account at another system: a member's calendar, so their
@@ -29,7 +30,6 @@ Every provider sends a person back to the app's `/connections/callback`, one add
 | Environment | Redirect URI                                           |
 | ----------- | ------------------------------------------------------ |
 | Your own    | `https://<APP_PUBLIC_URL's host>/connections/callback` |
-| Staging     | `https://app.useharbinger.dev/connections/callback`    |
 | Production  | `https://app.useharbinger.com/connections/callback`    |
 | Local       | `http://localhost:3002/connections/callback`           |
 
