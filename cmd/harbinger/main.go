@@ -711,8 +711,9 @@ func logger(cfg config.Config) *slog.Logger {
 // runSeed makes the seeded accounts and apps (internal/seed) in this environment's database, as the app role, under
 // row-level security like any request: --reset (the default) puts each back as written, signing it out; --missing
 // makes only what doesn't exist yet. Either way, it makes the real people SEED_WORKSPACE_OWNERS names owners of
-// Harbinger's workspace, or invites them (seed.Owners), logging how many, never who. It refuses production, and any
-// environment it doesn't know, before reading anything else or connecting to anything.
+// Harbinger's workspace, or invites them (seed.Owners), logging how many, never who; and installs Harbinger's own apps
+// on the seeded workspaces seed.Installs names, as their owners would. It refuses production, and any environment it
+// doesn't know, before reading anything else or connecting to anything.
 func runSeed(ctx context.Context, getenv func(string) string, args []string) error {
 	flags := flag.NewFlagSet("seed", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
@@ -746,7 +747,8 @@ func runSeed(ctx context.Context, getenv func(string) string, args []string) err
 	defer ps.close()
 	p := newPlatformOn(ps, nil, identity.PwnedPasswords{}, servicetoken.Ephemeral())
 	owners := p.tenants.Seeder(seed.HarbingerOwners(emails))
-	if err := seed.Run(ctx, env, mode, seed.Accounts, p.identity, owners, p.apps.Seeder(seed.Apps)); err != nil {
+	if err := seed.Run(ctx, env, mode, seed.Accounts, p.identity, owners, p.apps.Seeder(seed.Apps),
+		p.apps.Installs(seed.Installs)); err != nil {
 		return err
 	}
 	version := getenv("VERSION")

@@ -13,8 +13,9 @@
 //
 // Each service seeds only its own tables, through a Seeder: identity makes the people, their passwords and their
 // verified addresses; tenants makes the workspaces, their verified domains and the memberships; apps makes the seeded
-// apps (Apps), their installations and members' requests for them. cmd/harbinger hands them these lists, since
-// services never import each other, and the platform here never imports a service.
+// apps (Apps), their installations and members' requests for them, and installs Harbinger's own apps on the
+// workspaces Installs names. cmd/harbinger hands them these lists, since services never import each other, and the
+// platform here never imports a service.
 package seed
 
 import (
@@ -254,6 +255,17 @@ var (
 
 // Apps are the seeded apps.
 var Apps = []App{DailyDigest, FormRelay}
+
+// Install is one of Harbinger's own apps, by slug, installed on a seeded workspace with what it requires, as one of the
+// workspace's seeded owners adding it would install it.
+type Install struct {
+	Workspace Workspace
+	Slug      string
+}
+
+// Installs are Harbinger's own apps the seeded workspaces have beyond the foundation apps every workspace has:
+// Northwind has Pipeline, so selling is tried there.
+var Installs = []Install{{Workspace: Northwind, Slug: "pipeline"}}
 
 // Mode is how seeding treats what already exists.
 type Mode string

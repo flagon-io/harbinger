@@ -1,7 +1,8 @@
 // Package sales is the Sales app: pipelines with stages, and deals that move through them, each with a value, an
 // owner, an expected close, a customer and the contacts working it (docs/product/core-and-apps.md, Sales). It's a
-// first-party app a workspace installs; it requires Contacts, and works with Customers, both foundation apps, whose
-// records it names by ID and checks through their clients, never their tables.
+// first-party app a workspace installs (the catalog's Pipeline, App), its operations 404 where it isn't; it requires
+// Contacts, and works with Customers, both foundation apps, whose records it names by ID and checks through their
+// clients, never their tables.
 //
 // A pipeline's stages are a status field's settings: each a key, a label and a category (open, won or lost); a deal's
 // stage is one of its pipeline's keys. A deal's value is money as the core keeps it: an integer count of the
@@ -44,6 +45,10 @@ import (
 
 // Name is the service's name and its schema's.
 const Name = "sales"
+
+// App is the slug of the first-party app the service's operations are part of: the official catalog's Pipeline, in its
+// sales area. The edge answers 404 for them in a workspace that hasn't installed it (httpapi.App).
+const App = "pipeline"
 
 //go:embed migrations/*.sql
 var migrations embed.FS
@@ -124,7 +129,7 @@ func (s *Service) Register(api huma.API) {
 		&huma.Tag{Name: "Pipelines", Description: "Sales pipelines: the stages the workspace's deals move through."},
 		&huma.Tag{Name: "Deals", Description: "Deals in the workspace's sales pipelines: what each is worth, where it stands, and who it's with."})
 	reg := func(tag string, op huma.Operation) huma.Operation {
-		op.Tags, op.Security = []string{tag}, auth.SessionOnly()
+		op.Tags, op.Security, op.Extensions = []string{tag}, auth.SessionOnly(), httpapi.App(App)
 		return op
 	}
 	writes := func(tag string, op huma.Operation) huma.Operation { return s.keys.Accept(api, reg(tag, op)) }
