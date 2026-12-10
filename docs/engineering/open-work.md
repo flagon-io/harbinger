@@ -135,7 +135,7 @@ Each is a design of its own first, in the engineering docs, then its pull reques
 
 ### The foundation's designs
 
-Four designs, in this order, each following the page's
+Five designs, in this order, each following the page's
 [decisions](../product/universal-capabilities.md#the-decisions-to-get-right-early):
 
 1. **Objects and fields:** the `objects` registry, `internal/fields` and its types, custom fields on any object,
@@ -145,6 +145,9 @@ Four designs, in this order, each following the page's
 3. **Permissions:** app permissions, custom roles and teams, and the object, record and field levels, the record
    level as a Postgres policy.
 4. **The filter language:** its JSON form, its operators by field type, and every list operation taking it.
+
+5. **A record's life:** designed in [A record's life](records-life.md): `activity`, `tasks`, `files` in the private
+   bucket, and tags, owners and statuses, with [its delivery plan](records-life.md#delivery-plan), after the four above.
 
 **Waits on:** nothing. Configuration as versioned data is decided with the first, since it shapes how every
 definition is stored.

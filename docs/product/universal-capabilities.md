@@ -396,7 +396,7 @@ visit shows on the customer and on the location.
 - **In Harbinger:** a new `activity` service, built from events. An app registers which of its event types are
   timeline entries, and how each reads; it may also post an entry directly (a logged call). Each entry lists the
   records it's about, from the event's subjects and their references.
-- **Status:** New.
+- **Status:** Planned ([A record's life](../engineering/records-life.md)).
 - **Hard questions:** fan-out (an organization with a hundred thousand contacts). Volume: tracked events are summed
   up, not each an entry. An entry about a restricted record is restricted too.
 
@@ -407,7 +407,7 @@ by default; a comment shared to the portal says so.
 
 - **Needed by:** all six.
 - **In Harbinger:** `activity`.
-- **Status:** New. The reference service's notes stand in for the idea, nothing more.
+- **Status:** Planned ([A record's life](../engineering/records-life.md)). The reference service's notes stand in for the idea, nothing more.
 
 #### Tasks
 
@@ -416,7 +416,7 @@ by a workflow.
 
 - **Needed by:** all six: a follow-up on a deal, a visit's checklist, a purchase order to receive.
 - **In Harbinger:** a new core `tasks` service. The Tasks app on the product page is its pages.
-- **Status:** New.
+- **Status:** Planned ([A record's life](../engineering/records-life.md)).
 
 #### Files and attachments
 
@@ -426,7 +426,7 @@ Files attached to any record, with versions and previews; photos from the field 
 - **In Harbinger:** a new `files` service, on the bucket `internal/storage` already reaches, in the private bucket
   [Before real users](../engineering/go-live.md#files-on-their-own-domain) plans: short-lived links, checked by
   membership and the record's permissions. Storage is metered.
-- **Status:** storage Built (avatars); private files Planned; attachments New.
+- **Status:** storage Built (avatars); private files and attachments planned ([A record's life](../engineering/records-life.md)).
 - **Hard questions:** a file attached to two records follows which record's permissions. Uploads from phones on bad
   networks need to resume. Scanning what's uploaded. The text inside a file is [its own capability](#text-from-files).
 
@@ -438,7 +438,7 @@ assign (round robin, by territory, by load).
 - **Needed by:** all six.
 - **In Harbinger:** tags in `records`; owner and team as system fields from `internal/fields`; assignment rules as
   automation.
-- **Status:** New.
+- **Status:** Planned ([A record's life](../engineering/records-life.md)).
 
 #### Statuses and pipelines
 
@@ -449,7 +449,7 @@ Deals, jobs, orders, purchase orders, tickets and submissions are all a record m
 - **Needed by:** all six.
 - **In Harbinger:** definitions in `objects`, a `status` field type in `internal/fields` that enforces transitions on
   the owner's write, and a `record.stage_changed` event. The board view draws it.
-- **Status:** New.
+- **Status:** Planned ([A record's life](../engineering/records-life.md)).
 - **Hard questions:** a stage that waits on an approval. Moving records when a stage is removed.
 
 #### Renewal clocks

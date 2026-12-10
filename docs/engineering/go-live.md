@@ -49,7 +49,7 @@ code.
 folders of one. "Readable by anyone" is then a setting on the whole bucket, so a private file can't leak through a
 rule someone got wrong. Each bucket can also have its own key and its own retention.
 
-The private bucket is made with the first feature that keeps a workspace's files, not before. Its files are kept
+The private bucket is made with the first feature that keeps a workspace's files, not before: [A record's life](records-life.md#the-private-bucket) designs it. Its files are kept
 under the workspace's ID. The API checks membership, as it does for everything else, and hands back a link that
 expires after a few minutes. Another workspace's file is 404.
 
