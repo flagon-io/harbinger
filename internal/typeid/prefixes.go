@@ -54,6 +54,9 @@ type (
 	legalHold     struct{}
 	record        struct{}
 	cfgRevision   struct{}
+	agreement     struct{}
+	visit         struct{}
+	visitEvent    struct{}
 )
 
 func (user) prefix() string          { return "user" }
@@ -104,6 +107,9 @@ func (importJob) prefix() string     { return "import" }
 func (legalHold) prefix() string     { return "hold" }
 func (record) prefix() string        { return "rec" }
 func (cfgRevision) prefix() string   { return "cfgrev" }
+func (agreement) prefix() string     { return "agreement" }
+func (visit) prefix() string         { return "visit" }
+func (visitEvent) prefix() string    { return "visitevent" }
 
 // The ID types, one for each kind.
 type (
@@ -203,6 +209,12 @@ type (
 	RecordID = ID[record]
 	// ConfigurationRevisionID is an ID starting cfgrev_.
 	ConfigurationRevisionID = ID[cfgRevision]
+	// AgreementID is an ID starting agreement_.
+	AgreementID = ID[agreement]
+	// VisitID is an ID starting visit_.
+	VisitID = ID[visit]
+	// VisitEventID is an ID starting visitevent_.
+	VisitEventID = ID[visitEvent]
 )
 
 // Type is a type of ID: its prefix, and what it identifies.
@@ -261,4 +273,7 @@ var Types = []Type{
 	{"hold", "A workspace's legal hold: what it keeps past its retention."},
 	{"rec", "A record of a workspace's custom object, or a configured app's: its object's key goes beside it."},
 	{"cfgrev", "A revision of a workspace's configuration: one change set to its objects and fields."},
+	{"agreement", "A service agreement: recurring work for a customer at a place, at a price."},
+	{"visit", "A visit made from a service agreement: one occurrence of its recurrence."},
+	{"visitevent", "Something recorded at a visit, appended and never edited: a start, a completion, a note."},
 }

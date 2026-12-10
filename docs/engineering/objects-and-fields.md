@@ -275,8 +275,9 @@ in the import's form, its objects under its own key.
   can't change what the app owns, and may add its own fields to the app's objects.
 - **Upgrading** diffs the new version's set against the version installed, never against the workspace's own
   additions, and applies the difference as one revision (`upgrade`), by [the field rules](#changing-a-field): a
-  changed type is refused at publishing, a removed field is archived with its values kept. An upgrade that asks for
-  more scopes waits for an owner or admin, as every upgrade does.
+  changed type is refused at publishing, a removed field is archived with its values kept. A third-party app's
+  upgrade that asks for more scopes waits for an owner or admin; Harbinger's own apply at once, as all their versions
+  do ([the marketplace](marketplace.md#updates-that-ask-for-more)).
 - **Uninstalling** archives what the app owns (`uninstall`); its records stay for the retention window, exportable
   from their schemas, and come back if it's installed again in that window
   ([how apps depend on each other](../product/core-and-apps.md#how-apps-depend-on-each-other)).
