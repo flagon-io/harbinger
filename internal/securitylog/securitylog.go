@@ -142,6 +142,10 @@ const (
 	// plan's default; AIModelRetired is the chosen model retiring, so the plan's default applies, recorded by no one.
 	AIModelChosen  = "workspace.ai_model.chosen"
 	AIModelRetired = "workspace.ai_model.retired"
+	// AssistantActionTaken is a change the assistant made for a member, on their confirmation, through one of the
+	// API's operations (the entry's operation): beside whatever the operation records itself, which says it came
+	// through the assistant too.
+	AssistantActionTaken = "workspace.assistant.action_taken"
 
 	// SSOSignedIn is a person signing in through a workspace's single sign-on, and SSORefused one refused there once
 	// the provider named them (an address not at the workspace's verified domains, or not proven): in their own log.
@@ -205,12 +209,18 @@ type Event struct {
 	// Operator is who acted when an operator of the install did, by their operator session: their account, apart from
 	// User, since they act as the install, never as a member. Zero for none.
 	Operator uuid.UUID
-	Subjects map[string]uuid.UUID
+	// Via is what the person acted through: auth.ViaAssistant for the assistant, empty for anything else. By sets it
+	// from the principal, so whatever an operation records of an action the assistant took says so.
+	Via auth.Via
+	// Operation is the API operation the action was, by its ID, where the entry records a call of one; empty for none.
+	Operation string
+	Subjects  map[string]uuid.UUID
 }
 
 // By returns e with who acted from p: the person, for a principal with no user the workspace access token it is, and
 // for an operator session the operator.
 func (e Event) By(p auth.Principal) Event {
+	e.Via = p.Via
 	switch {
 	case p.Kind == credential.OperatorSession:
 		e.Operator = p.User
@@ -276,10 +286,10 @@ func insert(ctx context.Context, tx pgx.Tx, table string, e Event) error {
 	}
 	network := clientNetwork(ctx)
 	_, err = tx.Exec(ctx, `INSERT INTO `+table+` (action, actor_user_id, actor_app_id,
-		actor_workspace_access_token_id, actor_operator_id, subjects, request_id, client_network)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
-		e.Action, nilIfZero(e.User), nilIfZero(e.App), nilIfZero(e.WorkspaceAccessToken), nilIfZero(e.Operator), raw,
-		server.RequestID(ctx), network)
+		actor_workspace_access_token_id, actor_operator_id, via, operation, subjects, request_id, client_network)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+		e.Action, nilIfZero(e.User), nilIfZero(e.App), nilIfZero(e.WorkspaceAccessToken), nilIfZero(e.Operator),
+		string(e.Via), e.Operation, raw, server.RequestID(ctx), network)
 	return err
 }
 

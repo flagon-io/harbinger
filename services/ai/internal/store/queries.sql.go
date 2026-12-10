@@ -53,7 +53,7 @@ const addProposal = `-- name: AddProposal :one
 INSERT INTO ai.proposals (conversation_id, call_id, kind, payload, summary)
 SELECT c.id, $1, $2, $3, $4
 FROM ai.conversations c WHERE c.id = $5 AND c.user_id = $6
-RETURNING tenant_id, id, conversation_id, call_id, kind, payload, summary, status, created_at, decided_at
+RETURNING tenant_id, id, conversation_id, call_id, kind, payload, summary, status, created_at, decided_at, outcome
 `
 
 type AddProposalParams struct {
@@ -87,6 +87,7 @@ func (q *Queries) AddProposal(ctx context.Context, arg AddProposalParams) (AiPro
 		&i.Status,
 		&i.CreatedAt,
 		&i.DecidedAt,
+		&i.Outcome,
 	)
 	return i, err
 }
@@ -255,18 +256,19 @@ func (q *Queries) CreateConversation(ctx context.Context, arg CreateConversation
 }
 
 const decideProposal = `-- name: DecideProposal :one
-UPDATE ai.proposals SET status = $1, decided_at = now()
-WHERE id = $2 AND status = 'pending'
-RETURNING tenant_id, id, conversation_id, call_id, kind, payload, summary, status, created_at, decided_at
+UPDATE ai.proposals SET status = $1, decided_at = now(), outcome = $2
+WHERE id = $3 AND status = 'pending'
+RETURNING tenant_id, id, conversation_id, call_id, kind, payload, summary, status, created_at, decided_at, outcome
 `
 
 type DecideProposalParams struct {
-	Status string
-	ID     uuid.UUID
+	Status  string
+	Outcome []byte
+	ID      uuid.UUID
 }
 
 func (q *Queries) DecideProposal(ctx context.Context, arg DecideProposalParams) (AiProposal, error) {
-	row := q.db.QueryRow(ctx, decideProposal, arg.Status, arg.ID)
+	row := q.db.QueryRow(ctx, decideProposal, arg.Status, arg.Outcome, arg.ID)
 	var i AiProposal
 	err := row.Scan(
 		&i.TenantID,
@@ -279,6 +281,7 @@ func (q *Queries) DecideProposal(ctx context.Context, arg DecideProposalParams) 
 		&i.Status,
 		&i.CreatedAt,
 		&i.DecidedAt,
+		&i.Outcome,
 	)
 	return i, err
 }
@@ -327,6 +330,25 @@ func (q *Queries) GetPolicy(ctx context.Context) (AiPolicy, error) {
 		&i.ModelNoticed,
 	)
 	return i, err
+}
+
+const lastUsed = `-- name: LastUsed :one
+SELECT coalesce(max(updated_at), 'epoch'::timestamptz)::timestamptz AS last_used FROM ai.conversations
+WHERE user_id = $1 AND id <> $2
+`
+
+type LastUsedParams struct {
+	UserID         uuid.UUID
+	ConversationID uuid.UUID
+}
+
+// When the person last used the assistant in the workspace, in a conversation other than this one: the latest of
+// their others' last use, or the epoch for none.
+func (q *Queries) LastUsed(ctx context.Context, arg LastUsedParams) (time.Time, error) {
+	row := q.db.QueryRow(ctx, lastUsed, arg.UserID, arg.ConversationID)
+	var last_used time.Time
+	err := row.Scan(&last_used)
+	return last_used, err
 }
 
 const limitRetryAfter = `-- name: LimitRetryAfter :one
@@ -409,7 +431,7 @@ func (q *Queries) NoticeModel(ctx context.Context, modelChoice string) (int64, e
 }
 
 const proposal = `-- name: Proposal :one
-SELECT p.tenant_id, p.id, p.conversation_id, p.call_id, p.kind, p.payload, p.summary, p.status, p.created_at, p.decided_at FROM ai.proposals p
+SELECT p.tenant_id, p.id, p.conversation_id, p.call_id, p.kind, p.payload, p.summary, p.status, p.created_at, p.decided_at, p.outcome FROM ai.proposals p
 JOIN ai.conversations c ON c.tenant_id = p.tenant_id AND c.id = p.conversation_id
 WHERE p.id = $1 AND p.conversation_id = $2 AND c.user_id = $3
 FOR UPDATE OF p
@@ -436,12 +458,13 @@ func (q *Queries) Proposal(ctx context.Context, arg ProposalParams) (AiProposal,
 		&i.Status,
 		&i.CreatedAt,
 		&i.DecidedAt,
+		&i.Outcome,
 	)
 	return i, err
 }
 
 const proposals = `-- name: Proposals :many
-SELECT p.tenant_id, p.id, p.conversation_id, p.call_id, p.kind, p.payload, p.summary, p.status, p.created_at, p.decided_at FROM ai.proposals p
+SELECT p.tenant_id, p.id, p.conversation_id, p.call_id, p.kind, p.payload, p.summary, p.status, p.created_at, p.decided_at, p.outcome FROM ai.proposals p
 JOIN ai.conversations c ON c.tenant_id = p.tenant_id AND c.id = p.conversation_id
 WHERE p.conversation_id = $1 AND c.user_id = $2
 ORDER BY p.id
@@ -473,6 +496,7 @@ func (q *Queries) Proposals(ctx context.Context, arg ProposalsParams) ([]AiPropo
 			&i.Status,
 			&i.CreatedAt,
 			&i.DecidedAt,
+			&i.Outcome,
 		); err != nil {
 			return nil, err
 		}

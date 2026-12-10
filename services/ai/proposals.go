@@ -27,10 +27,12 @@ import (
 // Proposal is a change the assistant proposed, for the person to confirm or decline.
 type Proposal struct {
 	ID      typeid.ProposalID `json:"id" doc:"The proposal's ID."`
-	Kind    string            `json:"kind" enum:"setup_plan" doc:"What it changes: setup_plan, the workspace's setup plan." example:"setup_plan"`
+	Kind    string            `json:"kind" enum:"setup_plan,action" doc:"What it changes: setup_plan, the workspace's setup plan; action, whatever one of the API's operations changes." example:"setup_plan"`
 	Summary string            `json:"summary" doc:"What confirming does, in a sentence." example:"Start with the Field service bundle, and Connectors for your accounting software."`
-	Plan    ProposedPlan      `json:"plan" doc:"The setup plan confirming saves."`
+	Plan    *ProposedPlan     `json:"plan" doc:"For setup_plan, the setup plan confirming saves; null for an action."`
+	Action  *ProposedAction   `json:"action" doc:"For action, the operation confirming calls; null for a setup plan."`
 	Status  string            `json:"status" enum:"pending,confirmed,declined" doc:"Whether the person has decided, and what." example:"pending"`
+	Outcome *Outcome          `json:"outcome" doc:"What confirming an action did; null before then, and for a setup plan."`
 }
 
 // ProposedPlan is the setup plan a proposal would save: the official catalog's bundles and apps, by slug, or the core
@@ -50,13 +52,44 @@ type planPayload struct {
 
 const kindSetupPlan = "setup_plan"
 
-func toProposal(row store.AiProposal) (Proposal, error) {
+// toProposal is a stored proposal as the person sees it.
+func (s *Service) toProposal(row store.AiProposal) (Proposal, error) {
+	out := Proposal{ID: typeid.ProposalID(row.ID), Kind: row.Kind, Summary: row.Summary, Status: row.Status}
+	if len(row.Outcome) > 0 {
+		out.Outcome = &Outcome{}
+		if err := json.Unmarshal(row.Outcome, out.Outcome); err != nil {
+			return Proposal{}, err
+		}
+	}
+	if row.Kind == kindAction {
+		var p actionPayload
+		if err := json.Unmarshal(row.Payload, &p); err != nil {
+			return Proposal{}, err
+		}
+		action := ProposedAction{Name: p.Name, Title: p.Name, Kind: "change"}
+		if t, ok := s.action(p.Name); ok {
+			action = proposedAction(t)
+		}
+		out.Action = &action
+		return out, nil
+	}
 	var p planPayload
 	if err := json.Unmarshal(row.Payload, &p); err != nil {
 		return Proposal{}, err
 	}
-	return Proposal{ID: typeid.ProposalID(row.ID), Kind: row.Kind, Summary: row.Summary, Status: row.Status,
-		Plan: ProposedPlan{Start: p.Start, Bundles: nonNil(p.Bundles), Apps: nonNil(p.Apps)}}, nil
+	out.Plan = &ProposedPlan{Start: p.Start, Bundles: nonNil(p.Bundles), Apps: nonNil(p.Apps)}
+	return out, nil
+}
+
+// addProposal records a proposal in the call's conversation.
+func (s *Service) addProposal(ctx context.Context, c call, kind string, payload []byte,
+	summary string) (row store.AiProposal, err error) {
+	err = s.inTenant(ctx, func(tx pgx.Tx) (err error) {
+		row, err = store.New(tx).AddProposal(ctx, store.AddProposalParams{CallID: c.id, Kind: kind,
+			Payload: payload, Summary: summary, ConversationID: c.conversation, UserID: c.user})
+		return err
+	})
+	return row, err
 }
 
 func nonNil(s []string) []string {
@@ -102,16 +135,11 @@ func proposeSetupPlan(ctx context.Context, s *Service, c call, input any) (resul
 	if err != nil {
 		return nil, nil, err
 	}
-	var row store.AiProposal
-	err = s.inTenant(ctx, func(tx pgx.Tx) (err error) {
-		row, err = store.New(tx).AddProposal(ctx, store.AddProposalParams{CallID: c.id, Kind: kindSetupPlan,
-			Payload: payload, Summary: in.Summary, ConversationID: c.conversation, UserID: c.user})
-		return err
-	})
+	row, err := s.addProposal(ctx, c, kindSetupPlan, payload, in.Summary)
 	if err != nil {
 		return nil, nil, err
 	}
-	p, err := toProposal(row)
+	p, err := s.toProposal(row)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -205,20 +233,27 @@ func (s *Service) decide(ctx context.Context, in *decisionInput) (*decisionOutpu
 			return errDecided
 		}
 		status := "declined"
+		var outcome []byte
 		if in.Body.Decision == "confirm" {
-			if err := s.carryOut(ctx, a, row); err != nil {
+			done, err := s.carryOut(ctx, a, row)
+			if err != nil {
 				return err
+			}
+			if done != nil {
+				if outcome, err = json.Marshal(done); err != nil {
+					return err
+				}
 			}
 			status = "confirmed"
 		}
-		row, err = q.DecideProposal(ctx, store.DecideProposalParams{ID: row.ID, Status: status})
+		row, err = q.DecideProposal(ctx, store.DecideProposalParams{ID: row.ID, Status: status, Outcome: outcome})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return errDecided
 		}
 		if err != nil {
 			return err
 		}
-		out, err = toProposal(row)
+		out, err = s.toProposal(row)
 		return err
 	})
 	if err != nil {
@@ -227,8 +262,17 @@ func (s *Service) decide(ctx context.Context, in *decisionInput) (*decisionOutpu
 	return &decisionOutput{Body: out}, nil
 }
 
-// carryOut makes the change a proposal confirmed, as the person, through the service that owns it.
-func (s *Service) carryOut(ctx context.Context, a asker, row store.AiProposal) error {
+// carryOut makes the change a proposal confirmed, as the person, through the service that owns it, and says what it
+// did where there's more to say than that it's done.
+func (s *Service) carryOut(ctx context.Context, a asker, row store.AiProposal) (*Outcome, error) {
+	if row.Kind == kindAction && s.actions != nil {
+		return s.carryOutAction(ctx, a, row)
+	}
+	return nil, s.savePlan(ctx, a, row)
+}
+
+// savePlan saves the setup plan a proposal holds, as the person, through the apps service.
+func (s *Service) savePlan(ctx context.Context, a asker, row store.AiProposal) error {
 	if row.Kind != kindSetupPlan || s.plans == nil {
 		return fmt.Errorf("ai: can't carry out a %s proposal", row.Kind)
 	}
@@ -251,10 +295,10 @@ func (s *Service) carryOut(ctx context.Context, a asker, row store.AiProposal) e
 var errPlanRole = huma.Error403Forbidden("Only the workspace's owners and admins save its setup plan.")
 
 // proposalsByCall are a conversation's proposals, by the tool call that made each, for showing it.
-func proposalsByCall(rows []store.AiProposal) map[string]Proposal {
+func (s *Service) proposalsByCall(rows []store.AiProposal) map[string]Proposal {
 	out := make(map[string]Proposal, len(rows))
 	for _, row := range rows {
-		if p, err := toProposal(row); err == nil {
+		if p, err := s.toProposal(row); err == nil {
 			out[row.CallID] = p
 		}
 	}

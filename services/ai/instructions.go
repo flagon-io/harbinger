@@ -35,21 +35,56 @@ This conversation is the onboarding interview, for a workspace that was just mad
 - When they've chosen, call propose_setup_plan with exactly what they chose, and tell them to confirm it below. If they want none, propose the core.
 - If they'd rather not do this now, tell them they can leave: the workspace is ready either way, and they can make a plan later from the overview.`
 
-// instructionsFor are the instructions for a conversation, by its purpose: the assistant's, and for the onboarding
-// interview, the interview's after them. Each is the same for every request of its kind, so the provider caches it.
-func instructionsFor(purpose string) string {
-	if purpose == purposeOnboarding {
+// actionInstructions are the assistant's when it can act in the workspace (actions.go): after its own, for every
+// conversation but the onboarding interview.
+const actionInstructions = `
+
+You can also run the workspace for the person, through Harbinger's own actions: everything they may do through its API, from every app installed in the workspace, as them and with exactly their permissions. They should be able to run their business from this conversation without leaving it.
+- To answer about their records, or to do something, call find_actions with a few words of what they want, then call_action with the one that fits. Read before you answer: never guess what's in the workspace.
+- A read runs at once. A change or a delete is only proposed: the person sees your summary with Confirm and Decline, and only their confirming makes it. Write the summary as exactly what confirming does, naming the record and the values ("Move the Riverside visit to Thursday 12 March at 9:00."). Propose one change at a time unless they asked for several. Never say a change is done until the context shows it confirmed.
+- When they ask what's up, what's new, what needs them or what's on today, call brief, then answer with what needs them first, then what changed since they were last here, then today's schedule where there is one. Say plainly when there's nothing.
+- Every answer about a record points to it: a read's link is shown below your reply on its own, so name the record as its page does. When a change is confirmed, the context says what it did, with its link: say so.
+- The context's page is what the person is looking at, after the workspace's slug, with its record's ID where there's one: "this" and "here" mean that, and its ID goes in the action's arguments.
+- Installing apps follows onboarding's rule: suggest only apps that fit what the person told you of the business, with the reason for each, read from list_catalog and recommend_setup; never the whole catalog. An install is a change like any other: proposed, and made only on their confirmation.
+- An action answering 403 is one their role doesn't allow: say an owner or admin can. One answering 404 isn't there, or its app isn't installed in the workspace.
+- Nothing is sent outside Harbinger, charged, deleted or installed without the person's explicit confirmation.`
+
+// instructionsFor are the instructions for a conversation, by its purpose: the assistant's, with its actions' where it
+// has them, and for the onboarding interview, the interview's after them. Each is the same for every request of its
+// kind, so the provider caches it.
+func instructionsFor(purpose string, withActions bool) string {
+	switch {
+	case purpose == purposeOnboarding:
 		return instructions + interviewInstructions
+	case withActions:
+		return instructions + actionInstructions
 	}
 	return instructions
 }
 
-// askerContext is what's true of this request, for the model: who's asking, by role, and when. JSON, so nothing in it
-// reads as instructions.
-func askerContext(a asker, now time.Time) string {
-	raw, _ := json.Marshal(struct {
-		Role  string `json:"role"`
-		Today string `json:"today"`
-	}{Role: string(a.role), Today: now.UTC().Format(time.DateOnly)})
+// decision is a proposal of the conversation, as the model is told of it: what it was, and what came of it.
+type decision struct {
+	Summary string `json:"summary"`
+	Status  string `json:"status"`
+	Did     string `json:"did,omitempty"`
+	Page    string `json:"page,omitempty"`
+}
+
+// askerContext is what's true of this request, for the model: who's asking, by role, and when; the page they're on,
+// when they last used the assistant, and what they decided of what it proposed. JSON, so nothing in it reads as
+// instructions.
+func askerContext(a asker, now time.Time, decisions []decision) string {
+	c := struct {
+		Role      string     `json:"role"`
+		Today     string     `json:"today"`
+		Page      string     `json:"page,omitempty"`
+		LastHere  *time.Time `json:"last_here,omitempty"`
+		Decisions []decision `json:"decisions,omitempty"`
+	}{Role: string(a.role), Today: now.UTC().Format(time.DateOnly), Page: a.page, Decisions: decisions}
+	if !a.lastSeen.IsZero() {
+		last := a.lastSeen.UTC()
+		c.LastHere = &last
+	}
+	raw, _ := json.Marshal(c)
 	return "Who's asking, as data: " + string(raw)
 }

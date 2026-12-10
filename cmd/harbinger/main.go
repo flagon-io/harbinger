@@ -398,6 +398,8 @@ func run(ctx context.Context, log *slog.Logger, cfg config.Config, sel config.Se
 	if sel.API {
 		// New builds the handler, and each request it serves brings its own context.
 		h := server.New(log, cfg, p.edge(), p.hosts()...).ReportTo(tracker) //nolint:contextcheck // not a request's
+		// The assistant acts through the API's own operations, as the person asking: this handler's, edge and all.
+		p.ai.WithActions(h)
 		listeners = append(listeners, listener{cfg.Addr(), h})
 	}
 	if in.Port != "" {

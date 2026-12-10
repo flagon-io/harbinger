@@ -16,6 +16,7 @@ import (
 
 	"github.com/flagon-io/harbinger/internal/typeid"
 	"github.com/flagon-io/harbinger/services/ai/internal/store"
+	"github.com/flagon-io/harbinger/services/ai/models"
 )
 
 // MaxSteps is how many times a turn asks the model: each step it may answer, or run tools and be asked again.
@@ -33,10 +34,19 @@ func (s *Service) sendMessage(ctx context.Context, in *sendMessageInput) (*huma.
 		return nil, err
 	}
 	conversation := in.ConversationID.UUID()
+	a.page = in.Body.Page
 	var purpose string
 	err = s.inTenant(ctx, func(tx pgx.Tx) error {
-		c, err := store.New(tx).Conversation(ctx, store.ConversationParams{ID: conversation, UserID: a.user})
+		q := store.New(tx)
+		c, err := q.Conversation(ctx, store.ConversationParams{ID: conversation, UserID: a.user})
+		if err != nil {
+			return err
+		}
 		purpose = c.Purpose
+		last, err := q.LastUsed(ctx, store.LastUsedParams{UserID: a.user, ConversationID: conversation})
+		if last.After(time.Unix(0, 0)) {
+			a.lastSeen = last
+		}
 		return err
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -104,8 +114,14 @@ type (
 
 // turn is the loop (docs/engineering/assistant.md#a-turn): ask the model with the conversation so far, store its
 // reply, run the tools it asks for and store their results, and ask again, until it answers or MaxSteps runs out.
+//
+// Setup and help run on the installation's setup role, whatever the workspace's plan or its owners' choice: the
+// installation pays for them, and they aren't metered. Once a turn acts in the workspace (an action's tool), the rest
+// of it is the workspace's own work, on the model its owners chose, metered.
 func (s *Service) turn(ctx context.Context, a asker, conversation uuid.UUID, purpose string, send func(string, any)) {
 	fail := func(msg string) { send("error", errorEvent{Message: msg}) }
+	withActions := s.actions != nil && purpose != purposeOnboarding
+	acting := false
 	for range MaxSteps {
 		history, err := s.history(ctx, a, conversation)
 		if err != nil {
@@ -113,11 +129,13 @@ func (s *Service) turn(ctx context.Context, a asker, conversation uuid.UUID, pur
 			fail("Something went wrong on our side. Try again in a moment.")
 			return
 		}
-		// Setup and help run on the installation's setup role, whatever the workspace's plan or its owners' choice
-		// for metered work: the installation pays for them.
-		setup := s.models.roles[s.models.setup]
-		reply, answered, err := s.converse(ctx, setup, Request{Instructions: instructionsFor(purpose),
-			Context: askerContext(a, time.Now()), Messages: history, Tools: providerTools()},
+		r := s.models.roles[s.models.setup]
+		if acting {
+			r = s.workspaceRoute(ctx, a)
+		}
+		reply, answered, err := s.converse(ctx, r, Request{Instructions: instructionsFor(purpose, withActions),
+			Context: s.turnContext(ctx, a, conversation, time.Now()), Messages: history,
+			Tools: providerTools(withActions)},
 			func(text string) { send("text", textEvent{Text: text}) })
 		if err != nil {
 			if !errors.Is(err, ErrUnavailable) {
@@ -126,7 +144,7 @@ func (s *Service) turn(ctx context.Context, a asker, conversation uuid.UUID, pur
 			fail("The assistant can't be reached just now. Try again in a moment.")
 			return
 		}
-		s.recordUsage(ctx, a, conversation, answered, reply.Usage)
+		s.recordUsage(ctx, a, conversation, answered, reply.Usage, acting)
 		var stored uuid.UUID
 		if len(reply.Blocks) > 0 { // an empty reply (a refusal, say) is never asked from again
 			stored, err = s.store(ctx, a, conversation, Message{Role: RoleAssistant, Blocks: reply.Blocks,
@@ -153,6 +171,9 @@ func (s *Service) turn(ctx context.Context, a asker, conversation uuid.UUID, pur
 		}
 		results := make([]Block, 0, len(calls))
 		for _, call := range calls {
+			if t, ok := findTool(call.Name); ok && t.actions {
+				acting = true
+			}
 			results = append(results, Block{ToolResult: s.runTool(ctx, a, conversation, call, send)})
 		}
 		if _, err := s.store(ctx, a, conversation, Message{Role: RoleUser, Blocks: results}, ""); err != nil {
@@ -173,7 +194,7 @@ func (s *Service) runTool(ctx context.Context, a asker, conversation uuid.UUID, 
 		return &ToolResult{CallID: tc.ID, Content: string(raw), IsError: isErr}
 	}
 	t, ok := findTool(tc.Name)
-	if !ok {
+	if !ok || (t.actions && s.actions == nil) {
 		return result(map[string]string{"error": "There's no tool called " + tc.Name + "."}, true)
 	}
 	send("tool", toolEvent{Name: t.name, Title: t.title})
@@ -277,17 +298,80 @@ func fromRow(row store.AiMessage) (Message, error) {
 }
 
 // recordUsage keeps what a model call on r used, costed from the model registry's prices: unpriced, flagged, where the
-// model that answered has none. Setup and help aren't metered (docs/product/pricing.md): recorded, never charged. A
-// failure to record is logged, never the person's problem.
-func (s *Service) recordUsage(ctx context.Context, a asker, conversation uuid.UUID, r route, u Usage) {
+// model that answered has none. Setup and help aren't metered (docs/product/pricing.md): recorded, never charged; the
+// workspace's own work (metered: acting in it) is. A failure to record is logged, never the person's problem.
+func (s *Service) recordUsage(ctx context.Context, a asker, conversation uuid.UUID, r route, u Usage, metered bool) {
 	provider, model, cost, priced := s.priced(ctx, r, u)
 	err := s.inTenant(ctx, func(tx pgx.Tx) error {
 		return store.New(tx).AddUsage(ctx, store.AddUsageParams{UserID: a.user, ConversationID: &conversation,
 			Provider: provider, Model: model, InputTokens: u.InputTokens, OutputTokens: u.OutputTokens,
 			CacheReadTokens: u.CacheReadTokens, CacheWriteTokens: u.CacheWriteTokens, CostMicros: cost,
-			Priced: priced, Metered: false})
+			Priced: priced, Metered: metered})
 	})
 	if err != nil {
 		slog.ErrorContext(ctx, "recording the assistant's usage", "error", err.Error())
 	}
+}
+
+// workspaceRoute is the model the workspace's own work runs on: its owners' choice, or its plan's default. Where that
+// can't be read, the setup role's, logged: the person still gets an answer.
+func (s *Service) workspaceRoute(ctx context.Context, a asker) route {
+	setup := s.models.roles[s.models.setup]
+	var choice string
+	err := s.inTenant(ctx, func(tx pgx.Tx) error {
+		row, err := store.New(tx).GetPolicy(ctx)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+		choice = row.ModelChoice
+		return err
+	})
+	var role models.Role
+	if err == nil {
+		role, err = s.defaultRole(ctx, a.workspace)
+	}
+	var r route
+	if err == nil {
+		r, err = s.models.route("the workspace's model", s.models.metered(choice, role))
+	}
+	if err != nil {
+		slog.ErrorContext(ctx, "reading the workspace's model", "error", err.Error())
+		return setup
+	}
+	return r
+}
+
+// maxDecisions is how many of a conversation's latest proposals the model is told the fate of.
+const maxDecisions = 10
+
+// turnContext is the request's context (askerContext), with the conversation's latest proposals and what came of
+// them, so the model knows what the person confirmed.
+func (s *Service) turnContext(ctx context.Context, a asker, conversation uuid.UUID, now time.Time) string {
+	var rows []store.AiProposal
+	err := s.inTenant(ctx, func(tx pgx.Tx) (err error) {
+		rows, err = store.New(tx).Proposals(ctx, store.ProposalsParams{ConversationID: conversation, UserID: a.user})
+		return err
+	})
+	if err != nil {
+		slog.ErrorContext(ctx, "reading a conversation's proposals", "error", err.Error())
+	}
+	if len(rows) > maxDecisions {
+		rows = rows[len(rows)-maxDecisions:]
+	}
+	var decisions []decision
+	for _, row := range rows {
+		p, err := s.toProposal(row)
+		if err != nil {
+			continue
+		}
+		d := decision{Summary: p.Summary, Status: p.Status}
+		if p.Outcome != nil {
+			d.Did = p.Outcome.Message
+			if p.Outcome.Link != nil {
+				d.Page = p.Outcome.Link.Path
+			}
+		}
+		decisions = append(decisions, d)
+	}
+	return askerContext(a, now, decisions)
 }

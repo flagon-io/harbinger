@@ -50,6 +50,7 @@ type Service struct {
 	teller    Teller
 	layout    mail.Layout
 	keys      *idempotency.Keys
+	actions   Actions
 }
 
 // Workspaces is what the service asks tenants about a workspace: its entitlements (its plan's default model role,

@@ -61,6 +61,10 @@ type Principal struct {
 	// recovery code it used (SignInRecoveryCode): what a workspace requiring single sign-on asks of a session
 	// (SignedInThrough). Zero for any other.
 	SignInWorkspace uuid.UUID
+	// Via is what the person acted through when it wasn't the API directly: ViaAssistant for an action the assistant
+	// took for them, on their confirmation. Empty for any other. It never adds to what they may do: the request is
+	// theirs, by their own credential, and the security log says how it came.
+	Via Via
 
 	// What follows is an OAuth access token's alone, zero for any other kind.
 
@@ -133,6 +137,12 @@ const (
 	// ResourceMCP is the MCP server, and the operations its tools dispatch to, only as tools.
 	ResourceMCP Resource = "mcp"
 )
+
+// Via is what a person acted through (Principal.Via).
+type Via string
+
+// ViaAssistant is an action the assistant took for the person: a read it made, or a change they confirmed.
+const ViaAssistant Via = "assistant"
 
 // InWorkspace reports whether the principal's credential reaches the workspace with this ID: a session's or a personal
 // access token's reaches every workspace (their membership alone decides), an OAuth access token's those its grant

@@ -67,6 +67,7 @@ type AiProposal struct {
 	Status         string
 	CreatedAt      time.Time
 	DecidedAt      *time.Time
+	Outcome        []byte
 }
 
 type AiUsage struct {

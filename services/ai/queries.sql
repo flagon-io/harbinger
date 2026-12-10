@@ -118,10 +118,16 @@ WHERE p.id = @id AND p.conversation_id = @conversation_id AND c.user_id = @user_
 FOR UPDATE OF p;
 
 -- name: DecideProposal :one
-UPDATE ai.proposals SET status = @status, decided_at = now()
+UPDATE ai.proposals SET status = @status, decided_at = now(), outcome = sqlc.narg(outcome)
 WHERE id = @id AND status = 'pending'
 RETURNING *;
 
 -- name: DeletePolicy :exec
 -- The tenant's policy gone: it has the default again, as an import's undo leaves a workspace that never set one.
 DELETE FROM ai.policies;
+
+-- name: LastUsed :one
+-- When the person last used the assistant in the workspace, in a conversation other than this one: the latest of
+-- their others' last use, or the epoch for none.
+SELECT coalesce(max(updated_at), 'epoch'::timestamptz)::timestamptz AS last_used FROM ai.conversations
+WHERE user_id = @user_id AND id <> @conversation_id;

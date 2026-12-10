@@ -41,7 +41,8 @@ const (
 func (s *Service) registerTeams(api huma.API, tags []string) {
 	huma.Register(api, huma.Operation{
 		OperationID: "list-workspace-teams", Security: auth.User(scope.TeamsRead),
-		Method: http.MethodGet, Path: "/workspaces/{workspaceId}/teams", Tags: tags,
+		Extensions: httpapi.AppPage("teams"),
+		Method:     http.MethodGet, Path: "/workspaces/{workspaceId}/teams", Tags: tags,
 		Summary: "List a workspace's teams",
 		Description: "Every team in the workspace, by name, with how many are in each and the caller's role in it. " +
 			"Any member may list them. `q` narrows it to those whose name or slug contains it, however it's cased; " +

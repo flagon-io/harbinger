@@ -129,11 +129,16 @@ func (e Edge) middleware(api huma.API) func(huma.Context, func(huma.Context)) {
 		p, dispatched := ctx.Value(dispatchedKey{}).(auth.Principal)
 		// Proved by the API already, in a service's process: its service token says who, and where (Guard).
 		_, asserted := servicetoken.Asserted(ctx)
+		// A dispatched request is an MCP tool call, for a tool, by a token issued for the MCP server; or the
+		// assistant's action (Act), for an operation it may call, by the session of the person asking it.
+		tool := httpapi.IsTool(hctx.Operation()) && p.Resource == auth.ResourceMCP && p.Via == ""
+		action := httpapi.ForAssistant(hctx.Operation()) && p.Via == auth.ViaAssistant &&
+			p.Kind == credential.Session
 		switch {
-		case dispatched && (!httpapi.IsTool(hctx.Operation()) || p.Resource != auth.ResourceMCP):
+		case dispatched && !tool && !action:
 			_ = huma.WriteErr(api, hctx, http.StatusNotFound, "There's no such tool.")
 			return
-		case dispatched: // a tool call (dispatch): its principal proved at /mcp, its request counted there
+		case dispatched: // its principal proved already (at /mcp, or the assistant's own request), and counted there
 			ctx = auth.WithPrincipal(ctx, p)
 		}
 		if secret, ok := bearer(hctx.Header("Authorization")); ok && e.Credentials != nil && !dispatched && !asserted {
