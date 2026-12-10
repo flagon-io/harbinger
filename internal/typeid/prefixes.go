@@ -55,6 +55,9 @@ type (
 	item          struct{}
 	resource      struct{}
 	booking       struct{}
+	agreement     struct{}
+	visit         struct{}
+	visitEvent    struct{}
 )
 
 func (user) prefix() string          { return "user" }
@@ -106,6 +109,9 @@ func (legalHold) prefix() string     { return "hold" }
 func (item) prefix() string          { return "item" }
 func (resource) prefix() string      { return "resource" }
 func (booking) prefix() string       { return "booking" }
+func (agreement) prefix() string     { return "agreement" }
+func (visit) prefix() string         { return "visit" }
+func (visitEvent) prefix() string    { return "visitevent" }
 
 // The ID types, one for each kind.
 type (
@@ -207,6 +213,12 @@ type (
 	ResourceID = ID[resource]
 	// BookingID is an ID starting booking_.
 	BookingID = ID[booking]
+	// AgreementID is an ID starting agreement_.
+	AgreementID = ID[agreement]
+	// VisitID is an ID starting visit_.
+	VisitID = ID[visit]
+	// VisitEventID is an ID starting visitevent_.
+	VisitEventID = ID[visitEvent]
 )
 
 // Type is a type of ID: its prefix, and what it identifies.
@@ -266,4 +278,7 @@ var Types = []Type{
 	{"item", "An item in a workspace's catalog: a service it performs or a product it supplies."},
 	{"resource", "Something a workspace books: a member, such as a technician, or equipment or a room."},
 	{"booking", "Time booked on a resource, from a local start to a local end in a zone."},
+	{"agreement", "A service agreement: recurring work for a customer at a place, at a price."},
+	{"visit", "A visit made from a service agreement: one occurrence of its recurrence."},
+	{"visitevent", "Something recorded at a visit, appended and never edited: a start, a completion, a note."},
 }
