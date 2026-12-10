@@ -145,6 +145,10 @@ async function open(tab: Tab, page: Page) {
 async function openDialog(tab: Tab, page: Page) {
   if (!page.open) return;
   await tab.getByRole("button", { name: page.open, exact: true }).click();
-  await expect(tab.locator(":is([data-slot=dialog-content], [data-slot=sheet-content])[data-open]")).toBeVisible();
+  const dialog = tab.locator(":is([data-slot=dialog-content], [data-slot=sheet-content])[data-open]");
+  await expect(dialog).toBeVisible();
   await tab.waitForLoadState("networkidle");
+  // A dialog that loads what it offers once it's open says so (aria-busy) until it has: scanned before then, it's
+  // half drawn, and what's checked depends on how fast the answer came.
+  await expect(dialog.locator("[aria-busy=true]")).toHaveCount(0);
 }
