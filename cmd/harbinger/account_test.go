@@ -33,7 +33,7 @@ func (a *platformAPI) deletionCheck(token string) identity.AccountDeletion {
 func outcomes(d identity.AccountDeletion) map[string]string {
 	out := map[string]string{}
 	for _, w := range d.Workspaces {
-		out[w.ID] = w.Outcome
+		out[w.ID.String()] = w.Outcome
 	}
 	return out
 }
@@ -73,7 +73,7 @@ func TestDeletingYourAccount(t *testing.T) {
 		"Dan":   {{Workspace: umbrella, Role: auth.RoleOwner}},
 	})
 	alice, bob, carol, dan := ps["Alice"], ps["Bob"], ps["Carol"], ps["Dan"]
-	app := a.appToken(alice.Token, initech.ID)
+	app := a.appToken(alice.Token, initech.ID.UUID())
 	if status, _ := a.invite(dan.Token, umbrella, `{"user_id":"`+alice.ID.String()+`","role":"member"}`); status !=
 		http.StatusCreated {
 		t.Fatalf("inviting alice to umbrella: %d", status)
@@ -144,7 +144,7 @@ func TestDeletingYourAccount(t *testing.T) {
 			t.Errorf("%s's members after: %d %s, want its other member alone", w.Name, rec.Code, rec.Body)
 		}
 	}
-	entries, err := securitylog.UserExport(t.Context(), a.db, alice.ID)
+	entries, err := securitylog.UserExport(t.Context(), a.db, alice.ID.UUID())
 	if err != nil || !slices.ContainsFunc(entries, func(e securitylog.UserEntry) bool {
 		return e.Action == securitylog.AccountDeleted
 	}) {
@@ -158,7 +158,7 @@ func TestDeletingYourAccount(t *testing.T) {
 	}
 	for w, want := range map[seed.Workspace]int{globex: 0, acme: 1, initech: 1} {
 		var n int
-		if err := database.InTenant(t.Context(), a.db, w.ID, func(tx pgx.Tx) error {
+		if err := database.InTenant(t.Context(), a.db, w.ID.UUID(), func(tx pgx.Tx) error {
 			return tx.QueryRow(t.Context(), `SELECT count(*) FROM tenants.workspaces WHERE id = $1`, w.ID).Scan(&n)
 		}); err != nil || n != want {
 			t.Errorf("%s's row after: %d %v, want %d", w.Name, n, err, want)
@@ -208,7 +208,7 @@ func TestExportingYourAccount(t *testing.T) {
 		"Bob":   {{Workspace: globex, Role: auth.RoleOwner}},
 	})
 	alice, bob := ps["Alice"], ps["Bob"]
-	app := a.appToken(alice.Token, acme.ID)
+	app := a.appToken(alice.Token, acme.ID.UUID())
 	rec := a.do(alice.Token, http.MethodPost, "/personal-access-tokens",
 		`{"name":"Deploy script","scopes":["user:read"],"expires_at":null}`)
 	var made struct{ Token string }
@@ -231,18 +231,18 @@ func TestExportingYourAccount(t *testing.T) {
 		return e, rec.Body.String()
 	}
 	e, body := export(alice)
-	if e.User.ID != alice.ID.String() || e.User.Email != alice.Email || len(e.Sessions) == 0 ||
+	if e.User.ID != alice.ID || e.User.Email != alice.Email || len(e.Sessions) == 0 ||
 		len(e.PersonalAccessTokens) != 1 || e.PasswordSetAt == nil {
 		t.Errorf("her account: %+v", e)
 	}
-	if len(e.Workspaces) != 1 || e.Workspaces[0].ID != acme.ID.String() || e.Workspaces[0].Role != "owner" {
+	if len(e.Workspaces) != 1 || e.Workspaces[0].ID != acme.ID || e.Workspaces[0].Role != "owner" {
 		t.Errorf("her workspaces: %+v", e.Workspaces)
 	}
-	if len(e.Invitations) != 1 || e.Invitations[0].WorkspaceID != globex.ID.String() {
+	if len(e.Invitations) != 1 || e.Invitations[0].WorkspaceID != globex.ID {
 		t.Errorf("her invitations: %+v", e.Invitations)
 	}
 	if len(e.Authorizations) != 1 || len(e.Authorizations[0].Workspaces) != 1 ||
-		e.Authorizations[0].Workspaces[0] != acme.ID.String() {
+		e.Authorizations[0].Workspaces[0] != acme.ID {
 		t.Errorf("her apps: %+v", e.Authorizations)
 	}
 	if !slices.ContainsFunc(e.SecurityLog, func(ev identity.ExportedEvent) bool {
@@ -256,7 +256,7 @@ func TestExportingYourAccount(t *testing.T) {
 		}
 	}
 	b, body := export(bob)
-	if len(b.Workspaces) != 1 || b.Workspaces[0].ID != globex.ID.String() || len(b.Authorizations) != 0 ||
+	if len(b.Workspaces) != 1 || b.Workspaces[0].ID != globex.ID || len(b.Authorizations) != 0 ||
 		len(b.PersonalAccessTokens) != 0 || len(b.Invitations) != 0 {
 		t.Errorf("bob's export: %+v", b)
 	}

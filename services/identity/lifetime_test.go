@@ -14,7 +14,7 @@ func (a *api) age(id string, ago time.Duration) {
 	if _, err := a.pool.Exec(a.t.Context(), `UPDATE identity.sessions
 		SET created_at = created_at - make_interval(secs => $2), last_seen_at = last_seen_at - make_interval(secs => $2),
 		    expires_at = expires_at - make_interval(secs => $2)
-		WHERE id = $1`, id, ago.Seconds()); err != nil {
+		WHERE id = $1`, stored(id), ago.Seconds()); err != nil {
 		a.t.Fatal(err)
 	}
 }
@@ -35,13 +35,13 @@ func TestSessionsRollForwardWhileUsed(t *testing.T) {
 	}
 
 	// Used again within the minute: nothing is written.
-	a.age(start.ID, 30*time.Second)
+	a.age(start.ID.String(), 30*time.Second)
 	if again := a.currentSession(s.Token); !again.ExpiresAt.Equal(start.ExpiresAt.Add(-30 * time.Second)) {
 		t.Errorf("used within the minute: ends at %v, want it unmoved", again.ExpiresAt)
 	}
 
 	// Used 40 days after signing in, having been used 10 days before: still alive, with SessionIdle from now.
-	a.age(start.ID, 40*24*time.Hour)
+	a.age(start.ID.String(), 40*24*time.Hour)
 	if _, err := a.pool.Exec(t.Context(), `UPDATE identity.sessions
 		SET last_seen_at = now() - interval '10 days', expires_at = now() + interval '4 days' WHERE id = $1`,
 		start.ID); err != nil {
@@ -64,7 +64,7 @@ func TestSessionsEndWithinTheirLifetime(t *testing.T) {
 	_, s := a.signIn(ada, a.inbox.code(t, ada))
 	id := a.currentSession(s.Token).ID
 
-	a.age(id, identity.SessionLifetime-24*time.Hour) // signed in 89 days ago, last used then
+	a.age(id.String(), identity.SessionLifetime-24*time.Hour) // signed in 89 days ago, last used then
 	if _, err := a.pool.Exec(t.Context(), `UPDATE identity.sessions
 		SET last_seen_at = now() - interval '1 day', expires_at = now() + interval '13 days' WHERE id = $1`,
 		id); err != nil {
@@ -76,7 +76,7 @@ func TestSessionsEndWithinTheirLifetime(t *testing.T) {
 			identity.SessionLifetime)
 	}
 
-	a.age(id, 25*time.Hour) // a day on, used daily all along: past its lifetime
+	a.age(id.String(), 25*time.Hour) // a day on, used daily all along: past its lifetime
 	if _, err := a.pool.Exec(t.Context(), `UPDATE identity.sessions SET last_seen_at = now() - interval '1 hour'
 		WHERE id = $1`, id); err != nil {
 		t.Fatal(err)
@@ -93,7 +93,7 @@ func TestIdleSessionsEnd(t *testing.T) {
 	ada := address("ada")
 	a.askCode(ada)
 	_, s := a.signIn(ada, a.inbox.code(t, ada))
-	a.age(a.currentSession(s.Token).ID, identity.SessionIdle+time.Minute)
+	a.age(a.currentSession(s.Token).ID.String(), identity.SessionIdle+time.Minute)
 	if rec := a.do(s.Token, http.MethodGet, "/users/me", ""); rec.Code != http.StatusUnauthorized {
 		t.Errorf("%v unused: %d, want 401", identity.SessionIdle, rec.Code)
 	}

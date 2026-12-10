@@ -1,6 +1,8 @@
 package billing
 
 import (
+	"github.com/flagon-io/harbinger/internal/typeid"
+
 	"context"
 	"encoding/json"
 	"errors"
@@ -19,8 +21,8 @@ const workspaceKey = "workspace_id"
 // workspaceIn reads the workspace an object's metadata names; false when it names none, as on an object some other
 // integration on the same account made.
 func workspaceIn(metadata map[string]string) (uuid.UUID, bool) {
-	id, err := uuid.Parse(metadata[workspaceKey])
-	return id, err == nil
+	id, err := typeid.Parse[typeid.WorkspaceID](metadata[workspaceKey])
+	return id.UUID(), err == nil
 }
 
 // Stripe is the Provider on Stripe: customers, Checkout in setup mode for adding a card, and signed webhook events.
@@ -43,7 +45,7 @@ func NewStripe(secretKey, webhookSecret, apiURL string) *Stripe {
 
 // CreateCustomer implements Provider.
 func (s *Stripe) CreateCustomer(ctx context.Context, workspace uuid.UUID) (string, error) {
-	params := &stripe.CustomerCreateParams{Metadata: map[string]string{workspaceKey: workspace.String()}}
+	params := &stripe.CustomerCreateParams{Metadata: map[string]string{workspaceKey: typeid.WorkspaceID(workspace).String()}}
 	// One customer for one workspace, however often this is retried.
 	params.SetIdempotencyKey("harbinger-customer-" + workspace.String())
 	c, err := s.client.V1Customers.Create(ctx, params)
@@ -57,7 +59,7 @@ func (s *Stripe) CreateCustomer(ctx context.Context, workspace uuid.UUID) (strin
 // nothing.
 func (s *Stripe) StartSetup(ctx context.Context, customer string, workspace uuid.UUID, returnURL string) (string,
 	error) {
-	meta := map[string]string{workspaceKey: workspace.String()}
+	meta := map[string]string{workspaceKey: typeid.WorkspaceID(workspace).String()}
 	session, err := s.client.V1CheckoutSessions.Create(ctx, &stripe.CheckoutSessionCreateParams{
 		Mode: stripe.String(string(stripe.CheckoutSessionModeSetup)), Customer: stripe.String(customer),
 		Currency: stripe.String("usd"), SuccessURL: stripe.String(returnURL), CancelURL: stripe.String(returnURL),

@@ -22,6 +22,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/idempotency"
 	"github.com/flagon-io/harbinger/internal/scope"
 	"github.com/flagon-io/harbinger/internal/securitylog"
+	"github.com/flagon-io/harbinger/internal/typeid"
 	"github.com/flagon-io/harbinger/services/webhooks/internal/store"
 )
 
@@ -102,21 +103,21 @@ func (s *Service) registerEndpoints(api huma.API) {
 
 // Webhook is one of a workspace's webhooks as the API shows it: never its secret.
 type Webhook struct {
-	ID          string    `json:"id" format:"uuid" doc:"The webhook's ID, a UUIDv7." example:"019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9b"`
-	URL         string    `json:"url" doc:"Where its deliveries are sent: an https URL on port 443." example:"https://hooks.example.com/harbinger"`
-	Description string    `json:"description" doc:"What it's for, or empty." example:"Order sync"`
-	Active      bool      `json:"active" doc:"Whether it's sent anything: an inactive webhook is sent nothing, pings included." example:"true"`
-	EventTypes  []string  `json:"event_types" nullable:"false" doc:"The event types it's sent, beside the ping every webhook receives (GET /webhook-event-types)." example:"[]"`
-	SecretHint  string    `json:"secret_hint" doc:"Enough of its signing secret to tell it apart: its prefix and its last four characters." example:"whsec_…Qe4="`
-	CreatedAt   time.Time `json:"created_at" doc:"When it was added, in UTC." example:"2026-12-08T09:30:00Z"`
-	UpdatedAt   time.Time `json:"updated_at" doc:"When it last changed, in UTC." example:"2026-12-08T09:30:00Z"`
+	ID          typeid.WebhookID `json:"id" doc:"The webhook's ID."`
+	URL         string           `json:"url" doc:"Where its deliveries are sent: an https URL on port 443." example:"https://hooks.example.com/harbinger"`
+	Description string           `json:"description" doc:"What it's for, or empty." example:"Order sync"`
+	Active      bool             `json:"active" doc:"Whether it's sent anything: an inactive webhook is sent nothing, pings included." example:"true"`
+	EventTypes  []string         `json:"event_types" nullable:"false" doc:"The event types it's sent, beside the ping every webhook receives (GET /webhook-event-types)." example:"[]"`
+	SecretHint  string           `json:"secret_hint" doc:"Enough of its signing secret to tell it apart: its prefix and its last four characters." example:"whsec_…Qe4="`
+	CreatedAt   time.Time        `json:"created_at" doc:"When it was added, in UTC." example:"2026-12-08T09:30:00Z"`
+	UpdatedAt   time.Time        `json:"updated_at" doc:"When it last changed, in UTC." example:"2026-12-08T09:30:00Z"`
 	// PreviousSecretExpiresAt is when a rotated secret stops signing, while one is.
 	PreviousSecretExpiresAt *time.Time `json:"previous_secret_expires_at" nullable:"true" doc:"While the secret before a rotation still signs beside the new one, when it stops, in UTC; otherwise null." example:"2026-12-09T09:30:00Z"`
 }
 
 // toWebhook is e as the API shows it, with what its live secrets say: newest first.
 func toWebhook(e store.WebhooksEndpoint, secrets []store.WebhooksSecret) Webhook {
-	w := Webhook{ID: e.ID.String(), URL: e.Url, Description: e.Description, Active: e.Active,
+	w := Webhook{ID: typeid.WebhookID(e.ID), URL: e.Url, Description: e.Description, Active: e.Active,
 		EventTypes: append([]string{}, e.EventTypes...), CreatedAt: e.CreatedAt.UTC(), UpdatedAt: e.UpdatedAt.UTC()}
 	for _, sec := range secrets {
 		if sec.EndpointID != e.ID {
@@ -135,7 +136,7 @@ func toWebhook(e store.WebhooksEndpoint, secrets []store.WebhooksSecret) Webhook
 // WebhookPath is the path of an operation on one of a workspace's webhooks.
 type WebhookPath struct {
 	httpapi.InWorkspace
-	WebhookID string `path:"webhookId" doc:"The webhook's ID." example:"019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9b"`
+	WebhookID typeid.WebhookID `path:"webhookId" doc:"The webhook's ID."`
 }
 
 type listEndpointsInput struct {
@@ -193,18 +194,9 @@ type secretOutput struct {
 
 var errNoWebhook = huma.Error404NotFound("There's no such webhook.")
 
-// webhookID reads the path's webhook ID. One that isn't a UUID names no webhook: 404, as for any other.
-func webhookID(s string) (uuid.UUID, error) {
-	id, err := uuid.Parse(s)
-	if err != nil {
-		return uuid.UUID{}, errNoWebhook
-	}
-	return id, nil
-}
-
 // webhookPath is the webhook's path, in its workspace.
 func webhookPath(workspace, id uuid.UUID) string {
-	return "/workspaces/" + workspace.String() + "/webhooks/" + id.String()
+	return "/workspaces/" + typeid.WorkspaceID(workspace).String() + "/webhooks/" + typeid.WebhookID(id).String()
 }
 
 // invalid is 422 naming one field.
@@ -380,10 +372,7 @@ func (s *Service) getEndpoint(ctx context.Context, in *WebhookPath) (*webhookOut
 	if err != nil {
 		return nil, err
 	}
-	id, err := webhookID(in.WebhookID)
-	if err != nil {
-		return nil, err
-	}
+	id := in.WebhookID.UUID()
 	var e store.WebhooksEndpoint
 	var secrets []store.WebhooksSecret
 	err = s.inTenant(ctx, m, func(_ pgx.Tx, q *store.Queries) (err error) {
@@ -401,10 +390,7 @@ func (s *Service) updateEndpoint(ctx context.Context, in *updateEndpointInput) (
 	if err != nil {
 		return nil, err
 	}
-	id, err := webhookID(in.WebhookID)
-	if err != nil {
-		return nil, err
-	}
+	id := in.WebhookID.UUID()
 	params := store.UpdateEndpointParams{ID: id}
 	b := in.Body
 	if b.URL.Sent {
@@ -473,10 +459,7 @@ func (s *Service) deleteEndpoint(ctx context.Context, in *WebhookPath) (*struct{
 	if err != nil {
 		return nil, err
 	}
-	id, err := webhookID(in.WebhookID)
-	if err != nil {
-		return nil, err
-	}
+	id := in.WebhookID.UUID()
 	err = s.inTenant(ctx, m, func(tx pgx.Tx, q *store.Queries) error {
 		n, err := q.DeleteEndpoint(ctx, id)
 		if err != nil || n == 0 {
@@ -493,10 +476,7 @@ func (s *Service) rotateSecret(ctx context.Context, in *WebhookPath) (*secretOut
 	if err != nil {
 		return nil, err
 	}
-	id, err := webhookID(in.WebhookID)
-	if err != nil {
-		return nil, err
-	}
+	id := in.WebhookID.UUID()
 	secret, err := NewSecret()
 	if err != nil {
 		return nil, err
@@ -539,10 +519,7 @@ func (s *Service) ping(ctx context.Context, in *WebhookPath) (*deliveryOutput, e
 	if err != nil {
 		return nil, err
 	}
-	id, err := webhookID(in.WebhookID)
-	if err != nil {
-		return nil, err
-	}
+	id := in.WebhookID.UUID()
 	var d store.WebhooksDelivery
 	err = s.inTenant(ctx, m, func(tx pgx.Tx, q *store.Queries) error {
 		if err := idempotency.Claim(ctx, tx); err != nil {
@@ -597,6 +574,6 @@ func pingPayload(at time.Time, workspace, webhook uuid.UUID) string {
 	}{Type: Ping, Timestamp: at.UTC().Truncate(time.Second), Data: struct {
 		WebhookID   string `json:"webhook_id"`
 		WorkspaceID string `json:"workspace_id"`
-	}{WebhookID: webhook.String(), WorkspaceID: workspace.String()}})
+	}{WebhookID: typeid.WebhookID(webhook).String(), WorkspaceID: typeid.WorkspaceID(workspace).String()}})
 	return string(body)
 }

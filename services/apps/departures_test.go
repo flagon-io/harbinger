@@ -11,6 +11,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/rpc/rpctest"
 	"github.com/flagon-io/harbinger/internal/securitylog"
 	"github.com/flagon-io/harbinger/internal/servicetoken"
+	"github.com/flagon-io/harbinger/internal/typeid"
 	appsclient "github.com/flagon-io/harbinger/services/apps/client"
 )
 
@@ -35,8 +36,8 @@ func TestDepartingTakesTheWorkspaceFromGrants(t *testing.T) {
 
 		for _, who := range []uuid.UUID{alice, carol} {
 			for range 2 { // the second time changes nothing
-				if err := client.Depart(t.Context(), appsclient.Departure{User: who, Workspace: acme,
-					By: admin}); err != nil {
+				if err := client.Depart(t.Context(), appsclient.Departure{User: typeid.UserID(who), Workspace: typeid.WorkspaceID(acme),
+					By: typeid.UserID(admin)}); err != nil {
 					t.Fatalf("%s: departing: %v", name, err)
 				}
 			}
@@ -64,8 +65,8 @@ func TestDepartingTakesTheWorkspaceFromGrants(t *testing.T) {
 				c.inWorkspace(acme, removed), c.inWorkspace(globex, removed))
 		}
 	}
-	if err := appsclient.New(rpc.Remote("apps", srv.URL, nil)).Depart(t.Context(), appsclient.Departure{User: uuid.NewV7(),
-		Workspace: databasetest.NewTenant(), By: uuid.NewV7()}); err == nil {
+	if err := appsclient.New(rpc.Remote("apps", srv.URL, nil)).Depart(t.Context(), appsclient.Departure{User: typeid.UserID(uuid.NewV7()),
+		Workspace: typeid.WorkspaceID(databasetest.NewTenant()), By: typeid.UserID(uuid.NewV7())}); err == nil {
 		t.Error("without a service token: no failure")
 	}
 }

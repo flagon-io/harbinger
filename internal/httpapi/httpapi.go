@@ -30,6 +30,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/credential"
 	"github.com/flagon-io/harbinger/internal/errortracking"
 	"github.com/flagon-io/harbinger/internal/scope"
+	"github.com/flagon-io/harbinger/internal/typeid"
 )
 
 // Title and Version are the API's in its OpenAPI document. Version changes when the API's contract does, not with
@@ -85,7 +86,7 @@ const WorkspaceParam = "workspaceId"
 // membership, before the operation runs, or answered 404: an operation acts for the tenant in its context (package
 // tenancy), never for this value.
 type InWorkspace struct {
-	WorkspaceID string `path:"workspaceId" doc:"The workspace's ID." example:"019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9b"`
+	WorkspaceID typeid.WorkspaceID `path:"workspaceId" doc:"The workspace's ID."`
 }
 
 // NoStore is the Middlewares of an operation whose responses must never be kept by any cache (Cache-Control:
@@ -425,7 +426,8 @@ func NewError(status int, message string, errs ...error) huma.StatusError {
 			continue
 		}
 		detail := d.ErrorDetail() // its Value is the caller's own input: never sent back
-		field, msg := fieldPath(detail.Location), detail.Message
+		// A parameter's own parser (an ID's, package typeid) words its message as the API does: Huma's preamble goes.
+		field, msg := fieldPath(detail.Location), strings.TrimPrefix(detail.Message, "invalid value: ")
 		if name, ok := strings.CutPrefix(msg, requiredPrefix); ok {
 			if name, ok = strings.CutSuffix(name, requiredSuffix); ok {
 				// The error is the object's, missing a field: it belongs on the field.

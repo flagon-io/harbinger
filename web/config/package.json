@@ -10,6 +10,7 @@
     "./log": "./log.ts",
     "./origin": "./origin.ts",
     "./pricing": "./pricing.ts",
+    "./typeid": "./typeid.ts",
     "./eslint.tailwind": "./eslint.tailwind.mjs",
     "./eslint.a11y": "./eslint.a11y.mjs"
   },

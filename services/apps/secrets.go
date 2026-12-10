@@ -15,6 +15,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/httpapi"
 	"github.com/flagon-io/harbinger/internal/idempotency"
 	"github.com/flagon-io/harbinger/internal/securitylog"
+	"github.com/flagon-io/harbinger/internal/typeid"
 	"github.com/flagon-io/harbinger/services/apps/internal/store"
 )
 
@@ -53,19 +54,19 @@ func (s *Service) registerClientSecrets(api huma.API) {
 
 // ClientSecret is one of an app's client secrets as the API shows it: never the secret itself.
 type ClientSecret struct {
-	ID         string     `json:"id" format:"uuid" doc:"The secret's ID." example:"019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8aa0"`
-	Hint       string     `json:"hint" doc:"Enough of it to tell it apart: its prefix and its last four characters." example:"hbk_…Q7xe"`
-	CreatedAt  time.Time  `json:"created_at" doc:"When it was made, in UTC." example:"2026-12-08T09:30:00Z"`
-	LastUsedAt *time.Time `json:"last_used_at" doc:"When the token endpoint last took it, to the minute, in UTC, or null: never." example:"2026-12-08T10:45:00Z"`
+	ID         typeid.ClientSecretID `json:"id" doc:"The secret's ID."`
+	Hint       string                `json:"hint" doc:"Enough of it to tell it apart: its prefix and its last four characters." example:"hbk_…Q7xe"`
+	CreatedAt  time.Time             `json:"created_at" doc:"When it was made, in UTC." example:"2026-12-08T09:30:00Z"`
+	LastUsedAt *time.Time            `json:"last_used_at" doc:"When the token endpoint last took it, to the minute, in UTC, or null: never." example:"2026-12-08T10:45:00Z"`
 }
 
 func toClientSecret(c store.AppsClientSecret) ClientSecret {
-	return ClientSecret{ID: c.ID.String(), Hint: credential.ClientSecretPrefix + "…" + c.SecretHint,
+	return ClientSecret{ID: typeid.ClientSecretID(c.ID), Hint: credential.ClientSecretPrefix + "…" + c.SecretHint,
 		CreatedAt: c.CreatedAt.UTC(), LastUsedAt: utc(c.LastUsedAt)}
 }
 
 type createdSecretOutput struct {
-	Location     string `header:"Location" doc:"The secret's path." example:"/apps/019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9c/client-secrets/019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8aa0"`
+	Location     string `header:"Location" doc:"The secret's path." example:"/apps/app_01kc54x3swfmn9p7jcbnq7z2mw/client-secrets/secret_01kc54x3swfmn9p7jcbnq7z2n0"`
 	CacheControl string `header:"Cache-Control" doc:"no-store: the answer carries the secret." example:"no-store"`
 	Body         struct {
 		ClientSecret
@@ -74,7 +75,7 @@ type createdSecretOutput struct {
 }
 
 type listSecretsInput struct {
-	AppID string `path:"appId" doc:"The app's ID." example:"019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9c"`
+	AppID typeid.AppID `path:"appId" doc:"The app's ID."`
 	httpapi.Page
 }
 
@@ -84,8 +85,8 @@ type secretsOutput struct {
 }
 
 type secretInput struct {
-	AppID          string `path:"appId" doc:"The app's ID." example:"019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9c"`
-	ClientSecretID string `path:"clientSecretId" doc:"The secret's ID." example:"019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8aa0"`
+	AppID          typeid.AppID          `path:"appId" doc:"The app's ID."`
+	ClientSecretID typeid.ClientSecretID `path:"clientSecretId" doc:"The secret's ID."`
 }
 
 var errTooManySecrets = huma.Error422UnprocessableEntity("Two client secrets already work, the most an app may " +
@@ -128,7 +129,7 @@ func (s *Service) createClientSecret(ctx context.Context, in *appInput) (*create
 	if err != nil {
 		return nil, err
 	}
-	out := &createdSecretOutput{Location: "/apps/" + app.ID.String() + "/client-secrets/" + made.ID.String(),
+	out := &createdSecretOutput{Location: "/apps/" + typeid.AppID(app.ID).String() + "/client-secrets/" + typeid.ClientSecretID(made.ID).String(),
 		CacheControl: "no-store"}
 	out.Body.ClientSecret, out.Body.Secret = toClientSecret(made), secret
 	return out, nil
@@ -169,10 +170,7 @@ func (s *Service) revokeClientSecret(ctx context.Context, in *secretInput) (*str
 	} else if err != nil {
 		return nil, err
 	}
-	id, err := uuid.Parse(in.ClientSecretID)
-	if err != nil {
-		return nil, nil //nolint:nilerr // not an ID: no secret to revoke, so 204 all the same
-	}
+	id := in.ClientSecretID.UUID()
 	return nil, pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		n, err := store.New(tx).RevokeClientSecret(ctx, store.RevokeClientSecretParams{ID: id,
 			ClientID: app.ClientRowID})

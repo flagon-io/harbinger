@@ -11,10 +11,12 @@ import {
   webhookName,
 } from "./webhooks.ts";
 
-test("a webhook's ID is a UUID", () => {
-  const id = "019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9b";
+test("a webhook's ID is a webhook_ TypeID", () => {
+  const id = "webhook_01kc54x3swfmn9p7jcbnq7z2mv";
   assert.equal(isWebhookId(id), true);
   assert.equal(isWebhookId("../settings"), false);
+  assert.equal(isWebhookId("019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9b"), false);
+  assert.equal(isWebhookId("delivery_01kc54x3swfmn9p7jcbnq7z2mv"), false);
   assert.equal(isWebhookId(`${id}/deliveries`), false);
 });
 

@@ -20,14 +20,15 @@ only an HMAC.
 POST /hooks/harbinger HTTP/1.1
 Content-Type: application/json
 User-Agent: Harbinger-Webhooks/1
-Webhook-Id: 019b0a9e-6c1f-7d33-9a52-3f6c2b8e41d0
+Webhook-Id: event_01kc59wv0zfmssmmhzdgnrwgeg
 Webhook-Timestamp: 1765280000
 Webhook-Signature: v1,K5oZfzN95Z9UVu1EsfQmfVNQhnkZ2pj9o9NDN/H/pI4=
 
 {"type":"ping","timestamp":"2026-12-09T12:00:00Z","data":{"webhook_id":"…","workspace_id":"…"}}
 ```
 
-- `Webhook-Id` is the event's ID. A redelivery repeats it, so it's how you tell an event you've already handled.
+- `Webhook-Id` is the event's ID (`event_…`). A redelivery repeats it, so it's how you tell an event you've already
+  handled.
 - `Webhook-Timestamp` is when this attempt was sent, in Unix seconds.
 - `Webhook-Signature` is `v1,` and a base64 HMAC-SHA256. Right after a secret is rotated, it carries two, separated
   by a space: the new secret's and the one before's, for a day.

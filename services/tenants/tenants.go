@@ -23,6 +23,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/flagon-io/harbinger/internal/auth"
+
 	"github.com/flagon-io/harbinger/internal/database"
 	"github.com/flagon-io/harbinger/internal/entitlements"
 	"github.com/flagon-io/harbinger/internal/httpapi"
@@ -30,6 +31,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/mail"
 	"github.com/flagon-io/harbinger/internal/scope"
 	"github.com/flagon-io/harbinger/internal/secretbox"
+	"github.com/flagon-io/harbinger/internal/typeid"
 	appsclient "github.com/flagon-io/harbinger/services/apps/client"
 	billingclient "github.com/flagon-io/harbinger/services/billing/client"
 	"github.com/flagon-io/harbinger/services/identity/client"
@@ -162,11 +164,11 @@ func (s *Service) Register(api huma.API) {
 
 // Workspace is a workspace as the API shows it, with the caller's role in it.
 type Workspace struct {
-	ID        string    `json:"id" format:"uuid" doc:"The workspace's ID, a UUIDv7." example:"019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9b"`
-	Slug      string    `json:"slug" doc:"Its address for people, unique: app.useharbinger.com/{slug}. The API addresses it by its id." example:"acme"`
-	Name      string    `json:"name" doc:"Its name, as people see it." example:"Acme Supply"`
-	Role      auth.Role `json:"role" enum:"owner,admin,member" doc:"The caller's role in it." example:"owner"`
-	CreatedAt time.Time `json:"created_at" doc:"When it was created, in UTC." example:"2026-12-08T09:30:00Z"`
+	ID        typeid.WorkspaceID `json:"id" doc:"The workspace's ID."`
+	Slug      string             `json:"slug" doc:"Its address for people, unique: app.useharbinger.com/{slug}. The API addresses it by its id." example:"acme"`
+	Name      string             `json:"name" doc:"Its name, as people see it." example:"Acme Supply"`
+	Role      auth.Role          `json:"role" enum:"owner,admin,member" doc:"The caller's role in it." example:"owner"`
+	CreatedAt time.Time          `json:"created_at" doc:"When it was created, in UTC." example:"2026-12-08T09:30:00Z"`
 	// SSORequired says the app sends a member signed in any other way to the workspace's single sign-on: everything
 	// under the workspace answers them 403 until they sign in through it.
 	SSORequired bool `json:"sso_required" doc:"Whether the workspace requires its members to sign in through its single sign-on: until they have, in the last 24 hours, everything in it answers 403." example:"false"`
@@ -277,8 +279,8 @@ func (s *Service) createWorkspace(ctx context.Context, in *createWorkspaceInput)
 		return nil, err
 	}
 	return &workspaceOutput{
-		Location: "/workspaces/" + w.ID.String(),
-		Body: Workspace{ID: w.ID.String(), Slug: w.Slug, Name: w.Name, Role: auth.RoleOwner,
+		Location: "/workspaces/" + typeid.WorkspaceID(w.ID).String(),
+		Body: Workspace{ID: typeid.WorkspaceID(w.ID), Slug: w.Slug, Name: w.Name, Role: auth.RoleOwner,
 			CreatedAt: w.CreatedAt.UTC(), Plan: s.planOf(w.Plan, w.PlanStatus, w.Complimentary)},
 	}, nil
 }
@@ -321,7 +323,7 @@ func (s *Service) listWorkspaces(ctx context.Context, in *listWorkspacesInput) (
 	}
 	out := make([]Workspace, 0, len(rows)) // an empty list is [], never null
 	for _, r := range rows {
-		out = append(out, Workspace{ID: r.ID.String(), Slug: r.Slug, Name: r.Name, Role: auth.Role(r.Role),
+		out = append(out, Workspace{ID: typeid.WorkspaceID(r.ID), Slug: r.Slug, Name: r.Name, Role: auth.Role(r.Role),
 			CreatedAt: r.CreatedAt.UTC(), Plan: s.planOf(r.Plan, r.PlanStatus, r.Complimentary),
 			SSORequired: r.SsoRequired})
 	}
@@ -346,7 +348,7 @@ func (s *Service) getWorkspace(ctx context.Context, _ *workspaceInput) (*workspa
 	if err != nil {
 		return nil, err
 	}
-	return &workspaceOutput{Body: Workspace{ID: row.ID.String(), Slug: row.Slug, Name: row.Name,
+	return &workspaceOutput{Body: Workspace{ID: typeid.WorkspaceID(row.ID), Slug: row.Slug, Name: row.Name,
 		Role: auth.Role(row.Role), CreatedAt: row.CreatedAt.UTC(),
 		Plan: s.planOf(row.Plan, row.PlanStatus, row.Complimentary), SSORequired: row.SsoRequired}}, nil
 }

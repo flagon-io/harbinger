@@ -26,13 +26,14 @@ import (
 	"github.com/flagon-io/harbinger/internal/auth"
 	"github.com/flagon-io/harbinger/internal/config"
 	"github.com/flagon-io/harbinger/internal/entitlements"
+	"github.com/flagon-io/harbinger/internal/typeid"
 )
 
 // Account is one seeded person.
 type Account struct {
 	// ID is the user's, fixed (a UUIDv7 of its own, never reused), so seeding finds them again whatever was done to
 	// them.
-	ID uuid.UUID
+	ID typeid.UserID
 	// Name is theirs, as people in their workspaces see it.
 	Name string
 	// Kind is the situation they stand for, which the sign-in menu shows beside the name, so someone new to the
@@ -50,7 +51,7 @@ type Account struct {
 
 // Workspace is one seeded workspace, its ID and slug fixed.
 type Workspace struct {
-	ID   uuid.UUID
+	ID   typeid.WorkspaceID
 	Name string
 	Slug string
 	// VerifiedDomain is a domain it has verified, or none. It's seeded verified, with no DNS asked, so it's on .test,
@@ -73,13 +74,13 @@ type Membership struct {
 // asks for its slug, and what sets it apart is what it holds, a verified domain and an operator's grant, so it isn't
 // billed.
 var (
-	Northwind = Workspace{ID: uuid.MustParse("019b0000-5eed-7000-8000-000000000101"), Name: "Northwind Supply",
+	Northwind = Workspace{ID: typeid.WorkspaceID(uuid.MustParse("019b0000-5eed-7000-8000-000000000101")), Name: "Northwind Supply",
 		Slug: "northwind-supply"}
-	Bluebird = Workspace{ID: uuid.MustParse("019b0000-5eed-7000-8000-000000000102"), Name: "Bluebird Services",
+	Bluebird = Workspace{ID: typeid.WorkspaceID(uuid.MustParse("019b0000-5eed-7000-8000-000000000102")), Name: "Bluebird Services",
 		Slug: "bluebird-services"}
-	Harbinger = Workspace{ID: uuid.MustParse("019b0000-5eed-7000-8000-000000000103"), Name: "Harbinger",
+	Harbinger = Workspace{ID: typeid.WorkspaceID(uuid.MustParse("019b0000-5eed-7000-8000-000000000103")), Name: "Harbinger",
 		Slug: "harbinger", VerifiedDomain: "harbinger.test", Complimentary: entitlements.GrantUnlimited}
-	Kestrel = Workspace{ID: uuid.MustParse("019b0000-5eed-7000-8000-000000000104"), Name: "Kestrel Labs",
+	Kestrel = Workspace{ID: typeid.WorkspaceID(uuid.MustParse("019b0000-5eed-7000-8000-000000000104")), Name: "Kestrel Labs",
 		Slug: "kestrel-labs"}
 )
 
@@ -89,7 +90,7 @@ var (
 	// Riley is brand new: signed up, and nothing else, so every empty state and every first step is tried as them.
 	// Resetting takes them out of any workspace they made since; the workspace itself stays, with nobody in it.
 	Riley = Account{
-		ID:       uuid.MustParse("019b0000-5eed-7000-8000-000000000001"),
+		ID:       typeid.UserID(uuid.MustParse("019b0000-5eed-7000-8000-000000000001")),
 		Name:     "Riley Chen",
 		Kind:     "New to Harbinger",
 		Email:    "riley@harbinger.test",
@@ -97,7 +98,7 @@ var (
 	}
 	// Sam is a workspace's owner, who can do everything there is to do in it.
 	Sam = Account{
-		ID:          uuid.MustParse("019b0000-5eed-7000-8000-000000000002"),
+		ID:          typeid.UserID(uuid.MustParse("019b0000-5eed-7000-8000-000000000002")),
 		Name:        "Sam Rivera",
 		Kind:        "Workspace owner",
 		Email:       "sam@harbinger.test",
@@ -106,7 +107,7 @@ var (
 	}
 	// Jordan is a member of someone else's workspace, with the least a member may do.
 	Jordan = Account{
-		ID:          uuid.MustParse("019b0000-5eed-7000-8000-000000000003"),
+		ID:          typeid.UserID(uuid.MustParse("019b0000-5eed-7000-8000-000000000003")),
 		Name:        "Jordan Lee",
 		Kind:        "Member of a workspace",
 		Email:       "jordan@harbinger.test",
@@ -116,7 +117,7 @@ var (
 	// Casey is in two workspaces, an admin of one and the owner of the other: switching between them, and what one
 	// tenant must never see of the other.
 	Casey = Account{
-		ID:       uuid.MustParse("019b0000-5eed-7000-8000-000000000004"),
+		ID:       typeid.UserID(uuid.MustParse("019b0000-5eed-7000-8000-000000000004")),
 		Name:     "Casey Morgan",
 		Kind:     "In two workspaces",
 		Email:    "casey@harbinger.test",
@@ -129,7 +130,7 @@ var (
 	// Avery owns Harbinger's own workspace, which publishes Harbinger's apps: building and listing them as their
 	// publisher does.
 	Avery = Account{
-		ID:          uuid.MustParse("019b0000-5eed-7000-8000-000000000005"),
+		ID:          typeid.UserID(uuid.MustParse("019b0000-5eed-7000-8000-000000000005")),
 		Name:        "Avery Brooks",
 		Kind:        "Publishes Harbinger's apps",
 		Email:       "avery@harbinger.test",
@@ -139,7 +140,7 @@ var (
 	// Drew owns a developer's workspace, which made an app other workspaces install: what a publisher who isn't
 	// Harbinger sees of their app.
 	Drew = Account{
-		ID:          uuid.MustParse("019b0000-5eed-7000-8000-000000000006"),
+		ID:          typeid.UserID(uuid.MustParse("019b0000-5eed-7000-8000-000000000006")),
 		Name:        "Drew Patel",
 		Kind:        "Publishes an app",
 		Email:       "drew@harbinger.test",
@@ -157,10 +158,13 @@ var Accounts = []Account{Riley, Sam, Jordan, Casey, Avery, Drew}
 // tables.
 type App struct {
 	// ID is the app's, ClientID its OAuth client's, and VersionID its version 1's. ClientIdentifier is the client_id
-	// it sends.
-	ID, ClientID, VersionID uuid.UUID
-	ClientIdentifier        string
-	Slug, Name, Description string
+	// it sends: its client's ID, as the API writes it, as a registered app's is.
+	ID               typeid.AppID
+	ClientID         typeid.ClientID
+	VersionID        typeid.AppVersionID
+	ClientIdentifier string
+	Slug, Name       string
+	Description      string
 	// HomepageURL is on .test, where nothing resolves, as every address the seed makes up.
 	HomepageURL string
 	// Owner is the workspace that owns it, and RegisteredBy the owner or admin there who registered it.
@@ -184,14 +188,14 @@ type Scope struct{ Name, Reason string }
 
 // Installation is a seeded app installed on a seeded workspace by an owner or admin of it.
 type Installation struct {
-	ID        uuid.UUID
+	ID        typeid.InstallationID
 	Workspace Workspace
 	By        Account
 }
 
 // Request is a member's pending request for a seeded app on their workspace.
 type Request struct {
-	ID        uuid.UUID
+	ID        typeid.InstallationRequestID
 	Workspace Workspace
 	By        Account
 }
@@ -203,10 +207,10 @@ var (
 	// DailyDigest is Harbinger's: its publisher's own app, which asks people for access as well, so consent has an app
 	// to show.
 	DailyDigest = App{
-		ID:               uuid.MustParse("019b0000-5eed-7000-8000-000000000201"),
-		ClientID:         uuid.MustParse("019b0000-5eed-7000-8000-000000000202"),
-		VersionID:        uuid.MustParse("019b0000-5eed-7000-8000-000000000203"),
-		ClientIdentifier: "019b0000-5eed-7000-8000-000000000204",
+		ID:               typeid.AppID(uuid.MustParse("019b0000-5eed-7000-8000-000000000201")),
+		ClientID:         typeid.ClientID(uuid.MustParse("019b0000-5eed-7000-8000-000000000202")),
+		VersionID:        typeid.AppVersionID(uuid.MustParse("019b0000-5eed-7000-8000-000000000203")),
+		ClientIdentifier: "client_01kc000qqde0080000000000g2",
 		Slug:             "daily-digest",
 		Name:             "Daily Digest",
 		Description:      "Sends each member a short summary of what changed in the workspace that day.",
@@ -223,15 +227,15 @@ var (
 			{Name: "members:read", Reason: "Sends each member their digest."},
 			{Name: "teams:read", Reason: "Groups each digest by team."},
 		},
-		Requests: []Request{{ID: uuid.MustParse("019b0000-5eed-7000-8000-000000000205"), Workspace: Northwind,
+		Requests: []Request{{ID: typeid.InstallationRequestID(uuid.MustParse("019b0000-5eed-7000-8000-000000000205")), Workspace: Northwind,
 			By: Jordan}},
 	}
 	// FormRelay is Kestrel Labs': an app a workspace made, which other workspaces install.
 	FormRelay = App{
-		ID:               uuid.MustParse("019b0000-5eed-7000-8000-000000000211"),
-		ClientID:         uuid.MustParse("019b0000-5eed-7000-8000-000000000212"),
-		VersionID:        uuid.MustParse("019b0000-5eed-7000-8000-000000000213"),
-		ClientIdentifier: "019b0000-5eed-7000-8000-000000000214",
+		ID:               typeid.AppID(uuid.MustParse("019b0000-5eed-7000-8000-000000000211")),
+		ClientID:         typeid.ClientID(uuid.MustParse("019b0000-5eed-7000-8000-000000000212")),
+		VersionID:        typeid.AppVersionID(uuid.MustParse("019b0000-5eed-7000-8000-000000000213")),
+		ClientIdentifier: "client_01kc000qqde0080000000000gj",
 		Slug:             "form-relay",
 		Name:             "Form Relay",
 		Description:      "Sends what people submit on your site's forms to the members and teams they're for.",
@@ -243,7 +247,7 @@ var (
 			{Name: "members:read", Reason: "Finds the member each submission goes to."},
 			{Name: "teams:read", Reason: "Sends a submission to a whole team."},
 		},
-		Installations: []Installation{{ID: uuid.MustParse("019b0000-5eed-7000-8000-000000000215"),
+		Installations: []Installation{{ID: typeid.InstallationID(uuid.MustParse("019b0000-5eed-7000-8000-000000000215")),
 			Workspace: Northwind, By: Sam}},
 	}
 )

@@ -16,6 +16,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/ratelimit"
 	"github.com/flagon-io/harbinger/internal/servicetoken"
 	"github.com/flagon-io/harbinger/internal/tenancy"
+	"github.com/flagon-io/harbinger/internal/typeid"
 )
 
 // Edge resolves who each request is from, and where it acts, before any operation runs.
@@ -156,6 +157,12 @@ func (e Edge) middleware(api huma.API) func(huma.Context, func(huma.Context)) {
 				if status == http.StatusServiceUnavailable {
 					hctx.SetHeader("Retry-After", "1")
 				}
+				if status == http.StatusUnprocessableEntity {
+					var id typeid.WorkspaceID
+					_ = huma.WriteErr(api, hctx, status, "validation failed", &huma.ErrorDetail{
+						Location: "path." + WorkspaceParam, Message: id.UnmarshalText(nil).Error()})
+					return
+				}
 				_ = huma.WriteErr(api, hctx, status, msg)
 				return
 			}
@@ -238,10 +245,10 @@ func permit(ctx context.Context, hctx huma.Context, resourceMetadata string) (in
 }
 
 // inWorkspaceAs returns ctx acting in the workspace with this ID as the signed-in user's member, or the status
-// refusing it, and its message where it isn't the status's own. An ID that isn't a UUID's canonical form names no
-// workspace: 404, as one that doesn't exist, with the database never asked; and a workspace has the one address, never
-// a second spelling of it. A workspace the principal's credential doesn't reach is the same 404, the membership never
-// asked either: the two are one answer.
+// refusing it, and its message where it isn't the status's own. An ID that isn't a workspace's (package typeid) is
+// 422, as Huma answers for any other parameter of the wrong type, with the database never asked; and a workspace has
+// the one address, never a second spelling of it. A workspace that doesn't exist, or the principal's credential doesn't
+// reach, is 404, the membership never asked for the second: the two are one answer.
 //
 // A principal with no user (auth.Principal.AsWorkspace) has no membership to ask for: its credential's issuer found it
 // in its one workspace, which InWorkspace reaches alone, and it acts there with its own role, at most.
@@ -250,8 +257,12 @@ func (e Edge) inWorkspaceAs(ctx context.Context, workspace string) (context.Cont
 	if !ok || e.Workspaces == nil {
 		return ctx, http.StatusUnauthorized, ""
 	}
-	id, err := uuid.Parse(workspace)
-	if err != nil || id.String() != workspace || !p.InWorkspace(id) {
+	ws, err := typeid.Parse[typeid.WorkspaceID](workspace)
+	if err != nil {
+		return ctx, http.StatusUnprocessableEntity, ""
+	}
+	id := ws.UUID()
+	if !p.InWorkspace(id) {
 		return ctx, http.StatusNotFound, ""
 	}
 	if p.AsWorkspace() {

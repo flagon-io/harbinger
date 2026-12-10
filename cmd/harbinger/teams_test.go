@@ -22,7 +22,7 @@ func (a *platformAPI) newTeam(token string, w seed.Workspace, body string) tenan
 	}
 	var team tenants.Team
 	decodeJSON(a.t, rec, &team)
-	if rec.Header().Get("Location") != "/workspaces/"+w.ID.String()+"/teams/"+team.ID {
+	if rec.Header().Get("Location") != "/workspaces/"+w.ID.String()+"/teams/"+team.ID.String() {
 		a.t.Errorf("a new team's Location: %q", rec.Header().Get("Location"))
 	}
 	return team
@@ -38,7 +38,7 @@ func (a *platformAPI) teamMembers(token string, w seed.Workspace, team string) m
 	decodeJSON(a.t, rec, &list)
 	out := map[string]string{}
 	for _, m := range list {
-		out[m.ID] = m.Role
+		out[m.ID.String()] = m.Role
 	}
 	return out
 }
@@ -62,7 +62,7 @@ func TestTeamsAreTheirWorkspaces(t *testing.T) {
 	}
 	theirs := a.newTeam(bob.Token, globex, `{"name":"Product design"}`) // the same address, in another workspace
 	acmePath, globexPath := "/workspaces/"+acme.ID.String(), "/workspaces/"+globex.ID.String()
-	if rec := a.do(alice.Token, http.MethodPost, acmePath+"/teams/"+design.ID+"/members",
+	if rec := a.do(alice.Token, http.MethodPost, acmePath+"/teams/"+design.ID.String()+"/members",
 		`{"user_id":"`+dan.ID.String()+`"}`); rec.Code != http.StatusCreated {
 		t.Fatalf("adding Dan: %d %s", rec.Code, rec.Body)
 	}
@@ -73,33 +73,33 @@ func TestTeamsAreTheirWorkspaces(t *testing.T) {
 		*list[0].Role != "member" {
 		t.Errorf("Acme's teams, as Dan: %+v, want Design, with him in it", list)
 	}
-	if got := a.teamMembers(dan.Token, acme, design.ID); len(got) != 1 || got[dan.ID.String()] != "member" {
+	if got := a.teamMembers(dan.Token, acme, design.ID.String()); len(got) != 1 || got[dan.ID.String()] != "member" {
 		t.Errorf("Design's members: %v, want Dan", got)
 	}
 
 	for _, tc := range []struct{ method, path, body string }{
 		{http.MethodGet, acmePath + "/teams", ""},
 		{http.MethodPost, acmePath + "/teams", `{"name":"Sneaky"}`},
-		{http.MethodGet, acmePath + "/teams/" + design.ID, ""},
-		{http.MethodPatch, acmePath + "/teams/" + design.ID, `{"name":"Taken"}`},
-		{http.MethodDelete, acmePath + "/teams/" + design.ID, ""},
-		{http.MethodGet, acmePath + "/teams/" + design.ID + "/members", ""},
-		{http.MethodPost, acmePath + "/teams/" + design.ID + "/members", `{"user_id":"` + bob.ID.String() + `"}`},
-		{http.MethodDelete, acmePath + "/teams/" + design.ID + "/members/" + dan.ID.String(), ""},
+		{http.MethodGet, acmePath + "/teams/" + design.ID.String(), ""},
+		{http.MethodPatch, acmePath + "/teams/" + design.ID.String(), `{"name":"Taken"}`},
+		{http.MethodDelete, acmePath + "/teams/" + design.ID.String(), ""},
+		{http.MethodGet, acmePath + "/teams/" + design.ID.String() + "/members", ""},
+		{http.MethodPost, acmePath + "/teams/" + design.ID.String() + "/members", `{"user_id":"` + bob.ID.String() + `"}`},
+		{http.MethodDelete, acmePath + "/teams/" + design.ID.String() + "/members/" + dan.ID.String(), ""},
 		// Acme's team, by Bob's own workspace's path: it isn't there.
-		{http.MethodGet, globexPath + "/teams/" + design.ID, ""},
-		{http.MethodPatch, globexPath + "/teams/" + design.ID, `{"name":"Taken"}`},
-		{http.MethodDelete, globexPath + "/teams/" + design.ID, ""},
-		{http.MethodGet, globexPath + "/teams/" + design.ID + "/members", ""},
-		{http.MethodPost, globexPath + "/teams/" + design.ID + "/members", `{"user_id":"` + bob.ID.String() + `"}`},
-		{http.MethodDelete, globexPath + "/teams/" + design.ID + "/members/" + dan.ID.String(), ""},
+		{http.MethodGet, globexPath + "/teams/" + design.ID.String(), ""},
+		{http.MethodPatch, globexPath + "/teams/" + design.ID.String(), `{"name":"Taken"}`},
+		{http.MethodDelete, globexPath + "/teams/" + design.ID.String(), ""},
+		{http.MethodGet, globexPath + "/teams/" + design.ID.String() + "/members", ""},
+		{http.MethodPost, globexPath + "/teams/" + design.ID.String() + "/members", `{"user_id":"` + bob.ID.String() + `"}`},
+		{http.MethodDelete, globexPath + "/teams/" + design.ID.String() + "/members/" + dan.ID.String(), ""},
 	} {
 		if rec := a.do(bob.Token, tc.method, tc.path, tc.body); rec.Code != http.StatusNotFound {
 			t.Errorf("Bob, %s %s: %d %s, want 404", tc.method, tc.path, rec.Code, rec.Body)
 		}
 	}
 	// Dan isn't in Globex: he can't be put in its team, and the answer doesn't say whether he exists.
-	rec := a.do(bob.Token, http.MethodPost, globexPath+"/teams/"+theirs.ID+"/members",
+	rec := a.do(bob.Token, http.MethodPost, globexPath+"/teams/"+theirs.ID.String()+"/members",
 		`{"user_id":"`+dan.ID.String()+`"}`)
 	if rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "isn't a member") {
 		t.Errorf("Bob adding Dan to Globex's team: %d %s, want 422", rec.Code, rec.Body)
@@ -131,7 +131,7 @@ func TestTeamRolesDecideWhoChangesATeam(t *testing.T) {
 	if team.Slug != "platform-team" {
 		t.Errorf("a given slug: %q", team.Slug)
 	}
-	path := base + "/" + team.ID
+	path := base + "/" + team.ID.String()
 	member := func(who string) string { return path + "/members/" + ps[who].ID.String() }
 	add := func(by, who, role string) int {
 		return a.do(ps[by].Token, http.MethodPost, path+"/members",
@@ -177,7 +177,7 @@ func TestTeamRolesDecideWhoChangesATeam(t *testing.T) {
 			t.Errorf("%s: %d, want %d", tc.what, tc.got, tc.want)
 		}
 	}
-	if got := a.teamMembers(ps["Fay"].Token, acme, team.ID); len(got) != 1 || got[ps["Dan"].ID.String()] != "maintainer" {
+	if got := a.teamMembers(ps["Fay"].Token, acme, team.ID.String()); len(got) != 1 || got[ps["Dan"].ID.String()] != "maintainer" {
 		t.Errorf("the team at the end, as Fay sees it: %v, want Dan, its maintainer", got)
 	}
 	var got tenants.Team
@@ -231,9 +231,9 @@ func TestRemovingAMemberTakesThemOutOfItsTeams(t *testing.T) {
 		team  string
 		who   string
 	}{
-		{ps["Alice"].Token, acme, ours.ID, "Dan"},
-		{ps["Alice"].Token, acme, ours.ID, "Erin"},
-		{ps["Bob"].Token, globex, theirs.ID, "Dan"},
+		{ps["Alice"].Token, acme, ours.ID.String(), "Dan"},
+		{ps["Alice"].Token, acme, ours.ID.String(), "Erin"},
+		{ps["Bob"].Token, globex, theirs.ID.String(), "Dan"},
 	} {
 		if rec := a.do(tc.token, http.MethodPost, "/workspaces/"+tc.w.ID.String()+"/teams/"+tc.team+"/members",
 			`{"user_id":"`+ps[tc.who].ID.String()+`","role":"maintainer"}`); rec.Code != http.StatusCreated {
@@ -247,10 +247,10 @@ func TestRemovingAMemberTakesThemOutOfItsTeams(t *testing.T) {
 	if rec := a.do(ps["Erin"].Token, http.MethodDelete, acmePath+"/members/"+ps["Erin"].ID.String(), ""); rec.Code != 204 {
 		t.Fatalf("Erin leaving: %d %s", rec.Code, rec.Body)
 	}
-	if got := a.teamMembers(ps["Alice"].Token, acme, ours.ID); len(got) != 0 {
+	if got := a.teamMembers(ps["Alice"].Token, acme, ours.ID.String()); len(got) != 0 {
 		t.Errorf("Acme's team once they're gone: %v, want nobody", got)
 	}
-	if got := a.teamMembers(ps["Bob"].Token, globex, theirs.ID); got[ps["Dan"].ID.String()] != "maintainer" {
+	if got := a.teamMembers(ps["Bob"].Token, globex, theirs.ID.String()); got[ps["Dan"].ID.String()] != "maintainer" {
 		t.Errorf("Globex's team: %v, want Dan still in it", got)
 	}
 }
@@ -299,7 +299,7 @@ func TestTeamChangesAreWrittenToTheSecurityLog(t *testing.T) {
 	})
 	alice, dan := ps["Alice"].Token, ps["Dan"]
 	team := a.newTeam(alice, acme, `{"name":"Design"}`)
-	path := "/workspaces/" + acme.ID.String() + "/teams/" + team.ID
+	path := "/workspaces/" + acme.ID.String() + "/teams/" + team.ID.String()
 	for _, tc := range []struct {
 		token, method, path, body string
 		want                      int
@@ -325,7 +325,7 @@ func TestTeamChangesAreWrittenToTheSecurityLog(t *testing.T) {
 		securitylog.TeamMemberRemoved:     1,
 		securitylog.TeamDeleted:           1,
 	}
-	got := a.workspaceLog(acme.ID)
+	got := a.workspaceLog(acme.ID.UUID())
 	for action, n := range want {
 		if got[action] != n {
 			t.Errorf("Acme's log, %s: %d, want %d", action, got[action], n)
@@ -334,7 +334,7 @@ func TestTeamChangesAreWrittenToTheSecurityLog(t *testing.T) {
 	if len(got) != len(want) {
 		t.Errorf("Acme's log: %v, want exactly %v", got, want)
 	}
-	if got := a.workspaceLog(globex.ID); len(got) != 0 {
+	if got := a.workspaceLog(globex.ID.UUID()); len(got) != 0 {
 		t.Errorf("Globex's log: %v, want nothing", got)
 	}
 }

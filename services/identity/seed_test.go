@@ -7,15 +7,16 @@ import (
 	"uuid"
 
 	"github.com/flagon-io/harbinger/internal/seed"
+	"github.com/flagon-io/harbinger/internal/typeid"
 	"github.com/flagon-io/harbinger/services/identity"
 )
 
 // seededAccounts are two accounts no other test or run uses (the test database is shared, so never seed.Accounts).
 func seededAccounts() []seed.Account {
 	return []seed.Account{
-		{ID: uuid.NewV7(), Name: "Ada Seeded", Kind: "Workspace owner", Email: address("ada"),
+		{ID: typeid.UserID(uuid.NewV7()), Name: "Ada Seeded", Kind: "Workspace owner", Email: address("ada"),
 			Password: "ada's seeded password"},
-		{ID: uuid.NewV7(), Name: "Bob Seeded", Kind: "New", Email: address("bob"),
+		{ID: typeid.UserID(uuid.NewV7()), Name: "Bob Seeded", Kind: "New", Email: address("bob"),
 			Password: "bob's seeded password"},
 	}
 }
@@ -37,7 +38,7 @@ func TestSeedMissingTwiceIsANoOp(t *testing.T) {
 	tokens := map[string]string{}
 	for _, acct := range accounts {
 		rec, s := a.passwordSignIn(acct.Email, acct.Password)
-		if rec.Code != http.StatusCreated || s.User.ID != acct.ID.String() || s.User.Name == nil ||
+		if rec.Code != http.StatusCreated || s.User.ID != acct.ID || s.User.Name == nil ||
 			*s.User.Name != acct.Name || len(s.User.Emails) != 1 || s.User.Emails[0].Email != acct.Email ||
 			!s.User.Emails[0].IsPrimary || s.User.Emails[0].VerifiedAt.IsZero() {
 			t.Fatalf("signing in as %s: %d %s", acct.Name, rec.Code, rec.Body)

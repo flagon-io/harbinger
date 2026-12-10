@@ -7,11 +7,14 @@ test("a path is logged as its route: no query string, each ID as {id}", () => {
   assert.equal(routeTemplate("/users/me"), "/users/me");
   assert.equal(routeTemplate("/workspaces?slug=acme&limit=100"), "/workspaces");
   assert.equal(
-    routeTemplate("/workspaces/0193f2a4-7c1e-7d2a-9b1e-4c5d6e7f8a9b/members?limit=10#top"),
+    routeTemplate("/workspaces/workspace_01kc54x3swfmn9p7jcbnq7z2mv/members?limit=10#top"),
     "/workspaces/{id}/members",
   );
-  assert.equal(routeTemplate("/workspaces/0193F2A4-7C1E-7D2A-9B1E-4C5D6E7F8A9B"), "/workspaces/{id}");
-  // A slug isn't an ID: only UUIDs are replaced, and the API never puts a slug in a path.
+  assert.equal(
+    routeTemplate("/workspaces/workspace_01kc54x3swfmn9p7jcbnq7z2mv/webhooks/webhook_01kc54x3swfmn9p7jcbnq7z2mv"),
+    "/workspaces/{id}/webhooks/{id}",
+  );
+  // A slug isn't an ID: only IDs are replaced, and the API never puts a slug in a path.
   assert.equal(routeTemplate("/sessions/current"), "/sessions/current");
 });
 

@@ -1,0 +1,159 @@
+package typeid
+
+// Every type of ID that leaves a service, and its prefix: the one place one is given out, so two types can't share
+// one. A prefix is short, lowercase and singular, and names what the ID identifies, never where it's stored. A new
+// type of resource adds its kind here, its alias, and its line in Types; the package's test checks each kind's prefix
+// is listed, once.
+
+type (
+	user          struct{}
+	session       struct{}
+	email         struct{}
+	pat           struct{}
+	avatar        struct{}
+	workspace     struct{}
+	invite        struct{}
+	team          struct{}
+	domain        struct{}
+	ssoConnection struct{}
+	wat           struct{}
+	app           struct{}
+	appVersion    struct{}
+	client        struct{}
+	clientSecret  struct{}
+	grant         struct{}
+	authRequest   struct{}
+	family        struct{}
+	oat           struct{}
+	install       struct{}
+	installReq    struct{}
+	webhook       struct{}
+	event         struct{}
+	delivery      struct{}
+	attempt       struct{}
+	securityLog   struct{}
+	note          struct{}
+)
+
+func (user) prefix() string          { return "user" }
+func (session) prefix() string       { return "session" }
+func (email) prefix() string         { return "email" }
+func (pat) prefix() string           { return "pat" }
+func (avatar) prefix() string        { return "avatar" }
+func (workspace) prefix() string     { return "workspace" }
+func (invite) prefix() string        { return "invite" }
+func (team) prefix() string          { return "team" }
+func (domain) prefix() string        { return "domain" }
+func (ssoConnection) prefix() string { return "sso" }
+func (wat) prefix() string           { return "wat" }
+func (app) prefix() string           { return "app" }
+func (appVersion) prefix() string    { return "appver" }
+func (client) prefix() string        { return "client" }
+func (clientSecret) prefix() string  { return "secret" }
+func (grant) prefix() string         { return "grant" }
+func (authRequest) prefix() string   { return "authreq" }
+func (family) prefix() string        { return "family" }
+func (oat) prefix() string           { return "oat" }
+func (install) prefix() string       { return "install" }
+func (installReq) prefix() string    { return "installreq" }
+func (webhook) prefix() string       { return "webhook" }
+func (event) prefix() string         { return "event" }
+func (delivery) prefix() string      { return "delivery" }
+func (attempt) prefix() string       { return "attempt" }
+func (securityLog) prefix() string   { return "secevent" }
+func (note) prefix() string          { return "note" }
+
+// The ID types, one for each kind.
+type (
+	// UserID is an ID starting user_.
+	UserID = ID[user]
+	// SessionID is an ID starting session_.
+	SessionID = ID[session]
+	// EmailID is an ID starting email_.
+	EmailID = ID[email]
+	// PersonalAccessTokenID is an ID starting pat_.
+	PersonalAccessTokenID = ID[pat]
+	// AvatarID is an ID starting avatar_.
+	AvatarID = ID[avatar]
+	// WorkspaceID is an ID starting workspace_.
+	WorkspaceID = ID[workspace]
+	// InvitationID is an ID starting invite_.
+	InvitationID = ID[invite]
+	// TeamID is an ID starting team_.
+	TeamID = ID[team]
+	// DomainID is an ID starting domain_.
+	DomainID = ID[domain]
+	// SSOConnectionID is an ID starting sso_.
+	SSOConnectionID = ID[ssoConnection]
+	// WorkspaceAccessTokenID is an ID starting wat_.
+	WorkspaceAccessTokenID = ID[wat]
+	// AppID is an ID starting app_.
+	AppID = ID[app]
+	// AppVersionID is an ID starting appver_.
+	AppVersionID = ID[appVersion]
+	// ClientID is an ID starting client_.
+	ClientID = ID[client]
+	// ClientSecretID is an ID starting secret_.
+	ClientSecretID = ID[clientSecret]
+	// AuthorizationID is an ID starting grant_.
+	AuthorizationID = ID[grant]
+	// AuthorizationRequestID is an ID starting authreq_.
+	AuthorizationRequestID = ID[authRequest]
+	// TokenFamilyID is an ID starting family_.
+	TokenFamilyID = ID[family]
+	// OAuthAccessTokenID is an ID starting oat_.
+	OAuthAccessTokenID = ID[oat]
+	// InstallationID is an ID starting install_.
+	InstallationID = ID[install]
+	// InstallationRequestID is an ID starting installreq_.
+	InstallationRequestID = ID[installReq]
+	// WebhookID is an ID starting webhook_.
+	WebhookID = ID[webhook]
+	// EventID is an ID starting event_.
+	EventID = ID[event]
+	// DeliveryID is an ID starting delivery_.
+	DeliveryID = ID[delivery]
+	// AttemptID is an ID starting attempt_.
+	AttemptID = ID[attempt]
+	// SecurityEventID is an ID starting secevent_.
+	SecurityEventID = ID[securityLog]
+	// NoteID is an ID starting note_.
+	NoteID = ID[note]
+)
+
+// Type is a type of ID: its prefix, and what it identifies.
+type Type struct {
+	Prefix     string
+	Identifies string
+}
+
+// Types is every prefix given out, and what it identifies: the list the docs show (docs/engineering/architecture.md).
+var Types = []Type{
+	{"user", "A person's account. A workspace's member is named by their user ID too."},
+	{"session", "A signed-in session's record, never its token."},
+	{"email", "One of a person's email addresses, proven or not."},
+	{"pat", "A personal access token's record, never the token."},
+	{"avatar", "A picture a person uploaded."},
+	{"workspace", "A workspace: a tenant."},
+	{"invite", "An invitation to a workspace, never its link's token."},
+	{"team", "One of a workspace's teams."},
+	{"domain", "One of a workspace's domains."},
+	{"sso", "A workspace's single sign-on connection to its identity provider."},
+	{"wat", "A workspace access token's record, never the token."},
+	{"app", "An app, registered by a person or a workspace."},
+	{"appver", "One of an app's versions, its draft included."},
+	{"client", "An app's OAuth client. A registered app's client_id is its client's ID."},
+	{"secret", "An OAuth client's secret's record, never the secret."},
+	{"grant", "A person's authorization of an app: what its tokens act under."},
+	{"authreq", "An authorization request waiting for the person's consent, never its code."},
+	{"family", "The tokens issued from one authorization code, refreshed one from the next."},
+	{"oat", "An app's OAuth access token's record, never the token."},
+	{"install", "An app installed on a workspace."},
+	{"installreq", "A member's request to install an app, or to upgrade one."},
+	{"webhook", "One of a workspace's webhooks: an endpoint it sends events to."},
+	{"event", "An event a webhook is sent: its webhook-id, the same on every attempt."},
+	{"delivery", "One event's delivery to one webhook."},
+	{"attempt", "One attempt at a delivery."},
+	{"secevent", "An entry in a person's or a workspace's security log."},
+	{"note", "A note, the reference service's."},
+}

@@ -11,7 +11,7 @@ If you expected this, there's nothing more to do.
 
 If not, revoke it now from the workspace's access tokens, and review its security log.
 
-Review the token: https://app.useharbinger.com/acme-supply/settings/access-tokens/019b0a4e-0000-7000-8000-0000000000b2
+Review the token: https://app.useharbinger.com/acme-supply/settings/access-tokens/wat_01kc54w000e00800000000005j
 
 -- 
 You got this email because you're an owner of the workspace Acme Supply on Harbinger.

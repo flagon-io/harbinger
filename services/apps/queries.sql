@@ -323,9 +323,10 @@ VALUES (@slug, @name, @owner_kind, @owner_id, 'registered', @visibility, @create
 RETURNING id;
 
 -- name: CreateRegisteredClient :exec
--- A registered app's one client: confidential, proving itself with a client secret.
-INSERT INTO apps.clients (app_id, client_id, client_type, token_endpoint_auth_method)
-VALUES (@app_id, @client_id, 'confidential', 'client_secret_basic');
+-- A registered app's one client: confidential, proving itself with a client secret. Its client_id is its own ID, as
+-- the API writes it.
+INSERT INTO apps.clients (id, app_id, client_id, client_type, token_endpoint_auth_method)
+VALUES (@id, @app_id, @client_id, 'confidential', 'client_secret_basic');
 
 -- name: RegisteredApp :one
 -- A registered app that isn't deleted, with its client.
@@ -573,9 +574,10 @@ SET slug = excluded.slug, name = excluded.name, owner_kind = excluded.owner_kind
     status = 'active', deleted_at = NULL, updated_at = now();
 
 -- name: AddSeededClient :exec
+-- A seeded app's client, its client_id put back as written.
 INSERT INTO apps.clients (id, app_id, client_id, client_type, token_endpoint_auth_method)
 VALUES (@id, @app_id, @client_id, 'confidential', 'client_secret_basic')
-ON CONFLICT (id) DO NOTHING;
+ON CONFLICT (id) DO UPDATE SET client_id = excluded.client_id, updated_at = now();
 
 -- name: AddSeededVersion :exec
 -- A seeded app's version 1, published, unless it's there: once published, it never changes.

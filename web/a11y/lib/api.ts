@@ -19,7 +19,7 @@ export type Step = { command: string; args: string[]; offline: boolean };
  * is on in this run, so the member couldn't invite the invitee. It's granted unlimited capacity, as an install's
  * operators would (harbinger complimentary).
  */
-export const memberWorkspaceId = "019b0000-5eed-7000-8000-000000000101";
+export const memberWorkspaceId = "workspace_01kc000qqde008000000000081";
 
 /** What starting the API runs, in order: Go's toolchain online, the API itself offline. The last one serves. */
 export function apiSteps(database: string, binary: string): Step[] {

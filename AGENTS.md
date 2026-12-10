@@ -54,8 +54,12 @@ One Go module at the root; one pnpm workspace over `web/*`.
   ([how services talk](docs/engineering/architecture.md#how-services-talk-to-each-other)).
 - **Migrations are forward-only and safe to run beside the old code** (expand, then contract, a deploy apart). They run
   before the code that needs them, as Fly's release command.
-- **API responses**: bare JSON, snake_case fields, times in UTC (RFC 3339), IDs as UUIDv7, empty lists `[]`. Every
-  error is `{"message": …, "errors": {field: [...]}}` (`internal/httpapi`). Paths are plural, kebab-case nouns.
+- **API responses**: bare JSON, snake_case fields, times in UTC (RFC 3339), empty lists `[]`. Every error is
+  `{"message": …, "errors": {field: [...]}}` (`internal/httpapi`). Paths are plural, kebab-case nouns.
+- **IDs: TypeIDs over UUIDv7 storage.** Outside a service an ID is a TypeID (`user_01kc54x3swfmn9p7jcbnq7z2mv`); its
+  column stays a UUIDv7 `uuid`. A service's boundary (responses, bodies, paths, queries, events, webhooks, internal
+  calls) uses `internal/typeid`'s types, which add the prefix going out and check it coming in: an ID of the wrong
+  type is 422. Each prefix is given out once, in `internal/typeid/prefixes.go`.
 - **Every operation is documented.** Services register Huma operations, each with a summary, a description and
   examples; the API won't start without them. The API serves its OpenAPI document, and the docs site renders the
   reference from it (`/api/reference`): nothing to regenerate or commit.

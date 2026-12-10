@@ -22,6 +22,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/credential"
 	"github.com/flagon-io/harbinger/internal/httpapi"
 	"github.com/flagon-io/harbinger/internal/securitylog"
+	"github.com/flagon-io/harbinger/internal/typeid"
 	identityclient "github.com/flagon-io/harbinger/services/identity/client"
 	"github.com/flagon-io/harbinger/services/identity/internal/store"
 	tenantsclient "github.com/flagon-io/harbinger/services/tenants/client"
@@ -99,9 +100,9 @@ func (s *Service) registerSSO(api huma.API, tags []string) {
 
 type createSSOSignInInput struct {
 	Body struct {
-		Email           string `json:"email,omitempty" required:"false" format:"email" maxLength:"254" doc:"The address being signed in: its workspace is the one whose verified domain it's at. Give this, workspace_slug or test_workspace_id." example:"ada@example.com"`
-		WorkspaceSlug   string `json:"workspace_slug,omitempty" required:"false" maxLength:"40" doc:"The workspace's slug, from its own sign-in link." example:"acme"`
-		TestWorkspaceID string `json:"test_workspace_id,omitempty" required:"false" format:"uuid" doc:"The workspace whose connection the signed-in owner is testing." example:"019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9b"`
+		Email           string              `json:"email,omitempty" required:"false" format:"email" maxLength:"254" doc:"The address being signed in: its workspace is the one whose verified domain it's at. Give this, workspace_slug or test_workspace_id." example:"ada@example.com"`
+		WorkspaceSlug   string              `json:"workspace_slug,omitempty" required:"false" maxLength:"40" doc:"The workspace's slug, from its own sign-in link." example:"acme"`
+		TestWorkspaceID *typeid.WorkspaceID `json:"test_workspace_id,omitempty" required:"false" doc:"The workspace whose connection the signed-in owner is testing."`
 	}
 }
 
@@ -123,19 +124,19 @@ type createSSOCallbackInput struct {
 
 type ssoCallbackOutput struct {
 	Body struct {
-		Test          bool       `json:"test" doc:"Whether it was an owner's test: recorded, with no session started." example:"false"`
-		WorkspaceID   string     `json:"workspace_id" format:"uuid" doc:"The workspace whose single sign-on it was." example:"019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9b"`
-		WorkspaceSlug string     `json:"workspace_slug" doc:"Its slug, where to go next." example:"acme"`
-		Token         *string    `json:"token,omitempty" required:"false" doc:"The session's token, shown this once; absent for a test." example:"hbs_bWFkZSB1cCBmb3IgdGhlIGRvY3MsIG5vdCBhIHRva2Vu"`
-		ExpiresAt     *time.Time `json:"expires_at,omitempty" required:"false" doc:"When the session ends unless it's used, in UTC; absent for a test." example:"2026-12-22T09:30:00Z"`
-		User          *User      `json:"user,omitempty" required:"false" doc:"Who signed in; absent for a test."`
+		Test          bool               `json:"test" doc:"Whether it was an owner's test: recorded, with no session started." example:"false"`
+		WorkspaceID   typeid.WorkspaceID `json:"workspace_id" doc:"The workspace whose single sign-on it was."`
+		WorkspaceSlug string             `json:"workspace_slug" doc:"Its slug, where to go next." example:"acme"`
+		Token         *string            `json:"token,omitempty" required:"false" doc:"The session's token, shown this once; absent for a test." example:"hbs_bWFkZSB1cCBmb3IgdGhlIGRvY3MsIG5vdCBhIHRva2Vu"`
+		ExpiresAt     *time.Time         `json:"expires_at,omitempty" required:"false" doc:"When the session ends unless it's used, in UTC; absent for a test." example:"2026-12-22T09:30:00Z"`
+		User          *User              `json:"user,omitempty" required:"false" doc:"Who signed in; absent for a test."`
 	}
 }
 
 type createRecoverySessionInput struct {
 	Body struct {
-		WorkspaceID string `json:"workspace_id" format:"uuid" doc:"The workspace that requires single sign-on." example:"019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9b"`
-		Code        string `json:"code" minLength:"1" maxLength:"32" doc:"One of your recovery codes for it." example:"k7m2q-x9p4w"`
+		WorkspaceID typeid.WorkspaceID `json:"workspace_id" doc:"The workspace that requires single sign-on."`
+		Code        string             `json:"code" minLength:"1" maxLength:"32" doc:"One of your recovery codes for it." example:"k7m2q-x9p4w"`
 	}
 }
 
@@ -169,23 +170,20 @@ func (s *Service) createSSOSignIn(ctx context.Context, in *createSSOSignInInput)
 	var req tenantsclient.SSOAuthorizationRequest
 	var tester *uuid.UUID
 	switch {
-	case b.TestWorkspaceID != "" && b.Email == "" && b.WorkspaceSlug == "":
+	case b.TestWorkspaceID != nil && b.Email == "" && b.WorkspaceSlug == "":
 		user, _, ok := sessionOf(ctx)
 		if !ok {
 			return nil, errSignIn
 		}
-		id, err := uuid.Parse(b.TestWorkspaceID)
-		if err != nil {
-			return nil, errNoSSO
-		}
-		req.Workspace, req.Tester, tester = id, user, &user
-	case b.Email != "" && b.WorkspaceSlug == "" && b.TestWorkspaceID == "":
+		id := b.TestWorkspaceID.UUID()
+		req.Workspace, req.Tester, tester = typeid.WorkspaceID(id), typeid.UserID(user), &user
+	case b.Email != "" && b.WorkspaceSlug == "" && b.TestWorkspaceID == nil:
 		_, domain, found := strings.Cut(strings.TrimSpace(b.Email), "@")
 		if !found || domain == "" {
 			return nil, errNoSSO
 		}
 		req.Domain = domain
-	case b.WorkspaceSlug != "" && b.Email == "" && b.TestWorkspaceID == "":
+	case b.WorkspaceSlug != "" && b.Email == "" && b.TestWorkspaceID == nil:
 		req.Slug = strings.ToLower(strings.TrimSpace(b.WorkspaceSlug))
 	default:
 		return nil, huma.Error422UnprocessableEntity("The given data was invalid.", &huma.ErrorDetail{
@@ -209,8 +207,8 @@ func (s *Service) createSSOSignIn(ctx context.Context, in *createSSOSignInInput)
 			return err
 		}
 		return q.CreateSSORequest(ctx, store.CreateSSORequestParams{StateHash: hash(state),
-			BindingHash: hash(binding), Nonce: nonce, CodeVerifier: verifier, WorkspaceID: authz.Workspace,
-			ConnectionID: authz.Connection, SettingsVersion: authz.Version, TesterID: tester, ExpiresAt: expires})
+			BindingHash: hash(binding), Nonce: nonce, CodeVerifier: verifier, WorkspaceID: authz.Workspace.UUID(),
+			ConnectionID: authz.Connection.UUID(), SettingsVersion: authz.Version, TesterID: tester, ExpiresAt: expires})
 	})
 	if err != nil {
 		return nil, err
@@ -257,8 +255,8 @@ func (s *Service) createSSOCallback(ctx context.Context, in *createSSOCallbackIn
 			return nil, errSSOExpired // a test completes in the session that started it
 		}
 	}
-	proved, err := s.workspaces.SSOExchange(ctx, tenantsclient.SSOExchangeRequest{Workspace: req.WorkspaceID,
-		Connection: req.ConnectionID, Version: req.SettingsVersion, Test: test, Code: in.Body.Code,
+	proved, err := s.workspaces.SSOExchange(ctx, tenantsclient.SSOExchangeRequest{Workspace: typeid.WorkspaceID(req.WorkspaceID),
+		Connection: typeid.SSOConnectionID(req.ConnectionID), Version: req.SettingsVersion, Test: test, Code: in.Body.Code,
 		CodeVerifier: req.CodeVerifier, Nonce: req.Nonce, RedirectURI: s.redirectURI})
 	if errors.Is(err, tenantsclient.ErrNoSSO) {
 		return nil, huma.Error422UnprocessableEntity("The workspace's single sign-on changed while you were " +
@@ -281,14 +279,14 @@ func (s *Service) createSSOCallback(ctx context.Context, in *createSSOCallbackIn
 		return nil, huma.Error422UnprocessableEntity(refusal)
 	}
 	out := &ssoCallbackOutput{}
-	out.Body.Test, out.Body.WorkspaceID = test, req.WorkspaceID.String()
+	out.Body.Test, out.Body.WorkspaceID = test, typeid.WorkspaceID(req.WorkspaceID)
 	if test {
 		if *req.TesterID != user {
 			return nil, huma.Error422UnprocessableEntity("Single sign-on didn't work (account): the provider " +
 				"signed in " + proved.Email + ", which is another account's. Test it as yourself.")
 		}
-		err := s.workspaces.SSOTested(ctx, tenantsclient.SSOTest{Workspace: req.WorkspaceID,
-			Connection: req.ConnectionID, Version: req.SettingsVersion, User: user})
+		err := s.workspaces.SSOTested(ctx, tenantsclient.SSOTest{Workspace: typeid.WorkspaceID(req.WorkspaceID),
+			Connection: typeid.SSOConnectionID(req.ConnectionID), Version: req.SettingsVersion, User: typeid.UserID(user)})
 		if errors.Is(err, tenantsclient.ErrNoSSO) {
 			return nil, huma.Error422UnprocessableEntity("The settings changed while you were testing them: test " +
 				"them again.")
@@ -398,11 +396,9 @@ func (s *Service) createRecoverySession(ctx context.Context, in *createRecoveryS
 	if err := s.admit(ctx, signInsByClient); err != nil {
 		return nil, err
 	}
-	workspace, err := uuid.Parse(in.Body.WorkspaceID)
-	if err == nil {
-		err = s.workspaces.SSORecover(ctx, tenantsclient.SSORecovery{Workspace: workspace, User: p.User,
-			Code: in.Body.Code})
-	}
+	workspace := in.Body.WorkspaceID.UUID()
+	err := s.workspaces.SSORecover(ctx, tenantsclient.SSORecovery{Workspace: typeid.WorkspaceID(workspace), User: typeid.UserID(p.User),
+		Code: in.Body.Code})
 	if err != nil && (errors.Is(err, tenantsclient.ErrNoSSO) || workspace == uuid.Nil()) {
 		return nil, huma.Error422UnprocessableEntity("That recovery code doesn't work: it isn't yours, it's been " +
 			"used, or the workspace doesn't require single sign-on.")
@@ -435,8 +431,8 @@ func (s *Service) signOnsEndpoint(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusBadRequest)
 		return
 	}
-	signedIn, err := store.New(s.pool).SignedInThrough(r.Context(), store.SignedInThroughParams{UserID: in.User,
-		WorkspaceID: &in.Workspace, Since: in.Since, IdleSince: time.Now().Add(-SessionIdle)})
+	signedIn, err := store.New(s.pool).SignedInThrough(r.Context(), store.SignedInThroughParams{UserID: in.User.UUID(),
+		WorkspaceID: (*uuid.UUID)(&in.Workspace), Since: in.Since, IdleSince: time.Now().Add(-SessionIdle)})
 	if err != nil {
 		slog.ErrorContext(r.Context(), "finding a single sign-on session", "error", err.Error())
 		w.WriteHeader(http.StatusInternalServerError)
@@ -452,8 +448,8 @@ func (s *Service) ssoLinksEndpoint(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusBadRequest)
 		return
 	}
-	linked, err := store.New(s.pool).SSOLinked(r.Context(), store.SSOLinkedParams{WorkspaceID: in.Workspace,
-		Issuer: in.Issuer, UserIds: in.Users})
+	linked, err := store.New(s.pool).SSOLinked(r.Context(), store.SSOLinkedParams{WorkspaceID: in.Workspace.UUID(),
+		Issuer: in.Issuer, UserIds: typeid.UUIDs(in.Users)})
 	if err != nil {
 		slog.ErrorContext(r.Context(), "finding single sign-on links", "error", err.Error())
 		w.WriteHeader(http.StatusInternalServerError)
@@ -463,5 +459,5 @@ func (s *Service) ssoLinksEndpoint(w http.ResponseWriter, r *http.Request) {
 		linked = []uuid.UUID{}
 	}
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(identityclient.SSOLinks{Linked: linked})
+	_ = json.NewEncoder(w).Encode(identityclient.SSOLinks{Linked: typeid.IDs[typeid.UserID](linked)})
 }

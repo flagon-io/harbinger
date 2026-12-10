@@ -30,7 +30,7 @@ Chosen so nobody's asked about cookies on the site or the docs, and nothing pers
   isn't one), so unique visitors run high and returning ones aren't recognized. PostHog's cookieless mode would count
   visitors better, from a daily hash of their address and browser, but turns session replay off and can't identify
   anyone; memory persistence keeps both, and fingerprints no one.
-- **People are their user ID.** Someone signed in is identified by their user's UUID alone (`Identify`, in the account
+- **People are their user ID.** Someone signed in is identified by their user ID alone (`Identify`, in the account
   menu), and forgotten as they sign out; never a name or an address. A page loaded signed in starts PostHog as them,
   rather than as someone new merged into them on every load. Signing in on a page doesn't merge that page's anonymous
   visitor into them either (`reuseAnonymousId`): what someone did signed out stays anonymous, and a person never

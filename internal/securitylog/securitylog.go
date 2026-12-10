@@ -14,6 +14,7 @@ import (
 	"crypto/sha256"
 	"embed"
 	"encoding/json"
+	"fmt"
 	"io/fs"
 	"uuid"
 
@@ -23,6 +24,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/database"
 	"github.com/flagon-io/harbinger/internal/migrate"
 	"github.com/flagon-io/harbinger/internal/server"
+	"github.com/flagon-io/harbinger/internal/typeid"
 )
 
 // Schema is the log's schema.
@@ -175,6 +177,9 @@ func ForWorkspace(ctx context.Context, db database.Beginner, workspace uuid.UUID
 func insert(ctx context.Context, tx pgx.Tx, table string, e Event) error {
 	subjects := map[string]string{}
 	for name, id := range e.Subjects {
+		if _, ok := subjectPrefixes[name]; !ok {
+			return fmt.Errorf("securitylog: subject %s has no ID prefix (subjectPrefixes)", name)
+		}
 		subjects[name] = id.String()
 	}
 	raw, err := json.Marshal(subjects)
@@ -191,6 +196,49 @@ func insert(ctx context.Context, tx pgx.Tx, table string, e Event) error {
 		e.Action, nilIfZero(e.User), nilIfZero(e.App), nilIfZero(e.WorkspaceAccessToken), raw, server.RequestID(ctx),
 		network)
 	return err
+}
+
+// subjectPrefixes is the prefix of each subject's ID (package typeid), by the subject's name: how an entry names what
+// it was done to outside the log, the stored UUID written as its type's ID. A subject without one isn't recorded.
+var subjectPrefixes = map[string]string{
+	"access_token_id":         typeid.WorkspaceAccessTokenID{}.Prefix(),
+	"app_id":                  typeid.AppID{}.Prefix(),
+	"app_version_id":          typeid.AppVersionID{}.Prefix(),
+	"authorization_id":        typeid.AuthorizationID{}.Prefix(),
+	"client_id":               typeid.ClientID{}.Prefix(),
+	"client_secret_id":        typeid.ClientSecretID{}.Prefix(),
+	"connection_id":           typeid.SSOConnectionID{}.Prefix(),
+	"domain_id":               typeid.DomainID{}.Prefix(),
+	"installation_id":         typeid.InstallationID{}.Prefix(),
+	"installation_request_id": typeid.InstallationRequestID{}.Prefix(),
+	"invitation_id":           typeid.InvitationID{}.Prefix(),
+	"member_id":               typeid.UserID{}.Prefix(),
+	"team_id":                 typeid.TeamID{}.Prefix(),
+	"token_family_id":         typeid.TokenFamilyID{}.Prefix(),
+	"webhook_id":              typeid.WebhookID{}.Prefix(),
+	"workspace_id":            typeid.WorkspaceID{}.Prefix(),
+}
+
+// SubjectID is the ID of the subject named name, as it's stored (a UUID's text), written as its type's ID: "" for a
+// value that isn't a UUID or a name without a prefix, which insert never records.
+func SubjectID(name, stored string) string {
+	prefix, ok := subjectPrefixes[name]
+	id, err := uuid.Parse(stored)
+	if !ok || err != nil {
+		return ""
+	}
+	return typeid.Encode(prefix, id)
+}
+
+// SubjectIDs is each of an entry's subjects, as SubjectID writes it.
+func SubjectIDs(stored map[string]string) map[string]string {
+	out := make(map[string]string, len(stored))
+	for name, id := range stored {
+		if s := SubjectID(name, id); s != "" {
+			out[name] = s
+		}
+	}
+	return out
 }
 
 func nilIfZero(id uuid.UUID) *uuid.UUID {

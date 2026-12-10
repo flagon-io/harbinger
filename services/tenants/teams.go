@@ -14,11 +14,13 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/flagon-io/harbinger/internal/auth"
+
 	"github.com/flagon-io/harbinger/internal/database"
 	"github.com/flagon-io/harbinger/internal/httpapi"
 	"github.com/flagon-io/harbinger/internal/idempotency"
 	"github.com/flagon-io/harbinger/internal/scope"
 	"github.com/flagon-io/harbinger/internal/securitylog"
+	"github.com/flagon-io/harbinger/internal/typeid"
 	"github.com/flagon-io/harbinger/services/identity/client"
 	"github.com/flagon-io/harbinger/services/tenants/internal/store"
 )
@@ -115,35 +117,35 @@ func (s *Service) registerTeams(api huma.API, tags []string) {
 
 // Team is one of a workspace's teams, as the API shows it, with the caller's role in it.
 type Team struct {
-	ID          string    `json:"id" format:"uuid" doc:"The team's ID, a UUIDv7." example:"019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9b"`
-	Slug        string    `json:"slug" doc:"Its address in the workspace: app.useharbinger.com/{workspace}/teams/{slug}. Unique in the workspace." example:"design"`
-	Name        string    `json:"name" doc:"Its name, as people see it." example:"Design"`
-	Description *string   `json:"description" nullable:"true" doc:"What it's for, or null: none given." example:"Everyone who draws the product."`
-	MemberCount int64     `json:"member_count" doc:"How many are in it." example:"4"`
-	Role        *string   `json:"role" nullable:"true" enum:"maintainer,member" doc:"The caller's role in it, or null: they aren't in it." example:"maintainer"`
-	CreatedAt   time.Time `json:"created_at" doc:"When it was created, in UTC." example:"2026-12-08T09:30:00Z"`
+	ID          typeid.TeamID `json:"id" doc:"The team's ID."`
+	Slug        string        `json:"slug" doc:"Its address in the workspace: app.useharbinger.com/{workspace}/teams/{slug}. Unique in the workspace." example:"design"`
+	Name        string        `json:"name" doc:"Its name, as people see it." example:"Design"`
+	Description *string       `json:"description" nullable:"true" doc:"What it's for, or null: none given." example:"Everyone who draws the product."`
+	MemberCount int64         `json:"member_count" doc:"How many are in it." example:"4"`
+	Role        *string       `json:"role" nullable:"true" enum:"maintainer,member" doc:"The caller's role in it, or null: they aren't in it." example:"maintainer"`
+	CreatedAt   time.Time     `json:"created_at" doc:"When it was created, in UTC." example:"2026-12-08T09:30:00Z"`
 }
 
 // TeamMember is someone in a team, as the API shows them.
 type TeamMember struct {
-	ID        string    `json:"id" format:"uuid" doc:"Their user ID: their ID in the team's paths, as in the workspace's." example:"019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9c"`
-	Name      *string   `json:"name" nullable:"true" doc:"Their name, once they've given one." example:"Ada Lovelace"`
-	Email     string    `json:"email" doc:"Their primary address." example:"ada@example.com"`
-	AvatarURL *string   `json:"avatar_url" nullable:"true" format:"uri" doc:"Their picture's URL, or null: none." example:"https://harbingerusercontent.com/avatars/019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9c.webp"`
-	Role      string    `json:"role" enum:"maintainer,member" doc:"Their role in the team: a maintainer changes it and chooses who's in it." example:"member"`
-	AddedAt   time.Time `json:"added_at" doc:"When they were added to the team, in UTC." example:"2026-12-08T09:30:00Z"`
+	ID        typeid.UserID `json:"id" doc:"Their user ID: their ID in the team's paths, as in the workspace's."`
+	Name      *string       `json:"name" nullable:"true" doc:"Their name, once they've given one." example:"Ada Lovelace"`
+	Email     string        `json:"email" doc:"Their primary address." example:"ada@example.com"`
+	AvatarURL *string       `json:"avatar_url" nullable:"true" format:"uri" doc:"Their picture's URL, or null: none." example:"https://harbingerusercontent.com/avatars/avatar_01kc54x3swfmn9p7jcbnq7z2mw.webp"`
+	Role      string        `json:"role" enum:"maintainer,member" doc:"Their role in the team: a maintainer changes it and chooses who's in it." example:"member"`
+	AddedAt   time.Time     `json:"added_at" doc:"When they were added to the team, in UTC." example:"2026-12-08T09:30:00Z"`
 }
 
 // TeamPath is the path of an operation on one team: exported, so Huma reads it where it is embedded.
 type TeamPath struct {
 	httpapi.InWorkspace
-	TeamID string `path:"teamId" format:"uuid" doc:"The team's ID." example:"019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9b"`
+	TeamID typeid.TeamID `path:"teamId" doc:"The team's ID."`
 }
 
 // TeamMemberPath is the path of an operation on one of a team's members.
 type TeamMemberPath struct {
 	TeamPath
-	MemberID string `path:"memberId" format:"uuid" doc:"The member's user ID." example:"019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9c"`
+	MemberID typeid.UserID `path:"memberId" doc:"The member's user ID."`
 }
 
 type listTeamsInput struct {
@@ -194,8 +196,8 @@ type listTeamMembersOutput struct {
 type addTeamMemberInput struct {
 	TeamPath
 	Body struct {
-		UserID string `json:"user_id" format:"uuid" doc:"The workspace member to add: their user ID." example:"019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9c"`
-		Role   string `json:"role,omitempty" required:"false" enum:"maintainer,member" default:"member" doc:"Their role in the team: member unless it says." example:"member"`
+		UserID typeid.UserID `json:"user_id" doc:"The workspace member to add: their user ID."`
+		Role   string        `json:"role,omitempty" required:"false" enum:"maintainer,member" default:"member" doc:"Their role in the team: member unless it says." example:"member"`
 	}
 }
 
@@ -230,15 +232,6 @@ func inWorkspace(ctx context.Context) (uuid.UUID, auth.Membership, error) {
 		return user, m, errSignIn
 	}
 	return user, m, nil
-}
-
-// teamID parses a team's ID from its path: anything else names no team, 404.
-func teamID(in TeamPath) (uuid.UUID, error) {
-	id, err := uuid.Parse(in.TeamID)
-	if err != nil {
-		return id, errNoTeam
-	}
-	return id, nil
 }
 
 // maintains reports whether a member with role, who has callerRole in a team (nil: not in it), may change the team's
@@ -340,7 +333,7 @@ func (s *Service) createTeam(ctx context.Context, in *createTeamInput) (*teamOut
 		return nil, err
 	}
 	return &teamOutput{
-		Location: "/workspaces/" + m.Workspace.String() + "/teams/" + team.ID.String(),
+		Location: "/workspaces/" + typeid.WorkspaceID(m.Workspace).String() + "/teams/" + typeid.TeamID(team.ID).String(),
 		Body: toTeam(store.TeamRow{ID: team.ID, Slug: team.Slug, Name: team.Name, Description: team.Description,
 			CreatedAt: team.CreatedAt}),
 	}, nil
@@ -351,10 +344,7 @@ func (s *Service) getTeam(ctx context.Context, in *TeamPath) (*teamOutput, error
 	if err != nil {
 		return nil, err
 	}
-	id, err := teamID(*in)
-	if err != nil {
-		return nil, err
-	}
+	id := in.TeamID.UUID()
 	var team store.TeamRow
 	err = s.onTeam(ctx, user, m, id, func(_ pgx.Tx, _ *store.Queries, t store.TeamRow) error {
 		team = t
@@ -371,10 +361,7 @@ func (s *Service) updateTeam(ctx context.Context, in *updateTeamInput) (*teamOut
 	if err != nil {
 		return nil, err
 	}
-	id, err := teamID(in.TeamPath)
-	if err != nil {
-		return nil, err
-	}
+	id := in.TeamID.UUID()
 	params := store.UpdateTeamParams{ID: id}
 	if in.Body.Name.Sent {
 		name := strings.TrimSpace(in.Body.Name.Value)
@@ -427,10 +414,7 @@ func (s *Service) deleteTeam(ctx context.Context, in *TeamPath) (*struct{}, erro
 	if err != nil {
 		return nil, err
 	}
-	id, err := teamID(*in)
-	if err != nil {
-		return nil, err
-	}
+	id := in.TeamID.UUID()
 	err = s.onTeam(ctx, user, m, id, func(tx pgx.Tx, q *store.Queries, _ store.TeamRow) error {
 		if !can(m.Role, manageTeams) {
 			return errForbidden("delete teams")
@@ -452,10 +436,7 @@ func (s *Service) listTeamMembers(ctx context.Context, in *listTeamMembersInput)
 	if err != nil {
 		return nil, err
 	}
-	id, err := teamID(in.TeamPath)
-	if err != nil {
-		return nil, err
-	}
+	id := in.TeamID.UUID()
 	params := store.TeamMembersParams{TeamID: id, RowLimit: in.Fetch()}
 	var after memberKey
 	if ok, err := in.After(ctx, &after); err != nil {
@@ -497,14 +478,8 @@ func (s *Service) addTeamMember(ctx context.Context, in *addTeamMemberInput) (*t
 	if err != nil {
 		return nil, err
 	}
-	id, err := teamID(in.TeamPath)
-	if err != nil {
-		return nil, err
-	}
-	target, err := uuid.Parse(in.Body.UserID)
-	if err != nil {
-		return nil, invalid("body.user_id", "isn't a member of the workspace")
-	}
+	id := in.TeamID.UUID()
+	target := in.Body.UserID.UUID()
 	role := in.Body.Role
 	if role == "" {
 		role = teamMember
@@ -540,7 +515,7 @@ func (s *Service) addTeamMember(ctx context.Context, in *addTeamMemberInput) (*t
 		return nil, err
 	}
 	return &teamMemberOutput{
-		Location: "/workspaces/" + m.Workspace.String() + "/teams/" + id.String() + "/members/" + target.String(),
+		Location: "/workspaces/" + typeid.WorkspaceID(m.Workspace).String() + "/teams/" + typeid.TeamID(id).String() + "/members/" + typeid.UserID(target).String(),
 		Body:     toTeamMember(row.UserID, row.Role, row.CreatedAt, people),
 	}, nil
 }
@@ -550,14 +525,8 @@ func (s *Service) updateTeamMember(ctx context.Context, in *updateTeamMemberInpu
 	if err != nil {
 		return nil, err
 	}
-	id, err := teamID(in.TeamPath)
-	if err != nil {
-		return nil, err
-	}
-	target, err := uuid.Parse(in.MemberID)
-	if err != nil {
-		return nil, errNoTeamMember
-	}
+	id := in.TeamID.UUID()
+	target := in.MemberID.UUID()
 	var row store.SetTeamRoleRow
 	err = s.onTeam(ctx, user, m, id, func(tx pgx.Tx, q *store.Queries, team store.TeamRow) error {
 		current, err := q.TeamMember(ctx, store.TeamMemberParams{TeamID: id, UserID: target})
@@ -592,14 +561,8 @@ func (s *Service) deleteTeamMember(ctx context.Context, in *TeamMemberPath) (*st
 	if err != nil {
 		return nil, err
 	}
-	id, err := teamID(in.TeamPath)
-	if err != nil {
-		return nil, err
-	}
-	target, err := uuid.Parse(in.MemberID)
-	if err != nil {
-		return nil, errNoTeamMember
-	}
+	id := in.TeamID.UUID()
+	target := in.MemberID.UUID()
 	err = s.onTeam(ctx, user, m, id, func(tx pgx.Tx, q *store.Queries, team store.TeamRow) error {
 		if target != user && !maintains(m.Role, team.CallerRole) {
 			// Whether they're in it or not: someone who may not choose who's in a team learns no more by asking.
@@ -623,14 +586,14 @@ func (s *Service) deleteTeamMember(ctx context.Context, in *TeamMemberPath) (*st
 
 // toTeam is a team as the API shows it.
 func toTeam(r store.TeamRow) Team {
-	return Team{ID: r.ID.String(), Slug: r.Slug, Name: r.Name, Description: r.Description,
+	return Team{ID: typeid.TeamID(r.ID), Slug: r.Slug, Name: r.Name, Description: r.Description,
 		MemberCount: r.MemberCount, Role: r.CallerRole, CreatedAt: r.CreatedAt.UTC()}
 }
 
 // toTeamMember is someone in a team as the API shows them, with what identity says of them.
 func toTeamMember(user uuid.UUID, role string, added time.Time, people map[uuid.UUID]client.Person) TeamMember {
 	p := people[user]
-	return TeamMember{ID: user.String(), Name: p.Name, Email: p.Email, AvatarURL: p.AvatarURL, Role: role,
+	return TeamMember{ID: typeid.UserID(user), Name: p.Name, Email: p.Email, AvatarURL: p.AvatarURL, Role: role,
 		AddedAt: added.UTC()}
 }
 

@@ -21,6 +21,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/scope"
 	"github.com/flagon-io/harbinger/internal/seed"
 	"github.com/flagon-io/harbinger/internal/server"
+	"github.com/flagon-io/harbinger/internal/typeid"
 	"github.com/flagon-io/harbinger/services/identity"
 	"github.com/flagon-io/harbinger/services/tenants"
 )
@@ -55,7 +56,7 @@ func (c withApps) Authenticate(ctx context.Context, secret string) (auth.Princip
 	if !ok {
 		return c.identity.Authenticate(ctx, secret)
 	}
-	id, err := uuid.Parse(user)
+	id, err := typeid.Parse[typeid.UserID](user)
 	if err != nil {
 		return c.apps.Authenticate(ctx, secret)
 	}
@@ -65,7 +66,7 @@ func (c withApps) Authenticate(ctx context.Context, secret string) (auth.Princip
 			scopes = append(scopes, s.Name)
 		}
 	}
-	return auth.Principal{User: id, Kind: credential.OAuthAccessToken, CredentialID: uuid.NewV7(), Scopes: scopes,
+	return auth.Principal{User: id.UUID(), Kind: credential.OAuthAccessToken, CredentialID: uuid.NewV7(), Scopes: scopes,
 		Resource: auth.ResourceAPI, AllWorkspaces: true}, nil
 }
 
@@ -108,7 +109,7 @@ func newPlatformAPIWith(t *testing.T, remote []string) *platformAPI {
 
 // person is someone seeded as identity and tenants seed accounts, signed in by their password.
 type person struct {
-	ID    uuid.UUID
+	ID    typeid.UserID
 	Email string
 	Token string
 }
@@ -116,7 +117,7 @@ type person struct {
 // workspace is a fresh workspace to seed people into, its slug unused by any other test or run.
 func workspace(name string) seed.Workspace {
 	id := uuid.NewV7()
-	return seed.Workspace{ID: id, Name: name, Slug: strings.ToLower(name) + "-" + strings.ReplaceAll(id.String()[24:], "-", "")}
+	return seed.Workspace{ID: typeid.WorkspaceID(id), Name: name, Slug: strings.ToLower(name) + "-" + strings.ReplaceAll(id.String()[24:], "-", "")}
 }
 
 // seedPeople seeds accounts by name into their workspaces, as `harbinger seed` would, and signs each in.
@@ -125,7 +126,7 @@ func (a *platformAPI) seedPeople(t *testing.T, accounts map[string][]seed.Member
 	p := a.p
 	var list []seed.Account
 	for name, memberships := range accounts {
-		list = append(list, seed.Account{ID: uuid.NewV7(), Name: name, Password: "a-test-password-of-length",
+		list = append(list, seed.Account{ID: typeid.UserID(uuid.NewV7()), Name: name, Password: "a-test-password-of-length",
 			Email: strings.ToLower(name) + "-" + uuid.NewV7().String() + "@example.test", Memberships: memberships})
 	}
 	if err := p.identity.Seed(t.Context(), seed.Reset, list); err != nil {
@@ -196,7 +197,7 @@ func members(t *testing.T, a *platformAPI, token string, w seed.Workspace) []ten
 // and signs them in.
 func (a *platformAPI) seedAccount(t *testing.T, name, email string) person {
 	t.Helper()
-	acc := seed.Account{ID: uuid.NewV7(), Name: name, Email: email, Password: "a-test-password-of-length"}
+	acc := seed.Account{ID: typeid.UserID(uuid.NewV7()), Name: name, Email: email, Password: "a-test-password-of-length"}
 	if err := a.p.identity.Seed(t.Context(), seed.Reset, []seed.Account{acc}); err != nil {
 		t.Fatal(err)
 	}

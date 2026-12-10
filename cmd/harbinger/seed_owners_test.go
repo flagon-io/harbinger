@@ -14,6 +14,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/config"
 	"github.com/flagon-io/harbinger/internal/database"
 	"github.com/flagon-io/harbinger/internal/seed"
+	"github.com/flagon-io/harbinger/internal/typeid"
 	"github.com/flagon-io/harbinger/services/tenants"
 )
 
@@ -50,7 +51,7 @@ func (a *platformAPI) accountState(t *testing.T, user uuid.UUID) accountState {
 func (a *platformAPI) roles(t *testing.T, w seed.Workspace) []string {
 	t.Helper()
 	var out []string
-	err := database.InTenant(t.Context(), a.db, w.ID, func(tx pgx.Tx) error {
+	err := database.InTenant(t.Context(), a.db, w.ID.UUID(), func(tx pgx.Tx) error {
 		rows, err := tx.Query(t.Context(), `SELECT user_id::text || ':' || role FROM tenants.memberships ORDER BY 1`)
 		if err != nil {
 			return err
@@ -76,7 +77,7 @@ type ownerInvitation struct {
 func (a *platformAPI) workspaceInvitations(t *testing.T, w seed.Workspace) []ownerInvitation {
 	t.Helper()
 	var out []ownerInvitation
-	err := database.InTenant(t.Context(), a.db, w.ID, func(tx pgx.Tx) error {
+	err := database.InTenant(t.Context(), a.db, w.ID.UUID(), func(tx pgx.Tx) error {
 		rows, err := tx.Query(t.Context(), `SELECT coalesce(email, ''), role, invited_by, sent_at, expires_at
 			FROM tenants.invitations WHERE tenant_id = $1 ORDER BY id`, w.ID)
 		if err != nil {
@@ -100,9 +101,9 @@ func TestSeedRealOwners(t *testing.T) {
 	t.Parallel()
 	a := newPlatformAPI(t)
 	ours, other := workspace("Ours"), workspace("Other")
-	inviter := seed.Account{ID: uuid.NewV7(), Name: "Inviter", Email: address("inviter"),
+	inviter := seed.Account{ID: typeid.UserID(uuid.NewV7()), Name: "Inviter", Email: address("inviter"),
 		Password: "a-test-password-of-length", Memberships: []seed.Membership{{Workspace: ours, Role: auth.RoleOwner}}}
-	theirs := seed.Account{ID: uuid.NewV7(), Name: "Theirs", Email: address("theirs"),
+	theirs := seed.Account{ID: typeid.UserID(uuid.NewV7()), Name: "Theirs", Email: address("theirs"),
 		Password: "a-test-password-of-length", Memberships: []seed.Membership{{Workspace: other, Role: auth.RoleOwner}}}
 	accounts := []seed.Account{inviter, theirs}
 	own := a.seedAccount(t, "Real", address("real"))
@@ -119,22 +120,22 @@ func TestSeedRealOwners(t *testing.T) {
 		}
 	}
 
-	before := a.accountState(t, own.ID)
+	before := a.accountState(t, own.ID.UUID())
 	run(seed.Missing)
 	invited := a.workspaceInvitations(t, ours)
 	if len(invited) != 1 || invited[0].Email != later || invited[0].Role != "owner" ||
-		invited[0].InvitedBy != inviter.ID {
+		invited[0].InvitedBy != inviter.ID.UUID() {
 		t.Fatalf("our invitations: %+v, want one to own it, to the address with no account, from its seeded owner",
 			invited)
 	}
 	if owners.Owners != 1 || owners.Invited != 1 {
 		t.Errorf("counted %d owners, %d invited: want 1 and 1", owners.Owners, owners.Invited)
 	}
-	want := []string{inviter.ID.String() + ":owner", own.ID.String() + ":owner"}
+	want := []string{inviter.ID.UUID().String() + ":owner", own.ID.UUID().String() + ":owner"}
 	slices.Sort(want)
 	for i, mode := range []seed.Mode{seed.Missing, seed.Reset, seed.Missing, seed.Reset} {
 		if i == 1 || i == 3 { // demoted, and someone else added: reset puts it back, but keeps the real owner
-			a.setRole(t, ours, own.ID, auth.RoleMember)
+			a.setRole(t, ours, own.ID.UUID(), auth.RoleMember)
 		}
 		run(mode)
 		if got := a.roles(t, ours); !slices.Equal(got, want) {
@@ -143,17 +144,17 @@ func TestSeedRealOwners(t *testing.T) {
 		if got := a.workspaceInvitations(t, ours); !slices.EqualFunc(got, invited, sameInvitation) {
 			t.Errorf("run %d (%s): our invitations %+v, want the one there was, as it was", i+2, mode, got)
 		}
-		if got := a.accountState(t, own.ID); got != before {
+		if got := a.accountState(t, own.ID.UUID()); got != before {
 			t.Errorf("run %d (%s): their account %+v, want it untouched: %+v", i+2, mode, got, before)
 		}
 	}
 	rec := a.do(own.Token, http.MethodGet, "/workspaces", "")
 	var list []tenants.Workspace
 	decodeJSON(t, rec, &list)
-	if rec.Code != http.StatusOK || len(list) != 1 || list[0].ID != ours.ID.String() || list[0].Role != auth.RoleOwner {
+	if rec.Code != http.StatusOK || len(list) != 1 || list[0].ID != ours.ID || list[0].Role != auth.RoleOwner {
 		t.Errorf("their own session, after seeding: %d %+v, want it working, an owner of ours alone", rec.Code, list)
 	}
-	if got := a.roles(t, other); !slices.Equal(got, []string{theirs.ID.String() + ":owner"}) {
+	if got := a.roles(t, other); !slices.Equal(got, []string{theirs.ID.UUID().String() + ":owner"}) {
 		t.Errorf("the other workspace has %v, want its seeded owner alone", got)
 	}
 	if got := a.workspaceInvitations(t, other); len(got) != 0 {
@@ -163,7 +164,7 @@ func TestSeedRealOwners(t *testing.T) {
 	// The invited address signs up: the next run makes them an owner, their invitation gone.
 	signedUp := a.seedAccount(t, "Later", later)
 	run(seed.Missing)
-	want = append(want, signedUp.ID.String()+":owner")
+	want = append(want, signedUp.ID.UUID().String()+":owner")
 	slices.Sort(want)
 	if got := a.roles(t, ours); !slices.Equal(got, want) {
 		t.Errorf("once they've signed up, ours has %v, want %v", got, want)
@@ -174,14 +175,14 @@ func TestSeedRealOwners(t *testing.T) {
 	if owners.Owners != 2 || owners.Invited != 0 {
 		t.Errorf("counted %d owners, %d invited: want 2 and 0", owners.Owners, owners.Invited)
 	}
-	if got := a.roles(t, other); !slices.Equal(got, []string{theirs.ID.String() + ":owner"}) {
+	if got := a.roles(t, other); !slices.Equal(got, []string{theirs.ID.UUID().String() + ":owner"}) {
 		t.Errorf("the other workspace has %v, want its seeded owner alone", got)
 	}
 }
 
 func (a *platformAPI) setRole(t *testing.T, w seed.Workspace, user uuid.UUID, role auth.Role) {
 	t.Helper()
-	err := database.InTenant(t.Context(), a.db, w.ID, func(tx pgx.Tx) error {
+	err := database.InTenant(t.Context(), a.db, w.ID.UUID(), func(tx pgx.Tx) error {
 		if _, err := tx.Exec(t.Context(), `UPDATE tenants.memberships SET role = $1 WHERE user_id = $2`, role,
 			user); err != nil {
 			return err
@@ -201,9 +202,9 @@ func TestSeedRealOwnersRefusesAWorkspaceNotSeeded(t *testing.T) {
 	t.Parallel()
 	a := newPlatformAPI(t)
 	ours, elsewhere := workspace("Ours"), workspace("Elsewhere")
-	owner := seed.Account{ID: uuid.NewV7(), Name: "Owner", Email: address("owner"), Password: "a-test-password-of-length",
+	owner := seed.Account{ID: typeid.UserID(uuid.NewV7()), Name: "Owner", Email: address("owner"), Password: "a-test-password-of-length",
 		Memberships: []seed.Membership{{Workspace: ours, Role: auth.RoleOwner}}}
-	member := seed.Account{ID: uuid.NewV7(), Name: "Member", Email: address("member"),
+	member := seed.Account{ID: typeid.UserID(uuid.NewV7()), Name: "Member", Email: address("member"),
 		Password: "a-test-password-of-length", Memberships: []seed.Membership{{Workspace: ours, Role: auth.RoleMember}}}
 	for name, owners := range map[string]seed.Owners{
 		"a workspace not seeded": {Workspace: elsewhere, InvitedBy: owner, Emails: []string{address("real")}},

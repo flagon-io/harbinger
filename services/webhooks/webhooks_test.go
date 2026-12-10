@@ -33,6 +33,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/migrate"
 	"github.com/flagon-io/harbinger/internal/securitylog"
 	"github.com/flagon-io/harbinger/internal/tenancy"
+	"github.com/flagon-io/harbinger/internal/typeid"
 	"github.com/flagon-io/harbinger/services/webhooks"
 )
 
@@ -154,7 +155,7 @@ func (a *api) doWith(workspace uuid.UUID, role auth.Role, method, path, body str
 	headers http.Header) *httptest.ResponseRecorder {
 	a.t.Helper()
 	if strings.HasPrefix(path, "/webhooks") {
-		path = "/workspaces/" + workspace.String() + path
+		path = "/workspaces/" + typeid.WorkspaceID(workspace).String() + path
 	}
 	var reader io.Reader
 	if body != "" {
@@ -185,7 +186,7 @@ func (a *api) create(workspace uuid.UUID, body string) created {
 	}
 	var c created
 	decode(a.t, rec, &c)
-	if want := "/workspaces/" + workspace.String() + "/webhooks/" + c.ID; rec.Header().Get("Location") != want {
+	if want := "/workspaces/" + typeid.WorkspaceID(workspace).String() + "/webhooks/" + c.ID.String(); rec.Header().Get("Location") != want {
 		a.t.Errorf("Location %q, want %s", rec.Header().Get("Location"), want)
 	}
 	return c
@@ -246,7 +247,7 @@ func TestWebhooks(t *testing.T) {
 		t.Errorf("created %+v", hook)
 	}
 
-	rec := a.do(ws, auth.RoleAdmin, http.MethodGet, "/webhooks/"+hook.ID, "")
+	rec := a.do(ws, auth.RoleAdmin, http.MethodGet, "/webhooks/"+hook.ID.String(), "")
 	var got webhooks.Webhook
 	decode(t, rec, &got)
 	if rec.Code != http.StatusOK || got.ID != hook.ID || got.SecretHint != hook.SecretHint ||
@@ -261,31 +262,31 @@ func TestWebhooks(t *testing.T) {
 		t.Errorf("list %+v", list)
 	}
 
-	rec = a.do(ws, auth.RoleAdmin, http.MethodPatch, "/webhooks/"+hook.ID,
+	rec = a.do(ws, auth.RoleAdmin, http.MethodPatch, "/webhooks/"+hook.ID.String(),
 		`{"url":"https://hooks.example.com/c","description":null,"active":false}`)
 	decode(t, rec, &got)
 	if rec.Code != http.StatusOK || got.URL != "https://hooks.example.com/c" || got.Description != "" || got.Active {
 		t.Errorf("PATCH: %d %s", rec.Code, rec.Body)
 	}
 	// Switched off, its pending ping failed unsent, and pinging it is refused.
-	if d := a.deliveries(ws, hook.ID); len(d) != 1 || d[0].State != "failed" || d[0].AttemptCount != 0 {
+	if d := a.deliveries(ws, hook.ID.String()); len(d) != 1 || d[0].State != "failed" || d[0].AttemptCount != 0 {
 		t.Errorf("deliveries once switched off: %+v", d)
 	}
 	if a.send() != 0 || len(a.recv.requests()) != 0 {
 		t.Error("an inactive webhook was sent something")
 	}
-	if rec := a.do(ws, auth.RoleAdmin, http.MethodPost, "/webhooks/"+hook.ID+"/pings", ""); rec.Code !=
+	if rec := a.do(ws, auth.RoleAdmin, http.MethodPost, "/webhooks/"+hook.ID.String()+"/pings", ""); rec.Code !=
 		http.StatusUnprocessableEntity {
 		t.Errorf("pinging an inactive webhook: %d", rec.Code)
 	}
 
 	for range 2 {
-		if rec := a.do(ws, auth.RoleAdmin, http.MethodDelete, "/webhooks/"+hook.ID, ""); rec.Code !=
+		if rec := a.do(ws, auth.RoleAdmin, http.MethodDelete, "/webhooks/"+hook.ID.String(), ""); rec.Code !=
 			http.StatusNoContent {
 			t.Errorf("DELETE: %d", rec.Code)
 		}
 	}
-	if rec := a.do(ws, auth.RoleAdmin, http.MethodGet, "/webhooks/"+hook.ID, ""); rec.Code != http.StatusNotFound {
+	if rec := a.do(ws, auth.RoleAdmin, http.MethodGet, "/webhooks/"+hook.ID.String(), ""); rec.Code != http.StatusNotFound {
 		t.Errorf("GET after DELETE: %d", rec.Code)
 	}
 
@@ -300,8 +301,8 @@ func TestWebhooks(t *testing.T) {
 		actions, err = pgx.CollectRows(rows, pgx.RowTo[string])
 		return err
 	})
-	want := []string{securitylog.WebhookCreated + " " + hook.ID, securitylog.WebhookCreated + " " + second.ID,
-		securitylog.WebhookUpdated + " " + hook.ID, securitylog.WebhookDeleted + " " + hook.ID}
+	want := []string{securitylog.WebhookCreated + " " + hook.ID.UUID().String(), securitylog.WebhookCreated + " " + second.ID.UUID().String(),
+		securitylog.WebhookUpdated + " " + hook.ID.UUID().String(), securitylog.WebhookDeleted + " " + hook.ID.UUID().String()}
 	if err != nil || !slices.Equal(actions, want) {
 		t.Errorf("security log %v, %v, want %v", actions, err, want)
 	}
@@ -316,12 +317,12 @@ func TestMembersDontManageWebhooks(t *testing.T) {
 	for _, op := range []struct{ method, path, body string }{
 		{http.MethodGet, "/webhooks", ""},
 		{http.MethodPost, "/webhooks", `{"url":"https://hooks.example.com/b"}`},
-		{http.MethodGet, "/webhooks/" + hook.ID, ""},
-		{http.MethodPatch, "/webhooks/" + hook.ID, `{"active":false}`},
-		{http.MethodDelete, "/webhooks/" + hook.ID, ""},
-		{http.MethodPost, "/webhooks/" + hook.ID + "/secrets", ""},
-		{http.MethodPost, "/webhooks/" + hook.ID + "/pings", ""},
-		{http.MethodGet, "/webhooks/" + hook.ID + "/deliveries", ""},
+		{http.MethodGet, "/webhooks/" + hook.ID.String(), ""},
+		{http.MethodPatch, "/webhooks/" + hook.ID.String(), `{"active":false}`},
+		{http.MethodDelete, "/webhooks/" + hook.ID.String(), ""},
+		{http.MethodPost, "/webhooks/" + hook.ID.String() + "/secrets", ""},
+		{http.MethodPost, "/webhooks/" + hook.ID.String() + "/pings", ""},
+		{http.MethodGet, "/webhooks/" + hook.ID.String() + "/deliveries", ""},
 	} {
 		if rec := a.do(ws, auth.RoleMember, op.method, op.path, op.body); rec.Code != http.StatusForbidden {
 			t.Errorf("a member's %s %s: %d %s", op.method, op.path, rec.Code, rec.Body)
@@ -336,18 +337,18 @@ func TestAnotherWorkspacesWebhooksAreNotFound(t *testing.T) {
 	acme, globex := databasetest.NewTenant(), databasetest.NewTenant()
 	a := newAPI(t, acme, globex)
 	hook := a.create(acme, `{"url":"https://hooks.example.com/a"}`)
-	ping := a.deliveries(acme, hook.ID)[0]
-	missing, missingDelivery := uuid.NewV7().String(), uuid.NewV7().String()
+	ping := a.deliveries(acme, hook.ID.String())[0]
+	missing, missingDelivery := typeid.WebhookID(uuid.NewV7()).String(), typeid.DeliveryID(uuid.NewV7()).String()
 	for _, op := range []struct{ method, path, missing, body string }{
-		{http.MethodGet, "/webhooks/" + hook.ID, "/webhooks/" + missing, ""},
-		{http.MethodPatch, "/webhooks/" + hook.ID, "/webhooks/" + missing, `{"active":false}`},
-		{http.MethodPost, "/webhooks/" + hook.ID + "/secrets", "/webhooks/" + missing + "/secrets", ""},
-		{http.MethodPost, "/webhooks/" + hook.ID + "/pings", "/webhooks/" + missing + "/pings", ""},
-		{http.MethodGet, "/webhooks/" + hook.ID + "/deliveries", "/webhooks/" + missing + "/deliveries", ""},
-		{http.MethodGet, "/webhooks/" + hook.ID + "/deliveries/" + ping.ID,
-			"/webhooks/" + hook.ID + "/deliveries/" + missingDelivery, ""},
-		{http.MethodPost, "/webhooks/" + hook.ID + "/deliveries/" + ping.ID + "/redeliveries",
-			"/webhooks/" + hook.ID + "/deliveries/" + missingDelivery + "/redeliveries", ""},
+		{http.MethodGet, "/webhooks/" + hook.ID.String(), "/webhooks/" + missing, ""},
+		{http.MethodPatch, "/webhooks/" + hook.ID.String(), "/webhooks/" + missing, `{"active":false}`},
+		{http.MethodPost, "/webhooks/" + hook.ID.String() + "/secrets", "/webhooks/" + missing + "/secrets", ""},
+		{http.MethodPost, "/webhooks/" + hook.ID.String() + "/pings", "/webhooks/" + missing + "/pings", ""},
+		{http.MethodGet, "/webhooks/" + hook.ID.String() + "/deliveries", "/webhooks/" + missing + "/deliveries", ""},
+		{http.MethodGet, "/webhooks/" + hook.ID.String() + "/deliveries/" + ping.ID.String(),
+			"/webhooks/" + hook.ID.String() + "/deliveries/" + missingDelivery, ""},
+		{http.MethodPost, "/webhooks/" + hook.ID.String() + "/deliveries/" + ping.ID.String() + "/redeliveries",
+			"/webhooks/" + hook.ID.String() + "/deliveries/" + missingDelivery + "/redeliveries", ""},
 	} {
 		rec := a.do(globex, auth.RoleOwner, op.method, op.path, op.body)
 		gone := a.do(globex, auth.RoleOwner, op.method, op.missing, op.body)
@@ -356,7 +357,7 @@ func TestAnotherWorkspacesWebhooksAreNotFound(t *testing.T) {
 				gone.Code)
 		}
 	}
-	if rec := a.do(globex, auth.RoleOwner, http.MethodDelete, "/webhooks/"+hook.ID, ""); rec.Code !=
+	if rec := a.do(globex, auth.RoleOwner, http.MethodDelete, "/webhooks/"+hook.ID.String(), ""); rec.Code !=
 		http.StatusNoContent {
 		t.Errorf("DELETE another workspace's: %d", rec.Code)
 	}
@@ -367,11 +368,11 @@ func TestAnotherWorkspacesWebhooksAreNotFound(t *testing.T) {
 	}
 	// Still there, unchanged, for its own.
 	var got webhooks.Webhook
-	decode(t, a.do(acme, auth.RoleOwner, http.MethodGet, "/webhooks/"+hook.ID, ""), &got)
+	decode(t, a.do(acme, auth.RoleOwner, http.MethodGet, "/webhooks/"+hook.ID.String(), ""), &got)
 	if !got.Active || got.SecretHint != hook.SecretHint {
 		t.Errorf("acme's webhook after globex's tries: %+v", got)
 	}
-	if d := a.deliveries(acme, hook.ID); len(d) != 1 {
+	if d := a.deliveries(acme, hook.ID.String()); len(d) != 1 {
 		t.Errorf("acme's deliveries after globex's tries: %+v", d)
 	}
 }
@@ -394,7 +395,7 @@ func TestURLsRefused(t *testing.T) {
 		}
 	}
 	hook := a.create(ws, `{"url":"https://hooks.example.com/a"}`)
-	if rec := a.do(ws, auth.RoleOwner, http.MethodPatch, "/webhooks/"+hook.ID, `{"url":"https://10.0.0.1/a"}`); rec.Code !=
+	if rec := a.do(ws, auth.RoleOwner, http.MethodPatch, "/webhooks/"+hook.ID.String(), `{"url":"https://10.0.0.1/a"}`); rec.Code !=
 		http.StatusUnprocessableEntity {
 		t.Errorf("changing to a private address: %d", rec.Code)
 	}
@@ -463,14 +464,14 @@ func TestPingDelivered(t *testing.T) {
 	ts, _ := strconv.ParseInt(r.header.Get("webhook-timestamp"), 10, 64)
 	if r.url != "https://hooks.example.com/in" || r.header.Get("Content-Type") != "application/json" ||
 		r.header.Get("User-Agent") != webhooks.UserAgent || !verify(r, hook.Secret) ||
-		ts != a.clock.now().Unix() || body.Type != "ping" || body.Data.WebhookID != hook.ID ||
-		body.Data.WorkspaceID != ws.String() {
+		ts != a.clock.now().Unix() || body.Type != "ping" || body.Data.WebhookID != hook.ID.String() ||
+		body.Data.WorkspaceID != typeid.WorkspaceID(ws).String() {
 		t.Errorf("the ping: %s %v %s", r.url, r.header, r.body)
 	}
 
-	d := a.deliveries(ws, hook.ID)
+	d := a.deliveries(ws, hook.ID.String())
 	if len(d) != 1 || d[0].State != "succeeded" || d[0].AttemptCount != 1 || d[0].NextAttemptAt != nil ||
-		d[0].EventID != r.header.Get("webhook-id") || d[0].RequestBody != string(r.body) || d[0].LastAttempt == nil {
+		d[0].EventID.String() != r.header.Get("webhook-id") || d[0].RequestBody != string(r.body) || d[0].LastAttempt == nil {
 		t.Fatalf("its delivery: %+v", d)
 	}
 	last := d[0].LastAttempt
@@ -484,7 +485,7 @@ func TestPingDelivered(t *testing.T) {
 	}
 
 	// Asked for again, it's a new delivery of the same event, with the same webhook-id.
-	rec := a.do(ws, auth.RoleAdmin, http.MethodPost, "/webhooks/"+hook.ID+"/deliveries/"+d[0].ID+"/redeliveries", "")
+	rec := a.do(ws, auth.RoleAdmin, http.MethodPost, "/webhooks/"+hook.ID.String()+"/deliveries/"+d[0].ID.String()+"/redeliveries", "")
 	var again webhooks.Delivery
 	decode(t, rec, &again)
 	if rec.Code != http.StatusCreated || again.ID == d[0].ID || again.EventID != d[0].EventID ||
@@ -498,7 +499,7 @@ func TestPingDelivered(t *testing.T) {
 	}
 
 	// Its attempts, in full.
-	rec = a.do(ws, auth.RoleAdmin, http.MethodGet, "/webhooks/"+hook.ID+"/deliveries/"+again.ID, "")
+	rec = a.do(ws, auth.RoleAdmin, http.MethodGet, "/webhooks/"+hook.ID.String()+"/deliveries/"+again.ID.String(), "")
 	var full webhooks.DeliveryWithAttempts
 	decode(t, rec, &full)
 	if rec.Code != http.StatusOK || len(full.Attempts) != 1 || full.State != "succeeded" {
@@ -520,7 +521,7 @@ func TestRetrySchedule(t *testing.T) {
 		if n := a.send(); n != 1 {
 			t.Fatalf("attempt %d: claimed %d", i+1, n)
 		}
-		d := a.deliveries(ws, hook.ID)[0]
+		d := a.deliveries(ws, hook.ID.String())[0]
 		if d.AttemptCount != i+1 || d.LastAttempt.Outcome != "failed" || *d.LastAttempt.ResponseStatus != 307 {
 			t.Fatalf("after attempt %d: %+v", i+1, d)
 		}
@@ -574,7 +575,7 @@ func TestGuardedAtEachAttempt(t *testing.T) {
 	if n, err := guarded.SendDue(t.Context()); n != 1 || err != nil {
 		t.Fatalf("SendDue: %d, %v", n, err)
 	}
-	d := a.deliveries(ws, hook.ID)[0]
+	d := a.deliveries(ws, hook.ID.String())[0]
 	if d.State != "pending" || d.LastAttempt == nil || d.LastAttempt.ResponseStatus != nil ||
 		d.LastAttempt.Error == nil || !strings.Contains(*d.LastAttempt.Error, "public internet") {
 		t.Errorf("an attempt at a private address: %+v %+v", d, d.LastAttempt)
@@ -591,7 +592,7 @@ func TestRotation(t *testing.T) {
 	a.send() // the ping, by the first secret
 	rotate := func() (string, *time.Time) {
 		t.Helper()
-		rec := a.do(ws, auth.RoleOwner, http.MethodPost, "/webhooks/"+hook.ID+"/secrets", "")
+		rec := a.do(ws, auth.RoleOwner, http.MethodPost, "/webhooks/"+hook.ID.String()+"/secrets", "")
 		var out struct {
 			Secret                  string     `json:"secret"`
 			PreviousSecretExpiresAt *time.Time `json:"previous_secret_expires_at"`
@@ -605,7 +606,7 @@ func TestRotation(t *testing.T) {
 	}
 	ping := func() received {
 		t.Helper()
-		if rec := a.do(ws, auth.RoleOwner, http.MethodPost, "/webhooks/"+hook.ID+"/pings", ""); rec.Code !=
+		if rec := a.do(ws, auth.RoleOwner, http.MethodPost, "/webhooks/"+hook.ID.String()+"/pings", ""); rec.Code !=
 			http.StatusCreated {
 			t.Fatalf("ping: %d %s", rec.Code, rec.Body)
 		}
@@ -624,7 +625,7 @@ func TestRotation(t *testing.T) {
 		t.Errorf("while rotating: %v", r.header.Get("webhook-signature"))
 	}
 	var got webhooks.Webhook
-	decode(t, a.do(ws, auth.RoleOwner, http.MethodGet, "/webhooks/"+hook.ID, ""), &got)
+	decode(t, a.do(ws, auth.RoleOwner, http.MethodGet, "/webhooks/"+hook.ID.String(), ""), &got)
 	if got.SecretHint != "whsec_…"+second[len(second)-4:] || got.PreviousSecretExpiresAt == nil {
 		t.Errorf("the webhook while rotating: %+v", got)
 	}
@@ -670,7 +671,7 @@ func TestWorkersShareTheWork(t *testing.T) {
 	hook := a.create(ws, `{"url":"https://hooks.example.com/in"}`)
 	const pings = 40
 	for range pings {
-		if rec := a.do(ws, auth.RoleOwner, http.MethodPost, "/webhooks/"+hook.ID+"/pings", ""); rec.Code !=
+		if rec := a.do(ws, auth.RoleOwner, http.MethodPost, "/webhooks/"+hook.ID.String()+"/pings", ""); rec.Code !=
 			http.StatusCreated {
 			t.Fatalf("ping: %d", rec.Code)
 		}

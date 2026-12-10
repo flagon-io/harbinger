@@ -3,6 +3,7 @@ import { headers } from "next/headers";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
+import { idPrefixes, isTypeId } from "@harbinger/config/typeid";
 import { CopyButton } from "@harbinger/ui/components/copy-button";
 import { LocalTime } from "@harbinger/ui/components/local-time";
 import { SettingsSection } from "@harbinger/ui/components/settings-section";
@@ -22,7 +23,7 @@ import {
   installLink,
   oauthScopes,
 } from "@/lib/apps";
-import { signedOut } from "@/lib/result";
+import { noSuch, signedOut } from "@/lib/result";
 import { lastUsed } from "@/lib/tokens";
 
 import { DeleteApp, PublishDraft } from "./app-actions";
@@ -31,7 +32,8 @@ import { appSections } from "./app-sections";
 import { ClientSecrets } from "./client-secrets";
 
 /** One of a workspace's apps (GET /apps/{appId}), which the API knows by its ID alone. */
-export const getApp = (id: string) => api<App>("GET", `/apps/${encodeURIComponent(id)}`);
+export const getApp = (id: string) =>
+  isTypeId(idPrefixes.app, id) ? api<App>("GET", `/apps/${encodeURIComponent(id)}`) : Promise.resolve(noSuch<App>());
 
 /**
  * An app's own page, for its workspace's owners and admins: what it asks for, as its draft has it (the form),

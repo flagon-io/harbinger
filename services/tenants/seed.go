@@ -71,14 +71,14 @@ type realOwners struct {
 // inviter isn't an owner the seed makes there.
 func (s *Service) findOwners(ctx context.Context, owners seed.Owners, accounts []seed.Account,
 	members map[uuid.UUID][]member) (realOwners, error) {
-	r := realOwners{inviter: owners.InvitedBy.ID}
+	r := realOwners{inviter: owners.InvitedBy.ID.UUID()}
 	if len(owners.Emails) == 0 {
 		return r, nil
 	}
-	if _, ok := members[owners.Workspace.ID]; !ok {
+	if _, ok := members[owners.Workspace.ID.UUID()]; !ok {
 		return r, fmt.Errorf("seeding %s's owners: it isn't a seeded workspace", owners.Workspace.Slug)
 	}
-	if !slices.Contains(members[owners.Workspace.ID], member{user: r.inviter, role: auth.RoleOwner}) {
+	if !slices.Contains(members[owners.Workspace.ID.UUID()], member{user: r.inviter, role: auth.RoleOwner}) {
 		return r, fmt.Errorf("seeding %s's owners: the inviter isn't a seeded owner of it", owners.Workspace.Slug)
 	}
 	if s.people == nil {
@@ -86,7 +86,7 @@ func (s *Service) findOwners(ctx context.Context, owners seed.Owners, accounts [
 	}
 	seeded := map[uuid.UUID]bool{}
 	for _, a := range accounts {
-		seeded[a.ID] = true
+		seeded[a.ID.UUID()] = true
 	}
 	for i, email := range owners.Emails {
 		id, err := s.people.PersonByEmail(ctx, email)
@@ -113,10 +113,10 @@ func (s *Service) seed(ctx context.Context, mode seed.Mode, accounts []seed.Acco
 	members := map[uuid.UUID][]member{}
 	for _, a := range accounts {
 		for _, m := range a.Memberships {
-			if _, seen := members[m.Workspace.ID]; !seen {
+			if _, seen := members[m.Workspace.ID.UUID()]; !seen {
 				workspaces = append(workspaces, m.Workspace)
 			}
-			members[m.Workspace.ID] = append(members[m.Workspace.ID], member{user: a.ID, role: m.Role})
+			members[m.Workspace.ID.UUID()] = append(members[m.Workspace.ID.UUID()], member{user: a.ID.UUID(), role: m.Role})
 		}
 	}
 	found, err := s.findOwners(ctx, owners, accounts, members)
@@ -124,8 +124,8 @@ func (s *Service) seed(ctx context.Context, mode seed.Mode, accounts []seed.Acco
 		return realOwners{}, err
 	}
 	for _, w := range workspaces {
-		err := database.InTenant(ctx, s.pool, w.ID, func(tx pgx.Tx) error {
-			if err := seedWorkspace(ctx, tx, mode, w, members[w.ID], found.owners, w.ID == owners.Workspace.ID); err != nil {
+		err := database.InTenant(ctx, s.pool, w.ID.UUID(), func(tx pgx.Tx) error {
+			if err := seedWorkspace(ctx, tx, mode, w, members[w.ID.UUID()], found.owners, w.ID == owners.Workspace.ID); err != nil {
 				return err
 			}
 			if w.ID != owners.Workspace.ID {
@@ -148,10 +148,10 @@ func (s *Service) seed(ctx context.Context, mode seed.Mode, accounts []seed.Acco
 	for _, a := range accounts {
 		keep := make([]uuid.UUID, 0, len(a.Memberships))
 		for _, m := range a.Memberships {
-			keep = append(keep, m.Workspace.ID)
+			keep = append(keep, m.Workspace.ID.UUID())
 		}
-		err := database.AsUser(ctx, s.pool, a.ID, func(tx pgx.Tx) error {
-			return store.New(tx).LeaveWorkspacesExcept(ctx, store.LeaveWorkspacesExceptParams{UserID: a.ID, Keep: keep})
+		err := database.AsUser(ctx, s.pool, a.ID.UUID(), func(tx pgx.Tx) error {
+			return store.New(tx).LeaveWorkspacesExcept(ctx, store.LeaveWorkspacesExceptParams{UserID: a.ID.UUID(), Keep: keep})
 		})
 		if err != nil {
 			return realOwners{}, fmt.Errorf("seeding %s's workspaces: %w", a.Email, err)
@@ -203,7 +203,7 @@ func seedWorkspace(ctx context.Context, tx pgx.Tx, mode seed.Mode, w seed.Worksp
 		return err
 	}
 	if mode == seed.Missing {
-		if err := q.AddSeededWorkspace(ctx, store.AddSeededWorkspaceParams{ID: w.ID, Slug: w.Slug, Name: w.Name}); err != nil {
+		if err := q.AddSeededWorkspace(ctx, store.AddSeededWorkspaceParams{ID: w.ID.UUID(), Slug: w.Slug, Name: w.Name}); err != nil {
 			return err
 		}
 		if err := seedDomain(ctx, q, w); err != nil {
@@ -230,7 +230,7 @@ func seedWorkspace(ctx context.Context, tx pgx.Tx, mode seed.Mode, w seed.Worksp
 	if err := q.ForgetOldSlugs(ctx); err != nil {
 		return err
 	}
-	if err := q.PutSeededWorkspace(ctx, store.PutSeededWorkspaceParams{ID: w.ID, Slug: w.Slug, Name: w.Name}); err != nil {
+	if err := q.PutSeededWorkspace(ctx, store.PutSeededWorkspaceParams{ID: w.ID.UUID(), Slug: w.Slug, Name: w.Name}); err != nil {
 		return err
 	}
 	if err := seedDomain(ctx, q, w); err != nil {
@@ -244,7 +244,7 @@ func seedWorkspace(ctx context.Context, tx pgx.Tx, mode seed.Mode, w seed.Worksp
 	if !theirs {
 		keep = nil
 	}
-	if err := q.DeleteMembers(ctx, store.DeleteMembersParams{TenantID: w.ID, Keep: keep}); err != nil {
+	if err := q.DeleteMembers(ctx, store.DeleteMembersParams{TenantID: w.ID.UUID(), Keep: keep}); err != nil {
 		return err
 	}
 	for _, m := range members {

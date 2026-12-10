@@ -30,6 +30,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/entitlements"
 	"github.com/flagon-io/harbinger/internal/httpapi"
 	"github.com/flagon-io/harbinger/internal/securitylog"
+	"github.com/flagon-io/harbinger/internal/typeid"
 	billingclient "github.com/flagon-io/harbinger/services/billing/client"
 	"github.com/flagon-io/harbinger/services/billing/internal/store"
 	tenantsclient "github.com/flagon-io/harbinger/services/tenants/client"
@@ -306,8 +307,8 @@ func (s *Service) deletePaymentMethod(ctx context.Context, in *paymentMethodInpu
 			return err
 		}
 		// To Free first: refused, the card stays and nothing changes.
-		_, err = s.tenants.MovePlan(ctx, tenantsclient.PlanMove{Workspace: m.Workspace,
-			Plan: string(entitlements.Free), Status: string(entitlements.Active), By: user})
+		_, err = s.tenants.MovePlan(ctx, tenantsclient.PlanMove{Workspace: typeid.WorkspaceID(m.Workspace),
+			Plan: string(entitlements.Free), Status: string(entitlements.Active), By: typeid.UserID(user)})
 		if errors.Is(err, tenantsclient.ErrFreeTaken) {
 			return huma.Error422UnprocessableEntity("Free isn't open to this workspace: one of its owners owns a " +
 				"Free workspace already, and a person can own one. Keep a payment method on file, or delete a workspace.")
@@ -318,8 +319,8 @@ func (s *Service) deletePaymentMethod(ctx context.Context, in *paymentMethodInpu
 		// Then off at the provider. Failing, the workspace goes back to Pay as you go, its card still on file: never
 		// on Free with a card kept.
 		if err := s.provider.Detach(ctx, in.PaymentMethodID); err != nil {
-			if _, back := s.tenants.MovePlan(ctx, tenantsclient.PlanMove{Workspace: m.Workspace,
-				Plan: string(entitlements.PayAsYouGo), Status: string(entitlements.Active), By: user}); back != nil {
+			if _, back := s.tenants.MovePlan(ctx, tenantsclient.PlanMove{Workspace: typeid.WorkspaceID(m.Workspace),
+				Plan: string(entitlements.PayAsYouGo), Status: string(entitlements.Active), By: typeid.UserID(user)}); back != nil {
 				slog.ErrorContext(ctx, "moving a workspace back to Pay as you go", "error", back.Error())
 			}
 			return err
@@ -444,7 +445,7 @@ func (s *Service) onFile(ctx context.Context, ev Event) error {
 				return err
 			}
 		}
-		_, err = s.tenants.MovePlan(ctx, tenantsclient.PlanMove{Workspace: ev.Workspace,
+		_, err = s.tenants.MovePlan(ctx, tenantsclient.PlanMove{Workspace: typeid.WorkspaceID(ev.Workspace),
 			Plan: string(entitlements.PayAsYouGo), Status: string(entitlements.Active)})
 		return err
 	})
@@ -514,7 +515,7 @@ func (s *Service) offFile(ctx context.Context, ev Event) error {
 			Action: securitylog.PaymentMethodRemoved}); err != nil {
 			return err
 		}
-		_, err = s.tenants.MovePlan(ctx, tenantsclient.PlanMove{Workspace: ev.Workspace,
+		_, err = s.tenants.MovePlan(ctx, tenantsclient.PlanMove{Workspace: typeid.WorkspaceID(ev.Workspace),
 			Plan: string(entitlements.Free), Status: string(entitlements.Active), OrPending: true})
 		return err
 	})
@@ -564,11 +565,11 @@ func (s *Service) Internal() http.Handler {
 func (s *Service) forgetEndpoint(w http.ResponseWriter, r *http.Request) {
 	var in billingclient.ForgottenWorkspace
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&in); err != nil ||
-		in.Workspace == uuid.Nil() {
+		in.Workspace.IsZero() {
 		w.WriteHeader(http.StatusBadRequest)
 		return
 	}
-	if err := s.Forget(r.Context(), in.Workspace); err != nil {
+	if err := s.Forget(r.Context(), in.Workspace.UUID()); err != nil {
 		slog.ErrorContext(r.Context(), "forgetting a deleted workspace's billing", "error", err.Error())
 		w.WriteHeader(http.StatusInternalServerError)
 		return

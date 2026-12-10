@@ -18,6 +18,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/databasetest"
 	"github.com/flagon-io/harbinger/internal/securitylog"
 	"github.com/flagon-io/harbinger/internal/server"
+	"github.com/flagon-io/harbinger/internal/typeid"
 	tenantsclient "github.com/flagon-io/harbinger/services/tenants/client"
 )
 
@@ -53,7 +54,7 @@ func (c *consent) codeForAll(user uuid.UUID) string {
 		c.t.Fatalf("POST /authorization-requests: %d %s", rec.Code, rec.Body)
 	}
 	var out Decision
-	rec := c.post(p, "/authorization-requests/"+*req.ID+"/decisions",
+	rec := c.post(p, "/authorization-requests/"+req.ID.String()+"/decisions",
 		map[string]any{"decision": "approve", "workspace_mode": "all"}, &out)
 	u, _ := url.Parse(out.RedirectTo)
 	if rec.Code != http.StatusCreated || u.Query().Get("code") == "" {
@@ -84,7 +85,7 @@ func TestNarrowingAppliesToLiveTokens(t *testing.T) {
 	acme, globex := databasetest.NewTenant(), databasetest.NewTenant()
 	tokens := c.pair(c.token(exchange(c.code(aliceID, nil, acme, globex), nil)))
 	grant := c.grantOf(aliceID)
-	path := "/authorized-apps/" + grant.ID
+	path := "/authorized-apps/" + grant.ID.String()
 	if grant.App.Name != "A coding agent" || grant.App.Host != "agent.example" || grant.App.Verified ||
 		grant.WorkspaceMode != "selected" || len(grant.Workspaces) != 2 ||
 		strings.Join(grant.Scopes, " ") != "user:read workspaces:read" || grant.LastUsedAt != nil {
@@ -114,8 +115,8 @@ func TestNarrowingAppliesToLiveTokens(t *testing.T) {
 		{"nothing", map[string]any{}},
 		{"a scope it doesn't hold", map[string]any{"scopes": []string{"user:read", "workspaces:write"}}},
 		{"no scopes", map[string]any{"scopes": []string{}}},
-		{"a workspace it doesn't reach", map[string]any{"workspaces": []string{acme.String(),
-			databasetest.NewTenant().String()}}},
+		{"a workspace it doesn't reach", map[string]any{"workspaces": []string{typeid.WorkspaceID(acme).String(),
+			typeid.WorkspaceID(databasetest.NewTenant()).String()}}},
 		{"not a workspace", map[string]any{"workspaces": []string{"acme"}}},
 	} {
 		if rec := c.call(http.MethodPatch, alice, path, tc.body, nil); rec.Code != http.StatusUnprocessableEntity {
@@ -136,8 +137,8 @@ func TestNarrowingAppliesToLiveTokens(t *testing.T) {
 		t.Errorf("her live token after narrowing its scopes: %+v %v", p, err)
 	}
 
-	rec = c.call(http.MethodPatch, alice, path, map[string]any{"workspaces": []string{globex.String()}}, &got)
-	if rec.Code != http.StatusOK || !slices.Equal(got.Workspaces, []string{globex.String()}) {
+	rec = c.call(http.MethodPatch, alice, path, map[string]any{"workspaces": []string{typeid.WorkspaceID(globex).String()}}, &got)
+	if rec.Code != http.StatusOK || !slices.Equal(got.Workspaces, []typeid.WorkspaceID{typeid.WorkspaceID(globex)}) {
 		t.Fatalf("narrowing to globex: %d %s", rec.Code, rec.Body)
 	}
 	p, err = c.svc.authenticate(t.Context(), tokens.access)
@@ -173,13 +174,13 @@ func TestNarrowingAppliesToLiveTokens(t *testing.T) {
 	if all.WorkspaceMode != "all" || len(all.Workspaces) != 0 {
 		t.Fatalf("carol's grant to every workspace: %+v", all)
 	}
-	if rec := c.call(http.MethodPatch, carol, "/authorized-apps/"+all.ID,
-		map[string]any{"workspaces": []string{c.outsider.String()}}, nil); rec.Code != http.StatusUnprocessableEntity {
+	if rec := c.call(http.MethodPatch, carol, "/authorized-apps/"+all.ID.String(),
+		map[string]any{"workspaces": []string{typeid.WorkspaceID(c.outsider).String()}}, nil); rec.Code != http.StatusUnprocessableEntity {
 		t.Errorf("narrowing to a workspace she isn't in: %d, want 422", rec.Code)
 	}
-	if rec := c.call(http.MethodPatch, carol, "/authorized-apps/"+all.ID,
-		map[string]any{"workspaces": []string{globex.String()}}, &got); rec.Code != http.StatusOK ||
-		got.WorkspaceMode != "selected" || !slices.Equal(got.Workspaces, []string{globex.String()}) {
+	if rec := c.call(http.MethodPatch, carol, "/authorized-apps/"+all.ID.String(),
+		map[string]any{"workspaces": []string{typeid.WorkspaceID(globex).String()}}, &got); rec.Code != http.StatusOK ||
+		got.WorkspaceMode != "selected" || !slices.Equal(got.Workspaces, []typeid.WorkspaceID{typeid.WorkspaceID(globex)}) {
 		t.Errorf("narrowing every workspace to globex: %d %s", rec.Code, rec.Body)
 	}
 }
@@ -194,7 +195,7 @@ func TestRevokingEndsTokens(t *testing.T) {
 	acme, globex := databasetest.NewTenant(), databasetest.NewTenant()
 	first := c.pair(c.token(exchange(c.code(aliceID, nil, acme), nil)))
 	second := c.pair(c.token(exchange(c.code(aliceID, nil, acme), nil))) // another device
-	path := "/authorized-apps/" + c.grantOf(aliceID).ID
+	path := "/authorized-apps/" + c.grantOf(aliceID).ID.String()
 
 	if rec := c.call(http.MethodDelete, bob, path, nil, nil); rec.Code != http.StatusNoContent || !c.live(first.access) {
 		t.Errorf("bob revoking alice's grant: %d, and it's left alone: %v", rec.Code, c.live(first.access))
@@ -282,9 +283,9 @@ func (r roster) Roster(_ context.Context, workspace uuid.UUID) (tenantsclient.Ro
 	if !ok {
 		return tenantsclient.Roster{}, auth.ErrNoWorkspace
 	}
-	out := tenantsclient.Roster{Name: r.names[workspace], Members: []uuid.UUID{}}
+	out := tenantsclient.Roster{Name: r.names[workspace], Members: []typeid.UserID{}}
 	for u := range members {
-		out.Members = append(out.Members, u)
+		out.Members = append(out.Members, typeid.UserID(u))
 	}
 	return out, nil
 }
@@ -348,7 +349,7 @@ func TestWorkspaceAuthorizedApps(t *testing.T) {
 		}
 		return rec.Code
 	}
-	apps := func(w uuid.UUID) string { return "/workspaces/" + w.String() + "/authorized-apps" }
+	apps := func(w uuid.UUID) string { return "/workspaces/" + typeid.WorkspaceID(w).String() + "/authorized-apps" }
 
 	var list []WorkspaceAuthorizedApp
 	if code := send(http.MethodGet, admin, apps(acme), &list); code != http.StatusOK || len(list) != 2 {
@@ -356,7 +357,7 @@ func TestWorkspaceAuthorizedApps(t *testing.T) {
 	}
 	byMember := map[string]WorkspaceAuthorizedApp{}
 	for _, a := range list {
-		byMember[a.Member.ID] = a
+		byMember[a.Member.ID.UUID().String()] = a
 	}
 	if a := byMember[alice.String()]; a.ID != aliceGrant || a.WorkspaceMode != "selected" ||
 		a.App.Name != "A coding agent" || a.Member.Email != alice.String()+"@example.test" ||
@@ -380,13 +381,16 @@ func TestWorkspaceAuthorizedApps(t *testing.T) {
 		{"a member listing their own workspace's", member, http.MethodGet, apps(acme), http.StatusForbidden},
 		{"a member listing another's", member, http.MethodGet, apps(globex), http.StatusNotFound},
 		{"globex's owner listing acme's", globexAdmin, http.MethodGet, apps(acme), http.StatusNotFound},
-		{"a member removing", member, http.MethodDelete, apps(acme) + "/" + aliceGrant, http.StatusForbidden},
-		{"globex's owner removing from acme", globexAdmin, http.MethodDelete, apps(acme) + "/" + aliceGrant,
+		{"a member removing", member, http.MethodDelete, apps(acme) + "/" + aliceGrant.String(), http.StatusForbidden},
+		{"globex's owner removing from acme", globexAdmin, http.MethodDelete, apps(acme) + "/" + aliceGrant.String(),
 			http.StatusNotFound},
 		{"globex's owner removing a grant not reaching it", globexAdmin, http.MethodDelete,
-			apps(globex) + "/" + aliceGrant, http.StatusNotFound},
-		{"removing no grant", admin, http.MethodDelete, apps(acme) + "/" + uuid.NewV7().String(), http.StatusNotFound},
-		{"removing not a grant's ID", admin, http.MethodDelete, apps(acme) + "/x", http.StatusNotFound},
+			apps(globex) + "/" + aliceGrant.String(), http.StatusNotFound},
+		{"removing no grant", admin, http.MethodDelete, apps(acme) + "/" + typeid.AuthorizationID(uuid.NewV7()).String(),
+			http.StatusNotFound},
+		{"removing not a grant's ID", admin, http.MethodDelete, apps(acme) + "/x", http.StatusUnprocessableEntity},
+		{"removing by another type's ID", admin, http.MethodDelete, apps(acme) + "/" + typeid.AppID(aliceGrant.UUID()).String(),
+			http.StatusUnprocessableEntity},
 	} {
 		if code := send(tc.method, tc.as, tc.path, nil); code != tc.want {
 			t.Errorf("%s: %d, want %d", tc.name, code, tc.want)
@@ -397,18 +401,18 @@ func TestWorkspaceAuthorizedApps(t *testing.T) {
 	}
 
 	// alice's grant reached acme alone: removed, it reaches nothing, and her token stops working.
-	if code := send(http.MethodDelete, admin, apps(acme)+"/"+aliceGrant, nil); code != http.StatusNoContent {
+	if code := send(http.MethodDelete, admin, apps(acme)+"/"+aliceGrant.String(), nil); code != http.StatusNoContent {
 		t.Fatalf("acme's admin removing alice's: %d", code)
 	}
 	if c.live(aliceToken) {
 		t.Error("alice's token still works with its one workspace removed")
 	}
-	if code := send(http.MethodDelete, admin, apps(acme)+"/"+aliceGrant, nil); code != http.StatusNotFound {
+	if code := send(http.MethodDelete, admin, apps(acme)+"/"+aliceGrant.String(), nil); code != http.StatusNotFound {
 		t.Errorf("removing it again: %d, want 404", code)
 	}
 
 	// carol's grant to every workspace keeps globex, the other she's in, and her token goes on working there.
-	if code := send(http.MethodDelete, admin, apps(acme)+"/"+carolGrant, nil); code != http.StatusNoContent {
+	if code := send(http.MethodDelete, admin, apps(acme)+"/"+carolGrant.String(), nil); code != http.StatusNoContent {
 		t.Fatalf("acme's admin removing carol's: %d", code)
 	}
 	p, err := c.svc.authenticate(t.Context(), carolToken)

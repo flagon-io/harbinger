@@ -78,7 +78,7 @@ export const productRoutes: Record<string, Say> = {
       heading: /can't connect this app/,
     },
     {
-      path: "/oauth/authorize?response_type=code&client_id=019b0000-5eed-7000-8000-000000000204&redirect_uri=https%3A%2F%2Fdaily-digest.harbinger.test%2Foauth%2Fcallback&code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM&code_challenge_method=S256",
+      path: "/oauth/authorize?response_type=code&client_id=client_01kc000qqde0080000000000g2&redirect_uri=https%3A%2F%2Fdaily-digest.harbinger.test%2Foauth%2Fcallback&code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM&code_challenge_method=S256",
       as: "member",
       state: "consent",
       heading: /^Allow Daily Digest to use your account\?$/,

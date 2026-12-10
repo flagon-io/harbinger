@@ -15,6 +15,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/auth"
 	"github.com/flagon-io/harbinger/internal/credential"
 	"github.com/flagon-io/harbinger/internal/rpc"
+	"github.com/flagon-io/harbinger/internal/typeid"
 )
 
 // The endpoints.
@@ -49,33 +50,34 @@ type AuthenticateRequest struct {
 
 // Principal is who a session or personal access token acts for, as auth.Principal says, on the wire.
 type Principal struct {
-	User         uuid.UUID `json:"user_id"`
-	Kind         string    `json:"kind"`
-	CredentialID uuid.UUID `json:"credential_id"`
-	Scopes       []string  `json:"scopes"`
-	SignedInAt   time.Time `json:"signed_in_at"`
+	User         typeid.UserID `json:"user_id"`
+	Kind         string        `json:"kind"`
+	CredentialID string        `json:"credential_id"`
+	Scopes       []string      `json:"scopes"`
+	SignedInAt   time.Time     `json:"signed_in_at"`
 	// SignInMethod is how a session signed in, and SignInWorkspace the workspace whose single sign-on, or recovery
 	// code, it came through (auth.Principal).
-	SignInMethod    string    `json:"sign_in_method,omitempty"`
-	SignInWorkspace uuid.UUID `json:"sign_in_workspace_id"`
+	SignInMethod    string             `json:"sign_in_method,omitempty"`
+	SignInWorkspace typeid.WorkspaceID `json:"sign_in_workspace_id"`
 }
 
 // FromPrincipal is p on the wire.
 func FromPrincipal(p auth.Principal) Principal {
-	return Principal{User: p.User, Kind: string(p.Kind), CredentialID: p.CredentialID, Scopes: p.Scopes,
-		SignedInAt: p.SignedInAt, SignInMethod: p.SignInMethod, SignInWorkspace: p.SignInWorkspace}
+	return Principal{User: typeid.UserID(p.User), Kind: string(p.Kind),
+		CredentialID: credentialID(p.Kind, p.CredentialID), Scopes: p.Scopes,
+		SignedInAt: p.SignedInAt, SignInMethod: p.SignInMethod, SignInWorkspace: typeid.WorkspaceID(p.SignInWorkspace)}
 }
 
 // Message is an email to a person, its words the sender's: its plain text, and the HTML beside it (mail.Layout.Compose
 // builds both), which identity sends as they are. Category says what kind it is (one of the Category constants), and
 // Workspace which workspace it's about, if one: what decides where, and whether, it goes.
 type Message struct {
-	User      uuid.UUID  `json:"user_id"`
-	Category  string     `json:"category"`
-	Workspace *uuid.UUID `json:"workspace_id,omitempty"`
-	Subject   string     `json:"subject"`
-	Text      string     `json:"text"`
-	HTML      string     `json:"html,omitempty"`
+	User      typeid.UserID       `json:"user_id"`
+	Category  string              `json:"category"`
+	Workspace *typeid.WorkspaceID `json:"workspace_id,omitempty"`
+	Subject   string              `json:"subject"`
+	Text      string              `json:"text"`
+	HTML      string              `json:"html,omitempty"`
 }
 
 // The categories of what identity sends for another service: the catalog, with what a person sees of each, is
@@ -112,9 +114,31 @@ func (c *Client) Authenticate(ctx context.Context, secret string) (auth.Principa
 	case status != http.StatusOK:
 		return auth.Principal{}, fmt.Errorf("identity: authenticating: %d", status)
 	}
-	return auth.Principal{User: p.User, Kind: credential.Kind(p.Kind), CredentialID: p.CredentialID,
+	id, err := parseCredentialID(credential.Kind(p.Kind), p.CredentialID)
+	if err != nil {
+		return auth.Principal{}, fmt.Errorf("identity: authenticating: %w", err)
+	}
+	return auth.Principal{User: p.User.UUID(), Kind: credential.Kind(p.Kind), CredentialID: id,
 		Scopes: p.Scopes, SignedInAt: p.SignedInAt, SignInMethod: p.SignInMethod,
-		SignInWorkspace: p.SignInWorkspace}, nil
+		SignInWorkspace: p.SignInWorkspace.UUID()}, nil
+}
+
+// credentialID is a credential's ID as it travels: a session's or a personal access token's, as its kind says.
+func credentialID(kind credential.Kind, id uuid.UUID) string {
+	if kind == credential.PersonalAccessToken {
+		return typeid.PersonalAccessTokenID(id).String()
+	}
+	return typeid.SessionID(id).String()
+}
+
+// parseCredentialID reads a credential's ID as credentialID wrote it.
+func parseCredentialID(kind credential.Kind, s string) (uuid.UUID, error) {
+	if kind == credential.PersonalAccessToken {
+		id, err := typeid.Parse[typeid.PersonalAccessTokenID](s)
+		return id.UUID(), err
+	}
+	id, err := typeid.Parse[typeid.SessionID](s)
+	return id.UUID(), err
 }
 
 // Tell emails the person m names at their primary address.
@@ -136,21 +160,21 @@ const MaxPeople = 100
 
 // PeopleRequest names the people by ID.
 type PeopleRequest struct {
-	IDs []uuid.UUID `json:"user_ids"`
+	IDs []typeid.UserID `json:"user_ids"`
 }
 
 // Person is someone as another service may show them: their name (null until they give one), their primary address
 // and their avatar's URL, or null.
 type Person struct {
-	ID        uuid.UUID `json:"id"`
-	Name      *string   `json:"name"`
-	Email     string    `json:"email"`
-	AvatarURL *string   `json:"avatar_url"`
+	ID        typeid.UserID `json:"id"`
+	Name      *string       `json:"name"`
+	Email     string        `json:"email"`
+	AvatarURL *string       `json:"avatar_url"`
 }
 
 // VerifiedEmailsRequest names the person.
 type VerifiedEmailsRequest struct {
-	User uuid.UUID `json:"user_id"`
+	User typeid.UserID `json:"user_id"`
 }
 
 // PersonByEmailRequest names the address.
@@ -160,7 +184,7 @@ type PersonByEmailRequest struct {
 
 // PersonByEmail is the account that has proven an address.
 type PersonByEmail struct {
-	ID uuid.UUID `json:"id"`
+	ID typeid.UserID `json:"id"`
 }
 
 // People returns the people with these IDs, by ID; an ID that's nobody's is left out. Asked for in requests of up to
@@ -177,7 +201,7 @@ func (c *Client) People(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]Per
 	}
 	for chunk := range slices.Chunk(unique, MaxPeople) {
 		var people []Person
-		status, err := c.rpc.Post(ctx, PeoplePath, PeopleRequest{IDs: chunk}, &people)
+		status, err := c.rpc.Post(ctx, PeoplePath, PeopleRequest{IDs: typeid.IDs[typeid.UserID](chunk)}, &people)
 		switch {
 		case err != nil:
 			return nil, err
@@ -185,7 +209,7 @@ func (c *Client) People(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]Per
 			return nil, fmt.Errorf("identity: people: %d", status)
 		}
 		for _, p := range people {
-			out[p.ID] = p
+			out[p.ID.UUID()] = p
 		}
 	}
 	return out, nil
@@ -194,7 +218,7 @@ func (c *Client) People(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]Per
 // VerifiedEmails returns the addresses a person has proven, lowercased: none for someone who doesn't exist.
 func (c *Client) VerifiedEmails(ctx context.Context, user uuid.UUID) ([]string, error) {
 	var emails []string
-	status, err := c.rpc.Post(ctx, VerifiedEmailsPath, VerifiedEmailsRequest{User: user}, &emails)
+	status, err := c.rpc.Post(ctx, VerifiedEmailsPath, VerifiedEmailsRequest{User: typeid.UserID(user)}, &emails)
 	switch {
 	case err != nil:
 		return nil, err
@@ -220,5 +244,5 @@ func (c *Client) PersonByEmail(ctx context.Context, email string) (uuid.UUID, er
 	case status != http.StatusOK:
 		return uuid.Nil(), fmt.Errorf("identity: person by email: %d", status)
 	}
-	return p.ID, nil
+	return p.ID.UUID(), nil
 }

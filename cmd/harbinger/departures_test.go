@@ -13,6 +13,7 @@ import (
 
 	"github.com/flagon-io/harbinger/internal/auth"
 	"github.com/flagon-io/harbinger/internal/seed"
+	"github.com/flagon-io/harbinger/internal/typeid"
 )
 
 // appToken is an OAuth access token for the local client, from the person signed in with session approving its
@@ -31,7 +32,7 @@ func (a *platformAPI) appToken(session string, workspaces ...uuid.UUID) string {
 		a.t.Fatalf("asking: %d %s", rec.Code, rec.Body)
 	}
 	decision, _ := json.Marshal(map[string]any{"decision": "approve", "workspace_mode": "selected",
-		"workspaces": workspaces})
+		"workspaces": typeid.IDs[typeid.WorkspaceID](workspaces)})
 	rec = a.do(session, http.MethodPost, "/authorization-requests/"+request.ID+"/decisions", string(decision))
 	var out struct {
 		RedirectTo string `json:"redirect_to"`
@@ -69,7 +70,7 @@ func TestRemovalCutsAppAccessForGood(t *testing.T) {
 		"Bob":   {{Workspace: globex, Role: auth.RoleOwner}},
 	})
 	alice, dan := ps["Alice"].Token, ps["Dan"]
-	app := a.appToken(dan.Token, acme.ID, globex.ID)
+	app := a.appToken(dan.Token, acme.ID.UUID(), globex.ID.UUID())
 	reach := func(when string, token string, want map[seed.Workspace]int) {
 		t.Helper()
 		for w, code := range want {
@@ -90,7 +91,7 @@ func TestRemovalCutsAppAccessForGood(t *testing.T) {
 	if code != http.StatusCreated {
 		t.Fatalf("inviting Dan back: %d", code)
 	}
-	if rec := a.do(dan.Token, http.MethodPost, "/invitations/"+inv.ID+"/acceptances", ""); rec.Code != 201 {
+	if rec := a.do(dan.Token, http.MethodPost, "/invitations/"+inv.ID.String()+"/acceptances", ""); rec.Code != 201 {
 		t.Fatalf("Dan rejoining: %d %s", rec.Code, rec.Body)
 	}
 	reach("rejoined, with his session", dan.Token, map[seed.Workspace]int{acme: 200})

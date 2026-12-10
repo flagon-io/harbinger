@@ -15,7 +15,7 @@ test("every signed-in page goes to the same path and query on the app", () => {
     ["/home", ""],
     ["/settings", ""],
     ["/settings/tokens/new", ""],
-    ["/invitations/0192f0c1-1b6a-7c3e-8b6a-3f1d2c4b5a69", ""],
+    ["/invitations/invite_01jbrc26vafgz8pthz3mp4ppk9", ""],
     ["/oauth/authorize", "?response_type=code&client_id=x"],
     ["/northwind-supply", ""],
     ["/northwind-supply/members/invitations", ""],

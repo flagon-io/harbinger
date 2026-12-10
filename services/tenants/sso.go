@@ -23,6 +23,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/httpapi"
 	"github.com/flagon-io/harbinger/internal/secretbox"
 	"github.com/flagon-io/harbinger/internal/securitylog"
+	"github.com/flagon-io/harbinger/internal/typeid"
 	"github.com/flagon-io/harbinger/services/identity/client"
 	tenantsclient "github.com/flagon-io/harbinger/services/tenants/client"
 	"github.com/flagon-io/harbinger/services/tenants/internal/store"
@@ -123,19 +124,19 @@ func (s *Service) registerSSO(api huma.API, tags []string) {
 
 // SSOConnection is a workspace's single sign-on as the API shows it: never its client secret.
 type SSOConnection struct {
-	ID          string       `json:"id" format:"uuid" doc:"The connection's ID, a UUIDv7." example:"019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9b"`
-	Issuer      string       `json:"issuer" format:"uri" doc:"The provider's issuer URL." example:"https://login.example.com"`
-	ClientID    string       `json:"client_id" doc:"The client the provider registered for Harbinger." example:"harbinger"`
-	RedirectURI string       `json:"redirect_uri" format:"uri" doc:"The redirect URI to register at the provider: one for every workspace." example:"https://app.useharbinger.com/sso/callback"`
-	TestedAt    *time.Time   `json:"tested_at" nullable:"true" doc:"When an owner last signed in through it successfully with these settings, in UTC; null until one has, and again once they change." example:"2026-12-08T09:30:00Z"`
-	TestedBy    *string      `json:"tested_by" nullable:"true" format:"uuid" doc:"The owner who tested it, by user ID." example:"019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9b"`
-	Required    bool         `json:"required" doc:"Whether every member must sign in through it." example:"false"`
-	Pending     *SSOSettings `json:"pending,omitempty" required:"false" doc:"Settings saved on a required connection, waiting for a test before they replace these; absent when there are none."`
+	ID          typeid.SSOConnectionID `json:"id" doc:"The connection's ID."`
+	Issuer      string                 `json:"issuer" format:"uri" doc:"The provider's issuer URL." example:"https://login.example.com"`
+	ClientID    string                 `json:"client_id" doc:"The client the provider registered for Harbinger." example:"harbinger"`
+	RedirectURI string                 `json:"redirect_uri" format:"uri" doc:"The redirect URI to register at the provider: one for every workspace." example:"https://app.useharbinger.com/sso/callback"`
+	TestedAt    *time.Time             `json:"tested_at" nullable:"true" doc:"When an owner last signed in through it successfully with these settings, in UTC; null until one has, and again once they change." example:"2026-12-08T09:30:00Z"`
+	TestedBy    *typeid.UserID         `json:"tested_by" nullable:"true" doc:"The owner who tested it, by user ID."`
+	Required    bool                   `json:"required" doc:"Whether every member must sign in through it." example:"false"`
+	Pending     *SSOSettings           `json:"pending,omitempty" required:"false" doc:"Settings saved on a required connection, waiting for a test before they replace these; absent when there are none."`
 	// MembersNotSignedIn are the members with no sign-in through it yet: those who'd lose access were it required.
-	MembersNotSignedIn []string  `json:"members_not_signed_in" nullable:"false" doc:"The members, by user ID, who haven't signed in through it with this issuer yet: required, they can't reach the workspace until they do." example:"[\"019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9b\"]"`
-	RecoveryCodesLeft  int       `json:"recovery_codes_left" doc:"How many unused recovery codes the caller has." example:"10"`
-	CreatedAt          time.Time `json:"created_at" doc:"When it was first saved, in UTC." example:"2026-12-08T09:30:00Z"`
-	UpdatedAt          time.Time `json:"updated_at" doc:"When it last changed, in UTC." example:"2026-12-08T09:30:00Z"`
+	MembersNotSignedIn []typeid.UserID `json:"members_not_signed_in" nullable:"false" doc:"The members, by user ID, who haven't signed in through it with this issuer yet: required, they can't reach the workspace until they do." example:"[\"user_01kc54x3swfmn9p7jcbnq7z2mv\"]"`
+	RecoveryCodesLeft  int             `json:"recovery_codes_left" doc:"How many unused recovery codes the caller has." example:"10"`
+	CreatedAt          time.Time       `json:"created_at" doc:"When it was first saved, in UTC." example:"2026-12-08T09:30:00Z"`
+	UpdatedAt          time.Time       `json:"updated_at" doc:"When it last changed, in UTC." example:"2026-12-08T09:30:00Z"`
 }
 
 // SSOSettings are a connection's settings: never its secret.
@@ -226,11 +227,11 @@ func issuerProblem(raw string) string {
 
 func (s *Service) toSSO(ctx context.Context, workspace uuid.UUID, row store.TenantsSsoConnection,
 	required bool, left int64) (SSOConnection, error) {
-	out := SSOConnection{ID: row.ID.String(), Issuer: row.Issuer, ClientID: row.ClientID, RedirectURI: s.redirectURI,
-		TestedAt: utc(row.TestedAt), Required: required, MembersNotSignedIn: []string{},
+	out := SSOConnection{ID: typeid.SSOConnectionID(row.ID), Issuer: row.Issuer, ClientID: row.ClientID, RedirectURI: s.redirectURI,
+		TestedAt: utc(row.TestedAt), Required: required, MembersNotSignedIn: []typeid.UserID{},
 		RecoveryCodesLeft: int(left), CreatedAt: row.CreatedAt.UTC(), UpdatedAt: row.UpdatedAt.UTC()}
 	if row.TestedBy != nil {
-		by := row.TestedBy.String()
+		by := typeid.UserID(*row.TestedBy)
 		out.TestedBy = &by
 	}
 	if row.PendingIssuer != nil && row.PendingClientID != nil {
@@ -253,7 +254,7 @@ func (s *Service) toSSO(ctx context.Context, workspace uuid.UUID, row store.Tena
 	}
 	for _, m := range members {
 		if !slices.Contains(linked, m) {
-			out.MembersNotSignedIn = append(out.MembersNotSignedIn, m.String())
+			out.MembersNotSignedIn = append(out.MembersNotSignedIn, typeid.UserID(m))
 		}
 	}
 	return out, nil
@@ -567,17 +568,17 @@ func internalError(w http.ResponseWriter, r *http.Request, what string, err erro
 // pgx.ErrNoRows.
 func (s *Service) ssoWorkspace(ctx context.Context, in tenantsclient.SSOAuthorizationRequest) (uuid.UUID, error) {
 	switch {
-	case in.Workspace != uuid.Nil() && in.Tester != uuid.Nil() && in.Domain == "" && in.Slug == "":
+	case !in.Workspace.IsZero() && !in.Tester.IsZero() && in.Domain == "" && in.Slug == "":
 		var member store.MemberRow
-		err := database.InTenant(ctx, s.pool, in.Workspace, func(tx pgx.Tx) (err error) {
-			member, err = store.New(tx).Member(ctx, in.Tester)
+		err := database.InTenant(ctx, s.pool, in.Workspace.UUID(), func(tx pgx.Tx) (err error) {
+			member, err = store.New(tx).Member(ctx, in.Tester.UUID())
 			return err
 		})
 		if err == nil && auth.Role(member.Role) != auth.RoleOwner {
 			err = pgx.ErrNoRows
 		}
-		return in.Workspace, err
-	case in.Workspace == uuid.Nil() && in.Tester == uuid.Nil() && (in.Domain == "") != (in.Slug == ""):
+		return in.Workspace.UUID(), err
+	case in.Workspace.IsZero() && in.Tester.IsZero() && (in.Domain == "") != (in.Slug == ""):
 		domain := ""
 		if in.Domain != "" {
 			var ok bool
@@ -638,7 +639,7 @@ func (s *Service) ssoAuthorizationEndpoint(w http.ResponseWriter, r *http.Reques
 			return err
 		})
 	}
-	test := in.Tester != uuid.Nil()
+	test := !in.Tester.IsZero()
 	if err == nil && !test && !row.TestedAt.Valid {
 		err = pgx.ErrNoRows // untested: not offered to members until an owner has tested it
 	}
@@ -651,7 +652,7 @@ func (s *Service) ssoAuthorizationEndpoint(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	issuer, clientID, _ := settings(row, test)
-	out := tenantsclient.SSOAuthorization{Workspace: workspace, Slug: ws.Slug, Connection: row.ID,
+	out := tenantsclient.SSOAuthorization{Workspace: typeid.WorkspaceID(workspace), Slug: ws.Slug, Connection: typeid.SSOConnectionID(row.ID),
 		Version: row.UpdatedAt.UnixMicro(), ClientID: clientID}
 	doc, err := s.oidc.discover(ctx, issuer)
 	if f, ok := errors.AsType[*ssoError](err); ok {
@@ -671,11 +672,11 @@ func (s *Service) ssoExchangeEndpoint(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 	var row store.TenantsSsoConnection
-	err := database.InTenant(ctx, s.pool, in.Workspace, func(tx pgx.Tx) (err error) {
+	err := database.InTenant(ctx, s.pool, in.Workspace.UUID(), func(tx pgx.Tx) (err error) {
 		row, err = store.New(tx).SSOConnection(ctx)
 		return err
 	})
-	if err == nil && (row.ID != in.Connection || row.UpdatedAt.UnixMicro() != in.Version) {
+	if err == nil && (row.ID != in.Connection.UUID() || row.UpdatedAt.UnixMicro() != in.Version) {
 		err = pgx.ErrNoRows // changed since the sign-in started: it starts again with the settings as they are
 	}
 	switch {
@@ -702,7 +703,7 @@ func (s *Service) ssoExchangeEndpoint(w http.ResponseWriter, r *http.Request) {
 func (s *Service) exchange(ctx context.Context, in tenantsclient.SSOExchangeRequest, row store.TenantsSsoConnection) (
 	tenantsclient.SSOExchange, error) {
 	issuer, clientID, sealed := settings(row, in.Test)
-	secret, err := s.open(in.Workspace, row.ID, sealed)
+	secret, err := s.open(in.Workspace.UUID(), row.ID, sealed)
 	if err != nil {
 		return tenantsclient.SSOExchange{}, err
 	}
@@ -718,7 +719,7 @@ func (s *Service) exchange(ctx context.Context, in tenantsclient.SSOExchangeRequ
 	if err != nil {
 		return tenantsclient.SSOExchange{}, err
 	}
-	at, err := s.atVerifiedDomain(ctx, in.Workspace, c.Email)
+	at, err := s.atVerifiedDomain(ctx, in.Workspace.UUID(), c.Email)
 	if err != nil {
 		return tenantsclient.SSOExchange{}, err
 	}
@@ -732,15 +733,15 @@ func (s *Service) ssoTestsEndpoint(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	err := database.InTenant(ctx, s.pool, in.Workspace, func(tx pgx.Tx) error {
+	err := database.InTenant(ctx, s.pool, in.Workspace.UUID(), func(tx pgx.Tx) error {
 		q := store.New(tx)
-		row, err := q.TestedSSOConnection(ctx, store.TestedSSOConnectionParams{TestedBy: &in.User,
-			ID: in.Connection, Version: time.UnixMicro(in.Version)})
+		row, err := q.TestedSSOConnection(ctx, store.TestedSSOConnectionParams{TestedBy: (*uuid.UUID)(&in.User),
+			ID: in.Connection.UUID(), Version: time.UnixMicro(in.Version)})
 		if err != nil {
 			return err
 		}
-		return record(ctx, tx, in.Workspace, securitylog.Event{Action: securitylog.SSOConnectionTested,
-			User: in.User, Subjects: map[string]uuid.UUID{"connection_id": row.ID}})
+		return record(ctx, tx, in.Workspace.UUID(), securitylog.Event{Action: securitylog.SSOConnectionTested,
+			User: in.User.UUID(), Subjects: map[string]uuid.UUID{"connection_id": row.ID}})
 	})
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
@@ -760,20 +761,20 @@ func (s *Service) ssoRecoveriesEndpoint(w http.ResponseWriter, r *http.Request) 
 	ctx := r.Context()
 	var owners []uuid.UUID
 	var ws store.TenantsWorkspace
-	err := database.InTenant(ctx, s.pool, in.Workspace, func(tx pgx.Tx) error {
+	err := database.InTenant(ctx, s.pool, in.Workspace.UUID(), func(tx pgx.Tx) error {
 		q := store.New(tx)
 		var err error
 		if ws, err = q.CurrentWorkspace(ctx); err != nil {
 			return err
 		}
-		member, err := q.Member(ctx, in.User)
+		member, err := q.Member(ctx, in.User.UUID())
 		if err != nil {
 			return err
 		}
 		if !ws.SsoRequired || auth.Role(member.Role) != auth.RoleOwner {
 			return pgx.ErrNoRows
 		}
-		if n, err := q.UseRecoveryCode(ctx, store.UseRecoveryCodeParams{UserID: in.User,
+		if n, err := q.UseRecoveryCode(ctx, store.UseRecoveryCodeParams{UserID: in.User.UUID(),
 			CodeHash: recoveryHash(in.Code)}); err != nil {
 			return err
 		} else if n != 1 {
@@ -782,8 +783,8 @@ func (s *Service) ssoRecoveriesEndpoint(w http.ResponseWriter, r *http.Request) 
 		if owners, err = q.Owners(ctx); err != nil {
 			return err
 		}
-		return record(ctx, tx, in.Workspace, securitylog.Event{Action: securitylog.SSORecoveryCodeUsed,
-			User: in.User}, in.User)
+		return record(ctx, tx, in.Workspace.UUID(), securitylog.Event{Action: securitylog.SSORecoveryCodeUsed,
+			User: in.User.UUID()}, in.User.UUID())
 	})
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
@@ -793,7 +794,7 @@ func (s *Service) ssoRecoveriesEndpoint(w http.ResponseWriter, r *http.Request) 
 		internalError(w, r, "using a recovery code", err)
 		return
 	}
-	s.tellOwnersOfRecovery(ctx, ws, in.User, owners)
+	s.tellOwnersOfRecovery(ctx, ws, in.User.UUID(), owners)
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -809,7 +810,7 @@ func (s *Service) tellOwnersOfRecovery(ctx context.Context, ws store.TenantsWork
 	m := recoveryMessage(s.layout, RecoveryEmail{Workspace: ws.Name, Slug: ws.Slug, By: describe(people[by]),
 		At: time.Now()})
 	for _, owner := range owners {
-		err := s.people.Tell(ctx, client.Message{User: owner, Category: client.CategorySecurity, Subject: m.Subject,
+		err := s.people.Tell(ctx, client.Message{User: typeid.UserID(owner), Category: client.CategorySecurity, Subject: m.Subject,
 			Text: m.Text, HTML: m.HTML})
 		if err != nil {
 			slog.ErrorContext(ctx, "telling an owner of a recovery code", "error", err.Error())

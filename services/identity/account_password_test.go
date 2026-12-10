@@ -107,7 +107,7 @@ func TestChangingAPasswordNeedsARecentSignIn(t *testing.T) {
 	t.Parallel()
 	a := newAPI(t)
 	ada := a.passwordPerson("ada")
-	writer, _ := a.plantToken(ada.User.ID, []string{"user:read", "user:write"}, nil)
+	writer, _ := a.plantToken(ada.User.ID.String(), []string{"user:read", "user:write"}, nil)
 	body := `{"current_password":"` + firstPassword + `","password":"plum kettle orbit lantern meadow"}`
 	if rec := a.putPassword(writer, body); rec.Code != http.StatusForbidden {
 		t.Errorf("by a token: %d, want 403", rec.Code)

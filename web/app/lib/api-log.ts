@@ -1,17 +1,17 @@
 // How the app describes its calls to the API in its own log: what was asked, how it went and how long it took, so a
 // slow page can be traced to the call that made it slow. Kept free of Next.js so node --test runs it as it is.
 
-const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+import { isAnyTypeId } from "@harbinger/config/typeid";
 
 /**
- * A path as its route's template: no query string, and each ID as {id}. /workspaces/0190…/members?limit=10 is
- * /workspaces/{id}/members. A log names a route, never a raw path: a query can carry a slug or an address.
+ * A path as its route's template: no query string, and each ID as {id}. /workspaces/workspace_01kc…/members?limit=10
+ * is /workspaces/{id}/members. A log names a route, never a raw path: a query can carry a slug or an address.
  */
 export function routeTemplate(path: string): string {
   const bare = path.split(/[?#]/, 1)[0];
   return bare
     .split("/")
-    .map((segment) => (uuid.test(segment) ? "{id}" : segment))
+    .map((segment) => (isAnyTypeId(segment) ? "{id}" : segment))
     .join("/");
 }
 

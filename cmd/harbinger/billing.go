@@ -5,7 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"uuid"
+
+	"github.com/flagon-io/harbinger/internal/typeid"
 
 	"github.com/flagon-io/harbinger/internal/config"
 	"github.com/flagon-io/harbinger/internal/database"
@@ -39,7 +40,7 @@ func runComplimentary(ctx context.Context, getenv func(string) string, args []st
 	if len(args) != 2 {
 		return errors.New(usage)
 	}
-	workspace, err := uuid.Parse(args[0])
+	workspace, err := typeid.Parse[typeid.WorkspaceID](args[0])
 	g, ok := grants[args[1]]
 	if err != nil || !ok {
 		return errors.New(usage)
@@ -53,7 +54,7 @@ func runComplimentary(ctx context.Context, getenv func(string) string, args []st
 		return err
 	}
 	defer ps.close()
-	w, err := newPlatformOn(ps, nil, identity.PwnedPasswords{}, servicetoken.Ephemeral()).tenants.SetComplimentary(ctx, workspace, g)
+	w, err := newPlatformOn(ps, nil, identity.PwnedPasswords{}, servicetoken.Ephemeral()).tenants.SetComplimentary(ctx, workspace.UUID(), g)
 	if err != nil {
 		return fmt.Errorf("no workspace %s, or it couldn't be changed: %w", workspace, err)
 	}

@@ -36,7 +36,7 @@ func (a *api) resend(token, id string) *httptest.ResponseRecorder {
 func (a *api) sentLongAgo(id string) {
 	a.t.Helper()
 	if _, err := a.pool.Exec(a.t.Context(), `UPDATE identity.unverified_emails
-		SET code_sent_at = now() - interval '2 minutes' WHERE id = $1`, id); err != nil {
+		SET code_sent_at = now() - interval '2 minutes' WHERE id = $1`, stored(id)); err != nil {
 		a.t.Fatal(err)
 	}
 }
@@ -58,18 +58,18 @@ func TestVerifyAnAddress(t *testing.T) {
 	_, added := a.addEmail(ada.Token, work, nil)
 	code := a.inbox.code(t, work)
 
-	if rec, _ := a.verify(bob.Token, added.ID, code); rec.Code != http.StatusNotFound {
+	if rec, _ := a.verify(bob.Token, added.ID.String(), code); rec.Code != http.StatusNotFound {
 		t.Errorf("bob verifying ada's address: %d, want 404", rec.Code)
 	}
-	if rec, _ := a.verify(ada.Token, added.ID, otherCode(code)); rec.Code != http.StatusUnprocessableEntity ||
+	if rec, _ := a.verify(ada.Token, added.ID.String(), otherCode(code)); rec.Code != http.StatusUnprocessableEntity ||
 		!strings.Contains(rec.Body.String(), `"code"`) {
 		t.Errorf("a wrong code: %d %s, want 422 on code", rec.Code, rec.Body)
 	}
-	rec, verified := a.verify(ada.Token, added.ID, code)
+	rec, verified := a.verify(ada.Token, added.ID.String(), code)
 	if rec.Code != http.StatusOK || verified.ID != added.ID || verified.VerifiedAt == nil || verified.IsPrimary {
 		t.Fatalf("the code: %d %s", rec.Code, rec.Body)
 	}
-	if again, _ := a.verify(ada.Token, added.ID, otherCode(code)); again.Code != http.StatusOK {
+	if again, _ := a.verify(ada.Token, added.ID.String(), otherCode(code)); again.Code != http.StatusOK {
 		t.Errorf("verifying it again: %d %s, want 200", again.Code, again.Body)
 	}
 	if list := a.emails(ada.Token); len(list) != 2 || list[1].VerifiedAt == nil {
@@ -96,31 +96,31 @@ func TestVerificationCodesAreHardToGuess(t *testing.T) {
 	_, added := a.addEmail(ada.Token, work, nil)
 	code := a.inbox.code(t, work)
 	for range identity.CodeAttempts {
-		a.verify(ada.Token, added.ID, otherCode(code))
+		a.verify(ada.Token, added.ID.String(), otherCode(code))
 	}
-	if rec, _ := a.verify(ada.Token, added.ID, code); rec.Code != http.StatusUnprocessableEntity {
+	if rec, _ := a.verify(ada.Token, added.ID.String(), code); rec.Code != http.StatusUnprocessableEntity {
 		t.Errorf("the right code after %d wrong: %d, want 422", identity.CodeAttempts, rec.Code)
 	}
 
-	rec := a.resend(ada.Token, added.ID)
+	rec := a.resend(ada.Token, added.ID.String())
 	wait, err := strconv.Atoi(rec.Header().Get("Retry-After"))
 	if rec.Code != http.StatusTooManyRequests || err != nil || wait < 1 || wait > 60 {
 		t.Errorf("a new code at once: %d %q, want 429 within a minute", rec.Code, rec.Header().Get("Retry-After"))
 	}
-	a.sentLongAgo(added.ID)
-	if rec := a.resend(ada.Token, added.ID); rec.Code != http.StatusAccepted {
+	a.sentLongAgo(added.ID.String())
+	if rec := a.resend(ada.Token, added.ID.String()); rec.Code != http.StatusAccepted {
 		t.Fatalf("a new code a minute on: %d %s", rec.Code, rec.Body)
 	}
 	fresh := a.inbox.code(t, work)
 	if fresh != code {
-		if rec, _ := a.verify(ada.Token, added.ID, code); rec.Code != http.StatusUnprocessableEntity {
+		if rec, _ := a.verify(ada.Token, added.ID.String(), code); rec.Code != http.StatusUnprocessableEntity {
 			t.Errorf("the old code: %d, want 422", rec.Code)
 		}
 	}
-	if rec, _ := a.verify(ada.Token, added.ID, fresh); rec.Code != http.StatusOK {
+	if rec, _ := a.verify(ada.Token, added.ID.String(), fresh); rec.Code != http.StatusOK {
 		t.Errorf("the new code: %d %s", rec.Code, rec.Body)
 	}
-	if rec := a.resend(ada.Token, added.ID); rec.Code != http.StatusNotFound {
+	if rec := a.resend(ada.Token, added.ID.String()); rec.Code != http.StatusNotFound {
 		t.Errorf("a code for a verified address: %d, want 404", rec.Code)
 	}
 }
@@ -137,15 +137,15 @@ func TestAnotherAccountsAddressNeverVerifies(t *testing.T) {
 		sum[:], added.ID); err != nil {
 		t.Fatal(err)
 	}
-	if rec, _ := a.verify(ada.Token, added.ID, "123456"); rec.Code != http.StatusUnprocessableEntity {
+	if rec, _ := a.verify(ada.Token, added.ID.String(), "123456"); rec.Code != http.StatusUnprocessableEntity {
 		t.Errorf("the right code for bob's address: %d %s, want 422", rec.Code, rec.Body)
 	}
-	a.sentLongAgo(added.ID)
+	a.sentLongAgo(added.ID.String())
 	before := a.inbox.count(bob.User.Email)
-	if rec := a.resend(ada.Token, added.ID); rec.Code != http.StatusAccepted || a.inbox.count(bob.User.Email) != before {
+	if rec := a.resend(ada.Token, added.ID.String()); rec.Code != http.StatusAccepted || a.inbox.count(bob.User.Email) != before {
 		t.Errorf("a new code for bob's address: %d, %d sent", rec.Code, a.inbox.count(bob.User.Email)-before)
 	}
-	if rec := a.resend(bob.Token, added.ID); rec.Code != http.StatusNotFound {
+	if rec := a.resend(bob.Token, added.ID.String()); rec.Code != http.StatusNotFound {
 		t.Errorf("bob asking for a code for ada's address: %d, want 404", rec.Code)
 	}
 }
@@ -165,20 +165,20 @@ func TestMakeAnAddressPrimary(t *testing.T) {
 			"/users/me/emails/"+id, body)
 	}
 
-	if rec := patch(ada.Token, added.ID, `{"is_primary":true}`); rec.Code != http.StatusConflict {
+	if rec := patch(ada.Token, added.ID.String(), `{"is_primary":true}`); rec.Code != http.StatusConflict {
 		t.Errorf("an unverified address: %d %s, want 409", rec.Code, rec.Body)
 	}
-	a.verify(ada.Token, added.ID, a.inbox.code(t, work))
-	if rec := patch(bob.Token, added.ID, `{"is_primary":true}`); rec.Code != http.StatusNotFound {
+	a.verify(ada.Token, added.ID.String(), a.inbox.code(t, work))
+	if rec := patch(bob.Token, added.ID.String(), `{"is_primary":true}`); rec.Code != http.StatusNotFound {
 		t.Errorf("bob: %d, want 404", rec.Code)
 	}
 	for _, body := range []string{`{"is_primary":false}`, `{"is_primary":null}`} {
-		if rec := patch(ada.Token, added.ID, body); rec.Code != http.StatusUnprocessableEntity {
+		if rec := patch(ada.Token, added.ID.String(), body); rec.Code != http.StatusUnprocessableEntity {
 			t.Errorf("%s: %d, want 422", body, rec.Code)
 		}
 	}
 	before := a.inbox.count(ada.User.Email)
-	rec := patch(ada.Token, added.ID, `{"is_primary":true}`)
+	rec := patch(ada.Token, added.ID.String(), `{"is_primary":true}`)
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"is_primary":true`) {
 		t.Fatalf("making it primary: %d %s", rec.Code, rec.Body)
 	}
@@ -198,13 +198,13 @@ func TestMakeAnAddressPrimary(t *testing.T) {
 		t.Errorf("bob's token: %d, want 200", rec.Code)
 	}
 	again := a.inbox.count(ada.User.Email)
-	if rec := patch(ada.Token, added.ID, `{"is_primary":true}`); rec.Code != http.StatusOK ||
+	if rec := patch(ada.Token, added.ID.String(), `{"is_primary":true}`); rec.Code != http.StatusOK ||
 		a.inbox.count(ada.User.Email) != again {
 		t.Errorf("making the primary primary: %d, %d emails", rec.Code, a.inbox.count(ada.User.Email)-again)
 	}
 
 	a.stale(ada.Token)
-	if rec := patch(ada.Token, added.ID, `{"is_primary":true}`); rec.Code != http.StatusUnauthorized ||
+	if rec := patch(ada.Token, added.ID.String(), `{"is_primary":true}`); rec.Code != http.StatusUnauthorized ||
 		rec.Header().Get("WWW-Authenticate") != httpapi.RecentSignInChallenge {
 		t.Errorf("by a session an hour old: %d, want 401 asking for a sign-in", rec.Code)
 	}

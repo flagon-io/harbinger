@@ -15,7 +15,7 @@ func TestMakingATokenSendsWord(t *testing.T) {
 	a := newAPI(t)
 	ada := a.person("ada")
 	before := a.inbox.count(ada.User.Email)
-	key := http.Header{"Idempotency-Key": {"tell-" + ada.User.ID}}
+	key := http.Header{"Idempotency-Key": {"tell-" + ada.User.ID.String()}}
 	body := `{"name":"Nightly backup","scopes":["workspaces:read","user:read"],"expires_at":null}`
 	rec, made := a.makeToken(ada.Token, body, key)
 	if rec.Code != http.StatusCreated {

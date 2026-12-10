@@ -1,13 +1,14 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
+import { idPrefixes, isTypeId } from "@harbinger/config/typeid";
 import { LocalTime } from "@harbinger/ui/components/local-time";
 import { FactList, SettingsSection } from "@harbinger/ui/components/settings-section";
 
 import { WorkspaceMark } from "@/app/_shell/workspace-mark";
 import { api, myWorkspaces, requestTime, scopeCatalog, toSignIn, type Workspace } from "@/lib/api";
 import { type AuthorizedApp, keptWorkspaces, publisher } from "@/lib/authorized-apps";
-import { signedOut } from "@/lib/result";
+import { noSuch, signedOut } from "@/lib/result";
 import { sentence, within } from "@/lib/when";
 
 import { LoadError } from "../../_settings/load-error";
@@ -24,7 +25,10 @@ export async function generateMetadata({
   return { title: res.ok ? res.data.app.name : "Authorized app" };
 }
 
-const authorized = (id: string) => api<AuthorizedApp>("GET", `/authorized-apps/${encodeURIComponent(id)}`);
+const authorized = (id: string) =>
+  isTypeId(idPrefixes.authorization, id)
+    ? api<AuthorizedApp>("GET", `/authorized-apps/${encodeURIComponent(id)}`)
+    : Promise.resolve(noSuch<AuthorizedApp>());
 
 // One app you've authorized (GET /authorized-apps/{authorizedAppId}): who publishes it, whether we've verified that,
 // when you authorized it and when it last acted as you; what it can do, each scope in the catalog's words; and where,

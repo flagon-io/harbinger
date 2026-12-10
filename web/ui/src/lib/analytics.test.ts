@@ -60,7 +60,7 @@ test("on, it loads only once the page is idle, then sends what was asked before"
   a.start(settings, { maskAllText: false });
   a.trackPageview("/pricing");
   a.trackPageview("/pricing"); // the same page rendered again
-  a.identify("0193b1d2-0000-7000-8000-000000000001");
+  a.identify("user_01jerx4000e008000000000001");
   assert.equal(calls.length, 0, "nothing before the page is idle");
   idle!();
   await new Promise((resolve) => setTimeout(resolve, 0));
@@ -70,18 +70,18 @@ test("on, it loads only once the page is idle, then sends what was asked before"
   );
   // Someone signed in before it loaded is who it starts as: no new visitor merged into them on every page load.
   assert.deepEqual((calls[0][2] as { bootstrap: unknown }).bootstrap, {
-    distinctID: "0193b1d2-0000-7000-8000-000000000001",
+    distinctID: "user_01jerx4000e008000000000001",
     isIdentifiedID: true,
   });
   assert.deepEqual(calls[1], ["register", { $geoip_disable: true }]);
-  a.identify("0193b1d2-0000-7000-8000-000000000001"); // already them: not again
+  a.identify("user_01jerx4000e008000000000001"); // already them: not again
   a.trackPageview("/docs");
-  a.identify("0193b1d2-0000-7000-8000-000000000002"); // someone else, signed in since
+  a.identify("user_01jerx4000e008000000000002"); // someone else, signed in since
   assert.deepEqual(
     calls.slice(3).map((c) => [c[0], c[1]]),
     [
       ["capture", "$pageview"],
-      ["identify", "0193b1d2-0000-7000-8000-000000000002"],
+      ["identify", "user_01jerx4000e008000000000002"],
     ],
   );
 });
@@ -92,7 +92,7 @@ test("signed out before it loaded, it starts as no one", async () => {
     async () => ({ posthog: posthog as never, configure: analyticsConfig }),
     (run) => run(),
   );
-  a.identify("0193b1d2-0000-7000-8000-000000000001");
+  a.identify("user_01jerx4000e008000000000001");
   a.reset();
   a.start(settings, { maskAllText: false });
   await new Promise((resolve) => setTimeout(resolve, 0));

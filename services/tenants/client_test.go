@@ -19,8 +19,8 @@ func TestClient(t *testing.T) {
 	t.Parallel()
 	a := newAPI(t)
 	alice, bob := uuid.NewV7(), uuid.NewV7()
-	acme := uuid.MustParse(a.create(alice, "Acme Supply", slug("acme")).ID)
-	globex := uuid.MustParse(a.create(bob, "Globex", slug("globex")).ID)
+	acme := a.create(alice, "Acme Supply", slug("acme")).ID.UUID()
+	globex := a.create(bob, "Globex", slug("globex")).ID.UUID()
 
 	keys := servicetoken.Ephemeral()
 	srv := rpctest.Server(t, keys.Verifier, map[string]http.Handler{"tenants": a.svc.Internal()})
@@ -37,7 +37,7 @@ func TestClient(t *testing.T) {
 			}
 		}
 		if r, err := c.Roster(t.Context(), acme); err != nil || r.Name != "Acme Supply" ||
-			len(r.Members) != 1 || r.Members[0] != alice {
+			len(r.Members) != 1 || r.Members[0].UUID() != alice {
 			t.Errorf("%s: acme's roster: %+v %v, want alice alone", name, r, err)
 		}
 		if _, err := c.Roster(t.Context(), uuid.NewV7()); !errors.Is(err, auth.ErrNoWorkspace) {

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"uuid"
 
 	"github.com/jackc/pgx/v5"
 
@@ -63,7 +64,7 @@ func (s *Service) messagesEndpoint(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusBadRequest)
 		return
 	}
-	to, err := deliveryAddress(r.Context(), store.New(s.pool), in.User, c, in.Workspace)
+	to, err := deliveryAddress(r.Context(), store.New(s.pool), in.User.UUID(), c, (*uuid.UUID)(in.Workspace))
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
 		w.WriteHeader(http.StatusNotFound)

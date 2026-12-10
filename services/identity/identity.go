@@ -42,6 +42,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/idempotency"
 	"github.com/flagon-io/harbinger/internal/mail"
 	"github.com/flagon-io/harbinger/internal/storage"
+	"github.com/flagon-io/harbinger/internal/typeid"
 	appsclient "github.com/flagon-io/harbinger/services/apps/client"
 	"github.com/flagon-io/harbinger/services/identity/internal/store"
 	tenantsclient "github.com/flagon-io/harbinger/services/tenants/client"
@@ -291,11 +292,11 @@ func (s *Service) Register(api huma.API) {
 
 // User is a person as the API shows them.
 type User struct {
-	ID        string    `json:"id" format:"uuid" doc:"The user's ID, a UUIDv7." example:"019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9b"`
-	Email     string    `json:"email" format:"email" doc:"Their primary address, where the account's own mail goes." example:"ada@example.com"`
-	Name      *string   `json:"name" nullable:"true" doc:"Their name, once they've given one." example:"Ada Lovelace"`
-	AvatarURL *string   `json:"avatar_url" nullable:"true" format:"uri" doc:"Their picture's URL, or null: none." example:"https://harbingerusercontent.com/avatars/019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9b.webp"`
-	CreatedAt time.Time `json:"created_at" doc:"When they first signed in, in UTC." example:"2026-12-08T09:30:00Z"`
+	ID        typeid.UserID `json:"id" doc:"The user's ID."`
+	Email     string        `json:"email" format:"email" doc:"Their primary address, where the account's own mail goes." example:"ada@example.com"`
+	Name      *string       `json:"name" nullable:"true" doc:"Their name, once they've given one." example:"Ada Lovelace"`
+	AvatarURL *string       `json:"avatar_url" nullable:"true" format:"uri" doc:"Their picture's URL, or null: none." example:"https://harbingerusercontent.com/avatars/avatar_01kc54x3swfmn9p7jcbnq7z2mv.webp"`
+	CreatedAt time.Time     `json:"created_at" doc:"When they first signed in, in UTC." example:"2026-12-08T09:30:00Z"`
 	// HasPassword says whether changing their password needs the current one (PUT /users/me/password).
 	HasPassword bool    `json:"has_password" doc:"Whether they have a password. Without one, they sign in by a code sent by email." example:"true"`
 	Emails      []Email `json:"emails" nullable:"false" doc:"Every address they've proven they read, the primary first. Any of them signs them in."`
@@ -303,15 +304,15 @@ type User struct {
 
 // Email is one of a person's addresses.
 type Email struct {
-	ID         string     `json:"id" format:"uuid" doc:"The address's ID, a UUIDv7: the same once it's proven." example:"019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9b"`
-	Email      string     `json:"email" format:"email" doc:"The address." example:"ada@example.com"`
-	IsPrimary  bool       `json:"is_primary" doc:"Whether it's their primary address." example:"true"`
-	VerifiedAt *time.Time `json:"verified_at" nullable:"true" doc:"When they proved they read it, in UTC, or null: not yet, and until then it neither signs them in nor gets their mail." example:"2026-12-08T09:30:00Z"`
+	ID         typeid.EmailID `json:"id" doc:"The address's ID: the same once it's proven."`
+	Email      string         `json:"email" format:"email" doc:"The address." example:"ada@example.com"`
+	IsPrimary  bool           `json:"is_primary" doc:"Whether it's their primary address." example:"true"`
+	VerifiedAt *time.Time     `json:"verified_at" nullable:"true" doc:"When they proved they read it, in UTC, or null: not yet, and until then it neither signs them in nor gets their mail." example:"2026-12-08T09:30:00Z"`
 }
 
 func toEmail(e store.IdentityEmail) Email {
 	verified := e.VerifiedAt.UTC()
-	return Email{ID: e.ID.String(), Email: e.Email, IsPrimary: e.IsPrimary, VerifiedAt: &verified}
+	return Email{ID: typeid.EmailID(e.ID), Email: e.Email, IsPrimary: e.IsPrimary, VerifiedAt: &verified}
 }
 
 // user reads a person, their addresses and their avatar.
@@ -333,27 +334,27 @@ func (s *Service) user(ctx context.Context, q *store.Queries, id uuid.UUID) (Use
 		url := s.avatars.URL(*u.AvatarKey)
 		avatar = &url
 	}
-	return User{ID: u.ID.String(), Email: u.Email, Name: u.Name, AvatarURL: avatar, CreatedAt: u.CreatedAt.UTC(),
+	return User{ID: typeid.UserID(u.ID), Email: u.Email, Name: u.Name, AvatarURL: avatar, CreatedAt: u.CreatedAt.UTC(),
 		HasPassword: u.HasPassword, Emails: emails}, nil
 }
 
 // Session is one of a person's sessions as the API shows them: never its token.
 type Session struct {
-	ID         string    `json:"id" format:"uuid" doc:"The session's ID, a UUIDv7." example:"019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9b"`
-	Method     string    `json:"method" enum:"password,email_code,sso,recovery_code" doc:"How it was started: by password, by a code sent by email, through a workspace's single sign-on, or by an owner's recovery code for one." example:"password"`
-	IsCurrent  bool      `json:"is_current" doc:"Whether it's the session the request carries." example:"true"`
-	CreatedAt  time.Time `json:"created_at" doc:"When it started, in UTC." example:"2026-12-08T09:30:00Z"`
-	LastSeenAt time.Time `json:"last_seen_at" doc:"When it was last used, to the minute, in UTC. 14 days unused ends it." example:"2026-12-08T10:45:00Z"`
-	ExpiresAt  time.Time `json:"expires_at" doc:"When it ends unless it's used again, in UTC: 14 days after its last use, and never more than 90 days after it started. Each use moves it forward, to that limit." example:"2026-12-22T10:45:00Z"`
+	ID         typeid.SessionID `json:"id" doc:"The session's ID."`
+	Method     string           `json:"method" enum:"password,email_code,sso,recovery_code" doc:"How it was started: by password, by a code sent by email, through a workspace's single sign-on, or by an owner's recovery code for one." example:"password"`
+	IsCurrent  bool             `json:"is_current" doc:"Whether it's the session the request carries." example:"true"`
+	CreatedAt  time.Time        `json:"created_at" doc:"When it started, in UTC." example:"2026-12-08T09:30:00Z"`
+	LastSeenAt time.Time        `json:"last_seen_at" doc:"When it was last used, to the minute, in UTC. 14 days unused ends it." example:"2026-12-08T10:45:00Z"`
+	ExpiresAt  time.Time        `json:"expires_at" doc:"When it ends unless it's used again, in UTC: 14 days after its last use, and never more than 90 days after it started. Each use moves it forward, to that limit." example:"2026-12-22T10:45:00Z"`
 }
 
 func toSession(s store.IdentitySession, current bool) Session {
-	return Session{ID: s.ID.String(), Method: s.Method, IsCurrent: current, CreatedAt: s.CreatedAt.UTC(),
+	return Session{ID: typeid.SessionID(s.ID), Method: s.Method, IsCurrent: current, CreatedAt: s.CreatedAt.UTC(),
 		LastSeenAt: s.LastSeenAt.UTC(), ExpiresAt: s.ExpiresAt.UTC()}
 }
 
 type sessionInput struct {
-	SessionID string `path:"sessionId" doc:"The session's ID." example:"019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9b"`
+	SessionID typeid.SessionID `path:"sessionId" doc:"The session's ID."`
 }
 
 type currentSessionOutput struct {
@@ -729,10 +730,7 @@ func (s *Service) deleteSession(ctx context.Context, in *sessionInput) (*struct{
 	if !ok {
 		return nil, errSignIn
 	}
-	id, err := uuid.Parse(in.SessionID)
-	if err != nil {
-		return nil, nil //nolint:nilerr // not an ID: no session of theirs to delete, so 204 all the same
-	}
+	id := in.SessionID.UUID()
 	return nil, store.New(s.pool).DeleteUserSession(ctx, store.DeleteUserSessionParams{ID: id, UserID: user})
 }
 

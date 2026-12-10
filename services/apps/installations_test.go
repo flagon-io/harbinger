@@ -19,6 +19,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/auth"
 	"github.com/flagon-io/harbinger/internal/database"
 	"github.com/flagon-io/harbinger/internal/securitylog"
+	"github.com/flagon-io/harbinger/internal/typeid"
 )
 
 // A client secret asks for a recent sign-in, is shown once and kept only as its hash, two work at most, and revoking
@@ -27,7 +28,7 @@ func TestClientSecrets(t *testing.T) {
 	t.Parallel()
 	d := newDevs(t)
 	app := d.register(session(d.alice, time.Hour), d.acme, nil)
-	path := "/apps/" + app.ID + "/client-secrets"
+	path := "/apps/" + app.ID.String() + "/client-secrets"
 	if rec := d.do(session(d.alice, time.Hour), http.MethodPost, path, nil, nil); rec.Code != 401 ||
 		!strings.Contains(rec.Header().Get("WWW-Authenticate"), "insufficient_user_authentication") {
 		t.Errorf("from an old session: %d %v, want 401 asking to sign in again", rec.Code, rec.Header())
@@ -60,7 +61,7 @@ func TestClientSecrets(t *testing.T) {
 		t.Errorf("a third: %d, want 422", rec.Code)
 	}
 	for range 2 {
-		if rec := d.do(alice, http.MethodDelete, path+"/"+made.ID, nil, nil); rec.Code != http.StatusNoContent {
+		if rec := d.do(alice, http.MethodDelete, path+"/"+made.ID.String(), nil, nil); rec.Code != http.StatusNoContent {
 			t.Errorf("revoking: %d", rec.Code)
 		}
 	}
@@ -87,7 +88,7 @@ func TestRegisteredClientLoop(t *testing.T) {
 	var made struct {
 		Secret string `json:"secret"`
 	}
-	d.do(alice, http.MethodPost, "/apps/"+app.ID+"/client-secrets", nil, &made)
+	d.do(alice, http.MethodPost, "/apps/"+app.ID.String()+"/client-secrets", nil, &made)
 	params := map[string]any{"response_type": "code", "client_id": app.ClientID,
 		"redirect_uri": "https://planner.example/callback", "state": "s", "code_challenge": testChallenge,
 		"code_challenge_method": "S256"}
@@ -105,8 +106,8 @@ func TestRegisteredClientLoop(t *testing.T) {
 		t.Fatalf("an authorization request: %d %s", rec.Code, rec.Body)
 	}
 	var decision Decision
-	d.do(alice, http.MethodPost, "/authorization-requests/"+*req.ID+"/decisions", map[string]any{
-		"decision": "approve", "workspace_mode": "selected", "workspaces": []string{d.acme.String()}}, &decision)
+	d.do(alice, http.MethodPost, "/authorization-requests/"+req.ID.String()+"/decisions", map[string]any{
+		"decision": "approve", "workspace_mode": "selected", "workspaces": []string{typeid.WorkspaceID(d.acme).String()}}, &decision)
 	u, _ := url.Parse(decision.RedirectTo)
 	code := u.Query().Get("code")
 	if code == "" {
@@ -202,25 +203,25 @@ func TestInstalling(t *testing.T) {
 		return rec, i
 	}
 	var privateApp App
-	d.do(alice, http.MethodGet, "/apps/"+private.ID, nil, &privateApp)
-	if rec, _ := install(bob, d.globex, private.ID, privateApp.CurrentVersion.ID); rec.Code != 404 {
+	d.do(alice, http.MethodGet, "/apps/"+private.ID.String(), nil, &privateApp)
+	if rec, _ := install(bob, d.globex, private.ID.String(), privateApp.CurrentVersion.ID.String()); rec.Code != 404 {
 		t.Errorf("globex installing acme's private app: %d, want 404", rec.Code)
 	}
-	if rec, _ := install(dave, d.globex, app.ID, v1.ID); rec.Code != 403 {
+	if rec, _ := install(dave, d.globex, app.ID.String(), v1.ID.String()); rec.Code != 403 {
 		t.Errorf("a member installing: %d, want 403", rec.Code)
 	}
-	if rec, _ := install(bob, d.globex, app.ID, uuid.NewV7().String()); rec.Code != 409 {
+	if rec, _ := install(bob, d.globex, app.ID.String(), typeid.AppVersionID(uuid.NewV7()).String()); rec.Code != 409 {
 		t.Errorf("installing a version not reviewed: %d, want 409", rec.Code)
 	}
-	rec, i := install(bob, d.globex, app.ID, v1.ID)
-	if rec.Code != 201 || i.Version.ID != v1.ID || i.InstalledBy != d.bob.String() || i.Status != "active" ||
+	rec, i := install(bob, d.globex, app.ID.String(), v1.ID.String())
+	if rec.Code != 201 || i.Version.ID != v1.ID || i.InstalledBy != typeid.UserID(d.bob) || i.Status != "active" ||
 		len(i.Scopes) != 1 || i.Scopes[0].Name != "members:read" {
 		t.Fatalf("installing: %d %s", rec.Code, rec.Body)
 	}
-	if rec, _ := install(bob, d.globex, app.ID, v1.ID); rec.Code != 409 {
+	if rec, _ := install(bob, d.globex, app.ID.String(), v1.ID.String()); rec.Code != 409 {
 		t.Errorf("installing twice: %d, want 409", rec.Code)
 	}
-	if rec, _ := install(alice, d.acme, private.ID, privateApp.CurrentVersion.ID); rec.Code != 201 {
+	if rec, _ := install(alice, d.acme, private.ID.String(), privateApp.CurrentVersion.ID.String()); rec.Code != 201 {
 		t.Errorf("acme installing its own private app: %d %s", rec.Code, rec.Body)
 	}
 
@@ -230,10 +231,10 @@ func TestInstalling(t *testing.T) {
 	if len(theirs) != 1 || len(ours) != 1 || ours[0].App.ID != private.ID {
 		t.Errorf("globex lists %d, acme %d, want 1 each, its own", len(theirs), len(ours))
 	}
-	if rec := d.do(alice, http.MethodGet, ws(d.acme)+"/installations/"+i.ID, nil, nil); rec.Code != 404 {
+	if rec := d.do(alice, http.MethodGet, ws(d.acme)+"/installations/"+i.ID.String(), nil, nil); rec.Code != 404 {
 		t.Errorf("acme getting globex's installation: %d, want 404", rec.Code)
 	}
-	if rec := d.do(alice, http.MethodGet, ws(d.globex)+"/installations/"+i.ID, nil, nil); rec.Code != 404 {
+	if rec := d.do(alice, http.MethodGet, ws(d.globex)+"/installations/"+i.ID.String(), nil, nil); rec.Code != 404 {
 		t.Errorf("acme's owner in globex: %d, want 404", rec.Code)
 	}
 	count := func(tenant uuid.UUID) (int, error) {
@@ -259,34 +260,34 @@ func TestInstalling(t *testing.T) {
 		t.Errorf("globex's log has %d installation.created, want 1", n)
 	}
 
-	if rec := d.do(bob, http.MethodGet, ws(d.globex)+"/installations/"+i.ID, nil, nil); rec.Code != 200 {
+	if rec := d.do(bob, http.MethodGet, ws(d.globex)+"/installations/"+i.ID.String(), nil, nil); rec.Code != 200 {
 		t.Errorf("getting: %d %s", rec.Code, rec.Body)
 	}
 
 	// Suspended, resumed and uninstalled by an owner or admin, never a member; each logged.
-	if rec := d.do(dave, http.MethodPatch, ws(d.globex)+"/installations/"+i.ID, map[string]string{
+	if rec := d.do(dave, http.MethodPatch, ws(d.globex)+"/installations/"+i.ID.String(), map[string]string{
 		"status": "suspended"}, nil); rec.Code != 403 {
 		t.Errorf("a member suspending: %d, want 403", rec.Code)
 	}
 	var got Installation
-	if rec := d.do(bob, http.MethodPatch, ws(d.globex)+"/installations/"+i.ID, map[string]string{"status": "suspended"}, &got); rec.Code != 200 {
+	if rec := d.do(bob, http.MethodPatch, ws(d.globex)+"/installations/"+i.ID.String(), map[string]string{"status": "suspended"}, &got); rec.Code != 200 {
 		t.Fatalf("suspending: %d %s", rec.Code, rec.Body)
 	}
 	if got.Status != "suspended" || got.SuspendedAt == nil {
 		t.Errorf("suspended: %+v", got)
 	}
-	d.do(bob, http.MethodPatch, ws(d.globex)+"/installations/"+i.ID, map[string]string{"status": "active"}, &got)
+	d.do(bob, http.MethodPatch, ws(d.globex)+"/installations/"+i.ID.String(), map[string]string{"status": "active"}, &got)
 	if got.Status != "active" || got.SuspendedAt != nil {
 		t.Errorf("resumed: %+v", got)
 	}
-	if rec := d.do(alice, http.MethodDelete, ws(d.acme)+"/installations/"+i.ID, nil, nil); rec.Code != 204 {
+	if rec := d.do(alice, http.MethodDelete, ws(d.acme)+"/installations/"+i.ID.String(), nil, nil); rec.Code != 204 {
 		t.Errorf("acme uninstalling globex's: %d", rec.Code)
 	}
 	if n, _ := count(d.globex); n != 1 {
 		t.Error("acme uninstalled globex's installation")
 	}
 	for range 2 {
-		if rec := d.do(bob, http.MethodDelete, ws(d.globex)+"/installations/"+i.ID, nil, nil); rec.Code != 204 {
+		if rec := d.do(bob, http.MethodDelete, ws(d.globex)+"/installations/"+i.ID.String(), nil, nil); rec.Code != 204 {
 			t.Errorf("uninstalling: %d", rec.Code)
 		}
 	}
@@ -309,11 +310,11 @@ func TestRequests(t *testing.T) {
 	// dave, a member of globex, asks; asking again finds the same request.
 	var asked, again InstallationRequest
 	if rec := d.do(dave, http.MethodPost, ws(d.globex)+"/installation-requests", map[string]string{
-		"app_id": app.ID}, &asked); rec.Code != 201 || asked.Kind != "install" || asked.RequestedBy == nil ||
-		*asked.RequestedBy != d.dave.String() || len(asked.AddedScopes) != 1 {
+		"app_id": app.ID.String()}, &asked); rec.Code != 201 || asked.Kind != "install" || asked.RequestedBy == nil ||
+		*asked.RequestedBy != typeid.UserID(d.dave) || len(asked.AddedScopes) != 1 {
 		t.Fatalf("asking: %d %s", rec.Code, rec.Body)
 	}
-	d.do(dave, http.MethodPost, ws(d.globex)+"/installation-requests", map[string]string{"app_id": app.ID}, &again)
+	d.do(dave, http.MethodPost, ws(d.globex)+"/installation-requests", map[string]string{"app_id": app.ID.String()}, &again)
 	if again.ID != asked.ID {
 		t.Errorf("asking again made another request")
 	}
@@ -326,17 +327,17 @@ func TestRequests(t *testing.T) {
 		return d.do(p, http.MethodPatch, ws(d.globex)+"/installation-requests/"+id, map[string]string{
 			"status": status}, nil)
 	}
-	if rec := decide(dave, asked.ID, "approved"); rec.Code != 403 {
+	if rec := decide(dave, asked.ID.String(), "approved"); rec.Code != 403 {
 		t.Errorf("a member approving: %d, want 403", rec.Code)
 	}
-	if rec := d.do(alice, http.MethodPatch, ws(d.acme)+"/installation-requests/"+asked.ID, map[string]string{
+	if rec := d.do(alice, http.MethodPatch, ws(d.acme)+"/installation-requests/"+asked.ID.String(), map[string]string{
 		"status": "approved"}, nil); rec.Code != 404 {
 		t.Errorf("acme approving globex's request: %d, want 404", rec.Code)
 	}
-	if rec := decide(bob, asked.ID, "approved"); rec.Code != 200 {
+	if rec := decide(bob, asked.ID.String(), "approved"); rec.Code != 200 {
 		t.Fatalf("approving: %d %s", rec.Code, rec.Body)
 	}
-	if rec := decide(bob, asked.ID, "approved"); rec.Code != 404 {
+	if rec := decide(bob, asked.ID.String(), "approved"); rec.Code != 404 {
 		t.Errorf("approving twice: %d, want 404", rec.Code)
 	}
 	var installed []Installation
@@ -346,7 +347,7 @@ func TestRequests(t *testing.T) {
 	}
 
 	// Version 2 asks for more: globex is asked, and keeps version 1 till it accepts.
-	d.do(alice, http.MethodPatch, "/apps/"+app.ID, asksFor("members:read", "invitations:read"), nil)
+	d.do(alice, http.MethodPatch, "/apps/"+app.ID.String(), asksFor("members:read", "invitations:read"), nil)
 	v2 := d.publish(alice, app)
 	d.do(dave, http.MethodGet, ws(d.globex)+"/installation-requests", nil, &pending)
 	if len(pending) != 1 || pending[0].Kind != "upgrade" || pending[0].Version.ID != v2.ID ||
@@ -360,7 +361,7 @@ func TestRequests(t *testing.T) {
 	if n := d.logged(d.globex, securitylog.InstallationUpgradeRequested); n != 1 {
 		t.Errorf("globex's log has %d upgrade_requested, want 1", n)
 	}
-	if rec := decide(bob, pending[0].ID, "approved"); rec.Code != 200 {
+	if rec := decide(bob, pending[0].ID.String(), "approved"); rec.Code != 200 {
 		t.Fatalf("accepting: %d %s", rec.Code, rec.Body)
 	}
 	d.do(bob, http.MethodGet, ws(d.globex)+"/installations", nil, &installed)
@@ -369,7 +370,7 @@ func TestRequests(t *testing.T) {
 	}
 
 	// Version 3 asks for less: it applies at once, with no request.
-	d.do(alice, http.MethodPatch, "/apps/"+app.ID, asksFor("members:read"), nil)
+	d.do(alice, http.MethodPatch, "/apps/"+app.ID.String(), asksFor("members:read"), nil)
 	v3 := d.publish(alice, app)
 	d.do(bob, http.MethodGet, ws(d.globex)+"/installations", nil, &installed)
 	d.do(bob, http.MethodGet, ws(d.globex)+"/installation-requests", nil, &pending)
@@ -378,7 +379,7 @@ func TestRequests(t *testing.T) {
 	}
 
 	// Deleting the app: its installations see it deleted, and it can't be found or installed.
-	if rec := d.do(alice, http.MethodDelete, "/apps/"+app.ID, nil, nil); rec.Code != 204 {
+	if rec := d.do(alice, http.MethodDelete, "/apps/"+app.ID.String(), nil, nil); rec.Code != 204 {
 		t.Fatalf("deleting: %d %s", rec.Code, rec.Body)
 	}
 	d.do(bob, http.MethodGet, ws(d.globex)+"/installations", nil, &installed)
@@ -387,7 +388,7 @@ func TestRequests(t *testing.T) {
 	}
 	var found []InstallableApp
 	d.do(bob, http.MethodGet, "/installable-apps?slug="+app.Slug, nil, &found)
-	if rec := d.do(alice, http.MethodGet, "/apps/"+app.ID, nil, nil); rec.Code != 404 || len(found) != 0 {
+	if rec := d.do(alice, http.MethodGet, "/apps/"+app.ID.String(), nil, nil); rec.Code != 404 || len(found) != 0 {
 		t.Errorf("a deleted app is still found: %d, %d", rec.Code, len(found))
 	}
 }

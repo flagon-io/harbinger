@@ -8,6 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/flagon-io/harbinger/internal/typeid"
 	identityclient "github.com/flagon-io/harbinger/services/identity/client"
 	"github.com/flagon-io/harbinger/services/identity/internal/store"
 )
@@ -24,14 +25,14 @@ func (s *Service) peopleEndpoint(w http.ResponseWriter, r *http.Request) {
 	}
 	people := make([]identityclient.Person, 0, len(in.IDs))
 	if len(in.IDs) > 0 {
-		rows, err := store.New(s.pool).People(r.Context(), in.IDs)
+		rows, err := store.New(s.pool).People(r.Context(), typeid.UUIDs(in.IDs))
 		if err != nil {
 			slog.ErrorContext(r.Context(), "finding people", "error", err.Error())
 			w.WriteHeader(http.StatusInternalServerError)
 			return
 		}
 		for _, row := range rows {
-			p := identityclient.Person{ID: row.ID, Name: row.Name, Email: row.Email}
+			p := identityclient.Person{ID: typeid.UserID(row.ID), Name: row.Name, Email: row.Email}
 			if row.AvatarKey != nil && s.avatars != nil {
 				url := s.avatars.URL(*row.AvatarKey)
 				p.AvatarURL = &url
@@ -51,7 +52,7 @@ func (s *Service) verifiedEmailsEndpoint(w http.ResponseWriter, r *http.Request)
 		w.WriteHeader(http.StatusBadRequest)
 		return
 	}
-	rows, err := store.New(s.pool).UserEmails(r.Context(), in.User)
+	rows, err := store.New(s.pool).UserEmails(r.Context(), in.User.UUID())
 	if err != nil {
 		slog.ErrorContext(r.Context(), "finding a person's addresses", "error", err.Error())
 		w.WriteHeader(http.StatusInternalServerError)
@@ -84,5 +85,5 @@ func (s *Service) personByEmailEndpoint(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(identityclient.PersonByEmail{ID: id})
+	_ = json.NewEncoder(w).Encode(identityclient.PersonByEmail{ID: typeid.UserID(id)})
 }

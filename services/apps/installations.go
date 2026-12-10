@@ -17,6 +17,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/idempotency"
 	"github.com/flagon-io/harbinger/internal/securitylog"
 	"github.com/flagon-io/harbinger/internal/tenancy"
+	"github.com/flagon-io/harbinger/internal/typeid"
 	"github.com/flagon-io/harbinger/services/apps/internal/manifest"
 	"github.com/flagon-io/harbinger/services/apps/internal/store"
 )
@@ -114,56 +115,56 @@ type InstallScope struct {
 
 // InstallableApp is an app as someone deciding whether to install it sees it.
 type InstallableApp struct {
-	ID          string         `json:"id" format:"uuid" doc:"The app's ID." example:"019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9c"`
-	Slug        string         `json:"slug" doc:"Its handle." example:"field-scheduler"`
-	Name        string         `json:"name" doc:"Its name: its owner's claim." example:"Field Scheduler"`
-	Description string         `json:"description" doc:"What it does, as its owner says." example:"Plans visits from your open work."`
-	HomepageURL string         `json:"homepage_url" doc:"Its homepage, or empty." example:"https://scheduler.example.com"`
-	WorkspaceID string         `json:"workspace_id" format:"uuid" doc:"The workspace that owns it." example:"019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9b"`
-	Visibility  string         `json:"visibility" enum:"private,public" doc:"private: only on the workspace that owns it; public: on any workspace." example:"public"`
-	Verified    bool           `json:"verified" doc:"Whether we've verified who's behind it." example:"false"`
-	Version     AppVersionRef  `json:"version" doc:"Its current version: what installing it accepts."`
-	Scopes      []InstallScope `json:"scopes" nullable:"false" doc:"What it asks of a workspace; empty when it asks nothing, and can't be installed."`
-	Events      []string       `json:"events" nullable:"false" doc:"The events it would receive." example:"[]"`
-	WebhookURL  string         `json:"webhook_url" doc:"Where its events would go, or empty." example:"https://scheduler.example.com/harbinger/webhooks"`
+	ID          typeid.AppID       `json:"id" doc:"The app's ID."`
+	Slug        string             `json:"slug" doc:"Its handle." example:"field-scheduler"`
+	Name        string             `json:"name" doc:"Its name: its owner's claim." example:"Field Scheduler"`
+	Description string             `json:"description" doc:"What it does, as its owner says." example:"Plans visits from your open work."`
+	HomepageURL string             `json:"homepage_url" doc:"Its homepage, or empty." example:"https://scheduler.example.com"`
+	WorkspaceID typeid.WorkspaceID `json:"workspace_id" doc:"The workspace that owns it."`
+	Visibility  string             `json:"visibility" enum:"private,public" doc:"private: only on the workspace that owns it; public: on any workspace." example:"public"`
+	Verified    bool               `json:"verified" doc:"Whether we've verified who's behind it." example:"false"`
+	Version     AppVersionRef      `json:"version" doc:"Its current version: what installing it accepts."`
+	Scopes      []InstallScope     `json:"scopes" nullable:"false" doc:"What it asks of a workspace; empty when it asks nothing, and can't be installed."`
+	Events      []string           `json:"events" nullable:"false" doc:"The events it would receive." example:"[]"`
+	WebhookURL  string             `json:"webhook_url" doc:"Where its events would go, or empty." example:"https://scheduler.example.com/harbinger/webhooks"`
 }
 
 // InstalledApp is the app an installation is of.
 type InstalledApp struct {
-	ID       string `json:"id" format:"uuid" doc:"The app's ID." example:"019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9c"`
-	Slug     string `json:"slug" doc:"Its handle." example:"field-scheduler"`
-	Name     string `json:"name" doc:"Its name." example:"Field Scheduler"`
-	Verified bool   `json:"verified" doc:"Whether we've verified who's behind it." example:"false"`
-	Status   string `json:"status" enum:"active,suspended,deleted" doc:"active; suspended by the operator; or deleted by its owner: then it can't act anywhere, and only uninstalling it is left." example:"active"`
+	ID       typeid.AppID `json:"id" doc:"The app's ID."`
+	Slug     string       `json:"slug" doc:"Its handle." example:"field-scheduler"`
+	Name     string       `json:"name" doc:"Its name." example:"Field Scheduler"`
+	Verified bool         `json:"verified" doc:"Whether we've verified who's behind it." example:"false"`
+	Status   string       `json:"status" enum:"active,suspended,deleted" doc:"active; suspended by the operator; or deleted by its owner: then it can't act anywhere, and only uninstalling it is left." example:"active"`
 }
 
 // Installation is an app installed on a workspace.
 type Installation struct {
-	ID          string         `json:"id" format:"uuid" doc:"The installation's ID." example:"019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8aa1"`
-	App         InstalledApp   `json:"app" doc:"The app."`
-	Version     AppVersionRef  `json:"version" doc:"The version accepted."`
-	Scopes      []InstallScope `json:"scopes" nullable:"false" doc:"What it may do in the workspace."`
-	Events      []string       `json:"events" nullable:"false" doc:"The events it receives." example:"[]"`
-	WebhookURL  string         `json:"webhook_url" doc:"Where its events go, or empty." example:"https://scheduler.example.com/harbinger/webhooks"`
-	Status      string         `json:"status" enum:"active,suspended" doc:"active, or suspended by an owner or admin." example:"active"`
-	InstalledBy string         `json:"installed_by" format:"uuid" doc:"The member who installed it, by their user ID." example:"019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9b"`
-	CreatedAt   time.Time      `json:"created_at" doc:"When it was installed, in UTC." example:"2026-12-08T09:30:00Z"`
-	UpdatedAt   time.Time      `json:"updated_at" doc:"When it last changed, in UTC." example:"2026-12-08T09:45:00Z"`
-	SuspendedAt *time.Time     `json:"suspended_at" doc:"When it was suspended, in UTC, or null." example:"2026-12-08T10:00:00Z"`
+	ID          typeid.InstallationID `json:"id" doc:"The installation's ID."`
+	App         InstalledApp          `json:"app" doc:"The app."`
+	Version     AppVersionRef         `json:"version" doc:"The version accepted."`
+	Scopes      []InstallScope        `json:"scopes" nullable:"false" doc:"What it may do in the workspace."`
+	Events      []string              `json:"events" nullable:"false" doc:"The events it receives." example:"[]"`
+	WebhookURL  string                `json:"webhook_url" doc:"Where its events go, or empty." example:"https://scheduler.example.com/harbinger/webhooks"`
+	Status      string                `json:"status" enum:"active,suspended" doc:"active, or suspended by an owner or admin." example:"active"`
+	InstalledBy typeid.UserID         `json:"installed_by" doc:"The member who installed it, by their user ID."`
+	CreatedAt   time.Time             `json:"created_at" doc:"When it was installed, in UTC." example:"2026-12-08T09:30:00Z"`
+	UpdatedAt   time.Time             `json:"updated_at" doc:"When it last changed, in UTC." example:"2026-12-08T09:45:00Z"`
+	SuspendedAt *time.Time            `json:"suspended_at" doc:"When it was suspended, in UTC, or null." example:"2026-12-08T10:00:00Z"`
 }
 
 // InstallationRequest is a request waiting for an owner or admin.
 type InstallationRequest struct {
-	ID             string         `json:"id" format:"uuid" doc:"The request's ID." example:"019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8aa2"`
-	Kind           string         `json:"kind" enum:"install,upgrade" doc:"install: a member asks for the app; upgrade: a newer version asks for more." example:"upgrade"`
-	App            InstalledApp   `json:"app" doc:"The app."`
-	Version        AppVersionRef  `json:"version" doc:"The version to accept."`
-	Scopes         []InstallScope `json:"scopes" nullable:"false" doc:"Everything that version asks of the workspace."`
-	AddedScopes    []string       `json:"added_scopes" nullable:"false" doc:"What it asks beyond what's accepted now: for an upgrade, beyond its installation; to install, all of it." example:"[\"members:write\"]"`
-	InstallationID *string        `json:"installation_id" doc:"An upgrade's installation; null to install." example:"019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8aa1"`
-	RequestedBy    *string        `json:"requested_by" doc:"The member who asked, by their user ID; null for an upgrade, which the app asks." example:"019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9b"`
-	Status         string         `json:"status" enum:"pending,approved,declined" doc:"Where it stands." example:"pending"`
-	CreatedAt      time.Time      `json:"created_at" doc:"When it was asked, in UTC." example:"2026-12-08T09:30:00Z"`
+	ID             typeid.InstallationRequestID `json:"id" doc:"The request's ID."`
+	Kind           string                       `json:"kind" enum:"install,upgrade" doc:"install: a member asks for the app; upgrade: a newer version asks for more." example:"upgrade"`
+	App            InstalledApp                 `json:"app" doc:"The app."`
+	Version        AppVersionRef                `json:"version" doc:"The version to accept."`
+	Scopes         []InstallScope               `json:"scopes" nullable:"false" doc:"Everything that version asks of the workspace."`
+	AddedScopes    []string                     `json:"added_scopes" nullable:"false" doc:"What it asks beyond what's accepted now: for an upgrade, beyond its installation; to install, all of it." example:"[\"members:write\"]"`
+	InstallationID *typeid.InstallationID       `json:"installation_id" doc:"An upgrade's installation; null to install."`
+	RequestedBy    *typeid.UserID               `json:"requested_by" doc:"The member who asked, by their user ID; null for an upgrade, which the app asks."`
+	Status         string                       `json:"status" enum:"pending,approved,declined" doc:"Where it stands." example:"pending"`
+	CreatedAt      time.Time                    `json:"created_at" doc:"When it was asked, in UTC." example:"2026-12-08T09:30:00Z"`
 }
 
 type installableAppsInput struct {
@@ -177,7 +178,7 @@ type installableAppsOutput struct {
 }
 
 type workspaceInput struct {
-	WorkspaceID string `path:"workspaceId" doc:"The workspace's ID." example:"019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9b"`
+	WorkspaceID typeid.WorkspaceID `path:"workspaceId" doc:"The workspace's ID."`
 }
 
 type listInstallationsInput struct {
@@ -193,19 +194,19 @@ type installationsOutput struct {
 type createInstallationInput struct {
 	workspaceInput
 	Body struct {
-		AppID        string `json:"app_id" format:"uuid" doc:"The app to install." example:"019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9c"`
-		AppVersionID string `json:"app_version_id" format:"uuid" doc:"The version reviewed: the app's current one." example:"019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9d"`
+		AppID        typeid.AppID        `json:"app_id" doc:"The app to install."`
+		AppVersionID typeid.AppVersionID `json:"app_version_id" doc:"The version reviewed: the app's current one."`
 	}
 }
 
 type installationOutput struct {
-	Location string `header:"Location" doc:"The installation's path." example:"/workspaces/019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9b/installations/019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8aa1"`
+	Location string `header:"Location" doc:"The installation's path." example:"/workspaces/workspace_01kc54x3swfmn9p7jcbnq7z2mv/installations/install_01kc54x3swfmn9p7jcbnq7z2n1"`
 	Body     Installation
 }
 
 type installationInput struct {
 	workspaceInput
-	InstallationID string `path:"installationId" doc:"The installation's ID." example:"019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8aa1"`
+	InstallationID typeid.InstallationID `path:"installationId" doc:"The installation's ID."`
 }
 
 type installationBodyOutput struct {
@@ -215,7 +216,7 @@ type installationBodyOutput struct {
 // Huma reads parameters from one level of embedding only, so this repeats installationInput's.
 type updateInstallationInput struct {
 	workspaceInput
-	InstallationID string `path:"installationId" doc:"The installation's ID." example:"019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8aa1"`
+	InstallationID typeid.InstallationID `path:"installationId" doc:"The installation's ID."`
 	Body           struct {
 		Status string `json:"status" enum:"active,suspended" doc:"suspended stops the app acting in the workspace; active resumes it." example:"suspended"`
 	} `contentType:"application/merge-patch+json"`
@@ -234,18 +235,18 @@ type requestsOutput struct {
 type createRequestInput struct {
 	workspaceInput
 	Body struct {
-		AppID string `json:"app_id" format:"uuid" doc:"The app to ask for." example:"019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9c"`
+		AppID typeid.AppID `json:"app_id" doc:"The app to ask for."`
 	}
 }
 
 type requestOutput struct {
-	Location string `header:"Location" doc:"The request's path." example:"/workspaces/019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9b/installation-requests/019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8aa2"`
+	Location string `header:"Location" doc:"The request's path." example:"/workspaces/workspace_01kc54x3swfmn9p7jcbnq7z2mv/installation-requests/installreq_01kc54x3swfmn9p7jcbnq7z2n2"`
 	Body     InstallationRequest
 }
 
 type decideRequestInput struct {
 	workspaceInput
-	InstallationRequestID string `path:"installationRequestId" doc:"The request's ID." example:"019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8aa2"`
+	InstallationRequestID typeid.InstallationRequestID `path:"installationRequestId" doc:"The request's ID."`
 	Body                  struct {
 		Status string `json:"status" enum:"approved,declined" doc:"approved installs the app, or upgrades it; declined turns the request down." example:"approved"`
 	} `contentType:"application/merge-patch+json"`
@@ -297,11 +298,7 @@ func readInstallable(row store.InstallableAppRow) (installable, error) {
 }
 
 // installableByID is the app with this ID, if it's active with a published version, or errNoApp.
-func (s *Service) installableByID(ctx context.Context, q *store.Queries, appID string) (installable, error) {
-	id, err := uuid.Parse(appID)
-	if err != nil {
-		return installable{}, errNoApp
-	}
+func (s *Service) installableByID(ctx context.Context, q *store.Queries, id uuid.UUID) (installable, error) {
 	row, err := q.InstallableAppByID(ctx, id)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return installable{}, errNoApp
@@ -312,9 +309,9 @@ func (s *Service) installableByID(ctx context.Context, q *store.Queries, appID s
 }
 
 func toInstallable(a installable) InstallableApp {
-	out := InstallableApp{ID: a.ID.String(), Slug: a.Slug, Name: a.Name, Description: a.m.Description,
-		HomepageURL: a.m.HomepageURL, WorkspaceID: a.workspace().String(),
-		Visibility: a.Visibility, Verified: a.Verified, Version: AppVersionRef{ID: a.VersionID.String(),
+	out := InstallableApp{ID: typeid.AppID(a.ID), Slug: a.Slug, Name: a.Name, Description: a.m.Description,
+		HomepageURL: a.m.HomepageURL, WorkspaceID: typeid.WorkspaceID(a.workspace()),
+		Visibility: a.Visibility, Verified: a.Verified, Version: AppVersionRef{ID: typeid.AppVersionID(a.VersionID),
 			Version: a.Version}, Scopes: []InstallScope{}, Events: []string{}}
 	if in := a.m.Installation; in != nil {
 		out.Scopes, out.WebhookURL = installScopes(in.Scopes), in.WebhookURL
@@ -439,10 +436,10 @@ func toInstallation(r store.InstallationRow) (Installation, error) {
 	if err != nil {
 		return Installation{}, err
 	}
-	out := Installation{ID: r.ID.String(), App: InstalledApp{ID: r.AppID.String(), Slug: r.Slug, Name: r.Name,
-		Verified: r.Verified, Status: r.AppStatus}, Version: AppVersionRef{ID: r.AppVersionID.String(),
+	out := Installation{ID: typeid.InstallationID(r.ID), App: InstalledApp{ID: typeid.AppID(r.AppID), Slug: r.Slug, Name: r.Name,
+		Verified: r.Verified, Status: r.AppStatus}, Version: AppVersionRef{ID: typeid.AppVersionID(r.AppVersionID),
 		Version: r.Version}, Scopes: []InstallScope{}, Events: append([]string{}, r.Events...), Status: r.Status,
-		InstalledBy: r.InstalledBy.String(), CreatedAt: r.CreatedAt.UTC(), UpdatedAt: r.UpdatedAt.UTC(),
+		InstalledBy: typeid.UserID(r.InstalledBy), CreatedAt: r.CreatedAt.UTC(), UpdatedAt: r.UpdatedAt.UTC(),
 		SuspendedAt: utc(r.SuspendedAt)}
 	if in := m.Installation; in != nil {
 		out.WebhookURL = in.WebhookURL
@@ -472,7 +469,7 @@ func (s *Service) createInstallation(ctx context.Context, in *createInstallation
 	if err != nil {
 		return nil, err
 	}
-	a, err := s.installableByID(ctx, store.New(s.pool), in.Body.AppID)
+	a, err := s.installableByID(ctx, store.New(s.pool), in.Body.AppID.UUID())
 	if err != nil {
 		return nil, err
 	}
@@ -482,7 +479,7 @@ func (s *Service) createInstallation(ctx context.Context, in *createInstallation
 	if a.m.Installation == nil {
 		return nil, invalid("body.app_id", "asks nothing of a workspace: there's nothing to install")
 	}
-	if a.VersionID.String() != in.Body.AppVersionID {
+	if a.VersionID != in.Body.AppVersionID.UUID() {
 		return nil, huma.Error409Conflict("The app has a newer version than the one you reviewed. Review what it " +
 			"asks for again.")
 	}
@@ -514,7 +511,7 @@ func (s *Service) createInstallation(ctx context.Context, in *createInstallation
 	if err != nil {
 		return nil, err
 	}
-	return &installationOutput{Location: "/workspaces/" + ws.String() + "/installations/" + out.ID, Body: out}, nil
+	return &installationOutput{Location: "/workspaces/" + typeid.WorkspaceID(ws).String() + "/installations/" + out.ID.String(), Body: out}, nil
 }
 
 func (s *Service) getInstallation(ctx context.Context, in *installationInput) (*installationBodyOutput, error) {
@@ -522,10 +519,7 @@ func (s *Service) getInstallation(ctx context.Context, in *installationInput) (*
 	if err != nil {
 		return nil, err
 	}
-	id, err := uuid.Parse(in.InstallationID)
-	if err != nil {
-		return nil, errNoInstallation
-	}
+	id := in.InstallationID.UUID()
 	var out Installation
 	err = database.InTenant(ctx, s.pool, ws, func(tx pgx.Tx) error {
 		out, err = installation(ctx, store.New(tx), id)
@@ -544,10 +538,7 @@ func (s *Service) updateInstallation(ctx context.Context, in *updateInstallation
 	if err != nil {
 		return nil, err
 	}
-	id, err := uuid.Parse(in.InstallationID)
-	if err != nil {
-		return nil, errNoInstallation
-	}
+	id := in.InstallationID.UUID()
 	var out Installation
 	err = database.InTenant(ctx, s.pool, ws, func(tx pgx.Tx) error {
 		q := store.New(tx)
@@ -586,10 +577,7 @@ func (s *Service) deleteInstallation(ctx context.Context, in *installationInput)
 	if err != nil {
 		return nil, err
 	}
-	id, err := uuid.Parse(in.InstallationID)
-	if err != nil {
-		return nil, nil //nolint:nilerr // not an ID: nothing installed to remove, so 204 all the same
-	}
+	id := in.InstallationID.UUID()
 	return nil, database.InTenant(ctx, s.pool, ws, func(tx pgx.Tx) error {
 		q := store.New(tx)
 		i, err := q.LockInstallation(ctx, id)
@@ -646,17 +634,15 @@ func toRequest(r store.InstallationRequestRow) (InstallationRequest, error) {
 	if err != nil {
 		return InstallationRequest{}, err
 	}
-	out := InstallationRequest{ID: r.ID.String(), Kind: r.Kind, App: InstalledApp{ID: r.AppID.String(),
+	out := InstallationRequest{ID: typeid.InstallationRequestID(r.ID), Kind: r.Kind, App: InstalledApp{ID: typeid.AppID(r.AppID),
 		Slug: r.Slug, Name: r.Name, Verified: r.Verified, Status: "active"}, Version: AppVersionRef{
-		ID: r.AppVersionID.String(), Version: r.Version}, Scopes: []InstallScope{}, AddedScopes: []string{},
+		ID: typeid.AppVersionID(r.AppVersionID), Version: r.Version}, Scopes: []InstallScope{}, AddedScopes: []string{},
 		Status: r.Status, CreatedAt: r.CreatedAt.UTC()}
 	if r.InstallationID != nil {
-		id := r.InstallationID.String()
-		out.InstallationID = &id
+		out.InstallationID = (*typeid.InstallationID)(r.InstallationID)
 	}
 	if r.RequestedBy != nil {
-		by := r.RequestedBy.String()
-		out.RequestedBy = &by
+		out.RequestedBy = (*typeid.UserID)(r.RequestedBy)
 	}
 	if in := m.Installation; in != nil {
 		out.Scopes = installScopes(in.Scopes)
@@ -685,7 +671,7 @@ func (s *Service) createInstallationRequest(ctx context.Context, in *createReque
 	if err != nil {
 		return nil, err
 	}
-	a, err := s.installableByID(ctx, store.New(s.pool), in.Body.AppID)
+	a, err := s.installableByID(ctx, store.New(s.pool), in.Body.AppID.UUID())
 	if err != nil {
 		return nil, err
 	}
@@ -720,7 +706,7 @@ func (s *Service) createInstallationRequest(ctx context.Context, in *createReque
 	if err != nil {
 		return nil, err
 	}
-	return &requestOutput{Location: "/workspaces/" + ws.String() + "/installation-requests/" + out.ID,
+	return &requestOutput{Location: "/workspaces/" + typeid.WorkspaceID(ws).String() + "/installation-requests/" + out.ID.String(),
 		Body: out}, nil
 }
 
@@ -731,10 +717,7 @@ func (s *Service) decideInstallationRequest(ctx context.Context, in *decideReque
 	if err != nil {
 		return nil, err
 	}
-	id, err := uuid.Parse(in.InstallationRequestID)
-	if err != nil {
-		return nil, errNoRequest
-	}
+	id := in.InstallationRequestID.UUID()
 	approve := in.Body.Status == "approved"
 	var out InstallationRequest
 	err = database.InTenant(ctx, s.pool, ws, func(tx pgx.Tx) error {
@@ -793,7 +776,7 @@ func (s *Service) approveRequest(ctx context.Context, q *store.Queries, p auth.P
 			Subjects: map[string]uuid.UUID{"installation_id": i.ID, "app_id": r.AppID, "app_version_id": v.ID,
 				"installation_request_id": r.ID}}, nil
 	}
-	a, err := s.installableByID(ctx, q, r.AppID.String())
+	a, err := s.installableByID(ctx, q, r.AppID)
 	if err != nil {
 		return securitylog.Event{}, err
 	}

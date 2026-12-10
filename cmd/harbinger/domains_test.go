@@ -47,7 +47,7 @@ func TestInvitingAtAVerifiedDomain(t *testing.T) {
 		}
 		decodeJSON(t, rec, &d)
 		records[d.Record.Name] = append(records[d.Record.Name], d.Record.Value)
-		if rec := a.do(owner.Token, http.MethodPost, "/workspaces/"+w.ID.String()+"/domains/"+d.ID+"/verifications",
+		if rec := a.do(owner.Token, http.MethodPost, "/workspaces/"+w.ID.String()+"/domains/"+d.ID.String()+"/verifications",
 			""); rec.Code != http.StatusOK {
 			t.Fatalf("verifying %s: %d %s", domain, rec.Code, rec.Body)
 		}
@@ -61,7 +61,7 @@ func TestInvitingAtAVerifiedDomain(t *testing.T) {
 			t.Fatalf("inviting %s: %d", to, code)
 		}
 		for i := range 6 {
-			if rec := a.do(owner.Token, http.MethodPost, "/workspaces/"+w.ID.String()+"/invitations/"+inv.ID+"/sends",
+			if rec := a.do(owner.Token, http.MethodPost, "/workspaces/"+w.ID.String()+"/invitations/"+inv.ID.String()+"/sends",
 				""); rec.Code != http.StatusOK {
 				t.Fatalf("resend %d: %d %s", i+1, rec.Code, rec.Body)
 			}

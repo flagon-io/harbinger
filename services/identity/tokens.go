@@ -20,6 +20,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/idempotency"
 	"github.com/flagon-io/harbinger/internal/mail"
 	"github.com/flagon-io/harbinger/internal/scope"
+	"github.com/flagon-io/harbinger/internal/typeid"
 	"github.com/flagon-io/harbinger/services/identity/internal/store"
 )
 
@@ -96,17 +97,17 @@ func (s *Service) registerTokens(api huma.API) {
 
 // PersonalAccessToken is one of a person's tokens as the API shows it: never the token itself.
 type PersonalAccessToken struct {
-	ID         string     `json:"id" format:"uuid" doc:"The token's ID, a UUIDv7." example:"019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9b"`
-	Name       string     `json:"name" doc:"What it's for, as its maker named it." example:"Deploy script"`
-	Hint       string     `json:"hint" doc:"Enough of it to tell it apart from your others: its prefix and its last four characters." example:"hbp_…x7Qe"`
-	Scopes     []string   `json:"scopes" nullable:"false" doc:"What it may do (GET /scopes)." example:"[\"user:read\",\"workspaces:read\"]"`
-	CreatedAt  time.Time  `json:"created_at" doc:"When it was made, in UTC." example:"2026-12-08T09:30:00Z"`
-	ExpiresAt  *time.Time `json:"expires_at" nullable:"true" doc:"When it stops working, in UTC, or null: it works until it's revoked." example:"2027-03-08T09:30:00Z"`
-	LastUsedAt *time.Time `json:"last_used_at" nullable:"true" doc:"When it was last used, to the minute, in UTC, or null: never." example:"2026-12-08T10:45:00Z"`
+	ID         typeid.PersonalAccessTokenID `json:"id" doc:"The token's ID."`
+	Name       string                       `json:"name" doc:"What it's for, as its maker named it." example:"Deploy script"`
+	Hint       string                       `json:"hint" doc:"Enough of it to tell it apart from your others: its prefix and its last four characters." example:"hbp_…x7Qe"`
+	Scopes     []string                     `json:"scopes" nullable:"false" doc:"What it may do (GET /scopes)." example:"[\"user:read\",\"workspaces:read\"]"`
+	CreatedAt  time.Time                    `json:"created_at" doc:"When it was made, in UTC." example:"2026-12-08T09:30:00Z"`
+	ExpiresAt  *time.Time                   `json:"expires_at" nullable:"true" doc:"When it stops working, in UTC, or null: it works until it's revoked." example:"2027-03-08T09:30:00Z"`
+	LastUsedAt *time.Time                   `json:"last_used_at" nullable:"true" doc:"When it was last used, to the minute, in UTC, or null: never." example:"2026-12-08T10:45:00Z"`
 }
 
 func toToken(t store.IdentityPersonalAccessToken) PersonalAccessToken {
-	return PersonalAccessToken{ID: t.ID.String(), Name: t.Name, Hint: credential.TokenPrefix + "…" + t.TokenHint,
+	return PersonalAccessToken{ID: typeid.PersonalAccessTokenID(t.ID), Name: t.Name, Hint: credential.TokenPrefix + "…" + t.TokenHint,
 		Scopes: t.Scopes, CreatedAt: t.CreatedAt.UTC(), ExpiresAt: utc(t.ExpiresAt), LastUsedAt: utc(t.LastUsedAt)}
 }
 
@@ -127,7 +128,7 @@ type createTokenInput struct {
 }
 
 type createdTokenOutput struct {
-	Location     string `header:"Location" doc:"The token's path." example:"/personal-access-tokens/019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9b"`
+	Location     string `header:"Location" doc:"The token's path." example:"/personal-access-tokens/pat_01kc54x3swfmn9p7jcbnq7z2mv"`
 	CacheControl string `header:"Cache-Control" doc:"no-store: the answer carries the token." example:"no-store"`
 	Body         struct {
 		PersonalAccessToken
@@ -136,7 +137,7 @@ type createdTokenOutput struct {
 }
 
 type tokenInput struct {
-	TokenID string `path:"tokenId" doc:"The token's ID." example:"019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9b"`
+	TokenID typeid.PersonalAccessTokenID `path:"tokenId" doc:"The token's ID."`
 }
 
 type tokenOutput struct {
@@ -222,7 +223,7 @@ func (s *Service) createToken(ctx context.Context, in *createTokenInput) (*creat
 		return nil, err
 	}
 	s.tellOfToken(ctx, p.User, t)
-	out := &createdTokenOutput{Location: "/personal-access-tokens/" + t.ID.String(), CacheControl: "no-store"}
+	out := &createdTokenOutput{Location: "/personal-access-tokens/" + typeid.PersonalAccessTokenID(t.ID).String(), CacheControl: "no-store"}
 	out.Body.PersonalAccessToken, out.Body.Token = toToken(t), secret
 	return out, nil
 }
@@ -307,10 +308,7 @@ func (s *Service) getToken(ctx context.Context, in *tokenInput) (*tokenOutput, e
 	if !ok {
 		return nil, errSignIn
 	}
-	id, err := uuid.Parse(in.TokenID)
-	if err != nil {
-		return nil, errNoToken // not an ID: no token of theirs
-	}
+	id := in.TokenID.UUID()
 	t, err := store.New(s.pool).UserPersonalAccessToken(ctx, store.UserPersonalAccessTokenParams{ID: id, UserID: user})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, errNoToken
@@ -328,10 +326,7 @@ func (s *Service) deleteToken(ctx context.Context, in *tokenInput) (*struct{}, e
 	if !ok {
 		return nil, errSignIn
 	}
-	id, err := uuid.Parse(in.TokenID)
-	if err != nil {
-		return nil, nil //nolint:nilerr // not an ID: no token of theirs to delete, so 204 all the same
-	}
+	id := in.TokenID.UUID()
 	return nil, store.New(s.pool).RevokePersonalAccessToken(ctx,
 		store.RevokePersonalAccessTokenParams{ID: id, UserID: user})
 }

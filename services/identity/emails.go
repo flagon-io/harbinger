@@ -19,6 +19,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/idempotency"
 	"github.com/flagon-io/harbinger/internal/mail"
 	"github.com/flagon-io/harbinger/internal/scope"
+	"github.com/flagon-io/harbinger/internal/typeid"
 	"github.com/flagon-io/harbinger/services/identity/internal/store"
 )
 
@@ -68,7 +69,7 @@ func (s *Service) registerEmails(api huma.API) {
 }
 
 type emailInput struct {
-	EmailID string `path:"emailId" doc:"The address's ID." example:"019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9b"`
+	EmailID typeid.EmailID `path:"emailId" doc:"The address's ID."`
 }
 
 type listEmailsInput struct {
@@ -87,12 +88,12 @@ type createEmailInput struct {
 }
 
 type createdEmailOutput struct {
-	Location string `header:"Location" doc:"The address's path." example:"/users/me/emails/019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9b"`
+	Location string `header:"Location" doc:"The address's path." example:"/users/me/emails/email_01kc54x3swfmn9p7jcbnq7z2mv"`
 	Body     Email
 }
 
 func toUnverifiedEmail(e store.IdentityUnverifiedEmail) Email {
-	return Email{ID: e.ID.String(), Email: e.Email}
+	return Email{ID: typeid.EmailID(e.ID), Email: e.Email}
 }
 
 // addresses is every address of a person's, proven or waiting, in the list's order: the primary first, then by ID
@@ -121,9 +122,9 @@ func addresses(ctx context.Context, q *store.Queries, user uuid.UUID) ([]Email, 
 // sorts as a UUIDv7 does, by when it was made.
 func emailKey(e Email) string {
 	if e.IsPrimary {
-		return "0:" + e.ID
+		return "0:" + e.ID.String()
 	}
-	return "1:" + e.ID
+	return "1:" + e.ID.String()
 }
 
 // listEmails is a paginated list (httpapi.Page) of at most EmailsPerUser addresses, read whole and paged here: the
@@ -236,7 +237,7 @@ func (s *Service) createEmail(ctx context.Context, in *createEmailInput) (*creat
 		return nil, fmt.Errorf("sending a verification code: %w", err)
 	}
 	s.tell(ctx, "telling of an added address", addressAddedMessage(s.layout, primary, email, added.CreatedAt))
-	return &createdEmailOutput{Location: "/users/me/emails/" + added.ID.String(), Body: toUnverifiedEmail(added)}, nil
+	return &createdEmailOutput{Location: "/users/me/emails/" + typeid.EmailID(added.ID).String(), Body: toUnverifiedEmail(added)}, nil
 }
 
 // deleteEmail removes one of the caller's addresses, never their primary. Idempotent: one already removed, never
@@ -246,10 +247,7 @@ func (s *Service) deleteEmail(ctx context.Context, in *emailInput) (*struct{}, e
 	if !ok {
 		return nil, errSignIn
 	}
-	id, err := uuid.Parse(in.EmailID)
-	if err != nil {
-		return nil, nil //nolint:nilerr // not an ID: no address of theirs to delete, so 204 all the same
-	}
+	id := in.EmailID.UUID()
 	q := store.New(s.pool)
 	e, err := q.UserEmail(ctx, store.UserEmailParams{ID: id, UserID: user})
 	switch {

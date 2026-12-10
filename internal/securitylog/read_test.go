@@ -1,9 +1,13 @@
 package securitylog
 
 import (
+	"reflect"
+	"slices"
 	"testing"
 	"time"
 	"uuid"
+
+	"github.com/flagon-io/harbinger/internal/typeid"
 )
 
 // An entry as the API shows it: who acted named where they can be, a member it was done to named the same way, every
@@ -46,12 +50,37 @@ func TestEntriesNameTheTokenThatActed(t *testing.T) {
 	token, revoked := uuid.NewV7(), uuid.NewV7()
 	tokens := map[uuid.UUID]string{token: "Nightly sync"}
 	b := toBody(row{ID: uuid.NewV7(), Action: MemberRemoved, Token: &token, Subjects: map[string]string{}}, nil, tokens)
-	if b.Actor.WorkspaceAccessTokenID == nil || *b.Actor.WorkspaceAccessTokenID != token.String() ||
+	if b.Actor.WorkspaceAccessTokenID == nil || *b.Actor.WorkspaceAccessTokenID != typeid.WorkspaceAccessTokenID(token) ||
 		b.Actor.Name == nil || *b.Actor.Name != "Nightly sync" || b.Actor.UserID != nil || b.Actor.AppID != nil {
 		t.Errorf("a named token: %+v", b.Actor)
 	}
 	b = toBody(row{ID: uuid.NewV7(), Action: MemberRemoved, Token: &revoked, Subjects: map[string]string{}}, nil, nil)
 	if b.Actor.WorkspaceAccessTokenID == nil || b.Actor.Name != nil {
 		t.Errorf("a token its log can't name: %+v", b.Actor)
+	}
+}
+
+// A subject's ID is any type's, so its pattern is typeid's for any ID; and each subject's prefix is a registered one.
+func TestSubjectIDsAreTypeIDs(t *testing.T) {
+	t.Parallel()
+	f, _ := reflect.TypeFor[Subject]().FieldByName("ID")
+	if got := f.Tag.Get("pattern"); got != typeid.AnyPattern {
+		t.Errorf("Subject.ID's pattern %q, want typeid.AnyPattern %q", got, typeid.AnyPattern)
+	}
+	var registered []string
+	for _, ty := range typeid.Types {
+		registered = append(registered, ty.Prefix)
+	}
+	for name, prefix := range subjectPrefixes {
+		if !slices.Contains(registered, prefix) {
+			t.Errorf("subject %s has prefix %s, which typeid doesn't register", name, prefix)
+		}
+	}
+	id := uuid.NewV7()
+	if got := SubjectID("member_id", id.String()); got != typeid.UserID(id).String() {
+		t.Errorf("a member's ID: %s, want %s", got, typeid.UserID(id))
+	}
+	if got := SubjectID("member_id", "not-a-uuid"); got != "" {
+		t.Errorf("a stored value that isn't a UUID: %q", got)
 	}
 }

@@ -21,6 +21,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/database"
 	"github.com/flagon-io/harbinger/internal/entitlements"
 	"github.com/flagon-io/harbinger/internal/seed"
+	"github.com/flagon-io/harbinger/internal/typeid"
 	"github.com/flagon-io/harbinger/services/billing"
 	"github.com/flagon-io/harbinger/services/tenants"
 )
@@ -97,7 +98,7 @@ func (f *fakeProvider) wasDetached(pm string) bool {
 
 // setup is a finished setup's event for w's customer, putting pm on file, made at the provider at when.
 func (f *fakeProvider) setup(w tenants.Workspace, pm string, when time.Time) billing.Event {
-	id := uuid.MustParse(w.ID)
+	id := w.ID.UUID()
 	return billing.Event{Kind: billing.EventSetupCompleted, Workspace: id, Customer: f.customerOf(id),
 		PaymentMethod: pm, Card: billing.Card{Brand: "visa", Last4: "4242"}, At: when.UTC().Truncate(time.Second)}
 }
@@ -176,12 +177,12 @@ func (a *platformAPI) create(token, name, plan string) (int, tenants.Workspace) 
 }
 
 func asSeed(w tenants.Workspace) seed.Workspace {
-	return seed.Workspace{ID: uuid.MustParse(w.ID), Name: w.Name}
+	return seed.Workspace{ID: typeid.WorkspaceID(w.ID.UUID()), Name: w.Name}
 }
 
 func (a *platformAPI) entitlementsOf(token string, w tenants.Workspace) tenants.EntitlementsBody {
 	a.t.Helper()
-	rec := a.do(token, http.MethodGet, "/workspaces/"+w.ID+"/entitlements", "")
+	rec := a.do(token, http.MethodGet, "/workspaces/"+w.ID.String()+"/entitlements", "")
 	var e tenants.EntitlementsBody
 	if rec.Code != http.StatusOK {
 		a.t.Fatalf("entitlements of %s: %d %s", w.Name, rec.Code, rec.Body)
@@ -234,7 +235,7 @@ func TestBillingOff(t *testing.T) {
 	if code != http.StatusCreated || acme.Plan != nil || globex.Plan != nil {
 		t.Fatalf("workspaces without billing: %d %+v %+v; want no plan shown", code, acme.Plan, globex.Plan)
 	}
-	rec := a.do(alice, http.MethodGet, "/workspaces/"+acme.ID, "")
+	rec := a.do(alice, http.MethodGet, "/workspaces/"+acme.ID.String(), "")
 	if rec.Code != 200 || strings.Contains(rec.Body.String(), `"plan"`) {
 		t.Errorf("a workspace without billing: %d %s; want no plan field", rec.Code, rec.Body)
 	}
@@ -255,7 +256,7 @@ func TestBillingOff(t *testing.T) {
 			}
 		}
 	}
-	for _, path := range []string{"/workspaces/" + acme.ID + "/payment-methods"} {
+	for _, path := range []string{"/workspaces/" + acme.ID.String() + "/payment-methods"} {
 		if rec := a.do(alice, http.MethodGet, path, ""); rec.Code != http.StatusNotFound {
 			t.Errorf("GET %s without billing: %d, want 404", path, rec.Code)
 		}
@@ -295,7 +296,7 @@ func TestFreeIsOnePerOwner(t *testing.T) {
 	// Bob owns nothing yet: Free is his, though he's invited into Alice's.
 	if code, inv := a.invite(alice, asSeed(first), `{"user_id":"`+ps["Bob"].ID.String()+`","role":"member"}`); code != 201 {
 		t.Fatalf("inviting Bob: %d", code)
-	} else if rec := a.do(bob, http.MethodPost, "/invitations/"+inv.ID+"/acceptances", ""); rec.Code != 201 {
+	} else if rec := a.do(bob, http.MethodPost, "/invitations/"+inv.ID.String()+"/acceptances", ""); rec.Code != 201 {
 		t.Fatalf("Bob accepting: %d %s", rec.Code, rec.Body)
 	}
 	if got := a.plans(bob); !got[0].Available {
@@ -305,7 +306,7 @@ func TestFreeIsOnePerOwner(t *testing.T) {
 		t.Errorf("Bob's own Free workspace: %d", code)
 	}
 	// Making Bob an owner of Alice's Free workspace would give him two: refused until one moves.
-	if rec := a.do(alice, http.MethodPatch, "/workspaces/"+first.ID+"/members/"+ps["Bob"].ID.String(),
+	if rec := a.do(alice, http.MethodPatch, "/workspaces/"+first.ID.String()+"/members/"+ps["Bob"].ID.String(),
 		`{"role":"owner"}`); rec.Code != http.StatusUnprocessableEntity {
 		t.Errorf("making Bob an owner of a second Free workspace: %d %s, want 422", rec.Code, rec.Body)
 	}
@@ -338,7 +339,7 @@ func TestPendingIsNoFreeWorkspace(t *testing.T) {
 				t.Errorf("%s, pending: %s allowance %v, want 0", w.Name, al.Meter, al.Monthly)
 			}
 		}
-		rec := a.do(alice, http.MethodPost, "/workspaces/"+w.ID+"/invitations",
+		rec := a.do(alice, http.MethodPost, "/workspaces/"+w.ID.String()+"/invitations",
 			`{"email":"`+address("p")+`","role":"member"}`)
 		if rec.Code != 422 || !strings.Contains(rec.Body.String(), "waiting for a payment method") {
 			t.Errorf("%s, pending: inviting someone: %d %s; want 422, add a card to start", w.Name, rec.Code, rec.Body)
@@ -376,14 +377,14 @@ func TestMembersLimit(t *testing.T) {
 	if code := a.startSetup(alice, paying); code != http.StatusCreated {
 		t.Fatalf("starting a setup: %d", code)
 	}
-	if code := a.send(f, billing.Event{Kind: billing.EventSetupCompleted, Workspace: uuid.MustParse(paying.ID),
-		Customer: f.customerOf(uuid.MustParse(paying.ID)), PaymentMethod: "pm_paying",
+	if code := a.send(f, billing.Event{Kind: billing.EventSetupCompleted, Workspace: paying.ID.UUID(),
+		Customer: f.customerOf(paying.ID.UUID()), PaymentMethod: "pm_paying",
 		Card: billing.Card{Brand: "visa", Last4: "4242"}}, "signed"); code != http.StatusNoContent {
 		t.Fatalf("the setup's event: %d", code)
 	}
 	for w, g := range map[tenants.Workspace]entitlements.Grant{comp: entitlements.GrantPayAsYouGo,
 		unlimited: entitlements.GrantUnlimited} {
-		if _, err := a.p.tenants.SetComplimentary(t.Context(), uuid.MustParse(w.ID), g); err != nil {
+		if _, err := a.p.tenants.SetComplimentary(t.Context(), w.ID.UUID(), g); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -415,14 +416,14 @@ func TestMembersLimit(t *testing.T) {
 	if code, _ := a.invite(alice, asSeed(free), `{"email":"`+carol.Email+`","role":"member"}`); code != 422 {
 		t.Errorf("a fourth invitation to Free: %d, want 422", code)
 	}
-	if rec := a.do(alice, http.MethodDelete, "/workspaces/"+free.ID+"/invitations/"+freeInvs[0].ID, ""); rec.Code != 204 {
+	if rec := a.do(alice, http.MethodDelete, "/workspaces/"+free.ID.String()+"/invitations/"+freeInvs[0].ID.String(), ""); rec.Code != 204 {
 		t.Fatalf("revoking: %d", rec.Code)
 	}
 	code, inv := a.invite(alice, asSeed(free), `{"email":"`+carol.Email+`","role":"member"}`)
 	if code != 201 {
 		t.Fatalf("inviting Carol into the room made: %d", code)
 	}
-	if rec := a.do(carol.Token, http.MethodPost, "/invitations/"+inv.ID+"/acceptances", ""); rec.Code != 201 {
+	if rec := a.do(carol.Token, http.MethodPost, "/invitations/"+inv.ID.String()+"/acceptances", ""); rec.Code != 201 {
 		t.Errorf("Carol accepting into a Free workspace at its limit: %d %s", rec.Code, rec.Body)
 	}
 }
@@ -442,7 +443,7 @@ func TestBillingTurnedOnAndOff(t *testing.T) {
 	}
 	a.p.tenants.WithBilling(true)
 	a.p.billing.WithProvider(newFakeProvider()).WithSites(config.Sites{App: "https://app.test"})
-	rec := a.do(alice, http.MethodGet, "/workspaces/"+acme.ID, "")
+	rec := a.do(alice, http.MethodGet, "/workspaces/"+acme.ID.String(), "")
 	var w tenants.Workspace
 	decodeJSON(t, rec, &w)
 	if w.Plan == nil || w.Plan.ID != entitlements.Free {
@@ -465,7 +466,7 @@ func TestBillingTurnedOnAndOff(t *testing.T) {
 
 func (a *platformAPI) startSetup(token string, w tenants.Workspace) int {
 	a.t.Helper()
-	return a.do(token, http.MethodPost, "/workspaces/"+w.ID+"/payment-method-setups",
+	return a.do(token, http.MethodPost, "/workspaces/"+w.ID.String()+"/payment-method-setups",
 		`{"return_path":"/`+w.Slug+`"}`).Code
 }
 
@@ -473,7 +474,7 @@ func (a *platformAPI) startSetup(token string, w tenants.Workspace) int {
 func (a *platformAPI) onFile(token string, w tenants.Workspace) string {
 	a.t.Helper()
 	var methods []billing.PaymentMethod
-	rec := a.do(token, http.MethodGet, "/workspaces/"+w.ID+"/payment-methods", "")
+	rec := a.do(token, http.MethodGet, "/workspaces/"+w.ID.String()+"/payment-methods", "")
 	if rec.Code != http.StatusOK {
 		a.t.Fatalf("listing %s's payment methods: %d %s", w.Name, rec.Code, rec.Body)
 	}
@@ -487,7 +488,7 @@ func (a *platformAPI) onFile(token string, w tenants.Workspace) string {
 func (a *platformAPI) planOf(token string, w tenants.Workspace) *tenants.WorkspacePlan {
 	a.t.Helper()
 	var got tenants.Workspace
-	decodeJSON(a.t, a.do(token, http.MethodGet, "/workspaces/"+w.ID, ""), &got)
+	decodeJSON(a.t, a.do(token, http.MethodGet, "/workspaces/"+w.ID.String(), ""), &got)
 	return got.Plan
 }
 
@@ -501,14 +502,14 @@ func TestPaymentMethods(t *testing.T) {
 	alice, bob := ps["Alice"].Token, ps["Bob"].Token
 	_, acme := a.create(alice, "Acme", "pay_as_you_go")
 	_, globex := a.create(bob, "Globex", "")
-	acmeID := uuid.MustParse(acme.ID)
+	acmeID := acme.ID.UUID()
 	// Pending, Acme has room for Alice alone: an operator's grant, given and taken back, lets Dan in as a member, and
 	// Acme keeps him, waiting for its card.
 	if _, err := a.p.tenants.SetComplimentary(t.Context(), acmeID, entitlements.GrantUnlimited); err != nil {
 		t.Fatal(err)
 	}
 	code, inv := a.invite(alice, asSeed(acme), `{"user_id":"`+ps["Dan"].ID.String()+`","role":"member"}`)
-	if code != 201 || a.do(ps["Dan"].Token, http.MethodPost, "/invitations/"+inv.ID+"/acceptances", "").Code != 201 {
+	if code != 201 || a.do(ps["Dan"].Token, http.MethodPost, "/invitations/"+inv.ID.String()+"/acceptances", "").Code != 201 {
 		t.Fatal("Dan joining Acme")
 	}
 	if _, err := a.p.tenants.SetComplimentary(t.Context(), acmeID, entitlements.GrantNone); err != nil {
@@ -519,20 +520,20 @@ func TestPaymentMethods(t *testing.T) {
 		token, path string
 		want        int
 	}{
-		"a member":            {ps["Dan"].Token, "/workspaces/" + acme.ID + "/payment-method-setups", 403},
-		"another's workspace": {bob, "/workspaces/" + acme.ID + "/payment-method-setups", 404},
+		"a member":            {ps["Dan"].Token, "/workspaces/" + acme.ID.String() + "/payment-method-setups", 403},
+		"another's workspace": {bob, "/workspaces/" + acme.ID.String() + "/payment-method-setups", 404},
 	} {
 		if rec := a.do(tc.token, http.MethodPost, tc.path, `{"return_path":"/acme"}`); rec.Code != tc.want {
 			t.Errorf("%s starting a setup: %d, want %d", name, rec.Code, tc.want)
 		}
 	}
 	for _, bad := range []string{"https://elsewhere.test/", "//elsewhere.test", `/\elsewhere.test`, "acme"} {
-		if rec := a.do(alice, http.MethodPost, "/workspaces/"+acme.ID+"/payment-method-setups",
+		if rec := a.do(alice, http.MethodPost, "/workspaces/"+acme.ID.String()+"/payment-method-setups",
 			`{"return_path":"`+strings.ReplaceAll(bad, `\`, `\\`)+`"}`); rec.Code != 422 {
 			t.Errorf("returning to %q: %d, want 422", bad, rec.Code)
 		}
 	}
-	rec := a.do(alice, http.MethodPost, "/workspaces/"+acme.ID+"/payment-method-setups", `{"return_path":"/acme?billing=returned"}`)
+	rec := a.do(alice, http.MethodPost, "/workspaces/"+acme.ID.String()+"/payment-method-setups", `{"return_path":"/acme?billing=returned"}`)
 	var setup struct{ URL string }
 	decodeJSON(t, rec, &setup)
 	customer := f.customerOf(acmeID)
@@ -567,14 +568,14 @@ func TestPaymentMethods(t *testing.T) {
 		t.Errorf("after the provider's word: %+v, want Pay as you go, active", p)
 	}
 	var methods []billing.PaymentMethod
-	decodeJSON(t, a.do(alice, http.MethodGet, "/workspaces/"+acme.ID+"/payment-methods", ""), &methods)
+	decodeJSON(t, a.do(alice, http.MethodGet, "/workspaces/"+acme.ID.String()+"/payment-methods", ""), &methods)
 	if len(methods) != 1 || methods[0].ID != "pm_one" || methods[0].Last4 != "4242" || f.defaults[customer] != "pm_one" {
 		t.Errorf("the method on file: %+v, default %q", methods, f.defaults[customer])
 	}
-	if rec := a.do(bob, http.MethodGet, "/workspaces/"+acme.ID+"/payment-methods", ""); rec.Code != 404 {
+	if rec := a.do(bob, http.MethodGet, "/workspaces/"+acme.ID.String()+"/payment-methods", ""); rec.Code != 404 {
 		t.Errorf("Bob listing Acme's: %d, want 404", rec.Code)
 	}
-	if rec := a.do(bob, http.MethodGet, "/workspaces/"+globex.ID+"/payment-methods", ""); rec.Code != 200 ||
+	if rec := a.do(bob, http.MethodGet, "/workspaces/"+globex.ID.String()+"/payment-methods", ""); rec.Code != 200 ||
 		strings.TrimSpace(rec.Body.String()) != "[]" {
 		t.Errorf("Bob's own, with none: %d %s", rec.Code, rec.Body)
 	}
@@ -591,10 +592,10 @@ func TestPaymentMethods(t *testing.T) {
 			a.onFile(alice, acme), f.defaultOf(customer))
 	}
 	// Alice owns no Free workspace, so removing it moves Acme to Free.
-	if rec := a.do(ps["Dan"].Token, http.MethodDelete, "/workspaces/"+acme.ID+"/payment-methods/pm_two", ""); rec.Code != 403 {
+	if rec := a.do(ps["Dan"].Token, http.MethodDelete, "/workspaces/"+acme.ID.String()+"/payment-methods/pm_two", ""); rec.Code != 403 {
 		t.Errorf("a member removing it: %d, want 403", rec.Code)
 	}
-	if rec := a.do(alice, http.MethodDelete, "/workspaces/"+acme.ID+"/payment-methods/pm_two", ""); rec.Code != 204 {
+	if rec := a.do(alice, http.MethodDelete, "/workspaces/"+acme.ID.String()+"/payment-methods/pm_two", ""); rec.Code != 204 {
 		t.Fatalf("removing it: %d %s", rec.Code, rec.Body)
 	}
 	if p := a.planOf(alice, acme); p.ID != entitlements.Free || !slices.Contains(f.detached, "pm_two") {
@@ -615,7 +616,7 @@ func TestPaymentMethods(t *testing.T) {
 	if code, w := a.create(alice, "Second", "free"); code != 201 || w.Plan.ID != entitlements.Free {
 		t.Fatalf("Alice's Free workspace: %d", code)
 	}
-	if rec := a.do(alice, http.MethodDelete, "/workspaces/"+acme.ID+"/payment-methods/pm_three", ""); rec.Code != 422 {
+	if rec := a.do(alice, http.MethodDelete, "/workspaces/"+acme.ID.String()+"/payment-methods/pm_three", ""); rec.Code != 422 {
 		t.Errorf("removing it with Free taken: %d, want 422", rec.Code)
 	}
 	if p := a.planOf(alice, acme); p.ID != entitlements.PayAsYouGo || slices.Contains(f.detached, "pm_three") {
@@ -661,7 +662,7 @@ func TestComplimentary(t *testing.T) {
 	alice := ps["Alice"].Token
 	_, acme := a.create(alice, "Acme", "")
 	_, globex := a.create(alice, "Globex", "")
-	id := uuid.MustParse(acme.ID)
+	id := acme.ID.UUID()
 	if _, err := a.p.tenants.SetComplimentary(t.Context(), id, entitlements.GrantUnlimited); err != nil {
 		t.Fatal(err)
 	}
@@ -679,7 +680,7 @@ func TestComplimentary(t *testing.T) {
 		t.Errorf("plans beside a complimentary workspace: %+v", got)
 	}
 	// A merge patch can't set it: the field isn't the workspace's.
-	if rec := a.do(alice, http.MethodPatch, "/workspaces/"+acme.ID, `{"complimentary":null}`); rec.Code != 422 {
+	if rec := a.do(alice, http.MethodPatch, "/workspaces/"+acme.ID.String(), `{"complimentary":null}`); rec.Code != 422 {
 		t.Errorf("patching it: %d, want 422", rec.Code)
 	}
 	if _, err := a.p.tenants.SetComplimentary(t.Context(), id, entitlements.GrantNone); err != nil {
@@ -762,7 +763,7 @@ func TestCardRemovalFailsSafe(t *testing.T) {
 	f.mu.Lock()
 	f.detachFails = true
 	f.mu.Unlock()
-	if rec := a.do(alice, http.MethodDelete, "/workspaces/"+acme.ID+"/payment-methods/pm_acme", ""); rec.Code < 500 {
+	if rec := a.do(alice, http.MethodDelete, "/workspaces/"+acme.ID.String()+"/payment-methods/pm_acme", ""); rec.Code < 500 {
 		t.Errorf("removing it with the provider down: %d, want 5xx", rec.Code)
 	}
 	if p := a.planOf(alice, acme); p.ID != entitlements.PayAsYouGo || p.Status != entitlements.Active ||
@@ -772,7 +773,7 @@ func TestCardRemovalFailsSafe(t *testing.T) {
 	f.mu.Lock()
 	f.detachFails = false
 	f.mu.Unlock()
-	if rec := a.do(alice, http.MethodDelete, "/workspaces/"+acme.ID+"/payment-methods/pm_acme", ""); rec.Code != 204 {
+	if rec := a.do(alice, http.MethodDelete, "/workspaces/"+acme.ID.String()+"/payment-methods/pm_acme", ""); rec.Code != 204 {
 		t.Fatalf("removing it again: %d %s", rec.Code, rec.Body)
 	}
 	if p := a.planOf(alice, acme); p.ID != entitlements.Free || a.onFile(alice, acme) != "" || !f.wasDetached("pm_acme") {
@@ -802,7 +803,7 @@ func TestSetupsAtOnce(t *testing.T) {
 			wg.Go(func() { codes[j] = a.send(f, ev, "signed") })
 		}
 		wg.Wait()
-		customer := f.customerOf(uuid.MustParse(w.ID))
+		customer := f.customerOf(w.ID.UUID())
 		if codes[0] != 204 || codes[1] != 204 || a.onFile(alice, w) != "pm_newer" ||
 			f.defaultOf(customer) != "pm_newer" || a.planOf(alice, w).Status != entitlements.Active {
 			t.Errorf("%s: %v, on file %q, default %q, %+v; want the newer card everywhere", w.Name, codes,
@@ -826,8 +827,8 @@ func TestDeletingForgetsBilling(t *testing.T) {
 			t.Fatalf("%s's card: %d", w.Name, code)
 		}
 	}
-	acmeCustomer := f.customerOf(uuid.MustParse(acme.ID))
-	if rec := a.do(alice, http.MethodDelete, "/workspaces/"+acme.ID+"?confirm="+acme.Slug, ""); rec.Code != 204 {
+	acmeCustomer := f.customerOf(acme.ID.UUID())
+	if rec := a.do(alice, http.MethodDelete, "/workspaces/"+acme.ID.String()+"?confirm="+acme.Slug, ""); rec.Code != 204 {
 		t.Fatalf("deleting Acme: %d %s", rec.Code, rec.Body)
 	}
 	f.mu.Lock()
@@ -837,7 +838,7 @@ func TestDeletingForgetsBilling(t *testing.T) {
 		t.Errorf("customers deleted: %v, want Acme's alone", deleted)
 	}
 	var accounts int
-	err := database.InTenant(t.Context(), a.db, uuid.MustParse(acme.ID), func(tx pgx.Tx) error {
+	err := database.InTenant(t.Context(), a.db, acme.ID.UUID(), func(tx pgx.Tx) error {
 		return tx.QueryRow(t.Context(), `SELECT count(*) FROM billing.accounts`).Scan(&accounts)
 	})
 	if err != nil || accounts != 0 {
@@ -852,7 +853,7 @@ func TestDeletingForgetsBilling(t *testing.T) {
 	a.startSetup(alice, initech)
 	late := f.setup(initech, "pm_late", time.Now())
 	a.p.billing.WithProvider(nil)
-	if rec := a.do(alice, http.MethodDelete, "/workspaces/"+initech.ID+"?confirm="+initech.Slug, ""); rec.Code != 204 {
+	if rec := a.do(alice, http.MethodDelete, "/workspaces/"+initech.ID.String()+"?confirm="+initech.Slug, ""); rec.Code != 204 {
 		t.Fatalf("deleting Initech: %d %s", rec.Code, rec.Body)
 	}
 	a.p.billing.WithProvider(f)
@@ -870,14 +871,14 @@ func TestComplimentaryTakenBack(t *testing.T) {
 	ps := a.seedPeople(t, map[string][]seed.Membership{"Alice": nil, "Bob": nil})
 	alice, bob := ps["Alice"].Token, ps["Bob"].Token
 	_, comp := a.create(alice, "Comp", "")
-	if _, err := a.p.tenants.SetComplimentary(t.Context(), uuid.MustParse(comp.ID),
+	if _, err := a.p.tenants.SetComplimentary(t.Context(), comp.ID.UUID(),
 		entitlements.GrantUnlimited); err != nil {
 		t.Fatal(err)
 	}
 	if code, w := a.create(alice, "Second", "free"); code != 201 || w.Plan.ID != entitlements.Free {
 		t.Fatalf("Alice's Free workspace beside the complimentary one: %d", code)
 	}
-	w, err := a.p.tenants.SetComplimentary(t.Context(), uuid.MustParse(comp.ID), entitlements.GrantNone)
+	w, err := a.p.tenants.SetComplimentary(t.Context(), comp.ID.UUID(), entitlements.GrantNone)
 	if err != nil || w.Plan != string(entitlements.PayAsYouGo) || w.PlanStatus != string(entitlements.Pending) {
 		t.Errorf("taking the grant back with Free taken: %s %s (%v); want Pay as you go pending", w.Plan,
 			w.PlanStatus, err)
@@ -887,11 +888,11 @@ func TestComplimentaryTakenBack(t *testing.T) {
 	}
 	// Bob owns no other: his stays on Free.
 	_, bobs := a.create(bob, "Bobs", "")
-	if _, err := a.p.tenants.SetComplimentary(t.Context(), uuid.MustParse(bobs.ID),
+	if _, err := a.p.tenants.SetComplimentary(t.Context(), bobs.ID.UUID(),
 		entitlements.GrantPayAsYouGo); err != nil {
 		t.Fatal(err)
 	}
-	w, err = a.p.tenants.SetComplimentary(t.Context(), uuid.MustParse(bobs.ID), entitlements.GrantNone)
+	w, err = a.p.tenants.SetComplimentary(t.Context(), bobs.ID.UUID(), entitlements.GrantNone)
 	if err != nil || w.Plan != string(entitlements.Free) || w.PlanStatus != string(entitlements.Active) {
 		t.Errorf("taking Bob's grant back: %s %s (%v); want Free", w.Plan, w.PlanStatus, err)
 	}

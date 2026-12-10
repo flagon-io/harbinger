@@ -181,10 +181,10 @@ func TestForwardingKeepsTheEdge(t *testing.T) {
 		!strings.HasPrefix(rec.Header().Get("WWW-Authenticate"), "Bearer") {
 		t.Errorf("no caller: %d %q, want 401 with a challenge", rec.Code, rec.Header().Get("WWW-Authenticate"))
 	}
-	if rec := get("bob-token", "/workspaces/"+acme.String()+"/who", nil); rec.Code != http.StatusNotFound {
+	if rec := get("bob-token", ws(acme), nil); rec.Code != http.StatusNotFound {
 		t.Errorf("bob, acme: %d, want 404", rec.Code)
 	}
-	rec := get("alice-token", "/workspaces/"+acme.String()+"/who", nil)
+	rec := get("alice-token", ws(acme), nil)
 	var who struct{ User, Tenant, Role string }
 	if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &who) != nil {
 		t.Fatalf("alice, acme: %d %s", rec.Code, rec.Body)
@@ -193,7 +193,7 @@ func TestForwardingKeepsTheEdge(t *testing.T) {
 		t.Errorf("alice, acme: %+v", who)
 	}
 	etag := rec.Header().Get("ETag")
-	if rec := get("alice-token", "/workspaces/"+acme.String()+"/who", http.Header{"If-None-Match": {etag}}); etag == "" ||
+	if rec := get("alice-token", ws(acme), http.Header{"If-None-Match": {etag}}); etag == "" ||
 		rec.Code != http.StatusNotModified || rec.Body.Len() != 0 {
 		t.Errorf("revalidating %q: %d %q, want 304 with no body", etag, rec.Code, rec.Body)
 	}

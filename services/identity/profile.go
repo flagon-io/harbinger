@@ -13,6 +13,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/auth"
 	"github.com/flagon-io/harbinger/internal/httpapi"
 	"github.com/flagon-io/harbinger/internal/scope"
+	"github.com/flagon-io/harbinger/internal/typeid"
 	"github.com/flagon-io/harbinger/services/identity/internal/store"
 )
 
@@ -53,8 +54,8 @@ func (s *Service) registerProfile(api huma.API) {
 
 type updateUserInput struct {
 	Body struct {
-		Name     httpapi.Patch[string] `json:"name" required:"false" maxLength:"100" doc:"Your name, as people in your workspaces see it: 1 to 100 characters, trimmed. Null removes it." example:"Ada Lovelace"`
-		AvatarID httpapi.Patch[string] `json:"avatar_id" required:"false" format:"uuid" doc:"An uploaded picture's ID (POST /users/me/avatars), to make it your avatar. Null removes your avatar." example:"019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9b"`
+		Name     httpapi.Patch[string]          `json:"name" required:"false" maxLength:"100" doc:"Your name, as people in your workspaces see it: 1 to 100 characters, trimmed. Null removes it." example:"Ada Lovelace"`
+		AvatarID httpapi.Patch[typeid.AvatarID] `json:"avatar_id" required:"false" doc:"An uploaded picture's ID (POST /users/me/avatars), to make it your avatar. Null removes your avatar."`
 	} `contentType:"application/merge-patch+json"`
 }
 

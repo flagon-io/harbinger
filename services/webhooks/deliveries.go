@@ -15,6 +15,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/httpapi"
 	"github.com/flagon-io/harbinger/internal/idempotency"
 	"github.com/flagon-io/harbinger/internal/scope"
+	"github.com/flagon-io/harbinger/internal/typeid"
 	"github.com/flagon-io/harbinger/services/webhooks/internal/store"
 )
 
@@ -51,25 +52,25 @@ func (s *Service) registerDeliveries(api huma.API) {
 
 // Delivery is an event's delivery to a webhook as the API shows it.
 type Delivery struct {
-	ID            string     `json:"id" format:"uuid" doc:"The delivery's ID, a UUIDv7." example:"019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9b"`
-	WebhookID     string     `json:"webhook_id" format:"uuid" doc:"The webhook it's sent to." example:"019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9c"`
-	EventID       string     `json:"event_id" format:"uuid" doc:"The event's ID, sent as webhook-id: the same on every attempt and redelivery, for a receiver to tell one it's handled." example:"019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9d"`
-	EventType     string     `json:"event_type" doc:"The event's type (GET /webhook-event-types)." example:"ping"`
-	RedeliveryOf  *string    `json:"redelivery_of" nullable:"true" format:"uuid" doc:"The delivery this one sends again, when someone asked for it; otherwise null." example:"019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9e"`
-	State         string     `json:"state" enum:"pending,succeeded,failed" doc:"Where it stands: pending, while an attempt is due; succeeded, once one was answered with 2xx; failed, once the schedule ran out, or the webhook was switched off." example:"succeeded"`
-	AttemptCount  int        `json:"attempt_count" doc:"How many attempts have been made." example:"1"`
-	NextAttemptAt *time.Time `json:"next_attempt_at" nullable:"true" doc:"When the next attempt is due, in UTC, while it's pending; otherwise null." example:"2026-12-08T09:35:00Z"`
-	CreatedAt     time.Time  `json:"created_at" doc:"When it was made, in UTC." example:"2026-12-08T09:30:00Z"`
-	RequestBody   string     `json:"request_body" doc:"The body sent, exactly as signed." example:"{\"type\":\"ping\",\"timestamp\":\"2026-12-08T09:30:00Z\",\"data\":{\"webhook_id\":\"019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9c\",\"workspace_id\":\"019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9f\"}}"`
-	LastAttempt   *Attempt   `json:"last_attempt,omitempty" required:"false" doc:"Its latest attempt: left out before the first."`
+	ID            typeid.DeliveryID  `json:"id" doc:"The delivery's ID."`
+	WebhookID     typeid.WebhookID   `json:"webhook_id" doc:"The webhook it's sent to."`
+	EventID       typeid.EventID     `json:"event_id" doc:"The event's ID, sent as webhook-id: the same on every attempt and redelivery, for a receiver to tell one it's handled."`
+	EventType     string             `json:"event_type" doc:"The event's type (GET /webhook-event-types)." example:"ping"`
+	RedeliveryOf  *typeid.DeliveryID `json:"redelivery_of" nullable:"true" doc:"The delivery this one sends again, when someone asked for it; otherwise null."`
+	State         string             `json:"state" enum:"pending,succeeded,failed" doc:"Where it stands: pending, while an attempt is due; succeeded, once one was answered with 2xx; failed, once the schedule ran out, or the webhook was switched off." example:"succeeded"`
+	AttemptCount  int                `json:"attempt_count" doc:"How many attempts have been made." example:"1"`
+	NextAttemptAt *time.Time         `json:"next_attempt_at" nullable:"true" doc:"When the next attempt is due, in UTC, while it's pending; otherwise null." example:"2026-12-08T09:35:00Z"`
+	CreatedAt     time.Time          `json:"created_at" doc:"When it was made, in UTC." example:"2026-12-08T09:30:00Z"`
+	RequestBody   string             `json:"request_body" doc:"The body sent, exactly as signed." example:"{\"type\":\"ping\",\"timestamp\":\"2026-12-08T09:30:00Z\",\"data\":{\"webhook_id\":\"webhook_01kc54x3swfmn9p7jcbnq7z2mw\",\"workspace_id\":\"workspace_01kc54x3swfmn9p7jcbnq7z2mz\"}}"`
+	LastAttempt   *Attempt           `json:"last_attempt,omitempty" required:"false" doc:"Its latest attempt: left out before the first."`
 }
 
 // Attempt is one attempt at a delivery.
 type Attempt struct {
-	ID                    string            `json:"id" format:"uuid" doc:"The attempt's ID, a UUIDv7." example:"019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8aa0"`
+	ID                    typeid.AttemptID  `json:"id" doc:"The attempt's ID."`
 	AttemptedAt           time.Time         `json:"attempted_at" doc:"When it was sent, in UTC." example:"2026-12-08T09:30:01Z"`
 	Outcome               string            `json:"outcome" enum:"succeeded,failed" doc:"succeeded: answered with 2xx; failed: anything else, or no answer." example:"succeeded"`
-	RequestHeaders        map[string]string `json:"request_headers" doc:"The headers sent: the signature's among them, never the secret." example:"{\"content-type\":\"application/json\",\"webhook-id\":\"019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9d\",\"webhook-timestamp\":\"1796722201\",\"webhook-signature\":\"v1,g0hM9SsE+OTPJTGt/tmIKtSyZlE3uFJELVlNIOLJ1OE=\"}"`
+	RequestHeaders        map[string]string `json:"request_headers" doc:"The headers sent: the signature's among them, never the secret." example:"{\"content-type\":\"application/json\",\"webhook-id\":\"event_01kc54x3swfmn9p7jcbnq7z2mx\",\"webhook-timestamp\":\"1796722201\",\"webhook-signature\":\"v1,g0hM9SsE+OTPJTGt/tmIKtSyZlE3uFJELVlNIOLJ1OE=\"}"`
 	ResponseStatus        *int              `json:"response_status" nullable:"true" doc:"The receiver's status, or null when there was no answer." example:"204"`
 	ResponseHeaders       map[string]string `json:"response_headers" nullable:"true" doc:"The receiver's headers, or null when there was no answer." example:"{\"content-type\":\"text/plain\"}"`
 	ResponseBody          *string           `json:"response_body" nullable:"true" doc:"The receiver's body, up to 4 KB, or null when there was no answer." example:"ok"`
@@ -85,12 +86,11 @@ type DeliveryWithAttempts struct {
 }
 
 func toDelivery(d store.WebhooksDelivery, last *store.WebhooksAttempt) Delivery {
-	out := Delivery{ID: d.ID.String(), WebhookID: d.EndpointID.String(), EventID: d.EventID.String(),
+	out := Delivery{ID: typeid.DeliveryID(d.ID), WebhookID: typeid.WebhookID(d.EndpointID), EventID: typeid.EventID(d.EventID),
 		EventType: d.EventType, State: d.State, AttemptCount: int(d.Attempts), CreatedAt: d.CreatedAt.UTC(),
 		RequestBody: d.Payload}
 	if d.RedeliveryOf != nil {
-		id := d.RedeliveryOf.String()
-		out.RedeliveryOf = &id
+		out.RedeliveryOf = (*typeid.DeliveryID)(d.RedeliveryOf)
 	}
 	if d.NextAttemptAt != nil {
 		at := d.NextAttemptAt.UTC()
@@ -104,7 +104,7 @@ func toDelivery(d store.WebhooksDelivery, last *store.WebhooksAttempt) Delivery 
 }
 
 func toAttempt(a store.WebhooksAttempt) Attempt {
-	out := Attempt{ID: a.ID.String(), AttemptedAt: a.AttemptedAt.UTC(), Outcome: a.Outcome,
+	out := Attempt{ID: typeid.AttemptID(a.ID), AttemptedAt: a.AttemptedAt.UTC(), Outcome: a.Outcome,
 		RequestHeaders: map[string]string{}, ResponseBody: a.ResponseBody,
 		ResponseBodyTruncated: a.ResponseBodyTruncated, DurationMS: int(a.DurationMs), Error: a.Error}
 	_ = json.Unmarshal(a.RequestHeaders, &out.RequestHeaders)
@@ -122,7 +122,7 @@ func toAttempt(a store.WebhooksAttempt) Attempt {
 // DeliveryPath is the path of an operation on one of a webhook's deliveries.
 type DeliveryPath struct {
 	WebhookPath
-	DeliveryID string `path:"deliveryId" doc:"The delivery's ID." example:"019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9b"`
+	DeliveryID typeid.DeliveryID `path:"deliveryId" doc:"The delivery's ID."`
 }
 
 type listDeliveriesInput struct {
@@ -148,18 +148,7 @@ var errNoDelivery = huma.Error404NotFound("There's no such delivery.")
 
 // deliveryPath is the delivery's path, under its webhook, in its workspace.
 func deliveryPath(workspace, webhook, delivery uuid.UUID) string {
-	return webhookPath(workspace, webhook) + "/deliveries/" + delivery.String()
-}
-
-// pathIDs reads the path's webhook and delivery IDs: either not a UUID names nothing, 404.
-func pathIDs(in *DeliveryPath) (webhook, delivery uuid.UUID, err error) {
-	if webhook, err = webhookID(in.WebhookID); err != nil {
-		return webhook, delivery, err
-	}
-	if delivery, err = uuid.Parse(in.DeliveryID); err != nil {
-		return webhook, delivery, errNoDelivery
-	}
-	return webhook, delivery, nil
+	return webhookPath(workspace, webhook) + "/deliveries/" + typeid.DeliveryID(delivery).String()
 }
 
 func (s *Service) listDeliveries(ctx context.Context, in *listDeliveriesInput) (*listDeliveriesOutput, error) {
@@ -167,10 +156,7 @@ func (s *Service) listDeliveries(ctx context.Context, in *listDeliveriesInput) (
 	if err != nil {
 		return nil, err
 	}
-	id, err := webhookID(in.WebhookID)
-	if err != nil {
-		return nil, err
-	}
+	id := in.WebhookID.UUID()
 	params := store.ListDeliveriesParams{EndpointID: id, RowLimit: in.Fetch()}
 	var after uuid.UUID
 	if ok, err := in.After(ctx, &after); err != nil {
@@ -223,10 +209,7 @@ func (s *Service) getDelivery(ctx context.Context, in *DeliveryPath) (*deliveryW
 	if err != nil {
 		return nil, err
 	}
-	webhook, id, err := pathIDs(in)
-	if err != nil {
-		return nil, err
-	}
+	webhook, id := in.WebhookID.UUID(), in.DeliveryID.UUID()
 	var d store.WebhooksDelivery
 	var attempts []store.WebhooksAttempt
 	err = s.inTenant(ctx, m, func(_ pgx.Tx, q *store.Queries) (err error) {
@@ -260,10 +243,7 @@ func (s *Service) redeliver(ctx context.Context, in *DeliveryPath) (*deliveryOut
 	if err != nil {
 		return nil, err
 	}
-	webhook, id, err := pathIDs(in)
-	if err != nil {
-		return nil, err
-	}
+	webhook, id := in.WebhookID.UUID(), in.DeliveryID.UUID()
 	var d store.WebhooksDelivery
 	err = s.inTenant(ctx, m, func(tx pgx.Tx, q *store.Queries) error {
 		if err := idempotency.Claim(ctx, tx); err != nil {

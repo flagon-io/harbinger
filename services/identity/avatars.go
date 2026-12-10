@@ -17,6 +17,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/idempotency"
 	"github.com/flagon-io/harbinger/internal/scope"
 	"github.com/flagon-io/harbinger/internal/storage"
+	"github.com/flagon-io/harbinger/internal/typeid"
 	"github.com/flagon-io/harbinger/services/identity/internal/store"
 )
 
@@ -63,8 +64,8 @@ type createAvatarInput struct {
 type createdAvatarOutput struct {
 	CacheControl string `header:"Cache-Control" doc:"no-store: the answer carries a URL that uploads." example:"no-store"`
 	Body         struct {
-		ID              string            `json:"id" format:"uuid" doc:"The avatar's ID, to set it with PATCH /users/me once it's uploaded." example:"019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9b"`
-		UploadURL       string            `json:"upload_url,omitempty" required:"false" format:"uri" doc:"Where to PUT the file, shown once: it works for this one file until upload_expires_at. A replay (Idempotent-Replayed: true) leaves it out." example:"https://fly.storage.tigris.dev/harbinger-production-avatars/avatars/019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9b.webp?X-Amz-Signature=madeUpForTheDocs"`
+		ID              typeid.AvatarID   `json:"id" doc:"The avatar's ID, to set it with PATCH /users/me once it's uploaded."`
+		UploadURL       string            `json:"upload_url,omitempty" required:"false" format:"uri" doc:"Where to PUT the file, shown once: it works for this one file until upload_expires_at. A replay (Idempotent-Replayed: true) leaves it out." example:"https://fly.storage.tigris.dev/harbinger-production-avatars/avatars/avatar_01kc54x3swfmn9p7jcbnq7z2mv.webp?X-Amz-Signature=madeUpForTheDocs"`
 		UploadHeaders   map[string]string `json:"upload_headers" doc:"The headers to send with the PUT, as they are." example:"{\"Content-Type\":\"image/webp\"}"`
 		UploadExpiresAt time.Time         `json:"upload_expires_at" doc:"When upload_url stops working, in UTC." example:"2026-12-08T09:40:00Z"`
 	}
@@ -79,7 +80,7 @@ func (s *Service) createAvatar(ctx context.Context, in *createAvatarInput) (*cre
 		return nil, errNoAvatars
 	}
 	id := uuid.NewV7()
-	key := "avatars/" + id.String() + avatarTypes[in.Body.ContentType]
+	key := "avatars/" + typeid.AvatarID(id).String() + avatarTypes[in.Body.ContentType]
 	var stale []string
 	full := false
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
@@ -119,20 +120,17 @@ func (s *Service) createAvatar(ctx context.Context, in *createAvatarInput) (*cre
 	}
 	out := &createdAvatarOutput{CacheControl: "no-store"}
 	out.Body.ID, out.Body.UploadURL, out.Body.UploadHeaders, out.Body.UploadExpiresAt =
-		id.String(), up.URL, up.Headers, up.ExpiresAt
+		typeid.AvatarID(id), up.URL, up.Headers, up.ExpiresAt
 	return out, nil
 }
 
 // uploadedAvatar is one of the person's uploads, by its ID (as PATCH /users/me's avatar_id gives it), checked against
 // what's in the bucket: there, the size and type declared for it, and, by its first bytes, really that type. An
 // upload that isn't is deleted, file and row, and a new one must be asked for.
-func (s *Service) uploadedAvatar(ctx context.Context, user uuid.UUID, avatarID string) (store.IdentityAvatar, error) {
-	id, err := uuid.Parse(avatarID)
-	if err != nil {
-		return store.IdentityAvatar{}, errNoAvatar
-	}
+func (s *Service) uploadedAvatar(ctx context.Context, user uuid.UUID, avatarID typeid.AvatarID) (store.IdentityAvatar,
+	error) {
 	q := store.New(s.pool)
-	a, err := q.UserAvatar(ctx, store.UserAvatarParams{ID: id, UserID: user})
+	a, err := q.UserAvatar(ctx, store.UserAvatarParams{ID: avatarID.UUID(), UserID: user})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return store.IdentityAvatar{}, errNoAvatar
 	}

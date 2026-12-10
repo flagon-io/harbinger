@@ -23,6 +23,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/migrate"
 	"github.com/flagon-io/harbinger/internal/securitylog"
 	"github.com/flagon-io/harbinger/internal/tenancy"
+	"github.com/flagon-io/harbinger/internal/typeid"
 	tenantsclient "github.com/flagon-io/harbinger/services/tenants/client"
 )
 
@@ -52,10 +53,10 @@ func (r *devRoster) Membership(_ context.Context, user, workspace uuid.UUID) (au
 func (r *devRoster) Roster(_ context.Context, workspace uuid.UUID) (tenantsclient.Roster, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	out := tenantsclient.Roster{Members: []uuid.UUID{}}
+	out := tenantsclient.Roster{Members: []typeid.UserID{}}
 	for k := range r.roles {
 		if k[1] == workspace {
-			out.Members = append(out.Members, k[0])
+			out.Members = append(out.Members, typeid.UserID(k[0]))
 		}
 	}
 	return out, nil
@@ -121,7 +122,8 @@ func (d *devs) do(p auth.Principal, method, path string, body, out any, headers 
 	}
 	ctx := auth.WithPrincipal(req.Context(), p)
 	if rest, ok := strings.CutPrefix(path, "/workspaces/"); ok {
-		id, _ := uuid.Parse(strings.SplitN(rest, "/", 2)[0])
+		ws, _ := typeid.Parse[typeid.WorkspaceID](strings.SplitN(rest, "/", 2)[0])
+		id := ws.UUID()
 		m, err := d.roster.Membership(ctx, p.User, id)
 		if err != nil {
 			rec := httptest.NewRecorder()
@@ -138,7 +140,7 @@ func (d *devs) do(p auth.Principal, method, path string, body, out any, headers 
 	return rec
 }
 
-func ws(id uuid.UUID) string { return "/workspaces/" + id.String() }
+func ws(id uuid.UUID) string { return "/workspaces/" + typeid.WorkspaceID(id).String() }
 
 // slug is one no other test run uses: the test database is shared.
 func slug(name string) string {
@@ -170,12 +172,12 @@ func (d *devs) register(owner auth.Principal, workspace uuid.UUID, with map[stri
 func (d *devs) publish(owner auth.Principal, app App) AppVersion {
 	d.t.Helper()
 	var got App
-	d.do(owner, http.MethodGet, "/apps/"+app.ID, nil, &got)
+	d.do(owner, http.MethodGet, "/apps/"+app.ID.String(), nil, &got)
 	if got.Draft == nil {
 		d.t.Fatalf("%s has no draft", app.Slug)
 	}
 	var v AppVersion
-	rec := d.do(owner, http.MethodPatch, "/apps/"+app.ID+"/versions/"+got.Draft.ID,
+	rec := d.do(owner, http.MethodPatch, "/apps/"+app.ID.String()+"/versions/"+got.Draft.ID.String(),
 		map[string]string{"state": "published"}, &v)
 	if rec.Code != http.StatusOK {
 		d.t.Fatalf("publishing: %d %s", rec.Code, rec.Body)
@@ -203,7 +205,7 @@ func TestRegisteringIsAWorkspaces(t *testing.T) {
 	d := newDevs(t)
 	alice, bob, carol := session(d.alice, time.Hour), session(d.bob, time.Hour), session(d.carol, time.Hour)
 	app := d.register(alice, d.acme, nil)
-	if app.WorkspaceID != d.acme.String() || app.Draft == nil || app.Draft.Version != "1" ||
+	if app.WorkspaceID != typeid.WorkspaceID(d.acme) || app.Draft == nil || app.Draft.Version != "1" ||
 		app.CurrentVersion != nil || app.ClientID == "" || app.Visibility != "private" || app.Name != "Field Planner" {
 		t.Errorf("registered: %+v", app)
 	}
@@ -220,15 +222,15 @@ func TestRegisteringIsAWorkspaces(t *testing.T) {
 	if rec := d.do(carol, http.MethodGet, ws(d.acme)+"/apps", nil, nil); rec.Code != 403 {
 		t.Errorf("a member listing: %d, want 403", rec.Code)
 	}
-	for _, path := range []string{"/apps/" + app.ID, "/apps/" + app.ID + "/versions",
-		"/apps/" + app.ID + "/client-secrets"} {
+	for _, path := range []string{"/apps/" + app.ID.String(), "/apps/" + app.ID.String() + "/versions",
+		"/apps/" + app.ID.String() + "/client-secrets"} {
 		for name, p := range map[string]auth.Principal{"globex's owner": bob, "acme's member": carol} {
 			if rec := d.do(p, http.MethodGet, path, nil, nil); rec.Code != 404 {
 				t.Errorf("%s getting %s: %d, want 404", name, path, rec.Code)
 			}
 		}
 	}
-	if rec := d.do(bob, http.MethodPatch, "/apps/"+app.ID, map[string]any{"name": "Mine"}, nil); rec.Code != 404 {
+	if rec := d.do(bob, http.MethodPatch, "/apps/"+app.ID.String(), map[string]any{"name": "Mine"}, nil); rec.Code != 404 {
 		t.Errorf("globex's owner changing it: %d, want 404", rec.Code)
 	}
 	if rec := d.do(bob, http.MethodGet, ws(d.acme)+"/apps", nil, nil); rec.Code != 404 {
@@ -316,7 +318,7 @@ func TestPublishing(t *testing.T) {
 		t.Errorf("published: %+v", v1)
 	}
 	var got App
-	rec := d.do(alice, http.MethodPatch, "/apps/"+app.ID, map[string]any{"name": "Field Planner 2",
+	rec := d.do(alice, http.MethodPatch, "/apps/"+app.ID.String(), map[string]any{"name": "Field Planner 2",
 		"redirect_uris": []string{"https://planner.example/v2"}}, &got)
 	if rec.Code != 200 || got.Draft == nil || got.Draft.Version != "2" || got.CurrentVersion == nil ||
 		got.CurrentVersion.Version != "1" || got.Name != "Field Planner 2" {
@@ -338,7 +340,7 @@ func TestPublishing(t *testing.T) {
 	if got := uris(); got != "https://planner.example/callback" {
 		t.Errorf("the client's redirect URIs before publishing: %s", got)
 	}
-	if rec := d.do(alice, http.MethodPatch, "/apps/"+app.ID+"/versions/"+v1.ID,
+	if rec := d.do(alice, http.MethodPatch, "/apps/"+app.ID.String()+"/versions/"+v1.ID.String(),
 		map[string]string{"state": "published"}, nil); rec.Code != http.StatusConflict {
 		t.Errorf("publishing a published version: %d, want 409", rec.Code)
 	}
@@ -351,7 +353,7 @@ func TestPublishing(t *testing.T) {
 		t.Error("a published version changed")
 	}
 	var versions []AppVersion
-	d.do(alice, http.MethodGet, "/apps/"+app.ID+"/versions", nil, &versions)
+	d.do(alice, http.MethodGet, "/apps/"+app.ID.String()+"/versions", nil, &versions)
 	if len(versions) != 2 || versions[0].Version != "2" || versions[1].Name != "Field Planner" {
 		t.Errorf("versions: %+v", versions)
 	}

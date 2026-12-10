@@ -80,14 +80,23 @@ A business's data lives in a workspace, and someone may belong to several. Every
 `/workspaces/{workspaceId}`, by the workspace's `id`:
 
 ```sh
-curl https://api.useharbinger.com/workspaces/019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9b \
+curl https://api.useharbinger.com/workspaces/workspace_01kc54x3swfmn9p7jcbnq7z2mv \
   -H "Authorization: Bearer $HARBINGER_TOKEN"
 ```
 
 [`GET /workspaces`](/api/reference/workspaces#list-workspaces) lists those they belong to. A workspace's `slug` is its
 address for people (`app.useharbinger.com/acme`), never the API's; to find one by it, filter the list:
-`GET /workspaces?slug=acme`. A workspace someone doesn't belong to is 404, as if it didn't exist, and so is an ID that
-isn't one.
+`GET /workspaces?slug=acme`. A workspace someone doesn't belong to is 404, as if it didn't exist.
+
+## IDs
+
+Every ID says what it identifies: a prefix naming its type, an underscore, and 26 characters, such as
+`user_01kc54x3swfmn9p7jcbnq7z2mv` or `workspace_01kc54x3swfmn9p7jcbnq7z2mv`. They follow the TypeID specification,
+so any of its libraries reads them: the 26 characters are a UUIDv7 in lowercase Crockford base32, and IDs of one type
+sort by when they were made. Treat an ID as a whole string, never take it apart, and send it back as you got it.
+
+An ID of the wrong type, in a path, a query or a body, is refused with a 422 naming the field, rather than matching
+nothing: a user's ID where a team's belongs, or a bare UUID. Each operation's reference shows the prefix it takes.
 
 ## Versions
 

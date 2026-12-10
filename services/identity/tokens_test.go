@@ -12,6 +12,7 @@ import (
 	"uuid"
 
 	"github.com/flagon-io/harbinger/internal/credential"
+	"github.com/flagon-io/harbinger/internal/typeid"
 	"github.com/flagon-io/harbinger/services/identity"
 )
 
@@ -55,7 +56,7 @@ func TestMakeUseRevokeAToken(t *testing.T) {
 
 	rec, made := a.makeToken(ada.Token, `{"name":" Deploy script ","scopes":["user:read"],"expires_at":null}`, nil)
 	if rec.Code != http.StatusCreated || !credential.Valid(credential.TokenPrefix, made.Token) ||
-		rec.Header().Get("Location") != "/personal-access-tokens/"+made.ID ||
+		rec.Header().Get("Location") != "/personal-access-tokens/"+made.ID.String() ||
 		rec.Header().Get("Cache-Control") != "no-store" {
 		t.Fatalf("making a token: %d %v %s", rec.Code, rec.Header(), rec.Body)
 	}
@@ -68,7 +69,7 @@ func TestMakeUseRevokeAToken(t *testing.T) {
 	}
 
 	if me := a.do(made.Token, http.MethodGet, "/users/me", ""); me.Code != http.StatusOK ||
-		!strings.Contains(me.Body.String(), ada.User.ID) {
+		!strings.Contains(me.Body.String(), ada.User.ID.String()) {
 		t.Errorf("/users/me by the token: %d %s", me.Code, me.Body)
 	}
 	for _, path := range []string{"/personal-access-tokens", "/sessions"} {
@@ -85,20 +86,23 @@ func TestMakeUseRevokeAToken(t *testing.T) {
 			made.Token[4:20]) {
 		t.Errorf("ada's tokens: %+v, want hers, used, with no secret", list)
 	}
-	if got := a.do(ada.Token, http.MethodGet, "/personal-access-tokens/"+made.ID, ""); got.Code != http.StatusOK ||
+	if got := a.do(ada.Token, http.MethodGet, "/personal-access-tokens/"+made.ID.String(), ""); got.Code != http.StatusOK ||
 		strings.Contains(got.Body.String(), `"token"`) {
 		t.Errorf("getting her token: %d %s", got.Code, got.Body)
 	}
 	if len(a.tokens(bob.Token)) != 0 {
 		t.Error("bob sees ada's token")
 	}
-	for _, path := range []string{"/personal-access-tokens/" + made.ID, "/personal-access-tokens/not-an-id",
-		"/personal-access-tokens/" + uuid.NewV7().String()} {
+	for _, path := range []string{"/personal-access-tokens/" + made.ID.String(),
+		"/personal-access-tokens/" + typeid.PersonalAccessTokenID(uuid.NewV7()).String()} {
 		if rec := a.do(bob.Token, http.MethodGet, path, ""); rec.Code != http.StatusNotFound {
 			t.Errorf("GET %s as bob: %d, want 404", path, rec.Code)
 		}
 	}
-	if rec := a.do(bob.Token, http.MethodDelete, "/personal-access-tokens/"+made.ID, ""); rec.Code != http.StatusNoContent {
+	if rec := a.do(bob.Token, http.MethodGet, "/personal-access-tokens/"+made.ID.UUID().String(), ""); rec.Code != http.StatusUnprocessableEntity {
+		t.Errorf("GET a token by its bare UUID: %d, want 422", rec.Code)
+	}
+	if rec := a.do(bob.Token, http.MethodDelete, "/personal-access-tokens/"+made.ID.String(), ""); rec.Code != http.StatusNoContent {
 		t.Errorf("bob revoking ada's token: %d, want 204", rec.Code)
 	}
 	if rec := a.do(made.Token, http.MethodGet, "/users/me", ""); rec.Code != http.StatusOK {
@@ -106,7 +110,7 @@ func TestMakeUseRevokeAToken(t *testing.T) {
 	}
 
 	for range 2 {
-		if rec := a.do(ada.Token, http.MethodDelete, "/personal-access-tokens/"+made.ID, ""); rec.Code != http.StatusNoContent {
+		if rec := a.do(ada.Token, http.MethodDelete, "/personal-access-tokens/"+made.ID.String(), ""); rec.Code != http.StatusNoContent {
 			t.Errorf("revoking her token: %d %s, want 204", rec.Code, rec.Body)
 		}
 	}
@@ -117,7 +121,7 @@ func TestMakeUseRevokeAToken(t *testing.T) {
 	if len(a.tokens(ada.Token)) != 0 {
 		t.Error("a revoked token is still listed")
 	}
-	if rec := a.do(ada.Token, http.MethodGet, "/personal-access-tokens/"+made.ID, ""); rec.Code != http.StatusNotFound {
+	if rec := a.do(ada.Token, http.MethodGet, "/personal-access-tokens/"+made.ID.String(), ""); rec.Code != http.StatusNotFound {
 		t.Errorf("getting a revoked token: %d, want 404", rec.Code)
 	}
 }
@@ -196,7 +200,7 @@ func TestTokensAreLimited(t *testing.T) {
 	if rec, _ := a.makeToken(bob.Token, `{"name":"bob's","scopes":["user:read"],"expires_at":null}`, nil); rec.Code != http.StatusCreated {
 		t.Errorf("bob's first, with ada at her limit: %d", rec.Code)
 	}
-	a.do(ada.Token, http.MethodDelete, "/personal-access-tokens/"+last.ID, "")
+	a.do(ada.Token, http.MethodDelete, "/personal-access-tokens/"+last.ID.String(), "")
 	if rec, _ := a.makeToken(ada.Token, `{"name":"after revoking","scopes":["user:read"],"expires_at":null}`, nil); rec.Code != http.StatusCreated {
 		t.Errorf("after revoking one: %d %s, want 201", rec.Code, rec.Body)
 	}
@@ -252,13 +256,13 @@ func TestRetriedTokenNeverShowsTheSecretAgain(t *testing.T) {
 		t.Fatalf("the retry: %d %v %s", retry.Code, retry.Header(), retry.Body)
 	}
 	if strings.Contains(retry.Body.String(), `"token"`) || strings.Contains(retry.Body.String(), made.Token) ||
-		!strings.Contains(retry.Body.String(), made.ID) || retry.Header().Get("Cache-Control") != "no-store" {
+		!strings.Contains(retry.Body.String(), made.ID.String()) || retry.Header().Get("Cache-Control") != "no-store" {
 		t.Errorf("the replay: %s, Cache-Control %q; want the token's details, without the token", retry.Body,
 			retry.Header().Get("Cache-Control"))
 	}
 	var stored []byte
 	if err := a.pool.QueryRow(t.Context(), `SELECT body FROM identity.idempotency_keys WHERE completed_at IS NOT NULL
-		AND position($1::bytea in body) > 0`, []byte(made.ID)).Scan(&stored); err != nil {
+		AND position($1::bytea in body) > 0`, []byte(made.ID.String())).Scan(&stored); err != nil {
 		t.Fatal(err)
 	}
 	if strings.Contains(string(stored), made.Token) || strings.Contains(string(stored), made.Token[4:34]) {

@@ -16,6 +16,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/database"
 	"github.com/flagon-io/harbinger/internal/httpapi"
 	"github.com/flagon-io/harbinger/internal/securitylog"
+	"github.com/flagon-io/harbinger/internal/typeid"
 	"github.com/flagon-io/harbinger/services/tenants/internal/store"
 )
 
@@ -126,7 +127,7 @@ func (s *Service) updateWorkspace(ctx context.Context, in *updateWorkspaceInput)
 	if err != nil {
 		return nil, err
 	}
-	return &workspaceOutput{Body: Workspace{ID: after.ID.String(), Slug: after.Slug, Name: after.Name, Role: m.Role,
+	return &workspaceOutput{Body: Workspace{ID: typeid.WorkspaceID(after.ID), Slug: after.Slug, Name: after.Name, Role: m.Role,
 		CreatedAt: after.CreatedAt.UTC(), Plan: s.planOf(after.Plan, after.PlanStatus, after.Complimentary),
 		SSORequired: after.SsoRequired}}, nil
 }

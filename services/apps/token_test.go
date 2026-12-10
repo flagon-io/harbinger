@@ -12,6 +12,7 @@ import (
 
 	"github.com/flagon-io/harbinger/internal/credential"
 	"github.com/flagon-io/harbinger/internal/databasetest"
+	"github.com/flagon-io/harbinger/internal/typeid"
 )
 
 // code is a code from user's approval of a request params(with) makes, reaching workspaces.
@@ -24,11 +25,11 @@ func (c *consent) code(user uuid.UUID, with map[string]any, workspaces ...uuid.U
 	}
 	ids := make([]string, len(workspaces))
 	for i, w := range workspaces {
-		ids[i] = w.String()
+		ids[i] = typeid.WorkspaceID(w).String()
 	}
 	body := map[string]any{"decision": "approve", "workspace_mode": "selected", "workspaces": ids}
 	var out Decision
-	rec := c.post(p, "/authorization-requests/"+*req.ID+"/decisions", body, &out)
+	rec := c.post(p, "/authorization-requests/"+req.ID.String()+"/decisions", body, &out)
 	u, _ := url.Parse(out.RedirectTo)
 	if rec.Code != http.StatusCreated || u.Query().Get("code") == "" {
 		c.t.Fatalf("approving: %d %s", rec.Code, rec.Body)

@@ -83,7 +83,7 @@ func TestSecurityLogsAreReadByTheirOwnersAlone(t *testing.T) {
 		t.Fatalf("Acme's log: %v, want %v, newest first", actions(got), want)
 	}
 	changed := got[0]
-	if changed.Actor.UserID == nil || *changed.Actor.UserID != ps["Alice"].ID.String() || changed.Actor.Name == nil ||
+	if changed.Actor.UserID == nil || *changed.Actor.UserID != ps["Alice"].ID || changed.Actor.Name == nil ||
 		*changed.Actor.Name != "Alice" || changed.Actor.AppID != nil || changed.RequestID == "" ||
 		changed.CreatedAt.IsZero() || changed.CreatedAt.Location() != time.UTC {
 		t.Errorf("the role change: %+v", changed)
@@ -181,7 +181,7 @@ func TestSecurityLogsAreFilteredAndPaged(t *testing.T) {
 		t.Fatalf("the first page: %d %v, next %q", rec.Code, actions(first), next)
 	}
 	rest := a.securityEvents(alice, next)
-	if len(rest) != 1 || rest[0].ID >= first[1].ID || first[1].ID >= first[0].ID {
+	if len(rest) != 1 || rest[0].ID.String() >= first[1].ID.String() || first[1].ID.String() >= first[0].ID.String() {
 		t.Errorf("the pages: %v then %v, want newest first", first, rest)
 	}
 	// The cursor, with other filters, or on the person's own log, is refused.
@@ -218,7 +218,7 @@ func TestTheWorkspaceLogNamesItsTokens(t *testing.T) {
 		t.Fatalf("removing Erin by the token: %d %s", rec.Code, rec.Body)
 	}
 	if rec := a.do(ps["Alice"].Token, http.MethodDelete,
-		"/workspaces/"+acme.ID.String()+"/access-tokens/"+made.ID, ""); rec.Code != http.StatusNoContent {
+		"/workspaces/"+acme.ID.String()+"/access-tokens/"+made.ID.String(), ""); rec.Code != http.StatusNoContent {
 		t.Fatalf("revoking the token: %d %s", rec.Code, rec.Body)
 	}
 
@@ -232,7 +232,7 @@ func TestTheWorkspaceLogNamesItsTokens(t *testing.T) {
 		t.Errorf("Erin's removal, in Acme's log, by %+v: want the token, by name", removed)
 	}
 	for _, action := range []string{securitylog.WorkspaceTokenCreated, securitylog.WorkspaceTokenRevoked} {
-		if by := byAction[action].Actor; by.UserID == nil || *by.UserID != ps["Alice"].ID.String() ||
+		if by := byAction[action].Actor; by.UserID == nil || *by.UserID != ps["Alice"].ID ||
 			by.WorkspaceAccessTokenID != nil {
 			t.Errorf("%s, in Acme's log, by %+v: want Alice", action, by)
 		}

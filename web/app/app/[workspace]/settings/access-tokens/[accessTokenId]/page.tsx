@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
+import { idPrefixes, isTypeId } from "@harbinger/config/typeid";
 import { LocalTime } from "@harbinger/ui/components/local-time";
 import { FactList, SettingsSection } from "@harbinger/ui/components/settings-section";
 
@@ -8,7 +9,7 @@ import { LoadError } from "@/app/(account)/settings/_settings/load-error";
 import { SettingsHeader } from "@/app/(account)/settings/_settings/settings-header";
 import { ExpiryWarning, NeverExpires } from "@/app/(account)/settings/tokens/token-status";
 import { api, requestTime, scopeCatalog, toSignIn, workspaceBySlug } from "@/lib/api";
-import { signedOut } from "@/lib/result";
+import { noSuch, signedOut } from "@/lib/result";
 import { sentence, within } from "@/lib/when";
 import { accessTokensHref, accessTokensPath, madeBy, type WorkspaceAccessToken } from "@/lib/workspace-tokens";
 import { can } from "@/lib/workspaces";
@@ -26,6 +27,9 @@ async function token(params: Params) {
   const workspace = await workspaceBySlug(slug);
   if (!workspace.ok || !can(workspace.data.role, "manageAccessTokens")) {
     return null;
+  }
+  if (!isTypeId(idPrefixes.workspaceAccessToken, accessTokenId)) {
+    return noSuch<WorkspaceAccessToken>();
   }
   return api<WorkspaceAccessToken>("GET", accessTokensPath(workspace.data.id, accessTokenId));
 }

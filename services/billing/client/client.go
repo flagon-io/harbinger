@@ -9,6 +9,7 @@ import (
 	"uuid"
 
 	"github.com/flagon-io/harbinger/internal/rpc"
+	"github.com/flagon-io/harbinger/internal/typeid"
 )
 
 // ForgottenWorkspacesPath says a workspace is being deleted: ForgottenWorkspace in; 204, once its customer at the
@@ -18,7 +19,7 @@ const ForgottenWorkspacesPath = "/forgotten-workspaces"
 
 // ForgottenWorkspace names the workspace being deleted.
 type ForgottenWorkspace struct {
-	Workspace uuid.UUID `json:"workspace_id"`
+	Workspace typeid.WorkspaceID `json:"workspace_id"`
 }
 
 // Client calls the billing service.
@@ -30,7 +31,7 @@ func New(c *rpc.Client) *Client { return &Client{rpc: c} }
 
 // Forget says workspace is being deleted, so nothing of it is billed again.
 func (c *Client) Forget(ctx context.Context, workspace uuid.UUID) error {
-	status, err := c.rpc.Post(ctx, ForgottenWorkspacesPath, ForgottenWorkspace{Workspace: workspace}, nil)
+	status, err := c.rpc.Post(ctx, ForgottenWorkspacesPath, ForgottenWorkspace{Workspace: typeid.WorkspaceID(workspace)}, nil)
 	switch {
 	case err != nil:
 		return err

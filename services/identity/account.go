@@ -15,6 +15,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/httpapi"
 	"github.com/flagon-io/harbinger/internal/mail"
 	"github.com/flagon-io/harbinger/internal/securitylog"
+	"github.com/flagon-io/harbinger/internal/typeid"
 	"github.com/flagon-io/harbinger/services/identity/internal/store"
 	tenantsclient "github.com/flagon-io/harbinger/services/tenants/client"
 )
@@ -98,47 +99,47 @@ type ExportedToken struct {
 
 // ExportedWorkspace is a workspace a person belongs to.
 type ExportedWorkspace struct {
-	ID       string    `json:"id" format:"uuid" doc:"The workspace's ID." example:"019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9c"`
-	Slug     string    `json:"slug" doc:"Its slug: its address." example:"acme"`
-	Name     string    `json:"name" doc:"Its name." example:"Acme Supply"`
-	Role     string    `json:"role" enum:"owner,admin,member" doc:"Your role in it." example:"owner"`
-	JoinedAt time.Time `json:"joined_at" doc:"When you joined it, in UTC." example:"2026-12-08T09:30:00Z"`
+	ID       typeid.WorkspaceID `json:"id" doc:"The workspace's ID."`
+	Slug     string             `json:"slug" doc:"Its slug: its address." example:"acme"`
+	Name     string             `json:"name" doc:"Its name." example:"Acme Supply"`
+	Role     string             `json:"role" enum:"owner,admin,member" doc:"Your role in it." example:"owner"`
+	JoinedAt time.Time          `json:"joined_at" doc:"When you joined it, in UTC." example:"2026-12-08T09:30:00Z"`
 }
 
 // ExportedInvitation is an invitation waiting for a person.
 type ExportedInvitation struct {
-	ID            string    `json:"id" format:"uuid" doc:"The invitation's ID." example:"019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9b"`
-	WorkspaceID   string    `json:"workspace_id" format:"uuid" doc:"The workspace's ID." example:"019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9c"`
-	WorkspaceName string    `json:"workspace_name" doc:"The workspace's name." example:"Acme Supply"`
-	Role          string    `json:"role" enum:"owner,admin,member" doc:"The role you'd have." example:"member"`
-	Email         *string   `json:"email" nullable:"true" doc:"The address it was sent to, or null: it's to your account." example:"ada@example.com"`
-	InvitedBy     string    `json:"invited_by" format:"uuid" doc:"Who invited you, by their user ID." example:"019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9d"`
-	CreatedAt     time.Time `json:"created_at" doc:"When it was made, in UTC." example:"2026-12-08T09:30:00Z"`
-	ExpiresAt     time.Time `json:"expires_at" doc:"When it stops working, in UTC." example:"2026-12-15T09:30:00Z"`
+	ID            typeid.InvitationID `json:"id" doc:"The invitation's ID."`
+	WorkspaceID   typeid.WorkspaceID  `json:"workspace_id" doc:"The workspace's ID."`
+	WorkspaceName string              `json:"workspace_name" doc:"The workspace's name." example:"Acme Supply"`
+	Role          string              `json:"role" enum:"owner,admin,member" doc:"The role you'd have." example:"member"`
+	Email         *string             `json:"email" nullable:"true" doc:"The address it was sent to, or null: it's to your account." example:"ada@example.com"`
+	InvitedBy     typeid.UserID       `json:"invited_by" doc:"Who invited you, by their user ID."`
+	CreatedAt     time.Time           `json:"created_at" doc:"When it was made, in UTC." example:"2026-12-08T09:30:00Z"`
+	ExpiresAt     time.Time           `json:"expires_at" doc:"When it stops working, in UTC." example:"2026-12-15T09:30:00Z"`
 }
 
 // ExportedAuthorization is an app a person gave access to their account.
 type ExportedAuthorization struct {
-	ID            string     `json:"id" format:"uuid" doc:"The grant's ID." example:"019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9e"`
-	App           string     `json:"app" doc:"The app's name." example:"Acme Supply assistant"`
-	Scopes        []string   `json:"scopes" nullable:"false" doc:"What it may do." example:"[\"user:read\",\"workspaces:read\"]"`
-	WorkspaceMode string     `json:"workspace_mode" enum:"all,selected" doc:"Whether it reaches all your workspaces, or those selected." example:"selected"`
-	Workspaces    []string   `json:"workspaces" nullable:"false" doc:"The workspaces it reaches, by ID, when they're selected." example:"[\"019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9c\"]"`
-	CreatedAt     time.Time  `json:"created_at" doc:"When you first gave it, in UTC." example:"2026-12-08T09:30:00Z"`
-	UpdatedAt     time.Time  `json:"updated_at" doc:"When it last changed, in UTC." example:"2026-12-08T09:30:00Z"`
-	LastUsedAt    *time.Time `json:"last_used_at" nullable:"true" doc:"When the app last used it, in UTC, or null: never." example:"2026-12-08T10:45:00Z"`
-	RevokedAt     *time.Time `json:"revoked_at" nullable:"true" doc:"When it was revoked, in UTC, or null: it wasn't." example:"2026-12-09T09:30:00Z"`
+	ID            typeid.AuthorizationID `json:"id" doc:"The grant's ID."`
+	App           string                 `json:"app" doc:"The app's name." example:"Acme Supply assistant"`
+	Scopes        []string               `json:"scopes" nullable:"false" doc:"What it may do." example:"[\"user:read\",\"workspaces:read\"]"`
+	WorkspaceMode string                 `json:"workspace_mode" enum:"all,selected" doc:"Whether it reaches all your workspaces, or those selected." example:"selected"`
+	Workspaces    []typeid.WorkspaceID   `json:"workspaces" nullable:"false" doc:"The workspaces it reaches, by ID, when they're selected."`
+	CreatedAt     time.Time              `json:"created_at" doc:"When you first gave it, in UTC." example:"2026-12-08T09:30:00Z"`
+	UpdatedAt     time.Time              `json:"updated_at" doc:"When it last changed, in UTC." example:"2026-12-08T09:30:00Z"`
+	LastUsedAt    *time.Time             `json:"last_used_at" nullable:"true" doc:"When the app last used it, in UTC, or null: never." example:"2026-12-08T10:45:00Z"`
+	RevokedAt     *time.Time             `json:"revoked_at" nullable:"true" doc:"When it was revoked, in UTC, or null: it wasn't." example:"2026-12-09T09:30:00Z"`
 }
 
 // ExportedEvent is one entry of a person's security log.
 type ExportedEvent struct {
-	ID          string            `json:"id" format:"uuid" doc:"The entry's ID." example:"019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9f"`
-	Action      string            `json:"action" doc:"What happened." example:"oauth.authorization.created"`
-	ActorUserID *string           `json:"actor_user_id" nullable:"true" format:"uuid" doc:"Who did it, by user ID, or null: no person." example:"019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9b"`
-	ActorAppID  *string           `json:"actor_app_id" nullable:"true" format:"uuid" doc:"The app that did it, or null: none." example:"019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a90"`
-	Subjects    map[string]string `json:"subjects" doc:"What it was done to, by name, each an ID." example:"{\"authorization_id\":\"019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9e\"}"`
-	RequestID   string            `json:"request_id" doc:"The ID of the request that did it, when there was one." example:"019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a91"`
-	CreatedAt   time.Time         `json:"created_at" doc:"When, in UTC." example:"2026-12-08T09:30:00Z"`
+	ID          typeid.SecurityEventID `json:"id" doc:"The entry's ID."`
+	Action      string                 `json:"action" doc:"What happened." example:"oauth.authorization.created"`
+	ActorUserID *typeid.UserID         `json:"actor_user_id" nullable:"true" doc:"Who did it, by user ID, or null: no person."`
+	ActorAppID  *typeid.AppID          `json:"actor_app_id" nullable:"true" doc:"The app that did it, or null: none."`
+	Subjects    map[string]string      `json:"subjects" doc:"What it was done to, by name, each an ID." example:"{\"authorization_id\":\"grant_01kc54x3swfmn9p7jcbnq7z2my\"}"`
+	RequestID   string                 `json:"request_id" doc:"The ID of the request that did it, when there was one." example:"019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a91"`
+	CreatedAt   time.Time              `json:"created_at" doc:"When, in UTC." example:"2026-12-08T09:30:00Z"`
 }
 
 type exportOutput struct {
@@ -154,12 +155,12 @@ type AccountDeletion struct {
 
 // DeletionWorkspace is one of a person's workspaces, and what deleting their account does to it.
 type DeletionWorkspace struct {
-	ID      string `json:"id" format:"uuid" doc:"The workspace's ID." example:"019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9c"`
-	Slug    string `json:"slug" doc:"Its slug: its address." example:"acme"`
-	Name    string `json:"name" doc:"Its name." example:"Acme Supply"`
-	Role    string `json:"role" enum:"owner,admin,member" doc:"Your role in it." example:"owner"`
-	Members int64  `json:"members" doc:"How many members it has, you included." example:"3"`
-	Outcome string `json:"outcome" enum:"blocks,deleted,left" doc:"What happens to it: blocks, you're its only owner and it has other members, so it stops the deletion until you make another member an owner or delete it; deleted, you're its only member, and it goes with your account; left, you leave it." example:"blocks"`
+	ID      typeid.WorkspaceID `json:"id" doc:"The workspace's ID."`
+	Slug    string             `json:"slug" doc:"Its slug: its address." example:"acme"`
+	Name    string             `json:"name" doc:"Its name." example:"Acme Supply"`
+	Role    string             `json:"role" enum:"owner,admin,member" doc:"Your role in it." example:"owner"`
+	Members int64              `json:"members" doc:"How many members it has, you included." example:"3"`
+	Outcome string             `json:"outcome" enum:"blocks,deleted,left" doc:"What happens to it: blocks, you're its only owner and it has other members, so it stops the deletion until you make another member an owner or delete it; deleted, you're its only member, and it goes with your account; left, you leave it." example:"blocks"`
 }
 
 type deletionOutput struct{ Body AccountDeletion }
@@ -205,7 +206,7 @@ func (s *Service) exportAccount(ctx context.Context, _ *struct{}) (*exportOutput
 	current, _ := auth.PrincipalFrom(ctx)
 	out.Sessions = make([]Session, 0, len(sessions))
 	for _, r := range sessions {
-		out.Sessions = append(out.Sessions, Session{ID: r.ID.String(), Method: r.Method,
+		out.Sessions = append(out.Sessions, Session{ID: typeid.SessionID(r.ID), Method: r.Method,
 			IsCurrent: r.ID == current.CredentialID, CreatedAt: r.CreatedAt.UTC(), LastSeenAt: r.LastSeenAt.UTC(),
 			ExpiresAt: r.ExpiresAt.UTC()})
 	}
@@ -243,8 +244,8 @@ func (s *Service) exportAccount(ctx context.Context, _ *struct{}) (*exportOutput
 	}
 	out.SecurityLog = make([]ExportedEvent, 0, len(entries))
 	for _, e := range entries {
-		out.SecurityLog = append(out.SecurityLog, ExportedEvent{ID: e.ID.String(), Action: e.Action,
-			ActorUserID: idString(e.ActorUserID), ActorAppID: idString(e.ActorAppID), Subjects: e.Subjects,
+		out.SecurityLog = append(out.SecurityLog, ExportedEvent{ID: typeid.SecurityEventID(e.ID), Action: e.Action,
+			ActorUserID: (*typeid.UserID)(e.ActorUserID), ActorAppID: (*typeid.AppID)(e.ActorAppID), Subjects: securitylog.SubjectIDs(e.Subjects),
 			RequestID: e.RequestID, CreatedAt: e.CreatedAt})
 	}
 	return &exportOutput{Body: out,
@@ -259,14 +260,14 @@ func (s *Service) exportWorkspaces(ctx context.Context, user uuid.UUID, out *Acc
 	}
 	out.Workspaces = make([]ExportedWorkspace, 0, len(e.Memberships))
 	for _, m := range e.Memberships {
-		out.Workspaces = append(out.Workspaces, ExportedWorkspace{ID: m.Workspace.String(), Slug: m.Slug,
+		out.Workspaces = append(out.Workspaces, ExportedWorkspace{ID: m.Workspace, Slug: m.Slug,
 			Name: m.Name, Role: m.Role, JoinedAt: m.JoinedAt.UTC()})
 	}
 	out.Invitations = make([]ExportedInvitation, 0, len(e.Invitations))
 	for _, i := range e.Invitations {
-		out.Invitations = append(out.Invitations, ExportedInvitation{ID: i.ID.String(),
-			WorkspaceID: i.Workspace.String(), WorkspaceName: i.WorkspaceName, Role: i.Role, Email: i.Email,
-			InvitedBy: i.InvitedBy.String(), CreatedAt: i.CreatedAt.UTC(), ExpiresAt: i.ExpiresAt.UTC()})
+		out.Invitations = append(out.Invitations, ExportedInvitation{ID: i.ID,
+			WorkspaceID: i.Workspace, WorkspaceName: i.WorkspaceName, Role: i.Role, Email: i.Email,
+			InvitedBy: i.InvitedBy, CreatedAt: i.CreatedAt.UTC(), ExpiresAt: i.ExpiresAt.UTC()})
 	}
 	return nil
 }
@@ -279,23 +280,15 @@ func (s *Service) exportAuthorizations(ctx context.Context, user uuid.UUID, out 
 	}
 	out.Authorizations = make([]ExportedAuthorization, 0, len(grants))
 	for _, g := range grants {
-		workspaces := make([]string, 0, len(g.Workspaces))
-		for _, w := range g.Workspaces {
-			workspaces = append(workspaces, w.String())
+		workspaces := g.Workspaces
+		if workspaces == nil {
+			workspaces = []typeid.WorkspaceID{}
 		}
-		out.Authorizations = append(out.Authorizations, ExportedAuthorization{ID: g.ID.String(), App: g.App,
+		out.Authorizations = append(out.Authorizations, ExportedAuthorization{ID: g.ID, App: g.App,
 			Scopes: g.Scopes, WorkspaceMode: g.WorkspaceMode, Workspaces: workspaces, CreatedAt: g.CreatedAt.UTC(),
 			UpdatedAt: g.UpdatedAt.UTC(), LastUsedAt: utc(g.LastUsedAt), RevokedAt: utc(g.RevokedAt)})
 	}
 	return nil
-}
-
-func idString(id *uuid.UUID) *string {
-	if id == nil {
-		return nil
-	}
-	s := id.String()
-	return &s
 }
 
 func (s *Service) checkDeletion(ctx context.Context, _ *struct{}) (*deletionOutput, error) {
@@ -317,7 +310,7 @@ func (s *Service) checkDeletion(ctx context.Context, _ *struct{}) (*deletionOutp
 func toDeletion(plan tenantsclient.ClosurePlan) AccountDeletion {
 	out := AccountDeletion{Ready: !plan.Blocked(), Workspaces: make([]DeletionWorkspace, 0, len(plan.Workspaces))}
 	for _, w := range plan.Workspaces {
-		out.Workspaces = append(out.Workspaces, DeletionWorkspace{ID: w.Workspace.String(), Slug: w.Slug, Name: w.Name,
+		out.Workspaces = append(out.Workspaces, DeletionWorkspace{ID: w.Workspace, Slug: w.Slug, Name: w.Name,
 			Role: w.Role, Members: w.Members, Outcome: w.Outcome})
 	}
 	return out

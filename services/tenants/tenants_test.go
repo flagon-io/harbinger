@@ -25,6 +25,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/scope"
 	"github.com/flagon-io/harbinger/internal/securitylog"
 	"github.com/flagon-io/harbinger/internal/server"
+	"github.com/flagon-io/harbinger/internal/typeid"
 	"github.com/flagon-io/harbinger/services/tenants"
 )
 
@@ -89,7 +90,7 @@ func (a *api) create(user uuid.UUID, name, slug string) tenants.Workspace {
 	}
 	var w tenants.Workspace
 	decode(a.t, rec, &w)
-	if rec.Header().Get("Location") != "/workspaces/"+w.ID || w.Role != auth.RoleOwner || w.Slug != slug {
+	if rec.Header().Get("Location") != "/workspaces/"+w.ID.String() || w.Role != auth.RoleOwner || w.Slug != slug {
 		a.t.Fatalf("create %s: %v %+v", slug, rec.Header(), w)
 	}
 	return w
@@ -120,20 +121,29 @@ func TestWorkspacesAreTheirMembersAlone(t *testing.T) {
 		if len(list) != 1 || list[0].ID != tc.mine.ID {
 			t.Errorf("%s's workspaces: %+v, want only %s", tc.user, list, tc.mine.Slug)
 		}
-		rec = a.do(tc.user, http.MethodGet, "/workspaces/"+tc.mine.ID, "")
+		rec = a.do(tc.user, http.MethodGet, "/workspaces/"+tc.mine.ID.String(), "")
 		var got tenants.Workspace
 		decode(t, rec, &got)
 		if rec.Code != http.StatusOK || got != tc.mine {
 			t.Errorf("their own: %d %+v, want %+v", rec.Code, got, tc.mine)
 		}
-		// Another's, none at all, and a slug where the ID goes, even their own: the one 404.
-		for _, id := range []string{tc.other.ID, uuid.NewV7().String(), tc.mine.Slug, tc.other.Slug} {
+		// Another's and none at all: the one 404.
+		for _, id := range []string{tc.other.ID.String(), typeid.WorkspaceID(uuid.NewV7()).String()} {
 			rec = a.do(tc.user, http.MethodGet, "/workspaces/"+id, "")
 			if rec.Code != http.StatusNotFound || !strings.Contains(rec.Body.String(), "There's no such workspace.") {
 				t.Errorf("/workspaces/%s: %d %s, want 404", id, rec.Code, rec.Body)
 			}
 		}
-		if _, err := a.svc.Membership(t.Context(), tc.user, uuid.MustParse(tc.other.ID)); !errors.Is(err, auth.ErrNoWorkspace) {
+		// What isn't a workspace's ID, their own slug, its bare UUID or another type's ID, is refused before
+		// anything is looked up: 422, naming the parameter.
+		for _, id := range []string{tc.mine.Slug, tc.mine.ID.UUID().String(),
+			typeid.UserID(tc.mine.ID.UUID()).String()} {
+			rec = a.do(tc.user, http.MethodGet, "/workspaces/"+id, "")
+			if rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), `"workspaceId"`) {
+				t.Errorf("/workspaces/%s: %d %s, want 422", id, rec.Code, rec.Body)
+			}
+		}
+		if _, err := a.svc.Membership(t.Context(), tc.user, tc.other.ID.UUID()); !errors.Is(err, auth.ErrNoWorkspace) {
 			t.Errorf("membership of the other's: %v, want ErrNoWorkspace", err)
 		}
 	}
@@ -173,8 +183,8 @@ func TestSeveralWorkspaces(t *testing.T) {
 	if len(list) != 2 || list[0].ID != z.ID || list[1].ID != b.ID {
 		t.Errorf("carol's workspaces: %+v, want alpha then Beta", list)
 	}
-	m, err := a.svc.Membership(t.Context(), carol, uuid.MustParse(b.ID))
-	if err != nil || m.Workspace.String() != b.ID || m.Role != auth.RoleOwner {
+	m, err := a.svc.Membership(t.Context(), carol, b.ID.UUID())
+	if err != nil || m.Workspace != b.ID.UUID() || m.Role != auth.RoleOwner {
 		t.Errorf("membership: %+v, %v", m, err)
 	}
 }
@@ -188,7 +198,7 @@ func TestAppsListTheWorkspacesTheyReach(t *testing.T) {
 	b := a.create(carol, "Beta", slug("beta"))
 	a.create(carol, "Alpha", slug("alpha"))
 	req := httptest.NewRequest(http.MethodGet, "/workspaces", nil)
-	req.Header.Set("Authorization", "Bearer hba_"+carol.String()+"_"+b.ID)
+	req.Header.Set("Authorization", "Bearer hba_"+carol.String()+"_"+b.ID.UUID().String())
 	rec := httptest.NewRecorder()
 	a.h.ServeHTTP(rec, req)
 	var list []tenants.Workspace

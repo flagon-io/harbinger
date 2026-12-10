@@ -24,6 +24,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/mail"
 	"github.com/flagon-io/harbinger/internal/migrate"
 	"github.com/flagon-io/harbinger/internal/securitylog"
+	"github.com/flagon-io/harbinger/internal/typeid"
 	tenantsclient "github.com/flagon-io/harbinger/services/tenants/client"
 )
 
@@ -82,7 +83,7 @@ func (d directory) Membership(_ context.Context, _, workspace uuid.UUID) (auth.M
 }
 
 func (directory) Roster(context.Context, uuid.UUID) (tenantsclient.Roster, error) {
-	return tenantsclient.Roster{Name: "A workspace", Members: []uuid.UUID{}}, nil
+	return tenantsclient.Roster{Name: "A workspace", Members: []typeid.UserID{}}, nil
 }
 
 func (directory) UserWorkspaces(context.Context, uuid.UUID) ([]uuid.UUID, error) {
@@ -286,20 +287,20 @@ func TestDecisions(t *testing.T) {
 	}
 
 	first := request(nil)
-	if code, _ := decide(bob, *first.ID, map[string]any{"decision": "approve", "workspace_mode": "selected",
-		"workspaces": []string{globex.String()}}); code != http.StatusNotFound {
+	if code, _ := decide(bob, first.ID.String(), map[string]any{"decision": "approve", "workspace_mode": "selected",
+		"workspaces": []string{typeid.WorkspaceID(globex).String()}}); code != http.StatusNotFound {
 		t.Errorf("bob deciding alice's request: %d, want 404", code)
 	}
-	if code, _ := decide(stale, *first.ID, map[string]any{"decision": "approve", "workspace_mode": "selected"}); code !=
+	if code, _ := decide(stale, first.ID.String(), map[string]any{"decision": "approve", "workspace_mode": "selected"}); code !=
 		http.StatusUnprocessableEntity {
 		t.Errorf("approving no workspace: %d, want 422", code)
 	}
-	if code, _ := decide(stale, *first.ID, map[string]any{"decision": "approve", "workspace_mode": "selected",
-		"workspaces": []string{acme.String(), c.outsider.String()}}); code != http.StatusUnprocessableEntity {
+	if code, _ := decide(stale, first.ID.String(), map[string]any{"decision": "approve", "workspace_mode": "selected",
+		"workspaces": []string{typeid.WorkspaceID(acme).String(), typeid.WorkspaceID(c.outsider).String()}}); code != http.StatusUnprocessableEntity {
 		t.Errorf("approving a workspace alice isn't in: %d, want 422", code)
 	}
-	code, to := decide(stale, *first.ID, map[string]any{"decision": "approve", "workspace_mode": "selected",
-		"workspaces": []string{acme.String()}})
+	code, to := decide(stale, first.ID.String(), map[string]any{"decision": "approve", "workspace_mode": "selected",
+		"workspaces": []string{typeid.WorkspaceID(acme).String()}})
 	u, _ := url.Parse(to)
 	if code != http.StatusCreated || !strings.HasPrefix(u.Query().Get("code"), credential.CodePrefix) ||
 		u.Query().Get("state") != "xyz" || u.Query().Get("iss") != testAPI || u.Host != "127.0.0.1:53682" {
@@ -310,7 +311,7 @@ func TestDecisions(t *testing.T) {
 		AND resource = 'api' AND used_at IS NULL`, hash(u.Query().Get("code"))).Scan(&n); err != nil || n != 1 {
 		t.Errorf("the code, kept by its hash: %d (%v)", n, err)
 	}
-	if code, _ := decide(stale, *first.ID, map[string]any{"decision": "deny"}); code != http.StatusNotFound {
+	if code, _ := decide(stale, first.ID.String(), map[string]any{"decision": "deny"}); code != http.StatusNotFound {
 		t.Errorf("deciding a request twice: %d, want 404", code)
 	}
 	if logged(securitylog.AuthorizationCreated) != 1 {
@@ -320,15 +321,15 @@ func TestDecisions(t *testing.T) {
 	// Asking again shows what's held; the write scope from a stale session asks her to sign in again, and keeps
 	// the request for her to retry.
 	again := request(map[string]any{"scope": "workspaces:read workspaces:write"})
-	if again.Grant == nil || len(again.Grant.Workspaces) != 1 || again.Grant.Workspaces[0] != acme.String() ||
+	if again.Grant == nil || len(again.Grant.Workspaces) != 1 || again.Grant.Workspaces[0] != typeid.WorkspaceID(acme) ||
 		len(again.Scopes) != 2 || !again.Scopes[0].Granted || again.Scopes[1].Granted {
 		t.Errorf("asking again: %+v %+v", again.Grant, again.Scopes)
 	}
-	more := map[string]any{"decision": "approve", "workspace_mode": "selected", "workspaces": []string{globex.String()}}
-	if code, _ := decide(stale, *again.ID, more); code != http.StatusUnauthorized {
+	more := map[string]any{"decision": "approve", "workspace_mode": "selected", "workspaces": []string{typeid.WorkspaceID(globex).String()}}
+	if code, _ := decide(stale, again.ID.String(), more); code != http.StatusUnauthorized {
 		t.Errorf("a write scope from a stale session: %d, want 401", code)
 	}
-	if code, _ := decide(fresh, *again.ID, more); code != http.StatusCreated {
+	if code, _ := decide(fresh, again.ID.String(), more); code != http.StatusCreated {
 		t.Errorf("a write scope after signing in again: %d", code)
 	}
 	var scopes []string
@@ -364,11 +365,11 @@ func TestDecisions(t *testing.T) {
 
 	// Every workspace asks for a recent sign-in too; denying tells the client.
 	all := request(nil)
-	if code, _ := decide(stale, *all.ID, map[string]any{"decision": "approve", "workspace_mode": "all"}); code !=
+	if code, _ := decide(stale, all.ID.String(), map[string]any{"decision": "approve", "workspace_mode": "all"}); code !=
 		http.StatusUnauthorized {
 		t.Errorf("every workspace from a stale session: %d, want 401", code)
 	}
-	code, to = decide(stale, *all.ID, map[string]any{"decision": "deny"})
+	code, to = decide(stale, all.ID.String(), map[string]any{"decision": "deny"})
 	if u, _ := url.Parse(to); code != http.StatusCreated || u.Query().Get("error") != "access_denied" ||
 		u.Query().Get("code") != "" {
 		t.Errorf("denying: %d %s", code, to)
