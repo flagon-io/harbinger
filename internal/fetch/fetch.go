@@ -1,16 +1,18 @@
-// Package fetch is the one way the API fetches a URL someone else gave it: a client's metadata document now, and
-// later webhooks and keys. Such a URL may point anywhere, our own network included, so every fetch is guarded
-// (docs/engineering/apps.md#threat-model):
+// Package fetch is the one way the API reaches a URL someone else gave it: a client's metadata document, a
+// workspace's webhook, and later keys. Such a URL may point anywhere, our own network included, so every request is
+// guarded (docs/engineering/apps.md#threat-model):
 //
 //   - https on port 443 only;
 //   - the name is resolved here, every address it resolves to must be public (no loopback, private, link-local,
 //     multicast, unspecified, documentation or other special-use address, RFC 6890, nor IPv4-mapped IPv6, nor Fly's
 //     private fdaa::/16), and the connection is made to an address checked, so a name can't resolve once to a public
 //     address and again to a private one;
-//   - no redirects, no cookies, a size limit and a time limit, and Accept: application/json.
+//   - no redirects, no cookies, no proxy, a size limit and a time limit; a GET sends Accept: application/json, a POST
+//     the body and headers its caller gives.
 package fetch
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -22,11 +24,14 @@ import (
 	"time"
 )
 
-// Response is a fetch's answer: its status, headers and body, whole.
+// Response is a fetch's answer: its status, headers and body, whole, or, from a fetcher that truncates, up to its
+// limit.
 type Response struct {
 	Status int
 	Header http.Header
 	Body   []byte
+	// Truncated is a body cut at the limit, by a fetcher that truncates rather than refuse it.
+	Truncated bool
 }
 
 var (
@@ -42,6 +47,9 @@ type Fetcher struct {
 	MaxBytes int64
 	// Timeout bounds the whole fetch, from resolving the name to the last byte.
 	Timeout time.Duration
+	// Truncate keeps a body past MaxBytes cut there (Response.Truncated), rather than refusing it with ErrTooLarge:
+	// for an answer kept to show, such as a webhook receiver's, where the body is no document to read.
+	Truncate bool
 
 	resolve func(ctx context.Context, host string) ([]netip.Addr, error)
 	permit  func(netip.Addr) bool
@@ -59,6 +67,16 @@ func lookup(ctx context.Context, host string) ([]netip.Addr, error) {
 
 // Get fetches rawURL. A status other than 2xx is still an answer, not an error: the caller decides.
 func (f *Fetcher) Get(ctx context.Context, rawURL string) (*Response, error) {
+	return f.do(ctx, http.MethodGet, rawURL, http.Header{"Accept": {"application/json"}}, nil)
+}
+
+// Post sends body to rawURL with header, guarded as Get is: a webhook's delivery. A status other than 2xx is still
+// an answer, not an error, and a redirect is never followed.
+func (f *Fetcher) Post(ctx context.Context, rawURL string, header http.Header, body []byte) (*Response, error) {
+	return f.do(ctx, http.MethodPost, rawURL, header, body)
+}
+
+func (f *Fetcher) do(ctx context.Context, method, rawURL string, header http.Header, body []byte) (*Response, error) {
 	u, err := url.Parse(rawURL)
 	if err != nil || u.Scheme != f.scheme || u.Hostname() == "" || u.User != nil {
 		return nil, fmt.Errorf("%w: not an %s URL", ErrRefused, f.scheme)
@@ -99,24 +117,34 @@ func (f *Fetcher) Get(ctx context.Context, rawURL string) (*Response, error) {
 	client := &http.Client{Transport: transport, CheckRedirect: func(*http.Request, []*http.Request) error {
 		return http.ErrUseLastResponse // a redirect is an answer, never followed
 	}}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
+	var reader io.Reader
+	if body != nil {
+		reader = bytes.NewReader(body)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, u.String(), reader)
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set("Accept", "application/json")
+	for name, values := range header {
+		req.Header[http.CanonicalHeaderKey(name)] = values
+	}
 	res, err := client.Do(req)
 	if err != nil {
 		return nil, err
 	}
 	defer func() { _ = res.Body.Close() }()
-	body, err := io.ReadAll(io.LimitReader(res.Body, f.MaxBytes+1))
+	got, err := io.ReadAll(io.LimitReader(res.Body, f.MaxBytes+1))
 	if err != nil {
 		return nil, err
 	}
-	if int64(len(body)) > f.MaxBytes {
-		return nil, ErrTooLarge
+	out := &Response{Status: res.StatusCode, Header: res.Header, Body: got}
+	if int64(len(got)) > f.MaxBytes {
+		if !f.Truncate {
+			return nil, ErrTooLarge
+		}
+		out.Body, out.Truncated = got[:f.MaxBytes], true
 	}
-	return &Response{Status: res.StatusCode, Header: res.Header, Body: body}, nil
+	return out, nil
 }
 
 // blocked are the special-use networks (RFC 6890 and its successors) that netip's own checks don't name, and Fly's

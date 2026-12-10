@@ -133,6 +133,43 @@ workspace's settings, identity proves the person, and only verified domains' add
 
 **Waits on:** single sign-on.
 
+### Events for a workspace's webhooks
+
+A workspace's webhooks deliver only `ping` today ([services/webhooks](../../services/webhooks/README.md)): the event
+type registry lists only what's actually sent. Each of the core's events joins it with its producer, declaring the
+scope a subscriber needs, once a change can record its event in its own transaction:
+
+| Event type                      | When                               | Scope a subscriber needs |
+| ------------------------------- | ---------------------------------- | ------------------------ |
+| `workspace.updated`             | Its name, slug or settings change. | `workspaces:read`        |
+| `workspace.member.added`        | Someone joins.                     | `members:read`           |
+| `workspace.member.role_changed` | A member's role changes.           | `members:read`           |
+| `workspace.member.removed`      | Someone leaves or is removed.      | `members:read`           |
+| `workspace.invitation.created`  | An invitation is sent.             | `invitations:read`       |
+| `workspace.invitation.accepted` | An invitation is accepted.         | `invitations:read`       |
+| `workspace.invitation.revoked`  | An invitation is withdrawn.        | `invitations:read`       |
+
+The webhooks service then reads each service's outbox through the bus, and enqueues a delivery for each active
+endpoint subscribed to the event's type, the way it enqueues a ping now.
+
+**Waits on:** the event spine.
+
+### Webhook delivery on `internal/jobs`
+
+The webhooks service polls its own queue (`webhooks.queue`, with `FOR UPDATE SKIP LOCKED` and a lease) in a worker
+the API runs. Once `internal/jobs` lands, delivery moves onto it: the job calls the worker's one seam,
+`deliver(ctx, workspace, deliveryID)`, which sends a delivery and settles or reschedules it, and the queue table and
+its poller go.
+
+**Waits on:** `internal/jobs`.
+
+### Webhook secrets encrypted at rest
+
+A webhook's signing secret is stored as it is, under row-level security, since signing needs the key itself, not a
+hash. Encrypting it with a key the database never holds would keep a database dump from forging deliveries.
+
+**Waits on:** a key management design, which the first other secret kept for use (not only checked) shares.
+
 ## Engineering
 
 ### Published images for self-hosting

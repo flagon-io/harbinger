@@ -84,6 +84,12 @@ const (
 	TeamMemberAdded       = "workspace.team.member_added"
 	TeamMemberRemoved     = "workspace.team.member_removed"
 	TeamMemberRoleChanged = "workspace.team.member_role_changed"
+	// WebhookCreated, WebhookUpdated and WebhookDeleted are a workspace's webhook added, changed or removed, and
+	// WebhookSecretRotated its signing secret replaced.
+	WebhookCreated       = "workspace.webhook.created"
+	WebhookUpdated       = "workspace.webhook.updated"
+	WebhookDeleted       = "workspace.webhook.deleted"
+	WebhookSecretRotated = "workspace.webhook.secret_rotated"
 )
 
 // Event is one entry: an action, who did it, and the IDs of what it was done to, by name (authorization_id).

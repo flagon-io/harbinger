@@ -148,6 +148,11 @@ export const productRoutes: Record<string, Say> = {
   "/[workspace]/teams/[team]": visit(`/${workspace}/teams/[team]`, "member", { from: `/${workspace}/teams` }),
   // For its owner, the member, whose invitation at sign-in (auth.setup.ts) is in it.
   "/[workspace]/security-log": visit(`/${workspace}/security-log`, "member"),
+  "/[workspace]/webhooks": visit(`/${workspace}/webhooks`, "member"),
+  "/[workspace]/webhooks/new": visit(`/${workspace}/webhooks/new`, "member"),
+  "/[workspace]/webhooks/[webhookId]": {
+    skip: "needs a webhook, which nothing seeds: adding one would send a ping out of the run to a real address",
+  },
   "/settings": visit("/settings", "member"),
   "/settings/appearance": visit("/settings/appearance", "member"),
   // The member's authorized apps: none, as nothing seeds a grant.

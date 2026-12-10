@@ -88,7 +88,7 @@ type platform struct {
 }
 
 func newPlatform(pool *pgxpool.Pool, sender mail.Sender, pwned identity.PwnedPasswords) platform {
-	p := platform{identity: identity.New(pool, sender, pwned), tenants: tenants.New(pool), webhooks: webhooks.New(),
+	p := platform{identity: identity.New(pool, sender, pwned), tenants: tenants.New(pool), webhooks: webhooks.New(pool),
 		apps: apps.New(pool), billing: billing.New(pool), limits: ratelimit.New(pool, ratelimit.Default),
 		log: securitylog.NewReader(pool)}
 	p.appsClient = appsclient.New(rpc.InProcess(p.apps.Internal()))
@@ -207,10 +207,17 @@ func run(ctx context.Context, log *slog.Logger, cfg config.Config, in config.Int
 			cancel()
 		}()
 	}
+	// The webhooks' worker sends what's due until the API stops, then lets its attempts in flight finish.
+	working := make(chan struct{})
+	go func() {
+		defer close(working)
+		p.webhooks.Work(ctx)
+	}()
 	// New builds the handler, and each request it serves brings its own context.
 	h := server.New(log, cfg, p.edge(), services...).ReportTo(tracker) //nolint:contextcheck // ctx isn't a request's
 	err := server.Run(ctx, log, cfg.Addr(), h)
 	cancel()
+	<-working
 	if ierr := <-internalErr; err == nil {
 		err = ierr
 	}
