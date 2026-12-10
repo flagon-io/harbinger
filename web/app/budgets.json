@@ -17,6 +17,7 @@
     "/[workspace]/settings/profile": 295,
     "/[workspace]/settings/security": 295,
     "/[workspace]/settings/security-log": 290,
+    "/[workspace]/settings/token-lifetime": 290,
     "/[workspace]/settings/webhooks": 285,
     "/[workspace]/settings/webhooks/[webhookId]": 295,
     "/[workspace]/settings/webhooks/new": 295,

@@ -191,11 +191,6 @@ func (s *Service) createAccessToken(ctx context.Context, in *createAccessTokenIn
 	} else if e != nil && e.After(now.Add(AccessTokenMaxExpiry)) {
 		problems = append(problems, &huma.ErrorDetail{Location: "body.expires_at",
 			Message: "must be at most 366 days ahead"})
-	} else if limit := m.MaxTokenLifetime; limit > 0 && (e == nil || e.After(now.Add(limit))) {
-		// One past the workspace's own policy would be refused wherever it went: it's never made.
-		problems = append(problems, &huma.ErrorDetail{Location: "body.expires_at",
-			Message: fmt.Sprintf("must be at most %d days ahead: the workspace's maximum token lifetime",
-				auth.LifetimeDays(limit))})
 	}
 	if len(problems) > 0 {
 		return nil, huma.Error422UnprocessableEntity("The given data was invalid.", problems...)
@@ -211,7 +206,7 @@ func (s *Service) createAccessToken(ctx context.Context, in *createAccessTokenIn
 		expires = pgtype.Timestamptz{Time: *e, Valid: true}
 	}
 	var t store.TenantsWorkspaceAccessToken
-	full := false
+	full, pastDays := false, 0
 	err = database.InTenant(ctx, s.pool, m.Workspace, func(tx pgx.Tx) error {
 		if err := idempotency.Claim(ctx, tx); err != nil {
 			return err
@@ -221,6 +216,16 @@ func (s *Service) createAccessToken(ctx context.Context, in *createAccessTokenIn
 		// both count under the limit, and both make one.
 		if err := q.LockAccessTokens(ctx); err != nil {
 			return err
+		}
+		// One past the workspace's own maximum token lifetime would be refused wherever it went: it's never made.
+		// Read here, by tenants, which keeps it, wherever the request was proved.
+		policy, err := q.MaxTokenLifetime(ctx)
+		if err != nil {
+			return err
+		}
+		if limit := lifetime(policy); limit > 0 && (in.Body.ExpiresAt == nil || in.Body.ExpiresAt.After(now.Add(limit))) {
+			pastDays = auth.LifetimeDays(limit)
+			return errPastLifetime
 		}
 		working, err := q.WorkingAccessTokenCount(ctx)
 		if err != nil {
@@ -238,6 +243,10 @@ func (s *Service) createAccessToken(ctx context.Context, in *createAccessTokenIn
 		return record(ctx, tx, m.Workspace, securitylog.Event{Action: securitylog.WorkspaceTokenCreated,
 			User: user, Subjects: map[string]uuid.UUID{"access_token_id": t.ID}})
 	})
+	if pastDays > 0 {
+		return nil, invalid("body.expires_at", fmt.Sprintf("must be at most %d days ahead: the workspace's maximum "+
+			"token lifetime", pastDays))
+	}
 	if full {
 		return nil, huma.Error422UnprocessableEntity(fmt.Sprintf("This workspace has %d access tokens that work, "+
 			"the most a workspace may have. Revoke one to make another.", AccessTokensPerWorkspace))
@@ -261,7 +270,10 @@ func (s *Service) createAccessToken(ctx context.Context, in *createAccessTokenIn
 	return out, nil
 }
 
-var errFullTokens = errors.New("too many access tokens")
+var (
+	errFullTokens   = errors.New("too many access tokens")
+	errPastLifetime = errors.New("past the workspace's maximum token lifetime")
+)
 
 // listAccessTokens is a paginated list (httpapi.Page): the next page starts after the last token's ID, the key the
 // list is sorted by.
