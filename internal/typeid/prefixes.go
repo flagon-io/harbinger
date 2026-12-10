@@ -51,6 +51,7 @@ type (
 	proposal      struct{}
 	export        struct{}
 	importJob     struct{}
+	legalHold     struct{}
 )
 
 func (user) prefix() string          { return "user" }
@@ -98,6 +99,7 @@ func (message) prefix() string       { return "msg" }
 func (proposal) prefix() string      { return "prop" }
 func (export) prefix() string        { return "export" }
 func (importJob) prefix() string     { return "import" }
+func (legalHold) prefix() string     { return "hold" }
 
 // The ID types, one for each kind.
 type (
@@ -191,6 +193,8 @@ type (
 	ExportID = ID[export]
 	// ImportID is an ID starting import_.
 	ImportID = ID[importJob]
+	// LegalHoldID is an ID starting hold_.
+	LegalHoldID = ID[legalHold]
 )
 
 // Type is a type of ID: its prefix, and what it identifies.
@@ -246,4 +250,5 @@ var Types = []Type{
 	{"prop", "A change the assistant proposed, for the person to confirm or decline."},
 	{"export", "A workspace's export: everything it holds, built as an archive to download."},
 	{"import", "A workspace's import: an export's archive, checked, then applied to it, and undone if need be."},
+	{"hold", "A workspace's legal hold: what it keeps past its retention."},
 }

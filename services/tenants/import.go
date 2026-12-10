@@ -47,6 +47,8 @@ func (s *Service) imports() map[string]kindImport {
 			"provider: its secrets are never exported."}},
 		"access_tokens": {info: export.ImportInfo{Note: "Tokens are never exported: make new ones."}},
 		"scim_tokens":   {info: export.ImportInfo{Note: "Tokens are never exported: make new ones."}},
+		"legal_holds": {info: export.ImportInfo{Note: "A legal hold keeps what its own workspace holds: an owner " +
+			"places one where it's needed."}},
 	}
 }
 

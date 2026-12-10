@@ -45,6 +45,7 @@ func (s *Service) Internal() http.Handler {
 	kinds := s.withImports(s.exportKinds())
 	export.Mount(mux, kinds...)
 	export.MountImports(mux, s.pool, Name, kinds...)
+	mux.HandleFunc("POST "+tenantsclient.LegalHoldsPath, s.legalHoldsEndpoint)
 	return mux
 }
 

@@ -95,6 +95,29 @@ func (q *Queries) DeleteUsage(ctx context.Context) (int64, error) {
 	return result.RowsAffected(), nil
 }
 
+const expireUsage = `-- name: ExpireUsage :execrows
+DELETE FROM billing.usage_events
+WHERE (tenant_id, meter, key) IN (
+  SELECT e.tenant_id, e.meter, e.key FROM billing.usage_events e
+  WHERE e.tenant_id = current_setting('app.tenant_id')::uuid AND e.occurred_at < $1
+  ORDER BY e.occurred_at LIMIT $2)
+`
+
+type ExpireUsageParams struct {
+	Cutoff   time.Time
+	RowLimit int32
+}
+
+// Removes up to row_limit of the transaction's workspace's events that happened before cutoff, oldest first:
+// retention's batch (retention.go), once it's asked for the workspace's legal holds.
+func (q *Queries) ExpireUsage(ctx context.Context, arg ExpireUsageParams) (int64, error) {
+	result, err := q.db.Exec(ctx, expireUsage, arg.Cutoff, arg.RowLimit)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const exportUsage = `-- name: ExportUsage :many
 SELECT meter, key, quantity::text AS quantity, occurred_at, recorded_at
 FROM billing.usage_events
@@ -144,6 +167,19 @@ func (q *Queries) ExportUsage(ctx context.Context, arg ExportUsageParams) ([]Exp
 		return nil, err
 	}
 	return items, nil
+}
+
+const hasUsage = `-- name: HasUsage :one
+SELECT EXISTS (SELECT 1 FROM billing.usage_events WHERE tenant_id = current_setting('app.tenant_id')::uuid)
+`
+
+// Whether the transaction's workspace has anything in its ledger: with nothing, its retention job stops until it
+// records again.
+func (q *Queries) HasUsage(ctx context.Context) (bool, error) {
+	row := q.db.QueryRow(ctx, hasUsage)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
 }
 
 const lockAccount = `-- name: LockAccount :exec

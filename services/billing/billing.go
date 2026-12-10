@@ -31,6 +31,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/entitlements"
 	"github.com/flagon-io/harbinger/internal/export"
 	"github.com/flagon-io/harbinger/internal/httpapi"
+	"github.com/flagon-io/harbinger/internal/retention"
 	"github.com/flagon-io/harbinger/internal/securitylog"
 	"github.com/flagon-io/harbinger/internal/typeid"
 	billingclient "github.com/flagon-io/harbinger/services/billing/client"
@@ -53,6 +54,11 @@ type Service struct {
 	tenants *tenantsclient.Client
 	// sites is where the app is: what the provider's hosted page comes back to.
 	sites config.Sites
+	// ensured is when each workspace's retention job was last made sure of (retention.go).
+	ensured ensured
+	// holds are each workspace's legal holds, which retention asks for: tenants' client (WithTenants), or
+	// WithHolds'. Nil, retention removes nothing.
+	holds retention.Holds
 }
 
 // New returns the service, querying through pool as the app role. Without a provider (WithProvider), it's off.
@@ -64,9 +70,20 @@ func (s *Service) WithProvider(p Provider) *Service {
 	return s
 }
 
-// WithTenants is the service telling tenants, through its client, when a workspace's plan moves.
+// WithTenants is the service telling tenants, through its client, when a workspace's plan moves, and asking it for a
+// workspace's legal holds before retention removes its usage.
 func (s *Service) WithTenants(c *tenantsclient.Client) *Service {
 	s.tenants = c
+	if c != nil {
+		s.holds = c
+	}
+	return s
+}
+
+// WithHolds returns the service asking holds for each workspace's legal holds before its retention removes anything,
+// in place of tenants' client.
+func (s *Service) WithHolds(holds retention.Holds) *Service {
+	s.holds = holds
 	return s
 }
 
@@ -537,6 +554,9 @@ func (s *Service) Forget(ctx context.Context, workspace uuid.UUID) error {
 	return database.InTenant(ctx, s.pool, workspace, func(tx pgx.Tx) error {
 		q := store.New(tx)
 		if _, err := q.DeleteUsage(ctx); err != nil {
+			return err
+		}
+		if err := queue.Cancel(ctx, tx, retentionKind, workspace.String()); err != nil {
 			return err
 		}
 		if s.provider == nil {

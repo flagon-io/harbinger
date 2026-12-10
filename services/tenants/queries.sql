@@ -939,6 +939,12 @@ WHERE tenant_id = tenants.current_tenant() AND (sqlc.narg(after)::uuid IS NULL O
 ORDER BY id
 LIMIT @row_limit;
 
+-- name: ExportLegalHolds :many
+SELECT * FROM tenants.legal_holds
+WHERE tenant_id = tenants.current_tenant() AND (sqlc.narg(after)::uuid IS NULL OR id > sqlc.narg(after)::uuid)
+ORDER BY id
+LIMIT @row_limit;
+
 -- name: ImportTeamByID :one
 -- One of the transaction's workspace's teams, by its ID: what an import's row of it became.
 SELECT id, slug, name, description FROM tenants.teams WHERE tenant_id = tenants.current_tenant() AND id = @id;
@@ -946,3 +952,40 @@ SELECT id, slug, name, description FROM tenants.teams WHERE tenant_id = tenants.
 -- name: ImportTeamBySlug :one
 -- One of the transaction's workspace's teams, by its slug: the team an imported row matches, where none was imported.
 SELECT id, slug, name, description FROM tenants.teams WHERE tenant_id = tenants.current_tenant() AND slug = @slug;
+
+-- name: LockLegalHolds :exec
+-- Holds the transaction's workspace's legal holds until it ends: placing one takes it, and so does removing what one
+-- may cover (retention.go), which reads the holds after it, so a hold placed while a batch is removed waits for the
+-- batch, and the next batch sees it.
+SELECT pg_advisory_xact_lock(hashtextextended('tenants.legal_holds:' || current_setting('app.tenant_id'), 0));
+
+-- name: PlaceLegalHold :one
+-- Into the transaction's workspace.
+INSERT INTO tenants.legal_holds (name, reason, kinds, placed_by) VALUES (@name, @reason, @kinds, @placed_by)
+RETURNING *;
+
+-- name: LegalHolds :many
+-- The transaction's workspace's legal holds, the newest first, a page at a time: those after the cursor's (keyset),
+-- LIMIT one past the page; in force alone, released alone, or both (null).
+SELECT * FROM tenants.legal_holds
+WHERE tenant_id = current_setting('app.tenant_id')::uuid
+  AND (sqlc.narg(in_force)::boolean IS NULL OR (released_at IS NULL) = sqlc.narg(in_force)::boolean)
+  AND (sqlc.narg(after)::uuid IS NULL OR id < sqlc.narg(after)::uuid)
+ORDER BY id DESC
+LIMIT @row_limit;
+
+-- name: LegalHold :one
+-- One of the transaction's workspace's legal holds, by its ID.
+SELECT * FROM tenants.legal_holds WHERE tenant_id = current_setting('app.tenant_id')::uuid AND id = @id;
+
+-- name: LegalHoldsInForce :many
+-- The transaction's workspace's holds in force: what retention asks for.
+SELECT id, kinds FROM tenants.legal_holds
+WHERE tenant_id = current_setting('app.tenant_id')::uuid AND released_at IS NULL
+ORDER BY id;
+
+-- name: ReleaseLegalHold :one
+-- Releases one of the transaction's workspace's holds in force: no row when it's released already, or isn't one.
+UPDATE tenants.legal_holds SET released_by = @released_by, released_at = now()
+WHERE tenant_id = current_setting('app.tenant_id')::uuid AND id = @id AND released_at IS NULL
+RETURNING *;

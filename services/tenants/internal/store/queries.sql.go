@@ -1180,6 +1180,48 @@ func (q *Queries) ExportInvitations(ctx context.Context, arg ExportInvitationsPa
 	return items, nil
 }
 
+const exportLegalHolds = `-- name: ExportLegalHolds :many
+SELECT tenant_id, id, name, reason, kinds, placed_by, placed_at, released_by, released_at FROM tenants.legal_holds
+WHERE tenant_id = tenants.current_tenant() AND ($1::uuid IS NULL OR id > $1::uuid)
+ORDER BY id
+LIMIT $2
+`
+
+type ExportLegalHoldsParams struct {
+	After    *uuid.UUID
+	RowLimit int32
+}
+
+func (q *Queries) ExportLegalHolds(ctx context.Context, arg ExportLegalHoldsParams) ([]TenantsLegalHold, error) {
+	rows, err := q.db.Query(ctx, exportLegalHolds, arg.After, arg.RowLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []TenantsLegalHold
+	for rows.Next() {
+		var i TenantsLegalHold
+		if err := rows.Scan(
+			&i.TenantID,
+			&i.ID,
+			&i.Name,
+			&i.Reason,
+			&i.Kinds,
+			&i.PlacedBy,
+			&i.PlacedAt,
+			&i.ReleasedBy,
+			&i.ReleasedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const exportMembers = `-- name: ExportMembers :many
 
 SELECT user_id, role, created_at FROM tenants.memberships
@@ -1824,6 +1866,107 @@ func (q *Queries) LeaveWorkspacesExcept(ctx context.Context, arg LeaveWorkspaces
 	return err
 }
 
+const legalHold = `-- name: LegalHold :one
+SELECT tenant_id, id, name, reason, kinds, placed_by, placed_at, released_by, released_at FROM tenants.legal_holds WHERE tenant_id = current_setting('app.tenant_id')::uuid AND id = $1
+`
+
+// One of the transaction's workspace's legal holds, by its ID.
+func (q *Queries) LegalHold(ctx context.Context, id uuid.UUID) (TenantsLegalHold, error) {
+	row := q.db.QueryRow(ctx, legalHold, id)
+	var i TenantsLegalHold
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.Name,
+		&i.Reason,
+		&i.Kinds,
+		&i.PlacedBy,
+		&i.PlacedAt,
+		&i.ReleasedBy,
+		&i.ReleasedAt,
+	)
+	return i, err
+}
+
+const legalHolds = `-- name: LegalHolds :many
+SELECT tenant_id, id, name, reason, kinds, placed_by, placed_at, released_by, released_at FROM tenants.legal_holds
+WHERE tenant_id = current_setting('app.tenant_id')::uuid
+  AND ($1::boolean IS NULL OR (released_at IS NULL) = $1::boolean)
+  AND ($2::uuid IS NULL OR id < $2::uuid)
+ORDER BY id DESC
+LIMIT $3
+`
+
+type LegalHoldsParams struct {
+	InForce  *bool
+	After    *uuid.UUID
+	RowLimit int32
+}
+
+// The transaction's workspace's legal holds, the newest first, a page at a time: those after the cursor's (keyset),
+// LIMIT one past the page; in force alone, released alone, or both (null).
+func (q *Queries) LegalHolds(ctx context.Context, arg LegalHoldsParams) ([]TenantsLegalHold, error) {
+	rows, err := q.db.Query(ctx, legalHolds, arg.InForce, arg.After, arg.RowLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []TenantsLegalHold
+	for rows.Next() {
+		var i TenantsLegalHold
+		if err := rows.Scan(
+			&i.TenantID,
+			&i.ID,
+			&i.Name,
+			&i.Reason,
+			&i.Kinds,
+			&i.PlacedBy,
+			&i.PlacedAt,
+			&i.ReleasedBy,
+			&i.ReleasedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const legalHoldsInForce = `-- name: LegalHoldsInForce :many
+SELECT id, kinds FROM tenants.legal_holds
+WHERE tenant_id = current_setting('app.tenant_id')::uuid AND released_at IS NULL
+ORDER BY id
+`
+
+type LegalHoldsInForceRow struct {
+	ID    uuid.UUID
+	Kinds []string
+}
+
+// The transaction's workspace's holds in force: what retention asks for.
+func (q *Queries) LegalHoldsInForce(ctx context.Context) ([]LegalHoldsInForceRow, error) {
+	rows, err := q.db.Query(ctx, legalHoldsInForce)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []LegalHoldsInForceRow
+	for rows.Next() {
+		var i LegalHoldsInForceRow
+		if err := rows.Scan(&i.ID, &i.Kinds); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const liveAccessToken = `-- name: LiveAccessToken :one
 SELECT id, tenant_id, scopes, created_at, expires_at FROM tenants.workspace_access_tokens
 WHERE token_hash = $1 AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > now())
@@ -1869,6 +2012,18 @@ SELECT pg_advisory_xact_lock(hashtextextended('tenants.domains:' || current_sett
 // Holds the transaction's workspace's domains until it ends: adding one counts them first, so two at once take turns.
 func (q *Queries) LockDomains(ctx context.Context) error {
 	_, err := q.db.Exec(ctx, lockDomains)
+	return err
+}
+
+const lockLegalHolds = `-- name: LockLegalHolds :exec
+SELECT pg_advisory_xact_lock(hashtextextended('tenants.legal_holds:' || current_setting('app.tenant_id'), 0))
+`
+
+// Holds the transaction's workspace's legal holds until it ends: placing one takes it, and so does removing what one
+// may cover (retention.go), which reads the holds after it, so a hold placed while a batch is removed waits for the
+// batch, and the next batch sees it.
+func (q *Queries) LockLegalHolds(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, lockLegalHolds)
 	return err
 }
 
@@ -2347,6 +2502,41 @@ func (q *Queries) PersonMemberships(ctx context.Context, userID uuid.UUID) ([]Pe
 	return items, nil
 }
 
+const placeLegalHold = `-- name: PlaceLegalHold :one
+INSERT INTO tenants.legal_holds (name, reason, kinds, placed_by) VALUES ($1, $2, $3, $4)
+RETURNING tenant_id, id, name, reason, kinds, placed_by, placed_at, released_by, released_at
+`
+
+type PlaceLegalHoldParams struct {
+	Name     string
+	Reason   string
+	Kinds    []string
+	PlacedBy uuid.UUID
+}
+
+// Into the transaction's workspace.
+func (q *Queries) PlaceLegalHold(ctx context.Context, arg PlaceLegalHoldParams) (TenantsLegalHold, error) {
+	row := q.db.QueryRow(ctx, placeLegalHold,
+		arg.Name,
+		arg.Reason,
+		arg.Kinds,
+		arg.PlacedBy,
+	)
+	var i TenantsLegalHold
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.Name,
+		&i.Reason,
+		&i.Kinds,
+		&i.PlacedBy,
+		&i.PlacedAt,
+		&i.ReleasedBy,
+		&i.ReleasedAt,
+	)
+	return i, err
+}
+
 const pruneSCIMRequests = `-- name: PruneSCIMRequests :exec
 DELETE FROM tenants.scim_requests
 WHERE tenant_id = current_setting('app.tenant_id')::uuid
@@ -2456,6 +2646,35 @@ func (q *Queries) RecoveryCodesLeft(ctx context.Context, userID uuid.UUID) (int6
 	var count int64
 	err := row.Scan(&count)
 	return count, err
+}
+
+const releaseLegalHold = `-- name: ReleaseLegalHold :one
+UPDATE tenants.legal_holds SET released_by = $1, released_at = now()
+WHERE tenant_id = current_setting('app.tenant_id')::uuid AND id = $2 AND released_at IS NULL
+RETURNING tenant_id, id, name, reason, kinds, placed_by, placed_at, released_by, released_at
+`
+
+type ReleaseLegalHoldParams struct {
+	ReleasedBy *uuid.UUID
+	ID         uuid.UUID
+}
+
+// Releases one of the transaction's workspace's holds in force: no row when it's released already, or isn't one.
+func (q *Queries) ReleaseLegalHold(ctx context.Context, arg ReleaseLegalHoldParams) (TenantsLegalHold, error) {
+	row := q.db.QueryRow(ctx, releaseLegalHold, arg.ReleasedBy, arg.ID)
+	var i TenantsLegalHold
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.Name,
+		&i.Reason,
+		&i.Kinds,
+		&i.PlacedBy,
+		&i.PlacedAt,
+		&i.ReleasedBy,
+		&i.ReleasedAt,
+	)
+	return i, err
 }
 
 const releaseOwnSlugs = `-- name: ReleaseOwnSlugs :exec

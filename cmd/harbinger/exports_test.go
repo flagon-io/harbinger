@@ -65,6 +65,8 @@ func TestWorkspaceExport(t *testing.T) {
 	}
 	acmeSecret := hook(alice, acmePath, "https://hooks.example.com/acme")
 	hook(bob, globexPath, "https://hooks.example.com/globex")
+	acmeHold := a.placeHold(alice, acme, `{"name":"Acme audit","reason":"An audit."}`)
+	a.placeHold(bob, globex, `{"name":"Globex matter","reason":"A matter."}`)
 
 	// Only owners export: an admin is 403, someone outside the workspace 404.
 	if rec := a.do(ps["Carol"].Token, http.MethodPost, acmePath+"/exports", ""); rec.Code != http.StatusForbidden {
@@ -157,7 +159,7 @@ func TestWorkspaceExport(t *testing.T) {
 	}
 	for _, want := range []string{"tenants/workspace", "tenants/members", "tenants/invitations", "tenants/teams",
 		"tenants/team_members", "tenants/domains", "tenants/sso_connections", "tenants/access_tokens",
-		"tenants/scim_tokens", "apps/installations", "apps/registered_apps", "webhooks/webhooks",
+		"tenants/scim_tokens", "tenants/legal_holds", "apps/installations", "apps/registered_apps", "webhooks/webhooks",
 		"webhooks/deliveries", "webhooks/attempts", "billing/accounts", "billing/usage", "platform/security_log"} {
 		if !slices.Contains(names, want) {
 			t.Errorf("no %s in %v", want, names)
@@ -168,6 +170,7 @@ func TestWorkspaceExport(t *testing.T) {
 		t.Errorf("members: %s, want Alice and Carol", members)
 	}
 	if !strings.Contains(string(files["tenants/access_tokens.jsonl"]), acmeToken.ID.String()) ||
+		!strings.Contains(string(files["tenants/legal_holds.jsonl"]), acmeHold.ID.String()) ||
 		!strings.Contains(string(files["webhooks/webhooks.jsonl"]), "hooks.example.com/acme") ||
 		!strings.Contains(string(files["webhooks/deliveries.jsonl"]), `"event_type":"ping"`) ||
 		!strings.Contains(string(files["platform/security_log.jsonl"]), securitylog.ExportRequested) {
@@ -175,7 +178,7 @@ func TestWorkspaceExport(t *testing.T) {
 	}
 	for name, body := range files {
 		for _, never := range []string{acmeToken.Token, acmeSecret, "whsec_", ps["Bob"].Email, globex.ID.String(),
-			"hooks.example.com/globex", "Globex sync"} {
+			"hooks.example.com/globex", "Globex sync", "Globex matter"} {
 			if bytes.Contains(body, []byte(never)) {
 				t.Errorf("%s holds %q, which an export never does", name, never)
 			}

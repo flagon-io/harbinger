@@ -60,6 +60,18 @@ type TenantsInvitationLimit struct {
 	FullAt time.Time
 }
 
+type TenantsLegalHold struct {
+	TenantID   uuid.UUID
+	ID         uuid.UUID
+	Name       string
+	Reason     string
+	Kinds      []string
+	PlacedBy   uuid.UUID
+	PlacedAt   time.Time
+	ReleasedBy *uuid.UUID
+	ReleasedAt pgtype.Timestamptz
+}
+
 type TenantsMembership struct {
 	TenantID  uuid.UUID
 	UserID    uuid.UUID

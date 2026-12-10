@@ -213,6 +213,7 @@ func (p platform) wire() {
 	p.billing.WithTenants(p.tenantsClient)
 	p.customers.WithContacts(p.contactsClient)
 	p.sales.WithRecords(p.contactsClient, p.customersClient)
+	p.webhooks.WithHolds(p.tenantsClient)
 	p.usage.RecordTo(usageRecorder{p.billingClient})
 	p.log.WithPeople(people{p.identityClient}).WithTokens(p.tenantsClient)
 	p.ai.WithSetups(p.tenantsClient).WithSetupPlans(p.appsClient)
@@ -241,6 +242,7 @@ var calls = map[string][]string{
 	"sales":     {"contacts", "customers"},
 	"ai":        {"tenants", "apps"},
 	"exports":   {"identity", "tenants", "apps", "webhooks", "billing", "ai"},
+	"webhooks":  {"tenants"},
 }
 
 func (p platform) services() []service.Service {
