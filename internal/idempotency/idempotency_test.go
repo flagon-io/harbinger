@@ -275,9 +275,10 @@ func TestInProgress(t *testing.T) {
 }
 
 // Keys past Retention start anew, and are cleared as others are claimed. Only this test's own keys are aged, the
-// other a year back so it's the first in line to clear: tests run side by side in one database.
-func TestExpiredKeysStartAnew(t *testing.T) {
-	t.Parallel()
+// other a year back so it's the first in line to clear. It doesn't run beside the package's other tests: their claims
+// lock expired keys too (FOR UPDATE SKIP LOCKED), so one held or rolled back meanwhile would leave the other key in
+// place, and the check below would fail for a reason that isn't the clearing's.
+func TestExpiredKeysStartAnew(t *testing.T) { //nolint:paralleltest // the others' claims lock expired keys meanwhile
 	s, h := newAPI(t)
 	alice := uuid.NewV7()
 	key, other, name := uuid.NewV4().String(), uuid.NewV4().String(), "thing-"+uuid.NewV7().String()
