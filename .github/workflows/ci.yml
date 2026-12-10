@@ -7,6 +7,9 @@ name: CI
 
 on:
   pull_request:
+  # The merge queue: each group of pull requests, tested on top of main and whatever is queued ahead of it, before it
+  # lands. Never ships: its ref is the queue's, not main.
+  merge_group:
   push:
     branches: [main]
   workflow_dispatch:
@@ -32,8 +35,9 @@ concurrency:
 jobs:
   # What a pull request's changes can affect, by the paths they touch (scripts/ci-changes.sh says which path feeds which
   # job): a change to the team's docs alone doesn't wait on Go's tests or the API's image. Web always runs, since its
-  # checks read the whole repository. A job it turns off is skipped, which a required check counts as passed. Off a
-  # pull request there's nothing to compare, so it turns every job on, as main's deploy needs. Each job runs unless
+  # checks read the whole repository. A job it turns off is skipped, which a required check counts as passed. A merge
+  # queue's group is compared the same way, with the main it was built on. On main there's nothing to compare, so it
+  # turns every job on, as main's deploy needs. Each job runs unless
   # this says false (!cancelled(), not success()): should this job fail, every job runs rather than none.
   changes:
     name: Changes
@@ -49,7 +53,7 @@ jobs:
       sudo: ${{ steps.changes.outputs.sudo }}
     steps:
       # A pull request's commit is its merge into the base: its first parent is the base, so the two apart are exactly
-      # what merging it changes.
+      # what merging it changes. A queued group is compared with the main it was built on, fetched by its commit.
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
@@ -57,12 +61,18 @@ jobs:
       - id: changes
         env:
           EVENT: ${{ github.event_name }}
+          QUEUE_BASE: ${{ github.event.merge_group.base_sha }}
         run: |
           changed="$RUNNER_TEMP/changed"
           : > "$changed"
           if [ "$EVENT" = pull_request ]; then
             git rev-parse --verify --quiet 'HEAD^2' > /dev/null || { echo "::error::HEAD isn't the pull request's merge"; exit 1; }
             git diff --name-only --no-renames 'HEAD^1' HEAD > "$changed"
+          elif [ "$EVENT" = merge_group ]; then
+            # A queued group is main plus the group's squashed pull requests: what they change together, against the
+            # main the group was built on.
+            git fetch --quiet --no-tags --depth=1 origin "$QUEUE_BASE"
+            git diff --name-only --no-renames "$QUEUE_BASE" HEAD > "$changed"
           fi
           bash scripts/ci-changes.sh < "$changed" | tee -a "$GITHUB_OUTPUT" "$GITHUB_STEP_SUMMARY"
 

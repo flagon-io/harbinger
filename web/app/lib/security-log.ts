@@ -92,6 +92,7 @@ export const ACTION_SENTENCES: Readonly<Record<string, Words>> = {
   "installation.suspended": () => "Suspended an installed app",
   "installation.resumed": () => "Resumed an installed app",
   "installation.removed": () => "Uninstalled an app",
+  "installation.tool_called": () => "Called a tool an installed app adds",
   "workspace.invitation.created": () => "Invited someone",
   "workspace.invitation.sent": () => "Sent an invitation again",
   "workspace.invitation.revoked": () => "Revoked an invitation",
@@ -152,6 +153,9 @@ export const ACTION_SENTENCES: Readonly<Record<string, Words>> = {
   "workspace.webhook.updated": () => "Changed a webhook",
   "workspace.webhook.deleted": () => "Removed a webhook",
   "workspace.webhook.secret_rotated": () => "Rotated a webhook's secret",
+  "workspace.connection.connected": () => "Connected an account through a connector",
+  "workspace.connection.disconnected": () => "Disconnected an account from a connector",
+  "workspace.connection.contacts_imported": () => "Imported contacts through a connector",
 };
 
 /** An event in words: its action's sentence, or, for one the app doesn't know yet, its name. */

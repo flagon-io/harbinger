@@ -94,6 +94,7 @@ func (s *Service) registerPlans(api huma.API, tags []string) {
 			"the workspaces they own on it, never those they belong to. Where the installation doesn't bill, there are " +
 			"none: `[]`, and every workspace is unlimited. A page at a time: `limit` of them (25 unless it says, 100 " +
 			"at most), and, when there are more, the next page's URL in `Link` (rel=\"next\").",
+		Extensions: httpapi.Tool(),
 	}, s.listPlans)
 	huma.Register(api, huma.Operation{
 		OperationID: "get-workspace-entitlements", Security: auth.User(scope.WorkspacesRead),
@@ -103,6 +104,7 @@ func (s *Service) registerPlans(api huma.API, tags []string) {
 			"counted, each meter's monthly allowance, and what happens past an allowance (`unlimited`, `pause` or " +
 			"`bill`). Every check the API makes asks these. Where the installation doesn't bill, every limit and " +
 			"allowance is null: unlimited. A workspace over a limit keeps what it has; only adding more is refused.",
+		Extensions: httpapi.Tool(),
 	}, s.getEntitlements)
 }
 

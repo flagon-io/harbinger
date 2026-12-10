@@ -34,6 +34,12 @@ export const appSections = {
     title: "Install link",
     description: "Send it to whoever installs the app: it shows what the app asks for before they choose a workspace.",
   },
+  listing: {
+    id: "app-listing",
+    title: "Marketplace listing",
+    description:
+      "How it's shown in the marketplace, where any workspace finds it. Every listing, and every change to one, is reviewed before it's published.",
+  },
   danger: { id: "app-danger", title: "Danger zone" },
 } as const;
 

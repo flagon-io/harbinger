@@ -40,6 +40,8 @@ Three things, and that's a whole install:
   like everything else, but an install doesn't need it.
 - **The assistant**: off, with `AI_PROVIDER=none`, or your own model provider's key (`AI_PROVIDER=anthropic` and
   `ANTHROPIC_API_KEY`). Without one there's no Ask panel, and a new workspace's first questions are a short form.
+- **The routing engine**: off, with `ROUTING_TRAVEL_URL=none`, and routes are ordered on straight lines; or the engine's
+  travel times, for routes on real roads.
 
 Each of these is said outright, even to say there's none: `none` and `off` are values you set. A setting left out
 stops the process, so nothing is ever off because someone forgot it.

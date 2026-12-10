@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -90,7 +91,8 @@ func TestAnthropic(t *testing.T) {
 		Messages: []ai.Message{{Role: ai.RoleUser, Blocks: []ai.Block{{Text: "Where do I start?"}}}},
 		Tools: []ai.Tool{{Name: "get_setup", Description: "What's set up.", Schema: map[string]any{
 			"type": "object", "properties": map[string]any{"detail": map[string]any{"type": "string"}},
-			"required": []string{"detail"}}}}}
+			// As the tools' schemas reach the provider: read back from JSON, so their lists are []any.
+			"required": []any{"detail"}}}}}
 
 	var streamed strings.Builder
 	turn, err := p.Converse(t.Context(), req, func(text string) { streamed.WriteString(text) })
@@ -128,7 +130,8 @@ func TestAnthropic(t *testing.T) {
 		Tools []struct {
 			Strict      bool `json:"strict"`
 			InputSchema struct {
-				AdditionalProperties *bool `json:"additionalProperties"`
+				AdditionalProperties *bool    `json:"additionalProperties"`
+				Required             []string `json:"required"`
 			} `json:"input_schema"`
 		} `json:"tools"`
 	}
@@ -147,8 +150,9 @@ func TestAnthropic(t *testing.T) {
 		t.Errorf("system %+v: the instructions cached, then the request's context", body.System)
 	}
 	if len(body.Tools) != 1 || !body.Tools[0].Strict || body.Tools[0].InputSchema.AdditionalProperties == nil ||
-		*body.Tools[0].InputSchema.AdditionalProperties {
-		t.Errorf("tools %+v", body.Tools)
+		*body.Tools[0].InputSchema.AdditionalProperties || !slices.Equal(body.Tools[0].InputSchema.Required,
+		[]string{"detail"}) {
+		t.Errorf("tools %+v: strict, closed, and their required arguments kept", body.Tools)
 	}
 
 	// The next turn carries the reply back as the API gave it, its thinking's signature included, then the result.

@@ -7,10 +7,10 @@ import {
   appErrors,
   appsBase,
   appState,
-  availableSections,
   inUse,
   installationScopes,
   installChoices,
+  installedSlugs,
   installLink,
   installPlan,
   listed,
@@ -182,31 +182,9 @@ test("who installed an app is named from the members, or said to be gone", () =>
   assert.equal(memberName(members, null), "Someone no longer in the workspace");
 });
 
-test("Add apps is the workspace's, and each app's install screen is under it", () => {
+test("The marketplace is the workspace's, and each app's install screen is under it", () => {
   assert.equal(addAppsBase("acme"), "/acme/apps");
   assert.equal(addAppsBase("acme", "crm-bundle"), "/acme/apps/crm-bundle");
-});
-
-test("the list's apps fall into bundles, apps and those included, each in the API's order", () => {
-  const list = [
-    { slug: "contacts", kind: "foundation" as const },
-    { slug: "crm-bundle", kind: "bundle" as const },
-    { slug: "pipeline", kind: "app" as const },
-    { slug: "field-scheduler", kind: "app" as const },
-  ];
-  const s = availableSections(list);
-  assert.deepEqual(
-    s.apps.map((a) => a.slug),
-    ["pipeline", "field-scheduler"],
-  );
-  assert.deepEqual(
-    s.bundles.map((a) => a.slug),
-    ["crm-bundle"],
-  );
-  assert.deepEqual(
-    s.included.map((a) => a.slug),
-    ["contacts"],
-  );
 });
 
 test("installing lists foundation apps as included, never as brought, and what's installed already apart", () => {
@@ -255,4 +233,14 @@ test("the overview shows installed apps, and foundation apps only once something
     inUse(list).map((a) => a.slug),
     ["pipeline", "contacts"],
   );
+});
+
+test("a workspace has the apps installed in it and the foundation apps, never one it could only add", () => {
+  const apps = [
+    { slug: "contacts", installation_id: null, included: true },
+    { slug: "pipeline", installation_id: "install_01kc54x3swfmn9p7jcbnq7z2mv", included: false },
+    { slug: "quotes", installation_id: null, included: false },
+  ];
+  assert.deepEqual(installedSlugs(apps), ["contacts", "pipeline"]);
+  assert.deepEqual(installedSlugs([]), []);
 });

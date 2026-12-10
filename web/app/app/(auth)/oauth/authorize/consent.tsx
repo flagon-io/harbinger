@@ -9,6 +9,7 @@ import { FieldDescription, FieldError, FieldLegend, FieldSeparator, FieldSet } f
 import { Spinner } from "@harbinger/ui/components/ui/spinner";
 
 import { signOut } from "@/app/actions";
+import { forgetRecentsHere } from "@/lib/recents";
 import { useStepUp } from "@/app/(account)/settings/_settings/step-up";
 import {
   type AuthorizationRequest,
@@ -188,7 +189,10 @@ export function Consent({
               type="button"
               className="relative font-medium text-primary underline-offset-4 after:absolute after:-inset-x-2 after:-inset-y-3 hover:underline disabled:opacity-50"
               disabled={busy}
-              onClick={() => startSwitch(() => signOut(returnTo))}
+              onClick={() => {
+                forgetRecentsHere();
+                startSwitch(() => signOut(returnTo));
+              }}
             >
               Not you?
             </button>

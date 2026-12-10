@@ -4,7 +4,7 @@ import { Badge } from "@harbinger/ui/components/ui/badge";
 
 import { type InstallableApp, progressLabel } from "@/lib/apps";
 
-// What an app's name is shown with, in Add apps and on its install screen: who it's by, whether every workspace has it
+// What an app's name is shown with, on the marketplace's cards and on its install screen: who it's by, whether every workspace has it
 // or this one has installed it, and, for one of Harbinger's own, how far along it is.
 export function AppBadges({
   app,

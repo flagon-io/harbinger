@@ -2,6 +2,8 @@
 // every workspace has; an installed app adds its own items, in its own words. Kept free of Next.js and React so node --test
 // runs it as it is.
 
+import type { Audience } from "./workspaces.ts";
+
 /** One place in a workspace's sidebar. Icon is whatever the sidebar draws: a component, for the app's. */
 export type NavItem<Icon = unknown> = {
   /** Unique among the items, and stable: what an app calls it, never shown. */
@@ -50,11 +52,28 @@ export function activeNavItem<T extends Pick<NavItem, "path">>(
  */
 export type NavDestination = { path: string };
 
-/** One row of a workspace's sidebar. Without `to`, it isn't built yet: listed, with Soon, going nowhere. */
-export type NavEntry<Icon = unknown> = { id: string; label: string; icon: Icon; to?: NavDestination };
+/**
+ * One row of a workspace's sidebar. Without `to`, it isn't built yet: listed, with Soon, going nowhere. who is whom
+ * its page has something for (everyone, when absent): the sidebar lists it for everyone, so everyone learns who to ask,
+ * and the command palette offers it only to them.
+ */
+export type NavEntry<Icon = unknown> = { id: string; label: string; icon: Icon; to?: NavDestination; who?: Audience };
 
-/** The sidebar's rows under a heading; the first group, the workspace's own, has none. */
-export type NavGroup<Icon = unknown> = { id: string; label?: string; entries: readonly NavEntry<Icon>[] };
+/**
+ * The sidebar's rows under a heading; the first group, the workspace's own, has none. An installable app's group names
+ * the app (its slug), and is listed only in a workspace that has it installed (shownGroups).
+ */
+export type NavGroup<Icon = unknown> = {
+  id: string;
+  label?: string;
+  app?: string;
+  entries: readonly NavEntry<Icon>[];
+};
+
+/** The groups a workspace with these apps installed lists: the core's, and those of its installed apps. */
+export function shownGroups<G extends Pick<NavGroup, "app">>(groups: readonly G[], installed: readonly string[]): G[] {
+  return groups.filter((g) => !g.app || installed.includes(g.app));
+}
 
 /** The entries that are pages under the workspace, as NavItems: what can be the page you're on, and its breadcrumb. */
 export function workspacePages<Icon>(groups: readonly NavGroup<Icon>[]): NavItem<Icon>[] {

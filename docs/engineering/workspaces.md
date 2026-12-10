@@ -179,8 +179,9 @@ team is 404 by its own path or the caller's; a member without the role for a cha
 - **Delete** (owners): only from a session signed in within the last 10 minutes
   ([confirming it's you](architecture.md#requests)), and only with the slug typed out (`?confirm=<slug>`, 422
   otherwise). It deletes the workspace, its memberships, its invitations and its old slugs at once, and the slug is
-  free. Every other service's rows for it become unreachable that moment, since nobody is a member any more; each
-  service purges them when the outbox carries `workspace.deleted`. There's no grace period to restore it from, yet.
+  free. Every other service's rows for it become unreachable that moment, since nobody is a member any more. The same
+  transaction records `workspace.deleted`, and every service purges the workspace from its schema
+  ([events](events.md#what-changes-where)). There's no grace period to restore it from, yet.
 - **Transfer ownership** is two steps, each an ordinary role change: make another member an owner, then lower your own
   role or leave. The app does both from one dialog.
 - **Maximum token lifetime** (owners): how long a token may be made to work and still reach the workspace
@@ -411,7 +412,7 @@ pages are all under the list's, so the sidebar marks the list however deep the p
 |                    | General                 | `/<slug>/settings/profile`        | Any member     | The name and slug (editable by those who may), and the danger zone.                                                                                                                                                                                                                                                                               |
 | Access             | Billing and plans       | `/<slug>/settings/billing`        | Any member     | Its plan and what it allows; for owners, its card, to add, replace or remove. Only where the install bills ([Billing](billing.md)): elsewhere the group isn't listed, and the page is a 404.                                                                                                                                                      |
 | Automation         | Webhooks                | `/<slug>/settings/webhooks`       | Owners, admins | Its webhooks, newest first: where each goes, whether it's on; adding one (`.../new`), and each one's page (`.../<webhookId>`): its settings, secret and deliveries. Others are told who manages them.                                                                                                                                             |
-| Security           | Authentication security | `/<slug>/settings/security`       | Any member     | How members sign in: single sign-on, what it needs and whether the workspace has a verified domain yet ([single sign-on](single-sign-on.md)). Others are told who sets it up.                                                                                                                                                                     |
+| Security           | Authentication security | `/<slug>/settings/security`       | Owners, admins | How members sign in: single sign-on, what it needs and whether the workspace has a verified domain yet ([single sign-on](single-sign-on.md)). Others are told who sets it up.                                                                                                                                                                     |
 | Security           | Verified domains        | `/<slug>/settings/domains`        | Owners, admins | Its domains, verified or with the record to publish ([single sign-on](single-sign-on.md)). Others are told who handles them.                                                                                                                                                                                                                      |
 | Security           | Directory sync          | `/<slug>/settings/directory-sync` | Owners, admins | Its SCIM endpoint, to copy; what it syncs (members, at its verified domains) and what it doesn't yet (groups, as teams); its tokens, which owners make (shown once) and revoke, with when each was last used; testing it, step by step; and its recent requests ([directory sync](single-sign-on.md#directory-sync)). Others are told who to ask. |
 | Third-party access | Apps                    | `/<slug>/settings/installations`  | Owners, admins | The apps reaching the workspace, a section each kind: those members authorized ([apps](apps.md#settings-and-admin-surfaces)), to remove from it. Others are told who to ask.                                                                                                                                                                      |
@@ -442,10 +443,14 @@ While a workspace waits for its card (Pay as you go, pending), every page of it 
 start, with the way to Billing for its owners. Inviting someone to it is refused, saying the same.
 
 A workspace's own sidebar lists the core's places, the same in every workspace before any app is installed
-(`web/app/app/[workspace]/nav.ts`): Overview and Add apps, the way to the marketplace, listed with Soon until it's built;
+(`web/app/app/[workspace]/nav.ts`): Overview and Marketplace, where its apps are found and installed;
 People (Members, Invitations, Teams); and, at its foot, Settings. What's built links to its page; what isn't is listed
 with Soon, not a link, and read as "coming soon", in the sidebar and in its settings alike. An installed app adds its own group,
 in its own words, between the first group and People.
+
+Every page of a workspace, its settings' included, has Search in its header, opening the
+[command palette](assistant.md#the-command-palette): the pages here that the person may open, by the Who column above
+and the sidebar's own rule for Billing and plans, their recent ones, the workspace's apps and teams, and Ask.
 
 **Settings drill in from the sidebar.** Following Settings, the sidebar's top and pages slide a little to the start and
 fade, as the settings' come in from the end, its foot (the resources, the collapse button) and your account in the header staying as they

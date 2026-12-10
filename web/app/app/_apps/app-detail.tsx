@@ -13,7 +13,7 @@ import { buttonVariants } from "@harbinger/ui/components/ui/button";
 import { ListRow, SettingsList } from "@/app/(account)/settings/_settings/list-row";
 import { LoadError } from "@/app/(account)/settings/_settings/load-error";
 import { SettingsHeader } from "@/app/(account)/settings/_settings/settings-header";
-import { api, requestTime, scopeCatalog, toSignIn } from "@/lib/api";
+import { api, listingCategories, listingRevisions, requestTime, scopeCatalog, toSignIn } from "@/lib/api";
 import {
   type App,
   type AppVersion,
@@ -23,6 +23,7 @@ import {
   installLink,
   oauthScopes,
 } from "@/lib/apps";
+import { revisionStateLabel } from "@/lib/marketplace";
 import { noSuch, signedOut } from "@/lib/result";
 import { lastUsed } from "@/lib/tokens";
 
@@ -30,6 +31,81 @@ import { DeleteApp, PublishDraft } from "./app-actions";
 import { AppForm } from "./app-form";
 import { appSections } from "./app-sections";
 import { ClientSecrets } from "./client-secrets";
+import { ListingForm } from "./listing-form";
+
+/**
+ * An app's marketplace listing: where its latest revision stands (in review, sent back with the reviewer's reasons, or
+ * published), and, unless one is in review, the form to submit one. Only a public app with a version a workspace can
+ * install is listed; anything else says what it needs first.
+ */
+async function Listing({ app, workspaceId, published }: { app: App; workspaceId: string; published: boolean }) {
+  if (app.visibility !== "public") {
+    return (
+      <p className="text-sm text-muted-foreground">
+        Only an app any workspace can install is listed. Make it installable on any workspace, publish that version,
+        then submit its listing here.
+      </p>
+    );
+  }
+  if (!published) {
+    return (
+      <p className="text-sm text-muted-foreground">
+        Publish a version that asks something of a workspace first: that&apos;s what a listing installs.
+      </p>
+    );
+  }
+  const [revisions, categories] = await Promise.all([listingRevisions(workspaceId, app.id), listingCategories()]);
+  if (!revisions.ok) {
+    return <LoadError title="Its listing can't be loaded just now" requestId={revisions.requestId} />;
+  }
+  if (!categories.ok) {
+    return <LoadError title="The marketplace's categories can't be loaded just now" requestId={categories.requestId} />;
+  }
+  const latest = revisions.data[0];
+  const live = revisions.data.find((r) => r.state === "published");
+  return (
+    <div className="flex flex-col gap-6">
+      {latest && (
+        <div className="flex flex-col gap-2 text-sm">
+          <p className="flex flex-wrap items-center gap-2">
+            <Badge variant={latest.state === "changes_requested" ? "destructive" : "secondary"}>
+              {revisionStateLabel(latest.state)}
+            </Badge>
+            <span className="text-muted-foreground">
+              Submitted <LocalTime value={latest.created_at} withTime />
+              {latest.decided_at && (
+                <>
+                  , decided <LocalTime value={latest.decided_at} withTime />
+                </>
+              )}
+            </span>
+          </p>
+          {latest.state === "in_review" && (
+            <p>It&apos;s waiting for review. You can submit a change once it&apos;s decided.</p>
+          )}
+          {latest.state === "changes_requested" && latest.reasons && (
+            <div className="flex flex-col gap-1">
+              <p className="font-medium">What to change</p>
+              <p className="whitespace-pre-line text-muted-foreground">{latest.reasons}</p>
+            </div>
+          )}
+          {live && live.id !== latest.id && <p>Its published listing stays as it is until this one is.</p>}
+        </div>
+      )}
+      {latest?.state !== "in_review" && (
+        <ListingForm
+          key={latest?.id ?? "new"}
+          workspaceId={workspaceId}
+          appId={app.id}
+          categories={categories.data}
+          initial={
+            latest ? latest : { name: app.name.slice(0, 50), summary: "", description: app.description, categories: [] }
+          }
+        />
+      )}
+    </div>
+  );
+}
 
 /** One of a workspace's apps (GET /apps/{appId}), which the API knows by its ID alone. */
 export const getApp = (id: string) =>
@@ -165,6 +241,9 @@ export async function AppDetail({ appId, base, workspaceId }: { appId: string; b
             </p>
           </SettingsSection>
         )}
+        <SettingsSection {...appSections.listing}>
+          <Listing app={app} workspaceId={workspaceId} published={install !== null} />
+        </SettingsSection>
         <SettingsSection {...appSections.danger} destructive>
           <SettingsList label="Danger zone">
             <ListRow

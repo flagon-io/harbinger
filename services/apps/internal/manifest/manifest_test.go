@@ -148,6 +148,8 @@ func TestValidateRefuses(t *testing.T) {
 		{"a tool name with a dot", `"plan-visit"`, `"plan.visit"`, "tools.0.name"},
 		{"a tool's schema not an object", `{ "type": "object", "properties"`, `{ "type": "array", "properties"`,
 			"tools.0.input_schema"},
+		{"a tool taking the workspace", `"deal_id": { "type": "string" }`, `"workspace_id": { "type": "string" }`,
+			"tools.0.input_schema"},
 		{"a tool scope beyond the installation's", `"scopes": ["crm.deals:read"]
   }]`, `"scopes": ["user:read"]
   }]`, "tools.0.scopes.0"},

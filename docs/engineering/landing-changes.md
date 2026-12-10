@@ -25,9 +25,11 @@ So a change that tightens a check lands with the fixes it needs:
 If the fixes make it too big, land them first, then the rule.
 
 A pull request runs only the CI jobs its changes can affect: [`scripts/ci-changes.sh`](../../scripts/ci-changes.sh)
-reads the paths it changes and says which, erring toward running. A change to the team's docs builds and checks the
-docs site and its image, not Go's tests or the API's image; a skipped job counts as passed. Web always runs, and `main`
-runs every job before it deploys. Code that starts reading across folders (a Go test reading a web app's files, an app
+reads the paths it changes and says which, erring toward running. A change to the team's docs builds the docs
+site's image, not Go's tests or the API's image; a change to the API alone runs Go's tests and builds its image; the
+accessibility checks run when a web app, the design system or the checks themselves change. A skipped job counts as
+passed. Web always runs, and `main` runs every job before it deploys, so what a narrower pull request didn't check is
+caught there and fixed forward. Code that starts reading across folders (a Go test reading a web app's files, an app
 importing another's) adds the path to the script, with a case in its test, in the same pull request.
 
 ## The Go checks
@@ -64,9 +66,17 @@ Left off on purpose, until something changes:
 ## Merge when ready
 
 Work merges as soon as it's ready: reviewed, green and wanted. Independent pull requests go in parallel, in whatever
-order they're done, not one after another in a long serial queue. A queue holds finished work back, piles conflicts up
-and puts several changes on staging at once, which makes a problem harder to find. When one pull request depends on
-another, it waits only for that one.
+order they're done. When one pull request depends on another, it waits only for that one.
+
+**Through the merge queue.** A pull request that's green turns on auto-merge, and enters `main`'s merge queue as
+soon as its own checks pass. The queue tests it on top of `main` and everything queued ahead of it, up to five pull
+requests to a group, and lands the group only if that passes. A pull request that passed against an older `main`
+can't break the newer one, so no pull request needs to be brought up to date to merge, and none is rebased only to
+stay current. A group that fails is taken apart: the pull requests ahead of the failure land, the one that failed
+leaves the queue with its result, and the rest are tested again without it.
+
+**Push only to fix.** Every push to a pull request runs its checks again. Push when its checks fail on its own code
+or it conflicts with `main`, and bring each fix in as one push.
 
 ## The pull request
 

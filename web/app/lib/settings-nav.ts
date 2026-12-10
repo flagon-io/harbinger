@@ -33,7 +33,9 @@ export type SettingsIcon =
   | "password"
   | "sessions"
   | "workspaces"
-  | "applications";
+  | "applications"
+  | "integrations"
+  | "connected-accounts";
 
 /** Where a workspace's settings land: their first page, General. /<slug>/settings itself goes there. */
 export function workspaceSettingsHome(slug: string): string {
@@ -66,13 +68,22 @@ export function workspaceSettingsGroups(slug: string, { billing }: { billing: bo
     ...(billing ? [accessGroup(slug)] : []),
     // What the workspace tells other systems when something happens in it.
     { title: "Automation", sections: [{ label: "Webhooks", icon: "webhooks", href: `${base}/webhooks` }] },
+    // The other systems the workspace itself uses, connected: the contacts it imports. Members link their own
+    // accounts (their calendars) in their settings, under Connected accounts.
+    {
+      title: "Integrations",
+      sections: [{ label: "Integrations", icon: "integrations", href: `${base}/integrations` }],
+    {
+      title: "Automation",
+      sections: [{ label: "Webhooks", icon: "webhooks", href: `${base}/webhooks`, who: "managers" }],
+    },
     // How its members sign in, the domains it has proven it owns, and its people kept in step with a directory.
     {
       title: "Security",
       sections: [
-        { label: "Authentication security", icon: "authentication", href: `${base}/security` },
-        { label: "Verified domains", icon: "domains", href: `${base}/domains` },
-        { label: "Directory sync", icon: "directory", href: `${base}/directory-sync` },
+        { label: "Authentication security", icon: "authentication", href: `${base}/security`, who: "managers" },
+        { label: "Verified domains", icon: "domains", href: `${base}/domains`, who: "managers" },
+        { label: "Directory sync", icon: "directory", href: `${base}/directory-sync`, who: "managers" },
       ],
     },
     // What else reaches it: apps members have let in, apps installed on it, its own access tokens and how long any
@@ -80,9 +91,9 @@ export function workspaceSettingsGroups(slug: string, { billing }: { billing: bo
     {
       title: "Third-party access",
       sections: [
-        { label: "Apps", icon: "apps", href: `${base}/installations` },
+        { label: "Apps", icon: "apps", href: `${base}/installations`, who: "managers" },
         { label: "Installed apps", icon: "installed-apps", href: `${base}/installed-apps` },
-        { label: "Access tokens", icon: "tokens", href: `${base}/access-tokens` },
+        { label: "Access tokens", icon: "tokens", href: `${base}/access-tokens`, who: "managers" },
         { label: "Token lifetime", icon: "token-lifetime", href: `${base}/token-lifetime` },
         { label: "Agents and MCP", icon: "agents", href: `${base}/agents` },
       ],
@@ -91,14 +102,14 @@ export function workspaceSettingsGroups(slug: string, { billing }: { billing: bo
     {
       title: "Archive",
       sections: [
-        { label: "Security log", icon: "log", href: `${base}/security-log` },
-        { label: "Import and export", icon: "export", href: `${base}/export` },
+        { label: "Security log", icon: "log", href: `${base}/security-log`, who: "owners" },
+        { label: "Import and export", icon: "export", href: `${base}/export`, who: "owners" },
       ],
     },
     // What it builds on the platform: the apps it registers for others to use.
     {
       title: "Developer settings",
-      sections: [{ label: "Apps", icon: "developer-apps", href: `${base}/apps` }],
+      sections: [{ label: "Apps", icon: "developer-apps", href: `${base}/apps`, who: "managers" }],
     },
   ];
 }
@@ -127,7 +138,10 @@ export const personalSettingsGroups: readonly SectionGroup<SettingsIcon>[] = [
   },
   {
     title: "Integrations",
-    sections: [{ label: "Applications", icon: "applications", href: "/settings/applications" }],
+    sections: [
+      { label: "Connected accounts", icon: "connected-accounts", href: "/settings/connected-accounts" },
+      { label: "Applications", icon: "applications", href: "/settings/applications" },
+    ],
   },
   { title: "Archives", sections: [{ label: "Security log", icon: "log", href: "/settings/security-log" }] },
   {

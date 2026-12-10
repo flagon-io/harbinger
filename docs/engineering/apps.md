@@ -88,7 +88,7 @@ What they cost:
 | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | 1. OAuth and MCP        | The registry and manifests; the authorization server with Client ID Metadata Documents and first-party pre-registration; consent; Settings › Applications; workspace settings' apps with access; the security log; the MCP server's tools. |
 | 2. Installable apps     | The developer surface (registering apps, publishing versions, keys, client secrets); installations; installation tokens; user-to-server tokens; the event catalog; signed webhooks.                                                        |
-| 3. Extending the inside | Hosted UI extensions; tools an app adds to the MCP server; scopes, events and extension points that apps register.                                                                                                                         |
+| 3. Extending the inside | Hosted UI extensions; tools an app adds to the MCP server (built: [tools apps add](#tools-apps-add)); scopes, events and extension points that apps register.                                                                              |
 
 Phase 1 lays the seams that make phases 2 and 3 additions rather than rewrites:
 [the seams](#seams-the-first-prs-lay).
@@ -285,8 +285,8 @@ network with deadlines and retries.
 Neither imports the other's Go package. The webhooks service learns of installations and their subscriptions from the
 apps service's events, never its tables.
 
-Each service records its own events in its own outbox ([open work](open-work.md#each-services-own-events)); the
-webhooks service only delivers them. Its job queue, `webhooks.jobs`, is its one table without a `tenant_id`: a
+Each service records its own events in its own schema, with the change ([events](events.md#events)); the webhooks
+service follows every service's public events and only delivers them. Its job queue, `webhooks.jobs`, is its one table without a `tenant_id`: a
 delivery's job holds the delivery's ID and its workspace's, so the job runner claims work across workspaces with `FOR
 UPDATE SKIP LOCKED`, then the job reads and writes the delivery itself in its workspace, under row-level security.
 
@@ -734,15 +734,21 @@ library: the surface is a handful of methods. Every answer is JSON, never an SSE
 | Refusals       | A refusal at the HTTP level (401, 403, 429, 503) has a JSON-RPC error as its body, its code the status: an application-defined code, outside the ranges JSON-RPC and MCP reserve.                                                                                                                                                                                                                                                                                         |
 | How much       | Each MCP request counts once against the person's rate limit, the same as an API request, whatever it asks: a tool call included.                                                                                                                                                                                                                                                                                                                                         |
 | Capabilities   | Tools first. Resources, prompts and `subscriptions/listen` come when something needs them.                                                                                                                                                                                                                                                                                                                                                                                |
-| No passthrough | The client's token goes nowhere. A tool runs in-process as the principal the edge proved. A tool an app adds (phase 3) is called with a request Harbinger signs, never with the person's token, and the app calls back with its own installation token.                                                                                                                                                                                                                   |
+| No passthrough | The client's token goes nowhere. A tool runs in-process as the principal the edge proved. A tool an app adds is called with a credential Harbinger signs ([tools apps add](#tools-apps-add)), never with the person's token, and the app calls back with its own installation token.                                                                                                                                                                                      |
 
 ### Tools are the operations
 
 The documented Huma operations are the contract, so tools are generated from them, not written beside them:
 
-- **Opt-in.** An operation becomes a tool when it says so (`Extensions: httpapi.Tool()`, which the OpenAPI document
-  shows as `x-mcp-tool`). Only an operation an OAuth access token may call (`auth.User`): never an
-  `auth.SessionOnly()` one, one asking for a recent sign-in, or a hidden one. The API refuses to start if one opts in.
+- **Opt-in, and always decided.** An operation becomes a tool when it says so (`Extensions: httpapi.Tool()`, which
+  the OpenAPI document shows as `x-mcp-tool`). Only an operation an OAuth access token may call (`auth.User`): never
+  an `auth.SessionOnly()` one, one asking for a recent sign-in, or a hidden one. The API refuses to start if one opts
+  in. Every operation an OAuth access token may call says one way or the other: a tool, or `httpapi.NotTool(why)`,
+  and `cmd/harbinger`'s `TestEveryOperationDecidesTool` fails on one that says neither, so a new operation can't skip
+  the decision. What's not a tool: a person's own account settings, changed in Settings; what changes who or what may
+  reach a workspace (invitations, roles, tokens, single sign-on, installing apps, webhooks' addresses), or moves
+  everything it holds (exports, imports), which a person decides in the product; changing an app, which reaches every
+  workspace with it installed; and changes feeds, which keep an offline copy in step.
 - **Derived, not duplicated.**
 
   | Tool field     | Comes from                                                                                                                                                                                                                                        |
@@ -760,12 +766,19 @@ The documented Huma operations are the contract, so tools are generated from the
 - **Listed by reach.** `tools/list` shows only the tools the token's scopes allow, so a client never offers what it
   can't do. Any tool can still be called, and one beyond the token's scopes is refused for them (below), never
   hidden as unknown. A name that's no tool is -32602.
-- **The first tools** are the person and their workspaces: `get-current-user` (`user:read`), `list-workspaces` and
-  `get-workspace` (`workspaces:read`), the scopes a 401 asks for. How a person connects a client is the docs site's
-  [Connect an MCP client](../../web/docs/content/docs/api/mcp.mdx).
-- **Apps contribute.** An app's operations become tools the same way, with no change to the core. An app may
-  also register a hand-written tool (`service.Tools`, optional), when one tool should do what several operations do.
-  It's held to the same rules: summary, description, examples, scopes in the catalog.
+- **Each tool knows its app.** An operation of one of Harbinger's own apps carries its app's slug
+  (`httpapi.App(slug, httpapi.Tool())`, `x-harbinger-app`); the core's and the foundation apps' carry none. An
+  optional app's tools are listed only when a workspace the token's grant reaches has the app on: `cmd/harbinger`
+  asks tenants for the person's workspaces, keeps those the grant reaches, and asks apps what's on across them
+  (`POST /tool-reach`, internal). Called in a workspace without the app, a tool is the tool error the edge's 404
+  makes, as if the operation weren't there.
+- **The tools** are the person and their workspaces: `get-current-user` (`user:read`), `list-workspaces`,
+  `get-workspace` and `get-workspace-entitlements` (`workspaces:read`), the scopes a 401 asks for; the workspace's
+  members, teams, invitations, legal holds and security log; its webhooks and their deliveries; the apps it has, may
+  install and has asked for; the plans; contacts (`contacts:read`, `contacts:write`), customers (`customers:read`,
+  `customers:write`) and, where the pipeline app is installed, pipelines and deals (`deals:read`, `deals:write`). How
+  a person connects a client is the docs site's [Connect an MCP client](../../web/docs/content/docs/api/mcp.mdx).
+- **Installed apps add their own**, called on the app's servers: [tools apps add](#tools-apps-add).
 
 ### Each tool call is an API request
 
@@ -791,6 +804,46 @@ text alone, since `structuredContent` must be an object there. When the response
 second text says to call again with its `cursor`. A 4xx is a tool result with `isError: true` and our one error shape
 as its text, and so is an argument the tool doesn't take. A 5xx says only that something went wrong.
 
+### Tools apps add
+
+An app's manifest lists the tools it adds (`tools`: a name, a description, the `https` URL Harbinger calls, an input
+schema of type object, and the scopes a token needs, each one of the installation's). The developer surface takes
+them as `tools` on `POST /workspaces/{workspaceId}/apps` and `PATCH /apps/{appId}`, at most 50, each URL on a public
+host, and they're published with the version like everything else in it.
+
+- **Granted on install.** Installing a version accepts its tools whole, as it accepts its scopes. A newer version
+  whose tools are new or changed (a description, address, input or scopes: anything an agent or the app's servers
+  would see differently) asks the workspace first, as an upgrade asking for more scopes does: an `upgrade` request
+  naming them (`added_tools`), which the install screen and Installed apps show, marked. Until an owner or admin
+  accepts, the installation keeps the tools it accepted. Harbinger's own apps add no manifest tools: their operations
+  are their tools, and they're always current.
+- **Listed where installed.** `tools/list` shows an installed app's tool as `<app slug>.<tool name>` when a workspace
+  the token's grant reaches has the app installed and on, as the version accepted there has it, and the token holds
+  `app-tools:write` and the tool's scopes. Its input is the app's schema with `workspace_id` added and required: the
+  workspace to call it in. An app's schema may not take `workspace_id` itself (registering refuses it). Its
+  annotations say it reaches beyond Harbinger (`openWorldHint`) and may change things.
+- **Called through the API.** The MCP server dispatches a call to
+  `POST /workspaces/{workspaceId}/tool-calls` (`tool`, `arguments`), the same way as any tool, so the edge's checks
+  apply: the grant, the membership, the rate limit, `app-tools:write`. The operation finds the installation in the
+  workspace, in its tenant: a tool no installation there adds, or a suspended one's, is 404. A token without the
+  tool's scopes, or a tool scope the installation no longer holds, is 403 naming them.
+- **The call.** Harbinger POSTs `{tool, arguments, workspace_id, installation_id, user_id}` (TypeIDs) to the tool's
+  URL through the guarded fetcher: `https` on port 443 to a public address alone, no redirects, 10 seconds from
+  resolving the host to the last byte, and an answer of at most 256 KB. Its `Authorization: Bearer` is a JWT
+  Harbinger signs (EdDSA) for that call: `iss` the API's URL, `aud` the tool's URL, `sub` the installation, with the
+  workspace, the app, the person, the tool and the body's SHA-256 (`body_sha256`), lasting a minute, with a `jti`.
+  The app checks it against `/.well-known/jwks.json`, public on the API. Its keys are derived from the platform's
+  encryption keys (`internal/signing`, by HKDF), so they rotate with them: the current key signs, and every key that
+  still opens secrets is published. The person's token never leaves Harbinger.
+- **The answer.** A 2xx's JSON is the tool's result, as `structuredContent` and text. A 4xx with our error shape's
+  `message` is that message, clipped to 1,000 characters, as a tool error; any other 4xx, a 5xx, an answer that isn't
+  JSON, one too large or too slow, or an address the fetcher refuses, says which, as a tool error. The operation
+  answers 200 whatever the app did (`is_error`, `result`, `message`), so a client sees the app's failure as the
+  tool's, never as Harbinger's.
+- **Logged.** Every call is written to the workspace's security log (`installation.tool_called`), by the person and
+  the app holding the token, naming the installation, the app and its version, with the tool in its details, before
+  it's sent: a call that can't be logged isn't made.
+
 ## Installable apps
 
 Phase 2. An installable app is registered by its team, with a manifest that has an `installation` section. How a
@@ -811,7 +864,7 @@ public one is listed, found and installed from a listing, and how Harbinger's ow
   `POST /workspaces/{workspaceId}/apps` and `PATCH /apps/{appId}`, with an `installation` section). Installing it
   installs those the workspace lacks, each its own installation, and removing one an installed app requires is 409;
   [Harbinger's own apps](marketplace.md#built-so-far) install the same way. Installing and asking take `via`
-  (`marketplace` from Add apps, `link` by default), which the installation keeps.
+  (`marketplace` from the Marketplace, `link` by default), which the installation keeps.
 - **Owners and admins hear of it** (built). An install, a member's request (once, however often they ask), and a new
   version asking for more each email the workspace's owners and admins, whom tenants' roster names (`POST /rosters`'
   `manager_ids`), through identity, once the change commits: security mail, which always goes. So no admin, nor
@@ -838,8 +891,8 @@ scopes}` alternative, and operations that make sense only for a person, which de
   app (`app.app_id`), which their policies let see only that app's rows; each write still happens in its own tenant.
 - **Events and webhooks.** Each event type is registered, like a scope, by the core or an app
   (`<app>.<resource>.<action>`), with its payload's schema and **the scope a subscriber needs**. An installation
-  receives only the manifest's events whose scope it holds. A change writes its event to the outbox in its own
-  transaction. The webhooks service delivers at least once, in no promised order, retrying with backoff, to the app's
+  receives only the manifest's events whose scope it holds. A change records its event in its own transaction
+  ([events](events.md#recording-one)), and the webhooks service, following it, delivers at least once, in no promised order, retrying with backoff, to the app's
   `webhook_url`, through the guarded fetcher. Deliveries are signed in the playbook's Standard Webhooks format:
   `webhook-id`, `webhook-timestamp` and `webhook-signature: v1,<base64 HMAC-SHA256 of id.timestamp.body>`, with a
   `whsec_` secret per endpoint, and two signatures while a secret rotates. An app's endpoint, like a workspace's, is a
@@ -952,8 +1005,10 @@ policies let a row be read and added, never changed, and removed only past 90 da
 | `oauth.token.revoked`                                                                                                                                  | A client revokes a token (RFC 7009).                                                                              | The person's                      | —                                                                        |
 | `app.registered`, `app.version.published`, `app.deleted`, `app.key.added`, `app.key.revoked`, `app.client_secret.created`, `app.client_secret.revoked` | Developer surface (phase 2; keys later).                                                                          | The owning workspace's            | Owners and admins, for a new client secret (keys too, when they come)    |
 | `installation.created`, `.requested`, `.request_declined`, `.upgrade_requested`, `.upgraded`, `.suspended`, `.resumed`, `.removed`                     | Installed apps (phase 2).                                                                                         | The workspace's                   | Owners and admins, for `.created`, `.requested` and `.upgrade_requested` |
+| `installation.tool_called`                                                                                                                             | A token calls a tool an installed app adds ([tools apps add](#tools-apps-add)).                                   | The workspace's                   | —                                                                        |
 
-Tokens minted and tool calls aren't logged here: they're routine, counted in "last used", and in the access log.
+Tokens minted and calls to Harbinger's own tools aren't logged here: they're routine, counted in "last used", and in
+the access log. A call to a tool an installed app adds is, since it sends the workspace's data to the app's servers.
 
 Each log is read by those it belongs to, newest first, a page at a time by cursor, narrowed by an action or the start
 of one at a dot (`workspace.member`) and by a time range (`since`, `until`):
@@ -961,7 +1016,7 @@ of one at a dot (`workspace.member`) and by a time range (`since`, `until`):
 | Operation                                       | Security               | Who                    | MCP tool |
 | ----------------------------------------------- | ---------------------- | ---------------------- | -------- |
 | `GET /users/me/security-events`                 | session only           | The person, their own  | No       |
-| `GET /workspaces/{workspaceId}/security-events` | `security-events:read` | The workspace's owners | Not yet  |
+| `GET /workspaces/{workspaceId}/security-events` | `security-events:read` | The workspace's owners | Yes      |
 
 Each entry says who acted (a person's ID, an app's, both or neither: neither is the installation itself, its operator
 or the payment provider's word), the action, what it was done to by type and ID, the request's ID and when. Who acted,
@@ -1073,7 +1128,7 @@ a tenant.
 25. App-registered scopes, events and extension points.
 26. Hosted bundles: upload with a version, serving on `ext.harbingerusercontent.*` with their CSP.
 27. The bridge SDK and the host's frames, starting with `workspace.sidebar.page`.
-28. Tools an app adds to the MCP server, called with signed requests.
+28. Tools an app adds to the MCP server, called with signed requests. Built ([tools apps add](#tools-apps-add)).
 
 ## Decided, and when to revisit
 

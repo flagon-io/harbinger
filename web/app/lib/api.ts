@@ -10,8 +10,15 @@ import { clientSource, internalToken } from "@harbinger/config/origin";
 import { apiCallFields, logsApiCalls } from "./api-log";
 import type { SSOTestResult } from "./connection-checks";
 import { apiOrigin } from "./api-origin";
-import type { InstallableApp } from "./apps";
+import type { InstallableApp, Installation } from "./apps";
 import { forwardedClient } from "./client-ip";
+import {
+  type Listing,
+  type ListingCategory,
+  type ListingRevision,
+  listingsPath,
+  type MarketplaceQuery,
+} from "./marketplace";
 import type { AIPolicy } from "./assistant";
 import type { SetupPlan } from "./setup-plan";
 import { ApiUnavailableError, settle, signedInUser, type Result } from "./result";
@@ -364,7 +371,8 @@ export async function apiAs<T>(
     ...forwardedClient(incoming, clientSource(process.env), internalToken(process.env)),
   };
   if (body !== undefined) {
-    headers["Content-Type"] = "application/json";
+    // JSON, or the kind of it the caller names: a merge patch's application/merge-patch+json.
+    headers["Content-Type"] = extra["Content-Type"] ?? "application/json";
   }
   if (token) {
     headers.Authorization = `Bearer ${token}`;
@@ -557,7 +565,7 @@ export const setupPlan = cache((workspaceId: string) => api<SetupPlan>("GET", `/
 
 /**
  * Everything the workspace may add or has (GET /workspaces/{id}/available-apps), every page of it, in the API's order:
- * Add apps, each app's install screen and the overview read it. The first page that fails is the answer.
+ * Each app's install screen and the overview read it. The first page that fails is the answer.
  */
 export const availableApps = cache(async (workspaceId: string): Promise<Result<InstallableApp[]>> => {
   const all: InstallableApp[] = [];
@@ -574,4 +582,45 @@ export const availableApps = cache(async (workspaceId: string): Promise<Result<I
     path = cursor ? page(cursor) : undefined;
   }
   return { ok: true, status: 200, data: all };
+});
+
+/** The install's categories (GET /listing-categories), each with how many published listings are in it. */
+export const listingCategories = cache(() => api<ListingCategory[]>("GET", "/listing-categories"));
+
+/**
+ * The marketplace's listings for a view (GET /workspaces/{id}/listings): its search, category and filters, the first
+ * hundred in the API's order, with next set when there are more.
+ */
+export function listings(workspaceId: string, query: Partial<MarketplaceQuery>): Promise<Result<Listing[]>> {
+  return api<Listing[]>("GET", listingsPath(workspaceId, query));
+}
+
+/** The path of an app's listing revisions, in the workspace that owns it. */
+export const listingRevisionsPath = (workspaceId: string, appId: string) =>
+  `/workspaces/${encodeURIComponent(workspaceId)}/apps/${encodeURIComponent(appId)}/listing-revisions`;
+
+/** An app's listing revisions, the newest first (GET .../listing-revisions), for its workspace's owners and admins. */
+export function listingRevisions(workspaceId: string, appId: string): Promise<Result<ListingRevision[]>> {
+  return api<ListingRevision[]>("GET", `${listingRevisionsPath(workspaceId, appId)}?limit=100`);
+}
+/**
+ * The slugs of the apps the workspace has on (GET /workspaces/{id}/installations, every page): those installed and
+ * active, whose pages its sidebar lists and whose operations the API answers. Foundation apps, which every workspace
+ * has, are never installed, so never here. The first page that fails is the answer.
+ */
+export const installedApps = cache(async (workspaceId: string): Promise<Result<string[]>> => {
+  const slugs: string[] = [];
+  const page = (cursor?: string) =>
+    `/workspaces/${workspaceId}/installations?limit=100${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`;
+  let path: string | undefined = page();
+  while (path) {
+    const res: Result<Installation[]> = await api<Installation[]>("GET", path);
+    if (!res.ok) {
+      return res;
+    }
+    slugs.push(...res.data.filter((i) => i.status === "active" && i.app.status === "active").map((i) => i.app.slug));
+    const cursor = cursorOf(res.next);
+    path = cursor ? page(cursor) : undefined;
+  }
+  return { ok: true, status: 200, data: slugs };
 });

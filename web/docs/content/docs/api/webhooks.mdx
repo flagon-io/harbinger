@@ -3,7 +3,7 @@ title: Verify a webhook
 description: Check that a delivery came from Harbinger, untouched, and only handle it once.
 kind: how-to
 owner: "@syntaqx"
-reviewed: 2026-12-09
+reviewed: 2026-12-10
 ---
 
 A workspace's owners and admins add webhooks in its **Webhooks** page, or through the API's
@@ -32,6 +32,30 @@ Webhook-Signature: v1,K5oZfzN95Z9UVu1EsfQmfVNQhnkZ2pj9o9NDN/H/pI4=
 - `Webhook-Timestamp` is when this attempt was sent, in Unix seconds.
 - `Webhook-Signature` is `v1,` and a base64 HMAC-SHA256. Right after a secret is rotated, it carries two, separated
   by a space: the new secret's and the one before's, for a day.
+
+Every other event's body has the same `type`, `timestamp` and `data`, with the rest of what happened beside them: its
+`id` (the `Webhook-Id`), its payload's `version`, the `workspace_id`, the `actor` who did it, its `subject` and
+`subject_version`, the other IDs it concerns (`subjects`), and `occurred_at`:
+
+```json
+{
+  "id": "event_01kc59wv0zfmssmmhzdgnrwgeg",
+  "type": "workspace.member.added",
+  "version": 1,
+  "timestamp": "2026-12-09T12:00:00Z",
+  "occurred_at": "2026-12-09T12:00:00Z",
+  "workspace_id": "workspace_01kc54x3swfmn9p7jcbnq7z2mz",
+  "actor": { "kind": "user", "id": "user_01kc54x3swfmn9p7jcbnq7z2mv" },
+  "subject": "member/user_01kc54x3swfmn9p7jcbnq7z2mv",
+  "subject_version": 1,
+  "subjects": {},
+  "data": { "user_id": "user_01kc54x3swfmn9p7jcbnq7z2mv", "role": "member", "via": "invitation" }
+}
+```
+
+The types a webhook can subscribe to, and the scope each needs, are listed by
+[`GET /webhook-event-types`](/api/reference/webhooks#list-webhook-event-types). Events arrive at least once and in no
+promised order: when two are about the same thing, the higher `subject_version` is the newer.
 
 Answer with any 2xx within 10 seconds, and do the work after. Anything else is tried again later, up to eight
 attempts over about a day; a redirect is never followed.

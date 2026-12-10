@@ -1,0 +1,106 @@
+---
+title: Connectors
+description: Give the install the OAuth apps its calendar and contacts connectors use, and turn on the test connectors where people try them.
+kind: how-to
+owner: "@syntaqx"
+reviewed: 2026-12-10
+---
+
+A connector links a workspace, or one of its members, to an account at another system: a member's calendar, so their
+busy times block their availability and what's assigned to them appears on it; or the workspace's contacts, imported
+once, previewed first. Members link their own accounts in their settings, under **Connected accounts**, a section for
+each workspace they're in; owners and admins connect the workspace's own under its settings' **Integrations**. Each
+connects through an OAuth app the install registers at that provider. Every app is optional, and the API starts without
+any of them. A connector whose app isn't set is still listed, marked **Not set up on this Harbinger yet** with the
+settings below that make it available, and its Link or Connect is disabled; the API reports the same to the AI
+(`available: false`, and why). The rest of the install runs as before.
+
+| Connector              | Provider  | Settings                                                                               |
+| ---------------------- | --------- | -------------------------------------------------------------------------------------- |
+| Google Calendar        | Google    | `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET`                                 |
+| Google Contacts        | Google    | the same                                                                               |
+| Microsoft 365 calendar | Microsoft | `MICROSOFT_OAUTH_CLIENT_ID`, `MICROSOFT_OAUTH_CLIENT_SECRET`, `MICROSOFT_OAUTH_TENANT` |
+| Microsoft 365 contacts | Microsoft | the same                                                                               |
+
+Each pair is all or nothing: an ID without its secret stops the API from starting, naming the setting that's missing.
+The secrets are secrets: keep them in your platform's secret store. The API also needs `ENCRYPTION_KEY`, which seals
+every connection's tokens at rest ([Settings](/get-started/self-hosting/settings)).
+
+## The redirect URI
+
+Every provider sends a person back to the app's `/connections/callback`, one address for every workspace:
+
+| Environment | Redirect URI                                           |
+| ----------- | ------------------------------------------------------ |
+| Your own    | `https://<APP_PUBLIC_URL's host>/connections/callback` |
+| Production  | `https://app.useharbinger.com/connections/callback`    |
+| Local       | `http://localhost:3002/connections/callback`           |
+
+Register the exact address, scheme and path included: a provider refuses any other.
+
+## Google
+
+1. In the Google Cloud console, make a project for the install (or use its own), and enable the **Google Calendar
+   API** and the **People API**.
+2. Set up the OAuth consent screen: external, your app's name, support address and home page, and the scopes
+   `openid`, `email`, `https://www.googleapis.com/auth/calendar.events` and
+   `https://www.googleapis.com/auth/contacts.readonly`. The last two are sensitive: until Google verifies the app,
+   only test users you add can connect, and they see a warning.
+3. Make an **OAuth client ID** of type **Web application**, with the redirect URI above as an authorized redirect URI
+   (one per environment).
+4. Set its client ID as `GOOGLE_OAUTH_CLIENT_ID` and its secret as `GOOGLE_OAUTH_CLIENT_SECRET`.
+
+Disconnecting revokes the connection's grant at Google, so it disappears from the account's connected apps too.
+
+## Microsoft
+
+1. In the Microsoft Entra admin center, under **App registrations**, register an app for the install. For who can use
+   it, choose accounts in any organizational directory and personal Microsoft accounts, unless the install serves only
+   your own directory.
+2. Add a **Web** platform with the redirect URI above (one per environment).
+3. Under **API permissions**, add Microsoft Graph's delegated permissions `openid`, `email`, `offline_access`,
+   `User.Read`, `Calendars.ReadWrite` and `Contacts.Read`. None needs an administrator's consent, though a
+   directory's policy may ask for it.
+4. Under **Certificates & secrets**, make a client secret. Set the app's **Application (client) ID** as
+   `MICROSOFT_OAUTH_CLIENT_ID` and the secret's value as `MICROSOFT_OAUTH_CLIENT_SECRET`. A secret expires: put its
+   expiry in your calendar, and set the new one before then.
+5. `MICROSOFT_OAUTH_TENANT` says which accounts may connect: `common` (the default) for work, school and personal
+   accounts; `organizations` or `consumers`; or one directory's ID or domain, matching what you chose in step 1.
+
+Microsoft has no way for an app to revoke its own grant, so disconnecting forgets the connection's tokens, and the app
+asks the person to remove it from their account's apps too.
+
+## Calendar notifications
+
+A connected calendar is read every five minutes. Where the API's `PUBLIC_URL` is HTTPS, each calendar also asks its
+provider to say when it changes, so a change syncs within seconds: the provider calls
+`https://<PUBLIC_URL's host>/connection-notifications/<connection ID>`, a public address proven by a token each
+notification carries. Nothing else to register. Let providers reach that path through any proxy or firewall in front
+of the API; an install they can't reach (local development, a private network) still reads every five minutes.
+
+## Test providers
+
+The test connectors, **Test calendar** and **Test contacts**, are backed by a built-in fake provider with made-up
+events and contacts, for trying connections with no account anywhere. They're labeled **Test** wherever they're
+listed, and everything they sync or import is marked as test data. A workspace may hold a test connection beside a
+real one; disconnecting either leaves the other alone.
+
+`CONNECTORS_TEST_PROVIDERS` turns them on or off:
+
+| Environment | Unset | `on`                       |
+| ----------- | ----- | -------------------------- |
+| Local       | On    | On                         |
+| Test        | Off   | On                         |
+| Staging     | Off   | On (staging sets it)       |
+| Production  | Off   | Refuses to start: unset it |
+
+They speak the same protocol as Google's, in the API's own process: the same sign-in with PKCE, the same incremental
+sync, the same Test action, and the same calendar notifications, sent to the API's public address as Google sends
+them. Nothing about them is real but the code that runs them.
+
+## Checking it works
+
+Every connection has a **Test** action: it runs what the connection does, step by step, and says in plain words which
+step failed and what to fix: the server's app (not set up, or its secret refused), the connection's access, the
+account, what was granted, reading, and for a calendar, writing. The connection's recent activity and when it last
+worked are beside it.

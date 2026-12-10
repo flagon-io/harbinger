@@ -888,6 +888,7 @@ SELECT w.name, w.plan, w.sso_required,
        EXISTS (SELECT 1 FROM tenants.sso_connections c WHERE c.tenant_id = w.id) AS sso_configured
 FROM tenants.workspaces w
 WHERE w.id = tenants.current_tenant();
+
 -- A workspace's export (export.go): each kind of its part, a page at a time by a keyset of its own, in the
 -- transaction's workspace. Never a secret: no token's hash, no sealed key, no domain's challenge.
 
@@ -1056,3 +1057,27 @@ RETURNING *;
 UPDATE tenants.complimentary_grants SET ended_at = @ended_at
 WHERE tenant_id = tenants.current_tenant() AND id = @id AND ended_at IS NULL
 RETURNING *;
+-- name: PresentMembers :many
+-- Those of ids who are members of the transaction's workspace: for a field naming a member (objects and records).
+SELECT user_id FROM tenants.memberships
+WHERE tenant_id = tenants.current_tenant() AND user_id = ANY(@ids::uuid[]);
+
+-- name: PresentTeams :many
+-- Those of ids that are the transaction's workspace's teams: for a field naming a team.
+SELECT id FROM tenants.teams
+WHERE tenant_id = tenants.current_tenant() AND id = ANY(@ids::uuid[]);
+-- name: ExpectPurges :exec
+-- A deleted workspace's purge, owed by each of these services.
+INSERT INTO tenants.workspace_purges (workspace_id, service)
+SELECT @workspace_id::uuid, unnest(@services::text[])
+ON CONFLICT DO NOTHING;
+
+-- name: ConfirmPurge :exec
+-- A service has purged a deleted workspace: the first confirmation stands.
+INSERT INTO tenants.workspace_purges (workspace_id, service, purged_at) VALUES (@workspace_id, @service, now())
+ON CONFLICT (workspace_id, service) DO UPDATE SET purged_at = coalesce(tenants.workspace_purges.purged_at, now());
+
+-- name: UnconfirmedPurges :many
+-- The purges owed since before a time, oldest first.
+SELECT * FROM tenants.workspace_purges WHERE purged_at IS NULL AND deleted_at < @before
+ORDER BY deleted_at, workspace_id, service LIMIT 100;

@@ -59,8 +59,8 @@ func TestFirstTools(t *testing.T) {
 			MCPPublicURL: "https://mcp.example.test"}, edge, p.hosts()...)
 
 	for token, want := range map[string][]string{
-		"hba_basic":      {"get-current-user", "get-workspace", "list-workspaces"},
-		"hba_workspaces": {"get-workspace", "list-workspaces"},
+		"hba_basic":      {"get-current-user", "get-workspace", "get-workspace-entitlements", "list-workspaces"},
+		"hba_workspaces": {"get-workspace", "get-workspace-entitlements", "list-workspaces"},
 	} {
 		var list struct {
 			Result struct {

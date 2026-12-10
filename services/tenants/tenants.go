@@ -55,6 +55,8 @@ type Service struct {
 	box *outbox.Box
 	// events is its log: what it records, relayed, and read by followers through its client.
 	events *events.Log
+	// purgers are the services that purge each deleted workspace and confirm it (WithPurgers).
+	purgers []string
 	// people is identity's client: who members are, and the addresses a person has verified.
 	people *client.Client
 	// apps is apps' client: told when someone leaves a workspace, so no app grant of theirs reaches it again.
@@ -138,6 +140,7 @@ func (s *Service) Register(api huma.API) {
 			"letters, digits and single hyphens. `Location` is its path. Where the install runs a single workspace " +
 			"(`WORKSPACE_MODE=single`), only its first is made: once it has one, it's 403. " +
 			"Send an `Idempotency-Key` to retry safely: a retry with the same key gets the first answer again.",
+		Extensions: httpapi.NotTool("a new workspace is its maker's to own and pay for: a person decides it"),
 	}), s.createWorkspace)
 	huma.Register(api, huma.Operation{
 		OperationID: "list-workspaces", Security: auth.User(scope.WorkspacesRead), Extensions: httpapi.Tool(),
@@ -260,7 +263,7 @@ var reserved = []string{
 	"new", "oauth", "settings", "sso", "callback", "sign-in", "sign-out", "sign-up", "signin", "signup", "support", "workspaces",
 	"saml", "invitations", "livez", "readyz", "healthz", "ingest", "brand", "icon", "icons", "apple-icon", "opengraph-image",
 	"terms", "privacy", "security", "legal", "cookies", "pricing", "contact", "careers", "press", "changelog", "cloud",
-	"open-source", "platform",
+	"open-source", "platform", "connections",
 }
 
 var (

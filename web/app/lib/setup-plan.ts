@@ -101,3 +101,54 @@ export function planWords(plan: Pick<SetupPlan, "start" | "bundles" | "apps">): 
     ...plan.apps.map((a) => appNamed(a)?.name ?? a),
   ];
 }
+
+/** One thing still to do to set the workspace up, as the overview lists it: what, why, and where it's done. */
+export type SetupStep = { id: string; label: string; detail: string; href: string };
+
+/** The registry's slug for one of the catalog's bundles: its own, ended -bundle, beside the app that may share it. */
+export const bundleSlug = (catalogSlug: string) => `${catalogSlug}-bundle`;
+
+/**
+ * What's still to do to set the workspace up, from its setup plan and its apps: without a plan, making one, for its
+ * owners and admins (no one else makes one); with one, adding each bundle and app it starts with that isn't installed
+ * yet, each to its own screen in Add apps, where owners and admins install it and members ask them to. What the
+ * workspace can't add (not in its list) isn't a step; apps that couldn't be read (null) leave only the plan's.
+ */
+export function setupSteps(
+  slug: string,
+  plan: Pick<SetupPlan, "start" | "bundles" | "apps"> | null,
+  apps: readonly { slug: string; by_harbinger: boolean; installation_id: string | null; included: boolean }[] | null,
+  { manages }: { manages: boolean },
+): SetupStep[] {
+  if (!plan) {
+    return manages
+      ? [
+          {
+            id: "plan",
+            label: "Make a setup plan",
+            detail: "Say what the business does, and Harbinger suggests which of its apps to start with.",
+            href: `/new/${slug}`,
+          },
+        ]
+      : [];
+  }
+  if (plan.start === "core" || apps === null) {
+    return [];
+  }
+  const toAdd = (registrySlug: string) =>
+    apps.some((a) => a.slug === registrySlug && a.by_harbinger && a.installation_id === null && !a.included);
+  const href = (registrySlug: string) => `/${slug}/apps/${encodeURIComponent(registrySlug)}`;
+  return [
+    ...plan.bundles.flatMap((b) => {
+      const bundle = bundleNamed(b);
+      const at = bundleSlug(b);
+      return bundle && toAdd(at)
+        ? [{ id: at, label: `Add the ${bundle.name} bundle`, detail: bundle.for, href: href(at) }]
+        : [];
+    }),
+    ...plan.apps.flatMap((a) => {
+      const app = appNamed(a);
+      return app && toAdd(a) ? [{ id: a, label: `Add ${app.name}`, detail: app.summary, href: href(a) }] : [];
+    }),
+  ];
+}

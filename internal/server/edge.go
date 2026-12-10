@@ -17,6 +17,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/auth"
 	"github.com/flagon-io/harbinger/internal/credential"
 	"github.com/flagon-io/harbinger/internal/httpapi"
+	"github.com/flagon-io/harbinger/internal/mcp"
 	"github.com/flagon-io/harbinger/internal/metering"
 	"github.com/flagon-io/harbinger/internal/ratelimit"
 	"github.com/flagon-io/harbinger/internal/servicetoken"
@@ -84,8 +85,9 @@ import (
 //
 //   - Tool calls: the MCP server's tools/call is served through here too (dispatch), with no token: its principal,
 //     proved at /mcp, comes in a context key only the dispatcher sets, so no header can forge one. It reaches only
-//     an operation that's a tool (httpapi.Tool), anything else being 404, and isn't counted again: the MCP request
-//     that carried it was. From there it's checked like any request.
+//     an operation that's a tool (httpapi.Tool), or the one calling the tools apps add (httpapi.AppTools), anything
+//     else being 404, and isn't counted again: the MCP request that carried it was. From there it's checked like any
+//     request.
 //
 //   - Where it runs: an operation of a service in another process (Remotes) is checked here like any other, then
 //     forwarded to that process (forward.go), with a service token asserting what was proved. The process verifies it
@@ -111,6 +113,9 @@ type Edge struct {
 	// Apps says whether a workspace has an app on, for an app's operations (httpapi.App). Nil: no app's operation
 	// answers anywhere.
 	Apps auth.Apps
+	// Reach says what's on in the workspaces an MCP token reaches, for tools/list: Harbinger's own apps, and the
+	// tools installed apps add. Nil: the MCP server lists the core's tools alone.
+	Reach mcp.Reach
 	// Remotes are the services that run in another process, by name: their operations are registered here, so the
 	// document is whole, and forwarded there.
 	Remotes map[string]Remote
@@ -130,7 +135,8 @@ func (e Edge) middleware(api huma.API) func(huma.Context, func(huma.Context)) {
 		// Proved by the API already, in a service's process: its service token says who, and where (Guard).
 		_, asserted := servicetoken.Asserted(ctx)
 		switch {
-		case dispatched && (!httpapi.IsTool(hctx.Operation()) || p.Resource != auth.ResourceMCP):
+		case dispatched && (!httpapi.IsTool(hctx.Operation()) && !httpapi.IsAppTools(hctx.Operation()) ||
+			p.Resource != auth.ResourceMCP):
 			_ = huma.WriteErr(api, hctx, http.StatusNotFound, "There's no such tool.")
 			return
 		case dispatched: // a tool call (dispatch): its principal proved at /mcp, its request counted there
@@ -253,7 +259,7 @@ func (e Edge) appOn(ctx context.Context, app string) (int, string) {
 	case err != nil:
 		return http.StatusServiceUnavailable, "Apps can't be reached right now. Try again in a moment."
 	case !on:
-		return http.StatusNotFound, "There's no such app in this workspace: an owner or admin adds it from Add apps."
+		return http.StatusNotFound, "There's no such app in this workspace: an owner or admin adds it from the Marketplace."
 	}
 	return 0, ""
 }

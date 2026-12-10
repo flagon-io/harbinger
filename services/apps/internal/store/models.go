@@ -99,6 +99,13 @@ type AppsAuthorizationWorkspace struct {
 	CreatedAt       time.Time
 }
 
+type AppsCategory struct {
+	Slug     string
+	Name     string
+	Summary  string
+	Position int32
+}
+
 type AppsClient struct {
 	ID                      uuid.UUID
 	AppID                   uuid.UUID
@@ -165,6 +172,38 @@ type AppsInstallationRequest struct {
 	CreatedAt      time.Time
 	UpdatedAt      time.Time
 	Via            string
+}
+
+type AppsListing struct {
+	AppID               uuid.UUID
+	State               string
+	Name                string
+	Summary             string
+	Description         string
+	Categories          []string
+	PublishedRevisionID *uuid.UUID
+	InReviewRevisionID  *uuid.UUID
+	FeaturedAt          *time.Time
+	Installations       int32
+	FirstPublishedAt    *time.Time
+	CreatedAt           time.Time
+	UpdatedAt           time.Time
+	Search              interface{}
+}
+
+type AppsListingRevision struct {
+	TenantID    uuid.UUID
+	ID          uuid.UUID
+	AppID       uuid.UUID
+	State       string
+	Name        string
+	Summary     string
+	Description string
+	Categories  []string
+	SubmittedBy uuid.UUID
+	Reasons     string
+	DecidedAt   *time.Time
+	CreatedAt   time.Time
 }
 
 type AppsRedirectUri struct {

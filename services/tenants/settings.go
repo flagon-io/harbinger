@@ -221,6 +221,9 @@ func (s *Service) deleteWorkspace(ctx context.Context, in *deleteWorkspaceInput)
 		if _, err := q.DeleteWorkspace(ctx); err != nil {
 			return err
 		}
+		if err := s.workspaceDeleted(ctx, tx, m.Workspace, tenantsclient.DeletedByOwner); err != nil {
+			return err
+		}
 		// The workspace's log outlives it, but no one can read it any more: the deleting owner's own log says it too.
 		return record(ctx, tx, m.Workspace, securitylog.Event{Action: securitylog.WorkspaceDeleted, User: user,
 			Subjects: map[string]uuid.UUID{"workspace_id": m.Workspace}}, user)

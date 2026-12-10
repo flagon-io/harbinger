@@ -238,6 +238,11 @@ type TenantsWorkspaceDirectory struct {
 	Name      string
 	CreatedAt time.Time
 	Domains   []string
+type TenantsWorkspacePurge struct {
+	WorkspaceID uuid.UUID
+	Service     string
+	DeletedAt   time.Time
+	PurgedAt    pgtype.Timestamptz
 }
 
 type TenantsWorkspaceTally struct {

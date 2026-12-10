@@ -92,11 +92,17 @@ const apiEnv = {
   STRIPE_SECRET_KEY: "sk_test_a11y_never_reaches_stripe",
   STRIPE_WEBHOOK_SECRET: "whsec_a11y_never_used",
   STRIPE_API_URL: closedPort,
-  // The assistant on, so its panel and the overview's chat are scanned: a placeholder key, and the model provider's
-  // API on the closed port, so nothing reaches it. Nothing here sends a message.
+  // The assistant on, so its panel and the command palette's Ask AI are scanned: a placeholder key, and the model
+  // provider's API on the closed port, so nothing reaches it. Nothing here sends a message to it: the keyboard's
+  // check of Ask AI answers in the browser, with a reply of its own.
   AI_PROVIDER: "anthropic",
   ANTHROPIC_API_KEY: "never-reaches-anthropic",
   ANTHROPIC_BASE_URL: closedPort,
+  // The test connectors on, as on staging: a built-in calendar and contacts with made-up data, which the connections
+  // spec connects through the real UI. No OAuth app is set, so the real connectors say they're not configured.
+  CONNECTORS_TEST_PROVIDERS: "on",
+  // Routes are planned on straight lines: no routing engine to reach.
+  ROUTING_TRAVEL_URL: "none",
 };
 
 // The install's addresses, which every web app links by: this run's own, so every link leads to what it serves, and its
@@ -189,6 +195,8 @@ export default defineConfig({
     { name: "privacy", testMatch: /privacy\.spec\.ts/, dependencies: ["sign-in"] },
     // Nor this: a proxy's rewrite to an app's own page is served in the same request (rewrites.spec.ts).
     { name: "rewrites", testMatch: /rewrites\.spec\.ts/, dependencies: ["sign-in"] },
+    // Not accessibility: a calendar connected, tested and disconnected through the real UI (connections.spec.ts).
+    { name: "connections", testMatch: /connections\.spec\.ts/, dependencies: ["sign-in"] },
   ].filter((p) => p.name === "sign-in" || !part || (part === "scan") === (p.name === "scan")),
   // Never a server this run didn't start: one already on a port is another run's, perhaps another checkout's, on its
   // own database, and gone when that run ends. Playwright stops at once, saying the port is in use, as freshdb does

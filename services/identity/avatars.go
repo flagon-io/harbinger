@@ -51,6 +51,7 @@ func (s *Service) registerAvatars(api huma.API) {
 			"At most 10 uploads may wait to be set at once (429 past that). While avatars aren't available, it's " +
 			"503. Send an `Idempotency-Key` to retry safely: a retry gets the first answer again, without " +
 			"`upload_url`, which is shown once.",
+		Extensions: httpapi.NotTool("a person's own account settings, changed in Settings"),
 	}, idempotency.WithoutField("upload_url")), s.createAvatar)
 }
 

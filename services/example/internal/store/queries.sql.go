@@ -12,12 +12,18 @@ import (
 )
 
 const createNote = `-- name: CreateNote :one
-INSERT INTO example.notes (body) VALUES ($1)
-RETURNING id, tenant_id, body, created_at, updated_at
+INSERT INTO example.notes (id, body, custom_fields) VALUES ($1, $2, $3)
+RETURNING id, tenant_id, body, created_at, updated_at, custom_fields
 `
 
-func (q *Queries) CreateNote(ctx context.Context, body string) (ExampleNote, error) {
-	row := q.db.QueryRow(ctx, createNote, body)
+type CreateNoteParams struct {
+	ID           uuid.UUID
+	Body         string
+	CustomFields []byte
+}
+
+func (q *Queries) CreateNote(ctx context.Context, arg CreateNoteParams) (ExampleNote, error) {
+	row := q.db.QueryRow(ctx, createNote, arg.ID, arg.Body, arg.CustomFields)
 	var i ExampleNote
 	err := row.Scan(
 		&i.ID,
@@ -25,6 +31,7 @@ func (q *Queries) CreateNote(ctx context.Context, body string) (ExampleNote, err
 		&i.Body,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.CustomFields,
 	)
 	return i, err
 }
@@ -42,7 +49,7 @@ func (q *Queries) DeleteNote(ctx context.Context, id uuid.UUID) (int64, error) {
 }
 
 const getNote = `-- name: GetNote :one
-SELECT id, tenant_id, body, created_at, updated_at FROM example.notes WHERE id = $1
+SELECT id, tenant_id, body, created_at, updated_at, custom_fields FROM example.notes WHERE id = $1
 `
 
 func (q *Queries) GetNote(ctx context.Context, id uuid.UUID) (ExampleNote, error) {
@@ -54,12 +61,13 @@ func (q *Queries) GetNote(ctx context.Context, id uuid.UUID) (ExampleNote, error
 		&i.Body,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.CustomFields,
 	)
 	return i, err
 }
 
 const listNotes = `-- name: ListNotes :many
-SELECT id, tenant_id, body, created_at, updated_at FROM example.notes
+SELECT id, tenant_id, body, created_at, updated_at, custom_fields FROM example.notes
 WHERE $1::uuid IS NULL OR id < $1::uuid
 ORDER BY id DESC
 LIMIT $2
@@ -87,6 +95,7 @@ func (q *Queries) ListNotes(ctx context.Context, arg ListNotesParams) ([]Example
 			&i.Body,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.CustomFields,
 		); err != nil {
 			return nil, err
 		}
@@ -96,4 +105,50 @@ func (q *Queries) ListNotes(ctx context.Context, arg ListNotesParams) ([]Example
 		return nil, err
 	}
 	return items, nil
+}
+
+const lockNote = `-- name: LockNote :one
+SELECT id, tenant_id, body, created_at, updated_at, custom_fields FROM example.notes WHERE id = $1 FOR UPDATE
+`
+
+// A note, its row locked until the transaction ends: every change to it, its custom values and their periods holds
+// the lock, so none interleaves.
+func (q *Queries) LockNote(ctx context.Context, id uuid.UUID) (ExampleNote, error) {
+	row := q.db.QueryRow(ctx, lockNote, id)
+	var i ExampleNote
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.Body,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.CustomFields,
+	)
+	return i, err
+}
+
+const updateNote = `-- name: UpdateNote :one
+UPDATE example.notes SET body = $1, custom_fields = $2, updated_at = now()
+WHERE id = $3
+RETURNING id, tenant_id, body, created_at, updated_at, custom_fields
+`
+
+type UpdateNoteParams struct {
+	Body         string
+	CustomFields []byte
+	ID           uuid.UUID
+}
+
+func (q *Queries) UpdateNote(ctx context.Context, arg UpdateNoteParams) (ExampleNote, error) {
+	row := q.db.QueryRow(ctx, updateNote, arg.Body, arg.CustomFields, arg.ID)
+	var i ExampleNote
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.Body,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.CustomFields,
+	)
+	return i, err
 }
