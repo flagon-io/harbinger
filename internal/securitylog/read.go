@@ -130,6 +130,7 @@ type EventBody struct {
 	Actor     Actor                  `json:"actor" doc:"Who did it."`
 	Subjects  []Subject              `json:"subjects" nullable:"false" doc:"What it was done to, by type; [] for nothing named."`
 	Operation string                 `json:"operation" doc:"The API operation the action was, by its ID, where the entry records a call of one; empty for none." example:"create-webhook"`
+	Details   map[string]any         `json:"details" nullable:"false" doc:"What else says what changed, by name; {} for nothing more. An installed app's upgrade (installation.upgraded) holds previous_version and version, and the added_scopes and added_events it took." example:"{\"previous_version\":\"1.0.0\",\"version\":\"1.1.0\",\"added_scopes\":[\"members:write\"],\"added_events\":[]}"`
 	RequestID string                 `json:"request_id" doc:"The Request-Id of the request that did it, what support searches its logs by; empty for none." example:"01JF3Q7W5Y4K8P2M6N9R0T1V3X"`
 	CreatedAt time.Time              `json:"created_at" doc:"When it happened, in UTC." example:"2026-12-08T09:30:00Z"`
 }
@@ -194,6 +195,7 @@ type row struct {
 	Via       string
 	Operation string
 	Subjects  map[string]string
+	Details   map[string]any
 	RequestID string
 	CreatedAt time.Time
 }
@@ -257,6 +259,7 @@ func query(ctx context.Context, tx pgx.Tx, table string, f Filter, after *uuid.U
 	}
 	rows, err := tx.Query(ctx, `SELECT id, action, actor_user_id, actor_app_id, actor_workspace_access_token_id,
 		actor_operator_id, via, operation, subjects, request_id, created_at
+		actor_operator_id, subjects, details, request_id, created_at
 		FROM `+table+`
 		WHERE ($1::text IS NULL OR action = $1 OR starts_with(action, $1 || '.'))
 		  AND ($2::timestamptz IS NULL OR created_at >= $2)
@@ -272,6 +275,12 @@ func query(ctx context.Context, tx pgx.Tx, table string, f Filter, after *uuid.U
 		var subjects []byte
 		if err := r.Scan(&e.ID, &e.Action, &e.User, &e.App, &e.Token, &e.Operator, &e.Via, &e.Operation, &subjects,
 			&e.RequestID, &e.CreatedAt); err != nil {
+		var subjects, details []byte
+		if err := r.Scan(&e.ID, &e.Action, &e.User, &e.App, &e.Token, &e.Operator, &subjects, &details, &e.RequestID,
+			&e.CreatedAt); err != nil {
+			return e, err
+		}
+		if err := json.Unmarshal(details, &e.Details); err != nil {
 			return e, err
 		}
 		return e, json.Unmarshal(subjects, &e.Subjects)
@@ -332,6 +341,10 @@ func toBody(e row, people map[uuid.UUID]Person, tokens map[uuid.UUID]string) Eve
 		Operation: e.Operation, CreatedAt: e.CreatedAt.UTC()}
 	if e.Via != "" {
 		b.Actor.Via = &e.Via
+	b := EventBody{ID: typeid.SecurityEventID(e.ID), Action: e.Action, Subjects: []Subject{}, Details: e.Details,
+		RequestID: e.RequestID, CreatedAt: e.CreatedAt.UTC()}
+	if b.Details == nil {
+		b.Details = map[string]any{}
 	}
 	if e.User != nil {
 		b.Actor.UserID = (*typeid.UserID)(e.User)

@@ -58,7 +58,7 @@ INSERT INTO tenants.memberships (user_id, role) VALUES (@user_id, @role);
 -- finds where it went. Given reach, only those of them: the workspaces an app's grant reaches (auth.Principal.Reach),
 -- so a page is never cut short by filtering after it.
 SELECT w.id, w.slug, w.name, w.created_at, m.role, lower(w.name)::text AS sort_name, w.plan, w.plan_status,
-       w.complimentary, w.sso_required, w.max_token_lifetime
+       w.complimentary, w.sso_required, w.max_token_lifetime, w.sample_data
 FROM tenants.workspaces w
 JOIN tenants.memberships m ON m.tenant_id = w.id
 WHERE m.user_id = @user_id
@@ -75,7 +75,7 @@ LIMIT @row_limit;
 -- name: MemberWorkspace :one
 -- One workspace, by its ID, with the person's role in it: no row if there's no such workspace or they aren't in it.
 SELECT w.id, w.slug, w.name, w.created_at, m.role, w.plan, w.plan_status, w.complimentary, w.sso_required,
-       w.max_token_lifetime
+       w.max_token_lifetime, w.sample_data
 FROM tenants.workspaces w
 JOIN tenants.memberships m ON m.tenant_id = w.id
 WHERE w.id = @id AND m.user_id = @user_id;
@@ -86,13 +86,13 @@ SELECT pg_advisory_xact_lock(hashtextextended('tenants.seed:' || @id::text, 0));
 
 -- name: AddSeededWorkspace :exec
 -- A seeded workspace, by its fixed ID, unless it's there already: in its own tenant (database.InTenant).
-INSERT INTO tenants.workspaces (id, slug, name) VALUES (@id, @slug, @name)
+INSERT INTO tenants.workspaces (id, slug, name, sample_data) VALUES (@id, @slug, @name, @sample_data)
 ON CONFLICT (id) DO NOTHING;
 
 -- name: PutSeededWorkspace :exec
 -- A seeded workspace, by its fixed ID, as written: in its own tenant (database.InTenant).
-INSERT INTO tenants.workspaces (id, slug, name) VALUES (@id, @slug, @name)
-ON CONFLICT (id) DO UPDATE SET slug = excluded.slug, name = excluded.name;
+INSERT INTO tenants.workspaces (id, slug, name, sample_data) VALUES (@id, @slug, @name, @sample_data)
+ON CONFLICT (id) DO UPDATE SET slug = excluded.slug, name = excluded.name, sample_data = excluded.sample_data;
 
 -- name: PutSeededDomain :exec
 -- A seeded workspace's domain, verified with no record looked for, unless it is already: in its own tenant
