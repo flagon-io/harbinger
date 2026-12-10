@@ -1,0 +1,277 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="hb-diagram" viewBox="0 0 640 612" width="640" height="612" aria-labelledby="core-and-apps-title core-and-apps-desc">
+  <title id="core-and-apps-title">The core and the apps on it</title>
+  <desc id="core-and-apps-desc">A workspace in four layers. At the bottom, the core: always on, in every workspace, never an app: records, fields and relationships, the timeline, search and views, permissions, automation and events, messaging and consent, files and documents, forms and the portal, reporting, AI and MCP, audit, the API, and apps and the marketplace. On it, foundation apps: first-party apps that other apps require, such as Contacts, Catalog, Invoicing and Scheduling. On those, first-party apps such as Sales, Help desk and Field service, which run in the API's process and reach foundation apps and the core through clients and events. At the top, third-party apps (integrations with other systems, add-ons that extend an app, and a workspace's private apps), which run on their own servers and reach the core over HTTPS, through the public API and webhooks.</desc>
+  <style>
+    /* How a diagram (an SVG file under docs/, beside its page) is drawn. Each SVG carries a copy of this file in its own
+       style element, so it draws alone, on GitHub or opened directly; this site drops that copy as it draws the SVG into
+       the page (lib/remark-repo-diagrams.ts), as its Content-Security-Policy refuses a style element without the page's
+       nonce, and reads this file instead (app/global.css). lib/remark-repo-diagrams.test.ts keeps the copies identical.
+
+       Colors are the site's tokens where the page has them, so the drawing follows its theme toggle and the brand; alone,
+       the brand's own values, bone or void as the system asks. Each has one role:
+         foreground, muted-foreground  text, and the lines of anything that isn't one of the two paths below
+         background, card, muted       the canvas, a box, a group
+         border                        every outline
+         brand (acid)                  the primary path, a person's request through the product, and nothing else
+         agent (ice)                   anything an agent does
+       A line's dash says how it travels: solid over HTTPS, dashed on the private network, dotted within one process. */
+    .hb-diagram {
+      --dg-background: #ece6da;
+      --dg-card: #f6f2ea;
+      --dg-muted: #e3dccd;
+      --dg-foreground: #0b0a0c;
+      --dg-muted-foreground: #5c574f;
+      --dg-border: rgb(11 10 12 / 16%);
+      --dg-brand: #4e7300;
+      --dg-agent: #1f4e9a;
+    }
+    @media (prefers-color-scheme: dark) {
+      .hb-diagram:not(:where(.light *)) {
+        --dg-background: #0b0a0c;
+        --dg-card: #16141a;
+        --dg-muted: #1c1a20;
+        --dg-foreground: #ece6da;
+        --dg-muted-foreground: #a39d92;
+        --dg-border: rgb(236 230 218 / 16%);
+        --dg-brand: #c6ff3d;
+        --dg-agent: #a9d3f0;
+      }
+    }
+    :where(.dark) .hb-diagram {
+      --dg-background: #0b0a0c;
+      --dg-card: #16141a;
+      --dg-muted: #1c1a20;
+      --dg-foreground: #ece6da;
+      --dg-muted-foreground: #a39d92;
+      --dg-border: rgb(236 230 218 / 16%);
+      --dg-brand: #c6ff3d;
+      --dg-agent: #a9d3f0;
+    }
+    .hb-diagram {
+      --dg-c-background: var(--background, var(--dg-background));
+      --dg-c-card: var(--card, var(--dg-card));
+      --dg-c-muted: var(--muted, var(--dg-muted));
+      --dg-c-foreground: var(--foreground, var(--dg-foreground));
+      --dg-c-muted-foreground: var(--muted-foreground, var(--dg-muted-foreground));
+      --dg-c-border: var(--border, var(--dg-border));
+      --dg-c-brand: var(--brand, var(--dg-brand));
+      --dg-c-agent: var(--agent, var(--dg-agent));
+    }
+
+    /* Type: the design system's faces, never below 12px, so it still reads where the page stops shrinking it. */
+    .hb-diagram text {
+      fill: var(--dg-c-foreground);
+      font-family:
+        var(--face-sans, "Schibsted Grotesk"),
+        ui-sans-serif,
+        system-ui,
+        -apple-system,
+        "Segoe UI",
+        sans-serif;
+      font-size: 13px;
+    }
+    .hb-diagram .label {
+      font-weight: 600;
+    }
+    .hb-diagram .title {
+      font-size: 14px;
+      font-weight: 600;
+    }
+    .hb-diagram .note {
+      fill: var(--dg-c-muted-foreground);
+      font-size: 12px;
+    }
+    .hb-diagram .mono {
+      font-family: var(--face-mono, "Azeret Mono"), ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12px;
+    }
+    .hb-diagram .eyebrow {
+      fill: var(--dg-c-muted-foreground);
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+    }
+    .hb-diagram .ellipsis {
+      fill: var(--dg-c-muted-foreground);
+      font-size: 16px;
+    }
+
+    /* Surfaces, outermost first: the canvas (the page draws its own frame, so it's clear there), a region of the network
+       (dashed, as the private network is), a group such as one process, a band inside it, and a box. */
+    .hb-diagram .canvas {
+      fill: var(--dg-c-background);
+      stroke: var(--dg-c-border);
+    }
+    .hb-diagram .region {
+      fill: color-mix(in oklch, var(--dg-c-foreground) 2.5%, transparent);
+      stroke: color-mix(in oklch, var(--dg-c-foreground) 28%, transparent);
+      stroke-dasharray: 6 5;
+    }
+    .hb-diagram .group {
+      fill: color-mix(in oklch, var(--dg-c-muted) 70%, transparent);
+      stroke: var(--dg-c-border);
+    }
+    .hb-diagram .band {
+      fill: color-mix(in oklch, var(--dg-c-foreground) 3%, transparent);
+      stroke: var(--dg-c-border);
+    }
+    .hb-diagram .box {
+      fill: var(--dg-c-card);
+      stroke: color-mix(in oklch, var(--dg-c-foreground) 20%, transparent);
+    }
+    .hb-diagram .box.more {
+      fill: none;
+      stroke-dasharray: 3 3;
+    }
+    .hb-diagram .box.agent {
+      fill: color-mix(in oklch, var(--dg-c-agent) 9%, var(--dg-c-card));
+      stroke: var(--dg-c-agent);
+    }
+    .hb-diagram .db-top {
+      fill: var(--dg-c-muted);
+      stroke: color-mix(in oklch, var(--dg-c-foreground) 20%, transparent);
+    }
+
+    /* A pill on an outline: a host where a path crosses into the network, or a group's name. */
+    .hb-diagram .tag {
+      fill: var(--dg-c-card);
+      stroke: color-mix(in oklch, var(--dg-c-foreground) 24%, transparent);
+    }
+    .hb-diagram .tag.primary {
+      stroke: var(--dg-c-brand);
+    }
+    .hb-diagram .tag.agent {
+      stroke: var(--dg-c-agent);
+    }
+
+    /* Lines and their heads. */
+    .hb-diagram .edge {
+      fill: none;
+      stroke: var(--dg-c-muted-foreground);
+      stroke-width: 1.5;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+    .hb-diagram .edge.private {
+      stroke-dasharray: 6 4;
+      stroke-linecap: butt;
+    }
+    .hb-diagram .edge.inproc {
+      stroke-dasharray: 0 4.5;
+      stroke-width: 2;
+    }
+    .hb-diagram .edge.primary {
+      stroke: var(--dg-c-brand);
+      stroke-width: 2;
+    }
+    .hb-diagram .edge.agent {
+      stroke: var(--dg-c-agent);
+      stroke-width: 2;
+    }
+    .hb-diagram .head {
+      fill: var(--dg-c-muted-foreground);
+    }
+    .hb-diagram .head.primary,
+    .hb-diagram .swatch.primary {
+      fill: var(--dg-c-brand);
+    }
+    .hb-diagram .head.agent,
+    .hb-diagram .swatch.agent {
+      fill: var(--dg-c-agent);
+    }
+
+    /* Glyphs: a browser, an agent, drawn in line like the rest. */
+    .hb-diagram .glyph {
+      fill: none;
+      stroke: var(--dg-c-foreground);
+      stroke-width: 1.5;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+    .hb-diagram .glyph.agent {
+      fill: var(--dg-c-agent);
+      stroke: none;
+    }
+  </style>
+
+  <rect class="canvas" x="0.5" y="0.5" width="639" height="611" rx="12" />
+
+  <text class="eyebrow" x="36" y="30">A WORKSPACE</text>
+
+  <!-- The four layers, top to bottom: what depends on what. -->
+  <rect class="group" x="36" y="56" width="568" height="96" rx="14" />
+  <rect class="group" x="36" y="184" width="568" height="96" rx="14" />
+  <rect class="group" x="36" y="312" width="568" height="80" rx="14" />
+  <rect class="group" x="36" y="424" width="568" height="136" rx="14" />
+
+  <!-- Third-party apps reach the core over HTTPS, through the public API and webhooks. -->
+  <path class="edge" d="M604 104H616V490H612" />
+  <path class="head" d="M612 485L605 490L612 495Z" />
+
+  <!-- First-party apps reach foundation apps and the core in process, through clients and events. -->
+  <path class="edge inproc" d="M36 232H22V490H28" />
+  <path class="head" d="M28 486L34 490L28 494Z" />
+  <path class="edge inproc" d="M440 280V304" />
+  <path class="head" d="M436 304L440 310L444 304Z" />
+  <path class="edge inproc" d="M440 392V416" />
+  <path class="head" d="M436 416L440 422L444 416Z" />
+
+  <!-- Third-party apps. -->
+  <rect class="tag" x="52" y="45" width="252" height="22" rx="11" />
+  <text x="66" y="60.5"><tspan class="title">Third-party apps</tspan><tspan class="note" dx="10">on their own servers</tspan></text>
+  <rect class="box" x="52" y="80" width="150" height="48" rx="8" />
+  <text class="label" x="66" y="101">Integrations</text>
+  <text class="note" x="66" y="118">other systems</text>
+  <rect class="box" x="216" y="80" width="150" height="48" rx="8" />
+  <text class="label" x="230" y="101">Add-ons</text>
+  <text class="note" x="230" y="118">extend an app</text>
+  <rect class="box" x="380" y="80" width="150" height="48" rx="8" />
+  <text class="label" x="394" y="101">Private apps</text>
+  <text class="note" x="394" y="118">one workspace's own</text>
+  <rect class="box more" x="544" y="80" width="44" height="48" rx="8" />
+  <text class="ellipsis" x="566" y="109" text-anchor="middle">…</text>
+
+  <!-- First-party apps. -->
+  <rect class="tag" x="52" y="173" width="244" height="22" rx="11" />
+  <text x="66" y="188.5"><tspan class="title">First-party apps</tspan><tspan class="note" dx="10">in the API's process</tspan></text>
+  <rect class="box" x="52" y="208" width="150" height="48" rx="8" />
+  <text class="label" x="66" y="229">Sales</text>
+  <text class="note" x="66" y="246">deals and quotes</text>
+  <rect class="box" x="216" y="208" width="150" height="48" rx="8" />
+  <text class="label" x="230" y="229">Help desk</text>
+  <text class="note" x="230" y="246">cases and answers</text>
+  <rect class="box" x="380" y="208" width="150" height="48" rx="8" />
+  <text class="label" x="394" y="229">Field service</text>
+  <text class="note" x="394" y="246">visits and dispatch</text>
+  <rect class="box more" x="544" y="208" width="44" height="48" rx="8" />
+  <text class="ellipsis" x="566" y="237" text-anchor="middle">…</text>
+
+  <!-- Foundation apps. -->
+  <rect class="tag" x="52" y="301" width="324" height="22" rx="11" />
+  <text x="66" y="316.5"><tspan class="title">Foundation apps</tspan><tspan class="note" dx="10">first-party, and required by others</tspan></text>
+  <rect class="box" x="52" y="336" width="112" height="40" rx="8" />
+  <text class="label" x="108" y="361" text-anchor="middle">Contacts</text>
+  <rect class="box" x="176" y="336" width="112" height="40" rx="8" />
+  <text class="label" x="232" y="361" text-anchor="middle">Catalog</text>
+  <rect class="box" x="300" y="336" width="112" height="40" rx="8" />
+  <text class="label" x="356" y="361" text-anchor="middle">Invoicing</text>
+  <rect class="box" x="424" y="336" width="112" height="40" rx="8" />
+  <text class="label" x="480" y="361" text-anchor="middle">Scheduling</text>
+  <rect class="box more" x="548" y="336" width="40" height="40" rx="8" />
+  <text class="ellipsis" x="568" y="361" text-anchor="middle">…</text>
+
+  <!-- The core. -->
+  <rect class="tag" x="52" y="413" width="326" height="22" rx="11" />
+  <text x="66" y="428.5"><tspan class="title">The core</tspan><tspan class="note" dx="10">always on, in every workspace, never an app</tspan></text>
+  <rect class="box" x="52" y="448" width="536" height="96" rx="8" />
+  <text x="68" y="474">Records, fields and relationships · the timeline · search and views</text>
+  <text x="68" y="494">Permissions · automation and events · messaging and consent</text>
+  <text x="68" y="514">Files and documents · forms and the portal · reporting</text>
+  <text x="68" y="534">AI and MCP · audit · the API · apps and the marketplace</text>
+
+  <!-- The key. -->
+  <path class="edge" d="M36 588H60" />
+  <text class="note" x="68" y="592">HTTPS: the public API and webhooks</text>
+  <path class="edge inproc" d="M300 588H324" />
+  <text class="note" x="332" y="592">In process: clients and events</text>
+</svg>

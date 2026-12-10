@@ -66,6 +66,11 @@ lists, two ways to filter, a person unsubscribed in one place and emailed from a
 | Building blocks | Domain-neutral modules others build on: the people and organizations a business deals with, a catalog, invoicing and payments, scheduling, inventory and time worked. | Modules in every way: their own service, schema, events and client. Other modules may call them; they call only the core and other building blocks, never in a cycle. |
 | Modules         | A domain: deals, agreements and visits, journeys, purchasing.                                                                                                         | Depend on the core and building blocks. A module never calls another module: what two modules both need is a building block, and we promote it to one.                |
 
+In the apps model, a building block is a **foundation app** and a module a **first-party app**, installed from the
+same marketplace as third-party apps. [Core and apps](core-and-apps.md) carries this line into that model: what every
+workspace gets as the core, the first-party catalog, how apps require each other, what our own apps may do that
+others' can't, and the bundles a workspace starts from.
+
 **Why the people a business deals with aren't core.** A contact is nearly universal, but not quite: a workspace that
 runs only purchasing and inventory needs suppliers, not leads. Keeping them in a building block (call it parties)
 keeps the core free of a domain's words. So the core's messaging and consent address an **endpoint** (an email
@@ -946,7 +951,8 @@ back as a reviewed set of definitions. Also a workspace to build an app against.
 ## Assembling the archetypes
 
 Each archetype, built from the core, building blocks and modules. If a module comes out large, the core is missing
-something: that's the check on this page.
+something: that's the check on this page. As apps, each archetype is a bundle
+([Core and apps](core-and-apps.md#bundles)).
 
 The building blocks named here: **parties** (the people and organizations a business deals with, their places and
 their identifiers), **catalog** (what's sold and bought, and its prices), **invoicing and payments** (invoices,
@@ -1036,7 +1042,8 @@ What every module needs on its first day. Built later, each would mean rewriting
 5. **The filter language**, taken by every object's list operation, and saved views.
 6. **A record's life:** history, the timeline, comments and notes, tasks, tags, files in the private bucket.
 7. **Search**, on Postgres.
-8. **Modules on and off**, with the registries for first-party modules (phase 3 of the apps design, brought forward).
+8. **Modules on and off**, with the registries for first-party modules (phase 3 of the apps design, brought forward):
+   installing first-party apps, with their requirements ([Core and apps](core-and-apps.md#sequencing)).
 9. **Metering seams:** each chokepoint counts from the start, so billing reads counts rather than adds them.
 10. **`If-Match` on writes.**
 
