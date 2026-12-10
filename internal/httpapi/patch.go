@@ -41,7 +41,14 @@ func (p *Patch[T]) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
 
 // Schema implements huma.SchemaProvider: the value's schema, nullable.
 func (p Patch[T]) Schema(r huma.Registry) *huma.Schema {
-	s := r.Schema(reflect.TypeFor[T](), true, "")
+	t := reflect.TypeFor[T]()
+	var s *huma.Schema
+	if t.Kind() == reflect.Struct {
+		// An object's schema is written in place, not as a reference, which can't be nullable.
+		s = huma.SchemaFromType(r, t)
+	} else {
+		s = r.Schema(t, true, "")
+	}
 	s.Nullable = true
 	return s
 }

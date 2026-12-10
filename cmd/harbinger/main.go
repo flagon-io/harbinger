@@ -93,6 +93,7 @@ import (
 	customersclient "github.com/flagon-io/harbinger/services/customers/client"
 	"github.com/flagon-io/harbinger/services/identity"
 	identityclient "github.com/flagon-io/harbinger/services/identity/client"
+	"github.com/flagon-io/harbinger/services/sales"
 	"github.com/flagon-io/harbinger/services/tenants"
 	tenantsclient "github.com/flagon-io/harbinger/services/tenants/client"
 	"github.com/flagon-io/harbinger/services/webhooks"
@@ -112,7 +113,9 @@ type platform struct {
 	// contacts and customers are foundation apps: every workspace has them.
 	contacts  *contacts.Service
 	customers *customers.Service
-	limits    *ratelimit.Limiter
+	// sales is the Sales app, a first-party app a workspace installs.
+	sales  *sales.Service
+	limits *ratelimit.Limiter
 	// usage counts the edge's requests in each workspace, and records them to billing's ledger through its client.
 	usage *metering.Tally
 	// log serves the security log to those it belongs to, naming people through identity's client.
@@ -176,6 +179,7 @@ func newPlatformOn(ps pools, sender mail.Sender, pwned identity.PwnedPasswords, 
 		billing:  billing.New(ps.of("billing")),
 		ai:       ai.New(ps.of("ai")),
 		contacts: contacts.New(ps.of("contacts")), customers: customers.New(ps.of("customers")),
+		sales:  sales.New(ps.of("sales")),
 		limits: ratelimit.New(ps[""], ratelimit.Default), usage: metering.New(nil), log: securitylog.NewReader(ps[""]),
 		keys:   keys,
 		remote: map[string]string{}}
@@ -196,6 +200,7 @@ func (p platform) wire() {
 	p.identity.WithWorkspaces(p.tenantsClient).WithApps(p.appsClient)
 	p.billing.WithTenants(p.tenantsClient)
 	p.customers.WithContacts(p.contactsClient)
+	p.sales.WithRecords(p.contactsClient, p.customersClient)
 	p.usage.RecordTo(usageRecorder{p.billingClient})
 	p.log.WithPeople(people{p.identityClient}).WithTokens(p.tenantsClient)
 	p.ai.WithSetups(p.tenantsClient).WithSetupPlans(p.appsClient)
@@ -210,11 +215,13 @@ var calls = map[string][]string{
 	"tenants":   {"identity", "apps", "billing"},
 	"billing":   {"tenants"},
 	"customers": {"contacts"},
+	"sales":     {"contacts", "customers"},
 	"ai":        {"tenants", "apps"},
 }
 
 func (p platform) services() []service.Service {
-	return []service.Service{p.identity, p.tenants, p.webhooks, p.apps, p.billing, p.ai, p.contacts, p.customers}
+	return []service.Service{p.identity, p.tenants, p.webhooks, p.apps, p.billing, p.ai, p.contacts, p.customers,
+		p.sales}
 }
 
 // hosts is everything the API serves operations from: its services, and the platform's own (the security log's
