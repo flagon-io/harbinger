@@ -81,8 +81,8 @@ CONTRIBUTING.md and the product docs. The brand's module (a square) and Go's mod
 
 ### A design partner for placement
 
-Wave 3 is placement's if a business filling openings from a pool of people commits as a design partner, and field
-service's otherwise ([Sequencing](../product/core-and-apps.md#sequencing)). Find one before wave 2 ends. Apply early to
+Wave 3 is field operations', and placement takes it instead only if a business filling openings from a pool of people
+commits as a design partner ([Sequencing](../product/core-and-apps.md#sequencing)). Find one before wave 2 ends. Apply early to
 job boards' and background-check providers' partner programs, and find the partner who checks work eligibility as the
 employer's agent: each takes months to approve, whichever archetype goes first.
 
