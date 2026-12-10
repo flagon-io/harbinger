@@ -79,13 +79,13 @@ Where one of those designs settles something differently, this page changes to m
 
 ### The services
 
-| Service     | Owns                                                                                                                                                            | New?                          |
-| ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------- |
-| `portal`    | Forms and their versions, submissions, held submissions, the portal's hosts and settings, the pages and navigation apps register, grants for external accounts. | New                           |
-| `identity`  | External accounts, their sign-in codes, passkeys and sessions; the workspace's issuer, its keys and its clients.                                                | Grows: a second population    |
-| `documents` | Document templates and their versions, documents, envelopes, signers, fields, the audit trail, the signing provider contract and Harbinger's own provider.      | New                           |
-| `files`     | Every byte: uploads from forms, rendered documents, signed documents, sealed for keeping.                                                                       | New, planned with attachments |
-| `messaging` | Every message to someone outside: a form's double opt-in, an envelope's invitation, a signed copy delivered.                                                    | New, planned                  |
+| Service     | Owns                                                                                                                                                            | New?                                                             |
+| ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| `portal`    | Forms and their versions, submissions, held submissions, the portal's hosts and settings, the pages and navigation apps register, grants for external accounts. | New                                                              |
+| `identity`  | External accounts, their sign-in codes, passkeys and sessions; the workspace's issuer, its keys and its clients.                                                | Grows: a second population                                       |
+| `documents` | Document templates and their versions, documents, envelopes, signers, fields, the audit trail, the signing provider contract and Harbinger's own provider.      | New                                                              |
+| `files`     | Every byte: uploads from forms, rendered documents, signed documents, sealed for keeping.                                                                       | New, in [A record's life](records-life.md#files-and-attachments) |
+| `messaging` | Every message to someone outside: a form's double opt-in, an envelope's invitation, a signed copy delivered.                                                    | New, planned                                                     |
 
 `portal` and `documents` follow [`services/example`](../../services/example/README.md): their own schema, their
 migrations, their client, every table tenant-owned under forced row-level security. Neither imports another service:
@@ -233,10 +233,10 @@ given elsewhere.
 
 ### Uploads
 
-A form's upload goes to `files` by a URL it presigns for the submission, into a holding area that's scanned before
-anything can read it. A file that fails the scan is removed and the question says so. Files of a submission that's
-discarded, held and deleted, or never sent are removed by `files`' sweep after a day. A file attached to a record
-follows the record's permissions from then on.
+A form's upload goes to `files` by a URL it presigns for the submission, and is checked and scanned as every upload is
+([uploading](records-life.md#uploading)) before anything can read it. A file that fails the scan is removed and the
+question says so. Files of a submission that's discarded, held and deleted, or never sent are removed by `files`' sweep
+after a day. A file attached to a record follows the record's permissions from then on.
 
 ### The form's principal
 
