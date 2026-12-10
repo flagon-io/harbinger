@@ -42,7 +42,7 @@ func seedAccount(ctx context.Context, tx pgx.Tx, mode seed.Mode, a seed.Account)
 		return err
 	}
 	if mode == seed.Missing {
-		exists, err := q.UserExists(ctx, a.ID)
+		exists, err := q.UserExists(ctx, a.ID.UUID())
 		if err != nil || exists {
 			return err // there already: left as it is
 		}
@@ -51,26 +51,26 @@ func seedAccount(ctx context.Context, tx pgx.Tx, mode seed.Mode, a seed.Account)
 	if err != nil {
 		return err
 	}
-	if err := q.PutSeededUser(ctx, store.PutSeededUserParams{ID: a.ID, Name: &a.Name}); err != nil {
+	if err := q.PutSeededUser(ctx, store.PutSeededUserParams{ID: a.ID.UUID(), Name: &a.Name}); err != nil {
 		return err
 	}
-	if err := q.DeleteUserEmails(ctx, a.ID); err != nil {
+	if err := q.DeleteUserEmails(ctx, a.ID.UUID()); err != nil {
 		return err
 	}
-	if err := q.DeleteUserUnverifiedEmails(ctx, a.ID); err != nil {
+	if err := q.DeleteUserUnverifiedEmails(ctx, a.ID.UUID()); err != nil {
 		return err
 	}
-	err = q.AddEmail(ctx, store.AddEmailParams{UserID: a.ID, Email: a.Email, IsPrimary: true})
+	err = q.AddEmail(ctx, store.AddEmailParams{UserID: a.ID.UUID(), Email: a.Email, IsPrimary: true})
 	if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok && pgErr.ConstraintName == "emails_email_key" {
 		return errors.New("the address is another account's")
 	}
 	if err != nil {
 		return err
 	}
-	if err := q.SetPassword(ctx, store.SetPasswordParams{UserID: a.ID, Hash: h}); err != nil {
+	if err := q.SetPassword(ctx, store.SetPasswordParams{UserID: a.ID.UUID(), Hash: h}); err != nil {
 		return err
 	}
-	if err := q.DeleteUserSessions(ctx, a.ID); err != nil {
+	if err := q.DeleteUserSessions(ctx, a.ID.UUID()); err != nil {
 		return err
 	}
 	if err := q.DeleteSignInCodes(ctx, a.Email); err != nil {

@@ -26,6 +26,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/scope"
 	"github.com/flagon-io/harbinger/internal/securitylog"
 	"github.com/flagon-io/harbinger/internal/tenancy"
+	"github.com/flagon-io/harbinger/internal/typeid"
 	"github.com/flagon-io/harbinger/services/apps/internal/manifest"
 	"github.com/flagon-io/harbinger/services/apps/internal/store"
 )
@@ -118,45 +119,45 @@ type ScopeReason struct {
 
 // AppVersionRef names one of an app's versions.
 type AppVersionRef struct {
-	ID      string `json:"id" format:"uuid" doc:"The version's ID." example:"019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9d"`
-	Version string `json:"version" doc:"Its number." example:"2"`
+	ID      typeid.AppVersionID `json:"id" doc:"The version's ID."`
+	Version string              `json:"version" doc:"Its number." example:"2"`
 }
 
 // App is a registered app as its owner sees it: what it asks for as its draft has it, or, with none, as its current
 // version does.
 type App struct {
-	ID                 string         `json:"id" format:"uuid" doc:"The app's ID, a UUIDv7." example:"019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9c"`
-	Slug               string         `json:"slug" doc:"Its handle: 3 to 40 lowercase letters, digits and single hyphens, unique, and never changed." example:"field-scheduler"`
-	Name               string         `json:"name" doc:"What people see it called." example:"Field Scheduler"`
-	Description        string         `json:"description" doc:"What it does, for everyone who'd use it." example:"Plans visits from your open work."`
-	HomepageURL        string         `json:"homepage_url" doc:"Its homepage, or empty." example:"https://scheduler.example.com"`
-	WorkspaceID        string         `json:"workspace_id" format:"uuid" doc:"The workspace that owns it." example:"019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9b"`
-	Visibility         string         `json:"visibility" enum:"private,public" doc:"Where it may be installed: private, only on the workspace that owns it; public, on any workspace." example:"private"`
-	Status             string         `json:"status" enum:"active,suspended" doc:"active, or suspended by the operator: then nobody can use it." example:"active"`
-	Verified           bool           `json:"verified" doc:"Whether we've verified who's behind it." example:"false"`
-	ClientID           string         `json:"client_id" doc:"Its OAuth client's ID, which it sends as client_id." example:"019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9e"`
-	RedirectURIs       []string       `json:"redirect_uris" nullable:"false" doc:"Where its OAuth client may be sent back to." example:"[\"https://scheduler.example.com/oauth/callback\"]"`
-	OAuthScopes        []ScopeReason  `json:"oauth_scopes" nullable:"false" doc:"What it may ask a person for, acting as them."`
-	InstallationScopes []ScopeReason  `json:"installation_scopes" nullable:"false" doc:"What it asks of a workspace it's installed on, acting as itself."`
-	WebhookURL         string         `json:"webhook_url" doc:"Where its installations' events go, or empty." example:"https://scheduler.example.com/harbinger/webhooks"`
-	Draft              *AppVersionRef `json:"draft" doc:"Its draft, when it has changes not yet published; otherwise null."`
-	CurrentVersion     *AppVersionRef `json:"current_version" doc:"The version published last, what new grants and installations accept; null before the first."`
-	CreatedAt          time.Time      `json:"created_at" doc:"When it was registered, in UTC." example:"2026-12-08T09:30:00Z"`
-	UpdatedAt          time.Time      `json:"updated_at" doc:"When it last changed, in UTC." example:"2026-12-08T09:45:00Z"`
+	ID                 typeid.AppID       `json:"id" doc:"The app's ID."`
+	Slug               string             `json:"slug" doc:"Its handle: 3 to 40 lowercase letters, digits and single hyphens, unique, and never changed." example:"field-scheduler"`
+	Name               string             `json:"name" doc:"What people see it called." example:"Field Scheduler"`
+	Description        string             `json:"description" doc:"What it does, for everyone who'd use it." example:"Plans visits from your open work."`
+	HomepageURL        string             `json:"homepage_url" doc:"Its homepage, or empty." example:"https://scheduler.example.com"`
+	WorkspaceID        typeid.WorkspaceID `json:"workspace_id" doc:"The workspace that owns it."`
+	Visibility         string             `json:"visibility" enum:"private,public" doc:"Where it may be installed: private, only on the workspace that owns it; public, on any workspace." example:"private"`
+	Status             string             `json:"status" enum:"active,suspended" doc:"active, or suspended by the operator: then nobody can use it." example:"active"`
+	Verified           bool               `json:"verified" doc:"Whether we've verified who's behind it." example:"false"`
+	ClientID           string             `json:"client_id" doc:"Its OAuth client's ID, which it sends as client_id." example:"client_01kc54x3swfmn9p7jcbnq7z2my"`
+	RedirectURIs       []string           `json:"redirect_uris" nullable:"false" doc:"Where its OAuth client may be sent back to." example:"[\"https://scheduler.example.com/oauth/callback\"]"`
+	OAuthScopes        []ScopeReason      `json:"oauth_scopes" nullable:"false" doc:"What it may ask a person for, acting as them."`
+	InstallationScopes []ScopeReason      `json:"installation_scopes" nullable:"false" doc:"What it asks of a workspace it's installed on, acting as itself."`
+	WebhookURL         string             `json:"webhook_url" doc:"Where its installations' events go, or empty." example:"https://scheduler.example.com/harbinger/webhooks"`
+	Draft              *AppVersionRef     `json:"draft" doc:"Its draft, when it has changes not yet published; otherwise null."`
+	CurrentVersion     *AppVersionRef     `json:"current_version" doc:"The version published last, what new grants and installations accept; null before the first."`
+	CreatedAt          time.Time          `json:"created_at" doc:"When it was registered, in UTC." example:"2026-12-08T09:30:00Z"`
+	UpdatedAt          time.Time          `json:"updated_at" doc:"When it last changed, in UTC." example:"2026-12-08T09:45:00Z"`
 }
 
 // AppVersion is one of an app's versions.
 type AppVersion struct {
-	ID                 string        `json:"id" format:"uuid" doc:"The version's ID." example:"019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9d"`
-	Version            string        `json:"version" doc:"Its number, one past the version before it." example:"2"`
-	State              string        `json:"state" enum:"draft,published,retired" doc:"draft, still changing; published, fixed for good." example:"published"`
-	Name               string        `json:"name" doc:"The app's name in it." example:"Field Scheduler"`
-	RedirectURIs       []string      `json:"redirect_uris" nullable:"false" doc:"Its redirect URIs." example:"[\"https://scheduler.example.com/oauth/callback\"]"`
-	OAuthScopes        []ScopeReason `json:"oauth_scopes" nullable:"false" doc:"What it may ask a person for."`
-	InstallationScopes []ScopeReason `json:"installation_scopes" nullable:"false" doc:"What it asks of a workspace."`
-	WebhookURL         string        `json:"webhook_url" doc:"Where events go, or empty." example:"https://scheduler.example.com/harbinger/webhooks"`
-	CreatedAt          time.Time     `json:"created_at" doc:"When it was drafted, in UTC." example:"2026-12-08T09:30:00Z"`
-	PublishedAt        *time.Time    `json:"published_at" doc:"When it was published, in UTC, or null for a draft." example:"2026-12-08T09:45:00Z"`
+	ID                 typeid.AppVersionID `json:"id" doc:"The version's ID."`
+	Version            string              `json:"version" doc:"Its number, one past the version before it." example:"2"`
+	State              string              `json:"state" enum:"draft,published,retired" doc:"draft, still changing; published, fixed for good." example:"published"`
+	Name               string              `json:"name" doc:"The app's name in it." example:"Field Scheduler"`
+	RedirectURIs       []string            `json:"redirect_uris" nullable:"false" doc:"Its redirect URIs." example:"[\"https://scheduler.example.com/oauth/callback\"]"`
+	OAuthScopes        []ScopeReason       `json:"oauth_scopes" nullable:"false" doc:"What it may ask a person for."`
+	InstallationScopes []ScopeReason       `json:"installation_scopes" nullable:"false" doc:"What it asks of a workspace."`
+	WebhookURL         string              `json:"webhook_url" doc:"Where events go, or empty." example:"https://scheduler.example.com/harbinger/webhooks"`
+	CreatedAt          time.Time           `json:"created_at" doc:"When it was drafted, in UTC." example:"2026-12-08T09:30:00Z"`
+	PublishedAt        *time.Time          `json:"published_at" doc:"When it was published, in UTC, or null for a draft." example:"2026-12-08T09:45:00Z"`
 }
 
 // appFields are what an owner edits of an app: everything its manifest says but its slug and version.
@@ -189,21 +190,21 @@ func (b createAppBody) fields() appFields {
 }
 
 type createWorkspaceAppInput struct {
-	WorkspaceID string `path:"workspaceId" doc:"The workspace's ID." example:"019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9b"`
+	WorkspaceID typeid.WorkspaceID `path:"workspaceId" doc:"The workspace's ID."`
 	Body        createAppBody
 }
 
 type appOutput struct {
-	Location string `header:"Location" doc:"The app's path." example:"/apps/019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9c"`
+	Location string `header:"Location" doc:"The app's path." example:"/apps/app_01kc54x3swfmn9p7jcbnq7z2mw"`
 	Body     App
 }
 
 type appInput struct {
-	AppID string `path:"appId" doc:"The app's ID." example:"019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9c"`
+	AppID typeid.AppID `path:"appId" doc:"The app's ID."`
 }
 
 type listWorkspaceAppsInput struct {
-	WorkspaceID string `path:"workspaceId" doc:"The workspace's ID." example:"019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9b"`
+	WorkspaceID typeid.WorkspaceID `path:"workspaceId" doc:"The workspace's ID."`
 	httpapi.Page
 }
 
@@ -213,7 +214,7 @@ type appsOutput struct {
 }
 
 type updateAppInput struct {
-	AppID string `path:"appId" doc:"The app's ID." example:"019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9c"`
+	AppID typeid.AppID `path:"appId" doc:"The app's ID."`
 	Body  struct {
 		Name               httpapi.Patch[string]        `json:"name" required:"false" minLength:"1" maxLength:"100" doc:"What people see it called, 1 to 100 characters." example:"Field Scheduler"`
 		Description        httpapi.Patch[string]        `json:"description" required:"false" maxLength:"500" doc:"What it does, up to 500 characters; null or empty for none." example:"Plans visits from your open work."`
@@ -231,7 +232,7 @@ type appBodyOutput struct {
 }
 
 type listVersionsInput struct {
-	AppID string `path:"appId" doc:"The app's ID." example:"019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9c"`
+	AppID typeid.AppID `path:"appId" doc:"The app's ID."`
 	httpapi.Page
 }
 
@@ -241,8 +242,8 @@ type versionsOutput struct {
 }
 
 type publishInput struct {
-	AppID     string `path:"appId" doc:"The app's ID." example:"019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9c"`
-	VersionID string `path:"versionId" doc:"The draft's ID." example:"019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9d"`
+	AppID     typeid.AppID        `path:"appId" doc:"The app's ID."`
+	VersionID typeid.AppVersionID `path:"versionId" doc:"The draft's ID."`
 	Body      struct {
 		State string `json:"state" enum:"published" doc:"published: the one change a version takes." example:"published"`
 	} `contentType:"application/merge-patch+json"`
@@ -309,12 +310,9 @@ func workspaceAdmin(ctx context.Context, what string) (uuid.UUID, error) {
 var errNoWorkspace = huma.Error404NotFound("There's no such workspace.")
 
 // manage returns the app with this ID, if the caller may manage it: an owner or admin of the workspace that owns it. Anyone else, an ID that isn't one, or an app deleted, is errNoApp.
-func (s *Service) manage(ctx context.Context, appID string) (registered, error) {
+func (s *Service) manage(ctx context.Context, appID typeid.AppID) (registered, error) {
 	p, _ := auth.PrincipalFrom(ctx)
-	id, err := uuid.Parse(appID)
-	if err != nil {
-		return registered{}, errNoApp
-	}
+	id := appID.UUID()
 	row, err := store.New(s.pool).RegisteredApp(ctx, id)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return registered{}, errNoApp
@@ -382,8 +380,9 @@ func (s *Service) createWorkspaceApp(ctx context.Context, in *createWorkspaceApp
 		} else if err != nil {
 			return err
 		}
-		if err := q.CreateRegisteredClient(ctx, store.CreateRegisteredClientParams{AppID: id,
-			ClientID: uuid.NewV7().String()}); err != nil {
+		client := uuid.NewV7()
+		if err := q.CreateRegisteredClient(ctx, store.CreateRegisteredClientParams{ID: client, AppID: id,
+			ClientID: typeid.ClientID(client).String()}); err != nil {
 			return err
 		}
 		if _, err := q.CreateDraft(ctx, store.CreateDraftParams{AppID: id, Version: "1", Manifest: raw}); err != nil {
@@ -399,7 +398,7 @@ func (s *Service) createWorkspaceApp(ctx context.Context, in *createWorkspaceApp
 	if err != nil {
 		return nil, err
 	}
-	return &appOutput{Location: "/apps/" + app.ID, Body: app}, nil
+	return &appOutput{Location: "/apps/" + app.ID.String(), Body: app}, nil
 }
 
 func (s *Service) listWorkspaceApps(ctx context.Context, in *listWorkspaceAppsInput) (*appsOutput, error) {
@@ -473,7 +472,7 @@ func (s *Service) views(ctx context.Context, apps []registered) ([]App, error) {
 	}
 	out := make([]App, 0, len(apps))
 	for _, a := range apps {
-		v := App{ID: a.ID.String(), Slug: a.Slug, Name: a.Name, WorkspaceID: a.workspace().String(), Visibility: a.Visibility, Status: a.Status, Verified: a.Verified,
+		v := App{ID: typeid.AppID(a.ID), Slug: a.Slug, Name: a.Name, WorkspaceID: typeid.WorkspaceID(a.workspace()), Visibility: a.Visibility, Status: a.Status, Verified: a.Verified,
 			ClientID: a.ClientID, RedirectURIs: []string{}, OAuthScopes: []ScopeReason{},
 			InstallationScopes: []ScopeReason{}, CreatedAt: a.CreatedAt.UTC(), UpdatedAt: a.UpdatedAt.UTC()}
 		var working *store.AppsAppVersion
@@ -481,7 +480,7 @@ func (s *Service) views(ctx context.Context, apps []registered) ([]App, error) {
 			if ver.AppID != a.ID {
 				continue
 			}
-			ref := &AppVersionRef{ID: ver.ID.String(), Version: ver.Version}
+			ref := &AppVersionRef{ID: typeid.AppVersionID(ver.ID), Version: ver.Version}
 			if ver.State == "draft" {
 				v.Draft, working = ref, &versions[i]
 			} else if a.CurrentVersionID != nil && ver.ID == *a.CurrentVersionID {
@@ -667,7 +666,7 @@ func toVersion(v store.AppsAppVersion) (AppVersion, error) {
 		t := v.PublishedAt.UTC()
 		published = &t
 	}
-	return AppVersion{ID: v.ID.String(), Version: v.Version, State: v.State, Name: f.Name,
+	return AppVersion{ID: typeid.AppVersionID(v.ID), Version: v.Version, State: v.State, Name: f.Name,
 		RedirectURIs: f.RedirectURIs, OAuthScopes: f.OAuthScopes, InstallationScopes: f.InstallationScopes,
 		WebhookURL: f.WebhookURL, CreatedAt: v.CreatedAt.UTC(), PublishedAt: published}, nil
 }
@@ -678,10 +677,7 @@ func (s *Service) publishVersion(ctx context.Context, in *publishInput) (*versio
 	if err != nil {
 		return nil, err
 	}
-	versionID, err := uuid.Parse(in.VersionID)
-	if err != nil {
-		return nil, errNoVersion
-	}
+	versionID := in.VersionID.UUID()
 	var out AppVersion
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		q := store.New(tx)

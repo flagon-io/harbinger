@@ -18,6 +18,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/httpapi"
 	"github.com/flagon-io/harbinger/internal/idempotency"
 	"github.com/flagon-io/harbinger/internal/mail"
+	"github.com/flagon-io/harbinger/internal/typeid"
 	"github.com/flagon-io/harbinger/services/identity/internal/store"
 )
 
@@ -68,7 +69,7 @@ func (s *Service) registerEmailVerification(api huma.API) {
 var errNoEmail = huma.Error404NotFound("There's no such address of yours.")
 
 type verifyEmailInput struct {
-	EmailID string `path:"emailId" doc:"The address's ID." example:"019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9b"`
+	EmailID typeid.EmailID `path:"emailId" doc:"The address's ID."`
 	Body    struct {
 		Code string `json:"code" pattern:"^[0-9]{6}$" patternDescription:"six digits" doc:"The six-digit code from the email." example:"428913"`
 	}
@@ -79,7 +80,7 @@ type emailOutput struct {
 }
 
 type updateEmailInput struct {
-	EmailID string `path:"emailId" doc:"The address's ID." example:"019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9b"`
+	EmailID typeid.EmailID `path:"emailId" doc:"The address's ID."`
 	Body    struct {
 		IsPrimary httpapi.Patch[bool] `json:"is_primary" required:"false" doc:"true makes it your primary." example:"true"`
 	} `contentType:"application/merge-patch+json"`
@@ -93,13 +94,10 @@ func (s *Service) verifyEmail(ctx context.Context, in *verifyEmailInput) (*email
 	if !ok {
 		return nil, errSignIn
 	}
-	id, err := uuid.Parse(in.EmailID)
-	if err != nil {
-		return nil, errNoEmail
-	}
+	id := in.EmailID.UUID()
 	var out Email
 	wrong := false
-	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		q := store.New(tx)
 		w, err := q.LockUnverifiedEmail(ctx, store.LockUnverifiedEmailParams{ID: id, UserID: user})
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -164,10 +162,7 @@ func (s *Service) resendVerificationCode(ctx context.Context, in *emailInput) (*
 	if !ok {
 		return nil, errSignIn
 	}
-	id, err := uuid.Parse(in.EmailID)
-	if err != nil {
-		return nil, errNoEmail
-	}
+	id := in.EmailID.UUID()
 	code, err := newCode()
 	if err != nil {
 		return nil, err
@@ -230,13 +225,10 @@ func (s *Service) updateEmail(ctx context.Context, in *updateEmailInput) (*email
 		return nil, invalid(&huma.ErrorDetail{Location: "body.is_primary",
 			Message: "can only be true: make another address primary instead"})
 	}
-	id, err := uuid.Parse(in.EmailID)
-	if err != nil {
-		return nil, errNoEmail
-	}
+	id := in.EmailID.UUID()
 	var out store.IdentityEmail
 	var before string
-	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		q := store.New(tx)
 		if err := q.LockUserEmails(ctx, user.String()); err != nil {
 			return err

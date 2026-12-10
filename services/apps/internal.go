@@ -33,7 +33,7 @@ func (s *Service) Internal() http.Handler {
 func (s *Service) departuresEndpoint(w http.ResponseWriter, r *http.Request) {
 	var in appsclient.Departure
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&in); err != nil ||
-		in.User == uuid.Nil() || in.Workspace == uuid.Nil() {
+		in.User.IsZero() || in.Workspace.IsZero() {
 		w.WriteHeader(http.StatusBadRequest)
 		return
 	}
@@ -50,9 +50,9 @@ func (s *Service) departuresEndpoint(w http.ResponseWriter, r *http.Request) {
 // A grant left reaching no workspace has its token families revoked. Each grant changed is written to the person's
 // security log and the workspace's, in the same transaction.
 func (s *Service) depart(ctx context.Context, d appsclient.Departure) error {
-	return database.AsUser(ctx, s.pool, d.User, func(tx pgx.Tx) error {
+	return database.AsUser(ctx, s.pool, d.User.UUID(), func(tx pgx.Tx) error {
 		q := store.New(tx)
-		grants, err := q.RemoveGrantWorkspace(ctx, d.Workspace)
+		grants, err := q.RemoveGrantWorkspace(ctx, d.Workspace.UUID())
 		if err != nil {
 			return err
 		}
@@ -64,14 +64,14 @@ func (s *Service) depart(ctx context.Context, d appsclient.Departure) error {
 			}
 		}
 		for _, g := range grants {
-			e := securitylog.Event{Action: securitylog.AuthorizationWorkspaceRemoved, User: d.By,
-				WorkspaceAccessToken: d.ByWorkspaceAccessToken,
+			e := securitylog.Event{Action: securitylog.AuthorizationWorkspaceRemoved, User: d.By.UUID(),
+				WorkspaceAccessToken: d.ByWorkspaceAccessToken.UUID(),
 				Subjects: map[string]uuid.UUID{"authorization_id": g.ID, "client_id": g.ClientID,
-					"workspace_id": d.Workspace}}
-			if err := securitylog.ForUser(ctx, tx, d.User, e); err != nil {
+					"workspace_id": d.Workspace.UUID()}}
+			if err := securitylog.ForUser(ctx, tx, d.User.UUID(), e); err != nil {
 				return err
 			}
-			if err := securitylog.ForWorkspace(ctx, tx, d.Workspace, e); err != nil { // last: it sets the tenant
+			if err := securitylog.ForWorkspace(ctx, tx, d.Workspace.UUID(), e); err != nil { // last: it sets the tenant
 				return err
 			}
 		}

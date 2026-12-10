@@ -85,8 +85,8 @@ func seedApp(ctx context.Context, tx pgx.Tx, mode seed.Mode, a seed.App, manifes
 	if a.Public {
 		visibility = "public"
 	}
-	app := store.AddSeededAppParams{ID: a.ID, Slug: a.Slug, Name: a.Name, OwnerID: &a.Owner.ID,
-		Visibility: visibility, CreatedBy: &a.RegisteredBy.ID}
+	app := store.AddSeededAppParams{ID: a.ID.UUID(), Slug: a.Slug, Name: a.Name, OwnerID: new(a.Owner.ID.UUID()),
+		Visibility: visibility, CreatedBy: new(a.RegisteredBy.ID.UUID())}
 	whole := mode == seed.Reset
 	if mode == seed.Missing {
 		made, err := q.AddSeededApp(ctx, app)
@@ -107,18 +107,18 @@ func seedApp(ctx context.Context, tx pgx.Tx, mode seed.Mode, a seed.App, manifes
 		scopes = append(scopes, sc.Name)
 	}
 	for _, i := range a.Installations {
-		err := database.InTenant(ctx, tx, i.Workspace.ID, func(tx pgx.Tx) error {
+		err := database.InTenant(ctx, tx, i.Workspace.ID.UUID(), func(tx pgx.Tx) error {
 			q := store.New(tx)
-			in := store.AddSeededInstallationParams{ID: i.ID, AppID: a.ID, AppVersionID: a.VersionID, Scopes: scopes,
-				Events: []string{}, InstalledBy: i.By.ID}
+			in := store.AddSeededInstallationParams{ID: i.ID.UUID(), AppID: a.ID.UUID(), AppVersionID: a.VersionID.UUID(), Scopes: scopes,
+				Events: []string{}, InstalledBy: i.By.ID.UUID()}
 			if mode == seed.Missing {
 				return q.AddSeededInstallation(ctx, in)
 			}
-			if err := q.DeleteAppInstallationsExcept(ctx, store.DeleteAppInstallationsExceptParams{AppID: a.ID,
-				Keep: &i.ID}); err != nil {
+			if err := q.DeleteAppInstallationsExcept(ctx, store.DeleteAppInstallationsExceptParams{AppID: a.ID.UUID(),
+				Keep: new(i.ID.UUID())}); err != nil {
 				return err
 			}
-			if err := q.DeleteAppRequests(ctx, a.ID); err != nil {
+			if err := q.DeleteAppRequests(ctx, a.ID.UUID()); err != nil {
 				return err
 			}
 			return q.PutSeededInstallation(ctx, store.PutSeededInstallationParams(in))
@@ -128,19 +128,19 @@ func seedApp(ctx context.Context, tx pgx.Tx, mode seed.Mode, a seed.App, manifes
 		}
 	}
 	for _, r := range a.Requests {
-		err := database.InTenant(ctx, tx, r.Workspace.ID, func(tx pgx.Tx) error {
+		err := database.InTenant(ctx, tx, r.Workspace.ID.UUID(), func(tx pgx.Tx) error {
 			q := store.New(tx)
 			if mode == seed.Reset {
 				if err := q.DeleteAppInstallationsExcept(ctx, store.DeleteAppInstallationsExceptParams{
-					AppID: a.ID}); err != nil {
+					AppID: a.ID.UUID()}); err != nil {
 					return err
 				}
-				if err := q.DeleteAppRequests(ctx, a.ID); err != nil {
+				if err := q.DeleteAppRequests(ctx, a.ID.UUID()); err != nil {
 					return err
 				}
 			}
-			return q.AddSeededRequest(ctx, store.AddSeededRequestParams{ID: r.ID, AppID: a.ID,
-				AppVersionID: a.VersionID, RequestedBy: &r.By.ID})
+			return q.AddSeededRequest(ctx, store.AddSeededRequestParams{ID: r.ID.UUID(), AppID: a.ID.UUID(),
+				AppVersionID: a.VersionID.UUID(), RequestedBy: new(r.By.ID.UUID())})
 		})
 		if err != nil {
 			return fmt.Errorf("asking for it on %s: %w", r.Workspace.Slug, err)
@@ -152,30 +152,30 @@ func seedApp(ctx context.Context, tx pgx.Tx, mode seed.Mode, a seed.App, manifes
 // seedRegistry makes an app's client and version 1, and makes that version current with its redirect URIs: for an
 // app just made, or one put back as written.
 func seedRegistry(ctx context.Context, q *store.Queries, mode seed.Mode, a seed.App, manifest []byte) error {
-	if err := q.AddSeededClient(ctx, store.AddSeededClientParams{ID: a.ClientID, AppID: a.ID,
+	if err := q.AddSeededClient(ctx, store.AddSeededClientParams{ID: a.ClientID.UUID(), AppID: a.ID.UUID(),
 		ClientID: a.ClientIdentifier}); err != nil {
 		return err
 	}
-	if err := q.AddSeededVersion(ctx, store.AddSeededVersionParams{ID: a.VersionID, AppID: a.ID,
+	if err := q.AddSeededVersion(ctx, store.AddSeededVersionParams{ID: a.VersionID.UUID(), AppID: a.ID.UUID(),
 		Manifest: manifest}); err != nil {
 		return err
 	}
 	if mode == seed.Reset {
-		if err := q.DeleteDrafts(ctx, a.ID); err != nil {
+		if err := q.DeleteDrafts(ctx, a.ID.UUID()); err != nil {
 			return err
 		}
-		if err := q.RevokeClientSecrets(ctx, a.ClientID); err != nil {
+		if err := q.RevokeClientSecrets(ctx, a.ClientID.UUID()); err != nil {
 			return err
 		}
 	}
-	if err := q.MakeCurrent(ctx, store.MakeCurrentParams{ID: a.ID, VersionID: &a.VersionID, Name: a.Name}); err != nil {
+	if err := q.MakeCurrent(ctx, store.MakeCurrentParams{ID: a.ID.UUID(), VersionID: new(a.VersionID.UUID()), Name: a.Name}); err != nil {
 		return err
 	}
-	if err := q.DeleteRedirectURIs(ctx, a.ClientID); err != nil {
+	if err := q.DeleteRedirectURIs(ctx, a.ClientID.UUID()); err != nil {
 		return err
 	}
 	for _, u := range a.RedirectURIs {
-		if err := q.AddRedirectURI(ctx, store.AddRedirectURIParams{ClientID: a.ClientID, Uri: u}); err != nil {
+		if err := q.AddRedirectURI(ctx, store.AddRedirectURIParams{ClientID: a.ClientID.UUID(), Uri: u}); err != nil {
 			return err
 		}
 	}

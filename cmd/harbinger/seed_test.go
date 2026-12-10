@@ -91,7 +91,7 @@ func TestSeedTheAccounts(t *testing.T) {
 			t.Errorf("%s: seeded %v (%v)", a.Email, exists, err)
 		}
 		var held []string
-		err := database.AsUser(t.Context(), pool, a.ID, func(tx pgx.Tx) error {
+		err := database.AsUser(t.Context(), pool, a.ID.UUID(), func(tx pgx.Tx) error {
 			rows, err := tx.Query(t.Context(), `SELECT w.slug || ':' || m.role FROM tenants.memberships m
 				JOIN tenants.workspaces w ON w.id = m.tenant_id WHERE m.user_id = $1 ORDER BY 1`, a.ID)
 			if err != nil {
@@ -124,7 +124,7 @@ func TestSeedTheAccounts(t *testing.T) {
 	}
 	for w := range withDomains {
 		var verified, claimed bool
-		err := database.InTenant(t.Context(), pool, w.ID, func(tx pgx.Tx) error {
+		err := database.InTenant(t.Context(), pool, w.ID.UUID(), func(tx pgx.Tx) error {
 			return tx.QueryRow(t.Context(), `SELECT
 				EXISTS (SELECT 1 FROM tenants.domains WHERE domain = $1 AND verified_at IS NOT NULL),
 				EXISTS (SELECT 1 FROM tenants.claimed_domains WHERE domain = $1)`, w.VerifiedDomain).
@@ -141,7 +141,7 @@ func TestSeedTheAccounts(t *testing.T) {
 				continue
 			}
 			var grant *string
-			err := database.InTenant(t.Context(), pool, m.Workspace.ID, func(tx pgx.Tx) error {
+			err := database.InTenant(t.Context(), pool, m.Workspace.ID.UUID(), func(tx pgx.Tx) error {
 				return tx.QueryRow(t.Context(), `SELECT complimentary FROM tenants.workspaces WHERE id = $1`,
 					m.Workspace.ID).Scan(&grant)
 			})
@@ -161,13 +161,13 @@ func TestSeedTheAccounts(t *testing.T) {
 		var visibility string
 		if err := pool.QueryRow(t.Context(), `SELECT owner_id, current_version_id, visibility FROM apps.apps
 			WHERE id = $1 AND slug = $2 AND status = 'active'`, app.ID, app.Slug).Scan(&owner, &current,
-			&visibility); err != nil || owner == nil || *owner != app.Owner.ID || current == nil ||
-			*current != app.VersionID || (visibility == "public") != app.Public {
+			&visibility); err != nil || owner == nil || *owner != app.Owner.ID.UUID() || current == nil ||
+			*current != app.VersionID.UUID() || (visibility == "public") != app.Public {
 			t.Errorf("%s: owner %v, current %v, %s (%v)", app.Slug, owner, current, visibility, err)
 		}
 		for _, i := range app.Installations {
 			var installed bool
-			err := database.InTenant(t.Context(), pool, i.Workspace.ID, func(tx pgx.Tx) error {
+			err := database.InTenant(t.Context(), pool, i.Workspace.ID.UUID(), func(tx pgx.Tx) error {
 				return tx.QueryRow(t.Context(), `SELECT EXISTS (SELECT 1 FROM apps.installations WHERE id = $1
 					AND app_id = $2 AND app_version_id = $3 AND status = 'active')`, i.ID, app.ID, app.VersionID).
 					Scan(&installed)
@@ -178,7 +178,7 @@ func TestSeedTheAccounts(t *testing.T) {
 		}
 		for _, r := range app.Requests {
 			var pending bool
-			err := database.InTenant(t.Context(), pool, r.Workspace.ID, func(tx pgx.Tx) error {
+			err := database.InTenant(t.Context(), pool, r.Workspace.ID.UUID(), func(tx pgx.Tx) error {
 				return tx.QueryRow(t.Context(), `SELECT EXISTS (SELECT 1 FROM apps.installation_requests
 					WHERE id = $1 AND app_id = $2 AND requested_by = $3 AND status = 'pending')`, r.ID, app.ID,
 					r.By.ID).Scan(&pending)

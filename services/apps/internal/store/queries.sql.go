@@ -113,7 +113,7 @@ func (q *Queries) AddSeededApp(ctx context.Context, arg AddSeededAppParams) (int
 const addSeededClient = `-- name: AddSeededClient :exec
 INSERT INTO apps.clients (id, app_id, client_id, client_type, token_endpoint_auth_method)
 VALUES ($1, $2, $3, 'confidential', 'client_secret_basic')
-ON CONFLICT (id) DO NOTHING
+ON CONFLICT (id) DO UPDATE SET client_id = excluded.client_id, updated_at = now()
 `
 
 type AddSeededClientParams struct {
@@ -122,6 +122,7 @@ type AddSeededClientParams struct {
 	ClientID string
 }
 
+// A seeded app's client, its client_id put back as written.
 func (q *Queries) AddSeededClient(ctx context.Context, arg AddSeededClientParams) error {
 	_, err := q.db.Exec(ctx, addSeededClient, arg.ID, arg.AppID, arg.ClientID)
 	return err
@@ -801,18 +802,20 @@ func (q *Queries) CreateRegisteredApp(ctx context.Context, arg CreateRegisteredA
 }
 
 const createRegisteredClient = `-- name: CreateRegisteredClient :exec
-INSERT INTO apps.clients (app_id, client_id, client_type, token_endpoint_auth_method)
-VALUES ($1, $2, 'confidential', 'client_secret_basic')
+INSERT INTO apps.clients (id, app_id, client_id, client_type, token_endpoint_auth_method)
+VALUES ($1, $2, $3, 'confidential', 'client_secret_basic')
 `
 
 type CreateRegisteredClientParams struct {
+	ID       uuid.UUID
 	AppID    uuid.UUID
 	ClientID string
 }
 
-// A registered app's one client: confidential, proving itself with a client secret.
+// A registered app's one client: confidential, proving itself with a client secret. Its client_id is its own ID, as
+// the API writes it.
 func (q *Queries) CreateRegisteredClient(ctx context.Context, arg CreateRegisteredClientParams) error {
-	_, err := q.db.Exec(ctx, createRegisteredClient, arg.AppID, arg.ClientID)
+	_, err := q.db.Exec(ctx, createRegisteredClient, arg.ID, arg.AppID, arg.ClientID)
 	return err
 }
 

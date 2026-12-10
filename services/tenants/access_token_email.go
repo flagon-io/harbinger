@@ -11,6 +11,7 @@ import (
 
 	"github.com/flagon-io/harbinger/internal/database"
 	"github.com/flagon-io/harbinger/internal/mail"
+	"github.com/flagon-io/harbinger/internal/typeid"
 	"github.com/flagon-io/harbinger/services/identity/client"
 	"github.com/flagon-io/harbinger/services/tenants/internal/store"
 )
@@ -51,7 +52,7 @@ func (s *Service) tellOwnersOfToken(ctx context.Context, workspace, by uuid.UUID
 	for _, owner := range owners {
 		// Security mail: a credential that acts as the workspace was made or revoked, so it's always sent, to the
 		// owner's primary address, whatever their settings say.
-		err := s.people.Tell(ctx, client.Message{User: owner, Category: client.CategorySecurity, Subject: m.Subject,
+		err := s.people.Tell(ctx, client.Message{User: typeid.UserID(owner), Category: client.CategorySecurity, Subject: m.Subject,
 			Text: m.Text, HTML: m.HTML})
 		if err != nil {
 			slog.ErrorContext(ctx, "telling an owner of a workspace access token", "error", err.Error())
@@ -128,7 +129,7 @@ func accessTokenMessage(l mail.Layout, e AccessTokenEmail) mail.Message {
 	blocks = append(blocks,
 		mail.Paragraph("If you expected this, there's nothing more to do."),
 		mail.Paragraph("If not, revoke it now from the workspace's access tokens, and review its security log."),
-		mail.Button("Review the token", tokens+"/"+e.TokenID.String()),
+		mail.Button("Review the token", tokens+"/"+typeid.WorkspaceAccessTokenID(e.TokenID).String()),
 	)
 	return l.Compose("", "A workspace access token was made in "+e.Workspace, mail.Email{
 		Blocks: blocks, Reason: ownerReason(e.Workspace)})

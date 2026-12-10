@@ -13,6 +13,7 @@ import (
 
 	"github.com/flagon-io/harbinger/internal/database"
 	"github.com/flagon-io/harbinger/internal/jobs"
+	"github.com/flagon-io/harbinger/internal/typeid"
 	"github.com/flagon-io/harbinger/services/tenants"
 )
 
@@ -31,7 +32,7 @@ func (a *api) verified(user uuid.UUID, w tenants.Workspace, records *dns, domain
 	return v
 }
 
-func (a *api) domain(user uuid.UUID, w tenants.Workspace, id string) tenants.Domain {
+func (a *api) domain(user uuid.UUID, w tenants.Workspace, id typeid.DomainID) tenants.Domain {
 	a.t.Helper()
 	_, list := a.domains(user, w)
 	for _, d := range list {
@@ -47,7 +48,7 @@ func (a *api) domain(user uuid.UUID, w tenants.Workspace, id string) tenants.Dom
 func (a *api) events(w tenants.Workspace, action string) int {
 	a.t.Helper()
 	var n int
-	err := database.InTenant(a.t.Context(), a.db, uuid.MustParse(w.ID), func(tx pgx.Tx) error {
+	err := database.InTenant(a.t.Context(), a.db, w.ID.UUID(), func(tx pgx.Tx) error {
 		return tx.QueryRow(a.t.Context(), `SELECT count(*) FROM securitylog.workspace_events WHERE action = $1`,
 			action).Scan(&n)
 	})
@@ -102,7 +103,7 @@ func TestClaimsCoverSubdomains(t *testing.T) {
 	// Acme's own, under its own: verified.
 	a.verified(alice, acme, records, "sub.mid."+parent)
 	// Postgres refuses it whatever the code does: Globex's row for the parent, verified directly.
-	err := database.InTenant(t.Context(), a.db, uuid.MustParse(globex.ID), func(tx pgx.Tx) error {
+	err := database.InTenant(t.Context(), a.db, globex.ID.UUID(), func(tx pgx.Tx) error {
 		_, err := tx.Exec(t.Context(), `UPDATE tenants.domains SET verified_at = now() WHERE domain = $1`, parent)
 		return err
 	})
@@ -182,14 +183,14 @@ func TestCheckingDomainsAgain(t *testing.T) {
 	globex := a.create(bob, "Globex", slug("globex"))
 	name := domainName("checked")
 	d := a.verified(alice, acme, records, name)
-	ws, id := uuid.MustParse(acme.ID), uuid.MustParse(d.ID)
+	ws, id := acme.ID.UUID(), d.ID.UUID()
 
 	var runAt time.Time
 	if err := a.pool.QueryRow(t.Context(), `SELECT run_at FROM tenants.jobs WHERE kind = 'tenants.domain_check' AND key = $1`,
-		d.ID).Scan(&runAt); err != nil {
+		id.String()).Scan(&runAt); err != nil {
 		t.Fatalf("its check isn't scheduled: %v", err)
 	}
-	if want := jobs.Next(d.ID, 24*time.Hour, time.Now()); runAt.Sub(want).Abs() > 5*time.Second {
+	if want := jobs.Next(id.String(), 24*time.Hour, time.Now()); runAt.Sub(want).Abs() > 5*time.Second {
 		t.Errorf("its check is at %v, want its own time of day %v", runAt, want)
 	}
 
@@ -250,10 +251,10 @@ func TestCheckingDomainsAgain(t *testing.T) {
 	}
 	// Its claim is free: Globex verifies it. Removing it ends its checks.
 	theirs := a.verified(bob, globex, records, name)
-	if rec := a.do(bob, http.MethodDelete, "/workspaces/"+globex.ID+"/domains/"+theirs.ID, ""); rec.Code != 204 {
+	if rec := a.do(bob, http.MethodDelete, "/workspaces/"+globex.ID.String()+"/domains/"+theirs.ID.String(), ""); rec.Code != 204 {
 		t.Fatalf("removing: %d", rec.Code)
 	}
-	if n := a.scheduled(theirs.ID); n != 0 {
+	if n := a.scheduled(theirs.ID.String()); n != 0 {
 		t.Errorf("a removed domain still has %d checks scheduled", n)
 	}
 }

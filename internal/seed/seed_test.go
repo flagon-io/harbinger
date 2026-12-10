@@ -32,7 +32,7 @@ func TestAccounts(t *testing.T) {
 	t.Parallel()
 	ids, emails, workspaces := map[string]bool{}, map[string]bool{}, map[string]seed.Workspace{}
 	for _, a := range seed.Accounts {
-		if a.ID.String()[14] != '7' || ids[a.ID.String()] {
+		if a.ID.UUID().String()[14] != '7' || ids[a.ID.String()] {
 			t.Errorf("%s: ID %s is not a UUIDv7 of its own", a.Name, a.ID)
 		}
 		ids[a.ID.String()] = true
@@ -86,11 +86,11 @@ func TestApps(t *testing.T) {
 		ids[id.String()] = true
 	}
 	for _, app := range seed.Apps {
-		own(app.Slug, app.ID)
-		own(app.Slug+"'s client", app.ClientID)
-		own(app.Slug+"'s version", app.VersionID)
-		if slugs[app.Slug] || app.ClientIdentifier == "" {
-			t.Errorf("%s: a slug that isn't its own, or no client ID", app.Slug)
+		own(app.Slug, app.ID.UUID())
+		own(app.Slug+"'s client", app.ClientID.UUID())
+		own(app.Slug+"'s version", app.VersionID.UUID())
+		if slugs[app.Slug] || app.ClientIdentifier != app.ClientID.String() {
+			t.Errorf("%s: a slug that isn't its own, or a client_id that isn't its client's ID", app.Slug)
 		}
 		slugs[app.Slug] = true
 		if !administers(app.RegisteredBy, app.Owner) {
@@ -104,25 +104,25 @@ func TestApps(t *testing.T) {
 		}
 		on := map[uuid.UUID]bool{}
 		for _, i := range app.Installations {
-			own(app.Slug+"'s installation", i.ID)
+			own(app.Slug+"'s installation", i.ID.UUID())
 			if !administers(i.By, i.Workspace) {
 				t.Errorf("%s: installed on %s by %s, who doesn't administer it", app.Slug, i.Workspace.Slug, i.By.Name)
 			}
-			if on[i.Workspace.ID] || len(app.InstallationScopes) == 0 {
+			if on[i.Workspace.ID.UUID()] || len(app.InstallationScopes) == 0 {
 				t.Errorf("%s: installed on %s twice, or asking a workspace for nothing", app.Slug, i.Workspace.Slug)
 			}
-			on[i.Workspace.ID] = true
+			on[i.Workspace.ID.UUID()] = true
 			elsewhere = elsewhere || (app.Public && i.Workspace.ID != app.Owner.ID)
 		}
 		for _, r := range app.Requests {
-			own(app.Slug+"'s request", r.ID)
+			own(app.Slug+"'s request", r.ID.UUID())
 			if roles[[2]string{r.By.ID.String(), r.Workspace.ID.String()}] != auth.RoleMember {
 				t.Errorf("%s: asked for on %s by %s, who isn't a member there", app.Slug, r.Workspace.Slug, r.By.Name)
 			}
-			if on[r.Workspace.ID] || len(app.InstallationScopes) == 0 {
+			if on[r.Workspace.ID.UUID()] || len(app.InstallationScopes) == 0 {
 				t.Errorf("%s: asked for on %s, where it's installed or asks for nothing", app.Slug, r.Workspace.Slug)
 			}
-			on[r.Workspace.ID] = true
+			on[r.Workspace.ID.UUID()] = true
 		}
 	}
 	if !elsewhere {

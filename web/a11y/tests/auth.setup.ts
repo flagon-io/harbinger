@@ -69,7 +69,7 @@ setup("the member signs in, has things to show, and invites the invitee, who sig
     .filter({ hasText: new RegExp(`${invitee.email}|${invitee.name}`) });
   await expect(invited).toHaveCount(1);
   const id = (await invited.getAttribute("id"))?.replace(/^invitation-/, "");
-  expect(id, "the invitation's row has no ID").toMatch(/^[0-9a-f-]{36}$/);
+  expect(id, "the invitation's row has no ID").toMatch(/^invite_[0-7][0-9a-hjkmnp-tv-z]{25}$/);
   mkdirSync(dirname(invitationFile), { recursive: true });
   writeFileSync(invitationFile, JSON.stringify({ id }));
   await context.storageState({ path: memberState });

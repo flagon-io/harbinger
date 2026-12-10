@@ -41,6 +41,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/httpapi"
 	"github.com/flagon-io/harbinger/internal/idempotency"
 	"github.com/flagon-io/harbinger/internal/tenancy"
+	"github.com/flagon-io/harbinger/internal/typeid"
 	"github.com/flagon-io/harbinger/services/example/internal/store"
 )
 
@@ -111,14 +112,14 @@ const MaxBody = 10000
 
 // Note is a note as the API shows it: snake_case fields, times in UTC.
 type Note struct {
-	ID        string    `json:"id" format:"uuid" doc:"The note's ID, a UUIDv7." example:"019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9b"`
-	Body      string    `json:"body" doc:"The note's text." example:"Gate code is 4412."`
-	CreatedAt time.Time `json:"created_at" doc:"When it was created, in UTC." example:"2026-12-08T09:30:00Z"`
-	UpdatedAt time.Time `json:"updated_at" doc:"When it last changed, in UTC." example:"2026-12-08T09:30:00Z"`
+	ID        typeid.NoteID `json:"id" doc:"The note's ID."`
+	Body      string        `json:"body" doc:"The note's text." example:"Gate code is 4412."`
+	CreatedAt time.Time     `json:"created_at" doc:"When it was created, in UTC." example:"2026-12-08T09:30:00Z"`
+	UpdatedAt time.Time     `json:"updated_at" doc:"When it last changed, in UTC." example:"2026-12-08T09:30:00Z"`
 }
 
 func toNote(n store.ExampleNote) Note {
-	return Note{ID: n.ID.String(), Body: n.Body, CreatedAt: n.CreatedAt.UTC(), UpdatedAt: n.UpdatedAt.UTC()}
+	return Note{ID: typeid.NoteID(n.ID), Body: n.Body, CreatedAt: n.CreatedAt.UTC(), UpdatedAt: n.UpdatedAt.UTC()}
 }
 
 type createNoteInput struct {
@@ -145,7 +146,7 @@ type listNotesOutput struct {
 
 type noteInput struct {
 	httpapi.InWorkspace
-	NoteID string `path:"noteId" doc:"The note's ID." example:"019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9b"`
+	NoteID typeid.NoteID `path:"noteId" doc:"The note's ID."`
 }
 
 // run runs fn with the queries in the context's tenant's transaction, and refuses a request acting for none: the
@@ -213,13 +214,9 @@ func (s *Service) listNotes(ctx context.Context, in *listNotesInput) (*listNotes
 }
 
 func (s *Service) getNote(ctx context.Context, in *noteInput) (*noteOutput, error) {
-	id, err := noteID(in.NoteID)
-	if err != nil {
-		return nil, err
-	}
 	var note store.ExampleNote
-	err = s.run(ctx, func(q *store.Queries) (err error) {
-		note, err = q.GetNote(ctx, id)
+	err := s.run(ctx, func(q *store.Queries) (err error) {
+		note, err = q.GetNote(ctx, in.NoteID.UUID())
 		return err
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -232,15 +229,11 @@ func (s *Service) getNote(ctx context.Context, in *noteInput) (*noteOutput, erro
 }
 
 func (s *Service) deleteNote(ctx context.Context, in *noteInput) (*struct{}, error) {
-	id, err := noteID(in.NoteID)
-	if err != nil {
-		return nil, err
-	}
 	// Idempotent: a note already gone, never there, or another tenant's (which row-level security hides) is 204 all
 	// the same. What the caller asked for, no such note, is so; a retry after a dropped connection mustn't read as a
 	// failure of the delete that worked.
-	err = s.run(ctx, func(q *store.Queries) error {
-		_, err := q.DeleteNote(ctx, id)
+	err := s.run(ctx, func(q *store.Queries) error {
+		_, err := q.DeleteNote(ctx, in.NoteID.UUID())
 		return err
 	})
 	return nil, err
@@ -248,17 +241,8 @@ func (s *Service) deleteNote(ctx context.Context, in *noteInput) (*struct{}, err
 
 // notePath is the note's path, in its workspace, the tenant.
 func notePath(tenant, note uuid.UUID) string {
-	return "/workspaces/" + tenant.String() + "/notes/" + note.String()
+	return "/workspaces/" + typeid.WorkspaceID(tenant).String() + "/notes/" + typeid.NoteID(note).String()
 }
 
 // errNotFound is the answer for a note that doesn't exist and for another tenant's, alike.
 var errNotFound = huma.Error404NotFound("There's no such note.")
-
-// noteID reads the path's note ID. One that isn't a UUID names no note: 404, as for any other that doesn't exist.
-func noteID(s string) (uuid.UUID, error) {
-	id, err := uuid.Parse(s)
-	if err != nil {
-		return uuid.UUID{}, errNotFound
-	}
-	return id, nil
-}

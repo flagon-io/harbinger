@@ -13,6 +13,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/auth"
 	"github.com/flagon-io/harbinger/internal/database"
 	"github.com/flagon-io/harbinger/internal/securitylog"
+	"github.com/flagon-io/harbinger/internal/typeid"
 	appsclient "github.com/flagon-io/harbinger/services/apps/client"
 	tenantsclient "github.com/flagon-io/harbinger/services/tenants/client"
 	"github.com/flagon-io/harbinger/services/tenants/internal/store"
@@ -81,11 +82,11 @@ func (s *Service) personExportsEndpoint(w http.ResponseWriter, r *http.Request) 
 func personRequest(w http.ResponseWriter, r *http.Request) (uuid.UUID, bool) {
 	var in tenantsclient.Person
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&in); err != nil ||
-		in.User == uuid.Nil() {
+		in.User.IsZero() {
 		w.WriteHeader(http.StatusBadRequest)
 		return uuid.Nil(), false
 	}
-	return in.User, true
+	return in.User.UUID(), true
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {
@@ -124,7 +125,7 @@ func (s *Service) closurePlan(ctx context.Context, user uuid.UUID) (tenantsclien
 		if err != nil {
 			return tenantsclient.ClosurePlan{}, err
 		}
-		plan.Workspaces = append(plan.Workspaces, tenantsclient.WorkspaceOutcome{Workspace: m.ID, Slug: m.Slug,
+		plan.Workspaces = append(plan.Workspaces, tenantsclient.WorkspaceOutcome{Workspace: typeid.WorkspaceID(m.ID), Slug: m.Slug,
 			Name: m.Name, Role: m.Role, Members: members, Outcome: outcome})
 	}
 	return plan, nil
@@ -172,9 +173,9 @@ func (s *Service) close(ctx context.Context, user uuid.UUID) error {
 	}
 	for _, w := range plan.Workspaces {
 		if w.Outcome == tenantsclient.OutcomeDeleted {
-			err = s.deleteWithAccount(ctx, w.Workspace, user)
+			err = s.deleteWithAccount(ctx, w.Workspace.UUID(), user)
 		} else {
-			err = s.leaveWithAccount(ctx, w.Workspace, user)
+			err = s.leaveWithAccount(ctx, w.Workspace.UUID(), user)
 		}
 		if err != nil {
 			return err
@@ -241,7 +242,7 @@ func (s *Service) leaveWithAccount(ctx context.Context, workspace, user uuid.UUI
 			return err
 		}
 		// Before the removal commits, as removing a member does (members.go).
-		if err := s.apps.Depart(ctx, appsclient.Departure{User: user, Workspace: workspace, By: user}); err != nil {
+		if err := s.apps.Depart(ctx, appsclient.Departure{User: typeid.UserID(user), Workspace: typeid.WorkspaceID(workspace), By: typeid.UserID(user)}); err != nil {
 			return err
 		}
 		return record(ctx, tx, workspace, securitylog.Event{Action: securitylog.MemberLeft, User: user,
@@ -262,7 +263,7 @@ func (s *Service) personExport(ctx context.Context, user uuid.UUID) (tenantsclie
 	out := tenantsclient.PersonExport{Memberships: make([]tenantsclient.ExportedMembership, 0, len(rows)),
 		Invitations: []tenantsclient.ExportedInvitation{}}
 	for _, m := range rows {
-		out.Memberships = append(out.Memberships, tenantsclient.ExportedMembership{Workspace: m.ID, Slug: m.Slug,
+		out.Memberships = append(out.Memberships, tenantsclient.ExportedMembership{Workspace: typeid.WorkspaceID(m.ID), Slug: m.Slug,
 			Name: m.Name, Role: m.Role, JoinedAt: m.JoinedAt.UTC()})
 	}
 	invitations, _, err := s.invitationsTo(ctx, user, store.InviteeInvitationsParams{RowLimit: maxExported})
@@ -270,8 +271,8 @@ func (s *Service) personExport(ctx context.Context, user uuid.UUID) (tenantsclie
 		return tenantsclient.PersonExport{}, err
 	}
 	for _, i := range invitations {
-		out.Invitations = append(out.Invitations, tenantsclient.ExportedInvitation{ID: i.ID, Workspace: i.TenantID,
-			WorkspaceName: i.WorkspaceName, Role: i.Role, Email: i.Email, InvitedBy: i.InvitedBy,
+		out.Invitations = append(out.Invitations, tenantsclient.ExportedInvitation{ID: typeid.InvitationID(i.ID), Workspace: typeid.WorkspaceID(i.TenantID),
+			WorkspaceName: i.WorkspaceName, Role: i.Role, Email: i.Email, InvitedBy: typeid.UserID(i.InvitedBy),
 			CreatedAt: i.CreatedAt.UTC(), ExpiresAt: i.ExpiresAt.UTC()})
 	}
 	return out, nil

@@ -29,7 +29,7 @@ func TestMembersAreTheirWorkspaces(t *testing.T) {
 	for _, m := range list {
 		var name string
 		for n, p := range ps {
-			if p.ID.String() == m.ID {
+			if p.ID == m.ID {
 				name = n
 			}
 		}
@@ -37,7 +37,7 @@ func TestMembersAreTheirWorkspaces(t *testing.T) {
 			t.Errorf("a member: %+v", m)
 		}
 	}
-	if got := members(t, a, ps["Bob"].Token, globex); len(got) != 1 || got[0].ID != ps["Bob"].ID.String() {
+	if got := members(t, a, ps["Bob"].Token, globex); len(got) != 1 || got[0].ID != ps["Bob"].ID {
 		t.Errorf("Globex's members: %+v, want Bob alone", got)
 	}
 	for _, tc := range []struct{ method, path, body string }{
@@ -93,7 +93,7 @@ func TestRolesDecideWhoChangesWhom(t *testing.T) {
 		t.Errorf("the last owner leaving: %d %s, want 422", rec.Code, rec.Body)
 	}
 	if rec := a.do(ps["Alice"].Token, http.MethodDelete, "/workspaces/"+acme.ID.String()+"/members/"+
-		"019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9b", ""); rec.Code != 404 {
+		"user_01kc54x3swfmn9p7jcbnq7z2mv", ""); rec.Code != 404 {
 		t.Errorf("removing someone who isn't in it: %d, want 404", rec.Code)
 	}
 
@@ -115,7 +115,7 @@ func TestRolesDecideWhoChangesWhom(t *testing.T) {
 	}
 	roles := map[string]auth.Role{}
 	for _, m := range members(t, a, ps["Carol"].Token, acme) {
-		roles[m.ID] = m.Role
+		roles[m.ID.String()] = m.Role
 	}
 	if len(roles) != 2 || roles[ps["Carol"].ID.String()] != auth.RoleOwner || roles[ps["Dan"].ID.String()] != auth.RoleMember {
 		t.Errorf("Acme's members at the end: %v, want Carol the owner and Dan", roles)
@@ -159,8 +159,8 @@ func TestRemovingAMemberRevokesWhatReachesTheWorkspace(t *testing.T) {
 	}
 	var list []tenants.Workspace
 	decodeJSON(t, a.do(dan.Token, http.MethodGet, "/workspaces", ""), &list)
-	if len(list) != 1 || list[0].ID != globex.ID.String() || slices.ContainsFunc(list, func(w tenants.Workspace) bool {
-		return w.ID == acme.ID.String()
+	if len(list) != 1 || list[0].ID != globex.ID || slices.ContainsFunc(list, func(w tenants.Workspace) bool {
+		return w.ID == acme.ID
 	}) {
 		t.Errorf("his workspaces after: %+v, want Globex alone", list)
 	}

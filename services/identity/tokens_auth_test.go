@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/flagon-io/harbinger/internal/credential"
+	"github.com/flagon-io/harbinger/internal/typeid"
 )
 
 // person signs up someone new by a code, and returns their session.
@@ -34,10 +35,18 @@ func (a *api) plantToken(user string, scopes []string, expiresAt *time.Time) (se
 	if err := a.pool.QueryRow(a.t.Context(), `INSERT INTO identity.personal_access_tokens
 		(user_id, name, token_hash, token_hint, scopes, expires_at, created_at)
 		VALUES ($1, 'planted', $2, $3, $4, $5, now() - interval '1 day') RETURNING id::text`,
-		user, sum[:], credential.Hint(secret), scopes, expiresAt).Scan(&id); err != nil {
+		stored(user), sum[:], credential.Hint(secret), scopes, expiresAt).Scan(&id); err != nil {
 		a.t.Fatal(err)
 	}
 	return secret, id
+}
+
+// stored is an ID as a query takes it: the UUID in a TypeID, or a UUID's text as it is.
+func stored(id string) string {
+	if _, u, err := typeid.Split(id); err == nil {
+		return u.String()
+	}
+	return id
 }
 
 // lastUsed is when a token was last used, or the zero time.
@@ -60,10 +69,10 @@ func TestTokensAuthenticate(t *testing.T) {
 	t.Parallel()
 	a := newAPI(t)
 	ada, bob := a.person("ada"), a.person("bob")
-	reader, _ := a.plantToken(ada.User.ID, []string{"user:read"}, nil)
-	bobs, _ := a.plantToken(bob.User.ID, []string{"user:read"}, nil)
+	reader, _ := a.plantToken(ada.User.ID.String(), []string{"user:read"}, nil)
+	bobs, _ := a.plantToken(bob.User.ID.String(), []string{"user:read"}, nil)
 
-	for token, want := range map[string]string{reader: ada.User.ID, bobs: bob.User.ID} {
+	for token, want := range map[string]string{reader: ada.User.ID.String(), bobs: bob.User.ID.String()} {
 		rec := a.do(token, http.MethodGet, "/users/me", "")
 		if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"id":"`+want+`"`) {
 			t.Errorf("/users/me by a token: %d %s, want its person's", rec.Code, rec.Body)
@@ -75,13 +84,13 @@ func TestTokensAuthenticate(t *testing.T) {
 	}
 
 	mistyped := reader[:len(reader)-1] + string(rune(reader[len(reader)-1])^1)
-	revoked, _ := a.plantToken(ada.User.ID, []string{"user:read"}, nil)
+	revoked, _ := a.plantToken(ada.User.ID.String(), []string{"user:read"}, nil)
 	if _, err := a.pool.Exec(t.Context(), `UPDATE identity.personal_access_tokens SET revoked_at = now()
 		WHERE token_hash = sha256($1::bytea)`, []byte(revoked)); err != nil {
 		t.Fatal(err)
 	}
 	past := time.Now().Add(-time.Hour)
-	expired, _ := a.plantToken(ada.User.ID, []string{"user:read"}, &past)
+	expired, _ := a.plantToken(ada.User.ID.String(), []string{"user:read"}, &past)
 	for name, token := range map[string]string{"mistyped": mistyped, "revoked": revoked, "expired": expired,
 		"unknown": mustToken(t)} {
 		for _, path := range []string{"/users/me", "/sign-in-codes"} {
@@ -104,7 +113,7 @@ func TestTokensMarkTheirLastUse(t *testing.T) {
 	t.Parallel()
 	a := newAPI(t)
 	ada := a.person("ada")
-	token, id := a.plantToken(ada.User.ID, []string{"user:read"}, nil)
+	token, id := a.plantToken(ada.User.ID.String(), []string{"user:read"}, nil)
 	if !a.lastUsed(id).IsZero() {
 		t.Fatal("a token never used has a last use")
 	}

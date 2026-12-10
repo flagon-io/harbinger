@@ -74,10 +74,10 @@ func TestChangesAreWrittenToTheSecurityLog(t *testing.T) {
 	}
 
 	_, toEve := a.invite(alice, acme, `{"email":"`+address("eve")+`","role":"member"}`)
-	expect("revoking Eve's invitation", a.do(alice, http.MethodDelete, path+"/invitations/"+toEve.ID, "").Code, 204)
+	expect("revoking Eve's invitation", a.do(alice, http.MethodDelete, path+"/invitations/"+toEve.ID.String(), "").Code, 204)
 	_, toFrank := a.invite(alice, acme, `{"user_id":"`+frank.ID.String()+`","role":"member"}`)
-	expect("resending Frank's", a.do(alice, http.MethodPost, path+"/invitations/"+toFrank.ID+"/sends", "").Code, 200)
-	expect("Frank accepting", a.do(frank.Token, http.MethodPost, "/invitations/"+toFrank.ID+"/acceptances", "").Code,
+	expect("resending Frank's", a.do(alice, http.MethodPost, path+"/invitations/"+toFrank.ID.String()+"/sends", "").Code, 200)
+	expect("Frank accepting", a.do(frank.Token, http.MethodPost, "/invitations/"+toFrank.ID.String()+"/acceptances", "").Code,
 		201)
 	expect("making Dan an admin", a.do(alice, http.MethodPatch, path+"/members/"+ps["Dan"].ID.String(),
 		`{"role":"admin"}`).Code, 200)
@@ -105,7 +105,7 @@ func TestChangesAreWrittenToTheSecurityLog(t *testing.T) {
 		securitylog.SlugChanged:        1,
 		securitylog.WorkspaceDeleted:   1,
 	}
-	got := a.workspaceLog(acme.ID)
+	got := a.workspaceLog(acme.ID.UUID())
 	for action, n := range want {
 		if got[action] != n {
 			t.Errorf("Acme's log, %s: %d, want %d", action, got[action], n)
@@ -114,7 +114,7 @@ func TestChangesAreWrittenToTheSecurityLog(t *testing.T) {
 	if len(got) != len(want) {
 		t.Errorf("Acme's log: %v, want exactly %v", got, want)
 	}
-	if got := a.workspaceLog(globex.ID); len(got) != 0 {
+	if got := a.workspaceLog(globex.ID.UUID()); len(got) != 0 {
 		t.Errorf("Globex's log: %v, want nothing", got)
 	}
 
@@ -122,11 +122,11 @@ func TestChangesAreWrittenToTheSecurityLog(t *testing.T) {
 		user uuid.UUID
 		want map[string]int
 	}{
-		"Frank's": {frank.ID, map[string]int{securitylog.InvitationAccepted: 1, securitylog.MemberLeft: 1}},
-		"Dan's":   {ps["Dan"].ID, map[string]int{securitylog.MemberRoleChanged: 1, securitylog.MemberRemoved: 1}},
-		"Carol's": {ps["Carol"].ID, map[string]int{securitylog.OwnershipGranted: 1}},
-		"Alice's": {ps["Alice"].ID, map[string]int{securitylog.WorkspaceDeleted: 1}},
-		"Bob's":   {ps["Bob"].ID, map[string]int{}},
+		"Frank's": {frank.ID.UUID(), map[string]int{securitylog.InvitationAccepted: 1, securitylog.MemberLeft: 1}},
+		"Dan's":   {ps["Dan"].ID.UUID(), map[string]int{securitylog.MemberRoleChanged: 1, securitylog.MemberRemoved: 1}},
+		"Carol's": {ps["Carol"].ID.UUID(), map[string]int{securitylog.OwnershipGranted: 1}},
+		"Alice's": {ps["Alice"].ID.UUID(), map[string]int{securitylog.WorkspaceDeleted: 1}},
+		"Bob's":   {ps["Bob"].ID.UUID(), map[string]int{}},
 	} {
 		got := a.userLog(tc.user)
 		if len(got) != len(tc.want) {

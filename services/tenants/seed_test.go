@@ -13,19 +13,20 @@ import (
 	"github.com/flagon-io/harbinger/internal/auth"
 	"github.com/flagon-io/harbinger/internal/database"
 	"github.com/flagon-io/harbinger/internal/seed"
+	"github.com/flagon-io/harbinger/internal/typeid"
 	"github.com/flagon-io/harbinger/services/tenants"
 )
 
 // seededAccounts are four people in two workspaces no other test or run uses (the test database is shared, so never
 // seed.Accounts): someone new, an owner and a member of the first, and someone in both.
 func seededAccounts() (accounts []seed.Account, first seed.Workspace) {
-	first = seed.Workspace{ID: uuid.NewV7(), Name: "First Seeded", Slug: slug("first")}
-	second := seed.Workspace{ID: uuid.NewV7(), Name: "Second Seeded", Slug: slug("second")}
+	first = seed.Workspace{ID: typeid.WorkspaceID(uuid.NewV7()), Name: "First Seeded", Slug: slug("first")}
+	second := seed.Workspace{ID: typeid.WorkspaceID(uuid.NewV7()), Name: "Second Seeded", Slug: slug("second")}
 	return []seed.Account{
-		{ID: uuid.NewV7(), Name: "New"},
-		{ID: uuid.NewV7(), Name: "Owner", Memberships: []seed.Membership{{Workspace: first, Role: auth.RoleOwner}}},
-		{ID: uuid.NewV7(), Name: "Member", Memberships: []seed.Membership{{Workspace: first, Role: auth.RoleMember}}},
-		{ID: uuid.NewV7(), Name: "Both", Memberships: []seed.Membership{
+		{ID: typeid.UserID(uuid.NewV7()), Name: "New"},
+		{ID: typeid.UserID(uuid.NewV7()), Name: "Owner", Memberships: []seed.Membership{{Workspace: first, Role: auth.RoleOwner}}},
+		{ID: typeid.UserID(uuid.NewV7()), Name: "Member", Memberships: []seed.Membership{{Workspace: first, Role: auth.RoleMember}}},
+		{ID: typeid.UserID(uuid.NewV7()), Name: "Both", Memberships: []seed.Membership{
 			{Workspace: second, Role: auth.RoleOwner}, {Workspace: first, Role: auth.RoleAdmin}}},
 	}, first
 }
@@ -84,18 +85,18 @@ func TestSeedMissingTwiceIsANoOp(t *testing.T) {
 	newcomer, member := accounts[0], accounts[2]
 	a.seed(seed.Missing, accounts)
 	for _, acct := range accounts {
-		if got, want := a.holds(acct.ID), written(acct); !slices.Equal(got, want) {
+		if got, want := a.holds(acct.ID.UUID()), written(acct); !slices.Equal(got, want) {
 			t.Errorf("%s holds %v, want %v", acct.Name, got, want)
 		}
 	}
 
-	a.setRole(first.ID, member.ID, auth.RoleAdmin)
-	own := a.create(newcomer.ID, "Made Since", slug("made"))
+	a.setRole(first.ID.UUID(), member.ID.UUID(), auth.RoleAdmin)
+	own := a.create(newcomer.ID.UUID(), "Made Since", slug("made"))
 	a.seed(seed.Missing, accounts)
-	if got := a.holds(member.ID); !slices.Equal(got, []string{first.Slug + ":admin"}) {
+	if got := a.holds(member.ID.UUID()); !slices.Equal(got, []string{first.Slug + ":admin"}) {
 		t.Errorf("a changed role after seeding what's missing: %v, want it left as it was", got)
 	}
-	if got := a.holds(newcomer.ID); !slices.Equal(got, []string{own.Slug + ":owner"}) {
+	if got := a.holds(newcomer.ID.UUID()); !slices.Equal(got, []string{own.Slug + ":owner"}) {
 		t.Errorf("a workspace made since, after seeding what's missing: %v, want it left", got)
 	}
 }
@@ -108,22 +109,22 @@ func TestSeedResetRestoresMemberships(t *testing.T) {
 	accounts, first := seededAccounts()
 	newcomer, member := accounts[0], accounts[2]
 	a.seed(seed.Reset, accounts)
-	a.setRole(first.ID, member.ID, auth.RoleOwner)
+	a.setRole(first.ID.UUID(), member.ID.UUID(), auth.RoleOwner)
 	stranger := uuid.NewV7()
-	err := database.InTenant(t.Context(), a.db, first.ID, func(tx pgx.Tx) error {
+	err := database.InTenant(t.Context(), a.db, first.ID.UUID(), func(tx pgx.Tx) error {
 		_, err := tx.Exec(t.Context(), `INSERT INTO tenants.memberships (user_id, role) VALUES ($1, 'member')`, stranger)
 		return err
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	a.create(newcomer.ID, "Made Since", slug("made"))
+	a.create(newcomer.ID.UUID(), "Made Since", slug("made"))
 	outsider := uuid.NewV7()
 	theirs := a.create(outsider, "Someone Else's", slug("else"))
 
 	a.seed(seed.Reset, accounts)
 	for _, acct := range accounts {
-		if got, want := a.holds(acct.ID), written(acct); !slices.Equal(got, want) {
+		if got, want := a.holds(acct.ID.UUID()), written(acct); !slices.Equal(got, want) {
 			t.Errorf("%s after a reset holds %v, want %v", acct.Name, got, want)
 		}
 	}
@@ -144,12 +145,12 @@ func TestSeedResetTakesBackAMovedSlug(t *testing.T) {
 	owner := accounts[1]
 	a.seed(seed.Reset, accounts)
 	moved := slug("moved")
-	if rec := a.do(owner.ID, http.MethodPatch, "/workspaces/"+first.ID.String(), `{"slug":"`+moved+`"}`); rec.Code != 200 {
+	if rec := a.do(owner.ID.UUID(), http.MethodPatch, "/workspaces/"+first.ID.String(), `{"slug":"`+moved+`"}`); rec.Code != 200 {
 		t.Fatalf("moving it: %d %s", rec.Code, rec.Body)
 	}
 
 	a.seed(seed.Reset, accounts)
-	if got := a.holds(owner.ID); !slices.Equal(got, []string{first.Slug + ":owner"}) {
+	if got := a.holds(owner.ID.UUID()); !slices.Equal(got, []string{first.Slug + ":owner"}) {
 		t.Errorf("after a reset: %v, want it back at %s", got, first.Slug)
 	}
 	if w := a.create(uuid.NewV7(), "Taking It", moved); w.Slug != moved {
@@ -182,8 +183,8 @@ func TestSeedConcurrentlyAndRefuses(t *testing.T) {
 
 	owner := uuid.NewV7()
 	taken := a.create(owner, "Taken", slug("taken"))
-	thief := []seed.Account{{ID: uuid.NewV7(), Memberships: []seed.Membership{{Role: auth.RoleOwner,
-		Workspace: seed.Workspace{ID: uuid.NewV7(), Name: "Thief", Slug: taken.Slug}}}}}
+	thief := []seed.Account{{ID: typeid.UserID(uuid.NewV7()), Memberships: []seed.Membership{{Role: auth.RoleOwner,
+		Workspace: seed.Workspace{ID: typeid.WorkspaceID(uuid.NewV7()), Name: "Thief", Slug: taken.Slug}}}}}
 	err := a.svc.Seed(t.Context(), seed.Reset, thief)
 	if err == nil || !strings.Contains(err.Error(), "another workspace's") {
 		t.Errorf("another workspace's slug: %v, want a refusal", err)

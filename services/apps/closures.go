@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/flagon-io/harbinger/internal/database"
+	"github.com/flagon-io/harbinger/internal/typeid"
 	appsclient "github.com/flagon-io/harbinger/services/apps/client"
 	"github.com/flagon-io/harbinger/services/apps/internal/store"
 )
@@ -50,11 +51,11 @@ func (s *Service) personExportsEndpoint(w http.ResponseWriter, r *http.Request) 
 func personRequest(w http.ResponseWriter, r *http.Request) (uuid.UUID, bool) {
 	var in appsclient.Person
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&in); err != nil ||
-		in.User == uuid.Nil() {
+		in.User.IsZero() {
 		w.WriteHeader(http.StatusBadRequest)
 		return uuid.Nil(), false
 	}
-	return in.User, true
+	return in.User.UUID(), true
 }
 
 // closeGrants ends every grant of user's, in one transaction as them: each live one revoked, with its token families,
@@ -91,8 +92,8 @@ func (s *Service) exportGrants(ctx context.Context, user uuid.UUID) ([]appsclien
 	}
 	out := make([]appsclient.ExportedGrant, 0, len(rows))
 	for _, g := range rows {
-		out = append(out, appsclient.ExportedGrant{ID: g.ID, App: g.AppName, Scopes: g.Scopes,
-			WorkspaceMode: g.WorkspaceMode, Workspaces: g.Workspaces, CreatedAt: g.CreatedAt.UTC(),
+		out = append(out, appsclient.ExportedGrant{ID: typeid.AuthorizationID(g.ID), App: g.AppName, Scopes: g.Scopes,
+			WorkspaceMode: g.WorkspaceMode, Workspaces: typeid.IDs[typeid.WorkspaceID](g.Workspaces), CreatedAt: g.CreatedAt.UTC(),
 			UpdatedAt: g.UpdatedAt.UTC(), LastUsedAt: inUTC(g.LastUsedAt), RevokedAt: inUTC(g.RevokedAt)})
 	}
 	return out, nil

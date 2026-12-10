@@ -16,6 +16,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/database"
 	"github.com/flagon-io/harbinger/internal/securitylog"
 	"github.com/flagon-io/harbinger/internal/seed"
+	"github.com/flagon-io/harbinger/internal/typeid"
 	"github.com/flagon-io/harbinger/services/tenants"
 )
 
@@ -34,7 +35,7 @@ func (a *platformAPI) makeToken(session string, w seed.Workspace, name string, s
 	var t madeToken
 	if rec.Code == http.StatusCreated {
 		decodeJSON(a.t, rec, &t)
-		if want := "/workspaces/" + w.ID.String() + "/access-tokens/" + t.ID; rec.Header().Get("Location") != want {
+		if want := "/workspaces/" + w.ID.String() + "/access-tokens/" + t.ID.String(); rec.Header().Get("Location") != want {
 			a.t.Errorf("Location: %q, want %q", rec.Header().Get("Location"), want)
 		}
 	}
@@ -70,7 +71,7 @@ func TestWorkspaceAccessTokensReachTheirWorkspaceAlone(t *testing.T) {
 
 	code, made := a.makeToken(ps["Carol"].Token, acme, "Nightly sync", "members:read", "invitations:read")
 	if code != http.StatusCreated || !strings.HasPrefix(made.Token, "hbw_") || made.Hint != "hbw_…"+made.Token[len(
-		made.Token)-4:] || made.CreatedBy != ps["Carol"].ID.String() || made.CreatedByName == nil ||
+		made.Token)-4:] || made.CreatedBy != ps["Carol"].ID || made.CreatedByName == nil ||
 		*made.CreatedByName != "Carol" || len(made.Scopes) != 2 || made.LastUsedAt != nil {
 		t.Fatalf("Carol making Acme's token: %d %+v", code, made)
 	}
@@ -90,7 +91,7 @@ func TestWorkspaceAccessTokensReachTheirWorkspaceAlone(t *testing.T) {
 		t.Errorf("Acme's invitations, by its token: %d", code)
 	}
 	for _, path := range []string{globexPath + "/members", globexPath + "/invitations",
-		"/workspaces/not-a-workspace/members", "/workspaces/" + uuid.NewV7().String() + "/members"} {
+		"/workspaces/" + typeid.WorkspaceID(uuid.NewV7()).String() + "/members"} {
 		if rec := a.do(token, http.MethodGet, path, ""); rec.Code != http.StatusNotFound {
 			t.Errorf("Acme's token at %s: %d, want 404", path, rec.Code)
 		}
@@ -130,7 +131,7 @@ func TestWorkspaceAccessTokensReachTheirWorkspaceAlone(t *testing.T) {
 	if rec := a.do(ps["Dan"].Token, http.MethodGet, acmePath+"/access-tokens", ""); rec.Code != 403 {
 		t.Errorf("Dan listing Acme's tokens: %d, want 403", rec.Code)
 	}
-	for _, path := range []string{acmePath + "/access-tokens", acmePath + "/access-tokens/" + made.ID} {
+	for _, path := range []string{acmePath + "/access-tokens", acmePath + "/access-tokens/" + made.ID.String()} {
 		if rec := a.do(ps["Bob"].Token, http.MethodGet, path, ""); rec.Code != 404 {
 			t.Errorf("Bob, GET %s: %d, want 404", path, rec.Code)
 		}
@@ -138,17 +139,17 @@ func TestWorkspaceAccessTokensReachTheirWorkspaceAlone(t *testing.T) {
 	if got := a.accessTokens(ps["Bob"].Token, globex); len(got) != 0 {
 		t.Errorf("Globex's tokens: %+v, want none", got)
 	}
-	if rec := a.do(ps["Bob"].Token, http.MethodGet, globexPath+"/access-tokens/"+made.ID, ""); rec.Code != 404 {
+	if rec := a.do(ps["Bob"].Token, http.MethodGet, globexPath+"/access-tokens/"+made.ID.String(), ""); rec.Code != 404 {
 		t.Errorf("Acme's token by Globex's path: %d, want 404", rec.Code)
 	}
 	// Revoking it from Globex leaves it alone, the answer the same.
-	if rec := a.do(ps["Bob"].Token, http.MethodDelete, globexPath+"/access-tokens/"+made.ID, ""); rec.Code != 204 {
+	if rec := a.do(ps["Bob"].Token, http.MethodDelete, globexPath+"/access-tokens/"+made.ID.String(), ""); rec.Code != 204 {
 		t.Errorf("Bob revoking Acme's token from Globex: %d, want 204", rec.Code)
 	}
 	if got := members(t, a, token, acme); len(got) != 3 {
 		t.Errorf("Acme's token, after Bob's try: %d members", len(got))
 	}
-	if rec := a.do(ps["Alice"].Token, http.MethodGet, acmePath+"/access-tokens/"+made.ID, ""); rec.Code != 200 {
+	if rec := a.do(ps["Alice"].Token, http.MethodGet, acmePath+"/access-tokens/"+made.ID.String(), ""); rec.Code != 200 {
 		t.Errorf("getting it: %d %s", rec.Code, rec.Body)
 	}
 
@@ -162,7 +163,7 @@ func TestWorkspaceAccessTokensReachTheirWorkspaceAlone(t *testing.T) {
 	}
 
 	// Revoked, it's 401 at once, everywhere; gone from the list; revoking again is 204.
-	if rec := a.do(ps["Alice"].Token, http.MethodDelete, acmePath+"/access-tokens/"+made.ID, ""); rec.Code != 204 {
+	if rec := a.do(ps["Alice"].Token, http.MethodDelete, acmePath+"/access-tokens/"+made.ID.String(), ""); rec.Code != 204 {
 		t.Fatalf("Alice revoking it: %d %s", rec.Code, rec.Body)
 	}
 	for _, path := range []string{acmePath + "/members", globexPath + "/members", "/users/me"} {
@@ -173,19 +174,19 @@ func TestWorkspaceAccessTokensReachTheirWorkspaceAlone(t *testing.T) {
 	if got := a.accessTokens(ps["Alice"].Token, acme); len(got) != 0 {
 		t.Errorf("Acme's tokens after revoking: %+v", got)
 	}
-	if rec := a.do(ps["Alice"].Token, http.MethodGet, acmePath+"/access-tokens/"+made.ID, ""); rec.Code != 404 {
+	if rec := a.do(ps["Alice"].Token, http.MethodGet, acmePath+"/access-tokens/"+made.ID.String(), ""); rec.Code != 404 {
 		t.Errorf("getting the revoked one: %d, want 404", rec.Code)
 	}
-	if rec := a.do(ps["Alice"].Token, http.MethodDelete, acmePath+"/access-tokens/"+made.ID, ""); rec.Code != 204 {
+	if rec := a.do(ps["Alice"].Token, http.MethodDelete, acmePath+"/access-tokens/"+made.ID.String(), ""); rec.Code != 204 {
 		t.Errorf("revoking it again: %d, want 204", rec.Code)
 	}
 
 	// Made and revoked once each, in Acme's log, by the people who did it; nothing in Globex's.
-	log := a.workspaceLog(acme.ID)
+	log := a.workspaceLog(acme.ID.UUID())
 	if log[securitylog.WorkspaceTokenCreated] != 1 || log[securitylog.WorkspaceTokenRevoked] != 1 {
 		t.Errorf("Acme's log: %v, want a token made and revoked", log)
 	}
-	if got := a.workspaceLog(globex.ID); len(got) != 0 {
+	if got := a.workspaceLog(globex.ID.UUID()); len(got) != 0 {
 		t.Errorf("Globex's log: %v, want nothing", got)
 	}
 }
@@ -200,7 +201,7 @@ func TestExpiredWorkspaceAccessTokensFail(t *testing.T) {
 	if got := members(t, a, made.Token, acme); len(got) != 1 {
 		t.Fatalf("before it expires: %d members", len(got))
 	}
-	if err := database.InTenant(t.Context(), a.db, acme.ID, func(tx pgx.Tx) error {
+	if err := database.InTenant(t.Context(), a.db, acme.ID.UUID(), func(tx pgx.Tx) error {
 		_, err := tx.Exec(t.Context(), `UPDATE tenants.workspace_access_tokens
 			SET created_at = now() - interval '2 days', expires_at = now() - interval '1 second' WHERE id = $1`, made.ID)
 		return err
@@ -232,7 +233,7 @@ func TestWorkspaceAccessTokensThatNeverExpire(t *testing.T) {
 		t.Fatalf("making one that never expires: %d %s", rec.Code, rec.Body)
 	}
 	// Years on, as far as the database can tell, it still works.
-	if err := database.InTenant(t.Context(), a.db, acme.ID, func(tx pgx.Tx) error {
+	if err := database.InTenant(t.Context(), a.db, acme.ID.UUID(), func(tx pgx.Tx) error {
 		_, err := tx.Exec(t.Context(), `UPDATE tenants.workspace_access_tokens
 			SET created_at = now() - interval '5 years' WHERE id = $1`, made.ID)
 		return err
@@ -245,7 +246,7 @@ func TestWorkspaceAccessTokensThatNeverExpire(t *testing.T) {
 	if got := a.accessTokens(ps["Alice"].Token, acme); len(got) != 1 || got[0].ExpiresAt != nil {
 		t.Errorf("Acme's tokens: %+v, want the one with no expiry", got)
 	}
-	if rec := a.do(ps["Alice"].Token, http.MethodDelete, path+"/"+made.ID, ""); rec.Code != http.StatusNoContent {
+	if rec := a.do(ps["Alice"].Token, http.MethodDelete, path+"/"+made.ID.String(), ""); rec.Code != http.StatusNoContent {
 		t.Fatalf("revoking it: %d", rec.Code)
 	}
 	if rec := a.do(made.Token, http.MethodGet, path[:len(path)-len("/access-tokens")]+"/members", ""); rec.Code != 401 {
@@ -275,7 +276,7 @@ func TestWorkspaceAccessTokensTellTheOwners(t *testing.T) {
 		m := got[0]
 		for _, want := range []string{"A workspace access token was made in Acme", "Nightly sync", "members:read",
 			ps["Alice"].Email, made.ExpiresAt.UTC().Format("2 January 2006"),
-			"https://app.useharbinger.com/" + acme.Slug + "/settings/access-tokens/" + made.ID} {
+			"https://app.useharbinger.com/" + acme.Slug + "/settings/access-tokens/" + made.ID.String()} {
 			if !strings.Contains(m.Subject+"\n"+m.Text, want) {
 				t.Errorf("%s's email doesn't say %q:\n%s\n%s", who, want, m.Subject, m.Text)
 			}
@@ -302,7 +303,7 @@ func TestWorkspaceAccessTokensTellTheOwners(t *testing.T) {
 		!strings.Contains(got[1].Text, "never expires is a risk") || !strings.Contains(got[1].Text, ps["Carol"].Email) {
 		t.Errorf("Olive's emails of one that never expires: %+v", got)
 	}
-	path := "/workspaces/" + acme.ID.String() + "/access-tokens/" + forever.ID
+	path := "/workspaces/" + acme.ID.String() + "/access-tokens/" + forever.ID.String()
 	for range 2 { // revoking again changes nothing, and tells nobody
 		if rec := a.do(ps["Carol"].Token, http.MethodDelete, path, ""); rec.Code != http.StatusNoContent {
 			t.Fatalf("Carol revoking it: %d", rec.Code)
@@ -318,7 +319,7 @@ func TestWorkspaceAccessTokensTellTheOwners(t *testing.T) {
 	// Another workspace's token, revoked through Acme's path, is left alone, and nobody's told.
 	_, globexToken := a.makeToken(ps["Bob"].Token, globex, "Globex's", "members:read")
 	before := len(a.inbox.to(ps["Bob"].Email))
-	_ = a.do(ps["Alice"].Token, http.MethodDelete, "/workspaces/"+acme.ID.String()+"/access-tokens/"+globexToken.ID, "")
+	_ = a.do(ps["Alice"].Token, http.MethodDelete, "/workspaces/"+acme.ID.String()+"/access-tokens/"+globexToken.ID.String(), "")
 	if got := len(a.inbox.to(ps["Bob"].Email)); got != before || before != 1 {
 		t.Errorf("Bob's emails: %d, then %d, want 1 (his own token's) and nothing more", before, got)
 	}
@@ -416,19 +417,19 @@ func TestWorkspaceAccessTokensActAsAnAdmin(t *testing.T) {
 		}
 	}
 	var byUser, byToken *uuid.UUID
-	if err := database.InTenant(t.Context(), a.db, acme.ID, func(tx pgx.Tx) error {
+	if err := database.InTenant(t.Context(), a.db, acme.ID.UUID(), func(tx pgx.Tx) error {
 		return tx.QueryRow(t.Context(), `SELECT actor_user_id, actor_workspace_access_token_id
 			FROM securitylog.workspace_events WHERE action = $1`, securitylog.MemberRemoved).Scan(&byUser, &byToken)
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if byUser != nil || byToken == nil || byToken.String() != made.ID {
+	if byUser != nil || byToken == nil || byToken.String() != made.ID.UUID().String() {
 		t.Errorf("Erin's removal, by %v and %v: want the token alone", byUser, byToken)
 	}
-	if got := a.userLog(ps["Erin"].ID); got[securitylog.MemberRemoved] != 1 {
+	if got := a.userLog(ps["Erin"].ID.UUID()); got[securitylog.MemberRemoved] != 1 {
 		t.Errorf("Erin's log: %v, want her removal", got)
 	}
-	names, err := a.p.tenantsClient.AccessTokenNames(t.Context(), acme.ID, []uuid.UUID{*byToken, uuid.NewV7()})
+	names, err := a.p.tenantsClient.AccessTokenNames(t.Context(), acme.ID.UUID(), []uuid.UUID{*byToken, uuid.NewV7()})
 	if err != nil || len(names) != 1 || names[*byToken] != "Offboarding" {
 		t.Errorf("naming it for the log: %v (%v)", names, err)
 	}
@@ -481,10 +482,10 @@ func TestWorkspaceAccessTokensAreIsolated(t *testing.T) {
 		run  func(func(pgx.Tx) error) error
 		want string
 	}{
-		"Acme":                 {in(acme.ID), acmes.ID},
-		"Globex":               {in(globex.ID), globexes.ID},
-		"holding Acme's token": {holding(acmes.Token), acmes.ID},
-		"holding Globex's":     {holding(globexes.Token), globexes.ID},
+		"Acme":                 {in(acme.ID.UUID()), acmes.ID.UUID().String()},
+		"Globex":               {in(globex.ID.UUID()), globexes.ID.UUID().String()},
+		"holding Acme's token": {holding(acmes.Token), acmes.ID.UUID().String()},
+		"holding Globex's":     {holding(globexes.Token), globexes.ID.UUID().String()},
 	} {
 		if got, err := ids(tc.run); err != nil || len(got) != 1 || got[0] != tc.want {
 			t.Errorf("%s sees %v (%v), want %s alone", name, got, err, tc.want)

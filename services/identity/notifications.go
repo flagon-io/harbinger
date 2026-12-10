@@ -13,6 +13,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/auth"
 	"github.com/flagon-io/harbinger/internal/httpapi"
 	"github.com/flagon-io/harbinger/internal/scope"
+	"github.com/flagon-io/harbinger/internal/typeid"
 	identityclient "github.com/flagon-io/harbinger/services/identity/client"
 	"github.com/flagon-io/harbinger/services/identity/internal/store"
 )
@@ -155,7 +156,7 @@ func (s *Service) registerNotifications(api huma.API) {
 
 // NotificationSettings is where, and which, notifications reach a person.
 type NotificationSettings struct {
-	EmailID    *string                `json:"email_id" nullable:"true" format:"uuid" doc:"The default address you chose for notifications, by its ID, or null: your primary address, whichever it is." example:"019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9b"`
+	EmailID    *typeid.EmailID        `json:"email_id" nullable:"true" doc:"The default address you chose for notifications, by its ID, or null: your primary address, whichever it is."`
 	Email      string                 `json:"email" format:"email" doc:"Where notifications reach you unless a workspace's route says otherwise." example:"ada@example.com"`
 	Workspaces []NotificationRoute    `json:"workspaces" nullable:"false" doc:"The workspaces whose notifications you send to another address."`
 	Categories []NotificationCategory `json:"categories" nullable:"false" doc:"Every category of notification, in the order to show them."`
@@ -163,9 +164,9 @@ type NotificationSettings struct {
 
 // NotificationRoute is one workspace's notifications, sent to another of a person's addresses.
 type NotificationRoute struct {
-	WorkspaceID string `json:"workspace_id" format:"uuid" doc:"The workspace's ID." example:"019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9c"`
-	EmailID     string `json:"email_id" format:"uuid" doc:"The address's ID." example:"019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9d"`
-	Email       string `json:"email" format:"email" doc:"The address." example:"ada@acme.example.com"`
+	WorkspaceID typeid.WorkspaceID `json:"workspace_id" doc:"The workspace's ID."`
+	EmailID     typeid.EmailID     `json:"email_id" doc:"The address's ID."`
+	Email       string             `json:"email" format:"email" doc:"The address." example:"ada@acme.example.com"`
 }
 
 // NotificationCategory is a kind of notification, and whether it reaches the person by each channel.
@@ -187,7 +188,7 @@ type notificationSettingsOutput struct{ Body NotificationSettings }
 
 type updateNotificationSettingsInput struct {
 	Body struct {
-		EmailID httpapi.Patch[string] `json:"email_id" required:"false" format:"uuid" doc:"One of your verified addresses, by its ID, for notifications to reach you at; null for your primary address." example:"019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9b"`
+		EmailID httpapi.Patch[typeid.EmailID] `json:"email_id" required:"false" doc:"One of your verified addresses, by its ID, for notifications to reach you at; null for your primary address."`
 	} `contentType:"application/merge-patch+json"`
 }
 
@@ -201,7 +202,7 @@ type updateNotificationCategoryInput struct {
 type putNotificationRouteInput struct {
 	httpapi.InWorkspace
 	Body struct {
-		EmailID string `json:"email_id" format:"uuid" doc:"One of your verified addresses, by its ID." example:"019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9d"`
+		EmailID typeid.EmailID `json:"email_id" doc:"One of your verified addresses, by its ID."`
 	}
 }
 
@@ -241,12 +242,12 @@ func (s *Service) notificationSettings(ctx context.Context, user uuid.UUID) (*no
 	out := NotificationSettings{Email: def.Email, Workspaces: make([]NotificationRoute, 0, len(routes)),
 		Categories: make([]NotificationCategory, 0, len(notificationCategories))}
 	if def.Chosen {
-		id := def.ID.String()
+		id := typeid.EmailID(def.ID)
 		out.EmailID = &id
 	}
 	for _, r := range routes {
-		out.Workspaces = append(out.Workspaces, NotificationRoute{WorkspaceID: r.WorkspaceID.String(),
-			EmailID: r.EmailID.String(), Email: r.Email})
+		out.Workspaces = append(out.Workspaces, NotificationRoute{WorkspaceID: typeid.WorkspaceID(r.WorkspaceID),
+			EmailID: typeid.EmailID(r.EmailID), Email: r.Email})
 	}
 	for _, c := range notificationCategories {
 		email := c.ByDefault
@@ -275,10 +276,7 @@ func (s *Service) updateNotificationSettings(ctx context.Context, in *updateNoti
 	if in.Body.EmailID.Sent {
 		var email *uuid.UUID
 		if in.Body.EmailID.Set() {
-			id, err := uuid.Parse(in.Body.EmailID.Value)
-			if err != nil {
-				return nil, notAddressOfYours()
-			}
+			id := in.Body.EmailID.Value.UUID()
 			email = &id
 		}
 		err := store.New(s.pool).SetNotificationDefault(ctx, store.SetNotificationDefaultParams{UserID: user,
@@ -326,10 +324,7 @@ func (s *Service) putNotificationRoute(ctx context.Context, in *putNotificationR
 	if err != nil {
 		return nil, err
 	}
-	email, err := uuid.Parse(in.Body.EmailID)
-	if err != nil {
-		return nil, notAddressOfYours()
-	}
+	email := in.Body.EmailID.UUID()
 	err = store.New(s.pool).SetNotificationRoute(ctx, store.SetNotificationRouteParams{UserID: user,
 		WorkspaceID: workspace, EmailID: email})
 	if isConstraint(err, "notification_routes_email_fkey") {

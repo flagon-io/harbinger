@@ -57,7 +57,7 @@ const doc: Document = {
             name: "workspaceId",
             in: "path",
             required: true,
-            schema: { type: "string", examples: ["019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9b"] },
+            schema: { type: "string", examples: ["workspace_01kc54x3swfmn9p7jcbnq7z2mv"] },
           },
         ],
         responses: {
@@ -172,7 +172,7 @@ test("what it returns: a list's item fields, nested objects' fields, and an exam
 test("the errors it names, and a path filled in from its parameters' examples", () => {
   const get = groups(doc)[1].operations[2];
   assert.deepEqual(get.errors, [{ status: "404", description: "Not found" }]);
-  assert.equal(examplePath(get), "/workspaces/019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9b");
+  assert.equal(examplePath(get), "/workspaces/workspace_01kc54x3swfmn9p7jcbnq7z2mv");
   assert.deepEqual(get.parameters[0].rules, ["in the path"]);
 });
 
@@ -199,7 +199,7 @@ test("curl sends the body, and the token where the operation needs one", () => {
     curl(get, "https://api.useharbinger.com"),
     [
       "curl",
-      "https://api.useharbinger.com/workspaces/019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9b",
+      "https://api.useharbinger.com/workspaces/workspace_01kc54x3swfmn9p7jcbnq7z2mv",
       '-H "Authorization: Bearer $HARBINGER_TOKEN"',
     ].join(" \\\n  "),
   );

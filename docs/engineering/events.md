@@ -330,18 +330,18 @@ rather than serving what follows as if nothing were missing. That follower halts
 ### The envelope
 
 What a follower reads, the same in every transport, its fields as the API's are (snake_case, UTC times in RFC 3339,
-UUIDv7 IDs):
+TypeIDs over UUIDv7s, [IDs](architecture.md#ids)):
 
 | Field             | What                                                                                                       |
 | ----------------- | ---------------------------------------------------------------------------------------------------------- |
-| `id`              | The event's ID, a UUIDv7. A webhook's `webhook-id`; what a follower dedupes by.                            |
+| `id`              | The event's ID, `event_…`. A webhook's `webhook-id`; what a follower dedupes by.                           |
 | `type`            | `<namespace>.<resource>.<action>`, past tense: `workspace.member.removed`.                                 |
 | `version`         | The payload's schema version, a whole number. A breaking change is a new version, recorded beside the old. |
 | `source`          | The producing service: `tenants`.                                                                          |
 | `position`        | Its place in its producer's log.                                                                           |
 | `workspace_id`    | The workspace it happened in; null for one that's a person's or the platform's (`user.deleted`).           |
 | `actor`           | Who did it: `{"kind": …, "id": …}`, its kind `user`, `app`, `installation`, `system` or `operator`.        |
-| `subject`         | What it's about, as kind and ID: `member/0193…`.                                                           |
+| `subject`         | What it's about, as kind and ID: `member/user_01kc…`.                                                      |
 | `subject_version` | The subject's version after the change.                                                                    |
 | `subjects`        | Every other ID it concerns, by name: `{"user_id": …, "team_id": …}`.                                       |
 | `occurred_at`     | When the change's transaction recorded it, by the database's clock.                                        |

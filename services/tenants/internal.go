@@ -6,13 +6,13 @@ import (
 	"log/slog"
 	"math"
 	"net/http"
-	"uuid"
 
 	"github.com/jackc/pgx/v5"
 
 	"github.com/flagon-io/harbinger/internal/auth"
 	"github.com/flagon-io/harbinger/internal/database"
 	"github.com/flagon-io/harbinger/internal/entitlements"
+	"github.com/flagon-io/harbinger/internal/typeid"
 	tenantsclient "github.com/flagon-io/harbinger/services/tenants/client"
 	"github.com/flagon-io/harbinger/services/tenants/internal/store"
 )
@@ -42,13 +42,13 @@ func (s *Service) Internal() http.Handler {
 func (s *Service) rosterEndpoint(w http.ResponseWriter, r *http.Request) {
 	var in tenantsclient.RosterRequest
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&in); err != nil ||
-		in.Workspace == uuid.Nil() {
+		in.Workspace.IsZero() {
 		w.WriteHeader(http.StatusBadRequest)
 		return
 	}
 	ctx := r.Context()
-	out := tenantsclient.Roster{Members: []uuid.UUID{}}
-	err := database.InTenant(ctx, s.pool, in.Workspace, func(tx pgx.Tx) error {
+	out := tenantsclient.Roster{Members: []typeid.UserID{}}
+	err := database.InTenant(ctx, s.pool, in.Workspace.UUID(), func(tx pgx.Tx) error {
 		q := store.New(tx)
 		ws, err := q.CurrentWorkspace(ctx)
 		if err != nil {
@@ -57,7 +57,7 @@ func (s *Service) rosterEndpoint(w http.ResponseWriter, r *http.Request) {
 		out.Name = ws.Name
 		rows, err := q.Members(ctx, store.MembersParams{RowLimit: math.MaxInt32})
 		for _, m := range rows {
-			out.Members = append(out.Members, m.UserID)
+			out.Members = append(out.Members, typeid.UserID(m.UserID))
 		}
 		return err
 	})
@@ -79,17 +79,17 @@ func (s *Service) rosterEndpoint(w http.ResponseWriter, r *http.Request) {
 func (s *Service) userWorkspacesEndpoint(w http.ResponseWriter, r *http.Request) {
 	var in tenantsclient.UserWorkspacesRequest
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&in); err != nil ||
-		in.User == uuid.Nil() {
+		in.User.IsZero() {
 		w.WriteHeader(http.StatusBadRequest)
 		return
 	}
 	ctx := r.Context()
-	out := []uuid.UUID{}
-	err := database.AsUser(ctx, s.pool, in.User, func(tx pgx.Tx) error {
-		rows, err := store.New(tx).MemberWorkspaces(ctx, store.MemberWorkspacesParams{UserID: in.User,
+	out := []typeid.WorkspaceID{}
+	err := database.AsUser(ctx, s.pool, in.User.UUID(), func(tx pgx.Tx) error {
+		rows, err := store.New(tx).MemberWorkspaces(ctx, store.MemberWorkspacesParams{UserID: in.User.UUID(),
 			RowLimit: math.MaxInt32})
 		for _, ws := range rows {
-			out = append(out, ws.ID)
+			out = append(out, typeid.WorkspaceID(ws.ID))
 		}
 		return err
 	})
@@ -120,7 +120,7 @@ func (s *Service) authenticateEndpoint(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(tenantsclient.Principal{Workspace: p.Workspace, CredentialID: p.CredentialID,
+	_ = json.NewEncoder(w).Encode(tenantsclient.Principal{Workspace: typeid.WorkspaceID(p.Workspace), CredentialID: typeid.WorkspaceAccessTokenID(p.CredentialID),
 		Scopes: p.Scopes, Role: string(p.Role)})
 }
 
@@ -128,18 +128,22 @@ func (s *Service) authenticateEndpoint(w http.ResponseWriter, r *http.Request) {
 func (s *Service) accessTokenNamesEndpoint(w http.ResponseWriter, r *http.Request) {
 	var in tenantsclient.AccessTokenNamesRequest
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&in); err != nil ||
-		in.Workspace == uuid.Nil() || len(in.IDs) > 1000 {
+		in.Workspace.IsZero() || len(in.IDs) > 1000 {
 		w.WriteHeader(http.StatusBadRequest)
 		return
 	}
-	names, err := s.AccessTokenNames(r.Context(), in.Workspace, in.IDs)
+	names, err := s.AccessTokenNames(r.Context(), in.Workspace.UUID(), typeid.UUIDs(in.IDs))
 	if err != nil {
 		slog.ErrorContext(r.Context(), "naming access tokens", "error", err.Error())
 		w.WriteHeader(http.StatusInternalServerError)
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(tenantsclient.AccessTokenNames{Names: names})
+	out := make(map[typeid.WorkspaceAccessTokenID]string, len(names))
+	for id, name := range names {
+		out[typeid.WorkspaceAccessTokenID(id)] = name
+	}
+	_ = json.NewEncoder(w).Encode(tenantsclient.AccessTokenNames{Names: out})
 }
 
 // planEndpoint moves a workspace's plan: billing's, when a payment method goes on file or comes off. Idempotent: the
@@ -147,12 +151,12 @@ func (s *Service) accessTokenNamesEndpoint(w http.ResponseWriter, r *http.Reques
 func (s *Service) planEndpoint(w http.ResponseWriter, r *http.Request) {
 	var in tenantsclient.PlanMove
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&in); err != nil ||
-		in.Workspace == uuid.Nil() {
+		in.Workspace.IsZero() {
 		w.WriteHeader(http.StatusBadRequest)
 		return
 	}
-	after, err := s.MovePlan(r.Context(), in.Workspace, entitlements.PlanID(in.Plan), entitlements.Status(in.Status),
-		in.OrPending, in.By)
+	after, err := s.MovePlan(r.Context(), in.Workspace.UUID(), entitlements.PlanID(in.Plan), entitlements.Status(in.Status),
+		in.OrPending, in.By.UUID())
 	switch {
 	case errors.Is(err, errFreeTaken):
 		w.WriteHeader(http.StatusConflict)
@@ -175,7 +179,7 @@ func (s *Service) membershipEndpoint(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusBadRequest)
 		return
 	}
-	m, err := s.Membership(r.Context(), in.User, in.Workspace)
+	m, err := s.Membership(r.Context(), in.User.UUID(), in.Workspace.UUID())
 	switch {
 	case errors.Is(err, auth.ErrNoWorkspace):
 		w.WriteHeader(http.StatusNotFound)
@@ -186,6 +190,6 @@ func (s *Service) membershipEndpoint(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(tenantsclient.Membership{Workspace: m.Workspace, Role: string(m.Role),
+	_ = json.NewEncoder(w).Encode(tenantsclient.Membership{Workspace: typeid.WorkspaceID(m.Workspace), Role: string(m.Role),
 		SSORequired: m.SSORequired, Slug: m.Slug})
 }

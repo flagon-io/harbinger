@@ -62,8 +62,8 @@ func TestUpdateYourProfileByToken(t *testing.T) {
 	t.Parallel()
 	a := newAPI(t)
 	ada := a.person("ada")
-	reader, _ := a.plantToken(ada.User.ID, []string{"user:read"}, nil)
-	writer, _ := a.plantToken(ada.User.ID, []string{"user:write"}, nil)
+	reader, _ := a.plantToken(ada.User.ID.String(), []string{"user:read"}, nil)
+	writer, _ := a.plantToken(ada.User.ID.String(), []string{"user:write"}, nil)
 	rec := a.doWith(nil, reader, http.MethodPatch, "/users/me", `{"name":"Eve"}`)
 	if rec.Code != http.StatusForbidden || !strings.Contains(rec.Header().Get("WWW-Authenticate"), "user:write") {
 		t.Errorf("a token without user:write: %d %q, want 403 naming it", rec.Code, rec.Header().Get("WWW-Authenticate"))

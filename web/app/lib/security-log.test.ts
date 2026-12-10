@@ -16,12 +16,12 @@ import {
   toCSV,
 } from "./security-log.ts";
 
-const alice = "019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9b";
-const dan = "019b0a4e-9d21-7c4e-8a3f-2b6c7d8e9f01";
+const alice = "user_01kc54x3swfmn9p7jcbnq7z2mv";
+const dan = "user_01kc54x791fh78mfsbdhyrx7r1";
 
 function event(action: string, more: Partial<SecurityEvent> = {}): SecurityEvent {
   return {
-    id: "019b0a50-1a2b-7c3d-8e4f-5a6b7c8d9e0f",
+    id: "secevent_01kc5506hbfgyrwkttddy8v7gf",
     action,
     actor: { user_id: alice, app_id: null, workspace_access_token_id: null, name: "Alice", avatar_url: null },
     subjects: [],
@@ -135,7 +135,7 @@ test("an export as CSV has a row an event, in words, and no cell a spreadsheet w
   );
   assert.equal(
     row,
-    `019b0a50-1a2b-7c3d-8e4f-5a6b7c8d9e0f,2026-12-08T09:30:00Z,workspace.member.removed,Removed Dan from the workspace,"'=HYPERLINK(""x""), ""Al""",${alice},,,member:${dan},req-1`,
+    `secevent_01kc5506hbfgyrwkttddy8v7gf,2026-12-08T09:30:00Z,workspace.member.removed,Removed Dan from the workspace,"'=HYPERLINK(""x""), ""Al""",${alice},,,member:${dan},req-1`,
   );
   assert.equal(end, "");
   assert.equal(exportName("acme", "csv", Date.parse("2026-12-09T12:00:00Z")), "acme-security-log-2026-12-09.csv");

@@ -29,6 +29,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/securitylog"
 	"github.com/flagon-io/harbinger/internal/seed"
 	"github.com/flagon-io/harbinger/internal/server"
+	"github.com/flagon-io/harbinger/internal/typeid"
 	"github.com/flagon-io/harbinger/services/tenants"
 )
 
@@ -168,7 +169,7 @@ func (a *platformAPI) seedAt(t *testing.T, domain string, accounts map[string][]
 	t.Helper()
 	var list []seed.Account
 	for name, memberships := range accounts {
-		list = append(list, seed.Account{ID: uuid.NewV7(), Name: name, Password: "a-test-password-of-length",
+		list = append(list, seed.Account{ID: typeid.UserID(uuid.NewV7()), Name: name, Password: "a-test-password-of-length",
 			Email: strings.ToLower(name) + "-" + uuid.NewV7().String()[24:] + "@" + domain, Memberships: memberships})
 	}
 	if err := a.p.identity.Seed(t.Context(), seed.Reset, list); err != nil {
@@ -244,7 +245,7 @@ func TestSingleSignOn(t *testing.T) {
 	}
 	decodeJSON(t, rec, &d)
 	records[d.Record.Name] = append(records[d.Record.Name], d.Record.Value)
-	if rec := do(alice.Token, http.MethodPost, "/workspaces/"+acme.ID.String()+"/domains/"+d.ID+"/verifications",
+	if rec := do(alice.Token, http.MethodPost, "/workspaces/"+acme.ID.String()+"/domains/"+d.ID.String()+"/verifications",
 		""); rec.Code != http.StatusOK {
 		t.Fatalf("verifying %s: %d %s", domain, rec.Code, rec.Body)
 	}
@@ -340,10 +341,10 @@ func TestSingleSignOn(t *testing.T) {
 		t.Fatalf("Alice's test: %+v", cb)
 	}
 	decodeJSON(t, do(alice.Token, http.MethodGet, acmeSSO, ""), &conn)
-	if conn.TestedAt == nil || conn.TestedBy == nil || *conn.TestedBy != alice.ID.String() {
+	if conn.TestedAt == nil || conn.TestedBy == nil || *conn.TestedBy != alice.ID {
 		t.Fatalf("tested: %+v", conn)
 	}
-	if len(conn.MembersNotSignedIn) != 1 || conn.MembersNotSignedIn[0] != mia.ID.String() {
+	if len(conn.MembersNotSignedIn) != 1 || conn.MembersNotSignedIn[0] != mia.ID {
 		t.Errorf("members not signed in through it: %v, want Mia's alone", conn.MembersNotSignedIn)
 	}
 
@@ -482,7 +483,7 @@ func TestSingleSignOn(t *testing.T) {
 	// The workspace list still shows it, saying it's required.
 	var list []tenants.Workspace
 	decodeJSON(t, do(mia.Token, http.MethodGet, "/workspaces", ""), &list)
-	if len(list) != 1 || list[0].ID != acme.ID.String() || !list[0].SSORequired {
+	if len(list) != 1 || list[0].ID != acme.ID || !list[0].SSORequired {
 		t.Errorf("Mia's workspaces: %+v", list)
 	}
 

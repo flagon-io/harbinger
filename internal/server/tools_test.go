@@ -19,6 +19,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/databasetest"
 	"github.com/flagon-io/harbinger/internal/httpapi"
 	"github.com/flagon-io/harbinger/internal/ratelimit"
+	"github.com/flagon-io/harbinger/internal/typeid"
 )
 
 // rpc sends one MCP request of the current revision, by token, and returns the response.
@@ -85,19 +86,19 @@ func TestTools(t *testing.T) {
 		t.Errorf("the tool: %v", tool)
 	}
 
-	r := decode(t, callTool(h, "hba_mcp_acme", "get-workspace-who", map[string]any{"workspace_id": acme.String()}))
+	r := decode(t, callTool(h, "hba_mcp_acme", "get-workspace-who", map[string]any{"workspace_id": typeid.WorkspaceID(acme).String()}))
 	if r.Result.IsError || r.Result.StructuredContent.User != alice.String() ||
 		r.Result.StructuredContent.Tenant != acme.String() || len(r.Result.Content) != 1 {
 		t.Errorf("in acme: %+v, want alice in acme", r)
 	}
 	for _, ws := range []uuid.UUID{supply, globex, uuid.NewV7()} {
-		r := decode(t, callTool(h, "hba_mcp_acme", "get-workspace-who", map[string]any{"workspace_id": ws.String()}))
+		r := decode(t, callTool(h, "hba_mcp_acme", "get-workspace-who", map[string]any{"workspace_id": typeid.WorkspaceID(ws).String()}))
 		if !r.Result.IsError || len(r.Result.Content) != 1 ||
 			r.Result.Content[0].Text != `{"message":"There's no such workspace."}` {
 			t.Errorf("in %s, beyond the grant or her: %+v, want the 404 as a tool error", ws, r)
 		}
 	}
-	r = decode(t, callTool(h, "hba_mcp", "get-workspace-who", map[string]any{"workspace_id": acme.String(), "x": 1}))
+	r = decode(t, callTool(h, "hba_mcp", "get-workspace-who", map[string]any{"workspace_id": typeid.WorkspaceID(acme).String(), "x": 1}))
 	if !r.Result.IsError {
 		t.Errorf("an argument it doesn't take: %+v, want a tool error", r)
 	}
@@ -128,7 +129,7 @@ func TestToolCallsAreCountedAndLogged(t *testing.T) {
 	h := New(log, testConfig, Edge{Credentials: creds, Workspaces: creds,
 		Limits: ratelimit.New(pool, ratelimit.Policy{Name: "test", Quota: 2, Window: time.Minute})}, whoService{})
 
-	rec := callTool(h, "hba_tool", "get-workspace-who", map[string]any{"workspace_id": acme.String()})
+	rec := callTool(h, "hba_tool", "get-workspace-who", map[string]any{"workspace_id": typeid.WorkspaceID(acme).String()})
 	if rec.Code != 200 || rec.Header().Get("RateLimit") != `"test";r=1;t=30` {
 		t.Fatalf("a tool call: %d %v %s, want 200, counted once", rec.Code, rec.Header(), rec.Body)
 	}
@@ -149,7 +150,7 @@ func TestToolCallsAreCountedAndLogged(t *testing.T) {
 	if rec := rpc(h, "hba_tool", "tools/list", map[string]any{}); rec.Code != 200 {
 		t.Errorf("a second request: %d, want 200", rec.Code)
 	}
-	if rec := callTool(h, "hba_tool", "get-workspace-who", map[string]any{"workspace_id": acme.String()}); rec.Code != 429 ||
+	if rec := callTool(h, "hba_tool", "get-workspace-who", map[string]any{"workspace_id": typeid.WorkspaceID(acme).String()}); rec.Code != 429 ||
 		rec.Header().Get("Retry-After") == "" {
 		t.Errorf("a third: %d %v, want 429 with Retry-After", rec.Code, rec.Header())
 	}

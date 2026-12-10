@@ -19,8 +19,8 @@ func TestInvitationsAreTheirWorkspacesAndInvitees(t *testing.T) {
 	t.Parallel()
 	a := newAPI(t)
 	alice, bob, invitee, stranger := uuid.NewV7(), uuid.NewV7(), uuid.NewV7(), uuid.NewV7()
-	acme := uuid.MustParse(a.create(alice, "Acme", slug("acme")).ID)
-	globex := uuid.MustParse(a.create(bob, "Globex", slug("globex")).ID)
+	acme := a.create(alice, "Acme", slug("acme")).ID.UUID()
+	globex := a.create(bob, "Globex", slug("globex")).ID.UUID()
 	address := "Invitee-" + uuid.NewV7().String() + "@example.com"
 
 	var byEmail, byAccount store.TenantsInvitation
@@ -147,7 +147,7 @@ func TestAWorkspaceKeepsAnOwner(t *testing.T) {
 	t.Parallel()
 	a := newAPI(t)
 	alice, bob := uuid.NewV7(), uuid.NewV7()
-	acme := uuid.MustParse(a.create(alice, "Acme", slug("acme")).ID)
+	acme := a.create(alice, "Acme", slug("acme")).ID.UUID()
 	inAcme := func(fn func(q *store.Queries) error) error {
 		return database.InTenant(t.Context(), a.db, acme, func(tx pgx.Tx) error { return fn(store.New(tx)) })
 	}
@@ -215,8 +215,8 @@ func TestOldSlugsAreTheWorkspaces(t *testing.T) {
 	t.Parallel()
 	a := newAPI(t)
 	alice, bob := uuid.NewV7(), uuid.NewV7()
-	acme := uuid.MustParse(a.create(alice, "Acme", slug("acme")).ID)
-	globex := uuid.MustParse(a.create(bob, "Globex", slug("globex")).ID)
+	acme := a.create(alice, "Acme", slug("acme")).ID.UUID()
+	globex := a.create(bob, "Globex", slug("globex")).ID.UUID()
 	if err := database.InTenant(t.Context(), a.db, acme, func(tx pgx.Tx) error {
 		return store.New(tx).KeepSlug(t.Context(), store.KeepSlugParams{OldSlug: slug("old"), CurrentSlug: "x"})
 	}); err != nil {

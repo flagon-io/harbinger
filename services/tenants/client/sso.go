@@ -5,7 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"uuid"
+
+	"github.com/flagon-io/harbinger/internal/typeid"
 )
 
 // Single sign-on's endpoints (docs/engineering/single-sign-on.md#signing-in): tenants keeps a workspace's connection
@@ -31,35 +32,35 @@ const (
 // SSOAuthorizationRequest names the workspace by one of: an address's domain (a person's, as they sign in), its slug
 // (its own sign-in link), or its ID with the owner testing it (Tester).
 type SSOAuthorizationRequest struct {
-	Domain    string    `json:"domain,omitempty"`
-	Slug      string    `json:"slug,omitempty"`
-	Workspace uuid.UUID `json:"workspace_id"`
-	Tester    uuid.UUID `json:"tester_id"`
+	Domain    string             `json:"domain,omitempty"`
+	Slug      string             `json:"slug,omitempty"`
+	Workspace typeid.WorkspaceID `json:"workspace_id"`
+	Tester    typeid.UserID      `json:"tester_id"`
 }
 
 // SSOAuthorization is where to send the person: the provider's authorization endpoint, for the client the workspace
 // registered. Version names the settings, so a test records only the settings it tested.
 type SSOAuthorization struct {
-	Workspace             uuid.UUID   `json:"workspace_id"`
-	Slug                  string      `json:"slug"`
-	Connection            uuid.UUID   `json:"connection_id"`
-	Version               int64       `json:"version"`
-	AuthorizationEndpoint string      `json:"authorization_endpoint"`
-	ClientID              string      `json:"client_id"`
-	Failure               *SSOFailure `json:"failure,omitempty"`
+	Workspace             typeid.WorkspaceID     `json:"workspace_id"`
+	Slug                  string                 `json:"slug"`
+	Connection            typeid.SSOConnectionID `json:"connection_id"`
+	Version               int64                  `json:"version"`
+	AuthorizationEndpoint string                 `json:"authorization_endpoint"`
+	ClientID              string                 `json:"client_id"`
+	Failure               *SSOFailure            `json:"failure,omitempty"`
 }
 
 // SSOExchangeRequest is the provider's code, and what the sign-in started with: the PKCE verifier, the nonce and the
 // redirect URI. Test uses the settings an owner is testing (pending ones, where there are).
 type SSOExchangeRequest struct {
-	Workspace    uuid.UUID `json:"workspace_id"`
-	Connection   uuid.UUID `json:"connection_id"`
-	Version      int64     `json:"version"`
-	Test         bool      `json:"test"`
-	Code         string    `json:"code"`
-	CodeVerifier string    `json:"code_verifier"`
-	Nonce        string    `json:"nonce"`
-	RedirectURI  string    `json:"redirect_uri"`
+	Workspace    typeid.WorkspaceID     `json:"workspace_id"`
+	Connection   typeid.SSOConnectionID `json:"connection_id"`
+	Version      int64                  `json:"version"`
+	Test         bool                   `json:"test"`
+	Code         string                 `json:"code"`
+	CodeVerifier string                 `json:"code_verifier"`
+	Nonce        string                 `json:"nonce"`
+	RedirectURI  string                 `json:"redirect_uri"`
 }
 
 // SSOExchange is what the provider's ID token proves, once every check has passed: the issuer, the subject, the
@@ -83,17 +84,17 @@ type SSOFailure struct {
 
 // SSOTest is an owner's test that succeeded.
 type SSOTest struct {
-	Workspace  uuid.UUID `json:"workspace_id"`
-	Connection uuid.UUID `json:"connection_id"`
-	Version    int64     `json:"version"`
-	User       uuid.UUID `json:"user_id"`
+	Workspace  typeid.WorkspaceID     `json:"workspace_id"`
+	Connection typeid.SSOConnectionID `json:"connection_id"`
+	Version    int64                  `json:"version"`
+	User       typeid.UserID          `json:"user_id"`
 }
 
 // SSORecovery is an owner's recovery code for a workspace.
 type SSORecovery struct {
-	Workspace uuid.UUID `json:"workspace_id"`
-	User      uuid.UUID `json:"user_id"`
-	Code      string    `json:"code"`
+	Workspace typeid.WorkspaceID `json:"workspace_id"`
+	User      typeid.UserID      `json:"user_id"`
+	Code      string             `json:"code"`
 }
 
 // ErrNoSSO is a workspace without single sign-on a sign-in may use, or a recovery code that isn't good.

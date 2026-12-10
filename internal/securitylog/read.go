@@ -18,6 +18,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/database"
 	"github.com/flagon-io/harbinger/internal/httpapi"
 	"github.com/flagon-io/harbinger/internal/scope"
+	"github.com/flagon-io/harbinger/internal/typeid"
 )
 
 // Person is someone a log names, as the service that knows people shows them to another: their name (nil until they
@@ -104,28 +105,28 @@ func (r *Reader) Register(api huma.API) {
 // Actor is who did something: a person, an app acting for them, both, a workspace's own access token, or none of them
 // (the installation itself, from its command line, or the payment provider's word).
 type Actor struct {
-	UserID                 *string `json:"user_id" nullable:"true" format:"uuid" doc:"The person who acted, or null: no person." example:"019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9b"`
-	AppID                  *string `json:"app_id" nullable:"true" format:"uuid" doc:"The app that acted, for the person or alone, or null: no app." example:"019b0a4e-9d21-7c4e-8a3f-2b6c7d8e9f01"`
-	WorkspaceAccessTokenID *string `json:"workspace_access_token_id" nullable:"true" format:"uuid" doc:"The workspace access token that acted, as the workspace itself with no person, or null: none." example:"019b0a4e-a1b2-7c3d-8e4f-5a6b7c8d9e0f"`
-	Name                   *string `json:"name" nullable:"true" doc:"The person's name, or their primary address while they've given none; for a workspace access token, its name in the workspace's log. Null when there's no person or token to name, or their account is gone." example:"Ada Lovelace"`
-	AvatarURL              *string `json:"avatar_url" nullable:"true" format:"uri" doc:"The person's picture's URL, or null: none." example:"https://harbingerusercontent.com/avatars/019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9b.webp"`
+	UserID                 *typeid.UserID                 `json:"user_id" nullable:"true" doc:"The person who acted, or null: no person."`
+	AppID                  *typeid.AppID                  `json:"app_id" nullable:"true" doc:"The app that acted, for the person or alone, or null: no app."`
+	WorkspaceAccessTokenID *typeid.WorkspaceAccessTokenID `json:"workspace_access_token_id" nullable:"true" doc:"The workspace access token that acted, as the workspace itself with no person, or null: none."`
+	Name                   *string                        `json:"name" nullable:"true" doc:"The person's name, or their primary address while they've given none; for a workspace access token, its name in the workspace's log. Null when there's no person or token to name, or their account is gone." example:"Ada Lovelace"`
+	AvatarURL              *string                        `json:"avatar_url" nullable:"true" format:"uri" doc:"The person's picture's URL, or null: none." example:"https://harbingerusercontent.com/avatars/avatar_01kc54x3swfmn9p7jcbnq7z2mv.webp"`
 }
 
 // Subject is one thing an event was done to.
 type Subject struct {
 	Type string  `json:"type" doc:"What it is: member, invitation, workspace, authorization, client or token_family." example:"member"`
-	ID   string  `json:"id" format:"uuid" doc:"Its ID." example:"019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9b"`
+	ID   string  `json:"id" pattern:"^[a-z](?:[a-z_]{0,61}[a-z])?_[0-7][0-9a-hjkmnp-tv-z]{25}$" patternDescription:"an ID, such as user_01kc54x3swfmn9p7jcbnq7z2mv" doc:"Its ID, of the type its prefix names: a member's is a user ID." example:"user_01kc54x3swfmn9p7jcbnq7z2mv"`
 	Name *string `json:"name" nullable:"true" doc:"A member's name, or their primary address while they've given none; null for anything else, or someone whose account is gone." example:"Alex Rivera"`
 }
 
 // EventBody is one entry of a log, as the API shows it: never the client's network, which is kept only as a hash.
 type EventBody struct {
-	ID        string    `json:"id" format:"uuid" doc:"The entry's ID." example:"019b0a50-1a2b-7c3d-8e4f-5a6b7c8d9e0f"`
-	Action    string    `json:"action" doc:"What happened, as <area>.<thing>.<what>." example:"workspace.member.role_changed"`
-	Actor     Actor     `json:"actor" doc:"Who did it."`
-	Subjects  []Subject `json:"subjects" nullable:"false" doc:"What it was done to, by type; [] for nothing named."`
-	RequestID string    `json:"request_id" doc:"The Request-Id of the request that did it, what support searches its logs by; empty for none." example:"01JF3Q7W5Y4K8P2M6N9R0T1V3X"`
-	CreatedAt time.Time `json:"created_at" doc:"When it happened, in UTC." example:"2026-12-08T09:30:00Z"`
+	ID        typeid.SecurityEventID `json:"id" doc:"The entry's ID."`
+	Action    string                 `json:"action" doc:"What happened, as <area>.<thing>.<what>." example:"workspace.member.role_changed"`
+	Actor     Actor                  `json:"actor" doc:"Who did it."`
+	Subjects  []Subject              `json:"subjects" nullable:"false" doc:"What it was done to, by type; [] for nothing named."`
+	RequestID string                 `json:"request_id" doc:"The Request-Id of the request that did it, what support searches its logs by; empty for none." example:"01JF3Q7W5Y4K8P2M6N9R0T1V3X"`
+	CreatedAt time.Time              `json:"created_at" doc:"When it happened, in UTC." example:"2026-12-08T09:30:00Z"`
 }
 
 // Filter is a list's query: the page, and what narrows it.
@@ -316,28 +317,28 @@ func (r *Reader) namedTokens(ctx context.Context, workspace *uuid.UUID, rows []r
 var errNoTokens = errors.New("securitylog: no way to name workspace access tokens (WithTokens)")
 
 func toBody(e row, people map[uuid.UUID]Person, tokens map[uuid.UUID]string) EventBody {
-	b := EventBody{ID: e.ID.String(), Action: e.Action, Subjects: []Subject{}, RequestID: e.RequestID,
+	b := EventBody{ID: typeid.SecurityEventID(e.ID), Action: e.Action, Subjects: []Subject{}, RequestID: e.RequestID,
 		CreatedAt: e.CreatedAt.UTC()}
 	if e.User != nil {
-		id := e.User.String()
-		b.Actor.UserID = &id
+		b.Actor.UserID = (*typeid.UserID)(e.User)
 		if p, ok := people[*e.User]; ok {
 			b.Actor.Name, b.Actor.AvatarURL = displayName(p), p.AvatarURL
 		}
 	}
 	if e.App != nil {
-		id := e.App.String()
-		b.Actor.AppID = &id
+		b.Actor.AppID = (*typeid.AppID)(e.App)
 	}
 	if e.Token != nil {
-		id := e.Token.String()
-		b.Actor.WorkspaceAccessTokenID = &id
+		b.Actor.WorkspaceAccessTokenID = (*typeid.WorkspaceAccessTokenID)(e.Token)
 		if name, ok := tokens[*e.Token]; ok {
 			b.Actor.Name = &name
 		}
 	}
 	for key, value := range e.Subjects {
-		s := Subject{Type: strings.TrimSuffix(key, "_id"), ID: value}
+		s := Subject{Type: strings.TrimSuffix(key, "_id"), ID: SubjectID(key, value)}
+		if s.ID == "" {
+			continue // never recorded (insert): nothing to name it by
+		}
 		if slices.Contains(personSubjects, key) {
 			if id, err := uuid.Parse(value); err == nil {
 				if p, ok := people[id]; ok {

@@ -68,11 +68,11 @@ func domainName(prefix string) string {
 
 func (a *api) addDomain(user uuid.UUID, w tenants.Workspace, domain string) (int, tenants.Domain) {
 	a.t.Helper()
-	rec := a.do(user, http.MethodPost, "/workspaces/"+w.ID+"/domains", `{"domain":"`+domain+`"}`)
+	rec := a.do(user, http.MethodPost, "/workspaces/"+w.ID.String()+"/domains", `{"domain":"`+domain+`"}`)
 	var d tenants.Domain
 	if rec.Code == http.StatusCreated {
 		decode(a.t, rec, &d)
-		if rec.Header().Get("Location") != "/workspaces/"+w.ID+"/domains/"+d.ID {
+		if rec.Header().Get("Location") != "/workspaces/"+w.ID.String()+"/domains/"+d.ID.String() {
 			a.t.Errorf("Location: %q", rec.Header().Get("Location"))
 		}
 	}
@@ -81,7 +81,7 @@ func (a *api) addDomain(user uuid.UUID, w tenants.Workspace, domain string) (int
 
 func (a *api) verify(user uuid.UUID, w tenants.Workspace, d tenants.Domain) (int, tenants.Domain) {
 	a.t.Helper()
-	rec := a.do(user, http.MethodPost, "/workspaces/"+w.ID+"/domains/"+d.ID+"/verifications", "")
+	rec := a.do(user, http.MethodPost, "/workspaces/"+w.ID.String()+"/domains/"+d.ID.String()+"/verifications", "")
 	var out tenants.Domain
 	if rec.Code == http.StatusOK {
 		decode(a.t, rec, &out)
@@ -91,7 +91,7 @@ func (a *api) verify(user uuid.UUID, w tenants.Workspace, d tenants.Domain) (int
 
 func (a *api) domains(user uuid.UUID, w tenants.Workspace) (int, []tenants.Domain) {
 	a.t.Helper()
-	rec := a.do(user, http.MethodGet, "/workspaces/"+w.ID+"/domains", "")
+	rec := a.do(user, http.MethodGet, "/workspaces/"+w.ID.String()+"/domains", "")
 	var list []tenants.Domain
 	if rec.Code == http.StatusOK {
 		decode(a.t, rec, &list)
@@ -102,7 +102,7 @@ func (a *api) domains(user uuid.UUID, w tenants.Workspace) (int, []tenants.Domai
 // join adds someone to a workspace with a role, as accepting an invitation would.
 func (a *api) join(w tenants.Workspace, user uuid.UUID, role string) {
 	a.t.Helper()
-	err := database.InTenant(a.t.Context(), a.db, uuid.MustParse(w.ID), func(tx pgx.Tx) error {
+	err := database.InTenant(a.t.Context(), a.db, w.ID.UUID(), func(tx pgx.Tx) error {
 		return store.New(tx).AddMember(a.t.Context(), store.AddMemberParams{UserID: user, Role: role})
 	})
 	if err != nil {
@@ -150,12 +150,12 @@ func TestVerifyingDomains(t *testing.T) {
 	}
 
 	// Another workspace's owner reaches none of it, through Acme's paths or their own.
-	base := "/workspaces/" + acme.ID + "/domains"
+	base := "/workspaces/" + acme.ID.String() + "/domains"
 	for _, tc := range []struct{ method, path string }{
-		{http.MethodGet, base}, {http.MethodPost, base + "/" + d.ID + "/verifications"},
-		{http.MethodDelete, base + "/" + d.ID},
-		{http.MethodPost, "/workspaces/" + globex.ID + "/domains/" + d.ID + "/verifications"},
-		{http.MethodDelete, "/workspaces/" + globex.ID + "/domains/" + d.ID},
+		{http.MethodGet, base}, {http.MethodPost, base + "/" + d.ID.String() + "/verifications"},
+		{http.MethodDelete, base + "/" + d.ID.String()},
+		{http.MethodPost, "/workspaces/" + globex.ID.String() + "/domains/" + d.ID.String() + "/verifications"},
+		{http.MethodDelete, "/workspaces/" + globex.ID.String() + "/domains/" + d.ID.String()},
 	} {
 		if rec := a.do(bob, tc.method, tc.path, ""); rec.Code != 404 {
 			t.Errorf("Bob, %s %s: %d, want 404", tc.method, tc.path, rec.Code)
@@ -196,16 +196,16 @@ func TestVerifyingDomains(t *testing.T) {
 		t.Errorf("Globex verifying it without its own record, Acme's published: %d, want 422", code)
 	}
 	records.publish(theirs.Record)
-	if rec := a.do(bob, http.MethodPost, "/workspaces/"+globex.ID+"/domains/"+theirs.ID+"/verifications", ""); rec.Code != 409 ||
+	if rec := a.do(bob, http.MethodPost, "/workspaces/"+globex.ID.String()+"/domains/"+theirs.ID.String()+"/verifications", ""); rec.Code != 409 ||
 		!strings.Contains(rec.Body.String(), "Another workspace has verified") {
 		t.Errorf("Globex verifying Acme's verified domain: %d %s, want 409", rec.Code, rec.Body)
 	}
 
 	// Acme removes it: Globex may verify it. Globex's workspace deleted: free again, for Acme.
-	if rec := a.do(alice, http.MethodDelete, base+"/"+d.ID, ""); rec.Code != 204 {
+	if rec := a.do(alice, http.MethodDelete, base+"/"+d.ID.String(), ""); rec.Code != 204 {
 		t.Fatalf("removing: %d %s", rec.Code, rec.Body)
 	}
-	if rec := a.do(alice, http.MethodDelete, base+"/"+d.ID, ""); rec.Code != 404 {
+	if rec := a.do(alice, http.MethodDelete, base+"/"+d.ID.String(), ""); rec.Code != 404 {
 		t.Errorf("removing it again: %d, want 404", rec.Code)
 	}
 	if code, list := a.domains(alice, acme); code != 200 || len(list) != 0 {
@@ -214,7 +214,7 @@ func TestVerifyingDomains(t *testing.T) {
 	if code, v := a.verify(bob, globex, theirs); code != 200 || v.VerifiedAt == nil {
 		t.Fatalf("Globex verifying it once Acme removed it: %d %+v", code, v)
 	}
-	err := database.InTenant(t.Context(), a.db, uuid.MustParse(globex.ID), func(tx pgx.Tx) error {
+	err := database.InTenant(t.Context(), a.db, globex.ID.UUID(), func(tx pgx.Tx) error {
 		_, err := store.New(tx).DeleteWorkspace(t.Context())
 		return err
 	})
@@ -233,8 +233,8 @@ func TestVerifyingDomains(t *testing.T) {
 func TestDomainsAreTheirWorkspaces(t *testing.T) {
 	t.Parallel()
 	a := newAPI(t)
-	acme := uuid.MustParse(a.create(uuid.NewV7(), "Acme", slug("acme")).ID)
-	globex := uuid.MustParse(a.create(uuid.NewV7(), "Globex", slug("globex")).ID)
+	acme := a.create(uuid.NewV7(), "Acme", slug("acme")).ID.UUID()
+	globex := a.create(uuid.NewV7(), "Globex", slug("globex")).ID.UUID()
 	name := domainName("shared")
 	add := func(w uuid.UUID, token string) (d store.TenantsDomain) {
 		t.Helper()

@@ -1,6 +1,8 @@
 package client
 
 import (
+	"github.com/flagon-io/harbinger/internal/typeid"
+
 	"context"
 	"fmt"
 	"net/http"
@@ -20,9 +22,9 @@ const (
 
 // SignOnRequest names the person, the workspace and since when.
 type SignOnRequest struct {
-	User      uuid.UUID `json:"user_id"`
-	Workspace uuid.UUID `json:"workspace_id"`
-	Since     time.Time `json:"since"`
+	User      typeid.UserID      `json:"user_id"`
+	Workspace typeid.WorkspaceID `json:"workspace_id"`
+	Since     time.Time          `json:"since"`
 }
 
 // SignOn says whether they have.
@@ -32,20 +34,21 @@ type SignOn struct {
 
 // SSOLinksRequest names the workspace, its issuer and the people.
 type SSOLinksRequest struct {
-	Workspace uuid.UUID   `json:"workspace_id"`
-	Issuer    string      `json:"issuer"`
-	Users     []uuid.UUID `json:"user_ids"`
+	Workspace typeid.WorkspaceID `json:"workspace_id"`
+	Issuer    string             `json:"issuer"`
+	Users     []typeid.UserID    `json:"user_ids"`
 }
 
 // SSOLinks are those of them who have.
 type SSOLinks struct {
-	Linked []uuid.UUID `json:"linked"`
+	Linked []typeid.UserID `json:"linked"`
 }
 
 // SignedInThrough implements auth.SignOns.
 func (c *Client) SignedInThrough(ctx context.Context, user, workspace uuid.UUID, since time.Time) (bool, error) {
 	var out SignOn
-	status, err := c.rpc.Post(ctx, SignOnsPath, SignOnRequest{User: user, Workspace: workspace, Since: since}, &out)
+	status, err := c.rpc.Post(ctx, SignOnsPath, SignOnRequest{User: typeid.UserID(user), Workspace: typeid.WorkspaceID(workspace),
+		Since: since}, &out)
 	switch {
 	case err != nil:
 		return false, err
@@ -59,7 +62,8 @@ func (c *Client) SignedInThrough(ctx context.Context, user, workspace uuid.UUID,
 func (c *Client) SSOLinked(ctx context.Context, workspace uuid.UUID, issuer string, users []uuid.UUID) (
 	[]uuid.UUID, error) {
 	var out SSOLinks
-	status, err := c.rpc.Post(ctx, SSOLinksPath, SSOLinksRequest{Workspace: workspace, Issuer: issuer, Users: users},
+	status, err := c.rpc.Post(ctx, SSOLinksPath, SSOLinksRequest{Workspace: typeid.WorkspaceID(workspace), Issuer: issuer,
+		Users: typeid.IDs[typeid.UserID](users)},
 		&out)
 	switch {
 	case err != nil:
@@ -67,5 +71,5 @@ func (c *Client) SSOLinked(ctx context.Context, workspace uuid.UUID, issuer stri
 	case status != http.StatusOK:
 		return nil, fmt.Errorf("identity: sso links: %d", status)
 	}
-	return out.Linked, nil
+	return typeid.UUIDs(out.Linked), nil
 }

@@ -33,7 +33,7 @@ func (a *platformAPI) invite(token string, w seed.Workspace, body string) (int, 
 	var inv tenants.Invitation
 	if rec.Code == http.StatusCreated {
 		decodeJSON(a.t, rec, &inv)
-		if rec.Header().Get("Location") != "/workspaces/"+w.ID.String()+"/invitations/"+inv.ID {
+		if rec.Header().Get("Location") != "/workspaces/"+w.ID.String()+"/invitations/"+inv.ID.String() {
 			a.t.Errorf("Location: %q", rec.Header().Get("Location"))
 		}
 	}
@@ -74,14 +74,14 @@ func TestInvitingPeople(t *testing.T) {
 		t.Errorf("an admin inviting an owner: %d, want 403", code)
 	}
 	code, byEmail := a.invite(carol, acme, `{"email":"`+nobody+`","role":"member"}`)
-	if code != 201 || byEmail.Email == nil || *byEmail.Email != nobody || byEmail.InvitedBy != ps["Carol"].ID.String() ||
+	if code != 201 || byEmail.Email == nil || *byEmail.Email != nobody || byEmail.InvitedBy != ps["Carol"].ID ||
 		byEmail.InvitedByName == nil || *byEmail.InvitedByName != "Carol" ||
 		byEmail.ExpiresAt.Sub(byEmail.SentAt) != 7*24*time.Hour {
 		t.Fatalf("inviting an address: %d %+v", code, byEmail)
 	}
 	sent := a.inbox.to(nobody)
 	if len(sent) != 1 || !strings.Contains(sent[0].Subject, "Carol invited you to Acme") ||
-		!strings.Contains(sent[0].Text, "https://app.useharbinger.com/invitations/"+byEmail.ID) {
+		!strings.Contains(sent[0].Text, "https://app.useharbinger.com/invitations/"+byEmail.ID.String()) {
 		t.Errorf("the email to %s: %+v", nobody, sent)
 	}
 	// An address with an account: the same answer, the same email.
@@ -119,29 +119,29 @@ func TestInvitingPeople(t *testing.T) {
 	}
 	base := "/workspaces/" + acme.ID.String() + "/invitations/"
 	for _, tc := range []struct{ method, path string }{
-		{http.MethodGet, ""}, {http.MethodPost, byEmail.ID + "/sends"}, {http.MethodDelete, byEmail.ID},
+		{http.MethodGet, ""}, {http.MethodPost, byEmail.ID.String() + "/sends"}, {http.MethodDelete, byEmail.ID.String()},
 	} {
 		if rec := a.do(ps["Bob"].Token, tc.method, base+tc.path, ""); rec.Code != 404 {
 			t.Errorf("Bob, %s Acme's invitations/%s: %d, want 404", tc.method, tc.path, rec.Code)
 		}
 	}
 	// Globex can't reach Acme's invitation through its own path either.
-	if rec := a.do(ps["Bob"].Token, http.MethodDelete, "/workspaces/"+globex.ID.String()+"/invitations/"+byEmail.ID,
+	if rec := a.do(ps["Bob"].Token, http.MethodDelete, "/workspaces/"+globex.ID.String()+"/invitations/"+byEmail.ID.String(),
 		""); rec.Code != 404 {
 		t.Errorf("Bob revoking Acme's invitation from Globex: %d, want 404", rec.Code)
 	}
 
 	// Resending emails it again; an admin can't touch an owner's; revoking takes it away.
-	if rec := a.do(carol, http.MethodPost, base+byEmail.ID+"/sends", ""); rec.Code != 200 || len(a.inbox.to(nobody)) != 2 {
+	if rec := a.do(carol, http.MethodPost, base+byEmail.ID.String()+"/sends", ""); rec.Code != 200 || len(a.inbox.to(nobody)) != 2 {
 		t.Errorf("resending: %d %s, %d emails", rec.Code, rec.Body, len(a.inbox.to(nobody)))
 	}
-	if rec := a.do(carol, http.MethodDelete, base+byAccount.ID, ""); rec.Code != 403 {
+	if rec := a.do(carol, http.MethodDelete, base+byAccount.ID.String(), ""); rec.Code != 403 {
 		t.Errorf("an admin revoking an owner's invitation: %d, want 403", rec.Code)
 	}
-	if rec := a.do(carol, http.MethodDelete, base+byEmail.ID, ""); rec.Code != 204 {
+	if rec := a.do(carol, http.MethodDelete, base+byEmail.ID.String(), ""); rec.Code != 204 {
 		t.Errorf("revoking: %d %s", rec.Code, rec.Body)
 	}
-	if rec := a.do(carol, http.MethodDelete, base+byEmail.ID, ""); rec.Code != 404 {
+	if rec := a.do(carol, http.MethodDelete, base+byEmail.ID.String(), ""); rec.Code != 404 {
 		t.Errorf("revoking it again: %d, want 404", rec.Code)
 	}
 	if _, list := a.invitations(carol, acme); len(list) != 2 {
@@ -162,7 +162,7 @@ func TestInvitationsAreLimited(t *testing.T) {
 		t.Fatalf("inviting: %d", code)
 	}
 	for i := range 5 {
-		if rec := a.do(alice.Token, http.MethodPost, "/workspaces/"+acme.ID.String()+"/invitations/"+inv.ID+"/sends",
+		if rec := a.do(alice.Token, http.MethodPost, "/workspaces/"+acme.ID.String()+"/invitations/"+inv.ID.String()+"/sends",
 			""); rec.Code != 200 {
 			t.Fatalf("resend %d: %d %s", i+1, rec.Code, rec.Body)
 		}

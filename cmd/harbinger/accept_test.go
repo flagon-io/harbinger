@@ -58,12 +58,12 @@ func TestOnlyTheInvitedAnswer(t *testing.T) {
 		t.Errorf("Dan's invitations: %+v, want none: his address isn't verified", list)
 	}
 	for name, tc := range map[string]struct{ token, id string }{
-		"Dan, to Eve's":            {dan.Token, toEve.ID},
-		"Bob, to Eve's":            {bob.Token, toEve.ID},
-		"Eve, to Bob's account":    {eve.Token, toBob.ID},
-		"Dan, to his unverified":   {dan.Token, toWaiting.ID},
-		"Alice, who sent it":       {alice.Token, toEve.ID},
-		"Eve, to an address later": {eve.Token, toLater.ID},
+		"Dan, to Eve's":            {dan.Token, toEve.ID.String()},
+		"Bob, to Eve's":            {bob.Token, toEve.ID.String()},
+		"Eve, to Bob's account":    {eve.Token, toBob.ID.String()},
+		"Dan, to his unverified":   {dan.Token, toWaiting.ID.String()},
+		"Alice, who sent it":       {alice.Token, toEve.ID.String()},
+		"Eve, to an address later": {eve.Token, toLater.ID.String()},
 	} {
 		for _, method := range []string{http.MethodGet, http.MethodDelete} {
 			if rec := a.do(tc.token, method, "/invitations/"+tc.id, ""); rec.Code != 404 {
@@ -75,7 +75,7 @@ func TestOnlyTheInvitedAnswer(t *testing.T) {
 		}
 	}
 
-	rec := a.do(eve.Token, http.MethodGet, "/invitations/"+toEve.ID, "")
+	rec := a.do(eve.Token, http.MethodGet, "/invitations/"+toEve.ID.String(), "")
 	var got tenants.MyInvitation
 	decodeJSON(t, rec, &got)
 	if rec.Code != 200 || got.WorkspaceName != "Acme" || got.InvitedByName == nil || *got.InvitedByName != "Alice" ||
@@ -83,28 +83,28 @@ func TestOnlyTheInvitedAnswer(t *testing.T) {
 		t.Errorf("Eve's invitation: %d %+v", rec.Code, got)
 	}
 	// An app acting as Eve can't see or answer it: a session alone.
-	if rec := a.do("hba_"+eve.ID.String(), http.MethodGet, "/invitations/"+toEve.ID, ""); rec.Code != 403 {
+	if rec := a.do("hba_"+eve.ID.String(), http.MethodGet, "/invitations/"+toEve.ID.String(), ""); rec.Code != 403 {
 		t.Errorf("an app's token reading an invitation: %d, want 403", rec.Code)
 	}
 
-	rec = a.do(eve.Token, http.MethodPost, "/invitations/"+toEve.ID+"/acceptances", "")
+	rec = a.do(eve.Token, http.MethodPost, "/invitations/"+toEve.ID.String()+"/acceptances", "")
 	var w tenants.Workspace
 	decodeJSON(t, rec, &w)
-	if rec.Code != 201 || w.ID != acme.ID.String() || w.Role != auth.RoleAdmin ||
+	if rec.Code != 201 || w.ID != acme.ID || w.Role != auth.RoleAdmin ||
 		rec.Header().Get("Location") != "/workspaces/"+acme.ID.String() {
 		t.Fatalf("Eve accepting: %d %s", rec.Code, rec.Body)
 	}
 	if rec := a.do(eve.Token, http.MethodGet, "/workspaces/"+acme.ID.String(), ""); rec.Code != 200 {
 		t.Errorf("Eve in Acme after accepting: %d", rec.Code)
 	}
-	if rec := a.do(eve.Token, http.MethodPost, "/invitations/"+toEve.ID+"/acceptances", ""); rec.Code != 404 {
+	if rec := a.do(eve.Token, http.MethodPost, "/invitations/"+toEve.ID.String()+"/acceptances", ""); rec.Code != 404 {
 		t.Errorf("accepting it again: %d, want 404", rec.Code)
 	}
 	if list := a.myInvitations(eve.Token); len(list) != 1 || list[0].ID != globexToEve.ID {
 		t.Errorf("Eve's invitations after: %+v, want Globex's still", list)
 	}
 
-	if rec := a.do(bob.Token, http.MethodDelete, "/invitations/"+toBob.ID, ""); rec.Code != 204 {
+	if rec := a.do(bob.Token, http.MethodDelete, "/invitations/"+toBob.ID.String(), ""); rec.Code != 204 {
 		t.Errorf("Bob declining: %d %s", rec.Code, rec.Body)
 	}
 	if rec := a.do(bob.Token, http.MethodGet, "/workspaces/"+acme.ID.String(), ""); rec.Code != 404 {
@@ -116,7 +116,7 @@ func TestOnlyTheInvitedAnswer(t *testing.T) {
 
 	// Signing up with an address is proving it: the invitation is theirs.
 	newcomer := a.seedAccount(t, "Newcomer", later)
-	if rec := a.do(newcomer.Token, http.MethodPost, "/invitations/"+toLater.ID+"/acceptances", ""); rec.Code != 201 {
+	if rec := a.do(newcomer.Token, http.MethodPost, "/invitations/"+toLater.ID.String()+"/acceptances", ""); rec.Code != 201 {
 		t.Errorf("signing up with the address and accepting: %d %s", rec.Code, rec.Body)
 	}
 }
@@ -128,7 +128,7 @@ func TestAnExpiredInvitation(t *testing.T) {
 	acme := workspace("Acme")
 	ps := a.seedPeople(t, map[string][]seed.Membership{"Alice": {{Workspace: acme, Role: auth.RoleOwner}}, "Eve": nil})
 	_, inv := a.invite(ps["Alice"].Token, acme, `{"email":"`+ps["Eve"].Email+`","role":"member"}`)
-	err := database.InTenant(t.Context(), a.db, acme.ID, func(tx pgx.Tx) error {
+	err := database.InTenant(t.Context(), a.db, acme.ID.UUID(), func(tx pgx.Tx) error {
 		_, err := tx.Exec(t.Context(), `UPDATE tenants.invitations SET expires_at = now() - interval '1 second'`)
 		return err
 	})
@@ -138,14 +138,14 @@ func TestAnExpiredInvitation(t *testing.T) {
 	if list := a.myInvitations(ps["Eve"].Token); len(list) != 0 {
 		t.Errorf("listed while expired: %+v", list)
 	}
-	if rec := a.do(ps["Eve"].Token, http.MethodGet, "/invitations/"+inv.ID, ""); rec.Code != 200 {
+	if rec := a.do(ps["Eve"].Token, http.MethodGet, "/invitations/"+inv.ID.String(), ""); rec.Code != 200 {
 		t.Errorf("reading it expired: %d, want 200", rec.Code)
 	}
-	if rec := a.do(ps["Eve"].Token, http.MethodPost, "/invitations/"+inv.ID+"/acceptances", ""); rec.Code != 422 {
+	if rec := a.do(ps["Eve"].Token, http.MethodPost, "/invitations/"+inv.ID.String()+"/acceptances", ""); rec.Code != 422 {
 		t.Errorf("accepting it expired: %d, want 422", rec.Code)
 	}
-	a.do(ps["Alice"].Token, http.MethodPost, "/workspaces/"+acme.ID.String()+"/invitations/"+inv.ID+"/sends", "")
-	if rec := a.do(ps["Eve"].Token, http.MethodPost, "/invitations/"+inv.ID+"/acceptances", ""); rec.Code != 201 {
+	a.do(ps["Alice"].Token, http.MethodPost, "/workspaces/"+acme.ID.String()+"/invitations/"+inv.ID.String()+"/sends", "")
+	if rec := a.do(ps["Eve"].Token, http.MethodPost, "/invitations/"+inv.ID.String()+"/acceptances", ""); rec.Code != 201 {
 		t.Errorf("accepting it resent: %d %s", rec.Code, rec.Body)
 	}
 }

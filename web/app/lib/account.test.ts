@@ -21,7 +21,7 @@ test("someone is called by their name, or their email without one", () => {
 });
 
 test("someone's picture is the API's URL as it is, and anything but http(s) is none", () => {
-  const user = { id: "019b0a4e-0000-7000-8000-000000000001", name: "Casey", email: "casey@example.com" };
+  const user = { id: "user_01kc54w000e008000000000001", name: "Casey", email: "casey@example.com" };
   const url = "https://harbingerusercontent.com/avatars/019b0a4e.webp?v=2";
   assert.deepEqual(accountOf({ ...user, avatar_url: url }), { ...user, avatar_url: url });
   assert.equal(accountOf({ ...user, avatar_url: null }).avatar_url, null);

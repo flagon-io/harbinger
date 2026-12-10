@@ -205,7 +205,7 @@ and a history; so does a contact's part in a deal, with their influence, or a me
 
 #### Identifiers and numbering
 
-IDs are UUIDv7. People also need **numbers** (`INV-2027-00042`), per object and per workspace, in a format the
+IDs are TypeIDs. People also need **numbers** (`INV-2027-00042`), per object and per workspace, in a format the
 workspace sets; some must have no gaps (invoices, in many places, by law). And records carry **external IDs**, their
 IDs in other systems, so imports and syncs update rather than duplicate.
 
@@ -215,7 +215,7 @@ IDs in other systems, so imports and syncs update rather than duplicate.
   idempotency keys are, so a number is taken in the same transaction as its record: gapless by a row lock where the
   format asks for it, from a Postgres sequence otherwise. Formats are definitions in `objects`. External IDs are
   unique by object, source and ID, kept by the owner.
-- **Status:** UUIDv7 Built; numbering and external IDs New.
+- **Status:** TypeIDs Built; numbering and external IDs New.
 - **Hard questions:** a gapless counter serializes every insert of its object in a workspace; it's right only where
   it's required.
 
@@ -974,7 +974,7 @@ workspace writes (templates, forms, portal pages) in each language it serves; ri
 ### In the field and offline
 
 People in the field work with weak signal or none. A phone keeps a scoped copy (today's visits and their customers,
-locations and items); changes go to an outbox on the device as commands with IDs made there (UUIDv7) and idempotency
+locations and items); changes go to an outbox on the device as commands with IDs made there (TypeIDs) and idempotency
 keys, which the API already honors; sync pulls what changed since a cursor, deletions included; conflicts are settled
 field by field, the server deciding and the losing edit shown; photos wait and resume; push wakes it.
 

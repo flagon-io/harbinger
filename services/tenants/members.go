@@ -14,10 +14,12 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/flagon-io/harbinger/internal/auth"
+
 	"github.com/flagon-io/harbinger/internal/database"
 	"github.com/flagon-io/harbinger/internal/httpapi"
 	"github.com/flagon-io/harbinger/internal/scope"
 	"github.com/flagon-io/harbinger/internal/securitylog"
+	"github.com/flagon-io/harbinger/internal/typeid"
 	appsclient "github.com/flagon-io/harbinger/services/apps/client"
 	"github.com/flagon-io/harbinger/services/identity/client"
 	"github.com/flagon-io/harbinger/services/tenants/internal/store"
@@ -71,12 +73,12 @@ func (s *Service) registerMembers(api huma.API, tags []string) {
 
 // Member is someone in a workspace, as the API shows them.
 type Member struct {
-	ID        string    `json:"id" format:"uuid" doc:"Their user ID: the member's ID in this workspace's paths." example:"019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9b"`
-	Name      *string   `json:"name" nullable:"true" doc:"Their name, once they've given one." example:"Ada Lovelace"`
-	Email     string    `json:"email" doc:"Their primary address." example:"ada@example.com"`
-	AvatarURL *string   `json:"avatar_url" nullable:"true" format:"uri" doc:"Their picture's URL, or null: none." example:"https://harbingerusercontent.com/avatars/019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9b.webp"`
-	Role      auth.Role `json:"role" enum:"owner,admin,member" doc:"Their role in the workspace." example:"member"`
-	JoinedAt  time.Time `json:"joined_at" doc:"When they joined, in UTC." example:"2026-12-08T09:30:00Z"`
+	ID        typeid.UserID `json:"id" doc:"Their user ID: the member's ID in this workspace's paths."`
+	Name      *string       `json:"name" nullable:"true" doc:"Their name, once they've given one." example:"Ada Lovelace"`
+	Email     string        `json:"email" doc:"Their primary address." example:"ada@example.com"`
+	AvatarURL *string       `json:"avatar_url" nullable:"true" format:"uri" doc:"Their picture's URL, or null: none." example:"https://harbingerusercontent.com/avatars/avatar_01kc54x3swfmn9p7jcbnq7z2mv.webp"`
+	Role      auth.Role     `json:"role" enum:"owner,admin,member" doc:"Their role in the workspace." example:"member"`
+	JoinedAt  time.Time     `json:"joined_at" doc:"When they joined, in UTC." example:"2026-12-08T09:30:00Z"`
 }
 
 type listMembersInput struct {
@@ -92,7 +94,7 @@ type listMembersOutput struct {
 // MemberPath is the path of an operation on one member: exported, so Huma reads it where it is embedded.
 type MemberPath struct {
 	httpapi.InWorkspace
-	MemberID string `path:"memberId" format:"uuid" doc:"The member's user ID." example:"019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9b"`
+	MemberID typeid.UserID `path:"memberId" doc:"The member's user ID."`
 }
 
 type updateMemberInput struct {
@@ -242,9 +244,9 @@ func (s *Service) deleteMember(ctx context.Context, in *MemberPath) (*struct{}, 
 		if s.apps == nil {
 			return errors.New("tenants: no apps client to tell of a departure (WithApps)")
 		}
-		d := appsclient.Departure{User: target, Workspace: caller.Workspace, By: user}
+		d := appsclient.Departure{User: typeid.UserID(target), Workspace: typeid.WorkspaceID(caller.Workspace), By: typeid.UserID(user)}
 		if p.AsWorkspace() {
-			d.ByWorkspaceAccessToken = p.CredentialID
+			d.ByWorkspaceAccessToken = typeid.WorkspaceAccessTokenID(p.CredentialID)
 		}
 		if err := s.apps.Depart(ctx, d); err != nil {
 			return err
@@ -271,11 +273,7 @@ func (s *Service) memberRequest(ctx context.Context, in *MemberPath) (p auth.Pri
 	if !ok || !inWorkspace {
 		return p, m, target, errSignIn
 	}
-	target, err = uuid.Parse(in.MemberID)
-	if err != nil {
-		return p, m, target, errNoMember
-	}
-	return p, m, target, nil
+	return p, m, in.MemberID.UUID(), nil
 }
 
 // actingRole is the role the caller acts with, read under the memberships' lock: a person's own, as it is now, or, for
@@ -340,7 +338,7 @@ func (s *Service) peopleByID(ctx context.Context, ids []uuid.UUID) (map[uuid.UUI
 // toMember is a membership as the API shows it, with what identity says of the person.
 func toMember(user uuid.UUID, role string, joined time.Time, people map[uuid.UUID]client.Person) Member {
 	p := people[user]
-	return Member{ID: user.String(), Name: p.Name, Email: p.Email, AvatarURL: p.AvatarURL, Role: auth.Role(role),
+	return Member{ID: typeid.UserID(user), Name: p.Name, Email: p.Email, AvatarURL: p.AvatarURL, Role: auth.Role(role),
 		JoinedAt: joined.UTC()}
 }
 

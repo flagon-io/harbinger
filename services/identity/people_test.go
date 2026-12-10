@@ -23,7 +23,7 @@ func TestTheClientFindsPeople(t *testing.T) {
 	if rec, _ := a.addEmail(ada.Token, address("ada-waiting"), nil); rec.Code != http.StatusCreated {
 		t.Fatalf("adding an address: %d %s", rec.Code, rec.Body)
 	}
-	adaID, beaID, nobody := uuid.MustParse(ada.User.ID), uuid.MustParse(bea.User.ID), uuid.NewV7()
+	adaID, beaID, nobody := ada.User.ID.UUID(), bea.User.ID.UUID(), uuid.NewV7()
 
 	keys := servicetoken.Ephemeral()
 	srv := rpctest.Server(t, keys.Verifier, map[string]http.Handler{"identity": a.svc.Internal()})

@@ -19,6 +19,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/database"
 	"github.com/flagon-io/harbinger/internal/httpapi"
 	"github.com/flagon-io/harbinger/internal/securitylog"
+	"github.com/flagon-io/harbinger/internal/typeid"
 	"github.com/flagon-io/harbinger/services/apps/internal/store"
 )
 
@@ -96,47 +97,47 @@ func (s *Service) registerAuthorizedApps(api huma.API) {
 
 // GrantedApp is the app an authorization is for, as Settings names it.
 type GrantedApp struct {
-	ID       string `json:"id" format:"uuid" doc:"The app's ID." example:"019b0a4e-0000-7000-8000-00000000a001"`
-	Name     string `json:"name" doc:"The app's name, as its manifest or metadata document says: its own claim, unless verified." example:"Acme Supply Assistant"`
-	ClientID string `json:"client_id" doc:"Its OAuth client's ID: a registered client's, or the URL of its metadata document." example:"https://agent.example.com/oauth/client-metadata.json"`
-	Host     string `json:"host" doc:"The client_id's hostname, when it's a URL, or empty: who publishes it." example:"agent.example.com"`
-	Verified bool   `json:"verified" doc:"Whether we've verified who publishes it." example:"false"`
-	Source   string `json:"source" enum:"first_party,metadata_document,registered" doc:"How we know it: ours, from its metadata document, or registered by its developer." example:"metadata_document"`
+	ID       typeid.AppID `json:"id" doc:"The app's ID."`
+	Name     string       `json:"name" doc:"The app's name, as its manifest or metadata document says: its own claim, unless verified." example:"Acme Supply Assistant"`
+	ClientID string       `json:"client_id" doc:"Its OAuth client's ID: a registered client's, or the URL of its metadata document." example:"https://agent.example.com/oauth/client-metadata.json"`
+	Host     string       `json:"host" doc:"The client_id's hostname, when it's a URL, or empty: who publishes it." example:"agent.example.com"`
+	Verified bool         `json:"verified" doc:"Whether we've verified who publishes it." example:"false"`
+	Source   string       `json:"source" enum:"first_party,metadata_document,registered" doc:"How we know it: ours, from its metadata document, or registered by its developer." example:"metadata_document"`
 }
 
 // AuthorizedApp is an app a person has authorized to act as them, as they see it.
 type AuthorizedApp struct {
-	ID            string     `json:"id" format:"uuid" doc:"The authorization's ID, a UUIDv7." example:"019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9d"`
-	App           GrantedApp `json:"app" doc:"The app."`
-	Scopes        []string   `json:"scopes" nullable:"false" doc:"What it may do as you (GET /scopes)." example:"[\"user:read\",\"workspaces:read\"]"`
-	WorkspaceMode string     `json:"workspace_mode" enum:"all,selected" doc:"Whether it reaches every workspace of yours, now and later (all), or those in workspaces (selected)." example:"selected"`
-	Workspaces    []string   `json:"workspaces" nullable:"false" doc:"The workspaces it reaches, by ID, when selected; otherwise empty. Only while you're in each." example:"[\"019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9b\"]"`
-	CreatedAt     time.Time  `json:"created_at" doc:"When you first authorized it, in UTC." example:"2026-12-08T09:30:00Z"`
-	LastUsedAt    *time.Time `json:"last_used_at" nullable:"true" doc:"When it last acted as you, to the minute, in UTC, or null: never." example:"2026-12-08T10:45:00Z"`
+	ID            typeid.AuthorizationID `json:"id" doc:"The authorization's ID."`
+	App           GrantedApp             `json:"app" doc:"The app."`
+	Scopes        []string               `json:"scopes" nullable:"false" doc:"What it may do as you (GET /scopes)." example:"[\"user:read\",\"workspaces:read\"]"`
+	WorkspaceMode string                 `json:"workspace_mode" enum:"all,selected" doc:"Whether it reaches every workspace of yours, now and later (all), or those in workspaces (selected)." example:"selected"`
+	Workspaces    []typeid.WorkspaceID   `json:"workspaces" nullable:"false" doc:"The workspaces it reaches, by ID, when selected; otherwise empty. Only while you're in each."`
+	CreatedAt     time.Time              `json:"created_at" doc:"When you first authorized it, in UTC." example:"2026-12-08T09:30:00Z"`
+	LastUsedAt    *time.Time             `json:"last_used_at" nullable:"true" doc:"When it last acted as you, to the minute, in UTC, or null: never." example:"2026-12-08T10:45:00Z"`
 }
 
 // AuthorizingMember is the member who authorized an app, as their workspace's other members see them.
 type AuthorizingMember struct {
-	ID        string  `json:"id" format:"uuid" doc:"The member's user ID." example:"019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9e"`
-	Name      *string `json:"name" nullable:"true" doc:"Their name, or null until they give one." example:"Ada Lovelace"`
-	Email     string  `json:"email" doc:"Their primary address." example:"ada@example.com"`
-	AvatarURL *string `json:"avatar_url" nullable:"true" doc:"Their avatar's URL, or null." example:"https://api.useharbinger.com/avatars/019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9e"`
+	ID        typeid.UserID `json:"id" doc:"The member's user ID."`
+	Name      *string       `json:"name" nullable:"true" doc:"Their name, or null until they give one." example:"Ada Lovelace"`
+	Email     string        `json:"email" doc:"Their primary address." example:"ada@example.com"`
+	AvatarURL *string       `json:"avatar_url" nullable:"true" doc:"Their avatar's URL, or null." example:"https://api.useharbinger.com/avatars/avatar_01kc54x3swfmn9p7jcbnq7z2my"`
 }
 
 // WorkspaceAuthorizedApp is a member's authorization of an app that reaches a workspace, as its owners and admins see
 // it.
 type WorkspaceAuthorizedApp struct {
-	ID            string            `json:"id" format:"uuid" doc:"The authorization's ID, a UUIDv7." example:"019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9d"`
-	App           GrantedApp        `json:"app" doc:"The app."`
-	Member        AuthorizingMember `json:"member" doc:"Who authorized it, to act as them."`
-	Scopes        []string          `json:"scopes" nullable:"false" doc:"What it may do as them (GET /scopes)." example:"[\"user:read\",\"workspaces:read\"]"`
-	WorkspaceMode string            `json:"workspace_mode" enum:"all,selected" doc:"Whether it reaches every workspace of theirs, this one included (all), or this one among those they picked (selected)." example:"selected"`
-	CreatedAt     time.Time         `json:"created_at" doc:"When they first authorized it, in UTC." example:"2026-12-08T09:30:00Z"`
-	LastUsedAt    *time.Time        `json:"last_used_at" nullable:"true" doc:"When it last acted as them, in any workspace, to the minute, in UTC, or null: never." example:"2026-12-08T10:45:00Z"`
+	ID            typeid.AuthorizationID `json:"id" doc:"The authorization's ID."`
+	App           GrantedApp             `json:"app" doc:"The app."`
+	Member        AuthorizingMember      `json:"member" doc:"Who authorized it, to act as them."`
+	Scopes        []string               `json:"scopes" nullable:"false" doc:"What it may do as them (GET /scopes)." example:"[\"user:read\",\"workspaces:read\"]"`
+	WorkspaceMode string                 `json:"workspace_mode" enum:"all,selected" doc:"Whether it reaches every workspace of theirs, this one included (all), or this one among those they picked (selected)." example:"selected"`
+	CreatedAt     time.Time              `json:"created_at" doc:"When they first authorized it, in UTC." example:"2026-12-08T09:30:00Z"`
+	LastUsedAt    *time.Time             `json:"last_used_at" nullable:"true" doc:"When it last acted as them, in any workspace, to the minute, in UTC, or null: never." example:"2026-12-08T10:45:00Z"`
 }
 
 type authorizedAppPath struct {
-	ID string `path:"authorizedAppId" doc:"The authorization's ID." example:"019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9d"`
+	ID typeid.AuthorizationID `path:"authorizedAppId" doc:"The authorization's ID."`
 }
 
 type listAuthorizedAppsInput struct {
@@ -154,10 +155,10 @@ type authorizedAppOutput struct {
 }
 
 type narrowAuthorizedAppInput struct {
-	ID   string `path:"authorizedAppId" doc:"The authorization's ID." example:"019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9d"`
+	ID   typeid.AuthorizationID `path:"authorizedAppId" doc:"The authorization's ID."`
 	Body struct {
-		Scopes     []string `json:"scopes,omitempty" required:"false" minItems:"1" maxItems:"50" uniqueItems:"true" doc:"The scopes it keeps: some of those it holds. Leave it out to keep them all." example:"[\"user:read\"]"`
-		Workspaces []string `json:"workspaces,omitempty" required:"false" minItems:"1" maxItems:"100" uniqueItems:"true" doc:"The workspaces it keeps reaching, by ID: some of those it reaches, or, when it reaches every workspace of yours, some of yours. Leave it out to keep them." example:"[\"019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9b\"]"`
+		Scopes     []string             `json:"scopes,omitempty" required:"false" minItems:"1" maxItems:"50" uniqueItems:"true" doc:"The scopes it keeps: some of those it holds. Leave it out to keep them all." example:"[\"user:read\"]"`
+		Workspaces []typeid.WorkspaceID `json:"workspaces,omitempty" required:"false" minItems:"1" maxItems:"100" uniqueItems:"true" doc:"The workspaces it keeps reaching, by ID: some of those it reaches, or, when it reaches every workspace of yours, some of yours. Leave it out to keep them."`
 	}
 }
 
@@ -173,7 +174,7 @@ type workspaceAuthorizedAppsOutput struct {
 
 type workspaceAuthorizedAppInput struct {
 	httpapi.InWorkspace
-	ID string `path:"authorizedAppId" doc:"The authorization's ID." example:"019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9d"`
+	ID typeid.AuthorizationID `path:"authorizedAppId" doc:"The authorization's ID."`
 }
 
 var errNoAuthorizedApp = huma.Error404NotFound("There's no such authorized app.")
@@ -227,12 +228,9 @@ func (s *Service) listAuthorizedApps(ctx context.Context, in *listAuthorizedApps
 
 func (s *Service) getAuthorizedApp(ctx context.Context, in *authorizedAppPath) (*authorizedAppOutput, error) {
 	p, _ := auth.PrincipalFrom(ctx)
-	id, err := uuid.Parse(in.ID)
-	if err != nil {
-		return nil, errNoAuthorizedApp
-	}
+	id := in.ID.UUID()
 	var row store.AuthorizedAppRow
-	err = database.AsUser(ctx, s.pool, p.User, func(tx pgx.Tx) (err error) {
+	err := database.AsUser(ctx, s.pool, p.User, func(tx pgx.Tx) (err error) {
 		row, err = store.New(tx).AuthorizedApp(ctx, id)
 		return err
 	})
@@ -251,20 +249,14 @@ func (s *Service) getAuthorizedApp(ctx context.Context, in *authorizedAppPath) (
 func (s *Service) narrowAuthorizedApp(ctx context.Context, in *narrowAuthorizedAppInput) (*authorizedAppOutput,
 	error) {
 	p, _ := auth.PrincipalFrom(ctx)
-	id, err := uuid.Parse(in.ID)
-	if err != nil {
-		return nil, errNoAuthorizedApp
-	}
+	id := in.ID.UUID()
 	b := in.Body
 	if b.Scopes == nil && b.Workspaces == nil {
 		return nil, invalid("body", "give the scopes or the workspaces it keeps, or both")
 	}
 	var kept, theirs []uuid.UUID
-	for i, w := range b.Workspaces {
-		ws, err := uuid.Parse(w)
-		if err != nil {
-			return nil, invalid("body.workspaces["+strconv.Itoa(i)+"]", "isn't a workspace's ID")
-		}
+	for _, w := range b.Workspaces {
+		ws := w.UUID()
 		kept = append(kept, ws)
 	}
 	if b.Workspaces != nil {
@@ -273,13 +265,14 @@ func (s *Service) narrowAuthorizedApp(ctx context.Context, in *narrowAuthorizedA
 		if err := s.checkMemberships(ctx, p.User, kept); err != nil {
 			return nil, err
 		}
+		var err error
 		if theirs, err = s.members.UserWorkspaces(ctx, p.User); err != nil {
 			return nil, err
 		}
 	}
 
 	var out store.AuthorizedAppRow
-	err = database.AsUser(ctx, s.pool, p.User, func(tx pgx.Tx) error {
+	err := database.AsUser(ctx, s.pool, p.User, func(tx pgx.Tx) error {
 		q := store.New(tx)
 		g, err := q.LockAuthorizationByID(ctx, id)
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -372,10 +365,7 @@ func (s *Service) narrowAuthorizedApp(ctx context.Context, in *narrowAuthorizedA
 // entries: the person's, and each workspace's it reached. Idempotent, as revoking a personal access token is.
 func (s *Service) revokeAuthorizedApp(ctx context.Context, in *authorizedAppPath) (*struct{}, error) {
 	p, _ := auth.PrincipalFrom(ctx)
-	id, err := uuid.Parse(in.ID)
-	if err != nil {
-		return nil, nil //nolint:nilerr // not an ID: no grant of theirs to revoke, so 204 all the same
-	}
+	id := in.ID.UUID()
 	return nil, database.AsUser(ctx, s.pool, p.User, func(tx pgx.Tx) error {
 		q := store.New(tx)
 		g, err := q.LockAuthorizationByID(ctx, id)
@@ -452,9 +442,9 @@ func (s *Service) listWorkspaceAuthorizedApps(ctx context.Context, in *workspace
 	out := make([]WorkspaceAuthorizedApp, 0, len(rows))
 	for _, r := range rows {
 		who := people[r.UserID]
-		out = append(out, WorkspaceAuthorizedApp{ID: r.ID.String(),
+		out = append(out, WorkspaceAuthorizedApp{ID: typeid.AuthorizationID(r.ID),
 			App: grantedApp(r.AppID, r.Name, r.ClientID, r.Verified, r.Source),
-			Member: AuthorizingMember{ID: r.UserID.String(), Name: who.Name, Email: who.Email,
+			Member: AuthorizingMember{ID: typeid.UserID(r.UserID), Name: who.Name, Email: who.Email,
 				AvatarURL: who.AvatarURL},
 			Scopes: r.Scopes, WorkspaceMode: r.WorkspaceMode, CreatedAt: r.CreatedAt.UTC(),
 			LastUsedAt: utc(r.LastUsedAt)})
@@ -472,10 +462,7 @@ func (s *Service) removeWorkspaceAuthorizedApp(ctx context.Context, in *workspac
 	if err != nil {
 		return nil, err
 	}
-	id, err := uuid.Parse(in.ID)
-	if err != nil {
-		return nil, errNoAuthorizedApp
-	}
+	id := in.ID.UUID()
 	var g store.WorkspaceAuthorizedAppRow
 	name, err := s.inWorkspace(ctx, m.Workspace, func(q *store.Queries) (err error) {
 		g, err = q.WorkspaceAuthorizedApp(ctx, id)
@@ -584,7 +571,7 @@ func (s *Service) inWorkspace(ctx context.Context, workspace uuid.UUID, fn func(
 	}
 	members := make([]string, 0, len(roster.Members))
 	for _, u := range roster.Members {
-		members = append(members, u.String())
+		members = append(members, u.UUID().String())
 	}
 	return roster.Name, database.InTenant(ctx, s.pool, workspace, func(tx pgx.Tx) error {
 		q := store.New(tx)
@@ -623,23 +610,23 @@ func (s *Service) tellRemoved(ctx context.Context, user, client uuid.UUID, works
 }
 
 func toAuthorizedApp(r store.AuthorizedAppRow) AuthorizedApp {
-	workspaces := make([]string, 0, len(r.Workspaces))
+	workspaces := make([]typeid.WorkspaceID, 0, len(r.Workspaces))
 	for _, w := range r.Workspaces {
 		if r.WorkspaceMode == "selected" { // a grant to every workspace may keep rows from before: they say nothing
-			workspaces = append(workspaces, w.String())
+			workspaces = append(workspaces, typeid.WorkspaceID(w))
 		}
 	}
 	scopes := r.Scopes
 	if scopes == nil {
 		scopes = []string{}
 	}
-	return AuthorizedApp{ID: r.ID.String(), App: grantedApp(r.AppID, r.Name, r.ClientID, r.Verified, r.Source),
+	return AuthorizedApp{ID: typeid.AuthorizationID(r.ID), App: grantedApp(r.AppID, r.Name, r.ClientID, r.Verified, r.Source),
 		Scopes: scopes, WorkspaceMode: r.WorkspaceMode, Workspaces: workspaces, CreatedAt: r.CreatedAt.UTC(),
 		LastUsedAt: utc(r.LastUsedAt)}
 }
 
 func grantedApp(id uuid.UUID, name, clientID string, verified bool, source string) GrantedApp {
-	a := GrantedApp{ID: id.String(), Name: name, ClientID: clientID, Verified: verified, Source: source}
+	a := GrantedApp{ID: typeid.AppID(id), Name: name, ClientID: clientID, Verified: verified, Source: source}
 	if u, err := url.Parse(clientID); err == nil && metadataURL(clientID) {
 		a.Host = u.Hostname()
 	}

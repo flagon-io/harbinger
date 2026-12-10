@@ -5,7 +5,9 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"uuid"
 
+	"github.com/flagon-io/harbinger/internal/typeid"
 	"github.com/flagon-io/harbinger/services/identity"
 )
 
@@ -53,7 +55,7 @@ func TestSessionsAreTheirOwners(t *testing.T) {
 			rec.Header().Get("Cache-Control"), rec.Body)
 	}
 	current := a.currentSession(byCode.Token)
-	if current.ID == "" || current.Method != "email_code" || !current.IsCurrent || current.CreatedAt.IsZero() ||
+	if current.ID.IsZero() || current.Method != "email_code" || !current.IsCurrent || current.CreatedAt.IsZero() ||
 		!current.ExpiresAt.After(current.CreatedAt) {
 		t.Errorf("the current session: %+v", current)
 	}
@@ -88,14 +90,14 @@ func TestEndASession(t *testing.T) {
 	_, bobs := a.signIn(bob, a.inbox.code(t, bob))
 	thereID, bobsID := a.currentSession(there.Token).ID, a.currentSession(bobs.Token).ID
 
-	if rec := a.do(here.Token, http.MethodDelete, "/sessions/"+bobsID, ""); rec.Code != http.StatusNoContent {
+	if rec := a.do(here.Token, http.MethodDelete, "/sessions/"+bobsID.String(), ""); rec.Code != http.StatusNoContent {
 		t.Errorf("ending bob's session as ada: %d %s, want 204", rec.Code, rec.Body)
 	}
 	if rec := a.do(bobs.Token, http.MethodGet, "/users/me", ""); rec.Code != http.StatusOK {
 		t.Errorf("bob, after ada tried to end his session: %d, want 200", rec.Code)
 	}
 	for range 2 {
-		if rec := a.do(here.Token, http.MethodDelete, "/sessions/"+thereID, ""); rec.Code != http.StatusNoContent ||
+		if rec := a.do(here.Token, http.MethodDelete, "/sessions/"+thereID.String(), ""); rec.Code != http.StatusNoContent ||
 			rec.Header().Get("Cache-Control") != "no-store" {
 			t.Errorf("ending ada's other session: %d %s", rec.Code, rec.Body)
 		}
@@ -103,7 +105,7 @@ func TestEndASession(t *testing.T) {
 	if rec := a.do(there.Token, http.MethodGet, "/users/me", ""); rec.Code != http.StatusUnauthorized {
 		t.Errorf("the session ended: %d, want 401", rec.Code)
 	}
-	if rec := a.do(here.Token, http.MethodDelete, "/sessions/not-an-id", ""); rec.Code != http.StatusNoContent {
+	if rec := a.do(here.Token, http.MethodDelete, "/sessions/"+typeid.SessionID(uuid.NewV7()).String(), ""); rec.Code != http.StatusNoContent {
 		t.Errorf("ending a session that isn't one: %d %s, want 204", rec.Code, rec.Body)
 	}
 	if list := a.sessions(here.Token); len(list) != 1 || !list[0].IsCurrent {
@@ -175,7 +177,7 @@ func TestSessionsArePaged(t *testing.T) {
 			t.Fatalf("GET %s: %d %s", path, rec.Code, rec.Body)
 		}
 		for _, s := range page {
-			walked = append(walked, s.ID)
+			walked = append(walked, s.ID.String())
 		}
 		path = ""
 		if link := rec.Header().Get("Link"); link != "" {
@@ -187,7 +189,7 @@ func TestSessionsArePaged(t *testing.T) {
 		t.Fatalf("walked %d sessions, want %d", len(walked), len(all))
 	}
 	for i, s := range all {
-		if walked[i] != s.ID {
+		if walked[i] != s.ID.String() {
 			t.Errorf("session %d: %s, want %s, the newest first", i, walked[i], s.ID)
 		}
 	}

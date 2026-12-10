@@ -21,6 +21,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/scope"
 	"github.com/flagon-io/harbinger/internal/server"
 	"github.com/flagon-io/harbinger/internal/servicetoken"
+	"github.com/flagon-io/harbinger/internal/typeid"
 	appsclient "github.com/flagon-io/harbinger/services/apps/client"
 )
 
@@ -97,8 +98,8 @@ func TestTheEdgeProvesAccessTokens(t *testing.T) {
 	api, form := tokenFor(code, "")
 	for path, want := range map[string]int{
 		"/probes": 200,
-		"/workspaces/" + acme.String() + "/probes":   200,
-		"/workspaces/" + globex.String() + "/probes": 404,
+		"/workspaces/" + typeid.WorkspaceID(acme).String() + "/probes":   200,
+		"/workspaces/" + typeid.WorkspaceID(globex).String() + "/probes": 404,
 	} {
 		if rec := get(api, path); rec.Code != want {
 			t.Errorf("the API token at %s: %d %s, want %d", path, rec.Code, rec.Body, want)

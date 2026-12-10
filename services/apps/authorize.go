@@ -9,7 +9,6 @@ import (
 	"net/url"
 	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 	"uuid"
@@ -23,6 +22,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/httpapi"
 	"github.com/flagon-io/harbinger/internal/scope"
 	"github.com/flagon-io/harbinger/internal/securitylog"
+	"github.com/flagon-io/harbinger/internal/typeid"
 	"github.com/flagon-io/harbinger/services/apps/internal/manifest"
 	"github.com/flagon-io/harbinger/services/apps/internal/store"
 )
@@ -104,19 +104,19 @@ type ConsentScope struct {
 
 // ConsentGrant is the person's grant to the client so far.
 type ConsentGrant struct {
-	WorkspaceMode string   `json:"workspace_mode" enum:"all,selected" doc:"Whether it reaches every workspace of the person's, or those listed." example:"selected"`
-	Workspaces    []string `json:"workspaces" doc:"The workspaces it reaches, by ID, when selected; otherwise empty." example:"[\"019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9b\"]"`
+	WorkspaceMode string               `json:"workspace_mode" enum:"all,selected" doc:"Whether it reaches every workspace of the person's, or those listed." example:"selected"`
+	Workspaces    []typeid.WorkspaceID `json:"workspaces" doc:"The workspaces it reaches, by ID, when selected; otherwise empty."`
 }
 
 // AuthorizationRequest is an authorization request kept for consent, or, refused, only where to send the browser.
 type AuthorizationRequest struct {
-	ID         *string        `json:"id" doc:"The request's ID, to decide it by; null when refused." example:"019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9c"`
-	RedirectTo *string        `json:"redirect_to" doc:"When refused: the client's redirect URI with the error, state and iss, to send the browser to. Otherwise null." example:"http://127.0.0.1:53682/callback?error=invalid_scope&iss=https%3A%2F%2Fapi.useharbinger.com"`
-	Client     *ConsentClient `json:"client" doc:"The client; null when refused."`
-	Scopes     []ConsentScope `json:"scopes" doc:"The scopes asked for; empty when refused."`
-	Resource   *string        `json:"resource" doc:"What the token will be for: the API's URL, or its MCP server's; null when refused." example:"https://mcp.useharbinger.com"`
-	Grant      *ConsentGrant  `json:"grant" doc:"The person's grant to the client so far; null when there's none, or refused."`
-	ExpiresAt  *time.Time     `json:"expires_at" doc:"When the request stops being decidable, in UTC; null when refused." example:"2026-12-08T09:40:00Z"`
+	ID         *typeid.AuthorizationRequestID `json:"id" doc:"The request's ID, to decide it by; null when refused."`
+	RedirectTo *string                        `json:"redirect_to" doc:"When refused: the client's redirect URI with the error, state and iss, to send the browser to. Otherwise null." example:"http://127.0.0.1:53682/callback?error=invalid_scope&iss=https%3A%2F%2Fapi.useharbinger.com"`
+	Client     *ConsentClient                 `json:"client" doc:"The client; null when refused."`
+	Scopes     []ConsentScope                 `json:"scopes" doc:"The scopes asked for; empty when refused."`
+	Resource   *string                        `json:"resource" doc:"What the token will be for: the API's URL, or its MCP server's; null when refused." example:"https://mcp.useharbinger.com"`
+	Grant      *ConsentGrant                  `json:"grant" doc:"The person's grant to the client so far; null when there's none, or refused."`
+	ExpiresAt  *time.Time                     `json:"expires_at" doc:"When the request stops being decidable, in UTC; null when refused." example:"2026-12-08T09:40:00Z"`
 }
 
 type authorizationRequestOutput struct {
@@ -174,7 +174,7 @@ func (s *Service) createAuthorizationRequest(ctx context.Context, in *createAuth
 		if err != nil {
 			return err
 		}
-		id, expires, res := row.ID.String(), row.ExpiresAt.UTC(), s.resourceURL(resource)
+		id, expires, res := typeid.AuthorizationRequestID(row.ID), row.ExpiresAt.UTC(), s.resourceURL(resource)
 		out.ID, out.ExpiresAt, out.Resource = &id, &expires, &res
 		g, workspaces, err := liveGrant(ctx, q, p.User, c.ID)
 		if g == nil || err != nil {
@@ -182,9 +182,9 @@ func (s *Service) createAuthorizationRequest(ctx context.Context, in *createAuth
 			return err
 		}
 		out.Scopes = consentScopes(scopes, g.Scopes)
-		out.Grant = &ConsentGrant{WorkspaceMode: g.WorkspaceMode, Workspaces: make([]string, 0, len(workspaces))}
+		out.Grant = &ConsentGrant{WorkspaceMode: g.WorkspaceMode, Workspaces: make([]typeid.WorkspaceID, 0, len(workspaces))}
 		for _, w := range workspaces {
-			out.Grant.Workspaces = append(out.Grant.Workspaces, w.String())
+			out.Grant.Workspaces = append(out.Grant.Workspaces, typeid.WorkspaceID(w))
 		}
 		return nil
 	})
@@ -195,11 +195,11 @@ func (s *Service) createAuthorizationRequest(ctx context.Context, in *createAuth
 }
 
 type decideInput struct {
-	ID   string `path:"authorizationRequestId" format:"uuid" doc:"The request's ID." example:"019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9c"`
+	ID   typeid.AuthorizationRequestID `path:"authorizationRequestId" doc:"The request's ID."`
 	Body struct {
-		Decision      string   `json:"decision" enum:"approve,deny" doc:"The person's answer." example:"approve"`
-		WorkspaceMode string   `json:"workspace_mode,omitempty" enum:"all,selected" doc:"Approving: every workspace of the person's, now and later, or those listed, added to any the grant reaches." example:"selected"`
-		Workspaces    []string `json:"workspaces,omitempty" maxItems:"100" doc:"Approving, selected: the workspaces picked, by ID." example:"[\"019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9b\"]"`
+		Decision      string               `json:"decision" enum:"approve,deny" doc:"The person's answer." example:"approve"`
+		WorkspaceMode string               `json:"workspace_mode,omitempty" enum:"all,selected" doc:"Approving: every workspace of the person's, now and later, or those listed, added to any the grant reaches." example:"selected"`
+		Workspaces    []typeid.WorkspaceID `json:"workspaces,omitempty" maxItems:"100" doc:"Approving, selected: the workspaces picked, by ID."`
 	}
 }
 
@@ -212,17 +212,11 @@ type decisionOutput struct{ Body Decision }
 
 func (s *Service) decideAuthorizationRequest(ctx context.Context, in *decideInput) (*decisionOutput, error) {
 	p, _ := auth.PrincipalFrom(ctx)
-	id, err := uuid.Parse(in.ID)
-	if err != nil {
-		return nil, noRequest()
-	}
+	id := in.ID.UUID()
 	approve := in.Body.Decision == "approve"
 	var picked []uuid.UUID
-	for i, w := range in.Body.Workspaces {
-		ws, err := uuid.Parse(w)
-		if err != nil {
-			return nil, invalid("body.workspaces["+strconv.Itoa(i)+"]", "isn't a workspace's ID")
-		}
+	for _, w := range in.Body.Workspaces {
+		ws := w.UUID()
 		if !slices.Contains(picked, ws) {
 			picked = append(picked, ws)
 		}
@@ -240,7 +234,7 @@ func (s *Service) decideAuthorizationRequest(ctx context.Context, in *decideInpu
 	var client uuid.UUID
 	var action string
 	var scopes []string
-	err = database.AsUser(ctx, s.pool, p.User, func(tx pgx.Tx) error {
+	err := database.AsUser(ctx, s.pool, p.User, func(tx pgx.Tx) error {
 		q := store.New(tx)
 		req, err := q.LockAuthorizationRequest(ctx, id)
 		if errors.Is(err, pgx.ErrNoRows) {

@@ -2,6 +2,8 @@
 
 import { redirect } from "next/navigation";
 
+import { idPrefixes, isTypeId } from "@harbinger/config/typeid";
+
 import { api } from "@/lib/api";
 import { navigable } from "@/lib/authorize";
 import type { DecisionBody } from "@/lib/consent";
@@ -14,8 +16,6 @@ import type { ActionResult } from "@/app/(account)/settings/_settings/action-res
 /** Where to send the browser with the person's answer, or what went wrong: stepUp when it needs a recent sign-in. */
 export type DecideResult = { ok: true; redirectTo: string } | (ActionResult & { ok: false });
 
-const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
 /**
  * Approves or denies one of the person's authorization requests (POST /authorization-requests/{id}/decisions), and
  * answers where the browser goes: the client's redirect URI, with a code or the refusal. The page navigates there
@@ -25,7 +25,7 @@ const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
  * which asks afresh.
  */
 export async function decide(id: string, body: DecisionBody, returnTo: string): Promise<DecideResult> {
-  if (!uuid.test(id)) {
+  if (!isTypeId(idPrefixes.authorizationRequest, id)) {
     return { ok: false, message: "There's no such authorization request. Start again from the app." };
   }
   const sent: DecisionBody =

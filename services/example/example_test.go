@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/flagon-io/harbinger/internal/auth"
+
 	"github.com/flagon-io/harbinger/internal/config"
 	"github.com/flagon-io/harbinger/internal/credential"
 	"github.com/flagon-io/harbinger/internal/database"
@@ -23,6 +24,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/migrate"
 	"github.com/flagon-io/harbinger/internal/server"
 	"github.com/flagon-io/harbinger/internal/tenancy"
+	"github.com/flagon-io/harbinger/internal/typeid"
 	"github.com/flagon-io/harbinger/services/example"
 )
 
@@ -80,14 +82,14 @@ func (a *api) create(tenant uuid.UUID, body string) example.Note {
 	}
 	var n example.Note
 	decode(a.t, rec, &n)
-	if loc, want := rec.Header().Get("Location"), workspace(tenant)+"/notes/"+n.ID; loc != want {
+	if loc, want := rec.Header().Get("Location"), workspace(tenant)+"/notes/"+n.ID.String(); loc != want {
 		a.t.Errorf("Location %q, want %s", loc, want)
 	}
 	return n
 }
 
 // workspace is the path of the workspace whose ID is the tenant's.
-func workspace(tenant uuid.UUID) string { return "/workspaces/" + tenant.String() }
+func workspace(tenant uuid.UUID) string { return "/workspaces/" + typeid.WorkspaceID(tenant).String() }
 
 func TestNotes(t *testing.T) {
 	t.Parallel()
@@ -100,7 +102,7 @@ func TestNotes(t *testing.T) {
 		t.Errorf("created %+v", first)
 	}
 
-	rec := a.do(tenant, http.MethodGet, "/notes/"+first.ID, "")
+	rec := a.do(tenant, http.MethodGet, "/notes/"+first.ID.String(), "")
 	var got example.Note
 	decode(t, rec, &got)
 	if rec.Code != http.StatusOK || got != first {
@@ -114,13 +116,13 @@ func TestNotes(t *testing.T) {
 		t.Errorf("list %+v", list)
 	}
 
-	if rec := a.do(tenant, http.MethodDelete, "/notes/"+first.ID, ""); rec.Code != http.StatusNoContent {
+	if rec := a.do(tenant, http.MethodDelete, "/notes/"+first.ID.String(), ""); rec.Code != http.StatusNoContent {
 		t.Errorf("DELETE: %d", rec.Code)
 	}
-	if rec := a.do(tenant, http.MethodGet, "/notes/"+first.ID, ""); rec.Code != http.StatusNotFound {
+	if rec := a.do(tenant, http.MethodGet, "/notes/"+first.ID.String(), ""); rec.Code != http.StatusNotFound {
 		t.Errorf("GET after DELETE: %d", rec.Code)
 	}
-	if rec := a.do(tenant, http.MethodDelete, "/notes/"+first.ID, ""); rec.Code != http.StatusNoContent {
+	if rec := a.do(tenant, http.MethodDelete, "/notes/"+first.ID.String(), ""); rec.Code != http.StatusNoContent {
 		t.Errorf("DELETE again: %d, want 204: deleting is idempotent", rec.Code)
 	}
 }
@@ -134,8 +136,8 @@ func TestAnotherTenantsNotesAreNotFound(t *testing.T) {
 	note := a.create(owner, "mine")
 
 	for method, status := range map[string]int{http.MethodGet: http.StatusNotFound, http.MethodDelete: http.StatusNoContent} {
-		missing := a.do(other, method, "/notes/"+uuid.NewV7().String(), "")
-		rec := a.do(other, method, "/notes/"+note.ID, "")
+		missing := a.do(other, method, "/notes/"+typeid.NoteID(uuid.NewV7()).String(), "")
+		rec := a.do(other, method, "/notes/"+note.ID.String(), "")
 		if rec.Code != status || missing.Code != status || rec.Body.String() != missing.Body.String() {
 			t.Errorf("%s another tenant's note: %d %s, want what a missing note gets: %d %s",
 				method, rec.Code, rec.Body, missing.Code, missing.Body)
@@ -147,7 +149,7 @@ func TestAnotherTenantsNotesAreNotFound(t *testing.T) {
 		t.Errorf("another tenant's list: %+v", list)
 	}
 	// And it's still there for its owner.
-	if rec := a.do(owner, http.MethodGet, "/notes/"+note.ID, ""); rec.Code != http.StatusOK {
+	if rec := a.do(owner, http.MethodGet, "/notes/"+note.ID.String(), ""); rec.Code != http.StatusOK {
 		t.Errorf("the owner's GET: %d", rec.Code)
 	}
 }
@@ -196,10 +198,10 @@ func TestThroughTheEdge(t *testing.T) {
 	rec := send(alice, http.MethodPost, workspace(acme)+"/notes", `{"body":"Gate code is 4412."}`)
 	var note example.Note
 	decode(t, rec, &note)
-	if rec.Code != http.StatusCreated || rec.Header().Get("Location") != workspace(acme)+"/notes/"+note.ID {
+	if rec.Code != http.StatusCreated || rec.Header().Get("Location") != workspace(acme)+"/notes/"+note.ID.String() {
 		t.Fatalf("alice's create: %d %v %s", rec.Code, rec.Header(), rec.Body)
 	}
-	mine := workspace(acme) + "/notes/" + note.ID
+	mine := workspace(acme) + "/notes/" + note.ID.String()
 	if rec := send(alice, http.MethodGet, mine, ""); rec.Code != http.StatusOK {
 		t.Errorf("alice's own note: %d %s", rec.Code, rec.Body)
 	}
@@ -214,9 +216,10 @@ func TestThroughTheEdge(t *testing.T) {
 		{"bob, in her workspace", http.MethodGet, mine, bob, 404},
 		{"bob, listing hers", http.MethodGet, workspace(acme) + "/notes", bob, 404},
 		{"bob, deleting hers", http.MethodDelete, mine, bob, 404},
-		{"bob, her note in his own", http.MethodGet, workspace(globex) + "/notes/" + note.ID, bob, 404},
+		{"bob, her note in his own", http.MethodGet, workspace(globex) + "/notes/" + note.ID.String(), bob, 404},
 		{"alice, no such workspace", http.MethodGet, workspace(uuid.NewV7()) + "/notes", alice, 404},
-		{"alice, not an ID", http.MethodGet, "/workspaces/acme/notes", alice, 404},
+		{"alice, not a workspace ID", http.MethodGet, "/workspaces/acme/notes", alice, 422},
+		{"alice, a note ID for a workspace's", http.MethodGet, "/workspaces/" + note.ID.String() + "/notes", alice, 422},
 	} {
 		if rec := send(tc.user, tc.method, tc.path, `{"body":"x"}`); rec.Code != tc.status {
 			t.Errorf("%s: %s %s: %d %s, want %d", tc.name, tc.method, tc.path, rec.Code, rec.Body, tc.status)
@@ -345,8 +348,8 @@ func TestNoTenantIsUnauthorized(t *testing.T) {
 	for _, r := range []struct{ method, path, body string }{
 		{http.MethodPost, "/notes", `{"body":"x"}`},
 		{http.MethodGet, "/notes", ""},
-		{http.MethodGet, "/notes/" + uuid.NewV7().String(), ""},
-		{http.MethodDelete, "/notes/" + uuid.NewV7().String(), ""},
+		{http.MethodGet, "/notes/" + typeid.NoteID(uuid.NewV7()).String(), ""},
+		{http.MethodDelete, "/notes/" + typeid.NoteID(uuid.NewV7()).String(), ""},
 	} {
 		if rec := a.do(uuid.Nil(), r.method, r.path, r.body); rec.Code != http.StatusUnauthorized {
 			t.Errorf("%s %s without a tenant: %d", r.method, r.path, rec.Code)
@@ -390,8 +393,11 @@ func TestInvalidNotes(t *testing.T) {
 	}
 	// At the limit is fine: it's characters, not bytes.
 	a.create(tenant, strings.Repeat("é", example.MaxBody))
-	// An ID that isn't a UUID names no note.
-	if rec := a.do(tenant, http.MethodGet, "/notes/not-an-id", ""); rec.Code != http.StatusNotFound {
+	// An ID that isn't a note's is refused, never matched against nothing: not an ID, or a workspace's.
+	if rec := a.do(tenant, http.MethodGet, "/notes/"+typeid.WorkspaceID(tenant).String(), ""); rec.Code != http.StatusUnprocessableEntity {
+		t.Errorf("GET /notes/<a workspace ID>: %d", rec.Code)
+	}
+	if rec := a.do(tenant, http.MethodGet, "/notes/not-an-id", ""); rec.Code != http.StatusUnprocessableEntity {
 		t.Errorf("GET /notes/not-an-id: %d", rec.Code)
 	}
 }
@@ -431,7 +437,7 @@ func TestRowLevelSecurityFailsClosed(t *testing.T) {
 		t.Error("inserted a note without a tenant")
 	}
 	err = database.InTenant(t.Context(), a.pool, other, func(tx pgx.Tx) error {
-		return tx.QueryRow(t.Context(), `SELECT count(*) FROM example.notes WHERE id = $1`, note.ID).Scan(&n)
+		return tx.QueryRow(t.Context(), `SELECT count(*) FROM example.notes WHERE id = $1`, note.ID.UUID()).Scan(&n)
 	})
 	if err != nil || n != 0 {
 		t.Errorf("another tenant saw the note: %d (%v)", n, err)

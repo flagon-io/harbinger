@@ -8,6 +8,7 @@ import (
 	"testing"
 	"uuid"
 
+	"github.com/flagon-io/harbinger/internal/typeid"
 	"github.com/flagon-io/harbinger/services/identity"
 )
 
@@ -50,7 +51,7 @@ func TestAddAnAddress(t *testing.T) {
 	work := address("ada-work")
 	rec, added := a.addEmail(ada.Token, " "+work+" ", nil)
 	if rec.Code != http.StatusCreated || added.Email != work || added.VerifiedAt != nil || added.IsPrimary ||
-		rec.Header().Get("Location") != "/users/me/emails/"+added.ID || !strings.Contains(rec.Body.String(),
+		rec.Header().Get("Location") != "/users/me/emails/"+added.ID.String() || !strings.Contains(rec.Body.String(),
 		`"verified_at":null`) {
 		t.Fatalf("adding an address: %d %v %s", rec.Code, rec.Header(), rec.Body)
 	}
@@ -136,7 +137,7 @@ func TestAddingAnAddressIsGuarded(t *testing.T) {
 	t.Parallel()
 	a := newAPI(t)
 	ada := a.person("ada")
-	reader, _ := a.plantToken(ada.User.ID, []string{"user:read"}, nil)
+	reader, _ := a.plantToken(ada.User.ID.String(), []string{"user:read"}, nil)
 	if list := a.emails(reader); len(list) != 1 {
 		t.Errorf("listing by a token holding user:read: %+v", list)
 	}
@@ -145,7 +146,7 @@ func TestAddingAnAddressIsGuarded(t *testing.T) {
 	}
 
 	work := address("ada-work")
-	key := http.Header{"Idempotency-Key": {"add-" + ada.User.ID}}
+	key := http.Header{"Idempotency-Key": {"add-" + ada.User.ID.String()}}
 	first, _ := a.addEmail(ada.Token, work, key)
 	again, _ := a.addEmail(ada.Token, work, key)
 	if first.Code != http.StatusCreated || again.Code != http.StatusCreated ||
@@ -168,19 +169,25 @@ func TestRemoveAnAddress(t *testing.T) {
 	_, work := a.addEmail(ada.Token, address("ada-work"), nil)
 	primary := a.emails(ada.Token)[0]
 
-	if rec := a.do(ada.Token, http.MethodDelete, "/users/me/emails/"+primary.ID, ""); rec.Code != http.StatusConflict {
+	if rec := a.do(ada.Token, http.MethodDelete, "/users/me/emails/"+primary.ID.String(), ""); rec.Code != http.StatusConflict {
 		t.Errorf("removing her primary: %d %s, want 409", rec.Code, rec.Body)
 	}
-	for _, id := range []string{work.ID, primary.ID, "not-an-id", uuid.NewV7().String()} {
+	for _, id := range []string{work.ID.String(), primary.ID.String(), typeid.EmailID(uuid.NewV7()).String()} {
 		if rec := a.do(bob.Token, http.MethodDelete, "/users/me/emails/"+id, ""); rec.Code != http.StatusNoContent {
 			t.Errorf("bob removing %s: %d, want 204", id, rec.Code)
+		}
+	}
+	// What isn't an address's ID is refused: 422.
+	for _, id := range []string{"not-an-id", uuid.NewV7().String(), typeid.UserID(work.ID.UUID()).String()} {
+		if rec := a.do(bob.Token, http.MethodDelete, "/users/me/emails/"+id, ""); rec.Code != http.StatusUnprocessableEntity {
+			t.Errorf("bob removing %s: %d, want 422", id, rec.Code)
 		}
 	}
 	if list := a.emails(ada.Token); len(list) != 2 {
 		t.Fatalf("ada's addresses after bob tried: %+v", list)
 	}
 	for range 2 {
-		if rec := a.do(ada.Token, http.MethodDelete, "/users/me/emails/"+work.ID, ""); rec.Code != http.StatusNoContent {
+		if rec := a.do(ada.Token, http.MethodDelete, "/users/me/emails/"+work.ID.String(), ""); rec.Code != http.StatusNoContent {
 			t.Errorf("removing her other address: %d %s, want 204", rec.Code, rec.Body)
 		}
 	}

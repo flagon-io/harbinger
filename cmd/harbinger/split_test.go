@@ -82,7 +82,7 @@ func TestSplitServices(t *testing.T) {
 	if list := members(t, a, ps["Dan"].Token, acme); len(list) != 2 {
 		t.Errorf("Acme's members: %+v, want 2", list)
 	}
-	if list := members(t, a, ps["Bob"].Token, globex); len(list) != 1 || list[0].ID != ps["Bob"].ID.String() {
+	if list := members(t, a, ps["Bob"].Token, globex); len(list) != 1 || list[0].ID != ps["Bob"].ID {
 		t.Errorf("Globex's members: %+v, want Bob alone", list)
 	}
 	if rec := a.do(ps["Bob"].Token, http.MethodGet, "/workspaces/"+acme.ID.String()+"/members", ""); rec.Code != 404 {
@@ -122,8 +122,8 @@ func TestSplitServiceRefusesPublicTraffic(t *testing.T) {
 	acme := workspace("Acme")
 	ps := a.seedPeople(t, map[string][]seed.Membership{"Alice": {{Workspace: acme, Role: auth.RoleOwner}}})
 	origin := a.p.remote["tenants"]
-	alice := servicetoken.Assertion{Principal: auth.Principal{User: ps["Alice"].ID, Kind: credential.Session,
-		CredentialID: uuid.NewV7()}, Membership: auth.Membership{Workspace: acme.ID, Role: auth.RoleOwner}}
+	alice := servicetoken.Assertion{Principal: auth.Principal{User: ps["Alice"].ID.UUID(), Kind: credential.Session,
+		CredentialID: uuid.NewV7()}, Membership: auth.Membership{Workspace: acme.ID.UUID(), Role: auth.RoleOwner}}
 	ours := func(audience string) string {
 		token, err := a.p.keys.Signer.Sign(audience, alice)
 		if err != nil {

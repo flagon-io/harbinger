@@ -12,6 +12,14 @@ export type Result<T> =
   | { ok: false; status: number; error: ApiError; requestId?: string; stepUp?: true };
 
 /**
+ * The API's answer for something that doesn't exist, without asking: what a page answers for an ID in its URL that
+ * isn't of the type it shows (isTypeId), which the API would refuse with 422 rather than look for.
+ */
+export function noSuch<T>(): Result<T> {
+  return { ok: false, status: 404, error: { message: "There's no such thing." } };
+}
+
+/**
  * Whether a 401's WWW-Authenticate asks for a recent sign-in (RFC 9470's step-up challenge,
  * error="insufficient_user_authentication") rather than refusing the session: "confirm it's you", and the session
  * stays signed in. Any other 401 means the session is over.

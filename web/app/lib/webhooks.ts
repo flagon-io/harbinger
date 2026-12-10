@@ -1,6 +1,8 @@
 // A workspace's webhooks, as the API answers them (GET /workspaces/{id}/webhooks and below), and what their pages
 // work out from them. Kept free of Next.js so node --test runs it as it is.
 
+import { idPrefixes, isTypeId } from "@harbinger/config/typeid";
+
 /** One of a workspace's webhooks: never its secret, only its hint. */
 export type Webhook = {
   id: string;
@@ -52,11 +54,9 @@ export type Delivery = {
 /** A type of event a webhook can be sent (GET /webhook-event-types). */
 export type EventType = { name: string; description: string; scope: string; always: boolean };
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-/** Whether id is a webhook's ID as the API writes them: a UUID, and nothing that could be a path. */
+/** Whether id is a webhook's ID as the API writes them (webhook_…), and nothing that could be a path. */
 export function isWebhookId(id: string): boolean {
-  return UUID.test(id);
+  return isTypeId(idPrefixes.webhook, id);
 }
 
 /** The types a webhook may choose: those not sent to every webhook anyway. */

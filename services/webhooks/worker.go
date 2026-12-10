@@ -17,6 +17,7 @@ import (
 
 	"github.com/flagon-io/harbinger/internal/database"
 	"github.com/flagon-io/harbinger/internal/fetch"
+	"github.com/flagon-io/harbinger/internal/typeid"
 	"github.com/flagon-io/harbinger/services/webhooks/internal/store"
 )
 
@@ -77,7 +78,7 @@ func (s *Service) SendDue(ctx context.Context) (int, error) {
 		go func() {
 			defer func() { done <- struct{}{} }()
 			if err := s.deliver(sending, c.WorkspaceID, c.DeliveryID); err != nil {
-				slog.ErrorContext(ctx, "webhooks: attempting a delivery", "delivery_id", c.DeliveryID.String(),
+				slog.ErrorContext(ctx, "webhooks: attempting a delivery", "delivery_id", typeid.DeliveryID(c.DeliveryID).String(),
 					"error", err.Error())
 			}
 		}()
@@ -184,14 +185,15 @@ func (s *Service) deliver(ctx context.Context, workspace, id uuid.UUID) error {
 // one by each live secret, with the body's type and who's sending.
 func (s *Service) headers(d store.WebhooksDelivery, secrets []string, at time.Time) (http.Header, error) {
 	ts := at.Unix()
-	sig, err := Sign(secrets, d.EventID.String(), ts, []byte(d.Payload))
+	id := typeid.EventID(d.EventID).String()
+	sig, err := Sign(secrets, id, ts, []byte(d.Payload))
 	if err != nil {
 		return nil, err
 	}
 	return http.Header{
 		"Content-Type":      {"application/json"},
 		"User-Agent":        {UserAgent},
-		"Webhook-Id":        {d.EventID.String()},
+		"Webhook-Id":        {id},
 		"Webhook-Timestamp": {strconv.FormatInt(ts, 10)},
 		"Webhook-Signature": {sig},
 	}, nil

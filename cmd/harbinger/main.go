@@ -69,6 +69,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/service"
 	"github.com/flagon-io/harbinger/internal/servicetoken"
 	"github.com/flagon-io/harbinger/internal/storage"
+	"github.com/flagon-io/harbinger/internal/typeid"
 	"github.com/flagon-io/harbinger/services/apps"
 	appsclient "github.com/flagon-io/harbinger/services/apps/client"
 	"github.com/flagon-io/harbinger/services/billing"
@@ -219,7 +220,7 @@ func (p platform) edge() server.Edge {
 type teller struct{ identity *identityclient.Client }
 
 func (t teller) Tell(ctx context.Context, user uuid.UUID, m mail.Message) error {
-	return t.identity.Tell(ctx, identityclient.Message{User: user, Category: identityclient.CategorySecurity,
+	return t.identity.Tell(ctx, identityclient.Message{User: typeid.UserID(user), Category: identityclient.CategorySecurity,
 		Subject: m.Subject, Text: m.Text, HTML: m.HTML})
 }
 

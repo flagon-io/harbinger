@@ -13,10 +13,12 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/flagon-io/harbinger/internal/auth"
+
 	"github.com/flagon-io/harbinger/internal/database"
 	"github.com/flagon-io/harbinger/internal/httpapi"
 	"github.com/flagon-io/harbinger/internal/idempotency"
 	"github.com/flagon-io/harbinger/internal/securitylog"
+	"github.com/flagon-io/harbinger/internal/typeid"
 	"github.com/flagon-io/harbinger/services/tenants/internal/store"
 )
 
@@ -59,15 +61,15 @@ func (s *Service) registerInvitee(api huma.API, tags []string) {
 
 // MyInvitation is an invitation as the person invited sees it.
 type MyInvitation struct {
-	ID             string    `json:"id" format:"uuid" doc:"The invitation's ID." example:"019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9b"`
-	WorkspaceID    string    `json:"workspace_id" format:"uuid" doc:"The workspace's ID." example:"019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9c"`
-	WorkspaceName  string    `json:"workspace_name" doc:"The workspace's name." example:"Acme Supply"`
-	WorkspaceSlug  string    `json:"workspace_slug" doc:"The workspace's slug: its address, once you're in it." example:"acme"`
-	Role           auth.Role `json:"role" enum:"owner,admin,member" doc:"The role you'd have." example:"member"`
-	Email          *string   `json:"email" nullable:"true" doc:"The address it was sent to, or null: it's to your account." example:"ada@example.com"`
-	InvitedByName  *string   `json:"invited_by_name" nullable:"true" doc:"Who invited you, by name, when they have one." example:"Grace Hopper"`
-	InvitedByEmail *string   `json:"invited_by_email" nullable:"true" doc:"Their primary address, so you know who it's from." example:"grace@example.com"`
-	ExpiresAt      time.Time `json:"expires_at" doc:"When it stops working, in UTC." example:"2026-12-15T09:30:00Z"`
+	ID             typeid.InvitationID `json:"id" doc:"The invitation's ID."`
+	WorkspaceID    typeid.WorkspaceID  `json:"workspace_id" doc:"The workspace's ID."`
+	WorkspaceName  string              `json:"workspace_name" doc:"The workspace's name." example:"Acme Supply"`
+	WorkspaceSlug  string              `json:"workspace_slug" doc:"The workspace's slug: its address, once you're in it." example:"acme"`
+	Role           auth.Role           `json:"role" enum:"owner,admin,member" doc:"The role you'd have." example:"member"`
+	Email          *string             `json:"email" nullable:"true" doc:"The address it was sent to, or null: it's to your account." example:"ada@example.com"`
+	InvitedByName  *string             `json:"invited_by_name" nullable:"true" doc:"Who invited you, by name, when they have one." example:"Grace Hopper"`
+	InvitedByEmail *string             `json:"invited_by_email" nullable:"true" doc:"Their primary address, so you know who it's from." example:"grace@example.com"`
+	ExpiresAt      time.Time           `json:"expires_at" doc:"When it stops working, in UTC." example:"2026-12-15T09:30:00Z"`
 }
 
 type listMyInvitationsInput struct{ httpapi.Page }
@@ -78,7 +80,7 @@ type listMyInvitationsOutput struct {
 }
 
 type myInvitationInput struct {
-	InvitationID string `path:"invitationId" format:"uuid" doc:"The invitation's ID." example:"019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9b"`
+	InvitationID typeid.InvitationID `path:"invitationId" doc:"The invitation's ID."`
 }
 
 type myInvitationOutput struct{ Body MyInvitation }
@@ -197,7 +199,7 @@ func (s *Service) acceptInvitation(ctx context.Context, in *myInvitationInput) (
 	if err != nil {
 		return nil, err
 	}
-	return &workspaceOutput{Location: "/workspaces/" + w.ID.String(), Body: Workspace{ID: w.ID.String(),
+	return &workspaceOutput{Location: "/workspaces/" + typeid.WorkspaceID(w.ID).String(), Body: Workspace{ID: typeid.WorkspaceID(w.ID),
 		Slug: w.Slug, Name: w.Name, Role: auth.Role(role), CreatedAt: w.CreatedAt.UTC(),
 		Plan: s.planOf(w.Plan, w.PlanStatus, w.Complimentary)}}, nil
 }
@@ -225,15 +227,12 @@ func (s *Service) declineInvitation(ctx context.Context, in *myInvitationInput) 
 
 // myInvitation is the invitation with this ID to the signed-in person, and their verified addresses: 404 for one to
 // anyone else, as for none.
-func (s *Service) myInvitation(ctx context.Context, id string) (store.InviteeInvitationsRow, []string, error) {
+func (s *Service) myInvitation(ctx context.Context, id typeid.InvitationID) (store.InviteeInvitationsRow, []string, error) {
 	user, ok := auth.UserFrom(ctx)
 	if !ok {
 		return store.InviteeInvitationsRow{}, nil, errSignIn
 	}
-	parsed, err := uuid.Parse(id)
-	if err != nil {
-		return store.InviteeInvitationsRow{}, nil, errNoInvitation
-	}
+	parsed := id.UUID()
 	rows, emails, err := s.invitationsTo(ctx, user, store.InviteeInvitationsParams{ID: &parsed, RowLimit: 1})
 	if err != nil {
 		return store.InviteeInvitationsRow{}, nil, err
@@ -305,7 +304,7 @@ func (s *Service) toMyInvitations(ctx context.Context, rows ...store.InviteeInvi
 	out := make([]MyInvitation, 0, len(rows))
 	for _, r := range rows {
 		inviter := people[r.InvitedBy]
-		mi := MyInvitation{ID: r.ID.String(), WorkspaceID: r.TenantID.String(), WorkspaceName: r.WorkspaceName,
+		mi := MyInvitation{ID: typeid.InvitationID(r.ID), WorkspaceID: typeid.WorkspaceID(r.TenantID), WorkspaceName: r.WorkspaceName,
 			WorkspaceSlug: r.WorkspaceSlug, Role: auth.Role(r.Role), Email: r.Email, InvitedByName: inviter.Name,
 			ExpiresAt: r.ExpiresAt.UTC()}
 		if inviter.Email != "" {

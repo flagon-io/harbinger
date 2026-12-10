@@ -18,8 +18,8 @@ func TestTeamsAreTheirWorkspaces(t *testing.T) {
 	t.Parallel()
 	a := newAPI(t)
 	alice, bob, dan := uuid.NewV7(), uuid.NewV7(), uuid.NewV7()
-	acme := uuid.MustParse(a.create(alice, "Acme", slug("acme")).ID)
-	globex := uuid.MustParse(a.create(bob, "Globex", slug("globex")).ID)
+	acme := a.create(alice, "Acme", slug("acme")).ID.UUID()
+	globex := a.create(bob, "Globex", slug("globex")).ID.UUID()
 	inTenant := func(id uuid.UUID, fn func(tx pgx.Tx, q *store.Queries) error) error {
 		return database.InTenant(t.Context(), a.db, id, func(tx pgx.Tx) error { return fn(tx, store.New(tx)) })
 	}

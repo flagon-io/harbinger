@@ -244,7 +244,7 @@ func TestSignInBySignUp(t *testing.T) {
 		if me.Code != http.StatusOK || u.ID != s.User.ID || u.Email != email {
 			t.Errorf("%s's /users/me: %d %s", email, me.Code, me.Body)
 		}
-		users = append(users, s.User.ID)
+		users = append(users, s.User.ID.String())
 	}
 	if users[0] == users[1] {
 		t.Fatal("two addresses, one person")
@@ -253,7 +253,7 @@ func TestSignInBySignUp(t *testing.T) {
 	upper := strings.ToUpper(ada)
 	a.askCode(upper)
 	_, again := a.signIn(upper, a.inbox.code(t, upper))
-	if again.User.ID != users[0] {
+	if again.User.ID.String() != users[0] {
 		t.Errorf("signing in again as %s: user %s, want %s", upper, again.User.ID, users[0])
 	}
 }

@@ -17,12 +17,14 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/flagon-io/harbinger/internal/auth"
+
 	"github.com/flagon-io/harbinger/internal/credential"
 	"github.com/flagon-io/harbinger/internal/database"
 	"github.com/flagon-io/harbinger/internal/httpapi"
 	"github.com/flagon-io/harbinger/internal/idempotency"
 	"github.com/flagon-io/harbinger/internal/scope"
 	"github.com/flagon-io/harbinger/internal/securitylog"
+	"github.com/flagon-io/harbinger/internal/typeid"
 	"github.com/flagon-io/harbinger/services/tenants/internal/store"
 )
 
@@ -100,15 +102,15 @@ func (s *Service) registerAccessTokens(api huma.API) {
 
 // WorkspaceAccessToken is one of a workspace's tokens as the API shows it: never the token itself.
 type WorkspaceAccessToken struct {
-	ID            string     `json:"id" format:"uuid" doc:"The token's ID, a UUIDv7." example:"019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9b"`
-	Name          string     `json:"name" doc:"What it's for, as its maker named it." example:"Nightly sync"`
-	Hint          string     `json:"hint" doc:"Enough of it to tell it apart from the workspace's others: its prefix and its last four characters." example:"hbw_…x7Qe"`
-	Scopes        []string   `json:"scopes" nullable:"false" doc:"What it may do in the workspace (GET /scopes)." example:"[\"members:read\"]"`
-	CreatedBy     string     `json:"created_by" format:"uuid" doc:"Who made it, a user ID: for the record alone, since it acts as the workspace, not as them." example:"019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9d"`
-	CreatedByName *string    `json:"created_by_name" nullable:"true" doc:"Their name, when they have one." example:"Grace Hopper"`
-	CreatedAt     time.Time  `json:"created_at" doc:"When it was made, in UTC." example:"2026-12-08T09:30:00Z"`
-	ExpiresAt     *time.Time `json:"expires_at" nullable:"true" doc:"When it stops working, in UTC, or null: it never expires, and works until it's revoked." example:"2027-03-08T09:30:00Z"`
-	LastUsedAt    *time.Time `json:"last_used_at" nullable:"true" doc:"When it was last used, to the minute, in UTC, or null: never." example:"2026-12-08T10:45:00Z"`
+	ID            typeid.WorkspaceAccessTokenID `json:"id" doc:"The token's ID."`
+	Name          string                        `json:"name" doc:"What it's for, as its maker named it." example:"Nightly sync"`
+	Hint          string                        `json:"hint" doc:"Enough of it to tell it apart from the workspace's others: its prefix and its last four characters." example:"hbw_…x7Qe"`
+	Scopes        []string                      `json:"scopes" nullable:"false" doc:"What it may do in the workspace (GET /scopes)." example:"[\"members:read\"]"`
+	CreatedBy     typeid.UserID                 `json:"created_by" doc:"Who made it, a user ID: for the record alone, since it acts as the workspace, not as them."`
+	CreatedByName *string                       `json:"created_by_name" nullable:"true" doc:"Their name, when they have one." example:"Grace Hopper"`
+	CreatedAt     time.Time                     `json:"created_at" doc:"When it was made, in UTC." example:"2026-12-08T09:30:00Z"`
+	ExpiresAt     *time.Time                    `json:"expires_at" nullable:"true" doc:"When it stops working, in UTC, or null: it never expires, and works until it's revoked." example:"2027-03-08T09:30:00Z"`
+	LastUsedAt    *time.Time                    `json:"last_used_at" nullable:"true" doc:"When it was last used, to the minute, in UTC, or null: never." example:"2026-12-08T10:45:00Z"`
 }
 
 type createAccessTokenInput struct {
@@ -121,7 +123,7 @@ type createAccessTokenInput struct {
 }
 
 type createdAccessTokenOutput struct {
-	Location     string `header:"Location" doc:"The token's path." example:"/workspaces/019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9c/access-tokens/019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9b"`
+	Location     string `header:"Location" doc:"The token's path." example:"/workspaces/workspace_01kc54x3swfmn9p7jcbnq7z2mw/access-tokens/wat_01kc54x3swfmn9p7jcbnq7z2mv"`
 	CacheControl string `header:"Cache-Control" doc:"no-store: the answer carries the token." example:"no-store"`
 	Body         struct {
 		WorkspaceAccessToken
@@ -132,7 +134,7 @@ type createdAccessTokenOutput struct {
 // AccessTokenPath is the path of an operation on one of a workspace's access tokens.
 type AccessTokenPath struct {
 	httpapi.InWorkspace
-	AccessTokenID string `path:"accessTokenId" doc:"The token's ID." example:"019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9b"`
+	AccessTokenID typeid.WorkspaceAccessTokenID `path:"accessTokenId" doc:"The token's ID."`
 }
 
 type accessTokenOutput struct {
@@ -248,7 +250,7 @@ func (s *Service) createAccessToken(ctx context.Context, in *createAccessTokenIn
 	}
 	s.tellOwnersOfToken(ctx, m.Workspace, user, t, false)
 	out := &createdAccessTokenOutput{CacheControl: "no-store",
-		Location: "/workspaces/" + m.Workspace.String() + "/access-tokens/" + t.ID.String()}
+		Location: "/workspaces/" + typeid.WorkspaceID(m.Workspace).String() + "/access-tokens/" + typeid.WorkspaceAccessTokenID(t.ID).String()}
 	out.Body.WorkspaceAccessToken, out.Body.Token = tokens[0], secret
 	return out, nil
 }
@@ -296,10 +298,7 @@ func (s *Service) getAccessToken(ctx context.Context, in *AccessTokenPath) (*acc
 	if err != nil {
 		return nil, err
 	}
-	id, err := uuid.Parse(in.AccessTokenID)
-	if err != nil {
-		return nil, errNoAccessToken // not an ID: no token of the workspace's
-	}
+	id := in.AccessTokenID.UUID()
 	var t store.TenantsWorkspaceAccessToken
 	err = database.InTenant(ctx, s.pool, m.Workspace, func(tx pgx.Tx) (err error) {
 		t, err = store.New(tx).AccessToken(ctx, id)
@@ -326,10 +325,7 @@ func (s *Service) deleteAccessToken(ctx context.Context, in *AccessTokenPath) (*
 	if err != nil {
 		return nil, err
 	}
-	id, err := uuid.Parse(in.AccessTokenID)
-	if err != nil {
-		return nil, nil //nolint:nilerr // not an ID: no token of the workspace's to revoke, so 204 all the same
-	}
+	id := in.AccessTokenID.UUID()
 	var t store.TenantsWorkspaceAccessToken
 	err = database.InTenant(ctx, s.pool, m.Workspace, func(tx pgx.Tx) (err error) {
 		if t, err = store.New(tx).RevokeAccessToken(ctx, id); err != nil {
@@ -361,8 +357,8 @@ func (s *Service) toAccessTokens(ctx context.Context, rows ...store.TenantsWorks
 	}
 	out := make([]WorkspaceAccessToken, 0, len(rows)) // an empty list is [], never null
 	for _, r := range rows {
-		t := WorkspaceAccessToken{ID: r.ID.String(), Name: r.Name, Hint: credential.WorkspaceTokenPrefix + "…" +
-			r.TokenHint, Scopes: r.Scopes, CreatedBy: r.CreatedBy.String(), CreatedByName: people[r.CreatedBy].Name,
+		t := WorkspaceAccessToken{ID: typeid.WorkspaceAccessTokenID(r.ID), Name: r.Name, Hint: credential.WorkspaceTokenPrefix + "…" +
+			r.TokenHint, Scopes: r.Scopes, CreatedBy: typeid.UserID(r.CreatedBy), CreatedByName: people[r.CreatedBy].Name,
 			CreatedAt: r.CreatedAt.UTC(), ExpiresAt: utcOrNil(r.ExpiresAt), LastUsedAt: utcOrNil(r.LastUsedAt)}
 		out = append(out, t)
 	}

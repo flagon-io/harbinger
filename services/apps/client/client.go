@@ -12,6 +12,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/auth"
 	"github.com/flagon-io/harbinger/internal/credential"
 	"github.com/flagon-io/harbinger/internal/rpc"
+	"github.com/flagon-io/harbinger/internal/typeid"
 )
 
 // The endpoints.
@@ -33,29 +34,29 @@ const (
 
 // Person names a person.
 type Person struct {
-	User uuid.UUID `json:"user_id"`
+	User typeid.UserID `json:"user_id"`
 }
 
 // ExportedGrant is a grant a person made an app, for their export: never a token.
 type ExportedGrant struct {
-	ID            uuid.UUID   `json:"id"`
-	App           string      `json:"app"`
-	Scopes        []string    `json:"scopes"`
-	WorkspaceMode string      `json:"workspace_mode"`
-	Workspaces    []uuid.UUID `json:"workspaces"`
-	CreatedAt     time.Time   `json:"created_at"`
-	UpdatedAt     time.Time   `json:"updated_at"`
-	LastUsedAt    *time.Time  `json:"last_used_at"`
-	RevokedAt     *time.Time  `json:"revoked_at"`
+	ID            typeid.AuthorizationID `json:"id"`
+	App           string                 `json:"app"`
+	Scopes        []string               `json:"scopes"`
+	WorkspaceMode string                 `json:"workspace_mode"`
+	Workspaces    []typeid.WorkspaceID   `json:"workspaces"`
+	CreatedAt     time.Time              `json:"created_at"`
+	UpdatedAt     time.Time              `json:"updated_at"`
+	LastUsedAt    *time.Time             `json:"last_used_at"`
+	RevokedAt     *time.Time             `json:"revoked_at"`
 }
 
 // Departure is who left which workspace, and who removed them: themselves, when they left, or the workspace itself,
 // by its access token (ByWorkspaceAccessToken), with no person (By zero).
 type Departure struct {
-	User                   uuid.UUID `json:"user_id"`
-	Workspace              uuid.UUID `json:"workspace_id"`
-	By                     uuid.UUID `json:"by_user_id"`
-	ByWorkspaceAccessToken uuid.UUID `json:"by_workspace_access_token_id"`
+	User                   typeid.UserID                 `json:"user_id"`
+	Workspace              typeid.WorkspaceID            `json:"workspace_id"`
+	By                     typeid.UserID                 `json:"by_user_id"`
+	ByWorkspaceAccessToken typeid.WorkspaceAccessTokenID `json:"by_workspace_access_token_id"`
 }
 
 // AuthenticateRequest is the token to prove.
@@ -65,21 +66,21 @@ type AuthenticateRequest struct {
 
 // Principal is who an OAuth access token acts for, as auth.Principal says, on the wire.
 type Principal struct {
-	User          uuid.UUID   `json:"user_id"`
-	CredentialID  uuid.UUID   `json:"credential_id"`
-	Scopes        []string    `json:"scopes"`
-	App           uuid.UUID   `json:"app_id"`
-	Authorization uuid.UUID   `json:"authorization_id"`
-	Resource      string      `json:"resource"`
-	AllWorkspaces bool        `json:"all_workspaces"`
-	Workspaces    []uuid.UUID `json:"workspaces"`
+	User          typeid.UserID             `json:"user_id"`
+	CredentialID  typeid.OAuthAccessTokenID `json:"credential_id"`
+	Scopes        []string                  `json:"scopes"`
+	App           typeid.AppID              `json:"app_id"`
+	Authorization typeid.AuthorizationID    `json:"authorization_id"`
+	Resource      string                    `json:"resource"`
+	AllWorkspaces bool                      `json:"all_workspaces"`
+	Workspaces    []typeid.WorkspaceID      `json:"workspaces"`
 }
 
 // FromPrincipal is p on the wire.
 func FromPrincipal(p auth.Principal) Principal {
-	return Principal{User: p.User, CredentialID: p.CredentialID, Scopes: p.Scopes, App: p.App,
-		Authorization: p.Authorization, Resource: string(p.Resource), AllWorkspaces: p.AllWorkspaces,
-		Workspaces: p.Workspaces}
+	return Principal{User: typeid.UserID(p.User), CredentialID: typeid.OAuthAccessTokenID(p.CredentialID), Scopes: p.Scopes, App: typeid.AppID(p.App),
+		Authorization: typeid.AuthorizationID(p.Authorization), Resource: string(p.Resource), AllWorkspaces: p.AllWorkspaces,
+		Workspaces: typeid.IDs[typeid.WorkspaceID](p.Workspaces)}
 }
 
 // Client calls the apps service.
@@ -101,9 +102,9 @@ func (c *Client) Authenticate(ctx context.Context, secret string) (auth.Principa
 	case status != http.StatusOK:
 		return auth.Principal{}, fmt.Errorf("apps: authenticating: %d", status)
 	}
-	return auth.Principal{User: p.User, Kind: credential.OAuthAccessToken, CredentialID: p.CredentialID,
-		Scopes: p.Scopes, App: p.App, Authorization: p.Authorization, Resource: auth.Resource(p.Resource),
-		AllWorkspaces: p.AllWorkspaces, Workspaces: p.Workspaces}, nil
+	return auth.Principal{User: p.User.UUID(), Kind: credential.OAuthAccessToken, CredentialID: p.CredentialID.UUID(),
+		Scopes: p.Scopes, App: p.App.UUID(), Authorization: p.Authorization.UUID(), Resource: auth.Resource(p.Resource),
+		AllWorkspaces: p.AllWorkspaces, Workspaces: typeid.UUIDs(p.Workspaces)}, nil
 }
 
 // Depart tells apps that d.User is no longer in d.Workspace, so no grant of theirs reaches it again.
@@ -120,7 +121,7 @@ func (c *Client) Depart(ctx context.Context, d Departure) error {
 
 // Close ends every grant user has made: their account is being deleted.
 func (c *Client) Close(ctx context.Context, user uuid.UUID) error {
-	status, err := c.rpc.Post(ctx, ClosuresPath, Person{User: user}, nil)
+	status, err := c.rpc.Post(ctx, ClosuresPath, Person{User: typeid.UserID(user)}, nil)
 	switch {
 	case err != nil:
 		return err
@@ -133,7 +134,7 @@ func (c *Client) Close(ctx context.Context, user uuid.UUID) error {
 // Export is every grant user has made, revoked ones included.
 func (c *Client) Export(ctx context.Context, user uuid.UUID) ([]ExportedGrant, error) {
 	var grants []ExportedGrant
-	status, err := c.rpc.Post(ctx, PersonExportsPath, Person{User: user}, &grants)
+	status, err := c.rpc.Post(ctx, PersonExportsPath, Person{User: typeid.UserID(user)}, &grants)
 	switch {
 	case err != nil:
 		return nil, err

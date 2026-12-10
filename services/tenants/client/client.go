@@ -11,8 +11,10 @@ import (
 	"uuid"
 
 	"github.com/flagon-io/harbinger/internal/auth"
+
 	"github.com/flagon-io/harbinger/internal/credential"
 	"github.com/flagon-io/harbinger/internal/rpc"
+	"github.com/flagon-io/harbinger/internal/typeid"
 )
 
 // MembershipPath is the endpoint saying whether a person belongs to a workspace: MembershipRequest in; Membership
@@ -21,14 +23,14 @@ const MembershipPath = "/memberships"
 
 // MembershipRequest names the person and the workspace.
 type MembershipRequest struct {
-	User      uuid.UUID `json:"user_id"`
-	Workspace uuid.UUID `json:"workspace_id"`
+	User      typeid.UserID      `json:"user_id"`
+	Workspace typeid.WorkspaceID `json:"workspace_id"`
 }
 
 // Membership is the person's place in the workspace.
 type Membership struct {
-	Workspace uuid.UUID `json:"workspace_id"`
-	Role      string    `json:"role"`
+	Workspace typeid.WorkspaceID `json:"workspace_id"`
+	Role      string             `json:"role"`
 	// SSORequired is the workspace requiring single sign-on of its members, and Slug its address.
 	SSORequired bool   `json:"sso_required"`
 	Slug        string `json:"slug"`
@@ -41,13 +43,13 @@ const RosterPath = "/rosters"
 
 // RosterRequest names the workspace.
 type RosterRequest struct {
-	Workspace uuid.UUID `json:"workspace_id"`
+	Workspace typeid.WorkspaceID `json:"workspace_id"`
 }
 
 // Roster is a workspace's name and its members, by user ID.
 type Roster struct {
-	Name    string      `json:"name"`
-	Members []uuid.UUID `json:"user_ids"`
+	Name    string          `json:"name"`
+	Members []typeid.UserID `json:"user_ids"`
 }
 
 // UserWorkspacesPath is the endpoint listing the workspaces a person belongs to, by ID: UserWorkspacesRequest in;
@@ -56,7 +58,7 @@ const UserWorkspacesPath = "/user-workspaces"
 
 // UserWorkspacesRequest names the person.
 type UserWorkspacesRequest struct {
-	User uuid.UUID `json:"user_id"`
+	User typeid.UserID `json:"user_id"`
 }
 
 // PlanPath is the endpoint moving a workspace's plan, or where it stands: PlanMove in; Plan out, 200; 404 when
@@ -66,14 +68,14 @@ const PlanPath = "/plans"
 
 // PlanMove says where a workspace's plan goes.
 type PlanMove struct {
-	Workspace uuid.UUID `json:"workspace_id"`
+	Workspace typeid.WorkspaceID `json:"workspace_id"`
 	// Plan is free or pay_as_you_go; Status active or pending.
 	Plan   string `json:"plan"`
 	Status string `json:"status"`
 	// OrPending moves it to Pay as you go pending, rather than refusing, when Free isn't open to an owner.
 	OrPending bool `json:"or_pending"`
 	// By is who asked: a person, or the zero UUID for the payment provider's word.
-	By uuid.UUID `json:"by"`
+	By typeid.UserID `json:"by"`
 }
 
 // Plan is where a workspace's plan stands after a move.
@@ -93,9 +95,9 @@ type AuthenticateRequest struct {
 
 // Principal is who a workspace access token acts as, on the wire: its workspace itself, with no user.
 type Principal struct {
-	Workspace    uuid.UUID `json:"workspace_id"`
-	CredentialID uuid.UUID `json:"credential_id"`
-	Scopes       []string  `json:"scopes"`
+	Workspace    typeid.WorkspaceID            `json:"workspace_id"`
+	CredentialID typeid.WorkspaceAccessTokenID `json:"credential_id"`
+	Scopes       []string                      `json:"scopes"`
 	// Role is the role whose permissions it acts with, at most.
 	Role string `json:"role"`
 }
@@ -106,13 +108,13 @@ const AccessTokenNamesPath = "/access-token-names"
 
 // AccessTokenNamesRequest names the workspace and its tokens' IDs.
 type AccessTokenNamesRequest struct {
-	Workspace uuid.UUID   `json:"workspace_id"`
-	IDs       []uuid.UUID `json:"ids"`
+	Workspace typeid.WorkspaceID              `json:"workspace_id"`
+	IDs       []typeid.WorkspaceAccessTokenID `json:"ids"`
 }
 
 // AccessTokenNames is each token's name, by its ID.
 type AccessTokenNames struct {
-	Names map[uuid.UUID]string `json:"names"`
+	Names map[typeid.WorkspaceAccessTokenID]string `json:"names"`
 }
 
 // ErrFreeTaken is a move to Free refused: an owner has a Free workspace already.
@@ -133,7 +135,7 @@ const (
 
 // Person names a person.
 type Person struct {
-	User uuid.UUID `json:"user_id"`
+	User typeid.UserID `json:"user_id"`
 }
 
 // What deleting a person's account does to a workspace they're in.
@@ -149,12 +151,12 @@ const (
 
 // WorkspaceOutcome is one of a person's workspaces, and what deleting their account does to it.
 type WorkspaceOutcome struct {
-	Workspace uuid.UUID `json:"workspace_id"`
-	Slug      string    `json:"slug"`
-	Name      string    `json:"name"`
-	Role      string    `json:"role"`
-	Members   int64     `json:"members"`
-	Outcome   string    `json:"outcome"`
+	Workspace typeid.WorkspaceID `json:"workspace_id"`
+	Slug      string             `json:"slug"`
+	Name      string             `json:"name"`
+	Role      string             `json:"role"`
+	Members   int64              `json:"members"`
+	Outcome   string             `json:"outcome"`
 }
 
 // ClosurePlan is what deleting a person's account does to each of their workspaces.
@@ -174,23 +176,23 @@ func (p ClosurePlan) Blocked() bool {
 
 // ExportedMembership is a workspace a person belongs to, for their export.
 type ExportedMembership struct {
-	Workspace uuid.UUID `json:"workspace_id"`
-	Slug      string    `json:"slug"`
-	Name      string    `json:"name"`
-	Role      string    `json:"role"`
-	JoinedAt  time.Time `json:"joined_at"`
+	Workspace typeid.WorkspaceID `json:"workspace_id"`
+	Slug      string             `json:"slug"`
+	Name      string             `json:"name"`
+	Role      string             `json:"role"`
+	JoinedAt  time.Time          `json:"joined_at"`
 }
 
 // ExportedInvitation is an invitation waiting for a person, for their export.
 type ExportedInvitation struct {
-	ID            uuid.UUID `json:"id"`
-	Workspace     uuid.UUID `json:"workspace_id"`
-	WorkspaceName string    `json:"workspace_name"`
-	Role          string    `json:"role"`
-	Email         *string   `json:"email"`
-	InvitedBy     uuid.UUID `json:"invited_by"`
-	CreatedAt     time.Time `json:"created_at"`
-	ExpiresAt     time.Time `json:"expires_at"`
+	ID            typeid.InvitationID `json:"id"`
+	Workspace     typeid.WorkspaceID  `json:"workspace_id"`
+	WorkspaceName string              `json:"workspace_name"`
+	Role          string              `json:"role"`
+	Email         *string             `json:"email"`
+	InvitedBy     typeid.UserID       `json:"invited_by"`
+	CreatedAt     time.Time           `json:"created_at"`
+	ExpiresAt     time.Time           `json:"expires_at"`
 }
 
 // PersonExport is what tenants holds of a person: their memberships, and the invitations waiting for them.
@@ -212,7 +214,7 @@ func New(c *rpc.Client) *Client { return &Client{rpc: c} }
 // Membership implements auth.Workspaces.
 func (c *Client) Membership(ctx context.Context, user, workspace uuid.UUID) (auth.Membership, error) {
 	var m Membership
-	status, err := c.rpc.Post(ctx, MembershipPath, MembershipRequest{User: user, Workspace: workspace}, &m)
+	status, err := c.rpc.Post(ctx, MembershipPath, MembershipRequest{User: typeid.UserID(user), Workspace: typeid.WorkspaceID(workspace)}, &m)
 	switch {
 	case err != nil:
 		return auth.Membership{}, err
@@ -221,14 +223,14 @@ func (c *Client) Membership(ctx context.Context, user, workspace uuid.UUID) (aut
 	case status != http.StatusOK:
 		return auth.Membership{}, fmt.Errorf("tenants: membership: %d", status)
 	}
-	return auth.Membership{Workspace: m.Workspace, Role: auth.Role(m.Role), SSORequired: m.SSORequired,
+	return auth.Membership{Workspace: m.Workspace.UUID(), Role: auth.Role(m.Role), SSORequired: m.SSORequired,
 		Slug: m.Slug}, nil
 }
 
 // Roster returns a workspace's name and its members, or auth.ErrNoWorkspace when there's no such workspace.
 func (c *Client) Roster(ctx context.Context, workspace uuid.UUID) (Roster, error) {
 	var r Roster
-	status, err := c.rpc.Post(ctx, RosterPath, RosterRequest{Workspace: workspace}, &r)
+	status, err := c.rpc.Post(ctx, RosterPath, RosterRequest{Workspace: typeid.WorkspaceID(workspace)}, &r)
 	switch {
 	case err != nil:
 		return Roster{}, err
@@ -242,15 +244,15 @@ func (c *Client) Roster(ctx context.Context, workspace uuid.UUID) (Roster, error
 
 // UserWorkspaces returns the workspaces a person belongs to, by ID.
 func (c *Client) UserWorkspaces(ctx context.Context, user uuid.UUID) ([]uuid.UUID, error) {
-	var ids []uuid.UUID
-	status, err := c.rpc.Post(ctx, UserWorkspacesPath, UserWorkspacesRequest{User: user}, &ids)
+	var ids []typeid.WorkspaceID
+	status, err := c.rpc.Post(ctx, UserWorkspacesPath, UserWorkspacesRequest{User: typeid.UserID(user)}, &ids)
 	switch {
 	case err != nil:
 		return nil, err
 	case status != http.StatusOK:
 		return nil, fmt.Errorf("tenants: user workspaces: %d", status)
 	}
-	return ids, nil
+	return typeid.UUIDs(ids), nil
 }
 
 // Authenticate implements auth.Credentials for workspace access tokens (hbw_): the principal is the workspace itself,
@@ -266,26 +268,27 @@ func (c *Client) Authenticate(ctx context.Context, secret string) (auth.Principa
 	case status != http.StatusOK:
 		return auth.Principal{}, fmt.Errorf("tenants: authenticating: %d", status)
 	}
-	return auth.Principal{Kind: credential.WorkspaceAccessToken, CredentialID: p.CredentialID, Scopes: p.Scopes,
-		Workspace: p.Workspace, Role: auth.Role(p.Role)}, nil
+	return auth.Principal{Kind: credential.WorkspaceAccessToken, CredentialID: p.CredentialID.UUID(), Scopes: p.Scopes,
+		Workspace: p.Workspace.UUID(), Role: auth.Role(p.Role)}, nil
 }
 
 // AccessTokenNames is the names of the workspace's access tokens with these IDs, by ID.
 func (c *Client) AccessTokenNames(ctx context.Context, workspace uuid.UUID, ids []uuid.UUID) (
 	map[uuid.UUID]string, error) {
 	var out AccessTokenNames
-	status, err := c.rpc.Post(ctx, AccessTokenNamesPath, AccessTokenNamesRequest{Workspace: workspace, IDs: ids},
-		&out)
+	status, err := c.rpc.Post(ctx, AccessTokenNamesPath, AccessTokenNamesRequest{Workspace: typeid.WorkspaceID(workspace),
+		IDs: typeid.IDs[typeid.WorkspaceAccessTokenID](ids)}, &out)
 	switch {
 	case err != nil:
 		return nil, err
 	case status != http.StatusOK:
 		return nil, fmt.Errorf("tenants: access token names: %d", status)
 	}
-	if out.Names == nil {
-		out.Names = map[uuid.UUID]string{}
+	names := make(map[uuid.UUID]string, len(out.Names))
+	for id, name := range out.Names {
+		names[id.UUID()] = name
 	}
-	return out.Names, nil
+	return names, nil
 }
 
 // MovePlan moves a workspace's plan.
@@ -308,7 +311,7 @@ func (c *Client) MovePlan(ctx context.Context, m PlanMove) (Plan, error) {
 // ClosurePlan says what deleting user's account would do to each of their workspaces.
 func (c *Client) ClosurePlan(ctx context.Context, user uuid.UUID) (ClosurePlan, error) {
 	var p ClosurePlan
-	status, err := c.rpc.Post(ctx, ClosurePlansPath, Person{User: user}, &p)
+	status, err := c.rpc.Post(ctx, ClosurePlansPath, Person{User: typeid.UserID(user)}, &p)
 	switch {
 	case err != nil:
 		return ClosurePlan{}, err
@@ -321,7 +324,7 @@ func (c *Client) ClosurePlan(ctx context.Context, user uuid.UUID) (ClosurePlan, 
 // Close takes user out of every workspace, as their plan says: ErrClosureBlocked, before anything changes, when a
 // workspace stops it (ClosurePlan says which).
 func (c *Client) Close(ctx context.Context, user uuid.UUID) error {
-	status, err := c.rpc.Post(ctx, ClosuresPath, Person{User: user}, nil)
+	status, err := c.rpc.Post(ctx, ClosuresPath, Person{User: typeid.UserID(user)}, nil)
 	switch {
 	case err != nil:
 		return err
@@ -336,7 +339,7 @@ func (c *Client) Close(ctx context.Context, user uuid.UUID) error {
 // Export is what tenants holds of user.
 func (c *Client) Export(ctx context.Context, user uuid.UUID) (PersonExport, error) {
 	var e PersonExport
-	status, err := c.rpc.Post(ctx, PersonExportsPath, Person{User: user}, &e)
+	status, err := c.rpc.Post(ctx, PersonExportsPath, Person{User: typeid.UserID(user)}, &e)
 	switch {
 	case err != nil:
 		return PersonExport{}, err

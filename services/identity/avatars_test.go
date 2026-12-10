@@ -19,6 +19,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/server"
 	"github.com/flagon-io/harbinger/internal/storage"
 	"github.com/flagon-io/harbinger/internal/storagetest"
+	"github.com/flagon-io/harbinger/internal/typeid"
 	"github.com/flagon-io/harbinger/services/identity"
 )
 
@@ -112,7 +113,7 @@ func TestSetYourAvatar(t *testing.T) {
 		time.Until(up.UploadExpiresAt) < identity.AvatarUploadTTL-time.Minute {
 		t.Fatalf("starting an upload: %d %s", status, body)
 	}
-	if _, err := uuid.Parse(up.ID); err != nil {
+	if _, err := typeid.Parse[typeid.AvatarID](up.ID); err != nil {
 		t.Errorf("its ID: %q", up.ID)
 	}
 	if status, _, body := a.patchMe(ada.Token, `{"avatar_id":"`+up.ID+`"}`); status != http.StatusUnprocessableEntity ||
@@ -170,7 +171,7 @@ func TestAvatarsAreChecked(t *testing.T) {
 	a, _ := newAvatarAPI(t)
 	ada, bob := a.person("ada"), a.person("bob")
 	up := a.uploaded(ada.Token, png)
-	for _, id := range []string{up.ID, uuid.NewV7().String()} {
+	for _, id := range []string{up.ID, typeid.AvatarID(uuid.NewV7()).String()} {
 		if status, _, body := a.patchMe(bob.Token, `{"avatar_id":"`+id+`"}`); status != http.StatusNotFound {
 			t.Errorf("bob setting %s: %d %s, want 404", id, status, body)
 		}
@@ -205,8 +206,8 @@ func TestAvatarsByToken(t *testing.T) {
 	t.Parallel()
 	a, _ := newAvatarAPI(t)
 	ada := a.person("ada")
-	reader, _ := a.plantToken(ada.User.ID, []string{"user:read"}, nil)
-	writer, _ := a.plantToken(ada.User.ID, []string{"user:write"}, nil)
+	reader, _ := a.plantToken(ada.User.ID.String(), []string{"user:read"}, nil)
+	writer, _ := a.plantToken(ada.User.ID.String(), []string{"user:write"}, nil)
 	if status, _, _ := a.startUpload(reader, 64); status != http.StatusForbidden {
 		t.Errorf("by a token without user:write: %d, want 403", status)
 	}
@@ -226,7 +227,7 @@ func TestAvatarsWithoutStorage(t *testing.T) {
 	if status != http.StatusServiceUnavailable || !strings.Contains(body, "Avatars aren't available yet.") {
 		t.Errorf("starting an upload: %d %s, want 503 saying why", status, body)
 	}
-	for _, patch := range []string{`{"avatar_id":"` + uuid.NewV7().String() + `"}`, `{"avatar_id":null}`} {
+	for _, patch := range []string{`{"avatar_id":"` + typeid.AvatarID(uuid.NewV7()).String() + `"}`, `{"avatar_id":null}`} {
 		if status, _, body := a.patchMe(ada.Token, patch); status != http.StatusServiceUnavailable {
 			t.Errorf("%s: %d %s, want 503", patch, status, body)
 		}

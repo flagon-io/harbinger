@@ -9,6 +9,7 @@ import (
 
 	"github.com/flagon-io/harbinger/internal/rpc"
 	"github.com/flagon-io/harbinger/internal/servicetoken"
+	"github.com/flagon-io/harbinger/internal/typeid"
 	"github.com/flagon-io/harbinger/services/identity"
 	identityclient "github.com/flagon-io/harbinger/services/identity/client"
 )
@@ -46,7 +47,7 @@ func (a *api) verifiedEmail(token, name string) identity.Email {
 	if rec.Code != http.StatusCreated {
 		a.t.Fatalf("adding %s: %d %s", email, rec.Code, rec.Body)
 	}
-	rec, verified := a.verify(token, added.ID, a.inbox.code(a.t, email))
+	rec, verified := a.verify(token, added.ID.String(), a.inbox.code(a.t, email))
 	if rec.Code != http.StatusOK {
 		a.t.Fatalf("verifying %s: %d %s", email, rec.Code, rec.Body)
 	}
@@ -82,7 +83,7 @@ func TestNotificationSettings(t *testing.T) {
 		t.Errorf("ada's categories: %+v", s.Categories)
 	}
 
-	status, s, body := a.patchNotifications(ada.Token, "", `{"email_id":"`+work.ID+`"}`)
+	status, s, body := a.patchNotifications(ada.Token, "", `{"email_id":"`+work.ID.String()+`"}`)
 	if status != http.StatusOK || s.EmailID == nil || *s.EmailID != work.ID || !strings.EqualFold(s.Email, work.Email) {
 		t.Errorf("choosing her work address: %d %s", status, body)
 	}
@@ -96,7 +97,7 @@ func TestNotificationSettings(t *testing.T) {
 	}
 
 	for _, tc := range []struct{ name, path, body string }{
-		{"another's address", "", `{"email_id":"` + bobs.ID + `"}`},
+		{"another's address", "", `{"email_id":"` + bobs.ID.String() + `"}`},
 		{"no address", "", `{"email_id":"` + uuid.NewV7().String() + `"}`},
 		{"security off", "/categories/security", `{"email":false}`},
 		{"a category as null", "/categories/invitations", `{"email":null}`},
@@ -114,7 +115,7 @@ func TestNotificationSettings(t *testing.T) {
 	}
 
 	// Removing the address puts her back on her primary.
-	if rec := a.do(ada.Token, http.MethodDelete, "/users/me/emails/"+work.ID, ""); rec.Code != http.StatusNoContent {
+	if rec := a.do(ada.Token, http.MethodDelete, "/users/me/emails/"+work.ID.String(), ""); rec.Code != http.StatusNoContent {
 		t.Fatalf("removing her work address: %d %s", rec.Code, rec.Body)
 	}
 	if s := a.notificationSettings(ada.Token); s.EmailID != nil || s.Email != ada.User.Email {
@@ -140,12 +141,12 @@ func TestMessagesFollowSettings(t *testing.T) {
 	c := identityclient.New(rpc.InProcess("identity", a.svc.Internal(), servicetoken.Ephemeral()))
 	tell := func(who session, category, subject string) {
 		t.Helper()
-		if err := c.Tell(t.Context(), identityclient.Message{User: uuid.MustParse(who.User.ID), Category: category,
+		if err := c.Tell(t.Context(), identityclient.Message{User: typeid.UserID(who.User.ID.UUID()), Category: category,
 			Subject: subject, Text: subject}); err != nil {
 			t.Fatalf("telling %s: %v", who.User.Email, err)
 		}
 	}
-	if status, _, body := a.patchNotifications(ada.Token, "", `{"email_id":"`+work.ID+`"}`); status != http.StatusOK {
+	if status, _, body := a.patchNotifications(ada.Token, "", `{"email_id":"`+work.ID.String()+`"}`); status != http.StatusOK {
 		t.Fatalf("choosing her work address: %d %s", status, body)
 	}
 

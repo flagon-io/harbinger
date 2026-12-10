@@ -14,12 +14,14 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/flagon-io/harbinger/internal/auth"
+
 	"github.com/flagon-io/harbinger/internal/database"
 	"github.com/flagon-io/harbinger/internal/httpapi"
 	"github.com/flagon-io/harbinger/internal/idempotency"
 	"github.com/flagon-io/harbinger/internal/mail"
 	"github.com/flagon-io/harbinger/internal/scope"
 	"github.com/flagon-io/harbinger/internal/securitylog"
+	"github.com/flagon-io/harbinger/internal/typeid"
 	"github.com/flagon-io/harbinger/services/identity/client"
 	"github.com/flagon-io/harbinger/services/tenants/internal/store"
 )
@@ -81,16 +83,16 @@ func (s *Service) registerInvitations(api huma.API, tags []string) {
 
 // Invitation is an invitation to a workspace, as its owners and admins see it.
 type Invitation struct {
-	ID            string    `json:"id" format:"uuid" doc:"The invitation's ID, a UUIDv7." example:"019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9b"`
-	Email         *string   `json:"email" nullable:"true" doc:"The address invited, or null for an account." example:"ada@example.com"`
-	UserID        *string   `json:"user_id" nullable:"true" format:"uuid" doc:"The account invited, or null for an address." example:"019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9c"`
-	InviteeName   *string   `json:"invitee_name" nullable:"true" doc:"The invited account's name, when it has one; null for an address." example:"Ada Lovelace"`
-	Role          auth.Role `json:"role" enum:"owner,admin,member" doc:"The role they'll have." example:"member"`
-	InvitedBy     string    `json:"invited_by" format:"uuid" doc:"Who invited them: a user ID." example:"019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9d"`
-	InvitedByName *string   `json:"invited_by_name" nullable:"true" doc:"Their name, when they have one." example:"Grace Hopper"`
-	CreatedAt     time.Time `json:"created_at" doc:"When it was made, in UTC." example:"2026-12-08T09:30:00Z"`
-	SentAt        time.Time `json:"sent_at" doc:"When it was last emailed, in UTC." example:"2026-12-08T09:30:00Z"`
-	ExpiresAt     time.Time `json:"expires_at" doc:"When it stops working, seven days after it was last sent, in UTC." example:"2026-12-15T09:30:00Z"`
+	ID            typeid.InvitationID `json:"id" doc:"The invitation's ID."`
+	Email         *string             `json:"email" nullable:"true" doc:"The address invited, or null for an account." example:"ada@example.com"`
+	UserID        *typeid.UserID      `json:"user_id" nullable:"true" doc:"The account invited, or null for an address."`
+	InviteeName   *string             `json:"invitee_name" nullable:"true" doc:"The invited account's name, when it has one; null for an address." example:"Ada Lovelace"`
+	Role          auth.Role           `json:"role" enum:"owner,admin,member" doc:"The role they'll have." example:"member"`
+	InvitedBy     typeid.UserID       `json:"invited_by" doc:"Who invited them: a user ID."`
+	InvitedByName *string             `json:"invited_by_name" nullable:"true" doc:"Their name, when they have one." example:"Grace Hopper"`
+	CreatedAt     time.Time           `json:"created_at" doc:"When it was made, in UTC." example:"2026-12-08T09:30:00Z"`
+	SentAt        time.Time           `json:"sent_at" doc:"When it was last emailed, in UTC." example:"2026-12-08T09:30:00Z"`
+	ExpiresAt     time.Time           `json:"expires_at" doc:"When it stops working, seven days after it was last sent, in UTC." example:"2026-12-15T09:30:00Z"`
 }
 
 type listInvitationsInput struct {
@@ -106,16 +108,16 @@ type listInvitationsOutput struct {
 type createInvitationInput struct {
 	httpapi.InWorkspace
 	Body struct {
-		Email  string    `json:"email,omitempty" required:"false" format:"email" maxLength:"254" doc:"The address to invite. Give this or user_id." example:"ada@example.com"`
-		UserID string    `json:"user_id,omitempty" required:"false" format:"uuid" doc:"The account to invite. Give this or email." example:"019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9c"`
-		Role   auth.Role `json:"role" enum:"owner,admin,member" doc:"The role they'll have." example:"member"`
+		Email  string        `json:"email,omitempty" required:"false" format:"email" maxLength:"254" doc:"The address to invite. Give this or user_id." example:"ada@example.com"`
+		UserID typeid.UserID `json:"user_id,omitempty" required:"false" doc:"The account to invite. Give this or email."`
+		Role   auth.Role     `json:"role" enum:"owner,admin,member" doc:"The role they'll have." example:"member"`
 	}
 }
 
 // InvitationPath is the path of an operation on one of a workspace's invitations.
 type InvitationPath struct {
 	httpapi.InWorkspace
-	InvitationID string `path:"invitationId" format:"uuid" doc:"The invitation's ID." example:"019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9b"`
+	InvitationID typeid.InvitationID `path:"invitationId" doc:"The invitation's ID."`
 }
 
 type invitationOutput struct {
@@ -196,15 +198,12 @@ func (s *Service) createInvitation(ctx context.Context, in *createInvitationInpu
 	params := store.CreateInvitationParams{Role: string(role), InvitedBy: user}
 	email := strings.TrimSpace(in.Body.Email)
 	switch {
-	case (email == "") == (in.Body.UserID == ""):
+	case (email == "") == in.Body.UserID.IsZero():
 		return nil, invalid("body.email", "give an address or a user_id, not both")
 	case email != "":
 		params.Email = &email
 	default:
-		id, err := uuid.Parse(in.Body.UserID)
-		if err != nil {
-			return nil, invalid("body.user_id", "isn't anyone's")
-		}
+		id := in.Body.UserID.UUID()
 		if people, err := s.peopleByID(ctx, []uuid.UUID{id}); err != nil {
 			return nil, err
 		} else if _, ok := people[id]; !ok {
@@ -263,7 +262,7 @@ func (s *Service) createInvitation(ctx context.Context, in *createInvitationInpu
 	if err != nil {
 		return nil, err
 	}
-	return &invitationOutput{Location: "/workspaces/" + m.Workspace.String() + "/invitations/" + inv.ID.String(),
+	return &invitationOutput{Location: "/workspaces/" + typeid.WorkspaceID(m.Workspace).String() + "/invitations/" + typeid.InvitationID(inv.ID).String(),
 		Body: out[0]}, nil
 }
 
@@ -272,10 +271,7 @@ func (s *Service) resendInvitation(ctx context.Context, in *InvitationPath) (*in
 	if err != nil {
 		return nil, err
 	}
-	id, err := uuid.Parse(in.InvitationID)
-	if err != nil {
-		return nil, errNoInvitation
-	}
+	id := in.InvitationID.UUID()
 	if err := s.charge(ctx, invitationsByWorkspace, m.Workspace.String()); err != nil {
 		return nil, err
 	}
@@ -310,10 +306,7 @@ func (s *Service) revokeInvitation(ctx context.Context, in *InvitationPath) (*st
 	if err != nil {
 		return nil, err
 	}
-	id, err := uuid.Parse(in.InvitationID)
-	if err != nil {
-		return nil, errNoInvitation
-	}
+	id := in.InvitationID.UUID()
 	err = s.onInvitation(ctx, m, id, func(tx pgx.Tx, q *store.Queries) error {
 		if _, err := q.DeleteInvitation(ctx, id); err != nil {
 			return err
@@ -387,7 +380,7 @@ func (s *Service) send(ctx context.Context, w store.TenantsWorkspace, inv store.
 			err = s.mail.Send(ctx, invitationMessage(s.layout, e))
 		} else {
 			m := invitationMessage(s.layout, e) // its To is identity's to fill
-			err = s.people.Tell(ctx, client.Message{User: *inv.UserID, Category: client.CategoryInvitations,
+			err = s.people.Tell(ctx, client.Message{User: typeid.UserID(*inv.UserID), Category: client.CategoryInvitations,
 				Subject: m.Subject, Text: m.Text, HTML: m.HTML})
 		}
 	}
@@ -427,7 +420,7 @@ func invitationMessage(l mail.Layout, e InvitationEmail) mail.Message {
 			mail.Details(mail.Row{Label: "Workspace", Value: e.Workspace}, mail.Row{Label: "Role",
 				Value: string(e.Role)}, mail.Row{Label: "Works until",
 				Value: e.ExpiresAt.UTC().Format("Monday 2 January 2006, 15:04 UTC")}),
-			mail.Button("See the invitation", "/invitations/"+e.InvitationID.String()),
+			mail.Button("See the invitation", "/invitations/"+typeid.InvitationID(e.InvitationID).String()),
 			mail.Paragraph("To accept it, sign in with this address, or sign up with it if you don't have an " +
 				"account yet."),
 			mail.Note("If you weren't expecting it, you can ignore this email: nobody joins a workspace without " +
@@ -452,12 +445,11 @@ func (s *Service) toInvitations(ctx context.Context, rows ...store.TenantsInvita
 	}
 	out := make([]Invitation, 0, len(rows))
 	for _, r := range rows {
-		inv := Invitation{ID: r.ID.String(), Email: r.Email, Role: auth.Role(r.Role), InvitedBy: r.InvitedBy.String(),
+		inv := Invitation{ID: typeid.InvitationID(r.ID), Email: r.Email, Role: auth.Role(r.Role), InvitedBy: typeid.UserID(r.InvitedBy),
 			InvitedByName: people[r.InvitedBy].Name, CreatedAt: r.CreatedAt.UTC(), SentAt: r.SentAt.UTC(),
 			ExpiresAt: r.ExpiresAt.UTC()}
 		if r.UserID != nil {
-			id := r.UserID.String()
-			inv.UserID, inv.InviteeName = &id, people[*r.UserID].Name
+			inv.UserID, inv.InviteeName = (*typeid.UserID)(r.UserID), people[*r.UserID].Name
 		}
 		out = append(out, inv)
 	}

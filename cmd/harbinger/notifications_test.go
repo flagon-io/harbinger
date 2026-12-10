@@ -9,6 +9,7 @@ import (
 
 	"github.com/flagon-io/harbinger/internal/auth"
 	"github.com/flagon-io/harbinger/internal/seed"
+	"github.com/flagon-io/harbinger/internal/typeid"
 	"github.com/flagon-io/harbinger/services/identity"
 	identityclient "github.com/flagon-io/harbinger/services/identity/client"
 )
@@ -27,7 +28,7 @@ func (a *platformAPI) verifiedAddress(p person, name string) identity.Email {
 		a.t.Fatalf("no code sent to %s", email)
 	}
 	code := strings.Fields(sent[len(sent)-1].Subject)
-	rec = a.do(p.Token, http.MethodPost, "/users/me/emails/"+added.ID+"/verifications",
+	rec = a.do(p.Token, http.MethodPost, "/users/me/emails/"+added.ID.String()+"/verifications",
 		`{"code":"`+code[len(code)-1]+`"}`)
 	if rec.Code != http.StatusOK {
 		a.t.Fatalf("verifying %s: %d %s", email, rec.Code, rec.Body)
@@ -55,24 +56,24 @@ func TestRoutingAWorkspacesNotifications(t *testing.T) {
 		return a.do(p.Token, http.MethodPut, "/users/me/notification-settings/workspaces/"+w.ID.String(),
 			`{"email_id":"`+email+`"}`).Code
 	}
-	if status := route(alice, acme, work.ID); status != http.StatusOK {
+	if status := route(alice, acme, work.ID.String()); status != http.StatusOK {
 		t.Fatalf("routing acme to her acme address: %d", status)
 	}
-	if status := route(alice, umbrella, work.ID); status != http.StatusNotFound {
+	if status := route(alice, umbrella, work.ID.String()); status != http.StatusNotFound {
 		t.Errorf("routing a workspace she isn't in: %d, want 404", status)
 	}
-	if status := route(alice, globex, bobs.ID); status != http.StatusUnprocessableEntity {
+	if status := route(alice, globex, bobs.ID.String()); status != http.StatusUnprocessableEntity {
 		t.Errorf("routing to bob's address: %d, want 422", status)
 	}
 	if status := a.do(alice.Token, http.MethodPut, "/users/me/notification-settings/workspaces/not-a-workspace",
-		`{"email_id":"`+work.ID+`"}`).Code; status != http.StatusNotFound && status != http.StatusUnprocessableEntity {
+		`{"email_id":"`+work.ID.String()+`"}`).Code; status != http.StatusNotFound && status != http.StatusUnprocessableEntity {
 		t.Errorf("routing no workspace at all: %d", status)
 	}
 
 	tell := func(p person, category string, w *uuid.UUID, subject string) {
 		t.Helper()
 		if err := a.p.identityClient.Tell(t.Context(), identityclient.Message{User: p.ID, Category: category,
-			Workspace: w, Subject: subject, Text: subject}); err != nil {
+			Workspace: (*typeid.WorkspaceID)(w), Subject: subject, Text: subject}); err != nil {
 			t.Fatalf("telling: %v", err)
 		}
 	}
@@ -83,19 +84,19 @@ func TestRoutingAWorkspacesNotifications(t *testing.T) {
 		}
 		return sent[len(sent)-1].Subject
 	}
-	tell(alice, identityclient.CategoryInvitations, &acme.ID, "About acme")
+	tell(alice, identityclient.CategoryInvitations, (*uuid.UUID)(&acme.ID), "About acme")
 	if got := last(work.Email); got != "About acme" {
 		t.Errorf("acme's notification went elsewhere: her acme address's last is %q", got)
 	}
-	tell(alice, identityclient.CategoryInvitations, &globex.ID, "About globex")
+	tell(alice, identityclient.CategoryInvitations, (*uuid.UUID)(&globex.ID), "About globex")
 	if got := last(alice.Email); got != "About globex" {
 		t.Errorf("globex's notification: her primary's last is %q", got)
 	}
-	tell(alice, identityclient.CategorySecurity, &acme.ID, "Security, about acme")
+	tell(alice, identityclient.CategorySecurity, (*uuid.UUID)(&acme.ID), "Security, about acme")
 	if got := last(alice.Email); got != "Security, about acme" {
 		t.Errorf("security mail followed the route: her primary's last is %q", got)
 	}
-	tell(bob, identityclient.CategoryInvitations, &globex.ID, "Bob, about globex")
+	tell(bob, identityclient.CategoryInvitations, (*uuid.UUID)(&globex.ID), "Bob, about globex")
 	if got := last(bob.Email); got != "Bob, about globex" {
 		t.Errorf("bob's: %q, want his primary, untouched by alice's routes", got)
 	}
@@ -103,7 +104,7 @@ func TestRoutingAWorkspacesNotifications(t *testing.T) {
 	rec := a.do(alice.Token, http.MethodGet, "/users/me/notification-settings", "")
 	var s identity.NotificationSettings
 	decodeJSON(t, rec, &s)
-	if len(s.Workspaces) != 1 || s.Workspaces[0].WorkspaceID != acme.ID.String() ||
+	if len(s.Workspaces) != 1 || s.Workspaces[0].WorkspaceID != acme.ID ||
 		s.Workspaces[0].EmailID != work.ID {
 		t.Errorf("her routes: %+v", s.Workspaces)
 	}
@@ -111,7 +112,7 @@ func TestRoutingAWorkspacesNotifications(t *testing.T) {
 		""); rec.Code != http.StatusNoContent {
 		t.Errorf("removing the route: %d", rec.Code)
 	}
-	tell(alice, identityclient.CategoryInvitations, &acme.ID, "About acme, unrouted")
+	tell(alice, identityclient.CategoryInvitations, (*uuid.UUID)(&acme.ID), "About acme, unrouted")
 	if got := last(alice.Email); got != "About acme, unrouted" {
 		t.Errorf("after removing the route: her primary's last is %q", got)
 	}
@@ -132,7 +133,7 @@ func TestInvitationsFollowNotificationSettings(t *testing.T) {
 	alice, bob, carol := ps["Alice"], ps["Bob"], ps["Carol"]
 	other := a.verifiedAddress(carol, "carol-other")
 	if rec := a.do(carol.Token, http.MethodPatch, "/users/me/notification-settings",
-		`{"email_id":"`+other.ID+`"}`); rec.Code != http.StatusOK {
+		`{"email_id":"`+other.ID.String()+`"}`); rec.Code != http.StatusOK {
 		t.Fatalf("choosing her default: %d %s", rec.Code, rec.Body)
 	}
 

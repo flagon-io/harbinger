@@ -20,6 +20,7 @@ import (
 
 	"github.com/stripe/stripe-go/v87/webhook"
 
+	"github.com/flagon-io/harbinger/internal/typeid"
 	"github.com/flagon-io/harbinger/services/billing"
 )
 
@@ -148,7 +149,7 @@ func TestSetupCompletedEvent(t *testing.T) {
 	made := time.Now().Add(-time.Minute).Truncate(time.Second)
 	completed := event("setup_intent.succeeded", map[string]any{"id": "seti_123", "object": "setup_intent",
 		"status": "succeeded", "customer": "cus_123", "payment_method": "pm_123", "created": made.Unix(),
-		"metadata": map[string]string{"workspace_id": workspace.String()}}, nil)
+		"metadata": map[string]string{"workspace_id": typeid.WorkspaceID(workspace).String()}}, nil)
 	payload, header := signed(t, completed, webhookSecret, time.Now())
 	ev, err := attachedTo(t, "cus_123").ParseEvent(t.Context(), payload, header)
 	if err != nil || ev.Kind != billing.EventSetupCompleted || ev.Workspace != workspace || ev.Customer != "cus_123" ||
@@ -168,7 +169,7 @@ func TestSetupCompletedEvent(t *testing.T) {
 	for name, object := range map[string]map[string]any{
 		"not one of ours": {"id": "seti_1", "object": "setup_intent", "customer": "cus_123", "payment_method": "pm_1"},
 		"no customer": {"id": "seti_2", "object": "setup_intent", "payment_method": "pm_1",
-			"metadata": map[string]string{"workspace_id": workspace.String()}},
+			"metadata": map[string]string{"workspace_id": typeid.WorkspaceID(workspace).String()}},
 	} {
 		payload, header := signed(t, event("setup_intent.succeeded", object, nil), webhookSecret, time.Now())
 		if ev, err := p.ParseEvent(t.Context(), payload, header); err != nil || ev.Kind != billing.EventIgnored {

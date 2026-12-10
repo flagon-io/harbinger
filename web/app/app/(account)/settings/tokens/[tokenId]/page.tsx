@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
+import { idPrefixes, isTypeId } from "@harbinger/config/typeid";
 import { LocalTime } from "@harbinger/ui/components/local-time";
 import { FactList, SettingsSection } from "@harbinger/ui/components/settings-section";
 
 import { api, requestTime, scopeCatalog, toSignIn } from "@/lib/api";
-import { signedOut } from "@/lib/result";
+import { noSuch, signedOut } from "@/lib/result";
 import type { PersonalAccessToken } from "@/lib/tokens";
 import { sentence, within } from "@/lib/when";
 
@@ -21,7 +22,10 @@ export async function generateMetadata({ params }: PageProps<"/settings/tokens/[
   return { title: res.ok ? res.data.name : "Personal access token" };
 }
 
-const token = (id: string) => api<PersonalAccessToken>("GET", `/personal-access-tokens/${encodeURIComponent(id)}`);
+const token = (id: string) =>
+  isTypeId(idPrefixes.personalAccessToken, id)
+    ? api<PersonalAccessToken>("GET", `/personal-access-tokens/${encodeURIComponent(id)}`)
+    : Promise.resolve(noSuch<PersonalAccessToken>());
 
 // One of your tokens (GET /personal-access-tokens/{tokenId}): the end of it, when it was made, last used and
 // expires, what each of its scopes allows, and revoking it. Never the token itself: that was shown once, as it was

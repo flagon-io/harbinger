@@ -17,6 +17,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/httpapi"
 	"github.com/flagon-io/harbinger/internal/scope"
 	"github.com/flagon-io/harbinger/internal/tenancy"
+	"github.com/flagon-io/harbinger/internal/typeid"
 )
 
 // Two users and three workspaces: alice belongs to acme and supply, bob to globex alone.
@@ -157,10 +158,10 @@ func TestEdge(t *testing.T) {
 		{"another's workspace: 404", ws(globex), "alice-token", 404, uuid.Nil(), uuid.Nil(), ""},
 		{"hers, to him: 404", ws(acme), "bob-token", 404, uuid.Nil(), uuid.Nil(), ""},
 		{"no such workspace: the same 404", ws(uuid.NewV7()), "alice-token", 404, uuid.Nil(), uuid.Nil(), ""},
-		{"a slug, not an ID: 404", "/workspaces/acme/who", "alice-token", 404, uuid.Nil(), uuid.Nil(), ""},
-		{"her ID, spelled otherwise: 404", "/workspaces/" + strings.ToUpper(acme.String()) + "/who", "alice-token",
-			404, uuid.Nil(), uuid.Nil(), ""},
-		{"her ID, in braces: 404", "/workspaces/%7B" + acme.String() + "%7D/who", "alice-token", 404, uuid.Nil(),
+		{"a slug, not an ID: 422", "/workspaces/acme/who", "alice-token", 422, uuid.Nil(), uuid.Nil(), ""},
+		{"her ID, spelled otherwise: 422", "/workspaces/" + strings.ToUpper(typeid.WorkspaceID(acme).String()) + "/who", "alice-token",
+			422, uuid.Nil(), uuid.Nil(), ""},
+		{"her ID, in braces: 422", "/workspaces/%7B" + typeid.WorkspaceID(acme).String() + "%7D/who", "alice-token", 422, uuid.Nil(),
 			uuid.Nil(), ""},
 		// A workspace's own token: acme itself, no user, with an admin's role, in acme alone.
 		{"acme's token, in acme: acme, no user", members(acme), "hbw_acme", 200, uuid.Nil(), acme, "admin"},
@@ -194,7 +195,9 @@ func TestEdge(t *testing.T) {
 }
 
 // members is the path of the test's operation a workspace's own token may call, in the workspace with this ID.
-func members(id uuid.UUID) string { return "/workspaces/" + id.String() + "/members/who" }
+func members(id uuid.UUID) string {
+	return "/workspaces/" + typeid.WorkspaceID(id).String() + "/members/who"
+}
 
 // Every 401 says how to authenticate, and, when the request sent a token that isn't a live session's, that it's no
 // good; nothing but a 401 carries a challenge.
@@ -403,7 +406,7 @@ func TestOAuthAccessTokens(t *testing.T) {
 }
 
 // ws is the path of the who operation in the workspace with this ID.
-func ws(id uuid.UUID) string { return "/workspaces/" + id.String() + "/who" }
+func ws(id uuid.UUID) string { return "/workspaces/" + typeid.WorkspaceID(id).String() + "/who" }
 
 func str(id uuid.UUID) string {
 	if id == uuid.Nil() {

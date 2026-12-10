@@ -18,10 +18,12 @@ import (
 	"golang.org/x/net/idna"
 
 	"github.com/flagon-io/harbinger/internal/auth"
+
 	"github.com/flagon-io/harbinger/internal/database"
 	"github.com/flagon-io/harbinger/internal/httpapi"
 	"github.com/flagon-io/harbinger/internal/idempotency"
 	"github.com/flagon-io/harbinger/internal/securitylog"
+	"github.com/flagon-io/harbinger/internal/typeid"
 	"github.com/flagon-io/harbinger/services/tenants/internal/store"
 )
 
@@ -86,14 +88,14 @@ func (s *Service) registerDomains(api huma.API, tags []string) {
 
 // Domain is one of a workspace's domains, as the API shows it.
 type Domain struct {
-	ID           string     `json:"id" format:"uuid" doc:"The domain's ID, a UUIDv7." example:"019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9b"`
-	Domain       string     `json:"domain" doc:"The domain as DNS has it: lowercase ASCII, an internationalized one in its xn-- form." example:"xn--bcher-kva.example"`
-	Unicode      string     `json:"unicode" doc:"The domain as people write it: an internationalized one in Unicode." example:"bücher.example"`
-	VerifiedAt   *time.Time `json:"verified_at" nullable:"true" doc:"When its record was found, in UTC; null until it is, and once it stops being verified." example:"2026-12-08T09:30:00Z"`
-	CheckedAt    *time.Time `json:"checked_at" nullable:"true" doc:"When its record was last looked for, in UTC." example:"2026-12-09T03:12:00Z"`
-	FailingSince *time.Time `json:"failing_since" nullable:"true" doc:"Verified, but its record not found by every check since then, in UTC: it stops being verified 72 hours after, if it's still gone. Null while checks find it." example:"2026-12-09T03:12:00Z"`
-	Record       DNSRecord  `json:"record" doc:"The DNS record that proves it: keep it published."`
-	CreatedAt    time.Time  `json:"created_at" doc:"When it was added, in UTC." example:"2026-12-08T09:30:00Z"`
+	ID           typeid.DomainID `json:"id" doc:"The domain's ID."`
+	Domain       string          `json:"domain" doc:"The domain as DNS has it: lowercase ASCII, an internationalized one in its xn-- form." example:"xn--bcher-kva.example"`
+	Unicode      string          `json:"unicode" doc:"The domain as people write it: an internationalized one in Unicode." example:"bücher.example"`
+	VerifiedAt   *time.Time      `json:"verified_at" nullable:"true" doc:"When its record was found, in UTC; null until it is, and once it stops being verified." example:"2026-12-08T09:30:00Z"`
+	CheckedAt    *time.Time      `json:"checked_at" nullable:"true" doc:"When its record was last looked for, in UTC." example:"2026-12-09T03:12:00Z"`
+	FailingSince *time.Time      `json:"failing_since" nullable:"true" doc:"Verified, but its record not found by every check since then, in UTC: it stops being verified 72 hours after, if it's still gone. Null while checks find it." example:"2026-12-09T03:12:00Z"`
+	Record       DNSRecord       `json:"record" doc:"The DNS record that proves it: keep it published."`
+	CreatedAt    time.Time       `json:"created_at" doc:"When it was added, in UTC." example:"2026-12-08T09:30:00Z"`
 }
 
 // DNSRecord is the record a workspace publishes to prove a domain.
@@ -123,7 +125,7 @@ type createDomainInput struct {
 // DomainPath is the path of an operation on one of a workspace's domains.
 type DomainPath struct {
 	httpapi.InWorkspace
-	DomainID string `path:"domainId" format:"uuid" doc:"The domain's ID." example:"019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9b"`
+	DomainID typeid.DomainID `path:"domainId" doc:"The domain's ID."`
 }
 
 type domainOutput struct {
@@ -193,7 +195,7 @@ func utc(t pgtype.Timestamptz) *time.Time {
 }
 
 func toDomain(r store.TenantsDomain) Domain {
-	return Domain{ID: r.ID.String(), Domain: r.Domain, Unicode: unicodeDomain(r.Domain), CreatedAt: r.CreatedAt.UTC(),
+	return Domain{ID: typeid.DomainID(r.ID), Domain: r.Domain, Unicode: unicodeDomain(r.Domain), CreatedAt: r.CreatedAt.UTC(),
 		VerifiedAt: utc(r.VerifiedAt), CheckedAt: utc(r.CheckedAt), FailingSince: utc(r.FailingSince),
 		Record: DNSRecord{Type: "TXT", Name: ChallengePrefix + r.Domain, Value: r.Token}}
 }
@@ -265,7 +267,7 @@ func (s *Service) createDomain(ctx context.Context, in *createDomainInput) (*dom
 	if err != nil {
 		return nil, err
 	}
-	return &domainOutput{Location: "/workspaces/" + m.Workspace.String() + "/domains/" + row.ID.String(),
+	return &domainOutput{Location: "/workspaces/" + typeid.WorkspaceID(m.Workspace).String() + "/domains/" + typeid.DomainID(row.ID).String(),
 		Body: toDomain(row)}, nil
 }
 
@@ -288,10 +290,7 @@ func (s *Service) verifyDomain(ctx context.Context, in *DomainPath) (*domainOutp
 	if err != nil {
 		return nil, err
 	}
-	id, err := uuid.Parse(in.DomainID)
-	if err != nil {
-		return nil, errNoDomain
-	}
+	id := in.DomainID.UUID()
 	// The domain as it stands, outside any transaction: the lookups below may take seconds, and hold nothing open.
 	var row store.TenantsDomain
 	err = database.InTenant(ctx, s.pool, m.Workspace, func(tx pgx.Tx) (err error) {
@@ -385,10 +384,7 @@ func (s *Service) deleteDomain(ctx context.Context, in *DomainPath) (*struct{}, 
 	if err != nil {
 		return nil, err
 	}
-	id, err := uuid.Parse(in.DomainID)
-	if err != nil {
-		return nil, errNoDomain
-	}
+	id := in.DomainID.UUID()
 	err = database.InTenant(ctx, s.pool, m.Workspace, func(tx pgx.Tx) error {
 		q := store.New(tx)
 		if n, err := q.DeleteDomain(ctx, id); err != nil {

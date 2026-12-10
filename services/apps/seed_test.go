@@ -10,27 +10,28 @@ import (
 
 	"github.com/flagon-io/harbinger/internal/auth"
 	"github.com/flagon-io/harbinger/internal/seed"
+	"github.com/flagon-io/harbinger/internal/typeid"
 )
 
 // seededApps are two apps no other test or run uses (the test database is shared, so never seed.Apps): acme's, public,
 // installed on globex by bob; and globex's, public, which carol, a member of acme, has asked acme for.
 func (d *devs) seededApps() (ours, theirs seed.App) {
 	acct := func(id, workspace uuid.UUID) seed.Account {
-		return seed.Account{ID: id, Memberships: []seed.Membership{{Workspace: seed.Workspace{ID: workspace}}}}
+		return seed.Account{ID: typeid.UserID(id), Memberships: []seed.Membership{{Workspace: seed.Workspace{ID: typeid.WorkspaceID(workspace)}}}}
 	}
-	acme, globex := seed.Workspace{ID: d.acme, Slug: "acme"}, seed.Workspace{ID: d.globex, Slug: "globex"}
+	acme, globex := seed.Workspace{ID: typeid.WorkspaceID(d.acme), Slug: "acme"}, seed.Workspace{ID: typeid.WorkspaceID(d.globex), Slug: "globex"}
 	scopes := []seed.Scope{{Name: "members:read", Reason: "Finds who each submission goes to."},
 		{Name: "teams:read", Reason: "Sends a submission to a team."}}
-	ours = seed.App{ID: uuid.NewV7(), ClientID: uuid.NewV7(), VersionID: uuid.NewV7(),
+	ours = seed.App{ID: typeid.AppID(uuid.NewV7()), ClientID: typeid.ClientID(uuid.NewV7()), VersionID: typeid.AppVersionID(uuid.NewV7()),
 		ClientIdentifier: uuid.NewV7().String(), Slug: slug("relay"), Name: "Relay", Description: "Relays forms.",
 		HomepageURL: "https://relay.example.test", Owner: acme, RegisteredBy: acct(d.alice, d.acme), Public: true,
 		RedirectURIs: []string{"https://relay.example.test/callback"},
 		OAuthScopes:  []seed.Scope{{Name: "user:read", Reason: "Shows your name."}}, InstallationScopes: scopes,
-		Installations: []seed.Installation{{ID: uuid.NewV7(), Workspace: globex, By: acct(d.bob, d.globex)}}}
-	theirs = seed.App{ID: uuid.NewV7(), ClientID: uuid.NewV7(), VersionID: uuid.NewV7(),
+		Installations: []seed.Installation{{ID: typeid.InstallationID(uuid.NewV7()), Workspace: globex, By: acct(d.bob, d.globex)}}}
+	theirs = seed.App{ID: typeid.AppID(uuid.NewV7()), ClientID: typeid.ClientID(uuid.NewV7()), VersionID: typeid.AppVersionID(uuid.NewV7()),
 		ClientIdentifier: uuid.NewV7().String(), Slug: slug("digest"), Name: "Digest", Owner: globex,
 		RegisteredBy: acct(d.bob, d.globex), Public: true, InstallationScopes: scopes,
-		Requests: []seed.Request{{ID: uuid.NewV7(), Workspace: acme, By: acct(d.carol, d.acme)}}}
+		Requests: []seed.Request{{ID: typeid.InstallationRequestID(uuid.NewV7()), Workspace: acme, By: acct(d.carol, d.acme)}}}
 	return ours, theirs
 }
 
@@ -66,20 +67,20 @@ func (d *devs) asWritten(ours, theirs seed.App) {
 	d.t.Helper()
 	s := d.seededState(ours)
 	if s.app.Name != ours.Name || s.app.Visibility != "public" || s.app.Status != "active" || s.app.Draft != nil ||
-		s.app.CurrentVersion == nil || s.app.CurrentVersion.ID != ours.VersionID.String() ||
+		s.app.CurrentVersion == nil || s.app.CurrentVersion.ID != ours.VersionID ||
 		s.app.CurrentVersion.Version != "1" || s.app.ClientID != ours.ClientIdentifier ||
-		s.app.WorkspaceID != d.acme.String() || len(s.app.RedirectURIs) != 1 || len(s.app.InstallationScopes) != 2 {
+		s.app.WorkspaceID != typeid.WorkspaceID(d.acme) || len(s.app.RedirectURIs) != 1 || len(s.app.InstallationScopes) != 2 {
 		d.t.Errorf("the seeded app: %+v", s.app)
 	}
-	if len(s.installations) != 1 || s.installations[0].ID != ours.Installations[0].ID.String() ||
-		s.installations[0].Version.ID != ours.VersionID.String() || s.installations[0].Status != "active" ||
-		s.installations[0].InstalledBy != d.bob.String() || len(s.installations[0].Scopes) != 2 {
+	if len(s.installations) != 1 || s.installations[0].ID != ours.Installations[0].ID ||
+		s.installations[0].Version.ID != ours.VersionID || s.installations[0].Status != "active" ||
+		s.installations[0].InstalledBy != typeid.UserID(d.bob) || len(s.installations[0].Scopes) != 2 {
 		d.t.Errorf("globex's installations: %+v", s.installations)
 	}
-	if len(s.requests) != 1 || s.requests[0].ID != theirs.Requests[0].ID.String() ||
-		s.requests[0].App.ID != theirs.ID.String() || s.requests[0].Kind != "install" ||
+	if len(s.requests) != 1 || s.requests[0].ID != theirs.Requests[0].ID ||
+		s.requests[0].App.ID != theirs.ID || s.requests[0].Kind != "install" ||
 		s.requests[0].Status != "pending" || s.requests[0].RequestedBy == nil ||
-		*s.requests[0].RequestedBy != d.carol.String() {
+		*s.requests[0].RequestedBy != typeid.UserID(d.carol) {
 		d.t.Errorf("acme's requests: %+v", s.requests)
 	}
 }
@@ -169,7 +170,7 @@ func TestSeedAppsConcurrentlyAndRefuses(t *testing.T) {
 	d.asWritten(ours, theirs)
 
 	thief := theirs
-	thief.ID, thief.ClientID, thief.VersionID, thief.ClientIdentifier = uuid.NewV7(), uuid.NewV7(), uuid.NewV7(),
+	thief.ID, thief.ClientID, thief.VersionID, thief.ClientIdentifier = typeid.AppID(uuid.NewV7()), typeid.ClientID(uuid.NewV7()), typeid.AppVersionID(uuid.NewV7()),
 		uuid.NewV7().String()
 	thief.Slug, thief.Requests = ours.Slug, nil
 	err := New(d.pool).Seeder([]seed.App{thief}).Seed(t.Context(), seed.Reset, nil)
@@ -208,20 +209,20 @@ func TestSeededAppInstallsElsewhere(t *testing.T) {
 
 	var found []InstallableApp
 	d.do(e, http.MethodGet, "/installable-apps?slug="+ours.Slug, nil, &found)
-	if len(found) != 1 || found[0].Version.ID != ours.VersionID.String() || len(found[0].Scopes) != 2 {
+	if len(found) != 1 || found[0].Version.ID != ours.VersionID || len(found[0].Scopes) != 2 {
 		t.Fatalf("finding the seeded app from initech: %+v", found)
 	}
 	var mine Installation
 	rec := d.do(e, http.MethodPost, ws(initech)+"/installations", map[string]string{"app_id": ours.ID.String(),
 		"app_version_id": ours.VersionID.String()}, &mine)
-	if rec.Code != http.StatusCreated || mine.App.ID != ours.ID.String() || mine.InstalledBy != erin.String() {
+	if rec.Code != http.StatusCreated || mine.App.ID != ours.ID || mine.InstalledBy != typeid.UserID(erin) {
 		t.Fatalf("installing it on initech: %d %s", rec.Code, rec.Body)
 	}
 
 	var theirsListed, mineListed []Installation
 	d.do(bob, http.MethodGet, ws(d.globex)+"/installations", nil, &theirsListed)
 	d.do(e, http.MethodGet, ws(initech)+"/installations", nil, &mineListed)
-	if len(theirsListed) != 1 || theirsListed[0].ID != ours.Installations[0].ID.String() {
+	if len(theirsListed) != 1 || theirsListed[0].ID != ours.Installations[0].ID {
 		t.Errorf("globex's installations: %+v, want the seeded one alone", theirsListed)
 	}
 	if len(mineListed) != 1 || mineListed[0].ID != mine.ID {
@@ -231,7 +232,7 @@ func TestSeededAppInstallsElsewhere(t *testing.T) {
 	if rec := d.do(e, http.MethodGet, ws(initech)+seeded, nil, nil); rec.Code != 404 {
 		t.Errorf("initech getting globex's seeded installation: %d, want 404", rec.Code)
 	}
-	if rec := d.do(bob, http.MethodGet, ws(d.globex)+"/installations/"+mine.ID, nil, nil); rec.Code != 404 {
+	if rec := d.do(bob, http.MethodGet, ws(d.globex)+"/installations/"+mine.ID.String(), nil, nil); rec.Code != 404 {
 		t.Errorf("globex getting initech's installation: %d, want 404", rec.Code)
 	}
 	var none []InstallationRequest
