@@ -424,6 +424,61 @@ func TestAccept(t *testing.T) {
 	}
 }
 
+// An operation that declares a media type of its own (a stream of server-sent events) answers a request accepting it,
+// as the app asks for the assistant's reply; its errors are still JSON, and a type it doesn't declare is still 406.
+func TestAcceptAnOperationsOwnMediaType(t *testing.T) {
+	t.Parallel()
+	const doneEvent = "event: done\ndata: {}\n\n"
+	mux := http.NewServeMux()
+	api := New(mux, "", testSites)
+	stream := op("stream-widget", http.MethodGet, "/widgets/{widgetId}/stream")
+	stream.Responses = map[string]*huma.Response{"200": {Description: "Events.", Content: map[string]*huma.MediaType{
+		"text/event-stream": {Schema: &huma.Schema{Type: huma.TypeString}, Example: doneEvent},
+	}}}
+	huma.Register(api, stream, func(_ context.Context, in *struct {
+		ID string `path:"widgetId"`
+	}) (*huma.StreamResponse, error) {
+		if in.ID != "w1" {
+			return nil, huma.Error404NotFound("There's no such widget.")
+		}
+		return &huma.StreamResponse{Body: func(ctx huma.Context) {
+			ctx.SetHeader("Content-Type", "text/event-stream")
+			_, _ = ctx.BodyWriter().Write([]byte(doneEvent))
+		}}, nil
+	})
+	for _, tc := range []struct {
+		widget, accept, wantType string
+		want                     int
+	}{
+		{"w1", "text/event-stream", "text/event-stream", http.StatusOK},
+		{"w1", "text/*", "text/event-stream", http.StatusOK},
+		{"w1", "text/event-stream, application/json;q=0.5", "text/event-stream", http.StatusOK},
+		{"w1", "", "text/event-stream", http.StatusOK},
+		{"w2", "text/event-stream", "application/json", http.StatusNotFound},
+		{"w1", "text/event-stream;q=0", "application/json", http.StatusNotAcceptable},
+		{"w1", "text/html", "application/json", http.StatusNotAcceptable},
+	} {
+		req := httptest.NewRequest(http.MethodGet, "/widgets/"+tc.widget+"/stream", nil)
+		if tc.accept != "" {
+			req.Header.Set("Accept", tc.accept)
+		}
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+		if rec.Code != tc.want || !strings.HasPrefix(rec.Header().Get("Content-Type"), tc.wantType) {
+			t.Errorf("%s with Accept %q: %d %q %s, want %d %s", tc.widget, tc.accept, rec.Code,
+				rec.Header().Get("Content-Type"), rec.Body, tc.want, tc.wantType)
+		}
+	}
+	// A request accepting nothing it declares still gets the API's own JSON on an operation that answers JSON.
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/widgets/w1", nil)
+	req.Header.Set("Accept", "text/event-stream")
+	testAPI("").ServeHTTP(rec, req)
+	if rec.Code != http.StatusNotAcceptable {
+		t.Errorf("text/event-stream on a JSON operation: %d, want 406", rec.Code)
+	}
+}
+
 // InWorkspace declares the very parameter the edge reads, so an operation embedding it documents the path it's served
 // at: a struct tag can't name the constant, so this holds them together.
 func TestInWorkspaceDeclaresTheParam(t *testing.T) {
