@@ -1,0 +1,266 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="hb-diagram" viewBox="0 0 640 360" width="640" height="360" aria-labelledby="offline-sync-title offline-sync-desc">
+  <title id="offline-sync-title">Offline sync</title>
+  <desc id="offline-sync-desc">A phone keeps a local store, an outbox and an upload lane. The outbox sends commands over HTTPS as batches, which the edge and sync hand, in process, to the owner of each record, as the phone's person. The owners' changes feeds feed sync in process, and sync sends the changes back to the phone's local store over HTTPS. The upload lane sends photos and files over HTTPS straight to the files bucket.</desc>
+  <style>
+    /* How a diagram (an SVG file under docs/, beside its page) is drawn. Each SVG carries a copy of this file in its own
+       style element, so it draws alone, on GitHub or opened directly; this site drops that copy as it draws the SVG into
+       the page (lib/remark-repo-diagrams.ts), as its Content-Security-Policy refuses a style element without the page's
+       nonce, and reads this file instead (app/global.css). lib/remark-repo-diagrams.test.ts keeps the copies identical.
+
+       Colors are the site's tokens where the page has them, so the drawing follows its theme toggle and the brand; alone,
+       the brand's own values, bone or void as the system asks. Each has one role:
+         foreground, muted-foreground  text, and the lines of anything that isn't one of the two paths below
+         background, card, muted       the canvas, a box, a group
+         border                        every outline
+         brand (acid)                  the primary path, a person's request through the product, and nothing else
+         agent (ice)                   anything an agent does
+       A line's dash says how it travels: solid over HTTPS, dashed on the private network, dotted within one process. */
+    .hb-diagram {
+      --dg-background: #ece6da;
+      --dg-card: #f6f2ea;
+      --dg-muted: #e3dccd;
+      --dg-foreground: #0b0a0c;
+      --dg-muted-foreground: #5c574f;
+      --dg-border: rgb(11 10 12 / 16%);
+      --dg-brand: #4e7300;
+      --dg-agent: #1f4e9a;
+    }
+    @media (prefers-color-scheme: dark) {
+      .hb-diagram:not(:where(.light *)) {
+        --dg-background: #0b0a0c;
+        --dg-card: #16141a;
+        --dg-muted: #1c1a20;
+        --dg-foreground: #ece6da;
+        --dg-muted-foreground: #a39d92;
+        --dg-border: rgb(236 230 218 / 16%);
+        --dg-brand: #c6ff3d;
+        --dg-agent: #a9d3f0;
+      }
+    }
+    :where(.dark) .hb-diagram {
+      --dg-background: #0b0a0c;
+      --dg-card: #16141a;
+      --dg-muted: #1c1a20;
+      --dg-foreground: #ece6da;
+      --dg-muted-foreground: #a39d92;
+      --dg-border: rgb(236 230 218 / 16%);
+      --dg-brand: #c6ff3d;
+      --dg-agent: #a9d3f0;
+    }
+    .hb-diagram {
+      --dg-c-background: var(--background, var(--dg-background));
+      --dg-c-card: var(--card, var(--dg-card));
+      --dg-c-muted: var(--muted, var(--dg-muted));
+      --dg-c-foreground: var(--foreground, var(--dg-foreground));
+      --dg-c-muted-foreground: var(--muted-foreground, var(--dg-muted-foreground));
+      --dg-c-border: var(--border, var(--dg-border));
+      --dg-c-brand: var(--brand, var(--dg-brand));
+      --dg-c-agent: var(--agent, var(--dg-agent));
+    }
+
+    /* Type: the design system's faces, never below 12px, so it still reads where the page stops shrinking it. */
+    .hb-diagram text {
+      fill: var(--dg-c-foreground);
+      font-family:
+        var(--face-sans, "Schibsted Grotesk"),
+        ui-sans-serif,
+        system-ui,
+        -apple-system,
+        "Segoe UI",
+        sans-serif;
+      font-size: 13px;
+    }
+    .hb-diagram .label {
+      font-weight: 600;
+    }
+    .hb-diagram .title {
+      font-size: 14px;
+      font-weight: 600;
+    }
+    .hb-diagram .note {
+      fill: var(--dg-c-muted-foreground);
+      font-size: 12px;
+    }
+    .hb-diagram .mono {
+      font-family: var(--face-mono, "Azeret Mono"), ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12px;
+    }
+    .hb-diagram .eyebrow {
+      fill: var(--dg-c-muted-foreground);
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+    }
+    .hb-diagram .ellipsis {
+      fill: var(--dg-c-muted-foreground);
+      font-size: 16px;
+    }
+
+    /* Surfaces, outermost first: the canvas (the page draws its own frame, so it's clear there), a region of the network
+       (dashed, as the private network is), a group such as one process, a band inside it, and a box. */
+    .hb-diagram .canvas {
+      fill: var(--dg-c-background);
+      stroke: var(--dg-c-border);
+    }
+    .hb-diagram .region {
+      fill: color-mix(in oklch, var(--dg-c-foreground) 2.5%, transparent);
+      stroke: color-mix(in oklch, var(--dg-c-foreground) 28%, transparent);
+      stroke-dasharray: 6 5;
+    }
+    .hb-diagram .group {
+      fill: color-mix(in oklch, var(--dg-c-muted) 70%, transparent);
+      stroke: var(--dg-c-border);
+    }
+    .hb-diagram .band {
+      fill: color-mix(in oklch, var(--dg-c-foreground) 3%, transparent);
+      stroke: var(--dg-c-border);
+    }
+    .hb-diagram .box {
+      fill: var(--dg-c-card);
+      stroke: color-mix(in oklch, var(--dg-c-foreground) 20%, transparent);
+    }
+    .hb-diagram .box.more {
+      fill: none;
+      stroke-dasharray: 3 3;
+    }
+    .hb-diagram .box.agent {
+      fill: color-mix(in oklch, var(--dg-c-agent) 9%, var(--dg-c-card));
+      stroke: var(--dg-c-agent);
+    }
+    .hb-diagram .db-top {
+      fill: var(--dg-c-muted);
+      stroke: color-mix(in oklch, var(--dg-c-foreground) 20%, transparent);
+    }
+
+    /* A pill on an outline: a host where a path crosses into the network, or a group's name. */
+    .hb-diagram .tag {
+      fill: var(--dg-c-card);
+      stroke: color-mix(in oklch, var(--dg-c-foreground) 24%, transparent);
+    }
+    .hb-diagram .tag.primary {
+      stroke: var(--dg-c-brand);
+    }
+    .hb-diagram .tag.agent {
+      stroke: var(--dg-c-agent);
+    }
+
+    /* Lines and their heads. */
+    .hb-diagram .edge {
+      fill: none;
+      stroke: var(--dg-c-muted-foreground);
+      stroke-width: 1.5;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+    .hb-diagram .edge.private {
+      stroke-dasharray: 6 4;
+      stroke-linecap: butt;
+    }
+    .hb-diagram .edge.inproc {
+      stroke-dasharray: 0 4.5;
+      stroke-width: 2;
+    }
+    .hb-diagram .edge.primary {
+      stroke: var(--dg-c-brand);
+      stroke-width: 2;
+    }
+    .hb-diagram .edge.agent {
+      stroke: var(--dg-c-agent);
+      stroke-width: 2;
+    }
+    .hb-diagram .head {
+      fill: var(--dg-c-muted-foreground);
+    }
+    .hb-diagram .head.primary,
+    .hb-diagram .swatch.primary {
+      fill: var(--dg-c-brand);
+    }
+    .hb-diagram .head.agent,
+    .hb-diagram .swatch.agent {
+      fill: var(--dg-c-agent);
+    }
+
+    /* Glyphs: a browser, an agent, drawn in line like the rest. */
+    .hb-diagram .glyph {
+      fill: none;
+      stroke: var(--dg-c-foreground);
+      stroke-width: 1.5;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+    .hb-diagram .glyph.agent {
+      fill: var(--dg-c-agent);
+      stroke: none;
+    }
+  </style>
+
+  <rect class="canvas" x="0.5" y="0.5" width="639" height="359" rx="12" />
+
+  <!-- The phone, and the owners in the API's process. -->
+  <rect class="group" x="20" y="56" width="192" height="244" rx="14" />
+  <rect class="tag" x="36" y="44" width="64" height="24" rx="12" />
+  <text class="mono" x="68" y="60" text-anchor="middle">phone</text>
+
+  <rect class="group" x="432" y="56" width="192" height="172" rx="14" />
+  <rect class="tag" x="448" y="44" width="72" height="24" rx="12" />
+  <text class="mono" x="484" y="60" text-anchor="middle">owners</text>
+
+  <!-- Commands, from the outbox to the edge. -->
+  <path class="edge primary" d="M196 172H265" />
+  <path class="head primary" d="M265 167L272 172L265 177Z" />
+  <text class="note" x="204" y="164">batches</text>
+
+  <!-- Changes, from sync back to the store. -->
+  <path class="edge" d="M272 128H244Q236 128 236 120V108Q236 100 228 100H203" />
+  <path class="head" d="M203 95L196 100L203 105Z" />
+  <text class="note" x="244" y="94">changes</text>
+
+  <!-- In process: commands to their owners, and the owners' feeds back. -->
+  <path class="edge inproc" d="M400 136H416Q424 136 424 128V108Q424 100 432 100H441" />
+  <path class="head" d="M441 95L448 100L441 105Z" />
+  <path class="edge inproc" d="M448 172H407" />
+  <path class="head" d="M407 167L400 172L407 177Z" />
+
+  <!-- The upload lane, straight to the bucket. -->
+  <path class="edge" d="M196 244H265" />
+  <path class="head" d="M265 239L272 244L265 249Z" />
+  <text class="note" x="204" y="236">bytes</text>
+
+  <!-- The boxes. -->
+  <rect class="box" x="36" y="76" width="160" height="48" rx="8" />
+  <text class="label" x="52" y="96">Local store</text>
+  <text class="note" x="52" y="114">Encrypted SQLite</text>
+
+  <rect class="box" x="36" y="148" width="160" height="48" rx="8" />
+  <text class="label" x="52" y="168">Outbox</text>
+  <text class="note" x="52" y="186">Commands, in order</text>
+
+  <rect class="box" x="36" y="220" width="160" height="48" rx="8" />
+  <text class="label" x="52" y="240">Upload lane</text>
+  <text class="note" x="52" y="258">Resumable</text>
+
+  <rect class="box" x="272" y="112" width="128" height="80" rx="8" />
+  <text class="mono" x="288" y="136">edge, sync</text>
+  <text class="note" x="288" y="158">Batches, sets,</text>
+  <text class="note" x="288" y="176">devices</text>
+
+  <rect class="box" x="272" y="220" width="128" height="48" rx="8" />
+  <text class="label" x="288" y="240">Files bucket</text>
+  <text class="note" x="288" y="258">By presigned parts</text>
+
+  <rect class="box" x="448" y="76" width="160" height="48" rx="8" />
+  <text class="label" x="464" y="96">Their operations</text>
+  <text class="note" x="464" y="114">As the phone's person</text>
+
+  <rect class="box" x="448" y="148" width="160" height="48" rx="8" />
+  <text class="label" x="464" y="168">Changes feeds</text>
+  <text class="note" x="464" y="186">Since a cursor</text>
+
+  <!-- The key. -->
+  <path class="edge" d="M36 332H60" />
+  <text class="note" x="68" y="336">HTTPS</text>
+  <path class="edge inproc" d="M128 332H152" />
+  <text class="note" x="160" y="336">In process</text>
+  <circle class="swatch primary" cx="268" cy="332" r="4" />
+  <text class="note" x="278" y="336">A person's change, from the phone</text>
+</svg>

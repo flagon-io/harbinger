@@ -1357,8 +1357,8 @@ workspace writes (templates, forms, portal pages) in each language it serves; ri
 - **Needed by:** all six, wherever a business isn't in one country.
 - **In Harbinger:** a locale on the workspace and on each member; apps register their labels by key, translated;
   a workspace translates its own labels and templates.
-- **Status:** New.
-- **Hard questions:** translating what a workspace defines. Which languages first.
+- **Status:** Planned ([locale](../engineering/locale-and-offline.md#locale)), translating what a workspace defines
+  and which languages come first included.
 
 ### In the field and offline
 
@@ -1374,9 +1374,9 @@ field by field, the server deciding and the losing edit shown; photos wait and r
   **conflict rules for each command**, declared with it (a material applied is never lost; a reschedule loses to
   dispatch's); and **reference material synced to the device** (labels, rates, checklists, the price book) for the
   work it holds. It gates both of field service's first patterns, so it comes with them in wave 3.
-- **Status:** idempotency Built ([retries](../engineering/architecture.md#requests)); the rest New.
-- **Hard questions:** an installable web app or native apps (background sync, the camera and location). Conflict rules
-  by field type. Data on a lost phone.
+- **Status:** idempotency Built ([retries](../engineering/architecture.md#requests)); the rest Planned
+  ([offline sync](../engineering/locale-and-offline.md#offline-sync)), with native apps, conflict rules by field type
+  and wiping a lost phone, and [what the API offers from day one](../engineering/locale-and-offline.md#what-the-api-offers-from-day-one).
 
 ### Running it
 
