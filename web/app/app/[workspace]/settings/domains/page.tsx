@@ -15,6 +15,7 @@ import { signedOut } from "@/lib/result";
 import { cursorOf, listPath } from "@/lib/when";
 import { can } from "@/lib/workspaces";
 
+import { MembersOnly } from "../../members-only";
 import { AddDomainDialog } from "./add-domain-dialog";
 import { DomainActions } from "./domain-actions";
 import { DomainsHeader, domainsSection } from "./domains-header";
@@ -23,9 +24,25 @@ export const metadata: Metadata = { title: "Verified domains" };
 
 // The workspace's domains (GET /workspaces/{id}/domains), by name, for its owners and admins: each verified, or the
 // TXT record to publish before it can be. Owners add, verify and remove them; admins see them, since they invite
-// people at them. Anyone else is told who handles them. The layout has already turned away anyone not in the workspace.
-export default async function DomainsPage({ params, searchParams }: PageProps<"/[workspace]/domains">) {
-  const [{ workspace: slug }, { cursor }] = await Promise.all([params, searchParams]);
+// people at them. Anyone else is told who handles them. For its members only (MembersOnly, inside the page, so its
+// loading.tsx stands in while that's asked).
+export default function DomainsPage({ params, searchParams }: PageProps<"/[workspace]/settings/domains">) {
+  const slug = params.then((p) => p.workspace);
+  return (
+    <MembersOnly slug={slug}>
+      <Domains slug={slug} cursor={searchParams.then((p) => p.cursor)} />
+    </MembersOnly>
+  );
+}
+
+async function Domains({
+  slug: asked,
+  cursor: asking,
+}: {
+  slug: Promise<string>;
+  cursor: Promise<string | string[] | undefined>;
+}) {
+  const [slug, cursor] = await Promise.all([asked, asking]);
   const workspace = await workspaceBySlug(slug);
   if (!workspace.ok) {
     return null;
@@ -74,7 +91,7 @@ export default async function DomainsPage({ params, searchParams }: PageProps<"/
               ))}
             </SettingsList>
           )}
-          <Pager base={`/${slug}/domains`} cursor={page} next={next} />
+          <Pager base={`/${slug}/settings/domains`} cursor={page} next={next} />
         </SettingsSection>
       ) : (
         <LoadError title="The domains can't be loaded just now" requestId={res.requestId} />

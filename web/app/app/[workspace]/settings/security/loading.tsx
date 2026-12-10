@@ -4,7 +4,7 @@ import { ListSkeleton, SettingsLoading } from "@/app/(account)/settings/_setting
 
 import { needsSection, SsoHeader } from "./sso-header";
 
-// Single sign-on while it loads: the page's title and line, and what it needs in its words, a row each.
+// Authentication security while it loads: the page's title and line, and what it needs in its words, a row each.
 export default function Loading() {
   return (
     <SettingsLoading header={<SsoHeader />}>

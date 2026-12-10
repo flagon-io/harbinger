@@ -85,7 +85,12 @@ test("in production, a team page's card is 404 as the page is, and a public page
 
 test("a workspace's pages show only the site's own card, never one of the workspace", async ({ browser }) => {
   const context = await browser.newContext({ storageState: memberState });
-  for (const path of [`/${workspace}`, `/${workspace}/settings`, `/${workspace}/members`, "/settings"]) {
+  for (const path of [
+    `/${workspace}`,
+    `/${workspace}/settings/profile`,
+    `/${workspace}/members`,
+    "/settings/profile",
+  ]) {
     const res = await context.request.get(origins.app + path);
     expect(res.status(), path).toBe(200);
     const html = await res.text();

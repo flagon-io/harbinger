@@ -11,7 +11,7 @@ import { currentUser, myWorkspaces, workspaceBySlug } from "@/lib/api";
 import { SIDEBAR_COOKIE, sidebarOpen } from "@/lib/nav";
 import { installStatus, resourceLinks } from "@/lib/resource-links";
 
-import { BackToWorkspace, BillingNav } from "./settings/_settings/workspace-settings-sidebar";
+import { AccessNav, BackToWorkspace } from "./settings/_settings/workspace-settings-sidebar";
 import { SidebarAccount, WorkspaceSidebar } from "./workspace-sidebar";
 import { WorkspaceSwitcher } from "./workspace-switcher";
 
@@ -52,9 +52,9 @@ export default async function WorkspaceFrame({ children, params }: LayoutProps<"
             }
           />
         }
-        billing={
+        access={
           <Suspense fallback={null}>
-            <Billing slug={slug} />
+            <Access slug={slug} />
           </Suspense>
         }
         footer={
@@ -84,10 +84,11 @@ async function WorkspaceName({ slug }: { slug: Promise<string> }) {
   return res.ok ? res.data.name : null;
 }
 
-// The settings' Billing group, where the install bills its workspaces: there, every workspace has a plan.
-async function Billing({ slug }: { slug: Promise<string> }) {
+// The settings' Access group, Billing and plans, where the install bills its workspaces: there, every workspace has a
+// plan.
+async function Access({ slug }: { slug: Promise<string> }) {
   const res = await workspaceBySlug(await slug);
-  return res.ok && res.data.plan ? <BillingNav /> : null;
+  return res.ok && res.data.plan ? <AccessNav /> : null;
 }
 
 // The sidebar's foot: you, and your account menu.

@@ -12,15 +12,27 @@ import { isVerified } from "@/lib/domains";
 import { signedOut } from "@/lib/result";
 import { can } from "@/lib/workspaces";
 
+import { MembersOnly } from "../../members-only";
 import { needsSection, SsoHeader } from "./sso-header";
 
-export const metadata: Metadata = { title: "Single sign-on" };
+export const metadata: Metadata = { title: "Authentication security" };
 
-// Single sign-on, before it's built: what it needs, and where the workspace stands. A verified domain is the first
-// thing (owners and admins see whether there's one, from GET /workspaces/{id}/domains); the identity provider's
-// details come with single sign-on itself (docs/engineering/single-sign-on.md).
-export default async function SsoPage({ params }: PageProps<"/[workspace]/sso">) {
-  const { workspace: slug } = await params;
+// How members sign in to the workspace: for now single sign-on, before it's built: what it needs, and where the
+// workspace stands. A verified domain is the first thing (owners and admins see whether there's one, from
+// GET /workspaces/{id}/domains); the identity provider's details come with single sign-on itself
+// (docs/engineering/single-sign-on.md). For its members only (MembersOnly, inside the page, so its loading.tsx stands
+// in while that's asked).
+export default function AuthenticationSecurityPage({ params }: PageProps<"/[workspace]/settings/security">) {
+  const slug = params.then((p) => p.workspace);
+  return (
+    <MembersOnly slug={slug}>
+      <AuthenticationSecurity slug={slug} />
+    </MembersOnly>
+  );
+}
+
+async function AuthenticationSecurity({ slug: asked }: { slug: Promise<string> }) {
+  const slug = await asked;
   const workspace = await workspaceBySlug(slug);
   if (!workspace.ok) {
     return null;
@@ -57,7 +69,7 @@ export default async function SsoPage({ params }: PageProps<"/[workspace]/sso">)
             description="Single sign-on is for the addresses at your workspace's verified domains, and only those."
             actions={
               <Link
-                href={`/${slug}/domains`}
+                href={`/${slug}/settings/domains`}
                 id="sso-needs-domain-link"
                 aria-labelledby="sso-needs-domain-link sso-needs-domain"
                 className={buttonVariants({ variant: "outline", size: "sm" })}

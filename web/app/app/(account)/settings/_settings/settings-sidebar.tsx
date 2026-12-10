@@ -1,23 +1,6 @@
 "use client";
 
-import {
-  AppWindowIcon,
-  ArrowLeftIcon,
-  BellIcon,
-  BuildingIcon,
-  ChevronsUpDownIcon,
-  HistoryIcon,
-  KeyRoundIcon,
-  MailIcon,
-  MonitorSmartphoneIcon,
-  PaletteIcon,
-  PlusIcon,
-  ShieldCheckIcon,
-  UserCogIcon,
-  UserRoundIcon,
-  XIcon,
-  type LucideIcon,
-} from "lucide-react";
+import { ArrowLeftIcon, BuildingIcon, ChevronsUpDownIcon, PlusIcon, XIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { type ReactNode, useSyncExternalStore } from "react";
@@ -43,8 +26,6 @@ import { Separator } from "@harbinger/ui/components/ui/separator";
 import { SidebarResizeHandle } from "@harbinger/ui/components/resizable-sidebar";
 import {
   Sidebar,
-  SidebarGroup,
-  SidebarGroupLabel,
   SidebarHeader,
   SidebarMenu,
   SidebarMenuButton,
@@ -59,61 +40,30 @@ import { CollapseButton } from "@/app/_shell/collapse-button";
 import { SidebarResources } from "@/app/_shell/resources";
 import { SidebarFoot } from "@/app/_shell/sidebar-foot";
 import { SidebarScroll } from "@/app/_shell/sidebar-scroll";
-import { SoonItem } from "@/app/_shell/soon";
+import { SettingsGroups } from "@/app/_shell/settings-groups";
+import { SidebarEnter, useNoteAddress } from "@/app/_shell/sidebar-swap";
 import { NewWorkspaceMark, WorkspaceMark } from "@/app/_shell/workspace-mark";
 import type { Workspace } from "@/lib/api";
 import { lastWorkspaceFrom, wayBack } from "@/lib/last-workspace";
 import type { ResourceLinks, StatusLevel } from "@/lib/resources";
-import { currentSection, type SectionGroup } from "@/lib/sections";
-
-// Your pages, as groups: you first, then who and what can reach your account, then your workspaces (making another is
-// a page of its own, /new, outside this frame), then what developers build on, then records.
-// They're the person's, across every workspace, never one workspace's. A page gets its href when it exists; until then it's listed
-// dimmed, with Soon, so the shape of the whole is plain before its pages.
-export const settingsGroups: readonly SectionGroup<LucideIcon>[] = [
-  {
-    sections: [
-      { label: "Profile", icon: UserRoundIcon, href: "/settings" },
-      { label: "Account", icon: UserCogIcon, href: "/settings/account" },
-      { label: "Appearance", icon: PaletteIcon, href: "/settings/appearance" },
-      { label: "Notifications", icon: BellIcon, href: "/settings/notifications" },
-    ],
-  },
-  {
-    title: "Access",
-    sections: [
-      { label: "Emails", icon: MailIcon, href: "/settings/emails" },
-      { label: "Password and security", icon: ShieldCheckIcon, href: "/settings/security" },
-      { label: "Sessions", icon: MonitorSmartphoneIcon, href: "/settings/sessions" },
-      { label: "Applications", icon: AppWindowIcon, href: "/settings/applications" },
-    ],
-  },
-  {
-    title: "Workspaces",
-    sections: [{ label: "Your workspaces", icon: BuildingIcon, href: "/settings/workspaces" }],
-  },
-  {
-    title: "Developers",
-    sections: [{ label: "Personal access tokens", icon: KeyRoundIcon, href: "/settings/tokens" }],
-  },
-  {
-    title: "Archives",
-    sections: [{ label: "Security log", icon: HistoryIcon, href: "/settings/security-log" }],
-  },
-];
+import { currentSection } from "@/lib/sections";
+import { personalSettingsGroups } from "@/lib/settings-nav";
 
 const ROOT = "/settings";
 
-// Thumb-sized rows on a phone's sheet; the page you're on in the brand's tint, as a workspace's sidebar has it.
+// Arriving from anywhere but your settings: a workspace, or making one.
+const fromElsewhere = (path: string) => path !== ROOT && !path.startsWith(`${ROOT}/`);
+
+// Thumb-sized rows on a phone's sheet.
 const row = "max-md:h-11";
-const active = "data-active:bg-brand-tint data-active:text-brand data-active:hover:text-brand";
 // A menu's button while its menu is open, held down: as a workspace's sidebar draws its own.
 const opened = "data-popup-open:bg-sidebar-accent data-popup-open:text-sidebar-accent-foreground";
 
 // Your settings' sidebar (shadcn's, inset, as a workspace's is), headed as no workspace's is: the way back to your
 // workspaces, then you where a workspace's name would be (your account menu: the theme, the docs, signing out), the
-// pages in their groups, and, at the foot, a quiet way into any of your workspaces. Collapsible to its icons on a
-// desktop, a sheet on a phone with a way to close it beside the way back and rows tall enough for a thumb; going to a
+// pages in their groups (lib/settings-nav.ts), and, at the foot, a quiet way into any of your workspaces. Arriving from
+// anywhere else, its top and pages come in from the end, as a workspace's settings drill in (SidebarEnter). Collapsible
+// to its icons on a desktop, a sheet on a phone with a way to close it beside the way back and rows tall enough for a thumb; going to a
 // page closes it. In its foot, the product's resources, as every sidebar has them (SidebarResources). back, header
 // and footer are the server's, streamed in; resources and status are the install's.
 export function SettingsSidebar({
@@ -131,54 +81,30 @@ export function SettingsSidebar({
 }) {
   const pathname = usePathname();
   const { isMobile, setOpenMobile } = useSidebar();
-  const current = currentSection(settingsGroups, ROOT, pathname);
+  useNoteAddress(pathname);
+  const current = currentSection(personalSettingsGroups, ROOT, pathname);
   const close = () => isMobile && setOpenMobile(false);
   return (
     <Sidebar collapsible="icon" variant="inset">
       <SidebarHeader>
-        <div className="flex items-center gap-2">
-          <div className="min-w-0 flex-1">{back}</div>
-          {isMobile && (
-            <Button variant="ghost" size="icon" className="size-11" aria-label="Close menu" onClick={close}>
-              <XIcon />
-            </Button>
-          )}
-        </div>
-        {header}
+        <SidebarEnter side="end" came={fromElsewhere} className="flex flex-col gap-2">
+          <div className="flex items-center gap-2">
+            <div className="min-w-0 flex-1">{back}</div>
+            {isMobile && (
+              <Button variant="ghost" size="icon" className="size-11" aria-label="Close menu" onClick={close}>
+                <XIcon />
+              </Button>
+            )}
+          </div>
+          {header}
+        </SidebarEnter>
       </SidebarHeader>
       <SidebarScroll>
-        <nav aria-label="Settings">
-          {settingsGroups.map((group, i) => (
-            <SidebarGroup key={group.title ?? i}>
-              {group.title && <SidebarGroupLabel render={<h2 />}>{group.title}</SidebarGroupLabel>}
-              <SidebarMenu>
-                {group.sections.map((section) =>
-                  section.href ? (
-                    <SidebarMenuItem key={section.label}>
-                      <SidebarMenuButton
-                        isActive={section === current}
-                        tooltip={section.label}
-                        className={`${row} ${active}`}
-                        render={
-                          <Link
-                            href={section.href}
-                            aria-current={section === current ? "page" : undefined}
-                            onClick={close}
-                          />
-                        }
-                      >
-                        <section.icon />
-                        <span>{section.label}</span>
-                      </SidebarMenuButton>
-                    </SidebarMenuItem>
-                  ) : (
-                    <SoonItem key={section.label} label={section.label} icon={section.icon} />
-                  ),
-                )}
-              </SidebarMenu>
-            </SidebarGroup>
-          ))}
-        </nav>
+        <SidebarEnter side="end" came={fromElsewhere}>
+          <nav aria-label="Settings">
+            <SettingsGroups groups={personalSettingsGroups} current={current} onNavigate={close} />
+          </nav>
+        </SidebarEnter>
       </SidebarScroll>
       <SidebarFoot>
         <SidebarResources links={resources} status={status} />
@@ -298,7 +224,7 @@ export function OpenWorkspace({ workspaces }: { workspaces: Workspace[] }) {
 // (CollapseButton).
 export function SettingsBar() {
   const pathname = usePathname();
-  const section = currentSection(settingsGroups, ROOT, pathname);
+  const section = currentSection(personalSettingsGroups, ROOT, pathname);
   return (
     <header className="flex h-header-row shrink-0 items-center gap-2 border-b px-4 md:px-6">
       <SidebarTrigger className="-ms-2.5 size-11 md:hidden" />

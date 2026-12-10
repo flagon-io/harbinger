@@ -11,7 +11,7 @@ export default function SettingsNotFound() {
       landmark={false}
       description="It may have moved, or it's gone: a session that ended, a token that was deleted."
       actions={
-        <Link href="/settings" className={buttonVariants()}>
+        <Link href="/settings/profile" className={buttonVariants()}>
           Your settings
         </Link>
       }

@@ -10,7 +10,7 @@ import { SettingsHeader } from "../_settings/settings-header";
 // the page and its loading.tsx alike.
 export function SecurityHeader() {
   return (
-    <SettingsHeader title="Password and security">
+    <SettingsHeader title="Password and authentication">
       <p>How you sign in. A code emailed to one of your addresses always works, with a password or without.</p>
     </SettingsHeader>
   );

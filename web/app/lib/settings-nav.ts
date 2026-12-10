@@ -1,0 +1,133 @@
+// What the two settings' sidebars list, and where each page is: a workspace's (/<slug>/settings/...) and a person's
+// own (/settings/...). Grouped and named as people already know an organization's settings and an account's to be:
+// the thing itself first, then who can reach it, what it's wired to, how it's secured, what else has access, its
+// records, and what developers build on it. Each page's address says where it sits: a list, its new, one of its items
+// and that item's own pages are all under the list's, so the page you're on is the list's in the sidebar, however deep.
+// Kept free of Next.js and React, and of the icons, which are named here and drawn by the sidebars, so node --test
+// runs it as it is.
+
+import type { SectionGroup } from "./sections.ts";
+
+/** An icon a settings page is drawn with, by name: each sidebar maps the names to its own components. */
+export type SettingsIcon =
+  | "general"
+  | "billing"
+  | "webhooks"
+  | "authentication"
+  | "domains"
+  | "directory"
+  | "apps"
+  | "agents"
+  | "tokens"
+  | "log"
+  | "developer-apps"
+  | "profile"
+  | "account"
+  | "appearance"
+  | "notifications"
+  | "emails"
+  | "password"
+  | "sessions"
+  | "workspaces"
+  | "applications";
+
+/** Where a workspace's settings land: their first page, General. /<slug>/settings itself goes there. */
+export function workspaceSettingsHome(slug: string): string {
+  return `/${slug}/settings/profile`;
+}
+
+/** Where your settings land: their first page, Profile. /settings itself goes there. */
+export const SETTINGS_HOME = "/settings/profile";
+
+/**
+ * What the workspace pays: its plan and its card, in the Access group. Listed only where the install bills its
+ * workspaces, which only the API knows, so the sidebar streams it in.
+ */
+export function accessGroup(slug: string): SectionGroup<SettingsIcon> {
+  return {
+    title: "Access",
+    sections: [{ label: "Billing and plans", icon: "billing", href: `/${slug}/settings/billing` }],
+  };
+}
+
+/**
+ * A workspace's settings, as groups, at its address. Only what configures the workspace: its people and teams are its
+ * own pages, in its sidebar. A page gets its href when it exists; until then it's listed with Soon. billing says
+ * whether the install bills, and so whether Access is listed.
+ */
+export function workspaceSettingsGroups(slug: string, { billing }: { billing: boolean }): SectionGroup<SettingsIcon>[] {
+  const base = `/${slug}/settings`;
+  return [
+    { sections: [{ label: "General", icon: "general", href: `${base}/profile` }] },
+    ...(billing ? [accessGroup(slug)] : []),
+    // What the workspace tells other systems when something happens in it.
+    { title: "Automation", sections: [{ label: "Webhooks", icon: "webhooks", href: `${base}/webhooks` }] },
+    // How its members sign in, the domains it has proven it owns, and its people kept in step with a directory.
+    {
+      title: "Security",
+      sections: [
+        { label: "Authentication security", icon: "authentication", href: `${base}/security` },
+        { label: "Verified domains", icon: "domains", href: `${base}/domains` },
+        { label: "Directory sync", icon: "directory" },
+      ],
+    },
+    // What else reaches it: apps members have let in (and, later, those installed on it), AI agents, its own tokens.
+    {
+      title: "Third-party access",
+      sections: [
+        { label: "Apps", icon: "apps", href: `${base}/installations` },
+        { label: "Agents and MCP", icon: "agents" },
+        { label: "Access tokens", icon: "tokens" },
+      ],
+    },
+    // Its records: who did what in it.
+    { title: "Archive", sections: [{ label: "Security log", icon: "log", href: `${base}/security-log` }] },
+    // What it builds on the platform: the apps it registers for others to use.
+    { title: "Developer settings", sections: [{ label: "OAuth apps", icon: "developer-apps" }] },
+  ];
+}
+
+/**
+ * Your settings, as groups: you first, then who and what can reach your account, what's connected to it, your
+ * records, and what you build. They're yours, across every workspace, never one workspace's.
+ */
+export const personalSettingsGroups: readonly SectionGroup<SettingsIcon>[] = [
+  {
+    sections: [
+      { label: "Profile", icon: "profile", href: "/settings/profile" },
+      { label: "Account", icon: "account", href: "/settings/account" },
+      { label: "Appearance", icon: "appearance", href: "/settings/appearance" },
+      { label: "Notifications", icon: "notifications", href: "/settings/notifications" },
+    ],
+  },
+  {
+    title: "Access",
+    sections: [
+      { label: "Emails", icon: "emails", href: "/settings/emails" },
+      { label: "Password and authentication", icon: "password", href: "/settings/security" },
+      { label: "Sessions", icon: "sessions", href: "/settings/sessions" },
+      { label: "Workspaces", icon: "workspaces", href: "/settings/workspaces" },
+    ],
+  },
+  {
+    title: "Integrations",
+    sections: [{ label: "Applications", icon: "applications", href: "/settings/applications" }],
+  },
+  { title: "Archives", sections: [{ label: "Security log", icon: "log", href: "/settings/security-log" }] },
+  {
+    title: "Developer settings",
+    sections: [{ label: "Personal access tokens", icon: "tokens", href: "/settings/tokens" }],
+  },
+];
+
+/**
+ * Where an area's root goes, or null: /settings to your Profile, /<slug>/settings to the workspace's General, as an
+ * area's address lands on its first page. The query goes with it.
+ */
+export function settingsLanding(pathname: string): string | null {
+  if (pathname === "/settings") {
+    return SETTINGS_HOME;
+  }
+  const match = /^\/([^/]+)\/settings$/.exec(pathname);
+  return match ? workspaceSettingsHome(match[1]) : null;
+}

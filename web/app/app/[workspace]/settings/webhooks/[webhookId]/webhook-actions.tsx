@@ -137,7 +137,7 @@ export function RemoveWebhook({
       }}
       onConfirmed={() => {
         toast.add({ title: "Webhook removed", type: "success" });
-        router.push(`/${slug}/webhooks`);
+        router.push(`/${slug}/settings/webhooks`);
       }}
     />
   );

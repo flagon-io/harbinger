@@ -62,10 +62,11 @@ alone: no app changes who may sign in to a workspace, whatever it was granted.
 **The security log.** `workspace.domain.added`, `workspace.domain.verified` and `workspace.domain.removed`, in the
 workspace's log, each naming the domain's ID, never the domain.
 
-**The page** is the workspace's Verified domains (`/<slug>/domains`), in its sidebar's Security group: each domain
+**The page** is the workspace's Verified domains (`/<slug>/settings/domains`), in its settings' Security group: each domain
 with its Verified badge, or the record to publish, its name both as most DNS providers ask for it
 (`_harbinger-challenge`) and in full, each with a copy button; Add a domain, Verify and Remove for owners. Single
-sign-on (`/<slug>/sso`) says what it needs, and whether the workspace has a verified domain yet.
+sign-on, on the workspace's Authentication security (`/<slug>/settings/security`), says what it needs, and whether
+the workspace has a verified domain yet.
 
 **A domain stays verified** once it is: nothing checks its record again yet. A workspace that loses a domain keeps it
 verified until it removes it, and keeps it from the domain's new owner meanwhile. Checking again, and letting a

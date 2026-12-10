@@ -6,7 +6,7 @@ import { workspaceBySlug } from "@/lib/api";
 // The workspace's security log, as filtered, to download, for its owners: the page's Export menu links here
 // (?format=json or csv). A workspace that isn't the caller's is the same 404 as one that doesn't exist, and the API
 // refuses anyone but its owners.
-export async function GET(req: NextRequest, { params }: RouteContext<"/[workspace]/security-log/export">) {
+export async function GET(req: NextRequest, { params }: RouteContext<"/[workspace]/settings/security-log/export">) {
   const { workspace: slug } = await params;
   const workspace = await workspaceBySlug(slug);
   if (!workspace.ok) {

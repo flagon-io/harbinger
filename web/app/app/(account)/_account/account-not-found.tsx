@@ -20,7 +20,7 @@ export function AccountNotFound() {
       links={[
         { href: "/settings/workspaces", label: "Your workspaces", description: "Every workspace you're in." },
         { href: "/new", label: "Make a workspace", description: "Start another, for another business." },
-        { href: "/settings", label: "Settings", description: "Your profile, security and sessions." },
+        { href: "/settings/profile", label: "Settings", description: "Your profile, security and sessions." },
       ]}
       linksLabel="Where to go"
     />

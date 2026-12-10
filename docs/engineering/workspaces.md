@@ -280,27 +280,37 @@ includes what was done to owners. Each person reads their own (`GET /users/me/se
 ## The app's surface
 
 A workspace's people are its own pages, in its sidebar and header, beside its other places: who's in a workspace is
-something its members work with, not something they configure. So is its security log, under Security.
+something its members work with, not something they configure.
 
-| Page         | Path                          | Who            | Shows                                                                                                                                                                              |
-| ------------ | ----------------------------- | -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Members      | `/<slug>/members`             | Any member     | Members with role and joined date; changing roles, removing.                                                                                                                       |
-| Invitations  | `/<slug>/members/invitations` | Owners, admins | Pending invitations; inviting, resending, revoking. Others are told who to ask.                                                                                                    |
-| Teams        | `/<slug>/teams`               | Any member     | Every team, by name, with a filter; making one, for owners and admins.                                                                                                             |
-| A team       | `/<slug>/teams/<team>`        | Any member     | Who's in it, with their role in it; adding, changing, removing and leaving; its name, address and description; deleting it, for owners and admins. Others are told who changes it. |
-| Security log | `/<slug>/security-log`        | Owners         | Who did what, newest first, filtered by action and days; exporting it as JSON or CSV. Others are told who can.                                                                     |
-| Apps         | `/<slug>/apps`                | Owners, admins | The apps reaching the workspace, a section each kind: those members authorized ([apps](apps.md#settings-and-admin-surfaces)), to remove from it. Others are told who to ask.       |
+| Page        | Path                          | Who            | Shows                                                                                                                                                                              |
+| ----------- | ----------------------------- | -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Members     | `/<slug>/members`             | Any member     | Members with role and joined date; changing roles, removing.                                                                                                                       |
+| Invitations | `/<slug>/members/invitations` | Owners, admins | Pending invitations; inviting, resending, revoking. Others are told who to ask.                                                                                                    |
+| Teams       | `/<slug>/teams`               | Any member     | Every team, by name, with a filter; making one, for owners and admins.                                                                                                             |
+| A team      | `/<slug>/teams/<team>`        | Any member     | Who's in it, with their role in it; adding, changing, removing and leaving; its name, address and description; deleting it, for owners and admins. Others are told who changes it. |
 
 `/<slug>/settings/members` and `/<slug>/settings/invitations` redirect to them, permanently, with anything under
 them and the query kept (`movedFromSettings`, in `web/app/lib/workspaces.ts`).
 
-Workspace settings are at `/<slug>/settings`, framed as [your settings](../../web/app/app/%28account%29/layout.tsx) are, with
-a sidebar of their own beside the page, in place of the workspace's. They hold only what configures the workspace:
+Workspace settings are under `/<slug>/settings`, which lands on General, with a sidebar of their own beside the page,
+in place of the workspace's. They hold everything that configures the workspace, grouped as an organization's settings
+usually are, and every page's address says where it sits in them: a list, its new, one of its items and that item's own
+pages are all under the list's, so the sidebar marks the list however deep the page is
+([`web/app/lib/settings-nav.ts`](../../web/app/lib/settings-nav.ts)):
 
-| Page    | Path                       | Who        | Shows                                                                                                                                                                        |
-| ------- | -------------------------- | ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| General | `/<slug>/settings`         | Any member | The name and slug (editable by those who may), and the danger zone.                                                                                                          |
-| Billing | `/<slug>/settings/billing` | Any member | Its plan and what it allows; for owners, its card, to add, replace or remove. Only where the install bills ([Billing](billing.md)): elsewhere it isn't listed, and is a 404. |
+| Group              | Page                    | Path                             | Who            | Shows                                                                                                                                                                                                 |
+| ------------------ | ----------------------- | -------------------------------- | -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+|                    | General                 | `/<slug>/settings/profile`       | Any member     | The name and slug (editable by those who may), and the danger zone.                                                                                                                                   |
+| Access             | Billing and plans       | `/<slug>/settings/billing`       | Any member     | Its plan and what it allows; for owners, its card, to add, replace or remove. Only where the install bills ([Billing](billing.md)): elsewhere the group isn't listed, and the page is a 404.          |
+| Automation         | Webhooks                | `/<slug>/settings/webhooks`      | Owners, admins | Its webhooks, newest first: where each goes, whether it's on; adding one (`.../new`), and each one's page (`.../<webhookId>`): its settings, secret and deliveries. Others are told who manages them. |
+| Security           | Authentication security | `/<slug>/settings/security`      | Any member     | How members sign in: single sign-on, what it needs and whether the workspace has a verified domain yet ([single sign-on](single-sign-on.md)).                                                         |
+| Security           | Verified domains        | `/<slug>/settings/domains`       | Owners, admins | Its domains, verified or with the record to publish ([single sign-on](single-sign-on.md)). Others are told who handles them.                                                                          |
+| Security           | Directory sync          | Soon                             |                |                                                                                                                                                                                                       |
+| Third-party access | Apps                    | `/<slug>/settings/installations` | Owners, admins | The apps reaching the workspace, a section each kind: those members authorized ([apps](apps.md#settings-and-admin-surfaces)), to remove from it. Others are told who to ask.                          |
+| Third-party access | Agents and MCP          | Soon                             |                |                                                                                                                                                                                                       |
+| Third-party access | Access tokens           | Soon                             |                |                                                                                                                                                                                                       |
+| Archive            | Security log            | `/<slug>/settings/security-log`  | Owners         | Who did what, newest first, filtered by action and days; exporting it as JSON or CSV (`.../security-log/export`). Others are told who can.                                                            |
+| Developer settings | OAuth apps              | Soon                             |                |                                                                                                                                                                                                       |
 
 The danger zone holds transferring ownership, leaving, and deleting, which asks for the slug typed out and, if the
 session is older than 10 minutes, for the person to confirm it's them, the way personal access tokens do.
@@ -323,13 +333,25 @@ start, with the way to Billing for its owners. Inviting someone to it is refused
 
 A workspace's own sidebar lists the core's places, the same in every workspace before any module is installed
 (`web/app/app/[workspace]/nav.ts`): Overview; Modules, which says none are installed yet and that they come later;
-People (Members, Invitations, Teams); Apps and API (Apps, Agents and MCP, Webhooks);
-and Security (Security log, Verified domains, Single sign-on, Directory sync). What's built links to its page; what isn't is listed with
-Soon, not a link, and read as "coming soon". A module adds its own group, in its own words.
+People (Members, Invitations, Teams); and, at its foot, Settings. What's built links to its page; what isn't is listed
+with Soon, not a link, and read as "coming soon", in the sidebar and in its settings alike. A module adds its own group,
+in its own words.
+
+**Settings drill in from the sidebar.** Following Settings, the sidebar's top and pages slide a little to the start and
+fade, as the settings' come in from the end, its foot (the resources, the collapse button, your account) staying as it
+was; the way back at the settings' top (Settings, over the workspace's name) does the reverse
+([`web/app/app/_shell/sidebar-swap.tsx`](../../web/app/app/_shell/sidebar-swap.tsx)). It's driven by the address, so a
+link, back and forward and a reload each land on the side they should. Both sides stay drawn, one over the other: the
+one shown holds its place, so nothing moves around it, and the other is inert, out of reach of a keyboard, a pointer
+and a screen reader, so only one nav is there at a time, named for what it lists (Workspace, or Workspace settings).
+Someone who went in or out from the sidebar lands in the side now shown, on the page they're on or the Settings link
+they went in by. On a phone, going in or out keeps the sheet open, the other side's pages coming in it. Asked for less
+motion, it swaps at once. Your own settings, a frame of their own, come in from the end the same way when you arrive
+from a workspace, and the workspace's pages from the start when you go back.
 
 **A workspace and a person's own settings never mix.** The workspace's sidebar and its settings' link only to pages
-under the workspace's address: never to a person's own settings (`/settings`: their profile, emails,
-security, sessions, personal access tokens), which belong to them across every workspace, not to one. Nor do a
+under the workspace's address: never to a person's own settings (`/settings`, which lands on their profile: their
+emails, security, sessions, apps, personal access tokens), which belong to them across every workspace, not to one. Nor do a
 person's settings hold anything of a workspace's. The account menu, on every page, is the way from one to the other.
 A sidebar entry can only name a workspace page (`NavDestination`, in `web/app/lib/nav.ts`), and the
 a11y suite checks every link in both workspace navs stays in the workspace, and every link in your settings' stays in

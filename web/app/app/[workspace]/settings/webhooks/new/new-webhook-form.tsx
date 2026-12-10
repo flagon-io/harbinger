@@ -69,7 +69,9 @@ export function NewWebhookForm({
   }
 
   if (result?.ok) {
-    return <Added webhook={result.webhook} onDone={() => router.push(`/${slug}/webhooks/${result.webhook.id}`)} />;
+    return (
+      <Added webhook={result.webhook} onDone={() => router.push(`/${slug}/settings/webhooks/${result.webhook.id}`)} />
+    );
   }
 
   const errors = failed?.errors;
@@ -163,7 +165,7 @@ export function NewWebhookForm({
         </Field>
       </FieldGroup>
       <div className="flex justify-end gap-2 border-t pt-6">
-        <Link href={`/${slug}/webhooks`} className={buttonVariants({ variant: "outline" })}>
+        <Link href={`/${slug}/settings/webhooks`} className={buttonVariants({ variant: "outline" })}>
           Cancel
         </Link>
         <Button type="submit" disabled={pending}>
