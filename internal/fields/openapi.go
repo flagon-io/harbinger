@@ -31,7 +31,7 @@ func (Option) TransformSchema(_ huma.Registry, s *huma.Schema) *huma.Schema {
 }
 
 // TransformSchema implements huma.SchemaTransformer.
-func (StatusStage) TransformSchema(_ huma.Registry, s *huma.Schema) *huma.Schema {
+func (Stage) TransformSchema(_ huma.Registry, s *huma.Schema) *huma.Schema {
 	s.Description = "One of a status's stages, in a category: not_started, in_progress, done or abandoned."
 	s.Examples = []any{map[string]any{"key": "active", "label": "Active", "category": "in_progress"}}
 	return s

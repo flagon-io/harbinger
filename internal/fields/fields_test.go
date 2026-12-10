@@ -169,7 +169,7 @@ var cases = []struct {
 	{field: Field{Type: Team},
 		good: map[string]string{`"` + typeid.Encode("team", team) + `"`: `"` + team.String() + `"`},
 		bad:  []string{`"` + typeid.Encode("team", uuid.NewV7()) + `"`, `"` + team.String() + `"`}},
-	{field: Field{Type: Status, Settings: Settings{Stages: []StatusStage{{Key: "open", Label: "Open", Category: "not_started"},
+	{field: Field{Type: Status, Settings: Settings{Stages: []Stage{{Key: "open", Label: "Open", Category: "not_started"},
 		{Key: "closed", Label: "Closed", Category: "done"}, {Key: "old", Label: "Old", Category: "abandoned", Archived: true}}}},
 		good: map[string]string{`"open"`: `"open"`}, bad: []string{`"old"`, `"pending"`}, plain: "Open"},
 	{field: Field{Type: Recurrence},
@@ -294,16 +294,16 @@ func TestDefinitions(t *testing.T) {
 		{Field{Key: "kind", Label: "Kind", Type: Select}, "settings.options"},
 		{Field{Key: "kind", Label: "Kind", Type: Select, Settings: Settings{Options: []Option{{Key: "a", Label: "A"},
 			{Key: "a", Label: "B"}}}}, "settings.options.1.key"},
-		{Field{Key: "stage", Label: "Stage", Type: Status, Settings: Settings{Stages: []StatusStage{{Key: "a", Label: "A",
+		{Field{Key: "stage", Label: "Stage", Type: Status, Settings: Settings{Stages: []Stage{{Key: "a", Label: "A",
 			Category: "maybe"}}}}, "settings.stages.0.category"},
-		{Field{Key: "stage", Label: "Stage", Type: Status, Settings: Settings{Stages: []StatusStage{{Key: "a", Label: "A",
+		{Field{Key: "stage", Label: "Stage", Type: Status, Settings: Settings{Stages: []Stage{{Key: "a", Label: "A",
 			Category: "done"}}, Transitions: map[string][]string{"a": {"b"}}}}, "settings.transitions"},
 		{Field{Key: "ref", Label: "Ref", Type: Reference}, "settings.targets"},
 		{Field{Key: "ref", Label: "Ref", Type: Reference, Settings: Settings{Targets: []string{"custom.x"},
 			OnDelete: "cascade"}}, "settings.on_delete"},
 		{Field{Key: "notes", Label: "Notes", Type: LongText, Filterable: true}, "filterable"},
 		{Field{Key: "rate", Label: "Rate", Type: Number, Filterable: true, EffectiveDated: true}, "effective_dated"},
-		{Field{Key: "stage", Label: "Stage", Type: Status, EffectiveDated: true, Settings: Settings{Stages: []StatusStage{
+		{Field{Key: "stage", Label: "Stage", Type: Status, EffectiveDated: true, Settings: Settings{Stages: []Stage{
 			{Key: "a", Label: "A", Category: "done"}}}}, "effective_dated"},
 		{Field{Key: "where", Label: "Where", Type: Address, Settings: Settings{Countries: []string{"USA"}}}, "settings.countries"},
 	}
@@ -338,7 +338,7 @@ func TestValidate(t *testing.T) {
 		{Key: "name", Label: "Name", Type: Text, Required: true},
 		{Key: "old", Label: "Old", Type: Text, Archived: true},
 		{Key: "stage", Label: "Stage", Type: Status, Settings: Settings{Initial: "open",
-			Stages: []StatusStage{{Key: "open", Label: "Open", Category: "not_started"},
+			Stages: []Stage{{Key: "open", Label: "Open", Category: "not_started"},
 				{Key: "doing", Label: "Doing", Category: "in_progress"}, {Key: "done", Label: "Done", Category: "done"}},
 			Transitions: map[string][]string{"open": {"doing"}, "doing": {"done", "open"}}}},
 	}

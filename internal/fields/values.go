@@ -240,7 +240,7 @@ func normalize(f Field, raw jsontext.Value, env Env) (any, pending, *errAt) {
 		return id.String(), p, nil
 	case Status:
 		v, err := str(raw)
-		if err != nil || !slices.ContainsFunc(s.Stages, func(st StatusStage) bool { return st.Key == v && !st.Archived }) {
+		if err != nil || !slices.ContainsFunc(s.Stages, func(st Stage) bool { return st.Key == v && !st.Archived }) {
 			return nil, p, fail("", "must be one of its stages' keys")
 		}
 		return v, p, nil
