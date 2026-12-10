@@ -86,6 +86,10 @@ import (
 	appsclient "github.com/flagon-io/harbinger/services/apps/client"
 	"github.com/flagon-io/harbinger/services/billing"
 	billingclient "github.com/flagon-io/harbinger/services/billing/client"
+	"github.com/flagon-io/harbinger/services/contacts"
+	contactsclient "github.com/flagon-io/harbinger/services/contacts/client"
+	"github.com/flagon-io/harbinger/services/customers"
+	customersclient "github.com/flagon-io/harbinger/services/customers/client"
 	"github.com/flagon-io/harbinger/services/identity"
 	identityclient "github.com/flagon-io/harbinger/services/identity/client"
 	"github.com/flagon-io/harbinger/services/tenants"
@@ -104,7 +108,10 @@ type platform struct {
 	apps     *apps.Service
 	billing  *billing.Service
 	ai       *ai.Service
-	limits   *ratelimit.Limiter
+	// contacts and customers are foundation apps: every workspace has them.
+	contacts  *contacts.Service
+	customers *customers.Service
+	limits    *ratelimit.Limiter
 	// usage counts the edge's requests in each workspace, and records them to billing's ledger through its client.
 	usage *metering.Tally
 	// log serves the security log to those it belongs to, naming people through identity's client.
@@ -120,6 +127,9 @@ type platform struct {
 	identityClient *identityclient.Client
 	// billingClient is tenants' way to the billing service, the same way.
 	billingClient *billingclient.Client
+	// contactsClient is how Customers (and the apps on it) reach Contacts; customersClient how apps reach Customers.
+	contactsClient  *contactsclient.Client
+	customersClient *customersclient.Client
 	// gate is the operators' console's gate, which the edge checks every operator operation against: none until
 	// serve loads the install's (SUDO_GATE), and with none, every operator operation is refused.
 	gate *sudogate.Gate
@@ -159,15 +169,18 @@ func newPlatformOn(ps pools, sender mail.Sender, pwned identity.PwnedPasswords, 
 	p := platform{identity: identity.New(ps.of("identity"), sender, pwned),
 		tenants:  tenants.New(ps.of("tenants")).WithSecrets(sealing),
 		webhooks: webhooks.New(ps.of("webhooks")).WithSecrets(sealing), apps: apps.New(ps.of("apps")),
-		billing: billing.New(ps.of("billing")),
-		ai:      ai.New(ps.of("ai")),
-		limits:  ratelimit.New(ps[""], ratelimit.Default), usage: metering.New(nil), log: securitylog.NewReader(ps[""]),
+		billing:  billing.New(ps.of("billing")),
+		ai:       ai.New(ps.of("ai")),
+		contacts: contacts.New(ps.of("contacts")), customers: customers.New(ps.of("customers")),
+		limits: ratelimit.New(ps[""], ratelimit.Default), usage: metering.New(nil), log: securitylog.NewReader(ps[""]),
 		keys:   keys,
 		remote: map[string]string{}}
 	p.appsClient = appsclient.New(rpc.InProcess("apps", p.apps.Internal(), keys))
 	p.tenantsClient = tenantsclient.New(rpc.InProcess("tenants", p.tenants.Internal(), keys))
 	p.identityClient = identityclient.New(rpc.InProcess("identity", p.identity.Internal(), keys))
 	p.billingClient = billingclient.New(rpc.InProcess("billing", p.billing.Internal(), keys))
+	p.contactsClient = contactsclient.New(rpc.InProcess("contacts", p.contacts.Internal(), keys))
+	p.customersClient = customersclient.New(rpc.InProcess("customers", p.customers.Internal(), keys))
 	p.wire()
 	return p
 }
@@ -178,6 +191,7 @@ func (p platform) wire() {
 	p.tenants.WithPeople(p.identityClient).WithApps(p.appsClient).WithPayments(p.billingClient)
 	p.identity.WithWorkspaces(p.tenantsClient).WithApps(p.appsClient)
 	p.billing.WithTenants(p.tenantsClient)
+	p.customers.WithContacts(p.contactsClient)
 	p.usage.RecordTo(usageRecorder{p.billingClient})
 	p.log.WithPeople(people{p.identityClient}).WithTokens(p.tenantsClient)
 }
@@ -186,14 +200,15 @@ func (p platform) wire() {
 // reach each of these, here or at its URL (config.Topology). The edge, the API's, calls identity, apps and tenants, and
 // so does the security log's reader, which the API hosts: identity and tenants.
 var calls = map[string][]string{
-	"identity": {"tenants", "apps"},
-	"apps":     {"tenants", "identity"},
-	"tenants":  {"identity", "apps", "billing"},
-	"billing":  {"tenants"},
+	"identity":  {"tenants", "apps"},
+	"apps":      {"tenants", "identity"},
+	"tenants":   {"identity", "apps", "billing"},
+	"billing":   {"tenants"},
+	"customers": {"contacts"},
 }
 
 func (p platform) services() []service.Service {
-	return []service.Service{p.identity, p.tenants, p.webhooks, p.apps, p.billing, p.ai}
+	return []service.Service{p.identity, p.tenants, p.webhooks, p.apps, p.billing, p.ai, p.contacts, p.customers}
 }
 
 // hosts is everything the API serves operations from: its services, and the platform's own (the security log's
@@ -293,6 +308,12 @@ func (p platform) connect(in config.Internal) platform {
 	if u := in.URLs["billing"]; u != "" {
 		p.billingClient = billingclient.New(rpc.Remote("billing", u, p.keys.Signer))
 	}
+	if u := in.URLs["contacts"]; u != "" {
+		p.contactsClient = contactsclient.New(rpc.Remote("contacts", u, p.keys.Signer))
+	}
+	if u := in.URLs["customers"]; u != "" {
+		p.customersClient = customersclient.New(rpc.Remote("customers", u, p.keys.Signer))
+	}
 	p.wire()
 	return p
 }
@@ -301,7 +322,8 @@ func (p platform) connect(in config.Internal) platform {
 // other processes (server.NewInternal).
 func (p platform) internal(names []string) map[string]http.Handler {
 	all := map[string]http.Handler{"apps": p.apps.Internal(), "identity": p.identity.Internal(),
-		"tenants": p.tenants.Internal(), "billing": p.billing.Internal()}
+		"tenants": p.tenants.Internal(), "billing": p.billing.Internal(), "contacts": p.contacts.Internal(),
+		"customers": p.customers.Internal()}
 	out := map[string]http.Handler{}
 	for _, name := range names {
 		if h, ok := all[name]; ok {

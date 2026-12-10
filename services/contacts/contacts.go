@@ -17,7 +17,6 @@ package contacts
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
 	"embed"
 	"encoding/json/v2"
 	"errors"
@@ -282,7 +281,7 @@ func (s *Service) createContact(ctx context.Context, in *createContactInput) (*c
 	b := in.Body
 	id := uuid.NewV7()
 	if b.ID != nil {
-		if err := checkClientID(b.ID.UUID()); err != nil {
+		if err := httpapi.CheckClientID(b.ID.UUID(), "body.id"); err != nil {
 			return nil, err
 		}
 		id = b.ID.UUID()
@@ -292,7 +291,7 @@ func (s *Service) createContact(ctx context.Context, in *createContactInput) (*c
 		return nil, err
 	}
 	b.Emails, b.Phones = emails, phones
-	digest, err := digestOf(b)
+	digest, err := httpapi.CreateDigest(b)
 	if err != nil {
 		return nil, err
 	}
@@ -309,7 +308,7 @@ func (s *Service) createContact(ctx context.Context, in *createContactInput) (*c
 			// The ID is there already: this create again, answered as it is, or another.
 			existing, err := q.GetContact(ctx, id)
 			if errors.Is(err, pgx.ErrNoRows) || (err == nil && !bytes.Equal(existing.CreateDigest, digest)) {
-				return errIDTaken
+				return httpapi.IDTaken()
 			}
 			if err != nil {
 				return err
@@ -401,14 +400,8 @@ type changesOutput struct {
 	Body []Contact `nullable:"false"`
 }
 
-// feedKey is where a reader is in a changes feed: the last row's writing transaction, and its ID.
-type feedKey struct {
-	Xid uint64    `json:"x"`
-	ID  uuid.UUID `json:"i"`
-}
-
 func (s *Service) contactChanges(ctx context.Context, in *changesInput) (*changesOutput, error) {
-	var after feedKey
+	var after httpapi.FeedKey
 	ok, err := in.After(ctx, &after)
 	if err != nil {
 		return nil, err
@@ -425,7 +418,7 @@ func (s *Service) contactChanges(ctx context.Context, in *changesInput) (*change
 			return err
 		}
 		rows, link, err = httpapi.Feed(ctx, in.Page, rows, func(c store.ContactsContact) any {
-			return feedKey{Xid: c.ChangeXid.Uint64, ID: c.ID}
+			return httpapi.FeedKey{Xid: c.ChangeXid.Uint64, ID: c.ID}
 		})
 		if err != nil {
 			return err
@@ -706,24 +699,6 @@ func checkOrganization(ctx context.Context, q *store.Queries, kind string, self 
 	return err
 }
 
-// checkClientID checks an ID a client made is a UUIDv7.
-func checkClientID(u uuid.UUID) error {
-	if u[6]>>4 != 7 {
-		return invalid("body.id", "must be a UUIDv7 TypeID")
-	}
-	return nil
-}
-
-// digestOf is a create's fingerprint, to tell the same create again from another with its ID.
-func digestOf(v any) ([]byte, error) {
-	b, err := json.Marshal(v, json.Deterministic(true))
-	if err != nil {
-		return nil, err
-	}
-	sum := sha256.Sum256(b)
-	return sum[:], nil
-}
-
 func patchValue[T any](p httpapi.Patch[T]) *T {
 	if !p.Set() {
 		return nil
@@ -771,8 +746,6 @@ func contactPath(tenant, id uuid.UUID) string {
 
 var (
 	errNotFound = huma.Error404NotFound("There's no such contact.")
-	errIDTaken  = huma.Error409Conflict("A different contact already has this ID. Make a new ID, or send the " +
-		"create exactly as before.")
 )
 
 // Internal is the service's internal handler, for other services through its client.
