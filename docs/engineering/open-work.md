@@ -84,8 +84,7 @@ as the foundation lands, each additive:
 - **Duplicates and merging** of contacts.
 - **Sales' depth**: notes and activity on a deal's timeline once the core keeps notes and the timeline (a deal's
   `description` holds its notes until then); a won or lost reason; a deal's money with the legal entity it's booked
-  to; a deal's customer and contacts on `on_delete` as above. Seeding a first-party app's installation, so a seeded
-  workspace has Pipeline installed without someone adding it.
+  to; a deal's customer and contacts on `on_delete` as above.
 
 **Waits on:** objects and fields' build, the event spine's outbox and the permissions design.
 
