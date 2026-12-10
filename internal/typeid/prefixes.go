@@ -43,6 +43,7 @@ type (
 	conversation  struct{}
 	message       struct{}
 	proposal      struct{}
+	legalHold     struct{}
 )
 
 func (user) prefix() string          { return "user" }
@@ -82,6 +83,7 @@ func (confirmation) prefix() string  { return "confirm" }
 func (conversation) prefix() string  { return "conv" }
 func (message) prefix() string       { return "msg" }
 func (proposal) prefix() string      { return "prop" }
+func (legalHold) prefix() string     { return "hold" }
 
 // The ID types, one for each kind.
 type (
@@ -159,6 +161,8 @@ type (
 	MessageID = ID[message]
 	// ProposalID is an ID starting prop_.
 	ProposalID = ID[proposal]
+	// LegalHoldID is an ID starting hold_.
+	LegalHoldID = ID[legalHold]
 )
 
 // Type is a type of ID: its prefix, and what it identifies.
@@ -206,4 +210,5 @@ var Types = []Type{
 	{"conv", "A person's conversation with the assistant, in a workspace."},
 	{"msg", "One message in a conversation with the assistant."},
 	{"prop", "A change the assistant proposed, for the person to confirm or decline."},
+	{"hold", "A workspace's legal hold: what it keeps past its retention."},
 }

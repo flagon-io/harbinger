@@ -285,6 +285,28 @@ func (q *Queries) DropRetiringSecrets(ctx context.Context, endpointID uuid.UUID)
 	return err
 }
 
+const expireDeliveries = `-- name: ExpireDeliveries :execrows
+DELETE FROM webhooks.deliveries
+WHERE id IN (SELECT d.id FROM webhooks.deliveries d
+             WHERE d.tenant_id = current_setting('app.tenant_id')::uuid AND d.created_at < $1
+             ORDER BY d.created_at LIMIT $2)
+`
+
+type ExpireDeliveriesParams struct {
+	Cutoff   time.Time
+	RowLimit int32
+}
+
+// Removes up to row_limit of the transaction's workspace's deliveries made before cutoff, oldest first, their attempts
+// with them: retention's batch (retention.go), once it's asked for the workspace's legal holds.
+func (q *Queries) ExpireDeliveries(ctx context.Context, arg ExpireDeliveriesParams) (int64, error) {
+	result, err := q.db.Exec(ctx, expireDeliveries, arg.Cutoff, arg.RowLimit)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const failPending = `-- name: FailPending :many
 UPDATE webhooks.deliveries SET state = 'failed', next_attempt_at = NULL, updated_at = now()
 WHERE endpoint_id = $1 AND state = 'pending'
@@ -361,6 +383,19 @@ func (q *Queries) GetEndpoint(ctx context.Context, id uuid.UUID) (WebhooksEndpoi
 		&i.UpdatedAt,
 	)
 	return i, err
+}
+
+const hasEndpoints = `-- name: HasEndpoints :one
+SELECT EXISTS (SELECT 1 FROM webhooks.endpoints WHERE tenant_id = current_setting('app.tenant_id')::uuid)
+`
+
+// Whether the transaction's workspace has a webhook: with none, it has no deliveries either (they go with their
+// webhook), and its retention job stops until it has one again.
+func (q *Queries) HasEndpoints(ctx context.Context) (bool, error) {
+	row := q.db.QueryRow(ctx, hasEndpoints)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
 }
 
 const hasSecrets = `-- name: HasSecrets :one
@@ -557,18 +592,6 @@ SELECT pg_advisory_xact_lock(hashtextextended('webhooks.endpoints:' || current_s
 // limit: the transaction's lock, released with it.
 func (q *Queries) LockEndpoints(ctx context.Context) error {
 	_, err := q.db.Exec(ctx, lockEndpoints)
-	return err
-}
-
-const pruneDeliveries = `-- name: PruneDeliveries :exec
-DELETE FROM webhooks.deliveries
-WHERE id IN (SELECT d.id FROM webhooks.deliveries d WHERE d.created_at < $1 ORDER BY d.created_at LIMIT 10)
-`
-
-// Clears a few of the workspace's deliveries past keeping, oldest first, their attempts with them: a few at a time,
-// as each new delivery is made, so the work is spread rather than left to pile up.
-func (q *Queries) PruneDeliveries(ctx context.Context, before time.Time) error {
-	_, err := q.db.Exec(ctx, pruneDeliveries, before)
 	return err
 }
 

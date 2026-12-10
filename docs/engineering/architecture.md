@@ -697,6 +697,7 @@ A prefix is short, lowercase and singular, one per type of resource, and given o
 | `conv`       | A person's conversation with the assistant, in a workspace.                 |
 | `msg`        | One message in a conversation with the assistant.                           |
 | `prop`       | A change the assistant proposed, for the person to confirm or decline.      |
+| `hold`       | A workspace's legal hold: what it keeps past its retention.                 |
 
 A new type of resource adds its kind and alias in `prefixes.go` and its line in `typeid.Types`, and its line here.
 The web apps check an ID they take from a URL before asking for it

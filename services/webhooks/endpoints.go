@@ -540,13 +540,10 @@ var errInactive = huma.Error422UnprocessableEntity("The webhook is inactive, so 
 	"on first.")
 
 // enqueue makes a delivery of an event to an endpoint in the workspace, due now, and enqueues its job, in tx, q's
-// transaction; and clears a few of the workspace's deliveries past keeping.
+// transaction. Deliveries past keeping are retention's (retention.go).
 func (s *Service) enqueue(ctx context.Context, tx pgx.Tx, q *store.Queries, workspace, endpoint uuid.UUID,
 	eventType string, event uuid.UUID, payload string, redeliveryOf *uuid.UUID) (store.WebhooksDelivery, error) {
 	now := s.now()
-	if err := q.PruneDeliveries(ctx, now.Add(-Keep)); err != nil {
-		return store.WebhooksDelivery{}, err
-	}
 	d, err := q.CreateDelivery(ctx, store.CreateDeliveryParams{EndpointID: endpoint, EventID: event,
 		EventType: eventType, Payload: payload, RedeliveryOf: redeliveryOf, NextAttemptAt: &now})
 	if err != nil {

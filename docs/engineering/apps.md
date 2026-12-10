@@ -909,7 +909,8 @@ from every service and belongs to none. It has two tables. `user_events` is a pe
 `database.AsUser`. `workspace_events` is a workspace's, tenant-owned, read and written in its tenant. Each row holds
 who acted (the person, the app, or a workspace access token, with no person; the installation arrives with phase 2),
 the action, the subjects' IDs, the request's `Request-Id`, and the client network's hash. Never an address, a token or personal data. Both are append-only: their
-policies let a row be read and added, never changed or removed.
+policies let a row be read and added, never changed, and removed only past 90 days, by
+[retention](compliance.md#retention-and-legal-hold) while no legal hold keeps it.
 
 | Action                                                                                                                                                 | Written when                                                                                                      | Log                               | Email                                                                    |
 | ------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------- | --------------------------------- | ------------------------------------------------------------------------ |

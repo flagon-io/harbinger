@@ -48,8 +48,8 @@ var queue = jobs.NewQueue(Name)
 // Components implements service.Components: its job queue's table, in its schema.
 func (s *Service) Components() []migrate.Source { return []migrate.Source{jobs.Migrations(Name)} }
 
-// Background implements service.Background: its job runner, paced to its database, sending deliveries and re-sealing
-// secrets.
+// Background implements service.Background: its job runner, paced to its database, sending deliveries, re-sealing
+// secrets, and removing deliveries past their time (retention.go).
 func (s *Service) Background(ctx context.Context) error {
 	return s.runner(jobs.NewPacer(s.pool)).Run(ctx)
 }
@@ -62,7 +62,8 @@ func (s *Service) runner(pacer *jobs.Pacer) *jobs.Runner {
 	// the database's, never the receiver's (whose failures are the delivery's own schedule): retried soon.
 	r.Register(jobs.Kind{Name: deliverKind, Handler: s.deliverJob, Concurrency: Concurrency, Lease: time.Minute,
 		Backoff: 5 * time.Second, MaxBackoff: 5 * time.Minute},
-		jobs.Kind{Name: resealKind, Handler: s.resealJob, Lease: time.Minute})
+		jobs.Kind{Name: resealKind, Handler: s.resealJob, Lease: time.Minute},
+		jobs.Kind{Name: retentionKind, Handler: s.retentionJob, Concurrency: 2, Lease: time.Minute})
 	for _, ws := range s.only {
 		r.Only = append(r.Only, map[string]string{"workspace_id": ws.String()})
 	}

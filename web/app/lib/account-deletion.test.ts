@@ -19,10 +19,19 @@ const workspace = (outcome: DeletionWorkspace["outcome"], members: number): Dele
 });
 
 test("workspaces are grouped by what deleting the account does to them", () => {
-  const groups = byOutcome([workspace("left", 3), workspace("blocks", 2), workspace("deleted", 1)]);
+  const groups = byOutcome([
+    workspace("left", 3),
+    workspace("blocks", 2),
+    workspace("held", 1),
+    workspace("deleted", 1),
+  ]);
   assert.deepEqual(
     groups.blocks.map((w) => w.id),
     ["blocks"],
+  );
+  assert.deepEqual(
+    groups.held.map((w) => w.id),
+    ["held"],
   );
   assert.deepEqual(
     groups.deleted.map((w) => w.id),
@@ -38,6 +47,7 @@ test("each outcome says what happens, counting the others", () => {
   assert.match(outcomeDescription(workspace("blocks", 2)), /1 other member\b/);
   assert.match(outcomeDescription(workspace("blocks", 3)), /2 other members/);
   assert.match(outcomeDescription(workspace("deleted", 1)), /deleted with your account/);
+  assert.match(outcomeDescription(workspace("held", 1)), /legal hold/);
   assert.match(outcomeDescription(workspace("left", 4)), /3 other members/);
 });
 

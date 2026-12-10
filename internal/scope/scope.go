@@ -68,6 +68,8 @@ const (
 	// InstallationsRead and InstallationsWrite are the apps installed on a workspace, and the requests for them.
 	InstallationsRead  = "installations:read"
 	InstallationsWrite = "installations:write"
+	// LegalHoldsRead reads a workspace's legal holds. Placing and releasing one take a session: no token does.
+	LegalHoldsRead = "legal-holds:read"
 )
 
 // tokens are the kinds that may hold what a person may hand a token: a session, which holds everything, and the
@@ -113,6 +115,8 @@ var catalog = []Scope{
 	{Name: InstallationsWrite, Description: "Install, suspend and uninstall apps on a workspace and answer requests " +
 		"for them, if you own or administer it, or ask for an app to be installed.", Level: LevelWorkspace,
 		Kinds: tokens},
+	{Name: LegalHoldsRead, Description: "Read a workspace's legal holds, in force and released, if you own it.",
+		Level: LevelWorkspace, Kinds: tokens},
 }
 
 // All is every scope, by name.

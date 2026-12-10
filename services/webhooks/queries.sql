@@ -103,11 +103,18 @@ ORDER BY delivery_id, id DESC;
 -- A delivery's attempts, first to last.
 SELECT * FROM webhooks.attempts WHERE delivery_id = @delivery_id ORDER BY id;
 
--- name: PruneDeliveries :exec
--- Clears a few of the workspace's deliveries past keeping, oldest first, their attempts with them: a few at a time,
--- as each new delivery is made, so the work is spread rather than left to pile up.
+-- name: ExpireDeliveries :execrows
+-- Removes up to row_limit of the transaction's workspace's deliveries made before cutoff, oldest first, their attempts
+-- with them: retention's batch (retention.go), once it's asked for the workspace's legal holds.
 DELETE FROM webhooks.deliveries
-WHERE id IN (SELECT d.id FROM webhooks.deliveries d WHERE d.created_at < @before ORDER BY d.created_at LIMIT 10);
+WHERE id IN (SELECT d.id FROM webhooks.deliveries d
+             WHERE d.tenant_id = current_setting('app.tenant_id')::uuid AND d.created_at < @cutoff
+             ORDER BY d.created_at LIMIT @row_limit);
+
+-- name: HasEndpoints :one
+-- Whether the transaction's workspace has a webhook: with none, it has no deliveries either (they go with their
+-- webhook), and its retention job stops until it has one again.
+SELECT EXISTS (SELECT 1 FROM webhooks.endpoints WHERE tenant_id = current_setting('app.tenant_id')::uuid);
 
 -- name: FailPending :many
 -- Ends an endpoint's pending deliveries as failed: it's been switched off, so they won't be sent. Their IDs, for

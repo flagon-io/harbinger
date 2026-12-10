@@ -31,6 +31,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/database"
 	"github.com/flagon-io/harbinger/internal/fetch"
 	"github.com/flagon-io/harbinger/internal/idempotency"
+	"github.com/flagon-io/harbinger/internal/retention"
 	"github.com/flagon-io/harbinger/internal/secretbox"
 	"github.com/flagon-io/harbinger/services/webhooks/internal/store"
 )
@@ -56,6 +57,8 @@ type Service struct {
 	secrets *secretbox.Keys
 	// only are the workspaces whose jobs the service's runner claims: nil, deployed, for every one.
 	only []uuid.UUID
+	// holds are each workspace's legal holds, which retention asks for (WithHolds): nil, retention removes nothing.
+	holds retention.Holds
 }
 
 // New returns the service, querying through pool as the app role, and sending through the guarded fetcher.
@@ -115,8 +118,6 @@ const (
 	Timeout = 10 * time.Second
 	// MaxResponseBody is how much of a receiver's answer is kept, to show: past it, the body is cut.
 	MaxResponseBody = 4 * 1024
-	// Keep is how long a delivery, and its attempts, are kept.
-	Keep = 30 * 24 * time.Hour
 	// RotationOverlap is how long a rotated secret keeps signing beside the new one.
 	RotationOverlap = 24 * time.Hour
 )

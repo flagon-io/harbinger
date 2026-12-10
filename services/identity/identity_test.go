@@ -28,7 +28,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/databasetest"
 	"github.com/flagon-io/harbinger/internal/mail"
 	"github.com/flagon-io/harbinger/internal/migrate"
-	"github.com/flagon-io/harbinger/internal/outbox"
+	"github.com/flagon-io/harbinger/internal/securitylog"
 	"github.com/flagon-io/harbinger/internal/server"
 	"github.com/flagon-io/harbinger/services/identity"
 )
@@ -153,13 +153,20 @@ func newAPI(t *testing.T) *api {
 func newAPIWith(t *testing.T, cfg config.Config) *api {
 	t.Helper()
 	box := &inbox{}
-	pool := databasetest.Open(t, outbox.Migrations(identity.Name),
-		migrate.Source{Schema: identity.Name, FS: identity.New(nil, nil, identity.PwnedPasswords{}).Migrations()})
+	pool := open(t)
 	fake, pwnedPasswords := newPwned(t, breachedPassword)
 	svc := identity.New(pool, box, pwnedPasswords).WithLayout(mail.PreviewLayout)
 	log := slog.New(slog.DiscardHandler)
 	h := server.New(log, cfg, server.Edge{Credentials: svc}, svc)
 	return &api{t: t, h: h, pool: pool, inbox: box, pwned: fake, client: newClient(), svc: svc}
+}
+
+// open is the test database with the service's tables, its job queue's and the security log's.
+func open(t *testing.T) *pgxpool.Pool {
+	t.Helper()
+	svc := identity.New(nil, nil, identity.PwnedPasswords{})
+	return databasetest.Open(t, append(append([]migrate.Source{securitylog.Source()}, svc.Components()...),
+		migrate.Source{Schema: identity.Name, FS: svc.Migrations()})...)
 }
 
 // newClient is an address in IPv6's documentation range, in a /64 no other test or run uses.

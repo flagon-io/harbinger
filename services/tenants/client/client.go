@@ -168,6 +168,9 @@ const (
 	// OutcomeBlocks: they're its only owner, and it has other members. It stops the deletion until they hand it on
 	// or delete it.
 	OutcomeBlocks = "blocks"
+	// OutcomeHeld: they're its only member, and it has a legal hold in force, which keeps it. It stops the deletion
+	// until the hold is released.
+	OutcomeHeld = "held"
 	// OutcomeDeleted: they're its only member. It's deleted with the account.
 	OutcomeDeleted = "deleted"
 	// OutcomeLeft: someone else stays to own it. They leave it.
@@ -192,7 +195,7 @@ type ClosurePlan struct {
 // Blocked reports whether a workspace stops the deletion.
 func (p ClosurePlan) Blocked() bool {
 	for _, w := range p.Workspaces {
-		if w.Outcome == OutcomeBlocks {
+		if w.Outcome == OutcomeBlocks || w.Outcome == OutcomeHeld {
 			return true
 		}
 	}

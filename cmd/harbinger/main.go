@@ -181,6 +181,7 @@ func (p platform) wire() {
 	p.tenants.WithPeople(p.identityClient).WithApps(p.appsClient).WithPayments(p.billingClient)
 	p.identity.WithWorkspaces(p.tenantsClient).WithApps(p.appsClient)
 	p.billing.WithTenants(p.tenantsClient)
+	p.webhooks.WithHolds(p.tenantsClient)
 	p.usage.RecordTo(usageRecorder{p.billingClient})
 	p.log.WithPeople(people{p.identityClient}).WithTokens(p.tenantsClient)
 	p.ai.WithSetups(p.tenantsClient).WithSetupPlans(p.appsClient)
@@ -195,6 +196,7 @@ var calls = map[string][]string{
 	"tenants":  {"identity", "apps", "billing"},
 	"billing":  {"tenants"},
 	"ai":       {"tenants", "apps"},
+	"webhooks": {"tenants"},
 }
 
 func (p platform) services() []service.Service {
