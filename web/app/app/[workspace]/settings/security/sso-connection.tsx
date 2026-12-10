@@ -1,7 +1,7 @@
 "use client";
 
 import { FlaskConicalIcon, PencilIcon } from "lucide-react";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 
 import { ConfirmButton } from "@harbinger/ui/components/confirm-button";
 import { CopyButton } from "@harbinger/ui/components/copy-button";
@@ -16,26 +16,31 @@ import { toast } from "@harbinger/ui/components/ui/toast";
 import type { ActionResult } from "@/app/(account)/settings/_settings/action-result";
 import { FailedAlert } from "@/app/(account)/settings/_settings/failed-alert";
 import type { SSOConnection } from "@/lib/api";
+import { certificatesExpiry, protocolName } from "@/lib/sso";
 
 import { removeConnection, testConnection } from "./actions";
 import { providerSection } from "./sso-header";
 import { SSOSettingsForm } from "./sso-settings-form";
 
-// A workspace's single sign-on, saved: its provider's settings, the redirect URI to register there, and whether an
-// owner has tested it (when, and who). Settings saved on a required connection wait for a test before they're used
-// (pending), and say so. Owners edit them (the secret left blank keeps it), test them (the whole flow, in this
-// browser, at the provider and back), and remove it; admins see it.
+// A workspace's single sign-on, saved: its protocol and its provider's settings, what to register there (OpenID
+// Connect's redirect URI, SAML's entity ID and ACS URL), when SAML's certificates expire, and whether an owner has
+// tested it (when, and who). Settings saved on a required connection wait for a test before they're used (pending),
+// and say so. Owners edit them (the secret left blank keeps it), test them (the whole flow, in this browser, at the
+// provider and back), and remove it; admins see it.
 export function SSOConnectionView({
   workspace,
   connection: c,
   testedBy,
   manage,
+  now,
 }: {
   workspace: { id: string; slug: string };
   connection: SSOConnection;
   /** who tested it, by name, as the members' list says */
   testedBy?: string;
   manage: boolean;
+  /** the request's time, in milliseconds, to tell certificates expiring soon */
+  now: number;
 }) {
   const [editing, setEditing] = useState(false);
   const [testing, setTesting] = useState(false);
@@ -95,9 +100,16 @@ export function SSOConnectionView({
           <AlertDescription>
             <p>
               Single sign-on is required, so the settings below stay in use until a test of the new ones works:{" "}
-              <span className="font-mono break-all">{c.pending.issuer}</span>, client{" "}
-              <span className="font-mono break-all">{c.pending.client_id}</span>
-              {c.pending.client_authentication === "private_key_jwt" ? ", by Harbinger's key" : ", by a client secret"}.
+              {protocolName(c.pending.protocol)}, <span className="font-mono break-all">{c.pending.issuer}</span>
+              {c.pending.protocol === "oidc" && (
+                <>
+                  , client <span className="font-mono break-all">{c.pending.client_id}</span>
+                  {c.pending.client_authentication === "private_key_jwt"
+                    ? ", by Harbinger's key"
+                    : ", by a client secret"}
+                </>
+              )}
+              .
             </p>
           </AlertDescription>
         </Alert>
@@ -105,54 +117,86 @@ export function SSOConnectionView({
       {editing ? (
         <SSOSettingsForm
           workspaceId={workspace.id}
-          redirectUri={c.redirect_uri}
+          registration={{ redirectUri: c.redirect_uri, spEntityId: c.sp_entity_id, acsUrl: c.acs_url }}
           current={c.pending ?? c}
           onDone={() => setEditing(false)}
         />
       ) : (
-        <FactList
-          facts={[
-            [
-              "Issuer URL",
-              <span key="issuer" className="font-mono break-all">
-                {c.issuer}
-              </span>,
-            ],
-            [
-              "Client ID",
-              <span key="client" className="font-mono break-all">
-                {c.client_id}
-              </span>,
-            ],
-            [
-              "Client authentication",
-              <span key="auth">
-                {c.client_authentication === "private_key_jwt" ? "Harbinger's key" : "Client secret"}
-              </span>,
-            ],
-            [
-              "Redirect URI",
-              <span key="redirect" className="flex items-center gap-1">
-                <code className="min-w-0 font-mono break-all">{c.redirect_uri}</code>
-                <CopyButton value={c.redirect_uri} label="Copy the redirect URI" variant="ghost" size="icon-xs" />
-              </span>,
-            ],
-            ...(c.jwks_uri
-              ? ([
-                  [
-                    "Public key (JWKS) URL",
-                    <span key="jwks" className="flex items-center gap-1">
-                      <code className="min-w-0 font-mono break-all">{c.jwks_uri}</code>
-                      <CopyButton value={c.jwks_uri} label="Copy the public key's URL" variant="ghost" size="icon-xs" />
-                    </span>,
-                  ],
-                ] as const)
-              : []),
-            ["Status", <TestStatus key="status" connection={c} testedBy={testedBy} />],
-          ]}
-        />
+        <FactList facts={facts(c, testedBy, now)} />
       )}
     </SettingsSection>
+  );
+}
+
+// What's saved, by protocol: OpenID Connect's issuer and client, how it proves itself, the redirect URI, and the
+// public key's URL while it proves itself by its key; SAML's provider, its single sign-on URL and certificates'
+// expiry, and the workspace's entity ID and ACS URL. Then whether it's been tested.
+function facts(c: SSOConnection, testedBy: string | undefined, now: number): [string, ReactNode][] {
+  const mono = (key: string, value: string) => (
+    <span key={key} className="font-mono break-all">
+      {value}
+    </span>
+  );
+  const copyable = (key: string, value: string, label: string) => (
+    <span key={key} className="flex items-center gap-1">
+      <code className="min-w-0 font-mono break-all">{value}</code>
+      <CopyButton value={value} label={label} variant="ghost" size="icon-xs" />
+    </span>
+  );
+  const status: [string, ReactNode] = ["Status", <TestStatus key="status" connection={c} testedBy={testedBy} />];
+  const protocol: [string, ReactNode] = ["Protocol", protocolName(c.protocol)];
+  if (c.protocol === "saml" && c.saml) {
+    return [
+      protocol,
+      ["Identity provider's entity ID", mono("issuer", c.issuer)],
+      ["Single sign-on URL", mono("sso-url", c.saml.sso_url)],
+      [
+        "Signing certificate",
+        <CertificatesExpiry key="certificates" expiresAt={c.saml.certificates_expire_at} now={now} />,
+      ],
+      ["Entity ID", copyable("entity-id", c.sp_entity_id, "Copy the entity ID")],
+      ["ACS URL", copyable("acs-url", c.acs_url, "Copy the ACS URL")],
+      status,
+    ];
+  }
+  return [
+    protocol,
+    ["Issuer URL", mono("issuer", c.issuer)],
+    ["Client ID", mono("client", c.client_id ?? "")],
+    [
+      "Client authentication",
+      <span key="auth">{c.client_authentication === "private_key_jwt" ? "Harbinger's key" : "Client secret"}</span>,
+    ],
+    ["Redirect URI", copyable("redirect", c.redirect_uri, "Copy the redirect URI")],
+    ...(c.jwks_uri
+      ? [["Public key (JWKS) URL", copyable("jwks", c.jwks_uri, "Copy the public key's URL")] as [string, ReactNode]]
+      : []),
+    status,
+  ];
+}
+
+// When SAML's certificates expire (the first of them): flagged in the 30 days before, and once they have, since a
+// signature by an expired certificate isn't taken.
+function CertificatesExpiry({ expiresAt, now }: { expiresAt: string; now: number }) {
+  const expiry = certificatesExpiry(expiresAt, now);
+  return (
+    <span className="flex flex-wrap items-center gap-2">
+      {expiry === "expired" ? (
+        <Badge variant="destructive">Expired</Badge>
+      ) : expiry === "soon" ? (
+        <Badge variant="outline">Expires soon</Badge>
+      ) : null}
+      <span>
+        {expiry === "expired" ? "Expired" : "Expires"} <LocalTime value={expiresAt} />
+      </span>
+      {expiry === "expired" ? (
+        <span className="text-muted-foreground">
+          Signatures by it aren&apos;t taken: enter your provider&apos;s new certificate.
+        </span>
+      ) : expiry === "soon" ? (
+        <span className="text-muted-foreground">Enter your provider&apos;s next certificate before then.</span>
+      ) : null}
+    </span>
   );
 }
 

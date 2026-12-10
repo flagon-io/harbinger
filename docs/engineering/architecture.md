@@ -616,6 +616,8 @@ A prefix is short, lowercase and singular, one per type of resource, and given o
 | `team`       | One of a workspace's teams.                                                 |
 | `domain`     | One of a workspace's domains.                                               |
 | `sso`        | A workspace's single sign-on connection to its identity provider.           |
+| `scimtoken`  | A directory sync token's record, never the token.                           |
+| `scimuser`   | A person a workspace's identity provider provisioned by directory sync.     |
 | `wat`        | A workspace access token's record, never the token.                         |
 | `app`        | An app, registered by a person or a workspace.                              |
 | `appver`     | One of an app's versions, its draft included.                               |

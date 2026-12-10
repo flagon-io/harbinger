@@ -61,8 +61,8 @@ func (s *Service) Reseal(ctx context.Context, workspace uuid.UUID) (secretbox.Co
 		count = secretbox.Count{}
 		changed := false
 		reseal := func(sealed []byte, data ...[]byte) []byte {
-			if sealed == nil {
-				return nil
+			if len(sealed) == 0 { // none: a key, or a SAML connection, which has no secret
+				return sealed
 			}
 			out, did, err := s.secrets.Reseal(sealed, data...)
 			if err != nil {

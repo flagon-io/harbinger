@@ -587,11 +587,12 @@ WHERE tenant_id = current_setting('app.tenant_id')::uuid AND id = @id;
 
 -- name: CreateSSOConnection :one
 -- The transaction's workspace's connection, its ID given: its secret, or its key, is sealed with the ID as associated
--- data.
-INSERT INTO tenants.sso_connections (id, issuer, client_id, client_auth, client_secret, signing_key,
-                                     signing_public_key, signing_key_id)
-VALUES (@id, @issuer, @client_id, @client_auth, sqlc.narg(client_secret), sqlc.narg(signing_key),
-        sqlc.narg(signing_public_key), sqlc.narg(signing_key_id))
+-- data. A SAML connection has neither: its certificates are public.
+INSERT INTO tenants.sso_connections (id, protocol, issuer, client_id, client_auth, client_secret, signing_key,
+                                     signing_public_key, signing_key_id, saml_sso_url, saml_certificates)
+VALUES (@id, @protocol, @issuer, @client_id, @client_auth, sqlc.narg(client_secret), sqlc.narg(signing_key),
+        sqlc.narg(signing_public_key), sqlc.narg(signing_key_id), sqlc.narg(saml_sso_url),
+        sqlc.narg(saml_certificates))
 RETURNING *;
 
 -- name: SetSSOSigningKey :exec
@@ -603,29 +604,39 @@ WHERE tenant_id = current_setting('app.tenant_id')::uuid AND signing_key IS NULL
 -- name: UpdateSSOConnection :one
 -- New settings, untested: a test of them records it again.
 UPDATE tenants.sso_connections
-SET issuer = @issuer, client_id = @client_id, client_auth = @client_auth, client_secret = sqlc.narg(client_secret),
-    pending_issuer = NULL, pending_client_id = NULL, pending_client_secret = NULL, pending_client_auth = NULL,
-    tested_at = NULL, tested_by = NULL, updated_at = now()
+SET protocol = @protocol, issuer = @issuer, client_id = @client_id, client_auth = @client_auth,
+    client_secret = sqlc.narg(client_secret), saml_sso_url = sqlc.narg(saml_sso_url),
+    saml_certificates = sqlc.narg(saml_certificates), pending_protocol = NULL, pending_issuer = NULL,
+    pending_client_id = NULL, pending_client_secret = NULL, pending_client_auth = NULL, pending_saml_sso_url = NULL,
+    pending_saml_certificates = NULL, tested_at = NULL, tested_by = NULL, updated_at = now()
 WHERE tenant_id = current_setting('app.tenant_id')::uuid
 RETURNING *;
 
 -- name: SetPendingSSOSettings :one
 -- A required connection's new settings, kept beside its own until a test of them succeeds.
 UPDATE tenants.sso_connections
-SET pending_issuer = @issuer, pending_client_id = @client_id, pending_client_auth = @client_auth,
-    pending_client_secret = sqlc.narg(client_secret), updated_at = now()
+SET pending_protocol = @protocol, pending_issuer = @issuer, pending_client_id = sqlc.narg(client_id),
+    pending_client_auth = sqlc.narg(client_auth), pending_client_secret = sqlc.narg(client_secret),
+    pending_saml_sso_url = sqlc.narg(saml_sso_url), pending_saml_certificates = sqlc.narg(saml_certificates),
+    updated_at = now()
 WHERE tenant_id = current_setting('app.tenant_id')::uuid
 RETURNING *;
 
 -- name: TestedSSOConnection :one
 -- A test succeeded: its settings, the pending ones put in place if it tested those, are tested, by this owner.
 UPDATE tenants.sso_connections
-SET issuer = coalesce(pending_issuer, issuer), client_id = coalesce(pending_client_id, client_id),
+SET protocol = CASE WHEN pending_issuer IS NULL THEN protocol ELSE coalesce(pending_protocol, 'oidc') END,
+    issuer = coalesce(pending_issuer, issuer),
+    client_id = CASE WHEN pending_issuer IS NULL THEN client_id ELSE coalesce(pending_client_id, '') END,
     client_auth = CASE WHEN pending_issuer IS NULL THEN client_auth
                        ELSE coalesce(pending_client_auth, 'client_secret') END,
-    client_secret = CASE WHEN pending_issuer IS NULL THEN client_secret ELSE pending_client_secret END,
-    pending_issuer = NULL, pending_client_id = NULL, pending_client_secret = NULL, pending_client_auth = NULL,
-    tested_at = now(), tested_by = @tested_by, updated_at = now()
+    client_secret = CASE WHEN pending_issuer IS NULL THEN client_secret
+                         WHEN pending_protocol = 'saml' THEN ''::bytea ELSE pending_client_secret END,
+    saml_sso_url = CASE WHEN pending_issuer IS NULL THEN saml_sso_url ELSE pending_saml_sso_url END,
+    saml_certificates = CASE WHEN pending_issuer IS NULL THEN saml_certificates ELSE pending_saml_certificates END,
+    pending_protocol = NULL, pending_issuer = NULL, pending_client_id = NULL, pending_client_secret = NULL,
+    pending_client_auth = NULL, pending_saml_sso_url = NULL, pending_saml_certificates = NULL, tested_at = now(),
+    tested_by = @tested_by, updated_at = now()
 WHERE tenant_id = current_setting('app.tenant_id')::uuid AND id = @id AND updated_at = @version
 RETURNING *;
 
@@ -722,3 +733,85 @@ SELECT set_config('app.user_id', '00000000-0000-0000-0000-000000000000', true),
 SELECT signing_public_key, signing_key_id FROM tenants.sso_connections
 WHERE id = @id AND signing_key IS NOT NULL
   AND (client_auth = 'private_key_jwt' OR pending_client_auth = 'private_key_jwt');
+
+-- name: TakeSSOAssertion :execrows
+-- A SAML assertion taken, by its issuer and ID, until it expires: none if it was taken already, so each is good once.
+INSERT INTO tenants.sso_assertions (issuer, assertion_id, expires_at) VALUES (@issuer, @assertion_id, @expires_at)
+ON CONFLICT ON CONSTRAINT sso_assertions_pkey DO NOTHING;
+
+-- name: DeleteExpiredSSOAssertions :exec
+-- The transaction's workspace's assertions that have expired, a hundred at a time: they can't be taken again anyway.
+DELETE FROM tenants.sso_assertions
+WHERE tenant_id = current_setting('app.tenant_id')::uuid
+  AND (issuer, assertion_id) IN (SELECT issuer, assertion_id FROM tenants.sso_assertions
+                                 WHERE tenant_id = current_setting('app.tenant_id')::uuid AND expires_at <= now()
+                                 ORDER BY expires_at LIMIT 100);
+
+-- Directory sync (scim.go).
+
+-- name: CreateSCIMToken :one
+INSERT INTO tenants.scim_tokens (name, token_hash, token_hint, created_by)
+VALUES (@name, @token_hash, @token_hint, @created_by)
+RETURNING *;
+
+-- name: SCIMTokens :many
+-- The transaction's workspace's directory sync tokens, the newest first, a page at a time: those after the cursor's
+-- token (keyset pagination), LIMIT one past the page.
+SELECT * FROM tenants.scim_tokens WHERE tenant_id = current_setting('app.tenant_id')::uuid
+  AND (sqlc.narg(after)::uuid IS NULL OR id < sqlc.narg(after)::uuid)
+ORDER BY id DESC
+LIMIT @row_limit;
+
+-- name: SCIMTokenCount :one
+SELECT count(*) FROM tenants.scim_tokens WHERE tenant_id = current_setting('app.tenant_id')::uuid;
+
+-- name: DeleteSCIMToken :one
+-- One of the transaction's workspace's directory sync tokens, revoked: none if there's no such token.
+DELETE FROM tenants.scim_tokens WHERE tenant_id = current_setting('app.tenant_id')::uuid AND id = @id
+RETURNING id;
+
+-- name: UseSCIMToken :one
+-- The transaction's workspace's token with this hash, marked used, at most once a minute: no row for none.
+UPDATE tenants.scim_tokens
+SET last_used_at = CASE WHEN last_used_at IS NULL OR last_used_at < now() - interval '1 minute' THEN now()
+                        ELSE last_used_at END
+WHERE tenant_id = current_setting('app.tenant_id')::uuid AND token_hash = @token_hash
+RETURNING id;
+
+-- name: CreateSCIMUser :one
+INSERT INTO tenants.scim_users (user_name, external_id, email, given_name, family_name, display_name, active, user_id)
+VALUES (@user_name, sqlc.narg(external_id), @email, sqlc.narg(given_name), sqlc.narg(family_name),
+        sqlc.narg(display_name), @active, sqlc.narg(user_id))
+RETURNING *;
+
+-- name: SCIMUser :one
+-- One of the transaction's workspace's provisioned people, by ID, locked until the transaction ends.
+SELECT * FROM tenants.scim_users WHERE tenant_id = current_setting('app.tenant_id')::uuid AND id = @id
+FOR UPDATE;
+
+-- name: SCIMUsers :many
+-- Every person the transaction's workspace's provider has provisioned, the oldest first.
+SELECT * FROM tenants.scim_users WHERE tenant_id = current_setting('app.tenant_id')::uuid
+ORDER BY created_at, id;
+
+-- name: UpdateSCIMUser :one
+UPDATE tenants.scim_users
+SET user_name = @user_name, external_id = sqlc.narg(external_id), email = @email,
+    given_name = sqlc.narg(given_name), family_name = sqlc.narg(family_name), display_name = sqlc.narg(display_name),
+    active = @active, user_id = sqlc.narg(user_id), updated_at = now()
+WHERE tenant_id = current_setting('app.tenant_id')::uuid AND id = @id
+RETURNING *;
+
+-- name: DeleteSCIMUser :one
+DELETE FROM tenants.scim_users WHERE tenant_id = current_setting('app.tenant_id')::uuid AND id = @id
+RETURNING *;
+
+-- name: UnlinkedSCIMUser :one
+-- The active person provisioned at this address with no account linked yet, locked until the transaction ends.
+SELECT * FROM tenants.scim_users
+WHERE tenant_id = current_setting('app.tenant_id')::uuid AND email = lower(@email) AND active AND user_id IS NULL
+FOR UPDATE;
+
+-- name: SCIMUserOf :one
+-- The person provisioned and linked to this account, if any.
+SELECT * FROM tenants.scim_users WHERE tenant_id = current_setting('app.tenant_id')::uuid AND user_id = @user_id;

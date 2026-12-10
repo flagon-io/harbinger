@@ -17,9 +17,10 @@ const (
 	// in; SSOAuthorization out, 200. Its Failure is set when the provider's discovery document fails; 404 when there's
 	// no such connection, or none a sign-in may use (untested), or the tester isn't one of its owners: one answer.
 	SSOAuthorizationsPath = "/sso-authorizations"
-	// SSOExchangesPath trades the provider's code for its ID token, and checks the token: SSOExchangeRequest in;
-	// SSOExchange out, 200, its Failure set when the exchange or a check fails; 404 when the connection has changed
-	// or gone since the sign-in started. Not idempotent: a provider takes a code once.
+	// SSOExchangesPath trades the provider's code for its ID token, and checks the token, or checks its SAML response:
+	// SSOExchangeRequest in; SSOExchange out, 200, its Failure set when the exchange or a check fails; 404 when the
+	// connection has changed or gone since the sign-in started. Not idempotent: a provider takes a code once, and an
+	// assertion is good once.
 	SSOExchangesPath = "/sso-exchanges"
 	// SSOTestsPath records an owner's successful test of a connection's settings, which puts pending ones in place:
 	// SSOTest in; 204, or 404 when the settings changed since the test started.
@@ -27,48 +28,62 @@ const (
 	// SSORecoveriesPath spends an owner's recovery code for a workspace that requires single sign-on: SSORecovery in;
 	// 204, or 404 for a code that isn't theirs, is used, or a workspace that doesn't require it: one answer.
 	SSORecoveriesPath = "/sso-recoveries"
+	// SSOProvisionsPath makes a person the workspace's member, signed in through its single sign-on at an address its
+	// directory sync provisioned (SSOExchange.Provisioned): SSOProvision in; 204, or 404 when nobody active is
+	// provisioned at the address any more.
+	SSOProvisionsPath = "/sso-provisions"
 )
 
 // SSOAuthorizationRequest names the workspace by one of: an address's domain (a person's, as they sign in), its slug
 // (its own sign-in link), or its ID with the owner testing it (Tester). Probe asks only whether there's one a sign-in
-// may use, without reaching its provider: the sign-in page offering it as an address is typed.
+// may use, without reaching its provider: the sign-in page offering it as an address is typed. State is the
+// sign-in's, which a SAML request carries as its RelayState.
 type SSOAuthorizationRequest struct {
 	Domain    string             `json:"domain,omitempty"`
 	Slug      string             `json:"slug,omitempty"`
 	Workspace typeid.WorkspaceID `json:"workspace_id"`
 	Tester    typeid.UserID      `json:"tester_id"`
 	Probe     bool               `json:"probe,omitempty"`
+	State     string             `json:"state"`
 }
 
-// SSOAuthorization is where to send the person: the provider's authorization endpoint, for the client the workspace
-// registered. Version names the settings, so a test records only the settings it tested.
+// SSOAuthorization is where to send the person. By OpenID Connect (Protocol oidc), the provider's authorization
+// endpoint, for the client the workspace registered, identity adding the rest. By SAML (saml), RedirectURL whole, with
+// its request, whose ID (RequestID) the response must answer. Version names the settings, so a test records only the
+// settings it tested.
 type SSOAuthorization struct {
 	Workspace             typeid.WorkspaceID     `json:"workspace_id"`
 	Slug                  string                 `json:"slug"`
 	Connection            typeid.SSOConnectionID `json:"connection_id"`
 	Version               int64                  `json:"version"`
-	AuthorizationEndpoint string                 `json:"authorization_endpoint"`
-	ClientID              string                 `json:"client_id"`
+	Protocol              string                 `json:"protocol"`
+	AuthorizationEndpoint string                 `json:"authorization_endpoint,omitempty"`
+	ClientID              string                 `json:"client_id,omitempty"`
+	RedirectURL           string                 `json:"redirect_url,omitempty"`
+	RequestID             string                 `json:"request_id,omitempty"`
 	Failure               *SSOFailure            `json:"failure,omitempty"`
 }
 
-// SSOExchangeRequest is the provider's code, and what the sign-in started with: the PKCE verifier, the nonce and the
-// redirect URI. Test uses the settings an owner is testing (pending ones, where there are).
+// SSOExchangeRequest is what the provider sent back, and what the sign-in started with. By OpenID Connect, its code,
+// with the PKCE verifier, the nonce and the redirect URI; by SAML, its response (SAMLResponse, base64), Nonce being
+// the request's ID it must answer. Test uses the settings an owner is testing (pending ones, where there are).
 type SSOExchangeRequest struct {
 	Workspace    typeid.WorkspaceID     `json:"workspace_id"`
 	Connection   typeid.SSOConnectionID `json:"connection_id"`
 	Version      int64                  `json:"version"`
 	Test         bool                   `json:"test"`
-	Code         string                 `json:"code"`
-	CodeVerifier string                 `json:"code_verifier"`
+	Code         string                 `json:"code,omitempty"`
+	CodeVerifier string                 `json:"code_verifier,omitempty"`
+	SAMLResponse string                 `json:"saml_response,omitempty"`
 	Nonce        string                 `json:"nonce"`
-	RedirectURI  string                 `json:"redirect_uri"`
+	RedirectURI  string                 `json:"redirect_uri,omitempty"`
 }
 
-// SSOExchange is what the provider's ID token proves, once every check has passed: the issuer, the subject, the
-// address and whether the provider verified it, whether the address is at one of the workspace's verified domains,
-// and whether that domain is open to joining, so an address with no account may have one made on the provider's
-// word. Or the Failure.
+// SSOExchange is what the provider's ID token or assertion proves, once every check has passed: the issuer, the
+// subject, the address and whether the provider verified it, whether the address is at one of the workspace's
+// verified domains, and whether that domain is open to joining, so an address with no account may have one made on
+// the provider's word. Provisioned says the workspace's directory sync has someone active at the address who isn't
+// linked to an account yet: one is made for them, by Name, should there be none. Or the Failure.
 type SSOExchange struct {
 	Issuer           string      `json:"issuer"`
 	Subject          string      `json:"subject"`
@@ -76,11 +91,13 @@ type SSOExchange struct {
 	EmailVerified    bool        `json:"email_verified"`
 	AtVerifiedDomain bool        `json:"at_verified_domain"`
 	JoiningEnabled   bool        `json:"joining_enabled"`
+	Provisioned      bool        `json:"provisioned"`
+	Name             string      `json:"name,omitempty"`
 	Failure          *SSOFailure `json:"failure,omitempty"`
 }
 
-// SSOFailure is what failed, for an owner testing it to fix: Step is discovery, exchange or id_token, Message says
-// what in words (never a secret, nor what the provider sent beyond its error code).
+// SSOFailure is what failed, for an owner testing it to fix: Step is discovery, exchange, id_token, assertion, email
+// or provider, Message says what in words (never a secret, nor what the provider sent beyond its error code).
 type SSOFailure struct {
 	Step    string `json:"step"`
 	Message string `json:"message"`
@@ -101,6 +118,14 @@ type SSORecovery struct {
 	Code      string             `json:"code"`
 }
 
+// SSOProvision is a person signed in through a workspace's single sign-on at an address its directory sync provisioned:
+// the account to link it to.
+type SSOProvision struct {
+	Workspace typeid.WorkspaceID `json:"workspace_id"`
+	User      typeid.UserID      `json:"user_id"`
+	Email     string             `json:"email"`
+}
+
 // ErrNoSSO is a workspace without single sign-on a sign-in may use, or a recovery code that isn't good.
 var ErrNoSSO = errors.New("tenants: no such single sign-on")
 
@@ -119,7 +144,8 @@ func (c *Client) SSOAuthorization(ctx context.Context, in SSOAuthorizationReques
 	return out, nil
 }
 
-// SSOExchange trades a code for what its ID token proves: ErrNoSSO when the connection changed or went meanwhile.
+// SSOExchange trades a code, or checks a SAML response, for what it proves: ErrNoSSO when the connection changed or
+// went meanwhile.
 func (c *Client) SSOExchange(ctx context.Context, in SSOExchangeRequest) (SSOExchange, error) {
 	var out SSOExchange
 	status, err := c.rpc.Post(ctx, SSOExchangesPath, in, &out)
@@ -158,6 +184,21 @@ func (c *Client) SSORecover(ctx context.Context, in SSORecovery) error {
 		return ErrNoSSO
 	case status != http.StatusNoContent:
 		return fmt.Errorf("tenants: sso recovery: %d", status)
+	}
+	return nil
+}
+
+// SSOProvisioned links the person provisioned at in.Email to in.User and makes them a member: ErrNoSSO when nobody
+// active is provisioned there any more.
+func (c *Client) SSOProvisioned(ctx context.Context, in SSOProvision) error {
+	status, err := c.rpc.Post(ctx, SSOProvisionsPath, in, nil)
+	switch {
+	case err != nil:
+		return err
+	case status == http.StatusNotFound:
+		return ErrNoSSO
+	case status != http.StatusNoContent:
+		return fmt.Errorf("tenants: sso provision: %d", status)
 	}
 	return nil
 }

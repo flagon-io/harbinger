@@ -5,7 +5,7 @@
 //
 // Kept free of Next.js, so node --test runs it as it is.
 
-/** The prefix of each type of ID a web app reads from a URL, as internal/typeid gives them out. */
+/** The prefix of each type of ID a web app reads from a URL or a page, as internal/typeid gives them out. */
 export const idPrefixes = {
   app: "app",
   authorization: "grant",
@@ -13,6 +13,7 @@ export const idPrefixes = {
   delivery: "delivery",
   invitation: "invite",
   personalAccessToken: "pat",
+  scimToken: "scimtoken",
   session: "session",
   team: "team",
   user: "user",

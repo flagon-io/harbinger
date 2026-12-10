@@ -56,6 +56,15 @@ test("an event says what happened, naming the member it was done to, or you in y
     "Made someone an owner",
   );
   assert.equal(describe(event("workspace.invitation.revoked"), { kind: "workspace" }), "Revoked an invitation");
+  const provisioned = event("workspace.scim.member_added", {
+    subjects: [
+      { type: "member", id: dan, name: "Dan" },
+      { type: "scim_user", id: "scimuser_01kc54x3swfmn9p7jcbnq7z2mv", name: null },
+    ],
+  });
+  assert.equal(describe(provisioned, { kind: "workspace" }), "Added Dan by directory sync");
+  assert.equal(describe(provisioned, { kind: "user", userId: dan }), "Added you by directory sync");
+  assert.equal(describe(event("workspace.scim.token_created"), { kind: "workspace" }), "Made a directory sync token");
   assert.equal(describe(event("crm.deal.won"), { kind: "workspace" }), "crm.deal.won");
 });
 

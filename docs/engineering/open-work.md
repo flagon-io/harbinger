@@ -163,8 +163,13 @@ more yet. What's left, each where it starts:
   permissions through a team: until a team grants something, nesting changes nothing anyone can see. Start with a
   nullable `parent_id` on `tenants.teams`, kept free of cycles.
 - **Mentioning a team.** Naming a team in a thread notifies its members. **Waits on:** threads and notifications.
-- **Teams from the identity provider.** Directory sync (SCIM) adds, changes and removes teams and who's in them.
-  **Waits on:** directory sync.
+- **Teams from the identity provider.** Directory sync's Groups add, change and remove teams and who's in them.
+  [Directory sync](single-sign-on.md#directory-sync) serves Users alone, because Groups don't map onto teams cleanly
+  yet: a provisioned person without an account isn't a member, so can't be in a team; a team's maintainers have no
+  counterpart in a group; a team the provider keeps and one its owners edit by hand would undo each other; and a
+  group's name needn't fit a team's. **Waits on:** deciding those: a team marked as the provider's (read-only in
+  Harbinger, no maintainers), its pending members kept until they join. Start in `services/tenants/scim.go`, with a
+  Groups resource type beside Users.
 
 ### Each service's own outbox
 
@@ -213,15 +218,17 @@ drops it.
 
 **Waits on:** the event spine's design. Start with `securitylog.ForWorkspace` and `ForUser` taking the schema, and tenants' writes.
 
-### SAML and directory sync
+### Single sign-on
 
-SAML 2.0 beside OpenID Connect as a connection's protocol, and SCIM 2.0 directory sync (provisioning and removing
-members from the provider), on [single sign-on's](single-sign-on.md#single-sign-on) model: tenants keeps the
-workspace's settings, identity proves the person, and only verified domains' addresses. Free on every plan. Through
-maintained libraries, each checked against its conformance suite in CI
-([protocols](single-sign-on.md#protocols-by-maintained-libraries)).
+[Single sign-on](single-sign-on.md#single-sign-on) by OpenID Connect and SAML, and directory sync, are in place.
+What's left of it:
 
-**Waits on:** nothing: [single sign-on](single-sign-on.md#single-sign-on) is in place.
+- **SAML metadata**: the provider's settings entered from its metadata document (by URL or upload), and the
+  workspace's own published for it to import, rather than typed field by field.
+- **Encrypted SAML assertions**, for providers that encrypt them: refused for now, which needs a key of the
+  workspace's to decrypt with, sealed as the client secret is.
+
+**Waits on:** nothing.
 
 ### A workspace's own issuer
 
@@ -246,9 +253,12 @@ Passkeys for every account come first, with [the operators' console](#the-operat
 ### Managed accounts
 
 A workspace with a verified domain claiming and governing the accounts at it
-([the decision](single-sign-on.md#managed-accounts)).
+([the decision](single-sign-on.md#managed-accounts)). [Directory sync](single-sign-on.md#directory-sync) already makes
+the accounts and moves the memberships; what's left is the claim: accounts at the domain that sign in only through the
+workspace's provider, and its owners deciding what else they may do, such as joining other workspaces.
 
-**Waits on:** SCIM.
+**Waits on:** the owner's call on what a claimed account may still do on its own, and on accounts at the domain made
+before the claim.
 
 ### The API's conventions for integration platforms
 

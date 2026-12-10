@@ -10,6 +10,7 @@ test("an ID of the type asked for is one", () => {
   assert.ok(isTypeId("invite", `invite_${suffix}`));
   assert.ok(isTypeId("workspace", "workspace_7zzzzzzzzzzzzzzzzzzzzzzzzz"));
   assert.ok(isTypeId("user", "user_00000000000000000000000000"));
+  assert.ok(isTypeId("scimtoken", `scimtoken_${suffix}`));
 });
 
 test("anything else isn't: another type, a bare UUID, another case, a malformed suffix, a path", () => {

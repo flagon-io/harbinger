@@ -67,30 +67,69 @@ type TenantsMembership struct {
 	CreatedAt time.Time
 }
 
+type TenantsScimToken struct {
+	TenantID   uuid.UUID
+	ID         uuid.UUID
+	Name       string
+	TokenHash  []byte
+	TokenHint  string
+	CreatedBy  uuid.UUID
+	CreatedAt  time.Time
+	LastUsedAt pgtype.Timestamptz
+}
+
+type TenantsScimUser struct {
+	TenantID    uuid.UUID
+	ID          uuid.UUID
+	UserName    string
+	ExternalID  *string
+	Email       string
+	GivenName   *string
+	FamilyName  *string
+	DisplayName *string
+	Active      bool
+	UserID      *uuid.UUID
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+}
+
 type TenantsSlugRedirect struct {
 	TenantID  uuid.UUID
 	Slug      string
 	CreatedAt time.Time
 }
 
+type TenantsSsoAssertion struct {
+	TenantID    uuid.UUID
+	Issuer      string
+	AssertionID string
+	ExpiresAt   time.Time
+}
+
 type TenantsSsoConnection struct {
-	TenantID            uuid.UUID
-	ID                  uuid.UUID
-	Issuer              string
-	ClientID            string
-	ClientSecret        []byte
-	PendingIssuer       *string
-	PendingClientID     *string
-	PendingClientSecret []byte
-	TestedAt            pgtype.Timestamptz
-	TestedBy            *uuid.UUID
-	CreatedAt           time.Time
-	UpdatedAt           time.Time
-	ClientAuth          string
-	PendingClientAuth   *string
-	SigningKey          []byte
-	SigningPublicKey    []byte
-	SigningKeyID        *string
+	TenantID                uuid.UUID
+	ID                      uuid.UUID
+	Issuer                  string
+	ClientID                string
+	ClientSecret            []byte
+	PendingIssuer           *string
+	PendingClientID         *string
+	PendingClientSecret     []byte
+	TestedAt                pgtype.Timestamptz
+	TestedBy                *uuid.UUID
+	CreatedAt               time.Time
+	UpdatedAt               time.Time
+	ClientAuth              string
+	PendingClientAuth       *string
+	SigningKey              []byte
+	SigningPublicKey        []byte
+	SigningKeyID            *string
+	Protocol                string
+	SamlSsoUrl              *string
+	SamlCertificates        *string
+	PendingProtocol         *string
+	PendingSamlSsoUrl       *string
+	PendingSamlCertificates *string
 }
 
 type TenantsSsoRecoveryCode struct {
