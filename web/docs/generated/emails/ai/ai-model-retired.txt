@@ -1,0 +1,10 @@
+"Acme Supply" ran its AI work on Example Model 1, which its provider has retired. The workspace now runs on its plan's default model. You can choose another at any time.
+
+Workspace: Acme Supply
+Retired: Example Model 1
+Now runs on: Example Model 2
+
+Review the AI settings: https://app.useharbinger.com/acme/settings/ai
+
+-- 
+You got this email because you're an owner of the workspace, and its owners choose the model its AI work runs on.

@@ -82,28 +82,29 @@ func TestFor(t *testing.T) {
 		w       entitlements.Workspace
 		members string
 		past    entitlements.PastAllowance
+		role    string
 	}{
 		{"billing off, a Free workspace", entitlements.Workspace{Plan: entitlements.Free,
-			Status: entitlements.Active}, "unlimited", entitlements.Unlimited},
+			Status: entitlements.Active}, "unlimited", entitlements.Unlimited, "standard"},
 		{"billing off, Pay as you go pending", entitlements.Workspace{Plan: entitlements.PayAsYouGo,
-			Status: entitlements.Pending}, "unlimited", entitlements.Unlimited},
+			Status: entitlements.Pending}, "unlimited", entitlements.Unlimited, "standard"},
 		{"Free", entitlements.Workspace{Billing: true, Plan: entitlements.Free, Status: entitlements.Active},
-			"3", entitlements.Pause},
+			"3", entitlements.Pause, "fast"},
 		{"Pay as you go, card on file", entitlements.Workspace{Billing: true, Plan: entitlements.PayAsYouGo,
-			Status: entitlements.Active}, "unlimited", entitlements.Billed},
+			Status: entitlements.Active}, "unlimited", entitlements.Billed, "standard"},
 		{"Pay as you go, no card yet", entitlements.Workspace{Billing: true, Plan: entitlements.PayAsYouGo,
-			Status: entitlements.Pending}, "1", entitlements.Pause},
+			Status: entitlements.Pending}, "1", entitlements.Pause, "fast"},
 		{"complimentary Pay as you go", entitlements.Workspace{Billing: true, Plan: entitlements.Free,
-			Status: entitlements.Active, Grant: entitlements.GrantPayAsYouGo}, "unlimited", entitlements.Unlimited},
+			Status: entitlements.Active, Grant: entitlements.GrantPayAsYouGo}, "unlimited", entitlements.Unlimited, "standard"},
 		{"complimentary unlimited", entitlements.Workspace{Billing: true, Plan: entitlements.Free,
-			Status: entitlements.Active, Grant: entitlements.GrantUnlimited}, "unlimited", entitlements.Unlimited},
+			Status: entitlements.Active, Grant: entitlements.GrantUnlimited}, "unlimited", entitlements.Unlimited, "standard"},
 		{"an unknown plan has the least", entitlements.Workspace{Billing: true, Plan: "gold",
-			Status: entitlements.Active}, "3", entitlements.Pause},
+			Status: entitlements.Active}, "3", entitlements.Pause, "fast"},
 	} {
 		e := entitlements.For(tc.w)
-		if got := members(e); got != tc.members || e.PastAllowance != tc.past {
-			t.Errorf("%s: members %s, past the allowance %s; want %s, %s", tc.name, got, e.PastAllowance,
-				tc.members, tc.past)
+		if got := members(e); got != tc.members || e.PastAllowance != tc.past || e.AIDefaultModelRole != tc.role {
+			t.Errorf("%s: members %s, past the allowance %s, AI's default role %s; want %s, %s, %s", tc.name, got,
+				e.PastAllowance, e.AIDefaultModelRole, tc.members, tc.past, tc.role)
 		}
 	}
 	// Free's limits are the catalog's: a check at the cap's edge.

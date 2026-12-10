@@ -217,7 +217,7 @@ func (p platform) wire() {
 	p.webhooks.WithHolds(p.tenantsClient)
 	p.usage.RecordTo(usageRecorder{p.billingClient})
 	p.log.WithPeople(people{p.identityClient}).WithTokens(p.tenantsClient)
-	p.ai.WithSetups(p.tenantsClient).WithSetupPlans(p.appsClient)
+	p.ai.WithSetups(p.tenantsClient).WithSetupPlans(p.appsClient).WithWorkspaces(p.tenantsClient, teller{p.identityClient})
 	// A workspace's export is every part's, in this order (the archive's folders); the security log's, the
 	// platform's own, the exports service reads itself.
 	parts := make([]export.Part, 0, len(exportParts))
@@ -241,7 +241,7 @@ var calls = map[string][]string{
 	"billing":   {"tenants"},
 	"customers": {"contacts"},
 	"sales":     {"contacts", "customers"},
-	"ai":        {"tenants", "apps"},
+	"ai":        {"tenants", "apps", "identity"},
 	"exports":   {"identity", "tenants", "apps", "webhooks", "billing", "ai"},
 	"webhooks":  {"tenants"},
 }
@@ -900,6 +900,12 @@ func serve(ctx context.Context, getenv func(string) string, args []string, setDe
 	}
 	log := logger(cfg)
 	setDefault(log)
+	// Each role's model, and the fallback, checked against the model registry: one that isn't there, or is retired,
+	// stops the API here, naming its setting; a deprecated one warns, with its retirement date.
+	routes, err := aiModels(ctx, models)
+	if err != nil {
+		return err
+	}
 	sender, err := mail.FromEnv(getenv, cfg.Env)
 	if err != nil {
 		return err
@@ -971,7 +977,7 @@ func serve(ctx context.Context, getenv func(string) string, args []string, setDe
 	p.tenants.WithMail(sender).WithLayout(layout).WithBilling(bill.On()).WithWorkspaceMode(cfg.WorkspaceMode)
 	p.identity.WithWorkspaceMode(cfg.WorkspaceMode)
 	p.billing.WithProvider(provider(bill)).WithSites(cfg.Sites)
-	p.ai.WithProvider(modelProvider(models))
+	p.ai.WithModels(routes).WithLayout(layout)
 	// Workspace exports are built into the same bucket, under exports/: without one, asking for an export answers 503.
 	p.exports.WithBucket(bucket).WithLayout(layout)
 	remote := make([]string, 0, len(in.URLs))

@@ -119,7 +119,7 @@ var pages = map[string]page{
 	"single_sign_on":     {Link{"Authentication security", "workspace", "settings/security"}, true},
 	"workspace_profile":  {Link{"General", "workspace", "settings/profile"}, true},
 	"installed_apps":     {Link{"Installed apps", "workspace", "settings/installed-apps"}, true},
-	"assistant_settings": {Link{"General", "workspace", "settings/profile"}, true},
+	"assistant_settings": {Link{"AI", "workspace", "settings/ai"}, true},
 	"your_profile":       {Link{"Profile", "account", "/settings/profile"}, false},
 	"two_factor":         {Link{"Password and authentication", "account", "/settings/security"}, false},
 	"notifications":      {Link{"Notifications", "account", "/settings/notifications"}, false},

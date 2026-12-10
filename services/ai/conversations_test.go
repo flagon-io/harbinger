@@ -16,8 +16,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/config"
 	"github.com/flagon-io/harbinger/internal/databasetest"
 	"github.com/flagon-io/harbinger/internal/httpapi"
-	"github.com/flagon-io/harbinger/internal/migrate"
-	"github.com/flagon-io/harbinger/internal/securitylog"
+	"github.com/flagon-io/harbinger/internal/mail"
 	"github.com/flagon-io/harbinger/internal/typeid"
 	"github.com/flagon-io/harbinger/services/ai"
 	appsclient "github.com/flagon-io/harbinger/services/apps/client"
@@ -123,14 +122,20 @@ type chat struct {
 
 func newChat(t *testing.T, turns ...ai.Turn) *chat {
 	t.Helper()
-	svc := ai.New(nil)
-	pool := databasetest.Open(t, securitylog.Source(), migrate.Source{Schema: svc.Name(), FS: svc.Migrations()})
-	mux := http.NewServeMux()
-	c := &chat{api: &api{t: t, mux: mux}, model: ai.NewScripted(turns...),
-		setups: &setups{roles: map[[2]uuid.UUID]auth.Role{}}}
+	model := ai.NewScripted(turns...)
+	return newChatOn(t, model, ai.StandIn(model, "anthropic"))
+}
+
+// newChatOn is the chat with its models m, the scripted model among them.
+func newChatOn(t *testing.T, model *ai.Scripted, m *ai.Models) *chat {
+	t.Helper()
+	c := &chat{api: newAPIWith(t, nil), model: model, setups: &setups{roles: map[[2]uuid.UUID]auth.Role{}}}
 	c.plans = &plans{setups: c.setups, saved: map[uuid.UUID]jsontext.Value{}}
-	ai.New(pool).WithProvider(c.model).WithSetups(c.setups).WithSetupPlans(c.plans).
-		Register(httpapi.New(mux, "", config.Sites{}))
+	// Registered again on a mux of its own, with its models, the tenants and apps stand-ins.
+	c.mux = http.NewServeMux()
+	c.svc = ai.New(c.pool).WithModels(m).WithSetups(c.setups).WithSetupPlans(c.plans).
+		WithWorkspaces(c.workspaces, c.outbox).WithLayout(mail.PreviewLayout)
+	c.svc.Register(httpapi.New(c.mux, "", config.Sites{}))
 	return c
 }
 

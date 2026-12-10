@@ -8,7 +8,7 @@ import { toast } from "@harbinger/ui/components/ui/toast";
 import { setAssistantEnabled } from "./actions";
 
 /**
- * The workspace's switch for the assistant, on its General page, for its owners: changed as it's flipped, nothing to
+ * The workspace's switch for the assistant, on its AI page, for its owners: changed as it's flipped, nothing to
  * save, and flipped back, with a toast saying why, should the API refuse it.
  */
 export function AssistantSwitch({ workspaceId, enabled }: { workspaceId: string; enabled: boolean }) {

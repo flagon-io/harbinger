@@ -13,7 +13,6 @@ import (
 
 	"github.com/flagon-io/harbinger/internal/database"
 	"github.com/flagon-io/harbinger/internal/export"
-	"github.com/flagon-io/harbinger/internal/migrate"
 	"github.com/flagon-io/harbinger/internal/securitylog"
 	"github.com/flagon-io/harbinger/internal/typeid"
 	"github.com/flagon-io/harbinger/services/ai/internal/store"
@@ -22,11 +21,6 @@ import (
 // The service's part of a workspace's export and import (internal/export): the workspace's AI policy, whether its
 // members have the assistant. An import sets it as the owner who imports, and the security log records it as the
 // same change made by hand.
-
-// Components implements service.Components: its import ledger's tables, in its schema.
-func (s *Service) Components() []migrate.Source {
-	return []migrate.Source{export.LedgerMigrations(Name)}
-}
 
 // Internal is the service's internal handler, for the calls of other services: its part of a workspace's export
 // and import, by the contract every part keeps.

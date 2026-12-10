@@ -43,6 +43,7 @@ func (s *Service) Internal() http.Handler {
 	mux.HandleFunc("POST "+tenantsclient.DomainJoinsPath, s.domainJoinsEndpoint)
 	mux.HandleFunc("POST "+tenantsclient.SSOProvisionsPath, s.ssoProvisionsEndpoint)
 	mux.HandleFunc("POST "+tenantsclient.SetupPath, s.setupEndpoint)
+	mux.HandleFunc("POST "+tenantsclient.EntitlementsPath, s.entitlementsEndpoint)
 	// Its part of a workspace's export, by the contract every part keeps (export.go).
 	kinds := s.withImports(s.exportKinds())
 	export.Mount(mux, kinds...)
@@ -62,7 +63,7 @@ func (s *Service) rosterEndpoint(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	out := tenantsclient.Roster{Members: []typeid.UserID{}, Managers: []typeid.UserID{}}
+	out := tenantsclient.Roster{Members: []typeid.UserID{}, Managers: []typeid.UserID{}, Owners: []typeid.UserID{}}
 	err := database.InTenant(ctx, s.pool, in.Workspace.UUID(), func(tx pgx.Tx) error {
 		q := store.New(tx)
 		ws, err := q.CurrentWorkspace(ctx)
@@ -75,6 +76,9 @@ func (s *Service) rosterEndpoint(w http.ResponseWriter, r *http.Request) {
 			out.Members = append(out.Members, typeid.UserID(m.UserID))
 			if can(auth.Role(m.Role), manageApps) {
 				out.Managers = append(out.Managers, typeid.UserID(m.UserID))
+			}
+			if auth.Role(m.Role) == auth.RoleOwner {
+				out.Owners = append(out.Owners, typeid.UserID(m.UserID))
 			}
 		}
 		return err

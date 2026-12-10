@@ -9,7 +9,8 @@
         "needs_card": false,
         "past_allowance": "pause",
         "default_spend_cap_usd": null,
-        "per_owner": 1
+        "per_owner": 1,
+        "ai_default_model_role": "fast"
       },
       {
         "id": "pay_as_you_go",
@@ -18,7 +19,8 @@
         "needs_card": true,
         "past_allowance": "bill",
         "default_spend_cap_usd": 100,
-        "per_owner": null
+        "per_owner": null,
+        "ai_default_model_role": "standard"
       }
     ],
     "limits": [

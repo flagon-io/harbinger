@@ -4,8 +4,11 @@ import { test } from "node:test";
 import {
   type ChatState,
   chatReducer,
+  choiceLabel,
   emptyChat,
   linkHref,
+  type ModelInfo,
+  type ModelPolicy,
   parseEvents,
   PENDING_REPLY,
   type Proposal,
@@ -147,4 +150,28 @@ test("only the app's own pages may post to the assistant", () => {
   assert.equal(sameOrigin(h({ Origin: "https://app.example", Host: "app.example" })), true);
   assert.equal(sameOrigin(h({ Origin: "https://evil.example", Host: "app.example" })), false);
   assert.equal(sameOrigin(h({ Host: "app.example" })), false);
+});
+
+test("a model choice reads as the plan's default, a role with its model, or the model", () => {
+  const model = (name: string): ModelInfo => ({
+    id: `house:${name}`,
+    name,
+    status: "available",
+    retires_on: null,
+    priced: true,
+  });
+  const policy: ModelPolicy = {
+    choice: "",
+    default_role: "fast",
+    effective: model("Small"),
+    setup: model("Small"),
+    options: [
+      { value: "fast", kind: "role", name: "Fast", model: model("Small") },
+      { value: "standard", kind: "role", name: "Standard", model: model("Medium") },
+      { value: "house:Large", kind: "model", name: "Large", model: model("Large") },
+    ],
+  };
+  assert.equal(choiceLabel(policy), "The plan's default: Fast, Small");
+  assert.equal(choiceLabel({ ...policy, choice: "standard" }), "Standard, Medium");
+  assert.equal(choiceLabel({ ...policy, choice: "house:Large" }), "Large");
 });

@@ -39,7 +39,8 @@ included; only envelopes past the allowance are metered.
 
 Setup and help conversations with the assistant ([Ask](../engineering/assistant.md)) are free too: getting a workspace
 set up, and asking how Harbinger works, are free on every plan, never count against the AI allowance, and keep working
-past Free's ceiling. They're rate limited per person and per workspace, against abuse, never metered.
+past Free's ceiling. They're rate limited per person and per workspace, against abuse, never metered. They run on the
+same model for every workspace, whatever its plan: the installation's setup model, a fast one.
 
 ## The plans
 
@@ -116,7 +117,11 @@ no fee per vehicle.
 
 - **AI**: $1.40 per $1 of model cost, at the providers' published prices, past the $0.50 free taste. Shown as dollar
   credits. Setup and help conversations with the assistant are never metered
-  ([the free allowance](#the-free-allowance)).
+  ([the free allowance](#the-free-allowance)). Which model metered AI work runs on is the workspace's choice, on every
+  plan, among the models the installation offers; only the default differs, given by the plan's entitlements
+  (`ai_default_model_role`): **Free** defaults to the fast role (Haiku), **Pay as you go** to the standard role
+  (Sonnet). Owners change it either way. A choice they've made is kept when the plan changes; a workspace on the
+  default follows the new plan's ([the assistant](../engineering/assistant.md#models-by-role)).
 - **Notification email**, past the 1k allowance: $1.00 per 1,000 up to 100k, $0.80 up to 1M, $0.65 past that.
 
 ### Rates follow cost

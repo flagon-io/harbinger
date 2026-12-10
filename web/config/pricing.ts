@@ -20,6 +20,8 @@ export type CatalogPlan = {
   default_spend_cap_usd: number | null;
   /** How many workspaces on it one person may own, or null for any number. */
   per_owner: number | null;
+  /** The model role metered AI work runs on until the workspace's owners choose another: fast, standard or deep. */
+  ai_default_model_role: "fast" | "standard" | "deep";
 };
 
 export type CatalogLimit = {

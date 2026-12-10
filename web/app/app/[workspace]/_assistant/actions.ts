@@ -63,3 +63,16 @@ export async function setAssistantEnabled(workspaceId: string, enabled: boolean)
   refresh();
   return { ok: true };
 }
+
+/**
+ * Chooses the model for the workspace's metered AI work: a role, one model as provider:id, or "" for the plan's
+ * default. Its owners alone, and only what the installation offers, which the API decides.
+ */
+export async function setModelChoice(workspaceId: string, choice: string): Promise<ActionResult> {
+  const res = await api<AIPolicy>("PUT", `${base(workspaceId)}/ai-policy`, { model_choice: choice });
+  if (!res.ok) {
+    return failure(res);
+  }
+  refresh();
+  return { ok: true };
+}

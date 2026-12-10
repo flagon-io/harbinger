@@ -52,6 +52,8 @@ type AiPolicy struct {
 	AssistantEnabled bool
 	UpdatedBy        uuid.UUID
 	UpdatedAt        time.Time
+	ModelChoice      string
+	ModelNoticed     string
 }
 
 type AiProposal struct {
@@ -80,4 +82,6 @@ type AiUsage struct {
 	CostMicros       int64
 	Metered          bool
 	CreatedAt        time.Time
+	Provider         string
+	Priced           bool
 }

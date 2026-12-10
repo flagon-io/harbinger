@@ -42,14 +42,56 @@ export type Conversation = {
 /** A conversation with its messages, oldest first. */
 export type ConversationMessages = Conversation & { messages: ChatMessage[] };
 
-/** The workspace's AI policy: whether its members have the assistant now. */
+/** The workspace's AI policy: whether its members have the assistant now, and the models its AI runs on. */
 export type AIPolicy = {
   assistant_enabled: boolean;
   provider_configured: boolean;
   assistant_available: boolean;
+  /** null where the installation has no model provider */
+  model: ModelPolicy | null;
   updated_at: string | null;
   updated_by: string | null;
 };
+
+/** A model role: what the installation maps to a model of its own. */
+export type ModelRole = "fast" | "standard" | "deep";
+
+/** One model, as the policy shows it: its ID is provider:id. */
+export type ModelInfo = {
+  id: string;
+  name: string;
+  status: "available" | "deprecated";
+  retires_on: string | null;
+  priced: boolean;
+};
+
+/** What the owners may choose for the workspace's metered AI work: a role, or one model. */
+export type ModelOption = { value: string; kind: "role" | "model"; name: string; model: ModelInfo };
+
+/**
+ * Which models the workspace's AI runs on: setup and help on the installation's setup model, whatever the plan; its
+ * metered work on the owners' choice, or, while that's empty, the plan's default role.
+ */
+export type ModelPolicy = {
+  choice: string;
+  default_role: ModelRole;
+  effective: ModelInfo;
+  setup: ModelInfo;
+  options: ModelOption[];
+};
+
+/** The value the form sends for the plan's default: an empty choice. */
+export const PLAN_DEFAULT = "";
+
+/** What a model choice reads as: the plan's default, with its role's model, or the option chosen. */
+export function choiceLabel(policy: ModelPolicy): string {
+  const option = policy.options.find((o) => o.value === policy.choice);
+  if (policy.choice === PLAN_DEFAULT || !option) {
+    const role = policy.options.find((o) => o.kind === "role" && o.value === policy.default_role);
+    return `The plan's default: ${role ? `${role.name}, ${role.model.name}` : policy.effective.name}`;
+  }
+  return option.kind === "role" ? `${option.name}, ${option.model.name}` : option.name;
+}
 
 /** Where a link goes, in the app: a workspace's page under its slug, a person's own from the root. */
 export function linkHref(slug: string, link: AssistantLink): string {

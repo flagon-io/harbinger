@@ -53,6 +53,10 @@ type Plan struct {
 	// PerOwner is how many workspaces on it one person may own; nil for no limit. Counted by ownership, never by
 	// membership.
 	PerOwner *int `json:"per_owner"`
+	// AIDefaultModelRole is the model role (fast, standard or deep; services/ai/models) a workspace's metered AI work
+	// runs on until its owners choose another, as they may on any plan: only the default differs. Free's is fast, so
+	// its allowance goes further.
+	AIDefaultModelRole string `json:"ai_default_model_role"`
 }
 
 // Limit is a cap on something a workspace has at once: members, requests a second. Its value on each plan; nil for no
@@ -108,9 +112,10 @@ var Catalog = struct {
 	} `json:"markups"`
 }{
 	Plans: []Plan{
-		{ID: Free, Name: "Free", MinimumUSD: 0, NeedsCard: false, PastAllowance: Pause, PerOwner: new(1)},
+		{ID: Free, Name: "Free", MinimumUSD: 0, NeedsCard: false, PastAllowance: Pause, PerOwner: new(1),
+			AIDefaultModelRole: "fast"},
 		{ID: PayAsYouGo, Name: "Pay as you go", MinimumUSD: 25, NeedsCard: true, PastAllowance: Billed,
-			DefaultSpendCapUSD: new(100)},
+			DefaultSpendCapUSD: new(100), AIDefaultModelRole: "standard"},
 	},
 	Limits: []Limit{
 		// Its owner included, pending invitations counted; apps and MCP connections aren't people, so they don't.

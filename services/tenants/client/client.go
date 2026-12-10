@@ -56,6 +56,8 @@ type Roster struct {
 	Slug     string          `json:"slug"`
 	Members  []typeid.UserID `json:"user_ids"`
 	Managers []typeid.UserID `json:"manager_ids"`
+	// Owners are its owners alone: those told what only owners decide (the ai service's retired models).
+	Owners []typeid.UserID `json:"owner_ids"`
 }
 
 // UserWorkspacesPath is the endpoint listing the workspaces a person belongs to, by ID: UserWorkspacesRequest in;

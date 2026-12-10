@@ -64,9 +64,15 @@ x-api: &api
     BILLING_PROVIDER: none
     # As many workspaces as people make, or single: one, which the first person to sign up makes.
     WORKSPACE_MODE: ${WORKSPACE_MODE:-multi}
-    # No assistant until you bring a model provider's key: AI_PROVIDER anthropic, with ANTHROPIC_API_KEY.
+    # No assistant until you bring a model provider's key: AI_PROVIDER anthropic, with ANTHROPIC_API_KEY, or
+    # openai-compatible, with AI_BASE_URL, AI_API_KEY and each role's model.
     AI_PROVIDER: ${HARBINGER_AI_PROVIDER:-none}
     ANTHROPIC_API_KEY: ${HARBINGER_ANTHROPIC_API_KEY:-}
+    AI_BASE_URL: ${HARBINGER_AI_BASE_URL:-}
+    AI_API_KEY: ${HARBINGER_AI_API_KEY:-}
+    AI_MODEL_FAST: ${HARBINGER_AI_MODEL_FAST:-}
+    AI_MODEL_STANDARD: ${HARBINGER_AI_MODEL_STANDARD:-}
+    AI_MODEL_DEEP: ${HARBINGER_AI_MODEL_DEEP:-}
 
 services:
   # Postgres 18. On its first start, postgres-init.sh makes the two roles and the database, with your passwords.

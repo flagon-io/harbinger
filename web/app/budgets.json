@@ -7,6 +7,7 @@
     "/[workspace]/members": 290,
     "/[workspace]/members/invitations": 290,
     "/[workspace]/settings/access-tokens": 290,
+    "/[workspace]/settings/ai": 295,
     "/[workspace]/settings/access-tokens/[accessTokenId]": 290,
     "/[workspace]/settings/access-tokens/new": 310,
     "/[workspace]/settings/agents": 290,

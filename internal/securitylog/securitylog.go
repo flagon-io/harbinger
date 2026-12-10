@@ -138,6 +138,10 @@ const (
 	// past its retention, or releasing one.
 	LegalHoldPlaced   = "workspace.legal_hold.placed"
 	LegalHoldReleased = "workspace.legal_hold.released"
+	// AIModelChosen is an owner choosing the model the workspace's metered AI work runs on, or going back to its
+	// plan's default; AIModelRetired is the chosen model retiring, so the plan's default applies, recorded by no one.
+	AIModelChosen  = "workspace.ai_model.chosen"
+	AIModelRetired = "workspace.ai_model.retired"
 
 	// SSOSignedIn is a person signing in through a workspace's single sign-on, and SSORefused one refused there once
 	// the provider named them (an address not at the workspace's verified domains, or not proven): in their own log.

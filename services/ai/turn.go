@@ -113,8 +113,12 @@ func (s *Service) turn(ctx context.Context, a asker, conversation uuid.UUID, pur
 			fail("Something went wrong on our side. Try again in a moment.")
 			return
 		}
-		reply, err := s.provider.Converse(ctx, Request{Instructions: instructionsFor(purpose), Context: askerContext(a, time.Now()),
-			Messages: history, Tools: providerTools()}, func(text string) { send("text", textEvent{Text: text}) })
+		// Setup and help run on the installation's setup role, whatever the workspace's plan or its owners' choice
+		// for metered work: the installation pays for them.
+		setup := s.models.roles[s.models.setup]
+		reply, answered, err := s.converse(ctx, setup, Request{Instructions: instructionsFor(purpose),
+			Context: askerContext(a, time.Now()), Messages: history, Tools: providerTools()},
+			func(text string) { send("text", textEvent{Text: text}) })
 		if err != nil {
 			if !errors.Is(err, ErrUnavailable) {
 				slog.ErrorContext(ctx, "asking the model", "error", err.Error())
@@ -122,7 +126,7 @@ func (s *Service) turn(ctx context.Context, a asker, conversation uuid.UUID, pur
 			fail("The assistant can't be reached just now. Try again in a moment.")
 			return
 		}
-		s.recordUsage(ctx, a, conversation, reply.Usage)
+		s.recordUsage(ctx, a, conversation, answered, reply.Usage)
 		var stored uuid.UUID
 		if len(reply.Blocks) > 0 { // an empty reply (a refusal, say) is never asked from again
 			stored, err = s.store(ctx, a, conversation, Message{Role: RoleAssistant, Blocks: reply.Blocks,
@@ -272,14 +276,16 @@ func fromRow(row store.AiMessage) (Message, error) {
 	return m, nil
 }
 
-// recordUsage keeps what a model call used. Setup and help aren't metered (docs/product/pricing.md): recorded, never
-// charged. A failure to record is logged, never the person's problem.
-func (s *Service) recordUsage(ctx context.Context, a asker, conversation uuid.UUID, u Usage) {
+// recordUsage keeps what a model call on r used, costed from the model registry's prices: unpriced, flagged, where the
+// model that answered has none. Setup and help aren't metered (docs/product/pricing.md): recorded, never charged. A
+// failure to record is logged, never the person's problem.
+func (s *Service) recordUsage(ctx context.Context, a asker, conversation uuid.UUID, r route, u Usage) {
+	provider, model, cost, priced := s.priced(ctx, r, u)
 	err := s.inTenant(ctx, func(tx pgx.Tx) error {
 		return store.New(tx).AddUsage(ctx, store.AddUsageParams{UserID: a.user, ConversationID: &conversation,
-			Model: u.Model, InputTokens: u.InputTokens, OutputTokens: u.OutputTokens,
-			CacheReadTokens: u.CacheReadTokens, CacheWriteTokens: u.CacheWriteTokens, CostMicros: u.CostMicros,
-			Metered: false})
+			Provider: provider, Model: model, InputTokens: u.InputTokens, OutputTokens: u.OutputTokens,
+			CacheReadTokens: u.CacheReadTokens, CacheWriteTokens: u.CacheWriteTokens, CostMicros: cost,
+			Priced: priced, Metered: false})
 	})
 	if err != nil {
 		slog.ErrorContext(ctx, "recording the assistant's usage", "error", err.Error())
