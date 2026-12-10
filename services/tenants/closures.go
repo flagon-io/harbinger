@@ -251,7 +251,14 @@ func (s *Service) leaveWithAccount(ctx context.Context, workspace, user uuid.UUI
 		if outcome != tenantsclient.OutcomeLeft {
 			return errClosureChanged
 		}
+		current, err := q.Member(ctx, user)
+		if err != nil {
+			return err
+		}
 		if _, err := q.RemoveMember(ctx, user); err != nil {
+			return err
+		}
+		if err := s.memberRemoved(ctx, tx, user, current.Role, tenantsclient.ReasonAccountClosed); err != nil {
 			return err
 		}
 		// Before the removal commits, as removing a member does (members.go).

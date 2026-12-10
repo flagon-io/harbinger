@@ -243,30 +243,42 @@ at least once and each deduplicated, so a person gets an invitation once.
 
 ## Events
 
-An event says something happened, to whoever follows it. It's recorded in the change's transaction, and **an event is
-never undone**: a change reversed is a new event.
+Built: [`internal/events`](../../internal/events/events.go), its producer side. An event says something happened, to
+whoever follows it. It's recorded in the change's transaction, and **an event is never undone**: a change reversed is
+a new event.
 
 ### Recording one
 
-The event outbox is a short queue; the log is where events are read. The relay moves one to the other.
+The event outbox is a short queue; the log is where events are read. The relay moves one to the other. Each is a
+platform component in the service's schema, made by the events' own migrations
+([`00001_events.sql`](../../internal/events/migrations/00001_events.sql)) before the service's:
 
 ```sql
 CREATE TABLE <schema>.event_outbox (
   seq             bigint GENERATED ALWAYS AS IDENTITY,
   tenant_id       uuid DEFAULT nullif(current_setting('app.tenant_id', true), '')::uuid,
-  id              uuid NOT NULL DEFAULT uuidv7(),
+  id              uuid NOT NULL,
   type            text NOT NULL,
   version         integer NOT NULL,
-  subject         text NOT NULL,           -- 'workspace/<id>', 'member/<id>': what it's about
+  subject         text NOT NULL,           -- 'member/user_01kc…': its kind and typed ID, as the envelope says it
+  subject_id      uuid NOT NULL,           -- the subject's ID, stored as every ID is
   subject_version bigint NOT NULL,         -- the subject's own version after this change
-  subjects        jsonb NOT NULL DEFAULT '{}',
-  actor           jsonb NOT NULL,          -- {"kind": "user", "id": ...}: user, app, installation, system, operator
+  subjects        jsonb NOT NULL,          -- every other ID it concerns, by name
+  actor           jsonb NOT NULL,          -- {"kind": "user", "id": ...}
   data            jsonb NOT NULL,
   occurred_at     timestamptz NOT NULL DEFAULT now(),
   request_id      text NOT NULL DEFAULT '',
   traceparent     text,
   CONSTRAINT event_outbox_pkey PRIMARY KEY (seq)
 );
+
+CREATE TABLE <schema>.event_subject_versions (
+  tenant_id  uuid DEFAULT nullif(current_setting('app.tenant_id', true), '')::uuid,
+  subject    text NOT NULL,                -- its kind: member
+  subject_id uuid NOT NULL,
+  version    bigint NOT NULL
+);
+CREATE UNIQUE INDEX ... ON <schema>.event_subject_versions (tenant_id, subject_id, subject) NULLS NOT DISTINCT;
 ```
 
 ```go
@@ -274,27 +286,42 @@ package events
 
 // Type is an event type, declared once in its producer's client package, with its payload's Go type.
 type Type[T any] struct {
-    Name       string // <namespace>.<resource>.<action>: workspace.member.removed, crm.deal.won
-    Version    int
-    Subject    string // the subject's kind: member
-    Scope      string // what a subscriber needs to receive it (internal/scope); empty for internal events
-    Visibility Visibility // Internal (services only) or Public (webhooks and installed apps too)
+    Name        string     // <namespace>.<resource>.<action>: workspace.member.removed; or <namespace>.<action>
+                           // for the namespace's own resource: workspace.created
+    Version     int        // from 1; a breaking change is a new version, declared beside the old
+    Subject     string     // the subject's kind: member
+    Scope       string     // what a subscriber needs to receive it (internal/scope); empty for internal events
+    Visibility  Visibility // Internal (services only) or Public (webhooks and installed apps too)
     Description string
 }
 
-// Record writes an event of type t about subject in tx, in the transaction's workspace, after the change it
-// describes: the change's write took the subject's row lock first, so the subject's events reach the log in the
-// order its changes committed. version is the subject's version after this change.
-func (t Type[T]) Record(ctx context.Context, tx pgx.Tx, subject uuid.UUID, version int64, data T) error
+// Record writes an event of type t about subject (a typed ID) to l's event outbox in tx, in the transaction's
+// workspace (or none), after the change it describes, and returns the subject's version it carries. related are the
+// other things it concerns, each named by its ID's prefix (user_id).
+func (t Type[T]) Record(ctx context.Context, tx pgx.Tx, l *Log, subject Ref, data T, related ...Ref) (int64, error)
+
+// WithActor credits the events recorded in ctx to a: for work no request's principal did (a job, a provider's word).
+func WithActor(ctx context.Context, a Actor) context.Context
 ```
 
-Recording an event wakes the relay after the commit, through the same hook as the outbox.
+- **The subject's version is the log's to give.** Recording an event takes the next version from the subject's row in
+  `event_subject_versions`, locking it until the transaction ends. A second change to the subject records its event
+  only once the first has committed, so a subject's versions follow the order its changes committed, by
+  construction, whatever the producer's own locks. The row stays when the subject goes, so a member who leaves and
+  comes back goes on from where they were. A read model keeps whatever has the newest version.
+- **Only what's declared.** A service's log is made with its types (`events.NewLog(pool, schema, types...)`), and
+  recording any other is `events.ErrUndeclared`.
+- **Who did it** is the request's principal: a person, an app acting for one, a workspace's access token, an operator
+  of the install; with no principal, the system, unless `WithActor` says otherwise.
+- **With the change, or not at all.** Recording needs a transaction of ours (`database.ErrNoHooks` otherwise), and its
+  commit wakes the relay through the same hook as the outbox. A payload is at most 64 KiB of JSON.
 
 ### The relay
 
-The relay moves committed events into the log and gives each its **position**: a dense, gap-free number in the order
-they're moved. One replica at a time relays a service's events: the transaction's first statement takes a
-transaction-level advisory lock, and a replica that doesn't get it stops, so nothing holds a session.
+The relay (`Log.Run`, with the service's background work) moves committed events into the log and gives each its
+**position**: a dense, gap-free number in the order they're moved. One replica at a time relays a service's events:
+the transaction's first statement takes a transaction-level advisory lock, and a replica that doesn't get it moves
+nothing, so nothing holds a session.
 
 ```sql
 BEGIN;  -- as the worker (database.AsWorker)
@@ -306,34 +333,32 @@ moved AS (
   RETURNING *
 ),
 numbered AS (SELECT moved.*, (SELECT position FROM head) + row_number() OVER (ORDER BY seq) AS position FROM moved)
-INSERT INTO <schema>.events (position, day, ring, tenant_id, id, type, version, subject, subject_version, subjects, actor,
-  data, occurred_at, request_id, traceparent)
-SELECT position, d.day, d.day % 32, tenant_id, id, type, version, subject, subject_version,
-  subjects, actor, data, occurred_at, request_id, traceparent
-FROM numbered, (SELECT (extract(epoch FROM now()) / 86400)::int AS day) d;
-UPDATE <schema>.event_head SET position = position + <moved>;
-SELECT pg_notify('<schema>_events', <new head>::text);
+INSERT INTO <schema>.events (position, day, ring, ...)
+SELECT position, $day, $day % 32, ... FROM numbered
+RETURNING position;
+UPDATE <schema>.event_head SET position = <the newest moved>;
+SELECT pg_notify('<schema>_events', <the new head>::text);
 COMMIT;
 ```
 
 Why it's ordered: the relay sees only committed rows, and moves them in insertion order. Two changes to one subject
-are serialized by the subject's row lock, and the second records its event only after the first has committed, so the
-first's event is always visible to the relay before the second's exists. A later batch is numbered only after the
+are serialized by the subject's version row, and the second records its event only after the first has committed, so
+the first's event is always visible to the relay before the second's exists. A later batch is numbered only after the
 earlier one committed. So:
 
 - **Every follower sees one order**, the log's, and a cursor never skips an event: nothing can commit behind it.
-- **A subject's events are in the order its changes committed.** Each also carries `subject_version`, so a follower
-  can check, and a read model ignores anything older than what it holds, which keeps a replay harmless.
-- **A workspace's events are in the log's order**, which for two changes that didn't touch the same rows is simply
+- **A subject's events are in the order its changes committed**, numbered by `subject_version`, so a follower can
+  check, and a read model ignores anything older than what it holds, which keeps a replay harmless.
+- **A workspace's events are in the log's order**, which for two changes that didn't touch the same subject is simply
   the order they were relayed: nothing earlier is promised between independent changes.
 - **Not ordered:** events of different producers (identity's and tenants' logs have no order between them), events in
   different [partitions](#subscriptions) of one subscription, side effects, and webhook deliveries.
 
 It relays every 500 milliseconds with ±20% jitter, at once when a commit in its process wakes it, and again at once
-after a full batch. No long transaction anywhere holds it back: it never reads a snapshot's horizon.
-
-`pg_notify` is sent once per batch by the relay alone, never by a request's transaction: a notification takes a lock
-on the server's shared queue at commit, which every notifying transaction then queues for.
+after a full batch. No long transaction anywhere holds it back: it never reads a snapshot's horizon. `pg_notify` is
+sent once per batch by the relay alone, never by a request's transaction: a notification takes a lock on the
+server's shared queue at commit, which every notifying transaction then queues for. `Log.Pending` is what waits to be
+relayed and the age of the oldest, the relay's lag; `Log.Settle` relays until nothing does, for tests and tools.
 
 ### The log
 
@@ -341,11 +366,13 @@ on the server's shared queue at commit, which every notifying transaction then q
 CREATE TABLE <schema>.events (
   position        bigint NOT NULL,
   day             integer NOT NULL,        -- days since the epoch, when it was relayed
+  ring            smallint NOT NULL,       -- day % 32: which of the ring's partitions
   tenant_id       uuid,
   id              uuid NOT NULL,
   type            text NOT NULL,
   version         integer NOT NULL,
   subject         text NOT NULL,
+  subject_id      uuid NOT NULL,
   subject_version bigint NOT NULL,
   subjects        jsonb NOT NULL,
   actor           jsonb NOT NULL,
@@ -353,34 +380,36 @@ CREATE TABLE <schema>.events (
   occurred_at     timestamptz NOT NULL,
   request_id      text NOT NULL,
   traceparent     text,
-  ring            smallint NOT NULL,        -- day % 32: which of the ring's partitions
   CONSTRAINT events_ring_check CHECK (ring = day % 32)
 ) PARTITION BY LIST (ring);
--- events_00 .. events_31, made once by the migration, each:
-CREATE TABLE <schema>.events_00 PARTITION OF <schema>.events FOR VALUES IN (0);
+-- events_00 .. events_31, made once by the migration, each with its policy and:
 CREATE UNIQUE INDEX events_00_position_key ON <schema>.events_00 (position);
 CREATE INDEX events_00_tenant_id_position_idx ON <schema>.events_00 (tenant_id, position);
+GRANT TRUNCATE ON <schema>.events_00 TO harbinger_app;
 
 CREATE TABLE <schema>.event_head (only_row boolean PRIMARY KEY DEFAULT true CHECK (only_row), position bigint NOT NULL);
 CREATE TABLE <schema>.event_horizon (only_row boolean PRIMARY KEY DEFAULT true CHECK (only_row),
   position bigint NOT NULL, swept_at timestamptz NOT NULL);
-GRANT TRUNCATE ON <schema>.events_00, ..., <schema>.events_31 TO harbinger_app;
 ```
 
 A ring of 32 daily partitions, made once, so the app role never changes a table and no deploy has to make next
-month's. Only the relay writes the log, and nothing changes a row once written.
+month's. Only the relay writes the log, and nothing changes a row once written. A feed of one object's changes since
+a cursor (an offline client catching up on a record) reads the same log by `subject_id`, with an index on
+`(tenant_id, subject_id, position)` added when the first one ships: nothing in the envelope changes for it.
 
 ### Retention and the horizon
 
-The log keeps `EVENTS_RETENTION_DAYS` (7; at most 30, which the ring allows). Once a day the relay's replica, as the
-worker, empties each partition whose day is past it: it records the newest position it held as the **horizon**, then
-`TRUNCATE`s it, with a 2-second `lock_timeout`, retried later if a slow reader holds it. Truncating a partition costs no
-vacuum and returns its space at once, where deleting 7 days of rows a row at a time would cost a day's writes again.
-The app role may `TRUNCATE` those 32 partitions and nothing else, and only `internal/events` does: `TRUNCATE` isn't
-subject to row-level security, which the boundaries test's check on who calls it makes up for.
+The log keeps 7 days (`events.Retention`; at most 30, which the ring allows). Before it writes to a new day, and
+hourly, the relay's replica, in its own transaction, empties each partition whose newest event is past retention: it
+records the newest position it held as the **horizon**, then `TRUNCATE`s it, with a 2-second `lock_timeout`, retried
+by the next batch if a slow reader holds it. The partition a day is about to be written to is always one of them, so a
+partition only ever holds one day. Truncating a partition costs no vacuum and returns its space at once, where
+deleting 7 days of rows a row at a time would cost a day's writes again. The app role may `TRUNCATE` those 32
+partitions and nothing else, and only `internal/events` does: `TRUNCATE` isn't subject to row-level security, which
+the boundaries test's check on who calls it makes up for.
 
-A read after a cursor behind the horizon would skip events that no longer exist, so the feed answers it as gone (410)
-rather than serving what follows as if nothing were missing. That follower halts until it's rebuilt
+A read after a cursor behind the horizon would skip events that no longer exist, so the feed answers it as gone (410,
+`events.ErrGone`) rather than serving what follows as if nothing were missing. That follower halts until it's rebuilt
 ([a halted subscription](#starting-replay-and-backfill)).
 
 ### The envelope
@@ -388,43 +417,61 @@ rather than serving what follows as if nothing were missing. That follower halts
 What a follower reads, the same in every transport, its fields as the API's are (snake_case, UTC times in RFC 3339,
 TypeIDs over UUIDv7s, [IDs](architecture.md#ids)):
 
-| Field             | What                                                                                                       |
-| ----------------- | ---------------------------------------------------------------------------------------------------------- |
-| `id`              | The event's ID, `event_…`. A webhook's `webhook-id`; what a follower dedupes by.                           |
-| `type`            | `<namespace>.<resource>.<action>`, past tense: `workspace.member.removed`.                                 |
-| `version`         | The payload's schema version, a whole number. A breaking change is a new version, recorded beside the old. |
-| `source`          | The producing service: `tenants`.                                                                          |
-| `position`        | Its place in its producer's log.                                                                           |
-| `workspace_id`    | The workspace it happened in; null for one that's a person's or the platform's (`user.deleted`).           |
-| `actor`           | Who did it: `{"kind": …, "id": …}`, its kind `user`, `app`, `installation`, `system` or `operator`.        |
-| `subject`         | What it's about, as kind and ID: `member/user_01kc…`.                                                      |
-| `subject_version` | The subject's version after the change.                                                                    |
-| `subjects`        | Every other ID it concerns, by name: `{"user_id": …, "team_id": …}`.                                       |
-| `occurred_at`     | When the change's transaction recorded it, by the database's clock.                                        |
-| `request_id`      | The request that caused it, when one did: one value finds its logs.                                        |
-| `traceparent`     | The W3C trace context of the work that recorded it, so what follows it links back.                         |
-| `data`            | The payload, against `type` and `version`'s schema.                                                        |
+| Field             | What                                                                                                                                                                                                                                                                              |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`              | The event's ID, `event_…`. A webhook's `webhook-id`; what a follower dedupes by.                                                                                                                                                                                                  |
+| `type`            | `<namespace>.<resource>.<action>`, past tense: `workspace.member.removed`; or `<namespace>.<action>` for the namespace's own resource: `workspace.created`.                                                                                                                       |
+| `version`         | The payload's schema version, a whole number. A breaking change is a new version, recorded beside the old.                                                                                                                                                                        |
+| `source`          | The producing service: `tenants`.                                                                                                                                                                                                                                                 |
+| `position`        | Its place in its producer's log.                                                                                                                                                                                                                                                  |
+| `workspace_id`    | The workspace it happened in; null for one that's a person's or the platform's (`user.deleted`).                                                                                                                                                                                  |
+| `actor`           | Who did it: `{"kind": …, "id": …}`, its kind `user`, `app` (with the person it acted for as `user_id`), `installation`, `workspace_access_token`, `operator` or `system` (no `id`). Kinds are added, never changed: a follower meeting one it doesn't know treats it as `system`. |
+| `subject`         | What it's about, as kind and ID: `member/user_01kc…`.                                                                                                                                                                                                                             |
+| `subject_version` | The subject's version after the change.                                                                                                                                                                                                                                           |
+| `subjects`        | Every other ID it concerns, by name: `{"user_id": …, "team_id": …}`.                                                                                                                                                                                                              |
+| `occurred_at`     | When the change's transaction recorded it, by the database's clock.                                                                                                                                                                                                               |
+| `request_id`      | The request that caused it, when one did: one value finds its logs. Absent otherwise.                                                                                                                                                                                             |
+| `traceparent`     | The W3C trace context of the work that recorded it, so what follows it links back: absent until the API traces.                                                                                                                                                                   |
+| `data`            | The payload, against `type` and `version`'s schema.                                                                                                                                                                                                                               |
 
-Over HTTP the feed answers a JSON array of these. Where a transport has headers per message (a stream, a broker), the
-attributes travel as CloudEvents 1.0 attributes in binary mode, and the body is `data` alone.
+The feed answers a JSON array of these. Where a transport has headers per message (a stream, a broker), the attributes
+travel as CloudEvents 1.0 attributes in binary mode, and the body is `data` alone.
 
 **What a payload may hold.** IDs and the state a follower needs, never a secret, and personal data only where a
 follower must keep a copy (a member's name for a list), since the log keeps it 7 days and followers longer. Erasing a
 person is then their `user.deleted`, which every follower holding their data handles. A follower that needs more reads
 the producer's current state through its client.
 
+### The feed
+
+A producer serves its log on its internal handler at `POST /events` (`events.FeedPath`, `Log.Feed`), from any
+replica: a `FeedRequest` (`after`, `types`, `partition`, `partitions`, `limit`, `wait_ms`) in, a `FeedAnswer`
+(`events`, `through`, `head`, `horizon`) out, or 410 behind the horizon. It's a long poll: it answers as soon as an
+event the read wants is there, and otherwise looks again when its process's relay moves events, or every second, up
+to `wait_ms` (at most 20 seconds), with no transaction open while it waits. `through` is the position the read
+covered: every event it wants up to there is in the answer, so a follower moves its cursor there even when none was,
+and a follower of a rare type never reads the same stretch twice. A read answers at most 500 events or about 512 KiB.
+
+The producer's client hands it to followers as an `events.Source` (`tenantsclient.Events()`), over the client's
+transport: in one process the call is handed to the producer's handler, as every in-process call is; split, it goes
+over the private network, authenticated as every internal call is, each attempt given the read's wait and the usual
+2 seconds besides (`rpc.WithAttemptTimeout`). A replica shutting down answers its waiting reads at once.
+
 ### The registry
 
 An event type is declared once, in its producer's client package (`services/tenants/client/events.go`), with its Go
 payload type: followers import the client, which the boundaries already allow, and decode into the producer's own
-types. The composition (`cmd/harbinger`) registers every hosted service's types in `internal/events`' registry at
-start, and the process won't start with a type declared twice, a name outside its namespace, a public type without a
-scope, or a scope not in the catalog.
+types (`events.Decode`). A service that records events is a `service.Producer`: its namespaces and its log. The
+composition (`cmd/harbinger`) registers every hosted producer's types in an `events.Registry` as it starts, and the
+process won't start with a type declared twice, a name outside its producer's namespaces, a namespace two producers
+claim, a public type without a scope, a scope not in the catalog, or a type without a description.
 
 - **Namespaces.** An app's types begin with its key (`crm.deal.won`); the core's with one of its own nouns
-  (`workspace`, `user`, `app`, `webhook`, `record`, `billing`), which no app may take as its key.
-- **Schemas** are JSON Schema, generated from the payload's Go type as the API's are, and a test fails a change that
-  removes, renames or retypes a field of a published version.
+  (`workspace`, `user`, `app`, `webhook`, `record`, `billing`: `events.CoreNamespaces`), which no app may take as its
+  key.
+- **Schemas** (next, with [the spine's proof](open-work.md#the-event-spines-proof)) are JSON Schema, generated from
+  the payload's Go type as the API's are, and a test fails a change that removes, renames or retypes a field of a
+  published version.
 - **Visibility.** An `Internal` type is for services. A `Public` type is also what webhooks and installed apps can
   subscribe to, listed by `GET /webhook-event-types` with its schema and scope; the docs site renders them beside the
   API reference.
@@ -433,6 +480,36 @@ scope, or a scope not in the catalog.
 
 The security log's actions keep their own names, and an action that's also worth following is recorded as both: the
 security log proves it happened, an event tells others ([the playbook's rule](#what-we-follow)).
+
+### What records them
+
+| Service   | Type                            | Visibility, scope         | Recorded when                                                                                                       |
+| --------- | ------------------------------- | ------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `tenants` | `workspace.created`             | Internal                  | A workspace is made, beside its first owner's `workspace.member.added`                                              |
+| `tenants` | `workspace.updated`             | Public, `workspaces:read` | Its name or address changes: both, as they are after                                                                |
+| `tenants` | `workspace.member.added`        | Public, `members:read`    | Someone becomes a member: by making it, an invitation, a verified domain or directory sync (`via`), with their role |
+| `tenants` | `workspace.member.role_changed` | Public, `members:read`    | A member's role changes, ownership granted included, with the role before                                           |
+| `tenants` | `workspace.member.removed`      | Public, `members:read`    | Someone stops being a member: removed, left, deprovisioned or their account closed (`reason`), with their role      |
+
+Seeding an install's workspaces (`harbinger seed`, `release`) writes their rows directly and records none: a follower
+that keeps a copy of memberships backfills from tenants' state.
+
+### What it guarantees
+
+Each with a test that fails without it, against real Postgres through the pooler in transaction mode
+([`events_test.go`](../../internal/events/events_test.go) unless named):
+
+| Guarantee                                                                                                                                                                                | Enforced by                                                                                                      |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| **Exactly one append, with its change.** An event is a row in the change's transaction: rolled back, or in a savepoint rolled back, it's gone; a transaction it can't hook records none. | `TestRecordedEventsReachTheLogInTheirWorkspaces`, `TestRecordRefuses`                                            |
+| **Only what's declared,** within its size, about a subject.                                                                                                                              | `TestRecordRefuses`, `TestTheRegistryRefuses`, `TestEveryServicesEventsRegister` (`cmd/harbinger`)               |
+| **A subject's events in commit order,** numbered one after another however many transactions change it at once, each workspace's apart.                                                  | `TestASubjectsEventsAreInCommitOrder`                                                                            |
+| **No skipped event.** One recorded first and committed last is relayed after what committed before it, behind no cursor.                                                                 | `TestNoEventIsSkipped`                                                                                           |
+| **One log order, gap-free,** with replicas relaying at once.                                                                                                                             | `TestTwoRelaysNumberEveryEventOnce`                                                                              |
+| **Each workspace's own.** A workspace's transaction sees and writes only its events and versions; only the service's worker reads across them, and no other service's.                   | `TestEventsAreTheirWorkspaces`                                                                                   |
+| **The same envelope everywhere,** in process and over the network, and a long poll answers as soon as an event is relayed.                                                               | `TestTheFeedServesTheLog`, `TestTheEnvelope`, `TestTenantsRecordsWorkspaceAndMembershipEvents` (`cmd/harbinger`) |
+| **No silent gap.** Past retention a partition is emptied and its newest position becomes the horizon; a read from behind it is gone.                                                     | `TestRetentionEmptiesPastDaysAndReadsBehindAreGone`                                                              |
+| **Safe behind a transaction-mode pooler.** Every setting is the transaction's; the relay's lock is the transaction's; nothing waits with a transaction open.                             | The whole suite through the pooler, `TestNothingATransactionSetsReachesTheNextClient` (`internal/database`)      |
 
 ## Consuming events
 
@@ -713,6 +790,7 @@ so a service moved to its own database takes all of it, and nothing it writes in
 | --------------------------------------------------- | ---------------------- | --------------------------------- | ------------------------------------------------ |
 | `outbox`                                            | `internal/outbox`      | With the change                   | Until delivered; failed ones 30 days, no payload |
 | `event_outbox`                                      | `internal/events`      | With the change                   | Until relayed: seconds                           |
+| `event_subject_versions`                            | `internal/events`      | With the change                   | Always: a subject's version goes on              |
 | `events`, `event_head`, `event_horizon`             | `internal/events`      | By the relay                      | 7 days                                           |
 | `event_subscriptions`, `event_dead_letters`         | `internal/events`      | With the events applied           | Cursors always; dead letters 30 days             |
 | `jobs`                                              | `internal/jobs`        | With the change, or on a schedule | As `internal/jobs` says                          |
@@ -890,11 +968,11 @@ leases then run out ([what it guarantees](#what-it-guarantees)).
 Each is one pull request, with its tests.
 
 1. `docs(engineering): design the event spine`: this page.
-2. `feat(database)`: transactions with after-commit hooks, `AsWorker`, `DATABASE_DIRECT_URL` with its host check, and
+2. Built. `feat(database)`: transactions with after-commit hooks, `AsWorker`, `DATABASE_DIRECT_URL` with its host check, and
    the platform tables' policy template; the `harbinger migrate` check on `app.worker`; the boundaries test's callers.
-3. `feat(outbox)`: `internal/outbox`, its table template, the fast path and the sweep, `NotAfter`, `Drop`, retention;
+3. Built. `feat(outbox)`: `internal/outbox`, its table template, the fast path and the sweep, `NotAfter`, `Drop`, retention;
    first used by identity's `POST /messages` becoming 202 with its own `mail.send`, and tenants' invitation emails.
-4. `feat(events)`: `internal/events`' producer side: `Type`, `Record`, the event outbox, the relay, the ring-partitioned
+4. Built. `feat(events)`: `internal/events`' producer side: `Type`, `Record`, the event outbox, the relay, the ring-partitioned
    log, the horizon and truncation, the feed endpoint and `Source` over the client; the registry. tenants records its
    membership and workspace events.
 5. `feat(events)`: the consumer side: subscriptions, leases, the cursor's compare-and-set, partitions, parking and
