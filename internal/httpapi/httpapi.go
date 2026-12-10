@@ -141,6 +141,7 @@ func oauthScopes() map[string]string {
 func New(mux *http.ServeMux, publicURL string, sites config.Sites) huma.API {
 	publicURL = strings.TrimSuffix(publicURL, "/")
 	cfg := huma.DefaultConfig(Title, Version)
+	cfg.Components.Schemas = NewRegistry() // each service's types named for it (SchemaName), so no two can collide
 	cfg.Info.Description = "The platform a business runs on. Every response is bare JSON; every error is " +
 		"`{\"message\": …, \"errors\": {field: [...]}}`. Pin a version with the `Api-Version` header, by its date; " +
 		"without one, the oldest supported version answers. Start at `/`, which lists every route."

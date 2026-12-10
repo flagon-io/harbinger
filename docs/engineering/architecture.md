@@ -376,6 +376,15 @@ A large or regulated tenant can then have a database of its own, and tenants can
   schema (by Huma's own validator), every list paginated, and every POST that creates taking an `Idempotency-Key`.
   The reference people read is
   the docs site's (`/api/reference`), rendered from the running API's document, so it's always what's deployed.
+- **Schema names.** Each schema in the document is named for the service that owns its Go type, then the type:
+  `customers.Customer`, `sales.Deal` ([`httpapi.SchemaName`](../../internal/httpapi/schemas.go)). A type is its
+  package's service (`services/<name>/` or below), a generic platform type over a service's type is that service's,
+  and a type with no name (an operation's `Body` struct, `customers.CreateCustomerInputBody`) is the service's that
+  registers the operation. So two services may each have a `Customer` and neither can take the other's name. The
+  platform's own types, under `internal/`, keep their name alone (`Error`, `Actor`): one name across every service,
+  which two platform packages may not share, or the API won't start. The assistant's tool schemas use the same names
+  (`httpapi.NewRegistry`), and the house-rules test refuses any other form, a prefix that isn't a service, and Huma's
+  numbered fallback (`CreateInputBody1`) for two unnamed types given one name.
 - **Authentication.** Two kinds of credential, each sent as `Authorization: Bearer <token>` and each a security
   scheme in the document: a session's token (`session`: `hbs_` and 256 random bits, what the app holds for a
   person signed in), a personal access token (`personal_access_token`: `hbp_` with a checksum, what a script holds), an

@@ -22,7 +22,7 @@ const doc: Document = {
           "200": {
             description: "OK",
             content: {
-              "application/json": { schema: { type: "array", items: { $ref: "#/components/schemas/Workspace" } } },
+              "application/json": { schema: { type: "array", items: { $ref: "#/components/schemas/tenants.Workspace" } } },
             },
           },
           default: {
@@ -38,7 +38,7 @@ const doc: Document = {
         parameters: [{ name: "Authorization", in: "header", description: "Bearer, and the session's token." }],
         requestBody: {
           required: true,
-          content: { "application/json": { schema: { $ref: "#/components/schemas/CreateWorkspaceInputBody" } } },
+          content: { "application/json": { schema: { $ref: "#/components/schemas/tenants.CreateWorkspaceInputBody" } } },
         },
         responses: { "201": { description: "Created" } },
       },
@@ -63,7 +63,7 @@ const doc: Document = {
         responses: {
           "200": {
             description: "OK",
-            content: { "application/json": { schema: { $ref: "#/components/schemas/Workspace" } } },
+            content: { "application/json": { schema: { $ref: "#/components/schemas/tenants.Workspace" } } },
           },
           "404": { description: "Not found" },
         },
@@ -75,7 +75,7 @@ const doc: Document = {
   },
   components: {
     schemas: {
-      Workspace: {
+      "tenants.Workspace": {
         type: "object",
         required: ["slug"],
         properties: {
@@ -89,7 +89,7 @@ const doc: Document = {
           created_at: { type: "string", format: "date-time", examples: ["2026-12-08T09:30:00Z"] },
         },
       },
-      CreateWorkspaceInputBody: {
+      "tenants.CreateWorkspaceInputBody": {
         type: "object",
         required: ["name", "slug"],
         properties: {
@@ -177,7 +177,7 @@ test("the errors it names, and a path filled in from its parameters' examples", 
 });
 
 test("types read as words", () => {
-  assert.equal(typeName(doc, { type: "array", items: { $ref: "#/components/schemas/Workspace" } }), "array of objects");
+  assert.equal(typeName(doc, { type: "array", items: { $ref: "#/components/schemas/tenants.Workspace" } }), "array of objects");
   assert.equal(typeName(doc, { type: ["string", "null"], format: "email" }), "string (email) or null");
   assert.equal(example(doc, { type: "integer" }), 0);
 });
