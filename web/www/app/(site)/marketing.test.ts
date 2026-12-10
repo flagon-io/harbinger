@@ -1,6 +1,7 @@
 // A page's opening, rendered: the home page's, framed, raises the scythe in the streak's place, from the signal on a
-// wide screen and alone where the signal has no room; every other page keeps the plain streak. Each is decoration,
-// hidden from assistive technology, so the opening is announced as its words alone.
+// wide screen, alone beside the words on a laptop, and as a quiet backdrop behind the headline on a phone or a tablet;
+// every other page keeps the plain streak. Each is decoration, hidden from assistive technology, so the opening is
+// announced as its words alone.
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { registerHooks } from "node:module";
@@ -51,6 +52,33 @@ test("the home page's opening raises the scythe in the streak's place, from the 
   assert.equal(html.match(/stroke-width="18" class="stroke-mark"/g)?.length, 2);
   assert.match(html, /<div class="relative -z-10 max-xl:hidden[^"]*"><svg\b/, "the signal's, from xl up");
   assert.match(drawings[1], /class="[^"]*\bxl:hidden\b/, "the lone scythe, below xl");
+});
+
+// The classes of the element whose class list holds `marker`.
+const classesWith = (html: string, marker: string) => {
+  const list = html.match(/class="([^"]*)"/g)?.find((c) => c.split(/[" ]/).includes(marker));
+  assert.ok(list, `no element with ${marker}`);
+  return new Set(list.slice(7, -1).split(" "));
+};
+
+test("below lg the lone scythe is a backdrop: out of the flow, behind the words, stepped back, so the headline starts at the top", () => {
+  const cell = classesWith(hero(true), "max-lg:absolute");
+  for (const c of ["max-lg:absolute", "max-lg:-z-10", "max-lg:opacity-25", "dark:max-lg:opacity-30"]) {
+    assert.ok(cell.has(c), c);
+  }
+  // No height of its own below lg (the streak's cell has one), and placed in the grid only from lg.
+  for (const c of cell) assert.ok(!/^(sm:)?h-/.test(c) && c !== "ms-16", `${c} takes room below lg`);
+  for (const c of ["lg:col-start-2", "lg:row-start-1", "lg:h-52"]) assert.ok(cell.has(c), c);
+  // At its brightest, opacity a quarter (three tenths on void), the words over it keep AA by a wide margin; the
+  // docs give the worked figures (docs/design/brand.md, the scythe).
+  assert.doesNotMatch([...cell].join(" "), /max-lg:opacity-([4-9]\d|100)\b/, "never louder than a backdrop");
+});
+
+test("the framed opening's skeleton holds the same backdrop cell, so nothing moves when the page lands", async () => {
+  const { PageHeroSkeleton } = await import("./marketing.tsx");
+  const html = renderToStaticMarkup(createElement(PageHeroSkeleton, { framed: true }));
+  const framed = [...classesWith(html, "max-lg:absolute")].sort();
+  assert.deepEqual(framed, [...classesWith(hero(true), "max-lg:absolute")].sort());
 });
 
 test("every other opening keeps the plain streak, and no scythe", () => {

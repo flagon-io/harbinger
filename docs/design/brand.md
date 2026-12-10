@@ -124,5 +124,9 @@ motion is CSS: as the page opens it swings up once about the module, from lying 
 (the streak's sweep, now an arc); the blade catches the light as it lands, a strip of light (bone on Acid, Acid on the
 deep shade) run across it once; and as the page scrolls on it dips a little, where the browser ties animation to
 scrolling. Each motion runs only when nobody asked for less: with reduced motion it's drawn at rest, without the light.
-On a wide screen it rises from the signal behind the words' right; where the signal has no room it stands alone, with
-its module, in the streak's place above the headline. The other pages keep the plain streak.
+On a wide screen it rises from the signal behind the words' right, and on a laptop it stands alone, with its module,
+beside the words. On a phone or a tablet there's no room beside the words, and the headline comes first, so the scythe
+leaves the flow and becomes a backdrop: set large across the opening's upper right, its hook in view and its foot
+cropped at the edge, behind the headline and the line under it. It's the one place the brand draws under text, so it
+steps back there: the mark's color at a quarter (three tenths on void), where the words over it keep at least 6.7:1, at
+its brightest, the light included. The other pages keep the plain streak.
