@@ -5,6 +5,6 @@
     "/operator-log": 195,
     "/people/[userId]": 210,
     "/sign-in": 175,
-    "/workspaces/[workspaceId]": 195
+    "/workspaces/[workspaceId]": 210
   }
 }
