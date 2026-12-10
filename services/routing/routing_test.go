@@ -85,8 +85,8 @@ func decode[T any](t *testing.T, rec *httptest.ResponseRecorder) T {
 	return v
 }
 
-// A territory made with the client's ID is idempotent on it; it changes with If-Match (412 when stale); a drawn area
-// takes in the points inside it; deleting leaves a tombstone in the feed.
+// A territory made with the client's ID is idempotent on it, in its workspace alone; it changes with If-Match (412
+// when stale); a drawn area takes in the points inside it; deleting leaves a tombstone in the feed.
 func TestTerritories(t *testing.T) {
 	t.Parallel()
 	a := newAPI(t)
@@ -104,6 +104,14 @@ func TestTerritories(t *testing.T) {
 	}
 	if rec := a.do(tenant, http.MethodPost, "/territories", strings.Replace(body, "West", "East", 1)); rec.Code != http.StatusConflict {
 		t.Errorf("its ID for another: %d", rec.Code)
+	}
+	// An ID is unique in its workspace: another workspace making one with it makes its own.
+	other := databasetest.NewTenant()
+	if rec := a.do(other, http.MethodPost, "/territories", strings.Replace(body, "West", "East", 1)); rec.Code != http.StatusCreated {
+		t.Errorf("another workspace, the same ID: %d %s", rec.Code, rec.Body)
+	}
+	if rec := a.do(tenant, http.MethodGet, "/territories/"+id, ""); decode[routing.Territory](t, rec).Name != "West" {
+		t.Errorf("ours, after another workspace used its ID: %s", rec.Body)
 	}
 	if !got.Area.Contains(-75.69, 39.73) || got.Area.Contains(-75.60, 39.73) {
 		t.Errorf("area %+v", got.Area)

@@ -239,6 +239,9 @@ func (s *Service) createTerritory(ctx context.Context, in *createTerritoryInput)
 	}
 	id := uuid.NewV7()
 	if in.Body.ID != nil {
+		if err := httpapi.CheckClientID(in.Body.ID.UUID(), "body.id"); err != nil {
+			return nil, err
+		}
 		id = in.Body.ID.UUID()
 	}
 	status := http.StatusCreated
@@ -252,14 +255,14 @@ func (s *Service) createTerritory(ctx context.Context, in *createTerritoryInput)
 			PostalCodes: f.postalCodes, Area: f.area, RouteDays: f.routeDays, TechnicianIds: f.technicians,
 			DepotLongitude: f.lon, DepotLatitude: f.lat})
 		if isUnique(err) {
-			return huma.Error409Conflict("That ID is taken: make a new one.")
+			return httpapi.IDTaken()
 		}
 		if err != nil {
 			return err
 		}
 		t, err = q.GetTerritory(ctx, id)
 		if errors.Is(err, pgx.ErrNoRows) {
-			return huma.Error409Conflict("That ID is taken: make a new one.")
+			return httpapi.IDTaken()
 		}
 		if err != nil {
 			return err
@@ -268,7 +271,7 @@ func (s *Service) createTerritory(ctx context.Context, in *createTerritoryInput)
 			// The client's ID again: the territory it made, if this is what made it.
 			if t.Name != f.name || !slices.Equal(t.PostalCodes, f.postalCodes) ||
 				!slices.Equal(t.RouteDays, f.routeDays) || !slices.Equal(t.TechnicianIds, f.technicians) {
-				return huma.Error409Conflict("That ID is taken by another territory: make a new one.")
+				return httpapi.IDTaken()
 			}
 			status = http.StatusOK
 		}

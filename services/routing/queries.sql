@@ -5,7 +5,7 @@ INSERT INTO routing.territories (id, name, color, postal_codes, area, route_days
 VALUES (sqlc.arg(id), sqlc.arg(name), sqlc.arg(color), sqlc.arg(postal_codes)::text[], sqlc.narg(area),
   sqlc.arg(route_days)::smallint[], sqlc.arg(technician_ids)::uuid[], sqlc.narg(depot_longitude),
   sqlc.narg(depot_latitude))
-ON CONFLICT (id) DO NOTHING;
+ON CONFLICT (tenant_id, id) DO NOTHING;
 
 -- name: GetTerritory :one
 -- A territory, deleted or not.
@@ -54,7 +54,7 @@ INSERT INTO routing.plans (id, day, zone, territory_id, technician_ids, depot_lo
 VALUES (sqlc.arg(id), sqlc.arg(day), sqlc.arg(zone), sqlc.narg(territory_id), sqlc.arg(technician_ids)::uuid[],
   sqlc.arg(depot_longitude), sqlc.arg(depot_latitude), sqlc.arg(shift_start), sqlc.arg(shift_end), sqlc.arg(applied),
   sqlc.arg(travel), sqlc.arg(routes), sqlc.arg(unassigned), sqlc.narg(created_by))
-ON CONFLICT (id) DO NOTHING;
+ON CONFLICT (tenant_id, id) DO NOTHING;
 
 -- name: GetPlan :one
 SELECT * FROM routing.plans WHERE id = sqlc.arg(id);

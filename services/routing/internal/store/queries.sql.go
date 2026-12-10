@@ -125,7 +125,7 @@ INSERT INTO routing.plans (id, day, zone, territory_id, technician_ids, depot_lo
 VALUES ($1, $2, $3, $4, $5::uuid[],
   $6, $7, $8, $9, $10,
   $11, $12, $13, $14)
-ON CONFLICT (id) DO NOTHING
+ON CONFLICT (tenant_id, id) DO NOTHING
 `
 
 type InsertPlanParams struct {
@@ -174,7 +174,7 @@ INSERT INTO routing.territories (id, name, color, postal_codes, area, route_days
 VALUES ($1, $2, $3, $4::text[], $5,
   $6::smallint[], $7::uuid[], $8,
   $9)
-ON CONFLICT (id) DO NOTHING
+ON CONFLICT (tenant_id, id) DO NOTHING
 `
 
 type InsertTerritoryParams struct {

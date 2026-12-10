@@ -165,6 +165,9 @@ func (s *Service) createPlan(ctx context.Context, in *createPlanInput) (*planOut
 	}
 	id := uuid.NewV7()
 	if b.ID != nil {
+		if err := httpapi.CheckClientID(b.ID.UUID(), "body.id"); err != nil {
+			return nil, err
+		}
 		id = b.ID.UUID()
 	}
 	// The client's ID again: the plan it made, as it was.
@@ -175,7 +178,7 @@ func (s *Service) createPlan(ctx context.Context, in *createPlanInput) (*planOut
 	})
 	if err == nil {
 		if prior.Day.Format(dateLayout) != b.Day || prior.Zone != b.Zone {
-			return nil, huma.Error409Conflict("That ID is taken by another plan: make a new one.")
+			return nil, httpapi.IDTaken()
 		}
 		p, err := toPlan(prior)
 		return &planOutput{Status: http.StatusOK, Body: p}, err
@@ -349,13 +352,13 @@ func (s *Service) createPlan(ctx context.Context, in *createPlanInput) (*planOut
 		q := store.New(tx)
 		if _, err := q.InsertPlan(ctx, params); err != nil {
 			if isUnique(err) {
-				return huma.Error409Conflict("That ID is taken: make a new one.")
+				return httpapi.IDTaken()
 			}
 			return err
 		}
 		saved, err = q.GetPlan(ctx, id)
 		if errors.Is(err, pgx.ErrNoRows) {
-			return huma.Error409Conflict("That ID is taken: make a new one.")
+			return httpapi.IDTaken()
 		}
 		return err
 	})
