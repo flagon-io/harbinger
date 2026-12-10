@@ -74,26 +74,24 @@ export function workspaceSettingsGroups(slug: string, { billing }: { billing: bo
         { label: "Directory sync", icon: "directory" },
       ],
     },
-    // What else reaches it: apps members have let in, apps installed on it, AI agents.
+    // What else reaches it: apps members have let in, apps installed on it, its own access tokens and how long any
+    // token may be made to reach it, AI agents.
     {
       title: "Third-party access",
       sections: [
         { label: "Apps", icon: "apps", href: `${base}/installations` },
         { label: "Installed apps", icon: "installed-apps", href: `${base}/installed-apps` },
+        { label: "Access tokens", icon: "tokens", href: `${base}/access-tokens` },
+        { label: "Token lifetime", icon: "token-lifetime", href: `${base}/token-lifetime` },
         { label: "Agents and MCP", icon: "agents" },
       ],
     },
     // Its records: who did what in it.
     { title: "Archive", sections: [{ label: "Security log", icon: "log", href: `${base}/security-log` }] },
-    // What it builds on the platform, and how it calls it: the apps it registers for others to use, its own access
-    // tokens, and how long any token may be made to reach it.
+    // What it builds on the platform: the apps it registers for others to use.
     {
       title: "Developer settings",
-      sections: [
-        { label: "Apps", icon: "developer-apps", href: `${base}/apps` },
-        { label: "Access tokens", icon: "tokens", href: `${base}/access-tokens` },
-        { label: "Token lifetime", icon: "token-lifetime", href: `${base}/token-lifetime` },
-      ],
+      sections: [{ label: "Apps", icon: "developer-apps", href: `${base}/apps` }],
     },
   ];
 }
