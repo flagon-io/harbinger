@@ -5,11 +5,11 @@ The Sales app: pipelines with stages, and deals that move through them
 Pipeline: its operations answer 404 in a workspace without it. It requires Contacts. It names Contacts' contacts and
 Customers' customers by ID, and checks them through those apps' clients, never their tables.
 
-| What                                        | Where                                                      |
-| ------------------------------------------- | ---------------------------------------------------------- |
-| Pipelines, deals and the contacts on each   | [`migrations/00001_sales.sql`](migrations/00001_sales.sql) |
-| The operations, under `/workspaces/{id}/`   | [`sales.go`](sales.go): `pipelines` and `deals`            |
-| Tests against real Postgres, two workspaces | [`sales_test.go`](sales_test.go)                           |
+| What                                        | Where                                                            |
+| ------------------------------------------- | ---------------------------------------------------------------- |
+| Pipelines, deals and the contacts on each   | [`migrations/00001_baseline.sql`](migrations/00001_baseline.sql) |
+| The operations, under `/workspaces/{id}/`   | [`sales.go`](sales.go): `pipelines` and `deals`                  |
+| Tests against real Postgres, two workspaces | [`sales_test.go`](sales_test.go)                                 |
 
 - **A pipeline** has stages in order, as a status field's settings: each a `key` deals name, which never changes, a
   `label`, and a `category`, `open`, `won` or `lost`. A new one gets Lead, Qualified, Proposal, Negotiation, Won and

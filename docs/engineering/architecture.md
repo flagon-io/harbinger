@@ -714,7 +714,7 @@ Migrations are forward-only and run before the code that needs them, as Fly's re
 old code still running: a change that isn't backward-compatible is split into expand and contract, a deploy apart.
 A migration is named for the UTC time it was written, `YYYYMMDDHHMMSS_name.sql` (`make migration IN=services/<name>
 NAME=<what_it_does>`), so two branches written side by side never take the same version; the first migrations, numbered
-`00001` and up, keep their numbers, and every timestamp comes after them. A test refuses a new numbered migration and
+`00001` (for most a folder's baseline), keep their number, and every timestamp comes after them. A test refuses a new numbered migration and
 two of one version in a folder. Branches land in any order, so one written earlier may land after a later one is
 applied: `harbinger migrate` applies it all the same (goose's out-of-order mode), then checks every tenant-owned table's
 row-level security as always. Expand and contract keeps that safe: no migration may depend on one that hasn't landed.

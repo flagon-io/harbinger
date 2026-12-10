@@ -14,7 +14,7 @@ also runs its job runner.
 | Secrets and signatures                                | [`sign.go`](sign.go)                                             |
 | Secrets sealed at rest, and re-sealed                 | [`seal.go`](seal.go)                                             |
 | Delivery: each delivery's job, sending it             | [`deliver.go`](deliver.go)                                       |
-| Tables, under forced row-level security               | [`migrations/00001_webhooks.sql`](migrations/00001_webhooks.sql) |
+| Tables, under forced row-level security               | [`migrations/00001_baseline.sql`](migrations/00001_baseline.sql) |
 
 ## The API
 

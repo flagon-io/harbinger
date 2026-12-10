@@ -6,7 +6,7 @@ a service does once, the way every service does it. Start with [`example.go`](ex
 | What                                                       | Where                                                                |
 | ---------------------------------------------------------- | -------------------------------------------------------------------- |
 | Its schema, built by its own migrations                    | [`migrations/`](migrations/), applied by `harbinger migrate`         |
-| Tenant-owned rows under forced row-level security          | [`migrations/00001_notes.sql`](migrations/00001_notes.sql)           |
+| Tenant-owned rows under forced row-level security          | [`migrations/00001_baseline.sql`](migrations/00001_baseline.sql)     |
 | Queries in SQL, compiled by sqlc                           | [`queries.sql`](queries.sql) into `internal/store` (`make generate`) |
 | Documented Huma operations acting for the request's tenant | [`example.go`](example.go)                                           |
 | Tests against real Postgres, each with two tenants         | [`example_test.go`](example_test.go)                                 |
@@ -35,7 +35,7 @@ A tenant-owned table always has `tenant_id`, row-level security enabled and forc
 `harbinger migrate` refuses to finish otherwise. The policy reads the tenant as
 `current_setting('app.tenant_id')::uuid`, never with `missing_ok` or `NULLIF`, so a query without a tenant errors
 rather than seeing no rows: copy it from
-[`migrations/00002_tenant_required.sql`](migrations/00002_tenant_required.sql), which changed the first migration's.
+[`migrations/00001_baseline.sql`](migrations/00001_baseline.sql), whose notes' policy is the one to copy.
 
 ## Routes in a workspace
 
@@ -79,10 +79,10 @@ Never `OFFSET`: rows added while someone pages would shift every page after, and
 A POST that creates takes an `Idempotency-Key` ([`internal/idempotency`](../../internal/idempotency/idempotency.go)),
 as `POST /workspaces/{workspaceId}/notes` does:
 
-1. Copy [`migrations/00003_idempotency_keys.sql`](migrations/00003_idempotency_keys.sql) into a new migration
+1. Copy the `idempotency_keys` table from [`migrations/00001_baseline.sql`](migrations/00001_baseline.sql) into a new migration
    (`make migration IN=services/<name> NAME=idempotency_keys`), renaming the schema: the service's own
    `idempotency_keys` table. Where the writes belong to no tenant yet, drop `tenant_id` and the policy,
-   as [`services/tenants`](../tenants/migrations/00003_idempotency_keys.sql)' does.
+   as [`services/tenants`](../tenants/migrations/00001_baseline.sql)' does.
 2. Make the service's keys, `idempotency.New(pool, Name)`, and register the operation through `keys.Accept(api, op)`.
 3. In the transaction of the write, call `idempotency.Claim(ctx, tx)` before writing, and return its error.
 
