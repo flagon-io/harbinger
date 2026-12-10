@@ -1,8 +1,10 @@
 "use client";
 
+import { XIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import type { ControlProps } from "@harbinger/ui/components/form-field";
+import { Button } from "@harbinger/ui/components/ui/button";
 import {
   Combobox,
   ComboboxChip,
@@ -13,9 +15,11 @@ import {
   ComboboxInput,
   ComboboxItem,
   ComboboxList,
+  ComboboxTrigger,
   ComboboxValue,
   useComboboxAnchor,
 } from "@harbinger/ui/components/ui/combobox";
+import { InputGroupAddon, InputGroupButton } from "@harbinger/ui/components/ui/input-group";
 
 import type { Choice } from "./choices";
 
@@ -87,12 +91,31 @@ export function RecordPicker({
           onChange?.(next);
         }}
       >
-        <ComboboxInput
-          {...control}
-          showClear={value !== null}
-          placeholder={placeholder}
-          className="w-full sm:max-w-md"
-        />
+        <ComboboxInput {...control} showTrigger={false} placeholder={placeholder} className="w-full sm:max-w-md">
+          {/* The input's own buttons, each named, where shadcn's say nothing to a screen reader. */}
+          <InputGroupAddon align="inline-end">
+            {value ? (
+              <InputGroupButton
+                size="icon-xs"
+                variant="ghost"
+                aria-label={`Clear ${value.name}`}
+                onClick={() => {
+                  setValue(null);
+                  onChange?.(null);
+                }}
+              >
+                <XIcon aria-hidden />
+              </InputGroupButton>
+            ) : (
+              <InputGroupButton
+                size="icon-xs"
+                variant="ghost"
+                className="data-pressed:bg-transparent"
+                render={<ComboboxTrigger aria-label="Show matches" />}
+              />
+            )}
+          </InputGroupAddon>
+        </ComboboxInput>
         <ComboboxContent>
           <ComboboxEmpty>{empty}</ComboboxEmpty>
           <ComboboxList>
@@ -153,7 +176,20 @@ export function RecordsPicker({
             {(chosen: Choice[]) => (
               <>
                 {chosen.map((c) => (
-                  <ComboboxChip key={c.id}>{c.name}</ComboboxChip>
+                  <ComboboxChip key={c.id} showRemove={false} className="pr-0">
+                    {c.name}
+                    {/* A remove button that names whom it removes, where shadcn's says nothing. */}
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon-xs"
+                      aria-label={`Remove ${c.name}`}
+                      className="-ml-1 opacity-50 hover:opacity-100"
+                      onClick={() => setValue((v) => v.filter((x) => x.id !== c.id))}
+                    >
+                      <XIcon aria-hidden />
+                    </Button>
+                  </ComboboxChip>
                 ))}
                 <ComboboxChipsInput {...control} placeholder={chosen.length > 0 ? "" : placeholder} />
               </>

@@ -41,7 +41,8 @@ const contactAt = cache(async (slug: string, contactId: string) => {
 export async function generateMetadata({ params }: PageProps<"/[workspace]/contacts/[contactId]">): Promise<Metadata> {
   const { workspace, contactId } = await params;
   const { res } = await contactAt(workspace, contactId);
-  return { title: res?.ok ? res.data.name : "Contact" };
+  // Named with its list too: a customer held by a contact has its name.
+  return { title: res?.ok ? `${res.data.name} · Contacts` : "Contact" };
 }
 
 const labelled = (value: ReactNode, label: string | null) => (

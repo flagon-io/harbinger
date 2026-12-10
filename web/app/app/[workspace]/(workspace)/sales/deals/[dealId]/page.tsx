@@ -37,7 +37,7 @@ const dealAt = cache(async (slug: string, dealId: string) => {
 export async function generateMetadata({ params }: PageProps<"/[workspace]/sales/deals/[dealId]">): Promise<Metadata> {
   const { workspace, dealId } = await params;
   const { res } = await dealAt(workspace, dealId);
-  return { title: res?.ok ? res.data.name : "Deal" };
+  return { title: res?.ok ? `${res.data.name} · Deals` : "Deal" };
 }
 
 // One of the workspace's deals: where it stands, moved on from here as well as from the board, what it's worth and

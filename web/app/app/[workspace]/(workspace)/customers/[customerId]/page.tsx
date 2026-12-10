@@ -44,7 +44,8 @@ export async function generateMetadata({
 }: PageProps<"/[workspace]/customers/[customerId]">): Promise<Metadata> {
   const { workspace, customerId } = await params;
   const { res } = await customerAt(workspace, customerId);
-  return { title: res?.ok ? res.data.name : "Customer" };
+  // Named with its list too: it has the name of the contact who holds it.
+  return { title: res?.ok ? `${res.data.name} · Customers` : "Customer" };
 }
 
 // One of the workspace's customers: who holds it and how it's billed, the places work happens for it, the contacts
