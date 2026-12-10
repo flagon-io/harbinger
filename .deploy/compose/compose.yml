@@ -47,6 +47,8 @@ x-api: &api
     TRUSTED_PROXIES: ${HARBINGER_SUBNET:-172.31.83}.1
     # The app forwards each person's address to the API with it.
     INTERNAL_TOKEN: ${HARBINGER_INTERNAL_TOKEN:?set HARBINGER_INTERNAL_TOKEN in .env}
+    # The key secrets it keeps are sealed with, such as a workspace's single sign-on client secret.
+    ENCRYPTION_KEY: ${HARBINGER_ENCRYPTION_KEY:?set HARBINGER_ENCRYPTION_KEY in .env}
     # Nothing in front proves itself with a secret, and nothing is sent to PostHog.
     ORIGIN_LOCK: "off"
     POSTHOG_KEY: "off"

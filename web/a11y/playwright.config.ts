@@ -64,6 +64,8 @@ const apiEnv = {
   RESEND_API_KEY: "never-reaches-resend",
   PWNED_PASSWORDS_URL: closedPort,
   INTERNAL_TOKEN: internalToken,
+  // What secrets are sealed with: a key for this run, holding nothing that's a secret.
+  ENCRYPTION_KEY: "a11y:YTExeS1lbmNyeXB0aW9uLWtleS0wMTIzNDU2Nzg5YWI=",
   // Nothing in front: each request's client is its connection, and nothing is locked.
   CLIENT_IP_HEADER: "none",
   ORIGIN_LOCK: "off",
