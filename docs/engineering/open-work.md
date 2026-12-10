@@ -19,6 +19,34 @@ off in the same pull request.
 The plans in [Pricing](../product/pricing.md) promise things the platform doesn't do yet. Each is part of billing, so
 it's listed under [Billing](go-live.md#billing) in Before real users.
 
+### The operators' console
+
+Build [the design](operators.md): passkeys and security keys for every account first, then operators in identity
+(`identity.operators`, `harbinger operators`), their own session and per-action confirmations, `auth.Operator` with
+its roles, the `operator` actor and the operator log, and `web/sudo` at `sudo.<domain>`, behind its gate: finding
+people and workspaces, their pages, revoking sessions, locking accounts. Its delivery plan is
+[on the page](operators.md#delivery-plan), steps 1 to 5. Every test with two workspaces.
+
+**Waits on:** nothing; it comes before the two items below.
+
+### Complimentary capacity in the console
+
+Make `harbinger complimentary` first-class ([complimentary capacity](operators.md#complimentary-capacity)):
+`tenants.complimentary_grants` with a reason, an optional end it lapses at by the clock, and who granted it; the lapse
+job; the console's controls; the note on owners' Billing page; and the command's `--reason` and `--until`.
+
+**Waits on:** the operators' console.
+
+### Deals
+
+Build [deals](billing.md#deals): the terms type, templates and their versions, deals offered and accepted, the
+catalog's versions, `Bill` rating in its order with worked examples, discount lines and credit grants reported to the
+provider idempotently, reconciliation over them, and the "Your terms" card. The founding template's terms are the
+owner's choice ([decisions](billing.md#decisions-for-the-owner)).
+
+**Waits on:** the owner's decisions, complimentary capacity in the console, and the subscription and metering in
+[Before real users](go-live.md#billing): there's nothing to discount until usage is billed.
+
 ### An optional step after making a workspace
 
 After /new creates a workspace, an optional, skippable step offers the packages from

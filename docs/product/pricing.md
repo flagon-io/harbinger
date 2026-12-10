@@ -5,7 +5,7 @@ description:
   usage credit, then usage at cost times a printed markup."
 kind: reference
 owner: "@syntaqx"
-reviewed: 2026-12-08
+reviewed: 2026-12-09
 ---
 
 Harbinger Cloud is priced close to cost, at our cost plus a markup we print, on two plans that differ only in capacity,
@@ -196,7 +196,9 @@ The model is decided; these terms need work before Cloud charges anyone:
 
 ## Programs
 
-Discounts and credits for startups, non-profits, education and open-source projects.
+Discounts and credits for founding customers, startups, non-profits, education and open-source projects. Each
+program's terms are printed here, the same for every workspace that qualifies, never a private price; they're to be
+set. Founding customers' terms come first ([deals](../engineering/billing.md#deals)).
 
 ## Self-hosted
 

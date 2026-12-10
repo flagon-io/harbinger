@@ -18,6 +18,7 @@ every change follows are in [AGENTS.md](../../AGENTS.md); the rest is here:
 | [Workspaces and their members](workspaces.md)            | How a workspace works for a team: roles, invitations, members and settings.                     |
 | [Verified domains and single sign-on](single-sign-on.md) | How a workspace proves a domain, what it unlocks, and the design for single sign-on.            |
 | [Billing and entitlements](billing.md)                   | Billing on or off, entitlements, the payment provider, and how an invoice is worked out.        |
+| [Operators and the console](operators.md)                | Who runs an install, the console they run it from, and what they may see and do.                |
 | [Accessibility checks](accessibility.md)                 | What checks each page's accessibility, running the checks, and allowing a known exception.      |
 | [Observability](observability.md)                        | What goes to PostHog (errors, analytics, replay), what never does, and how to turn it off.      |
 | [Landing changes](landing-changes.md)                    | How work gets to `main`: pull requests that pass on their own, merged as soon as they're ready. |
