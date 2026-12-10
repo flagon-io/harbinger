@@ -212,8 +212,6 @@ Installing Harbinger's apps and bundles is [built](marketplace.md#built-so-far).
   keeps. **Waits on:** the offline design.
 - **Listings from the developer surface.** A registered app's manifest may hold a `listing`, but `POST` and `PATCH`
   of an app don't take one yet; the marketplace's listing fields come with it.
-- **Upgrade requests from a release** are made, but the workspaces' owners and admins aren't emailed of them, since
-  `harbinger migrate` has no mailer: they see them on the installed apps page.
 - **Uninstalled first-party data.** Kept, exported and deleted on the window
   [the marketplace sets](marketplace.md#uninstalling-a-first-party-app), once first-party apps keep data.
 - **Each app's manifest in its own service**, `services/<name>/manifest.json`, as each first-party app becomes a
