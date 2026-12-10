@@ -13,7 +13,7 @@ export function AccountNotFound() {
       landmark={false}
       description="It may have moved, or it isn't yours to see. Your workspaces are right where you left them."
       actions={
-        <Link href="/" className={buttonVariants()}>
+        <Link href="/" prefetch={false} className={buttonVariants()}>
           Go to your workspace
         </Link>
       }

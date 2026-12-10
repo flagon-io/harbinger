@@ -76,6 +76,22 @@ export function workspaceAt(pathname: string): { slug: string } | "none" | null 
 }
 
 /**
+ * Whether a request is a page load, the one kind the proxy asks the API about (workspaceAt) before answering: a GET or
+ * HEAD for a document, the only response whose status anyone sees. Next.js's router fetches a page's payload for a
+ * client-side navigation, and for a prefetch of every link in view, by fetch(), which the browser marks
+ * Sec-Fetch-Dest: empty: asked about each, a page with a sidebar of links cost a call to the API a link, every time
+ * it loaded. Next.js's own headers (RSC, Next-Router-Prefetch) can't tell them apart: it takes them off the request
+ * before the proxy sees it. A client that sends no Sec-Fetch-Dest (curl, a checker) is loading the page.
+ */
+export function pageLoad(method: string, headers: Pick<Headers, "get">): boolean {
+  if (method !== "GET" && method !== "HEAD") {
+    return false;
+  }
+  const dest = headers.get("sec-fetch-dest");
+  return dest === null || dest === "document";
+}
+
+/**
  * Whether the API's answer to GET /workspaces?slug= says there's a workspace of yours at the slug: true or false when
  * it answered, null when it couldn't say (refused the session, or failed), for the page to deal with as it does.
  */

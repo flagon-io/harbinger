@@ -25,7 +25,7 @@ export default async function FocusedLayout({ children }: { children: ReactNode 
   return (
     <div className="flex min-h-svh flex-col" data-private>
       <header className="flex h-header-row shrink-0 items-center justify-between gap-4 px-4 sm:px-6">
-        <Link href="/" className="flex text-2xl">
+        <Link href="/" prefetch={false} className="flex text-2xl">
           <Wordmark markColor="var(--mark)" />
         </Link>
         <div className="flex min-w-0 items-center gap-2">

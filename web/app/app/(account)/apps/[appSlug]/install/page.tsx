@@ -45,7 +45,7 @@ export default async function InstallPage({ params }: PageProps<"/apps/[appSlug]
             : "Harbinger didn't answer as it should. Try again in a moment."
         }
       >
-        <Link href="/" className={buttonVariants({ variant: "outline" })}>
+        <Link href="/" prefetch={false} className={buttonVariants({ variant: "outline" })}>
           Back to your workspaces
         </Link>
       </AuthFrame>
