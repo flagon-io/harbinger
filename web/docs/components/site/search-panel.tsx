@@ -5,41 +5,41 @@ import {
   CodeXmlIcon,
   CompassIcon,
   ComponentIcon,
-  CornerDownLeftIcon,
   FileTextIcon,
   HashIcon,
   LayersIcon,
   type LucideIcon,
   PenToolIcon,
   RocketIcon,
-  SearchXIcon,
   SparklesIcon,
   WrenchIcon,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { type KeyboardEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
 
-import { ScrollPanel } from "@harbinger/ui/components/scroll-panel";
 import {
-  Command,
-  CommandGroup,
-  CommandInput,
-  CommandItem,
-  CommandList,
-  CommandShortcut,
-} from "@harbinger/ui/components/ui/command";
-import { cn } from "@harbinger/ui/lib/utils";
+  SearchCommand,
+  SearchEmpty,
+  SearchInput,
+  SearchItem,
+  SearchItemDescription,
+  SearchItemTitle,
+  SearchList,
+} from "@harbinger/ui/components/search-command";
+import { SearchResultsSkeleton, SearchRow } from "@harbinger/ui/components/search-dialog";
+import { CommandGroup } from "@harbinger/ui/components/ui/command";
 
 import { MethodBadge } from "@/components/reference/method-badge";
 import { highlightParts, referenceSection, type SearchGroup, type SearchHit } from "@/lib/search";
 import { addRecent, parseRecent, type RecentHit, recentKey } from "@/lib/search-recent";
 import type { Section } from "@/lib/sections";
 
-import { placeholder, ResultsSkeleton, SearchRow } from "./search-shell";
+import { label, placeholder } from "./search-shell";
 
 // What's inside the search dialog (search.tsx), loaded the first time it's wanted, so no page ships it until then.
 // Before a word is typed it offers what was last opened from it and a way into each section; then the site's index
-// (app/api/search), grouped by section, each hit with its breadcrumb, a snippet and the query's words marked.
+// (app/api/search), grouped by section, each hit with its breadcrumb, a snippet and the query's words marked. Drawn
+// in the design system's search dialog, as the product's command palette is.
 
 const delayMs = 150;
 
@@ -190,110 +190,94 @@ export function SearchPanel({
   };
 
   return (
-    <Command
+    <SearchCommand
       shouldFilter={false}
       loop
       value={value}
       onValueChange={setSelected}
       onKeyDown={onKeyDown}
-      label="Search the docs"
-      className="min-h-0 flex-1 rounded-none! bg-transparent p-0"
+      label={label}
     >
       <SearchRow onClose={onClose}>
-        <CommandInput
+        <SearchInput
           ref={input}
           placeholder={placeholder}
           value={search}
           onValueChange={onSearchChange}
-          aria-label="Search the docs"
-          className="text-base sm:text-sm"
+          aria-label={label}
         />
       </SearchRow>
-      {/* The list grows with what's in it, and the panel around it scrolls: the selected hit, moved to with the arrow
-          keys, is scrolled into view, clear of the panel's edge. */}
-      <ScrollPanel className="min-h-0 flex-1 *:data-[slot=scroll-area-viewport]:scroll-py-2">
-        <CommandList
-          aria-busy={view === "loading" || (view === "results" && !current)}
-          onClickCapture={(e) => {
-            newTab.current = e.metaKey || e.ctrlKey;
-          }}
-          className={cn(
-            "max-h-none overflow-visible p-2 transition-opacity",
-            view === "results" && !current && "opacity-60",
-          )}
-        >
-          {view === "start" && (
-            <>
-              {recent.length > 0 && (
-                <div className="relative">
-                  <CommandGroup heading="Recent">
-                    {recent.map((r) => (
-                      <HitItem key={r.url} hit={r} query="" onSelect={() => go(r.url, r)} />
-                    ))}
-                  </CommandGroup>
-                  <button
-                    type="button"
-                    className="absolute top-1.5 right-2 rounded-sm px-1.5 py-0.5 text-xs text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-                    onClick={() => {
-                      writeRecent([]);
-                      setRecent([]);
-                    }}
-                  >
-                    Clear
-                  </button>
-                </div>
-              )}
-              <SectionLinks links={links} heading="Browse the docs" onSelect={(url) => go(url)} />
-            </>
-          )}
-          {view === "results" &&
-            shown?.groups.map((g) => (
-              <CommandGroup key={g.section} heading={g.section}>
-                {g.hits.map((h) => (
-                  <HitItem
-                    key={h.url}
-                    hit={h}
-                    query={shown.query}
-                    onSelect={() => go(h.url, h)}
-                    onAuxClick={() => {
-                      newTab.current = true;
-                      go(h.url, h);
-                    }}
-                  />
-                ))}
-              </CommandGroup>
-            ))}
-          {view === "loading" && <ResultsSkeleton />}
-          {(view === "empty" || view === "failed") && (
-            <>
-              <div role="status" className="flex flex-col items-center px-6 pt-8 pb-6 text-center">
-                <div className="mb-3 flex size-10 items-center justify-center rounded-full bg-muted">
-                  <SearchXIcon className="size-5 text-muted-foreground" />
-                </div>
-                {view === "empty" ? (
-                  <>
-                    <p className="font-medium text-foreground">
-                      No results for <span className="break-all">“{query}”</span>
-                    </p>
-                    <p className="mt-1 max-w-sm text-sm text-muted-foreground">
-                      Check the spelling, try a shorter or broader word, or browse a section.
-                    </p>
-                  </>
-                ) : (
-                  <>
-                    <p className="font-medium text-foreground">Search isn’t available just now</p>
-                    <p className="mt-1 max-w-sm text-sm text-muted-foreground">
-                      Try again in a moment, or browse a section.
-                    </p>
-                  </>
-                )}
+      <SearchList
+        aria-busy={view === "loading" || (view === "results" && !current)}
+        dimmed={view === "results" && !current}
+        onClickCapture={(e) => {
+          newTab.current = e.metaKey || e.ctrlKey;
+        }}
+      >
+        {view === "start" && (
+          <>
+            {recent.length > 0 && (
+              <div className="relative">
+                <CommandGroup heading="Recent">
+                  {recent.map((r) => (
+                    <HitItem key={r.url} hit={r} query="" onSelect={() => go(r.url, r)} />
+                  ))}
+                </CommandGroup>
+                <button
+                  type="button"
+                  className="absolute top-1.5 right-2 rounded-sm px-1.5 py-0.5 text-xs text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                  onClick={() => {
+                    writeRecent([]);
+                    setRecent([]);
+                  }}
+                >
+                  Clear
+                </button>
               </div>
-              <SectionLinks links={links} heading="Browse the docs" onSelect={(url) => go(url)} />
-            </>
-          )}
-        </CommandList>
-      </ScrollPanel>
-    </Command>
+            )}
+            <SectionLinks links={links} heading="Browse the docs" onSelect={(url) => go(url)} />
+          </>
+        )}
+        {view === "results" &&
+          shown?.groups.map((g) => (
+            <CommandGroup key={g.section} heading={g.section}>
+              {g.hits.map((h) => (
+                <HitItem
+                  key={h.url}
+                  hit={h}
+                  query={shown.query}
+                  onSelect={() => go(h.url, h)}
+                  onAuxClick={() => {
+                    newTab.current = true;
+                    go(h.url, h);
+                  }}
+                />
+              ))}
+            </CommandGroup>
+          ))}
+        {view === "loading" && <SearchResultsSkeleton />}
+        {(view === "empty" || view === "failed") && (
+          <>
+            {view === "empty" ? (
+              <SearchEmpty
+                title={
+                  <>
+                    No results for <span className="break-all">“{query}”</span>
+                  </>
+                }
+              >
+                Check the spelling, try a shorter or broader word, or browse a section.
+              </SearchEmpty>
+            ) : (
+              <SearchEmpty title="Search isn’t available just now">
+                Try again in a moment, or browse a section.
+              </SearchEmpty>
+            )}
+            <SectionLinks links={links} heading="Browse the docs" onSelect={(url) => go(url)} />
+          </>
+        )}
+      </SearchList>
+    </SearchCommand>
   );
 }
 
@@ -319,24 +303,6 @@ const kindIcons: Record<SearchHit["kind"], LucideIcon> = {
   operation: BracesIcon,
 };
 
-function IconTile({ icon: Icon }: { icon: LucideIcon }) {
-  return (
-    <span className="flex size-8 shrink-0 items-center justify-center rounded-md border bg-background text-muted-foreground shadow-xs">
-      <Icon className="size-4" aria-hidden />
-    </span>
-  );
-}
-
-function OpenHint() {
-  return (
-    <CommandShortcut className="self-center opacity-0 group-data-selected/command-item:opacity-100">
-      <CornerDownLeftIcon className="size-3.5" aria-hidden />
-    </CommandShortcut>
-  );
-}
-
-const rowClass = "items-start gap-3 px-2.5 py-2";
-
 // A hit: what kind it is, its title (and an operation's method and path), a snippet, and where it is.
 function HitItem({
   hit,
@@ -352,29 +318,25 @@ function HitItem({
   const snippet = "snippet" in hit ? hit.snippet : undefined;
   const path = "path" in hit ? hit.path : undefined;
   return (
-    <CommandItem value={hit.url} onSelect={onSelect} onAuxClick={onAuxClick} className={rowClass}>
-      <IconTile icon={kindIcons[hit.kind]} />
-      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <span className="flex min-w-0 items-center gap-2">
-          {hit.method && <MethodBadge method={hit.method} className="h-4.5 px-1.5 text-xs" />}
-          <span className="truncate font-medium text-foreground">
-            <Highlight text={hit.title} query={query} />
-          </span>
-          {path && (
-            <code className="hidden min-w-0 flex-1 truncate font-mono text-xs text-muted-foreground sm:block">
-              {path}
-            </code>
-          )}
-        </span>
-        {snippet && (
-          <span className="line-clamp-1 text-xs text-muted-foreground">
-            <Highlight text={snippet} query={query} />
-          </span>
+    <SearchItem icon={kindIcons[hit.kind]} value={hit.url} onSelect={onSelect} onAuxClick={onAuxClick}>
+      <span className="flex min-w-0 items-center gap-2">
+        {hit.method && <MethodBadge method={hit.method} className="h-4.5 px-1.5 text-xs" />}
+        <SearchItemTitle>
+          <Highlight text={hit.title} query={query} />
+        </SearchItemTitle>
+        {path && (
+          <code className="hidden min-w-0 flex-1 truncate font-mono text-xs text-muted-foreground sm:block">
+            {path}
+          </code>
         )}
-        <span className="truncate text-xs text-muted-foreground/80">{hit.breadcrumbs.join(" › ")}</span>
       </span>
-      <OpenHint />
-    </CommandItem>
+      {snippet && (
+        <span className="line-clamp-1 text-xs text-muted-foreground">
+          <Highlight text={snippet} query={query} />
+        </span>
+      )}
+      <span className="truncate text-xs text-muted-foreground/80">{hit.breadcrumbs.join(" › ")}</span>
+    </SearchItem>
   );
 }
 
@@ -390,14 +352,15 @@ function SectionLinks({
   return (
     <CommandGroup heading={heading}>
       {links.map((s) => (
-        <CommandItem key={s.url} value={s.url} onSelect={() => onSelect(s.url)} className={rowClass}>
-          <IconTile icon={sectionIcons[s.url] ?? FileTextIcon} />
-          <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-            <span className="truncate font-medium text-foreground">{s.title}</span>
-            <span className="truncate text-xs text-muted-foreground">{s.description}</span>
-          </span>
-          <OpenHint />
-        </CommandItem>
+        <SearchItem
+          key={s.url}
+          icon={sectionIcons[s.url] ?? FileTextIcon}
+          value={s.url}
+          onSelect={() => onSelect(s.url)}
+        >
+          <SearchItemTitle>{s.title}</SearchItemTitle>
+          <SearchItemDescription>{s.description}</SearchItemDescription>
+        </SearchItem>
       ))}
     </CommandGroup>
   );

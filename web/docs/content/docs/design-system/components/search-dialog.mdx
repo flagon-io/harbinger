@@ -1,0 +1,102 @@
+---
+title: Search Dialog
+description: A search in a dialog, the docs' and the product's command palette alike, on shadcn's Dialog and Command.
+kind: reference
+owner: "@syntaqx"
+reviewed: 2026-12-10
+---
+
+<ComponentPreview name="search-dialog/demo" />
+
+Ours, on shadcn's [Dialog](/design-system/components/dialog) and [Command](/design-system/components/command): how a
+search in a dialog looks, so every one looks the same. The docs' search and the product's command palette are both
+one. A panel in the top third (the whole screen on a phone), its search box spanning it in a row of its own with Esc's
+hint (Cancel, on a phone), the results grouped under headings, each row an icon's tile, a title and a line saying what
+it is, with Enter's hint on the selected one, and the keys in a footer. What it searches, and what choosing a row does,
+are the page's.
+
+It's two files. `search-dialog` is the frame, small enough for every page to ship: the panel, the box's row, the
+stand-in that holds the panel's place while what's inside loads, the footer and the results' skeleton.
+`search-command` is what's inside, with cmdk, for a page to load only once the dialog's wanted.
+
+**Not for:** a list of actions or places with no search of its own, which is a [Command](/design-system/components/command)
+in a `CommandDialog`; picking a value for a form field, which is a [Combobox](/design-system/components/combobox).
+
+```tsx
+import {
+  SearchDialogContent,
+  SearchFooter,
+  SearchResultsSkeleton,
+  SearchRow,
+  SearchStandIn,
+} from "@harbinger/ui/components/search-dialog";
+import {
+  SearchCommand,
+  SearchEmpty,
+  SearchIconTile,
+  SearchInput,
+  SearchItem,
+  SearchItemDescription,
+  SearchItemTitle,
+  SearchList,
+  SearchOpenHint,
+} from "@harbinger/ui/components/search-command";
+```
+
+## Props
+
+<PropsTable
+  of="SearchItem"
+  props={[
+    { name: "icon", type: "LucideIcon", description: "The row's kind, drawn in a tile at its start." },
+    {
+      name: "hint",
+      type: "boolean",
+      default: "true",
+      description: "Enter's hint while it's selected. Off for a row that can't be chosen.",
+    },
+  ]}
+/>
+
+<PropsTable
+  of="SearchFooter"
+  props={[
+    {
+      name: "mod",
+      type: "string",
+      description: "⌘ or Ctrl, as the platform has it: adds the hint for opening a row in a new tab.",
+    },
+  ]}
+/>
+
+<PropsTable
+  of="SearchEmpty"
+  props={[
+    { name: "title", type: "ReactNode", description: "What happened: nothing matched, or search can't be had." },
+    {
+      name: "announce",
+      type: "boolean",
+      default: "true",
+      description: "A status, read out as it appears. Off where the list says what it holds another way.",
+    },
+  ]}
+/>
+
+`SearchDialogContent`, `SearchCommand`, `SearchInput`, `SearchList` and `SearchItem` pass the rest of their props to
+shadcn's `DialogContent`, `Command`, `CommandInput`, `CommandList` and `CommandItem`. `SearchList` takes `dimmed`, to
+fade the results shown while the ones replacing them are on their way.
+
+## Accessibility
+
+- The box is a combobox over a listbox, the WAI-ARIA pattern, as Command's: it keeps focus, and the arrow keys move
+  the selected row.
+- Give the dialog a `DialogTitle` and a `DialogDescription` (sr-only is fine) saying what it finds and the keys, and
+  the box an `aria-label`.
+- Every icon, Esc's hint and Enter's are hidden from screen readers; the footer's arrows and Enter are named.
+- On a phone, Cancel closes it, since there's no Escape, and every row is at least a finger tall.
+
+## House rules
+
+- Every search in a dialog is this one: never a dialog of its own around a Command.
+- A row's line says what it is: where it sits, a snippet, what it's for. Never only the name of the group it's in.
+- The page behind it is dimmed, never blurred, and its box is flush, without a field's frame (`globals.css`).

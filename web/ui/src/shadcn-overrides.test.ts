@@ -155,6 +155,33 @@ const overrides: Override[] = [
     canaries: [{ file: "components/ui/command.tsx", has: /h-8!/, because: "the palette's search box is shorter" }],
   },
   {
+    id: "search-dialog-overlay",
+    ours: "styles/globals.css",
+    canaries: [
+      {
+        file: "components/ui/dialog.tsx",
+        has: /supports-backdrop-filter:backdrop-blur-xs/,
+        because: "the dialog's overlay blurs the page behind it",
+      },
+    ],
+  },
+  {
+    id: "search-dialog-input",
+    ours: "styles/globals.css",
+    canaries: [
+      {
+        file: "components/ui/command.tsx",
+        has: /data-slot="command-input-wrapper" className="p-1 pb-0"/,
+        because: "the palette's search box is padded inside its list",
+      },
+      {
+        file: "components/ui/command.tsx",
+        has: /<InputGroup className="[^"]*border-input\/30 bg-input\/30/,
+        because: "the palette's search box is a filled, bordered field",
+      },
+    ],
+  },
+  {
     id: "scroll-area-thumb",
     ours: "styles/globals.css",
     canaries: [

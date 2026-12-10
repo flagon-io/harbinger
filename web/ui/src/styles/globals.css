@@ -496,6 +496,38 @@ html[data-sidebar-resizing] * {
   }
 }
 
+/* Ours: a search dialog (components/search-dialog.tsx: the docs' search, the product's command palette). The page
+   behind it is dimmed, never blurred: shadcn's overlay blurs whatever it covers, which turns the page to a smear around
+   the dialog. The overlay is the popup's sibling, so it's found from there. Plain CSS, outside any layer, outranks the
+   overlay's utilities.
+   shadcn override: search-dialog-overlay */
+[data-slot="dialog-overlay"]:has(~ [data-search-dialog]) {
+  background-color: oklch(0.2 0 0 / 0.35);
+  backdrop-filter: none;
+  @variant dark {
+    background-color: oklch(0 0 0 / 0.6);
+  }
+}
+
+/* Its search box spans the dialog, a row of its own above the results, rather than a field inside it: no padding
+   around it and no frame. Its height is important in the base layer, as the rule above for the command palette's box
+   is, and more specific than it.
+   shadcn override: search-dialog-input */
+[data-search-dialog] [data-slot="command-input-wrapper"] {
+  padding: 0;
+}
+[data-search-dialog] [data-slot="command-input-wrapper"] > [data-slot="input-group"] {
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+}
+@layer base {
+  [data-search-dialog] [data-slot="command-input-wrapper"] > [data-slot="input-group"] {
+    height: --spacing(14) !important;
+    padding-inline-start: --spacing(2);
+  }
+}
+
 /* Ours: someone who asks for less motion gets none. Every animation (tw-animate-css's enter and exit, a spinner) and
    transition ends at once, and scrolling jumps rather than glides. Not zero, a hundredth of a millisecond: Base UI waits
    for an exit animation's end before it unmounts a popup, and a zero-length one may never report it. Important in the
