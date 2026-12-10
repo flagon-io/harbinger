@@ -39,12 +39,12 @@ export const workspaceGroups: readonly NavGroup<LucideIcon>[] = [
       { id: "schedule", label: "Schedule", icon: CalendarClockIcon, to: { path: "schedule" } },
     ],
   },
-  // The Field service app's own: its jobs, the work done for customers at their places, and its dispatch board, the
-  // technicians' day to put the jobs on. Listed for every workspace for now: the app has no installation of its own
-  // yet to show them only where it's installed.
+  // The Field service app's own, listed where it's installed: its jobs, the work done for customers at their places,
+  // and its dispatch board, the technicians' day to put the jobs on.
   {
     id: "field-service",
     label: "Field service",
+    app: "field-service",
     entries: [
       { id: "jobs", label: "Jobs", icon: ClipboardListIcon, to: { path: "jobs" } },
       { id: "dispatch", label: "Dispatch", icon: CalendarRangeIcon, to: { path: "dispatch" } },

@@ -22,8 +22,9 @@ func (s *Service) registerLines(api huma.API) {
 	write := auth.Workspace(scope.JobsWrite)
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "add-job-line", Method: http.MethodPost, Path: jobs + "/{jobId}/lines", Tags: tags,
-		Security: write,
-		Summary:  "Add a line to a job",
+		Extensions: httpapi.App(App),
+		Security:   write,
+		Summary:    "Add a line to a job",
 		Description: "Adds what the job sells: a catalog item (`item_id`, an active one) and a `quantity` in its " +
 			"unit, 1 unless it says, at the item's price now, kept at it if the catalog's price changes later. The " +
 			"line goes last. A done or cancelled job is 409. Send `id` to give the line the ID you made (a " +
@@ -33,7 +34,8 @@ func (s *Service) registerLines(api huma.API) {
 	}), s.addLine)
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "update-job-line", Method: http.MethodPatch, Path: jobs + "/{jobId}/lines/{lineId}",
-		Tags: tags, Security: write,
+		Extensions: httpapi.App(App),
+		Tags:       tags, Security: write,
 		Summary: "Change a job line's quantity",
 		Description: "Sets how many of the line's item the job sells; its price stays the one it was added at. A " +
 			"done or cancelled job is 409. Send `If-Match` with the job's version to be refused (412) if it changed " +
@@ -41,7 +43,8 @@ func (s *Service) registerLines(api huma.API) {
 	}), s.updateLine)
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "remove-job-line", Method: http.MethodDelete, Path: jobs + "/{jobId}/lines/{lineId}",
-		Tags: tags, Security: write, DefaultStatus: http.StatusNoContent,
+		Extensions: httpapi.App(App),
+		Tags:       tags, Security: write, DefaultStatus: http.StatusNoContent,
 		Summary: "Remove a line from a job",
 		Description: "Takes the line off the job. A done or cancelled job is 409. Idempotent: a line already gone " +
 			"is 204 too. Send `If-Match` with the job's version to be refused (412) if it changed since.",

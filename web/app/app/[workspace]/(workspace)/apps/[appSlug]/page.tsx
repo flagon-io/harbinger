@@ -141,12 +141,17 @@ function Adds({ app }: { app: InstallableApp }) {
   return (
     <div className="flex flex-col gap-2 text-sm">
       {app.listing && <ListingFacts listing={app.listing} />}
-      {app.by_harbinger ? (
+      {app.by_harbinger && app.progress === "planned" ? (
         <p>
-          {app.progress === "planned" ? "It's planned" : "It's in development"}: installing it records it on the
-          workspace
+          It&apos;s planned: installing it records it on the workspace
           {app.configuration_version !== null && <>, with version {app.configuration_version} of its configuration</>},
           and what it does arrives as it&apos;s built. Nothing else changes yet.
+        </p>
+      ) : app.by_harbinger ? (
+        <p>
+          It&apos;s in development: installing it turns on its pages in the workspace now
+          {app.configuration_version !== null && <>, with version {app.configuration_version} of its configuration</>},
+          and more arrives as it&apos;s built.
         </p>
       ) : (
         <p>

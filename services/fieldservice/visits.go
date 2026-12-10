@@ -22,8 +22,9 @@ func (s *Service) registerVisits(api huma.API) {
 	write := auth.Workspace(scope.JobsWrite)
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "schedule-job", Method: http.MethodPut, Path: jobs + "/{jobId}/visit", Tags: tags,
-		Security: write,
-		Summary:  "Schedule or move a job's visit",
+		Extensions: httpapi.App(App),
+		Security:   write,
+		Summary:    "Schedule or move a job's visit",
 		Description: "Assigns the job to a technician (`resource_id`, a resource in Scheduling) and books its visit on " +
 			"their schedule from `start_at`, a local time in a zone, for `duration` seconds (left out: the job's " +
 			"services' usual times, or an hour). A job with a visit already has it moved: to another time, another " +
@@ -35,7 +36,8 @@ func (s *Service) registerVisits(api huma.API) {
 	}), s.scheduleJob)
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "unschedule-job", Method: http.MethodDelete, Path: jobs + "/{jobId}/visit", Tags: tags,
-		Security: write, DefaultStatus: http.StatusNoContent,
+		Extensions: httpapi.App(App),
+		Security:   write, DefaultStatus: http.StatusNoContent,
 		Summary: "Unschedule a job",
 		Description: "Cancels the job's visit, freeing the technician's time, and unassigns them: a scheduled job is " +
 			"`new` again. One in progress, done or cancelled is 409. Idempotent: a job with no visit is 204 too. " +

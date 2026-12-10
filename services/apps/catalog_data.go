@@ -38,6 +38,7 @@ var Official = Catalog{
 		{Slug: "projects", Tier: Installable, Area: "work", Name: "Projects", Summary: "Plans with owners, milestones and a finish line.", Status: Planned},
 		{Slug: "tasks", Tier: Core, Area: "work", Name: "Tasks", Summary: "Who's doing what, and by when.", Status: Planned},
 		{Slug: "scheduling", Tier: Foundation, Area: "work", Name: "Scheduling", Summary: "Calendars, appointments and jobs, assigned.", Status: Planned},
+		{Slug: "field-service", Tier: Installable, Area: "work", Name: "Field service", Summary: "Jobs at your customers' places, priced, booked and dispatched.", Status: InDevelopment},
 		{Slug: "time", Tier: Foundation, Area: "work", Name: "Time", Summary: "Hours against the work they went into, and timesheets approved.", Status: Planned},
 		{Slug: "employees", Tier: Foundation, Area: "people", Name: "Employees", Summary: "The people who work for the business: positions, managers and dates.", Status: Planned},
 		{Slug: "onboarding", Tier: Installable, Area: "people", Name: "Onboarding", Summary: "A new hire's first weeks, as a checklist.", Status: Planned},
