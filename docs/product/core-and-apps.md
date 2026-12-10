@@ -146,25 +146,36 @@ built ([Sequencing](#sequencing)).
 
 ### Foundation apps
 
-| App            | What it is                                                                                                            | Requires                     | Wave |
-| -------------- | --------------------------------------------------------------------------------------------------------------------- | ---------------------------- | ---- |
-| **Contacts**   | The people and organizations a business deals with: their places, identifiers and profiles, duplicates and merging.   | —                            | 1    |
-| **Catalog**    | What a business sells and buys: items and services, variants, units, prices and price lists.                          | —                            | 3    |
-| **Invoicing**  | Invoices, credit notes, payments through a payment provider, recurring billing, what's owed and paid.                 | Contacts, Catalog            | 3    |
-| **Scheduling** | Resources (people, rooms, equipment, vehicles), their availability, bookings and finding open slots.                  | —                            | 4    |
-| **Inventory**  | Stock at locations (a warehouse, a shelf, a vehicle), its movements, counts, lots and serial numbers.                 | Catalog                      | 5    |
-| **Time**       | Time worked against any record, timesheets and their approval, pay and bill rates.                                    | —                            | 4    |
-| **Agreements** | Recurring commitments to a customer: what's provided, how often and at what price, renewals and their terms.          | Contacts, Catalog, Invoicing | 5    |
-| **Employees**  | The people who work for the business, distinct from members: positions, managers, employment dates, documents.        | —                            | 5    |
-| **Inbox**      | Conversations from every channel, shared or personal, assigned and answered; members' mailboxes and calendars synced. | Contacts                     | 2    |
+| App            | What it is                                                                                                                                                                          | Requires                      | Wave |
+| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------- | ---- |
+| **Contacts**   | Everyone a business talks to, people and organizations, before or without any sale: places, identifiers, profiles, duplicates and merging.                                          | —                             | 1    |
+| **Customers**  | The commercial relationship: an account, usually an organization, with its billing details, payment methods, tax IDs, currency, terms and balance, and the contacts who act for it. | Contacts                      | 1    |
+| **Catalog**    | What a business sells and buys: items and services, variants, units, prices and price lists.                                                                                        | —                             | 3    |
+| **Invoicing**  | Invoices, credit notes, payments through a payment provider, recurring billing, what's owed and paid.                                                                               | Customers, Catalog            | 3    |
+| **Scheduling** | Resources (people, rooms, equipment, vehicles), their availability, bookings and finding open slots.                                                                                | —                             | 4    |
+| **Inventory**  | Stock at locations (a warehouse, a shelf, a vehicle), its movements, counts, lots and serial numbers.                                                                               | Catalog                       | 5    |
+| **Time**       | Time worked against any record, timesheets and their approval, pay and bill rates.                                                                                                  | —                             | 4    |
+| **Agreements** | Recurring commitments to a customer: what's provided, how often and at what price, renewals and their terms.                                                                        | Customers, Catalog, Invoicing | 5    |
+| **Employees**  | The people who work for the business, distinct from members: positions, managers, employment dates, documents.                                                                      | —                             | 5    |
+| **Inbox**      | Conversations from every channel, shared or personal, assigned and answered; members' mailboxes and calendars synced.                                                               | Contacts                      | 2    |
+
+**A customer can have many people, each with their own access.** A customer is an account, and the contacts on it
+hold roles there: its admin, who manages the rest; billing, who sees invoices and pays; authorized users, who place
+orders, open cases or approve work; and read-only. One contact may act for several customers (a bookkeeper for three
+clients), with a role on each. Customers owns the roles and who holds them; the core enforces them. A contact who
+signs in to the portal does so as one of the core's
+[external accounts](universal-capabilities.md#people-outside-the-workspace), and reaches only the records of the
+customers it holds a role on, as far as that role allows, checked by the same permissions as every other record. An
+app adds the roles its records need (Orders' buyer, Help desk's requester) through the registries, never a second
+access model.
 
 ### Sales
 
-| App           | What it is                                                                                             | Requires | Works with         | Wave |
-| ------------- | ------------------------------------------------------------------------------------------------------ | -------- | ------------------ | ---- |
-| **Sales**     | Deals in pipelines, forecasts, quotes and proposals, logging calls and meetings.                       | Contacts | Catalog, Invoicing | 1    |
-| **Outreach**  | Sequences of messages and tasks to people, stopped by a reply, under consent and frequency caps.       | Contacts | Sales, Inbox       | 3    |
-| **Contracts** | Drafting, approving and signing contracts, their obligations, renewal dates and the clauses they hold. | Contacts | Sales, Agreements  | 5    |
+| App           | What it is                                                                                             | Requires | Works with                    | Wave |
+| ------------- | ------------------------------------------------------------------------------------------------------ | -------- | ----------------------------- | ---- |
+| **Sales**     | Deals in pipelines, forecasts, quotes and proposals, logging calls and meetings.                       | Contacts | Customers, Catalog, Invoicing | 1    |
+| **Outreach**  | Sequences of messages and tasks to people, stopped by a reply, under consent and frequency caps.       | Contacts | Sales, Inbox                  | 3    |
+| **Contracts** | Drafting, approving and signing contracts, their obligations, renewal dates and the clauses they hold. | Contacts | Sales, Agreements             | 5    |
 
 ### Marketing
 
@@ -177,21 +188,21 @@ built ([Sequencing](#sequencing)).
 
 ### Service
 
-| App               | What it is                                                                                          | Requires                                 | Works with            | Wave |
-| ----------------- | --------------------------------------------------------------------------------------------------- | ---------------------------------------- | --------------------- | ---- |
-| **Help desk**     | Cases from every channel, queues, service levels, macros, for customers outside or teams inside.    | Contacts, Inbox                          | Knowledge, Surveys    | 2    |
-| **Knowledge**     | Articles for a team or the public: a help center on the portal, procedures and handbooks inside.    | —                                        | Help desk             | 2    |
-| **Surveys**       | Questions after an interaction or on a schedule, scores over time.                                  | —                                        | Help desk, Contacts   | 4    |
-| **Field service** | Work orders and visits, the dispatch board, routes, the screens people use on site, materials used. | Contacts, Scheduling, Catalog, Invoicing | Inventory, Agreements | 5    |
+| App               | What it is                                                                                          | Requires                                  | Works with                    | Wave |
+| ----------------- | --------------------------------------------------------------------------------------------------- | ----------------------------------------- | ----------------------------- | ---- |
+| **Help desk**     | Cases from every channel, queues, service levels, macros, for customers outside or teams inside.    | Contacts, Inbox                           | Customers, Knowledge, Surveys | 2    |
+| **Knowledge**     | Articles for a team or the public: a help center on the portal, procedures and handbooks inside.    | —                                         | Help desk                     | 2    |
+| **Surveys**       | Questions after an interaction or on a schedule, scores over time.                                  | —                                         | Help desk, Contacts           | 4    |
+| **Field service** | Work orders and visits, the dispatch board, routes, the screens people use on site, materials used. | Customers, Scheduling, Catalog, Invoicing | Inventory, Agreements         | 5    |
 
 ### Commerce
 
-| App               | What it is                                                                         | Requires                                | Wave |
-| ----------------- | ---------------------------------------------------------------------------------- | --------------------------------------- | ---- |
-| **Orders**        | Orders from any channel, fulfilment and shipments, returns.                        | Contacts, Catalog, Inventory, Invoicing | 5    |
-| **Storefront**    | An add-on to Orders: a shop on the workspace's domain, a cart and checkout.        | Orders, Sites                           | 6    |
-| **Point of sale** | An add-on to Orders: selling in person, on a phone or a counter, offline included. | Orders                                  | 6    |
-| **Memberships**   | People who join for a time: plans, renewals, benefits and check-ins.               | Contacts, Agreements                    | 6    |
+| App               | What it is                                                                         | Requires                                 | Wave |
+| ----------------- | ---------------------------------------------------------------------------------- | ---------------------------------------- | ---- |
+| **Orders**        | Orders from any channel, fulfilment and shipments, returns.                        | Customers, Catalog, Inventory, Invoicing | 5    |
+| **Storefront**    | An add-on to Orders: a shop on the workspace's domain, a cart and checkout.        | Orders, Sites                            | 6    |
+| **Point of sale** | An add-on to Orders: selling in person, on a phone or a counter, offline included. | Orders                                   | 6    |
+| **Memberships**   | People who join for a time: plans, renewals, benefits and check-ins.               | Contacts, Agreements                     | 6    |
 
 ### Operations and finance
 
@@ -200,7 +211,7 @@ built ([Sequencing](#sequencing)).
 | **Purchasing** | Suppliers' purchase orders, receiving, suppliers' bills and their approval.                   | Contacts, Catalog, Inventory | 5    |
 | **Production** | Making things: bills of materials, production orders, what's consumed and what's made.        | Catalog, Inventory           | 6    |
 | **Assets**     | Equipment and other things a business keeps up: where each is, its readings, its maintenance. | —                            | 5    |
-| **Rentals**    | Things or spaces let out for a time: availability, terms, schedules of charges, handover.     | Contacts, Agreements         | 6    |
+| **Rentals**    | Things or spaces let out for a time: availability, terms, schedules of charges, handover.     | Customers, Agreements        | 6    |
 | **Accounting** | The ledger: accounts, double entry, periods and closing, bank reconciliation.                 | Invoicing                    | 6    |
 | **Expenses**   | Claims with their receipts (read by an AI step), approval, reimbursement.                     | —                            | 4    |
 
@@ -279,19 +290,19 @@ when nothing requires it. Bundles are listed in the marketplace like any app, so
 Universal-capabilities' [archetypes](universal-capabilities.md#the-archetypes) become the first bundles, with others
 for the breadth Harbinger is for:
 
-| Bundle                    | For                                                 | Its apps                                                                              |
-| ------------------------- | --------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| **CRM**                   | Selling to customers, shaped to the business        | Contacts, Inbox, Sales                                                                |
-| **Marketing and sales**   | The CRM, with marketing that brings the leads       | Contacts, Inbox, Sales, Outreach, Campaigns, Sites                                    |
-| **Customer journeys**     | Reaching people across channels on what they do     | Contacts, Campaigns, Journeys                                                         |
-| **Service desk**          | Answering customers, or a team's internal requests  | Contacts, Inbox, Help desk, Knowledge, Surveys                                        |
-| **Field service**         | Work done at the customer's place, recurring or not | Contacts, Inbox, Catalog, Invoicing, Scheduling, Inventory, Agreements, Field service |
-| **Appointments**          | A business people book time with                    | Contacts, Inbox, Catalog, Invoicing, Scheduling, Appointments                         |
-| **Services and projects** | Selling time and delivering work                    | Contacts, Sales, Projects, Time, Invoicing                                            |
-| **Operations**            | Buying, holding, selling and accounting for goods   | Contacts, Catalog, Inventory, Invoicing, Orders, Purchasing, Accounting               |
-| **Shop**                  | Selling online and in person                        | Contacts, Catalog, Inventory, Invoicing, Orders, Storefront, Point of sale            |
-| **Placement**             | Filling openings from a pool of people              | Contacts, Inbox, Scheduling, Time, Invoicing, Recruiting, Placements                  |
-| **Team**                  | Running the people side of any business             | Employees, Time off, Shifts, Expenses, Knowledge                                      |
+| Bundle                    | For                                                 | Its apps                                                                                         |
+| ------------------------- | --------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| **CRM**                   | Selling to customers, shaped to the business        | Contacts, Customers, Inbox, Sales                                                                |
+| **Marketing and sales**   | The CRM, with marketing that brings the leads       | Contacts, Customers, Inbox, Sales, Outreach, Campaigns, Sites                                    |
+| **Customer journeys**     | Reaching people across channels on what they do     | Contacts, Campaigns, Journeys                                                                    |
+| **Service desk**          | Answering customers, or a team's internal requests  | Contacts, Inbox, Help desk, Knowledge, Surveys                                                   |
+| **Field service**         | Work done at the customer's place, recurring or not | Contacts, Customers, Inbox, Catalog, Invoicing, Scheduling, Inventory, Agreements, Field service |
+| **Appointments**          | A business people book time with                    | Contacts, Customers, Inbox, Catalog, Invoicing, Scheduling, Appointments                         |
+| **Services and projects** | Selling time and delivering work                    | Contacts, Customers, Sales, Projects, Time, Invoicing                                            |
+| **Operations**            | Buying, holding, selling and accounting for goods   | Contacts, Customers, Catalog, Inventory, Invoicing, Orders, Purchasing, Accounting               |
+| **Shop**                  | Selling online and in person                        | Contacts, Customers, Catalog, Inventory, Invoicing, Orders, Storefront, Point of sale            |
+| **Placement**             | Filling openings from a pool of people              | Contacts, Inbox, Scheduling, Time, Invoicing, Recruiting, Placements                             |
+| **Team**                  | Running the people side of any business             | Employees, Time off, Shifts, Expenses, Knowledge                                                 |
 
 A business that changes adds apps rather than moving to other software: a service desk that starts selling adds Sales;
 a shop that starts doing repairs adds Field service. That's what breadth means here.
@@ -329,7 +340,7 @@ first-party apps, the install screen, requirements and removal, ahead of install
 
 Then first-party apps in waves, each proving something about the core before the next leans on it:
 
-1. **Contacts and Sales: the CRM bundle.** The archetype that's most the core. If Sales is large, the core is too small.
+1. **Contacts, Customers and Sales: the CRM bundle.** The archetype that's most the core. If Sales is large, the core is too small.
 2. **Inbox, Help desk, Knowledge and Projects.** Messaging's first channel end to end, the portal's first pages, and
    **Projects built as a configured app**, proving the core can carry an app with no code.
 3. **Catalog, Invoicing, Campaigns, Outreach and Sites.** Money, documents, payments, consent at marketing volume, and
@@ -349,16 +360,18 @@ and hosted UI extensions in phase 3.
 
 The owner settled each of these on 2026-12-09; the page above is written to them.
 
-| Decision                                                                           | Decided                                                                                                                                                                                                | What would change it                                                                           |
-| ---------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------- |
-| What building blocks are called now                                                | **Foundation apps**: first-party apps that others require, installed with them.                                                                                                                        | A name that tests better with people setting up a workspace.                                   |
-| Are the people a business deals with core, or the Contacts app?                    | **An app**, a foundation app, in every bundle that needs it, so a workspace that only buys and stores stock never sees leads.                                                                          | Nearly every workspace ends up installing it: then it's core in all but name, so make it core. |
-| What a new workspace starts with                                                   | **The core only**, with an optional step offering bundles and "start from the core" as equals, nothing preselected.                                                                                    | Most new workspaces skip the step and leave without installing anything.                       |
-| Do first-party apps cost anything beyond usage?                                    | **No.** No price, seat or meter on any app; new costs become meters for everyone.                                                                                                                      | Never cheaply: it's what "no gated features" means.                                            |
-| May an app require another that isn't a foundation app?                            | **Only as an add-on to the app it extends** (Storefront on Orders). Peers integrate through the core and optional dependencies, never by requiring each other.                                         | Two peers keep needing each other: what they share should become a foundation app.             |
-| May third parties register their own scopes, events, objects and extension points? | **Yes**, under their app's slug, with hosted UI extensions in phase 3, so others can build on their apps.                                                                                              | A namespace abused in a way review can't catch.                                                |
-| Do first-party apps keep native pages?                                             | **Yes, the one lasting difference**: everyone's objects draw natively from their schemas; third parties' custom screens stay in sandboxed frames.                                                      | A framework that lets third-party screens run natively without trusting their code.            |
-| Do we run third parties' code?                                                     | **Later**, in one sandboxed runtime shared with a business's own code, so it's built once; until then, third parties run on their own servers.                                                         | Businesses asking that an app's data never leave Harbinger, or residency requiring it.         |
-| What we leave to the marketplace                                                   | **What's local or someone else's**: particular other systems, country-specific payroll, tax filing and electronic invoicing. We build the connector kinds, and one of each that every workspace needs. | A gap the marketplace doesn't fill, that many workspaces need.                                 |
-| What removing an app does to its data                                              | **Turns it off and keeps it** for the trash's window, exportable, then purges it.                                                                                                                      | A business needing data gone at once: a purge on request, as erasure already is.               |
-| Versions of first-party apps                                                       | **They track the platform**: one version, the binary's, forward-only migrations.                                                                                                                       | A first-party app changing in a way some workspaces must opt into.                             |
+| Decision                                                                           | Decided                                                                                                                                                                                                                                                                                                                                        | What would change it                                                                                               |
+| ---------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| What building blocks are called now                                                | **Foundation apps**: first-party apps that others require, installed with them.                                                                                                                                                                                                                                                                | A name that tests better with people setting up a workspace.                                                       |
+| Are the people a business deals with core, or the Contacts app?                    | **An app**, a foundation app, in every bundle that needs it, so a workspace that only buys and stores stock never sees leads.                                                                                                                                                                                                                  | Nearly every workspace ends up installing it: then it's core in all but name, so make it core.                     |
+| Are contacts and customers one thing?                                              | **No: two foundation apps.** A contact is anyone the business talks to (the Inbox, Campaigns, a lead); a customer is the commercial relationship that's billed, usually an organization, with its contacts. Apps that sell, bill or serve under terms require Customers; apps that only talk require Contacts. Suppliers are Purchasing's own. | Most workspaces using one never use the other: then fold them back together.                                       |
+| How do several people act for one customer?                                        | **Roles on the customer**: admin, billing, authorized user, read-only, and apps' own, held by its contacts, one contact on several customers if need be. The portal signs them in as the core's external accounts and the core's permissions enforce the roles.                                                                                | A customer needing its own hierarchy (divisions, sites, cost centres): then customers nest, still under one model. |
+| What a new workspace starts with                                                   | **The core only**, with an optional step offering bundles and "start from the core" as equals, nothing preselected.                                                                                                                                                                                                                            | Most new workspaces skip the step and leave without installing anything.                                           |
+| Do first-party apps cost anything beyond usage?                                    | **No.** No price, seat or meter on any app; new costs become meters for everyone.                                                                                                                                                                                                                                                              | Never cheaply: it's what "no gated features" means.                                                                |
+| May an app require another that isn't a foundation app?                            | **Only as an add-on to the app it extends** (Storefront on Orders). Peers integrate through the core and optional dependencies, never by requiring each other.                                                                                                                                                                                 | Two peers keep needing each other: what they share should become a foundation app.                                 |
+| May third parties register their own scopes, events, objects and extension points? | **Yes**, under their app's slug, with hosted UI extensions in phase 3, so others can build on their apps.                                                                                                                                                                                                                                      | A namespace abused in a way review can't catch.                                                                    |
+| Do first-party apps keep native pages?                                             | **Yes, the one lasting difference**: everyone's objects draw natively from their schemas; third parties' custom screens stay in sandboxed frames.                                                                                                                                                                                              | A framework that lets third-party screens run natively without trusting their code.                                |
+| Do we run third parties' code?                                                     | **Later**, in one sandboxed runtime shared with a business's own code, so it's built once; until then, third parties run on their own servers.                                                                                                                                                                                                 | Businesses asking that an app's data never leave Harbinger, or residency requiring it.                             |
+| What we leave to the marketplace                                                   | **What's local or someone else's**: particular other systems, country-specific payroll, tax filing and electronic invoicing. We build the connector kinds, and one of each that every workspace needs.                                                                                                                                         | A gap the marketplace doesn't fill, that many workspaces need.                                                     |
+| What removing an app does to its data                                              | **Turns it off and keeps it** for the trash's window, exportable, then purges it.                                                                                                                                                                                                                                                              | A business needing data gone at once: a purge on request, as erasure already is.                                   |
+| Versions of first-party apps                                                       | **They track the platform**: one version, the binary's, forward-only migrations.                                                                                                                                                                                                                                                               | A first-party app changing in a way some workspaces must opt into.                                                 |
