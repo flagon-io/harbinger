@@ -3,10 +3,8 @@ package tenants
 import (
 	"context"
 	"crypto/rand"
-	"crypto/subtle"
 	"encoding/base32"
 	"errors"
-	"net"
 	"net/http"
 	"regexp"
 	"strings"
@@ -16,6 +14,8 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgtype"
+	"golang.org/x/net/idna"
 
 	"github.com/flagon-io/harbinger/internal/auth"
 	"github.com/flagon-io/harbinger/internal/database"
@@ -25,29 +25,18 @@ import (
 	"github.com/flagon-io/harbinger/services/tenants/internal/store"
 )
 
-// A workspace's verified domains (docs/engineering/workspaces.md#verified-domains): an owner adds a domain, publishes
-// the TXT record it's given, and verifies it, which looks the record up in DNS. A domain is verified by one workspace
-// at a time (tenants.claimed_domains). A verified domain lets the workspace invite addresses at it without the 5-a-day
-// limit on an address, and is what single sign-on will be required of.
-
-// Resolver looks up the TXT records at a name: DNS in production (a *net.Resolver), a fake in tests.
-type Resolver interface {
-	LookupTXT(ctx context.Context, name string) ([]string, error)
-}
-
-// WithResolver returns the service looking domains' records up with r. Without it, it asks DNS, as the host resolves.
-func (s *Service) WithResolver(r Resolver) *Service {
-	s.resolver = r
-	return s
-}
+// A workspace's verified domains (docs/engineering/single-sign-on.md#verified-domains): an owner adds a domain,
+// publishes the TXT record it's given, and verifies it, which looks the record up in DNS. A verified domain covers its
+// subtree, and is claimed from every other workspace: no other may verify it, a domain under it or one above it
+// (tenants.claimed_domains, by its trigger). It's checked again every day (domainchecks.go), and one whose record
+// is gone stops being verified. Addresses at it, or under it, are invited without the 5-a-day limit on an address,
+// and single sign-on is for them.
 
 const (
 	// ChallengePrefix is the label the TXT record that proves a domain is published under: _harbinger-challenge.<domain>.
 	ChallengePrefix = "_harbinger-challenge."
 	// maxDomains is how many domains a workspace may have, verified or not.
 	maxDomains = 100
-	// lookupTimeout bounds a verification's DNS lookup: a slow or unanswering name server is an answer, not a hang.
-	lookupTimeout = 5 * time.Second
 )
 
 func (s *Service) registerDomains(api huma.API, tags []string) {
@@ -56,8 +45,9 @@ func (s *Service) registerDomains(api huma.API, tags []string) {
 		Method: http.MethodGet, Path: "/workspaces/{workspaceId}/domains", Tags: tags,
 		Summary: "List a workspace's domains",
 		Description: "The domains the workspace has added, verified or not, by name, for its owners and admins: each " +
-			"with the TXT record that proves it. A page at a time: `limit` of them (25 unless it says, 100 at most), " +
-			"and, when there are more, the next page's URL in `Link` (rel=\"next\").",
+			"with the TXT record that proves it, and, for a verified domain whose record checks no longer find, since " +
+			"when (`failing_since`). A page at a time: `limit` of them (25 unless it says, 100 at most), and, when " +
+			"there are more, the next page's URL in `Link` (rel=\"next\").",
 	}, s.listDomains)
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "create-workspace-domain", Security: auth.SessionOnly(),
@@ -65,21 +55,24 @@ func (s *Service) registerDomains(api huma.API, tags []string) {
 		DefaultStatus: http.StatusCreated,
 		Summary:       "Add a domain",
 		Description: "Adds a domain to the workspace, unverified, for its owners: publish the TXT record in the " +
-			"answer (`record`) at the domain's DNS, then verify it. A domain is written as DNS has it, lowercase " +
-			"ASCII, an internationalized one in its xn-- form. Any number of workspaces may add a domain, each with " +
-			"its own record; one at a time may verify it. A workspace has up to 100. Send an `Idempotency-Key` to " +
-			"retry safely.",
+			"answer (`record`) at the domain's DNS, then verify it. Write it as people do, an internationalized one " +
+			"in Unicode or in its xn-- form: it's kept as DNS has it (`domain`), and shown as people write it " +
+			"(`unicode`). Any number of workspaces may add a domain, each with its own record; one at a time may " +
+			"verify it. A workspace has up to 100. Send an `Idempotency-Key` to retry safely.",
 	}), s.createDomain)
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "create-workspace-domain-verification", Security: auth.SessionOnly(),
 		Method: http.MethodPost, Path: "/workspaces/{workspaceId}/domains/{domainId}/verifications", Tags: tags,
 		DefaultStatus: http.StatusOK,
 		Summary:       "Verify a domain",
-		Description: "Looks the domain's TXT record up in DNS, for its owners: found, the domain is verified, and " +
-			"answered with `verified_at` set. Not found is 422, saying so: DNS can take a while to show a new record, " +
-			"so try again later. DNS that doesn't answer is 503. A domain another workspace has verified is 409, " +
-			"once this workspace's record is found: it's verified by one at a time. A verified domain answers as it " +
-			"is. Send an `Idempotency-Key` to retry safely.",
+		Description: "Looks the domain's TXT record up in DNS, for its owners: found, the domain is verified, with " +
+			"every domain under it, and answered with `verified_at` set; it's checked again every day from then on. " +
+			"Not found is 422, saying so: DNS can take a while to show a new record, so try again later. DNS that " +
+			"doesn't answer is 503. Another workspace's verified domain that is this one, is under it or is above it " +
+			"has its own record looked up at once: gone, it stops being that workspace's and this one is verified; " +
+			"still there, 409, since a domain is verified by one workspace at a time. Only once this workspace's own " +
+			"record is found is any of that said. A verified domain answers as it is. Send an `Idempotency-Key` to " +
+			"retry safely.",
 	}), s.verifyDomain)
 	huma.Register(api, huma.Operation{
 		OperationID: "delete-workspace-domain", Security: auth.SessionOnly(),
@@ -93,11 +86,14 @@ func (s *Service) registerDomains(api huma.API, tags []string) {
 
 // Domain is one of a workspace's domains, as the API shows it.
 type Domain struct {
-	ID         string     `json:"id" format:"uuid" doc:"The domain's ID, a UUIDv7." example:"019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9b"`
-	Domain     string     `json:"domain" doc:"The domain, lowercase ASCII." example:"example.com"`
-	VerifiedAt *time.Time `json:"verified_at" nullable:"true" doc:"When its record was found, in UTC; null until it is." example:"2026-12-08T09:30:00Z"`
-	Record     DNSRecord  `json:"record" doc:"The DNS record that proves it: keep it published."`
-	CreatedAt  time.Time  `json:"created_at" doc:"When it was added, in UTC." example:"2026-12-08T09:30:00Z"`
+	ID           string     `json:"id" format:"uuid" doc:"The domain's ID, a UUIDv7." example:"019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9b"`
+	Domain       string     `json:"domain" doc:"The domain as DNS has it: lowercase ASCII, an internationalized one in its xn-- form." example:"xn--bcher-kva.example"`
+	Unicode      string     `json:"unicode" doc:"The domain as people write it: an internationalized one in Unicode." example:"bücher.example"`
+	VerifiedAt   *time.Time `json:"verified_at" nullable:"true" doc:"When its record was found, in UTC; null until it is, and once it stops being verified." example:"2026-12-08T09:30:00Z"`
+	CheckedAt    *time.Time `json:"checked_at" nullable:"true" doc:"When its record was last looked for, in UTC." example:"2026-12-09T03:12:00Z"`
+	FailingSince *time.Time `json:"failing_since" nullable:"true" doc:"Verified, but its record not found by every check since then, in UTC: it stops being verified 72 hours after, if it's still gone. Null while checks find it." example:"2026-12-09T03:12:00Z"`
+	Record       DNSRecord  `json:"record" doc:"The DNS record that proves it: keep it published."`
+	CreatedAt    time.Time  `json:"created_at" doc:"When it was added, in UTC." example:"2026-12-08T09:30:00Z"`
 }
 
 // DNSRecord is the record a workspace publishes to prove a domain.
@@ -120,7 +116,7 @@ type listDomainsOutput struct {
 type createDomainInput struct {
 	httpapi.InWorkspace
 	Body struct {
-		Domain string `json:"domain" minLength:"4" maxLength:"253" doc:"The domain: lowercase ASCII, an internationalized one in its xn-- form. Case and a trailing dot don't matter." example:"example.com"`
+		Domain string `json:"domain" minLength:"3" maxLength:"253" doc:"The domain, as people write it: in Unicode, or its xn-- form. Case and a trailing dot don't matter." example:"example.com"`
 	}
 }
 
@@ -142,6 +138,10 @@ var (
 	domainName = regexp.MustCompile(`^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]([a-z0-9-]{0,61}[a-z0-9])?$`)
 	// tokens are 20 random bytes in lowercase base32: 32 characters, nothing a TXT record or a person mangles.
 	tokens = base32.NewEncoding("abcdefghijklmnopqrstuvwxyz234567").WithPadding(base32.NoPadding)
+	// lookupProfile maps a domain as a browser does before looking it up (case, width, Unicode's compatibility
+	// forms) and checks each label as IDNA 2008 and its letters-digits-hyphens rule have it.
+	lookupProfile = idna.New(idna.MapForLookup(), idna.BidiRule(), idna.ValidateLabels(true), idna.StrictDomainName(true),
+		idna.VerifyDNSLength(true), idna.Transitional(false))
 )
 
 // domainsCaller is the caller of a domain operation, with their membership: any owner or admin sees the domains
@@ -160,23 +160,42 @@ func domainsCaller(ctx context.Context, change bool) (uuid.UUID, auth.Membership
 	return user, m, nil
 }
 
-// normalDomain is a domain as it's kept: trimmed, lowercase, without a trailing dot; or ok false if it isn't one.
-func normalDomain(raw string) (string, bool) {
-	d := strings.TrimSuffix(strings.ToLower(strings.TrimSpace(raw)), ".")
-	if len(d) < 4 || len(d) > 253 || !domainName.MatchString(d) {
+// NormalDomain is a domain as it's kept, its A-label form: trimmed, without a trailing dot, mapped and checked as
+// IDNA 2008 has it for looking a name up (so Unicode becomes xn--), lowercase; or ok false if it isn't one, of at least
+// two labels, its last not a number.
+func NormalDomain(raw string) (string, bool) {
+	d := strings.TrimSuffix(strings.TrimSpace(raw), ".")
+	a, err := lookupProfile.ToASCII(d)
+	if err != nil {
 		return "", false
 	}
-	return d, true
+	a = strings.ToLower(a)
+	if len(a) < 4 || len(a) > 253 || !domainName.MatchString(a) {
+		return "", false
+	}
+	return a, true
+}
+
+// unicodeDomain is a kept domain as people write it: its Unicode form, or itself where that can't be had.
+func unicodeDomain(d string) string {
+	if u, err := idna.Display.ToUnicode(d); err == nil {
+		return u
+	}
+	return d
+}
+
+func utc(t pgtype.Timestamptz) *time.Time {
+	if !t.Valid {
+		return nil
+	}
+	at := t.Time.UTC()
+	return &at
 }
 
 func toDomain(r store.TenantsDomain) Domain {
-	d := Domain{ID: r.ID.String(), Domain: r.Domain, CreatedAt: r.CreatedAt.UTC(),
+	return Domain{ID: r.ID.String(), Domain: r.Domain, Unicode: unicodeDomain(r.Domain), CreatedAt: r.CreatedAt.UTC(),
+		VerifiedAt: utc(r.VerifiedAt), CheckedAt: utc(r.CheckedAt), FailingSince: utc(r.FailingSince),
 		Record: DNSRecord{Type: "TXT", Name: ChallengePrefix + r.Domain, Value: r.Token}}
-	if r.VerifiedAt.Valid {
-		at := r.VerifiedAt.Time.UTC()
-		d.VerifiedAt = &at
-	}
-	return d
 }
 
 func (s *Service) listDomains(ctx context.Context, in *listDomainsInput) (*listDomainsOutput, error) {
@@ -215,9 +234,9 @@ func (s *Service) createDomain(ctx context.Context, in *createDomainInput) (*dom
 	if err != nil {
 		return nil, err
 	}
-	domain, ok := normalDomain(in.Body.Domain)
+	domain, ok := NormalDomain(in.Body.Domain)
 	if !ok {
-		return nil, invalid("body.domain", "isn't a domain: write it as DNS has it, such as example.com")
+		return nil, invalid("body.domain", "isn't a domain: write it as your addresses end, such as example.com")
 	}
 	token := tokens.EncodeToString(randomBytes())
 	var row store.TenantsDomain
@@ -257,6 +276,13 @@ func randomBytes() []byte {
 	return b
 }
 
+// claimTaken reports whether err is Postgres refusing a claim: the domain itself, or one above or below it, is
+// verified by another workspace.
+func claimTaken(err error) bool {
+	pgErr, ok := errors.AsType[*pgconn.PgError](err)
+	return ok && (pgErr.ConstraintName == "claimed_domains_pkey" || pgErr.ConstraintName == "claimed_domains_overlap")
+}
+
 func (s *Service) verifyDomain(ctx context.Context, in *DomainPath) (*domainOutput, error) {
 	user, m, err := domainsCaller(ctx, true)
 	if err != nil {
@@ -266,7 +292,7 @@ func (s *Service) verifyDomain(ctx context.Context, in *DomainPath) (*domainOutp
 	if err != nil {
 		return nil, errNoDomain
 	}
-	// The domain as it stands, outside any transaction: the lookup below may take seconds, and holds nothing open.
+	// The domain as it stands, outside any transaction: the lookups below may take seconds, and hold nothing open.
 	var row store.TenantsDomain
 	err = database.InTenant(ctx, s.pool, m.Workspace, func(tx pgx.Tx) (err error) {
 		row, err = store.New(tx).Domain(ctx, id)
@@ -279,33 +305,34 @@ func (s *Service) verifyDomain(ctx context.Context, in *DomainPath) (*domainOutp
 		return nil, err
 	}
 	if !row.VerifiedAt.Valid {
-		if err := s.lookUp(ctx, row); err != nil {
-			return nil, err
+		if found, err := s.recordFound(ctx, row.Domain, row.Token); err != nil {
+			return nil, errDNSDown(row.Domain)
+		} else if !found {
+			return nil, huma.Error422UnprocessableEntity("The record isn't there yet: publish a TXT record named " +
+				ChallengePrefix + row.Domain + " with the value given, then try again. DNS can take a while to show " +
+				"a new record.")
 		}
 	}
-	err = database.InTenant(ctx, s.pool, m.Workspace, func(tx pgx.Tx) (err error) {
-		if err := idempotency.Claim(ctx, tx); err != nil {
-			return err
+	// Claimed, or, where another workspace's claim overlaps it, that workspace's record checked at once: gone, the
+	// claim is this one's, on a second try.
+	for try := 0; ; try++ {
+		err = s.claim(ctx, user, m.Workspace, id, &row)
+		if !claimTaken(err) {
+			break
 		}
-		q := store.New(tx)
-		if row, err = q.Domain(ctx, id); err != nil {
-			return err // removed meanwhile
+		if try > 0 {
+			return nil, errClaimed(row.Domain)
 		}
-		if row.VerifiedAt.Valid {
-			return nil // verified already, perhaps meanwhile: answered as it is
+		freed, err := s.takeOver(ctx, m.Workspace, row.Domain)
+		if err != nil {
+			return nil, errDNSDown(row.Domain)
 		}
-		if row, err = q.VerifyDomain(ctx, id); err != nil {
-			return err
+		if !freed {
+			return nil, errClaimed(row.Domain)
 		}
-		return record(ctx, tx, m.Workspace, securitylog.Event{Action: securitylog.DomainVerified, User: user,
-			Subjects: map[string]uuid.UUID{"domain_id": row.ID}})
-	})
+	}
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, errNoDomain
-	}
-	if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok && pgErr.ConstraintName == "claimed_domains_pkey" {
-		return nil, huma.Error409Conflict("Another workspace has verified " + row.Domain + ": a domain is verified " +
-			"by one workspace at a time, so it has to be removed there before this one can verify it.")
 	}
 	if err != nil {
 		return nil, err
@@ -313,31 +340,44 @@ func (s *Service) verifyDomain(ctx context.Context, in *DomainPath) (*domainOutp
 	return &domainOutput{Body: toDomain(row)}, nil
 }
 
-// lookUp finds the domain's record in DNS, holding its token, within lookupTimeout: nil when it's there, 422 when it
-// isn't, and 503 when DNS doesn't answer.
-func (s *Service) lookUp(ctx context.Context, d store.TenantsDomain) error {
-	ctx, cancel := context.WithTimeout(ctx, lookupTimeout)
-	defer cancel()
-	resolver := s.resolver
-	if resolver == nil {
-		resolver = net.DefaultResolver
-	}
-	values, err := resolver.LookupTXT(ctx, ChallengePrefix+d.Domain)
-	if dnsErr, ok := errors.AsType[*net.DNSError](err); ok && dnsErr.IsNotFound {
-		err, values = nil, nil // no such name, or no TXT at it: not found, below
-	}
-	if err != nil {
-		return huma.Error503ServiceUnavailable("DNS didn't answer for " + d.Domain + " just now. Try again in a " +
-			"minute.")
-	}
-	for _, v := range values {
-		if subtle.ConstantTimeCompare([]byte(strings.TrimSpace(v)), []byte(d.Token)) == 1 {
-			return nil
+func errClaimed(domain string) error {
+	return huma.Error409Conflict("Another workspace has verified " + unicodeDomain(domain) + ", a domain it's " +
+		"under, or one under it, and its record is still published: a domain is verified by one workspace at a " +
+		"time, so it has to be removed there before this one can verify it.")
+}
+
+func errDNSDown(domain string) error {
+	return huma.Error503ServiceUnavailable("DNS didn't answer for " + unicodeDomain(domain) + " just now. Try again " +
+		"in a minute.")
+}
+
+// claim verifies the domain with this ID in the workspace, and schedules its checks, unless it's verified already:
+// row becomes it as it is. A claim another workspace's overlaps is Postgres's refusal (claimTaken).
+func (s *Service) claim(ctx context.Context, user, workspace, id uuid.UUID, row *store.TenantsDomain) error {
+	return database.InTenant(ctx, s.pool, workspace, func(tx pgx.Tx) (err error) {
+		if err := idempotency.Claim(ctx, tx); err != nil {
+			return err
 		}
-	}
-	return huma.Error422UnprocessableEntity("The record isn't there yet: publish a TXT record named " +
-		ChallengePrefix + d.Domain + " with the value given, then try again. DNS can take a while to show a new " +
-		"record.")
+		q := store.New(tx)
+		current, err := q.Domain(ctx, id)
+		if err != nil {
+			return err // removed meanwhile
+		}
+		*row = current
+		if current.VerifiedAt.Valid {
+			return nil // verified already, perhaps meanwhile: answered as it is
+		}
+		verified, err := q.VerifyDomain(ctx, id)
+		if err != nil {
+			return err
+		}
+		*row = verified
+		if err := scheduleCheck(ctx, tx, workspace, id); err != nil {
+			return err
+		}
+		return record(ctx, tx, workspace, securitylog.Event{Action: securitylog.DomainVerified, User: user,
+			Subjects: map[string]uuid.UUID{"domain_id": row.ID}})
+	})
 }
 
 func (s *Service) deleteDomain(ctx context.Context, in *DomainPath) (*struct{}, error) {
@@ -356,6 +396,9 @@ func (s *Service) deleteDomain(ctx context.Context, in *DomainPath) (*struct{}, 
 		} else if n == 0 {
 			return errNoDomain
 		}
+		if err := queue.Cancel(ctx, tx, domainCheck, id.String()); err != nil {
+			return err
+		}
 		return record(ctx, tx, m.Workspace, securitylog.Event{Action: securitylog.DomainRemoved, User: user,
 			Subjects: map[string]uuid.UUID{"domain_id": id}})
 	})
@@ -365,14 +408,13 @@ func (s *Service) deleteDomain(ctx context.Context, in *DomainPath) (*struct{}, 
 	return nil, nil
 }
 
-// atVerifiedDomain reports whether the workspace has verified the domain address is at: exactly that domain, not one
-// it's under.
+// atVerifiedDomain reports whether address is at a domain the workspace has verified, or one under it.
 func (s *Service) atVerifiedDomain(ctx context.Context, workspace uuid.UUID, address string) (bool, error) {
 	_, after, found := strings.CutLast(address, "@")
 	if !found {
 		return false, nil
 	}
-	domain, ok := normalDomain(after)
+	domain, ok := NormalDomain(after)
 	if !ok {
 		return false, nil
 	}

@@ -35,6 +35,7 @@ import (
 	"os"
 	"os/signal"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 	"uuid"
@@ -216,11 +217,25 @@ func run(ctx context.Context, log *slog.Logger, cfg config.Config, in config.Int
 		defer close(working)
 		p.webhooks.Work(ctx)
 	}()
+	// Each service's background work (its job runner, over its own queue), on every machine: it stops claiming once
+	// the server stops, and drains what's running beside the server's own draining.
+	var background sync.WaitGroup
+	for _, svc := range services {
+		if b, ok := svc.(service.Background); ok {
+			background.Go(func() {
+				if err := b.Background(ctx); err != nil {
+					log.ErrorContext(ctx, "a service's background work stopped", "service", svc.Name(),
+						"error", err.Error())
+				}
+			})
+		}
+	}
 	// New builds the handler, and each request it serves brings its own context.
 	h := server.New(log, cfg, p.edge(), services...).ReportTo(tracker) //nolint:contextcheck // ctx isn't a request's
 	err := server.Run(ctx, log, cfg.Addr(), h)
 	cancel()
 	<-working
+	background.Wait()
 	if ierr := <-internalErr; err == nil {
 		err = ierr
 	}
@@ -231,10 +246,13 @@ func run(ctx context.Context, log *slog.Logger, cfg config.Config, in config.Int
 func hosted() []service.Service { return newPlatform(nil, nil, identity.PwnedPasswords{}).services() }
 
 // sources are the migrations `harbinger migrate` applies: the platform's own (the rate limit's counts and the
-// security log), then each hosted service's.
+// security log), then each hosted service's, after the platform components it keeps in its schema (its job queue).
 func sources() []migrate.Source {
 	srcs := []migrate.Source{ratelimit.Source(), securitylog.Source()}
 	for _, svc := range hosted() {
+		if c, ok := svc.(service.Components); ok {
+			srcs = append(srcs, c.Components()...)
+		}
 		if m := svc.Migrations(); m != nil {
 			srcs = append(srcs, migrate.Source{Schema: svc.Name(), FS: m})
 		}

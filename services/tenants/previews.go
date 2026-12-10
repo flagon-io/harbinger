@@ -27,7 +27,17 @@ func (s *Service) EmailPreviews() []mail.Preview {
 			InvitationID: sampleInvitation, Workspace: sampleWorkspace, Role: role, Inviter: inviter,
 			ExpiresAt: sampleExpires})
 	}
+	domain := func(until time.Time) mail.Message {
+		return domainMessage(mail.PreviewLayout, DomainEmail{To: sampleInvitee, Workspace: sampleWorkspace,
+			Slug: "acme-supply", Domain: "acme.example", Until: until})
+	}
 	return []mail.Preview{
+		{ID: "domain-failing", Name: "A verified domain's record is gone", Message: domain(sampleExpires),
+			Description: "Sent to a workspace's owners when a check first doesn't find a verified domain's record: " +
+				"it stops being verified 72 hours later if it's still gone."},
+		{ID: "domain-unverified", Name: "A domain is no longer verified", Message: domain(time.Time{}),
+			Description: "Sent to a workspace's owners when a verified domain stops being verified: its record gone " +
+				"for 72 hours, or another workspace proving the domain while it was gone."},
 		{ID: "invitation", Name: "Invitation", Message: invitation(sampleInviter, auth.RoleMember),
 			Description: "Sent to the person invited to a workspace, by address or by account, and again each time " +
 				"it's resent (POST /workspaces/{workspaceId}/invitations)."},

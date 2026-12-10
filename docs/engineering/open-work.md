@@ -104,8 +104,7 @@ in identity (PKCE, state, nonce, the ID token's checks, the address at a verifie
 recording that they came through it, the edge asking for one where it's required, testing before requiring, and
 owners' recovery codes. Its tests run the whole flow against a fake provider in Go, with two workspaces.
 
-**Waits on:** [its decisions](single-sign-on.md#decisions-it-waits-on), encryption at rest first: there's nowhere to
-keep a client secret yet.
+**Waits on:** nothing: [its decisions](single-sign-on.md#decided) are made.
 
 ### Joining at a verified domain
 
@@ -115,15 +114,14 @@ single sign-on, an account made on the provider's word for someone without one.
 
 **Waits on:** nothing but the owner's call on whether it's on by default.
 
-### Checking verified domains again
+### Webhook delivery on the job runner
 
-A verified domain stays verified while its record is gone ([verified domains](single-sign-on.md#verified-domains)).
-Check each again now and then (a job, once there's somewhere to run one), marking it unverified after its record has
-been gone for a while, with its owners emailed first; and let a workspace whose record is found take a domain from
-one whose record is gone, at verification. The second needs a way to find the holder: `claimed_domains` deliberately
-says only the domain.
+Webhook delivery polls its own table for deliveries due. Move it onto [the job runner](architecture.md#background-jobs):
+a delivery is a one-off job (`webhooks.deliver`, its payload the delivery's ID, keyed by it) in the webhooks service's
+own queue (`webhooks.jobs`), enqueued in the transaction that records the delivery. The runner's leases, backoff,
+pacing and draining replace the poller's, and a delivery out of attempts is kept failed for an operator to see.
 
-**Waits on:** somewhere to run periodic jobs.
+**Waits on:** webhook delivery's poller landing.
 
 ### SAML and directory sync
 

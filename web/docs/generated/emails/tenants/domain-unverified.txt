@@ -1,0 +1,8 @@
+The TXT record that proves Acme Supply owns acme.example is gone from its DNS, so it's no longer one of the workspace's verified domains, and another workspace may verify it.
+
+See your domains: https://app.useharbinger.com/acme-supply/settings/domains
+
+To verify it again, publish its record and verify it from your domains.
+
+-- 
+You got this email because you're an owner of Acme Supply on Harbinger.

@@ -13,12 +13,14 @@ import (
 	"uuid"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/flagon-io/harbinger/internal/auth"
 	"github.com/flagon-io/harbinger/internal/config"
 	"github.com/flagon-io/harbinger/internal/credential"
 	"github.com/flagon-io/harbinger/internal/database"
 	"github.com/flagon-io/harbinger/internal/databasetest"
+	"github.com/flagon-io/harbinger/internal/jobs"
 	"github.com/flagon-io/harbinger/internal/migrate"
 	"github.com/flagon-io/harbinger/internal/scope"
 	"github.com/flagon-io/harbinger/internal/securitylog"
@@ -43,20 +45,22 @@ func (sessions) Authenticate(_ context.Context, token string) (auth.Principal, e
 }
 
 type api struct {
-	t   *testing.T
-	h   http.Handler
-	svc *tenants.Service
-	db  database.Beginner
+	t    *testing.T
+	h    http.Handler
+	svc  *tenants.Service
+	db   database.Beginner
+	pool *pgxpool.Pool
 }
 
 func newAPI(t *testing.T) *api {
 	t.Helper()
-	pool := databasetest.Open(t, migrate.Source{Schema: tenants.Name, FS: tenants.New(nil).Migrations()},
-		securitylog.Source()) // the workspace events it writes
+	// Its job queue, its own tables, and the workspace events it writes.
+	pool := databasetest.Open(t, jobs.Migrations(tenants.Name),
+		migrate.Source{Schema: tenants.Name, FS: tenants.New(nil).Migrations()}, securitylog.Source())
 	svc := tenants.New(pool)
 	log := slog.New(slog.DiscardHandler)
 	h := server.New(log, config.Config{Env: config.EnvTest}, server.Edge{Credentials: sessions{}, Workspaces: svc}, svc)
-	return &api{t: t, h: h, svc: svc, db: pool}
+	return &api{t: t, h: h, svc: svc, db: pool, pool: pool}
 }
 
 // do sends a request as user, or signed out when user is the nil UUID.

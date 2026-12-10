@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"io/fs"
 	"log/slog"
+	"slices"
 	"strings"
 	"time"
 
@@ -63,10 +64,23 @@ func connect(ctx context.Context, log *slog.Logger, cfg *pgx.ConnConfig,
 	}
 }
 
-// Source is one service's migrations.
+// Source is one service's migrations, or a platform component's in a service's schema.
 type Source struct {
 	Schema string // the service's schema, named after it
 	FS     fs.FS  // its migrations, goose SQL files at the root
+	// Component names a platform package's tables that each service keeps in its own schema (internal/jobs' queue),
+	// empty for the service's own migrations. A component's migrations name their tables unqualified: they run with
+	// the schema as the search path, and are recorded apart (<schema>.goose_<component>_version), so the same files
+	// make the same tables in every schema that has them, each with its own history.
+	Component string
+}
+
+// table is where the source's history is kept.
+func (s Source) table() string {
+	if s.Component == "" {
+		return s.Schema + ".goose_db_version"
+	}
+	return s.Schema + ".goose_" + s.Component + "_version"
 }
 
 // Up applies every source's pending migrations, in order, as the owner role at ownerURL. It then refuses to report
@@ -92,10 +106,26 @@ func Up(ctx context.Context, log *slog.Logger, ownerURL string, sources []Source
 	defer func() { _ = db.Close() }()
 	schemas := make([]string, 0, len(sources))
 	for _, src := range sources {
-		if err := up(ctx, log, db, src); err != nil {
+		on := db
+		if src.Component != "" {
+			// A component's unqualified names are the schema's: its own connections, with the schema as their path.
+			c := cfg.Copy()
+			c.RuntimeParams["search_path"] = src.Schema
+			on = stdlib.OpenDB(*c)
+		}
+		err := up(ctx, log, on, src)
+		if on != db {
+			_ = on.Close()
+		}
+		if err != nil {
+			if src.Component != "" {
+				return fmt.Errorf("%s's %s: %w", src.Schema, src.Component, err)
+			}
 			return fmt.Errorf("%s: %w", src.Schema, err)
 		}
-		schemas = append(schemas, src.Schema)
+		if !slices.Contains(schemas, src.Schema) {
+			schemas = append(schemas, src.Schema)
+		}
 	}
 
 	open, err := hdb.UnprotectedTables(ctx, conn, schemas)
@@ -148,14 +178,14 @@ func up(ctx context.Context, log *slog.Logger, db *sql.DB, src Source) error {
 		return err
 	}
 	p, err := goose.NewProvider(goose.DialectPostgres, db, src.FS,
-		goose.WithTableName(src.Schema+".goose_db_version"),
+		goose.WithTableName(src.table()),
 		goose.WithSessionLocker(locker), goose.WithDisableGlobalRegistry(true))
 	if err != nil {
 		return err
 	}
 	results, err := p.Up(ctx)
 	for _, r := range results {
-		log.InfoContext(ctx, "migrated", "schema", src.Schema, "migration", r.Source.Path,
+		log.InfoContext(ctx, "migrated", "schema", src.Schema, "component", src.Component, "migration", r.Source.Path,
 			"duration_ms", r.Duration.Milliseconds())
 	}
 	return err

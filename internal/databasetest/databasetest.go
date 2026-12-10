@@ -81,7 +81,7 @@ var (
 func migrateOnce(ctx context.Context, sources []migrate.Source) error {
 	schemas := make([]string, 0, len(sources))
 	for _, src := range sources {
-		schemas = append(schemas, src.Schema)
+		schemas = append(schemas, src.Schema+"/"+src.Component)
 	}
 	key := strings.Join(schemas, ",")
 	migrating.Lock()
