@@ -85,7 +85,7 @@ func TestInvitingAtAVerifiedDomain(t *testing.T) {
 	verify(ps["Bob"], globex)
 	sent := a.inbox.to(ps["Alice"].Email)
 	if len(sent) != 1 || !strings.Contains(sent[0].Subject, domain+" is no longer verified for Acme") ||
-		!strings.Contains(sent[0].Text, "/"+acme.Slug+"/domains") {
+		!strings.Contains(sent[0].Text, "/"+acme.Slug+"/settings/domains") {
 		t.Errorf("Acme's owner, told of losing it: %+v", sent)
 	}
 }
