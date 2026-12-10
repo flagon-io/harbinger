@@ -1,0 +1,308 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="hb-diagram" viewBox="0 0 640 690" width="640" height="690" aria-labelledby="marketplace-title marketplace-desc">
+  <title id="marketplace-title">The marketplace</title>
+  <desc id="marketplace-desc">A publisher, which is a workspace, owns an app, whose versions are each a manifest saying what it asks for. The app's listing goes from draft to review to published, and is sent back to draft when changes are requested. Published listings are in the marketplace's catalog, with search, categories and publishers' pages. A person finds an app in the marketplace and installs it into a workspace they're an owner or admin of, after reviewing its scopes and their reasons, its events and what it requires; the installation records the version accepted and the scopes granted. The installation decides what the app may do in the API's process: Harbinger's first-party apps are services whose code is in this repository, and reach the core in process; a third-party app runs on its publisher's servers, receives webhooks, and calls the API over HTTPS with installation tokens.</desc>
+  <style>
+    /* How a diagram (an SVG file under docs/, beside its page) is drawn. Each SVG carries a copy of this file in its own
+       style element, so it draws alone, on GitHub or opened directly; this site drops that copy as it draws the SVG into
+       the page (lib/remark-repo-diagrams.ts), as its Content-Security-Policy refuses a style element without the page's
+       nonce, and reads this file instead (app/global.css). lib/remark-repo-diagrams.test.ts keeps the copies identical.
+
+       Colors are the site's tokens where the page has them, so the drawing follows its theme toggle and the brand; alone,
+       the brand's own values, bone or void as the system asks. Each has one role:
+         foreground, muted-foreground  text, and the lines of anything that isn't one of the two paths below
+         background, card, muted       the canvas, a box, a group
+         border                        every outline
+         brand (acid)                  the primary path, a person's request through the product, and nothing else
+         agent (ice)                   anything an agent does
+       A line's dash says how it travels: solid over HTTPS, dashed on the private network, dotted within one process. */
+    .hb-diagram {
+      --dg-background: #ece6da;
+      --dg-card: #f6f2ea;
+      --dg-muted: #e3dccd;
+      --dg-foreground: #0b0a0c;
+      --dg-muted-foreground: #5c574f;
+      --dg-border: rgb(11 10 12 / 16%);
+      --dg-brand: #4e7300;
+      --dg-agent: #1f4e9a;
+    }
+    @media (prefers-color-scheme: dark) {
+      .hb-diagram:not(:where(.light *)) {
+        --dg-background: #0b0a0c;
+        --dg-card: #16141a;
+        --dg-muted: #1c1a20;
+        --dg-foreground: #ece6da;
+        --dg-muted-foreground: #a39d92;
+        --dg-border: rgb(236 230 218 / 16%);
+        --dg-brand: #c6ff3d;
+        --dg-agent: #a9d3f0;
+      }
+    }
+    :where(.dark) .hb-diagram {
+      --dg-background: #0b0a0c;
+      --dg-card: #16141a;
+      --dg-muted: #1c1a20;
+      --dg-foreground: #ece6da;
+      --dg-muted-foreground: #a39d92;
+      --dg-border: rgb(236 230 218 / 16%);
+      --dg-brand: #c6ff3d;
+      --dg-agent: #a9d3f0;
+    }
+    .hb-diagram {
+      --dg-c-background: var(--background, var(--dg-background));
+      --dg-c-card: var(--card, var(--dg-card));
+      --dg-c-muted: var(--muted, var(--dg-muted));
+      --dg-c-foreground: var(--foreground, var(--dg-foreground));
+      --dg-c-muted-foreground: var(--muted-foreground, var(--dg-muted-foreground));
+      --dg-c-border: var(--border, var(--dg-border));
+      --dg-c-brand: var(--brand, var(--dg-brand));
+      --dg-c-agent: var(--agent, var(--dg-agent));
+    }
+
+    /* Type: the design system's faces, never below 12px, so it still reads where the page stops shrinking it. */
+    .hb-diagram text {
+      fill: var(--dg-c-foreground);
+      font-family:
+        var(--face-sans, "Schibsted Grotesk"),
+        ui-sans-serif,
+        system-ui,
+        -apple-system,
+        "Segoe UI",
+        sans-serif;
+      font-size: 13px;
+    }
+    .hb-diagram .label {
+      font-weight: 600;
+    }
+    .hb-diagram .title {
+      font-size: 14px;
+      font-weight: 600;
+    }
+    .hb-diagram .note {
+      fill: var(--dg-c-muted-foreground);
+      font-size: 12px;
+    }
+    .hb-diagram .mono {
+      font-family: var(--face-mono, "Azeret Mono"), ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12px;
+    }
+    .hb-diagram .eyebrow {
+      fill: var(--dg-c-muted-foreground);
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+    }
+    .hb-diagram .ellipsis {
+      fill: var(--dg-c-muted-foreground);
+      font-size: 16px;
+    }
+
+    /* Surfaces, outermost first: the canvas (the page draws its own frame, so it's clear there), a region of the network
+       (dashed, as the private network is), a group such as one process, a band inside it, and a box. */
+    .hb-diagram .canvas {
+      fill: var(--dg-c-background);
+      stroke: var(--dg-c-border);
+    }
+    .hb-diagram .region {
+      fill: color-mix(in oklch, var(--dg-c-foreground) 2.5%, transparent);
+      stroke: color-mix(in oklch, var(--dg-c-foreground) 28%, transparent);
+      stroke-dasharray: 6 5;
+    }
+    .hb-diagram .group {
+      fill: color-mix(in oklch, var(--dg-c-muted) 70%, transparent);
+      stroke: var(--dg-c-border);
+    }
+    .hb-diagram .band {
+      fill: color-mix(in oklch, var(--dg-c-foreground) 3%, transparent);
+      stroke: var(--dg-c-border);
+    }
+    .hb-diagram .box {
+      fill: var(--dg-c-card);
+      stroke: color-mix(in oklch, var(--dg-c-foreground) 20%, transparent);
+    }
+    .hb-diagram .box.more {
+      fill: none;
+      stroke-dasharray: 3 3;
+    }
+    .hb-diagram .box.agent {
+      fill: color-mix(in oklch, var(--dg-c-agent) 9%, var(--dg-c-card));
+      stroke: var(--dg-c-agent);
+    }
+    .hb-diagram .db-top {
+      fill: var(--dg-c-muted);
+      stroke: color-mix(in oklch, var(--dg-c-foreground) 20%, transparent);
+    }
+
+    /* A pill on an outline: a host where a path crosses into the network, or a group's name. */
+    .hb-diagram .tag {
+      fill: var(--dg-c-card);
+      stroke: color-mix(in oklch, var(--dg-c-foreground) 24%, transparent);
+    }
+    .hb-diagram .tag.primary {
+      stroke: var(--dg-c-brand);
+    }
+    .hb-diagram .tag.agent {
+      stroke: var(--dg-c-agent);
+    }
+
+    /* Lines and their heads. */
+    .hb-diagram .edge {
+      fill: none;
+      stroke: var(--dg-c-muted-foreground);
+      stroke-width: 1.5;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+    .hb-diagram .edge.private {
+      stroke-dasharray: 6 4;
+      stroke-linecap: butt;
+    }
+    .hb-diagram .edge.inproc {
+      stroke-dasharray: 0 4.5;
+      stroke-width: 2;
+    }
+    .hb-diagram .edge.primary {
+      stroke: var(--dg-c-brand);
+      stroke-width: 2;
+    }
+    .hb-diagram .edge.agent {
+      stroke: var(--dg-c-agent);
+      stroke-width: 2;
+    }
+    .hb-diagram .head {
+      fill: var(--dg-c-muted-foreground);
+    }
+    .hb-diagram .head.primary,
+    .hb-diagram .swatch.primary {
+      fill: var(--dg-c-brand);
+    }
+    .hb-diagram .head.agent,
+    .hb-diagram .swatch.agent {
+      fill: var(--dg-c-agent);
+    }
+
+    /* Glyphs: a browser, an agent, drawn in line like the rest. */
+    .hb-diagram .glyph {
+      fill: none;
+      stroke: var(--dg-c-foreground);
+      stroke-width: 1.5;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+    .hb-diagram .glyph.agent {
+      fill: var(--dg-c-agent);
+      stroke: none;
+    }
+  </style>
+
+  <rect class="canvas" x="0.5" y="0.5" width="639" height="689" rx="12" />
+
+  <!-- The groups, under the paths that cross them. -->
+  <rect class="group" x="16" y="40" width="296" height="120" rx="14" />
+  <rect class="group" x="328" y="40" width="296" height="120" rx="14" />
+  <rect class="group" x="16" y="300" width="608" height="128" rx="14" />
+  <rect class="group" x="16" y="480" width="420" height="148" rx="14" />
+
+  <!-- A version is listed; a listing, once published, is in the marketplace. -->
+  <path class="edge" d="M152 102H169" />
+  <path class="head" d="M169 97L176 102L169 107Z" />
+  <path class="edge" d="M296 100H337" />
+  <path class="head" d="M337 95L344 100L337 105Z" />
+  <path class="edge" d="M420 100H431" />
+  <path class="head" d="M431 95L438 100L431 105Z" />
+  <path class="edge" d="M514 100H525" />
+  <path class="head" d="M525 95L532 100L525 105Z" />
+  <path class="edge" d="M570 120V218Q570 230 558 230H471" />
+  <path class="head" d="M471 225L464 230L471 235Z" />
+
+  <!-- A person's way to an installation: the marketplace, the review, the install. -->
+  <path class="edge primary" d="M107 336V242Q107 230 119 230H169" />
+  <path class="head primary" d="M169 225L176 230L169 235Z" />
+  <path class="edge primary" d="M320 260V329" />
+  <path class="head primary" d="M315 329L320 336L325 329Z" />
+  <text class="note" x="330" y="286">Install</text>
+  <path class="edge primary" d="M395 372H451" />
+  <path class="head primary" d="M451 367L458 372L451 377Z" />
+
+  <!-- What an installation grants is what the core lets each app do. -->
+  <path class="edge" d="M533 408V448Q533 456 525 456H338Q330 456 330 464V509" />
+  <path class="head" d="M325 509L330 516L335 509Z" />
+  <text class="note" x="525" y="448" text-anchor="end">decides what each app may do</text>
+
+  <!-- First-party apps run in process; third-party ones are reached over HTTPS. -->
+  <path class="edge inproc" d="M212 564H233" />
+  <path class="head" d="M233 560L239 564L233 568Z" />
+  <path class="edge" d="M420 548H463" />
+  <path class="head" d="M463 543L470 548L463 553Z" />
+  <path class="edge" d="M470 580H427" />
+  <path class="head" d="M427 575L420 580L427 585Z" />
+
+  <!-- The publisher. -->
+  <rect class="tag" x="32" y="29" width="176" height="22" rx="11" />
+  <text x="46" y="44.5"><tspan class="title">Publisher</tspan><tspan class="note" dx="10">a workspace</tspan></text>
+  <rect class="box" x="32" y="64" width="120" height="76" rx="10" />
+  <text class="label" x="46" y="88">App</text>
+  <text class="note" x="46" y="106">its owner, public</text>
+  <text class="note" x="46" y="122">or private</text>
+  <rect class="box" x="176" y="64" width="120" height="76" rx="10" />
+  <text class="label" x="190" y="88">Versions</text>
+  <text class="note" x="190" y="106">each a manifest:</text>
+  <text class="note" x="190" y="122">what it asks for</text>
+
+  <!-- The listing and its states. -->
+  <rect class="tag" x="344" y="29" width="196" height="22" rx="11" />
+  <text x="358" y="44.5"><tspan class="title">Listing</tspan><tspan class="note" dx="10">reviewed first</tspan></text>
+  <rect class="box" x="344" y="80" width="76" height="40" rx="8" />
+  <text class="mono" x="382" y="104.5" text-anchor="middle">draft</text>
+  <rect class="box" x="438" y="80" width="76" height="40" rx="8" />
+  <text class="mono" x="476" y="104.5" text-anchor="middle">review</text>
+  <rect class="box" x="532" y="80" width="76" height="40" rx="8" />
+  <text class="mono" x="570" y="104.5" text-anchor="middle">published</text>
+  <text class="note" x="476" y="146" text-anchor="middle">changes requested: back to draft</text>
+
+  <!-- The marketplace. -->
+  <rect class="box" x="176" y="200" width="288" height="60" rx="10" />
+  <text class="label" x="320" y="224" text-anchor="middle">Marketplace</text>
+  <text class="note" x="320" y="243" text-anchor="middle">the catalog: search, categories, publishers</text>
+
+  <!-- The installing workspace. -->
+  <rect class="tag" x="32" y="289" width="276" height="22" rx="11" />
+  <text x="46" y="304.5"><tspan class="title">Your workspace</tspan><tspan class="note" dx="10">an owner or admin installs</tspan></text>
+  <rect class="box" x="32" y="336" width="150" height="72" rx="10" />
+  <rect class="glyph" x="48" y="352" width="22" height="18" rx="3" />
+  <path class="glyph" d="M48 357.5H70" />
+  <text class="label" x="82" y="366">Browser</text>
+  <text class="note" x="82" y="383">a person</text>
+  <rect class="box" x="245" y="336" width="150" height="72" rx="10" />
+  <text class="label" x="259" y="360">Review</text>
+  <text class="note" x="259" y="378">scopes and reasons,</text>
+  <text class="note" x="259" y="394">events, requirements</text>
+  <rect class="box" x="458" y="336" width="150" height="72" rx="10" />
+  <text class="label" x="472" y="360">Installation</text>
+  <text class="note" x="472" y="378">the version accepted,</text>
+  <text class="note" x="472" y="394">the scopes granted</text>
+
+  <!-- The API, and the apps it reaches. -->
+  <rect class="tag" x="32" y="469" width="264" height="22" rx="11" />
+  <text x="46" y="484.5"><tspan class="title">API</tspan><tspan class="mono" dx="10">cmd/harbinger</tspan><tspan class="note" dx="10">one Go process</tspan></text>
+  <rect class="box" x="32" y="516" width="180" height="96" rx="10" />
+  <text class="label" x="46" y="540">Harbinger's apps</text>
+  <text class="note" x="46" y="558">first-party, as services:</text>
+  <text class="mono note" x="46" y="576">services/&lt;name&gt;</text>
+  <text class="note" x="46" y="594">code in this repository</text>
+  <rect class="box" x="240" y="516" width="180" height="96" rx="10" />
+  <text class="label" x="254" y="556">The core</text>
+  <text class="note" x="254" y="574">the edge, clients, the bus</text>
+  <rect class="box" x="470" y="516" width="154" height="96" rx="10" />
+  <text class="label" x="484" y="540">Third-party app</text>
+  <text class="note" x="484" y="558">its publisher's servers:</text>
+  <text class="note" x="484" y="576">webhooks in,</text>
+  <text class="mono note" x="484" y="594">hbi_ tokens out</text>
+
+  <!-- The key. -->
+  <path class="edge" d="M36 660H60" />
+  <text class="note" x="68" y="664">HTTPS, or what leads to what</text>
+  <path class="edge inproc" d="M248 660H272" />
+  <text class="note" x="280" y="664">In process</text>
+  <circle class="swatch primary" cx="372" cy="660" r="4" />
+  <text class="note" x="382" y="664">A person installing an app</text>
+</svg>

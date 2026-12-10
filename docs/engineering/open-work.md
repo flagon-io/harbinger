@@ -69,6 +69,16 @@ For self-hosting: one setting runs Harbinger as a single workspace.
 
 **Waits on:** nothing: it's approved.
 
+### Modules become apps
+
+Retire "modules": what a business installs is an app, and Harbinger's own are Harbinger's apps. One pull request
+changes every user-facing word and the identifiers beside it, as [the marketplace's naming](marketplace.md#naming-apps-not-modules)
+lists them: www's copy and its catalog (`web/www/lib/modules.ts` and what renders it), pricing, the app's sidebar
+(whose Modules group becomes an Add apps item), the workspace's overview, the public docs, AGENTS.md, README.md,
+CONTRIBUTING.md and the product docs. The brand's module (a square) and Go's modules stay.
+
+**Waits on:** nothing: [decided](marketplace.md#decided).
+
 ### Which archetype goes first
 
 [Universal capabilities](../product/universal-capabilities.md#sequencing) puts the CRM first, since it's the
@@ -124,6 +134,25 @@ events in its own schema, and webhooks follows every service's public events. Wh
 into each service's schema ([the security log moves](events.md#the-security-log-moves)).
 
 **Waits on:** the event spine's first pull requests ([delivery plan](events.md#delivery-plan)).
+
+### The marketplace
+
+Build [the marketplace](marketplace.md#phasing): its additions to phase 2's installations (visibility, installing by
+link, members' requests, declining an upgrade), then listings, review and publisher verification by command, the
+catalog's search and its pages, then first-party apps' registration from the binary, before the first of them.
+
+**Waits on:** phase 2's installations for everything past
+listings.
+
+### Seeding apps and installations
+
+The seed has Harbinger's own workspace, with a verified domain, to publish Harbinger's apps
+([seeded data](marketplace.md#seeded-data)). As each piece lands, add its share to the seed: an app Harbinger's
+workspace owns and a developer workspace's app when registered apps land; an installation of one, and a member's
+request, when installations do; their listings when listings do. Each service seeds its own tables, through a
+`seed.Seeder`, so apps seeds apps and their installations, and never another service's.
+
+**Waits on:** registered apps, then installations (phase 2).
 
 ### Single sign-on
 

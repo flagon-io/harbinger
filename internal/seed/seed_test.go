@@ -49,6 +49,9 @@ func TestAccounts(t *testing.T) {
 				t.Errorf("two workspaces with the slug %s", w.Slug)
 			}
 			workspaces[m.Workspace.Slug] = m.Workspace
+			if d := m.Workspace.VerifiedDomain; d != "" && filepath.Ext(d) != ".test" {
+				t.Errorf("%s: its verified domain %s is not on .test, where nobody's record could be", m.Workspace.Slug, d)
+			}
 		}
 	}
 	if len(workspaces) < 2 {

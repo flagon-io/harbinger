@@ -308,7 +308,7 @@ asking first would do harm, and they're the admin's alone, told at once and revi
 Later, each as the feature it belongs to arrives:
 
 - **Domains**: a verified domain a workspace no longer proves, released; a dispute, two workspaces claiming one
-  domain, settled by verifying again ([checking verified domains again](open-work.md#checking-verified-domains-again)).
+  domain, settled by verifying again ([checking again](single-sign-on.md#checking-again)).
 - **Apps**: reviewing a registered app, marking one verified, suspending one, and importing a client's document
   ([importing a document](apps.md#importing-a-document)), from the console rather than a Machine.
 - **The install's health**: the outbox's age, each subscription's lag, halted subscriptions and dead letters, and
