@@ -72,6 +72,7 @@ func New(log *slog.Logger, cfg config.Config, edge Edge, services ...service.Ser
 	}
 	registerProbes(h.mux, &h.draining)
 	registerIcons(h.mux)
+	registerLlms(h.mux, cfg)
 	h.registerMCP(cfg, edge)
 	return h
 }

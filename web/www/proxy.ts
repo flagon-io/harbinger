@@ -12,10 +12,12 @@ import {
   wwwRedirect,
 } from "@harbinger/config";
 import { analyticsSettings, ingestHeaders, ingestTarget, trailingSlashRedirect } from "@harbinger/config/analytics";
+import { llmsLinkHeader } from "@harbinger/config/llms";
 import { originLock, originRefusal } from "@harbinger/config/origin";
 
+import { publicPaths } from "./lib/marketing";
 import { movedToApp } from "./lib/moved";
-import { appUrl } from "./lib/site";
+import { appUrl, ownUrl } from "./lib/site";
 
 // www. redirects to the bare domain, permanently (308 keeps the method and body). Coming soon, every other page
 // redirects to /, for now (307). Open, a page that isn't www's own is the app's (signing in and up, a workspace, a
@@ -64,6 +66,10 @@ export default function proxy(request: NextRequest) {
     res = NextResponse.redirect(moved, 308);
   } else {
     res = NextResponse.next({ request: { headers: forwarded } });
+    if (!comingSoon(process.env) && (publicPaths as readonly string[]).includes(pathname)) {
+      // A page points an agent to the llms.txt that covers it.
+      res.headers.set("Link", llmsLinkHeader(`${ownUrl()}/llms.txt`));
+    }
   }
   for (const [name, value] of Object.entries(responseHeaders(environment))) {
     res.headers.set(name, value);

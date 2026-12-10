@@ -80,6 +80,34 @@ expect() {
   fi
 }
 
+# expect_without URL TEXT: the URL answers 200, its body without TEXT.
+expect_without() {
+  local url="$1" text="$2" got
+  got="$(fetch "$url")"
+  got="${got%% *}"
+  if [ "$got" != 200 ]; then
+    fail "$url: $got, want 200"
+  elif grep -qF -- "$text" "$body"; then
+    fail "$url: $got, but with \"$text\""
+  else
+    ok "$url: $got, without \"$text\""
+  fi
+}
+
+# expect_markdown URL TEXT: the URL, asked for markdown (Accept: text/markdown), answers 200 in markdown, with TEXT.
+expect_markdown() {
+  local url="$1" text="$2" got
+  got="$(fetch "$url" -H "Accept: text/markdown")"
+  got="${got%% *}"
+  if [ "$got" != 200 ] || ! grep -qi "^content-type: text/markdown" "$headers"; then
+    fail "$url as markdown: $got, want 200 in text/markdown"
+  elif ! grep -qF -- "$text" "$body"; then
+    fail "$url as markdown: $got, but without \"$text\""
+  else
+    ok "$url as markdown: $got, \"$text\""
+  fi
+}
+
 # expect_post URL STATUS TEXT: an MCP ping, POSTed without a token, answers STATUS, its body containing TEXT.
 expect_post() {
   local url="$1" want="$2" text="$3" got
@@ -147,12 +175,15 @@ if [ "$closed" = true ]; then
   # Coming soon: nothing but the page, and the API closed past its probes.
   expect "$api/" 404 "isn't open yet"
   expect "$api/openapi.json" 404 "isn't open yet"
+  expect "$api/llms.txt" 404 "isn't open yet"
   expect "$mcp/" 404 "isn't open yet"
   expect "$www/" 200 "data-coming-soon"
   expect_redirect "$www/anything" 307 "$www/"
+  expect_redirect "$www/llms.txt" 307 "$www/"
   # The app has no page to show until launch: every one goes to www's coming-soon page.
   expect_redirect "$app/" 307 "$www/"
   expect_redirect "$app/settings?x=1" 307 "$www/"
+  expect_redirect "$app/llms.txt" 307 "$www/"
   expect "$docs/" 200 "data-coming-soon"
   for path in get-started engineering llms.txt api/search; do
     expect_redirect "$docs/$path" 307 "$docs/"
@@ -181,9 +212,20 @@ else
   expect "$docs/get-started" 200
   # The reference, rendered from the API's document, read over the private network.
   expect "$docs/api/reference" 200 "create-workspace"
-  expect "$docs/llms.txt" 200
+  # Each host's llms.txt, for agents, its links this environment's own; www's on www, never sent to the app.
+  expect "$www/llms.txt" 200 "- [Pricing]($www/pricing)"
+  expect "$app/llms.txt" 200 "# Harbinger app"
+  expect "$api/llms.txt" 200 "- [OpenAPI document]($api/openapi.json)"
+  expect "$docs/llms.txt" 200 "- [Get started]($docs/get-started.md)"
+  expect "$docs/llms-full.txt" 200 "# Get started ($docs/get-started)"
+  expect "$docs/get-started.md" 200 "# Get started ($docs/get-started)"
+  expect_markdown "$docs/get-started" "# Get started ($docs/get-started)"
+  expect_header "$docs/get-started" Link present
   if [ "$environment" = staging ]; then
     expect "$docs/engineering" 200 # the team's own docs, everywhere but production
+    expect "$docs/llms.txt" 200 "$docs/engineering/"
+  else
+    expect_without "$docs/llms.txt" "$docs/engineering/"
   fi
 fi
 

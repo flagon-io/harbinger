@@ -26,6 +26,11 @@ test("a page is its own canonical, and keeps the site's Open Graph defaults", ()
   });
 });
 
+test("a page with markdown of its own names it as an alternate, for an agent reading its head", () => {
+  const m = docsPage({ title: "Get started", path: "/get-started", markdown: "/get-started.md" });
+  assert.deepEqual(m.alternates, { canonical: "/get-started", types: { "text/markdown": "/get-started.md" } });
+});
+
 test("a page with a card of its own names no image, so its own file is the one shown", () => {
   const m = docsPage({ title: "Architecture", path: "/engineering/architecture", ownImage: true });
   assert.equal("images" in m.openGraph, false);

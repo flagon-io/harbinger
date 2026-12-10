@@ -8,6 +8,7 @@
     "./analytics": "./analytics.ts",
     "./analytics-server": "./analytics-server.ts",
     "./log": "./log.ts",
+    "./llms": "./llms.ts",
     "./origin": "./origin.ts",
     "./pricing": "./pricing.ts",
     "./typeid": "./typeid.ts",

@@ -14,12 +14,15 @@ import {
   teamDocsEnabled,
 } from "@harbinger/config";
 import { analyticsSettings, ingestHeaders, ingestTarget, trailingSlashRedirect } from "@harbinger/config/analytics";
+import { llmsLinkHeader } from "@harbinger/config/llms";
 import { originLock, originRefusal } from "@harbinger/config/origin";
 
 import { pageOfCard } from "@/lib/cards";
+import { markdownPath } from "@/lib/llms";
 import { getDocument } from "@/lib/reference/document";
 import { isReferencePage } from "@/lib/reference/pages";
-import { isTeamUrl, sectionOf } from "@/lib/sections";
+import { isTeamUrl } from "@/lib/sections";
+import { urls } from "@/lib/site";
 
 export default async function proxy(request: NextRequest) {
   const environment = loadEnvironment(process.env);
@@ -54,6 +57,9 @@ export default async function proxy(request: NextRequest) {
   const closed = comingSoon(process.env) ? comingSoonRedirect(pathname) : null;
   // A path ending in a slash goes to the path without it: Next's own redirect is off, for /ingest.
   const slashless = trailingSlashRedirect(pathname);
+  // A page with markdown of its own: served at the page's address to an agent asking for markdown, and named in the
+  // page's Link header, with the llms.txt covering it.
+  const markdown = markdownPath(pathname);
   let res: NextResponse;
   if (slashless) {
     res = NextResponse.redirect(new URL(slashless + search, request.nextUrl), 308);
@@ -66,12 +72,10 @@ export default async function proxy(request: NextRequest) {
       status: 404,
       request: { headers: forwarded },
     });
-  } else if (isMarkdownPreferred(request) && sectionOf(pathname) && !/\.(md|txt)$/.test(pathname)) {
-    // An agent asking for markdown gets the page's markdown at the page's own address.
-    res = NextResponse.rewrite(new URL(`/llms.mdx${pathname}.md`, request.nextUrl), {
-      headers: { Vary: "Accept" },
-      request: { headers: forwarded },
-    });
+  } else if (markdown && isMarkdownPreferred(request)) {
+    // An agent asking for markdown gets the page's markdown at the page's own address: its .md address, which
+    // next.config.mjs's rewrite then serves from /llms.mdx, as it does when asked for by name.
+    res = NextResponse.rewrite(new URL(markdown, request.nextUrl), { request: { headers: forwarded } });
   } else if (isReferencePage(pathname) && !(await referenceReadable())) {
     // The reference is rendered from the running API, and it can't be read: the page says so, and the status says
     // it's for now (503), so nothing caches or indexes the apology as the page. A page can't set its own status, so
@@ -90,6 +94,12 @@ export default async function proxy(request: NextRequest) {
   }
   res.headers.set("Content-Security-Policy", csp);
   res.headers.set(requestIdHeader, requestId);
+  if (markdown && res.status === 200) {
+    // One address answers in HTML or in markdown, by Accept: a cache keeps the two apart.
+    const { docs } = urls();
+    res.headers.set("Vary", "Accept");
+    res.headers.set("Link", llmsLinkHeader(`${docs}/llms.txt`, `${docs}${markdown}`));
+  }
   if (res.status === 503) {
     res.headers.set("X-Robots-Tag", "noindex"); // in production too
   }

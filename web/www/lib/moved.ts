@@ -7,12 +7,17 @@ import { comingSoonRedirect } from "@harbinger/config";
 import { publicPaths } from "./marketing.ts";
 
 /**
+ * www's files that aren't pages, closed while it's coming soon as its pages are: llms.txt, for agents (app/llms.txt).
+ */
+export const wwwFiles: readonly string[] = ["/llms.txt"];
+
+/**
  * Whether a path is www's own: one of its public pages (publicPaths, which its test holds to every page www has) or
  * something beneath one (a page's card), or what crawlers, browsers and the pages themselves read at the root (Next's
- * assets, the icons, robots.txt, the probes: what comingSoonRedirect never closes).
+ * assets, the icons, robots.txt, the probes: what comingSoonRedirect never closes), or one of its files (wwwFiles).
  */
 export function isWwwPath(pathname: string): boolean {
-  if (comingSoonRedirect(pathname) === null) {
+  if (comingSoonRedirect(pathname) === null || wwwFiles.includes(pathname)) {
     return true;
   }
   return publicPaths.some((page) => page !== "/" && (pathname === page || pathname.startsWith(`${page}/`)));
