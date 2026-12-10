@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"maps"
 	"net/http"
+	"reflect"
 	"regexp"
 	"slices"
 	"strings"
@@ -15,12 +16,15 @@ import (
 	"github.com/flagon-io/harbinger/internal/auth"
 	"github.com/flagon-io/harbinger/internal/config"
 	"github.com/flagon-io/harbinger/internal/credential"
+	"github.com/flagon-io/harbinger/internal/httpapi"
 	"github.com/flagon-io/harbinger/internal/idempotency"
 	"github.com/flagon-io/harbinger/internal/scope"
 	"github.com/flagon-io/harbinger/internal/server"
 	"github.com/flagon-io/harbinger/internal/service"
+	"github.com/flagon-io/harbinger/services/customers"
 	"github.com/flagon-io/harbinger/services/example"
 	"github.com/flagon-io/harbinger/services/identity"
+	"github.com/flagon-io/harbinger/services/sales"
 )
 
 // The API's house rules, checked over the document it serves (and the example's operations, which every service is
@@ -54,8 +58,52 @@ func TestOpenAPIHouseRules(t *testing.T) {
 			}
 		}
 	}
+	names := map[string]bool{}
+	for _, svc := range services {
+		names[svc.Name()] = true
+	}
 	for _, name := range slices.Sorted(maps.Keys(reg.Map())) {
+		checkSchemaName(t, reg, names, name)
 		checkFields(t, reg, name, reg.Map()[name])
+	}
+}
+
+// schemaName is a schema's name: a service's, then the type's (customers.Customer), or the platform's type's alone
+// (Error).
+var schemaName = regexp.MustCompile(`^(?:([a-z][a-z0-9-]*)\.)?[A-Z][A-Za-z0-9]*$`)
+
+// checkSchemaName: every schema is named for its service (httpapi.SchemaName), one that's in the API, or is the
+// platform's; and none is Huma's numbered fallback for two types with no name given the same one (CreateInputBody1),
+// which would name a schema by the order the services registered in.
+func checkSchemaName(t *testing.T, reg huma.Registry, services map[string]bool, name string) {
+	t.Helper()
+	m := schemaName.FindStringSubmatch(name)
+	switch {
+	case m == nil:
+		t.Errorf("schema %s: named neither <service>.<Type> nor <Type> (httpapi.SchemaName)", name)
+	case m[1] != "" && !services[m[1]]:
+		t.Errorf("schema %s: names %q, which isn't a service in the API", name, m[1])
+	case strings.TrimRight(name, "0123456789") != name && reg.Map()[strings.TrimRight(name, "0123456789")] != nil:
+		t.Errorf("schema %s: two types with no name share %s's; name one", name, strings.TrimRight(name, "0123456789"))
+	}
+}
+
+// Two services' types of the same name are two schemas, each named for its service, never a collision: one service
+// can't take a name from another, or stop the API starting by reusing it.
+func TestSchemaNamesAreTheServices(t *testing.T) {
+	t.Parallel()
+	reg := httpapi.NewRegistry()
+	a := reg.Schema(reflect.TypeFor[customers.Service](), true, "")
+	b := reg.Schema(reflect.TypeFor[sales.Service](), true, "")
+	if a.Ref != httpapi.SchemaPrefix+"customers.Service" || b.Ref != httpapi.SchemaPrefix+"sales.Service" {
+		t.Errorf("refs %q and %q", a.Ref, b.Ref)
+	}
+
+	// A type with no name, an operation's Body, is the service's that registers the operation.
+	api := httpapi.New(http.NewServeMux(), "", config.Sites{})
+	example.New(nil).Register(api)
+	if api.OpenAPI().Components.Schemas.Map()["example.CreateNoteInputBody"] == nil {
+		t.Errorf("example's body: %v", slices.Sorted(maps.Keys(api.OpenAPI().Components.Schemas.Map())))
 	}
 }
 
