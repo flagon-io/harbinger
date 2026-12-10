@@ -304,7 +304,9 @@ func rezip(t *testing.T, archive []byte, name string, change func([]byte) []byte
 			t.Fatal(err)
 		}
 		b, err := io.ReadAll(rc)
-		rc.Close()
+		if closeErr := rc.Close(); err == nil {
+			err = closeErr
+		}
 		if err != nil {
 			t.Fatal(err)
 		}
