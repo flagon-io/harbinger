@@ -31,18 +31,20 @@ export type WayBack = { href: string; label: string; make?: true };
 
 /**
  * The way back from your settings: to the workspace the cookie names, while you're still in it; making one when
- * you're in none, never home, which would only send you there; otherwise home, which opens your workspace. Your
+ * you're in none, never home, which would only send you there; otherwise home, which opens your workspace. Where the
+ * install runs a single workspace (single), to it, whatever the cookie says: there's no other to have been in. Your
  * workspaces are null when they couldn't be listed: not knowing is never taken for having none.
  */
 export function wayBack(
   workspaces: readonly { slug: string; name: string }[] | null,
   cookie: string | undefined,
+  single = false,
 ): WayBack {
   if (workspaces?.length === 0) {
     return { href: "/new", label: "Make a workspace", make: true };
   }
   const slug = cookie && safeDecode(cookie);
-  const last = slug ? workspaces?.find((w) => w.slug === slug) : undefined;
+  const last = single ? workspaces?.[0] : slug ? workspaces?.find((w) => w.slug === slug) : undefined;
   return last ? { href: `/${last.slug}`, label: `Back to ${last.name}` } : { href: "/", label: "Back to workspaces" };
 }
 

@@ -9,6 +9,7 @@ import { buttonVariants } from "@harbinger/ui/components/ui/button";
 
 import { currentUser } from "@/lib/api";
 import { ApiUnavailableError } from "@/lib/result";
+import { forWorkspaceMode, singleWorkspace } from "@/lib/workspace-mode";
 
 import { AuthNotFound } from "./(auth)/_auth/auth-not-found";
 import { FinePrint } from "./(auth)/_auth/fine-print";
@@ -72,11 +73,14 @@ export default async function AppNotFound() {
             Go to your workspace
           </Link>
         }
-        links={[
-          { href: "/settings/workspaces", label: "Your workspaces", description: "Every workspace you're in." },
-          { href: "/new", label: "Make a workspace", description: "Start another, for another business." },
-          { href: "/settings/profile", label: "Settings", description: "Your profile, security and sessions." },
-        ]}
+        links={forWorkspaceMode(
+          [
+            { href: "/settings/workspaces", label: "Your workspaces", description: "Every workspace you're in." },
+            { href: "/new", label: "Make a workspace", description: "Start another, for another business." },
+            { href: "/settings/profile", label: "Settings", description: "Your profile, security and sessions." },
+          ],
+          singleWorkspace(),
+        )}
         linksLabel="Where to go"
       />
     </div>

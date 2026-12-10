@@ -12,6 +12,7 @@ import { accountOf } from "@/lib/account";
 import { currentUser, myWorkspaces, type Workspace } from "@/lib/api";
 import { LAST_WORKSPACE_COOKIE, wayBack } from "@/lib/last-workspace";
 import { ApiUnavailableError } from "@/lib/result";
+import { singleWorkspace, WORKSPACES_PAGE } from "@/lib/workspace-mode";
 
 import { WayOut } from "./focused-header";
 
@@ -50,13 +51,18 @@ export default async function FocusedLayout({ children }: { children: ReactNode 
 }
 
 // The way out: back to the workspace you came from (last), while you're still in it; your workspaces otherwise, where
-// your invitations are too. Nothing while signed out: the page sends you to sign in.
+// your invitations are too, or, where the install runs a single workspace and has no such page, your settings.
+// Nothing while signed out: the page sends you to sign in.
 async function Out({ last }: { last: string | undefined }) {
   if (!(await currentUser())) {
     return null;
   }
-  const back = wayBack(await workspacesOrUnknown(), last);
-  const out = back.make || back.href === "/" ? { href: "/settings/workspaces", label: "Your workspaces" } : back;
+  const single = singleWorkspace();
+  const back = wayBack(await workspacesOrUnknown(), last, single);
+  const elsewhere = single
+    ? { href: "/settings/profile", label: "Your settings" }
+    : { href: WORKSPACES_PAGE, label: "Your workspaces" };
+  const out = back.make || back.href === "/" ? elsewhere : back;
   return <WayOut href={out.href} label={out.label} />;
 }
 

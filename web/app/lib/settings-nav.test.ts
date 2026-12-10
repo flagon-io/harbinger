@@ -6,6 +6,7 @@ import { test } from "node:test";
 import { currentSection, type SectionGroup } from "./sections.ts";
 import {
   accessGroup,
+  personalSettings,
   personalSettingsGroups,
   SETTINGS_HOME,
   settingsLanding,
@@ -67,6 +68,17 @@ test("your settings are grouped, in order, as an account's settings are", () => 
   for (const s of personalSettingsGroups.flatMap((g) => g.sections)) {
     assert.ok(s.href === undefined || s.href.startsWith("/settings/"), `${s.label} is yours, under /settings`);
   }
+});
+
+test("where the install runs a single workspace, your settings list no Workspaces, and are otherwise the same", () => {
+  assert.equal(personalSettings({ single: false }), personalSettingsGroups);
+  assert.deepEqual(shape(personalSettings({ single: true })), [
+    ["", ["Profile", "Account", "Appearance", "Notifications"]],
+    ["Access", ["Emails", "Password and authentication", "Sessions"]],
+    ["Integrations", ["Applications"]],
+    ["Archives", ["Security log"]],
+    ["Developer settings", ["Personal access tokens"]],
+  ]);
 });
 
 test("a page under a setting, however deep, is that setting's in the sidebar", () => {

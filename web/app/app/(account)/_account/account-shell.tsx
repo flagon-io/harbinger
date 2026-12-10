@@ -14,6 +14,7 @@ import { LAST_WORKSPACE_COOKIE } from "@/lib/last-workspace";
 import { SIDEBAR_COOKIE, sidebarOpen } from "@/lib/nav";
 import { installStatus, resourceLinks } from "@/lib/resource-links";
 import { ApiUnavailableError } from "@/lib/result";
+import { singleWorkspace } from "@/lib/workspace-mode";
 
 import { BackToWorkspaces, OpenWorkspace, SettingsBar, SettingsSidebar } from "../settings/_settings/settings-sidebar";
 
@@ -33,6 +34,7 @@ export async function AccountShell({ children }: { children: ReactNode }) {
   const jar = await cookies();
   const resources = resourceLinks(process.env);
   const docs = resources.docs;
+  const single = singleWorkspace();
   return (
     <ResizableSidebarProvider
       defaultOpen={sidebarOpen(jar.get(SIDEBAR_COOKIE)?.value)}
@@ -41,19 +43,21 @@ export async function AccountShell({ children }: { children: ReactNode }) {
       <SettingsSidebar
         resources={resources}
         status={installStatus()}
+        single={single}
         back={
           <Suspense fallback={<RowSkeleton />}>
-            <Back last={jar.get(LAST_WORKSPACE_COOKIE)?.value} />
+            <Back last={jar.get(LAST_WORKSPACE_COOKIE)?.value} single={single} />
           </Suspense>
         }
         footer={
           <Suspense fallback={<RowSkeleton />}>
-            <Workspaces />
+            <Workspaces single={single} />
           </Suspense>
         }
       />
       <SidebarInset>
         <SettingsBar
+          single={single}
           account={
             <Suspense fallback={<AccountButtonSkeleton />}>
               <Account docs={docs} />
@@ -89,20 +93,20 @@ async function Account({ docs }: { docs: string | null }) {
 
 // The sidebar's very top: the way back to the workspace you came from (last), while you're still in it; making one
 // when you're in none; home otherwise, the API unable to list them included.
-async function Back({ last }: { last: string | undefined }) {
+async function Back({ last, single }: { last: string | undefined; single: boolean }) {
   if (!(await currentUser())) {
     return null;
   }
-  return <BackToWorkspaces workspaces={await workspacesOrUnknown()} last={last} />;
+  return <BackToWorkspaces workspaces={await workspacesOrUnknown()} last={last} single={single} />;
 }
 
 // The sidebar's foot: your workspaces to open. None when you're in none, or the API can't list them: making one is
 // in the nav.
-async function Workspaces() {
+async function Workspaces({ single }: { single: boolean }) {
   if (!(await currentUser())) {
     return null;
   }
-  return <OpenWorkspace workspaces={(await workspacesOrUnknown()) ?? []} />;
+  return <OpenWorkspace workspaces={(await workspacesOrUnknown()) ?? []} single={single} />;
 }
 
 // Your workspaces, or null while the API can't list them: not knowing is never taken for having none.

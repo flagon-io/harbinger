@@ -136,3 +136,9 @@ type TenantsWorkspaceAccessToken struct {
 	LastUsedAt pgtype.Timestamptz
 	RevokedAt  pgtype.Timestamptz
 }
+
+type TenantsWorkspaceTally struct {
+	ID        uuid.UUID
+	Delta     int32
+	CreatedAt time.Time
+}

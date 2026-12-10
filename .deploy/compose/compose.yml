@@ -54,6 +54,8 @@ x-api: &api
     POSTHOG_KEY: "off"
     # No billing: no plans, and every workspace unlimited.
     BILLING_PROVIDER: none
+    # As many workspaces as people make, or single: one, which the first person to sign up makes.
+    WORKSPACE_MODE: ${WORKSPACE_MODE:-multi}
 
 services:
   # Postgres 18. On its first start, postgres-init.sh makes the two roles and the database, with your passwords.
@@ -124,6 +126,8 @@ services:
       INTERNAL_TOKEN: ${HARBINGER_INTERNAL_TOKEN:?set HARBINGER_INTERNAL_TOKEN in .env}
       ORIGIN_LOCK: "off"
       POSTHOG_KEY: "off"
+      # The API's: the app shows one workspace where it runs one.
+      WORKSPACE_MODE: ${WORKSPACE_MODE:-multi}
     depends_on:
       api:
         condition: service_healthy

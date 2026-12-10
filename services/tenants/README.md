@@ -47,6 +47,11 @@ tenant-owned: a workspace is the thing the others are owned by, and its ID is th
   only owner of one with other members; a workspace where they're the only member is deleted, as its owner would;
   every other one they leave; and invitations to the account are deleted. Their memberships and invitations are part
   of their account's export (`/person-exports`).
+- **Single-workspace mode** (`single.go`, `WORKSPACE_MODE=single`): the install runs one workspace. Making another is
+  refused once it has one, counted in `workspace_tally` (install-wide, kept by a trigger in every mode), and identity
+  asks the internal `/sign-up-checks` endpoint before a code makes an account: only while there's no workspace, or for
+  an address with an invitation waiting ([single-workspace
+  mode](../../docs/engineering/workspaces.md#single-workspace-mode)).
 - **What changes** it records to the security log (`internal/securitylog`, through `log.go`), in each change's own
   transaction.
 

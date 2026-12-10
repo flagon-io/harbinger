@@ -55,20 +55,6 @@ features. Every feature is part of every workspace on every plan, SSO, SAML, 2FA
 
 **Waits on:** billing. Until then, the step can only say "Talk to us", so it isn't worth a step of its own.
 
-### Single-workspace mode
-
-For self-hosting: one setting runs Harbinger as a single workspace.
-
-- `WORKSPACE_MODE=single|multi`, `multi` by default. It's checked at boot like every other setting.
-- The first person to sign up creates the one workspace and owns it. After that, the API refuses to create another.
-- After that first workspace, signing up is by invitation only.
-- The UI hides the workspace switcher, "New workspace" and Settings › Workspaces. The landing page goes to the one
-  workspace, and the marketing pages are hidden.
-- Paths stay `/<slug>/...`, so nothing else changes shape.
-- The self-hosting docs describe it.
-
-**Waits on:** nothing: it's approved.
-
 ### Modules become apps
 
 Retire "modules": what a business installs is an app, and Harbinger's own are Harbinger's apps. One pull request

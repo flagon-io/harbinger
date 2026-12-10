@@ -47,6 +47,9 @@ type Config struct {
 	// launch to wait for never names it. Our own deployments say it either way (.deploy/fly), and a test holds them
 	// to it.
 	ComingSoon bool
+	// WorkspaceMode is how many workspaces the install runs (WORKSPACE_MODE, LoadWorkspaceMode): multi unless it says
+	// single.
+	WorkspaceMode WorkspaceMode
 	// Sites is the rest of the install, which the API links to (LoadSites): read only by serve, as Origin is.
 	Sites Sites
 	// Origin is the origin lock (LoadOrigin), and ClientIP where a request's client address comes from
@@ -74,7 +77,7 @@ func LoadEnv(getenv func(string) string) (Env, error) {
 	return env, nil
 }
 
-// Load reads APP_ENV, PORT, PUBLIC_URL, MCP_PUBLIC_URL, COMING_SOON and VERSION.
+// Load reads APP_ENV, PORT, PUBLIC_URL, MCP_PUBLIC_URL, COMING_SOON, WORKSPACE_MODE and VERSION.
 func Load(getenv func(string) string) (Config, error) {
 	env, err := LoadEnv(getenv)
 	if err != nil {
@@ -106,6 +109,10 @@ func Load(getenv func(string) string) (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
+	mode, err := LoadWorkspaceMode(getenv)
+	if err != nil {
+		return Config{}, err
+	}
 	// Only a deployment is reached from outside its machine. Locally and under test (the accessibility checks run the
 	// API), loopback alone: nothing else on the network can reach it, and Windows doesn't ask to let it through its
 	// firewall.
@@ -118,7 +125,7 @@ func Load(getenv func(string) string) (Config, error) {
 		version = "dev"
 	}
 	return Config{Env: env, Host: host, Port: port, PublicURL: publicURL, MCPPublicURL: mcpURL,
-		Version: version, ComingSoon: comingSoon}, nil
+		Version: version, ComingSoon: comingSoon, WorkspaceMode: mode}, nil
 }
 
 // loadMCPPublicURL reads MCP_PUBLIC_URL: an http or https URL with no query or fragment, kept without a trailing

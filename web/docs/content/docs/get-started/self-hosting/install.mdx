@@ -240,7 +240,9 @@ hosts whose subdomains are all HTTPS, or give it names of their own.
 
 ## 7. Sign up
 
-Open `https://app.example.com`, sign up with the code that's emailed to you, and make a workspace.
+Open `https://app.example.com`, sign up with the code that's emailed to you, and make a workspace. With
+`WORKSPACE_MODE=single`, it's the install's one workspace: everyone after you joins it by invitation
+([Single-workspace mode](/get-started/self-hosting#single-workspace-mode)).
 
 ## Optional pieces
 
@@ -255,6 +257,8 @@ Open `https://app.example.com`, sign up with the code that's emailed to you, and
   their addresses share (`example.com` for `app.example.com` and `example.com`), so a theme chosen on one holds on the
   others and the site knows who's signed in. `COMING_SOON=true` keeps everything but the site's coming-soon page closed
   until you launch.
+- **One workspace.** `WORKSPACE_MODE=single` on the API, the app and the site runs the install as a single workspace,
+  for your own business alone: [Single-workspace mode](/get-started/self-hosting#single-workspace-mode).
 - **Your name on emails.** `MAIL_FOOTER_ATTRIBUTION` on the API ends every email's footer with a line of yours, such as
   `Harbinger is run by Example, Inc.`, linked to your site. Without it, the footer has no such line.
 - **Error tracking and analytics.** A PostHog project's key in `POSTHOG_KEY`, and where it is in `POSTHOG_HOST`, on

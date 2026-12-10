@@ -28,6 +28,7 @@ import {
   securityTxt,
   signedInHintCookie,
   signedInHinted,
+  singleWorkspaceRedirect,
   signedInHintName,
   signedInHintValue,
   siteSettings,
@@ -35,6 +36,7 @@ import {
   siteUrls,
   teamDocsEnabled,
   userContentOrigins,
+  workspaceMode,
   wwwRedirect,
 } from "./index.ts";
 
@@ -164,6 +166,36 @@ test("the app closes only toward a site, since without one there's no coming-soo
     () => appComingSoon({ ...open, COMING_SOON: "true" }),
     /COMING_SOON is true, but SITE_PUBLIC_URL is none/,
   );
+});
+
+test("the workspace mode is multi unless it says single, and only single or multi when it does", () => {
+  for (const environment of ["local", "test", "staging", "production"]) {
+    assert.equal(workspaceMode({ APP_ENV: environment }), "multi");
+    assert.equal(workspaceMode({ APP_ENV: environment, WORKSPACE_MODE: "" }), "multi");
+    assert.equal(workspaceMode({ APP_ENV: environment, WORKSPACE_MODE: "multi" }), "multi");
+    assert.equal(workspaceMode({ APP_ENV: environment, WORKSPACE_MODE: "single" }), "single");
+  }
+  for (const value of ["one", "Single", "MULTI", "single ", "true"]) {
+    assert.throws(
+      () => workspaceMode({ APP_ENV: "production", WORKSPACE_MODE: value }),
+      /^Error: WORKSPACE_MODE is neither single nor multi/,
+    );
+  }
+});
+
+test("in single-workspace mode, every page of the site goes to the app, but not its probes or assets", () => {
+  for (const path of ["/", "/pricing", "/about", "/terms", "/login"]) {
+    assert.equal(singleWorkspaceRedirect(path, "https://app.example.com"), "https://app.example.com/");
+  }
+  for (const path of [
+    "/livez",
+    "/readyz",
+    "/_next/static/chunks/main.js",
+    "/robots.txt",
+    "/.well-known/security.txt",
+  ]) {
+    assert.equal(singleWorkspaceRedirect(path, "https://app.example.com"), null, `${path} answers in either mode`);
+  }
 });
 
 test("robots.txt lets crawlers read every page everywhere, and only production offers its sitemap", () => {

@@ -1,6 +1,7 @@
 import { BuildingIcon, MailIcon, PlusIcon } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { notFound } from "next/navigation";
 
 import { LocalTime } from "@harbinger/ui/components/local-time";
 import { SettingsSection } from "@harbinger/ui/components/settings-section";
@@ -19,6 +20,7 @@ import { WorkspaceMark } from "@/app/_shell/workspace-mark";
 import { api, type MyInvitation, myInvitations, toSignIn, type Workspace } from "@/lib/api";
 import { signedOut } from "@/lib/result";
 import { cursorOf, listPath } from "@/lib/when";
+import { singleWorkspace } from "@/lib/workspace-mode";
 import { roleLabel } from "@/lib/workspaces";
 
 import { ListRow, Pager, SettingsList } from "../_settings/list-row";
@@ -31,8 +33,12 @@ export const metadata: Metadata = { title: "Your workspaces" };
 // Every workspace you're in (GET /workspaces), a page at a time: its name, your role in it and when it was made, the
 // way into it, and what's still to come (leaving it, making it the one you land in). Making one is /new. Over them,
 // the invitations waiting for you (GET /invitations), each to answer on its own page: what someone removed from their
-// only workspace, or invited before they had one, most likely came here for.
+// only workspace, or invited before they had one, most likely came here for. Where the install runs a single workspace
+// there's no such page: there's one workspace to be in, which / opens, and an invitation is answered on its own page.
 export default async function WorkspacesPage({ searchParams }: PageProps<"/settings/workspaces">) {
+  if (singleWorkspace()) {
+    notFound();
+  }
   const { cursor } = await searchParams;
   const [res, invitations] = await Promise.all([
     api<Workspace[]>("GET", listPath("/workspaces", cursor)),
