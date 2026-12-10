@@ -221,14 +221,17 @@ func New(mux *http.ServeMux, publicURL string, sites config.Sites) huma.API {
 
 // negotiate settles what a response will be before its operation runs. A request that accepts JSON among anything (no
 // Accept, or */* or application/*, as fetch and curl send by default) gets it: Huma matches only the types an Accept
-// names. One accepting nothing the API can produce is 406, in the error shape as JSON, before the operation runs:
-// Huma, finding that out only as it writes, would panic.
+// names. One accepting a media type its operation declares (the assistant's reply, text/event-stream) is the
+// operation's to answer, and its errors still JSON: the operation writes that type itself, Huma the errors. One
+// accepting nothing the operation or the API can produce is 406, in the error shape as JSON, before the operation
+// runs: Huma, finding that out only as it writes, would panic.
 func negotiate(api huma.API) func(huma.Context, func(huma.Context)) {
 	return func(ctx huma.Context, next func(huma.Context)) {
 		r, _ := humago.Unwrap(ctx)
-		if acceptsAnything(ctx.Header("Accept")) {
+		accept := ctx.Header("Accept")
+		if acceptsAnything(accept) || declares(ctx.Operation(), accept) {
 			r.Header.Set("Accept", "application/json")
-		} else if _, err := api.Negotiate(ctx.Header("Accept")); err != nil {
+		} else if _, err := api.Negotiate(accept); err != nil {
 			r.Header.Set("Accept", "application/json") // for the 406 itself
 			_ = huma.WriteErr(api, ctx, http.StatusNotAcceptable,
 				"The API answers in JSON alone: accept application/json.")
@@ -251,6 +254,30 @@ func acceptsAnything(accept string) bool {
 		}
 		if quality(params) > 0 {
 			return true
+		}
+	}
+	return false
+}
+
+// declares reports whether an Accept names, at a quality above 0, a media type one of the operation's responses
+// declares: exactly, or by its type's range (text/*).
+func declares(op *huma.Operation, accept string) bool {
+	if op == nil || strings.TrimSpace(accept) == "" {
+		return false
+	}
+	for mediaRange := range strings.SplitSeq(accept, ",") {
+		mediaType, params, _ := strings.Cut(mediaRange, ";")
+		want := strings.ToLower(strings.TrimSpace(mediaType))
+		if want == "" || quality(params) <= 0 {
+			continue
+		}
+		for _, resp := range op.Responses {
+			for declared := range resp.Content {
+				d := strings.ToLower(declared)
+				if d == want || (strings.HasSuffix(want, "/*") && strings.HasPrefix(d, strings.TrimSuffix(want, "*"))) {
+					return true
+				}
+			}
 		}
 	}
 	return false

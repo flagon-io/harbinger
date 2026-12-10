@@ -149,6 +149,12 @@ func (a *api) call(m member, method, path, body string) *httptest.ResponseRecord
 	if body != "" {
 		req.Header.Set("Content-Type", "application/json")
 	}
+	// As the app asks: a message's reply as server-sent events, everything else as JSON.
+	if method == http.MethodPost && strings.HasSuffix(path, "/messages") {
+		req.Header.Set("Accept", "text/event-stream")
+	} else {
+		req.Header.Set("Accept", "application/json")
+	}
 	rec := httptest.NewRecorder()
 	a.mux.ServeHTTP(rec, req)
 	return rec
