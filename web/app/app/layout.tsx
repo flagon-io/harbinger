@@ -23,10 +23,12 @@ import { SESSION_COOKIE } from "@/lib/session";
 import "./globals.css";
 
 // The app's defaults (@harbinger/ui/lib/metadata), every address resolved against the app's own (APP_PUBLIC_URL):
-// read as the page is served, never at build time, since one image runs in every install.
+// read as the page is served, never at build time, since one image runs in every install. No page of the app is for
+// search, in any environment: it's a person's own product, and the site is where Harbinger is found
+// (robots.ts lets crawlers in so they read this).
 export async function generateMetadata(): Promise<Metadata> {
   await connection();
-  return siteMetadata(siteUrl(process.env, "app"));
+  return { ...siteMetadata(siteUrl(process.env, "app")), robots: { index: false, follow: false } };
 }
 
 // The browser's own chrome in the page's background color, light or dark as the system is, and the schemes the page
