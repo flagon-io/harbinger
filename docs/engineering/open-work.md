@@ -138,6 +138,9 @@ its first use:
   comes with [a record's life](records-life.md). Merging a replayed write field by field waits for the batch
   operation.
 - **Price lists, tiers and bundles**, and a product's stock, when Inventory comes.
+- **Its part of a workspace's export and import**
+  ([the seam](import-and-export.md#the-seam), `services/catalog/export.go` and `import.go`): a workspace's export
+  leaves its items out until it has one.
 
 **Waits on:** objects and fields, and tenants' entities.
 
@@ -161,6 +164,9 @@ book, and open slots. Left for after its first use:
 - **Permissions**: any member may book anyone, until object permissions land.
 - **Recurrence** (`internal/recurrence`) for series of bookings, with overrides.
 - **Internal calls' errors**: a 409 to the client is "already booked" whatever the reason, an ID taken included.
+- **Its part of a workspace's export and import**
+  ([the seam](import-and-export.md#the-seam), `services/scheduling/export.go` and `import.go`): a workspace's export
+  leaves its resources and bookings out until it has one.
 
 **Waits on:** places, tenants' zone, objects and fields.
 
