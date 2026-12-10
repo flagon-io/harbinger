@@ -63,7 +63,7 @@ type Settings struct {
 	OnDelete string   `json:"on_delete,omitzero"`
 	// Stages are a status's, in order; Transitions the moves allowed from each stage (none: any move); Initial the
 	// stage a record starts in when its create doesn't say.
-	Stages      []StatusStage             `json:"stages,omitzero"`
+	Stages      []StatusStage       `json:"stages,omitzero"`
 	Transitions map[string][]string `json:"transitions,omitzero"`
 	Initial     string              `json:"initial,omitzero"`
 	// Accept and MaxSize are a file's: the media types it takes and its largest size, in bytes.
