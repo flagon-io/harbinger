@@ -52,12 +52,19 @@ type (
 	export        struct{}
 	importJob     struct{}
 	legalHold     struct{}
+	item          struct{}
+	resource      struct{}
+	booking       struct{}
+	job           struct{}
+	jobLine       struct{}
 	agreement     struct{}
 	visit         struct{}
 	visitEvent    struct{}
 	item          struct{}
 	appRecord     struct{}
 	jurisdiction  struct{}
+	territory     struct{}
+	routePlan     struct{}
 )
 
 func (user) prefix() string          { return "user" }
@@ -100,12 +107,19 @@ func (place) prefix() string         { return "place" }
 func (custRole) prefix() string      { return "custrole" }
 func (pipeline) prefix() string      { return "pipeline" }
 func (deal) prefix() string          { return "deal" }
+func (territory) prefix() string     { return "territory" }
+func (routePlan) prefix() string     { return "routeplan" }
 func (conversation) prefix() string  { return "conv" }
 func (message) prefix() string       { return "msg" }
 func (proposal) prefix() string      { return "prop" }
 func (export) prefix() string        { return "export" }
 func (importJob) prefix() string     { return "import" }
 func (legalHold) prefix() string     { return "hold" }
+func (item) prefix() string          { return "item" }
+func (resource) prefix() string      { return "resource" }
+func (booking) prefix() string       { return "booking" }
+func (job) prefix() string           { return "job" }
+func (jobLine) prefix() string       { return "jobline" }
 func (agreement) prefix() string     { return "agreement" }
 func (visit) prefix() string         { return "visit" }
 func (visitEvent) prefix() string    { return "visitevent" }
@@ -207,6 +221,16 @@ type (
 	ImportID = ID[importJob]
 	// LegalHoldID is an ID starting hold_.
 	LegalHoldID = ID[legalHold]
+	// ItemID is an ID starting item_.
+	ItemID = ID[item]
+	// ResourceID is an ID starting resource_.
+	ResourceID = ID[resource]
+	// BookingID is an ID starting booking_.
+	BookingID = ID[booking]
+	// JobID is an ID starting job_.
+	JobID = ID[job]
+	// JobLineID is an ID starting jobline_.
+	JobLineID = ID[jobLine]
 	// AgreementID is an ID starting agreement_.
 	AgreementID = ID[agreement]
 	// VisitID is an ID starting visit_.
@@ -219,6 +243,10 @@ type (
 	ApplicationRecordID = ID[appRecord]
 	// JurisdictionID is an ID starting jurisdiction_.
 	JurisdictionID = ID[jurisdiction]
+	// TerritoryID is an ID starting territory_.
+	TerritoryID = ID[territory]
+	// RoutePlanID is an ID starting routeplan_.
+	RoutePlanID = ID[routePlan]
 )
 
 // Type is a type of ID: its prefix, and what it identifies.
@@ -269,12 +297,19 @@ var Types = []Type{
 	{"custrole", "A contact's role on a customer: billing, primary and the like."},
 	{"pipeline", "A sales pipeline: the stages its deals move through."},
 	{"deal", "A deal in a sales pipeline."},
+	{"territory", "A territory: an area technicians work on given weekdays."},
+	{"routeplan", "A route plan: a day of visits ordered into each technician route."},
 	{"conv", "A person's conversation with the assistant, in a workspace."},
 	{"msg", "One message in a conversation with the assistant."},
 	{"prop", "A change the assistant proposed, for the person to confirm or decline."},
 	{"export", "A workspace's export: everything it holds, built as an archive to download."},
 	{"import", "A workspace's import: an export's archive, checked, then applied to it, and undone if need be."},
 	{"hold", "A workspace's legal hold: what it keeps past its retention."},
+	{"item", "An item in a workspace's catalog: a service it performs or a product it supplies."},
+	{"resource", "Something a workspace books: a member, such as a technician, or equipment or a room."},
+	{"booking", "Time booked on a resource, from a local start to a local end in a zone."},
+	{"job", "A job: work done for a customer at one of its places, priced from the catalog."},
+	{"jobline", "One line of a job: an item from the catalog, its quantity and the price it had."},
 	{"agreement", "A service agreement: recurring work for a customer at a place, at a price."},
 	{"visit", "A visit made from a service agreement: one occurrence of its recurrence."},
 	{"visitevent", "Something recorded at a visit, appended and never edited: a start, a completion, a note."},

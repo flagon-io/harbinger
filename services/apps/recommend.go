@@ -26,7 +26,8 @@ var bundles = []Bundle{
 			"support": "You answer customers' questions: tickets, answers written once, and a portal of their own.",
 		}},
 	{Slug: "field-service", Name: "Field service", For: "Work done at the customer's place, recurring or not.",
-		Apps: []string{"contacts", "scheduling", "catalog", "invoicing", "inventory", "customers", "inbox", "agreements"},
+		Apps: []string{"field-service", "contacts", "scheduling", "catalog", "invoicing", "inventory", "customers", "inbox",
+			"agreements"},
 		Activities: map[string]string{
 			"on-site": "You work at your customers' places: jobs scheduled, parts on hand, and invoices sent from the job.",
 		}},

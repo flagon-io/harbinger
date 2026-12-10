@@ -155,6 +155,7 @@ func (s *Service) Register(api huma.API) {
 			"building it's 409, naming it. Where the install keeps no files, it's 503. It's written to the " +
 			"workspace's security log. `Location` is the export's path. Send an `Idempotency-Key` to retry " +
 			"safely: a retry with the same key gets the first answer again.",
+		Extensions: httpapi.NotTool("moves everything a workspace holds in or out: an owner does it in settings"),
 	}), s.createExport)
 	huma.Register(api, huma.Operation{
 		OperationID: "list-workspace-exports", Security: auth.User(scope.ExportsRead),
@@ -163,6 +164,7 @@ func (s *Service) Register(api huma.API) {
 		Description: "The workspace's exports, the newest first, each with where it stands, a page at a time: " +
 			"`limit` of them (25 unless it says, 100 at most), and, when there are more, the next page's URL in " +
 			"`Link` (rel=\"next\"). Only its owners see them: anyone else is 403.",
+		Extensions: httpapi.NotTool("moves everything a workspace holds in or out: an owner does it in settings"),
 	}, s.listExports)
 	huma.Register(api, huma.Operation{
 		OperationID: "get-workspace-export", Security: auth.User(scope.ExportsRead),
@@ -170,6 +172,7 @@ func (s *Service) Register(api huma.API) {
 		Summary: "Get an export",
 		Description: "One of the workspace's exports, and how far it has come: what to poll while it's built. " +
 			"Only its owners see it: anyone else is 403. Another workspace's is 404.",
+		Extensions: httpapi.NotTool("moves everything a workspace holds in or out: an owner does it in settings"),
 	}, s.getExport)
 	huma.Register(api, huma.Operation{
 		OperationID: "create-workspace-export-download", Security: auth.User(scope.ExportsRead),
@@ -179,6 +182,7 @@ func (s *Service) Register(api huma.API) {
 		Description: "A link to download a ready export's archive, straight from storage: it works for five " +
 			"minutes, so ask for one each time. An export that isn't ready yet, failed or has expired is 409. Each " +
 			"is written to the workspace's security log. Only its owners download it: anyone else is 403.",
+		Extensions: httpapi.NotTool("moves everything a workspace holds in or out: an owner does it in settings"),
 	}, s.createDownload)
 	s.registerImports(api)
 }

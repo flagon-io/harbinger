@@ -25,7 +25,7 @@ const visitsPath = "/workspaces/{" + httpapi.WorkspaceParam + "}/visits"
 func (s *Service) registerVisits(api huma.API) {
 	tags := []string{"Visits"}
 	huma.Register(api, huma.Operation{
-		OperationID: "list-visits", Method: http.MethodGet, Path: visitsPath, Tags: tags, Security: read,
+		OperationID: "list-visits", Method: http.MethodGet, Path: visitsPath, Tags: tags, Security: read, Extensions: httpapi.Tool(),
 		Summary: "List visits in a period",
 		Description: "The visits agreements have made that are planned between `from` and `until` (instants, " +
 			"half-open), in order, a page at a time: everyone's, one technician's (`technician_id`), or those " +
@@ -34,7 +34,7 @@ func (s *Service) registerVisits(api huma.API) {
 	}, s.listVisits)
 	huma.Register(api, huma.Operation{
 		OperationID: "visit-changes", Method: http.MethodGet, Path: visitsPath + "/changes", Tags: tags,
-		Security: read, Summary: "Visits changed since a cursor",
+		Security: read, Extensions: httpapi.NotTool(httpapi.ChangesFeed), Summary: "Visits changed since a cursor",
 		Description: "Every visit made, changed or taken back after the cursor, in the order the changes were " +
 			"made, narrowed to one technician's if it says: what a technician's phone keeps its day current with. " +
 			"Changes nothing. The Link header always names the next page: follow it now while pages come back " +
@@ -42,12 +42,12 @@ func (s *Service) registerVisits(api huma.API) {
 	}, s.visitChanges)
 	huma.Register(api, huma.Operation{
 		OperationID: "get-visit", Method: http.MethodGet, Path: visitsPath + "/{visitId}", Tags: tags,
-		Security: read, Summary: "Get a visit",
+		Security: read, Extensions: httpapi.Tool(), Summary: "Get a visit",
 		Description: "One visit, with where and when it is, what's done there, who's to do it and how far it's got.",
 	}, s.getVisit)
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "update-visit", Method: http.MethodPatch, Path: visitsPath + "/{visitId}", Tags: tags,
-		Security: write, Summary: "Assign, order or move a visit",
+		Security: write, Extensions: httpapi.Tool(), Summary: "Assign, order or move a visit",
 		Description: "Changes what's sent of a visit (a merge patch): who's to do it (`technician_id`, null for " +
 			"nobody), its place in their day (`route_position`), and when it's planned for (`scheduled`, a local " +
 			"time in the visit's zone). It doesn't change the agreement. Send If-Match with its version: 412 when " +
@@ -55,7 +55,7 @@ func (s *Service) registerVisits(api huma.API) {
 	}), s.updateVisit)
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "record-visit-event", Method: http.MethodPost, Path: visitsPath + "/{visitId}/events",
-		Tags: tags, Security: write, DefaultStatus: http.StatusCreated, Summary: "Record something at a visit",
+		Tags: tags, Security: write, Extensions: httpapi.Tool(), DefaultStatus: http.StatusCreated, Summary: "Record something at a visit",
 		Description: "Appends what a person did at a visit, with when and where their device says it was: " +
 			"`started` moves it to in progress, `completed` (with the customer's signature, if they signed) " +
 			"completes it, `skipped` (with why, in `note`) skips it, and `note` only records the note. Nothing " +
@@ -64,7 +64,7 @@ func (s *Service) registerVisits(api huma.API) {
 	}), s.recordEvent)
 	huma.Register(api, huma.Operation{
 		OperationID: "list-visit-events", Method: http.MethodGet, Path: visitsPath + "/{visitId}/events",
-		Tags: tags, Security: read, Summary: "What was recorded at a visit",
+		Tags: tags, Security: read, Extensions: httpapi.Tool(), Summary: "What was recorded at a visit",
 		Description: "Everything recorded at a visit, in the order it was done.",
 	}, s.listEvents)
 }

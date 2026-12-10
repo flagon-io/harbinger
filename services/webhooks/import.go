@@ -57,7 +57,7 @@ func (s *Service) importWebhook(ctx context.Context, tx pgx.Tx, row export.Row) 
 	if err != nil {
 		return export.Refused("Its URL isn't one a webhook is sent to: an https URL on the public internet, on port 443."), nil //nolint:nilerr // a row refused is its outcome, not the import's error
 	}
-	types, err := checkEventTypes("event_types", in.EventTypes)
+	types, err := s.checkEventTypes("event_types", in.EventTypes)
 	if err != nil {
 		return export.Refused("It names an event type this installation doesn't send."), nil //nolint:nilerr // a row refused is its outcome, not the import's error
 	}

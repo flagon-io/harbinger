@@ -41,8 +41,10 @@ function suggestions(role: "owner" | "admin" | "member", purpose: Purpose): stri
 }
 
 /**
- * The assistant's chat (docs/engineering/assistant.md#the-panel): the panel's, in a sheet, and the overview's, in the
- * page, one component. It opens on the person's latest conversation; a new one starts with their next message.
+ * The assistant's chat (docs/engineering/assistant.md#the-panel): the panel's, in a sheet, and the onboarding
+ * interview's, in its page, one component. It opens on the person's latest conversation for its purpose; a new one
+ * starts with their next message after New conversation. A question from the command palette (request) is sent as
+ * the first message of a new conversation, once the chat has loaded and anything it was writing has finished.
  *
  * The conversation is a log (role="log"), so a screen reader announces each message as it's added; while a reply is
  * being written the log is busy (aria-busy), so its text is read once it's finished, never word by word.
@@ -53,14 +55,20 @@ export function AssistantChat({
   role,
   purpose = "assistant",
   inputRef,
+  request,
+  onRequestTaken,
   className,
 }: {
   slug: string;
   workspaceId: string;
   role: "owner" | "admin" | "member";
-  /** onboarding, for the interview a new workspace starts with; the panel's and the overview's otherwise */
+  /** onboarding, for the interview a new workspace starts with; the panel's otherwise */
   purpose?: Purpose;
   inputRef?: Ref<HTMLTextAreaElement>;
+  /** A question from the command palette, to send as a new conversation. */
+  request?: { id: number; text: string } | null;
+  /** Called once request is sent, with its id. */
+  onRequestTaken?: (id: number) => void;
   className?: string;
 }) {
   const [state, dispatch] = useReducer(chatReducer, emptyChat);
@@ -96,9 +104,24 @@ export function AssistantChat({
     end.current?.scrollIntoView({ block: "end" });
   }, [state.messages.length, last?.text, state.status]);
 
-  async function send(text: string) {
+  // A question from the palette: sent once, as a new conversation, when the chat is ready for it. What's being written
+  // in the open conversation finishes first; that conversation stays the person's, as New conversation leaves it.
+  const taken = useRef<number | null>(null);
+  useEffect(() => {
+    if (!request || !loaded || state.pending || taken.current === request.id) {
+      return;
+    }
+    taken.current = request.id;
+    onRequestTaken?.(request.id);
+    dispatch({ type: "reset" });
+    void send(request.text, { fresh: true });
+    // send is this render's; the request is what's waited on
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [request, loaded, state.pending]);
+
+  async function send(text: string, { fresh = false }: { fresh?: boolean } = {}) {
     const message = text.trim();
-    if (message === "" || state.pending) {
+    if (message === "" || (state.pending && !fresh)) {
       return;
     }
     setDraft("");
@@ -108,7 +131,7 @@ export function AssistantChat({
       res = await fetch(`/${encodeURIComponent(slug)}/assistant`, {
         method: "POST",
         headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
-        body: JSON.stringify({ conversation_id: state.conversationId, text: message, purpose }),
+        body: JSON.stringify({ conversation_id: fresh ? null : state.conversationId, text: message, purpose }),
       });
     } catch {
       dispatch({ type: "failed", message: "We couldn't reach Harbinger just now. Try again in a moment." });

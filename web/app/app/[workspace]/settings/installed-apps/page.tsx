@@ -9,7 +9,7 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@h
 import { ListRow, Pager, SettingsList } from "@/app/(account)/settings/_settings/list-row";
 import { LoadError } from "@/app/(account)/settings/_settings/load-error";
 import { api, type Member, toSignIn, workspaceBySlug } from "@/lib/api";
-import { type Installation, type InstallationRequest, managesApps, memberName } from "@/lib/apps";
+import { type Installation, type InstallationRequest, managesApps, memberName, type ToolSummary } from "@/lib/apps";
 import { signedOut } from "@/lib/result";
 import { cursorOf, listPath } from "@/lib/when";
 
@@ -68,6 +68,7 @@ export default async function InstallationsPage({
                           : `${memberName(people, r.requested_by)} asked for version ${r.version.version}`}{" "}
                         · <LocalTime value={r.created_at} />
                         <ScopeList scopes={r.scopes} added={r.added_scopes} upgrade={r.kind === "upgrade"} />
+                        <ToolList tools={r.tools} added={r.added_tools} upgrade={r.kind === "upgrade"} />
                       </>
                     }
                     actions={
@@ -122,6 +123,7 @@ export default async function InstallationsPage({
                       <>
                         Installed by {memberName(people, i.installed_by)} · <LocalTime value={i.created_at} />
                         <ScopeList scopes={i.scopes} />
+                        <ToolList tools={i.tools} />
                       </>
                     }
                     actions={
@@ -168,6 +170,34 @@ function ScopeList({
           <code className="font-mono text-xs text-foreground">{s.name}</code>
           {upgrade && added.includes(s.name) && <Badge variant="outline">New</Badge>}
           <span>{s.reason || s.description}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+// The tools an app adds to the MCP server, or asks to: each by the name agents call it, with what it does in the app's
+// words; for an upgrade, a new or changed one marked as such, since accepting the version accepts it whole.
+function ToolList({
+  tools = [],
+  added = [],
+  upgrade = false,
+}: {
+  tools?: readonly ToolSummary[];
+  added?: readonly string[];
+  upgrade?: boolean;
+}) {
+  if (tools.length === 0) {
+    return null;
+  }
+  return (
+    <ul className="mt-2 flex flex-col gap-1" aria-label="Tools it adds">
+      {tools.map((t) => (
+        <li key={t.name} className="flex flex-wrap items-baseline gap-x-2">
+          <span className="text-xs text-muted-foreground">Tool</span>
+          <code className="font-mono text-xs text-foreground">{t.name}</code>
+          {upgrade && added.includes(t.name) && <Badge variant="outline">New or changed</Badge>}
+          <span>{t.description}</span>
         </li>
       ))}
     </ul>

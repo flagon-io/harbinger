@@ -102,14 +102,16 @@ async function open(tab: Tab, page: Page) {
     path = path.replace(/\[[^\]]+\]/, id);
   } else if (path.includes("[")) {
     await tab.goto(origins[page.app] + page.from);
-    const pattern = new RegExp(`^${path.replace(/\[[^\]]+\]/g, "[^/?#]+")}$`);
+    // A page under a record, its edit page, is found by the record's link, the list's, with the rest after it.
+    const [, record, rest] = /^(.*\])(.*)$/.exec(path)!;
+    const pattern = new RegExp(`^${record.replace(/\[[^\]]+\]/g, "[^/?#]+")}$`);
     const link = async () => {
       const hrefs = await tab.locator("a[href]").evaluateAll((as) => as.map((a) => a.getAttribute("href") ?? ""));
       return hrefs.map((h) => h.replace(/^https?:\/\/[^/]+/, "")).find((h) => pattern.test(h) && !h.endsWith("/new"));
     };
     // Asked for until it's there: the list streams in behind its skeleton.
     await expect.poll(link, { message: `${page.from} has no link to ${path}` }).toBeTruthy();
-    path = (await link())!;
+    path = (await link())! + rest;
   }
   const res = await tab.goto(origins[page.app] + path);
   if (page.status) {
