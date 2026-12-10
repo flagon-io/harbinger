@@ -22,7 +22,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@harbinger/ui/components/ui/dropdown-menu";
-import { Separator } from "@harbinger/ui/components/ui/separator";
 import { SidebarResizeHandle } from "@harbinger/ui/components/resizable-sidebar";
 import {
   Sidebar,
@@ -30,13 +29,12 @@ import {
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
-  SidebarTrigger,
   useSidebar,
 } from "@harbinger/ui/components/ui/sidebar";
 
-import { type Account, AccountAvatar, AccountMenuRoot, AccountName } from "@/app/_shell/account-menu";
 import { HomeCrumb } from "@/app/_shell/home-crumb";
 import { CollapseButton } from "@/app/_shell/collapse-button";
+import { PageBar } from "@/app/_shell/page-bar";
 import { SidebarResources } from "@/app/_shell/resources";
 import { SidebarFoot } from "@/app/_shell/sidebar-foot";
 import { SidebarScroll } from "@/app/_shell/sidebar-scroll";
@@ -61,21 +59,20 @@ const row = "max-md:h-11";
 const opened = "data-popup-open:bg-sidebar-accent data-popup-open:text-sidebar-accent-foreground";
 
 // Your settings' sidebar (shadcn's, inset, as a workspace's is), headed as no workspace's is: the way back to your
-// workspaces, then you where a workspace's name would be (your account menu: the theme, the docs, signing out), the
-// pages in their groups (lib/settings-nav.ts), and, at the foot, a quiet way into any of your workspaces. Arriving from
-// anywhere else, its top and pages come in from the end, as a workspace's settings drill in (SidebarEnter). Collapsible
-// to its icons on a desktop, a sheet on a phone with a way to close it beside the way back and rows tall enough for a thumb; going to a
-// page closes it. In its foot, the product's resources, as every sidebar has them (SidebarResources). back, header
-// and footer are the server's, streamed in; resources and status are the install's.
+// workspaces where a workspace's name would be, the pages in their groups (lib/settings-nav.ts), and, at the foot, a
+// quiet way into any of your workspaces. Your account menu is where it is on every page, at the end of the page's
+// header (SettingsBar), never in the sidebar. Arriving from anywhere else, its top and pages come in from the end, as
+// a workspace's settings drill in (SidebarEnter). Collapsible to its icons on a desktop, a sheet on a phone with a way
+// to close it beside the way back and rows tall enough for a thumb; going to a page closes it. In its foot, the
+// product's resources, as every sidebar has them (SidebarResources). back and footer are the server's, streamed in;
+// resources and status are the install's.
 export function SettingsSidebar({
   back,
-  header,
   footer,
   resources,
   status,
 }: {
   back: ReactNode;
-  header: ReactNode;
   footer: ReactNode;
   resources: ResourceLinks;
   status: Promise<StatusLevel>;
@@ -88,16 +85,13 @@ export function SettingsSidebar({
   return (
     <Sidebar collapsible="icon" variant="inset">
       <SidebarHeader>
-        <SidebarEnter side="end" came={fromElsewhere} className="flex flex-col gap-2">
-          <div className="flex items-center gap-2">
-            <div className="min-w-0 flex-1">{back}</div>
-            {isMobile && (
-              <Button variant="ghost" size="icon" className="size-11" aria-label="Close menu" onClick={close}>
-                <XIcon />
-              </Button>
-            )}
-          </div>
-          {header}
+        <SidebarEnter side="end" came={fromElsewhere} className="flex items-center gap-2">
+          <div className="min-w-0 flex-1">{back}</div>
+          {isMobile && (
+            <Button variant="ghost" size="icon" className="size-11" aria-label="Close menu" onClick={close}>
+              <XIcon />
+            </Button>
+          )}
         </SidebarEnter>
       </SidebarHeader>
       <SidebarScroll>
@@ -155,28 +149,6 @@ export function BackToWorkspaces({ workspaces, last }: { workspaces: Workspace[]
 // Nothing tells a page when a cookie changes; it's read again whenever the sidebar is drawn or shown.
 const noSubscription = () => () => {};
 
-// You, under the way back, opening the same account menu as everywhere else.
-export function SettingsAccount({ account, docs }: { account: Account; docs: string | null }) {
-  const { isMobile } = useSidebar();
-  return (
-    <SidebarMenu>
-      <SidebarMenuItem>
-        <AccountMenuRoot
-          account={account}
-          docs={docs}
-          side={isMobile ? "bottom" : "right"}
-          align="start"
-          render={<SidebarMenuButton size="lg" className={opened} />}
-        >
-          <AccountAvatar account={account} />
-          <AccountName account={account} />
-          <ChevronsUpDownIcon className="ms-auto text-muted-foreground" />
-        </AccountMenuRoot>
-      </SidebarMenuItem>
-    </SidebarMenu>
-  );
-}
-
 // The way into your workspaces, at the sidebar's foot: each one you're in, and making another. Quiet, as a way on
 // rather than back: settings aren't any one workspace's. Nothing while you're in none: there's nothing to open, and
 // making one is in the nav and at the sidebar's top.
@@ -226,16 +198,13 @@ export function OpenWorkspace({ workspaces }: { workspaces: Workspace[] }) {
   );
 }
 
-// The page's header, inside the inset: on a phone the sidebar's button, then where you are: Harbinger's mark (the way
-// home), Your settings and the page, never a workspace. On a desktop the sidebar collapses from its foot
-// (CollapseButton).
-export function SettingsBar() {
+// The page's header, inside the inset (PageBar): where you are, Harbinger's mark (the way home), Your settings and the
+// page, never a workspace; and your account at its end, as on every page. account is your account button, streamed in.
+export function SettingsBar({ account }: { account: ReactNode }) {
   const pathname = usePathname();
   const section = currentSection(personalSettingsGroups, ROOT, pathname);
   return (
-    <header className="flex h-header-row shrink-0 items-center gap-2 border-b px-4 md:px-6">
-      <SidebarTrigger className="-ms-2.5 size-11 md:hidden" />
-      <Separator orientation="vertical" className="me-1 md:hidden data-vertical:h-4 data-vertical:self-center" />
+    <PageBar account={account}>
       <Breadcrumb className="min-w-0">
         <BreadcrumbList className="flex-nowrap">
           <HomeCrumb />
@@ -252,6 +221,6 @@ export function SettingsBar() {
           )}
         </BreadcrumbList>
       </Breadcrumb>
-    </header>
+    </PageBar>
   );
 }

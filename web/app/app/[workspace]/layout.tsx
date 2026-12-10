@@ -2,24 +2,25 @@ import { cookies } from "next/headers";
 import { Suspense } from "react";
 
 import { ResizableSidebarProvider } from "@harbinger/ui/components/resizable-sidebar";
-import { SidebarMenu, SidebarMenuButton } from "@harbinger/ui/components/ui/sidebar";
+import { SidebarInset, SidebarMenu, SidebarMenuButton } from "@harbinger/ui/components/ui/sidebar";
 import { Skeleton } from "@harbinger/ui/components/ui/skeleton";
 import { parseSidebarWidth, SIDEBAR_WIDTH_COOKIE } from "@harbinger/ui/lib/sidebar-width";
 
+import { AccountButton, AccountButtonSkeleton } from "@/app/_shell/account-menu";
 import { accountOf } from "@/lib/account";
 import { currentUser, myWorkspaces, workspaceBySlug } from "@/lib/api";
 import { SIDEBAR_COOKIE, sidebarOpen } from "@/lib/nav";
 import { installStatus, resourceLinks } from "@/lib/resource-links";
 
 import { AccessNav, BackToWorkspace } from "./settings/_settings/workspace-settings-sidebar";
-import { SidebarAccount, WorkspaceSidebar } from "./workspace-sidebar";
+import { WorkspaceHeader, WorkspaceSidebar } from "./workspace-sidebar";
 import { WorkspaceSwitcher } from "./workspace-switcher";
 
 // Everything at a workspace's address, its pages ((workspace)/layout.tsx) and its settings (settings/layout.tsx), in
-// one frame: the sidebar, its state in cookies, and its foot (the product's resources, the collapse button and your
-// account). It's this layout's, shared by both, so moving between the workspace's pages and its settings keeps the
-// frame as it is: only the sidebar's top row and pages change with the address (WorkspaceSidebar), and the page beside
-// it, which each child layout draws (its header, and the page). Your account, at the foot, is never asked for again.
+// one frame: the sidebar, its state in cookies, and the page's header, with your account at its end. It's this
+// layout's, shared by both, so moving between the workspace's pages and its settings keeps the frame as it is: only the
+// sidebar's top row and pages change with the address (WorkspaceSidebar), the header's breadcrumbs (WorkspaceHeader),
+// and the page under the header, which each child layout draws. Your account, in the header, is never asked for again.
 //
 // The frame is drawn at once, from the sidebar's cookies alone, never waiting on the address: the slug is handed down
 // as a promise, read only inside each part's Suspense boundary, and the sidebar reads it from the router. What needs
@@ -39,7 +40,7 @@ export default async function WorkspaceFrame({ children, params }: LayoutProps<"
         resources={resources}
         status={installStatus()}
         header={
-          <Suspense fallback={<SidebarRowSkeleton square />}>
+          <Suspense fallback={<SidebarRowSkeleton />}>
             <Switcher slug={slug} />
           </Suspense>
         }
@@ -57,13 +58,22 @@ export default async function WorkspaceFrame({ children, params }: LayoutProps<"
             <Access slug={slug} />
           </Suspense>
         }
-        footer={
-          <Suspense fallback={<SidebarRowSkeleton />}>
-            <Account docs={resources.docs} />
-          </Suspense>
-        }
       />
-      {children}
+      <SidebarInset>
+        <WorkspaceHeader
+          workspace={
+            <Suspense fallback={<Skeleton className="h-4 w-32" />}>
+              <WorkspaceName slug={slug} />
+            </Suspense>
+          }
+          account={
+            <Suspense fallback={<AccountButtonSkeleton />}>
+              <Account docs={resources.docs} />
+            </Suspense>
+          }
+        />
+        {children}
+      </SidebarInset>
     </ResizableSidebarProvider>
   );
 }
@@ -78,7 +88,7 @@ async function Switcher({ slug }: { slug: Promise<string> }) {
   return <WorkspaceSwitcher current={res.data} workspaces={await myWorkspaces()} />;
 }
 
-// The workspace's name, for the way back at the sidebar's top in its settings.
+// The workspace's name, for the header's breadcrumbs, and the way back at the sidebar's top in its settings.
 async function WorkspaceName({ slug }: { slug: Promise<string> }) {
   const res = await workspaceBySlug(await slug);
   return res.ok ? res.data.name : null;
@@ -91,26 +101,26 @@ async function Access({ slug }: { slug: Promise<string> }) {
   return res.ok && res.data.plan ? <AccessNav /> : null;
 }
 
-// The sidebar's foot: you, and your account menu.
+// The header's end: your account menu.
 async function Account({ docs }: { docs: string | null }) {
   const user = await currentUser();
   if (!user) {
     return null;
   }
-  return <SidebarAccount account={accountOf(user)} docs={docs} />;
+  return <AccountButton account={accountOf(user)} docs={docs} />;
 }
 
-// A row of the sidebar (the workspace's, or yours) while it loads: shadcn's own large menu button, so it's the size
-// the row will be, open or collapsed to its icon; square for a workspace's mark, round for an avatar.
-function SidebarRowSkeleton({ square = false }: { square?: boolean }) {
+// The workspace switcher's row while it loads: shadcn's own large menu button, so it's the size the row will be, open
+// or collapsed to its icon, with a square for the workspace's mark.
+function SidebarRowSkeleton() {
   return (
     <SidebarMenu>
       <SidebarMenuButton
         size="lg"
         className="pointer-events-none"
-        render={<div aria-hidden data-skeleton={square ? "workspace" : "account"} />}
+        render={<div aria-hidden data-skeleton="workspace" />}
       >
-        <Skeleton className={square ? "size-8 rounded-lg" : "size-8 rounded-full"} />
+        <Skeleton className="size-8 rounded-lg" />
         <span className="grid flex-1 gap-1.5">
           <Skeleton className="h-3.5 w-28" />
           <Skeleton className="h-3 w-16" />

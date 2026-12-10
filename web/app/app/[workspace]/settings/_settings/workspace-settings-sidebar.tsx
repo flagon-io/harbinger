@@ -13,14 +13,7 @@ import {
   BreadcrumbPage,
   BreadcrumbSeparator,
 } from "@harbinger/ui/components/ui/breadcrumb";
-import { Separator } from "@harbinger/ui/components/ui/separator";
-import {
-  SidebarMenu,
-  SidebarMenuButton,
-  SidebarMenuItem,
-  SidebarTrigger,
-  useSidebar,
-} from "@harbinger/ui/components/ui/sidebar";
+import { SidebarMenu, SidebarMenuButton, SidebarMenuItem, useSidebar } from "@harbinger/ui/components/ui/sidebar";
 
 import { HomeCrumb } from "@/app/_shell/home-crumb";
 import { SettingsGroups } from "@/app/_shell/settings-groups";
@@ -99,36 +92,32 @@ export function BackToWorkspace({ name }: { name: ReactNode }) {
   );
 }
 
-// The page's header, inside the inset: on a phone the sidebar's button, then where you are: Harbinger's mark (the way
+// Where you are in a workspace's settings, in the page's header (WorkspaceHeader's, there): Harbinger's mark (the way
 // home), the workspace, Settings, the page, as every other header in the product has it.
-export function WorkspaceSettingsBar({ workspace }: { workspace: ReactNode }) {
+export function WorkspaceSettingsCrumbs({ workspace }: { workspace: ReactNode }) {
   const slug = useSlug();
   const pathname = usePathname();
   const section = currentSection(workspaceSettingsGroups(slug, { billing: true }), `/${slug}/settings`, pathname);
   return (
-    <header className="flex h-header-row shrink-0 items-center gap-2 border-b px-4 md:px-6">
-      <SidebarTrigger className="-ms-2.5 size-11 md:hidden" />
-      <Separator orientation="vertical" className="me-1 md:hidden data-vertical:h-4 data-vertical:self-center" />
-      <Breadcrumb className="min-w-0">
-        <BreadcrumbList className="flex-nowrap">
-          <HomeCrumb />
-          <BreadcrumbItem className="min-w-0 max-sm:hidden">
-            <BreadcrumbLink className="truncate" render={<Link href={`/${slug}`} />}>
-              {workspace}
-            </BreadcrumbLink>
-          </BreadcrumbItem>
-          <BreadcrumbSeparator className="max-sm:hidden" />
-          <BreadcrumbItem>Settings</BreadcrumbItem>
-          {section && (
-            <>
-              <BreadcrumbSeparator />
-              <BreadcrumbItem className="min-w-0">
-                <BreadcrumbPage className="truncate">{section.label}</BreadcrumbPage>
-              </BreadcrumbItem>
-            </>
-          )}
-        </BreadcrumbList>
-      </Breadcrumb>
-    </header>
+    <Breadcrumb className="min-w-0">
+      <BreadcrumbList className="flex-nowrap">
+        <HomeCrumb />
+        <BreadcrumbItem className="min-w-0 max-sm:hidden">
+          <BreadcrumbLink className="truncate" render={<Link href={`/${slug}`} />}>
+            {workspace}
+          </BreadcrumbLink>
+        </BreadcrumbItem>
+        <BreadcrumbSeparator className="max-sm:hidden" />
+        <BreadcrumbItem>Settings</BreadcrumbItem>
+        {section && (
+          <>
+            <BreadcrumbSeparator />
+            <BreadcrumbItem className="min-w-0">
+              <BreadcrumbPage className="truncate">{section.label}</BreadcrumbPage>
+            </BreadcrumbItem>
+          </>
+        )}
+      </BreadcrumbList>
+    </Breadcrumb>
   );
 }

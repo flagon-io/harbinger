@@ -7,7 +7,7 @@ import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "@harbinger/ui/c
 
 import { type ResourceLinks, type ResourceRow, resourceRows, type StatusLevel } from "@/lib/resources";
 
-// The product's resources in a sidebar's foot, above the collapse button and the account, the same in a workspace's,
+// The product's resources in a sidebar's foot, above the collapse button, the same in a workspace's,
 // your settings' and a workspace's settings': the docs, the install's status page with a dot for how it is, and where
 // to ask for help (lib/resources.ts). In the foot, so they're always in reach however long the pages above scroll.
 // Only those the install has; nothing at all where it has none. Each leaves the app, so each is marked as leaving, as
