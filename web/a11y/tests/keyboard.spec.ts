@@ -1,4 +1,4 @@
-import { expect, type Locator, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "@playwright/test";
 
 import { Keyboard, focused } from "../lib/keyboard.ts";
 import { workspace } from "../lib/pages.ts";
@@ -6,12 +6,30 @@ import { inviteeState, memberState, origins } from "../lib/servers.ts";
 import { visit } from "../lib/streamed.ts";
 
 // The paths someone takes without a mouse, on a desktop's width: the skip link, the site's header signed out and in,
-// a docs page's actions and credits, search, signing in, dialogs and a workspace's sidebar. Every step checks that
+// a docs page's actions and credits, search, signing in, dialogs, the account menu and a workspace's sidebar. Every step checks that
 // what focus left showed it had it. On a phone's width, the header's controls are checked for a finger instead.
 test.use({ viewport: { width: 1280, height: 800 }, reducedMotion: "reduce" });
 
 const named = (name: string | RegExp) => (f: { name: string }) =>
   typeof name === "string" ? f.name === name : name.test(f.name);
+
+// Exactly one account menu on the page, in its header at the top right, and none in a sidebar or its sheet: the one
+// place it has on every signed-in page. Returns its button.
+async function expectOneAccountMenu(page: Page, width: number): Promise<Locator> {
+  const account = page.getByRole("button", { name: "Your account", exact: true }).filter({ visible: true });
+  await expect(account).toHaveCount(1);
+  await expect(
+    page.locator("header").getByRole("button", { name: "Your account" }).filter({ visible: true }),
+  ).toHaveCount(1);
+  await expect(
+    page.locator("[data-slot=sidebar] [data-account-menu], [data-sidebar=sidebar] [data-account-menu]"),
+  ).toHaveCount(0);
+  const box = await account.boundingBox();
+  expect(box, "the account menu is drawn").not.toBeNull();
+  expect(box?.y ?? Infinity, "at the top").toBeLessThan(80);
+  expect(width - ((box?.x ?? 0) + (box?.width ?? 0)), "at the right").toBeLessThan(40);
+  return account;
+}
 
 test.describe("signed out", () => {
   for (const [app, path] of [
@@ -288,22 +306,65 @@ test.describe("signed in", () => {
     await expect(header.getByRole("link", { name: /^Sign (in|up)$/ })).toHaveCount(0);
   });
 
-  test("a workspace's sidebar opens the account menu, and Escape gives focus back", async ({ page }) => {
-    await visit(page, `${origins.app}/${workspace}`);
-    const keys = new Keyboard(page);
-    await keys.tabTo(named(/sam@harbinger\.test/), 60);
-    await keys.checkCurrent();
-    await page.keyboard.press("Enter");
-    const menu = page.getByRole("menu");
-    await expect(menu).toBeVisible();
-    await expect.poll(async () => (await focused(page))?.role).toMatch(/^menu/);
-    const first = await focused(page);
-    const next = await keys.press("ArrowDown");
-    expect(next?.role).toBe("menuitem");
-    expect(next?.name).not.toBe(first?.name);
-    await page.keyboard.press("Escape");
-    await expect(menu).toBeHidden();
-    expect((await focused(page))?.name).toMatch(/sam@harbinger\.test/);
+  // The account menu has one place, wherever you are signed in: the end of the page's header, after where you are
+  // and before the page, never in a sidebar. By keyboard it opens, moves, and gives focus back on Escape, with
+  // everything it offers: who you are, your settings, the theme, the docs and signing out.
+  for (const path of [`/${workspace}`, `/${workspace}/settings/profile`, "/settings/profile"]) {
+    test(`the account menu is at the header's end on ${path}, and Escape gives focus back`, async ({ page }) => {
+      await visit(page, origins.app + path);
+      await expectOneAccountMenu(page, 1280);
+      const keys = new Keyboard(page);
+      const seen = await keys.tabTo(named(/Your account$/), 80);
+      const names = seen.map((f) => f.name);
+      expect(names.indexOf("Harbinger home"), "where you are comes before your account").toBeGreaterThanOrEqual(0);
+      await keys.checkCurrent();
+      // After it, the page.
+      await keys.press("Tab");
+      expect(await page.evaluate(() => document.getElementById("content")?.contains(document.activeElement))).toBe(
+        true,
+      );
+      await keys.press("Shift+Tab");
+      await page.keyboard.press("Enter");
+      const menu = page.getByRole("menu");
+      await expect(menu).toBeVisible();
+      await expect(menu).toContainText("sam@harbinger.test");
+      for (const item of ["Settings", "Theme", "Docs", "Sign out"]) {
+        await expect(menu.getByRole("menuitem", { name: item })).toBeVisible();
+      }
+      await expect.poll(async () => (await focused(page))?.role).toMatch(/^menu/);
+      const first = await focused(page);
+      const next = await keys.press("ArrowDown");
+      expect(next?.role).toBe("menuitem");
+      expect(next?.name).not.toBe(first?.name);
+      await page.keyboard.press("Escape");
+      await expect(menu).toBeHidden();
+      expect((await focused(page))?.name).toMatch(/Your account$/);
+    });
+  }
+
+  test.describe("on a phone", () => {
+    test.use({ viewport: { width: 390, height: 844 } });
+
+    // On a phone too: at the header's right, a finger's size, clear of the button that opens the sidebar's sheet, and
+    // never in the sheet.
+    for (const path of [`/${workspace}`, `/${workspace}/settings/profile`, "/settings/profile"]) {
+      test(`the account menu is at the header's right on ${path}, clear of the sidebar's button`, async ({ page }) => {
+        await visit(page, origins.app + path);
+        const account = await expectOneAccountMenu(page, 390);
+        const box = await account.boundingBox();
+        expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
+        const trigger = page.getByRole("button", { name: "Toggle Sidebar" }).filter({ visible: true });
+        const opens = await trigger.boundingBox();
+        expect(opens, "the sidebar's button is there").not.toBeNull();
+        expect((opens?.x ?? 0) + (opens?.width ?? 0), "the two never overlap").toBeLessThan(box?.x ?? 0);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+        await trigger.click();
+        const sheet = page.locator("[data-sidebar=sidebar][data-mobile=true]");
+        await expect(sheet).toBeVisible();
+        await expect(sheet.getByRole("button", { name: "Your account" })).toHaveCount(0);
+        await expect(sheet.getByText("sam@harbinger.test")).toHaveCount(0);
+      });
+    }
   });
 
   // Each dialog's field takes focus by autoFocus, before the dialog notes where focus came from: each names its opener.
@@ -454,18 +515,19 @@ test.describe("signed in", () => {
     await expect(settings).toHaveCount(0);
   });
 
-  // The workspace and its settings share one frame: going between them changes the sidebar's pages, never its foot.
-  // Your account there is the same element all the way, never loaded again behind its skeleton.
-  test("going to the workspace's settings and back keeps the sidebar's account as it was", async ({ page }) => {
+  // The workspace and its settings share one frame: going between them changes the sidebar's pages and the header's
+  // breadcrumbs, never the sidebar's foot or your account at the header's end. Your account is the same element all the
+  // way, never loaded again behind its skeleton.
+  test("going to the workspace's settings and back keeps the header's account as it was", async ({ page }) => {
     await visit(page, `${origins.app}/${workspace}`);
-    const footer = page.locator("[data-sidebar=footer]").filter({ visible: true });
-    const account = footer.locator("[data-sidebar-account] [aria-haspopup=menu]");
+    const header = page.locator("header").filter({ visible: true });
+    const account = header.locator("[data-account-menu]");
     await expect(account).toBeVisible();
     await account.evaluate((el) => (el.dataset.kept = "yes"));
-    // Any skeleton drawn in the foot from here on.
-    await footer.evaluate((el) => {
+    // Any skeleton drawn in the header from here on.
+    await header.evaluate((el) => {
       const seen: string[] = [];
-      (window as unknown as { footSkeletons: string[] }).footSkeletons = seen;
+      (window as unknown as { headerSkeletons: string[] }).headerSkeletons = seen;
       new MutationObserver(() => {
         if (el.querySelector("[data-skeleton]")) seen.push("skeleton");
       }).observe(el, { childList: true, subtree: true });
@@ -483,7 +545,7 @@ test.describe("signed in", () => {
 
     expect(await account.evaluate((el) => el.dataset.kept), "the same account, not a new one").toBe("yes");
     expect(await resources.evaluate((el) => el.dataset.kept), "the same resources, not new ones").toBe("yes");
-    expect(await page.evaluate(() => (window as unknown as { footSkeletons: string[] }).footSkeletons)).toEqual([]);
+    expect(await page.evaluate(() => (window as unknown as { headerSkeletons: string[] }).headerSkeletons)).toEqual([]);
   });
 
   // The product's resources sit in every sidebar's foot, each leaving the app and saying where for; collapsed, their
@@ -581,10 +643,10 @@ test.describe("signed in", () => {
     const sidebar = page.locator("[data-slot=sidebar]").filter({ visible: true });
     const wrapper = page.locator("[data-slot=sidebar-wrapper]").filter({ visible: true });
     const toSettings = async () => {
-      // The account streams into the sidebar's foot: open its menu once it's there to open.
+      // The account streams into the header's end: open its menu once it's there to open.
       const item = page.getByRole("menuitem", { name: "Settings" });
       await expect(async () => {
-        await page.locator("[data-sidebar=footer] [aria-haspopup=menu]").filter({ visible: true }).click();
+        await page.locator("[data-account-menu]").filter({ visible: true }).click();
         await expect(item).toBeVisible({ timeout: 1_000 });
       }).toPass();
       await item.click();
@@ -674,7 +736,7 @@ test.describe("signed in", () => {
       const toSettings = async () => {
         const item = page.getByRole("menuitem", { name: "Settings" });
         await expect(async () => {
-          await page.locator("[data-sidebar=footer] [aria-haspopup=menu]").filter({ visible: true }).click();
+          await page.locator("[data-account-menu]").filter({ visible: true }).click();
           await expect(item).toBeVisible({ timeout: 1_000 });
         }).toPass();
         await item.click();
@@ -794,7 +856,7 @@ test.describe("signed in", () => {
 
 // Someone in no workspace, the seeded account new to Harbinger, whom the member invited as they signed in
 // (auth.setup.ts): where they land, making their first workspace, is a focused page, outside every sidebar: the form,
-// the invitation under it, and only the way out to their workspaces and their account menu beside the wordmark. In
+// the invitation under it, and only the way out to their workspaces and their account menu at the top right. In
 // their settings, with no workspace to go back to, the way back is making one.
 test.describe("signed in, in no workspace", () => {
   test.use({ storageState: inviteeState });
@@ -861,6 +923,7 @@ test.describe("signed in, in no workspace", () => {
     test("on a phone, the page fits, its controls take a finger, and the way out keeps its name", async ({ page }) => {
       await visit(page, `${origins.app}/new`);
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+      await expectOneAccountMenu(page, 390);
       const out = page.getByRole("link", { name: "Your workspaces", exact: true });
       await expect(out).toBeVisible();
       for (const control of [

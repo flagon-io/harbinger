@@ -2,11 +2,12 @@
 
 import { BookOpenIcon, LogOutIcon, SettingsIcon } from "lucide-react";
 import Link from "next/link";
-import { type ComponentProps, type ReactElement, type ReactNode, useTransition } from "react";
+import { useTransition } from "react";
 
 import { Identify } from "@harbinger/ui/lib/analytics-react";
 import { ThemeSubmenu } from "@harbinger/ui/components/theme-toggle";
 import { Avatar, AvatarFallback, AvatarImage } from "@harbinger/ui/components/ui/avatar";
+import { Button } from "@harbinger/ui/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -16,6 +17,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@harbinger/ui/components/ui/dropdown-menu";
+import { Skeleton } from "@harbinger/ui/components/ui/skeleton";
 
 import { analytics } from "@harbinger/ui/lib/analytics";
 import { cn } from "@harbinger/ui/lib/utils";
@@ -25,26 +27,29 @@ import { type Account, initials } from "@/lib/account";
 
 export type { Account };
 
-type Placement = Pick<ComponentProps<typeof DropdownMenuContent>, "side" | "align">;
-
-// Your account, the same menu on every page you're signed in on, whatever opens it: who you are, your settings, the
-// theme, the docs (where the install has them), and signing out. A sidebar opens it from its footer (render and children, there). Wherever it
-// is, it tells analytics who you are, by your ID alone, and forgets you as you sign out; what it shows of you is
-// private (data-private), masked in session replay.
-export function AccountMenuRoot({
-  account,
-  docs,
-  render,
-  children,
-  side = "bottom",
-  align = "end",
-}: { account: Account; docs: string | null; render: ReactElement; children: ReactNode } & Placement) {
+// Your account, the same menu on every page you're signed in on, opened from one place: your picture at the top
+// right of the page's header, a workspace's, its settings', your settings' and a focused page's alike, on a phone as
+// on a desktop. Never from a sidebar: a sidebar holds a workspace's pages or your settings', and the workspace
+// switcher, never what's personal. The menu has who you are, your settings, the theme, the docs (where the install has
+// them), and signing out; it opens below the picture, its end to the picture's. The button is a finger's 44 pixels
+// wherever the sidebar is a sheet, as the button opening that sheet is. It tells analytics who you are, by your ID
+// alone, and forgets you as you sign out; what it shows of you is private (data-private), masked in session replay.
+export function AccountButton({ account, docs }: { account: Account; docs: string | null }) {
   const [pending, start] = useTransition();
   return (
     <DropdownMenu>
       <Identify userId={account.id} />
-      <DropdownMenuTrigger render={render}>{children}</DropdownMenuTrigger>
-      <DropdownMenuContent side={side} align={align} sideOffset={8} className="w-max max-w-80 min-w-64" data-private>
+      <DropdownMenuTrigger
+        render={<Button variant="ghost" size="icon" className="rounded-full max-md:size-11" />}
+        data-account-menu=""
+      >
+        {/* Named for what it opens, in its own text: the initials are only its picture. */}
+        <span aria-hidden="true" className="contents">
+          <AccountAvatar account={account} className="size-8" />
+        </span>
+        <span className="sr-only">Your account</span>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent side="bottom" align="end" sideOffset={8} className="w-max max-w-80 min-w-64" data-private>
         <DropdownMenuGroup>
           <DropdownMenuLabel className="flex items-center gap-2.5 font-normal">
             <AccountAvatar account={account} />
@@ -79,6 +84,15 @@ export function AccountMenuRoot({
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
+  );
+}
+
+// The account button while who you are streams in: the button's size, so the header never shifts as it arrives.
+export function AccountButtonSkeleton() {
+  return (
+    <span aria-hidden data-skeleton="account" className="flex size-9 items-center justify-center max-md:size-11">
+      <Skeleton className="size-8 rounded-full" />
+    </span>
   );
 }
 

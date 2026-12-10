@@ -389,7 +389,7 @@ with Soon, not a link, and read as "coming soon", in the sidebar and in its sett
 in its own words.
 
 **Settings drill in from the sidebar.** Following Settings, the sidebar's top and pages slide a little to the start and
-fade, as the settings' come in from the end, its foot (the resources, the collapse button, your account) staying as it
+fade, as the settings' come in from the end, its foot (the resources, the collapse button) and your account in the header staying as they
 was; the way back at the settings' top (Settings, over the workspace's name) does the reverse
 ([`web/app/app/_shell/sidebar-swap.tsx`](../../web/app/app/_shell/sidebar-swap.tsx)). It's driven by the address, so a
 link, back and forward and a reload each land on the side they should. Both sides stay drawn, one over the other: the

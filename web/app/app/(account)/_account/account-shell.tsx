@@ -7,6 +7,7 @@ import { Skeleton } from "@harbinger/ui/components/ui/skeleton";
 import { Toaster } from "@harbinger/ui/components/ui/toast";
 import { parseSidebarWidth, SIDEBAR_WIDTH_COOKIE } from "@harbinger/ui/lib/sidebar-width";
 
+import { AccountButton, AccountButtonSkeleton } from "@/app/_shell/account-menu";
 import { accountOf } from "@/lib/account";
 import { currentUser, myWorkspaces, toSignIn, type Workspace } from "@/lib/api";
 import { LAST_WORKSPACE_COOKIE } from "@/lib/last-workspace";
@@ -14,21 +15,15 @@ import { SIDEBAR_COOKIE, sidebarOpen } from "@/lib/nav";
 import { installStatus, resourceLinks } from "@/lib/resource-links";
 import { ApiUnavailableError } from "@/lib/result";
 
-import {
-  BackToWorkspaces,
-  OpenWorkspace,
-  SettingsAccount,
-  SettingsBar,
-  SettingsSidebar,
-} from "../settings/_settings/settings-sidebar";
+import { BackToWorkspaces, OpenWorkspace, SettingsBar, SettingsSidebar } from "../settings/_settings/settings-sidebar";
 
 // Your account's frame: the signed-in pages that are yours, in no workspace, so wherever you are you can reach what's
 // yours: your settings and an invitation to you (making a workspace, /new, is a focused page of its own). Framed as a
 // workspace is, a sidebar beside the page (the same shadcn sidebar, its state in the same cookies, so moving between
 // this frame and a workspace's keeps it as it was), and told apart from one wherever a workspace would name itself:
-// the way back to your workspaces and then you at the sidebar's top, where a workspace's name would be; Your settings
-// in the breadcrumbs. The sidebar holds only what's yours, never a workspace's, and a quiet way into your workspaces
-// at its foot.
+// the way back to your workspaces at the sidebar's top, where a workspace's name would be; Your settings in the
+// breadcrumbs. The sidebar holds only what's yours, never a workspace's, and a quiet way into your workspaces at its
+// foot. Your account menu is at the end of the page's header, as on every signed-in page.
 //
 // The frame is drawn at once, from the address and the sidebar's cookies alone; who you are and your workspaces stream
 // into it. Anyone signed out goes to sign in. Each page reads what it shows, its loading.tsx standing in while it
@@ -52,11 +47,6 @@ export async function AccountShell({ children }: { children: ReactNode }) {
             <Back last={jar.get(LAST_WORKSPACE_COOKIE)?.value} />
           </Suspense>
         }
-        header={
-          <Suspense fallback={<RowSkeleton large />}>
-            <Account docs={docs} />
-          </Suspense>
-        }
         footer={
           <Suspense fallback={<RowSkeleton />}>
             <Workspaces />
@@ -64,7 +54,13 @@ export async function AccountShell({ children }: { children: ReactNode }) {
         }
       />
       <SidebarInset>
-        <SettingsBar />
+        <SettingsBar
+          account={
+            <Suspense fallback={<AccountButtonSkeleton />}>
+              <Account docs={docs} />
+            </Suspense>
+          }
+        />
         <div id="content" className="mx-auto flex w-full max-w-4xl min-w-0 flex-1 flex-col p-4 md:p-8">
           <Toaster>{children}</Toaster>
           <Suspense fallback={null}>
@@ -86,10 +82,10 @@ async function SignedInOnly() {
   return null;
 }
 
-// The sidebar's top: you, and your account menu. Nothing while signed out: the page sends you to sign in.
+// The header's end: your account menu. Nothing while signed out: the page sends you to sign in.
 async function Account({ docs }: { docs: string | null }) {
   const user = await currentUser();
-  return user ? <SettingsAccount account={accountOf(user)} docs={docs} /> : null;
+  return user ? <AccountButton account={accountOf(user)} docs={docs} /> : null;
 }
 
 // The sidebar's very top: the way back to the workspace you came from (last), while you're still in it; making one
@@ -122,25 +118,14 @@ async function workspacesOrUnknown(): Promise<Workspace[] | null> {
   }
 }
 
-// A row of the sidebar while it loads, the size it will be, open or collapsed to its icon: large for you, with your
-// avatar; the way back's or the foot's otherwise.
-function RowSkeleton({ large = false }: { large?: boolean }) {
+// A row of the sidebar while it loads, the size it will be, open or collapsed to its icon: the way back's or the
+// foot's.
+function RowSkeleton() {
   return (
     <SidebarMenu>
-      <SidebarMenuButton
-        size={large ? "lg" : "default"}
-        className={large ? "pointer-events-none" : "pointer-events-none max-md:h-11"}
-        render={<div aria-hidden />}
-      >
-        <Skeleton className={large ? "size-8 rounded-full" : "size-4 rounded-sm"} />
-        {large ? (
-          <span className="grid flex-1 gap-1.5">
-            <Skeleton className="h-3.5 w-28" />
-            <Skeleton className="h-3 w-36" />
-          </span>
-        ) : (
-          <Skeleton className="h-3.5 w-28" />
-        )}
+      <SidebarMenuButton size="default" className="pointer-events-none max-md:h-11" render={<div aria-hidden />}>
+        <Skeleton className="size-4 rounded-sm" />
+        <Skeleton className="h-3.5 w-28" />
       </SidebarMenuButton>
     </SidebarMenu>
   );

@@ -1,6 +1,6 @@
 "use client";
 
-import { BlocksIcon, ChevronsUpDownIcon, type LucideIcon, XIcon } from "lucide-react";
+import { BlocksIcon, type LucideIcon, XIcon } from "lucide-react";
 import Link from "next/link";
 import { useParams, usePathname } from "next/navigation";
 import { Fragment, type ReactNode } from "react";
@@ -14,7 +14,6 @@ import {
   BreadcrumbSeparator,
 } from "@harbinger/ui/components/ui/breadcrumb";
 import { Button } from "@harbinger/ui/components/ui/button";
-import { Separator } from "@harbinger/ui/components/ui/separator";
 import { SidebarResizeHandle } from "@harbinger/ui/components/resizable-sidebar";
 import {
   Sidebar,
@@ -24,13 +23,12 @@ import {
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
-  SidebarTrigger,
   useSidebar,
 } from "@harbinger/ui/components/ui/sidebar";
 
-import { type Account, AccountAvatar, AccountMenuRoot, AccountName } from "@/app/_shell/account-menu";
 import { CollapseButton } from "@/app/_shell/collapse-button";
 import { HomeCrumb } from "@/app/_shell/home-crumb";
+import { PageBar } from "@/app/_shell/page-bar";
 import { SidebarResources } from "@/app/_shell/resources";
 import { useRememberWorkspace } from "@/app/_shell/remember-workspace";
 import { SidebarFoot } from "@/app/_shell/sidebar-foot";
@@ -41,7 +39,7 @@ import { activeNavItem, navHref, type NavEntry } from "@/lib/nav";
 import type { ResourceLinks, StatusLevel } from "@/lib/resources";
 
 import { settingsNav, workspaceGroups, workspaceNav } from "./nav";
-import { WorkspaceSettingsNav } from "./settings/_settings/workspace-settings-sidebar";
+import { WorkspaceSettingsCrumbs, WorkspaceSettingsNav } from "./settings/_settings/workspace-settings-sidebar";
 
 // The workspace's slug, from the address, read here in the browser's router rather than passed down from the layout:
 // the layout never waits on the address itself, so its frame is drawn the moment you navigate, before the server has
@@ -52,8 +50,8 @@ function useWorkspaceSlug(): string {
 
 // A workspace's sidebar (shadcn's, as it ships), the one frame of every page under the workspace's address, its
 // settings' included ([workspace]/layout.tsx): the workspace at the top, its pages, and at the foot the product's
-// resources, the collapse button and your account. Moving between the workspace's pages and its settings changes only
-// its top row and its pages, never its foot: the account there stays as it was, never loading again. In the
+// resources and the collapse button. Nothing personal: your account is in the page's header (WorkspaceHeader). Moving
+// between the workspace's pages and its settings changes only its top row and its pages, never its foot. In the
 // workspace's settings (/<slug>/settings and under) its top is the way back (settingsHeader) and its pages are the
 // settings' (WorkspaceSettingsNav); elsewhere the switcher (header) and the workspace's pages (WorkspaceNav). The
 // settings drill in from the side and back out again (SidebarSwap), by the address, so back and forward do too; and
@@ -61,7 +59,7 @@ function useWorkspaceSlug(): string {
 //
 // On a desktop its edge drags it wider or narrower (SidebarResizeHandle), and it collapses to its icons (a click on
 // that edge, the button at its foot, or Ctrl/⌘+B); a sheet on a phone. Its width and state are kept in cookies, which
-// the layout reads, so it's drawn as it was left. header, settingsHeader, footer and access are the server's, streamed in: the
+// the layout reads, so it's drawn as it was left. header, settingsHeader and access are the server's, streamed in: the
 // sidebar itself needs nothing but the workspace's address, which it reads from the router. As a phone's sheet it has
 // the same top, pages and foot, a way to close it beside the top, and rows tall enough for a thumb; going to a page
 // closes it. It notes the workspace as the one you were last in, for your settings' way back. The resources
@@ -71,14 +69,12 @@ function useWorkspaceSlug(): string {
 export function WorkspaceSidebar({
   header,
   settingsHeader,
-  footer,
   access,
   resources,
   status,
 }: {
   header: ReactNode;
   settingsHeader: ReactNode;
-  footer: ReactNode;
   access: ReactNode;
   resources: ResourceLinks;
   status: Promise<StatusLevel>;
@@ -117,7 +113,6 @@ export function WorkspaceSidebar({
       <SidebarFoot>
         <SidebarResources links={resources} status={status} />
         <CollapseButton />
-        <div data-sidebar-account="">{footer}</div>
       </SidebarFoot>
       <SidebarResizeHandle />
     </Sidebar>
@@ -228,66 +223,51 @@ function ModulesEmpty() {
 // The open state of a menu opened from the sidebar, the same as the button's hover, so it reads as held down.
 export const opened = "data-popup-open:bg-sidebar-accent data-popup-open:text-sidebar-accent-foreground";
 
-// The account row keeps its height collapsed, where shadcn's shrinks every row to an icon's: the collapse button sits
-// on top of it, and stays exactly where it was either way.
-const keepsHeight = "group-data-[collapsible=icon]:h-12!";
-
-// Your account at the sidebar's foot, opening the same account menu as your settings' sidebar: beside the sidebar on a
-// desktop, above it on a phone.
-export function SidebarAccount({ account, docs }: { account: Account; docs: string | null }) {
-  const { isMobile } = useSidebar();
+// The page's header, beside the sidebar, the one of every page at the workspace's address, its settings' included
+// ([workspace]/layout.tsx's): where you are, and your account at its end (PageBar). On the workspace's pages,
+// Harbinger's mark (the way home), the workspace and the page; in its settings, the settings' (WorkspaceSettingsCrumbs).
+// Going between them changes only the breadcrumbs, never your account. workspace is its name and account your account
+// button, each streamed in.
+export function WorkspaceHeader({ workspace, account }: { workspace: ReactNode; account: ReactNode }) {
+  const slug = useWorkspaceSlug();
+  const pathname = usePathname();
+  const settings = navHref(slug, settingsNav.path);
+  const inSettings = pathname === settings || pathname.startsWith(`${settings}/`);
   return (
-    <SidebarMenu>
-      <SidebarMenuItem>
-        <AccountMenuRoot
-          account={account}
-          docs={docs}
-          side={isMobile ? "top" : "right"}
-          align="end"
-          render={<SidebarMenuButton size="lg" className={`${opened} ${keepsHeight}`} />}
-        >
-          <AccountAvatar account={account} />
-          <AccountName account={account} />
-          <ChevronsUpDownIcon className="ms-auto text-muted-foreground" />
-        </AccountMenuRoot>
-      </SidebarMenuItem>
-    </SidebarMenu>
+    <PageBar account={account}>
+      {inSettings ? (
+        <WorkspaceSettingsCrumbs workspace={workspace} />
+      ) : (
+        <WorkspaceCrumbs slug={slug} pathname={pathname} workspace={workspace} />
+      )}
+    </PageBar>
   );
 }
 
-// The page's header, inside the inset: where you are, Harbinger's mark (the way home), the workspace and the page. On a phone it starts with the button
-// that opens the sidebar's sheet; on a desktop that button is at the sidebar's foot (CollapseButton).
-// workspace is its name, streamed in.
-export function WorkspaceHeader({ workspace }: { workspace: ReactNode }) {
-  const slug = useWorkspaceSlug();
-  const pathname = usePathname();
+function WorkspaceCrumbs({ slug, pathname, workspace }: { slug: string; pathname: string; workspace: ReactNode }) {
   const page = activeNavItem(workspaceNav, slug, pathname);
   return (
-    <header className="flex h-header-row shrink-0 items-center gap-2 border-b px-4 md:px-6">
-      <SidebarTrigger className="-ms-2.5 size-11 md:hidden" />
-      <Separator orientation="vertical" className="me-1 md:hidden data-vertical:h-4 data-vertical:self-center" />
-      <Breadcrumb className="min-w-0">
-        <BreadcrumbList className="flex-nowrap">
-          <HomeCrumb />
-          <BreadcrumbItem className="min-w-0">
-            {page ? (
-              <BreadcrumbLink className="truncate" render={<Link href={navHref(slug, "")} />}>
-                {workspace}
-              </BreadcrumbLink>
-            ) : (
-              <BreadcrumbPage className="truncate">{workspace}</BreadcrumbPage>
-            )}
-          </BreadcrumbItem>
-          {page && (
-            <>
-              <BreadcrumbSeparator />
-              <BreadcrumbItem>
-                <BreadcrumbPage>{page.label}</BreadcrumbPage>
-              </BreadcrumbItem>
-            </>
+    <Breadcrumb className="min-w-0">
+      <BreadcrumbList className="flex-nowrap">
+        <HomeCrumb />
+        <BreadcrumbItem className="min-w-0">
+          {page ? (
+            <BreadcrumbLink className="truncate" render={<Link href={navHref(slug, "")} />}>
+              {workspace}
+            </BreadcrumbLink>
+          ) : (
+            <BreadcrumbPage className="truncate">{workspace}</BreadcrumbPage>
           )}
-        </BreadcrumbList>
-      </Breadcrumb>
-    </header>
+        </BreadcrumbItem>
+        {page && (
+          <>
+            <BreadcrumbSeparator />
+            <BreadcrumbItem>
+              <BreadcrumbPage>{page.label}</BreadcrumbPage>
+            </BreadcrumbItem>
+          </>
+        )}
+      </BreadcrumbList>
+    </Breadcrumb>
   );
 }

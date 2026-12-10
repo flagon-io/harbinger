@@ -1,14 +1,10 @@
 import { Suspense } from "react";
 
-import { SidebarInset } from "@harbinger/ui/components/ui/sidebar";
-import { Skeleton } from "@harbinger/ui/components/ui/skeleton";
-
 import { workspaceBySlug } from "@/lib/api";
 import { waitingForCard } from "@/lib/plans";
 
 import { MembersOnly } from "../members-only";
 import { PageSkeleton } from "../page-skeleton";
-import { WorkspaceHeader } from "../workspace-sidebar";
 import { PlanNotice } from "./plan-notice";
 
 // A workspace, at /<slug>, for people; the API knows it by its ID, which the slug is mapped to (workspaceBySlug). The
@@ -17,29 +13,20 @@ import { PlanNotice } from "./plan-notice";
 // is also <slug>.useharbinger.com: the proxy will map that host to this same path, so these pages never need to know
 // which address they were reached by.
 //
-// Beside the sidebar ([workspace]/layout.tsx's, shared with the workspace's settings): the header and the page, drawn
-// at once, the workspace's name streaming into the header behind a skeleton. A layout stays as you move between a
-// workspace's pages: only the page is asked for again (loading.tsx while it is), never the frame or its calls.
+// Under the header, beside the sidebar (both [workspace]/layout.tsx's, shared with the workspace's settings): the
+// page, drawn at once. A layout stays as you move between a workspace's pages: only the page is asked for again
+// (loading.tsx while it is), never the frame or its calls.
 export default async function WorkspaceLayout({ children, params }: LayoutProps<"/[workspace]">) {
   const slug = params.then((p) => p.workspace);
   return (
-    <SidebarInset>
-      <WorkspaceHeader
-        workspace={
-          <Suspense fallback={<Skeleton className="h-4 w-32" />}>
-            <WorkspaceName slug={slug} />
-          </Suspense>
-        }
-      />
-      <div id="content" className="mx-auto flex w-full max-w-page flex-1 flex-col p-4 md:p-6">
-        <Suspense fallback={null}>
-          <WaitingForCard slug={slug} />
-        </Suspense>
-        <Suspense fallback={<PageSkeleton />}>
-          <MembersOnly slug={slug}>{children}</MembersOnly>
-        </Suspense>
-      </div>
-    </SidebarInset>
+    <div id="content" className="mx-auto flex w-full max-w-page flex-1 flex-col p-4 md:p-6">
+      <Suspense fallback={null}>
+        <WaitingForCard slug={slug} />
+      </Suspense>
+      <Suspense fallback={<PageSkeleton />}>
+        <MembersOnly slug={slug}>{children}</MembersOnly>
+      </Suspense>
+    </div>
   );
 }
 
@@ -51,10 +38,4 @@ async function WaitingForCard({ slug }: { slug: Promise<string> }) {
     return null;
   }
   return <PlanNotice slug={res.data.slug} owner={res.data.role === "owner"} />;
-}
-
-// The workspace's name, for the header's breadcrumb.
-async function WorkspaceName({ slug }: { slug: Promise<string> }) {
-  const res = await workspaceBySlug(await slug);
-  return res.ok ? res.data.name : null;
 }

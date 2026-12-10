@@ -7,16 +7,17 @@ import { Skeleton } from "@harbinger/ui/components/ui/skeleton";
 import { Wordmark } from "@harbinger/ui/components/wordmark";
 
 import { FinePrint, FinePrintLinks } from "@/app/(auth)/_auth/fine-print";
+import { AccountButton, AccountButtonSkeleton } from "@/app/_shell/account-menu";
 import { accountOf } from "@/lib/account";
 import { currentUser, myWorkspaces, type Workspace } from "@/lib/api";
 import { LAST_WORKSPACE_COOKIE, wayBack } from "@/lib/last-workspace";
 import { ApiUnavailableError } from "@/lib/result";
 
-import { AccountButton, WayOut } from "./focused-header";
+import { WayOut } from "./focused-header";
 
 // A page that's one task, start to finish, outside every sidebar: making a workspace (/new). Nothing to wander off to
-// but the way out, back to the workspace you came from or to your workspaces, and your account menu, beside the
-// wordmark at the top; the install's fine print at the foot. The frame is drawn at once, from the cookies alone; who
+// but the way out, back to the workspace you came from or to your workspaces, and your account menu at the top
+// right, where it is on every signed-in page; the install's fine print at the foot. The frame is drawn at once, from the cookies alone; who
 // you are and your workspaces stream into it. Anyone signed out is sent to sign in by the page. Private, all of it
 // (data-private): session replay masks every word.
 export default async function FocusedLayout({ children }: { children: ReactNode }) {
@@ -32,7 +33,7 @@ export default async function FocusedLayout({ children }: { children: ReactNode 
           <Suspense fallback={<Skeleton className="h-4 w-32" />}>
             <Out last={jar.get(LAST_WORKSPACE_COOKIE)?.value} />
           </Suspense>
-          <Suspense fallback={<Skeleton className="size-8 rounded-full" />}>
+          <Suspense fallback={<AccountButtonSkeleton />}>
             <Account docs={docs} />
           </Suspense>
         </div>
