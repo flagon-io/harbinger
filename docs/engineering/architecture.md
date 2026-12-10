@@ -102,8 +102,9 @@ machines.
 No service is called as Go, by the edge or another service. The edge proves a session's token or a
 personal access token through the identity client, an OAuth access token through the apps client (`cmd/harbinger`
 routes each by its prefix), and asks whether a person belongs to a workspace through the tenants client
-(`POST /memberships`). identity also emails a person at their primary address for another service
-(`POST /messages`), so the address never leaves it.
+(`POST /memberships`). identity also emails a person for another service (`POST /messages`), so the address never
+leaves it: the sender names the notification's category and the workspace it's about, and identity sends it where the
+person's notification settings say, or not at all when they've turned it off.
 
 That keeps every service movable. Any one can later run as its own deployable (a `cmd/` of its own, hosting just it) or
 move to its own database, without changing the others. We split one out only for a concrete reason: a different

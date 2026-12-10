@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"time"
 	"uuid"
 
 	"github.com/flagon-io/harbinger/internal/auth"
@@ -22,7 +23,31 @@ const (
 	// 204. Every grant of theirs stops reaching it for good, so joining again revives none, and a grant that reached
 	// only it has its token families revoked. Saying it twice changes nothing more.
 	DeparturesPath = "/departures"
+	// ClosuresPath ends every grant a person has made, when they delete their account: Person in; 204. Each is
+	// revoked with its tokens, reaches no workspace, and requests waiting for their decision are gone. Saying it twice
+	// changes nothing more.
+	ClosuresPath = "/closures"
+	// PersonExportsPath is every grant a person has made, revoked ones included: Person in; []ExportedGrant out, 200.
+	PersonExportsPath = "/person-exports"
 )
+
+// Person names a person.
+type Person struct {
+	User uuid.UUID `json:"user_id"`
+}
+
+// ExportedGrant is a grant a person made an app, for their export: never a token.
+type ExportedGrant struct {
+	ID            uuid.UUID   `json:"id"`
+	App           string      `json:"app"`
+	Scopes        []string    `json:"scopes"`
+	WorkspaceMode string      `json:"workspace_mode"`
+	Workspaces    []uuid.UUID `json:"workspaces"`
+	CreatedAt     time.Time   `json:"created_at"`
+	UpdatedAt     time.Time   `json:"updated_at"`
+	LastUsedAt    *time.Time  `json:"last_used_at"`
+	RevokedAt     *time.Time  `json:"revoked_at"`
+}
 
 // Departure is who left which workspace, and who removed them: themselves, when they left.
 type Departure struct {
@@ -89,4 +114,29 @@ func (c *Client) Depart(ctx context.Context, d Departure) error {
 		return fmt.Errorf("apps: departing: %d", status)
 	}
 	return nil
+}
+
+// Close ends every grant user has made: their account is being deleted.
+func (c *Client) Close(ctx context.Context, user uuid.UUID) error {
+	status, err := c.rpc.Post(ctx, ClosuresPath, Person{User: user}, nil)
+	switch {
+	case err != nil:
+		return err
+	case status != http.StatusNoContent:
+		return fmt.Errorf("apps: closing: %d", status)
+	}
+	return nil
+}
+
+// Export is every grant user has made, revoked ones included.
+func (c *Client) Export(ctx context.Context, user uuid.UUID) ([]ExportedGrant, error) {
+	var grants []ExportedGrant
+	status, err := c.rpc.Post(ctx, PersonExportsPath, Person{User: user}, &grants)
+	switch {
+	case err != nil:
+		return nil, err
+	case status != http.StatusOK:
+		return nil, fmt.Errorf("apps: export: %d", status)
+	}
+	return grants, nil
 }

@@ -42,7 +42,9 @@ import (
 	"github.com/flagon-io/harbinger/internal/idempotency"
 	"github.com/flagon-io/harbinger/internal/mail"
 	"github.com/flagon-io/harbinger/internal/storage"
+	appsclient "github.com/flagon-io/harbinger/services/apps/client"
 	"github.com/flagon-io/harbinger/services/identity/internal/store"
+	tenantsclient "github.com/flagon-io/harbinger/services/tenants/client"
 )
 
 // Name is the service's name and its schema's.
@@ -88,7 +90,30 @@ type Service struct {
 	avatars *storage.Bucket
 	// layout is where its emails link to (WithLayout): until it's set, composing one panics.
 	layout mail.Layout
+	// workspaces is tenants' client (WithWorkspaces): a person's place in their workspaces, for routing a workspace's
+	// notifications, deleting an account and exporting it. Without it, those fail.
+	workspaces *tenantsclient.Client
+	// apps is apps' client (WithApps): a person's grants, for deleting an account and exporting it.
+	apps *appsclient.Client
 }
+
+// WithWorkspaces returns the service asking tenants, through its client, about a person's workspaces.
+func (s *Service) WithWorkspaces(c *tenantsclient.Client) *Service {
+	s.workspaces = c
+	return s
+}
+
+// WithApps returns the service asking apps, through its client, about a person's grants.
+func (s *Service) WithApps(c *appsclient.Client) *Service {
+	s.apps = c
+	return s
+}
+
+// errNoWorkspaces and errNoApps are what needs tenants or apps, without their clients wired: fail closed.
+var (
+	errNoWorkspaces = errors.New("identity: no tenants client (WithWorkspaces)")
+	errNoApps       = errors.New("identity: no apps client (WithApps)")
+)
 
 // New returns the service, querying through pool as the app role, sending codes with sender, and checking new
 // passwords against known breaches with pwned.
@@ -249,6 +274,8 @@ func (s *Service) Register(api huma.API) {
 	}, s.deleteOtherSessions)
 	s.registerProfile(api)
 	s.registerTokens(api)
+	s.registerNotifications(api)
+	s.registerAccount(api)
 }
 
 // User is a person as the API shows them.

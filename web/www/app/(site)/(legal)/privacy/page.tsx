@@ -51,7 +51,8 @@ export default function PrivacyPolicy() {
           <li>
             <strong className="text-foreground">Your account</strong>: your name, your email addresses, and a picture if
             you upload one, so you can sign in and your team can see who you are. A password, if you set one, is kept
-            only as a one-way hash we can&apos;t turn back into it.
+            only as a one-way hash we can&apos;t turn back into it. Your notification settings: which of your addresses
+            each workspace&apos;s email goes to, and which kinds you&apos;ve turned off.
           </li>
           <li>
             <strong className="text-foreground">Signing in</strong>: your sessions, each kept as a hash of its token,
@@ -180,6 +181,11 @@ export default function PrivacyPolicy() {
             Deleting a workspace removes it, its members and its invitations at once, and purges its data. The security
             log keeps the record that it was deleted, which no one can read any more.
           </li>
+          <li>
+            Deleting your account removes it, your addresses, sessions, tokens and settings at once, ends every
+            app&apos;s access, takes you out of every workspace and deletes those only you were in. The security log
+            keeps the record that it was deleted, which no one can read any more.
+          </li>
           <li>Your account and your workspaces are kept until you delete them, or ask us to.</li>
         </LegalList>
         <p>
@@ -195,12 +201,13 @@ export default function PrivacyPolicy() {
             sessions and tokens are in your account&apos;s settings, where you can change them.
           </li>
           <li>
-            <strong className="text-foreground">Export it</strong>: export is free on every plan. Exporting a workspace
-            yourself isn&apos;t built yet; until it is, ask us.
+            <strong className="text-foreground">Export it</strong>: export is free on every plan. Your account&apos;s
+            settings export everything kept about you as one file. Exporting a workspace yourself isn&apos;t built yet;
+            until it is, ask us.
           </li>
           <li>
-            <strong className="text-foreground">Delete it</strong>: a workspace&apos;s owners can delete it in its
-            settings. Deleting your account yourself isn&apos;t built yet; until it is, ask us.
+            <strong className="text-foreground">Delete it</strong>: you can delete your account in its settings, and a
+            workspace&apos;s owners can delete it in its settings.
           </li>
         </LegalList>
       </LegalSection>

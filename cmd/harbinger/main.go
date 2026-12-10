@@ -103,6 +103,7 @@ func newPlatform(pool *pgxpool.Pool, sender mail.Sender, pwned identity.PwnedPas
 func (p platform) wire() {
 	p.apps.WithPeople(p.tenantsClient, teller{p.identityClient})
 	p.tenants.WithPeople(p.identityClient).WithApps(p.appsClient).WithPayments(p.billingClient)
+	p.identity.WithWorkspaces(p.tenantsClient).WithApps(p.appsClient)
 	p.billing.WithTenants(p.tenantsClient)
 	p.log.WithPeople(people{p.identityClient})
 }
@@ -137,11 +138,13 @@ func (p platform) edge() server.Edge {
 		Workspaces: p.tenantsClient, Limits: p.limits}
 }
 
-// teller is apps' way to email a person, and to say who people are (apps.Teller): the identity client.
+// teller is apps' way to email a person, and to say who people are (apps.Teller): the identity client. Everything apps
+// tells a person is about who can reach their account, so it's security mail: always sent, to their primary address.
 type teller struct{ identity *identityclient.Client }
 
 func (t teller) Tell(ctx context.Context, user uuid.UUID, m mail.Message) error {
-	return t.identity.Tell(ctx, identityclient.Message{User: user, Subject: m.Subject, Text: m.Text, HTML: m.HTML})
+	return t.identity.Tell(ctx, identityclient.Message{User: user, Category: identityclient.CategorySecurity,
+		Subject: m.Subject, Text: m.Text, HTML: m.HTML})
 }
 
 func (t teller) People(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]apps.Person, error) {

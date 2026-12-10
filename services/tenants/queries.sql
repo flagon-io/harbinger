@@ -371,3 +371,16 @@ RETURNING user_id, role, created_at;
 -- Someone out of a team.
 DELETE FROM tenants.team_members
 WHERE tenant_id = tenants.current_tenant() AND team_id = @team_id AND user_id = @user_id;
+-- name: PersonMemberships :many
+-- Every workspace a person belongs to, with their role and when they joined, the oldest first: run as that person
+-- (database.AsUser). For what deleting their account would do, and their export.
+SELECT w.id, w.slug, w.name, m.role, m.created_at AS joined_at
+FROM tenants.workspaces w
+JOIN tenants.memberships m ON m.tenant_id = w.id
+WHERE m.user_id = @user_id
+ORDER BY m.created_at, w.id;
+
+-- name: DeleteInvitationsToUser :execrows
+-- Every invitation to a person's account, in every workspace: run as that person (database.AsUser), who may delete
+-- their own. Invitations to an address stay: they're the address's, which someone else may prove later.
+DELETE FROM tenants.invitations WHERE user_id = @user_id::uuid;

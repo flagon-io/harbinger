@@ -90,6 +90,12 @@ const (
 	WebhookUpdated       = "workspace.webhook.updated"
 	WebhookDeleted       = "workspace.webhook.deleted"
 	WebhookSecretRotated = "workspace.webhook.secret_rotated"
+
+	// AccountExported is a person downloading everything their account holds.
+	AccountExported = "account.exported"
+	// AccountDeleted is a person deleting their account. Their log outlives it, holding no personal data, and no one
+	// can read it any more.
+	AccountDeleted = "account.deleted"
 )
 
 // Event is one entry: an action, who did it, and the IDs of what it was done to, by name (authorization_id).

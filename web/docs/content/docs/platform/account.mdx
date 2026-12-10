@@ -1,0 +1,48 @@
+---
+title: Your account
+description: Where Harbinger's email reaches you, exporting everything kept about you, and deleting your account.
+kind: reference
+owner: "@syntaqx"
+reviewed: 2026-12-09
+---
+
+Your account is yours, across every workspace you belong to. Its settings are at `app.useharbinger.com/settings`.
+
+## Notifications
+
+Under **Notifications** you choose where Harbinger's email reaches you, and which.
+
+- **Your default address** is where notifications go: any of your verified addresses, your primary until you choose
+  another. Remove the one you chose, and they go to your primary again.
+- **By workspace**, you can send one workspace's notifications to another of your addresses: your work address for
+  your work's workspace, say. The rest go to your default.
+- **What reaches you**: each kind of notification can be turned off, except security. Mail about your account's
+  security, a sign-in code, a new address, a changed password, an app you let in, is always sent, to your primary
+  address or the address it's about, so nobody who gets into your account can quietly turn off what would warn you.
+  An invitation to an address is always sent to that address: it's how someone without an account hears of it.
+
+Through the [API](/api), the same settings are at `/users/me/notification-settings`.
+
+## Exporting your data
+
+Under **Account**, **Export** saves a JSON file of everything Harbinger keeps about you: your profile and addresses,
+your sessions and personal access tokens (never a token itself), your notification settings, your workspaces and your
+role in each, the invitations waiting for you, the apps you've let in, and your security log. It's made when you ask
+and never kept. If you signed in more than 10 minutes ago, you'll be asked to confirm it's you first.
+
+What's in your workspaces is theirs, not your account's, and isn't in it.
+
+## Deleting your account
+
+Under **Account**, **Delete account** deletes it for good, once you've typed your primary address to confirm, and
+confirmed it's you if you signed in more than 10 minutes ago. The page lists your workspaces first, and what deleting
+your account does to each:
+
+- **A workspace you're the only owner of, with others in it**, stops it. Make another member an owner
+  ([Transferring ownership](/platform/workspaces#transferring-ownership)), or delete the workspace, first.
+- **A workspace you're the only member of** is deleted with your account, and everything in it.
+- **Every other workspace** you leave. It stays, for its other members.
+
+Then you're signed out everywhere, your personal access tokens stop working, every app you let in loses its access,
+and your addresses, profile and settings are deleted. Your security log keeps a record that the account was deleted;
+an email to the address that was your primary says so. It can't be undone: to come back, sign up again.

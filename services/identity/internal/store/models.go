@@ -44,6 +44,27 @@ type IdentityIdempotencyKey struct {
 	Body        []byte
 }
 
+type IdentityNotificationPreference struct {
+	UserID    uuid.UUID
+	Category  string
+	Channel   string
+	Enabled   bool
+	UpdatedAt time.Time
+}
+
+type IdentityNotificationRoute struct {
+	UserID      uuid.UUID
+	WorkspaceID uuid.UUID
+	EmailID     uuid.UUID
+	UpdatedAt   time.Time
+}
+
+type IdentityNotificationSetting struct {
+	UserID    uuid.UUID
+	EmailID   *uuid.UUID
+	UpdatedAt time.Time
+}
+
 type IdentityPassword struct {
 	UserID      uuid.UUID
 	Hash        string

@@ -75,6 +75,9 @@ var postsWithoutKeys = map[string]bool{
 	"create-authorization-request-decision": true,
 	// The payment provider's event carries its own ID, and handling it twice leaves things as once.
 	"create-billing-event": true,
+	// Its answer is the person's whole account, built afresh and kept nowhere: a key would keep a copy of it to
+	// replay, and a retry is only another export.
+	"create-current-user-export": true,
 	// A retry opens another of the provider's hosted pages, harmless: only one finished puts a payment method on file,
 	// and its answer, the page's address, isn't worth keeping.
 	"create-workspace-payment-method-setup": true,

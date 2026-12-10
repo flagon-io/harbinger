@@ -29,8 +29,8 @@ func (s *Service) EmailPreviews() []mail.Preview {
 	relayed := l.Compose("", "A message from another service", mail.Email{
 		Blocks: []mail.Block{
 			mail.Heading("A message from another service"),
-			mail.Paragraph("Another service's words, sent to the person's primary address, which that service " +
-				"never learns."),
+			mail.Paragraph("Another service's words, sent where the person's notification settings say, an " +
+				"address that service never learns."),
 		},
 		Reason: "You got this email because it's about your Harbinger account.",
 	})
@@ -58,10 +58,12 @@ func (s *Service) EmailPreviews() []mail.Preview {
 			Description: "Sent when the account's password is removed, leaving sign-in by code."},
 		{ID: "personal-access-token-added", Name: "Personal access token added", Message: tokenMessage(l, sampleEmail, token),
 			Description: "Sent to the primary address when a personal access token is made. It never carries the token."},
+		{ID: "account-deleted", Name: "Account deleted", Message: accountDeletedMessage(l, sampleEmail, sampleAt),
+			Description: "Sent to the address that was primary once a person deletes their account (DELETE /users/me)."},
 		{ID: "relayed-message", Name: "Message from another service",
 			Message: relayedMessage(sampleEmail, identityclient.Message{Subject: relayed.Subject, Text: relayed.Text,
 				HTML: relayed.HTML}),
-			Description: "Sent for another service, which names the person by ID (POST /messages, on the internal " +
-				"port). Each service's own gallery shows its emails' words."},
+			Description: "Sent for another service, which names the person by ID and the category (POST /messages, on the " +
+				"internal port). Each service's own gallery shows its emails' words."},
 	}
 }

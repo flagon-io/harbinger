@@ -154,6 +154,7 @@ export const productRoutes: Record<string, Say> = {
     skip: "needs a webhook, which nothing seeds: adding one would send a ping out of the run to a real address",
   },
   "/settings": visit("/settings", "member"),
+  "/settings/account": visit("/settings/account", "member"),
   "/settings/appearance": visit("/settings/appearance", "member"),
   // The member's authorized apps: none, as nothing seeds a grant.
   "/settings/applications": visit("/settings/applications", "member"),
@@ -165,6 +166,7 @@ export const productRoutes: Record<string, Say> = {
     { path: "/settings/emails", as: "member" },
     { path: "/settings/emails", as: "member", state: "adding an address", open: "Add an address" },
   ],
+  "/settings/notifications": visit("/settings/notifications", "member"),
   "/settings/security": visit("/settings/security", "member"),
   "/settings/security-log": visit("/settings/security-log", "member"),
   "/settings/sessions": visit("/settings/sessions", "member"),

@@ -285,3 +285,30 @@ WHERE g.id = @id AND g.revoked_at IS NULL
   AND (EXISTS (SELECT 1 FROM apps.authorization_workspaces w
                WHERE w.authorization_id = g.id AND w.tenant_id = apps.current_tenant())
        OR (g.workspace_mode = 'all' AND g.user_id = ANY (apps.current_members())));
+-- name: PersonGrants :many
+-- Every grant a person has made, revoked ones included, the oldest first, with its app's name and the workspaces it
+-- reaches (none for one reaching all of theirs): as that person (database.AsUser), for their export.
+SELECT a.id, a.client_id, ap.name AS app_name, a.scopes, a.workspace_mode, a.created_at, a.updated_at,
+       a.last_used_at, a.revoked_at,
+       coalesce((SELECT array_agg(w.tenant_id ORDER BY w.tenant_id) FROM apps.authorization_workspaces w
+                 WHERE w.authorization_id = a.id), '{}')::uuid[] AS workspaces
+FROM apps.authorizations a
+JOIN apps.clients c ON c.id = a.client_id
+JOIN apps.apps ap ON ap.id = c.app_id
+WHERE a.user_id = current_setting('app.user_id')::uuid
+ORDER BY a.id;
+
+-- name: RevokePersonGrants :many
+-- Every live grant of a person's, revoked: as that person (database.AsUser), when they delete their account. The
+-- grants it revoked.
+UPDATE apps.authorizations SET revoked_at = now(), updated_at = now()
+WHERE user_id = current_setting('app.user_id')::uuid AND revoked_at IS NULL
+RETURNING id;
+
+-- name: DeletePersonGrantWorkspaces :exec
+-- The workspaces every grant of a person's reached, so none shows in a workspace's list: as that person.
+DELETE FROM apps.authorization_workspaces WHERE user_id = current_setting('app.user_id')::uuid;
+
+-- name: DeletePersonAuthorizationRequests :exec
+-- Every request waiting for a person's decision: as that person.
+DELETE FROM apps.authorization_requests WHERE user_id = current_setting('app.user_id')::uuid;

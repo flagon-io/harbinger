@@ -45,8 +45,9 @@ func (s *Service) authenticateEndpoint(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewEncoder(w).Encode(identityclient.FromPrincipal(p))
 }
 
-// messagesEndpoint emails a person at their primary address, which another service never learns: it says what, and
-// to whom by ID.
+// messagesEndpoint emails a person for another service, which never learns the address: it says what, of which
+// category, and to whom by ID, and identity decides where, and whether, by the person's notification settings
+// (notifications.go). A message they turned off is 204 too: the sender has done its part.
 func (s *Service) messagesEndpoint(w http.ResponseWriter, r *http.Request) {
 	var in identityclient.Message
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&in); err != nil || in.Subject == "" ||
@@ -54,23 +55,31 @@ func (s *Service) messagesEndpoint(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusBadRequest)
 		return
 	}
-	u, err := store.New(s.pool).UserByID(r.Context(), in.User)
-	if errors.Is(err, pgx.ErrNoRows) {
-		w.WriteHeader(http.StatusNotFound)
+	c, ok := categoryByID(in.Category)
+	if !ok {
+		w.WriteHeader(http.StatusBadRequest)
 		return
 	}
-	if err == nil {
-		err = s.mail.Send(r.Context(), relayedMessage(u.Email, in))
+	to, err := deliveryAddress(r.Context(), store.New(s.pool), in.User, c, in.Workspace)
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		w.WriteHeader(http.StatusNotFound)
+		return
+	case errors.Is(err, errNoDelivery):
+		w.WriteHeader(http.StatusNoContent)
+		return
+	case err == nil:
+		err = s.mail.Send(r.Context(), relayedMessage(to, in))
 	}
 	if err != nil {
-		slog.ErrorContext(r.Context(), "sending a message", "error", err.Error())
+		slog.ErrorContext(r.Context(), "sending a message", "category", c.ID, "error", err.Error())
 		w.WriteHeader(http.StatusInternalServerError)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// relayedMessage is another service's email to a person, addressed to their primary address: the words are the
+// relayedMessage is another service's email to a person, addressed where their settings say: the words are the
 // sender's, and its own gallery shows each one.
 func relayedMessage(to string, in identityclient.Message) mail.Message {
 	return mail.Message{To: to, Subject: in.Subject, Text: in.Text, HTML: in.HTML}

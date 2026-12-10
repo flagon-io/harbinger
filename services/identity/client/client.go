@@ -22,8 +22,11 @@ const (
 	// AuthenticatePath proves a session's token or a personal access token: AuthenticateRequest in; Principal out,
 	// 200, or 401 when it proves no one.
 	AuthenticatePath = "/authenticate"
-	// MessagesPath emails a person at their primary address: Message in; 204, or 404 when there's no such person.
-	// The address never leaves identity.
+	// MessagesPath emails a person: Message in; 204, or 404 when there's no such person, or 400 for a category
+	// identity doesn't know. Identity decides where, and whether, by the message's category and the person's
+	// notification settings: security mail always goes, to their primary address; any other category goes unless
+	// they've turned it off, to the address they route its workspace's mail to, or their default. The address never
+	// leaves identity, and a message the person turned off is 204 too.
 	MessagesPath = "/messages"
 	// PeoplePath is the people with some IDs, as another service may show them to those it has found may see them
 	// (a workspace's members, to each other): PeopleRequest in, at most MaxPeople; []Person out, 200, leaving out an
@@ -56,13 +59,28 @@ func FromPrincipal(p auth.Principal) Principal {
 }
 
 // Message is an email to a person, its words the sender's: its plain text, and the HTML beside it (mail.Layout.Compose
-// builds both), which identity sends as they are.
+// builds both), which identity sends as they are. Category says what kind it is (one of the Category constants), and
+// Workspace which workspace it's about, if one: what decides where, and whether, it goes.
 type Message struct {
-	User    uuid.UUID `json:"user_id"`
-	Subject string    `json:"subject"`
-	Text    string    `json:"text"`
-	HTML    string    `json:"html,omitempty"`
+	User      uuid.UUID  `json:"user_id"`
+	Category  string     `json:"category"`
+	Workspace *uuid.UUID `json:"workspace_id,omitempty"`
+	Subject   string     `json:"subject"`
+	Text      string     `json:"text"`
+	HTML      string     `json:"html,omitempty"`
 }
+
+// The categories of what identity sends for another service: the catalog, with what a person sees of each, is
+// identity's (notifications.go).
+const (
+	// CategorySecurity is what's about a person's account and who can reach it (an app granted access, signed out):
+	// always sent, to their primary address, whatever their settings say, so no one who gets into the account can
+	// quietly stop what would tell its owner.
+	CategorySecurity = "security"
+	// CategoryInvitations is an invitation to a person's account to join a workspace. They may turn it off: the
+	// invitation still waits for them in the app.
+	CategoryInvitations = "invitations"
+)
 
 // ErrNoPerson is a message to someone identity doesn't know.
 var ErrNoPerson = errors.New("identity: no such person")

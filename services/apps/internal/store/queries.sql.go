@@ -481,6 +481,26 @@ func (q *Queries) DeleteAuthorizationWorkspace(ctx context.Context, arg DeleteAu
 	return result.RowsAffected(), nil
 }
 
+const deletePersonAuthorizationRequests = `-- name: DeletePersonAuthorizationRequests :exec
+DELETE FROM apps.authorization_requests WHERE user_id = current_setting('app.user_id')::uuid
+`
+
+// Every request waiting for a person's decision: as that person.
+func (q *Queries) DeletePersonAuthorizationRequests(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, deletePersonAuthorizationRequests)
+	return err
+}
+
+const deletePersonGrantWorkspaces = `-- name: DeletePersonGrantWorkspaces :exec
+DELETE FROM apps.authorization_workspaces WHERE user_id = current_setting('app.user_id')::uuid
+`
+
+// The workspaces every grant of a person's reached, so none shows in a workspace's list: as that person.
+func (q *Queries) DeletePersonGrantWorkspaces(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, deletePersonGrantWorkspaces)
+	return err
+}
+
 const deleteRedirectURIs = `-- name: DeleteRedirectURIs :exec
 DELETE FROM apps.redirect_uris WHERE client_id = $1
 `
@@ -780,6 +800,64 @@ func (q *Queries) NarrowRefreshTokens(ctx context.Context, arg NarrowRefreshToke
 	return err
 }
 
+const personGrants = `-- name: PersonGrants :many
+SELECT a.id, a.client_id, ap.name AS app_name, a.scopes, a.workspace_mode, a.created_at, a.updated_at,
+       a.last_used_at, a.revoked_at,
+       coalesce((SELECT array_agg(w.tenant_id ORDER BY w.tenant_id) FROM apps.authorization_workspaces w
+                 WHERE w.authorization_id = a.id), '{}')::uuid[] AS workspaces
+FROM apps.authorizations a
+JOIN apps.clients c ON c.id = a.client_id
+JOIN apps.apps ap ON ap.id = c.app_id
+WHERE a.user_id = current_setting('app.user_id')::uuid
+ORDER BY a.id
+`
+
+type PersonGrantsRow struct {
+	ID            uuid.UUID
+	ClientID      uuid.UUID
+	AppName       string
+	Scopes        []string
+	WorkspaceMode string
+	CreatedAt     time.Time
+	UpdatedAt     time.Time
+	LastUsedAt    *time.Time
+	RevokedAt     *time.Time
+	Workspaces    []uuid.UUID
+}
+
+// Every grant a person has made, revoked ones included, the oldest first, with its app's name and the workspaces it
+// reaches (none for one reaching all of theirs): as that person (database.AsUser), for their export.
+func (q *Queries) PersonGrants(ctx context.Context) ([]PersonGrantsRow, error) {
+	rows, err := q.db.Query(ctx, personGrants)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PersonGrantsRow
+	for rows.Next() {
+		var i PersonGrantsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ClientID,
+			&i.AppName,
+			&i.Scopes,
+			&i.WorkspaceMode,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.LastUsedAt,
+			&i.RevokedAt,
+			&i.Workspaces,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const putMetadataApp = `-- name: PutMetadataApp :one
 INSERT INTO apps.apps (slug, name, owner_kind, source)
 VALUES ($1, $2, 'platform', 'metadata_document')
@@ -931,6 +1009,34 @@ UPDATE apps.authorizations SET revoked_at = now(), updated_at = now() WHERE id =
 func (q *Queries) RevokeAuthorization(ctx context.Context, id uuid.UUID) error {
 	_, err := q.db.Exec(ctx, revokeAuthorization, id)
 	return err
+}
+
+const revokePersonGrants = `-- name: RevokePersonGrants :many
+UPDATE apps.authorizations SET revoked_at = now(), updated_at = now()
+WHERE user_id = current_setting('app.user_id')::uuid AND revoked_at IS NULL
+RETURNING id
+`
+
+// Every live grant of a person's, revoked: as that person (database.AsUser), when they delete their account. The
+// grants it revoked.
+func (q *Queries) RevokePersonGrants(ctx context.Context) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, revokePersonGrants)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const revokeTokenFamilies = `-- name: RevokeTokenFamilies :exec

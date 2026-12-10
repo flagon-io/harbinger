@@ -297,6 +297,20 @@ func (q *Queries) DeleteInvitation(ctx context.Context, id uuid.UUID) (int64, er
 	return result.RowsAffected(), nil
 }
 
+const deleteInvitationsToUser = `-- name: DeleteInvitationsToUser :execrows
+DELETE FROM tenants.invitations WHERE user_id = $1::uuid
+`
+
+// Every invitation to a person's account, in every workspace: run as that person (database.AsUser), who may delete
+// their own. Invitations to an address stay: they're the address's, which someone else may prove later.
+func (q *Queries) DeleteInvitationsToUser(ctx context.Context, userID uuid.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteInvitationsToUser, userID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const deleteMembers = `-- name: DeleteMembers :exec
 DELETE FROM tenants.memberships WHERE tenant_id = $1
 `
@@ -951,6 +965,50 @@ func (q *Queries) Owners(ctx context.Context) ([]uuid.UUID, error) {
 			return nil, err
 		}
 		items = append(items, user_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const personMemberships = `-- name: PersonMemberships :many
+SELECT w.id, w.slug, w.name, m.role, m.created_at AS joined_at
+FROM tenants.workspaces w
+JOIN tenants.memberships m ON m.tenant_id = w.id
+WHERE m.user_id = $1
+ORDER BY m.created_at, w.id
+`
+
+type PersonMembershipsRow struct {
+	ID       uuid.UUID
+	Slug     string
+	Name     string
+	Role     string
+	JoinedAt time.Time
+}
+
+// Every workspace a person belongs to, with their role and when they joined, the oldest first: run as that person
+// (database.AsUser). For what deleting their account would do, and their export.
+func (q *Queries) PersonMemberships(ctx context.Context, userID uuid.UUID) ([]PersonMembershipsRow, error) {
+	rows, err := q.db.Query(ctx, personMemberships, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PersonMembershipsRow
+	for rows.Next() {
+		var i PersonMembershipsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Slug,
+			&i.Name,
+			&i.Role,
+			&i.JoinedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
