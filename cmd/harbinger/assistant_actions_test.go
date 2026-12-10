@@ -203,6 +203,18 @@ func TestAssistantFindsReadsAndProposes(t *testing.T) {
 	if taken.Operation != "create-workspace-team" {
 		t.Errorf("the action's entry names %q, want create-workspace-team", taken.Operation)
 	}
+	// The workspace's export holds the same: through what, and which operation.
+	rows, _, err := securitylog.WorkspaceExport(w.a.db).Read(t.Context(), w.acme.ID.UUID(), "", 1000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.ContainsFunc(rows, func(r any) bool {
+		e, ok := r.(securitylog.WorkspaceEntry)
+		return ok && e.Action == securitylog.AssistantActionTaken && e.ActorVia == "assistant" &&
+			e.Operation == "create-workspace-team"
+	}) {
+		t.Errorf("the export's log has no action taken through the assistant: %+v", rows)
+	}
 	if rec := w.a.do(w.alice.Token, http.MethodPost, path+"/proposals/"+p.ID.String()+"/decisions",
 		`{"decision":"confirm"}`); rec.Code != http.StatusConflict {
 		t.Errorf("confirming again: %d, want 409", rec.Code)
