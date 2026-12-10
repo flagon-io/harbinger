@@ -14,19 +14,25 @@ every change follows are in [AGENTS.md](../../AGENTS.md); the rest is here:
 | [Architecture](architecture.md)                          | How it's built, and why: the services, how they talk, tenancy, requests, the web apps, data.    |
 | [Events and the outbox](events.md)                       | The design for side effects and events: the outbox, the log, followers, behind a pooler.        |
 | [Objects and fields](objects-and-fields.md)              | The design for the data model: objects, field types, custom fields, versioned configuration.    |
+| [Time, place and money](time-place-money.md)             | The design for time, calendars and recurrence; addresses and areas; money, tax and entities.    |
 | [A record's life](records-life.md)                       | The design for history, the timeline, comments, tasks, files and tags on any record.            |
 | [Workflows and automation](workflows.md)                 | The design for automation: triggers, conditions, steps, durable runs, and the builder.          |
 | [Approvals](approvals.md)                                | The design for sign-off: requests, policies, approvers, delegation, deadlines, the trail.       |
 | [Notifications](notifications.md)                        | The design for telling members: the inbox in real time, email, digests, choices, mentions.      |
+| [Locale and offline sync](locale-and-offline.md)         | The design for languages, formats and right to left, and the offline sync contract.             |
 | [Deployment](deployment.md)                              | The environments, shipping to them, the images, and rolling back.                               |
 | [Apps, authorization and MCP](apps.md)                   | How apps reach a person's workspaces, by OAuth and the MCP server, what grows from it, and why. |
 | [The marketplace](marketplace.md)                        | How apps are listed, found and installed, and how Harbinger's own apps are apps like any other. |
 | [Workspaces and their members](workspaces.md)            | How a workspace works for a team: roles, invitations, members and settings.                     |
+| [Permissions](permissions.md)                            | Who may do what: declared permissions, roles, teams, and the object, record and field levels.   |
+| [Sandboxes](sandboxes.md)                                | The design for a workspace's sandboxes: copied configuration, anonymized data, promotion.       |
 | [Verified domains and single sign-on](single-sign-on.md) | How a workspace proves a domain, what it unlocks, and the design for single sign-on.            |
 | [The routing engine](routing.md)                         | How stops are ordered and assigned to vehicles: our model, the engine, its fallback, settings.  |
 | [Secrets at rest](secrets.md)                            | How secrets kept for use are sealed, the install's keys, rotating them, and re-sealing.         |
+| [Reporting](reporting.md)                                | The design for numbers over any object: aggregates, metrics, dashboards, scheduled reports.     |
 | [Billing and entitlements](billing.md)                   | Billing on or off, entitlements, the payment provider, and how an invoice is worked out.        |
 | [Operators and the console](operators.md)                | Who runs an install, the console they run it from, and what they may see and do.                |
+| [Forms, portal and documents](forms-portal-documents.md) | The design for public forms, the portal, external accounts, documents and signing.              |
 | [The assistant](assistant.md)                            | The side-panel assistant and onboarding interview: the ai service, its providers and its tools. |
 | [Accessibility checks](accessibility.md)                 | What checks each page's accessibility, running the checks, and allowing a known exception.      |
 | [Observability](observability.md)                        | What goes to PostHog (errors, analytics), what never does, and how to turn it off.              |

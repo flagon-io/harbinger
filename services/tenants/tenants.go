@@ -29,6 +29,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/httpapi"
 	"github.com/flagon-io/harbinger/internal/idempotency"
 	"github.com/flagon-io/harbinger/internal/mail"
+	"github.com/flagon-io/harbinger/internal/outbox"
 	"github.com/flagon-io/harbinger/internal/scope"
 	"github.com/flagon-io/harbinger/internal/secretbox"
 	"github.com/flagon-io/harbinger/internal/typeid"
@@ -48,6 +49,8 @@ var migrations embed.FS
 type Service struct {
 	pool *pgxpool.Pool
 	keys *idempotency.Keys
+	// box is its outbox (outbox.go): invitations' emails, sent after the commit.
+	box *outbox.Box
 	// people is identity's client: who members are, and the addresses a person has verified.
 	people *client.Client
 	// apps is apps' client: told when someone leaves a workspace, so no app grant of theirs reaches it again.
@@ -80,7 +83,9 @@ type Service struct {
 
 // New returns the service, querying through pool as the app role.
 func New(pool *pgxpool.Pool) *Service {
-	return &Service{pool: pool, keys: idempotency.New(pool, Name), oidc: defaultOIDC()}
+	s := &Service{pool: pool, keys: idempotency.New(pool, Name), oidc: defaultOIDC()}
+	s.box = s.newOutbox()
+	return s
 }
 
 // Name implements service.Service.

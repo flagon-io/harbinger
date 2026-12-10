@@ -36,11 +36,11 @@ one JSON form on the wire, one stored form, its settings, its filter operators a
 | `email`        | An address; its domain lowercased                                                 | None                                                                         | `eq` `neq` `in` `not_in` `contains` `ends_with`, emptiness       | Its text                               |
 | `phone`        | E.164: `"+14155550123"`                                                           | None                                                                         | `eq` `neq` `in` `not_in` `starts_with`, emptiness                | Its digits                             |
 | `url`          | An absolute `http` or `https` URL, at most 2,048 characters; its host lowercased  | None                                                                         | `eq` `contains`, emptiness                                       | Not sortable                           |
-| `money`        | `{"amount": "12.50", "currency": "USD"}`                                          | `currency` (one), or `currencies` (a list); `min`, `max`                     | Comparisons in one currency, `currency_in`                       | Currency, then amount                  |
+| `money`        | `{"amount": 1250, "currency": "USD"}`, minor units                                | `currency` (one), or `currencies` (a list); `min`, `max`                     | Comparisons in one currency, `currency_in`                       | Currency, then amount                  |
 | `quantity`     | `{"value": "3.5", "unit": "hour"}`                                                | `unit` (one) or `units` (a list)                                             | Comparisons in one unit's dimension                              | Value, converted within its dimension  |
-| `rate`         | `{"amount": "45.00", "currency": "USD", "per": "hour"}`                           | `currency` or `currencies`; `per` (units)                                    | Comparisons in one currency and unit                             | Currency, unit, then amount            |
+| `rate`         | `{"amount": "4500", "currency": "USD", "per": "hour"}`                            | `currency` or `currencies`; `per` (units)                                    | Comparisons in one currency and unit                             | Currency, unit, then amount            |
 | `address`      | `{"lines": [...], "locality": …, "region": …, "postal_code": …, "country": "US"}` | `countries`                                                                  | Its parts': `country_in`, `region_in`, `eq` on each, emptiness   | Country, region, then locality         |
-| `geo_point`    | A GeoJSON Point (RFC 7946): `{"type": "Point", "coordinates": [lng, lat]}`        | None                                                                         | `within_distance`, `within_area`, emptiness                      | Distance from a point the query names  |
+| `geo_point`    | Named WGS 84 fields: `{"latitude": 39.752732, "longitude": -105.000652}`          | None                                                                         | `within_distance`, `within_area`, emptiness                      | Distance from a point the query names  |
 | `area`         | A GeoJSON Polygon or MultiPolygon                                                 | None (at most 10,000 positions)                                              | `contains_point`, `intersects`, emptiness                        | Not sortable                           |
 | `reference`    | `{"object": "custom.project", "id": "rec_01kc…"}`                                 | `targets` (the objects it may point at), `on_delete` (`clear` or `restrict`) | `eq` `neq` `in` `not_in`, emptiness; related records' conditions | The target's display name              |
 | `member`       | A member's user ID: `"user_01kc…"`                                                | None                                                                         | `eq` `neq` `in` `not_in` `is_me`, emptiness                      | The member's name                      |
@@ -50,6 +50,10 @@ one JSON form on the wire, one stored form, its settings, its filter operators a
 | `file`         | A file's ID: `"file_01kc…"`                                                       | `accept` (media types), `max_size`                                           | Emptiness                                                        | Not sortable                           |
 | `formula`      | Its result's form                                                                 | `expression`, `result` (a type)                                              | Its result's                                                     | Its result's                           |
 | `rollup`       | Its result's form                                                                 | `source` (a reference or association), `aggregate`, `field`                  | Its result's                                                     | Its result's                           |
+
+Money's amount is an integer in its currency's minor units, and a rate's an exact decimal string of minor units
+([amounts](time-place-money.md#amounts)); the values of the time and place types are
+[Time, place and money](time-place-money.md)'s.
 
 "Comparisons" are `eq`, `neq`, `in`, `not_in`, `lt`, `lte`, `gt`, `gte` and `between`; "emptiness" is `is_empty` and
 `is_not_empty`. Every type takes `null` for no value, and sorts empty values last, ascending or descending.
@@ -185,7 +189,7 @@ position do. A field an app adds to an object it doesn't own is keyed with the a
 | `required`        | A create must give it, and a change can't clear it. A record made before it was required isn't refused an unrelated change. |
 | `unique`          | No two records of the object share its value, trashed ones included (text, email, phone, number, decimal and url).          |
 | `filterable`      | Projected into the index table, so lists filter and sort by it.                                                             |
-| `restricted`      | Seen only by roles granted it: the permissions design decides who.                                                          |
+| `restricted`      | Seen only by roles granted it: [the field level](permissions.md#the-field-level) decides who.                               |
 | `sensitive`       | Never in events, logs, analytics or history: redacted wherever a value would be copied.                                     |
 | `effective_dated` | Its value is kept by period ([effective dating](#effective-dating)).                                                        |
 
@@ -532,7 +536,7 @@ Records of objects in `records` (custom and configured apps'). Scopes: `records:
   "id": "rec_01kc5d0ksweqhgkcb9mqsmyq4v",
   "object": "custom.project",
   "number": "PRJ-2027-00042",
-  "fields": { "name": "Riverside", "budget": { "amount": "12000.00", "currency": "USD" } },
+  "fields": { "name": "Riverside", "budget": { "amount": 1200000, "currency": "USD" } },
   "version": 3,
   "as_of": "2026-12-10",
   "created_at": "2026-12-08T09:30:00Z",
@@ -572,8 +576,8 @@ A record's change carries every changed field, by path:
   "changes": [
     {
       "field": "fields.budget",
-      "before": { "amount": "10000.00", "currency": "USD" },
-      "after": { "amount": "12000.00", "currency": "USD" },
+      "before": { "amount": 1000000, "currency": "USD" },
+      "after": { "amount": 1200000, "currency": "USD" },
       "valid_from": "2027-01-01",
       "kind": "update"
     },
@@ -584,7 +588,7 @@ A record's change carries every changed field, by path:
 
 `via` is what it came through (`api`, `import`, `sync`, `workflow`, `agent`), beside the envelope's actor. Sensitive
 fields are named without values. Restricted fields' values travel to the core's followers; public deliveries
-(webhooks, installed apps) leave out the changes their subscriber may not see, as the permissions design decides. A
+(webhooks, installed apps) leave out the changes their subscriber may not see, as [the field level](permissions.md#the-field-level) decides. A
 public record event needs the object's read scope.
 
 ## Proof

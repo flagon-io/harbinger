@@ -42,6 +42,13 @@ func remoteServices(tb testing.TB) []string {
 // internal listener, an in-test server speaking HTTP/2 without TLS, serves its internal endpoints and its public
 // operations, each behind a service token. Every client, the edge's and the services' own, calls it there, and the
 // API forwards its operations there. The services stay the same values, so a test still configures them directly.
+// settle waits for what the services' outboxes are delivering after a request: tenants' first, whose deliveries call
+// identity, then identity's, whose email they enqueued. A test reads what a request sent as soon as it's answered.
+func (p platform) settle() {
+	p.tenants.Outbox().Wait()
+	p.identity.Outbox().Wait()
+}
+
 func (p platform) split(tb testing.TB, names []string) platform {
 	tb.Helper()
 	p, _ = splitOut(tb, p, names)

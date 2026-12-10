@@ -1,0 +1,156 @@
+---
+title: Consent manager
+description: A public page's consent to its tags, by purpose, with Global Privacy Control honored and nothing loaded before a choice.
+kind: reference
+owner: "@syntaqx"
+reviewed: 2026-12-10
+---
+
+<ComponentPreview name="consent-manager/demo" align="start" />
+
+Ours. The consent manager is for the public pages a workspace publishes (its forms, its portal, its sites): it asks a
+visitor what a page's tags may do, keeps the answer in their browser, and loads a tag only once its purpose is granted.
+It holds Harbinger's defaults wherever the visitor is, the strictest: nothing but what's strictly necessary runs
+before a choice, refusing is as easy as accepting, and Global Privacy Control is always an opt-out of sale and sharing
+([compliance by default](/product/universal-capabilities#compliance-by-default)).
+
+A page with no tag that needs consent shows nothing at all: the banner appears only while a `ConsentGate` waits on a
+purpose the visitor hasn't chosen. That's why Harbinger's own sites, which set no cookies, have none.
+
+```tsx
+import {
+  ConsentBanner,
+  ConsentGate,
+  ConsentPreferencesLink,
+  ConsentProvider,
+  DoNotSellLink,
+  useConsent,
+} from "@harbinger/ui/components/consent-manager";
+import { createConsentStore, type ConsentEvidence, type Notice } from "@harbinger/ui/lib/consent";
+```
+
+The page wraps itself in `ConsentProvider` once, puts `ConsentBanner` in its flow near the top, every tag inside a
+`ConsentGate`, and the links in its footer:
+
+```tsx
+<ConsentProvider policyVersion="2026-12-10" notices={notices} gpc={secGPC} onChange={record}>
+  <ConsentBanner />
+  {children}
+  <ConsentGate purpose="analytics" script={{ src: "https://example.com/tag.js" }} />
+  <footer>
+    <ConsentPreferencesLink />
+    <DoNotSellLink />
+  </footer>
+</ConsentProvider>
+```
+
+## Purposes
+
+| Purpose           | What it covers                                                                                      | Chosen by the visitor                                             |
+| ----------------- | --------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| `necessary`       | What the page needs to work, and remembering the choice itself.                                     | No: always on                                                     |
+| `analytics`       | Counting visits and how the page is used.                                                           | Yes                                                               |
+| `personalization` | Tailoring what the visitor sees from what they did.                                                 | Yes, except on pages for children                                 |
+| `advertising`     | Sharing what the visitor does with advertising partners: a sale or sharing of personal information. | Yes, except under Global Privacy Control or on pages for children |
+
+Each purpose is `granted`, `denied` or `unset`; only `granted` lets a gate open.
+
+## Held off
+
+<ComponentPreview name="consent-manager/held-off" align="start" />
+
+- **Global Privacy Control**: the browser's `navigator.globalPrivacyControl`, or the request's `Sec-GPC: 1` passed as
+  `gpc`, denies advertising and locks it, and the change is recorded once, as the signal's.
+- **Pages for children** (`childDirected`): advertising and personalization are denied and locked.
+
+The preference center shows a locked purpose off, with why.
+
+## Notices by place
+
+The jurisdiction rules answer which notices a public page needs where its visitor is; the server passes them as
+`notices`. A page whose visitor's place isn't known gets every one, which is the default.
+
+| Notice                      | What it asks                                                                                          |
+| --------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `consent_before_tracking`   | Nothing non-essential before an opt-in choice, refusing as easy as accepting.                         |
+| `honor_gpc`                 | Global Privacy Control is an opt-out of sale and sharing.                                             |
+| `do_not_sell_or_share_link` | The "Do Not Sell or Share My Personal Information" link, whenever an advertising gate is on the page. |
+
+The first two are the manager's behavior everywhere; the third adds `DoNotSellLink`, which opts the visitor out of
+advertising at once and opens the preference center to show it.
+
+## Evidence
+
+Every change calls `onChange` with its evidence, for the consent ledger to keep:
+
+```ts
+type ConsentEvidence = {
+  purposes: Record<Purpose, "granted" | "denied" | "unset">;
+  policy_version: string;
+  at: string; // RFC 3339, UTC
+  gpc: boolean;
+  method: "banner" | "preferences" | "gpc" | "withdrawal";
+};
+```
+
+The choice is kept in the visitor's browser (`localStorage`, `harbinger-consent`) with the policy version it was made
+under: a new `policyVersion` asks again. The manager makes no network calls of its own.
+
+## Props
+
+<PropsTable
+  props={[
+    {
+      name: "policyVersion",
+      type: "string",
+      description: "ConsentProvider: the version of the policy and its text shown. A new one asks again.",
+    },
+    {
+      name: "notices",
+      type: "Notice[]",
+      default: "every notice",
+      description: "ConsentProvider: what the rules require where the visitor is.",
+    },
+    { name: "gpc", type: "boolean", description: "ConsentProvider: whether the request carried Sec-GPC: 1." },
+    { name: "childDirected", type: "boolean", description: "ConsentProvider: a page directed at children." },
+    {
+      name: "onChange",
+      type: "(evidence: ConsentEvidence) => void",
+      description: "ConsentProvider: every change's evidence, for the consent ledger.",
+    },
+    {
+      name: "store",
+      type: "ConsentStore",
+      description: "ConsentProvider: a store made with createConsentStore, instead of its own.",
+    },
+    {
+      name: "purpose",
+      type: '"analytics" | "personalization" | "advertising"',
+      description: "ConsentGate: what its tag is for.",
+    },
+    {
+      name: "script",
+      type: "{ src: string; async?: boolean; attributes?: Record<string, string> }",
+      description: "ConsentGate: a script to load once granted, with the page's nonce; removed on withdrawal.",
+    },
+    { name: "fallback", type: "ReactNode", description: "ConsentGate: what shows until its purpose is granted." },
+  ]}
+/>
+
+`useConsent()` returns the state, the store, `allowed(purpose)` and `openPreferences()`.
+
+## Accessibility
+
+- The banner is a region named by its heading, in the page's flow, so it never covers what has focus. Its buttons are
+  in reading order: Accept all, Reject all (the same look), then Choose.
+- The preference center is a Dialog: focus moves in, Escape closes it without saving, and focus returns to what
+  opened it. Each purpose is a Switch labelled by its name and described by what it covers; a locked one is disabled
+  and says why.
+- Nothing is switched on for the visitor.
+
+## House rules
+
+- Every third-party tag, pixel or session replay on a public page goes through `ConsentGate`. Nothing else loads one.
+- First-party, server-side analytics need no gate; anything that stores or reads on the visitor's device for a
+  purpose other than the page working does.
+- Never add the provider to a page with no gated tag: it would show nothing, and it's one more thing to load.

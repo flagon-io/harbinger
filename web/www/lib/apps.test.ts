@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { areas, apps, appsIn, statusLabels } from "./apps.ts";
+import { areaSlugs, areas, apps, appsIn, statusLabels } from "./apps.ts";
 
 test("every app has an area, a one-line summary and a status with a label", () => {
   const areaSlugs = new Set<string>(areas.map((a) => a.slug));
@@ -29,4 +29,11 @@ test("slugs are unique, among areas and among apps, and fit an anchor", () => {
       assert.match(slug, /^[a-z][a-z0-9-]*$/);
     }
   }
+});
+
+test("the areas are the ones the site has an icon for, in the catalog's order", () => {
+  assert.deepEqual(
+    areas.map((a) => a.slug),
+    [...areaSlugs],
+  );
 });

@@ -181,6 +181,7 @@ func (a *platformAPI) from(client, token, method, path, body string) *httptest.R
 	}
 	rec := httptest.NewRecorder()
 	a.h.ServeHTTP(rec, req)
+	a.p.settle()
 	return rec
 }
 

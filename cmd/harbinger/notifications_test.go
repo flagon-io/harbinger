@@ -76,6 +76,7 @@ func TestRoutingAWorkspacesNotifications(t *testing.T) {
 			Workspace: (*typeid.WorkspaceID)(w), Subject: subject, Text: subject}); err != nil {
 			t.Fatalf("telling: %v", err)
 		}
+		a.p.settle()
 	}
 	last := func(address string) string {
 		sent := a.inbox.to(address)

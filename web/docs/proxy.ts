@@ -9,6 +9,7 @@ import {
   createRequestId,
   loadEnvironment,
   nonceHeader,
+  ownUrl,
   requestIdHeader,
   responseHeaders,
   teamDocsEnabled,
@@ -70,25 +71,25 @@ export default async function proxy(request: NextRequest) {
   const markdown = markdownPath(pathname);
   let res: NextResponse;
   if (slashless) {
-    res = NextResponse.redirect(new URL(slashless + search, request.nextUrl), 308);
+    res = NextResponse.redirect(ownUrl(slashless + search, request), 308);
   } else if (closed) {
     // Coming soon: every page, its markdown, search and llms.txt included, goes to / and the coming-soon page.
-    res = NextResponse.redirect(new URL(closed, request.nextUrl), 307);
+    res = NextResponse.redirect(ownUrl(closed, request), 307);
   } else if (!teamDocsEnabled(environment) && isTeamUrl(page)) {
     // The site's own 404 page, themed like any other, rather than a bare "Not found".
-    res = NextResponse.rewrite(new URL("/_not-found", request.nextUrl), {
+    res = NextResponse.rewrite(ownUrl("/_not-found", request), {
       status: 404,
       request: { headers: forwarded },
     });
   } else if (markdown && isMarkdownPreferred(request)) {
     // An agent asking for markdown gets the page's markdown at the page's own address: its .md address, which
     // next.config.mjs's rewrite then serves from /llms.mdx, as it does when asked for by name.
-    res = NextResponse.rewrite(new URL(markdown, request.nextUrl), { request: { headers: forwarded } });
+    res = NextResponse.rewrite(ownUrl(markdown, request), { request: { headers: forwarded } });
   } else if (isReferencePage(pathname) && !(await referenceReadable())) {
     // The reference is rendered from the running API, and it can't be read: the page says so, and the status says
     // it's for now (503), so nothing caches or indexes the apology as the page. A page can't set its own status, so
     // it's set here, on the page rendered at its own address.
-    res = NextResponse.rewrite(request.nextUrl, {
+    res = NextResponse.rewrite(ownUrl(pathname + search, request), {
       status: 503,
       headers: { "Retry-After": "60" },
       request: { headers: forwarded },

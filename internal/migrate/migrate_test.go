@@ -61,6 +61,50 @@ func TestUpRefusesUnprotectedTenantTables(t *testing.T) {
 	}
 }
 
+// Only the platform's tables (database.WorkerTables) may let a service's worker across workspaces, and only the
+// service's own worker: a policy naming app.worker anywhere else stops migrate, naming it.
+func TestUpRefusesWorkerPoliciesOutsideThePlatformTables(t *testing.T) {
+	t.Parallel()
+	databasetest.Open(t) // skips without a test database
+
+	policy := func(schema, table, worker string) string {
+		return `
+			CREATE TABLE ` + schema + `.` + table + ` (id uuid PRIMARY KEY, tenant_id uuid);
+			ALTER TABLE ` + schema + `.` + table + ` ENABLE ROW LEVEL SECURITY;
+			ALTER TABLE ` + schema + `.` + table + ` FORCE ROW LEVEL SECURITY;
+			CREATE POLICY platform ON ` + schema + `.` + table + ` USING (CASE
+			  WHEN current_setting('app.worker', true) = '` + worker + `' THEN true
+			  ELSE tenant_id = current_setting('app.tenant_id')::uuid END);`
+	}
+	cases := []struct {
+		name, schema, ddl string
+		wantErr           bool
+	}{
+		{"a service's own table", "migrate_test_worker_own", policy("migrate_test_worker_own", "notes",
+			"migrate_test_worker_own"), true},
+		{"another schema's worker", "migrate_test_worker_other", policy("migrate_test_worker_other", "outbox",
+			"tenants"), true},
+		{"the platform's table", "migrate_test_worker_outbox", policy("migrate_test_worker_outbox", "outbox",
+			"migrate_test_worker_outbox"), false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			t.Cleanup(func() { dropSchema(t, c.schema) })
+			src := migrate.Source{Schema: c.schema, FS: fstest.MapFS{
+				"00001_things.sql": {Data: []byte("-- +goose Up\n" + c.ddl + "\n")},
+			}}
+			err := migrate.Up(t.Context(), discard(), databasetest.OwnerURL(), []migrate.Source{src})
+			if c.wantErr != (err != nil) {
+				t.Fatalf("Up: %v, want an error: %v", err, c.wantErr)
+			}
+			if c.wantErr && !strings.Contains(err.Error(), "app.worker") {
+				t.Errorf("the error doesn't say why: %v", err)
+			}
+		})
+	}
+}
+
 // Migrations run once: a second Up applies nothing, and the history is the service's own, in its schema.
 func TestUpRecordsHistoryInTheServicesSchema(t *testing.T) {
 	t.Parallel()

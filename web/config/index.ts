@@ -688,6 +688,18 @@ function originTakes(secure: boolean): string {
   return `${secure ? "an https" : "an http(s)"} origin (a scheme, a host and a port, nothing after), such as https://example.com`;
 }
 
+/**
+ * One of the server's own addresses, for a proxy's rewrite or redirect: path (with any query) on the origin the
+ * request came in on, request.url as the server took it. A rewrite on that origin is served by Next in the same
+ * request. Never request.nextUrl: Next's tidied copy writes a loopback host as localhost, so on a server listening at
+ * 127.0.0.1 (HOSTNAME, --hostname) its origin isn't the server's, and Next proxies the rewrite over HTTP to localhost,
+ * a second request that can fail on its own (a bare 500). The app's and the docs' next.config set
+ * skipProxyUrlNormalize, which keeps request.url as the server took it.
+ */
+export function ownUrl(path: string, request: { url: string }): URL {
+  return new URL(path, request.url);
+}
+
 /** The request header the proxy hands a request's nonce to the page in, for the inline scripts the page renders. */
 export const nonceHeader = "x-nonce";
 

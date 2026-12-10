@@ -1,0 +1,272 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="hb-diagram" viewBox="0 0 640 488" width="640" height="488" aria-labelledby="working-calendars-title working-calendars-desc">
+  <title id="working-calendars-title">Working calendars, layered</title>
+  <desc id="working-calendars-desc">Four layers of working calendar in the places service, each inheriting the one below it and overriding what it needs: the workspace's at the bottom, then a location's, then an area's, then a resource's at the top. Holiday sets feed the workspace's layer, shared calendars feed a location's, and a disruption closes an area for a period. Together they make the layered calendar, which slot-finding, routing, deadlines and reminders read.</desc>
+  <style>
+    /* How a diagram (an SVG file under docs/, beside its page) is drawn. Each SVG carries a copy of this file in its own
+       style element, so it draws alone, on GitHub or opened directly; this site drops that copy as it draws the SVG into
+       the page (lib/remark-repo-diagrams.ts), as its Content-Security-Policy refuses a style element without the page's
+       nonce, and reads this file instead (app/global.css). lib/remark-repo-diagrams.test.ts keeps the copies identical.
+
+       Colors are the site's tokens where the page has them, so the drawing follows its theme toggle and the brand; alone,
+       the brand's own values, bone or void as the system asks. Each has one role:
+         foreground, muted-foreground  text, and the lines of anything that isn't one of the two paths below
+         background, card, muted       the canvas, a box, a group
+         border                        every outline
+         brand (acid)                  the primary path, a person's request through the product, and nothing else
+         agent (ice)                   anything an agent does
+       A line's dash says how it travels: solid over HTTPS, dashed on the private network, dotted within one process. */
+    .hb-diagram {
+      --dg-background: #ece6da;
+      --dg-card: #f6f2ea;
+      --dg-muted: #e3dccd;
+      --dg-foreground: #0b0a0c;
+      --dg-muted-foreground: #5c574f;
+      --dg-border: rgb(11 10 12 / 16%);
+      --dg-brand: #4e7300;
+      --dg-agent: #1f4e9a;
+    }
+    @media (prefers-color-scheme: dark) {
+      .hb-diagram:not(:where(.light *)) {
+        --dg-background: #0b0a0c;
+        --dg-card: #16141a;
+        --dg-muted: #1c1a20;
+        --dg-foreground: #ece6da;
+        --dg-muted-foreground: #a39d92;
+        --dg-border: rgb(236 230 218 / 16%);
+        --dg-brand: #c6ff3d;
+        --dg-agent: #a9d3f0;
+      }
+    }
+    :where(.dark) .hb-diagram {
+      --dg-background: #0b0a0c;
+      --dg-card: #16141a;
+      --dg-muted: #1c1a20;
+      --dg-foreground: #ece6da;
+      --dg-muted-foreground: #a39d92;
+      --dg-border: rgb(236 230 218 / 16%);
+      --dg-brand: #c6ff3d;
+      --dg-agent: #a9d3f0;
+    }
+    .hb-diagram {
+      --dg-c-background: var(--background, var(--dg-background));
+      --dg-c-card: var(--card, var(--dg-card));
+      --dg-c-muted: var(--muted, var(--dg-muted));
+      --dg-c-foreground: var(--foreground, var(--dg-foreground));
+      --dg-c-muted-foreground: var(--muted-foreground, var(--dg-muted-foreground));
+      --dg-c-border: var(--border, var(--dg-border));
+      --dg-c-brand: var(--brand, var(--dg-brand));
+      --dg-c-agent: var(--agent, var(--dg-agent));
+    }
+
+    /* Type: the design system's faces, never below 12px, so it still reads where the page stops shrinking it. */
+    .hb-diagram text {
+      fill: var(--dg-c-foreground);
+      font-family:
+        var(--face-sans, "Schibsted Grotesk"),
+        ui-sans-serif,
+        system-ui,
+        -apple-system,
+        "Segoe UI",
+        sans-serif;
+      font-size: 13px;
+    }
+    .hb-diagram .label {
+      font-weight: 600;
+    }
+    .hb-diagram .title {
+      font-size: 14px;
+      font-weight: 600;
+    }
+    .hb-diagram .note {
+      fill: var(--dg-c-muted-foreground);
+      font-size: 12px;
+    }
+    .hb-diagram .mono {
+      font-family: var(--face-mono, "Azeret Mono"), ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12px;
+    }
+    .hb-diagram .eyebrow {
+      fill: var(--dg-c-muted-foreground);
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+    }
+    .hb-diagram .ellipsis {
+      fill: var(--dg-c-muted-foreground);
+      font-size: 16px;
+    }
+
+    /* Surfaces, outermost first: the canvas (the page draws its own frame, so it's clear there), a region of the network
+       (dashed, as the private network is), a group such as one process, a band inside it, and a box. */
+    .hb-diagram .canvas {
+      fill: var(--dg-c-background);
+      stroke: var(--dg-c-border);
+    }
+    .hb-diagram .region {
+      fill: color-mix(in oklch, var(--dg-c-foreground) 2.5%, transparent);
+      stroke: color-mix(in oklch, var(--dg-c-foreground) 28%, transparent);
+      stroke-dasharray: 6 5;
+    }
+    .hb-diagram .group {
+      fill: color-mix(in oklch, var(--dg-c-muted) 70%, transparent);
+      stroke: var(--dg-c-border);
+    }
+    .hb-diagram .band {
+      fill: color-mix(in oklch, var(--dg-c-foreground) 3%, transparent);
+      stroke: var(--dg-c-border);
+    }
+    .hb-diagram .box {
+      fill: var(--dg-c-card);
+      stroke: color-mix(in oklch, var(--dg-c-foreground) 20%, transparent);
+    }
+    .hb-diagram .box.more {
+      fill: none;
+      stroke-dasharray: 3 3;
+    }
+    .hb-diagram .box.agent {
+      fill: color-mix(in oklch, var(--dg-c-agent) 9%, var(--dg-c-card));
+      stroke: var(--dg-c-agent);
+    }
+    .hb-diagram .db-top {
+      fill: var(--dg-c-muted);
+      stroke: color-mix(in oklch, var(--dg-c-foreground) 20%, transparent);
+    }
+
+    /* A pill on an outline: a host where a path crosses into the network, or a group's name. */
+    .hb-diagram .tag {
+      fill: var(--dg-c-card);
+      stroke: color-mix(in oklch, var(--dg-c-foreground) 24%, transparent);
+    }
+    .hb-diagram .tag.primary {
+      stroke: var(--dg-c-brand);
+    }
+    .hb-diagram .tag.agent {
+      stroke: var(--dg-c-agent);
+    }
+
+    /* Lines and their heads. */
+    .hb-diagram .edge {
+      fill: none;
+      stroke: var(--dg-c-muted-foreground);
+      stroke-width: 1.5;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+    .hb-diagram .edge.private {
+      stroke-dasharray: 6 4;
+      stroke-linecap: butt;
+    }
+    .hb-diagram .edge.inproc {
+      stroke-dasharray: 0 4.5;
+      stroke-width: 2;
+    }
+    .hb-diagram .edge.primary {
+      stroke: var(--dg-c-brand);
+      stroke-width: 2;
+    }
+    .hb-diagram .edge.agent {
+      stroke: var(--dg-c-agent);
+      stroke-width: 2;
+    }
+    .hb-diagram .head {
+      fill: var(--dg-c-muted-foreground);
+    }
+    .hb-diagram .head.primary,
+    .hb-diagram .swatch.primary {
+      fill: var(--dg-c-brand);
+    }
+    .hb-diagram .head.agent,
+    .hb-diagram .swatch.agent {
+      fill: var(--dg-c-agent);
+    }
+
+    /* Glyphs: a browser, an agent, drawn in line like the rest. */
+    .hb-diagram .glyph {
+      fill: none;
+      stroke: var(--dg-c-foreground);
+      stroke-width: 1.5;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+    .hb-diagram .glyph.agent {
+      fill: var(--dg-c-agent);
+      stroke: none;
+    }
+  </style>
+
+  <rect class="canvas" x="0.5" y="0.5" width="639" height="487" rx="12" />
+
+  <!-- The places service, holding every layer. -->
+  <rect class="group" x="20" y="44" width="312" height="300" rx="14" />
+  <rect class="tag" x="36" y="32" width="64" height="24" rx="12" />
+  <text class="mono" x="68" y="48" text-anchor="middle">places</text>
+
+  <text class="eyebrow" x="416" y="48">WHAT FEEDS A LAYER</text>
+
+  <!-- Each layer inherits the one below it. -->
+  <path class="edge" d="M176 262V251" />
+  <path class="head" d="M171 251L176 244L181 251Z" />
+  <path class="edge" d="M176 196V185" />
+  <path class="head" d="M171 185L176 178L181 185Z" />
+  <path class="edge" d="M176 130V119" />
+  <path class="head" d="M171 119L176 112L181 119Z" />
+
+  <!-- What feeds the layers, from the right. -->
+  <path class="edge" d="M416 154H323" />
+  <path class="head" d="M323 149L316 154L323 159Z" />
+  <path class="edge" d="M416 220H323" />
+  <path class="head" d="M323 215L316 220L323 225Z" />
+  <path class="edge" d="M416 286H323" />
+  <path class="head" d="M323 281L316 286L323 291Z" />
+
+  <!-- The layered result, and who reads it. -->
+  <path class="edge primary" d="M176 344V365" />
+  <path class="head primary" d="M171 365L176 372L181 365Z" />
+  <path class="edge primary" d="M316 396H409" />
+  <path class="head primary" d="M409 391L416 396L409 401Z" />
+
+  <!-- The layers, top to bottom. -->
+  <rect class="box" x="36" y="64" width="280" height="48" rx="8" />
+  <text class="label" x="52" y="84">A resource's</text>
+  <text class="note" x="52" y="102">A person, a van, a room</text>
+
+  <rect class="box" x="36" y="130" width="280" height="48" rx="8" />
+  <text class="label" x="52" y="150">An area's</text>
+  <text class="note" x="52" y="168">A service area, a territory</text>
+
+  <rect class="box" x="36" y="196" width="280" height="48" rx="8" />
+  <text class="label" x="52" y="216">A location's</text>
+  <text class="note" x="52" y="234">A branch, a depot, a customer's place</text>
+
+  <rect class="box" x="36" y="262" width="280" height="48" rx="8" />
+  <text class="label" x="52" y="282">The workspace's</text>
+  <text class="note" x="52" y="300">Weekly hours and its holiday sets</text>
+
+  <!-- The feeds. -->
+  <rect class="box" x="416" y="130" width="192" height="48" rx="8" />
+  <text class="label" x="432" y="150">A disruption</text>
+  <text class="note" x="432" y="168">Closes an area for a period</text>
+
+  <rect class="box" x="416" y="196" width="192" height="48" rx="8" />
+  <text class="label" x="432" y="216">Shared calendars</text>
+  <text class="note" x="432" y="234">Company holidays, closures</text>
+
+  <rect class="box" x="416" y="262" width="192" height="48" rx="8" />
+  <text class="label" x="432" y="282">Holiday sets</text>
+  <text class="note" x="432" y="300">A dataset, by country and region</text>
+
+  <!-- The result. -->
+  <rect class="box" x="36" y="372" width="280" height="48" rx="8" />
+  <text class="label" x="52" y="392">The layered calendar</text>
+  <text class="note" x="52" y="410">Open hours, closures, business days</text>
+
+  <rect class="box" x="416" y="372" width="192" height="48" rx="8" />
+  <text class="label" x="432" y="392">Its readers</text>
+  <text class="note" x="432" y="410">Slots, routes, deadlines</text>
+
+  <!-- The key. -->
+  <path class="edge" d="M36 456H60" />
+  <text class="note" x="68" y="460">Inherits, or feeds a layer</text>
+  <circle class="swatch primary" cx="260" cy="456" r="4" />
+  <text class="note" x="270" y="460">The layered result, read</text>
+</svg>

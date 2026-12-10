@@ -77,3 +77,30 @@ RETURNING l.full_at;
 SELECT greatest(1, ceil(extract(epoch FROM full_at - now())
                         + sqlc.arg(interval_seconds)::float8 - sqlc.arg(window_seconds)::float8))::integer
 FROM ai.limits WHERE key = sqlc.arg(key);
+
+-- Proposals (proposals.go): each in one of the person's conversations, so theirs alone.
+
+-- name: AddProposal :one
+INSERT INTO ai.proposals (conversation_id, call_id, kind, payload, summary)
+SELECT c.id, @call_id, @kind, @payload, @summary
+FROM ai.conversations c WHERE c.id = @conversation_id AND c.user_id = @user_id
+RETURNING *;
+
+-- name: Proposals :many
+-- A conversation's proposals, oldest first: the person's own conversation alone.
+SELECT p.* FROM ai.proposals p
+JOIN ai.conversations c ON c.tenant_id = p.tenant_id AND c.id = p.conversation_id
+WHERE p.conversation_id = @conversation_id AND c.user_id = @user_id
+ORDER BY p.id;
+
+-- name: Proposal :one
+-- One of the person's proposals, locked while it's decided.
+SELECT p.* FROM ai.proposals p
+JOIN ai.conversations c ON c.tenant_id = p.tenant_id AND c.id = p.conversation_id
+WHERE p.id = @id AND p.conversation_id = @conversation_id AND c.user_id = @user_id
+FOR UPDATE OF p;
+
+-- name: DecideProposal :one
+UPDATE ai.proposals SET status = @status, decided_at = now()
+WHERE id = @id AND status = 'pending'
+RETURNING *;

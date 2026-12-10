@@ -123,6 +123,16 @@ export const productRoutes: Record<string, Say> = {
     { path: "/new", as: "member", heading: /^Make a workspace$/ },
     { path: "/new", as: "invitee", state: "the first, invited", heading: /^Make your first workspace$/ },
   ],
+  // The step after making a workspace, for its owner: Ask's interview, and the same questions as a form.
+  "/new/[workspace]": [
+    { path: `/new/${workspace}`, as: "member", heading: /^What will you use Harbinger for\?$/ },
+    {
+      path: `/new/${workspace}?form`,
+      as: "member",
+      state: "as a form",
+      heading: /^What will you use Harbinger for\?$/,
+    },
+  ],
   // A workspace's home, with Ask's chat in it, and with Ask's panel open over it; and a workspace its visitor isn't in:
   // the app's 404, answered with a 404, with their account's way on.
   "/[workspace]": [

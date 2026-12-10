@@ -40,18 +40,23 @@ func TestNothingATransactionSetsReachesTheNextClient(t *testing.T) {
 		if err := database.AsUser(ctx, first, user, func(pgx.Tx) error { return nil }); err != nil {
 			t.Fatal(err)
 		}
+		if err := database.AsWorker(ctx, first, "tenants", func(pgx.Tx) error { return nil }); err != nil {
+			t.Fatal(err)
+		}
 
 		var pid int32
-		var tenantID, userID string
+		var tenantID, userID, worker string
 		err = database.InTenant(ctx, second, other, func(tx pgx.Tx) error {
 			return tx.QueryRow(ctx, `SELECT pg_backend_pid(), current_setting('app.tenant_id', true),
-				coalesce(current_setting('app.user_id', true), '')`).Scan(&pid, &tenantID, &userID)
+				coalesce(current_setting('app.user_id', true), ''), coalesce(current_setting('app.worker', true), '')`).
+				Scan(&pid, &tenantID, &userID, &worker)
 		})
 		if err != nil {
 			t.Fatal(err)
 		}
-		if tenantID != other.String() || userID != "" {
-			t.Fatalf("another tenant's transaction saw tenant %q and user %q, want %s and none", tenantID, userID, other)
+		if tenantID != other.String() || userID != "" || worker != "" {
+			t.Fatalf("another tenant's transaction saw tenant %q, user %q and worker %q, want %s and none", tenantID,
+				userID, worker, other)
 		}
 		err = second.QueryRow(ctx, `SELECT pg_backend_pid(), coalesce(current_setting('app.tenant_id', true), ''),
 			coalesce(current_setting('app.user_id', true), '')`).Scan(&pid, &tenantID, &userID)

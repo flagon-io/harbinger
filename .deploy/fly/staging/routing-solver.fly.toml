@@ -1,0 +1,39 @@
+# Staging's routing engine, its solver: VROOM behind our HTTP front (cmd/routing-solver,
+# .docker/routing-solver.Dockerfile,
+# docs/engineering/routing.md). Private: no public address, only Flycast, at
+# http://harbinger-staging-routing-solver.flycast, for the API (ROUTING_SOLVER_URL). Stopped when idle and started by
+# the next request. Deployed by .github/workflows/routing.yml from the image it built and scanned, by its digest.
+app = "harbinger-staging-routing-solver"
+primary_region = "iad"
+
+kill_signal = "SIGTERM"
+kill_timeout = 10
+
+[deploy]
+  strategy = "rolling"
+
+[env]
+  APP_ENV = "staging"
+
+# On Flycast alone: deployed with --flycast --no-public-ips, so nothing outside Fly's private network reaches it.
+[http_service]
+  internal_port = 3000
+  force_https = false
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 0
+  [http_service.concurrency]
+    type = "requests"
+    soft_limit = 10
+    hard_limit = 20
+  [[http_service.checks]]
+    grace_period = "10s"
+    interval = "30s"
+    timeout = "2s"
+    method = "GET"
+    path = "/health"
+
+# The front idles at about 5 MB, and a solve of a few hundred stops fits in well under 100 more.
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "256mb"

@@ -43,6 +43,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/httpapi"
 	"github.com/flagon-io/harbinger/internal/idempotency"
 	"github.com/flagon-io/harbinger/internal/mail"
+	"github.com/flagon-io/harbinger/internal/outbox"
 	"github.com/flagon-io/harbinger/internal/storage"
 	"github.com/flagon-io/harbinger/internal/typeid"
 	appsclient "github.com/flagon-io/harbinger/services/apps/client"
@@ -111,6 +112,8 @@ type Service struct {
 	// passkey operations answer 503.
 	webauthn *webauthn.WebAuthn
 	passkeys config.Passkeys
+	// box is its outbox (outbox.go): the email it accepts for other services, sent after the commit.
+	box *outbox.Box
 }
 
 // WithWorkspaceMode returns the service making accounts as mode says: for anyone, or, where the install runs a single
@@ -141,7 +144,9 @@ var (
 // New returns the service, querying through pool as the app role, sending codes with sender, and checking new
 // passwords against known breaches with pwned.
 func New(pool *pgxpool.Pool, sender mail.Sender, pwned PwnedPasswords) *Service {
-	return &Service{pool: pool, mail: sender, pwned: pwned, keys: idempotency.New(pool, Name)}
+	s := &Service{pool: pool, mail: sender, pwned: pwned, keys: idempotency.New(pool, Name)}
+	s.box = s.newOutbox()
+	return s
 }
 
 // WithLayout returns the service composing its emails on l: their links and wordmark on www in its environment.

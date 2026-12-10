@@ -12,10 +12,10 @@ This is a design: nothing here is built yet. It's item 6 of [the foundation's or
 the core's [A record's life](../product/universal-capabilities.md#a-records-life), and every rule in
 [AGENTS.md](../../AGENTS.md) applies. It comes after, and builds on, four other designs:
 
-- **Objects and fields** (`objects-and-fields.md`: `objects`, `records` and its directory,
+- **Objects and fields** ([Objects and fields](objects-and-fields.md): `objects`, `records` and its directory,
   `internal/fields`, custom fields, references, statuses): what a record is.
 - **The event spine** ([Events and the outbox](events.md)): how a record's changes reach anyone who follows them.
-- **Permissions** (`permissions.md`): who may read and change a record, its fields, and the actions this
+- **Permissions** ([Permissions](permissions.md)): who may read and change a record, its fields, and the actions this
   page adds.
 - **The filter language and search**: how lists are narrowed, and how text is found.
 
@@ -73,7 +73,7 @@ Every change to something more than one person edits (a note, a task) takes `If-
 
 ### Who may see it
 
-The permissions design (`permissions.md`) decides who may read a record: its object's `read` permission at the caller's reach, and,
+The [permissions design](permissions.md) decides who may read a record: its object's `read` permission at the caller's reach, and,
 on an object with the record level, its owner, team and shares, enforced by a restrictive policy in the owner's
 Postgres. This page asks that answer two ways, and never keeps one of its own:
 
@@ -432,7 +432,7 @@ CREATE TABLE tasks.reminders (
 - **From workflows.** A workflow's "make a task" step calls `POST /workspaces/{workspaceId}/tasks` through the edge,
   as its principal, so the task says which workflow made it.
 
-**Who sees a task.** A task has the permissions design's record level: its assignee is
+**Who sees a task.** A task has the permissions design's [record level](permissions.md#the-record-level): its assignee is
 its `owner_id`, its team its `team_id`, and its maker gets a read share as it's made. Its permissions are the ones every
 object gets, `tasks.tasks:read`, `:create`, `:edit`, `:delete`, `:assign` and `:share`; the built-in member role reads
 every task and changes its own and its team's. On top of that, a task on a record is shown only to whoever may read
@@ -633,7 +633,7 @@ each already checked by the readable check when the event was recorded, the auth
 
 ## Permissions
 
-Three layers, each from the permissions design, all of which must allow it:
+Three layers, each from [the permissions design](permissions.md), all of which must allow it:
 
 1. **The token's scopes**, new in `internal/scope`: `timeline:read`, `comments:read`, `comments:write` (comments and
    notes), `files:read`, `files:write`, `tags:read`, `tags:write`; tasks take their object's, `tasks.tasks:read` and
@@ -642,7 +642,7 @@ Three layers, each from the permissions design, all of which must allow it:
 2. **The record.** Reading anything on a record needs read on the record; writing a comment, a note, a task or an
    attachment on it needs read too, as a conversation about a record shouldn't need the right to change it. Tags,
    owner, team, status and a file field are fields: they need edit on the record and the field.
-3. **The permissions this page declares**, in each service's client package as the permissions design
+3. **The permissions this page declares**, in each service's client package as [the permissions design](permissions.md#declaring-permissions)
    says, with what the built-in roles hold (tasks' are their object's, above):
 
 | Permission          | What                                            | Owner | Admin | Member |
@@ -715,14 +715,14 @@ An agent does all of this through the same operations as MCP tools, and its entr
 
 ## What it needs from the others
 
-| From                                         | This needs                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Objects and fields (`objects-and-fields.md`) | Already there: the reference's wire form, `{objectId}` paths, `rich_text`, `file`, `member`, `team`, `status`, `geo_point` and `recurrence`, the `owner` and `team` system fields, `record.*` events with each change by path and sensitive values left out, `record.stage_changed`, the directory and the trash. Asked of it: a `tags` system field; the parts of a record's life in an object's definition; `rich_text` accepting `mention:` links; the directory's own events, carrying owner, team and display name. |
-| [The event spine](events.md)                 | Subscriptions to every producer's change events and registered types, backfill from `records`' directory, and `internal/timeline` registered as the composition registers event types.                                                                                                                                                                                                                                                                                                                                   |
-| Permissions (`permissions.md`)               | Already there: the record level's owner, team and shares, `record.shared` and `.unshared`, `protect_records`, the field projection, `access.AsSystem` for handlers, declaring permissions. Asked of it: the **readable check**, an internal operation every owner answers for a set of records as the caller, made by `internal/access` as sharing is; and `app.reach` set for every object, not only the service's own, in the three services' transactions, since their copies span objects.                           |
-| The filter language                          | Every list here takes it; `has_any`, `has_all` and `has_none` on `tags`.                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| Search                                       | Passages indexed under a record, with the record's access.                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| Notifications                                | Its registry of types, and following events with `notify`.                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| From                                        | This needs                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| [Objects and fields](objects-and-fields.md) | Already there: the reference's wire form, `{objectId}` paths, `rich_text`, `file`, `member`, `team`, `status`, `geo_point` and `recurrence`, the `owner` and `team` system fields, `record.*` events with each change by path and sensitive values left out, `record.stage_changed`, the directory and the trash. Asked of it: a `tags` system field; the parts of a record's life in an object's definition; `rich_text` accepting `mention:` links; the directory's own events, carrying owner, team and display name. |
+| [The event spine](events.md)                | Subscriptions to every producer's change events and registered types, backfill from `records`' directory, and `internal/timeline` registered as the composition registers event types.                                                                                                                                                                                                                                                                                                                                   |
+| [Permissions](permissions.md)               | Already there: the record level's owner, team and shares, `record.shared` and `.unshared`, `protect_records`, the field projection, `access.AsSystem` for handlers, declaring permissions. Asked of it: the **readable check**, an internal operation every owner answers for a set of records as the caller, made by `internal/access` as sharing is; and `app.reach` set for every object, not only the service's own, in the three services' transactions, since their copies span objects.                           |
+| The filter language                         | Every list here takes it; `has_any`, `has_all` and `has_none` on `tags`.                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| Search                                      | Passages indexed under a record, with the record's access.                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| Notifications                               | Its registry of types, and following events with `notify`.                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 
 ## Delivery plan
 

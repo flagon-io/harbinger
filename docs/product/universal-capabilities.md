@@ -356,9 +356,9 @@ A business's customers sign in to its portal; partners and subcontractors see so
 - **In Harbinger:** they're neither identity's people nor members. A workspace's own **external accounts**,
   tenant-owned, sign in by an emailed code at the workspace's portal address, as a new principal kind the edge proves.
   It reaches only operations that declare it, and only the records linked to its subject (a contact, an
-  organization) by an explicit grant. Owned by a new `portal` service. Outside collaborators who are people with
+  organization) by an explicit grant. Kept by `identity`, apart from members; what each may reach is a new `portal` service's. Outside collaborators who are people with
   accounts stay a grant on records, as planned.
-- **Status:** external accounts New; outside collaborators Planned
+- **Status:** external accounts Planned ([external accounts](../engineering/forms-portal-documents.md#external-accounts)); outside collaborators Planned
   ([where what comes later fits](../engineering/workspaces.md#where-what-comes-later-fits)).
 - **Two populations, never merged.** Identity keeps members and each workspace's external accounts apart, for good:
   the same person as a customer of two workspaces has two external accounts, since workspaces share nobody outside
@@ -675,7 +675,7 @@ records, conditions, repeated lines, variants by language, a preview with a real
 
 - **Needed by:** all six.
 - **In Harbinger:** rendering in a platform package (`internal/template`), so the syntax is one everywhere; message
-  templates kept by `messaging`, document templates by `files`.
+  templates kept by `messaging`, document templates by `documents`.
 - **Status:** New. `internal/mail` composes our own emails from one fixed template.
 - **Hard questions:** rendering runs no code and shows nothing the sender couldn't see. Email markup that every mail
   client draws.
@@ -769,8 +769,8 @@ its IANA zone and its rule (RFC 5545), so 9 o'clock stays 9 o'clock across a clo
 - **Needed by:** all six: recurring visits, recurring billing, recurring tasks, schedules, weekly time, interviews
   across zones, sending in the recipient's morning.
 - **In Harbinger:** a `recurrence` field type and a platform package that expands rules, with exceptions.
-- **Status:** New.
-- **Hard questions:** changing one occurrence, or every one from here on.
+- **Status:** Planned ([Time, place and money](../engineering/time-place-money.md#time)), changing one occurrence or
+  every one from here on included.
 
 #### Calendars, availability and scheduling
 
@@ -780,7 +780,8 @@ members' own calendars synced both ways.
 
 - **Needed by:** field service (its heart), the suite and the CRM (booking meetings), placement (interviews, against
   members' calendars and the organization's), operations (capacity, deliveries), journeys (when to send).
-- **In Harbinger:** the core keeps business hours and availability, in tenants; a scheduling foundation app owns
+- **In Harbinger:** the core keeps business hours and availability, in `places`
+  ([working calendars](../engineering/time-place-money.md#working-calendars)); a scheduling foundation app owns
   resources, bookings and finding slots, specified as wide as
   [capacity and multi-resource booking](#capacity-and-multi-resource-booking) needs; dispatch boards are field
   service's.
@@ -882,8 +883,8 @@ areas); queries within a distance, within an area, nearest; the map view.
   journeys (audiences by place), placement (openings within reach of the people who'd fill them).
 - **In Harbinger:** the types in `internal/fields`, with a spatial index in Postgres; geocoding through a provider
   adapter in the core, cached and metered, [swappable both ways](#replace-or-integrate).
-- **Status:** New.
-- **Hard questions:** the geocoding provider, and what its terms let us keep.
+- **Status:** Planned ([places](../engineering/time-place-money.md#places)), with every point keeping what its
+  provider's license allows.
 
 **Disruptions.** An event that hits an area for a period: severe weather, a natural disaster, an outage, a road
 closed. It's declared by hand, or arrives from a weather or alerts provider through an adapter,
@@ -911,7 +912,8 @@ the record. Registries are imported as datasets and kept current by scheduled re
 
 Both are the core's, since every business that works at places meets them: as [effective-dated](#effective-dating)
 records on places and areas, checked by the one [expression language](#one-filter-and-expression-language), with
-disruptions and rules alike in the history of what they changed. Status: New.
+disruptions and rules alike in the history of what they changed. Status: Planned
+([calendars per place, disruptions and place rules](../engineering/time-place-money.md#calendars-per-place-disruptions-and-place-rules)).
 
 #### Routing
 
@@ -962,7 +964,7 @@ uses and a business can use on its own.
 
 ### Money and quantities
 
-An amount is a decimal and an ISO 4217 currency: strings on the wire, never floats. A workspace has a base currency,
+An amount is an integer in its currency's minor units and an ISO 4217 currency, never a float. A workspace has a base currency,
 and exchange rates by date for reporting across currencies. Quantities carry units (each, hour, kilogram) and
 conversions (a case of 12). A **rate** is an amount per unit (per hour, per mile), so a quantity at a rate is a
 line's amount. **Tax** is a hook: given lines, addresses and items' tax codes, it answers each line's
@@ -976,9 +978,9 @@ provider, never card data here, charges, refunds and payouts, and the provider's
   [swappable both ways](#replace-or-integrate). Invoices, payments and the ledger are
   the invoicing and payments foundation app's. Harbinger Cloud's own billing
   ([Billing](../engineering/go-live.md#billing)) is a different thing.
-- **Status:** New.
-- **Hard questions:** rounding by currency, and where it happens. Rates' provider. Keeping card data out of every
-  path, the portal's included.
+- **Status:** Planned ([money](../engineering/time-place-money.md#money)): amounts, rounding, exchange rates, tax
+  and the entity on every money record.
+- **Hard questions:** keeping card data out of every path, the portal's included.
 - **Entities:** every record holding money names its [entity](#the-organization), from the first one stored.
 
 #### Checkout
@@ -1007,7 +1009,7 @@ fields (where they came from), and protection from spam. Embedded on a business'
   (supplier onboarding), placement (applying for an opening, with documents).
 - **In Harbinger:** `portal`, which serves everything public. A submission becomes records through their owners'
   operations, as the form's principal, and a `form.submitted` event.
-- **Status:** New.
+- **Status:** Planned ([forms, the portal and documents](../engineering/forms-portal-documents.md#public-forms)).
 
 #### The customer portal
 
@@ -1016,9 +1018,9 @@ preferences, ask for something. Branded, at the workspace's own domain.
 
 - **Needed by:** field service, the suite and the CRM, journeys (preferences), operations (suppliers), placement (a
   portal for the people, another for the organizations).
-- **In Harbinger:** `portal` provides the shell, external accounts, the domain and extension points (`portal.*`);
+- **In Harbinger:** `portal` provides the shell, grants for external accounts, the domain and extension points (`portal.*`);
   apps add the pages. Served on its own domain, never ours, as user content is.
-- **Status:** New.
+- **Status:** Planned ([the portal](../engineering/forms-portal-documents.md#the-portal)).
 - **Hard questions:** custom domains and their certificates. The portal's Content-Security-Policy with apps' pages.
 
 ### Documents
@@ -1029,7 +1031,7 @@ they proved it, and the document's hash.
 
 - **Needed by:** the suite (quotes, contracts), field service (estimates, agreements, invoices, signed on a phone), the
   CRM, operations, placement (agreements with organizations and with the people placed).
-- **In Harbinger:** `files`, with `internal/template`. Signing is core and Harbinger's own: a business needs no
+- **In Harbinger:** `documents`, a new service, with `internal/template`, its bytes in `files`. Signing is core and Harbinger's own: a business needs no
   separate signing tool. One that keeps its own has a connector to it, under
   [replace or integrate](#replace-or-integrate), and the signed document comes back to the record either way.
 - **Pricing:** signing works on every plan, Free included. Each month brings 25 envelopes, an envelope being one
@@ -1037,7 +1039,7 @@ they proved it, and the document's hash.
   [$0.50 each](pricing.md#platform-rates) on pay as you go, and on Free sending pauses at the ceiling while documents
   already signed stay readable and exportable. No per-seat fee: every signer, the audit trail, templates and the API
   are included.
-- **Status:** New.
+- **Status:** Planned ([documents](../engineering/forms-portal-documents.md#documents-from-templates) and [signatures](../engineering/forms-portal-documents.md#electronic-signatures)).
 - **Hard questions:** how PDFs are drawn (fidelity against what it costs to run). What a signature proves, place by
   place.
 
@@ -1158,7 +1160,7 @@ reports by email on a schedule, and numbers across apps (revenue by the campaign
   language: fresh and exactly as permitted, one object at a time. Then a new `reporting` service with an analytics
   store fed by change and tracked events, for questions across apps. Dashboards, Reports and Analytics on the
   product page are its surfaces.
-- **Status:** New.
+- **Status:** Planned ([Reporting](../engineering/reporting.md)).
 - **Hard questions:** a sum over records the person can't each see. How fresh the store is, and its engine.
 - **Decided:** metrics are governed definitions, versioned configuration like any other, so a number means one thing
   everywhere it's shown; analytics embed in the portal, for a business's customers; every number keeps the
@@ -1204,7 +1206,7 @@ model provider. Setup and help conversations are free on every plan, never meter
   policy, behind a provider seam (Anthropic's models first, an installation's own key); embeddings next. An agent
   that talks with people says it's AI, and each automated decision is recorded for review
   ([AI disclosure and the decision log](#the-capabilities-that-carry-it)).
-- **Status:** MCP Built; the `ai` service, its policy and the assistant's panel Built, the onboarding interview Planned ([the assistant](../engineering/assistant.md)); the rest New.
+- **Status:** MCP Built; the `ai` service, its policy, the assistant's panel and the onboarding interview Built ([the assistant](../engineering/assistant.md)); the rest New.
 - **Hard questions:** text in a record is data, never instructions, and tool calls stay inside scopes and approvals
   whatever a prompt says. An agent's own identity (an installation's bot, an OAuth app, or a kind of its own). A
   workspace choosing its providers. What leaves for a model provider, and where it's processed.
@@ -1286,7 +1288,7 @@ The windows for informational messages are configurable. Every change to a defau
 | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------- |
 | The consent ledger, with evidence  | Append-only, per contact point, seller (the brand), channel and purpose. Each entry keeps the exact version of the consent text, the page or form it was given on, the time, the IP address and user agent, how it was given, and any double opt-in reply; revocations are scoped the same way. It holds [consent and subscription preferences](#consent-and-subscription-preferences).    | 1; email's consent in 0                 |
 | The outbound contact gate          | The purpose is declared on the template. Every send is checked in order: consent, then suppression and do-not-call lists, then quiet hours in the recipient's local time, then [caps](#frequency-caps-and-quiet-hours) (per number, across all numbers, per debt). A message that fails is held and checked again when released, never dropped. Every send and every skip is logged.       | 1–2                                     |
-| A consent manager for public pages | For the forms, portal and sites a workspace publishes: a banner and preference center by the visitor's jurisdiction; Global Privacy Control honored; consent passed to every tag; first-party, server-side analytics by default; third-party tags only through a gated slot; a "Do Not Sell or Share" link (CCPA) whenever a tag that shares is on; a mode for pages directed at children. | 0–1                                     |
+| A consent manager for public pages | For the forms, portal and sites a workspace publishes: a banner and preference center by the visitor's jurisdiction; Global Privacy Control honored; consent passed to every tag; first-party, server-side analytics by default; third-party tags only through a gated slot; a "Do Not Sell or Share" link (CCPA) whenever a tag that shares is on; a mode for pages directed at children. | 0 (its component built); 1              |
 | Jurisdiction rules as data         | [Below](#jurisdiction-rules-as-data).                                                                                                                                                                                                                                                                                                                                                      | The engine in 0, then each wave's rules |
 | Privacy requests                   | Intake, verification, a clock per law (GDPR, CCPA and the rest), fan-out to every store and vendor holding the person's data, then suppression and deletion. In processor mode a request about a workspace's data goes to the workspace; in controller mode Harbinger answers for its own accounts.                                                                                        | 1                                       |
 | Retention and legal hold           | Per record type, a minimum and a maximum. A hold overrides deletion, and a deletion leaves a keyed hash of the contact point, so a person deleted stays suppressed.                                                                                                                                                                                                                        | 0–1                                     |
@@ -1355,8 +1357,8 @@ workspace writes (templates, forms, portal pages) in each language it serves; ri
 - **Needed by:** all six, wherever a business isn't in one country.
 - **In Harbinger:** a locale on the workspace and on each member; apps register their labels by key, translated;
   a workspace translates its own labels and templates.
-- **Status:** New.
-- **Hard questions:** translating what a workspace defines. Which languages first.
+- **Status:** Planned ([locale](../engineering/locale-and-offline.md#locale)), translating what a workspace defines
+  and which languages come first included.
 
 ### In the field and offline
 
@@ -1372,9 +1374,9 @@ field by field, the server deciding and the losing edit shown; photos wait and r
   **conflict rules for each command**, declared with it (a material applied is never lost; a reschedule loses to
   dispatch's); and **reference material synced to the device** (labels, rates, checklists, the price book) for the
   work it holds. It gates both of field service's first patterns, so it comes with them in wave 3.
-- **Status:** idempotency Built ([retries](../engineering/architecture.md#requests)); the rest New.
-- **Hard questions:** an installable web app or native apps (background sync, the camera and location). Conflict rules
-  by field type. Data on a lost phone.
+- **Status:** idempotency Built ([retries](../engineering/architecture.md#requests)); the rest Planned
+  ([offline sync](../engineering/locale-and-offline.md#offline-sync)), with native apps, conflict rules by field type
+  and wiping a lost phone, and [what the API offers from day one](../engineering/locale-and-offline.md#what-the-api-offers-from-day-one).
 
 ### Running it
 
@@ -1412,7 +1414,7 @@ A copy of a workspace's configuration, with a sample of its data if asked, to tr
 back as a reviewed set of definitions. Also a workspace to build an app against.
 
 - **Needed by:** operations and the suite at size, and anyone building apps.
-- **Status:** New, in wave 5. It's possible only if configuration is versioned data
+- **Status:** Planned, in wave 5 ([Sandboxes](../engineering/sandboxes.md)). It's possible only if configuration is versioned data
   ([decided below](#configuration-is-versioned-data)).
 - **Decided:** a sandbox can be refreshed from production. Harbinger Cloud's releases reach a preview channel first,
   so a business can try one in a sandbox; new behavior is opt-in, with stated notice, never forced on a timer.

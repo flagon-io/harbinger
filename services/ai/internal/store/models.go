@@ -54,6 +54,19 @@ type AiPolicy struct {
 	UpdatedAt        time.Time
 }
 
+type AiProposal struct {
+	TenantID       uuid.UUID
+	ID             uuid.UUID
+	ConversationID uuid.UUID
+	CallID         string
+	Kind           string
+	Payload        []byte
+	Summary        string
+	Status         string
+	CreatedAt      time.Time
+	DecidedAt      *time.Time
+}
+
 type AiUsage struct {
 	TenantID         uuid.UUID
 	ID               uuid.UUID

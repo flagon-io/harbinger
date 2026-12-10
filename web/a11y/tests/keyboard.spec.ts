@@ -391,6 +391,26 @@ test.describe("signed in", () => {
     await expect.poll(async () => (await focused(page))?.name).toBe("Ask");
   });
 
+  // The onboarding's questions as a form, from the keyboard: an answer picked with Space, the recommendation asked
+  // for with Enter, and what it recommends offered with nothing picked, starting from the core beside it.
+  test("the onboarding form answers from the keyboard, and picks nothing for you", async ({ page }) => {
+    await visit(page, `${origins.app}/new/${workspace}?form`);
+    const keys = new Keyboard(page);
+    await keys.tabTo(named("We do work at our customers' places"));
+    await page.keyboard.press("Space");
+    await expect(page.getByRole("checkbox", { name: "We do work at our customers' places" })).toBeChecked();
+    await keys.tabTo(named("See what fits"));
+    await page.keyboard.press("Enter");
+    const fits = page.getByRole("checkbox", { name: "Field service bundle" });
+    await expect(fits).toBeVisible();
+    await expect(fits).not.toBeChecked();
+    await expect(page.getByRole("button", { name: "Save what I picked" })).toBeDisabled();
+    await expect(page.getByRole("button", { name: "Start from the core" })).toBeEnabled();
+    await keys.tabTo(named("Field service bundle"), 20, "Shift+Tab");
+    await page.keyboard.press("Space");
+    await expect(page.getByRole("button", { name: "Save what I picked" })).toBeEnabled();
+  });
+
   // Each dialog's field takes focus by autoFocus, before the dialog notes where focus came from: each names its opener.
   for (const [path, opener] of [
     ["/settings/emails", "Add an address"],

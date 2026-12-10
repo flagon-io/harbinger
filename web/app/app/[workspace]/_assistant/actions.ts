@@ -4,7 +4,7 @@ import { refresh } from "next/cache";
 
 import { type ActionResult, failure } from "@/app/(account)/settings/_settings/action-result";
 import { api } from "@/lib/api";
-import type { AIPolicy, Conversation, ConversationMessages } from "@/lib/assistant";
+import type { AIPolicy, Conversation, ConversationMessages, Proposal, Purpose } from "@/lib/assistant";
 
 // The assistant's own calls, besides the reply's stream (../assistant/route.ts): the conversation a chat opens on, and
 // the workspace's switch for it. The API decides who may: only the person's own conversations are theirs to read, and
@@ -12,10 +12,16 @@ import type { AIPolicy, Conversation, ConversationMessages } from "@/lib/assista
 
 const base = (workspaceId: string) => `/workspaces/${encodeURIComponent(workspaceId)}`;
 
-/** The person's latest conversation in the workspace, with its messages, or null for none (or none readable now). */
-export async function latestConversation(workspaceId: string): Promise<ConversationMessages | null> {
-  const list = await api<Conversation[]>("GET", `${base(workspaceId)}/conversations?limit=1`);
-  const latest = list.ok ? list.data[0] : undefined;
+/**
+ * The person's latest conversation in the workspace for purpose, with its messages, or null for none (or none readable
+ * now): the panel opens on its own, the onboarding interview on its own.
+ */
+export async function latestConversation(
+  workspaceId: string,
+  purpose: Purpose = "assistant",
+): Promise<ConversationMessages | null> {
+  const list = await api<Conversation[]>("GET", `${base(workspaceId)}/conversations?limit=25`);
+  const latest = list.ok ? list.data.find((c) => c.purpose === purpose) : undefined;
   if (!latest) {
     return null;
   }
@@ -24,6 +30,28 @@ export async function latestConversation(workspaceId: string): Promise<Conversat
     `${base(workspaceId)}/conversations/${encodeURIComponent(latest.id)}`,
   );
   return res.ok ? res.data : null;
+}
+
+/**
+ * The person's answer to a change the assistant proposed: confirm makes it, as them, decline leaves things be. The API
+ * checks it's theirs to decide, and their role again; the page is refreshed so what changed shows.
+ */
+export async function decideProposal(
+  workspaceId: string,
+  conversationId: string,
+  proposalId: string,
+  decision: "confirm" | "decline",
+): Promise<{ ok: true; proposal: Proposal } | (ActionResult & { ok: false })> {
+  const res = await api<Proposal>(
+    "POST",
+    `${base(workspaceId)}/conversations/${encodeURIComponent(conversationId)}/proposals/${encodeURIComponent(proposalId)}/decisions`,
+    { decision },
+  );
+  if (!res.ok) {
+    return failure(res);
+  }
+  refresh();
+  return { ok: true, proposal: res.data };
 }
 
 /** Turns the assistant on or off for everyone in the workspace: its owners alone. */

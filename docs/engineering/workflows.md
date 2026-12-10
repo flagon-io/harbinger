@@ -317,7 +317,7 @@ of its own, so whatever it sends passes the same gate. A workflow can't reach a 
   security log (`workspace.workflow.published`, `.enabled`, `.disabled`, `.role_changed`).
 
 Who may build: members with `automation.workflows:write` edit drafts and test them; `automation.workflows:publish`
-publishes and turns workflows on. Owners and admins hold both; custom roles grant them as the permissions design allows.
+publishes and turns workflows on. Owners and admins hold both; custom roles grant them as [the permissions design](permissions.md#roles) allows.
 API and MCP tokens use `automation:read` and `automation:write`.
 
 ## Runs

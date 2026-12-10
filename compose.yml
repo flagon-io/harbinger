@@ -85,6 +85,30 @@ services:
     ports:
       - "127.0.0.1:${HARBINGER_STRIPE_MOCK_PORT:-12111}:12111"
 
+  # The routing engine (docs/engineering/routing.md), only when asked for, so `make up` stays light:
+  # `make routing` (docker compose --profile routing up -d), then run the API with
+  # ROUTING_TRAVEL_URL=http://127.0.0.1:8002 and ROUTING_SOLVER_URL=http://127.0.0.1:3100. Without them, locally,
+  # routes are ordered on straight lines. Built from
+  # the same Dockerfiles as deployed: the first build downloads the region's map extract and builds its tiles, a few
+  # minutes; later ones are cached.
+  #
+  # Valhalla, the travel times on real roads, with the region's tiles built in.
+  routing:
+    profiles: [routing]
+    build:
+      context: .
+      dockerfile: .docker/routing.Dockerfile
+    ports:
+      - "127.0.0.1:${HARBINGER_ROUTING_PORT:-8002}:8002"
+  # VROOM, the solver, behind our HTTP front (cmd/routing-solver). On 3100, since www is on 3000.
+  routing-solver:
+    profiles: [routing]
+    build:
+      context: .
+      dockerfile: .docker/routing-solver.Dockerfile
+    ports:
+      - "127.0.0.1:${HARBINGER_ROUTING_SOLVER_PORT:-3100}:3000"
+
 volumes:
   postgres:
   rustfs:

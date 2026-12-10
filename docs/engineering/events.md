@@ -8,7 +8,8 @@ owner: "@syntaqx"
 reviewed: 2026-12-09
 ---
 
-This is a design: nothing here is built yet. It's the event spine from
+This is the event spine, built a step at a time by [the delivery plan](#delivery-plan): what each step built is said
+where it's described, and what isn't yet is the design it follows. It's the event spine from
 [the foundation's designs](open-work.md#the-foundations-designs), and it follows
 [the event model](../product/universal-capabilities.md#the-event-model) the product chose. Every rule in
 [AGENTS.md](../../AGENTS.md) applies; this page says how a change's consequences leave its transaction, and why.
@@ -64,65 +65,80 @@ exists, the [worker](#the-worker-reads-across-workspaces), which only the platfo
 
 ## The outbox
 
-For a side effect: one thing this service does outside its database because of one change. The rule, from the
-playbook's dual-write problem: **nothing calls out while a transaction is open**, and nothing calls out after a commit
-without a row saying it must. Work that runs long or in pages is a job (`internal/jobs`), not a side effect: an email
-is a side effect; an email to every member of a workspace is a job that pages through them, enqueueing a side effect a
-page at a time.
+Built: [`internal/outbox`](../../internal/outbox/outbox.go). For a side effect: one thing this service does outside its
+database because of one change. The rule, from the playbook's dual-write problem: **nothing calls out while a
+transaction is open**, and nothing calls out after a commit without a row saying it must. Work that runs long or in
+pages is a job (`internal/jobs`), not a side effect: an email is a side effect; an email to every member of a workspace
+is a job that pages through them, enqueueing a side effect a page at a time.
 
 ### The table
+
+A platform component, made in each service's schema by the outbox's own migrations
+([`00001_outbox.sql`](../../internal/outbox/migrations/00001_outbox.sql)) before the service's, as the job queue is:
 
 ```sql
 CREATE TABLE <schema>.outbox (
   tenant_id     uuid DEFAULT nullif(current_setting('app.tenant_id', true), '')::uuid, -- null: the service's own
   id            uuid NOT NULL DEFAULT uuidv7(),
-  kind          text NOT NULL,                     -- the handler: 'identity.message', 'mail.send'
-  key           text,                              -- one live message per key: what Drop and replacing find
-  payload       jsonb,                             -- cleared once delivered or given up
+  kind          text NOT NULL,                     -- the handler: 'mail.send', 'tenants.invitation_email'
+  key           text,                              -- one pending message per key: what Drop and replacing find
+  payload       jsonb,                             -- cleared once given up; the row goes once delivered
   state         text NOT NULL DEFAULT 'pending',   -- pending, failed, abandoned
   attempts      integer NOT NULL DEFAULT 0,
   due_at        timestamptz NOT NULL DEFAULT now(),
+  lease         uuid,                              -- the claim holding it, and until when
   leased_until  timestamptz,
   not_after     timestamptz,                       -- past it, given up untried
   last_error    text,
-  traceparent   text,
   request_id    text NOT NULL DEFAULT '',
   created_at    timestamptz NOT NULL DEFAULT now(),
   settled_at    timestamptz,
   CONSTRAINT outbox_pkey PRIMARY KEY (id),
   CONSTRAINT outbox_state_check CHECK (state IN ('pending', 'failed', 'abandoned'))
 );
-CREATE UNIQUE INDEX outbox_tenant_id_kind_key_key ON <schema>.outbox (tenant_id, kind, key)
+CREATE UNIQUE INDEX outbox_tenant_id_kind_key_key ON <schema>.outbox (tenant_id, kind, key) NULLS NOT DISTINCT
   WHERE state = 'pending' AND key IS NOT NULL;
-CREATE INDEX outbox_due_idx ON <schema>.outbox (due_at) WHERE state = 'pending';
+CREATE INDEX outbox_due_at_idx ON <schema>.outbox (due_at) WHERE state = 'pending';
 CREATE INDEX outbox_tenant_id_settled_at_idx ON <schema>.outbox (tenant_id, settled_at) WHERE state <> 'pending';
 ```
 
 A delivered message is deleted, not marked: the table holds only what's waiting or what failed, so it stays small and
-vacuum keeps up. The policies are [the platform tables'](#the-worker-reads-across-workspaces).
+vacuum keeps up. Its policy is [the platform tables'](#the-worker-reads-across-workspaces), so a workspace's
+transaction sees only its own messages, one in no workspace only the service's own, and only the service's worker
+every one.
 
 ### Writing one
 
 ```go
 package outbox
 
-// Message is a side effect to deliver once tx commits.
+// Message is a side effect to deliver once its transaction commits.
 type Message struct {
     Kind     string        // the handler registered for it
-    Key      string        // optional: one live message per (workspace, kind, key)
+    Key      string        // optional: one pending message per (workspace, kind, key)
     Payload  any           // marshalled to JSON; never kept past delivery
     Delay    time.Duration // optional: not before now+Delay
     NotAfter time.Time     // optional: given up untried past it (the link or code it carries has expired)
 }
 
-// Enqueue records m in tx, in the transaction's workspace. tx must be one internal/database opened (InTenant,
-// AsUser, InTx): it carries the after-commit hook that delivers m at once. Any other is an error, so no message is
-// written where its fast path can't run. A pending message with the same key is replaced.
-func Enqueue(ctx context.Context, tx pgx.Tx, m Message) (uuid.UUID, error)
+// Kind is a kind of message and its handler, with its own retry schedule if it needs one.
+type Kind struct {
+    Name     string
+    Handler  Handler
+    Schedule []time.Duration // Schedule if unset
+}
+
+// New is a service's outbox, in its schema, delivering its kinds through its pool.
+func New(pool *pgxpool.Pool, schema string, kinds ...Kind) *Box
+
+// Enqueue records m in tx, in the transaction's workspace or none. tx must be one internal/database opened (InTx,
+// InTenant, AsUser): its commit hands m to the fast path. Any other is database.ErrNoHooks, so no message is written
+// where its fast path can't run. A pending message of the same kind and key, in the same workspace, is replaced.
+func (b *Box) Enqueue(ctx context.Context, tx pgx.Tx, m Message) (uuid.UUID, error)
 
 // Drop deletes the pending message with this kind and key, in the transaction that undoes its change: revoking an
-// invitation drops its email. One already leased may still go.
-func Drop(ctx context.Context, tx pgx.Tx, kind, key string) (bool, error)
+// invitation drops its email. One already being delivered may still go.
+func (b *Box) Drop(ctx context.Context, tx pgx.Tx, kind, key string) (bool, error)
 
 // Delivery is a claimed message, handed to its handler.
 type Delivery struct {
@@ -134,56 +150,96 @@ type Delivery struct {
 }
 
 // Handler delivers one message, within Timeout. A nil error deletes it; Permanent(err) fails it at once; any other
-// error retries it on the schedule.
+// error retries it on its kind's schedule.
 type Handler func(ctx context.Context, d Delivery) error
 
 func Permanent(err error) error
 
-// Box is a service's outbox: its handlers, the fast path and the sweep.
-func New(pool *pgxpool.Pool, schema string, handlers map[string]Handler, opts ...Option) *Box
-func (b *Box) Run(ctx context.Context) // the sweep, until ctx ends; started with the service's background work
+func (b *Box) Run(ctx context.Context) error // the sweep, until ctx ends; started with the service's background work
+func (b *Box) Wait()                         // the fast path's deliveries under way: for shutdown, and tests
 ```
 
-`internal/database`'s transactions gain the after-commit hook this needs: the `pgx.Tx` that `InTenant`, `AsUser` and
-`InTx` hand their function is ours, wrapping pgx's, with `OnCommit(func())` (a savepoint's hooks join its root's). A
-hook runs after a successful commit and never after a rollback.
+A service keeps one box, built in its constructor with its kinds, its table among its `Components` and its sweep in
+its `Background`. `internal/database`'s transactions carry the after-commit hook this needs: the `pgx.Tx` that `InTx`,
+`InTenant`, `AsUser` and `AsWorker` hand their function is ours, wrapping pgx's, and `database.OnCommit(tx, fn)` runs
+`fn` once it commits. A savepoint's hooks join its parent's when it's released and go with it when it's rolled back,
+and a transaction of ours opened inside another is a savepoint of it. A hook runs after a successful commit and never
+after a rollback; one on a transaction begun straight from a pool is refused (`database.ErrNoHooks`).
 
 ### Delivering it
 
-- **The fast path.** The commit's hook hands the new IDs to the process's dispatcher, which delivers each at once in
-  the background, detached from the request's cancellation and deadline but keeping its trace and `request_id`, and
-  waited for on shutdown. The request has its answer without waiting on a mail provider, and the side effect is as
-  prompt as calling out inline.
-- **Claiming, by both.** Fast path and sweep alike claim a message before running it: the fast path by its ID, the
-  sweep by what's due, each with `FOR UPDATE SKIP LOCKED` and a lease, so two replicas never deliver one at once:
+- **The fast path.** The commit's hook hands the new ID to the box, which delivers it at once in the background,
+  detached from the request's cancellation and deadline but keeping its `request_id`, up to 32 at once in a process
+  (past that, the sweep takes it), and waited for on shutdown. The request has its answer without waiting on a mail
+  provider, and the side effect is as prompt as calling out inline.
+- **Claiming, by both.** Fast path and sweep alike claim a message as the service's worker before running it: the fast
+  path by its ID, the sweep by what's due of its own kinds, each with `FOR UPDATE SKIP LOCKED` and a lease, so two
+  replicas never deliver one at once:
 
   ```sql
-  UPDATE <schema>.outbox o SET leased_until = now() + $lease, attempts = attempts + 1
+  UPDATE <schema>.outbox o SET lease = uuidv7(), leased_until = now() + $lease, attempts = o.attempts + 1
   WHERE o.id IN (SELECT id FROM <schema>.outbox
                  WHERE state = 'pending' AND due_at <= now() AND (leased_until IS NULL OR leased_until < now())
+                   AND kind = ANY($kinds)
                  ORDER BY due_at LIMIT $batch FOR UPDATE SKIP LOCKED)
-  RETURNING o.*;
+  RETURNING ...;
   ```
 
-- **One at a time, leased longer than it can take.** A handler gets `Timeout` (30 seconds) and its lease is 60, so a
-  lease never lapses on a message still being delivered. No renewal: a side effect that can take longer is a job.
-- **The sweep** runs in every replica, every 5 seconds with ±20% jitter, at once again when it claimed a full batch,
-  and paced by `internal/jobs`' pacer: it claims nothing while the service's pool or database is busy.
+  What becomes of a message is written only under the lease that claimed it, so a delivery whose lease was taken
+  records nothing.
+
+- **Leased longer than it can take.** A handler gets `Timeout` (30 seconds) and its lease is 60, so a lease never lapses
+  on a message still being delivered. No renewal: a side effect that can take longer is a job. One claimed again and
+  again without an outcome (it stops its process) fails once its schedule is spent.
+- **The sweep** runs in every replica, every 5 seconds with ±20% jitter, up to 100 at a claim and 16 at once, at once
+  again when it claimed a full batch, and paced by `internal/jobs`' pacer: it claims nothing while the service's pool
+  or database is busy.
 - **Retries**: 10 seconds, 1 minute, 5 minutes, 30 minutes, 2 hours, 6 hours, each ±20%, then `failed`. A kind may
   give its own schedule. A handler's error is logged with the message's ID and kind, never its payload.
 - **At least once.** A replica that stops between the handler's success and the delete delivers it again. So every
-  handler passes `Delivery.ID` onwards as its idempotency key: to another service's client as `Idempotency-Key`, to a
-  provider as its own idempotency header, so the second delivery changes nothing.
+  handler passes `Delivery.ID` onwards as its idempotency key: to another service's client as `Idempotency-Key`
+  (`rpc.WithIdempotencyKey`), so the second delivery changes nothing.
 - **Not ordered.** Two messages are delivered in any order, concurrently. Where order matters it's an event's, or the
   handler reads the current state when it runs.
 - **`NotAfter`.** A message past it is given up untried (`abandoned`) and logged: never sent late, with a link that no
   longer works.
 - **Dropped with its change.** A message carries an optional key (`invitation/<id>/email`). The transaction that undoes
-  the change drops it (`Drop`), and one that replaces it (resending an invitation) enqueues with the same key, deleting
-  the one waiting.
+  the change drops it (`Drop`), and one that replaces it (resending an invitation) enqueues with the same key, which
+  replaces the one waiting under a new ID.
 - **Payloads aren't kept.** A delivered message is deleted. A failed or abandoned one has its payload cleared at once,
-  keeping its kind, key, attempts and last error for 30 days, then deleted by the sweep. A payload may carry what
-  mustn't be kept, such as a sign-in code, which exists nowhere else unhashed.
+  keeping its kind, key, attempts and last error for 30 days, then deleted by the sweep, hourly. A payload may carry
+  what mustn't be kept.
+
+### What it guarantees
+
+Each guarantee has a test that fails without it, against real Postgres through the pooler in transaction mode, as the
+whole suite runs ([`outbox_test.go`](../../internal/outbox/outbox_test.go) unless named).
+
+| Guarantee                                                                                                                                                                                       | Enforced by                                                                                                                    |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| **Written with its change, or not at all.** A message is a row in the change's own transaction: rolled back, or in a savepoint rolled back, it's gone; a transaction it can't hook writes none. | `TestRollbackLeavesNoMessage`, `TestOnCommitRunsHooksOnlyAfterACommit` (`internal/database`)                                   |
+| **Delivered only after the commit**, at once, in its own workspace, and then deleted.                                                                                                           | `TestFastPathDeliversOnCommit`                                                                                                 |
+| **No loss across a crash or a redeploy.** A process stopped before its fast path, or killed mid-batch with deliveries under way, loses nothing: once its leases run out, any replica delivers.  | `TestTwoSweepsDeliverEachOnce`, `TestAKilledProcessesMessagesAreDeliveredAgain` (a child process, killed)                      |
+| **Never delivered twice at once**, across replicas.                                                                                                                                             | `TestTwoSweepsDeliverEachOnce`, `TestACrashedDeliveryIsDeliveredAgain`                                                         |
+| **One outcome, under the live lease.** A holder whose lease ran out writes nothing, succeeding or failing.                                                                                      | `TestACrashedDeliveryIsDeliveredAgain`, `TestALateFailureIsNotRecorded`                                                        |
+| **At least once, deduplicated by its receiver.** Every attempt carries the message's ID, sent onwards as its idempotency key; the same key again changes nothing.                               | `TestACrashedDeliveryIsDeliveredAgain`, `TestMessagesAreAcceptedOncePerKey` (`services/identity`)                              |
+| **Retried on its schedule, then failed**, its payload cleared and its error kept; a panic is a failure, not the process's; one never settling fails untried once its schedule is spent.         | `TestFailuresAreRetriedThenFailed`, `TestAPanicIsAFailureRetriedUntilItsScheduleIsSpent`, `TestAMessageThatNeverSettlesFails`  |
+| **Never late, never after its change is undone.** Past `NotAfter` it's abandoned untried; dropped or replaced by key, the old one is never sent.                                                | `TestNotAfterDropAndReplace`                                                                                                   |
+| **Each workspace's own.** A workspace's transaction sees and writes only its messages, one in none only the service's own; only the service's worker sees all, and no other service's.          | `TestMessagesAreTheirWorkspaces`                                                                                               |
+| **Safe behind a transaction-mode pooler.** The worker's setting, like every other, is the transaction's alone.                                                                                  | `TestNothingATransactionSetsReachesTheNextClient`, `TestAsWorkerSetsTheWorkerForItsTransactionOnly` (both `internal/database`) |
+
+Not guaranteed: order. Two messages may be delivered in either order, or at once.
+
+### What uses it
+
+| Service    | Kind                       | Enqueued by                                                                         | Delivers                                                                                                                                                           |
+| ---------- | -------------------------- | ----------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `identity` | `mail.send`                | `POST /messages`, answering 202, in the transaction claiming its key                | The email, addressed by the person's settings, through the mail provider, whose own idempotency key is the message's                                               |
+| `tenants`  | `tenants.invitation_email` | Making or resending an invitation, keyed by it, until it expires; revoking drops it | The invitation's email, read as it is when it runs: to an address straight, or to an account through identity's `POST /messages` with the delivery's ID as its key |
+
+`POST /messages` claims the call's `Idempotency-Key` among identity's idempotency keys, hashed apart from any
+operation's, in the transaction that enqueues the email: the same key again is 202 and enqueues nothing. Two hops, each
+at least once and each deduplicated, so a person gets an invitation once.
 
 ## Events
 
@@ -584,8 +640,9 @@ which costs one long poll each.
 
 ### The worker reads across workspaces
 
-The outbox, the event outbox, the log, the dead letters and the jobs hold workspaces' data, so they're under row-level
-security, enabled and forced, like every tenant-owned table. A request's transaction sees only its workspace's rows.
+The outbox, the event outbox, the log and the dead letters hold workspaces' data, so they're under row-level
+security, enabled and forced, like every tenant-owned table. (A job's payload holds IDs alone, and the jobs table no
+`tenant_id`: a handler reads and writes its workspace's rows in `database.InTenant`.) A request's transaction sees only its workspace's rows.
 But the relay, the sweeps and the feed work across workspaces by nature, so these tables, and only these, have a
 second way in: a transaction that declares itself the service's **worker**.
 
@@ -594,20 +651,23 @@ CREATE POLICY platform ON <schema>.outbox
   USING (CASE
     WHEN current_setting('app.worker', true) = '<schema>' THEN true
     WHEN tenant_id IS NULL THEN nullif(current_setting('app.tenant_id', true), '') IS NULL
-    ELSE tenant_id = current_setting('app.tenant_id')::uuid
+    ELSE tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid
   END)
   WITH CHECK (CASE
     WHEN current_setting('app.worker', true) = '<schema>' THEN true
     WHEN tenant_id IS NULL THEN nullif(current_setting('app.tenant_id', true), '') IS NULL
-    ELSE tenant_id = current_setting('app.tenant_id')::uuid
+    ELSE tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid
   END);
 ```
 
-- `database.AsWorker(ctx, db, schema, fn)` sets `app.worker` with `SET LOCAL`, so it ends with the transaction and
-  never reaches the pooler's next client. Only `internal/outbox`, `internal/events` and `internal/jobs` may call it:
-  the boundaries test fails any other caller.
-- `harbinger migrate` refuses a policy naming `app.worker` on any table but these, by name, so a service's own tables
-  can't gain the way in.
+- `database.AsWorker(ctx, db, schema, fn)` (built) sets `app.worker` with `set_config(..., true)`, so it ends with the
+  transaction and never reaches the pooler's next client, and only to a service's schema name. Only `internal/outbox`,
+  `internal/events` and `internal/jobs` may call it: [`internal/service`'s boundaries test](../../internal/service/boundaries_test.go)
+  fails any other caller, and any `TRUNCATE` outside `internal/events`.
+- `harbinger migrate` (built) refuses a policy naming `app.worker` on any table but these (`database.WorkerTables`,
+  and the partitions of the log), or comparing it to another schema than the table's own, so a service's own tables
+  can't gain the way in. The template above is `database.WorkerTables`' documentation; a component's migration makes
+  it with its schema's name, which it reads as it runs (`current_schema()`).
 - A request in a workspace never sees another's rows, nor the service's own rows that belong to no workspace (a sign-in
   code's email in identity), and a transaction with no workspace never sees a workspace's.
 - A follower applies each event in that event's workspace, under its own tables' ordinary policies, so a payload can
@@ -630,10 +690,12 @@ holds today ([data](architecture.md#data)) holds for all of this:
 | `LISTEN`                            | A session of its own, one per process, listening on its services' channels                                        | Direct (`DATABASE_DIRECT_URL`)              |
 | Migrations                          | goose's session lock, long DDL                                                                                    | Direct, as the owner (`DATABASE_OWNER_URL`) |
 
-- **`DATABASE_DIRECT_URL`** is the app role at the database's own host, used for `LISTEN` alone (and, split, a
-  service's `<NAME>_DATABASE_DIRECT_URL` beside its `<NAME>_DATABASE_URL`). It's required outside `APP_ENV=local`, and
-  the API refuses to start if it names the pooler's host (`database.HostKind`), so a `LISTEN` can't silently stop
-  hearing behind a pooler. Locally it defaults to compose's Postgres.
+- **`DATABASE_DIRECT_URL`** (built) is the app role at the database's own host, used for `LISTEN` alone (and, for a
+  service with a database of its own, its `<NAME>_DATABASE_DIRECT_URL` beside its `<NAME>_DATABASE_URL`). It's
+  optional while nothing listens, and required outside `APP_ENV=local` wherever a service runs from step 5, which
+  listens: a setting is required when the code that needs it ships. `harbinger serve` refuses to start if it names the
+  pooler's host (`database.HostKind`), so a `LISTEN` can't silently stop hearing behind a pooler. Locally it defaults
+  to compose's Postgres. `harbinger database-hosts` and the `hosting` log line say which kind of host it names.
 - **When it drops,** nothing waits on it: the relay polls every 500 milliseconds and a waiting feed read looks again
   every second, so events are a second later at worst. The listener reconnects with backoff, and every minute it
   notifies itself and replaces a connection that doesn't hear it within 5 seconds, so one that silently stopped
@@ -743,11 +805,13 @@ and handlers unchanged.
 - **Verified domains are checked again** by a job in tenants, each domain on its own schedule, with jitter. The first
   check that doesn't find a record records `workspace.domain.check_failed` and enqueues the owners' notice; still gone
   72 hours and 4 checks later, `workspace.domain.unverified` ([checking again](single-sign-on.md#checking-again)).
-- **Email to a person** is an outbox side effect: the service enqueues `identity.message` in its change's transaction,
-  and its handler calls identity's `POST /messages` with the message's ID as `Idempotency-Key`. Identity claims the key
-  and enqueues `mail.send` in its own outbox in one transaction, answering 202; its handler sends through the mail
-  provider with the same key as the provider's idempotency key. Two hops, each at least once and each deduplicated, so
-  a person gets the email once.
+- **Email to a person** is an outbox side effect (built for invitations, [what uses it](#what-uses-it)): the service
+  enqueues its email in its change's transaction, and its handler calls identity's `POST /messages` with the message's
+  ID as `Idempotency-Key`. Identity claims the key and enqueues `mail.send` in its own outbox in one transaction,
+  answering 202; its handler sends through the mail provider, whose idempotency key is the message's own. Two hops,
+  each at least once and each deduplicated, so a person gets the email once. A service's other emails to a person
+  (a security notice beside its change) still call `POST /messages` after the commit, and move to the outbox as each
+  is next changed.
 - **Apps learns of memberships** from tenants' events, closing the gap [workspaces](workspaces.md#members) describes:
   a member leaving takes the workspace out of their grants.
 
@@ -799,8 +863,8 @@ is held. Its error is logged; `pg_locks` shows a holder of its advisory lock.
 ## Proof
 
 Every test against real Postgres through the compose pooler in transaction mode, as the rest of the suite runs, with
-two workspaces wherever there's a tenant, and with each failure injected at a named point (`events.FailAt`,
-`outbox.FailAt`, set only in tests).
+two workspaces wherever there's a tenant. The outbox's crashes are real: a child test process killed mid-batch, its
+leases then run out ([what it guarantees](#what-it-guarantees)).
 
 | Test                              | Shows                                                                                                                                                                                                                            |
 | --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -835,7 +899,7 @@ Each is one pull request, with its tests.
    membership and workspace events.
 5. `feat(events)`: the consumer side: subscriptions, leases, the cursor's compare-and-set, partitions, parking and
    halting, backfill, volatile following, and `harbinger events` (status, reset, dead letters); `LISTEN` on the direct
-   connection.
+   connection, making `DATABASE_DIRECT_URL` required outside local.
 6. `feat(webhooks)`: webhooks as a follower: public types in the registry, deliveries from events, delivery on
    `internal/jobs`; the apps design's data model corrected.
 7. `feat(tenants)`: `workspace.deleted` followed by every service, purge jobs, `workspace_purges` and its check.

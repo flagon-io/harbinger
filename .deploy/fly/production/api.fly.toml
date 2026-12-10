@@ -12,7 +12,7 @@ kill_timeout = 15
   # Before the new code starts: apply every hosted service's migrations, as the owner role (DATABASE_OWNER_URL, a
   # secret, on the cluster's direct host: migrate refuses the pooler's). If it fails, the release stops and the old
   # code keeps running. The API itself connects as harbinger_app (DATABASE_URL), through the pooler once the cluster
-  # has one. scripts/database-secrets.sh sets both.
+  # has one, and listens straight to Postgres (DATABASE_DIRECT_URL). scripts/database-secrets.sh sets all three.
   release_command = "migrate"
   strategy = "rolling"
 
@@ -60,6 +60,9 @@ kill_timeout = 15
   # The assistant's models (docs/engineering/assistant.md): none until ANTHROPIC_API_KEY is set as a secret. Then
   # anthropic.
   AI_PROVIDER = "none"
+  # The routing engine (docs/engineering/routing.md): none until launch, so routes are ordered on straight lines.
+  # At launch, its two apps' Flycast addresses, as staging's.
+  ROUTING_TRAVEL_URL = "none"
   # Resend sends it (RESEND_API_KEY, a secret), from a domain verified there, as the contact address, so a reply
   # reaches someone (web/www/lib/marketing.ts).
   MAIL_FROM = "Harbinger <hey@useharbinger.com>"

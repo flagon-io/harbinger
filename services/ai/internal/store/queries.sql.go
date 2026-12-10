@@ -48,6 +48,49 @@ func (q *Queries) AddMessage(ctx context.Context, arg AddMessageParams) (AiMessa
 	return i, err
 }
 
+const addProposal = `-- name: AddProposal :one
+
+INSERT INTO ai.proposals (conversation_id, call_id, kind, payload, summary)
+SELECT c.id, $1, $2, $3, $4
+FROM ai.conversations c WHERE c.id = $5 AND c.user_id = $6
+RETURNING tenant_id, id, conversation_id, call_id, kind, payload, summary, status, created_at, decided_at
+`
+
+type AddProposalParams struct {
+	CallID         string
+	Kind           string
+	Payload        []byte
+	Summary        string
+	ConversationID uuid.UUID
+	UserID         uuid.UUID
+}
+
+// Proposals (proposals.go): each in one of the person's conversations, so theirs alone.
+func (q *Queries) AddProposal(ctx context.Context, arg AddProposalParams) (AiProposal, error) {
+	row := q.db.QueryRow(ctx, addProposal,
+		arg.CallID,
+		arg.Kind,
+		arg.Payload,
+		arg.Summary,
+		arg.ConversationID,
+		arg.UserID,
+	)
+	var i AiProposal
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.ConversationID,
+		&i.CallID,
+		&i.Kind,
+		&i.Payload,
+		&i.Summary,
+		&i.Status,
+		&i.CreatedAt,
+		&i.DecidedAt,
+	)
+	return i, err
+}
+
 const addUsage = `-- name: AddUsage :exec
 INSERT INTO ai.usage (user_id, conversation_id, model, input_tokens, output_tokens, cache_read_tokens,
                       cache_write_tokens, cost_micros, metered)
@@ -207,6 +250,35 @@ func (q *Queries) CreateConversation(ctx context.Context, arg CreateConversation
 	return i, err
 }
 
+const decideProposal = `-- name: DecideProposal :one
+UPDATE ai.proposals SET status = $1, decided_at = now()
+WHERE id = $2 AND status = 'pending'
+RETURNING tenant_id, id, conversation_id, call_id, kind, payload, summary, status, created_at, decided_at
+`
+
+type DecideProposalParams struct {
+	Status string
+	ID     uuid.UUID
+}
+
+func (q *Queries) DecideProposal(ctx context.Context, arg DecideProposalParams) (AiProposal, error) {
+	row := q.db.QueryRow(ctx, decideProposal, arg.Status, arg.ID)
+	var i AiProposal
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.ConversationID,
+		&i.CallID,
+		&i.Kind,
+		&i.Payload,
+		&i.Summary,
+		&i.Status,
+		&i.CreatedAt,
+		&i.DecidedAt,
+	)
+	return i, err
+}
+
 const deleteConversation = `-- name: DeleteConversation :execrows
 DELETE FROM ai.conversations WHERE id = $1 AND user_id = $2
 `
@@ -295,6 +367,82 @@ func (q *Queries) Messages(ctx context.Context, arg MessagesParams) ([]AiMessage
 			&i.Blocks,
 			&i.Raw,
 			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const proposal = `-- name: Proposal :one
+SELECT p.tenant_id, p.id, p.conversation_id, p.call_id, p.kind, p.payload, p.summary, p.status, p.created_at, p.decided_at FROM ai.proposals p
+JOIN ai.conversations c ON c.tenant_id = p.tenant_id AND c.id = p.conversation_id
+WHERE p.id = $1 AND p.conversation_id = $2 AND c.user_id = $3
+FOR UPDATE OF p
+`
+
+type ProposalParams struct {
+	ID             uuid.UUID
+	ConversationID uuid.UUID
+	UserID         uuid.UUID
+}
+
+// One of the person's proposals, locked while it's decided.
+func (q *Queries) Proposal(ctx context.Context, arg ProposalParams) (AiProposal, error) {
+	row := q.db.QueryRow(ctx, proposal, arg.ID, arg.ConversationID, arg.UserID)
+	var i AiProposal
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.ConversationID,
+		&i.CallID,
+		&i.Kind,
+		&i.Payload,
+		&i.Summary,
+		&i.Status,
+		&i.CreatedAt,
+		&i.DecidedAt,
+	)
+	return i, err
+}
+
+const proposals = `-- name: Proposals :many
+SELECT p.tenant_id, p.id, p.conversation_id, p.call_id, p.kind, p.payload, p.summary, p.status, p.created_at, p.decided_at FROM ai.proposals p
+JOIN ai.conversations c ON c.tenant_id = p.tenant_id AND c.id = p.conversation_id
+WHERE p.conversation_id = $1 AND c.user_id = $2
+ORDER BY p.id
+`
+
+type ProposalsParams struct {
+	ConversationID uuid.UUID
+	UserID         uuid.UUID
+}
+
+// A conversation's proposals, oldest first: the person's own conversation alone.
+func (q *Queries) Proposals(ctx context.Context, arg ProposalsParams) ([]AiProposal, error) {
+	rows, err := q.db.Query(ctx, proposals, arg.ConversationID, arg.UserID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []AiProposal
+	for rows.Next() {
+		var i AiProposal
+		if err := rows.Scan(
+			&i.TenantID,
+			&i.ID,
+			&i.ConversationID,
+			&i.CallID,
+			&i.Kind,
+			&i.Payload,
+			&i.Summary,
+			&i.Status,
+			&i.CreatedAt,
+			&i.DecidedAt,
 		); err != nil {
 			return nil, err
 		}

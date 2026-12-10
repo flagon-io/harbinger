@@ -69,6 +69,8 @@ var postsWithoutKeys = map[string]bool{
 	"create-session": true,
 	// It makes nothing: it answers whether an address's domain has single sign-on, the same every time.
 	"create-sso-discovery": true,
+	// It makes nothing: it answers what the official catalog recommends for the answers given, the same every time.
+	"create-setup-recommendation": true,
 	// Verifying a verified address answers as verifying it did, so a retry is safe without a key.
 	"create-current-user-email-verification": true,
 	// TODO: accept keys here once identity's rework lands; it shares its claim with POST /sign-ups, which does.
@@ -172,10 +174,10 @@ var (
 	placeholder = regexp.MustCompile(`^\{[a-z][a-zA-Z0-9]*Id\}$`)
 	// singletons are the path segments that name one thing, not a collection: the caller's own (/users/me), the
 	// session a request carries (/sessions/current), a person's one password (/users/me/password), a workspace's
-	// one single sign-on connection (/workspaces/{workspaceId}/sso-connection) and its one AI policy
-	// (/workspaces/{workspaceId}/ai-policy), and the operators' console's own operations (/operator/people), which are
-	// its namespace, not a collection.
-	singletons = []string{"me", "current", "password", "sso-connection", "ai-policy", "operator"}
+	// one single sign-on connection (/workspaces/{workspaceId}/sso-connection), its one AI policy
+	// (/workspaces/{workspaceId}/ai-policy) and its one setup plan (/workspaces/{workspaceId}/setup-plan), and the
+	// operators' console's own operations (/operator/people), which are its namespace, not a collection.
+	singletons = []string{"me", "current", "password", "sso-connection", "ai-policy", "setup-plan", "operator"}
 )
 
 // checkPath: plural kebab-case nouns, and placeholders in camelCase, the resource's name plus Id ({noteId}).

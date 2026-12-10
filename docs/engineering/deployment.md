@@ -38,16 +38,18 @@ a workflow to create and destroy them per pull request.
 
 ## What runs where
 
-| App                         | What                        | Address                                                                                         |
-| --------------------------- | --------------------------- | ----------------------------------------------------------------------------------------------- |
-| `harbinger-staging-api`     | The API, and its MCP server | `https://api.useharbinger.dev` and `https://mcp.useharbinger.dev`, and Flycast for the web apps |
-| `harbinger-staging-www`     | The public site             | `https://useharbinger.dev` (and `www.`)                                                         |
-| `harbinger-staging-app`     | The signed-in product       | `https://app.useharbinger.dev`                                                                  |
-| `harbinger-staging-docs`    | The documentation site      | `https://docs.useharbinger.dev`                                                                 |
-| `harbinger-production-api`  | The API, and its MCP server | `https://api.useharbinger.com` and `https://mcp.useharbinger.com`, and Flycast for the web apps |
-| `harbinger-production-www`  | The public site             | `https://useharbinger.com` (and `www.`)                                                         |
-| `harbinger-production-app`  | The signed-in product       | `https://app.useharbinger.com`                                                                  |
-| `harbinger-production-docs` | The documentation site      | `https://docs.useharbinger.com`                                                                 |
+| App                                | What                                         | Address                                                                                         |
+| ---------------------------------- | -------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| `harbinger-staging-api`            | The API, and its MCP server                  | `https://api.useharbinger.dev` and `https://mcp.useharbinger.dev`, and Flycast for the web apps |
+| `harbinger-staging-www`            | The public site                              | `https://useharbinger.dev` (and `www.`)                                                         |
+| `harbinger-staging-app`            | The signed-in product                        | `https://app.useharbinger.dev`                                                                  |
+| `harbinger-staging-docs`           | The documentation site                       | `https://docs.useharbinger.dev`                                                                 |
+| `harbinger-staging-routing`        | The routing engine's travel times (Valhalla) | Flycast alone: `http://harbinger-staging-routing.flycast`                                       |
+| `harbinger-staging-routing-solver` | The routing engine's solver (VROOM)          | Flycast alone: `http://harbinger-staging-routing-solver.flycast`                                |
+| `harbinger-production-api`         | The API, and its MCP server                  | `https://api.useharbinger.com` and `https://mcp.useharbinger.com`, and Flycast for the web apps |
+| `harbinger-production-www`         | The public site                              | `https://useharbinger.com` (and `www.`)                                                         |
+| `harbinger-production-app`         | The signed-in product                        | `https://app.useharbinger.com`                                                                  |
+| `harbinger-production-docs`        | The documentation site                       | `https://docs.useharbinger.com`                                                                 |
 
 Each app's config is `.deploy/fly/<environment>/<app>.fly.toml`.
 
@@ -59,6 +61,16 @@ Everything runs in `iad` on the smallest Machines (`shared-cpu-1x`: 256 MB for t
 stopped when idle and started on the next request: one Machine each in staging, two in production. At rest both cost
 next to nothing; the first request after a quiet spell waits a few seconds while a Machine starts. At launch,
 production keeps one running (`min_machines_running = 1`).
+
+The [routing engine](routing.md)'s two apps are private: deployed with `--flycast --no-public-ips`, they have no
+public address, and only the API reaches them, over Flycast. They run on the smallest Machines too (512 MB for
+Valhalla, 256 MB for the solver), none kept running: the first plan after a quiet spell waits a second or two while
+they start. They're staging's alone until launch: production's configs are in `.deploy/fly/production/`, but its apps
+aren't created, and production's API orders routes on straight lines (`ROUTING_TRAVEL_URL = "none"`). Their images
+change only with their own files, so they're built and deployed by their own workflow,
+[`routing.yml`](../../.github/workflows/routing.yml), not with every commit: on a push to `main` that changes them,
+weekly for the base images' patches, and by hand. It smoke-tests from the API's Machine, over the private network:
+`harbinger routing check` asks Valhalla for a matrix and VROOM for a solve.
 
 Fly checks the API's Machines at `/readyz`, and the web apps' at their liveness probe, `/livez`, which answers
 from the server alone and never calls the API: an API outage never fails their checks or gets them restarted. It's
@@ -307,8 +319,9 @@ fly secrets set --stage --app harbinger-staging-api SERVICE_TOKEN_PUBLIC_KEYS="<
 To rotate: add the new public key to `SERVICE_TOKEN_PUBLIC_KEYS` everywhere and deploy, then the new signing key, then
 drop the old public key. A token lives 30 seconds, so a deploy apart is plenty.
 
-**Its own database,** if it gets one: `TENANTS_DATABASE_URL` (the app role, through the pooler) and
-`TENANTS_DATABASE_OWNER_URL` (the owner, direct), as `scripts/database-secrets.sh` sets the shared pair. `harbinger
+**Its own database,** if it gets one: `TENANTS_DATABASE_URL` (the app role, through the pooler),
+`TENANTS_DATABASE_OWNER_URL` (the owner, direct) and `TENANTS_DATABASE_DIRECT_URL` (the app role, direct, for
+`LISTEN`), as `scripts/database-secrets.sh` sets the shared three. `harbinger
 migrate` then migrates that database too; the data moves over first, by a migration of its own, expand then contract.
 
 ## Setting up an environment
@@ -323,7 +336,12 @@ fly apps create harbinger-staging-api --org flagon
 fly apps create harbinger-staging-www --org flagon
 fly apps create harbinger-staging-app --org flagon
 fly apps create harbinger-staging-docs --org flagon
+fly apps create harbinger-staging-routing --org flagon
+fly apps create harbinger-staging-routing-solver --org flagon
 ```
+
+The routing engine's two apps get no public address: their deploys pass `--flycast --no-public-ips`, which allocates
+the Flycast one.
 
 Then the API's addresses: public ones for `api.useharbinger.dev`, and a Flycast one for the app (its deploys pass
 `--flycast` too, which allocates it if it's missing):
@@ -338,12 +356,14 @@ fly ips allocate-v6 --private --app harbinger-staging-api
 
 Each app gets a deploy token of its own, able to deploy that app and nothing else, stored as a GitHub Actions secret:
 
-| Secret                          | Token                                                            |
-| ------------------------------- | ---------------------------------------------------------------- |
-| `FLY_DEPLOY_TOKEN_STAGING_API`  | `fly tokens create deploy --app harbinger-staging-api -x 8760h`  |
-| `FLY_DEPLOY_TOKEN_STAGING_WWW`  | `fly tokens create deploy --app harbinger-staging-www -x 8760h`  |
-| `FLY_DEPLOY_TOKEN_STAGING_APP`  | `fly tokens create deploy --app harbinger-staging-app -x 8760h`  |
-| `FLY_DEPLOY_TOKEN_STAGING_DOCS` | `fly tokens create deploy --app harbinger-staging-docs -x 8760h` |
+| Secret                                    | Token                                                                      |
+| ----------------------------------------- | -------------------------------------------------------------------------- |
+| `FLY_DEPLOY_TOKEN_STAGING_API`            | `fly tokens create deploy --app harbinger-staging-api -x 8760h`            |
+| `FLY_DEPLOY_TOKEN_STAGING_WWW`            | `fly tokens create deploy --app harbinger-staging-www -x 8760h`            |
+| `FLY_DEPLOY_TOKEN_STAGING_APP`            | `fly tokens create deploy --app harbinger-staging-app -x 8760h`            |
+| `FLY_DEPLOY_TOKEN_STAGING_DOCS`           | `fly tokens create deploy --app harbinger-staging-docs -x 8760h`           |
+| `FLY_DEPLOY_TOKEN_STAGING_ROUTING`        | `fly tokens create deploy --app harbinger-staging-routing -x 8760h`        |
+| `FLY_DEPLOY_TOKEN_STAGING_ROUTING_SOLVER` | `fly tokens create deploy --app harbinger-staging-routing-solver -x 8760h` |
 
 Production's are the same, `FLY_DEPLOY_TOKEN_PRODUCTION_*`. Promoting reads the image with the staging app's token
 and writes it with the production app's, so no token can reach more than its one app.
@@ -363,7 +383,7 @@ environment, which only that environment's deploy jobs can read, is a follow-up
 
 The apps' own secrets are set on Fly, never in a file. Each is described in the
 [settings reference](../../web/docs/content/docs/get-started/self-hosting/settings.mdx). The
-API's two database connections, `DATABASE_URL` and `DATABASE_OWNER_URL`, are set by attaching its
+API's three database connections, `DATABASE_URL`, `DATABASE_OWNER_URL` and `DATABASE_DIRECT_URL`, are set by attaching its
 [Postgres](#3-postgres), or by [`scripts/database-secrets.sh`](#behind-the-pooler), never by hand.
 
 `RESEND_API_KEY` is the API's key for sending email: one per environment, with Sending access to that environment's
@@ -435,11 +455,13 @@ fly mpg create --name harbinger-staging --org flagon --region iad --plan Dev-256
 fly mpg users create <cluster-id> --username harbinger_app --role writer >/dev/null
 fly mpg attach <cluster-id> --app harbinger-staging-api --variable-name DATABASE_OWNER_URL >/dev/null
 fly mpg attach <cluster-id> --app harbinger-staging-api --username harbinger_app --variable-name DATABASE_URL >/dev/null
+scripts/database-secrets.sh staging <cluster-id> direct
 ```
 
 Each prints a connection string with its password, hence `>/dev/null`: `attach` stores it as the app's secret, and
-nothing else needs it. Which host it stores depends on the plan: replace both with
-[`scripts/database-secrets.sh`](#behind-the-pooler) once the cluster has a pooler. The cluster's default user owns the schemas and runs migrations (`DATABASE_OWNER_URL`, the
+nothing else needs it. Which host it stores depends on the plan, so
+[`scripts/database-secrets.sh`](#behind-the-pooler) then sets all three on the host each needs, `DATABASE_DIRECT_URL`
+(`harbinger_app`, for `LISTEN`) among them, and again once the cluster has a pooler. The cluster's default user owns the schemas and runs migrations (`DATABASE_OWNER_URL`, the
 release command's). The API connects as `harbinger_app`, a Writer, which can read and write rows but never change
 tables, under row-level security (`DATABASE_URL`). Managed Postgres can't create other roles, which is why every
 service shares the one app role and keeps to its own schema.
@@ -464,47 +486,51 @@ Every plan but Developer puts PgBouncer in front of the cluster, in transaction 
 outside one, may run on a different Postgres connection, shared with other clients. Managed Postgres gives two
 connection strings, one per host:
 
-| Host                             | What                                    | Which secret                            |
-| -------------------------------- | --------------------------------------- | --------------------------------------- |
-| `pgbouncer.<cluster>.flympg.net` | Through the pooler, in transaction mode | `DATABASE_URL` (`harbinger_app`)        |
-| `direct.<cluster>.flympg.net`    | Postgres itself, a session of your own  | `DATABASE_OWNER_URL` (the default user) |
+| Host                             | What                                    | Which secret                                                                     |
+| -------------------------------- | --------------------------------------- | -------------------------------------------------------------------------------- |
+| `pgbouncer.<cluster>.flympg.net` | Through the pooler, in transaction mode | `DATABASE_URL` (`harbinger_app`)                                                 |
+| `direct.<cluster>.flympg.net`    | Postgres itself, a session of your own  | `DATABASE_OWNER_URL` (the default user), `DATABASE_DIRECT_URL` (`harbinger_app`) |
 
 The API serves through the pooler, and works there because nothing it runs needs a session
 ([`internal/database`](../../internal/database/database.go)): a tenant's and a user's settings are the transaction's,
 its advisory locks are transactions', no statement is prepared by name (each is unnamed, its description cached by
 pgx), and the timeouts are `harbinger_app`'s own role defaults, which `database.Open` sets if they're missing, since a
 pooler refuses settings sent as a connection starts. Migrations need a session (an advisory lock held across them,
-long DDL), so `DATABASE_OWNER_URL` is always the direct host, and `harbinger migrate` refuses the pooler's. Until a
-cluster has the pooler, both are the direct host. Locally and in CI, compose.yml's PgBouncer stands in for it, as
+long DDL), so `DATABASE_OWNER_URL` is always the direct host, and `harbinger migrate` refuses the pooler's. So does
+`LISTEN`, which hears events the moment they're relayed ([events](events.md#behind-a-transaction-mode-pooler)):
+`DATABASE_DIRECT_URL` is `harbinger_app` on the direct host, and `harbinger serve` refuses the pooler's. It's optional
+until the event followers that listen ship ([delivery plan](events.md#delivery-plan), step 5), then required wherever
+a service runs: set it before that release. Until a cluster has the pooler, all three are the direct host. Locally and in CI, compose.yml's PgBouncer stands in for it, as
 strictly configured, so a change that needs a session fails there first.
 
-The two secrets are set by [`scripts/database-secrets.sh`](../../scripts/database-secrets.sh), never by hand and never
+The three secrets are set by [`scripts/database-secrets.sh`](../../scripts/database-secrets.sh), never by hand and never
 printed: `fly mpg attach` won't replace a secret, and prints the connection string, password and all. The script
-captures what it prints, rewrites the host, and stages both with `fly secrets import`. Attaching reads a user's current
+captures what it prints, rewrites the host, and stages each with `fly secrets import`. Attaching reads a user's current
 password; it never rotates it (`fly mpg users rotate-password` does). Which host each secret names is shown by kind
 alone, never the URL: in `harbinger serve`'s `hosting` log line and `harbinger migrate`'s `migrated` one
 (`database_host`), and by the binary on a Machine:
 
 ```sh
-scripts/database-secrets.sh staging <cluster-id> direct    # both on the direct host
-scripts/database-secrets.sh staging <cluster-id> pooled    # DATABASE_URL on the pooler, DATABASE_OWNER_URL direct
+scripts/database-secrets.sh staging <cluster-id> direct    # all three on the direct host
+scripts/database-secrets.sh staging <cluster-id> pooled    # DATABASE_URL on the pooler, the other two direct
 fly secrets deploy --app harbinger-staging-api
 fly ssh console --app harbinger-staging-api -C "/harbinger database-hosts"
 # DATABASE_URL: pooled
 # DATABASE_OWNER_URL: direct
+# DATABASE_DIRECT_URL: direct
 ```
 
 To move a cluster onto a plan with the pooler:
 
 1. Deploy this code while the cluster is still on Developer, and check `database-hosts`. Its first start gives
    `harbinger_app` its timeouts, before any pooler connection exists.
-2. Point both secrets at the direct host (`direct`), deploy them, and check `database-hosts` says `direct` twice.
+2. Point the secrets at the direct host (`direct`), deploy them, and check `database-hosts` says `direct` for each.
    Nothing then uses the pooler's host, so the upgrade can't change what the API connects through.
 3. Upgrade the plan in the dashboard. The pooler restarts; the API, on the direct host, doesn't notice.
 4. Point `DATABASE_URL` at the pooler (`pooled`), deploy it, and check `database-hosts` says `pooled` for it and
-   `direct` for the owner, the `hosting` line says `pooled`, and `/readyz` answers.
+   `direct` for the other two, the `hosting` line says `pooled`, and `/readyz` answers.
 
-To back out, point both at the direct host again: the API works on either.
+To back out, point `DATABASE_URL` at the direct host again: the API works on either.
 
 ### 4. The avatars' bucket
 
