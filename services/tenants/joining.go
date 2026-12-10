@@ -225,7 +225,8 @@ func (s *Service) joinWorkspace(ctx context.Context, in *joinWorkspaceInput) (*w
 	}
 	return &workspaceOutput{Location: "/workspaces/" + typeid.WorkspaceID(w.ID).String(), Body: Workspace{
 		ID: typeid.WorkspaceID(w.ID), Slug: w.Slug, Name: w.Name, Role: auth.Role(role), CreatedAt: w.CreatedAt.UTC(),
-		SSORequired: w.SsoRequired, Plan: s.planOf(w.Plan, w.PlanStatus, w.Complimentary)}}, nil
+		SSORequired: w.SsoRequired, Plan: s.planOf(w.Plan, w.PlanStatus, w.Complimentary),
+		MaxTokenLifetimeDays: lifetimeDaysOf(w.MaxTokenLifetime), SampleData: w.SampleData}}, nil
 }
 
 // join makes user a member of the workspace at one of its verified domains open to joining that one of their verified
@@ -286,6 +287,9 @@ func (s *Service) join(ctx context.Context, user, workspace uuid.UUID) (store.Te
 			return err
 		}
 		if err := q.AddMember(ctx, store.AddMemberParams{UserID: user, Role: role}); err != nil {
+			return err
+		}
+		if err := s.memberAdded(ctx, tx, user, role, tenantsclient.ViaDomain); err != nil {
 			return err
 		}
 		subjects := map[string]uuid.UUID{"domain_id": d.ID, "member_id": user}

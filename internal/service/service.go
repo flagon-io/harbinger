@@ -14,6 +14,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/flagon-io/harbinger/internal/events"
 	"github.com/flagon-io/harbinger/internal/migrate"
 )
 
@@ -51,6 +52,14 @@ type Beginner interface {
 // runs it until ctx ends, then drains it, and returns. The API runs it on every machine.
 type Background interface {
 	Background(ctx context.Context) error
+}
+
+// Producer is a service that records events (internal/events): the namespaces its types are named in, theirs alone,
+// and its log, made with every type it records. The process registers each hosted producer's types as it starts
+// (events.Registry), and won't start with one declared twice, outside its namespaces, or public without a scope.
+type Producer interface {
+	EventNamespaces() []string
+	EventLog() *events.Log
 }
 
 // Router is a service that also serves plain handlers, outside Huma and the house rules, for endpoints whose wire

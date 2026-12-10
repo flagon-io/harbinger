@@ -200,20 +200,26 @@ func (q *Queries) AddSeededVersion(ctx context.Context, arg AddSeededVersionPara
 }
 
 const appInstallations = `-- name: AppInstallations :many
-SELECT tenant_id, id, app_version_id, scopes, events FROM apps.installations ORDER BY tenant_id, id
+SELECT i.tenant_id, i.id, i.app_version_id, v.version, i.scopes, i.events, i.installed_by
+FROM apps.installations i
+JOIN apps.app_versions v ON v.id = i.app_version_id
+WHERE i.app_version_id <> $1
+ORDER BY i.tenant_id, i.id
 `
 
 type AppInstallationsRow struct {
 	TenantID     uuid.UUID
 	ID           uuid.UUID
 	AppVersionID uuid.UUID
+	Version      string
 	Scopes       []string
 	Events       []string
+	InstalledBy  uuid.UUID
 }
 
-// As the app (asApp): every installation of it, in whichever workspace.
-func (q *Queries) AppInstallations(ctx context.Context) ([]AppInstallationsRow, error) {
-	rows, err := q.db.Query(ctx, appInstallations)
+// As the app (asApp): every installation of it not at this version, in whichever workspace, with the version it's at.
+func (q *Queries) AppInstallations(ctx context.Context, appVersionID uuid.UUID) ([]AppInstallationsRow, error) {
+	rows, err := q.db.Query(ctx, appInstallations, appVersionID)
 	if err != nil {
 		return nil, err
 	}
@@ -225,8 +231,10 @@ func (q *Queries) AppInstallations(ctx context.Context) ([]AppInstallationsRow, 
 			&i.TenantID,
 			&i.ID,
 			&i.AppVersionID,
+			&i.Version,
 			&i.Scopes,
 			&i.Events,
+			&i.InstalledBy,
 		); err != nil {
 			return nil, err
 		}
@@ -2818,7 +2826,9 @@ func (q *Queries) WorkspaceAuthorizedApp(ctx context.Context, id uuid.UUID) (Wor
 
 const workspaceAuthorizedApps = `-- name: WorkspaceAuthorizedApps :many
 SELECT g.id, g.user_id, g.scopes, g.workspace_mode, g.created_at, g.last_used_at, c.client_id, a.id AS app_id,
-       a.name, a.verified, a.source, lower(a.name)::text AS sort_name
+       a.name, a.verified, a.source, lower(a.name)::text AS sort_name,
+       ARRAY(SELECT DISTINCT f.resource FROM apps.token_families f WHERE f.authorization_id = g.id
+             ORDER BY f.resource)::text[] AS resources
 FROM apps.authorizations g
 JOIN apps.clients c ON c.id = g.client_id
 JOIN apps.apps a ON a.id = c.app_id
@@ -2826,14 +2836,18 @@ WHERE g.revoked_at IS NULL
   AND (EXISTS (SELECT 1 FROM apps.authorization_workspaces w
                WHERE w.authorization_id = g.id AND w.tenant_id = apps.current_tenant())
        OR (g.workspace_mode = 'all' AND g.user_id = ANY (apps.current_members())))
-  AND ($1::uuid IS NULL
-       OR (lower(a.name), a.id, g.id) > ($2::text, $3::uuid,
-                                        $1::uuid))
+  AND ($1::text IS NULL
+       OR EXISTS (SELECT 1 FROM apps.token_families f
+                  WHERE f.authorization_id = g.id AND f.resource = $1::text))
+  AND ($2::uuid IS NULL
+       OR (lower(a.name), a.id, g.id) > ($3::text, $4::uuid,
+                                        $2::uuid))
 ORDER BY lower(a.name), a.id, g.id
-LIMIT $4
+LIMIT $5
 `
 
 type WorkspaceAuthorizedAppsParams struct {
+	Resource   *string
 	AfterID    *uuid.UUID
 	AfterName  *string
 	AfterAppID *uuid.UUID
@@ -2853,12 +2867,15 @@ type WorkspaceAuthorizedAppsRow struct {
 	Verified      bool
 	Source        string
 	SortName      string
+	Resources     []string
 }
 
 // The live grants reaching the transaction's workspace (database.InTenant, SetMembers first): by its row, or to every
-// workspace of a member's. By app name, then app, then grant, so an app's grants are together, a page at a time.
+// workspace of a member's. Each with the resources its tokens were ever issued for (api, mcp), and, given one, only
+// those issued for it. By app name, then app, then grant, so an app's grants are together, a page at a time.
 func (q *Queries) WorkspaceAuthorizedApps(ctx context.Context, arg WorkspaceAuthorizedAppsParams) ([]WorkspaceAuthorizedAppsRow, error) {
 	rows, err := q.db.Query(ctx, workspaceAuthorizedApps,
+		arg.Resource,
 		arg.AfterID,
 		arg.AfterName,
 		arg.AfterAppID,
@@ -2884,6 +2901,7 @@ func (q *Queries) WorkspaceAuthorizedApps(ctx context.Context, arg WorkspaceAuth
 			&i.Verified,
 			&i.Source,
 			&i.SortName,
+			&i.Resources,
 		); err != nil {
 			return nil, err
 		}

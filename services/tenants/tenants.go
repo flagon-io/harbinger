@@ -23,6 +23,8 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/flagon-io/harbinger/internal/auth"
+	"github.com/flagon-io/harbinger/internal/events"
+	tenantsclient "github.com/flagon-io/harbinger/services/tenants/client"
 
 	"github.com/flagon-io/harbinger/internal/database"
 	"github.com/flagon-io/harbinger/internal/entitlements"
@@ -51,6 +53,8 @@ type Service struct {
 	keys *idempotency.Keys
 	// box is its outbox (outbox.go): invitations' emails, sent after the commit.
 	box *outbox.Box
+	// events is its log: what it records, relayed, and read by followers through its client.
+	events *events.Log
 	// people is identity's client: who members are, and the addresses a person has verified.
 	people *client.Client
 	// apps is apps' client: told when someone leaves a workspace, so no app grant of theirs reaches it again.
@@ -85,6 +89,7 @@ type Service struct {
 func New(pool *pgxpool.Pool) *Service {
 	s := &Service{pool: pool, keys: idempotency.New(pool, Name), oidc: defaultOIDC()}
 	s.box = s.newOutbox()
+	s.events = events.NewLog(pool, Name, tenantsclient.EventTypes()...)
 	return s
 }
 
@@ -199,6 +204,8 @@ type Workspace struct {
 	MaxTokenLifetimeDays *int `json:"max_token_lifetime_days" nullable:"true" doc:"Its maximum token lifetime, in days: a token made to work longer, or forever, is 403 in it, and keeps working elsewhere. Null: none." example:"90"`
 	// Plan is absent where the installation doesn't bill.
 	Plan *WorkspacePlan `json:"plan,omitempty" required:"false" doc:"Its plan, where the installation bills; absent where it doesn't, and every workspace is unlimited."`
+	// SampleData is set only by seeding (internal/seed), for a workspace of made-up records the app labels.
+	SampleData bool `json:"sample_data" doc:"Whether it holds sample data: a seeded workspace of made-up records, for trying the product, which the app labels as such. Only seeding sets it; it's never a real business." example:"false"`
 }
 
 type createWorkspaceInput struct {
@@ -300,7 +307,13 @@ func (s *Service) createWorkspace(ctx context.Context, in *createWorkspaceInput)
 			Plan: string(plan), PlanStatus: string(status)}); err != nil {
 			return err
 		}
-		return q.AddMember(ctx, store.AddMemberParams{UserID: user, Role: string(auth.RoleOwner)})
+		if err := q.AddMember(ctx, store.AddMemberParams{UserID: user, Role: string(auth.RoleOwner)}); err != nil {
+			return err
+		}
+		if err := s.workspaceEvent(ctx, tx, tenantsclient.WorkspaceCreated, w); err != nil {
+			return err
+		}
+		return s.memberAdded(ctx, tx, user, string(auth.RoleOwner), tenantsclient.ViaCreated)
 	})
 	if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok && pgErr.ConstraintName == "workspaces_slug_key" {
 		return nil, slugTaken()
@@ -355,7 +368,7 @@ func (s *Service) listWorkspaces(ctx context.Context, in *listWorkspacesInput) (
 	for _, r := range rows {
 		out = append(out, Workspace{ID: typeid.WorkspaceID(r.ID), Slug: r.Slug, Name: r.Name, Role: auth.Role(r.Role),
 			CreatedAt: r.CreatedAt.UTC(), Plan: s.planOf(r.Plan, r.PlanStatus, r.Complimentary),
-			SSORequired: r.SsoRequired, MaxTokenLifetimeDays: lifetimeDaysOf(r.MaxTokenLifetime)})
+			SSORequired: r.SsoRequired, MaxTokenLifetimeDays: lifetimeDaysOf(r.MaxTokenLifetime), SampleData: r.SampleData})
 	}
 	return &listWorkspacesOutput{Link: link, Body: out}, nil
 }
@@ -381,5 +394,5 @@ func (s *Service) getWorkspace(ctx context.Context, _ *workspaceInput) (*workspa
 	return &workspaceOutput{Body: Workspace{ID: typeid.WorkspaceID(row.ID), Slug: row.Slug, Name: row.Name,
 		Role: auth.Role(row.Role), CreatedAt: row.CreatedAt.UTC(),
 		Plan: s.planOf(row.Plan, row.PlanStatus, row.Complimentary), SSORequired: row.SsoRequired,
-		MaxTokenLifetimeDays: lifetimeDaysOf(row.MaxTokenLifetime)}}, nil
+		MaxTokenLifetimeDays: lifetimeDaysOf(row.MaxTokenLifetime), SampleData: row.SampleData}}, nil
 }

@@ -161,8 +161,12 @@ func retryable(status int) bool {
 
 func (c *Client) attempt(ctx context.Context, path string, body []byte) (Answer, error) {
 	if c.timeout > 0 {
+		timeout := c.timeout
+		if longer, ok := ctx.Value(attemptTimeoutKey{}).(time.Duration); ok {
+			timeout = max(timeout, longer)
+		}
 		var cancel context.CancelFunc
-		ctx, cancel = context.WithTimeout(ctx, c.timeout)
+		ctx, cancel = context.WithTimeout(ctx, timeout)
 		defer cancel()
 	}
 	call := Call{Service: c.service, Endpoint: path, ContentType: c.codec.ContentType(), Body: body,
@@ -195,6 +199,14 @@ type idempotencyKey struct{}
 // ID (internal/outbox), so the second delivery of one changes nothing.
 func WithIdempotencyKey(ctx context.Context, key string) context.Context {
 	return context.WithValue(ctx, idempotencyKey{}, key)
+}
+
+type attemptTimeoutKey struct{}
+
+// WithAttemptTimeout is ctx with its calls' attempts given up to d each, where that's longer than the client's own: for
+// an endpoint that waits by design, a long poll of a producer's log (internal/events).
+func WithAttemptTimeout(ctx context.Context, d time.Duration) context.Context {
+	return context.WithValue(ctx, attemptTimeoutKey{}, d)
 }
 
 // HTTPTransport carries calls to base (the process's origin and the service's name) as HTTP POSTs, the metadata as

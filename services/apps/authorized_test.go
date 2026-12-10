@@ -460,3 +460,86 @@ func TestWorkspaceAuthorizedApps(t *testing.T) {
 		t.Error("bob was told of a removal that wasn't his")
 	}
 }
+
+// A workspace's owners and admins see which servers each app reaching it has signed in to, and can list only those
+// that signed in to one: the MCP server's are its agents. An app approved but never exchanged has signed in to none,
+// and is in neither. Another workspace's are never listed, whatever the server, and an unknown server is 422.
+func TestWorkspaceAuthorizedAppsByServer(t *testing.T) {
+	t.Parallel()
+	admin, globexOwner, alice, bob, carol, dave := uuid.NewV7(), uuid.NewV7(), uuid.NewV7(), uuid.NewV7(),
+		uuid.NewV7(), uuid.NewV7()
+	acme, globex := databasetest.NewTenant(), databasetest.NewTenant()
+	people := roster{names: map[uuid.UUID]string{acme: "Acme Supply", globex: "Globex"},
+		roles: map[uuid.UUID]map[uuid.UUID]auth.Role{
+			acme:   {admin: auth.RoleAdmin, alice: auth.RoleMember, bob: auth.RoleMember, dave: auth.RoleMember},
+			globex: {globexOwner: auth.RoleOwner, alice: auth.RoleMember, carol: auth.RoleMember},
+		}}
+	c := newConsentWith(t, people)
+	mcp := map[string]any{"resource": []string{testMCP}}
+	toMCP := map[string]string{"resource": testMCP}
+	for _, signIn := range []struct {
+		who  uuid.UUID
+		code string
+		with map[string]string
+	}{
+		{alice, c.code(alice, mcp, acme), toMCP},
+		{bob, c.code(bob, nil, acme), nil},
+		{carol, c.code(carol, mcp, globex), toMCP},
+	} {
+		if status, out := c.token(exchange(signIn.code, signIn.with)); status != http.StatusOK {
+			t.Fatalf("%v signing in: %d %v", signIn.who, status, out)
+		}
+	}
+	c.code(dave, nil, acme) // approved, never exchanged
+
+	secrets := sessions{}
+	for _, u := range []uuid.UUID{admin, globexOwner} {
+		secrets["session-"+u.String()] = session(u, time.Hour)
+	}
+	h := server.New(slog.New(slog.DiscardHandler), config.Config{Env: config.EnvTest, PublicURL: testAPI},
+		server.Edge{Credentials: secrets, Workspaces: people}, c.svc)
+	list := func(as, w uuid.UUID, query string) (int, map[uuid.UUID][]string) {
+		t.Helper()
+		req := httptest.NewRequest(http.MethodGet,
+			"/workspaces/"+typeid.WorkspaceID(w).String()+"/authorized-apps"+query, nil)
+		req.Header.Set("Authorization", "Bearer session-"+as.String())
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		var got []WorkspaceAuthorizedApp
+		_ = json.Unmarshal(rec.Body.Bytes(), &got)
+		out := map[uuid.UUID][]string{}
+		for _, a := range got {
+			out[a.Member.ID.UUID()] = a.Resources
+		}
+		return rec.Code, out
+	}
+	for _, tc := range []struct {
+		name  string
+		as, w uuid.UUID
+		query string
+		want  map[uuid.UUID][]string
+	}{
+		{"acme's, every one", admin, acme, "", map[uuid.UUID][]string{alice: {"mcp"}, bob: {"api"}, dave: {}}},
+		{"acme's agents", admin, acme, "?resource=mcp", map[uuid.UUID][]string{alice: {"mcp"}}},
+		{"acme's through the API", admin, acme, "?resource=api", map[uuid.UUID][]string{bob: {"api"}}},
+		{"globex's agents", globexOwner, globex, "?resource=mcp", map[uuid.UUID][]string{carol: {"mcp"}}},
+		{"globex's through the API", globexOwner, globex, "?resource=api", map[uuid.UUID][]string{}},
+	} {
+		code, got := list(tc.as, tc.w, tc.query)
+		if code != http.StatusOK || len(got) != len(tc.want) {
+			t.Errorf("%s: %d %v, want %v", tc.name, code, got, tc.want)
+			continue
+		}
+		for who, servers := range tc.want {
+			if s, ok := got[who]; !ok || !slices.Equal(s, servers) {
+				t.Errorf("%s: %v's are %v (listed %v), want %v", tc.name, who, s, ok, servers)
+			}
+		}
+	}
+	if code, _ := list(globexOwner, acme, "?resource=mcp"); code != http.StatusNotFound {
+		t.Errorf("globex's owner listing acme's agents: %d, want 404", code)
+	}
+	if code, _ := list(admin, acme, "?resource=sudo"); code != http.StatusUnprocessableEntity {
+		t.Errorf("an unknown server: %d, want 422", code)
+	}
+}

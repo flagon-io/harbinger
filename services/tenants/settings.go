@@ -17,6 +17,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/httpapi"
 	"github.com/flagon-io/harbinger/internal/securitylog"
 	"github.com/flagon-io/harbinger/internal/typeid"
+	tenantsclient "github.com/flagon-io/harbinger/services/tenants/client"
 	"github.com/flagon-io/harbinger/services/tenants/internal/store"
 )
 
@@ -148,6 +149,11 @@ func (s *Service) updateWorkspace(ctx context.Context, in *updateWorkspaceInput)
 				return err
 			}
 		}
+		if after.Name != before.Name || after.Slug != before.Slug {
+			if err := s.workspaceEvent(ctx, tx, tenantsclient.WorkspaceUpdated, after); err != nil {
+				return err
+			}
+		}
 		if after.Name != before.Name {
 			return record(ctx, tx, m.Workspace, securitylog.Event{Action: securitylog.WorkspaceRenamed, User: user})
 		}
@@ -161,7 +167,8 @@ func (s *Service) updateWorkspace(ctx context.Context, in *updateWorkspaceInput)
 	}
 	return &workspaceOutput{Body: Workspace{ID: typeid.WorkspaceID(after.ID), Slug: after.Slug, Name: after.Name, Role: m.Role,
 		CreatedAt: after.CreatedAt.UTC(), Plan: s.planOf(after.Plan, after.PlanStatus, after.Complimentary),
-		SSORequired: after.SsoRequired, MaxTokenLifetimeDays: lifetimeDaysOf(after.MaxTokenLifetime)}}, nil
+		SSORequired: after.SsoRequired, MaxTokenLifetimeDays: lifetimeDaysOf(after.MaxTokenLifetime),
+		SampleData: after.SampleData}}, nil
 }
 
 func (s *Service) deleteWorkspace(ctx context.Context, in *deleteWorkspaceInput) (*struct{}, error) {

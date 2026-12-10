@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/flagon-io/harbinger/internal/database"
+	"github.com/flagon-io/harbinger/internal/events"
 	"github.com/flagon-io/harbinger/internal/export"
 	"github.com/flagon-io/harbinger/internal/jobs"
 	"github.com/flagon-io/harbinger/internal/mail"
@@ -60,10 +61,11 @@ const (
 // queue is the service's jobs, in its own schema.
 var queue = jobs.NewQueue(Name)
 
-// Components implements service.Components: its job queue's, its outbox's and its import ledger's tables, in its
-// schema.
+// Components implements service.Components: its job queue's, its outbox's, its import ledger's and its event log's
+// tables, in its schema.
 func (s *Service) Components() []migrate.Source {
-	return []migrate.Source{jobs.Migrations(Name), outbox.Migrations(Name), export.LedgerMigrations(Name)}
+	return []migrate.Source{jobs.Migrations(Name), outbox.Migrations(Name), export.LedgerMigrations(Name),
+		events.Migrations(Name)}
 }
 
 // Background implements service.Background: its job runner, paced to its database, checking verified domains again
@@ -76,11 +78,12 @@ func (s *Service) Background(ctx context.Context) error {
 		jobs.Kind{Name: resealKind, Handler: s.resealJob, Lease: time.Minute},
 		jobs.Kind{Name: retentionKind, Handler: s.retentionJob, Concurrency: 2, Lease: time.Minute})
 	var wg sync.WaitGroup
-	var sweepErr error
+	var sweepErr, relayErr error
 	wg.Go(func() { sweepErr = s.box.Run(ctx) })
+	wg.Go(func() { relayErr = s.events.Run(ctx) })
 	err := r.Run(ctx)
 	wg.Wait()
-	return errors.Join(err, sweepErr)
+	return errors.Join(err, sweepErr, relayErr)
 }
 
 // domainJob is a check's payload: IDs alone.

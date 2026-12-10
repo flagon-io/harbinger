@@ -265,9 +265,12 @@ SELECT set_config('app.member_ids', @member_ids::text, true);
 
 -- name: WorkspaceAuthorizedApps :many
 -- The live grants reaching the transaction's workspace (database.InTenant, SetMembers first): by its row, or to every
--- workspace of a member's. By app name, then app, then grant, so an app's grants are together, a page at a time.
+-- workspace of a member's. Each with the resources its tokens were ever issued for (api, mcp), and, given one, only
+-- those issued for it. By app name, then app, then grant, so an app's grants are together, a page at a time.
 SELECT g.id, g.user_id, g.scopes, g.workspace_mode, g.created_at, g.last_used_at, c.client_id, a.id AS app_id,
-       a.name, a.verified, a.source, lower(a.name)::text AS sort_name
+       a.name, a.verified, a.source, lower(a.name)::text AS sort_name,
+       ARRAY(SELECT DISTINCT f.resource FROM apps.token_families f WHERE f.authorization_id = g.id
+             ORDER BY f.resource)::text[] AS resources
 FROM apps.authorizations g
 JOIN apps.clients c ON c.id = g.client_id
 JOIN apps.apps a ON a.id = c.app_id
@@ -275,6 +278,9 @@ WHERE g.revoked_at IS NULL
   AND (EXISTS (SELECT 1 FROM apps.authorization_workspaces w
                WHERE w.authorization_id = g.id AND w.tenant_id = apps.current_tenant())
        OR (g.workspace_mode = 'all' AND g.user_id = ANY (apps.current_members())))
+  AND (sqlc.narg(resource)::text IS NULL
+       OR EXISTS (SELECT 1 FROM apps.token_families f
+                  WHERE f.authorization_id = g.id AND f.resource = sqlc.narg(resource)::text))
   AND (sqlc.narg(after_id)::uuid IS NULL
        OR (lower(a.name), a.id, g.id) > (sqlc.narg(after_name)::text, sqlc.narg(after_app_id)::uuid,
                                         sqlc.narg(after_id)::uuid))
@@ -575,8 +581,12 @@ SET status = 'approved', decided_by = @decided_by, decided_at = now(), updated_a
 WHERE app_id = @app_id AND kind = 'install' AND status = 'pending';
 
 -- name: AppInstallations :many
--- As the app (asApp): every installation of it, in whichever workspace.
-SELECT tenant_id, id, app_version_id, scopes, events FROM apps.installations ORDER BY tenant_id, id;
+-- As the app (asApp): every installation of it not at this version, in whichever workspace, with the version it's at.
+SELECT i.tenant_id, i.id, i.app_version_id, v.version, i.scopes, i.events, i.installed_by
+FROM apps.installations i
+JOIN apps.app_versions v ON v.id = i.app_version_id
+WHERE i.app_version_id <> @app_version_id
+ORDER BY i.tenant_id, i.id;
 
 -- name: RequestUpgrade :exec
 -- In the installation's tenant, as its app: a newer version asking for more, replacing an older one's request.

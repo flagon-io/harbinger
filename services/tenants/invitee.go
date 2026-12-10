@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/flagon-io/harbinger/internal/auth"
+	tenantsclient "github.com/flagon-io/harbinger/services/tenants/client"
 
 	"github.com/flagon-io/harbinger/internal/database"
 	"github.com/flagon-io/harbinger/internal/httpapi"
@@ -179,6 +180,9 @@ func (s *Service) acceptInvitation(ctx context.Context, in *myInvitationInput) (
 			if err := q.AddMember(ctx, store.AddMemberParams{UserID: user, Role: inv.Role}); err != nil {
 				return err
 			}
+			if err := s.memberAdded(ctx, tx, user, inv.Role, tenantsclient.ViaInvitation); err != nil {
+				return err
+			}
 		} else {
 			return err
 		}
@@ -202,7 +206,7 @@ func (s *Service) acceptInvitation(ctx context.Context, in *myInvitationInput) (
 	return &workspaceOutput{Location: "/workspaces/" + typeid.WorkspaceID(w.ID).String(), Body: Workspace{ID: typeid.WorkspaceID(w.ID),
 		Slug: w.Slug, Name: w.Name, Role: auth.Role(role), CreatedAt: w.CreatedAt.UTC(),
 		Plan: s.planOf(w.Plan, w.PlanStatus, w.Complimentary), SSORequired: w.SsoRequired,
-		MaxTokenLifetimeDays: lifetimeDaysOf(w.MaxTokenLifetime)}}, nil
+		MaxTokenLifetimeDays: lifetimeDaysOf(w.MaxTokenLifetime), SampleData: w.SampleData}}, nil
 }
 
 func (s *Service) declineInvitation(ctx context.Context, in *myInvitationInput) (*struct{}, error) {

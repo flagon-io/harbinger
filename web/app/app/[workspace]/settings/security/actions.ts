@@ -4,15 +4,11 @@ import { refresh } from "next/cache";
 
 import { type ActionResult, failure } from "@/app/(account)/settings/_settings/action-result";
 import { api, type SSOConnection } from "@/lib/api";
-import type { SCIMTest } from "@/lib/connection-checks";
-import { isSCIMTokenId, type NewSCIMToken, scimTestsPath, scimTokensPath } from "@/lib/directory-sync";
-import { IDEMPOTENCY_FIELD, idempotencyHeader } from "@/lib/forms";
 import { isSlug, ssoSettingsBody } from "@/lib/sso";
 import { startSSO } from "@/lib/sso-start";
 
 // A workspace's single sign-on's changes, for its owners: saving its provider's settings, testing them, requiring it
-// or not, making new recovery codes, and removing it; and directory sync's tokens, made and revoked, and its test. The
-// page is drawn again from the API once something changes.
+// or not, making new recovery codes, and removing it. The page is drawn again from the API once something changes.
 // Requiring it and new codes need a recent sign-in (stepUp, to confirm it's you and try again); their codes are
 // answered for the page to show once, and nothing here keeps or logs them.
 
@@ -84,41 +80,6 @@ export async function makeRecoveryCodes(workspaceId: string): Promise<CodesResul
   return { ok: true, codes: res.data.codes };
 }
 
-/** A directory sync token made, the token itself in it this once; or what went wrong. */
-export type CreateSCIMTokenResult = { ok: true; token: NewSCIMToken } | (ActionResult & { ok: false });
-
-/**
- * Makes a directory sync token (POST /workspaces/{id}/scim-tokens), with an Idempotency-Key, so a retry never makes
- * two. It needs a recent sign-in (stepUp, to confirm it's you and try again). The answer carries the token, for the
- * page to show once; nothing here keeps or logs it.
- */
-export async function createSCIMToken(workspaceId: string, form: FormData): Promise<CreateSCIMTokenResult> {
-  const name = String(form.get("name") ?? "").trim();
-  const res = await api<NewSCIMToken>(
-    "POST",
-    scimTokensPath(workspaceId),
-    { name },
-    idempotencyHeader(form.get(IDEMPOTENCY_FIELD)),
-  );
-  if (!res.ok) {
-    return failure(res);
-  }
-  return { ok: true, token: res.data };
-}
-
-/** Revokes a directory sync token: from the next request on, the provider sending it is refused. */
-export async function revokeSCIMToken(workspaceId: string, id: string): Promise<ActionResult> {
-  if (!isSCIMTokenId(id)) {
-    return { ok: false, message: "There's no such token." };
-  }
-  const res = await api("DELETE", scimTokensPath(workspaceId, id));
-  if (!res.ok) {
-    return failure(res);
-  }
-  refresh();
-  return { ok: true };
-}
-
 /** Removes single sign-on: no longer required, members sign in as they otherwise do, and every recovery code goes. */
 export async function removeConnection(workspaceId: string): Promise<ActionResult> {
   const res = await api("DELETE", connection(workspaceId));
@@ -127,19 +88,4 @@ export async function removeConnection(workspaceId: string): Promise<ActionResul
   }
   refresh();
   return { ok: true };
-}
-
-export type SCIMTestResult = { ok: true; test: SCIMTest } | (ActionResult & { ok: false });
-
-/**
- * Tests directory sync: the API calls the workspace's own SCIM endpoint as its provider would, and answers each step.
- * The test's requests join the recent activity, so the page is drawn again.
- */
-export async function testDirectorySync(workspaceId: string): Promise<SCIMTestResult> {
-  const res = await api<SCIMTest>("POST", scimTestsPath(workspaceId));
-  if (!res.ok) {
-    return failure(res);
-  }
-  refresh();
-  return { ok: true, test: res.data };
 }

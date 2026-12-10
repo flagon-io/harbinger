@@ -48,6 +48,9 @@ type Account struct {
 	Password string
 	// Memberships are the workspaces they're in, with their role in each: none for someone brand new.
 	Memberships []Membership
+	// Sample is a made-up person in the demo (DemoPeople): no password, an address on example.com, where mail reaches
+	// nobody, so nobody signs in as them; they're only seen in their workspace.
+	Sample bool
 }
 
 // Workspace is one seeded workspace, its ID and slug fixed.
@@ -61,6 +64,8 @@ type Workspace struct {
 	// Complimentary is the operator's grant it has (billing's override), or none: what an install's operators give a
 	// workspace they don't bill, as Flagon gives Harbinger's own.
 	Complimentary entitlements.Grant
+	// SampleData marks a workspace of made-up records (Demo), which the app labels "Sample data".
+	SampleData bool
 }
 
 // Membership is a seeded person's place in a seeded workspace.
@@ -129,14 +134,14 @@ var (
 		},
 	}
 	// Avery owns Harbinger's own workspace, which publishes Harbinger's apps: building and listing them as their
-	// publisher does.
+	// publisher does. Avery owns the demo too (Demo), keeping it for walkthroughs.
 	Avery = Account{
 		ID:          typeid.UserID(uuid.MustParse("019b0000-5eed-7000-8000-000000000005")),
 		Name:        "Avery Brooks",
 		Kind:        "Publishes Harbinger's apps",
 		Email:       "avery@harbinger.test",
 		Password:    "avery-seeded-harbinger",
-		Memberships: []Membership{{Workspace: Harbinger, Role: auth.RoleOwner}},
+		Memberships: []Membership{{Workspace: Harbinger, Role: auth.RoleOwner}, {Workspace: Demo, Role: auth.RoleOwner}},
 	}
 	// Drew owns a developer's workspace, which made an app other workspaces install: what a publisher who isn't
 	// Harbinger sees of their app.
