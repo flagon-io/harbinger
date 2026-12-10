@@ -117,9 +117,14 @@ Each part keeps an **import ledger** in its own schema (`export.LedgerMigrations
 
 An import's progress (the kind and the row) is written in the same transaction as each page's results. A phase run
 again, because its machine stopped or a part failed, picks up at the page where it stopped. Anything it sends twice is
-answered from the ledger. Where a row has no record of its own, an importer matches a natural key before it creates
-anything: a team by its slug, a webhook by its URL. A restored archive updates the objects it finds instead of
-duplicating them.
+answered from the ledger. Where a row has no record of its own, an importer looks for the row's own ID in the
+workspace, then matches a natural key, before it creates anything: a team by its slug, a webhook by its URL. A
+restored archive updates the objects it finds instead of duplicating them.
+
+An importer creates through the same writes the API's creates use, as a client that works offline does
+([client IDs](architecture.md#requests)): each row it creates keeps its ID from the archive, since an ID is unique only in
+its workspace, so links to it from outside still find it. An export holds each record's `version`, and an import
+makes it afresh: the workspace's records count their own changes.
 
 ### What comes through today
 

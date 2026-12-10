@@ -35,7 +35,7 @@ func (s *Service) imports() map[string]kindImport {
 			"them, and once they've joined, import again to put them in their teams."}},
 		"invitations": {info: export.ImportInfo{Note: "Invitations are sent again from the workspace, so each " +
 			"person gets one from it."}},
-		"teams": {info: export.ImportInfo{Imported: true, Fresh: []string{"id", "created_at"}, Note: "A team the " +
+		"teams": {info: export.ImportInfo{Imported: true, Fresh: []string{"id", "created_at", "version"}, Note: "A team the " +
 			"workspace has by the same slug is updated, not made again."},
 			importer: &export.Importer{Source: sourceField("id"), Apply: importTeam, Revert: revertTeam}},
 		"team_members": {info: export.ImportInfo{Imported: true, Fresh: []string{"added_at"}, Note: "Only people " +
@@ -180,6 +180,19 @@ func importTeam(ctx context.Context, tx pgx.Tx, row export.Row) (export.Result, 
 		}
 		found = err == nil
 	}
+	// The team keeps its ID where it can, as a client that names what it creates does: one the workspace has
+	// already is the same team, imported before or never gone.
+	var keep *uuid.UUID
+	if source, err := typeid.Parse[typeid.TeamID](row.Source); !found && err == nil && typeid.IsV7(source) {
+		id := source.UUID()
+		have, err = q.ImportTeamByID(ctx, id)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return export.Result{}, err
+		}
+		if found = err == nil; !found {
+			keep = &id
+		}
+	}
 	if !found {
 		bySlug, err := q.ImportTeamBySlug(ctx, in.Slug)
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
@@ -188,19 +201,17 @@ func importTeam(ctx context.Context, tx pgx.Tx, row export.Row) (export.Result, 
 		have, found = store.ImportTeamByIDRow(bySlug), err == nil
 	}
 	if !found {
-		id := uuid.NewV7()
-		res := export.Result{Outcome: export.Create, Target: id.String()}
+		if keep == nil {
+			id := uuid.NewV7()
+			keep = &id
+		}
+		res := export.Result{Outcome: export.Create, Target: keep.String()}
 		if row.DryRun {
 			return res, nil
 		}
-		team, err := q.CreateTeam(ctx, store.CreateTeamParams{Slug: in.Slug, Name: in.Name,
-			Description: in.Description})
-		if err != nil {
-			return export.Result{}, err
-		}
-		res.Target = team.ID.String()
-		return res, record(ctx, tx, row.Workspace, securitylog.Event{Action: securitylog.TeamCreated,
-			User: row.Actor, Subjects: map[string]uuid.UUID{"team_id": team.ID}})
+		_, err := createTeam(ctx, tx, row.Workspace, row.Actor, store.CreateTeamParams{ID: keep, Slug: in.Slug,
+			Name: in.Name, Description: in.Description})
+		return res, err
 	}
 	before := importedTeam{Slug: have.Slug, Name: have.Name, Description: have.Description}
 	diff := map[string]export.Diff{}

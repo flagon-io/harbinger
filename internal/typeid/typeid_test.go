@@ -81,6 +81,21 @@ func TestSpecInvalid(t *testing.T) {
 }
 
 // Any UUID survives the round trip through an ID's text, and its text is what the pattern matches.
+func TestIsV7(t *testing.T) {
+	t.Parallel()
+	for range 100 {
+		if !IsV7(UserID(uuid.NewV7())) {
+			t.Fatal("a UUIDv7 isn't one")
+		}
+		if IsV7(UserID(uuid.NewV4())) {
+			t.Fatal("a UUIDv4 is a v7")
+		}
+	}
+	if IsV7(UserID(uuid.Nil())) || IsV7(UserID(uuid.Max())) {
+		t.Error("the nil or max UUID is a v7")
+	}
+}
+
 func TestRoundTrip(t *testing.T) {
 	t.Parallel()
 	pattern := regexp.MustCompile(Pattern("user"))

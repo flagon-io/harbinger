@@ -1,0 +1,14 @@
+-- A webhook's version: 1 as it's made, and one more with each change to it, so a client that worked offline knows
+-- whether the webhook it changed is still the one it read, and an export says which of its versions it holds.
+-- Existing webhooks start at 1.
+--
+-- A webhook's ID is unique in its workspace, as every other tenant-owned row's is, rather than across them: a client
+-- may name the ID of what it creates (offline, or an import keeping its source's), and an ID another workspace holds
+-- is then no concern of this one's, and never told. The workspace and ID's unique index, which deliveries and secrets
+-- already reference, becomes the primary key.
+
+-- +goose Up
+ALTER TABLE webhooks.endpoints ADD COLUMN version bigint NOT NULL DEFAULT 1,
+  ADD CONSTRAINT endpoints_version_check CHECK (version >= 1);
+ALTER TABLE webhooks.endpoints DROP CONSTRAINT endpoints_pkey;
+ALTER TABLE webhooks.endpoints ADD CONSTRAINT endpoints_pkey PRIMARY KEY USING INDEX endpoints_tenant_id_id_key;

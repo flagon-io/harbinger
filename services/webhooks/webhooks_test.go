@@ -704,6 +704,46 @@ func TestCreateRetried(t *testing.T) {
 	}
 }
 
+// A client that works offline names the webhook it adds: sent again, the same ID is the same webhook, answered as it
+// is with 200 and without its secret, never a second. The ID is the workspace's own: another workspace may add a
+// webhook with it, unaware of the first. An ID that isn't a UUIDv7's is refused. Each change is its next version.
+func TestCreateWithItsID(t *testing.T) {
+	t.Parallel()
+	acme, globex := databasetest.NewTenant(), databasetest.NewTenant()
+	a := newAPI(t, acme, globex)
+	id := typeid.WebhookID(uuid.NewV7())
+	body := `{"id":"` + id.String() + `","url":"https://hooks.example.com/in","active":false}`
+	made := a.create(acme, body)
+	if made.ID != id || made.Version != 1 || made.Secret == "" {
+		t.Fatalf("added: %+v, want %s at version 1, with its secret", made, id)
+	}
+	rec := a.do(acme, auth.RoleAdmin, http.MethodPost, "/webhooks", body)
+	var again created
+	decode(t, rec, &again)
+	if rec.Code != http.StatusOK || again.ID != id || again.Secret != "" || again.SecretHint != made.SecretHint {
+		t.Errorf("sent again: %d %s, want 200 and the webhook as it is, without its secret", rec.Code, rec.Body)
+	}
+	var list []webhooks.Webhook
+	decode(t, a.do(acme, auth.RoleAdmin, http.MethodGet, "/webhooks", ""), &list)
+	if len(list) != 1 {
+		t.Errorf("Acme's webhooks: %d, want 1", len(list))
+	}
+	if theirs := a.create(globex, body); theirs.ID != id || theirs.Secret == made.Secret {
+		t.Errorf("Globex's webhook with the same ID: %+v", theirs)
+	}
+	rec = a.do(acme, auth.RoleAdmin, http.MethodPatch, "/webhooks/"+id.String(), `{"description":"Sync"}`)
+	var changed webhooks.Webhook
+	decode(t, rec, &changed)
+	if rec.Code != http.StatusOK || changed.Version != 2 {
+		t.Errorf("changed: %d %s, want version 2", rec.Code, rec.Body)
+	}
+	rec = a.do(acme, auth.RoleAdmin, http.MethodPost, "/webhooks",
+		`{"id":"`+typeid.WebhookID(uuid.NewV4()).String()+`","url":"https://hooks.example.com/v4"}`)
+	if rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), `"errors":{"id":`) {
+		t.Errorf("a UUIDv4's ID: %d %s, want 422 on id", rec.Code, rec.Body)
+	}
+}
+
 // Two runners at once, as on two API machines, never send one delivery twice: each claims what the other hasn't.
 func TestRunnersShareTheWork(t *testing.T) {
 	t.Parallel()

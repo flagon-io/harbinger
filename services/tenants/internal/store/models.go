@@ -168,6 +168,7 @@ type TenantsTeam struct {
 	Name        string
 	Description *string
 	CreatedAt   time.Time
+	Version     int64
 }
 
 type TenantsTeamMember struct {

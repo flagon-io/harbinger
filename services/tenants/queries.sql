@@ -47,7 +47,7 @@ SELECT (SELECT count(*) FROM tenants.memberships m WHERE m.tenant_id = tenants.c
         WHERE i.tenant_id = tenants.current_tenant() AND i.expires_at > now())::bigint AS invitations;
 
 -- name: AddMember :exec
--- Into the transaction's workspace.
+-- Into the transaction's workspace, with the ID given, or a new one: a client may name what it creates.
 INSERT INTO tenants.memberships (user_id, role) VALUES (@user_id, @role);
 
 -- name: MemberWorkspaces :many
@@ -428,7 +428,7 @@ RETURNING *;
 -- The transaction's workspace's teams (teams.go), by name, a page at a time (keyset, by the (lower(name), id) it
 -- returns as sort_name), each with how many are in it and the caller's role in it (null: not in it). Given slugs, only
 -- those; given a query, only those whose name or slug contains it, however it's cased.
-SELECT t.id, t.slug, t.name, t.description, t.created_at, lower(t.name)::text AS sort_name,
+SELECT t.id, t.slug, t.name, t.description, t.created_at, t.version, lower(t.name)::text AS sort_name,
        (SELECT count(*) FROM tenants.team_members c
         WHERE c.tenant_id = t.tenant_id AND c.team_id = t.id)::bigint AS member_count,
        me.role AS caller_role
@@ -445,7 +445,7 @@ LIMIT @row_limit;
 
 -- name: Team :one
 -- One of the transaction's workspace's teams, by its ID, as Teams shows it.
-SELECT t.id, t.slug, t.name, t.description, t.created_at,
+SELECT t.id, t.slug, t.name, t.description, t.created_at, t.version,
        (SELECT count(*) FROM tenants.team_members c
         WHERE c.tenant_id = t.tenant_id AND c.team_id = t.id)::bigint AS member_count,
        me.role AS caller_role
@@ -454,16 +454,18 @@ LEFT JOIN tenants.team_members me ON me.tenant_id = t.tenant_id AND me.team_id =
 WHERE t.tenant_id = tenants.current_tenant() AND t.id = @id;
 
 -- name: CreateTeam :one
--- Into the transaction's workspace.
-INSERT INTO tenants.teams (slug, name, description) VALUES (@slug, @name, sqlc.narg(description))
+-- Into the transaction's workspace, with the ID given, or a new one: a client may name what it creates.
+INSERT INTO tenants.teams (id, slug, name, description)
+VALUES (coalesce(sqlc.narg(id)::uuid, uuidv7()), @slug, @name, sqlc.narg(description))
 RETURNING *;
 
 -- name: UpdateTeam :one
 -- A team's new name, slug or description, each left as it is when not given; set_description says whether
--- description is given, null removing it.
+-- description is given, null removing it. Each change is the team's next version.
 UPDATE tenants.teams
 SET name = coalesce(sqlc.narg(name), name), slug = coalesce(sqlc.narg(slug), slug),
-    description = CASE WHEN @set_description::boolean THEN sqlc.narg(description) ELSE description END
+    description = CASE WHEN @set_description::boolean THEN sqlc.narg(description) ELSE description END,
+    version = version + 1
 WHERE tenant_id = tenants.current_tenant() AND id = @id
 RETURNING *;
 
@@ -900,7 +902,7 @@ ORDER BY id
 LIMIT @row_limit;
 
 -- name: ExportTeams :many
-SELECT id, slug, name, description, created_at FROM tenants.teams
+SELECT id, slug, name, description, created_at, version FROM tenants.teams
 WHERE tenant_id = tenants.current_tenant() AND (sqlc.narg(after)::uuid IS NULL OR id > sqlc.narg(after)::uuid)
 ORDER BY id
 LIMIT @row_limit;

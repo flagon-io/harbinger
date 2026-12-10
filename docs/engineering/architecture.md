@@ -466,6 +466,16 @@ A large or regulated tenant can then have a database of its own, and tenants can
   made by its own migration: the claim must be in the write's transaction, and a service's writes are in its own
   schema, wherever it runs. Where the writes are a tenant's, so are the keys' rows, under row-level security
   (`services/example`); where they belong to no tenant yet (a sign-up, a new workspace), they have no `tenant_id`.
+- **Client IDs.** A client that works offline makes what it creates before the API hears of it, so it names the ID
+  itself: a POST that creates a workspace's record takes an optional `id`, a TypeID of the record's type over a
+  UUIDv7 the client made (any other is 422). The ID is unique in its workspace, never across them (the table's primary
+  key leads with `tenant_id`), so another workspace holding the same one is never a conflict, and never told. Sent
+  again, the same `id` is a retry, however long after: 200 with the record as it is, never a second one, and never
+  its secret again where it has one. An import creates through the same writes, keeping each row's ID where the
+  workspace hasn't one already ([import and export](import-and-export.md)). Teams and webhooks take one today.
+- **Versions.** A workspace's record has a `version`, 1 as it's made and one more with each change, in its responses
+  and its export, so a client that changed it offline can tell whether it's still the record it read. `If-Match` on
+  the version comes with the first resource more than one person changes at once.
 - **Lists.** Paginated by cursor ([`internal/httpapi/pagination.go`](../../internal/httpapi/pagination.go)): `limit` (25
   by default, 100 at most, past which is 422, never a silent clamp) and an opaque `cursor`, the body the bare array,
   and the next page's URL in `Link` (`rel="next"`), absent on the last. A cursor holds the last item's sort key, so

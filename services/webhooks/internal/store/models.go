@@ -50,6 +50,7 @@ type WebhooksEndpoint struct {
 	CreatedBy   *uuid.UUID
 	CreatedAt   time.Time
 	UpdatedAt   time.Time
+	Version     int64
 }
 
 type WebhooksIdempotencyKey struct {
