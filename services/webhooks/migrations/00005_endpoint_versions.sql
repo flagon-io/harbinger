@@ -15,3 +15,15 @@ ALTER TABLE webhooks.endpoints ADD COLUMN version integer NOT NULL DEFAULT 1,
   ADD CONSTRAINT endpoints_version_check CHECK (version >= 1);
 ALTER TABLE webhooks.endpoints DROP CONSTRAINT endpoints_pkey;
 ALTER TABLE webhooks.endpoints ADD CONSTRAINT endpoints_pkey PRIMARY KEY USING INDEX endpoints_tenant_id_id_key;
+
+-- +goose Down
+ALTER TABLE webhooks.secrets DROP CONSTRAINT secrets_endpoint_fkey;
+ALTER TABLE webhooks.deliveries DROP CONSTRAINT deliveries_endpoint_fkey;
+ALTER TABLE webhooks.endpoints DROP CONSTRAINT endpoints_pkey;
+ALTER TABLE webhooks.endpoints ADD CONSTRAINT endpoints_pkey PRIMARY KEY (id);
+CREATE UNIQUE INDEX endpoints_tenant_id_id_key ON webhooks.endpoints (tenant_id, id);
+ALTER TABLE webhooks.secrets ADD CONSTRAINT secrets_endpoint_fkey FOREIGN KEY (tenant_id, endpoint_id)
+  REFERENCES webhooks.endpoints (tenant_id, id) ON DELETE CASCADE;
+ALTER TABLE webhooks.deliveries ADD CONSTRAINT deliveries_endpoint_fkey FOREIGN KEY (tenant_id, endpoint_id)
+  REFERENCES webhooks.endpoints (tenant_id, id) ON DELETE CASCADE;
+ALTER TABLE webhooks.endpoints DROP COLUMN create_digest, DROP COLUMN version;

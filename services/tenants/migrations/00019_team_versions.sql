@@ -8,3 +8,6 @@
 ALTER TABLE tenants.teams ADD COLUMN version integer NOT NULL DEFAULT 1,
   ADD COLUMN create_digest bytea,
   ADD CONSTRAINT teams_version_check CHECK (version >= 1);
+
+-- +goose Down
+ALTER TABLE tenants.teams DROP COLUMN create_digest, DROP COLUMN version;
