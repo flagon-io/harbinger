@@ -173,6 +173,8 @@ export default defineConfig({
     { name: "cards", testMatch: /cards\.spec\.ts/, dependencies: ["sign-in"] },
     // Not accessibility either: what analytics store on the device, and Global Privacy Control (privacy.spec.ts).
     { name: "privacy", testMatch: /privacy\.spec\.ts/, dependencies: ["sign-in"] },
+    // Nor this: a proxy's rewrite to an app's own page is served in the same request (rewrites.spec.ts).
+    { name: "rewrites", testMatch: /rewrites\.spec\.ts/, dependencies: ["sign-in"] },
   ].filter((p) => p.name === "sign-in" || !part || (part === "scan") === (p.name === "scan")),
   // Never a server this run didn't start: one already on a port is another run's, perhaps another checkout's, on its
   // own database, and gone when that run ends. Playwright stops at once, saying the port is in use, as freshdb does

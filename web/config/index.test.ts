@@ -12,6 +12,7 @@ import {
   loadEnvironment,
   localUrls,
   originSetting,
+  ownUrl,
   localizeText,
   localizeUrl,
   preferenceCookie,
@@ -649,6 +650,26 @@ function directives(policy: string): Map<string, string[]> {
     }),
   );
 }
+
+test("a rewrite or redirect to the server's own page stays on the origin the request came in on", () => {
+  // A loopback host as the server took it, never written as localhost: on another origin, Next would proxy the
+  // rewrite over HTTP rather than serve it in the same request.
+  for (const origin of [
+    "http://127.0.0.1:13783",
+    "http://0.0.0.0:3000",
+    "http://[::1]:3000",
+    "https://app.example.com",
+  ]) {
+    const url = ownUrl("/_not-found", { url: `${origin}/no-such-workspace?tab=1` });
+    assert.equal(url.origin, new URL(origin).origin);
+    assert.equal(url.pathname, "/_not-found");
+    assert.equal(url.search, "", "the request's query isn't carried to another page");
+  }
+  assert.equal(
+    ownUrl("/acme/members?x=1", { url: "http://127.0.0.1:13783/acme/settings/members" }).href,
+    "http://127.0.0.1:13783/acme/members?x=1",
+  );
+});
 
 test("every response gets a nonce of its own", () => {
   const nonces = new Set(Array.from({ length: 100 }, createNonce));
