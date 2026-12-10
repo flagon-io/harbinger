@@ -55,6 +55,8 @@ type (
 	item          struct{}
 	resource      struct{}
 	booking       struct{}
+	job           struct{}
+	jobLine       struct{}
 )
 
 func (user) prefix() string          { return "user" }
@@ -106,6 +108,8 @@ func (legalHold) prefix() string     { return "hold" }
 func (item) prefix() string          { return "item" }
 func (resource) prefix() string      { return "resource" }
 func (booking) prefix() string       { return "booking" }
+func (job) prefix() string           { return "job" }
+func (jobLine) prefix() string       { return "jobline" }
 
 // The ID types, one for each kind.
 type (
@@ -207,6 +211,10 @@ type (
 	ResourceID = ID[resource]
 	// BookingID is an ID starting booking_.
 	BookingID = ID[booking]
+	// JobID is an ID starting job_.
+	JobID = ID[job]
+	// JobLineID is an ID starting jobline_.
+	JobLineID = ID[jobLine]
 )
 
 // Type is a type of ID: its prefix, and what it identifies.
@@ -266,4 +274,6 @@ var Types = []Type{
 	{"item", "An item in a workspace's catalog: a service it performs or a product it supplies."},
 	{"resource", "Something a workspace books: a member, such as a technician, or equipment or a room."},
 	{"booking", "Time booked on a resource, from a local start to a local end in a zone."},
+	{"job", "A job: work done for a customer at one of its places, priced from the catalog."},
+	{"jobline", "One line of a job: an item from the catalog, its quantity and the price it had."},
 }
