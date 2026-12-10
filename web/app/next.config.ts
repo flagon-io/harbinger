@@ -13,6 +13,11 @@ const nextConfig: NextConfig = {
   // long way, to a path PostHog doesn't name, so it's off, and the proxy redirects every other path instead
   // (trailingSlashRedirect in @harbinger/config/analytics).
   skipTrailingSlashRedirect: true,
+  // The proxy is handed the address as the server took it (request.url), so a rewrite to one of the app's own pages
+  // is on the server's own origin, and Next serves it in the same request (ownUrl in @harbinger/config). Next's tidied
+  // copy writes a loopback host as localhost: on a server listening at 127.0.0.1 (HOSTNAME, --hostname), a rewrite
+  // built on it names another origin, which Next proxies to over HTTP, a second request that can fail on its own.
+  skipProxyUrlNormalize: true,
   // Browser source maps, only for a build that uploads them to PostHog and then deletes them (web/config/build.sh):
   // never served.
   productionBrowserSourceMaps: process.env.SOURCE_MAPS === "true",

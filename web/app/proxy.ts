@@ -8,6 +8,7 @@ import {
   createRequestId,
   loadEnvironment,
   nonceHeader,
+  ownUrl,
   requestIdHeader,
   responseHeaders,
   signedInHintCookie,
@@ -56,7 +57,9 @@ import { movedFromSettings, pageLoad, workspaceAt, workspaceThere } from "./lib/
 // visitor's but what describes their body (@harbinger/config/analytics).
 //
 // A page at an address with no workspace of yours answers 404, the app's own not-found page (workspaceGate): asked
-// here, since a page streams its 200 before it knows.
+// here, since a page streams its 200 before it knows. Every rewrite and redirect to the app's own pages is on the
+// origin the request came in on (ownUrl), so Next serves the page in the same request, whatever address the server
+// listens at.
 export default async function proxy(request: NextRequest) {
   const environment = loadEnvironment(process.env);
   const { pathname, search } = request.nextUrl;
@@ -100,17 +103,17 @@ export default async function proxy(request: NextRequest) {
   if (closed) {
     res = NextResponse.redirect(closed, 307);
   } else if (elsewhere) {
-    res = NextResponse.redirect(new URL(elsewhere + search, request.nextUrl), 308);
+    res = NextResponse.redirect(ownUrl(elsewhere + search, request), 308);
   } else {
     const session = request.cookies.get(SESSION_COOKIE)?.value;
     const home = landsHome({ method: request.method, pathname });
     const gate = home ? null : await workspaceGate(request, session);
     if (home) {
-      res = NextResponse.rewrite(new URL(HOME_PATH, request.nextUrl), { request: { headers: forwarded } });
+      res = NextResponse.rewrite(ownUrl(HOME_PATH, request), { request: { headers: forwarded } });
     } else if (gate === "sign-in") {
-      res = NextResponse.redirect(new URL("/login", request.nextUrl), 307);
+      res = NextResponse.redirect(ownUrl("/login", request), 307);
     } else if (gate === "not-found") {
-      res = NextResponse.rewrite(new URL(NOT_FOUND_PATH, request.nextUrl), {
+      res = NextResponse.rewrite(ownUrl(NOT_FOUND_PATH, request), {
         status: 404,
         request: { headers: forwarded },
       });
