@@ -55,6 +55,8 @@ type Service struct {
 	box *outbox.Box
 	// events is its log: what it records, relayed, and read by followers through its client.
 	events *events.Log
+	// purgers are the services that purge each deleted workspace and confirm it (WithPurgers).
+	purgers []string
 	// people is identity's client: who members are, and the addresses a person has verified.
 	people *client.Client
 	// apps is apps' client: told when someone leaves a workspace, so no app grant of theirs reaches it again.

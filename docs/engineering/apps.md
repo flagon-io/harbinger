@@ -285,8 +285,8 @@ network with deadlines and retries.
 Neither imports the other's Go package. The webhooks service learns of installations and their subscriptions from the
 apps service's events, never its tables.
 
-Each service records its own events in its own outbox ([open work](open-work.md#each-services-own-events)); the
-webhooks service only delivers them. Its job queue, `webhooks.jobs`, is its one table without a `tenant_id`: a
+Each service records its own events in its own schema, with the change ([events](events.md#events)); the webhooks
+service follows every service's public events and only delivers them. Its job queue, `webhooks.jobs`, is its one table without a `tenant_id`: a
 delivery's job holds the delivery's ID and its workspace's, so the job runner claims work across workspaces with `FOR
 UPDATE SKIP LOCKED`, then the job reads and writes the delivery itself in its workspace, under row-level security.
 
@@ -891,8 +891,8 @@ scopes}` alternative, and operations that make sense only for a person, which de
   app (`app.app_id`), which their policies let see only that app's rows; each write still happens in its own tenant.
 - **Events and webhooks.** Each event type is registered, like a scope, by the core or an app
   (`<app>.<resource>.<action>`), with its payload's schema and **the scope a subscriber needs**. An installation
-  receives only the manifest's events whose scope it holds. A change writes its event to the outbox in its own
-  transaction. The webhooks service delivers at least once, in no promised order, retrying with backoff, to the app's
+  receives only the manifest's events whose scope it holds. A change records its event in its own transaction
+  ([events](events.md#recording-one)), and the webhooks service, following it, delivers at least once, in no promised order, retrying with backoff, to the app's
   `webhook_url`, through the guarded fetcher. Deliveries are signed in the playbook's Standard Webhooks format:
   `webhook-id`, `webhook-timestamp` and `webhook-signature: v1,<base64 HMAC-SHA256 of id.timestamp.body>`, with a
   `whsec_` secret per endpoint, and two signatures while a secret rotates. An app's endpoint, like a workspace's, is a

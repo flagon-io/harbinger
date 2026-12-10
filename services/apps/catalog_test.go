@@ -21,6 +21,18 @@ func TestJSONIsCurrent(t *testing.T) {
 	}
 }
 
+// The code owners are each app's parts: go generate wrote them from the catalog and the core's.
+func TestCodeOwnersIsCurrent(t *testing.T) {
+	t.Parallel()
+	got, err := os.ReadFile(filepath.Join("..", "..", filepath.FromSlash(CodeOwnersPath)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(bytes.ReplaceAll(got, []byte("\r\n"), []byte("\n")), CodeOwners()) {
+		t.Errorf("%s is out of date: run go generate ./services/apps (make generate)", CodeOwnersPath)
+	}
+}
+
 // The catalog holds together: slugs are unique; every app is in an area, every bundle's app is an app, every activity
 // a bundle answers to is one the interview asks about, and each activity points to a bundle; a bundle's smallest size
 // is a size; each tool kept does the work of apps there are; and the apps the recommendation names are there.
