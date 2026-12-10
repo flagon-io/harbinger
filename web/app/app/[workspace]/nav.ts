@@ -1,6 +1,8 @@
 import {
   BlocksIcon,
   CalendarClockIcon,
+  CalendarRangeIcon,
+  ClipboardListIcon,
   LayoutDashboardIcon,
   type LucideIcon,
   MailPlusIcon,
@@ -35,6 +37,17 @@ export const workspaceGroups: readonly NavGroup<LucideIcon>[] = [
     entries: [
       { id: "catalog", label: "Catalog", icon: PackageIcon, to: { path: "catalog" } },
       { id: "schedule", label: "Schedule", icon: CalendarClockIcon, to: { path: "schedule" } },
+    ],
+  },
+  // The Field service app's own: its jobs, the work done for customers at their places, and its dispatch board, the
+  // technicians' day to put the jobs on. Listed for every workspace for now: the app has no installation of its own
+  // yet to show them only where it's installed.
+  {
+    id: "field-service",
+    label: "Field service",
+    entries: [
+      { id: "jobs", label: "Jobs", icon: ClipboardListIcon, to: { path: "jobs" } },
+      { id: "dispatch", label: "Dispatch", icon: CalendarRangeIcon, to: { path: "dispatch" } },
     ],
   },
   // Who's in the workspace: its members and how they join, then teams of them.
