@@ -125,7 +125,6 @@ a service does once, the way every service does it, and is never deployed.
 
 | Service      | What it owns                                                                                                                                 | State                                 |
 | ------------ | -------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------- |
-| ----------   | -------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------- |
 | `identity`   | Who people are and how they sign in: their addresses, passwords, sessions, codes, tokens and avatars.                                        | Users, sessions, tokens, avatars      |
 | `tenants`    | The control plane: workspaces (tenants), who belongs to each with what role, and each one's plan.                                            | Workspaces, plans                     |
 | `webhooks`   | A workspace's webhooks: its endpoints and their secrets, delivering signed events with retries.                                              | Endpoints, `ping`                     |
