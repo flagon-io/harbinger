@@ -46,19 +46,17 @@ What they cost: an event is three writes (the event outbox, the log, the outbox 
 broker taking the rest; a follower is up to a second behind when the wake-up can't reach it; and a cross-tenant reader
 exists, the [worker](#the-worker-reads-across-workspaces), which only the platform's packages may be.
 
-### The owner's calls
+### Two decisions on cost and risk
 
-Two choices are a judgement on cost and risk rather than engineering, and wait on the owner:
-
-- **The worker reading across workspaces** ([below](#the-worker-reads-across-workspaces)). The relay, the sweeps and
+- **The worker reads across workspaces** ([below](#the-worker-reads-across-workspaces)). The relay, the sweeps and
   the feed read every workspace's rows of a handful of platform tables, which their row-level security allows only to
-  a transaction that declares itself the worker. The recommendation is to allow it, on those tables alone, checked by
-  `harbinger migrate` and the boundaries test. The alternative, a schedule table holding no workspace's data beside
-  every queue, as `webhooks.queue` does today, doubles every write and turns one claim into a claim per workspace.
-- **How long the log is kept** ([retention](#retention-and-the-horizon)). 7 days is the recommendation: it covers a
-  follower down over a long weekend, and a new follower or a rebuild starts from the producer's current state rather
-  than from history. 30 days would let a follower replay a month, at about four times the storage (at the scale
-  [below](#how-far-it-goes), roughly 70 GB against 300 GB). Webhook deliveries keep their own 30 days either way.
+  a transaction that declares itself the worker: on those tables alone, checked by `harbinger migrate` and the
+  boundaries test. A schedule table holding no workspace's data beside every queue would double every write and turn
+  one claim into a claim per workspace.
+- **The log is kept 7 days** ([retention](#retention-and-the-horizon)): it covers a follower down over a long weekend,
+  and a new follower or a rebuild starts from the producer's current state rather than from history. 30 days would
+  cost about four times the storage (at the scale [below](#how-far-it-goes), roughly 70 GB against 300 GB). Webhook
+  deliveries keep their own 30 days either way.
 
 ## How a change's consequences travel
 
@@ -854,9 +852,9 @@ Each is one pull request, with its tests.
 | A broker?                            | No: Postgres alone, a broker behind `Source` later.                                              | Any trigger in [when we revisit](#when-we-revisit).                                              |
 | Push or pull across services?        | Pull, long-polled, after a cursor the follower keeps.                                            | The internal transport streams: then a stream behind `Source`, same guarantees.                  |
 | Order?                               | Per subject by commit, one log order for every follower; nothing across producers or partitions. | A follower needs order across producers: that's one producer's event, or a join in the follower. |
-| How long the log is kept?            | 7 days (the owner's call).                                                                       | Followers rebuild often because they fall behind it, or replay is something people ask for.      |
+| How long the log is kept?            | 7 days.                                                                                          | Followers rebuild often because they fall behind it, or replay is something people ask for.      |
 | Backfill from history or from state? | From state, through the producer's client.                                                       | A follower needs history no producer keeps as state: that's an audit trail, not the log.         |
-| The worker's way across workspaces?  | On the platform tables alone (the owner's call).                                                 | Never cheaply: decide before the first table.                                                    |
+| The worker's way across workspaces?  | On the platform tables alone.                                                                    | Never cheaply: decide before the first table.                                                    |
 | The edge's membership cache?         | 15 seconds at most, evicted by events.                                                           | A removal must take effect at once: then no cache, and the call per request.                     |
 | The security log?                    | Each service's own, read merged through the API.                                                 | The merge's cost shows in its operation's latency, with many more services.                      |
 

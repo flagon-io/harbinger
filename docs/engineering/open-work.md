@@ -64,8 +64,7 @@ Four designs, in this order, each following the page's
 1. **Objects and fields:** the `objects` registry, `internal/fields` and its types, custom fields on any object,
    references and the directory in `records`, numbering.
 2. **The event spine:** designed in [Events and the outbox](events.md): the outbox, the event log and its relay,
-   followers and their cursors, the registry, and [its delivery plan](events.md#delivery-plan), waiting on
-   [its owner's calls](events.md#the-owners-calls). Change events come with objects and fields.
+   followers and their cursors, the registry, and [its delivery plan](events.md#delivery-plan). Change events come with objects and fields.
 3. **Permissions:** module permissions, custom roles and teams, and the object, record and field levels, the record
    level as a Postgres policy.
 4. **The filter language:** its JSON form, its operators by field type, and every list operation taking it.
