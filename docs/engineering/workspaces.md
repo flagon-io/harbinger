@@ -443,7 +443,7 @@ While a workspace waits for its card (Pay as you go, pending), every page of it 
 start, with the way to Billing for its owners. Inviting someone to it is refused, saying the same.
 
 A workspace's own sidebar lists the core's places, the same in every workspace before any app is installed
-(`web/app/app/[workspace]/nav.ts`): Overview and Add apps, the way to the marketplace, listed with Soon until it's built;
+(`web/app/app/[workspace]/nav.ts`): Overview and Marketplace, where its apps are found and installed;
 People (Members, Invitations, Teams); and, at its foot, Settings. What's built links to its page; what isn't is listed
 with Soon, not a link, and read as "coming soon", in the sidebar and in its settings alike. An installed app adds its own group,
 in its own words, between the first group and People.

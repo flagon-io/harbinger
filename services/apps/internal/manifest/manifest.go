@@ -51,7 +51,7 @@ type Manifest struct {
 	// Configuration is what it installs as data, versioned, rather than as code: fields, pipelines, views and the
 	// rest, as a configured app does. An installation records the version it installed.
 	Configuration *Configuration `json:"configuration,omitempty"`
-	// Listing is how Add apps and the onboarding present it, beside its description (its purpose, in a line): who
+	// Listing is how the install screen and the onboarding present it, beside its description (its purpose, in a line): who
 	// it's for, what installing it adds, and the tags that match it to a business.
 	Listing *Listing `json:"listing,omitempty"`
 }

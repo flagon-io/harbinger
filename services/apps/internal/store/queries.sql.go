@@ -477,6 +477,105 @@ func (q *Queries) AuthorizedApps(ctx context.Context, arg AuthorizedAppsParams) 
 	return items, nil
 }
 
+const catalogListings = `-- name: CatalogListings :many
+SELECT l.app_id, l.name, l.summary, l.description, l.categories, l.featured_at, l.installations,
+       l.first_published_at, a.slug, a.owner_kind, a.owner_id, a.verified, a.source, v.manifest,
+       (CASE WHEN $1::text IS NULL THEN 0
+             ELSE ts_rank(l.search, to_tsquery('english', $1::text)) END)::real AS rank
+FROM apps.listings l
+JOIN apps.apps a ON a.id = l.app_id
+JOIN apps.app_versions v ON v.id = a.current_version_id
+WHERE l.state = 'published' AND a.status = 'active' AND a.visibility = 'public'
+  AND ($1::text IS NULL OR l.search @@ to_tsquery('english', $1::text))
+  AND ($2::text IS NULL OR l.categories @> ARRAY[$2::text])
+  AND (NOT $3::boolean OR l.featured_at IS NOT NULL)
+ORDER BY l.app_id
+LIMIT $4
+`
+
+type CatalogListingsParams struct {
+	Words    *string
+	Category *string
+	Featured bool
+	Lim      int32
+}
+
+type CatalogListingsRow struct {
+	AppID            uuid.UUID
+	Name             string
+	Summary          string
+	Description      string
+	Categories       []string
+	FeaturedAt       *time.Time
+	Installations    int32
+	FirstPublishedAt *time.Time
+	Slug             string
+	OwnerKind        string
+	OwnerID          *uuid.UUID
+	Verified         bool
+	Source           string
+	Manifest         []byte
+	Rank             float32
+}
+
+// The catalog's published listings, matching the words (a tsquery) and the category when they're given, each with its
+// app's current version, ranked against the words. The caller filters further, orders and pages them.
+func (q *Queries) CatalogListings(ctx context.Context, arg CatalogListingsParams) ([]CatalogListingsRow, error) {
+	rows, err := q.db.Query(ctx, catalogListings,
+		arg.Words,
+		arg.Category,
+		arg.Featured,
+		arg.Lim,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CatalogListingsRow
+	for rows.Next() {
+		var i CatalogListingsRow
+		if err := rows.Scan(
+			&i.AppID,
+			&i.Name,
+			&i.Summary,
+			&i.Description,
+			&i.Categories,
+			&i.FeaturedAt,
+			&i.Installations,
+			&i.FirstPublishedAt,
+			&i.Slug,
+			&i.OwnerKind,
+			&i.OwnerID,
+			&i.Verified,
+			&i.Source,
+			&i.Manifest,
+			&i.Rank,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const clearListingReview = `-- name: ClearListingReview :exec
+UPDATE apps.listings SET in_review_revision_id = NULL, updated_at = now()
+WHERE app_id = $1 AND in_review_revision_id = $2
+`
+
+type ClearListingReviewParams struct {
+	AppID      uuid.UUID
+	RevisionID *uuid.UUID
+}
+
+func (q *Queries) ClearListingReview(ctx context.Context, arg ClearListingReviewParams) error {
+	_, err := q.db.Exec(ctx, clearListingReview, arg.AppID, arg.RevisionID)
+	return err
+}
+
 const clientByClientID = `-- name: ClientByClientID :one
 SELECT c.id, c.client_id, c.client_type, c.metadata_fetched_at, c.metadata_expires_at, c.metadata_attempted_at,
        c.metadata_imported, a.id AS app_id, a.name, a.source, a.verified, a.status, v.id AS version_id, v.manifest
@@ -563,6 +662,18 @@ func (q *Queries) ClientSecretMatches(ctx context.Context, arg ClientSecretMatch
 	var column_1 bool
 	err := row.Scan(&column_1)
 	return column_1, err
+}
+
+const countInstallations = `-- name: CountInstallations :exec
+UPDATE apps.listings SET installations = (SELECT count(*) FROM apps.installations i WHERE i.app_id = $1)
+WHERE app_id = $1
+`
+
+// A new listing's installations, counted once: its app's, seen across workspaces as the app acting as itself
+// (app.app_id), which installations' policy allows. From then on the count is kept as installations change.
+func (q *Queries) CountInstallations(ctx context.Context, appID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, countInstallations, appID)
+	return err
 }
 
 const createAccessToken = `-- name: CreateAccessToken :exec
@@ -766,6 +877,36 @@ func (q *Queries) CreateInstallation(ctx context.Context, arg CreateInstallation
 	return id, err
 }
 
+const createListingRevision = `-- name: CreateListingRevision :one
+INSERT INTO apps.listing_revisions (app_id, name, summary, description, categories, submitted_by)
+VALUES ($1, $2, $3, $4, $5, $6)
+RETURNING id
+`
+
+type CreateListingRevisionParams struct {
+	AppID       uuid.UUID
+	Name        string
+	Summary     string
+	Description string
+	Categories  []string
+	SubmittedBy uuid.UUID
+}
+
+// In the publisher's tenant: a revision submitted for review.
+func (q *Queries) CreateListingRevision(ctx context.Context, arg CreateListingRevisionParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, createListingRevision,
+		arg.AppID,
+		arg.Name,
+		arg.Summary,
+		arg.Description,
+		arg.Categories,
+		arg.SubmittedBy,
+	)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const createRefreshToken = `-- name: CreateRefreshToken :exec
 INSERT INTO apps.refresh_tokens (token_hash, family_id, scopes) VALUES ($1, $2, $3)
 `
@@ -871,6 +1012,42 @@ type DecideInstallationRequestParams struct {
 func (q *Queries) DecideInstallationRequest(ctx context.Context, arg DecideInstallationRequestParams) error {
 	_, err := q.db.Exec(ctx, decideInstallationRequest, arg.Status, arg.DecidedBy, arg.ID)
 	return err
+}
+
+const decideListingRevision = `-- name: DecideListingRevision :one
+UPDATE apps.listing_revisions SET state = $1, reasons = $2, decided_at = now()
+WHERE id = $3 AND state = 'in_review'
+RETURNING id, app_id, name, summary, description, categories
+`
+
+type DecideListingRevisionParams struct {
+	State   string
+	Reasons string
+	ID      uuid.UUID
+}
+
+type DecideListingRevisionRow struct {
+	ID          uuid.UUID
+	AppID       uuid.UUID
+	Name        string
+	Summary     string
+	Description string
+	Categories  []string
+}
+
+// In the publisher's tenant: the operator's decision on a revision in review.
+func (q *Queries) DecideListingRevision(ctx context.Context, arg DecideListingRevisionParams) (DecideListingRevisionRow, error) {
+	row := q.db.QueryRow(ctx, decideListingRevision, arg.State, arg.Reasons, arg.ID)
+	var i DecideListingRevisionRow
+	err := row.Scan(
+		&i.ID,
+		&i.AppID,
+		&i.Name,
+		&i.Summary,
+		&i.Description,
+		&i.Categories,
+	)
+	return i, err
 }
 
 const deleteApp = `-- name: DeleteApp :exec
@@ -999,6 +1176,27 @@ UPDATE apps.access_tokens SET expires_at = now() WHERE id = $1 AND expires_at > 
 
 func (q *Queries) ExpireAccessToken(ctx context.Context, id uuid.UUID) (int64, error) {
 	result, err := q.db.Exec(ctx, expireAccessToken, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const featureListing = `-- name: FeatureListing :execrows
+UPDATE apps.listings l
+SET featured_at = CASE WHEN $1::boolean THEN coalesce(l.featured_at, now()) END, updated_at = now()
+FROM apps.apps a
+WHERE a.id = l.app_id AND a.slug = $2 AND l.state = 'published'
+`
+
+type FeatureListingParams struct {
+	Featured bool
+	Slug     string
+}
+
+// Features the app's published listing on the catalog's home, or stops featuring it.
+func (q *Queries) FeatureListing(ctx context.Context, arg FeatureListingParams) (int64, error) {
+	result, err := q.db.Exec(ctx, featureListing, arg.Featured, arg.Slug)
 	if err != nil {
 		return 0, err
 	}
@@ -1478,6 +1676,218 @@ func (q *Queries) InstalledVersion(ctx context.Context, appID uuid.UUID) (string
 	var version string
 	err := row.Scan(&version)
 	return version, err
+}
+
+const listingCategories = `-- name: ListingCategories :many
+SELECT c.slug, c.name, c.summary, count(l.app_id)::int AS listings
+FROM apps.categories c
+LEFT JOIN (
+  SELECT pl.app_id, pl.categories
+  FROM apps.listings pl
+  JOIN apps.apps a ON a.id = pl.app_id
+  WHERE pl.state = 'published' AND a.status = 'active' AND a.visibility = 'public'
+) l ON c.slug = ANY (l.categories)
+GROUP BY c.slug, c.name, c.summary, c.position
+ORDER BY c.position
+`
+
+type ListingCategoriesRow struct {
+	Slug     string
+	Name     string
+	Summary  string
+	Listings int32
+}
+
+// The install's categories, in order, each with how many listings the catalog shows in it.
+func (q *Queries) ListingCategories(ctx context.Context) ([]ListingCategoriesRow, error) {
+	rows, err := q.db.Query(ctx, listingCategories)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListingCategoriesRow
+	for rows.Next() {
+		var i ListingCategoriesRow
+		if err := rows.Scan(
+			&i.Slug,
+			&i.Name,
+			&i.Summary,
+			&i.Listings,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listingInReview = `-- name: ListingInReview :one
+SELECT l.app_id, a.owner_id, a.slug
+FROM apps.listings l
+JOIN apps.apps a ON a.id = l.app_id
+WHERE l.in_review_revision_id = $1
+`
+
+type ListingInReviewRow struct {
+	AppID   uuid.UUID
+	OwnerID *uuid.UUID
+	Slug    string
+}
+
+// The listing waiting on this revision, with the workspace that owns its app.
+func (q *Queries) ListingInReview(ctx context.Context, revisionID *uuid.UUID) (ListingInReviewRow, error) {
+	row := q.db.QueryRow(ctx, listingInReview, revisionID)
+	var i ListingInReviewRow
+	err := row.Scan(&i.AppID, &i.OwnerID, &i.Slug)
+	return i, err
+}
+
+const listingQueue = `-- name: ListingQueue :many
+SELECT l.app_id, l.in_review_revision_id::uuid AS revision_id, l.state, l.updated_at, a.slug, a.owner_id
+FROM apps.listings l
+JOIN apps.apps a ON a.id = l.app_id
+WHERE l.in_review_revision_id IS NOT NULL
+ORDER BY l.updated_at, l.app_id
+`
+
+type ListingQueueRow struct {
+	AppID      uuid.UUID
+	RevisionID uuid.UUID
+	State      string
+	UpdatedAt  time.Time
+	Slug       string
+	OwnerID    *uuid.UUID
+}
+
+// The revisions waiting for review, the longest-waiting first, with the app and the workspace that submitted each.
+func (q *Queries) ListingQueue(ctx context.Context) ([]ListingQueueRow, error) {
+	rows, err := q.db.Query(ctx, listingQueue)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListingQueueRow
+	for rows.Next() {
+		var i ListingQueueRow
+		if err := rows.Scan(
+			&i.AppID,
+			&i.RevisionID,
+			&i.State,
+			&i.UpdatedAt,
+			&i.Slug,
+			&i.OwnerID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listingRevision = `-- name: ListingRevision :one
+SELECT id, app_id, state, name, summary, description, categories, submitted_by, reasons, decided_at, created_at
+FROM apps.listing_revisions
+WHERE id = $1
+`
+
+type ListingRevisionRow struct {
+	ID          uuid.UUID
+	AppID       uuid.UUID
+	State       string
+	Name        string
+	Summary     string
+	Description string
+	Categories  []string
+	SubmittedBy uuid.UUID
+	Reasons     string
+	DecidedAt   *time.Time
+	CreatedAt   time.Time
+}
+
+// In the publisher's tenant: one revision.
+func (q *Queries) ListingRevision(ctx context.Context, id uuid.UUID) (ListingRevisionRow, error) {
+	row := q.db.QueryRow(ctx, listingRevision, id)
+	var i ListingRevisionRow
+	err := row.Scan(
+		&i.ID,
+		&i.AppID,
+		&i.State,
+		&i.Name,
+		&i.Summary,
+		&i.Description,
+		&i.Categories,
+		&i.SubmittedBy,
+		&i.Reasons,
+		&i.DecidedAt,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const listingRevisions = `-- name: ListingRevisions :many
+SELECT id, app_id, state, name, summary, description, categories, submitted_by, reasons, decided_at, created_at
+FROM apps.listing_revisions
+WHERE app_id = $1
+ORDER BY id DESC
+LIMIT $2
+`
+
+type ListingRevisionsParams struct {
+	AppID uuid.UUID
+	Lim   int32
+}
+
+type ListingRevisionsRow struct {
+	ID          uuid.UUID
+	AppID       uuid.UUID
+	State       string
+	Name        string
+	Summary     string
+	Description string
+	Categories  []string
+	SubmittedBy uuid.UUID
+	Reasons     string
+	DecidedAt   *time.Time
+	CreatedAt   time.Time
+}
+
+// In the publisher's tenant: an app's listing revisions, the newest first.
+func (q *Queries) ListingRevisions(ctx context.Context, arg ListingRevisionsParams) ([]ListingRevisionsRow, error) {
+	rows, err := q.db.Query(ctx, listingRevisions, arg.AppID, arg.Lim)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListingRevisionsRow
+	for rows.Next() {
+		var i ListingRevisionsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.AppID,
+			&i.State,
+			&i.Name,
+			&i.Summary,
+			&i.Description,
+			&i.Categories,
+			&i.SubmittedBy,
+			&i.Reasons,
+			&i.DecidedAt,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const liveAccessToken = `-- name: LiveAccessToken :one
@@ -2236,6 +2646,55 @@ func (q *Queries) PublishDraft(ctx context.Context, arg PublishDraftParams) (App
 	return i, err
 }
 
+const publishListing = `-- name: PublishListing :exec
+UPDATE apps.listings
+SET state = 'published', name = $1, summary = $2, description = $3, categories = $4,
+    published_revision_id = $5, in_review_revision_id = NULL,
+    first_published_at = coalesce(first_published_at, now()), updated_at = now()
+WHERE app_id = $6
+`
+
+type PublishListingParams struct {
+	Name        string
+	Summary     string
+	Description string
+	Categories  []string
+	RevisionID  *uuid.UUID
+	AppID       uuid.UUID
+}
+
+func (q *Queries) PublishListing(ctx context.Context, arg PublishListingParams) error {
+	_, err := q.db.Exec(ctx, publishListing,
+		arg.Name,
+		arg.Summary,
+		arg.Description,
+		arg.Categories,
+		arg.RevisionID,
+		arg.AppID,
+	)
+	return err
+}
+
+const putListingInReview = `-- name: PutListingInReview :one
+INSERT INTO apps.listings (app_id, in_review_revision_id)
+VALUES ($1, $2)
+ON CONFLICT (app_id) DO UPDATE SET in_review_revision_id = excluded.in_review_revision_id, updated_at = now()
+RETURNING (xmax = 0)::boolean AS inserted
+`
+
+type PutListingInReviewParams struct {
+	AppID      uuid.UUID
+	RevisionID *uuid.UUID
+}
+
+// The app's listing, made unlisted if it has none, waiting on the revision just submitted. inserted says it's new.
+func (q *Queries) PutListingInReview(ctx context.Context, arg PutListingInReviewParams) (bool, error) {
+	row := q.db.QueryRow(ctx, putListingInReview, arg.AppID, arg.RevisionID)
+	var inserted bool
+	err := row.Scan(&inserted)
+	return inserted, err
+}
+
 const putMetadataApp = `-- name: PutMetadataApp :one
 INSERT INTO apps.apps (slug, name, owner_kind, source)
 VALUES ($1, $2, 'platform', 'metadata_document')
@@ -2739,6 +3198,22 @@ func (q *Queries) SetupPlan(ctx context.Context) (AppsSetupPlan, error) {
 		&i.SavedAt,
 	)
 	return i, err
+}
+
+const supersedeListingRevisions = `-- name: SupersedeListingRevisions :exec
+UPDATE apps.listing_revisions SET state = 'superseded'
+WHERE app_id = $1 AND state = 'published' AND id <> $2
+`
+
+type SupersedeListingRevisionsParams struct {
+	AppID uuid.UUID
+	Keep  uuid.UUID
+}
+
+// In the publisher's tenant: the app's revisions published before this one.
+func (q *Queries) SupersedeListingRevisions(ctx context.Context, arg SupersedeListingRevisionsParams) error {
+	_, err := q.db.Exec(ctx, supersedeListingRevisions, arg.AppID, arg.Keep)
+	return err
 }
 
 const touchAuthorization = `-- name: TouchAuthorization :exec

@@ -259,7 +259,7 @@ func (e Edge) appOn(ctx context.Context, app string) (int, string) {
 	case err != nil:
 		return http.StatusServiceUnavailable, "Apps can't be reached right now. Try again in a moment."
 	case !on:
-		return http.StatusNotFound, "There's no such app in this workspace: an owner or admin adds it from Add apps."
+		return http.StatusNotFound, "There's no such app in this workspace: an owner or admin adds it from the Marketplace."
 	}
 	return 0, ""
 }

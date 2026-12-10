@@ -146,7 +146,7 @@ export type Installation = {
   created_at: string;
   updated_at: string;
   suspended_at: string | null;
-  /** chosen from Add apps, by the link its owner shares, the workspace's own app, or brought by another */
+  /** chosen from the marketplace, by the link its owner shares, the workspace's own app, or brought by another */
   via: "marketplace" | "link" | "own_workspace" | "requirement";
   /** the apps it builds on, by slug */
   requires: string[];
@@ -329,22 +329,10 @@ export function memberName(
   return m ? m.name || m.email : "Someone no longer in the workspace";
 }
 
-/** Where a workspace adds apps (its marketplace's first page), and where each app's install screen is. */
+/** Where a workspace's marketplace is, and where each app's install screen is. */
 export function addAppsBase(workspaceSlug: string, appSlug?: string): string {
   const base = `/${workspaceSlug}/apps`;
   return appSlug === undefined ? base : `${base}/${encodeURIComponent(appSlug)}`;
-}
-
-/** What a workspace's list holds, as Add apps shows it: bundles, apps, and those included in every workspace. */
-export type AvailableSections<A> = { bundles: A[]; apps: A[]; included: A[] };
-
-/** The list's apps in their sections, each keeping the API's order: one rule ranks everyone's. */
-export function availableSections<A extends Pick<InstallableApp, "kind">>(list: readonly A[]): AvailableSections<A> {
-  return {
-    bundles: list.filter((a) => a.kind === "bundle"),
-    apps: list.filter((a) => a.kind === "app"),
-    included: list.filter((a) => a.kind === "foundation"),
-  };
 }
 
 /** What installing an app comes to: the apps it brings, those of them installed already, and those every workspace has. */

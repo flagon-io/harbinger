@@ -196,6 +196,8 @@ var publicOperations = map[string]bool{
 	// A connection's public key, for its identity provider to fetch: a provider has no credential of ours.
 	"get-sso-connection-keys": true,
 	"list-scopes":             true, // what a token can hold, before anyone makes one
+	// The marketplace's categories, and how many listings each holds: the same for everyone.
+	"list-listing-categories": true,
 	// What a webhook can be sent, before anyone adds one: the same for everyone.
 	"list-webhook-event-types": true,
 	// The payment provider's, proven by its signature over the event, not by a credential.

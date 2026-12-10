@@ -857,6 +857,8 @@ func command(cmd string) error {
 		return runComplimentary(ctx, os.Getenv, os.Args[2:], os.Stdout)
 	case "operators":
 		return runOperators(ctx, os.Getenv, os.Args[2:], os.Stdout)
+	case "listings":
+		return runListings(ctx, os.Getenv, args, os.Stdout)
 	case "service-token-key":
 		return serviceTokenKey(args, os.Stdout)
 	case "reseal":
@@ -867,7 +869,7 @@ func command(cmd string) error {
 		return runRouting(ctx, os.Getenv, args, os.Stdout)
 	default:
 		return fmt.Errorf("unknown command %q: serve, migrate, seed, release, emails, database-hosts, billing, complimentary, "+
-			"import-client-document, service-token-key, reseal, healthcheck or routing", cmd)
+			"listings, operators, import-client-document, service-token-key, reseal, healthcheck or routing", cmd)
 	}
 }
 

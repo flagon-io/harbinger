@@ -359,8 +359,18 @@ Installing Harbinger's apps and bundles is [built](marketplace.md#built-so-far).
   [offline-ready writes](architecture.md#offline-ready-writes)' versions, once the platform's pattern lands.
 - **An app's offline sync scope**, a manifest section added to version 1, declaring what an offline client of the app
   keeps. **Waits on:** the offline design.
+  <<<<<<< HEAD
+- **A manifest's listing from the developer surface.** A registered app's manifest may hold a `listing` (who it's
+  for, what it adds, its tags), but `POST` and `PATCH` of an app don't take one yet. Its catalog listing is submitted
+  apart, for review.
+- **Upgrade requests from a release** are made, but the workspaces' owners and admins aren't emailed of them, since
+  `harbinger migrate` has no mailer: they see them on the installed apps page.
+  \=======
 - **Listings from the developer surface.** A registered app's manifest may hold a `listing`, but `POST` and `PATCH`
   of an app don't take one yet; the marketplace's listing fields come with it.
+
+> > > > > > > origin/main
+
 - **Uninstalled first-party data.** Kept, exported and deleted on the window
   [the marketplace sets](marketplace.md#uninstalling-a-first-party-app), once first-party apps keep data.
 - **Each app's manifest in its own service**, `services/<name>/manifest.json`, as each first-party app becomes a
@@ -418,21 +428,22 @@ or the follower's contract:
 
 ### The marketplace
 
-Build [the marketplace](marketplace.md#phasing): its additions to phase 2's installations (visibility, installing by
-link, members' requests, declining an upgrade), then listings, review and publisher verification by command, the
-catalog's search and its pages, then first-party apps' registration from the binary, before the first of them.
+The catalog, its search and its pages, submitting a listing and reviewing it by command are
+[built](marketplace.md#built-so-far). What's next on it, each additive:
 
-**Waits on:** phase 2's installations for everything past
-listings.
-
-### Seeding listings
-
-The seed has Harbinger's app Daily Digest and Kestrel Labs' Form Relay, installed and asked for
-([seeded data](marketplace.md#seeded-data)). When listings land, add theirs to the apps service's seeder
-(`services/apps/seed.go`, from `seed.Apps`): both listed and published, a third app's listing as a draft so the review
-queue has something in it, and Harbinger verified as a publisher.
-
-**Waits on:** listings (phase 2½).
+- **Drafts.** A revision kept as a draft between visits, edited, then submitted (`PATCH`, `DELETE` and
+  `.../submissions` on a revision), and the developer terms accepted on submitting, with their version.
+- **Publishers.** Publisher profiles (`apps.publishers`), their pages, and verification by command on a verified
+  domain (`harbinger publishers verify`), which the catalog's verified filter and badge then read instead of the app's
+  own `verified`.
+- **Telling people.** The `app.listing.*` events and security-log entries, and emailing the publisher's owners and
+  admins when a revision is published or sent back.
+- **Delisting and removal**: a publisher taking its listing out of the catalog and back, and the operator's
+  `harbinger listings remove` with the rule it broke.
+- **Logos, screenshots and links** on a listing, from the user-content domain, and a listing's own page with its
+  description rendered.
+- **Unique names** among published listings, and the public `GET /listings` for signed-out pages.
+- **A console** for review in the operators' console, beside the commands.
 
 ### The platform's tables in each service
 

@@ -29,11 +29,12 @@ export async function generateMetadata({ params }: PageProps<"/[workspace]/apps/
   const workspace = await workspaceBySlug(slug);
   const res = workspace.ok ? await availableApps(workspace.data.id) : undefined;
   const app = res?.ok ? res.data.find((a) => a.slug === appSlug) : undefined;
+  return { title: app ? app.name : "Marketplace" };
   // Named as Add apps' too: an app shares its name with its pages (Contacts).
   return { title: app ? `${app.name} · Add apps` : "Add apps" };
 }
 
-// An app's install screen, from Add apps: what it adds, what it needs (the apps it brings, those installed already,
+// An app's install screen, from the marketplace: what it adds, what it needs (the apps it brings, those installed already,
 // and those every workspace has, never shown as added) and what it may do in the workspace, each scope with its
 // reason; then, for an owner or admin, installing it after confirming, or removing it, which the API refuses while
 // another app requires it; a member asks them instead. An app every workspace has offers neither: it says which
@@ -52,7 +53,7 @@ export default async function InstallScreen({ params }: PageProps<"/[workspace]/
   if (!res.ok) {
     return (
       <>
-        <SettingsHeader title="Add apps" />
+        <SettingsHeader title="Marketplace" />
         <LoadError title="This app can't be loaded just now" requestId={res.requestId} />
       </>
     );
@@ -73,7 +74,7 @@ export default async function InstallScreen({ params }: PageProps<"/[workspace]/
           </div>
           <p className="text-sm">
             <Link href={addAppsBase(slug)} className="underline underline-offset-4">
-              Back to Add apps
+              Back to the marketplace
             </Link>
           </p>
         </div>

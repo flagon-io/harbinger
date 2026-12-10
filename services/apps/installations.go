@@ -48,7 +48,7 @@ func (s *Service) registerInstallations(api huma.API) {
 		OperationID: "list-available-apps", Method: http.MethodGet,
 		Path: "/workspaces/{workspaceId}/available-apps", Tags: tags, Security: auth.User(scope.InstallationsRead),
 		Summary: "List the apps a workspace may add",
-		Description: "Every app the workspace may install or has, as its Add apps page lists them: Harbinger's own " +
+		Description: "Every app the workspace may install or has, as its install screens read them: Harbinger's own " +
 			"apps, bundles and foundation apps, and anyone's public apps, by name, each ranked by the same rule. " +
 			"Each says whether it's installed there (`installation_id`) and which installed apps build on it " +
 			"(`used_by`). Foundation apps are `included`: every workspace has them, and they're never installed " +
@@ -224,7 +224,7 @@ type Installation struct {
 	CreatedAt     time.Time             `json:"created_at" doc:"When it was installed, in UTC." example:"2026-12-08T09:30:00Z"`
 	UpdatedAt     time.Time             `json:"updated_at" doc:"When it last changed, in UTC." example:"2026-12-08T09:45:00Z"`
 	SuspendedAt   *time.Time            `json:"suspended_at" doc:"When it was suspended, in UTC, or null." example:"2026-12-08T10:00:00Z"`
-	Via           string                `json:"via" enum:"marketplace,link,own_workspace,requirement" doc:"How it came: chosen from Add apps; by the install link its owner shares; the workspace's own app; or brought by another app that requires it." example:"marketplace"`
+	Via           string                `json:"via" enum:"marketplace,link,own_workspace,requirement" doc:"How it came: chosen from the Marketplace; by the install link its owner shares; the workspace's own app; or brought by another app that requires it." example:"marketplace"`
 	Requires      []string              `json:"requires" nullable:"false" doc:"The apps the version accepted builds on, by slug: foundation apps, and those installed with it." example:"[\"crm\"]"`
 	Tools         []ToolSummary         `json:"tools" nullable:"false" doc:"The tools the version accepted adds to the MCP server, which members' tokens holding their scopes may call."`
 	Configuration *int                  `json:"configuration_version" doc:"The version of its configuration installed, or null for none." example:"1"`
@@ -275,7 +275,7 @@ type createInstallationInput struct {
 	Body struct {
 		AppID        typeid.AppID        `json:"app_id" doc:"The app to install."`
 		AppVersionID typeid.AppVersionID `json:"app_version_id" doc:"The version reviewed: the app's current one."`
-		Via          string              `json:"via,omitempty" enum:"marketplace,link" default:"link" doc:"Where it was chosen: marketplace, from the workspace's Add apps; link (the default), from the install link its owner shares. Harbinger's own apps are always marketplace, and the workspace's own app own_workspace." example:"marketplace"`
+		Via          string              `json:"via,omitempty" enum:"marketplace,link" default:"link" doc:"Where it was chosen: marketplace, from the workspace's Marketplace; link (the default), from the install link its owner shares. Harbinger's own apps are always marketplace, and the workspace's own app own_workspace." example:"marketplace"`
 	}
 }
 
@@ -316,7 +316,7 @@ type createRequestInput struct {
 	workspaceInput
 	Body struct {
 		AppID typeid.AppID `json:"app_id" doc:"The app to ask for."`
-		Via   string       `json:"via,omitempty" enum:"marketplace,link" default:"link" doc:"Where it was found: marketplace, from the workspace's Add apps; link (the default), from the install link its owner shares. Its installation keeps it once approved." example:"marketplace"`
+		Via   string       `json:"via,omitempty" enum:"marketplace,link" default:"link" doc:"Where it was found: marketplace, from the workspace's Marketplace; link (the default), from the install link its owner shares. Its installation keeps it once approved." example:"marketplace"`
 	}
 }
 

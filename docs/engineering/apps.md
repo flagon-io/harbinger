@@ -864,7 +864,7 @@ public one is listed, found and installed from a listing, and how Harbinger's ow
   `POST /workspaces/{workspaceId}/apps` and `PATCH /apps/{appId}`, with an `installation` section). Installing it
   installs those the workspace lacks, each its own installation, and removing one an installed app requires is 409;
   [Harbinger's own apps](marketplace.md#built-so-far) install the same way. Installing and asking take `via`
-  (`marketplace` from Add apps, `link` by default), which the installation keeps.
+  (`marketplace` from the Marketplace, `link` by default), which the installation keeps.
 - **Owners and admins hear of it** (built). An install, a member's request (once, however often they ask), and a new
   version asking for more each email the workspace's owners and admins, whom tenants' roster names (`POST /rosters`'
   `manager_ids`), through identity, once the change commits: security mail, which always goes. So no admin, nor

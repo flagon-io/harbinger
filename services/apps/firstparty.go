@@ -472,6 +472,9 @@ func (s *Service) Publish(ctx context.Context, db service.Beginner) error {
 				}
 			}
 		}
+		if err := publishListings(ctx, tx); err != nil {
+			return fmt.Errorf("apps: listing Harbinger's apps: %w", err)
+		}
 		return nil
 	})
 }
