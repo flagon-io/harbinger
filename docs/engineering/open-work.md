@@ -114,6 +114,14 @@ single sign-on, an account made on the provider's word for someone without one.
 
 **Waits on:** nothing but the owner's call on whether it's on by default.
 
+### SAML and directory sync
+
+SAML 2.0 beside OpenID Connect as a connection's protocol, and SCIM 2.0 directory sync (provisioning and removing
+members from the provider), on [single sign-on's](single-sign-on.md#single-sign-on) model: tenants keeps the
+workspace's settings, identity proves the person, and only verified domains' addresses. Free on every plan.
+
+**Waits on:** single sign-on.
+
 ### Webhook delivery on the job runner
 
 The webhooks service polls its own queue (`webhooks.queue`, with `FOR UPDATE SKIP LOCKED` and a lease) in a worker the

@@ -742,7 +742,7 @@ and handlers unchanged.
   writes the file to the private bucket, and emails its link through the outbox, the link's expiry as its `NotAfter`.
 - **Verified domains are checked again** by a job in tenants, each domain on its own schedule, with jitter. A record
   gone for a while records `workspace.domain.unverification_scheduled` and enqueues the owners' notice; still gone when
-  it falls due, `workspace.domain.unverified` ([checking verified domains again](open-work.md#checking-verified-domains-again)).
+  it falls due, `workspace.domain.unverified` ([checking again](single-sign-on.md#checking-again)).
 - **Email to a person** is an outbox side effect: the service enqueues `identity.message` in its change's transaction,
   and its handler calls identity's `POST /messages` with the message's ID as `Idempotency-Key`. Identity claims the key
   and enqueues `mail.send` in its own outbox in one transaction, answering 202; its handler sends through the mail
