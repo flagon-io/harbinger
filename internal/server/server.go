@@ -53,7 +53,7 @@ func (h *Handler) ReportTo(t *errortracking.Tracker) *Handler {
 // edge resolves each request's user and workspace before its operation runs. Two services claiming the same route is a
 // mistake caught here, as the API starts (http.ServeMux panics), never at the first request.
 func New(log *slog.Logger, cfg config.Config, edge Edge, services ...service.Service) *Handler {
-	h := &Handler{mux: http.NewServeMux(), log: log, env: cfg.Env, headers: responseHeaders(cfg.Env), closed: cfg.ComingSoon,
+	h := &Handler{mux: http.NewServeMux(), log: log, env: cfg.Env, headers: responseHeaders(), closed: cfg.ComingSoon,
 		origin: newOriginLock(cfg.Origin), clients: clientSource{ClientIP: cfg.ClientIP, internalToken: []byte(cfg.InternalToken)},
 		apiMetadata: httpapi.ResourceMetadataURL(cfg.PublicURL), mcpMetadata: httpapi.ResourceMetadataURL(cfg.MCPPublicURL)}
 	edge.apiMetadata, edge.mcpMetadata = h.apiMetadata, h.mcpMetadata
@@ -83,7 +83,7 @@ func New(log *slog.Logger, cfg config.Config, edge Edge, services ...service.Ser
 // no root's probes (Internal serves the process's), and no origin lock or coming-soon: the API is the only door, and
 // says so for every request before forwarding it.
 func NewService(log *slog.Logger, cfg config.Config, services ...service.Service) *Handler {
-	h := &Handler{mux: http.NewServeMux(), log: log, env: cfg.Env, headers: responseHeaders(cfg.Env), forwarded: true,
+	h := &Handler{mux: http.NewServeMux(), log: log, env: cfg.Env, headers: responseHeaders(), forwarded: true,
 		apiMetadata: httpapi.ResourceMetadataURL(cfg.PublicURL), mcpMetadata: httpapi.ResourceMetadataURL(cfg.MCPPublicURL)}
 	edge := Edge{Workspaces: servicetoken.Memberships{}, apiMetadata: h.apiMetadata, mcpMetadata: h.mcpMetadata}
 	h.api = httpapi.New(h.mux, cfg.PublicURL, cfg.Sites)
@@ -264,17 +264,15 @@ const (
 	CacheError   = "no-store"
 )
 
-// responseHeaders are on every response. Everywhere but production, noindex keeps the API out of search, as it does
-// the web apps.
-func responseHeaders(env config.Env) map[string]string {
-	headers := map[string]string{
+// responseHeaders are on every response. noindex keeps the API out of search in every environment, production's
+// included: its JSON, its OpenAPI document and the MCP server's page are for clients and agents, and the docs site is
+// where people find the API.
+func responseHeaders() map[string]string {
+	return map[string]string{
 		"Strict-Transport-Security": "max-age=63072000; includeSubDomains",
 		"X-Content-Type-Options":    "nosniff",
+		"X-Robots-Tag":              "noindex",
 	}
-	if env != config.EnvProduction {
-		headers["X-Robots-Tag"] = "noindex"
-	}
-	return headers
 }
 
 // statusRecorder keeps a response's status, and gives every 401, whichever part of the API wrote it, its challenge

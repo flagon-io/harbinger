@@ -66,7 +66,7 @@ func (fakeService) Register(api huma.API) {
 		func(context.Context, *struct{}) (*struct{}, error) { return nil, huma.Error418Teapot("I'm a teapot.") })
 }
 
-// Every response, an error's included, carries the security headers, and noindex everywhere but production.
+// Every response, an error's included, carries the security headers and noindex, in every environment.
 func TestResponseHeaders(t *testing.T) {
 	t.Parallel()
 	for _, env := range []config.Env{config.EnvLocal, config.EnvTest, config.EnvStaging, config.EnvProduction} {
@@ -74,7 +74,7 @@ func TestResponseHeaders(t *testing.T) {
 		if rec.Header().Get("X-Content-Type-Options") != "nosniff" || rec.Header().Get("Strict-Transport-Security") == "" {
 			t.Errorf("%s: %v", env, rec.Header())
 		}
-		if noindex := rec.Header().Get("X-Robots-Tag") == "noindex"; noindex == (env == config.EnvProduction) {
+		if rec.Header().Get("X-Robots-Tag") != "noindex" {
 			t.Errorf("%s: X-Robots-Tag %q", env, rec.Header().Get("X-Robots-Tag"))
 		}
 	}

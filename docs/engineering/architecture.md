@@ -339,7 +339,9 @@ A large or regulated tenant can then have a database of its own, and tenants can
   writes into [`internal/brand`](../../internal/brand) too, so a tab on the API looks like a tab on any site. They
   aren't operations, so the edge and the rate limit never see them; they're served before launch too, kept out of the
   access log as the probes are, and cached `public, max-age=86400` with an `ETag`.
-- **Headers.** Every response carries HSTS and `nosniff`, and everywhere but production `X-Robots-Tag: noindex`.
+- **Headers.** Every response carries HSTS, `nosniff` and `X-Robots-Tag: noindex`, production's included: the API's
+  JSON, its OpenAPI document and the MCP server's page are for clients and agents, and people find the API on the docs
+  site.
 - **Caching.** Every response says how it may be cached: `private, no-cache` (the client's own cache alone, revalidated
   before reuse) unless its operation says otherwise. Every error, and everything identity returns (codes, tokens, a
   person's own details), is `no-store`; the probes are too. Every GET's 200 carries a strong `ETag`, a hash of its
