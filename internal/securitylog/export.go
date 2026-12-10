@@ -52,6 +52,7 @@ type WorkspaceEntry struct {
 	ActorAppID         *typeid.AppID                  `json:"actor_app_id"`
 	ActorAccessTokenID *typeid.WorkspaceAccessTokenID `json:"actor_access_token_id"`
 	Subjects           map[string]string              `json:"subjects"`
+	Details            map[string]any                 `json:"details"`
 	RequestID          string                         `json:"request_id"`
 	CreatedAt          time.Time                      `json:"created_at"`
 }
@@ -63,7 +64,7 @@ type WorkspaceEntry struct {
 func WorkspaceExport(db database.Beginner) export.Kind {
 	return export.Kind{Name: "security_log", Description: "One entry of the workspace's " +
 		"security log: who did what, to what, and when.", Columns: []string{"id", "action", "actor_user_id",
-		"actor_app_id", "actor_access_token_id", "subjects", "request_id", "created_at"},
+		"actor_app_id", "actor_access_token_id", "subjects", "details", "request_id", "created_at"},
 		Import: export.ImportInfo{Note: "A security log is the record of what happened in its own workspace: " +
 			"it isn't imported, and the import is recorded in this one's."},
 		Read: func(ctx context.Context, workspace uuid.UUID, cursor string, limit int) ([]any, string, error) {
@@ -77,7 +78,7 @@ func WorkspaceExport(db database.Beginner) export.Kind {
 			var out []WorkspaceEntry
 			err := database.InTenant(ctx, db, workspace, func(tx pgx.Tx) error {
 				rows, err := tx.Query(ctx, `SELECT id, action, actor_user_id, actor_app_id,
-						actor_workspace_access_token_id, subjects, request_id, created_at
+						actor_workspace_access_token_id, subjects, details, request_id, created_at
 					FROM securitylog.workspace_events
 					WHERE tenant_id = current_setting('app.tenant_id')::uuid AND ($1::uuid IS NULL OR id > $1)
 					ORDER BY id LIMIT $2`, after, limit)
@@ -90,7 +91,8 @@ func WorkspaceExport(db database.Beginner) export.Kind {
 						subjects             map[string]string
 						e                    WorkspaceEntry
 					)
-					err := row.Scan(&id, &e.Action, &user, &app, &token, &subjects, &e.RequestID, &e.CreatedAt)
+					err := row.Scan(&id, &e.Action, &user, &app, &token, &subjects, &e.Details, &e.RequestID,
+						&e.CreatedAt)
 					if err != nil {
 						return e, err
 					}

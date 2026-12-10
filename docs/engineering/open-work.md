@@ -185,6 +185,39 @@ processor for workspaces' data and the controller for its own accounts:
 
 **Waits on:** nothing; legal review of each.
 
+### Agreements' seams
+
+[Agreements](../../services/agreements/README.md) is built against apps that land beside it. When each does:
+
+- **Customers.** Make `customer.id` required on a new agreement, pick the customer and its place on the create form
+  (from the customer's page), and copy the place's address and point from Customers rather than typing them. Existing
+  agreements without one keep their copied name and address.
+- **Catalog.** Take `service_id` in the API, pick the service from Catalog, and copy its name, duration and price.
+- **Field service.** Make each visit a job in Field service's pool through its client, keyed by the visit's ID, and
+  keep `job_id`; the technician's screens then record on the job, and the visit follows the job's events.
+- **Invoicing.** Bill visits priced per visit when completed, and agreements priced per period on their period, with
+  autopay through the payment connector.
+- **Renewals.** An agreement's end date and its renewal terms, through the agreements deadline engine.
+- **Export and import.** Agreements, visits and visit events as Agreements' part of a workspace's export, through
+  [`internal/export`](../../internal/export/export.go), served on its internal listener and added to `exportParts` in
+  `cmd/harbinger`.
+
+**Waits on:** each of those apps; export and import can start now.
+
+### Agreements' offline-ready writes, the rest
+
+Agreements follows [offline-ready writes](architecture.md#offline-ready-writes) 1, 2, 4 and 7: client-made IDs (a
+replayed create is 200, another body with the ID 409), idempotency keys, a changes feed per object with soft deletes,
+and visit events appended with the device's time and place. Of 3, it has `version`, `ETag` and `If-Match`. Still to
+come, with the platform pieces they need:
+
+- Field-level merges of a replayed write against `base_version`, and the result naming fields that didn't take.
+- `Harbinger-Recorded-At` on every write, kept in the agreement's events.
+- 410 for a feed cursor older than the 30-day tombstone window, and purging tombstones past it.
+- The batch endpoint the phone app's queue replays through.
+
+**Waits on:** the batch endpoint and merge rules in the platform, which every service's records will share.
+
 ## Platform
 
 What [Universal capabilities](../product/universal-capabilities.md) found the core needs before its first app.
@@ -234,8 +267,6 @@ Installing Harbinger's apps and bundles is [built](marketplace.md#built-so-far).
   keeps. **Waits on:** the offline design.
 - **Listings from the developer surface.** A registered app's manifest may hold a `listing`, but `POST` and `PATCH`
   of an app don't take one yet; the marketplace's listing fields come with it.
-- **Upgrade requests from a release** are made, but the workspaces' owners and admins aren't emailed of them, since
-  `harbinger migrate` has no mailer: they see them on the installed apps page.
 - **Uninstalled first-party data.** Kept, exported and deleted on the window
   [the marketplace sets](marketplace.md#uninstalling-a-first-party-app), once first-party apps keep data.
 - **Each app's manifest in its own service**, `services/<name>/manifest.json`, as each first-party app becomes a

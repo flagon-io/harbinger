@@ -53,6 +53,9 @@ type (
 	importJob     struct{}
 	legalHold     struct{}
 	item          struct{}
+	agreement     struct{}
+	visit         struct{}
+	visitEvent    struct{}
 )
 
 func (user) prefix() string          { return "user" }
@@ -102,6 +105,9 @@ func (export) prefix() string        { return "export" }
 func (importJob) prefix() string     { return "import" }
 func (legalHold) prefix() string     { return "hold" }
 func (item) prefix() string          { return "item" }
+func (agreement) prefix() string     { return "agreement" }
+func (visit) prefix() string         { return "visit" }
+func (visitEvent) prefix() string    { return "visitevent" }
 
 // The ID types, one for each kind.
 type (
@@ -199,6 +205,12 @@ type (
 	LegalHoldID = ID[legalHold]
 	// ItemID is an ID starting item_.
 	ItemID = ID[item]
+	// AgreementID is an ID starting agreement_.
+	AgreementID = ID[agreement]
+	// VisitID is an ID starting visit_.
+	VisitID = ID[visit]
+	// VisitEventID is an ID starting visitevent_.
+	VisitEventID = ID[visitEvent]
 )
 
 // Type is a type of ID: its prefix, and what it identifies.
@@ -256,4 +268,7 @@ var Types = []Type{
 	{"import", "A workspace's import: an export's archive, checked, then applied to it, and undone if need be."},
 	{"hold", "A workspace's legal hold: what it keeps past its retention."},
 	{"item", "An item in a workspace's catalog: a service it performs or a product it supplies."},
+	{"agreement", "A service agreement: recurring work for a customer at a place, at a price."},
+	{"visit", "A visit made from a service agreement: one occurrence of its recurrence."},
+	{"visitevent", "Something recorded at a visit, appended and never edited: a start, a completion, a note."},
 }
