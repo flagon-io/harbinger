@@ -95,6 +95,57 @@ func (q *Queries) DeleteUsage(ctx context.Context) (int64, error) {
 	return result.RowsAffected(), nil
 }
 
+const exportUsage = `-- name: ExportUsage :many
+SELECT meter, key, quantity::text AS quantity, occurred_at, recorded_at
+FROM billing.usage_events
+WHERE tenant_id = current_setting('app.tenant_id')::uuid
+  AND ($1::text IS NULL
+       OR (meter, key) > ($1::text, $2::text))
+ORDER BY meter, key
+LIMIT $3
+`
+
+type ExportUsageParams struct {
+	AfterMeter *string
+	AfterKey   *string
+	RowLimit   int32
+}
+
+type ExportUsageRow struct {
+	Meter      string
+	Key        string
+	Quantity   string
+	OccurredAt time.Time
+	RecordedAt time.Time
+}
+
+// The transaction's workspace's ledger, event by event, for its export (export.go): a page at a time, by its key.
+func (q *Queries) ExportUsage(ctx context.Context, arg ExportUsageParams) ([]ExportUsageRow, error) {
+	rows, err := q.db.Query(ctx, exportUsage, arg.AfterMeter, arg.AfterKey, arg.RowLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ExportUsageRow
+	for rows.Next() {
+		var i ExportUsageRow
+		if err := rows.Scan(
+			&i.Meter,
+			&i.Key,
+			&i.Quantity,
+			&i.OccurredAt,
+			&i.RecordedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockAccount = `-- name: LockAccount :exec
 SELECT pg_advisory_xact_lock(hashtextextended('billing.account:' || current_setting('app.tenant_id'), 0))
 `

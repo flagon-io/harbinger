@@ -24,6 +24,10 @@ LIMIT @row_limit;
 -- name: GetEndpoint :one
 SELECT * FROM webhooks.endpoints WHERE id = @id;
 
+-- name: EndpointByURL :one
+-- The workspace's first webhook to this URL: the one an imported webhook matches, where none was imported.
+SELECT * FROM webhooks.endpoints WHERE url = @url ORDER BY id LIMIT 1;
+
 -- name: UpdateEndpoint :one
 UPDATE webhooks.endpoints
 SET url = coalesce(sqlc.narg(url), url),
@@ -135,3 +139,32 @@ RETURNING *;
 UPDATE webhooks.deliveries
 SET state = @state, attempts = @attempts, next_attempt_at = sqlc.narg(next_attempt_at), updated_at = now()
 WHERE id = @id;
+
+-- A workspace's export (export.go): its webhooks, their deliveries and each delivery's attempts, a page at a time by
+-- a keyset its indexes keep, in the transaction's workspace. Never a secret, nor the headers each attempt sent.
+
+-- name: ExportEndpoints :many
+SELECT id, url, description, active, event_types, created_by, created_at, updated_at FROM webhooks.endpoints
+WHERE tenant_id = current_setting('app.tenant_id')::uuid
+  AND (sqlc.narg(after)::uuid IS NULL OR id > sqlc.narg(after)::uuid)
+ORDER BY id
+LIMIT @row_limit;
+
+-- name: ExportDeliveries :many
+SELECT id, endpoint_id, event_id, event_type, payload, redelivery_of, state, attempts, next_attempt_at, created_at,
+  updated_at
+FROM webhooks.deliveries
+WHERE tenant_id = current_setting('app.tenant_id')::uuid
+  AND (sqlc.narg(after)::uuid IS NULL OR id > sqlc.narg(after)::uuid)
+ORDER BY id
+LIMIT @row_limit;
+
+-- name: ExportAttempts :many
+SELECT id, delivery_id, attempted_at, response_status, response_body, response_body_truncated, duration_ms, outcome,
+  error
+FROM webhooks.attempts
+WHERE tenant_id = current_setting('app.tenant_id')::uuid
+  AND (sqlc.narg(after_delivery)::uuid IS NULL
+       OR (delivery_id, id) > (sqlc.narg(after_delivery)::uuid, sqlc.narg(after_id)::uuid))
+ORDER BY delivery_id, id
+LIMIT @row_limit;

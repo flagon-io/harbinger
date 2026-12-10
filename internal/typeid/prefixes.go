@@ -49,6 +49,8 @@ type (
 	conversation  struct{}
 	message       struct{}
 	proposal      struct{}
+	export        struct{}
+	importJob     struct{}
 )
 
 func (user) prefix() string          { return "user" }
@@ -94,6 +96,8 @@ func (deal) prefix() string          { return "deal" }
 func (conversation) prefix() string  { return "conv" }
 func (message) prefix() string       { return "msg" }
 func (proposal) prefix() string      { return "prop" }
+func (export) prefix() string        { return "export" }
+func (importJob) prefix() string     { return "import" }
 
 // The ID types, one for each kind.
 type (
@@ -183,6 +187,10 @@ type (
 	MessageID = ID[message]
 	// ProposalID is an ID starting prop_.
 	ProposalID = ID[proposal]
+	// ExportID is an ID starting export_.
+	ExportID = ID[export]
+	// ImportID is an ID starting import_.
+	ImportID = ID[importJob]
 )
 
 // Type is a type of ID: its prefix, and what it identifies.
@@ -236,4 +244,6 @@ var Types = []Type{
 	{"conv", "A person's conversation with the assistant, in a workspace."},
 	{"msg", "One message in a conversation with the assistant."},
 	{"prop", "A change the assistant proposed, for the person to confirm or decline."},
+	{"export", "A workspace's export: everything it holds, built as an archive to download."},
+	{"import", "A workspace's import: an export's archive, checked, then applied to it, and undone if need be."},
 }

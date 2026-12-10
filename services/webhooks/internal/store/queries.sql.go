@@ -285,6 +285,204 @@ func (q *Queries) DropRetiringSecrets(ctx context.Context, endpointID uuid.UUID)
 	return err
 }
 
+const endpointByURL = `-- name: EndpointByURL :one
+SELECT id, tenant_id, url, description, active, event_types, created_by, created_at, updated_at FROM webhooks.endpoints WHERE url = $1 ORDER BY id LIMIT 1
+`
+
+// The workspace's first webhook to this URL: the one an imported webhook matches, where none was imported.
+func (q *Queries) EndpointByURL(ctx context.Context, url string) (WebhooksEndpoint, error) {
+	row := q.db.QueryRow(ctx, endpointByURL, url)
+	var i WebhooksEndpoint
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.Url,
+		&i.Description,
+		&i.Active,
+		&i.EventTypes,
+		&i.CreatedBy,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const exportAttempts = `-- name: ExportAttempts :many
+SELECT id, delivery_id, attempted_at, response_status, response_body, response_body_truncated, duration_ms, outcome,
+  error
+FROM webhooks.attempts
+WHERE tenant_id = current_setting('app.tenant_id')::uuid
+  AND ($1::uuid IS NULL
+       OR (delivery_id, id) > ($1::uuid, $2::uuid))
+ORDER BY delivery_id, id
+LIMIT $3
+`
+
+type ExportAttemptsParams struct {
+	AfterDelivery *uuid.UUID
+	AfterID       *uuid.UUID
+	RowLimit      int32
+}
+
+type ExportAttemptsRow struct {
+	ID                    uuid.UUID
+	DeliveryID            uuid.UUID
+	AttemptedAt           time.Time
+	ResponseStatus        *int32
+	ResponseBody          *string
+	ResponseBodyTruncated bool
+	DurationMs            int32
+	Outcome               string
+	Error                 *string
+}
+
+func (q *Queries) ExportAttempts(ctx context.Context, arg ExportAttemptsParams) ([]ExportAttemptsRow, error) {
+	rows, err := q.db.Query(ctx, exportAttempts, arg.AfterDelivery, arg.AfterID, arg.RowLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ExportAttemptsRow
+	for rows.Next() {
+		var i ExportAttemptsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.DeliveryID,
+			&i.AttemptedAt,
+			&i.ResponseStatus,
+			&i.ResponseBody,
+			&i.ResponseBodyTruncated,
+			&i.DurationMs,
+			&i.Outcome,
+			&i.Error,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const exportDeliveries = `-- name: ExportDeliveries :many
+SELECT id, endpoint_id, event_id, event_type, payload, redelivery_of, state, attempts, next_attempt_at, created_at,
+  updated_at
+FROM webhooks.deliveries
+WHERE tenant_id = current_setting('app.tenant_id')::uuid
+  AND ($1::uuid IS NULL OR id > $1::uuid)
+ORDER BY id
+LIMIT $2
+`
+
+type ExportDeliveriesParams struct {
+	After    *uuid.UUID
+	RowLimit int32
+}
+
+type ExportDeliveriesRow struct {
+	ID            uuid.UUID
+	EndpointID    uuid.UUID
+	EventID       uuid.UUID
+	EventType     string
+	Payload       string
+	RedeliveryOf  *uuid.UUID
+	State         string
+	Attempts      int32
+	NextAttemptAt *time.Time
+	CreatedAt     time.Time
+	UpdatedAt     time.Time
+}
+
+func (q *Queries) ExportDeliveries(ctx context.Context, arg ExportDeliveriesParams) ([]ExportDeliveriesRow, error) {
+	rows, err := q.db.Query(ctx, exportDeliveries, arg.After, arg.RowLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ExportDeliveriesRow
+	for rows.Next() {
+		var i ExportDeliveriesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.EndpointID,
+			&i.EventID,
+			&i.EventType,
+			&i.Payload,
+			&i.RedeliveryOf,
+			&i.State,
+			&i.Attempts,
+			&i.NextAttemptAt,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const exportEndpoints = `-- name: ExportEndpoints :many
+
+SELECT id, url, description, active, event_types, created_by, created_at, updated_at FROM webhooks.endpoints
+WHERE tenant_id = current_setting('app.tenant_id')::uuid
+  AND ($1::uuid IS NULL OR id > $1::uuid)
+ORDER BY id
+LIMIT $2
+`
+
+type ExportEndpointsParams struct {
+	After    *uuid.UUID
+	RowLimit int32
+}
+
+type ExportEndpointsRow struct {
+	ID          uuid.UUID
+	Url         string
+	Description string
+	Active      bool
+	EventTypes  []string
+	CreatedBy   *uuid.UUID
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+}
+
+// A workspace's export (export.go): its webhooks, their deliveries and each delivery's attempts, a page at a time by
+// a keyset its indexes keep, in the transaction's workspace. Never a secret, nor the headers each attempt sent.
+func (q *Queries) ExportEndpoints(ctx context.Context, arg ExportEndpointsParams) ([]ExportEndpointsRow, error) {
+	rows, err := q.db.Query(ctx, exportEndpoints, arg.After, arg.RowLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ExportEndpointsRow
+	for rows.Next() {
+		var i ExportEndpointsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Url,
+			&i.Description,
+			&i.Active,
+			&i.EventTypes,
+			&i.CreatedBy,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const failPending = `-- name: FailPending :many
 UPDATE webhooks.deliveries SET state = 'failed', next_attempt_at = NULL, updated_at = now()
 WHERE endpoint_id = $1 AND state = 'pending'

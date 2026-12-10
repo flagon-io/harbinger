@@ -114,6 +114,56 @@ func TestPresignedPut(t *testing.T) {
 	}
 }
 
+// What the API puts itself stays private: nobody reads it at its URL, and a presigned GET reads it, saved under the
+// name it was signed with, until it's deleted.
+func TestPutAndPresignedGet(t *testing.T) {
+	t.Parallel()
+	b := storagetest.Open(t)
+	key := "exports/" + uuid.NewV7().String() + ".zip"
+	body := []byte("PK\x03\x04 not really the rest of one")
+	if err := b.Put(t.Context(), key, "application/zip", bytes.NewReader(body), int64(len(body))); err != nil {
+		t.Fatal(err)
+	}
+	if obj, err := b.Stat(t.Context(), key); err != nil || obj.Size != int64(len(body)) ||
+		obj.ContentType != "application/zip" {
+		t.Errorf("what was put: %+v %v", obj, err)
+	}
+	if res, err := get(t, b.URL(key)); err != nil {
+		t.Errorf("reading it unsigned: %v, want 403", err)
+	} else {
+		_ = res.Body.Close()
+		if res.StatusCode != http.StatusForbidden {
+			t.Errorf("reading it unsigned: %d, want 403", res.StatusCode)
+		}
+	}
+	down, err := b.PresignGet(t.Context(), key, "acme-export.zip", 5*time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if time.Until(down.ExpiresAt) > 5*time.Minute || time.Until(down.ExpiresAt) < 4*time.Minute {
+		t.Errorf("the download expires at %s", down.ExpiresAt)
+	}
+	res, err := get(t, down.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, _ := io.ReadAll(res.Body)
+	_ = res.Body.Close()
+	if res.StatusCode != http.StatusOK || !bytes.Equal(got, body) ||
+		res.Header.Get("Content-Disposition") != `attachment; filename="acme-export.zip"` {
+		t.Errorf("reading it signed: %d %q %q", res.StatusCode, got, res.Header.Get("Content-Disposition"))
+	}
+	if err := b.Delete(t.Context(), key); err != nil {
+		t.Fatal(err)
+	}
+	if res, err := get(t, down.URL); err == nil {
+		_ = res.Body.Close()
+		if res.StatusCode != http.StatusNotFound {
+			t.Errorf("reading it signed once deleted: %d, want 404", res.StatusCode)
+		}
+	}
+}
+
 // Locally every setting has compose.yml's value. Anywhere else, with neither credential set, storage isn't
 // configured; with one, every setting is required, and none's value is ever quoted.
 func TestFromEnv(t *testing.T) {

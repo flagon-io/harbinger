@@ -13,6 +13,8 @@ export const idPrefixes = {
   conversation: "conv",
   proposal: "prop",
   delivery: "delivery",
+  export: "export",
+  import: "import",
   invitation: "invite",
   personalAccessToken: "pat",
   scimToken: "scimtoken",

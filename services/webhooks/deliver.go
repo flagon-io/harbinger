@@ -17,6 +17,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/flagon-io/harbinger/internal/database"
+	"github.com/flagon-io/harbinger/internal/export"
 	"github.com/flagon-io/harbinger/internal/fetch"
 	"github.com/flagon-io/harbinger/internal/jobs"
 	"github.com/flagon-io/harbinger/internal/migrate"
@@ -45,8 +46,10 @@ const UserAgent = "Harbinger-Webhooks/1"
 // queue is the service's jobs, in its own schema.
 var queue = jobs.NewQueue(Name)
 
-// Components implements service.Components: its job queue's table, in its schema.
-func (s *Service) Components() []migrate.Source { return []migrate.Source{jobs.Migrations(Name)} }
+// Components implements service.Components: its job queue's table, and its import ledger's, in its schema.
+func (s *Service) Components() []migrate.Source {
+	return []migrate.Source{jobs.Migrations(Name), export.LedgerMigrations(Name)}
+}
 
 // Background implements service.Background: its job runner, paced to its database, sending deliveries and re-sealing
 // secrets.

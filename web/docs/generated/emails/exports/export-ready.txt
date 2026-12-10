@@ -1,0 +1,14 @@
+Everything the workspace Acme Supply holds is in one archive, ready to download until Saturday 21 March 2026 at 09:30 UTC, when it's deleted. Each kind of record is in it twice, as JSON and as CSV, with a manifest naming them.
+
+Workspace: Acme Supply
+Kinds of record: 17
+Records: 18240
+Size: 3.3 MB
+Available until: Saturday 21 March 2026 at 09:30 UTC
+
+Download the export: https://app.useharbinger.com/acme-supply/settings/export
+
+Only the workspace's owners can download it, signed in. If you didn't ask for it, review the workspace's security log: it names who did.
+
+-- 
+You got this email because you asked for an export of the workspace Acme Supply on Harbinger.

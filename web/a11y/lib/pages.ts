@@ -202,6 +202,8 @@ export const productRoutes: Record<string, Say> = {
   "/[workspace]/teams/[team]": visit(`/${workspace}/teams/[team]`, "member", { from: `/${workspace}/teams` }),
   // For its owner, the member, whose invitation at sign-in (auth.setup.ts) is in it.
   "/[workspace]/settings/security-log": visit(`/${workspace}/settings/security-log`, "member"),
+  // Its exports and imports, for its owner, the member: none yet, so the button to export and the archive chooser.
+  "/[workspace]/settings/export": visit(`/${workspace}/settings/export`, "member"),
   "/[workspace]/settings/webhooks": visit(`/${workspace}/settings/webhooks`, "member"),
   "/[workspace]/settings/webhooks/new": visit(`/${workspace}/settings/webhooks/new`, "member"),
   "/[workspace]/settings/webhooks/[webhookId]": {
