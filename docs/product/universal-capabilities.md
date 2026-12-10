@@ -1160,7 +1160,7 @@ reports by email on a schedule, and numbers across apps (revenue by the campaign
   language: fresh and exactly as permitted, one object at a time. Then a new `reporting` service with an analytics
   store fed by change and tracked events, for questions across apps. Dashboards, Reports and Analytics on the
   product page are its surfaces.
-- **Status:** New.
+- **Status:** Planned ([Reporting](../engineering/reporting.md)).
 - **Hard questions:** a sum over records the person can't each see. How fresh the store is, and its engine.
 - **Decided:** metrics are governed definitions, versioned configuration like any other, so a number means one thing
   everywhere it's shown; analytics embed in the portal, for a business's customers; every number keeps the
