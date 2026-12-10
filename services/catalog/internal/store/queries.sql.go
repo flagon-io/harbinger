@@ -396,6 +396,49 @@ func (q *Queries) LockItem(ctx context.Context, id uuid.UUID) (int32, error) {
 	return version, err
 }
 
+const seedItem = `-- name: SeedItem :execrows
+INSERT INTO catalog.items (id, kind, name, description, unit_price_amount, unit_price_currency, unit, duration)
+VALUES ($1, $2, $3, $4, CAST($5::text AS numeric), $6,
+  $7, $8)
+ON CONFLICT ON CONSTRAINT items_pkey DO UPDATE
+SET kind = excluded.kind, name = excluded.name, description = excluded.description,
+    unit_price_amount = excluded.unit_price_amount, unit_price_currency = excluded.unit_price_currency,
+    unit = excluded.unit, duration = excluded.duration, tax_behavior = 'exclusive', tax_code = 'general', active = true,
+    deleted_at = NULL, version = catalog.items.version + 1, change_xid = pg_current_xact_id(), updated_at = now()
+WHERE $9::boolean
+`
+
+type SeedItemParams struct {
+	ID                uuid.UUID
+	Kind              string
+	Name              string
+	Description       string
+	UnitPriceAmount   string
+	UnitPriceCurrency string
+	Unit              string
+	Duration          *int64
+	Reset             bool
+}
+
+// A seeded item (internal/seed), made if it isn't there; with reset, put back as written, out of the trash.
+func (q *Queries) SeedItem(ctx context.Context, arg SeedItemParams) (int64, error) {
+	result, err := q.db.Exec(ctx, seedItem,
+		arg.ID,
+		arg.Kind,
+		arg.Name,
+		arg.Description,
+		arg.UnitPriceAmount,
+		arg.UnitPriceCurrency,
+		arg.Unit,
+		arg.Duration,
+		arg.Reset,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const updateItem = `-- name: UpdateItem :one
 UPDATE catalog.items
 SET kind = coalesce($1, kind),

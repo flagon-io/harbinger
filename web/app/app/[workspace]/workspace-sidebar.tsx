@@ -3,7 +3,7 @@
 import { type LucideIcon, XIcon } from "lucide-react";
 import Link from "next/link";
 import { useParams, usePathname } from "next/navigation";
-import type { ReactNode } from "react";
+import { type ReactNode, Suspense, use } from "react";
 
 import {
   Breadcrumb,
@@ -35,7 +35,7 @@ import { SidebarFoot } from "@/app/_shell/sidebar-foot";
 import { SidebarScroll } from "@/app/_shell/sidebar-scroll";
 import { SoonItem } from "@/app/_shell/soon";
 import { SidebarEnter, SidebarSwap, useNoteAddress } from "@/app/_shell/sidebar-swap";
-import { activeNavItem, navHref, type NavEntry } from "@/lib/nav";
+import { activeNavItem, navHref, type NavEntry, type NavGroup, shownGroups } from "@/lib/nav";
 import type { ResourceLinks, StatusLevel } from "@/lib/resources";
 
 import { settingsNav, workspaceGroups, workspaceNav } from "./nav";
@@ -65,19 +65,22 @@ function useWorkspaceSlug(): string {
 // closes it. It notes the workspace as the one you were last in, for your settings' way back. The resources
 // (SidebarResources) are the docs, the status page and help, each where the install has it; resources.docs is the
 // docs' origin, or null where the install has none. status is the install's, for the
-// status page's dot.
+// status page's dot. apps are the slugs of the apps the workspace has installed: each one's group of pages (nav.ts)
+// comes in, in its place, once they're known, and an app the workspace hasn't installed has none.
 export function WorkspaceSidebar({
   header,
   settingsHeader,
   access,
   resources,
   status,
+  apps,
 }: {
   header: ReactNode;
   settingsHeader: ReactNode;
   access: ReactNode;
   resources: ResourceLinks;
   status: Promise<StatusLevel>;
+  apps: Promise<string[]>;
 }) {
   const slug = useWorkspaceSlug();
   useRememberWorkspace(slug);
@@ -105,7 +108,7 @@ export function WorkspaceSidebar({
             focus
             inner={inSettings}
             className="flex-1"
-            main={<WorkspaceNav slug={slug} pathname={pathname} onNavigate={close} />}
+            main={<WorkspaceNav slug={slug} pathname={pathname} onNavigate={close} apps={apps} />}
             nested={<WorkspaceSettingsNav slug={slug} pathname={pathname} onNavigate={close} access={access} />}
           />
         </SidebarEnter>
@@ -123,32 +126,34 @@ export function WorkspaceSidebar({
 // its settings below them, landing on their first page.
 // That's a step into the settings rather than a page, so on a phone the sheet stays open, the settings' pages coming
 // in it. data-swap-focus: what someone who came back out of the settings lands on.
-function WorkspaceNav({ slug, pathname, onNavigate }: { slug: string; pathname: string; onNavigate: () => void }) {
+function WorkspaceNav({
+  slug,
+  pathname,
+  onNavigate,
+  apps,
+}: {
+  slug: string;
+  pathname: string;
+  onNavigate: () => void;
+  apps: Promise<string[]>;
+}) {
   const active = activeNavItem(workspaceNav, slug, pathname);
   return (
     <nav aria-label="Workspace" className="flex flex-1 flex-col">
-      {workspaceGroups.map((group) => (
-        <SidebarGroup key={group.id}>
-          {group.label && <SidebarGroupLabel render={<h2 />}>{group.label}</SidebarGroupLabel>}
-          <SidebarMenu>
-            {group.entries.map((entry) => {
-              if (!entry.to) {
-                return <SoonItem key={entry.id} label={entry.label} icon={entry.icon} />;
-              }
-              return (
-                <SidebarMenuItem key={entry.id}>
-                  <EntryLink
-                    entry={entry}
-                    href={navHref(slug, entry.to.path)}
-                    current={active?.id === entry.id}
-                    onClick={onNavigate}
-                  />
-                </SidebarMenuItem>
-              );
-            })}
-          </SidebarMenu>
-        </SidebarGroup>
-      ))}
+      {workspaceGroups.map((group) => {
+        const shown = (
+          <WorkspaceNavGroup key={group.id} group={group} slug={slug} current={active?.id} onNavigate={onNavigate} />
+        );
+        return group.app ? (
+          <Suspense key={group.id} fallback={null}>
+            <InstalledOnly apps={apps} app={group.app}>
+              {shown}
+            </InstalledOnly>
+          </Suspense>
+        ) : (
+          shown
+        );
+      })}
       <SidebarGroup className="mt-auto">
         <SidebarMenu>
           <SidebarMenuItem>
@@ -165,6 +170,48 @@ function WorkspaceNav({ slug, pathname, onNavigate }: { slug: string; pathname: 
       </SidebarGroup>
     </nav>
   );
+}
+
+// One group of the workspace's pages: those built link to their page, and those to come say Soon.
+function WorkspaceNavGroup({
+  group,
+  slug,
+  current,
+  onNavigate,
+}: {
+  group: NavGroup<LucideIcon>;
+  slug: string;
+  current: string | undefined;
+  onNavigate: () => void;
+}) {
+  return (
+    <SidebarGroup>
+      {group.label && <SidebarGroupLabel render={<h2 />}>{group.label}</SidebarGroupLabel>}
+      <SidebarMenu>
+        {group.entries.map((entry) => {
+          if (!entry.to) {
+            return <SoonItem key={entry.id} label={entry.label} icon={entry.icon} />;
+          }
+          return (
+            <SidebarMenuItem key={entry.id}>
+              <EntryLink
+                entry={entry}
+                href={navHref(slug, entry.to.path)}
+                current={current === entry.id}
+                onClick={onNavigate}
+              />
+            </SidebarMenuItem>
+          );
+        })}
+      </SidebarMenu>
+    </SidebarGroup>
+  );
+}
+
+// children, where the workspace has the app installed (apps, read once the layout's answer comes in); nothing where it
+// hasn't.
+function InstalledOnly({ apps, app, children }: { apps: Promise<string[]>; app: string; children: ReactNode }) {
+  return shownGroups([{ app }], use(apps)).length > 0 ? children : null;
 }
 
 // Coming from your own settings (/settings and under), a frame of their own: the workspace's pages come in from the

@@ -18,6 +18,8 @@ export const idPrefixes = {
   export: "export",
   import: "import",
   invitation: "invite",
+  job: "job",
+  jobLine: "jobline",
   personalAccessToken: "pat",
   resource: "resource",
   scimToken: "scimtoken",

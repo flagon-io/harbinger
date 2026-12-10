@@ -8,6 +8,7 @@ import { parseSidebarWidth, SIDEBAR_WIDTH_COOKIE } from "@harbinger/ui/lib/sideb
 
 import { AccountButton, AccountButtonSkeleton } from "@/app/_shell/account-menu";
 import { accountOf } from "@/lib/account";
+import { aiPolicy, currentUser, installedApps, myWorkspaces, workspaceBySlug } from "@/lib/api";
 import { askState } from "@/lib/palette";
 import { aiPolicy, currentUser, myWorkspaces, workspaceBySlug } from "@/lib/api";
 import { SIDEBAR_COOKIE, sidebarOpen } from "@/lib/nav";
@@ -56,6 +57,7 @@ export default async function WorkspaceFrame({ children, params }: LayoutProps<"
       <WorkspaceSidebar
         resources={resources}
         status={installStatus()}
+        apps={appsOf(slug)}
         header={
           <Suspense fallback={<SidebarRowSkeleton />}>
             <Switcher slug={slug} />
@@ -134,6 +136,17 @@ async function Switcher({ slug }: { slug: Promise<string> }) {
     return <WorkspaceSwitcher current={res.data} workspaces={[res.data]} single />;
   }
   return <WorkspaceSwitcher current={res.data} workspaces={await myWorkspaces()} single={false} />;
+}
+
+// The slugs of the apps the workspace has installed, for the sidebar to list their pages: none where the workspace
+// can't be shown, or its installations can't be read.
+async function appsOf(slug: Promise<string>): Promise<string[]> {
+  const res = await workspaceBySlug(await slug);
+  if (!res.ok) {
+    return [];
+  }
+  const apps = await installedApps(res.data.id);
+  return apps.ok ? apps.data : [];
 }
 
 // The workspace's name, for the header's breadcrumbs, and the way back at the sidebar's top in its settings.

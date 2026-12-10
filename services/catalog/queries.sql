@@ -88,3 +88,15 @@ WHERE change_xid < pg_snapshot_xmin(pg_current_snapshot())
   AND (sqlc.narg(after_xid)::xid8 IS NULL OR (change_xid, id) > (sqlc.narg(after_xid)::xid8, sqlc.narg(after_id)::uuid))
 ORDER BY change_xid, id
 LIMIT @row_limit;
+
+-- name: SeedItem :execrows
+-- A seeded item (internal/seed), made if it isn't there; with reset, put back as written, out of the trash.
+INSERT INTO catalog.items (id, kind, name, description, unit_price_amount, unit_price_currency, unit, duration)
+VALUES (@id, @kind, @name, @description, CAST(sqlc.arg(unit_price_amount)::text AS numeric), @unit_price_currency,
+  @unit, sqlc.narg(duration))
+ON CONFLICT ON CONSTRAINT items_pkey DO UPDATE
+SET kind = excluded.kind, name = excluded.name, description = excluded.description,
+    unit_price_amount = excluded.unit_price_amount, unit_price_currency = excluded.unit_price_currency,
+    unit = excluded.unit, duration = excluded.duration, tax_behavior = 'exclusive', tax_code = 'general', active = true,
+    deleted_at = NULL, version = catalog.items.version + 1, change_xid = pg_current_xact_id(), updated_at = now()
+WHERE sqlc.arg(reset)::boolean;

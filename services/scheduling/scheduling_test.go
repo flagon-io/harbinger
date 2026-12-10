@@ -23,6 +23,7 @@ type api struct {
 	t        *testing.T
 	mux      *http.ServeMux
 	internal http.Handler
+	svc      *scheduling.Service
 }
 
 func newAPI(t *testing.T) *api {
@@ -32,6 +33,7 @@ func newAPI(t *testing.T) *api {
 	mux := http.NewServeMux()
 	s := scheduling.New(pool)
 	s.Register(httpapi.New(mux, "", config.Sites{}))
+	return &api{t: t, mux: mux, internal: s.Internal(), svc: s}
 	return &api{t: t, mux: mux, internal: s.Internal()}
 }
 

@@ -1,6 +1,8 @@
 import {
   BlocksIcon,
   CalendarClockIcon,
+  CalendarRangeIcon,
+  ClipboardListIcon,
   LayoutDashboardIcon,
   type LucideIcon,
   MailPlusIcon,
@@ -36,6 +38,17 @@ export const workspaceGroups: readonly NavGroup<LucideIcon>[] = [
     entries: [
       { id: "catalog", label: "Catalog", icon: PackageIcon, to: { path: "catalog" } },
       { id: "schedule", label: "Schedule", icon: CalendarClockIcon, to: { path: "schedule" } },
+    ],
+  },
+  // The Field service app's own, listed where it's installed: its jobs, the work done for customers at their places,
+  // and its dispatch board, the technicians' day to put the jobs on.
+  {
+    id: "field-service",
+    label: "Field service",
+    app: "field-service",
+    entries: [
+      { id: "jobs", label: "Jobs", icon: ClipboardListIcon, to: { path: "jobs" } },
+      { id: "dispatch", label: "Dispatch", icon: CalendarRangeIcon, to: { path: "dispatch" } },
     ],
   // What the business does and sells: its catalog of services and products, each with its price.
   {

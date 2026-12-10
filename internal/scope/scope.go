@@ -100,6 +100,10 @@ const (
 	// BookingsRead and BookingsWrite are the time booked on them, and the open slots left (services/scheduling).
 	BookingsRead  = "bookings:read"
 	BookingsWrite = "bookings:write"
+	// JobsRead and JobsWrite are a workspace's jobs: the work it does at its customers' places, their lines, visits
+	// and status (services/fieldservice).
+	JobsRead  = "jobs:read"
+	JobsWrite = "jobs:write"
 )
 
 // tokens are the kinds that may hold what a person may hand a token: a session, which holds everything, and the
@@ -176,6 +180,10 @@ var catalog = []Scope{
 	{Name: BookingsRead, Description: "Read the time booked in a workspace's schedule, and find open slots.",
 		Level: LevelWorkspace, Kinds: workspaceTokens},
 	{Name: BookingsWrite, Description: "Book, move and cancel time in a workspace's schedule.",
+		Level: LevelWorkspace, Kinds: workspaceTokens},
+	{Name: JobsRead, Description: "Read a workspace's jobs: their customers, places, lines, technicians and visits.",
+		Level: LevelWorkspace, Kinds: workspaceTokens},
+	{Name: JobsWrite, Description: "Create and change a workspace's jobs: their lines, their visits and their status.",
 		Level: LevelWorkspace, Kinds: workspaceTokens},
 	{Name: AgreementsRead, Description: "Read a workspace's service agreements, the visits they make and what was " +
 		"recorded at each.", Level: LevelWorkspace, Kinds: tokens},

@@ -95,15 +95,18 @@ import (
 	"github.com/flagon-io/harbinger/services/billing"
 	billingclient "github.com/flagon-io/harbinger/services/billing/client"
 	"github.com/flagon-io/harbinger/services/catalog"
+	catalogclient "github.com/flagon-io/harbinger/services/catalog/client"
 	"github.com/flagon-io/harbinger/services/contacts"
 	contactsclient "github.com/flagon-io/harbinger/services/contacts/client"
 	"github.com/flagon-io/harbinger/services/customers"
 	customersclient "github.com/flagon-io/harbinger/services/customers/client"
 	"github.com/flagon-io/harbinger/services/exports"
+	"github.com/flagon-io/harbinger/services/fieldservice"
 	"github.com/flagon-io/harbinger/services/identity"
 	identityclient "github.com/flagon-io/harbinger/services/identity/client"
 	"github.com/flagon-io/harbinger/services/sales"
 	"github.com/flagon-io/harbinger/services/scheduling"
+	schedulingclient "github.com/flagon-io/harbinger/services/scheduling/client"
 	"github.com/flagon-io/harbinger/services/tenants"
 	tenantsclient "github.com/flagon-io/harbinger/services/tenants/client"
 	"github.com/flagon-io/harbinger/services/webhooks"
@@ -133,7 +136,9 @@ type platform struct {
 	exports *exports.Service
 	// agreements is the Agreements foundation app: service agreements and the visits they make.
 	agreements *agreements.Service
-	limits     *ratelimit.Limiter
+	// fieldservice is an installable app: its operations answer only in a workspace that installed it.
+	fieldservice *fieldservice.Service
+	limits       *ratelimit.Limiter
 	// usage counts the edge's requests in each workspace, and records them to billing's ledger through its client.
 	usage *metering.Tally
 	// log serves the security log to those it belongs to, naming people through identity's client.
@@ -158,6 +163,9 @@ type platform struct {
 	// parts are the internal clients of the services with a part of a workspace's export (internal/export), by name:
 	// in process, or remote where <NAME>_URL says, as the clients above.
 	parts map[string]*rpc.Client
+	// catalogClient and schedulingClient are how apps reach the Catalog and Scheduling, the same way.
+	catalogClient    *catalogclient.Client
+	schedulingClient *schedulingclient.Client
 	// pools are the databases the services query, by pool: which one each hosted log is on, for the listener there.
 	pools pools
 	// gate is the operators' console's gate, which the edge checks every operator operation against: none until
@@ -205,6 +213,8 @@ func newPlatformOn(ps pools, sender mail.Sender, pwned identity.PwnedPasswords, 
 		sales:   sales.New(ps.of("sales")),
 		exports: exports.New(ps.of("exports")), agreements: agreements.New(ps.of("agreements")),
 		catalog: catalog.New(ps.of("catalog")), scheduling: scheduling.New(ps.of("scheduling")),
+		fieldservice: fieldservice.New(ps.of("fieldservice")),
+		limits:       ratelimit.New(ps[""], ratelimit.Default), usage: metering.New(nil), log: securitylog.NewReader(ps[""]),
 		limits: ratelimit.New(ps[""], ratelimit.Default), usage: metering.New(nil), log: securitylog.NewReader(ps[""]),
 		catalog: catalog.New(ps.of("catalog")),
 		limits:  ratelimit.New(ps[""], ratelimit.Default), usage: metering.New(nil), log: securitylog.NewReader(ps[""]),
@@ -224,6 +234,8 @@ func newPlatformOn(ps pools, sender mail.Sender, pwned identity.PwnedPasswords, 
 	p.billingClient = billingclient.New(p.parts["billing"])
 	p.contactsClient = contactsclient.New(p.parts["contacts"])
 	p.customersClient = customersclient.New(p.parts["customers"])
+	p.catalogClient = catalogclient.New(rpc.InProcess("catalog", p.catalog.Internal(), keys))
+	p.schedulingClient = schedulingclient.New(rpc.InProcess("scheduling", p.scheduling.Internal(), keys))
 	p.wire()
 	return p
 }
@@ -237,6 +249,7 @@ func (p platform) wire() {
 	p.customers.WithContacts(p.contactsClient)
 	p.sales.WithRecords(p.contactsClient, p.customersClient)
 	p.webhooks.WithHolds(p.tenantsClient)
+	p.fieldservice.Using(p.customersClient, p.catalogClient, p.schedulingClient)
 	p.usage.RecordTo(usageRecorder{p.billingClient})
 	p.log.WithPeople(people{p.identityClient}).WithTokens(p.tenantsClient)
 	p.ai.WithSetups(p.tenantsClient).WithSetupPlans(p.appsClient)
@@ -259,19 +272,21 @@ var exportParts = []string{"tenants", "apps", "webhooks", "billing", "ai", "cont
 // reach each of these, here or at its URL (config.Topology). The edge, the API's, calls identity, apps and tenants, and
 // so does the security log's reader, which the API hosts: identity and tenants.
 var calls = map[string][]string{
-	"identity":  {"tenants", "apps"},
-	"apps":      {"tenants", "identity"},
-	"tenants":   {"identity", "apps", "billing"},
-	"billing":   {"tenants"},
-	"customers": {"contacts"},
-	"sales":     {"contacts", "customers"},
-	"ai":        {"tenants", "apps"},
-	"exports":   {"identity", "tenants", "apps", "webhooks", "billing", "ai", "contacts", "customers", "sales"},
-	"webhooks":  {"tenants"},
+	"identity":     {"tenants", "apps"},
+	"apps":         {"tenants", "identity"},
+	"tenants":      {"identity", "apps", "billing"},
+	"billing":      {"tenants"},
+	"customers":    {"contacts"},
+	"sales":        {"contacts", "customers"},
+	"ai":           {"tenants", "apps"},
+	"exports":      {"identity", "tenants", "apps", "webhooks", "billing", "ai", "contacts", "customers", "sales"},
+	"fieldservice": {"customers", "catalog", "scheduling"},
+	"webhooks":     {"tenants"},
 }
 
 func (p platform) services() []service.Service {
 	return []service.Service{p.identity, p.tenants, p.webhooks, p.apps, p.billing, p.ai, p.contacts, p.customers,
+		p.sales, p.exports, p.agreements, p.catalog, p.scheduling, p.fieldservice}
 		p.sales, p.exports, p.agreements, p.catalog, p.scheduling}
 		p.sales, p.exports, p.agreements, p.catalog}
 }
@@ -408,6 +423,12 @@ func (p platform) connect(in config.Internal) platform {
 	if in.URLs["customers"] != "" {
 		p.customersClient = customersclient.New(p.parts["customers"])
 	}
+	if u := in.URLs["catalog"]; u != "" {
+		p.catalogClient = catalogclient.New(rpc.Remote("catalog", u, p.keys.Signer))
+	}
+	if u := in.URLs["scheduling"]; u != "" {
+		p.schedulingClient = schedulingclient.New(rpc.Remote("scheduling", u, p.keys.Signer))
+	}
 	p.wire()
 	return p
 }
@@ -419,6 +440,8 @@ func (p platform) internal(names []string) map[string]http.Handler {
 		"tenants": p.tenants.Internal(), "billing": p.billing.Internal(), "contacts": p.contacts.Internal(),
 		"customers": p.customers.Internal(), "webhooks": p.webhooks.Internal(), "ai": p.ai.Internal(),
 		"sales": p.sales.Internal(), "catalog": p.catalog.Internal(),
+		"scheduling":   p.scheduling.Internal(),
+		"fieldservice": p.fieldservice.Internal()}
 		"scheduling": p.scheduling.Internal()}
 		"sales": p.sales.Internal(), "catalog": p.catalog.Internal()}
 	out := map[string]http.Handler{}
@@ -839,6 +862,11 @@ func logger(cfg config.Config) *slog.Logger {
 //     owners would: Pipeline on Northwind and on the demo.
 //   - demo: a sample recurring home-services company, for walkthroughs (seed.Demo): its made-up people here, its
 //     records from each app's own seeder after.
+//   - demo catalog: what the demo sells, four services and three products in US dollars (seed.DemoItems).
+//   - demo schedule: the demo's four technicians, bookable weekdays 8:00 to 17:00 (seed.DemoResources), and their
+//     jobs' visits.
+//   - demo jobs: a week of jobs around the day it's seeded (seed.DemoJobs), done, under way and scheduled, three a day
+//     for each technician, and six new ones for the dispatch board.
 //   - demo customers: the demo's sixty customers (seed.DemoCustomers), the people holding them, and their places on
 //     the map, at the fixed IDs the apps serving them name: Contacts seeds the people, then Customers the rest.
 //   - demo deals: the demo's sales pipeline and a dozen deals across its stages, with those customers (seed.DemoDeals).
@@ -877,7 +905,13 @@ func runSeed(ctx context.Context, getenv func(string) string, args []string) err
 	defer ps.close()
 	p := newPlatformOn(ps, nil, identity.PwnedPasswords{}, servicetoken.Ephemeral())
 	owners := p.tenants.Seeder(seed.HarbingerOwners(emails), seed.DemoOwners(emails))
+	// The demo's jobs, around today: the same for Scheduling's visits and for Field service's jobs.
+	now := time.Now()
+	jobs := func() []seed.Job { return seed.DemoJobs(now) }
 	if err := seed.Run(ctx, env, mode, seed.Everyone(), p.identity, owners, p.apps.Seeder(seed.Apps),
+		p.apps.Installs(seed.Installs), p.catalog.Seeder(seed.Demo, seed.DemoItems),
+		p.scheduling.Seeder(seed.Demo, seed.DemoResources, jobs),
+		p.fieldservice.Seeder(seed.Demo, seed.DemoResources, jobs)); err != nil {
 		p.apps.Installs(seed.Installs), p.contacts.Seeder(seed.Demo, seed.DemoCustomers),
 		p.customers.Seeder(seed.Demo, seed.DemoCustomers),
 		p.sales.Seeder(seed.Demo, seed.DemoPipeline, seed.DemoDeals, seed.DemoOfficeManager.ID)); err != nil {

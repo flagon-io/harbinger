@@ -229,6 +229,15 @@ export const productRoutes: Record<string, Say> = {
   "/[workspace]/schedule/resources/[resource]": visit(`/${workspace}/schedule/resources/[resource]`, "member", {
     from: `/${workspace}/schedule/resources`,
   }),
+  // The jobs, with the job the member adds as they sign in (auth.setup.ts), and with the New job dialog open over them.
+  "/[workspace]/jobs": [
+    { path: `/${workspace}/jobs`, as: "member" },
+    { path: `/${workspace}/jobs`, as: "member", state: "adding a job", open: "New job" },
+  ],
+  // The job the member adds as they sign in (auth.setup.ts): nothing seeds one.
+  "/[workspace]/jobs/[jobId]": visit(`/${workspace}/jobs/[jobId]`, "member", { from: `/${workspace}/jobs` }),
+  // Today's dispatch board, with the member's resource and their job waiting for a visit beside it.
+  "/[workspace]/dispatch": visit(`/${workspace}/dispatch`, "member"),
   // For its owner, the member, whose invitation at sign-in (auth.setup.ts) is in it.
   "/[workspace]/settings/security-log": visit(`/${workspace}/settings/security-log`, "member"),
   // Its exports and imports, for its owner, the member: none yet, so the button to export and the archive chooser.

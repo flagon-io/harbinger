@@ -138,6 +138,9 @@ its first use:
   comes with [a record's life](records-life.md). Merging a replayed write field by field waits for the batch
   operation.
 - **Price lists, tiers and bundles**, and a product's stock, when Inventory comes.
+- **Its part of a workspace's export and import**
+  ([the seam](import-and-export.md#the-seam), `services/catalog/export.go` and `import.go`): a workspace's export
+  leaves its items out until it has one.
 
 **Waits on:** objects and fields, and tenants' entities.
 
@@ -161,6 +164,34 @@ book, and open slots. Left for after its first use:
 - **Permissions**: any member may book anyone, until object permissions land.
 - **Recurrence** (`internal/recurrence`) for series of bookings, with overrides.
 - **Internal calls' errors**: a 409 to the client is "already booked" whatever the reason, an ID taken included.
+- **Its part of a workspace's export and import**
+  ([the seam](import-and-export.md#the-seam), `services/scheduling/export.go` and `import.go`): a workspace's export
+  leaves its resources and bookings out until it has one.
+
+**Waits on:** places, tenants' zone, objects and fields.
+
+### Field service's depth
+
+[Field service](../../services/fieldservice/README.md) has jobs for customers at their places, priced from the
+catalog, a technician and a visit booked through Scheduling, the status from new to done, a dispatch board and a
+week of demo jobs. Left for after its first use:
+
+- **Invoicing**: a done job's lines are ready through the client (`Jobs`); making the invoice is Invoicing's.
+- **The visit in the feed**: a visit moved in Scheduling alone shows in the bookings' feed, not the jobs'; a job's
+  feed entry carries the visit as it is when read.
+- **Several visits per job**, crews, and arrival windows; a job has one visit today.
+- **Routes**: the routing engine's order of a technician's day, and travel time between visits.
+- **What's used on site**: materials from inventory, photos, signatures, notes per visit, the on-site screens.
+- **The demo's week**: seeded jobs are dated from the first seeding and stay there; a reset brings the week back
+  around today.
+- **Recorded times on every write**: only status changes keep `Harbinger-Recorded-At` today.
+- **Permissions**: any member may change any job, until object permissions land.
+- **Its part of a workspace's export and import**
+  ([the seam](import-and-export.md#the-seam), `services/fieldservice/export.go` and `import.go`): a workspace's export
+  leaves its jobs out until it has one.
+
+**Waits on:** Invoicing, routing, inventory, objects and fields.
+
 
 **Waits on:** places, tenants' zone, objects and fields.
 
