@@ -227,6 +227,7 @@ func (p platform) wire() {
 		parts = append(parts, export.Remote(name, p.parts[name]))
 	}
 	p.exports.WithPeople(p.identityClient, p.tenantsClient).WithParts(parts...)
+	p.webhooks.WithProducers(webhooks.Producer{Source: p.tenantsClient.Events(), Types: tenantsclient.EventTypes()})
 }
 
 // exportParts are the services with a part of a workspace's export (internal/export), each serving it on its internal

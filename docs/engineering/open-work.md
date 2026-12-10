@@ -245,10 +245,9 @@ more yet. What's left, each where it starts:
 
 ### Each service's own events
 
-Each service keeps its side effects in its own schema already ([the outbox](events.md#the-outbox)). Its events go
-there too ([the tables each service keeps](events.md#the-tables-each-service-keeps)), and webhooks follows every
-service's public events. When they're built, correct [the apps design's data model](apps.md#the-data-model), which
-still shows `webhooks.outbox`, and move the security log into each service's schema
+Each service keeps its side effects ([the outbox](events.md#the-outbox)) and its events
+([the tables each service keeps](events.md#the-tables-each-service-keeps)) in its own schema, and webhooks follows every
+service's public events. What's left is the security log, which moves into each service's schema
 ([the security log moves](events.md#the-security-log-moves)).
 
 **Waits on:** the event spine's next pull requests ([delivery plan](events.md#delivery-plan)).

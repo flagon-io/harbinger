@@ -869,13 +869,14 @@ and handlers unchanged.
 
 ## What changes where
 
-- **Webhooks becomes a follower.** It subscribes to every producer's public types (`Visibility: Public`), one
-  subscription per producer. For each event, in its workspace: the endpoints subscribed to its type, and the
-  installations holding its scope that subscribed to it (`webhooks.installations`), each get a delivery, unique by
-  endpoint and event ID, and a job to send it, in the subscription's transaction. Delivery, signing and retries are as
-  they are ([services/webhooks](../../services/webhooks/README.md)), with `deliver` run by `internal/jobs`. The
-  `webhooks.outbox` of [the apps design's data model](apps.md#the-data-model) goes: each service records its own
-  events. `GET /webhook-event-types` lists the registry's public types.
+- **Webhooks is a follower** (built). It subscribes to every producer's public types (`Visibility: Public`), one
+  subscription per producer (`webhooks.deliveries.<producer>`). For each event in a workspace, the active endpoints
+  subscribed to its type each get a delivery, unique by endpoint and event ID, and a job to send it, in the
+  subscription's transaction; an older version beside its type's newest is sent to no one. Delivery, signing and
+  retries are as they are ([services/webhooks](../../services/webhooks/README.md)), with `deliver` run by
+  `internal/jobs`, and `GET /webhook-event-types` lists the ping and the producers' public types. Installations, once
+  they receive events, are a second set of receivers in the same handler: those holding the type's scope that
+  subscribed to it (`webhooks.installations`).
 - **Deleting a workspace** records `workspace.deleted` in tenants' deleting transaction. Every service holding a
   workspace's data follows it, and a test fails a service whose migrations make a tenant-owned table without a handler
   for it. The handler enqueues a purge job, which deletes the workspace's rows a page at a time, paced, its platform
@@ -988,7 +989,7 @@ Each is one pull request, with its tests.
    halting, backfill, volatile following; `LISTEN` on the direct connection, making `DATABASE_DIRECT_URL` required
    outside local. `harbinger events` (status, reset, dead letters) and the `events.stats` line follow
    ([open work](open-work.md#the-event-spines-proof)).
-6. `feat(webhooks)`: webhooks as a follower: public types in the registry, deliveries from events, delivery on
+6. Built. `feat(webhooks)`: webhooks as a follower: public types in the registry, deliveries from events, delivery on
    `internal/jobs`; the apps design's data model corrected.
 7. `feat(tenants)`: `workspace.deleted` followed by every service, purge jobs, `workspace_purges` and its check.
 8. `feat(apps)`: the memberships copy, grants losing a workspace their person left, `user.deleted` followed.
