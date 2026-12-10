@@ -53,6 +53,9 @@ const apiEnv = {
   APP_PUBLIC_URL: origins.app,
   SITE_PUBLIC_URL: origins.www,
   DOCS_PUBLIC_URL: origins.docs,
+  // No operators' console here; passkeys are made for this run's host.
+  SUDO_PUBLIC_URL: "none",
+  PASSKEY_RP_ID: new URL(origins.app).hostname,
   DATABASE_URL: ownDatabase(
     process.env.HARBINGER_TEST_DATABASE_URL || "postgres://harbinger_app:harbinger_app@127.0.0.1:6432/harbinger_test",
   ),

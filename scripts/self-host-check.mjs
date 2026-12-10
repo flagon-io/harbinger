@@ -49,6 +49,8 @@ writeFileSync(
     `APP_PUBLIC_URL=${app}`,
     "SITE_PUBLIC_URL=none",
     "DOCS_PUBLIC_URL=none",
+    "SUDO_PUBLIC_URL=none",
+    "PASSKEY_RP_ID=localhost",
     "TERMS_OF_SERVICE_URL=none",
     "PRIVACY_POLICY_URL=none",
     "SECURITY_POLICY_URL=none",
