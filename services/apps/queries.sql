@@ -448,13 +448,15 @@ JOIN apps.app_versions v ON v.id = a.current_version_id
 WHERE a.id = @id AND a.source IN ('registered', 'first_party') AND a.status = 'active';
 
 -- name: PublicApps :many
--- The apps any workspace may install, first-party and registered, the newest first, a page at a time.
+-- The apps any workspace may install, first-party and registered, the newest first, a page at a time. The
+-- first-party apps named unlisted, the foundation apps every workspace has, are part of Harbinger, never listed as apps.
 SELECT a.id, a.slug, a.name, a.owner_kind, a.owner_id, a.visibility, a.verified, v.id AS version_id, v.version,
        v.manifest, a.source
 FROM apps.apps a
 JOIN apps.app_versions v ON v.id = a.current_version_id
 WHERE a.source IN ('registered', 'first_party') AND a.status = 'active' AND a.visibility = 'public'
   AND v.manifest ? 'installation'
+  AND NOT (a.source = 'first_party' AND a.slug = ANY (@unlisted::text[]))
   AND (sqlc.narg(after)::uuid IS NULL OR a.id < sqlc.narg(after)::uuid)
 ORDER BY a.id DESC
 LIMIT @lim;

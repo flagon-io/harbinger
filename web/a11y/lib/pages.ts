@@ -199,11 +199,8 @@ export const productRoutes: Record<string, Say> = {
     { path: `/${workspace}/apps?q=pipe`, as: "member", state: "a search", heading: /^Apps$/ },
     { path: `/${workspace}/apps?q=zzzz`, as: "member", state: "a search with no results", heading: /^Apps$/ },
   ],
-  // An app's install screen, and a foundation app's, which has nothing to install.
-  "/[workspace]/apps/[appSlug]": [
-    { path: `/${workspace}/apps/quotes`, as: "member" },
-    { path: `/${workspace}/apps/contacts`, as: "member", state: "included in every workspace" },
-  ],
+  // An app's install screen.
+  "/[workspace]/apps/[appSlug]": visit(`/${workspace}/apps/quotes`, "member"),
   // The agreement the member makes as they sign in (auth.setup.ts), and its form: nothing seeds one. My day in a zone
   // of its own (?tz=), as the browser would give it, so the page isn't sent on to ask for one while it's scanned.
   "/[workspace]/agreements": visit(`/${workspace}/agreements`, "member"),

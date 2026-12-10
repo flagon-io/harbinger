@@ -41,7 +41,8 @@ func (s *Service) registerInstallations(api huma.API) {
 		Summary:  "List installable apps",
 		Description: "Apps a workspace may install, with what each asks of it. With `slug`, the one app with that " +
 			"slug, if you may see it: any public app, and a private one of a workspace you belong to; " +
-			"none otherwise. Without, every public app, the newest first. A page at a time, as every list.",
+			"none otherwise. Without, every public app, the newest first. The foundation apps every workspace " +
+			"has are part of Harbinger, not apps to install: never here. A page at a time, as every list.",
 		Extensions: httpapi.Tool(),
 	}, s.listInstallableApps)
 	huma.Register(api, huma.Operation{
@@ -49,10 +50,10 @@ func (s *Service) registerInstallations(api huma.API) {
 		Path: "/workspaces/{workspaceId}/available-apps", Tags: tags, Security: auth.User(scope.InstallationsRead),
 		Summary: "List the apps a workspace may add",
 		Description: "Every app the workspace may install or has, as its install screens read them: Harbinger's own " +
-			"apps, bundles and foundation apps, and anyone's public apps, by name, each ranked by the same rule. " +
-			"Each says whether it's installed there (`installation_id`) and which installed apps build on it " +
-			"(`used_by`). Foundation apps are `included`: every workspace has them, and they're never installed " +
-			"or removed. Every member may see it.",
+			"apps and bundles, and anyone's public apps, by name, each ranked by the same rule. Each says whether " +
+			"it's installed there (`installation_id`) and which installed apps build on it (`used_by`). The " +
+			"foundation apps every workspace has are part of Harbinger, never installed or removed: never here. " +
+			"Every member may see it.",
 		Extensions: httpapi.Tool(),
 	}, s.listAvailableApps)
 	huma.Register(api, huma.Operation{
@@ -146,8 +147,7 @@ type InstallableApp struct {
 	WorkspaceID   *typeid.WorkspaceID `json:"workspace_id" doc:"The workspace that owns it, or null for one of Harbinger's own apps that the install owns."`
 	WorkspaceName string              `json:"workspace_name" doc:"That workspace's name, as the install screen shows who's behind the app, or empty for one the install owns." example:"Acme Supply"`
 	ByHarbinger   bool                `json:"by_harbinger" doc:"Whether it's one of Harbinger's own apps: in the binary, from Harbinger's repository, which every install has." example:"false"`
-	Kind          string              `json:"kind" enum:"app,bundle,foundation" doc:"app; bundle: apps put together for a kind of business, which installing installs; or foundation: included in every workspace, never installed or removed." example:"app"`
-	Included      bool                `json:"included" doc:"Whether every workspace has it: a foundation app, which is never installed or removed, and stays out of sight until an app that requires it is installed or a member opens it." example:"false"`
+	Kind          string              `json:"kind" enum:"app,bundle" doc:"app; or bundle: apps put together for a kind of business, which installing installs." example:"app"`
 	Area          string              `json:"area" doc:"For one of Harbinger's own apps, the area of a business it serves, by the official catalog's slug; otherwise empty." example:"sales"`
 	Progress      string              `json:"progress" enum:",in-development,planned" doc:"For one of Harbinger's own apps, how far along it is: in-development, when it works once installed and more is still to come, or planned, when installing it records the installation and what it will configure, and nothing more yet. Empty for anyone else's." example:""`
 	Requires      []RequiredApp       `json:"requires" nullable:"false" doc:"The apps it builds on, which install with it: foundation apps, which every workspace has, and those it brings."`
@@ -161,7 +161,7 @@ type InstallableApp struct {
 	Tools         []ToolSummary       `json:"tools" nullable:"false" doc:"The tools it adds to the MCP server, each called on its own servers with what a person's token sends it; empty for none."`
 	// What a workspace's own list (GET /workspaces/{workspaceId}/available-apps) adds: whether it's installed there,
 	// and which of its installed apps build on it.
-	InstallationID *typeid.InstallationID `json:"installation_id" doc:"In a workspace's list, its installation there, or null: not installed, or included in every workspace. Null elsewhere."`
+	InstallationID *typeid.InstallationID `json:"installation_id" doc:"In a workspace's list, its installation there, or null when it isn't installed. Null elsewhere."`
 	UsedBy         []string               `json:"used_by" nullable:"false" doc:"In a workspace's list, the names of its installed apps that build on this one; empty elsewhere." example:"[\"Pipeline\"]"`
 	Listing        *AppListing            `json:"listing" doc:"Who it's for, what installing it adds, and the tags that match it to a business; null for an app whose manifest has no listing. Its purpose, in a line, is its description."`
 }
@@ -208,7 +208,7 @@ type InstalledApp struct {
 	Verified    bool         `json:"verified" doc:"Whether we've verified who's behind it." example:"false"`
 	Status      string       `json:"status" enum:"active,suspended,deleted" doc:"active; suspended by the operator; or deleted by its owner: then it can't act anywhere, and only uninstalling it is left." example:"active"`
 	ByHarbinger bool         `json:"by_harbinger" doc:"Whether it's one of Harbinger's own apps." example:"false"`
-	Kind        string       `json:"kind" enum:"app,bundle,foundation" doc:"app, bundle or foundation." example:"app"`
+	Kind        string       `json:"kind" enum:"app,bundle" doc:"app or bundle." example:"app"`
 }
 
 // Installation is an app installed on a workspace.
@@ -404,7 +404,6 @@ func toInstallable(a installable, owners map[uuid.UUID]string) InstallableApp {
 	}
 	if kind, progress, area := firstPartyKind(a.Slug); out.ByHarbinger && kind != "" {
 		out.Kind, out.Progress, out.Area = string(kind), string(progress), area
-		out.Included = kind == KindFoundation
 	}
 	if in := a.m.Installation; in != nil {
 		out.Scopes, out.WebhookURL = installScopes(in.Scopes), in.WebhookURL
@@ -448,6 +447,9 @@ func (s *Service) listInstallableApps(ctx context.Context, in *installableAppsIn
 		if err != nil {
 			return nil, err
 		}
+		if !listedAsApp(a.Source, a.Slug) {
+			return &installableAppsOutput{Body: []InstallableApp{}}, nil
+		}
 		if seen, err := s.seenBy(ctx, p, a); err != nil {
 			return nil, err
 		} else if !seen {
@@ -462,7 +464,7 @@ func (s *Service) listInstallableApps(ctx context.Context, in *installableAppsIn
 	} else if ok {
 		after = &key
 	}
-	rows, err := q.PublicApps(ctx, store.PublicAppsParams{After: after, Lim: in.Fetch()})
+	rows, err := q.PublicApps(ctx, store.PublicAppsParams{Unlisted: FoundationApps(), After: after, Lim: in.Fetch()})
 	if err != nil {
 		return nil, err
 	}
@@ -1162,7 +1164,7 @@ func (s *Service) listAvailableApps(ctx context.Context, in *availableAppsInput)
 	if err != nil {
 		return nil, err
 	}
-	rows, err := store.New(s.pool).PublicApps(ctx, store.PublicAppsParams{Lim: availableLimit})
+	rows, err := store.New(s.pool).PublicApps(ctx, store.PublicAppsParams{Unlisted: FoundationApps(), Lim: availableLimit})
 	if err != nil {
 		return nil, err
 	}

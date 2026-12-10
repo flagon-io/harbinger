@@ -4,15 +4,12 @@ import { Badge } from "@harbinger/ui/components/ui/badge";
 
 import { type InstallableApp, progressLabel } from "@/lib/apps";
 
-// What an app's name is shown with, on the marketplace's cards and on its install screen: who it's by, whether every workspace has it
-// or this one has installed it, and, for one of Harbinger's own, how far along it is.
+// What an app's name is shown with, on the marketplace's cards and on its install screen: who it's by, whether this
+// workspace has installed it, and, for one of Harbinger's own, how far along it is.
 export function AppBadges({
   app,
 }: {
-  app: Pick<
-    InstallableApp,
-    "by_harbinger" | "verified" | "workspace_name" | "included" | "installation_id" | "progress"
-  >;
+  app: Pick<InstallableApp, "by_harbinger" | "verified" | "workspace_name" | "installation_id" | "progress">;
 }) {
   const progress = progressLabel(app.progress);
   return (
@@ -25,11 +22,7 @@ export function AppBadges({
       ) : (
         app.workspace_name && <Badge variant="outline">By {app.workspace_name}</Badge>
       )}
-      {app.included ? (
-        <Badge variant="outline">Included in every workspace</Badge>
-      ) : (
-        app.installation_id !== null && <Badge>Installed</Badge>
-      )}
+      {app.installation_id !== null && <Badge>Installed</Badge>}
       {progress && <Badge variant="outline">{progress}</Badge>}
     </>
   );

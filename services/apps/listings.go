@@ -27,7 +27,8 @@ import (
 
 // The marketplace's catalog (docs/engineering/marketplace.md#listings): the listings a workspace browses and
 // searches, the install's categories with how many listings each holds, and the revisions a publisher submits for
-// review. Harbinger's own apps are listed as Publish writes them; anyone else's once the operator publishes a revision
+// review. Harbinger's own apps and bundles are listed as Publish writes them, never the foundation apps every
+// workspace has, which are part of Harbinger rather than apps; anyone else's once the operator publishes a revision
 // of theirs (ApproveListing). Search is Postgres's full text search over the listing's name, summary and description.
 
 // ListingCategory is one of the install's categories.
@@ -62,14 +63,13 @@ type Listing struct {
 	Summary        string                 `json:"summary" doc:"What it does, in a line." example:"Deals by stage, and what moves them along."`
 	Description    string                 `json:"description" doc:"More about it, in Markdown, or empty." example:"Businesses that sell through conversations: leads that become deals that close."`
 	Categories     []string               `json:"categories" nullable:"false" doc:"Its categories' slugs, the primary first." example:"[\"sales\"]"`
-	Kind           string                 `json:"kind" enum:"app,bundle,foundation" doc:"app; bundle: Harbinger's apps put together for a kind of business; or foundation: included in every workspace." example:"app"`
+	Kind           string                 `json:"kind" enum:"app,bundle" doc:"app; or bundle: Harbinger's apps put together for a kind of business." example:"app"`
 	ByHarbinger    bool                   `json:"by_harbinger" doc:"Whether it's one of Harbinger's own apps." example:"true"`
 	Publisher      Publisher              `json:"publisher" doc:"Who publishes it."`
 	Featured       bool                   `json:"featured" doc:"Whether the operator features it on the catalog's home." example:"false"`
 	Installations  int                    `json:"installations" doc:"How many workspaces have it installed, rounded down to a power of ten (10, 100, 1000 and on), and 0 below ten, so a listing never gives a small number away." example:"100"`
 	PublishedAt    time.Time              `json:"published_at" doc:"When it was first listed, in UTC." example:"2026-12-10T09:30:00Z"`
-	InstallationID *typeid.InstallationID `json:"installation_id" doc:"Its installation in this workspace, or null: not installed, or included in every workspace."`
-	Included       bool                   `json:"included" doc:"Whether every workspace has it: a foundation app, never installed or removed." example:"false"`
+	InstallationID *typeid.InstallationID `json:"installation_id" doc:"Its installation in this workspace, or null when it isn't installed."`
 	Progress       string                 `json:"progress" enum:",in-development,planned" doc:"For one of Harbinger's own apps, how far along it is; empty for anyone else's." example:"planned"`
 	Adds           ListingAdds            `json:"adds" doc:"What installing it adds."`
 }
@@ -104,9 +104,9 @@ type listingsInput struct {
 	Q         string `query:"q" maxLength:"100" doc:"Words to search for, in the name (weighted most), summary and description; each matches as a prefix." example:"pipe"`
 	Category  string `query:"category" maxLength:"40" doc:"Only listings in this category, by its slug (GET /listing-categories)." example:"sales"`
 	Publisher string `query:"publisher" enum:"official,verified" doc:"official: only Harbinger's own apps; verified: only verified publishers', Harbinger's included." example:"verified"`
-	Installed string `query:"installed" enum:"true,false" doc:"true: only what the workspace has (installed, or included in every workspace); false: only what it hasn't." example:"false"`
+	Installed string `query:"installed" enum:"true,false" doc:"true: only what the workspace has installed; false: only what it hasn't." example:"false"`
 	Adds      string `query:"adds" enum:"pages,records,tools,extensions" doc:"Only apps that add these: pages, records, tools for agents, or UI in an extension point." example:"pages"`
-	Kind      string `query:"kind" enum:"app,bundle,foundation" doc:"Only apps, bundles, or the foundation apps every workspace has." example:"app"`
+	Kind      string `query:"kind" enum:"app,bundle" doc:"Only apps, or only bundles." example:"app"`
 	Featured  bool   `query:"featured" doc:"Only the listings the operator features." example:"false"`
 	Sort      string `query:"sort" enum:"installations,recent,name,relevance" doc:"installations (the default without q): the most installed first; recent: the most recently listed first; name; relevance (the default with q): the best match first." example:"installations"`
 	httpapi.Page
@@ -160,8 +160,9 @@ func (s *Service) registerListings(api huma.API) {
 		Extensions: httpapi.Tool(),
 		Security:   auth.User(scope.InstallationsRead),
 		Summary:    "Search the marketplace",
-		Description: "The catalog's listings as the workspace sees them: Harbinger's own apps, bundles and " +
-			"foundation apps, and anyone's published listings, each saying whether it's installed there. `q` " +
+		Description: "The catalog's listings as the workspace sees them: Harbinger's own apps and bundles, and " +
+			"anyone's published listings, each saying whether it's installed there. The foundation apps every " +
+			"workspace has are part of Harbinger, not apps: never listed. `q` " +
 			"searches the name, summary and description, each word as a prefix; `category`, `publisher`, " +
 			"`installed`, `adds`, `kind` and `featured` narrow it; `sort` orders it. An unknown category is 422. " +
 			"Every member may search. A page at a time, as every list.",
@@ -367,7 +368,7 @@ func (s *Service) listListings(ctx context.Context, in *listingsInput) (*listing
 
 // matches reports whether l passes the filters the database doesn't apply.
 func (in *listingsInput) matches(l Listing) bool {
-	has := l.Included || l.InstallationID != nil
+	has := l.InstallationID != nil
 	switch {
 	case in.Publisher == "official" && !l.ByHarbinger,
 		in.Publisher == "verified" && !l.Publisher.Verified,
@@ -403,7 +404,7 @@ func toListing(r store.CatalogListingsRow, m *manifest.Manifest, names map[uuid.
 		l.Publisher.WorkspaceID, l.Publisher.Name = &id, names[*r.OwnerID]
 	}
 	if kind, progress, _ := firstPartyKind(r.Slug); l.ByHarbinger && kind != "" {
-		l.Kind, l.Progress, l.Included = string(kind), string(progress), kind == KindFoundation
+		l.Kind, l.Progress = string(kind), string(progress)
 	}
 	if m.Listing != nil {
 		l.Adds.Records = append(l.Adds.Records, m.Listing.Adds.Objects...)
@@ -601,11 +602,20 @@ func listingProblems(name, summary, description string, categories []string,
 	return out
 }
 
-// publishListings writes the catalog's listing of each of Harbinger's own apps, as Publish runs: its name and purpose
-// from the catalog, its area as its category (a bundle's, its apps' areas), published from the first. A listing whose
-// words are unchanged is left as it is; a new one counts the app's installations once.
+// publishListings writes the catalog's listing of each of Harbinger's own apps and bundles, as Publish runs: its name
+// and purpose from the catalog, its area as its category (a bundle's, its apps' areas), published from the first. A
+// listing whose words are unchanged is left as it is; a new one counts the app's installations once. The foundation
+// apps are part of Harbinger, never listed: any listing of one is taken away.
 func publishListings(ctx context.Context, tx pgx.Tx) error {
+	if _, err := tx.Exec(ctx, `
+		DELETE FROM apps.listings l USING apps.apps a
+		WHERE a.id = l.app_id AND a.source = 'first_party' AND a.slug = ANY ($1::text[])`, FoundationApps()); err != nil {
+		return err
+	}
 	for _, a := range FirstParty {
+		if a.Kind == KindFoundation {
+			continue
+		}
 		var inserted bool
 		var id uuid.UUID
 		err := tx.QueryRow(ctx, `

@@ -193,7 +193,7 @@ until relevance needs one.
 - **Browse**: the catalog's home shows the listings the operator features, the newest, the bundles, then each
   category's first few; a category's page lists its listings. Every category says how many it holds.
 - **Search**: words, narrowed by category, by publisher (Harbinger's own, or verified publishers'), by whether the
-  workspace has it, by kind (app, bundle, included) and by what an app adds (pages, records, tools, extensions).
+  workspace has it installed, by kind (app or bundle) and by what an app adds (pages, records, tools, extensions).
 - **Sort**: most installed (the default), recently added, name, or, with words, the best match (their default).
 - **A publisher's page** lists its published listings (not built yet).
 
@@ -258,7 +258,8 @@ Harbinger's apps (a CRM, an ERP, and whatever else a business needs) are **first
 Harbinger workspace, through the same manifest, listing and installation as anyone's, and labelled "by Harbinger".
 Everyone else's are **third-party apps**. **Foundation apps** are first-party apps others require
 ([universal capabilities](../product/universal-capabilities.md#three-tiers)): every workspace has every one of them,
-so they're never installed or removed. What any app can do
+so they're never installed or removed, and they're part of Harbinger rather than apps in the catalog: never listed or
+searched there. What any app can do
 comes from what its manifest declares, and how it's reached comes from where its code runs. Which apps we make, and
 what's core rather than an app, is [Core and apps](../product/core-and-apps.md); this is how they're published and
 installed, and [what they may do that others can't](../product/core-and-apps.md#what-first-party-apps-may-do-that-others-cant)
@@ -373,19 +374,22 @@ job that doesn't need the app.
   else only its own (`Paths`) and its team (`Team`); its pages are its route group in the app. They're deployed as
   one (`harbinger serve --services=pipeline`, or a bundle's `crm-bundle`) and owned as one (`.github/CODEOWNERS`):
   [apps own their parts](architecture.md#apps-own-their-parts).
-- **Kinds.** An entry is a foundation app, an app or a bundle. A bundle is an app whose requirements are the apps it
+- **Kinds.** A listed entry is an app or a bundle. A bundle is an app whose requirements are the apps it
   puts together; in the registry its slug ends in `-bundle` (the catalog's `crm` is `crm-bundle`), since apps and
   bundles share one namespace there.
 - **Foundation apps.** Contacts, Customers, Catalog, Invoicing, Scheduling, Inventory, Time, Agreements, Employees and
-  Inbox are published like any app, but every workspace has them: installing one or asking for one is 422, no
-  installation is ever made of one, and the security log never records one installed. They stay out of sight until an
-  installed app uses them.
-- **The catalog.** `harbinger migrate` lists each of Harbinger's apps, bundles and foundation apps as it publishes
-  them (`publishListings`): its name and purpose from the catalog, its area as its category. Anyone else's app is
+  Inbox are published like any app, so others can require them, but every workspace has them: they're part of
+  Harbinger, not apps to find or install. They're never listed, searched or shown as apps: not in the catalog, the
+  workspace's list (`available-apps`) or the install screens' (`installable-apps`, by slug too), so their slugs have
+  no install screen. Installing one or asking for one is 422, no installation is ever made of one, and the security
+  log never records one installed.
+- **The catalog.** `harbinger migrate` lists each of Harbinger's apps and bundles as it publishes them
+  (`publishListings`): its name and purpose from the catalog, its area as its category. A foundation app has no
+  listing, and publishing takes away any one had. Anyone else's app is
   listed once the operator publishes a revision of its listing. `GET /listing-categories` is the categories with how
   many listings each holds, for anyone; `GET /workspaces/{workspaceId}/listings` is the catalog as a workspace sees it,
   searched, filtered and sorted as [search and categories](#search-and-categories) says, each listing saying whether
-  the workspace has it (`installation_id`, `included`), who publishes it and whether they're verified, and what it
+  the workspace has it installed (`installation_id`), who publishes it and whether they're verified, and what it
   adds. Every member may browse it.
 - **The Marketplace**, at `/<workspace>/apps`, the sidebar's Marketplace, for every member: the categories with their
   counts beside a search and its filters, and the home's sections (Featured, New and noteworthy, Bundles, then each
@@ -404,10 +408,9 @@ job that doesn't need the app.
   listing.
 - **The install screen**, at `/<workspace>/apps/<slug>`: what it is and who it's for, the records it keeps and the
   pages it adds, its configuration's version and how far along it is (a planned app does nothing yet, and the screen
-  says so; one in development, such as Field service, works once installed), the apps installed with it (each with what it may do), those installed already, those included
-  in every workspace (never as added), and what it may do, each scope with its reason. An owner or admin installs it
-  after confirming, or removes it; a member asks them. A foundation app's screen says which installed apps use it, with
-  nothing to install or remove.
+  says so; one in development, such as Field service, works once installed), the apps installed with it (each with what it may do), those installed already, the foundation
+  apps it builds on, named in a line as included in every workspace (never as added), and what it may do, each scope
+  with its reason. An owner or admin installs it after confirming, or removes it; a member asks them.
 - **Requirements.** Any app's manifest may require Harbinger's own apps (`requires`, each with a range `>=N`), never a
   bundle. Installing resolves them as a graph, deepest first, and installs those the workspace lacks in the same
   transaction, each its own installation (`via = requirement`) and its own `installation.created` entry naming the app

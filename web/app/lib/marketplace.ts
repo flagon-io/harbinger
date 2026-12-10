@@ -28,8 +28,6 @@ export type Listing = {
   published_at: string;
   /** its installation in this workspace, or null */
   installation_id: string | null;
-  /** a foundation app: every workspace has it */
-  included: boolean;
   progress: "" | "in-development" | "planned";
   adds: { records: string[]; pages: string[]; tools: string[]; extensions: string[] };
 };
@@ -53,7 +51,7 @@ export type ListingRevision = {
 export const publishers = ["official", "verified"] as const;
 export const installedChoices = ["true", "false"] as const;
 export const addsChoices = ["pages", "records", "tools", "extensions"] as const;
-export const kinds = ["app", "bundle", "foundation"] as const;
+export const kinds = ["app", "bundle"] as const;
 export const sorts = ["installations", "recent", "name", "relevance"] as const;
 
 /** The marketplace's view, from its address: a search, a category, and filters. Empty is none. */
@@ -187,9 +185,6 @@ export function homeSections(listings: readonly Listing[], categories: readonly 
 
 /** A listing's type line: what it is, and who it's by. */
 export function typeLine(listing: Pick<Listing, "kind" | "by_harbinger" | "publisher">): string {
-  if (listing.kind === "foundation") {
-    return "Included in every workspace";
-  }
   const what = listing.kind === "bundle" ? "Bundle" : "App";
   return `${what} by ${listing.by_harbinger ? "Harbinger" : listing.publisher.name || "its publisher"}`;
 }

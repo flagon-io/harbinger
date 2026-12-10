@@ -11,9 +11,4 @@ export const installSections = {
     description: "What it asks of the workspace, each with why, in its words, beside what it allows.",
   },
   install: { title: "Install", description: "Installing is for the workspace's owners and admins." },
-  included: {
-    title: "Included in every workspace",
-    description:
-      "Every workspace has it, so it's never installed or removed. It stays out of the way until an app uses it.",
-  },
 } as const;

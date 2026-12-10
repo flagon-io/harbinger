@@ -2561,14 +2561,16 @@ FROM apps.apps a
 JOIN apps.app_versions v ON v.id = a.current_version_id
 WHERE a.source IN ('registered', 'first_party') AND a.status = 'active' AND a.visibility = 'public'
   AND v.manifest ? 'installation'
-  AND ($1::uuid IS NULL OR a.id < $1::uuid)
+  AND NOT (a.source = 'first_party' AND a.slug = ANY ($1::text[]))
+  AND ($2::uuid IS NULL OR a.id < $2::uuid)
 ORDER BY a.id DESC
-LIMIT $2
+LIMIT $3
 `
 
 type PublicAppsParams struct {
-	After *uuid.UUID
-	Lim   int32
+	Unlisted []string
+	After    *uuid.UUID
+	Lim      int32
 }
 
 type PublicAppsRow struct {
@@ -2585,9 +2587,10 @@ type PublicAppsRow struct {
 	Source     string
 }
 
-// The apps any workspace may install, first-party and registered, the newest first, a page at a time.
+// The apps any workspace may install, first-party and registered, the newest first, a page at a time. The
+// first-party apps named unlisted, the foundation apps every workspace has, are part of Harbinger, never listed as apps.
 func (q *Queries) PublicApps(ctx context.Context, arg PublicAppsParams) ([]PublicAppsRow, error) {
-	rows, err := q.db.Query(ctx, publicApps, arg.After, arg.Lim)
+	rows, err := q.db.Query(ctx, publicApps, arg.Unlisted, arg.After, arg.Lim)
 	if err != nil {
 		return nil, err
 	}

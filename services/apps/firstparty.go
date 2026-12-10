@@ -348,6 +348,12 @@ func IsFoundation(slug string) bool {
 	return ok && a.Kind == KindFoundation
 }
 
+// listedAsApp reports whether an app, by its source and slug, is one a workspace finds, views or installs as an app:
+// any but a foundation app, which is part of Harbinger in every workspace, never listed, searched or shown as an app.
+func listedAsApp(source, slug string) bool {
+	return source != sourceFirstParty || !IsFoundation(slug)
+}
+
 // FoundationApps are the foundation apps' slugs, sorted.
 func FoundationApps() []string {
 	var out []string

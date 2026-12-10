@@ -6,7 +6,7 @@ import type { ReactNode } from "react";
 import { buttonVariants } from "@harbinger/ui/components/ui/button";
 
 import { aiPolicy, availableApps, currentUser, setupPlan, workspaceBySlug, type Workspace } from "@/lib/api";
-import { addAppsBase, type InstallableApp, inUse, usedByLine } from "@/lib/apps";
+import { addAppsBase, type InstallableApp, inUse } from "@/lib/apps";
 import { askState } from "@/lib/palette";
 import { planWords, type SetupStep, setupSteps } from "@/lib/setup-plan";
 
@@ -101,8 +101,8 @@ function Column({
 }
 
 /**
- * The workspace's apps: those installed, each linking to its screen, and the foundation apps one of them uses, saying
- * which. None yet says so, with the way to add some. Unavailable, it says so rather than showing it wrong.
+ * The workspace's apps: those installed, each linking to its screen. None yet says so, with the way to add some.
+ * Unavailable, it says so rather than showing it wrong.
  */
 function AppsSection({ slug, apps }: { slug: string; apps: InstallableApp[] | null }) {
   return (
@@ -126,9 +126,7 @@ function AppsSection({ slug, apps }: { slug: string; apps: InstallableApp[] | nu
               <Link href={addAppsBase(slug, a.slug)} className="font-medium underline-offset-4 hover:underline">
                 {a.name}
               </Link>
-              <span className="text-sm text-muted-foreground">
-                {a.included ? `Included in every workspace. ${usedByLine(a.used_by)}` : a.description}
-              </span>
+              <span className="text-sm text-muted-foreground">{a.description}</span>
             </li>
           ))}
         </ul>

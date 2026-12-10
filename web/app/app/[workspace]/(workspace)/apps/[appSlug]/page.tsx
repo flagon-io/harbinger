@@ -16,7 +16,6 @@ import {
   listed,
   managesApps,
   type RequiredApp,
-  usedByLine,
 } from "@/lib/apps";
 import { signedOut } from "@/lib/result";
 
@@ -35,8 +34,9 @@ export async function generateMetadata({ params }: PageProps<"/[workspace]/apps/
 // An app's install screen, from the marketplace: what it adds, what it needs (the apps it brings, those installed already,
 // and those every workspace has, never shown as added) and what it may do in the workspace, each scope with its
 // reason; then, for an owner or admin, installing it after confirming, or removing it, which the API refuses while
-// another app requires it; a member asks them instead. An app every workspace has offers neither: it says which
-// installed apps use it. None of Harbinger's own apps does anything yet, and the screen says so.
+// another app requires it; a member asks them instead. The foundation apps every workspace has are part of Harbinger,
+// not apps: their slugs aren't in the list, so they're 404 here. None of Harbinger's own apps does anything yet, and
+// the screen says so.
 export default async function InstallScreen({ params }: PageProps<"/[workspace]/apps/[appSlug]">) {
   const { workspace: slug, appSlug } = await params;
   const workspace = await workspaceBySlug(slug);
@@ -78,36 +78,25 @@ export default async function InstallScreen({ params }: PageProps<"/[workspace]/
         </div>
       </SettingsHeader>
       <div className="flex flex-col gap-10">
-        {app.included ? (
-          <SettingsSection id="install" {...installSections.included}>
-            <div className="flex flex-col gap-2 text-sm">
-              {app.listing && <ListingFacts listing={app.listing} />}
-              <p>{usedByLine(app.used_by)}</p>
-            </div>
+        <SettingsSection id="adds" {...installSections.adds}>
+          <Adds app={app} />
+        </SettingsSection>
+        {(plan.brings.length > 0 || plan.installed.length > 0 || plan.included.length > 0) && (
+          <SettingsSection id="needs" {...installSections.needs}>
+            <Needs plan={plan} />
           </SettingsSection>
-        ) : (
-          <>
-            <SettingsSection id="adds" {...installSections.adds}>
-              <Adds app={app} />
-            </SettingsSection>
-            {(plan.brings.length > 0 || plan.installed.length > 0 || plan.included.length > 0) && (
-              <SettingsSection id="needs" {...installSections.needs}>
-                <Needs plan={plan} />
-              </SettingsSection>
-            )}
-            <SettingsSection id="scopes" {...installSections.scopes}>
-              <Scopes scopes={app.scopes} />
-            </SettingsSection>
-            <SettingsSection id="install" {...installSections.install}>
-              <Offer
-                workspaceId={workspaceId}
-                app={app}
-                manages={managesApps(role)}
-                brings={plan.brings.map((r) => r.name)}
-              />
-            </SettingsSection>
-          </>
         )}
+        <SettingsSection id="scopes" {...installSections.scopes}>
+          <Scopes scopes={app.scopes} />
+        </SettingsSection>
+        <SettingsSection id="install" {...installSections.install}>
+          <Offer
+            workspaceId={workspaceId}
+            app={app}
+            manages={managesApps(role)}
+            brings={plan.brings.map((r) => r.name)}
+          />
+        </SettingsSection>
       </div>
     </>
   );

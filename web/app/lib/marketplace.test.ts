@@ -34,7 +34,6 @@ const listing = (slug: string, more: Partial<Listing> = {}): Listing => ({
   installations: 0,
   published_at: "2026-12-01T00:00:00Z",
   installation_id: null,
-  included: false,
   progress: "",
   adds: { records: [], pages: [], tools: [], extensions: [] },
   ...more,
@@ -66,6 +65,11 @@ test("an address's view keeps what the marketplace has, and drops the rest", () 
   assert.deepEqual(
     marketplaceQuery({ q: ["a", "b"], category: "Not A Slug!", publisher: "everyone", sort: "random" }),
     { q: "a", category: "", publisher: "", installed: "", adds: "", kind: "", sort: "" },
+  );
+  assert.equal(
+    marketplaceQuery({ kind: "foundation" }).kind,
+    "",
+    "the foundation apps are part of Harbinger, never a kind of listing",
   );
   assert.equal(marketplaceQuery({ q: "x".repeat(150) }).q.length, 100);
 });
@@ -128,7 +132,6 @@ test("the home's sections come from one catalog", () => {
 test("a card says what it is and who it's by", () => {
   assert.equal(typeLine(listing("pipeline")), "App by Harbinger");
   assert.equal(typeLine(listing("crm-bundle", { kind: "bundle" })), "Bundle by Harbinger");
-  assert.equal(typeLine(listing("contacts", { kind: "foundation" })), "Included in every workspace");
   assert.equal(
     typeLine(
       listing("form-relay", {
