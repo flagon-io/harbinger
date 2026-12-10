@@ -652,42 +652,44 @@ well-formed ID of the right type that names nothing the caller can see is no dif
 A prefix is short, lowercase and singular, one per type of resource, and given out in one place,
 [`prefixes.go`](../../internal/typeid/prefixes.go), whose test checks none is given twice:
 
-| Prefix       | Identifies                                                                  |
-| ------------ | --------------------------------------------------------------------------- |
-| `user`       | A person's account. A workspace's member is named by their user ID too.     |
-| `session`    | A signed-in session's record, never its token.                              |
-| `email`      | One of a person's email addresses, proven or not.                           |
-| `pat`        | A personal access token's record, never the token.                          |
-| `avatar`     | A picture a person uploaded.                                                |
-| `workspace`  | A workspace: a tenant.                                                      |
-| `invite`     | An invitation to a workspace, never its link's token.                       |
-| `team`       | One of a workspace's teams.                                                 |
-| `domain`     | One of a workspace's domains.                                               |
-| `sso`        | A workspace's single sign-on connection to its identity provider.           |
-| `scimtoken`  | A directory sync token's record, never the token.                           |
-| `scimuser`   | A person a workspace's identity provider provisioned by directory sync.     |
-| `scimreq`    | A request a workspace's SCIM endpoint answered, as its recent activity.     |
-| `wat`        | A workspace access token's record, never the token.                         |
-| `app`        | An app, registered by a person or a workspace.                              |
-| `appver`     | One of an app's versions, its draft included.                               |
-| `client`     | An app's OAuth client. A registered app's `client_id` is its client's ID.   |
-| `secret`     | An OAuth client's secret's record, never the secret.                        |
-| `grant`      | A person's authorization of an app: what its tokens act under.              |
-| `authreq`    | An authorization request waiting for the person's consent, never its code.  |
-| `family`     | The tokens issued from one authorization code, refreshed one from the next. |
-| `oat`        | An app's OAuth access token's record, never the token.                      |
-| `install`    | An app installed on a workspace.                                            |
-| `installreq` | A member's request to install an app, or to upgrade one.                    |
-| `webhook`    | One of a workspace's webhooks: an endpoint it sends events to.              |
-| `event`      | An event a webhook is sent: its `webhook-id`, the same on every attempt.    |
-| `delivery`   | One event's delivery to one webhook.                                        |
-| `attempt`    | One attempt at a delivery.                                                  |
-| `secevent`   | An entry in a person's or a workspace's security log.                       |
-| `passkey`    | One of a person's passkeys or security keys, never its public key.          |
-| `ceremony`   | A passkey's registration or sign-in, waiting for the key's answer.          |
-| `opsession`  | An operator's session in the console, never its token.                      |
-| `confirm`    | A challenge an operator's key answers to confirm one action.                |
-| `note`       | A note, the reference service's.                                            |
+| Prefix       | Identifies                                                                     |
+| ------------ | ------------------------------------------------------------------------------ |
+| `user`       | A person's account. A workspace's member is named by their user ID too.        |
+| `session`    | A signed-in session's record, never its token.                                 |
+| `email`      | One of a person's email addresses, proven or not.                              |
+| `pat`        | A personal access token's record, never the token.                             |
+| `avatar`     | A picture a person uploaded.                                                   |
+| `workspace`  | A workspace: a tenant.                                                         |
+| `invite`     | An invitation to a workspace, never its link's token.                          |
+| `team`       | One of a workspace's teams.                                                    |
+| `domain`     | One of a workspace's domains.                                                  |
+| `sso`        | A workspace's single sign-on connection to its identity provider.              |
+| `scimtoken`  | A directory sync token's record, never the token.                              |
+| `scimuser`   | A person a workspace's identity provider provisioned by directory sync.        |
+| `scimreq`    | A request a workspace's SCIM endpoint answered, as its recent activity.        |
+| `wat`        | A workspace access token's record, never the token.                            |
+| `app`        | An app, registered by a person or a workspace.                                 |
+| `appver`     | One of an app's versions, its draft included.                                  |
+| `client`     | An app's OAuth client. A registered app's `client_id` is its client's ID.      |
+| `secret`     | An OAuth client's secret's record, never the secret.                           |
+| `grant`      | A person's authorization of an app: what its tokens act under.                 |
+| `authreq`    | An authorization request waiting for the person's consent, never its code.     |
+| `family`     | The tokens issued from one authorization code, refreshed one from the next.    |
+| `oat`        | An app's OAuth access token's record, never the token.                         |
+| `install`    | An app installed on a workspace.                                               |
+| `installreq` | A member's request to install an app, or to upgrade one.                       |
+| `webhook`    | One of a workspace's webhooks: an endpoint it sends events to.                 |
+| `event`      | An event a webhook is sent: its `webhook-id`, the same on every attempt.       |
+| `delivery`   | One event's delivery to one webhook.                                           |
+| `attempt`    | One attempt at a delivery.                                                     |
+| `secevent`   | An entry in a person's or a workspace's security log.                          |
+| `passkey`    | One of a person's passkeys or security keys, never its public key.             |
+| `ceremony`   | A passkey's registration or sign-in, waiting for the key's answer.             |
+| `opsession`  | An operator's session in the console, never its token.                         |
+| `confirm`    | A challenge an operator's key answers to confirm one action.                   |
+| `note`       | A note, the reference service's.                                               |
+| `customer`   | A customer: the account a business bills, held by a person or an organization. |
+| `place`      | One of a customer's places, where work happens for it.                         |
 
 A new type of resource adds its kind and alias in `prefixes.go` and its line in `typeid.Types`, and its line here.
 The web apps check an ID they take from a URL before asking for it
