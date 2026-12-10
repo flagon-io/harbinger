@@ -85,7 +85,7 @@ func (s *Service) Register(api huma.API) {
 			"decimal string of the currency's minor units (`\"12500\"` is $125.00), its ISO 4217 currency and the " +
 			"unit it's per. A service may say how long it usually takes, in seconds. Send `id` to give it the ID " +
 			"you made for it (an `item_` TypeID over a UUIDv7, as a device offline does): the same create sent " +
-			"again answers 200 with the item as it is, changing nothing, and an ID taken by anything else is 409. " +
+			"again answers 200 with the item as it is, changing nothing, and one with another body is 409. An ID is unique in the workspace alone. " +
 			"Answers 201 with the item made, its `Location` header the new item's path. Send an `Idempotency-Key` " +
 			"to retry safely.",
 	}), s.createItem)

@@ -31,7 +31,7 @@ Every price has a tax behavior (`exclusive`, tax added on top, unless it says) a
 Every write is safe to make offline and to retry:
 
 - A create may carry the `id` the client made (an `item_` TypeID over a UUIDv7): the same create again answers 200 with
-  the item it made; an ID that's another's is 409.
+  the item it made; one with another body is 409. An ID is unique in its workspace, never across them.
 - Every write takes an `Idempotency-Key`.
 - Every item has a `version`, one more with each change; `PATCH` and `DELETE` take `If-Match` with it, and a stale one
   is 412.

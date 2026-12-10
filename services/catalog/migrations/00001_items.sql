@@ -29,7 +29,8 @@ CREATE TABLE catalog.items (
   updated_by uuid,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
-  CONSTRAINT items_pkey PRIMARY KEY (id),
+  -- An ID is unique in its workspace, never across them: another's holding it is never a conflict, nor revealed.
+  CONSTRAINT items_pkey PRIMARY KEY (tenant_id, id),
   CONSTRAINT items_kind_check CHECK (kind IN ('service', 'product')),
   CONSTRAINT items_name_check CHECK (char_length(name) BETWEEN 1 AND 200),
   CONSTRAINT items_description_check CHECK (char_length(description) <= 2000),

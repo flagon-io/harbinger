@@ -160,11 +160,14 @@ func TestAnotherWorkspacesItemsAreNotFound(t *testing.T) {
 	if rec := a.do(owner, http.MethodGet, "/catalog-items/"+item.ID.String(), ""); rec.Code != http.StatusOK {
 		t.Errorf("the owner's item after: %d", rec.Code)
 	}
-	// An ID another workspace's item has is taken: 409, and nothing of the other's comes back.
+	// An ID is unique in its workspace: another workspace's holding it is no conflict, and changes nothing of theirs.
 	rec := a.do(other, http.MethodPost, "/catalog-items",
 		`{"id":"`+item.ID.String()+`","kind":"service","name":"x","unit_price":{"amount":"1","currency":"USD","per":"each"}}`)
-	if rec.Code != http.StatusConflict || strings.Contains(rec.Body.String(), "Furnace") {
+	if rec.Code != http.StatusCreated || strings.Contains(rec.Body.String(), "Furnace") {
 		t.Errorf("creating with another's ID: %d %s", rec.Code, rec.Body)
+	}
+	if got := decode[catalog.Item](t, a.do(owner, http.MethodGet, "/catalog-items/"+item.ID.String(), "")); got.Name != "Furnace tune-up" {
+		t.Errorf("the owner's item after another made one with its ID: %+v", got)
 	}
 }
 
