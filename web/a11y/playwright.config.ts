@@ -92,8 +92,9 @@ const apiEnv = {
   STRIPE_SECRET_KEY: "sk_test_a11y_never_reaches_stripe",
   STRIPE_WEBHOOK_SECRET: "whsec_a11y_never_used",
   STRIPE_API_URL: closedPort,
-  // The assistant on, so its panel and the overview's chat are scanned: a placeholder key, and the model provider's
-  // API on the closed port, so nothing reaches it. Nothing here sends a message.
+  // The assistant on, so its panel and the command palette's Ask AI are scanned: a placeholder key, and the model
+  // provider's API on the closed port, so nothing reaches it. Nothing here sends a message to it: the keyboard's
+  // check of Ask AI answers in the browser, with a reply of its own.
   AI_PROVIDER: "anthropic",
   ANTHROPIC_API_KEY: "never-reaches-anthropic",
   ANTHROPIC_BASE_URL: closedPort,

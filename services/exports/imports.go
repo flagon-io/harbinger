@@ -58,6 +58,7 @@ func (s *Service) registerImports(api huma.API) {
 			"in a workspace at a time: while another is, it's 409, naming it. Where the install keeps no files, " +
 			"it's 503. Send an `Idempotency-Key` to retry safely: a retry gets the first answer again, without " +
 			"`upload`, which is shown once.",
+		Extensions: httpapi.NotTool("moves everything a workspace holds in or out: an owner does it in settings"),
 	}, idempotency.WithoutField("upload")), s.createImport)
 	huma.Register(api, huma.Operation{
 		OperationID: "list-workspace-imports", Security: auth.User(scope.ExportsRead),
@@ -67,6 +68,7 @@ func (s *Service) registerImports(api huma.API) {
 			"`limit` of them (25 unless it says, 100 at most), and, when there are more, the next page's URL in " +
 			"`Link` (rel=\"next\"). Each one's `kinds` is empty here: get it for them. Only its owners see them: " +
 			"anyone else is 403.",
+		Extensions: httpapi.NotTool("moves everything a workspace holds in or out: an owner does it in settings"),
 	}, s.listImports)
 	huma.Register(api, huma.Operation{
 		OperationID: "get-workspace-import", Security: auth.User(scope.ExportsRead),
@@ -76,6 +78,7 @@ func (s *Service) registerImports(api huma.API) {
 			"summary, a kind a line, with how many rows would come to (checking), or came to (applying), each " +
 			"outcome. What to poll while it runs. Only its owners see it: anyone else is 403. Another workspace's " +
 			"is 404.",
+		Extensions: httpapi.NotTool("moves everything a workspace holds in or out: an owner does it in settings"),
 	}, s.getImport)
 	huma.Register(api, huma.Operation{
 		OperationID: "list-workspace-import-results", Security: auth.User(scope.ExportsRead),
@@ -85,6 +88,7 @@ func (s *Service) registerImports(api huma.API) {
 			"other than unchanged (create, update, skip or invalid), with what changes, in the archive's order, a " +
 			"page at a time: `limit` of them (25 unless it says, 100 at most), and, when there are more, the next " +
 			"page's URL in `Link` (rel=\"next\"). Only its owners see them: anyone else is 403.",
+		Extensions: httpapi.NotTool("moves everything a workspace holds in or out: an owner does it in settings"),
 	}, s.listImportResults)
 	huma.Register(api, huma.Operation{
 		OperationID: "create-workspace-import-check", Security: auth.User(scope.ExportsWrite),
@@ -95,6 +99,7 @@ func (s *Service) registerImports(api huma.API) {
 			"`checking`, then `checked`, with its summary and its results to review. An import is checked again " +
 			"the same way, before it's applied. An archive that isn't uploaded, or isn't the size said, is 409; so " +
 			"is an import that's running, applied or discarded. Only its owners check it: anyone else is 403.",
+		Extensions: httpapi.NotTool("moves everything a workspace holds in or out: an owner does it in settings"),
 	}, s.createImportCheck)
 	huma.Register(api, huma.Operation{
 		OperationID: "create-workspace-import-application", Security: auth.User(scope.ExportsWrite),
@@ -105,6 +110,7 @@ func (s *Service) registerImports(api huma.API) {
 			"to the security log: `state` is `applying`, then `applied`. A row imported again changes nothing " +
 			"twice, so an import stopped partway picks up where it stopped. Only a checked import is applied: any " +
 			"other is 409. Only its owners apply it: anyone else is 403.",
+		Extensions: httpapi.NotTool("moves everything a workspace holds in or out: an owner does it in settings"),
 	}, s.createImportApplication)
 	huma.Register(api, huma.Operation{
 		OperationID: "create-workspace-import-undo", Security: auth.User(scope.ExportsWrite),
@@ -115,6 +121,7 @@ func (s *Service) registerImports(api huma.API) {
 			"changed is put back, the newest first, each change written to the security log. Something since " +
 			"deleted by hand stays deleted. `state` is `undoing`, then `undone`. Any other import is 409. Only " +
 			"its owners undo it: anyone else is 403.",
+		Extensions: httpapi.NotTool("moves everything a workspace holds in or out: an owner does it in settings"),
 	}, s.createImportUndo)
 	huma.Register(api, huma.Operation{
 		OperationID: "delete-workspace-import", Security: auth.User(scope.ExportsWrite),
@@ -124,6 +131,7 @@ func (s *Service) registerImports(api huma.API) {
 		Description: "Discards an import that hasn't been applied (uploading, checked, or failed before applying), " +
 			"deleting its archive, so another can start. One that's running, or was applied, is 409. Only its " +
 			"owners discard it: anyone else is 403.",
+		Extensions: httpapi.NotTool("moves everything a workspace holds in or out: an owner does it in settings"),
 	}, s.deleteImport)
 }
 
