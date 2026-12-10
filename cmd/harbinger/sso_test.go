@@ -341,10 +341,10 @@ func TestSingleSignOn(t *testing.T) {
 		t.Fatalf("Alice's test: %+v", cb)
 	}
 	decodeJSON(t, do(alice.Token, http.MethodGet, acmeSSO, ""), &conn)
-	if conn.TestedAt == nil || conn.TestedBy == nil || *conn.TestedBy != typeid.UserID(alice.ID) {
+	if conn.TestedAt == nil || conn.TestedBy == nil || *conn.TestedBy != alice.ID {
 		t.Fatalf("tested: %+v", conn)
 	}
-	if len(conn.MembersNotSignedIn) != 1 || conn.MembersNotSignedIn[0] != typeid.UserID(mia.ID) {
+	if len(conn.MembersNotSignedIn) != 1 || conn.MembersNotSignedIn[0] != mia.ID {
 		t.Errorf("members not signed in through it: %v, want Mia's alone", conn.MembersNotSignedIn)
 	}
 
@@ -483,7 +483,7 @@ func TestSingleSignOn(t *testing.T) {
 	// The workspace list still shows it, saying it's required.
 	var list []tenants.Workspace
 	decodeJSON(t, do(mia.Token, http.MethodGet, "/workspaces", ""), &list)
-	if len(list) != 1 || list[0].ID != typeid.WorkspaceID(acme.ID) || !list[0].SSORequired {
+	if len(list) != 1 || list[0].ID != acme.ID || !list[0].SSORequired {
 		t.Errorf("Mia's workspaces: %+v", list)
 	}
 
