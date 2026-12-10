@@ -1,0 +1,13 @@
+A new version of "Acme Supply assistant" asks "Acme Supply" for more than it was granted. Until an owner or admin accepts it, the app keeps what it has.
+
+App: Acme Supply assistant
+Workspace: Acme Supply
+Asks for: members:read, invitations:read
+When: Saturday 14 March 2026 at 09:30 UTC
+
+Review what it asks for, then accept or decline it.
+
+Review the request: https://app.useharbinger.com/acme/settings/installed-apps
+
+-- 
+You got this email because you're an owner or admin of a Harbinger workspace, and it's about an app that reaches it.

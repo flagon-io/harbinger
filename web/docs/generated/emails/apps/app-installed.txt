@@ -1,0 +1,14 @@
+"Acme Supply assistant" was installed on "Acme Supply". It can act in the workspace as itself, within what was accepted.
+
+App: Acme Supply assistant
+Workspace: Acme Supply
+By: Alex Doe (alex@example.com)
+It can: members:read
+When: Saturday 14 March 2026 at 09:30 UTC
+
+If this wasn't expected, uninstall it, and ask who installed it why.
+
+Review installed apps: https://app.useharbinger.com/acme/settings/installed-apps
+
+-- 
+You got this email because you're an owner or admin of a Harbinger workspace, and it's about an app that reaches it.

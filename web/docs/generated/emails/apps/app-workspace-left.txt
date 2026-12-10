@@ -1,0 +1,10 @@
+You left "Acme Supply", so "Acme Supply assistant" can no longer reach it as you. Whatever else you authorized it to do stays as it was, and if you join the workspace again, the app won't reach it until you authorize it there.
+
+App: Acme Supply assistant
+Workspace: Acme Supply
+When: Saturday 14 March 2026 at 09:30 UTC
+
+Review your apps: https://app.useharbinger.com/settings/applications
+
+-- 
+You got this email because it's about an app's access to your Harbinger account.

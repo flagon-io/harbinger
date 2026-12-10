@@ -46,10 +46,14 @@ type RosterRequest struct {
 	Workspace typeid.WorkspaceID `json:"workspace_id"`
 }
 
-// Roster is a workspace's name and its members, by user ID.
+// Roster is a workspace's name and its members, by user ID, with Managers those of them who manage the apps reaching
+// it, its owners and admins: who hears of what's installed on it.
 type Roster struct {
-	Name    string          `json:"name"`
-	Members []typeid.UserID `json:"user_ids"`
+	Name string `json:"name"`
+	// Slug is its address, for links to its pages.
+	Slug     string          `json:"slug"`
+	Members  []typeid.UserID `json:"user_ids"`
+	Managers []typeid.UserID `json:"manager_ids"`
 }
 
 // UserWorkspacesPath is the endpoint listing the workspaces a person belongs to, by ID: UserWorkspacesRequest in;
@@ -115,6 +119,20 @@ type AccessTokenNamesRequest struct {
 // AccessTokenNames is each token's name, by its ID.
 type AccessTokenNames struct {
 	Names map[typeid.WorkspaceAccessTokenID]string `json:"names"`
+}
+
+// WorkspaceNamesPath is the endpoint naming workspaces by ID, for apps, which shows who owns an app where it's
+// installed: WorkspaceNamesRequest in; WorkspaceNames out, 200. An ID that isn't a workspace's is left out.
+const WorkspaceNamesPath = "/workspace-names"
+
+// WorkspaceNamesRequest names the workspaces by ID: at most 100.
+type WorkspaceNamesRequest struct {
+	IDs []typeid.WorkspaceID `json:"ids"`
+}
+
+// WorkspaceNames is each workspace's name, by its ID.
+type WorkspaceNames struct {
+	Names map[typeid.WorkspaceID]string `json:"names"`
 }
 
 // ErrFreeTaken is a move to Free refused: an owner has a Free workspace already.
@@ -313,6 +331,28 @@ func (c *Client) AccessTokenNames(ctx context.Context, workspace uuid.UUID, ids 
 		return nil, fmt.Errorf("tenants: access token names: %d", status)
 	}
 	names := make(map[uuid.UUID]string, len(out.Names))
+	for id, name := range out.Names {
+		names[id.UUID()] = name
+	}
+	return names, nil
+}
+
+// WorkspaceNames is the names of the workspaces with these IDs, by ID, at most 100: one that isn't there is left
+// out.
+func (c *Client) WorkspaceNames(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]string, error) {
+	names := make(map[uuid.UUID]string, len(ids))
+	if len(ids) == 0 {
+		return names, nil
+	}
+	var out WorkspaceNames
+	status, err := c.rpc.Post(ctx, WorkspaceNamesPath, WorkspaceNamesRequest{IDs: typeid.IDs[typeid.WorkspaceID](ids)},
+		&out)
+	switch {
+	case err != nil:
+		return nil, err
+	case status != http.StatusOK:
+		return nil, fmt.Errorf("tenants: workspace names: %d", status)
+	}
 	for id, name := range out.Names {
 		names[id.UUID()] = name
 	}

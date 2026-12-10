@@ -129,6 +129,7 @@ func (s *Service) createClientSecret(ctx context.Context, in *appInput) (*create
 	if err != nil {
 		return nil, err
 	}
+	s.tellManagers(ctx, app.workspace(), p.User, managerNote{Kind: noteSecret, App: app.Name, AppID: app.ID})
 	out := &createdSecretOutput{Location: "/apps/" + typeid.AppID(app.ID).String() + "/client-secrets/" + typeid.ClientSecretID(made.ID).String(),
 		CacheControl: "no-store"}
 	out.Body.ClientSecret, out.Body.Secret = toClientSecret(made), secret

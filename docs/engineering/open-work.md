@@ -311,21 +311,14 @@ installation's subscriptions (item 24), with a `whsec_` secret per app shown in 
 
 What registering and installing apps left for later, none blocking:
 
-- **Emails.** Owners and admins get no email when an app is installed, asks for more, or gets a new client secret;
-  the security log has each. Send them through the identity service's mail when the workspace's notification
-  preferences exist.
-- **Publishing to many workspaces.** Publishing walks every installation in its transaction. Once an app has
-  hundreds, move the walk to a job fed by the outbox.
-- **Tokens on these operations.** Registering, installing and their requests are session-only. Give them scopes
-  (`apps:write`, `installations:write`) when a script or an app needs to call them.
-- **The owner on the install screen.** It names the app, not the workspace that owns it, since apps can't read
-  tenants' names. Show it once the install page asks tenants for the owner's display name.
+- **Publishing to many workspaces.** Publishing walks every installation in its transaction, and emails each one's
+  owners and admins that asks for more. Once an app has hundreds, move the walk, and its emails, to a job fed by the
+  outbox.
 - **Moving an app to another workspace.** Not possible: register it again in the other. Build a transfer, owners of
   both agreeing, when someone asks.
-- **The accessibility checks skip an app's pages** (`web/a11y/lib/pages.ts`), since they need a registered app's ID.
-  Seed one for the check.
 
-**Waits on:** nothing.
+**Waits on:** publishing, on [each service's own outbox](#each-services-own-outbox); moving an app, on someone asking
+for it.
 
 ### A workspace's maximum token lifetime
 
@@ -375,14 +368,6 @@ and location only as long as the audit history (90 days included, longer when a 
 
 **Waits on:** the audit log itself. The security log keeps only a hash of the client's network, and stays that way.
 
-### Telling a person who left a workspace of their apps
-
-[The security log's table](apps.md#the-security-log) says `oauth.authorization.workspace_removed` emails the person,
-whether an owner or admin removed the workspace from their grant or they left it. The first does; a departure
-(`POST /departures`) logs it and sends nothing. Email the person from the departure too, once per grant changed, with
-the workspace's name from tenants' roster, after the departure commits.
-
-**Waits on:** nothing.
 
 ## Design
 

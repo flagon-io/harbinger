@@ -16,8 +16,8 @@ import { InstallChooser } from "./install-chooser";
 
 export const metadata: Metadata = { title: "Install an app", robots: { index: false } };
 
-// Installing an app, from the link its owner shares (/apps/<slug>/install): who it says it is and whether we've
-// verified that, what it asks of a workspace and why, in its words, beside what each scope allows, in ours, and where
+// Installing an app, from the link its owner shares (/apps/<slug>/install): who it says it is, the workspace that owns
+// it, and whether we've verified that, what it asks of a workspace and why, in its words, beside what each scope allows, in ours, and where
 // its events would go. Then the workspace to install it on: any of yours for a public app, only the workspace that owns
 // it for a private one. One you own or administer installs it at once, accepting the version shown; on any other you
 // ask its owners and admins. An app you can't see (another workspace's private one) is the same as none. Signed out,
@@ -73,6 +73,7 @@ export default async function InstallPage({ params }: PageProps<"/apps/[appSlug]
               Unverified
             </Badge>
           )}
+          {app.workspace_name && <span className="text-muted-foreground">By {app.workspace_name}</span>}
           <span className="text-muted-foreground">Version {app.version.version}</span>
           {app.homepage_url && <NewTabLink href={app.homepage_url}>{hostOf(app.homepage_url)}</NewTabLink>}
         </div>

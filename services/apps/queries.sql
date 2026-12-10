@@ -495,12 +495,12 @@ WHERE id = @id;
 DELETE FROM apps.installations WHERE id = @id;
 
 -- name: RequestInstall :one
--- A member's request for an app, or the one already pending, which asking again finds.
+-- A member's request for an app, or the one already pending, which asking again finds: fresh says which.
 INSERT INTO apps.installation_requests (kind, app_id, app_version_id, requested_by)
 VALUES ('install', @app_id, @app_version_id, @requested_by)
 ON CONFLICT (tenant_id, app_id) WHERE status = 'pending' AND kind = 'install'
 DO UPDATE SET updated_at = now()
-RETURNING id;
+RETURNING id, (created_at = updated_at) AS fresh;
 
 -- name: PendingRequests :many
 -- The workspace's pending requests, the newest first, a page at a time, with their apps, the versions asked for and,

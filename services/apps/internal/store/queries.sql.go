@@ -2261,7 +2261,7 @@ INSERT INTO apps.installation_requests (kind, app_id, app_version_id, requested_
 VALUES ('install', $1, $2, $3)
 ON CONFLICT (tenant_id, app_id) WHERE status = 'pending' AND kind = 'install'
 DO UPDATE SET updated_at = now()
-RETURNING id
+RETURNING id, (created_at = updated_at) AS fresh
 `
 
 type RequestInstallParams struct {
@@ -2270,12 +2270,17 @@ type RequestInstallParams struct {
 	RequestedBy  *uuid.UUID
 }
 
-// A member's request for an app, or the one already pending, which asking again finds.
-func (q *Queries) RequestInstall(ctx context.Context, arg RequestInstallParams) (uuid.UUID, error) {
+type RequestInstallRow struct {
+	ID    uuid.UUID
+	Fresh bool
+}
+
+// A member's request for an app, or the one already pending, which asking again finds: fresh says which.
+func (q *Queries) RequestInstall(ctx context.Context, arg RequestInstallParams) (RequestInstallRow, error) {
 	row := q.db.QueryRow(ctx, requestInstall, arg.AppID, arg.AppVersionID, arg.RequestedBy)
-	var id uuid.UUID
-	err := row.Scan(&id)
-	return id, err
+	var i RequestInstallRow
+	err := row.Scan(&i.ID, &i.Fresh)
+	return i, err
 }
 
 const requestUpgrade = `-- name: RequestUpgrade :exec

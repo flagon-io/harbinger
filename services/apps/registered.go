@@ -52,7 +52,7 @@ func (s *Service) registerApps(api huma.API) {
 	noStore := httpapi.NoStore()
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "create-workspace-app", Method: http.MethodPost, Path: "/workspaces/{workspaceId}/apps",
-		Tags: tags, Security: auth.SessionOnly(), DefaultStatus: http.StatusCreated,
+		Tags: tags, Security: auth.User(scope.AppsWrite), DefaultStatus: http.StatusCreated,
 		Summary: "Register an app",
 		Description: "Registers an app the workspace owns, which its owners and admins manage: a member who's " +
 			"neither is 403. It has a name, a slug (its handle, which never changes), and what it asks for. " +
@@ -64,21 +64,21 @@ func (s *Service) registerApps(api huma.API) {
 	}), s.createWorkspaceApp)
 	huma.Register(api, huma.Operation{
 		OperationID: "list-workspace-apps", Method: http.MethodGet, Path: "/workspaces/{workspaceId}/apps",
-		Tags: tags, Security: auth.SessionOnly(),
+		Tags: tags, Security: auth.User(scope.AppsRead),
 		Summary: "List a workspace's apps",
 		Description: "The apps the workspace owns, the newest first, for its owners and admins: a member who's " +
 			"neither is 403. A page at a time, as every list.",
 	}, s.listWorkspaceApps)
 	huma.Register(api, huma.Operation{
 		OperationID: "get-app", Method: http.MethodGet, Path: "/apps/{appId}", Tags: tags,
-		Security: auth.SessionOnly(),
+		Security: auth.User(scope.AppsRead),
 		Summary:  "Get an app",
 		Description: "An app of a workspace you own or administer, as its draft has it when it has one. " +
 			"Any other, or one deleted, is 404.",
 	}, s.getApp)
 	huma.Register(api, huma.Operation{
 		OperationID: "update-app", Method: http.MethodPatch, Path: "/apps/{appId}", Tags: tags,
-		Security: auth.SessionOnly(),
+		Security: auth.User(scope.AppsWrite),
 		Summary:  "Change an app",
 		Description: "Changes what the app asks for, in its draft: a new draft, the next version, when it has " +
 			"none. Nothing changes for anyone using it until the draft is published. `visibility` is the " +
@@ -94,14 +94,14 @@ func (s *Service) registerApps(api huma.API) {
 	}), s.deleteApp)
 	huma.Register(api, huma.Operation{
 		OperationID: "list-app-versions", Method: http.MethodGet, Path: "/apps/{appId}/versions", Tags: tags,
-		Security: auth.SessionOnly(),
+		Security: auth.User(scope.AppsRead),
 		Summary:  "List an app's versions",
 		Description: "The app's versions, the newest first: its draft, if it has one, and every version it has " +
 			"published, which never change. A page at a time, as every list.",
 	}, s.listVersions)
 	huma.Register(api, huma.Operation{
 		OperationID: "update-app-version", Method: http.MethodPatch, Path: "/apps/{appId}/versions/{versionId}",
-		Tags: tags, Security: auth.SessionOnly(),
+		Tags: tags, Security: auth.User(scope.AppsWrite),
 		Summary: "Publish an app's draft",
 		Description: "Publishes the app's draft (`state: published`): from then on it never changes, and it's " +
 			"what new grants and installations accept. A workspace it's installed on gets it at once when it asks " +
@@ -678,7 +678,12 @@ func (s *Service) publishVersion(ctx context.Context, in *publishInput) (*versio
 		return nil, err
 	}
 	versionID := in.VersionID.UUID()
-	var out AppVersion
+	var (
+		out    AppVersion
+		asked  []uuid.UUID
+		name   string
+		scopes []string
+	)
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		q := store.New(tx)
 		if _, err := q.LockRegisteredApp(ctx, app.ID); errors.Is(err, pgx.ErrNoRows) {
@@ -726,10 +731,16 @@ func (s *Service) publishVersion(ctx context.Context, in *publishInput) (*versio
 			Subjects: map[string]uuid.UUID{"app_id": app.ID, "app_version_id": v.ID}}); err != nil {
 			return err
 		}
-		return s.reachInstallations(ctx, tx, app.ID, v.ID, m) // last: it sets the tenant, one at a time
+		asked, err = s.reachInstallations(ctx, tx, app.ID, v.ID, m) // last: it sets the tenant, one at a time
+		name = m.Name
+		scopes, _ = asks(m)
+		return err
 	})
 	if err != nil {
 		return nil, err
+	}
+	for _, ws := range asked { // the app asks, not whoever published it
+		s.tellManagers(ctx, ws, uuid.Nil(), managerNote{Kind: noteUpgrade, App: name, Scopes: scopes})
 	}
 	return &versionOutput{Body: out}, nil
 }

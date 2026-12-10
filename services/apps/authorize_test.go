@@ -90,6 +90,14 @@ func (directory) UserWorkspaces(context.Context, uuid.UUID) ([]uuid.UUID, error)
 	return []uuid.UUID{}, nil
 }
 
+func (directory) WorkspaceNames(_ context.Context, ids []uuid.UUID) (map[uuid.UUID]string, error) {
+	out := map[uuid.UUID]string{}
+	for _, id := range ids {
+		out[id] = "A workspace"
+	}
+	return out, nil
+}
+
 // letters stands in for identity's messages: the subjects each person was told, in order.
 type letters struct {
 	mu   sync.Mutex

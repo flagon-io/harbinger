@@ -283,9 +283,12 @@ func (r roster) Roster(_ context.Context, workspace uuid.UUID) (tenantsclient.Ro
 	if !ok {
 		return tenantsclient.Roster{}, auth.ErrNoWorkspace
 	}
-	out := tenantsclient.Roster{Name: r.names[workspace], Members: []typeid.UserID{}}
-	for u := range members {
+	out := tenantsclient.Roster{Name: r.names[workspace], Members: []typeid.UserID{}, Managers: []typeid.UserID{}}
+	for u, role := range members {
 		out.Members = append(out.Members, typeid.UserID(u))
+		if role == auth.RoleOwner || role == auth.RoleAdmin {
+			out.Managers = append(out.Managers, typeid.UserID(u))
+		}
 	}
 	return out, nil
 }
@@ -295,6 +298,16 @@ func (r roster) UserWorkspaces(_ context.Context, user uuid.UUID) ([]uuid.UUID, 
 	for w, members := range r.roles {
 		if _, ok := members[user]; ok {
 			out = append(out, w)
+		}
+	}
+	return out, nil
+}
+
+func (r roster) WorkspaceNames(_ context.Context, ids []uuid.UUID) (map[uuid.UUID]string, error) {
+	out := map[uuid.UUID]string{}
+	for _, id := range ids {
+		if name, ok := r.names[id]; ok {
+			out[id] = name
 		}
 	}
 	return out, nil

@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"slices"
+	"time"
 	"uuid"
 
 	"github.com/jackc/pgx/v5"
@@ -48,11 +49,13 @@ func (s *Service) departuresEndpoint(w http.ResponseWriter, r *http.Request) {
 // depart takes d.Workspace from every grant of d.User's that reached it, for good: the edge already refuses a token
 // in a workspace its person has left, but a grant that kept the workspace would reach it again were they to rejoin.
 // A grant left reaching no workspace has its token families revoked. Each grant changed is written to the person's
-// security log and the workspace's, in the same transaction.
+// security log and the workspace's, in the same transaction, and once it commits the person is emailed of each
+// (tellDeparted).
 func (s *Service) depart(ctx context.Context, d appsclient.Departure) error {
-	return database.AsUser(ctx, s.pool, d.User.UUID(), func(tx pgx.Tx) error {
+	var grants []store.RemoveGrantWorkspaceRow
+	err := database.AsUser(ctx, s.pool, d.User.UUID(), func(tx pgx.Tx) (err error) {
 		q := store.New(tx)
-		grants, err := q.RemoveGrantWorkspace(ctx, d.Workspace.UUID())
+		grants, err = q.RemoveGrantWorkspace(ctx, d.Workspace.UUID())
 		if err != nil {
 			return err
 		}
@@ -77,6 +80,41 @@ func (s *Service) depart(ctx context.Context, d appsclient.Departure) error {
 		}
 		return nil
 	})
+	if err != nil {
+		return err
+	}
+	clients := make([]uuid.UUID, 0, len(grants))
+	for _, g := range grants {
+		clients = append(clients, g.ClientID)
+	}
+	s.tellDeparted(ctx, d, clients)
+	return nil
+}
+
+// tellDeparted emails the person who left a workspace, or was removed from it, once for each app whose grant it was
+// taken from, naming the workspace as tenants' roster does. The departure stands whether or not the emails go: a
+// miss is logged.
+func (s *Service) tellDeparted(ctx context.Context, d appsclient.Departure, clients []uuid.UUID) {
+	if len(clients) == 0 || s.teller == nil || s.members == nil {
+		return
+	}
+	roster, err := s.members.Roster(ctx, d.Workspace.UUID())
+	if err != nil {
+		slog.ErrorContext(ctx, "telling of an app's access", "action", securitylog.AuthorizationWorkspaceRemoved,
+			"error", err.Error())
+		return
+	}
+	left, now, q := d.By == d.User && d.ByWorkspaceAccessToken.IsZero(), time.Now(), store.New(s.pool)
+	for _, client := range clients {
+		c, err := q.ClientByID(ctx, client)
+		if err == nil {
+			err = s.teller.Tell(ctx, d.User.UUID(), departedEmail(s.layout, c.Name, roster.Name, left, now))
+		}
+		if err != nil {
+			slog.ErrorContext(ctx, "telling of an app's access", "action", securitylog.AuthorizationWorkspaceRemoved,
+				"error", err.Error())
+		}
+	}
 }
 
 func (s *Service) authenticateEndpoint(w http.ResponseWriter, r *http.Request) {
