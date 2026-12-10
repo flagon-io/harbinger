@@ -2,6 +2,7 @@ import {
   AppWindowIcon,
   BotIcon,
   FolderSyncIcon,
+  GlobeIcon,
   HistoryIcon,
   LayoutDashboardIcon,
   type LucideIcon,
@@ -48,13 +49,15 @@ export const workspaceGroups: readonly NavGroup<LucideIcon>[] = [
       { id: "webhooks", label: "Webhooks", icon: WebhookIcon },
     ],
   },
-  // Who did what in it, and who may sign in to it: free on every plan.
+  // Who did what in it, and who may sign in to it: the domains it has proven it owns, and single sign-on for addresses
+  // at them. Free on every plan.
   {
     id: "security",
     label: "Security",
     entries: [
       { id: "security-log", label: "Security log", icon: HistoryIcon },
-      { id: "sso", label: "Single sign-on", icon: ShieldCheckIcon },
+      { id: "domains", label: "Verified domains", icon: GlobeIcon, to: { path: "domains" } },
+      { id: "sso", label: "Single sign-on", icon: ShieldCheckIcon, to: { path: "sso" } },
       { id: "directory-sync", label: "Directory sync", icon: FolderSyncIcon },
     ],
   },

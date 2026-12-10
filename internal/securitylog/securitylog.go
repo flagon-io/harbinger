@@ -69,6 +69,11 @@ const (
 	// PaymentMethodAdded and PaymentMethodRemoved are a workspace's payment method going on file, or coming off.
 	PaymentMethodAdded   = "workspace.payment_method.added"
 	PaymentMethodRemoved = "workspace.payment_method.removed"
+	// DomainAdded, DomainVerified and DomainRemoved are a workspace's owner adding a domain, proving it by its DNS
+	// record, and removing it.
+	DomainAdded    = "workspace.domain.added"
+	DomainVerified = "workspace.domain.verified"
+	DomainRemoved  = "workspace.domain.removed"
 )
 
 // Event is one entry: an action, who did it, and the IDs of what it was done to, by name (authorization_id).

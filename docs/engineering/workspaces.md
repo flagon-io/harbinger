@@ -25,17 +25,19 @@ Three roles, each a set of permissions. The code asks whether a membership has a
 in `services/tenants`), never which role it is, so roles can later be defined by a workspace without the operations
 changing.
 
-| Permission                                                       | Owner | Admin | Member |
-| ---------------------------------------------------------------- | :---: | :---: | :----: |
-| See the workspace and its members                                |   ✓   |   ✓   |   ✓    |
-| Leave it                                                         |   ✓   |   ✓   |   ✓    |
-| See, send, resend and revoke invitations, as admin or member     |   ✓   |   ✓   |        |
-| Change a member's role between admin and member; remove either   |   ✓   |   ✓   |        |
-| Rename the workspace                                             |   ✓   |   ✓   |        |
-| Invite an owner, make anyone an owner, demote or remove an owner |   ✓   |       |        |
-| Change the workspace's slug                                      |   ✓   |       |        |
-| Delete the workspace                                             |   ✓   |       |        |
-| Manage apps with access and installed apps ([apps](apps.md))     |   ✓   |   ✓   |        |
+| Permission                                                          | Owner | Admin | Member |
+| ------------------------------------------------------------------- | :---: | :---: | :----: |
+| See the workspace and its members                                   |   ✓   |   ✓   |   ✓    |
+| Leave it                                                            |   ✓   |   ✓   |   ✓    |
+| See, send, resend and revoke invitations, as admin or member        |   ✓   |   ✓   |        |
+| Change a member's role between admin and member; remove either      |   ✓   |   ✓   |        |
+| Rename the workspace                                                |   ✓   |   ✓   |        |
+| Invite an owner, make anyone an owner, demote or remove an owner    |   ✓   |       |        |
+| Change the workspace's slug                                         |   ✓   |       |        |
+| Delete the workspace                                                |   ✓   |       |        |
+| Manage apps with access and installed apps ([apps](apps.md))        |   ✓   |   ✓   |        |
+| See the workspace's domains ([verified domains](single-sign-on.md)) |   ✓   |   ✓   |        |
+| Add, verify and remove its domains                                  |   ✓   |       |        |
 
 **Why admin.** A team of more than a few people needs someone who can add and remove colleagues without also
 being able to delete the workspace or take it from its owners. That's the split code-hosting organizations draw
@@ -115,6 +117,9 @@ by a hash, never the address):
 | 50 invitations sent a day by a workspace, resends counted | 429 with `Retry-After`.                                                 |
 | 5 sent a day to one address, from every workspace         | Nothing more is sent, and the answer is the same, as identity's codes'. |
 
+An address at a domain the workspace has [verified](single-sign-on.md#verified-domains) isn't held to the second: the
+workspace owns it.
+
 The second keeps workspaces from flooding someone's inbox, and answers alike so it can't tell one workspace about
 another's invitations.
 
@@ -154,17 +159,17 @@ had one, finds them where they land.
 
 ## Where what comes later fits
 
-None of this is built. The model leaves room for each:
+None of this is built but verified domains. The model leaves room for each:
 
-| Later                   | Where it fits                                                                                                                                                                                                         |
-| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Teams                   | A team is a workspace's group of members (`tenants.teams`, `team_members`, tenant-owned). Permissions granted to a team add to a member's role; a membership stays the one thing that lets anyone in.                 |
-| Single sign-on          | Per workspace, an identity provider that members sign in through: identity proves the person, tenants keeps the workspace's setting, and the edge asks for a session from that provider before the membership counts. |
-| Domain verification     | A workspace proves it owns a domain (`tenants.domains`); then addresses at it can be invited without the 5-a-day limit, or join without an invitation, and single sign-on can be required of them.                    |
-| Billing managers        | A role with one permission, billing, and none of the members' rights to read the workspace's data: the first role defined by permissions alone.                                                                       |
-| Outside collaborators   | Someone with access to some of a workspace's records without being a member: a grant on the records a module owns, never a membership, so the edge's rule stays "members only" for the workspace itself.              |
-| Audit log access        | The workspace's security log (`internal/securitylog`, [the security log](apps.md#the-security-log)), shown in settings to owners, and later to anyone given its permission.                                           |
-| Custom and module roles | [Roles](#roles): permissions are already what's asked for.                                                                                                                                                            |
+| Later                   | Where it fits                                                                                                                                                                                                                            |
+| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Teams                   | A team is a workspace's group of members (`tenants.teams`, `team_members`, tenant-owned). Permissions granted to a team add to a member's role; a membership stays the one thing that lets anyone in.                                    |
+| Single sign-on          | Designed in [Verified domains and single sign-on](single-sign-on.md#single-sign-on): identity proves the person, tenants keeps the workspace's setting, and the edge asks for a session from that provider before the membership counts. |
+| Domain verification     | Built ([verified domains](single-sign-on.md#verified-domains)): addresses at a verified domain are invited without the 5-a-day limit. Joining without an invitation, and requiring single sign-on of them, come later.                   |
+| Billing managers        | A role with one permission, billing, and none of the members' rights to read the workspace's data: the first role defined by permissions alone.                                                                                          |
+| Outside collaborators   | Someone with access to some of a workspace's records without being a member: a grant on the records a module owns, never a membership, so the edge's rule stays "members only" for the workspace itself.                                 |
+| Audit log access        | The workspace's security log (`internal/securitylog`, [the security log](apps.md#the-security-log)), shown in settings to owners, and later to anyone given its permission.                                                              |
+| Custom and module roles | [Roles](#roles): permissions are already what's asked for.                                                                                                                                                                               |
 
 ## The API
 
@@ -182,6 +187,9 @@ Huma operation with a summary, a description and examples.
 | `DELETE /workspaces/{workspaceId}/invitations/{invitationId}`     | `invitations:write`          | Owners, admins                | No              |
 | `PATCH /workspaces/{workspaceId}`                                 | session only                 | Owners, admins (slug: owners) | No              |
 | `DELETE /workspaces/{workspaceId}`                                | session only, recent sign-in | Owners                        | No              |
+| `GET /workspaces/{workspaceId}/domains`                           | session only                 | Owners, admins                | No              |
+| `POST /workspaces/{workspaceId}/domains`, `.../verifications`     | session only                 | Owners                        | No              |
+| `DELETE /workspaces/{workspaceId}/domains/{domainId}`             | session only                 | Owners                        | No              |
 
 And the invited person's, outside any workspace, since they aren't in it yet:
 
@@ -217,6 +225,7 @@ change's own transaction, so the change and its entries are written together, or
 | `workspace.member.role_changed`, `.removed`, `.left` | A role changes; someone is removed or leaves.                     | The workspace's; the member's         |
 | `workspace.ownership.granted`                        | Someone is made an owner: transferring ownership's first step.    | The workspace's; the new owner's      |
 | `workspace.renamed`, `workspace.slug_changed`        | Settings change.                                                  | The workspace's                       |
+| `workspace.domain.added`, `.verified`, `.removed`    | An owner adds, verifies or removes a domain.                      | The workspace's                       |
 | `workspace.deleted`                                  | An owner deletes it. Its log outlives it, but no one can read it. | The workspace's; the deleting owner's |
 
 Each entry holds who acted and the IDs of what they acted on: never an address or a name. Someone leaving or being
@@ -268,7 +277,7 @@ start, with the way to Billing for its owners. Inviting someone to it is refused
 A workspace's own sidebar lists the core's places, the same in every workspace before any module is installed
 (`web/app/app/[workspace]/nav.ts`): Overview; Modules, which says none are installed yet and that they come later;
 People (Members, Invitations, Teams); Apps and API (Apps, Agents and MCP, Webhooks);
-and Security (Security log, Single sign-on, Directory sync). What's built links to its page; what isn't is listed with
+and Security (Security log, Verified domains, Single sign-on, Directory sync). What's built links to its page; what isn't is listed with
 Soon, not a link, and read as "coming soon". A module adds its own group, in its own words.
 
 **A workspace and a person's own settings never mix.** The workspace's sidebar and its settings' link only to pages

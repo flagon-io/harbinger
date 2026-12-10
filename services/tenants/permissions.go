@@ -22,12 +22,16 @@ const (
 	renameWorkspace permission = "workspace:rename"
 	// administer is changing the workspace's slug, and deleting it.
 	administer permission = "workspace:administer"
+	// seeDomains is seeing the workspace's domains, verified or not: who invites people sees which are verified.
+	seeDomains permission = "domains:see"
+	// manageDomains is adding, verifying and removing the workspace's domains: who may sign in to it hangs on them.
+	manageDomains permission = "domains:manage"
 )
 
 // roles are the built-in roles' permissions. Every member may see the workspace and its members, and leave it.
 var roles = map[auth.Role][]permission{
-	auth.RoleOwner:  {manageMembers, manageOwners, renameWorkspace, administer},
-	auth.RoleAdmin:  {manageMembers, renameWorkspace},
+	auth.RoleOwner:  {manageMembers, manageOwners, renameWorkspace, administer, seeDomains, manageDomains},
+	auth.RoleAdmin:  {manageMembers, renameWorkspace, seeDomains},
 	auth.RoleMember: {},
 }
 

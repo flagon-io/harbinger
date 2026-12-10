@@ -9,18 +9,19 @@ reviewed: 2026-12-08
 The engineering docs live with the code, where they change in the same pull request as what they describe. The rules
 every change follows are in [AGENTS.md](../../AGENTS.md); the rest is here:
 
-| Page                                          | What it covers                                                                                  |
-| --------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| [Architecture](architecture.md)               | How it's built, and why: the services, how they talk, tenancy, requests, the web apps, data.    |
-| [Deployment](deployment.md)                   | The environments, shipping to them, the images, and rolling back.                               |
-| [Apps, authorization and MCP](apps.md)        | How apps reach a person's workspaces, by OAuth and the MCP server, what grows from it, and why. |
-| [Workspaces and their members](workspaces.md) | How a workspace works for a team: roles, invitations, members and settings.                     |
-| [Billing and entitlements](billing.md)        | Billing on or off, entitlements, the payment provider, and how an invoice is worked out.        |
-| [Accessibility checks](accessibility.md)      | What checks each page's accessibility, running the checks, and allowing a known exception.      |
-| [Observability](observability.md)             | What goes to PostHog (errors, analytics, replay), what never does, and how to turn it off.      |
-| [Landing changes](landing-changes.md)         | How work gets to `main`: pull requests that pass on their own, merged as soon as they're ready. |
-| [Before real users](go-live.md)               | What's left to do before Harbinger is ready for real people.                                    |
-| [Open work](open-work.md)                     | What's decided or found but not built yet, with enough on each to start it.                     |
+| Page                                                     | What it covers                                                                                  |
+| -------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| [Architecture](architecture.md)                          | How it's built, and why: the services, how they talk, tenancy, requests, the web apps, data.    |
+| [Deployment](deployment.md)                              | The environments, shipping to them, the images, and rolling back.                               |
+| [Apps, authorization and MCP](apps.md)                   | How apps reach a person's workspaces, by OAuth and the MCP server, what grows from it, and why. |
+| [Workspaces and their members](workspaces.md)            | How a workspace works for a team: roles, invitations, members and settings.                     |
+| [Verified domains and single sign-on](single-sign-on.md) | How a workspace proves a domain, what it unlocks, and the design for single sign-on.            |
+| [Billing and entitlements](billing.md)                   | Billing on or off, entitlements, the payment provider, and how an invoice is worked out.        |
+| [Accessibility checks](accessibility.md)                 | What checks each page's accessibility, running the checks, and allowing a known exception.      |
+| [Observability](observability.md)                        | What goes to PostHog (errors, analytics, replay), what never does, and how to turn it off.      |
+| [Landing changes](landing-changes.md)                    | How work gets to `main`: pull requests that pass on their own, merged as soon as they're ready. |
+| [Before real users](go-live.md)                          | What's left to do before Harbinger is ready for real people.                                    |
+| [Open work](open-work.md)                                | What's decided or found but not built yet, with enough on each to start it.                     |
 
 Each page says what we have and why, beside the part of the system it describes, and changes with it. Where a choice
 waits on something, the page says what would reopen it.

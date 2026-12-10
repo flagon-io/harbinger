@@ -79,6 +79,42 @@ becomes one consumer of the bus. Change the apps design when the event spine's d
 
 **Waits on:** the event spine's design.
 
+### Single sign-on
+
+Build [the design](single-sign-on.md#single-sign-on): a workspace's OpenID Connect connection in tenants, the sign-in
+in identity (PKCE, state, nonce, the ID token's checks, the address at a verified domain of that workspace), sessions
+recording that they came through it, the edge asking for one where it's required, testing before requiring, and
+owners' recovery codes. Its tests run the whole flow against a fake provider in Go, with two workspaces.
+
+**Waits on:** [its decisions](single-sign-on.md#decisions-it-waits-on), encryption at rest first: there's nowhere to
+keep a client secret yet.
+
+### Joining at a verified domain
+
+Someone with a verified address at a workspace's verified domain joins it without an invitation, as a member: the
+workspace's owners turn it on per domain, and it's offered on Your workspaces and after signing up. Later, with
+single sign-on, an account made on the provider's word for someone without one.
+
+**Waits on:** nothing but the owner's call on whether it's on by default.
+
+### Checking verified domains again
+
+A verified domain stays verified while its record is gone ([verified domains](single-sign-on.md#verified-domains)).
+Check each again now and then (a job, once there's somewhere to run one), marking it unverified after its record has
+been gone for a while, with its owners emailed first; and let a workspace whose record is found take a domain from
+one whose record is gone, at verification. The second needs a way to find the holder: `claimed_domains` deliberately
+says only the domain.
+
+**Waits on:** somewhere to run periodic jobs.
+
+### SAML and directory sync
+
+SAML 2.0 beside OpenID Connect as a connection's protocol, and SCIM 2.0 directory sync (provisioning and removing
+members from the provider), on [single sign-on's](single-sign-on.md#single-sign-on) model: tenants keeps the
+workspace's settings, identity proves the person, and only verified domains' addresses. Free on every plan.
+
+**Waits on:** single sign-on.
+
 ## Engineering
 
 ### Published images for self-hosting
