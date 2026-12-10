@@ -743,17 +743,23 @@ func logger(cfg config.Config) *slog.Logger {
 // row-level security like any request: --reset (the default) puts each back as written, signing it out; --missing
 // makes only what doesn't exist yet. Either way, it makes the real people SEED_WORKSPACE_OWNERS names owners of
 // Harbinger's workspace and of the demo's, or invites them (seed.Owners), logging how many, never who; and installs
-// Harbinger's own apps on the seeded workspaces seed.Installs names, as their owners would. It refuses production, and
-// any environment it doesn't know, before reading anything else or connecting to anything.
+// Harbinger's own apps on the seeded workspaces seed.Installs names, as their owners would.
 //
 // The seeds, in order, each a plain name and what it's for:
 //
 //   - accounts: the seeded people to sign in as, one for each situation worth trying (seed.Accounts), and their
 //     workspaces.
 //   - owners: the Harbinger workspace's and the demo's real owners, the people SEED_WORKSPACE_OWNERS names.
-//   - apps: Harbinger's own app and a developer's, installed and asked for (seed.Apps), and the installs.
+//   - apps: Harbinger's own app and a developer's, installed and asked for (seed.Apps).
+//   - installs: Harbinger's own apps on the seeded workspaces that have them (seed.Installs), installed as their
+//     owners would: Pipeline on Northwind and on the demo.
 //   - demo: a sample recurring home-services company, for walkthroughs (seed.Demo): its made-up people here, its
 //     records from each app's own seeder after.
+//   - demo customers: the demo's sixty customers (seed.DemoCustomers), the people holding them, and their places on
+//     the map, at the fixed IDs the apps serving them name: Contacts seeds the people, then Customers the rest.
+//   - demo deals: the demo's sales pipeline and a dozen deals across its stages, with those customers (seed.DemoDeals).
+//
+// It refuses production, and any environment it doesn't know, before reading anything else or connecting to anything.
 func runSeed(ctx context.Context, getenv func(string) string, args []string) error {
 	flags := flag.NewFlagSet("seed", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
@@ -788,7 +794,9 @@ func runSeed(ctx context.Context, getenv func(string) string, args []string) err
 	p := newPlatformOn(ps, nil, identity.PwnedPasswords{}, servicetoken.Ephemeral())
 	owners := p.tenants.Seeder(seed.HarbingerOwners(emails), seed.DemoOwners(emails))
 	if err := seed.Run(ctx, env, mode, seed.Everyone(), p.identity, owners, p.apps.Seeder(seed.Apps),
-		p.apps.Installs(seed.Installs)); err != nil {
+		p.apps.Installs(seed.Installs), p.contacts.Seeder(seed.Demo, seed.DemoCustomers),
+		p.customers.Seeder(seed.Demo, seed.DemoCustomers),
+		p.sales.Seeder(seed.Demo, seed.DemoPipeline, seed.DemoDeals, seed.DemoOfficeManager.ID)); err != nil {
 		return err
 	}
 	version := getenv("VERSION")

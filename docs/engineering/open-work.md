@@ -80,8 +80,8 @@ as the foundation lands, each additive:
   they exist rather than kept as a column of Contacts' own.
 - **Customers' depth** from [Core and apps](../product/core-and-apps.md#foundation-apps): roles with a from, an until
   and an authority; parties (payer, served at); nesting; billing details and tax IDs. Places becoming uses of
-  `places`' addresses, with their point and zone from there, and their unit, entrance pin, handoff, instructions and
-  encrypted gate code, captured in four steps, as
+  `places`' addresses, with their point (only entered or seeded now) and zone from there, and their unit, entrance
+  pin, handoff, instructions and encrypted gate code, captured in four steps, as
   [the time, place and money design](time-place-money.md#one-address-many-uses) has it.
 - **Duplicates and merging** of contacts.
 - **Sales' depth**: notes and activity on a deal's timeline once the core keeps notes and the timeline (a deal's

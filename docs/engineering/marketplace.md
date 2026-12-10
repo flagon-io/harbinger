@@ -531,7 +531,7 @@ third app's as a draft so the review queue has something in it, and Harbinger ve
 
 Seeded workspaces also have Harbinger's own apps installed where `seed.Installs` names them, each with what it
 requires, as a seeded owner adding it would: Northwind Supply has Pipeline (`pipeline`), installed by Sam Rivera, so
-selling is tried there. Either mode installs one that's missing and never removes one, which would take what the
+selling is tried there, and so does the demo, installed by Avery Brooks, so its deals answer. Either mode installs one that's missing and never removes one, which would take what the
 workspace keeps in it.
 
 ## Phasing
