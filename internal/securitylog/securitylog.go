@@ -206,6 +206,9 @@ type Event struct {
 	// User, since they act as the install, never as a member. Zero for none.
 	Operator uuid.UUID
 	Subjects map[string]uuid.UUID
+	// Details is what else says what changed, by name: an upgrade's versions and the scopes it added. Never personal
+	// data, a token or an address. Nil for nothing more.
+	Details map[string]any
 }
 
 // By returns e with who acted from p: the person, for a principal with no user the workspace access token it is, and
@@ -274,12 +277,20 @@ func insert(ctx context.Context, tx pgx.Tx, table string, e Event) error {
 	if err != nil {
 		return err
 	}
+	details := e.Details
+	if details == nil {
+		details = map[string]any{}
+	}
+	rawDetails, err := json.Marshal(details)
+	if err != nil {
+		return err
+	}
 	network := clientNetwork(ctx)
 	_, err = tx.Exec(ctx, `INSERT INTO `+table+` (action, actor_user_id, actor_app_id,
-		actor_workspace_access_token_id, actor_operator_id, subjects, request_id, client_network)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+		actor_workspace_access_token_id, actor_operator_id, subjects, details, request_id, client_network)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
 		e.Action, nilIfZero(e.User), nilIfZero(e.App), nilIfZero(e.WorkspaceAccessToken), nilIfZero(e.Operator), raw,
-		server.RequestID(ctx), network)
+		rawDetails, server.RequestID(ctx), network)
 	return err
 }
 
@@ -321,6 +332,7 @@ var subjectPrefixes = map[string]string{
 	"import_id":               typeid.ImportID{}.Prefix(),
 	"installation_id":         typeid.InstallationID{}.Prefix(),
 	"installation_request_id": typeid.InstallationRequestID{}.Prefix(),
+	"previous_app_version_id": typeid.AppVersionID{}.Prefix(),
 	"required_by_app_id":      typeid.AppID{}.Prefix(),
 	"legal_hold_id":           typeid.LegalHoldID{}.Prefix(),
 	"invitation_id":           typeid.InvitationID{}.Prefix(),

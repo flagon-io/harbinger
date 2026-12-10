@@ -15,7 +15,7 @@ ACTIONLINT ?= MSYS_NO_PATHCONV=1 docker run --rm -v "$$(pwd -W 2>/dev/null || pw
 # govulncheck reports the known vulnerabilities the Go code calls, at a pinned version, so nobody installs it.
 GOVULNCHECK ?= go run golang.org/x/vuln/cmd/govulncheck@v1.10.0
 
-.PHONY: help setup install up routing down dev dev-api dev-www dev-app dev-docs migrate seed seed-missing generate generate-check \
+.PHONY: help setup install up routing down dev dev-api dev-www dev-app dev-docs migrate migration seed seed-missing generate generate-check \
 	test test-go test-race test-split eval-ai test-web test-scripts test-web-node test-web-types lint lint-go lint-web lint-actions vulncheck fmt build build-go build-web budgets theme-flash a11y self-host-check stale-docs rules-check actions-lock smoke
 
 ## help: list the targets
@@ -62,6 +62,11 @@ dev-docs:
 ## migrate: apply the hosted services' migrations to local Postgres
 migrate:
 	APP_ENV=local go run ./cmd/harbinger migrate
+
+## migration: make a new, empty migration named for the UTC time it's made, in a package's migrations/:
+## make migration IN=services/tenants NAME=legal_holds
+migration:
+	@bash scripts/new-migration.sh "$(IN)" "$(NAME)"
 
 ## seed: put the seeded accounts (internal/seed) in local Postgres as written, signing them out: their passwords, names
 ## and workspaces restored
