@@ -2149,6 +2149,48 @@ func (q *Queries) PutSeededInstallation(ctx context.Context, arg PutSeededInstal
 	return err
 }
 
+const putSetupPlan = `-- name: PutSetupPlan :one
+INSERT INTO apps.setup_plans (start, bundles, apps, answers, source, saved_by)
+VALUES ($1, $2::text[], $3::text[], $4, $5, $6)
+ON CONFLICT (tenant_id) DO UPDATE
+SET start = excluded.start, bundles = excluded.bundles, apps = excluded.apps, answers = excluded.answers,
+    source = excluded.source, saved_by = excluded.saved_by, saved_at = now()
+RETURNING tenant_id, start, bundles, apps, answers, source, saved_by, saved_at
+`
+
+type PutSetupPlanParams struct {
+	Start   string
+	Bundles []string
+	Apps    []string
+	Answers []byte
+	Source  string
+	SavedBy uuid.UUID
+}
+
+// In a tenant: its setup plan, saved, replacing the one it had.
+func (q *Queries) PutSetupPlan(ctx context.Context, arg PutSetupPlanParams) (AppsSetupPlan, error) {
+	row := q.db.QueryRow(ctx, putSetupPlan,
+		arg.Start,
+		arg.Bundles,
+		arg.Apps,
+		arg.Answers,
+		arg.Source,
+		arg.SavedBy,
+	)
+	var i AppsSetupPlan
+	err := row.Scan(
+		&i.TenantID,
+		&i.Start,
+		&i.Bundles,
+		&i.Apps,
+		&i.Answers,
+		&i.Source,
+		&i.SavedBy,
+		&i.SavedAt,
+	)
+	return i, err
+}
+
 const redirectURIs = `-- name: RedirectURIs :many
 SELECT uri FROM apps.redirect_uris WHERE client_id = $1 ORDER BY uri
 `
@@ -2445,6 +2487,27 @@ type SettleInstallRequestsParams struct {
 func (q *Queries) SettleInstallRequests(ctx context.Context, arg SettleInstallRequestsParams) error {
 	_, err := q.db.Exec(ctx, settleInstallRequests, arg.DecidedBy, arg.AppID)
 	return err
+}
+
+const setupPlan = `-- name: SetupPlan :one
+SELECT tenant_id, start, bundles, apps, answers, source, saved_by, saved_at FROM apps.setup_plans
+`
+
+// In a tenant: its setup plan.
+func (q *Queries) SetupPlan(ctx context.Context) (AppsSetupPlan, error) {
+	row := q.db.QueryRow(ctx, setupPlan)
+	var i AppsSetupPlan
+	err := row.Scan(
+		&i.TenantID,
+		&i.Start,
+		&i.Bundles,
+		&i.Apps,
+		&i.Answers,
+		&i.Source,
+		&i.SavedBy,
+		&i.SavedAt,
+	)
+	return i, err
 }
 
 const touchAuthorization = `-- name: TouchAuthorization :exec

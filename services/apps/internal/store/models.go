@@ -180,6 +180,17 @@ type AppsRefreshToken struct {
 	UsedAt    *time.Time
 }
 
+type AppsSetupPlan struct {
+	TenantID uuid.UUID
+	Start    string
+	Bundles  []string
+	Apps     []string
+	Answers  []byte
+	Source   string
+	SavedBy  uuid.UUID
+	SavedAt  time.Time
+}
+
 type AppsTokenFamily struct {
 	ID              uuid.UUID
 	AuthorizationID uuid.UUID

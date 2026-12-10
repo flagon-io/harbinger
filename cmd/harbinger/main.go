@@ -180,7 +180,7 @@ func (p platform) wire() {
 	p.billing.WithTenants(p.tenantsClient)
 	p.usage.RecordTo(usageRecorder{p.billingClient})
 	p.log.WithPeople(people{p.identityClient}).WithTokens(p.tenantsClient)
-	p.ai.WithSetups(p.tenantsClient)
+	p.ai.WithSetups(p.tenantsClient).WithSetupPlans(p.appsClient)
 }
 
 // calls are the services each calls, through their clients, as wire hands them over: a process hosting one must
@@ -191,7 +191,7 @@ var calls = map[string][]string{
 	"apps":     {"tenants", "identity"},
 	"tenants":  {"identity", "apps", "billing"},
 	"billing":  {"tenants"},
-	"ai":       {"tenants"},
+	"ai":       {"tenants", "apps"},
 }
 
 func (p platform) services() []service.Service {

@@ -1,6 +1,6 @@
 "use client";
 
-import { SendIcon, SquarePenIcon } from "lucide-react";
+import { CheckIcon, SendIcon, SquarePenIcon, XIcon } from "lucide-react";
 import Link from "next/link";
 import { type KeyboardEvent, type Ref, useEffect, useId, useReducer, useRef, useState } from "react";
 
@@ -18,12 +18,21 @@ import {
   MAX_MESSAGE,
   parseEvents,
   PENDING_REPLY,
+  type Proposal,
+  type Purpose,
 } from "@/lib/assistant";
+import { planWords } from "@/lib/setup-plan";
 
-import { latestConversation } from "./actions";
+import { decideProposal, latestConversation } from "./actions";
 
-/** What the person may ask first, by role: owners and admins set the workspace up, members their own account. */
-function suggestions(role: "owner" | "admin" | "member"): string[] {
+/**
+ * What the person may ask first: in the interview, to begin; otherwise by role, owners and admins setting the
+ * workspace up, members their own account.
+ */
+function suggestions(role: "owner" | "admin" | "member", purpose: Purpose): string[] {
+  if (purpose === "onboarding") {
+    return ["Let's start", "What can Harbinger do?"];
+  }
   return role === "member"
     ? ["What should I set up first?", "How do I change my notifications?", "What can I do in this workspace?"]
     : ["What should I set up first?", "How do I invite my team?", "How do I verify our domain?"];
@@ -40,12 +49,15 @@ export function AssistantChat({
   slug,
   workspaceId,
   role,
+  purpose = "assistant",
   inputRef,
   className,
 }: {
   slug: string;
   workspaceId: string;
   role: "owner" | "admin" | "member";
+  /** onboarding, for the interview a new workspace starts with; the panel's and the overview's otherwise */
+  purpose?: Purpose;
   inputRef?: Ref<HTMLTextAreaElement>;
   className?: string;
 }) {
@@ -57,7 +69,7 @@ export function AssistantChat({
 
   useEffect(() => {
     let current = true;
-    latestConversation(workspaceId).then(
+    latestConversation(workspaceId, purpose).then(
       (conversation) => {
         if (current) {
           dispatch({ type: "loaded", conversation });
@@ -69,7 +81,7 @@ export function AssistantChat({
     return () => {
       current = false;
     };
-  }, [workspaceId]);
+  }, [workspaceId, purpose]);
 
   const last = state.messages.at(-1);
   useEffect(() => {
@@ -88,7 +100,7 @@ export function AssistantChat({
       res = await fetch(`/${encodeURIComponent(slug)}/assistant`, {
         method: "POST",
         headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
-        body: JSON.stringify({ conversation_id: state.conversationId, text: message }),
+        body: JSON.stringify({ conversation_id: state.conversationId, text: message, purpose }),
       });
     } catch {
       dispatch({ type: "failed", message: "We couldn't reach Harbinger just now. Try again in a moment." });
@@ -128,6 +140,18 @@ export function AssistantChat({
     }
   }
 
+  async function decide(proposal: Proposal, decision: "confirm" | "decline") {
+    if (!state.conversationId) {
+      return;
+    }
+    const res = await decideProposal(workspaceId, state.conversationId, proposal.id, decision);
+    if (res.ok) {
+      dispatch({ type: "decided", proposal: res.proposal });
+    } else {
+      dispatch({ type: "failed", message: res.message });
+    }
+  }
+
   function onKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
     if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
       e.preventDefault();
@@ -149,11 +173,14 @@ export function AssistantChat({
         {loaded && state.messages.length === 0 && (
           <div className="flex flex-col gap-3">
             <p className="text-muted-foreground">
-              Ask helps you get set up, and answers questions about Harbinger. It&apos;s AI: it can&apos;t change
-              anything itself, and it can be wrong.
+              {purpose === "onboarding"
+                ? "Tell Ask about your business, and it suggests what to start with. It's AI: it saves nothing " +
+                  "until you confirm, and it can be wrong."
+                : "Ask helps you get set up, and answers questions about Harbinger. It's AI: it can't change " +
+                  "anything itself, and it can be wrong."}
             </p>
             <ul className="flex flex-col items-start gap-2" aria-label="Suggestions">
-              {suggestions(role).map((s) => (
+              {suggestions(role, purpose).map((s) => (
                 <li key={s}>
                   <Button
                     variant="outline"
@@ -169,7 +196,7 @@ export function AssistantChat({
           </div>
         )}
         {state.messages.map((m) => (
-          <ChatLine key={m.id} slug={slug} message={m} />
+          <ChatLine key={m.id} slug={slug} message={m} onDecide={decide} />
         ))}
         {state.status && (
           <p className="flex items-center gap-2 text-sm text-muted-foreground">
@@ -202,7 +229,7 @@ export function AssistantChat({
           value={draft}
           maxLength={MAX_MESSAGE}
           rows={2}
-          placeholder="Ask anything about getting set up"
+          placeholder={purpose === "onboarding" ? "Tell Ask about your business" : "Ask anything about getting set up"}
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={onKeyDown}
           className="max-h-40 resize-none"
@@ -228,8 +255,17 @@ export function AssistantChat({
   );
 }
 
-/** One message: the person's at the end, the assistant's at the start, with the pages it pointed to. */
-function ChatLine({ slug, message }: { slug: string; message: ChatMessage }) {
+/** One message: the person's at the end, the assistant's at the start, with the pages it pointed to and the changes
+ * it proposed. */
+function ChatLine({
+  slug,
+  message,
+  onDecide,
+}: {
+  slug: string;
+  message: ChatMessage;
+  onDecide: (p: Proposal, decision: "confirm" | "decline") => Promise<void>;
+}) {
   const mine = message.role === "user";
   return (
     <Message align={mine ? "end" : "start"}>
@@ -249,7 +285,62 @@ function ChatLine({ slug, message }: { slug: string; message: ChatMessage }) {
             ))}
           </ul>
         )}
+        {message.proposals.map((p) => (
+          <ProposalCard key={p.id} proposal={p} onDecide={onDecide} />
+        ))}
       </MessageContent>
     </Message>
+  );
+}
+
+/**
+ * A change the assistant proposed, for the person to decide: what it does, then Confirm and Decline while it waits,
+ * or what they decided. Nothing changes until they confirm.
+ */
+function ProposalCard({
+  proposal,
+  onDecide,
+}: {
+  proposal: Proposal;
+  onDecide: (p: Proposal, decision: "confirm" | "decline") => Promise<void>;
+}) {
+  const [busy, setBusy] = useState(false);
+  const heading = useId();
+  async function decide(decision: "confirm" | "decline") {
+    setBusy(true);
+    try {
+      await onDecide(proposal, decision);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <section aria-labelledby={heading} className="flex flex-col gap-2 rounded-lg border p-3 text-sm">
+      <h3 id={heading} className="font-medium">
+        Save this setup plan?
+      </h3>
+      <p>{proposal.summary}</p>
+      <ul className="list-disc ps-5 text-muted-foreground">
+        {planWords(proposal.plan).map((w) => (
+          <li key={w}>{w}</li>
+        ))}
+      </ul>
+      {proposal.status === "pending" ? (
+        <div className="flex gap-2">
+          <Button size="sm" disabled={busy} onClick={() => decide("confirm")}>
+            <CheckIcon aria-hidden="true" />
+            Confirm
+          </Button>
+          <Button size="sm" variant="outline" disabled={busy} onClick={() => decide("decline")}>
+            <XIcon aria-hidden="true" />
+            Decline
+          </Button>
+        </div>
+      ) : (
+        <p className="text-muted-foreground" role="status">
+          {proposal.status === "confirmed" ? "Saved. It's on your overview." : "Declined. Nothing was saved."}
+        </p>
+      )}
+    </section>
   );
 }

@@ -1,13 +1,14 @@
 import type { NextRequest } from "next/server";
 
 import { api, apiStream, workspaceBySlug } from "@/lib/api";
-import { type Conversation, MAX_MESSAGE, sameOrigin } from "@/lib/assistant";
+import { type Conversation, MAX_MESSAGE, type Purpose, sameOrigin } from "@/lib/assistant";
 import { isTypeId } from "@harbinger/config/typeid";
 
 // The assistant's reply, as it's written (docs/engineering/assistant.md#a-turn): the chat (AssistantChat) posts the
 // person's message here, and the app, the API's backend for the browser, sends it to the API with the session's token
 // and passes the reply's server-sent events back as they come. Without a conversation yet, it starts one first, and
-// says which, as the stream's first event (conversation), so the next message goes on in it.
+// says which, as the stream's first event (conversation), so the next message goes on in it: the panel's, or the
+// onboarding interview when the chat says so (purpose), which the API keeps to the workspace's owners and admins.
 //
 // Only the app's own pages may post here: a request from another site (Sec-Fetch-Site, else Origin) is 403, and its
 // body must be JSON, which no other site's form can send without asking first.
@@ -15,7 +16,7 @@ export async function POST(req: NextRequest, { params }: RouteContext<"/[workspa
   if (!sameOrigin(req.headers) || !req.headers.get("Content-Type")?.startsWith("application/json")) {
     return problem(403, "This request isn't allowed.");
   }
-  let input: { conversation_id?: unknown; text?: unknown };
+  let input: { conversation_id?: unknown; text?: unknown; purpose?: unknown };
   try {
     input = await req.json();
   } catch {
@@ -38,7 +39,8 @@ export async function POST(req: NextRequest, { params }: RouteContext<"/[workspa
     return problem(404, "There's no such conversation.");
   }
   if (conversationId === null) {
-    const made = await api<Conversation>("POST", base, { purpose: "assistant" });
+    const purpose: Purpose = input.purpose === "onboarding" ? "onboarding" : "assistant";
+    const made = await api<Conversation>("POST", base, { purpose });
     if (!made.ok) {
       return problem(made.status || 502, made.error.message);
     }

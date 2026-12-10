@@ -42,6 +42,7 @@ type (
 	confirmation  struct{}
 	conversation  struct{}
 	message       struct{}
+	proposal      struct{}
 )
 
 func (user) prefix() string          { return "user" }
@@ -80,6 +81,7 @@ func (opSession) prefix() string     { return "opsession" }
 func (confirmation) prefix() string  { return "confirm" }
 func (conversation) prefix() string  { return "conv" }
 func (message) prefix() string       { return "msg" }
+func (proposal) prefix() string      { return "prop" }
 
 // The ID types, one for each kind.
 type (
@@ -155,6 +157,8 @@ type (
 	ConversationID = ID[conversation]
 	// MessageID is an ID starting msg_.
 	MessageID = ID[message]
+	// ProposalID is an ID starting prop_.
+	ProposalID = ID[proposal]
 )
 
 // Type is a type of ID: its prefix, and what it identifies.
@@ -201,4 +205,5 @@ var Types = []Type{
 	{"confirm", "A challenge an operator's key signs to confirm one action."},
 	{"conv", "A person's conversation with the assistant, in a workspace."},
 	{"msg", "One message in a conversation with the assistant."},
+	{"prop", "A change the assistant proposed, for the person to confirm or decline."},
 }

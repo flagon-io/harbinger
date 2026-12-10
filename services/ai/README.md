@@ -11,13 +11,19 @@ the assistant works, and why: [The assistant](../../docs/engineering/assistant.m
 - **Its tables** (`migrations/`), each the tenant's under forced row-level security: `ai.policies`, one row a
   workspace whose owners changed its policy (without one, the assistant is on); `ai.conversations` and `ai.messages`,
   each conversation its person's alone, which every query holds to by naming them; `ai.usage`, what each model call
-  used; `ai.limits`, the limits on asking; and `ai.idempotency_keys`.
+  used; `ai.proposals`, the changes a tool proposed, each decided once by its person; `ai.limits`, the limits on
+  asking; and `ai.idempotency_keys`.
 - **Its operations**: the policy (`ai.go`), `GET /workspaces/{workspaceId}/ai-policy` for any member and `PUT` for its
   owners; the conversations (`conversations.go`), started, listed, read and deleted by their person; and a message
-  (`turn.go`), `POST .../conversations/{conversationId}/messages`, whose reply is a stream of server-sent events.
+  (`turn.go`), `POST .../conversations/{conversationId}/messages`, whose reply is a stream of server-sent events; and
+  a proposal's decision (`proposals.go`), `POST .../proposals/{proposalId}/decisions`, which carries a confirmed one
+  out, as the person, through the service that owns it.
 - **A turn** (`turn.go`) asks the model, runs the tools it asks for (`tools.go`), each input checked against its schema
   and each answering by the person's role, and asks again, up to `MaxSteps` times. The instructions are
-  `instructions.go`'s; who's asking is the request's context, as data.
+  `instructions.go`'s, the onboarding interview's after them in its conversations; who's asking is the request's
+  context, as data.
 - **Its limits** (`limits.go`): `MessagesPerPerson` an hour and `MessagesPerWorkspace` a day; past either, 429.
-- **What it calls**: the tenants service, through its client, for what's set up in a workspace (`Setups`).
+- **What it calls**: the tenants service, through its client, for what's set up in a workspace (`Setups`); and the
+  apps service, through its client, for the official catalog, its recommendation, and the workspace's setup plan,
+  read and saved as the person (`SetupPlans`).
 - **What changes** it records to the security log: `workspace.assistant.turned_on` and `.turned_off`.

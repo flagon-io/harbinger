@@ -39,6 +39,7 @@ type Service struct {
 	pool     *pgxpool.Pool
 	provider Provider
 	setups   Setups
+	plans    SetupPlans
 	keys     *idempotency.Keys
 }
 
@@ -48,6 +49,13 @@ func New(pool *pgxpool.Pool) *Service { return &Service{pool: pool, keys: idempo
 // WithSetups sets where the assistant reads what's set up in a workspace: the tenants service's client.
 func (s *Service) WithSetups(setups Setups) *Service {
 	s.setups = setups
+	return s
+}
+
+// WithSetupPlans sets where the assistant reads the official catalog and a workspace's setup plan, and saves one a
+// person confirmed: the apps service's client.
+func (s *Service) WithSetupPlans(plans SetupPlans) *Service {
+	s.plans = plans
 	return s
 }
 
@@ -94,6 +102,7 @@ func (s *Service) Register(api huma.API) {
 			"workspace's security log.",
 	}, s.setPolicy)
 	s.registerConversations(api, tags)
+	s.registerProposals(api, tags)
 }
 
 // policyPath is a workspace's one AI policy.

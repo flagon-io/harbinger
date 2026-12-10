@@ -1204,7 +1204,7 @@ model provider. Setup and help conversations are free on every plan, never meter
   policy, behind a provider seam (Anthropic's models first, an installation's own key); embeddings next. An agent
   that talks with people says it's AI, and each automated decision is recorded for review
   ([AI disclosure and the decision log](#the-capabilities-that-carry-it)).
-- **Status:** MCP Built; the `ai` service, its policy and the assistant's panel Built, the onboarding interview Planned ([the assistant](../engineering/assistant.md)); the rest New.
+- **Status:** MCP Built; the `ai` service, its policy, the assistant's panel and the onboarding interview Built ([the assistant](../engineering/assistant.md)); the rest New.
 - **Hard questions:** text in a record is data, never instructions, and tool calls stay inside scopes and approvals
   whatever a prompt says. An agent's own identity (an installation's bot, an OAuth app, or a kind of its own). A
   workspace choosing its providers. What leaves for a model provider, and where it's processed.

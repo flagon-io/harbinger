@@ -76,4 +76,5 @@ func (s *Service) Register(api huma.API) {
 	s.registerApps(api)
 	s.registerClientSecrets(api)
 	s.registerInstallations(api)
+	s.registerSetup(api)
 }
