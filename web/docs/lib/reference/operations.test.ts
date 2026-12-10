@@ -22,7 +22,9 @@ const doc: Document = {
           "200": {
             description: "OK",
             content: {
-              "application/json": { schema: { type: "array", items: { $ref: "#/components/schemas/tenants.Workspace" } } },
+              "application/json": {
+                schema: { type: "array", items: { $ref: "#/components/schemas/tenants.Workspace" } },
+              },
             },
           },
           default: {
@@ -38,7 +40,9 @@ const doc: Document = {
         parameters: [{ name: "Authorization", in: "header", description: "Bearer, and the session's token." }],
         requestBody: {
           required: true,
-          content: { "application/json": { schema: { $ref: "#/components/schemas/tenants.CreateWorkspaceInputBody" } } },
+          content: {
+            "application/json": { schema: { $ref: "#/components/schemas/tenants.CreateWorkspaceInputBody" } },
+          },
         },
         responses: { "201": { description: "Created" } },
       },
@@ -177,7 +181,10 @@ test("the errors it names, and a path filled in from its parameters' examples", 
 });
 
 test("types read as words", () => {
-  assert.equal(typeName(doc, { type: "array", items: { $ref: "#/components/schemas/tenants.Workspace" } }), "array of objects");
+  assert.equal(
+    typeName(doc, { type: "array", items: { $ref: "#/components/schemas/tenants.Workspace" } }),
+    "array of objects",
+  );
   assert.equal(typeName(doc, { type: ["string", "null"], format: "email" }), "string (email) or null");
   assert.equal(example(doc, { type: "integer" }), 0);
 });
