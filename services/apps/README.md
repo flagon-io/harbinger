@@ -15,7 +15,7 @@ plan the person confirmed, through the client (`client/setup.go`). See [the assi
 
 From the catalog it builds **the first-party registry** (`firstparty.go`): a manifest for each of Harbinger's own
 apps and bundles, which `harbinger migrate` publishes (`Publish`). Installing one installs what it requires
-(`installing.go`); foundation apps are every workspace's and never installed. Whether a workspace has an app is the
+(`installing.go`); foundation apps are every workspace's, never installed, and never listed or searched as apps. Whether a workspace has an app is the
 client's `Installed` (`client/installed.go`). See [the marketplace](../../docs/engineering/marketplace.md#built-so-far).
 
 Hosted by the API (`cmd/harbinger`). Its tables are in `migrations/`, with our first pre-registered client,

@@ -13,8 +13,8 @@ import { teamsQuery } from "@/lib/teams";
 const base = (workspaceId: string) => `/workspaces/${encodeURIComponent(workspaceId)}`;
 
 /**
- * The workspace's apps in use, installed or a foundation app one of them uses, each with its screen: read once as the
- * palette opens, and matched in the browser, since the list has no filter of its own. Empty when it can't be read.
+ * The workspace's installed apps, each with its screen: read once as the palette opens, and matched in the browser,
+ * since the list has no filter of its own. Empty when it can't be read.
  */
 export async function paletteApps(workspaceId: string, slug: string): Promise<PaletteRecord[]> {
   const res = await availableApps(workspaceId);

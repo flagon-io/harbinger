@@ -20,7 +20,6 @@ import {
   progressLabel,
   reasonField,
   scopeField,
-  usedByLine,
   visibilityLabel,
 } from "./apps.ts";
 import type { Scope } from "./tokens.ts";
@@ -211,36 +210,31 @@ test("installing lists foundation apps as included, never as brought, and what's
   );
 });
 
-test("names read as a sentence, and a foundation app says who uses it", () => {
+test("names read as a sentence, and progress as a badge", () => {
   assert.equal(listed([]), "");
   assert.equal(listed(["Pipeline"]), "Pipeline");
   assert.equal(listed(["Pipeline", "Quotes", "CRM"]), "Pipeline, Quotes and CRM");
-  assert.equal(usedByLine([]), "No installed app uses it yet.");
-  assert.equal(usedByLine(["Pipeline", "CRM"]), "Used by Pipeline and CRM.");
   assert.equal(progressLabel("planned"), "Planned");
   assert.equal(progressLabel("in-development"), "In development");
   assert.equal(progressLabel(""), null);
 });
 
-test("the overview shows installed apps, and foundation apps only once something uses them", () => {
+test("the overview and the palette show the apps installed, never one the workspace could only add", () => {
   const list = [
-    { slug: "pipeline", installation_id: "inst_1", included: false, used_by: [] },
-    { slug: "contacts", installation_id: null, included: true, used_by: ["Pipeline"] },
-    { slug: "catalog", installation_id: null, included: true, used_by: [] },
-    { slug: "quotes", installation_id: null, included: false, used_by: [] },
+    { slug: "pipeline", installation_id: "inst_1" },
+    { slug: "quotes", installation_id: null },
   ];
   assert.deepEqual(
     inUse(list).map((a) => a.slug),
-    ["pipeline", "contacts"],
+    ["pipeline"],
   );
 });
 
-test("a workspace has the apps installed in it and the foundation apps, never one it could only add", () => {
+test("a workspace has the apps installed in it, never one it could only add", () => {
   const apps = [
-    { slug: "contacts", installation_id: null, included: true },
-    { slug: "pipeline", installation_id: "install_01kc54x3swfmn9p7jcbnq7z2mv", included: false },
-    { slug: "quotes", installation_id: null, included: false },
+    { slug: "pipeline", installation_id: "install_01kc54x3swfmn9p7jcbnq7z2mv" },
+    { slug: "quotes", installation_id: null },
   ];
-  assert.deepEqual(installedSlugs(apps), ["contacts", "pipeline"]);
+  assert.deepEqual(installedSlugs(apps), ["pipeline"]);
   assert.deepEqual(installedSlugs([]), []);
 });

@@ -109,11 +109,11 @@ func TestCatalog(t *testing.T) {
 		t.Fatalf("installing pipeline: %d %s", rec.Code, rec.Body)
 	}
 	has, _ := d.listings(carol, d.acme, url.Values{"installed": {"true"}, "limit": {"100"}})
-	if !slices.Contains(slugsOf(has), "pipeline") || !slices.Contains(slugsOf(has), "contacts") {
-		t.Errorf("acme has: %v, want pipeline and the foundation apps", slugsOf(has))
+	if !slices.Equal(slugsOf(has), []string{"pipeline"}) {
+		t.Errorf("acme has: %v, want pipeline alone", slugsOf(has))
 	}
 	if lacks, _ := d.listings(carol, d.acme, url.Values{"installed": {"false"}, "limit": {"100"}}); slices.Contains(slugsOf(lacks), "pipeline") ||
-		slices.Contains(slugsOf(lacks), "contacts") {
+		len(lacks) == 0 {
 		t.Errorf("acme lacks: %v", slugsOf(lacks))
 	}
 	if theirs, _ := d.listings(bob, d.globex, url.Values{"q": {"pipeline"}}); len(theirs) == 0 || theirs[0].InstallationID != nil {
@@ -129,6 +129,50 @@ func TestCatalog(t *testing.T) {
 	}
 	if cats[0].Slug != "sales" || cats[0].Listings < len(sales) {
 		t.Errorf("sales: %+v, want at least %d", cats[0], len(sales))
+	}
+}
+
+// The foundation apps every workspace has are part of Harbinger, not apps: in either workspace, the catalog never lists
+// them, by any search or filter, and there's no kind to ask for them by. A listing one had is taken away as Publish
+// runs.
+func TestFoundationAppsAreNotListed(t *testing.T) {
+	t.Parallel()
+	d := newDevs(t)
+	d.publishFirstParty()
+	if _, err := d.pool.Exec(t.Context(), `
+		INSERT INTO apps.listings (app_id, state, name, summary, categories, first_published_at)
+		SELECT id, 'published', name, 'Listed before', '{sales}', now() FROM apps.apps
+		WHERE slug = 'contacts' AND source = 'first_party'`); err != nil {
+		t.Fatal(err)
+	}
+	d.publishFirstParty()
+	foundation := func(l Listing) bool { return l.ByHarbinger && IsFoundation(l.Slug) }
+	for _, c := range []struct {
+		member    auth.Principal
+		workspace uuid.UUID
+	}{{session(d.carol, time.Minute), d.acme}, {session(d.dave, time.Minute), d.globex}} {
+		for _, q := range []url.Values{
+			{"publisher": {"official"}, "limit": {"100"}},
+			{"q": {"contacts"}},
+			{"q": {"customers"}},
+			{"installed": {"true"}, "limit": {"100"}},
+			{"installed": {"false"}, "limit": {"100"}},
+			{"category": {"sales"}, "limit": {"100"}},
+		} {
+			found, code := d.listings(c.member, c.workspace, q)
+			if code != http.StatusOK || slices.ContainsFunc(found, foundation) {
+				t.Errorf("%v: %d %v", q, code, slugsOf(found))
+			}
+		}
+		if _, code := d.listings(c.member, c.workspace, url.Values{"kind": {"foundation"}}); code != 422 {
+			t.Errorf("kind=foundation: %d, want 422", code)
+		}
+	}
+	var listed int
+	if err := d.pool.QueryRow(t.Context(), `SELECT count(*) FROM apps.listings l JOIN apps.apps a ON a.id = l.app_id
+		WHERE a.source = 'first_party' AND a.slug = ANY ($1::text[])`, FoundationApps()).Scan(&listed); err != nil ||
+		listed != 0 {
+		t.Errorf("foundation apps' listings: %d, %v", listed, err)
 	}
 }
 

@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/flagon-io/harbinger/internal/securitylog"
+	"github.com/flagon-io/harbinger/internal/typeid"
 	"github.com/flagon-io/harbinger/services/apps/internal/manifest"
 )
 
@@ -216,17 +217,13 @@ func TestInstallingFirstParty(t *testing.T) {
 	}
 
 	d.do(alice, http.MethodGet, ws(d.acme)+"/available-apps?limit=100", nil, &list)
-	if c := availableApp(t, list, "contacts"); !c.Included || c.Kind != "foundation" ||
-		!slices.Contains(c.UsedBy, "Pipeline") || !slices.Contains(c.UsedBy, "CRM") || c.InstallationID != nil {
-		t.Errorf("contacts in acme's list: %+v", c)
-	}
-	if p := availableApp(t, list, "pipeline"); p.InstallationID == nil {
-		t.Errorf("pipeline isn't shown installed: %+v", p)
+	if p := availableApp(t, list, "pipeline"); p.InstallationID == nil || !slices.Contains(p.UsedBy, "Quotes") ||
+		!slices.Contains(p.UsedBy, "CRM") {
+		t.Errorf("pipeline in acme's list: %+v", p)
 	}
 	var globexList []InstallableApp
 	d.do(bob, http.MethodGet, ws(d.globex)+"/available-apps?limit=100", nil, &globexList)
-	if p := availableApp(t, globexList, "pipeline"); p.InstallationID != nil || len(availableApp(t, globexList,
-		"contacts").UsedBy) != 0 {
+	if p := availableApp(t, globexList, "pipeline"); p.InstallationID != nil || len(p.UsedBy) != 0 {
 		t.Errorf("globex's list shows acme's installations: %+v", p)
 	}
 
@@ -260,24 +257,54 @@ func TestInstallingFirstParty(t *testing.T) {
 	}
 }
 
-// A foundation app is never installed, nor asked for: 422, in either workspace, and nothing's logged.
-func TestFoundationAppsAreIncluded(t *testing.T) {
+// A foundation app is part of Harbinger, not an app: in either workspace it's in neither the workspace's list nor
+// the install screens' (by its slug too), never installed, nor asked for (422), and nothing's logged.
+func TestFoundationAppsAreUnlisted(t *testing.T) {
 	t.Parallel()
 	d := newDevs(t)
 	d.publishFirstParty()
+	var contactsID, versionID uuid.UUID
+	if err := d.pool.QueryRow(t.Context(), `SELECT id, current_version_id FROM apps.apps
+		WHERE slug = 'contacts' AND source = 'first_party'`).Scan(&contactsID, &versionID); err != nil {
+		t.Fatal(err)
+	}
+	foundation := func(a InstallableApp) bool { return a.ByHarbinger && IsFoundation(a.Slug) }
 	for _, c := range []struct {
 		owner, member, workspace uuid.UUID
 	}{{d.alice, d.carol, d.acme}, {d.bob, d.dave, d.globex}} {
+		owner := session(c.owner, time.Minute)
 		var list []InstallableApp
-		d.do(session(c.owner, time.Minute), http.MethodGet, ws(c.workspace)+"/available-apps?limit=100", nil, &list)
-		contacts := availableApp(t, list, "contacts")
-		body := map[string]string{"app_id": contacts.ID.String(), "app_version_id": contacts.Version.ID.String()}
+		d.do(owner, http.MethodGet, ws(c.workspace)+"/available-apps?limit=100", nil, &list)
+		if len(list) == 0 || slices.ContainsFunc(list, foundation) {
+			t.Errorf("the workspace's list: %d apps, with a foundation app: %v", len(list),
+				slices.ContainsFunc(list, foundation))
+		}
+		var bySlug []InstallableApp
+		if rec := d.do(owner, http.MethodGet, "/installable-apps?slug=contacts", nil, &bySlug); rec.Code != 200 ||
+			len(bySlug) != 0 {
+			t.Errorf("contacts by its slug: %d %+v", rec.Code, bySlug)
+		}
+		// Every page of the install screens' list, a few at a time: the pages still follow on without them.
+		var all []InstallableApp
+		for next := "/installable-apps?limit=7"; next != ""; {
+			var page []InstallableApp
+			rec := d.do(owner, http.MethodGet, next, nil, &page)
+			all = append(all, page...)
+			next, _, _ = strings.Cut(strings.TrimPrefix(rec.Header().Get("Link"), "<"+testAPI), ">")
+		}
+		if !slices.ContainsFunc(all, func(a InstallableApp) bool { return a.Slug == "pipeline" }) ||
+			slices.ContainsFunc(all, foundation) {
+			t.Errorf("installable apps, every page: %d, with a foundation app: %v", len(all),
+				slices.ContainsFunc(all, foundation))
+		}
+		body := map[string]string{"app_id": typeid.AppID(contactsID).String(),
+			"app_version_id": typeid.AppVersionID(versionID).String()}
 		if rec := d.do(session(c.owner, time.Minute), http.MethodPost, ws(c.workspace)+"/installations", body,
 			nil); rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "included") {
 			t.Errorf("installing a foundation app: %d %s", rec.Code, rec.Body)
 		}
 		if rec := d.do(session(c.member, time.Minute), http.MethodPost, ws(c.workspace)+"/installation-requests",
-			map[string]string{"app_id": contacts.ID.String()}, nil); rec.Code != http.StatusUnprocessableEntity {
+			map[string]string{"app_id": typeid.AppID(contactsID).String()}, nil); rec.Code != http.StatusUnprocessableEntity {
 			t.Errorf("asking for a foundation app: %d %s", rec.Code, rec.Body)
 		}
 		if n := d.logged(c.workspace, securitylog.InstallationCreated) +

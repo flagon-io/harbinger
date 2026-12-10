@@ -50,8 +50,8 @@ already pays ([Pricing](#pricing-and-positioning)).
 | **First-party apps** | Harbinger's own apps, published by the Harbinger workspace: an ordinary workspace Flagon owns, not billed. **Foundation apps** are those every workspace has, never installed. | Harbinger    | The API's process, each a service with its own schema            |
 | **Third-party apps** | Anyone else's: a company's, a developer's, or one workspace's private app.                                                                                                     | Anyone else  | Their own servers, through the public API, events and extensions |
 
-A foundation app is never installed or removed: every workspace has every foundation app, and each stays out of
-sight until something uses it, an app that builds on it or a member who opens it, so a workspace that only buys and
+A foundation app is never installed or removed: every workspace has every foundation app, it's never listed among
+the apps a workspace finds and installs, and each stays out of sight until something uses it, an app that builds on it or a member who opens it, so a workspace that only buys and
 stores stock never sees leads. To the people using Harbinger it's simply how the product works; to us it's built as
 an app in every way (its own service and schema, a manifest, registries it writes to, a client others call it through),
 so it stays as separate from the core and from other apps as any app, and can be split out like one.

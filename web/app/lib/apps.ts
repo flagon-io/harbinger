@@ -71,8 +71,6 @@ export type InstallableApp = {
   /** one of Harbinger's own apps, from its repository, which every install has */
   by_harbinger: boolean;
   kind: AppKind;
-  /** a foundation app: every workspace has it, and it's never installed or removed */
-  included: boolean;
   /** for one of Harbinger's own, the official catalog's area */
   area: string;
   /** for one of Harbinger's own, how far along it is; empty for anyone else's */
@@ -105,8 +103,8 @@ export type AppListing = {
   tags: { activities: string[]; sizes: string[]; sells: string[] };
 };
 
-/** app; bundle: apps put together for a kind of business; or foundation: included in every workspace. */
-export type AppKind = "app" | "bundle" | "foundation";
+/** app; or bundle: apps put together for a kind of business. */
+export type AppKind = "app" | "bundle";
 
 /** An app another builds on: a foundation app, which every workspace has, or one installed with it. */
 export type RequiredApp = { slug: string; name: string; foundation: boolean; scopes: InstallScope[] };
@@ -295,13 +293,11 @@ export function appErrors(errors: Record<string, string> | undefined, body: AppB
 }
 
 /**
- * The apps a workspace has, by slug, from its list (GET /workspaces/{id}/available-apps): those installed in it, and
- * the foundation apps every workspace has. What decides whether an app's pages and sidebar group are there.
+ * The apps a workspace has installed, by slug, from its list (GET /workspaces/{id}/available-apps). What decides
+ * whether an app's pages are there.
  */
-export function installedSlugs(
-  apps: readonly Pick<InstallableApp, "slug" | "installation_id" | "included">[],
-): string[] {
-  return apps.filter((a) => a.installation_id !== null || a.included).map((a) => a.slug);
+export function installedSlugs(apps: readonly Pick<InstallableApp, "slug" | "installation_id">[]): string[] {
+  return apps.filter((a) => a.installation_id !== null).map((a) => a.slug);
 }
 
 /** Whether someone with this role in a workspace manages its apps and installs others': its owners and admins. */
@@ -364,19 +360,12 @@ export function listed(names: readonly string[]): string {
   return names.length <= 1 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
 }
 
-/** Which of the workspace's installed apps use a foundation app, in a line. */
-export function usedByLine(usedBy: readonly string[]): string {
-  return usedBy.length === 0 ? "No installed app uses it yet." : `Used by ${listed(usedBy)}.`;
-}
-
 /** What one of Harbinger's own apps' progress says on its badge, or null for none. */
 export function progressLabel(progress: InstallableApp["progress"]): string | null {
   return progress === "planned" ? "Planned" : progress === "in-development" ? "In development" : null;
 }
 
-/** What a workspace has, for its overview: installed apps, and the foundation apps one of them uses. */
-export function inUse<A extends Pick<InstallableApp, "installation_id" | "included" | "used_by">>(
-  list: readonly A[],
-): A[] {
-  return list.filter((a) => a.installation_id !== null || (a.included && a.used_by.length > 0));
+/** What a workspace has, for its overview and the command palette: its installed apps. */
+export function inUse<A extends Pick<InstallableApp, "installation_id">>(list: readonly A[]): A[] {
+  return list.filter((a) => a.installation_id !== null);
 }

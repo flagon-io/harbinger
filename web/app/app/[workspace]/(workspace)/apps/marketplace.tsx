@@ -4,7 +4,6 @@ import {
   BriefcaseIcon,
   ChartLineIcon,
   HandshakeIcon,
-  LayersIcon,
   LifeBuoyIcon,
   type LucideIcon,
   MegaphoneIcon,
@@ -126,7 +125,6 @@ const selects = {
       { value: "", label: "Any" },
       { value: "app", label: "Apps" },
       { value: "bundle", label: "Bundles" },
-      { value: "foundation", label: "Included" },
     ],
   },
 } as const;
@@ -233,13 +231,7 @@ export function ListingGrid({ slug, label, listings }: { slug: string; label: st
 
 function ListingIcon({ listing }: { listing: Listing }) {
   const Icon =
-    listing.kind === "bundle"
-      ? PackageIcon
-      : listing.kind === "foundation"
-        ? LayersIcon
-        : listing.by_harbinger
-          ? areaIcons[listing.categories[0] ?? ""]
-          : undefined;
+    listing.kind === "bundle" ? PackageIcon : listing.by_harbinger ? areaIcons[listing.categories[0] ?? ""] : undefined;
   return (
     <span
       aria-hidden

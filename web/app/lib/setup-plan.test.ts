@@ -66,11 +66,10 @@ test("a plan's confirmation says what each bundle brings and what each app does,
 });
 
 // The workspace's list as the overview reads it: Harbinger's own apps and bundles, installed or not.
-const listed = (slug: string, installed = false, extra: { included?: boolean; by_harbinger?: boolean } = {}) => ({
+const listed = (slug: string, installed = false, extra: { by_harbinger?: boolean } = {}) => ({
   slug,
   by_harbinger: extra.by_harbinger ?? true,
   installation_id: installed ? "inst_1" : null,
-  included: extra.included ?? false,
 });
 
 test("without a plan, the one step is making one, for owners and admins alone", () => {
@@ -99,13 +98,9 @@ test("with a plan, each bundle and app it starts with that isn't installed yet i
   ]);
 });
 
-test("what's installed, included, someone else's or not offered isn't a step; the core alone has none", () => {
+test("what's installed, someone else's or not offered (a foundation app, never listed) isn't a step; the core alone has none", () => {
   const plan = { start: "bundles" as const, bundles: ["field-service"], apps: ["connectors", "contacts"] };
-  const apps = [
-    listed(bundleSlug("field-service"), true),
-    listed("connectors", false, { by_harbinger: false }),
-    listed("contacts", false, { included: true }),
-  ];
+  const apps = [listed(bundleSlug("field-service"), true), listed("connectors", false, { by_harbinger: false })];
   assert.deepEqual(setupSteps("acme", plan, apps, { manages: true }), []);
   assert.deepEqual(setupSteps("acme", plan, [], { manages: true }), []);
   assert.deepEqual(setupSteps("acme", plan, null, { manages: true }), [], "apps that can't be read: no steps");

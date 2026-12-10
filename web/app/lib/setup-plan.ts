@@ -117,7 +117,7 @@ export const bundleSlug = (catalogSlug: string) => `${catalogSlug}-bundle`;
 export function setupSteps(
   slug: string,
   plan: Pick<SetupPlan, "start" | "bundles" | "apps"> | null,
-  apps: readonly { slug: string; by_harbinger: boolean; installation_id: string | null; included: boolean }[] | null,
+  apps: readonly { slug: string; by_harbinger: boolean; installation_id: string | null }[] | null,
   { manages }: { manages: boolean },
 ): SetupStep[] {
   if (!plan) {
@@ -136,7 +136,7 @@ export function setupSteps(
     return [];
   }
   const toAdd = (registrySlug: string) =>
-    apps.some((a) => a.slug === registrySlug && a.by_harbinger && a.installation_id === null && !a.included);
+    apps.some((a) => a.slug === registrySlug && a.by_harbinger && a.installation_id === null);
   const href = (registrySlug: string) => `/${slug}/apps/${encodeURIComponent(registrySlug)}`;
   return [
     ...plan.bundles.flatMap((b) => {
