@@ -84,7 +84,8 @@ The API is one Go module and one binary. By default one process hosts every serv
 `services/<name>` that implements `service.Service`: its name, its migrations and its operations. Any set of them can
 run as a process of its own, behind the API ([splitting a service out](#splitting-a-service-out)).
 
-Each service owns its routes (its top-level collections), its schema (named after it) and its migrations, embedded in
+Each service owns its routes (its top-level collections, each name given to it once in
+[`httpapi.Resources`](#requests)), its schema (named after it) and its migrations, embedded in
 its package and recorded in its own version table. Services never import each other, read each other's tables or share
 a schema. They talk only through each other's HTTP contracts ([how services talk](#how-services-talk-to-each-other)),
 and, once it's built, through events each records in its own schema and others follow
@@ -123,6 +124,41 @@ separately versioned modules. A single `go.mod` means one set of dependency vers
 [`services/example`](../../services/example/README.md) is the reference every service is copied from. It does each thing
 a service does once, the way every service does it, and is never deployed.
 
+| Service              | What it owns                                                                                                                                 | State                                 |
+| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------- |
+| `identity`           | Who people are and how they sign in: their addresses, passwords, sessions, codes, tokens and avatars.                                        | Users, sessions, tokens, avatars      |
+| `tenants`            | The control plane: workspaces (tenants), who belongs to each with what role, and each one's plan.                                            | Workspaces, plans                     |
+| `webhooks`           | A workspace's webhooks: its endpoints and their secrets, delivering signed events with retries.                                              | Endpoints, `ping`                     |
+| `apps`               | The registry of apps, their manifests and installations, and the OAuth 2.1 authorization server ([apps](apps.md)).                           | OAuth, registered and installed apps  |
+| `billing`            | The payment provider's side of a workspace: its customer, its card, the webhook ([billing](billing.md)).                                     | Cards; off unless configured          |
+| `ai`                 | Models behind a provider seam, the assistant's conversations, what they use, and each workspace's AI policy ([the assistant](assistant.md)). | The assistant; off without a provider |
+| `exports`            | A workspace's exports and imports, through every part's seam ([import and export](import-and-export.md)).                                    | Export, import with dry run and undo  |
+| `applicationrecords` | Regulated application records, appended and never changed, and the jurisdictions whose rules they're kept by.                                | Records, corrections, CSV reports     |
+| `example`            | Notes: the reference, never deployed.                                                                                                        | Complete, tested                      |
+| Service      | What it owns                                                                                                                                            | State                                 |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------- |
+| `identity`   | Who people are and how they sign in: their addresses, passwords, sessions, codes, tokens and avatars.                                                   | Users, sessions, tokens, avatars      |
+| `tenants`    | The control plane: workspaces (tenants), who belongs to each with what role, and each one's plan.                                                       | Workspaces, plans                     |
+| `webhooks`   | A workspace's webhooks: its endpoints and their secrets, delivering signed events with retries.                                                         | Endpoints, `ping`                     |
+| `apps`       | The registry of apps, their manifests and installations, and the OAuth 2.1 authorization server ([apps](apps.md)).                                      | OAuth, registered and installed apps  |
+| `billing`    | The payment provider's side of a workspace: its customer, its card, the webhook ([billing](billing.md)).                                                | Cards; off unless configured          |
+| `ai`         | Models behind a provider seam, the assistant's conversations, what they use, and each workspace's AI policy ([the assistant](assistant.md)).            | The assistant; off without a provider |
+| `exports`    | A workspace's exports and imports, through every part's seam ([import and export](import-and-export.md)).                                               | Export, import with dry run and undo  |
+| `agreements` | Service agreements: recurring work for a customer at a place, at a price, and the visits they make ([its README](../../services/agreements/README.md)). | Agreements, visits                    |
+| `routing`    | Territories and route plans: a day's visits ordered into technicians' routes by the routing engine ([its README](../../services/routing/README.md)).    | Territories, plans                    |
+| `example`    | Notes: the reference, never deployed.                                                                                                                   | Complete, tested                      |
+| Service      | What it owns                                                                                                                                 | State                                 |
+| ------------ | -------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------- |
+| `identity`   | Who people are and how they sign in: their addresses, passwords, sessions, codes, tokens and avatars.                                        | Users, sessions, tokens, avatars      |
+| `tenants`    | The control plane: workspaces (tenants), who belongs to each with what role, and each one's plan.                                            | Workspaces, plans                     |
+| `webhooks`   | A workspace's webhooks: its endpoints and their secrets, delivering signed events with retries.                                              | Endpoints, `ping`                     |
+| `apps`       | The registry of apps, their manifests and installations, and the OAuth 2.1 authorization server ([apps](apps.md)).                           | OAuth, registered and installed apps  |
+| `billing`    | The payment provider's side of a workspace: its customer, its card, the webhook ([billing](billing.md)).                                     | Cards; off unless configured          |
+| `ai`         | Models behind a provider seam, the assistant's conversations, what they use, and each workspace's AI policy ([the assistant](assistant.md)). | The assistant; off without a provider |
+| `exports`    | A workspace's exports and imports, through every part's seam ([import and export](import-and-export.md)).                                    | Export, import with dry run and undo  |
+| `catalog`    | What a workspace sells: its services and products, each with its price per unit, a foundation app.                                           | Items, the changes feed               |
+| `scheduling` | What a workspace books, when each is open, the bookings and the open slots left, a foundation app.                                           | Resources, bookings, open slots       |
+| `example`    | Notes: the reference, never deployed.                                                                                                        | Complete, tested                      |
 | Service    | What it owns                                                                                                                                 | State                                 |
 | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------- |
 | `identity` | Who people are and how they sign in: their addresses, passwords, sessions, codes, tokens and avatars.                                        | Users, sessions, tokens, avatars      |
@@ -439,6 +475,22 @@ A large or regulated tenant can then have a database of its own, and tenants can
   which two platform packages may not share, or the API won't start. The assistant's tool schemas use the same names
   (`httpapi.NewRegistry`), and the house-rules test refuses any other form, a prefix that isn't a service, and Huma's
   numbered fallback (`CreateInputBody1`) for two unnamed types given one name.
+- **Paths, and who owns each name.** A resource's path is flat and has no app in it: a workspace's are
+  `/workspaces/{workspaceId}/<name>/...` (`/customers`, `/deals`, `/route-plans`, `/members`), whichever service or
+  first-party app serves them. So each top-level name is given out once, to one service, in
+  [`httpapi.Resources`](../../internal/httpapi/resources.go), as each ID prefix is in `internal/typeid`. A name is the
+  first segment after its space: the root (`/sessions`), a workspace (`/workspaces/{workspaceId}/`), the signed-in
+  person's account (`/users/me/`) or the operators' console (`/operator/`); `/workspaces/{workspaceId}` and
+  `/users/me` themselves are the root's `workspaces` and `users`. Each line names the service, and the first-party app
+  it is, if it's one (`deals`: `sales`, the Pipeline app). A sub-resource (`/customers/{customerId}/places`) is its
+  parent's and needs no line; one the design gives to another service (an object's records,
+  `objects/{objectId}/records`, are the `records` service's, not `objects`') has a line of its own, and nothing else
+  may add one under another's name. The API doesn't start with a service's operation under a name that isn't its own
+  (`httpapi.ClaimResources`, as `server.New` registers each service), and the house rules check every path in the
+  document is under a name given out, each once. Names the core's designs plan (`search`, `views`, `reports`, `files`,
+  `tasks`, `notifications`, `workflows` and the rest) are given to the service that will serve them, with the design
+  that plans each, so no app takes one first. Third-party apps never have paths under the API's: they run on their own
+  servers and reach the API through its public operations, like any client ([apps](apps.md)).
 - **Authentication.** Two kinds of credential, each sent as `Authorization: Bearer <token>` and each a security
   scheme in the document: a session's token (`session`: `hbs_` and 256 random bits, what the app holds for a
   person signed in), a personal access token (`personal_access_token`: `hbp_` with a checksum, what a script holds), an
@@ -735,6 +787,114 @@ well-formed ID of the right type that names nothing the caller can see is no dif
 A prefix is short, lowercase and singular, one per type of resource, and given out in one place,
 [`prefixes.go`](../../internal/typeid/prefixes.go), whose test checks none is given twice:
 
+| Prefix         | Identifies                                                                          |
+| -------------- | ----------------------------------------------------------------------------------- |
+| `user`         | A person's account. A workspace's member is named by their user ID too.             |
+| `session`      | A signed-in session's record, never its token.                                      |
+| `email`        | One of a person's email addresses, proven or not.                                   |
+| `pat`          | A personal access token's record, never the token.                                  |
+| `avatar`       | A picture a person uploaded.                                                        |
+| `workspace`    | A workspace: a tenant.                                                              |
+| `invite`       | An invitation to a workspace, never its link's token.                               |
+| `team`         | One of a workspace's teams.                                                         |
+| `domain`       | One of a workspace's domains.                                                       |
+| `sso`          | A workspace's single sign-on connection to its identity provider.                   |
+| `scimtoken`    | A directory sync token's record, never the token.                                   |
+| `scimuser`     | A person a workspace's identity provider provisioned by directory sync.             |
+| `scimreq`      | A request a workspace's SCIM endpoint answered, as its recent activity.             |
+| `wat`          | A workspace access token's record, never the token.                                 |
+| `app`          | An app, registered by a person or a workspace.                                      |
+| `appver`       | One of an app's versions, its draft included.                                       |
+| `client`       | An app's OAuth client. A registered app's `client_id` is its client's ID.           |
+| `secret`       | An OAuth client's secret's record, never the secret.                                |
+| `grant`        | A person's authorization of an app: what its tokens act under.                      |
+| `authreq`      | An authorization request waiting for the person's consent, never its code.          |
+| `family`       | The tokens issued from one authorization code, refreshed one from the next.         |
+| `oat`          | An app's OAuth access token's record, never the token.                              |
+| `install`      | An app installed on a workspace.                                                    |
+| `installreq`   | A member's request to install an app, or to upgrade one.                            |
+| `webhook`      | One of a workspace's webhooks: an endpoint it sends events to.                      |
+| `event`        | An event a webhook is sent: its `webhook-id`, the same on every attempt.            |
+| `delivery`     | One event's delivery to one webhook.                                                |
+| `attempt`      | One attempt at a delivery.                                                          |
+| `secevent`     | An entry in a person's or a workspace's security log.                               |
+| `passkey`      | One of a person's passkeys or security keys, never its public key.                  |
+| `ceremony`     | A passkey's registration or sign-in, waiting for the key's answer.                  |
+| `opsession`    | An operator's session in the console, never its token.                              |
+| `confirm`      | A challenge an operator's key answers to confirm one action.                        |
+| `note`         | A note, the reference service's.                                                    |
+| `contact`      | A contact: a person or an organization a business talks to.                         |
+| `customer`     | A customer: the account a business bills, held by a person or an organization.      |
+| `place`        | One of a customer's places, where work happens for it.                              |
+| `custrole`     | A contact's role on a customer: billing, primary and the like.                      |
+| `pipeline`     | A sales pipeline: the stages its deals move through.                                |
+| `deal`         | A deal in a sales pipeline.                                                         |
+| `conv`         | A person's conversation with the assistant, in a workspace.                         |
+| `msg`          | One message in a conversation with the assistant.                                   |
+| `prop`         | A change the assistant proposed, for the person to confirm or decline.              |
+| `export`       | A workspace's export: everything it holds, built as an archive to download.         |
+| `import`       | A workspace's import: an export's archive, checked, applied, and undone if need be. |
+| `hold`         | A workspace's legal hold: what it keeps past its retention.                         |
+| `agreement`    | A service agreement: recurring work for a customer at a place, at a price.          |
+| `visit`        | A visit a service agreement made: one occurrence of its recurrence.                 |
+| `visitevent`   | Something recorded at a visit, appended and never edited.                           |
+| `item`         | One of a workspace's catalog items: a service or a product, with its price.         |
+| `apprecord`    | An application record: a regulated product applied at a place, unchanged.           |
+| `jurisdiction` | Where application records are kept by its rules: fields and retention.              |
+| Prefix       | Identifies                                                                           |
+| ------------ | ------------------------------------------------------------------------------------ |
+| `user`       | A person's account. A workspace's member is named by their user ID too.              |
+| `session`    | A signed-in session's record, never its token.                                       |
+| `email`      | One of a person's email addresses, proven or not.                                    |
+| `pat`        | A personal access token's record, never the token.                                   |
+| `avatar`     | A picture a person uploaded.                                                         |
+| `workspace`  | A workspace: a tenant.                                                               |
+| `invite`     | An invitation to a workspace, never its link's token.                                |
+| `team`       | One of a workspace's teams.                                                          |
+| `domain`     | One of a workspace's domains.                                                        |
+| `sso`        | A workspace's single sign-on connection to its identity provider.                    |
+| `scimtoken`  | A directory sync token's record, never the token.                                    |
+| `scimuser`   | A person a workspace's identity provider provisioned by directory sync.              |
+| `scimreq`    | A request a workspace's SCIM endpoint answered, as its recent activity.              |
+| `wat`        | A workspace access token's record, never the token.                                  |
+| `app`        | An app, registered by a person or a workspace.                                       |
+| `appver`     | One of an app's versions, its draft included.                                        |
+| `client`     | An app's OAuth client. A registered app's `client_id` is its client's ID.            |
+| `secret`     | An OAuth client's secret's record, never the secret.                                 |
+| `grant`      | A person's authorization of an app: what its tokens act under.                       |
+| `authreq`    | An authorization request waiting for the person's consent, never its code.           |
+| `family`     | The tokens issued from one authorization code, refreshed one from the next.          |
+| `oat`        | An app's OAuth access token's record, never the token.                               |
+| `install`    | An app installed on a workspace.                                                     |
+| `installreq` | A member's request to install an app, or to upgrade one.                             |
+| `webhook`    | One of a workspace's webhooks: an endpoint it sends events to.                       |
+| `event`      | An event a webhook is sent: its `webhook-id`, the same on every attempt.             |
+| `delivery`   | One event's delivery to one webhook.                                                 |
+| `attempt`    | One attempt at a delivery.                                                           |
+| `secevent`   | An entry in a person's or a workspace's security log.                                |
+| `passkey`    | One of a person's passkeys or security keys, never its public key.                   |
+| `ceremony`   | A passkey's registration or sign-in, waiting for the key's answer.                   |
+| `opsession`  | An operator's session in the console, never its token.                               |
+| `item`       | One of a workspace's catalog items: a service or a product, with its price.          |
+| `resource`   | Something a workspace books: a member, such as a technician, or equipment or a room. |
+| `booking`    | Time booked on a resource, from a local start to a local end in a zone.              |
+| `confirm`    | A challenge an operator's key answers to confirm one action.                         |
+| `note`       | A note, the reference service's.                                                     |
+| `contact`    | A contact: a person or an organization a business talks to.                          |
+| `customer`   | A customer: the account a business bills, held by a person or an organization.       |
+| `place`      | One of a customer's places, where work happens for it.                               |
+| `custrole`   | A contact's role on a customer: billing, primary and the like.                       |
+| `pipeline`   | A sales pipeline: the stages its deals move through.                                 |
+| `deal`       | A deal in a sales pipeline.                                                          |
+| `conv`       | A person's conversation with the assistant, in a workspace.                          |
+| `msg`        | One message in a conversation with the assistant.                                    |
+| `prop`       | A change the assistant proposed, for the person to confirm or decline.               |
+| `export`     | A workspace's export: everything it holds, built as an archive to download.          |
+| `import`     | A workspace's import: an export's archive, checked, applied, and undone if need be.  |
+| `hold`       | A workspace's legal hold: what it keeps past its retention.                          |
+| `agreement`  | A service agreement: recurring work for a customer at a place, at a price.           |
+| `visit`      | A visit a service agreement made: one occurrence of its recurrence.                  |
+| `visitevent` | Something recorded at a visit, appended and never edited.                            |
 | Prefix       | Identifies                                                                          |
 | ------------ | ----------------------------------------------------------------------------------- |
 | `user`       | A person's account. A workspace's member is named by their user ID too.             |
@@ -787,6 +947,8 @@ A prefix is short, lowercase and singular, one per type of resource, and given o
 | `agreement`  | A service agreement: recurring work for a customer at a place, at a price.          |
 | `visit`      | A visit a service agreement made: one occurrence of its recurrence.                 |
 | `visitevent` | Something recorded at a visit, appended and never edited.                           |
+| `territory`  | A territory: where a team works, by postal codes or a drawn area.                   |
+| `routeplan`  | A day's route plan: the visits it ordered into each technician's route.             |
 
 A new type of resource adds its kind and alias in `prefixes.go` and its line in `typeid.Types`, and its line here.
 The web apps check an ID they take from a URL before asking for it

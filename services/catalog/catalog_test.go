@@ -21,6 +21,7 @@ import (
 type api struct {
 	t   *testing.T
 	mux *http.ServeMux
+	svc *catalog.Service
 }
 
 func newAPI(t *testing.T) *api {
@@ -28,6 +29,9 @@ func newAPI(t *testing.T) *api {
 	svc := catalog.New(nil)
 	pool := databasetest.Open(t, migrate.Source{Schema: svc.Name(), FS: svc.Migrations()})
 	mux := http.NewServeMux()
+	s := catalog.New(pool)
+	s.Register(httpapi.New(mux, "", config.Sites{}))
+	return &api{t: t, mux: mux, svc: s}
 	catalog.New(pool).Register(httpapi.New(mux, "", config.Sites{}))
 	return &api{t: t, mux: mux}
 }

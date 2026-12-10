@@ -999,3 +999,18 @@ ORDER BY id;
 UPDATE tenants.legal_holds SET released_by = @released_by, released_at = now()
 WHERE tenant_id = current_setting('app.tenant_id')::uuid AND id = @id AND released_at IS NULL
 RETURNING *;
+-- name: ExpectPurges :exec
+-- A deleted workspace's purge, owed by each of these services.
+INSERT INTO tenants.workspace_purges (workspace_id, service)
+SELECT @workspace_id::uuid, unnest(@services::text[])
+ON CONFLICT DO NOTHING;
+
+-- name: ConfirmPurge :exec
+-- A service has purged a deleted workspace: the first confirmation stands.
+INSERT INTO tenants.workspace_purges (workspace_id, service, purged_at) VALUES (@workspace_id, @service, now())
+ON CONFLICT (workspace_id, service) DO UPDATE SET purged_at = coalesce(tenants.workspace_purges.purged_at, now());
+
+-- name: UnconfirmedPurges :many
+-- The purges owed since before a time, oldest first.
+SELECT * FROM tenants.workspace_purges WHERE purged_at IS NULL AND deleted_at < @before
+ORDER BY deleted_at, workspace_id, service LIMIT 100;

@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
+	"slices"
 	"strings"
 	"testing"
 
@@ -18,6 +19,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/auth"
 	"github.com/flagon-io/harbinger/internal/config"
 	"github.com/flagon-io/harbinger/internal/databasetest"
+	"github.com/flagon-io/harbinger/internal/httpapi"
 	"github.com/flagon-io/harbinger/internal/mail"
 	"github.com/flagon-io/harbinger/internal/migrate"
 	"github.com/flagon-io/harbinger/internal/passkeytest"
@@ -26,6 +28,11 @@ import (
 	"github.com/flagon-io/harbinger/internal/sudogate"
 	"github.com/flagon-io/harbinger/services/identity"
 )
+
+func init() {
+	httpapi.Resources = append(slices.Clone(httpapi.Resources),
+		httpapi.Resource{Space: httpapi.Operator, Name: "echo", Service: "echo"})
+}
 
 // echo is an operator action for tests: support's, taking a confirmation, answering with what it was sent.
 type echo struct{}

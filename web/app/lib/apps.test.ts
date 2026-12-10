@@ -10,6 +10,7 @@ import {
   inUse,
   installationScopes,
   installChoices,
+  installedSlugs,
   installLink,
   installPlan,
   listed,
@@ -232,4 +233,14 @@ test("the overview shows installed apps, and foundation apps only once something
     inUse(list).map((a) => a.slug),
     ["pipeline", "contacts"],
   );
+});
+
+test("a workspace has the apps installed in it and the foundation apps, never one it could only add", () => {
+  const apps = [
+    { slug: "contacts", installation_id: null, included: true },
+    { slug: "pipeline", installation_id: "install_01kc54x3swfmn9p7jcbnq7z2mv", included: false },
+    { slug: "quotes", installation_id: null, included: false },
+  ];
+  assert.deepEqual(installedSlugs(apps), ["contacts", "pipeline"]);
+  assert.deepEqual(installedSlugs([]), []);
 });

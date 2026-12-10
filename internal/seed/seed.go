@@ -281,6 +281,9 @@ type Install struct {
 }
 
 // Installs are Harbinger's own apps the seeded workspaces have beyond the foundation apps every workspace has:
+// Northwind has Pipeline, so selling is tried there, and the demo has Field service, so its jobs and dispatch board
+// show.
+var Installs = []Install{{Workspace: Northwind, Slug: "pipeline"}, {Workspace: Demo, Slug: "field-service"}}
 // Pipeline on Northwind, so selling is tried there, and on the demo, whose deals it holds.
 var Installs = []Install{{Workspace: Northwind, Slug: "pipeline"}, {Workspace: Demo, Slug: "pipeline"}}
 

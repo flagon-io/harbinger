@@ -45,6 +45,7 @@ func (s *Service) registerProfile(api huma.API) {
 			"(422 if not, 404 for one that isn't yours), or null removes it; the picture before is deleted. While " +
 			"avatars aren't available, sending `avatar_id` is 503. Answers with you, as `GET /users/me` does: " +
 			"`avatar_url` is where anyone can see the picture.",
+		Extensions: httpapi.NotTool("a person's own account settings, changed in Settings"),
 	}, s.updateCurrentUser)
 	s.registerPassword(api)
 	s.registerAvatars(api)

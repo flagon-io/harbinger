@@ -1363,30 +1363,33 @@ func (q *Queries) Installation(ctx context.Context, id uuid.UUID) (InstallationR
 
 const installationRequest = `-- name: InstallationRequest :one
 SELECT r.id, r.kind, r.app_id, r.app_version_id, r.installation_id, r.requested_by, r.status, r.created_at,
-       r.updated_at, a.slug, a.name, a.verified, v.version, v.manifest, i.scopes AS installed_scopes
+       r.updated_at, a.slug, a.name, a.verified, v.version, v.manifest, i.scopes AS installed_scopes,
+       iv.manifest AS installed_manifest
 FROM apps.installation_requests r
 JOIN apps.apps a ON a.id = r.app_id
 JOIN apps.app_versions v ON v.id = r.app_version_id
 LEFT JOIN apps.installations i ON i.tenant_id = r.tenant_id AND i.id = r.installation_id
+LEFT JOIN apps.app_versions iv ON iv.id = i.app_version_id
 WHERE r.id = $1
 `
 
 type InstallationRequestRow struct {
-	ID              uuid.UUID
-	Kind            string
-	AppID           uuid.UUID
-	AppVersionID    uuid.UUID
-	InstallationID  *uuid.UUID
-	RequestedBy     *uuid.UUID
-	Status          string
-	CreatedAt       time.Time
-	UpdatedAt       time.Time
-	Slug            string
-	Name            string
-	Verified        bool
-	Version         string
-	Manifest        []byte
-	InstalledScopes []string
+	ID                uuid.UUID
+	Kind              string
+	AppID             uuid.UUID
+	AppVersionID      uuid.UUID
+	InstallationID    *uuid.UUID
+	RequestedBy       *uuid.UUID
+	Status            string
+	CreatedAt         time.Time
+	UpdatedAt         time.Time
+	Slug              string
+	Name              string
+	Verified          bool
+	Version           string
+	Manifest          []byte
+	InstalledScopes   []string
+	InstalledManifest []byte
 }
 
 func (q *Queries) InstallationRequest(ctx context.Context, id uuid.UUID) (InstallationRequestRow, error) {
@@ -1408,6 +1411,7 @@ func (q *Queries) InstallationRequest(ctx context.Context, id uuid.UUID) (Instal
 		&i.Version,
 		&i.Manifest,
 		&i.InstalledScopes,
+		&i.InstalledManifest,
 	)
 	return i, err
 }
@@ -1573,6 +1577,90 @@ func (q *Queries) InstalledRequirements(ctx context.Context) ([]InstalledRequire
 		return nil, err
 	}
 	return items, nil
+}
+
+const installedTools = `-- name: InstalledTools :many
+SELECT i.id, i.app_id, i.app_version_id, i.scopes, a.slug, a.name, v.manifest
+FROM apps.installations i
+JOIN apps.apps a ON a.id = i.app_id
+JOIN apps.app_versions v ON v.id = i.app_version_id
+WHERE i.status = 'active' AND a.status = 'active' AND jsonb_array_length(COALESCE(v.manifest -> 'tools', '[]')) > 0
+ORDER BY a.slug
+`
+
+type InstalledToolsRow struct {
+	ID           uuid.UUID
+	AppID        uuid.UUID
+	AppVersionID uuid.UUID
+	Scopes       []string
+	Slug         string
+	Name         string
+	Manifest     []byte
+}
+
+// The workspace's installations that are on and whose accepted version adds tools, with that version's manifest: the
+// tools the workspace accepted, by app slug.
+func (q *Queries) InstalledTools(ctx context.Context) ([]InstalledToolsRow, error) {
+	rows, err := q.db.Query(ctx, installedTools)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []InstalledToolsRow
+	for rows.Next() {
+		var i InstalledToolsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.AppID,
+			&i.AppVersionID,
+			&i.Scopes,
+			&i.Slug,
+			&i.Name,
+			&i.Manifest,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const installedToolsOf = `-- name: InstalledToolsOf :one
+SELECT i.id, i.app_id, i.app_version_id, i.scopes, a.slug, a.name, v.manifest
+FROM apps.installations i
+JOIN apps.apps a ON a.id = i.app_id
+JOIN apps.app_versions v ON v.id = i.app_version_id
+WHERE a.slug = $1 AND i.status = 'active' AND a.status = 'active'
+`
+
+type InstalledToolsOfRow struct {
+	ID           uuid.UUID
+	AppID        uuid.UUID
+	AppVersionID uuid.UUID
+	Scopes       []string
+	Slug         string
+	Name         string
+	Manifest     []byte
+}
+
+// The workspace's installation of the app with this slug, when it's on, with its accepted version's manifest: what a
+// call to one of its tools reads.
+func (q *Queries) InstalledToolsOf(ctx context.Context, slug string) (InstalledToolsOfRow, error) {
+	row := q.db.QueryRow(ctx, installedToolsOf, slug)
+	var i InstalledToolsOfRow
+	err := row.Scan(
+		&i.ID,
+		&i.AppID,
+		&i.AppVersionID,
+		&i.Scopes,
+		&i.Slug,
+		&i.Name,
+		&i.Manifest,
+	)
+	return i, err
 }
 
 const installedVersion = `-- name: InstalledVersion :one
@@ -2332,11 +2420,13 @@ func (q *Queries) OwnerApps(ctx context.Context, arg OwnerAppsParams) ([]OwnerAp
 
 const pendingRequests = `-- name: PendingRequests :many
 SELECT r.id, r.kind, r.app_id, r.app_version_id, r.installation_id, r.requested_by, r.status, r.created_at,
-       r.updated_at, a.slug, a.name, a.verified, v.version, v.manifest, i.scopes AS installed_scopes
+       r.updated_at, a.slug, a.name, a.verified, v.version, v.manifest, i.scopes AS installed_scopes,
+       iv.manifest AS installed_manifest
 FROM apps.installation_requests r
 JOIN apps.apps a ON a.id = r.app_id
 JOIN apps.app_versions v ON v.id = r.app_version_id
 LEFT JOIN apps.installations i ON i.tenant_id = r.tenant_id AND i.id = r.installation_id
+LEFT JOIN apps.app_versions iv ON iv.id = i.app_version_id
 WHERE r.status = 'pending' AND a.status = 'active'
   AND ($1::uuid IS NULL OR r.id < $1::uuid)
 ORDER BY r.id DESC
@@ -2349,21 +2439,22 @@ type PendingRequestsParams struct {
 }
 
 type PendingRequestsRow struct {
-	ID              uuid.UUID
-	Kind            string
-	AppID           uuid.UUID
-	AppVersionID    uuid.UUID
-	InstallationID  *uuid.UUID
-	RequestedBy     *uuid.UUID
-	Status          string
-	CreatedAt       time.Time
-	UpdatedAt       time.Time
-	Slug            string
-	Name            string
-	Verified        bool
-	Version         string
-	Manifest        []byte
-	InstalledScopes []string
+	ID                uuid.UUID
+	Kind              string
+	AppID             uuid.UUID
+	AppVersionID      uuid.UUID
+	InstallationID    *uuid.UUID
+	RequestedBy       *uuid.UUID
+	Status            string
+	CreatedAt         time.Time
+	UpdatedAt         time.Time
+	Slug              string
+	Name              string
+	Verified          bool
+	Version           string
+	Manifest          []byte
+	InstalledScopes   []string
+	InstalledManifest []byte
 }
 
 // The workspace's pending requests, the newest first, a page at a time, with their apps, the versions asked for and,
@@ -2393,6 +2484,7 @@ func (q *Queries) PendingRequests(ctx context.Context, arg PendingRequestsParams
 			&i.Version,
 			&i.Manifest,
 			&i.InstalledScopes,
+			&i.InstalledManifest,
 		); err != nil {
 			return nil, err
 		}

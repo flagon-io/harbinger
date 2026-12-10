@@ -116,6 +116,7 @@ func (s *Service) registerNotifications(api huma.API) {
 			"workspace's notifications to (`workspaces`), and each category with whether it reaches you by each " +
 			"channel. Email is the one channel. A `required` category always reaches you, whatever you set: " +
 			"security and account mail goes to your primary address, or the address it's about.",
+		Extensions: httpapi.NotTool("a person's own account settings, changed in Settings"),
 	}, s.getNotificationSettings)
 	huma.Register(api, huma.Operation{
 		OperationID: "update-current-user-notification-settings", Security: auth.User(scope.UserWrite),
@@ -125,6 +126,7 @@ func (s *Service) registerNotifications(api huma.API) {
 		Description: "Changes what's sent, as a JSON merge patch: `email_id`, one of your verified addresses (422 " +
 			"for one that isn't, or isn't verified), or null for your primary address, whichever it is. Removing " +
 			"the address later puts you back on your primary. Answers with your settings.",
+		Extensions: httpapi.NotTool("a person's own account settings, changed in Settings"),
 	}, s.updateNotificationSettings)
 	huma.Register(api, huma.Operation{
 		OperationID: "update-current-user-notification-category", Security: auth.User(scope.UserWrite),
@@ -134,6 +136,7 @@ func (s *Service) registerNotifications(api huma.API) {
 		Description: "Changes, as a JSON merge patch, whether a category reaches you by each channel: `email`, true " +
 			"or false. A category that isn't in your settings is 404; a `required` one can't be turned off (422). " +
 			"Answers with your settings.",
+		Extensions: httpapi.NotTool("a person's own account settings, changed in Settings"),
 	}, s.updateNotificationCategory)
 	huma.Register(api, huma.Operation{
 		OperationID: "update-current-user-notification-workspace", Security: auth.User(scope.UserWrite),
@@ -144,6 +147,7 @@ func (s *Service) registerNotifications(api huma.API) {
 			"(`email_id`, 422 for one that isn't) instead of your default. A workspace you're not in is 404. " +
 			"Removing the address later removes the route. Security and account mail never follows it. Answers " +
 			"with your settings.",
+		Extensions: httpapi.NotTool("a person's own account settings, changed in Settings"),
 	}, s.putNotificationRoute)
 	huma.Register(api, huma.Operation{
 		OperationID: "delete-current-user-notification-workspace", Security: auth.User(scope.UserWrite),
@@ -153,6 +157,7 @@ func (s *Service) registerNotifications(api huma.API) {
 		Summary:       "Stop routing a workspace's notifications",
 		Description: "Sends notifications about one of your workspaces to your default address again. Idempotent: " +
 			"a workspace with no route is 204 too. A workspace you're not in is 404.",
+		Extensions: httpapi.NotTool("a person's own account settings, changed in Settings"),
 	}, s.deleteNotificationRoute)
 }
 

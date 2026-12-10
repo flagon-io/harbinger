@@ -1,6 +1,6 @@
 // The assistant, Ask (docs/engineering/assistant.md): what the API says of it, the stream its replies come as, and
-// the chat's state as they do. The panel and the overview's chat are one component (AssistantChat), and this is its
-// state, kept free of Next.js and React so node --test runs it as it is.
+// the chat's state as they do. The panel and the onboarding interview are one component (AssistantChat), and this is
+// its state, kept free of Next.js and React so node --test runs it as it is.
 
 /** A settings page the assistant points to: the workspace's, under its address, or the person's own. */
 export type AssistantLink = { title: string; scope: "workspace" | "account"; path: string };
@@ -27,7 +27,7 @@ export type ChatMessage = {
   created_at: string;
 };
 
-/** What a conversation is for: the panel's and the overview's, or the onboarding interview. */
+/** What a conversation is for: the panel's, or the onboarding interview. */
 export type Purpose = "assistant" | "onboarding";
 
 /** One of the person's conversations with the assistant. */

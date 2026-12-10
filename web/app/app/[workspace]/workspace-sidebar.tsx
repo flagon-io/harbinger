@@ -3,7 +3,7 @@
 import { type LucideIcon, XIcon } from "lucide-react";
 import Link from "next/link";
 import { useParams, usePathname } from "next/navigation";
-import type { ReactNode } from "react";
+import { type ReactNode, Suspense, use } from "react";
 
 import {
   Breadcrumb,
@@ -35,10 +35,10 @@ import { SidebarFoot } from "@/app/_shell/sidebar-foot";
 import { SidebarScroll } from "@/app/_shell/sidebar-scroll";
 import { SoonItem } from "@/app/_shell/soon";
 import { SidebarEnter, SidebarSwap, useNoteAddress } from "@/app/_shell/sidebar-swap";
-import { activeNavItem, navHref, type NavEntry } from "@/lib/nav";
+import { activeNavItem, navHref, type NavEntry, type NavGroup, shownGroups } from "@/lib/nav";
 import type { ResourceLinks, StatusLevel } from "@/lib/resources";
 
-import { settingsNav, workspaceGroups, workspaceNav } from "./nav";
+import { groupApps, settingsNav, workspaceGroups, workspaceNav } from "./nav";
 import { WorkspaceSettingsCrumbs, WorkspaceSettingsNav } from "./settings/_settings/workspace-settings-sidebar";
 
 // The workspace's slug, from the address, read here in the browser's router rather than passed down from the layout:
@@ -65,19 +65,25 @@ function useWorkspaceSlug(): string {
 // closes it. It notes the workspace as the one you were last in, for your settings' way back. The resources
 // (SidebarResources) are the docs, the status page and help, each where the install has it; resources.docs is the
 // docs' origin, or null where the install has none. status is the install's, for the
-// status page's dot.
+// status page's dot. apps are the slugs of the apps the workspace has installed: each one's group of pages (nav.ts)
+// comes in, in its place, once they're known, and an app the workspace hasn't installed has none.
 export function WorkspaceSidebar({
   header,
   settingsHeader,
   access,
   resources,
   status,
+  installed,
+  apps,
 }: {
   header: ReactNode;
   settingsHeader: ReactNode;
   access: ReactNode;
   resources: ResourceLinks;
   status: Promise<StatusLevel>;
+  /** the apps the workspace has, by slug, streamed in: an app's group (nav.ts's groupApps) is listed once it's there */
+  installed: Promise<readonly string[]>;
+  apps: Promise<string[]>;
 }) {
   const slug = useWorkspaceSlug();
   useRememberWorkspace(slug);
@@ -105,7 +111,8 @@ export function WorkspaceSidebar({
             focus
             inner={inSettings}
             className="flex-1"
-            main={<WorkspaceNav slug={slug} pathname={pathname} onNavigate={close} />}
+            main={<WorkspaceNav slug={slug} pathname={pathname} onNavigate={close} installed={installed} />}
+            main={<WorkspaceNav slug={slug} pathname={pathname} onNavigate={close} apps={apps} />}
             nested={<WorkspaceSettingsNav slug={slug} pathname={pathname} onNavigate={close} access={access} />}
           />
         </SidebarEnter>
@@ -122,33 +129,70 @@ export function WorkspaceSidebar({
 // The workspace's pages, in groups (nav.ts): those built link to their page, and those to come say Soon; the way into
 // its settings below them, landing on their first page.
 // That's a step into the settings rather than a page, so on a phone the sheet stays open, the settings' pages coming
+// in it. data-swap-focus: what someone who came back out of the settings lands on. A group that's an app the workspace
+// installs (groupApps) comes in once the workspace's apps are known, and only where it has the app.
 // in it. data-swap-focus: what someone who came back out of the settings lands on.
-function WorkspaceNav({ slug, pathname, onNavigate }: { slug: string; pathname: string; onNavigate: () => void }) {
+function WorkspaceNav({
+  slug,
+  pathname,
+  onNavigate,
+  installed,
+  apps,
+}: {
+  slug: string;
+  pathname: string;
+  onNavigate: () => void;
+  installed: Promise<readonly string[]>;
+  apps: Promise<string[]>;
+}) {
   const active = activeNavItem(workspaceNav, slug, pathname);
   return (
     <nav aria-label="Workspace" className="flex flex-1 flex-col">
-      {workspaceGroups.map((group) => (
-        <SidebarGroup key={group.id}>
-          {group.label && <SidebarGroupLabel render={<h2 />}>{group.label}</SidebarGroupLabel>}
-          <SidebarMenu>
-            {group.entries.map((entry) => {
-              if (!entry.to) {
-                return <SoonItem key={entry.id} label={entry.label} icon={entry.icon} />;
-              }
-              return (
-                <SidebarMenuItem key={entry.id}>
-                  <EntryLink
-                    entry={entry}
-                    href={navHref(slug, entry.to.path)}
-                    current={active?.id === entry.id}
-                    onClick={onNavigate}
-                  />
-                </SidebarMenuItem>
-              );
-            })}
-          </SidebarMenu>
-        </SidebarGroup>
-      ))}
+      {workspaceGroups.map((group) => {
+        const app = groupApps[group.id];
+        const drawn = (
+          <SidebarGroup key={group.id}>
+            {group.label && <SidebarGroupLabel render={<h2 />}>{group.label}</SidebarGroupLabel>}
+            <SidebarMenu>
+              {group.entries.map((entry) => {
+                if (!entry.to) {
+                  return <SoonItem key={entry.id} label={entry.label} icon={entry.icon} />;
+                }
+                return (
+                  <SidebarMenuItem key={entry.id}>
+                    <EntryLink
+                      entry={entry}
+                      href={navHref(slug, entry.to.path)}
+                      current={active?.id === entry.id}
+                      onClick={onNavigate}
+                    />
+                  </SidebarMenuItem>
+                );
+              })}
+            </SidebarMenu>
+          </SidebarGroup>
+        );
+        return app ? (
+          <Suspense key={group.id} fallback={null}>
+            <IfInstalled installed={installed} app={app}>
+              {drawn}
+            </IfInstalled>
+          </Suspense>
+        ) : (
+          drawn
+        const shown = (
+          <WorkspaceNavGroup key={group.id} group={group} slug={slug} current={active?.id} onNavigate={onNavigate} />
+        );
+        return group.app ? (
+          <Suspense key={group.id} fallback={null}>
+            <InstalledOnly apps={apps} app={group.app}>
+              {shown}
+            </InstalledOnly>
+          </Suspense>
+        ) : (
+          shown
+        );
+      })}
       <SidebarGroup className="mt-auto">
         <SidebarMenu>
           <SidebarMenuItem>
@@ -165,6 +209,59 @@ function WorkspaceNav({ slug, pathname, onNavigate }: { slug: string; pathname: 
       </SidebarGroup>
     </nav>
   );
+}
+
+// What's an app's, where the workspace has the app.
+function IfInstalled({
+  installed,
+  app,
+  children,
+}: {
+  installed: Promise<readonly string[]>;
+  app: string;
+  children: ReactNode;
+}) {
+  return use(installed).includes(app) ? children : null;
+// One group of the workspace's pages: those built link to their page, and those to come say Soon.
+function WorkspaceNavGroup({
+  group,
+  slug,
+  current,
+  onNavigate,
+}: {
+  group: NavGroup<LucideIcon>;
+  slug: string;
+  current: string | undefined;
+  onNavigate: () => void;
+}) {
+  return (
+    <SidebarGroup>
+      {group.label && <SidebarGroupLabel render={<h2 />}>{group.label}</SidebarGroupLabel>}
+      <SidebarMenu>
+        {group.entries.map((entry) => {
+          if (!entry.to) {
+            return <SoonItem key={entry.id} label={entry.label} icon={entry.icon} />;
+          }
+          return (
+            <SidebarMenuItem key={entry.id}>
+              <EntryLink
+                entry={entry}
+                href={navHref(slug, entry.to.path)}
+                current={current === entry.id}
+                onClick={onNavigate}
+              />
+            </SidebarMenuItem>
+          );
+        })}
+      </SidebarMenu>
+    </SidebarGroup>
+  );
+}
+
+// children, where the workspace has the app installed (apps, read once the layout's answer comes in); nothing where it
+// hasn't.
+function InstalledOnly({ apps, app, children }: { apps: Promise<string[]>; app: string; children: ReactNode }) {
+  return shownGroups([{ app }], use(apps)).length > 0 ? children : null;
 }
 
 // Coming from your own settings (/settings and under), a frame of their own: the workspace's pages come in from the
@@ -211,19 +308,19 @@ export const opened = "data-popup-open:bg-sidebar-accent data-popup-open:text-si
 export function WorkspaceHeader({
   workspace,
   account,
-  ask,
+  commands,
 }: {
   workspace: ReactNode;
   account: ReactNode;
-  /** The Ask button, where the workspace's members have the assistant. */
-  ask?: ReactNode;
+  /** Search, which opens the command palette, and the Ask button, where the workspace's members have the assistant. */
+  commands?: ReactNode;
 }) {
   const slug = useWorkspaceSlug();
   const pathname = usePathname();
   const settings = navHref(slug, settingsNav.path);
   const inSettings = pathname === settings || pathname.startsWith(`${settings}/`);
   return (
-    <PageBar account={account} actions={ask}>
+    <PageBar account={account} actions={commands}>
       {inSettings ? (
         <WorkspaceSettingsCrumbs workspace={workspace} />
       ) : (

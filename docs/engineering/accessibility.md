@@ -35,7 +35,7 @@ the log: the list reporter prints what the servers write to stderr.
   seen light and dark, at 1280 and 375 pixels wide. It fails on a serious or critical violation of axe's WCAG 2.2 A and
   AA rules and its best practices, and on the page's structure: exactly one h1, headings that never skip a level, one
   main landmark, a `<title>` no other page has, `lang` on `<html>`, and nothing that scrolls sideways at 375.
-- **The keyboard** checks the paths someone takes without a mouse: the skip link, the site's header, the app's account menu (one, at the header's end, on every signed-in page), a docs page's actions and its credits' tooltip, search, signing in, dialogs (focus
+- **The keyboard** checks the paths someone takes without a mouse: the skip link, the site's header, the app's account menu (one, at the header's end, on every signed-in page), a docs page's actions and its credits' tooltip, search, the app's command palette (a combobox over a listbox, through to Ask AI), signing in, dialogs (focus
   goes in, stays in, and comes back to what opened it on Escape) and a workspace's sidebar, collapsed and expanded.
   Wherever focus lands, it has to show: each element focus leaves must have looked different while it had it.
 

@@ -138,8 +138,62 @@ its first use:
   comes with [a record's life](records-life.md). Merging a replayed write field by field waits for the batch
   operation.
 - **Price lists, tiers and bundles**, and a product's stock, when Inventory comes.
+- **Its part of a workspace's export and import**
+  ([the seam](import-and-export.md#the-seam), `services/catalog/export.go` and `import.go`): a workspace's export
+  leaves its items out until it has one.
 
 **Waits on:** objects and fields, and tenants' entities.
+
+### Scheduling's depth
+
+[Scheduling](../../services/scheduling/README.md) has resources with a working calendar, bookings no race can double
+book, and open slots. Left for after its first use:
+
+- **Calendars in the places service**: a resource's calendar is its own today, whole. Layering (the workspace's, a
+  location's, an area's, then the resource's), holiday sets and disruptions come with
+  [places](time-place-money.md#calendars-per-place-disruptions-and-place-rules); the calendar's JSON is already that
+  design's, so the move is additive.
+- **The workspace's zone**: a booking takes its zone from the request, and the app uses the resource's. A workspace's
+  own zone, set when it's made, comes with tenants.
+- **Recomputing future bookings when a zone's rules change**: the fingerprint at startup and the job, as
+  [one zone database](time-place-money.md#one-zone-database) designs. `ZONEINFO` in the image is that design's too;
+  the binary carries `time/tzdata` meanwhile.
+- **Capacity and several resources per booking** (a crew, a room and its projector), buffers between bookings, travel
+  time between places, and arrival windows apart from the slot.
+- **A member's own resource**: `user_id` isn't checked against the workspace's members yet; tenants' client will.
+- **Permissions**: any member may book anyone, until object permissions land.
+- **Recurrence** (`internal/recurrence`) for series of bookings, with overrides.
+- **Internal calls' errors**: a 409 to the client is "already booked" whatever the reason, an ID taken included.
+- **Its part of a workspace's export and import**
+  ([the seam](import-and-export.md#the-seam), `services/scheduling/export.go` and `import.go`): a workspace's export
+  leaves its resources and bookings out until it has one.
+
+**Waits on:** places, tenants' zone, objects and fields.
+
+### Field service's depth
+
+[Field service](../../services/fieldservice/README.md) has jobs for customers at their places, priced from the
+catalog, a technician and a visit booked through Scheduling, the status from new to done, a dispatch board and a
+week of demo jobs. Left for after its first use:
+
+- **Invoicing**: a done job's lines are ready through the client (`Jobs`); making the invoice is Invoicing's.
+- **The visit in the feed**: a visit moved in Scheduling alone shows in the bookings' feed, not the jobs'; a job's
+  feed entry carries the visit as it is when read.
+- **Several visits per job**, crews, and arrival windows; a job has one visit today.
+- **Routes**: the routing engine's order of a technician's day, and travel time between visits.
+- **What's used on site**: materials from inventory, photos, signatures, notes per visit, the on-site screens.
+- **The demo's week**: seeded jobs are dated from the first seeding and stay there; a reset brings the week back
+  around today.
+- **Recorded times on every write**: only status changes keep `Harbinger-Recorded-At` today.
+- **Permissions**: any member may change any job, until object permissions land.
+- **Its part of a workspace's export and import**
+  ([the seam](import-and-export.md#the-seam), `services/fieldservice/export.go` and `import.go`): a workspace's export
+  leaves its jobs out until it has one.
+
+**Waits on:** Invoicing, routing, inventory, objects and fields.
+
+
+**Waits on:** places, tenants' zone, objects and fields.
 
 ### The enterprise hooks
 
@@ -204,6 +258,27 @@ processor for workspaces' data and the controller for its own accounts:
 
 **Waits on:** each of those apps; export and import can start now.
 
+### Agreements' pages, the rest
+
+The app's Agreements pages (`/<workspace>/agreements`) and the technician's My day (`/<workspace>/my-day`) are built
+against what the API has today. Still to come:
+
+- **New agreement from a customer.** `/<workspace>/agreements/new?customer_id=&customer_name=` starts the form linked to
+  that customer, its name filled in. The customer's page in the Customers app links "New agreement" there once both
+  are in; until Customers' place picker is too, the address is typed.
+- **Photos at a visit.** The completion dialog says photos are coming: they wait for a files service to upload to, then
+  go on the visit's events as references.
+- **Application records at a stop.** "Record an application" (product, amount and unit, rate, area, target, weather,
+  linked by `visit_id`) goes on each stop of My day, beside Add note, posting to `/application-records` with an ID the
+  device made, as the visit's events are; the place for it is marked in `my-day/stop-actions.tsx`.
+- **Offline.** My day builds every event as the phone app will replay it (its own `visitevent_` ID, an
+  Idempotency-Key, the device's time and place), but needs a connection: keeping the day and a queue of what's
+  recorded on the device is the phone app's, with the batch endpoint below.
+- **The member's own zone.** My day reads the day in the browser's time zone (`?tz=`); a member's zone kept with their
+  profile would make it the same on every device.
+
+**Waits on:** Customers, a files service, application records (in review) and the phone app.
+
 ### Agreements' offline-ready writes, the rest
 
 Agreements follows [offline-ready writes](architecture.md#offline-ready-writes) 1, 2, 4 and 7: client-made IDs (a
@@ -217,6 +292,25 @@ come, with the platform pieces they need:
 - The batch endpoint the phone app's queue replays through.
 
 **Waits on:** the batch endpoint and merge rules in the platform, which every service's records will share.
+
+### Routes, the rest
+
+[Routing](../../services/routing/README.md) plans a territory's day and assigns it. Still to come:
+
+- **Moving the recurring book onto route days.** A territory's route days don't yet move an agreement's visits: an
+  action that proposes, for each agreement in a territory, the route day nearest its current weekday, and changes the
+  agreements' recurrence once the office accepts.
+- **Balancing the week.** Spreading a territory's agreements across its route days and technicians by hours, not only
+  by day, through the engine's vehicle capacities.
+- **Time windows.** A customer's window ("mornings only") on the agreement, passed to the engine as the stop's window.
+- **The map.** The day view lists each route's stops in order; drawing the routes and a territory's area on a map
+  needs a map tile provider behind a connector.
+- **Re-planning a started day.** Planning again re-orders every scheduled visit; once a technician starts, keep the
+  visits behind them and plan only what's left, from where they are.
+- **Export and import.** Territories and route plans as Routing's part of a workspace's export, through
+  [`internal/export`](../../internal/export/export.go), as Agreements' part.
+
+**Waits on:** the map needs a tile provider; the rest can start now.
 
 ## Platform
 
@@ -308,27 +402,29 @@ more yet. What's left, each where it starts:
 
 ### Each service's own events
 
-Each service keeps its side effects in its own schema already ([the outbox](events.md#the-outbox)). Its events go
-there too ([the tables each service keeps](events.md#the-tables-each-service-keeps)), and webhooks follows every
-service's public events. When they're built, correct [the apps design's data model](apps.md#the-data-model), which
-still shows `webhooks.outbox`, and move the security log into each service's schema
+Each service keeps its side effects ([the outbox](events.md#the-outbox)) and its events
+([the tables each service keeps](events.md#the-tables-each-service-keeps)) in its own schema, and webhooks follows every
+service's public events. What's left is the security log, which moves into each service's schema
 ([the security log moves](events.md#the-security-log-moves)).
 
 **Waits on:** the event spine's next pull requests ([delivery plan](events.md#delivery-plan)).
 
 ### The event spine's proof
 
-Every guarantee [the outbox](events.md#what-it-guarantees) gives has its test, its crashes real: a child process killed
-mid-batch. The events' guarantees get the same, each written down in [Events and the outbox](events.md) beside its
-test, as [Proof](events.md#proof) lists: exactly one append inside the writer's transaction, order per stream,
-at-least-once delivery to idempotent followers, no loss across crashes and redeploys, each workspace's own, and safe
-behind the transaction-mode pooler. The tests: a follower killed mid-batch, competing followers on one subscription,
-replay from an offset and from zero, behind the horizon, and the load benchmark. Then a conformance check that every
-service's events, foundation apps' included, are declared, typed, documented and versioned, failing the build
-otherwise, as `internal/service`'s boundaries test does. Each is a test or tool added beside what's built: none changes
-the envelope, the names, the versions, how an event is written, or the follower's contract.
+Each guarantee of [the outbox](events.md#what-it-guarantees), [the events](events.md#events) and
+[a follower](events.md#what-a-follower-is-guaranteed) has its test, crashes real (a child process killed mid-batch),
+and every type of event conforms (`TestEveryEventConforms`); [Proof](events.md#proof) says which. What's left, each a
+test or tool added beside what's built, none changing the envelope, the names, the versions, how an event is written,
+or the follower's contract:
 
-**Waits on:** each step of [the delivery plan](events.md#delivery-plan) it proves.
+- **Tests:** a transaction killed at every statement between apply and cursor; a split service over two databases;
+  replay from zero and a rebuild behind the horizon, with the tooling below; the load benchmark; and a schema
+  compatibility check, each payload's JSON Schema kept and a new version refused when it breaks the last.
+- **The operators' tooling** the runbooks use: `harbinger events` (status, reset with a subscription's rebuild, dead
+  letters listed, replayed and discarded), the `events.stats` line each minute, and the alert on a deleted workspace's
+  purge unconfirmed after a day (`UnconfirmedPurges`).
+
+**Waits on:** nothing.
 
 ### The marketplace
 
@@ -449,6 +545,17 @@ scope catalog, so an installation can't ask for a scope only a person may hold.
 learning a caller that isn't a person, which the workspace access tokens' work lays. Build `hbi_` as one more route on
 it.
 
+### The assistant's tools from the same registry
+
+The MCP server lists tools by what a token reaches: the core's, Harbinger's own apps' where installed, and the tools
+installed apps add ([tools apps add](apps.md#tools-apps-add)). The Ask assistant should offer the same, from the same
+list, so an app installed in a workspace is something the assistant can use there too: the person's session reaching
+the workspace in view, with `app-tools:write` and the tool's scopes as their role allows, and each call through
+`POST /workspaces/{workspaceId}/tool-calls`, logged the same way.
+
+**Waits on:** the assistant's actions moving onto operations, in flight; then the assistant asks `mcp.Reach` (or the
+apps client's `ToolReach`) for the workspace in view.
+
 ### What an installed app hears
 
 Installing records an app's `events` and `webhook_url`, and nothing is delivered. [Delivery item
@@ -567,6 +674,29 @@ webhook deliveries, the usage ledger and sessions. What comes next, each additiv
 
 **Waits on:** retention per object and privacy requests (wave 1) for anonymizing and person holds; Pricing's meter
 for longer retention; the rest, nothing.
+
+### Application records, the rest
+
+[Application records](../../services/applicationrecords/README.md) keeps records append-only, checks each against
+its jurisdiction's required fields, and reports a jurisdiction's records as CSV. Still to come:
+
+- **Correcting from the app.** A record's page with a "Correct" action that opens the form filled from the record,
+  posts a new record with `corrects_id`, and shows the chain (each record, newest first, with who made it and when).
+- **Jurisdiction templates per region.** A starting set of jurisdictions a workspace adds with a click (its code,
+  name, required fields and retention), kept as data in the repository and reviewed per region, never as code that
+  checks records.
+- **Retention purge.** A job per workspace removing records older than their jurisdiction's `retention_years` (from
+  `applied_at`), with a chain removed only once its latest is past it, and never one under a legal hold. It needs a
+  way past the append-only trigger for the job alone (a role of its own, or a function owned by the migration role),
+  and a security log entry for each purge.
+- **The visit link on the technician's screen.** Making a record from a visit fills `visit_id`, the customer, the
+  place and the applicator from the visit, and the visit's page lists its records
+  (`GET /application-records?visit_id=`).
+- **What [offline-ready writes](architecture.md#offline-ready-writes) have still to come** for every service: the
+  batch endpoint the phone app's queue replays through, and 410 for a jurisdictions feed cursor older than the
+  tombstone window, once they're in the platform.
+
+**Waits on:** the app's screens for the first and last; nothing for the purge but its design.
 
 ## Engineering
 

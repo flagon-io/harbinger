@@ -10,7 +10,7 @@ import { clientSource, internalToken } from "@harbinger/config/origin";
 import { apiCallFields, logsApiCalls } from "./api-log";
 import type { SSOTestResult } from "./connection-checks";
 import { apiOrigin } from "./api-origin";
-import type { InstallableApp } from "./apps";
+import type { InstallableApp, Installation } from "./apps";
 import { forwardedClient } from "./client-ip";
 import {
   type Listing,
@@ -601,3 +601,24 @@ export const listingRevisionsPath = (workspaceId: string, appId: string) =>
 export function listingRevisions(workspaceId: string, appId: string): Promise<Result<ListingRevision[]>> {
   return api<ListingRevision[]>("GET", `${listingRevisionsPath(workspaceId, appId)}?limit=100`);
 }
+/**
+ * The slugs of the apps the workspace has on (GET /workspaces/{id}/installations, every page): those installed and
+ * active, whose pages its sidebar lists and whose operations the API answers. Foundation apps, which every workspace
+ * has, are never installed, so never here. The first page that fails is the answer.
+ */
+export const installedApps = cache(async (workspaceId: string): Promise<Result<string[]>> => {
+  const slugs: string[] = [];
+  const page = (cursor?: string) =>
+    `/workspaces/${workspaceId}/installations?limit=100${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`;
+  let path: string | undefined = page();
+  while (path) {
+    const res: Result<Installation[]> = await api<Installation[]>("GET", path);
+    if (!res.ok) {
+      return res;
+    }
+    slugs.push(...res.data.filter((i) => i.status === "active" && i.app.status === "active").map((i) => i.app.slug));
+    const cursor = cursorOf(res.next);
+    path = cursor ? page(cursor) : undefined;
+  }
+  return { ok: true, status: 200, data: slugs };
+});
