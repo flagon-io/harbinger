@@ -1,8 +1,9 @@
 // Command harbinger is Harbinger's API: one binary, with a subcommand for each thing it does.
 //
-//	harbinger serve [--services=all | api,<service>,...]
+//	harbinger serve [--services=all | api,<service or app>,...]
 //	                       serve what this process runs (SERVICES, or the flag, which wins): the API, the edge and
-//	                       only public door, and the services it hosts; any other service it reaches in the process
+//	                       only public door, and the services it hosts, an app's slug naming its services (or a
+//	                       bundle's, or core); any other service it reaches in the process
 //	                       its <NAME>_URL names. A process without the API serves its services on INTERNAL_PORT alone
 //	                       (the default command)
 //	harbinger migrate      apply every hosted service's migrations, as the owner role: production's release command,
@@ -834,9 +835,9 @@ func release(ctx context.Context, getenv func(string) string) error {
 func serve(ctx context.Context, getenv func(string) string, args []string, setDefault func(*slog.Logger)) error {
 	flags := flag.NewFlagSet("serve", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
-	only := flags.String("services", "", "what this process runs: all, or api and the services, comma-separated")
+	only := flags.String("services", "", "what this process runs: all, or api and the services or apps, comma-separated")
 	if err := flags.Parse(args); err != nil || flags.NArg() > 0 {
-		return errors.New("usage: harbinger serve [--services=all | api,<service>,...]")
+		return errors.New("usage: harbinger serve [--services=all | api,<service or app>,...]")
 	}
 	cfg, err := config.Load(getenv)
 	if err != nil {
@@ -847,8 +848,16 @@ func serve(ctx context.Context, getenv func(string) string, args []string, setDe
 	if _, err := seed.LoadOwners(getenv, cfg.Env); err != nil {
 		return err
 	}
-	// What this process runs, and where everything else does: it must reach each service it doesn't host.
-	sel, err := config.LoadSelection(getenv, cfg.Env, *only, names())
+	// What this process runs, and where everything else does: it must reach each service it doesn't host. An app's
+	// slug names its services (byApp).
+	selected := *only
+	if selected == "" {
+		selected = getenv("SERVICES")
+	}
+	if selected, err = byApp(selected, names()); err != nil {
+		return err
+	}
+	sel, err := config.LoadSelection(getenv, cfg.Env, selected, names())
 	if err != nil {
 		return err
 	}
