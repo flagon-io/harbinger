@@ -378,6 +378,19 @@ func (q *Queries) CreateUser(ctx context.Context) (IdentityUser, error) {
 	return i, err
 }
 
+const deleteAddressCodes = `-- name: DeleteAddressCodes :exec
+DELETE FROM identity.sign_in_codes c
+USING identity.emails e
+WHERE e.user_id = $1 AND lower(c.email) = lower(e.email)
+`
+
+// Every code waiting for any of a person's proven addresses: deleting the account takes them, so none signs anyone in
+// after it.
+func (q *Queries) DeleteAddressCodes(ctx context.Context, userID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deleteAddressCodes, userID)
+	return err
+}
+
 const deleteAvatar = `-- name: DeleteAvatar :exec
 DELETE FROM identity.avatars WHERE id = $1 AND user_id = $2 AND set_at IS NULL
 `
@@ -399,6 +412,21 @@ DELETE FROM identity.client_limits WHERE key = $1
 // One limit's count, forgotten.
 func (q *Queries) DeleteClientLimit(ctx context.Context, key []byte) error {
 	_, err := q.db.Exec(ctx, deleteClientLimit, key)
+	return err
+}
+
+const deleteNotificationRoute = `-- name: DeleteNotificationRoute :exec
+DELETE FROM identity.notification_routes WHERE user_id = $1 AND workspace_id = $2
+`
+
+type DeleteNotificationRouteParams struct {
+	UserID      uuid.UUID
+	WorkspaceID uuid.UUID
+}
+
+// A workspace's notifications back to the person's default address.
+func (q *Queries) DeleteNotificationRoute(ctx context.Context, arg DeleteNotificationRouteParams) error {
+	_, err := q.db.Exec(ctx, deleteNotificationRoute, arg.UserID, arg.WorkspaceID)
 	return err
 }
 
@@ -474,6 +502,20 @@ func (q *Queries) DeleteUnverifiedEmailsByAddress(ctx context.Context, email str
 	return err
 }
 
+const deleteUser = `-- name: DeleteUser :execrows
+DELETE FROM identity.users WHERE id = $1
+`
+
+// A person, and with them everything identity holds of theirs: addresses, password, sessions, tokens, avatars and
+// notification settings.
+func (q *Queries) DeleteUser(ctx context.Context, id uuid.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteUser, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const deleteUserEmail = `-- name: DeleteUserEmail :exec
 DELETE FROM identity.emails WHERE id = $1 AND user_id = $2 AND NOT is_primary
 `
@@ -530,6 +572,100 @@ DELETE FROM identity.unverified_emails WHERE user_id = $1
 func (q *Queries) DeleteUserUnverifiedEmails(ctx context.Context, userID uuid.UUID) error {
 	_, err := q.db.Exec(ctx, deleteUserUnverifiedEmails, userID)
 	return err
+}
+
+const exportPersonalAccessTokens = `-- name: ExportPersonalAccessTokens :many
+SELECT id, name, token_hint, scopes, created_at, expires_at, last_used_at, revoked_at
+FROM identity.personal_access_tokens WHERE user_id = $1
+ORDER BY id DESC
+`
+
+type ExportPersonalAccessTokensRow struct {
+	ID         uuid.UUID
+	Name       string
+	TokenHint  string
+	Scopes     []string
+	CreatedAt  time.Time
+	ExpiresAt  *time.Time
+	LastUsedAt *time.Time
+	RevokedAt  *time.Time
+}
+
+// Every personal access token a person has made, revoked ones included, the newest first: for their export, never
+// a token or its hash.
+func (q *Queries) ExportPersonalAccessTokens(ctx context.Context, userID uuid.UUID) ([]ExportPersonalAccessTokensRow, error) {
+	rows, err := q.db.Query(ctx, exportPersonalAccessTokens, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ExportPersonalAccessTokensRow
+	for rows.Next() {
+		var i ExportPersonalAccessTokensRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.TokenHint,
+			&i.Scopes,
+			&i.CreatedAt,
+			&i.ExpiresAt,
+			&i.LastUsedAt,
+			&i.RevokedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const exportSessions = `-- name: ExportSessions :many
+SELECT id, method, created_at, last_seen_at, expires_at FROM identity.sessions
+WHERE user_id = $1 AND expires_at > now() AND last_seen_at > $2
+ORDER BY id DESC
+`
+
+type ExportSessionsParams struct {
+	UserID    uuid.UUID
+	IdleSince time.Time
+}
+
+type ExportSessionsRow struct {
+	ID         uuid.UUID
+	Method     string
+	CreatedAt  time.Time
+	LastSeenAt time.Time
+	ExpiresAt  time.Time
+}
+
+// Every live session of a person's, the newest first: for their export, never a token.
+func (q *Queries) ExportSessions(ctx context.Context, arg ExportSessionsParams) ([]ExportSessionsRow, error) {
+	rows, err := q.db.Query(ctx, exportSessions, arg.UserID, arg.IdleSince)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ExportSessionsRow
+	for rows.Next() {
+		var i ExportSessionsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Method,
+			&i.CreatedAt,
+			&i.LastSeenAt,
+			&i.ExpiresAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const latestSignInCode = `-- name: LatestSignInCode :one
@@ -657,6 +793,18 @@ func (q *Queries) LockUnverifiedEmail(ctx context.Context, arg LockUnverifiedEma
 	return i, err
 }
 
+const lockUser = `-- name: LockUser :one
+SELECT id FROM identity.users WHERE id = $1 FOR UPDATE
+`
+
+// Holds a person's row until the transaction ends: deleting an account takes it first, so it happens once.
+func (q *Queries) LockUser(ctx context.Context, id uuid.UUID) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, lockUser, id)
+	var id_2 uuid.UUID
+	err := row.Scan(&id_2)
+	return id_2, err
+}
+
 const lockUserEmails = `-- name: LockUserEmails :exec
 SELECT pg_advisory_xact_lock(hashtextextended('identity.emails:' || $1::text, 0))
 `
@@ -677,6 +825,151 @@ SELECT pg_advisory_xact_lock(hashtextextended('identity.personal_access_tokens:'
 func (q *Queries) LockUserTokens(ctx context.Context, userID string) error {
 	_, err := q.db.Exec(ctx, lockUserTokens, userID)
 	return err
+}
+
+const notificationDefault = `-- name: NotificationDefault :one
+SELECT e.id, e.email, (s.email_id IS NOT NULL)::boolean AS chosen
+FROM identity.emails e
+LEFT JOIN identity.notification_settings s ON s.user_id = e.user_id
+WHERE e.user_id = $1 AND (e.id = s.email_id OR (s.email_id IS NULL AND e.is_primary))
+`
+
+type NotificationDefaultRow struct {
+	ID     uuid.UUID
+	Email  string
+	Chosen bool
+}
+
+// A person's default address for notifications: the one they chose (chosen), or else their primary.
+func (q *Queries) NotificationDefault(ctx context.Context, userID uuid.UUID) (NotificationDefaultRow, error) {
+	row := q.db.QueryRow(ctx, notificationDefault, userID)
+	var i NotificationDefaultRow
+	err := row.Scan(&i.ID, &i.Email, &i.Chosen)
+	return i, err
+}
+
+const notificationDelivery = `-- name: NotificationDelivery :one
+SELECT coalesce(
+         (SELECT re.email FROM identity.notification_routes r
+          JOIN identity.emails re ON re.id = r.email_id
+          WHERE r.user_id = u.id AND r.workspace_id = $1::uuid),
+         (SELECT se.email FROM identity.notification_settings s
+          JOIN identity.emails se ON se.id = s.email_id
+          WHERE s.user_id = u.id),
+         (SELECT pe.email FROM identity.emails pe WHERE pe.user_id = u.id AND pe.is_primary)
+       )::text AS email,
+       coalesce((SELECT p.enabled FROM identity.notification_preferences p
+                 WHERE p.user_id = u.id AND p.category = $2 AND p.channel = 'email'),
+                $3::boolean)::boolean AS enabled
+FROM identity.users u
+WHERE u.id = $4
+`
+
+type NotificationDeliveryParams struct {
+	WorkspaceID *uuid.UUID
+	Category    string
+	ByDefault   bool
+	UserID      uuid.UUID
+}
+
+type NotificationDeliveryRow struct {
+	Email   string
+	Enabled bool
+}
+
+// Where a notification to a person goes by email: the address they route the workspace's notifications to, if it's
+// about one and they do; else their default; else their primary. And whether they want the category by email: as
+// they've said, or by_default where they haven't. No row for someone who doesn't exist.
+func (q *Queries) NotificationDelivery(ctx context.Context, arg NotificationDeliveryParams) (NotificationDeliveryRow, error) {
+	row := q.db.QueryRow(ctx, notificationDelivery,
+		arg.WorkspaceID,
+		arg.Category,
+		arg.ByDefault,
+		arg.UserID,
+	)
+	var i NotificationDeliveryRow
+	err := row.Scan(&i.Email, &i.Enabled)
+	return i, err
+}
+
+const notificationPreferences = `-- name: NotificationPreferences :many
+SELECT category, channel, enabled FROM identity.notification_preferences WHERE user_id = $1
+ORDER BY category, channel
+`
+
+type NotificationPreferencesRow struct {
+	Category string
+	Channel  string
+	Enabled  bool
+}
+
+// What a person has said about each category of notification on each channel; a category they haven't is as its
+// catalog says.
+func (q *Queries) NotificationPreferences(ctx context.Context, userID uuid.UUID) ([]NotificationPreferencesRow, error) {
+	rows, err := q.db.Query(ctx, notificationPreferences, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []NotificationPreferencesRow
+	for rows.Next() {
+		var i NotificationPreferencesRow
+		if err := rows.Scan(&i.Category, &i.Channel, &i.Enabled); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const notificationRoutes = `-- name: NotificationRoutes :many
+SELECT r.workspace_id, r.email_id, e.email
+FROM identity.notification_routes r
+JOIN identity.emails e ON e.id = r.email_id
+WHERE r.user_id = $1
+ORDER BY r.workspace_id
+`
+
+type NotificationRoutesRow struct {
+	WorkspaceID uuid.UUID
+	EmailID     uuid.UUID
+	Email       string
+}
+
+// The addresses a person sends each workspace's notifications to, by the workspace's ID.
+func (q *Queries) NotificationRoutes(ctx context.Context, userID uuid.UUID) ([]NotificationRoutesRow, error) {
+	rows, err := q.db.Query(ctx, notificationRoutes, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []NotificationRoutesRow
+	for rows.Next() {
+		var i NotificationRoutesRow
+		if err := rows.Scan(&i.WorkspaceID, &i.EmailID, &i.Email); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const passwordChangedAt = `-- name: PasswordChangedAt :one
+SELECT updated_at FROM identity.passwords WHERE user_id = $1
+`
+
+// When a person's password was last set: no row without one.
+func (q *Queries) PasswordChangedAt(ctx context.Context, userID uuid.UUID) (time.Time, error) {
+	row := q.db.QueryRow(ctx, passwordChangedAt, userID)
+	var updated_at time.Time
+	err := row.Scan(&updated_at)
+	return updated_at, err
 }
 
 const passwordHash = `-- name: PasswordHash :one
@@ -849,6 +1142,64 @@ func (q *Queries) SetNameIfUnset(ctx context.Context, arg SetNameIfUnsetParams) 
 	return err
 }
 
+const setNotificationDefault = `-- name: SetNotificationDefault :exec
+INSERT INTO identity.notification_settings (user_id, email_id) VALUES ($1, $2)
+ON CONFLICT (user_id) DO UPDATE SET email_id = excluded.email_id, updated_at = now()
+`
+
+type SetNotificationDefaultParams struct {
+	UserID  uuid.UUID
+	EmailID *uuid.UUID
+}
+
+// A person's default address for notifications, by its ID, or null for their primary. One that isn't theirs is
+// refused by notification_settings_email_fkey.
+func (q *Queries) SetNotificationDefault(ctx context.Context, arg SetNotificationDefaultParams) error {
+	_, err := q.db.Exec(ctx, setNotificationDefault, arg.UserID, arg.EmailID)
+	return err
+}
+
+const setNotificationPreference = `-- name: SetNotificationPreference :exec
+INSERT INTO identity.notification_preferences (user_id, category, channel, enabled)
+VALUES ($1, $2, $3, $4)
+ON CONFLICT (user_id, category, channel) DO UPDATE SET enabled = excluded.enabled, updated_at = now()
+`
+
+type SetNotificationPreferenceParams struct {
+	UserID   uuid.UUID
+	Category string
+	Channel  string
+	Enabled  bool
+}
+
+func (q *Queries) SetNotificationPreference(ctx context.Context, arg SetNotificationPreferenceParams) error {
+	_, err := q.db.Exec(ctx, setNotificationPreference,
+		arg.UserID,
+		arg.Category,
+		arg.Channel,
+		arg.Enabled,
+	)
+	return err
+}
+
+const setNotificationRoute = `-- name: SetNotificationRoute :exec
+INSERT INTO identity.notification_routes (user_id, workspace_id, email_id) VALUES ($1, $2, $3)
+ON CONFLICT (user_id, workspace_id) DO UPDATE SET email_id = excluded.email_id, updated_at = now()
+`
+
+type SetNotificationRouteParams struct {
+	UserID      uuid.UUID
+	WorkspaceID uuid.UUID
+	EmailID     uuid.UUID
+}
+
+// A workspace's notifications to one of the person's addresses. One that isn't theirs is refused by
+// notification_routes_email_fkey.
+func (q *Queries) SetNotificationRoute(ctx context.Context, arg SetNotificationRouteParams) error {
+	_, err := q.db.Exec(ctx, setNotificationRoute, arg.UserID, arg.WorkspaceID, arg.EmailID)
+	return err
+}
+
 const setPassword = `-- name: SetPassword :exec
 WITH revoked AS (
   UPDATE identity.personal_access_tokens SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL
@@ -979,6 +1330,31 @@ func (q *Queries) UserAvatar(ctx context.Context, arg UserAvatarParams) (Identit
 		&i.SetAt,
 	)
 	return i, err
+}
+
+const userAvatarKeys = `-- name: UserAvatarKeys :many
+SELECT object_key FROM identity.avatars WHERE user_id = $1
+`
+
+// Every file a person has in the bucket: their avatar, and uploads never set.
+func (q *Queries) UserAvatarKeys(ctx context.Context, userID uuid.UUID) ([]string, error) {
+	rows, err := q.db.Query(ctx, userAvatarKeys, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var object_key string
+		if err := rows.Scan(&object_key); err != nil {
+			return nil, err
+		}
+		items = append(items, object_key)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const userByID = `-- name: UserByID :one

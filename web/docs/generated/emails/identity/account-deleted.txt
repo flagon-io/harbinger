@@ -1,0 +1,11 @@
+Your Harbinger account, and everything it held, was deleted. You've left every workspace you were in, and those you were the only member of were deleted with it.
+
+Address: alex@example.com
+When: Saturday 14 March 2026 at 09:30 UTC
+
+It can't be undone. To use Harbinger again, sign up: it starts a new account.
+
+If you didn't delete it, someone else was able to sign in as you. This address is free: signing up with it makes a new account that's yours alone.
+
+-- 
+You got this email because it's about your Harbinger account.

@@ -322,3 +322,101 @@ FROM identity.users u
 JOIN identity.emails e ON e.user_id = u.id AND e.is_primary
 LEFT JOIN identity.avatars a ON a.user_id = u.id AND a.set_at IS NOT NULL
 WHERE u.id = ANY (@ids::uuid[]);
+
+-- name: NotificationDefault :one
+-- A person's default address for notifications: the one they chose (chosen), or else their primary.
+SELECT e.id, e.email, (s.email_id IS NOT NULL)::boolean AS chosen
+FROM identity.emails e
+LEFT JOIN identity.notification_settings s ON s.user_id = e.user_id
+WHERE e.user_id = @user_id AND (e.id = s.email_id OR (s.email_id IS NULL AND e.is_primary));
+
+-- name: SetNotificationDefault :exec
+-- A person's default address for notifications, by its ID, or null for their primary. One that isn't theirs is
+-- refused by notification_settings_email_fkey.
+INSERT INTO identity.notification_settings (user_id, email_id) VALUES (@user_id, sqlc.narg(email_id))
+ON CONFLICT (user_id) DO UPDATE SET email_id = excluded.email_id, updated_at = now();
+
+-- name: NotificationRoutes :many
+-- The addresses a person sends each workspace's notifications to, by the workspace's ID.
+SELECT r.workspace_id, r.email_id, e.email
+FROM identity.notification_routes r
+JOIN identity.emails e ON e.id = r.email_id
+WHERE r.user_id = @user_id
+ORDER BY r.workspace_id;
+
+-- name: SetNotificationRoute :exec
+-- A workspace's notifications to one of the person's addresses. One that isn't theirs is refused by
+-- notification_routes_email_fkey.
+INSERT INTO identity.notification_routes (user_id, workspace_id, email_id) VALUES (@user_id, @workspace_id, @email_id)
+ON CONFLICT (user_id, workspace_id) DO UPDATE SET email_id = excluded.email_id, updated_at = now();
+
+-- name: DeleteNotificationRoute :exec
+-- A workspace's notifications back to the person's default address.
+DELETE FROM identity.notification_routes WHERE user_id = @user_id AND workspace_id = @workspace_id;
+
+-- name: NotificationPreferences :many
+-- What a person has said about each category of notification on each channel; a category they haven't is as its
+-- catalog says.
+SELECT category, channel, enabled FROM identity.notification_preferences WHERE user_id = @user_id
+ORDER BY category, channel;
+
+-- name: SetNotificationPreference :exec
+INSERT INTO identity.notification_preferences (user_id, category, channel, enabled)
+VALUES (@user_id, @category, @channel, @enabled)
+ON CONFLICT (user_id, category, channel) DO UPDATE SET enabled = excluded.enabled, updated_at = now();
+
+-- name: NotificationDelivery :one
+-- Where a notification to a person goes by email: the address they route the workspace's notifications to, if it's
+-- about one and they do; else their default; else their primary. And whether they want the category by email: as
+-- they've said, or by_default where they haven't. No row for someone who doesn't exist.
+SELECT coalesce(
+         (SELECT re.email FROM identity.notification_routes r
+          JOIN identity.emails re ON re.id = r.email_id
+          WHERE r.user_id = u.id AND r.workspace_id = sqlc.narg(workspace_id)::uuid),
+         (SELECT se.email FROM identity.notification_settings s
+          JOIN identity.emails se ON se.id = s.email_id
+          WHERE s.user_id = u.id),
+         (SELECT pe.email FROM identity.emails pe WHERE pe.user_id = u.id AND pe.is_primary)
+       )::text AS email,
+       coalesce((SELECT p.enabled FROM identity.notification_preferences p
+                 WHERE p.user_id = u.id AND p.category = @category AND p.channel = 'email'),
+                sqlc.arg(by_default)::boolean)::boolean AS enabled
+FROM identity.users u
+WHERE u.id = @user_id;
+
+-- name: ExportSessions :many
+-- Every live session of a person's, the newest first: for their export, never a token.
+SELECT id, method, created_at, last_seen_at, expires_at FROM identity.sessions
+WHERE user_id = @user_id AND expires_at > now() AND last_seen_at > @idle_since
+ORDER BY id DESC;
+
+-- name: ExportPersonalAccessTokens :many
+-- Every personal access token a person has made, revoked ones included, the newest first: for their export, never
+-- a token or its hash.
+SELECT id, name, token_hint, scopes, created_at, expires_at, last_used_at, revoked_at
+FROM identity.personal_access_tokens WHERE user_id = @user_id
+ORDER BY id DESC;
+
+-- name: PasswordChangedAt :one
+-- When a person's password was last set: no row without one.
+SELECT updated_at FROM identity.passwords WHERE user_id = @user_id;
+
+-- name: LockUser :one
+-- Holds a person's row until the transaction ends: deleting an account takes it first, so it happens once.
+SELECT id FROM identity.users WHERE id = @id FOR UPDATE;
+
+-- name: DeleteAddressCodes :exec
+-- Every code waiting for any of a person's proven addresses: deleting the account takes them, so none signs anyone in
+-- after it.
+DELETE FROM identity.sign_in_codes c
+USING identity.emails e
+WHERE e.user_id = @user_id AND lower(c.email) = lower(e.email);
+
+-- name: UserAvatarKeys :many
+-- Every file a person has in the bucket: their avatar, and uploads never set.
+SELECT object_key FROM identity.avatars WHERE user_id = @user_id;
+
+-- name: DeleteUser :execrows
+-- A person, and with them everything identity holds of theirs: addresses, password, sessions, tokens, avatars and
+-- notification settings.
+DELETE FROM identity.users WHERE id = @id;

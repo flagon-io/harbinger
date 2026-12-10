@@ -74,9 +74,9 @@ export const settingsGroups: readonly SectionGroup<LucideIcon>[] = [
   {
     sections: [
       { label: "Profile", icon: UserRoundIcon, href: "/settings" },
-      { label: "Account", icon: UserCogIcon },
+      { label: "Account", icon: UserCogIcon, href: "/settings/account" },
       { label: "Appearance", icon: PaletteIcon, href: "/settings/appearance" },
-      { label: "Notifications", icon: BellIcon },
+      { label: "Notifications", icon: BellIcon, href: "/settings/notifications" },
     ],
   },
   {

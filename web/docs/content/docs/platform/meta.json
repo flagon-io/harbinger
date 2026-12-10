@@ -1,1 +1,1 @@
-{ "title": "Platform", "root": true, "pages": ["index", "workspaces"] }
+{ "title": "Platform", "root": true, "pages": ["index", "workspaces", "account"] }

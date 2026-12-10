@@ -65,7 +65,26 @@ knows the memberships. None of its tables is tenant-owned: a person exists befor
 - **Verifying an address** (`email_verification.go`) moves it to `emails` under the same ID, clearing anyone else's
   wait on it; another account's address never verifies, whatever the code. A new code may be sent once a minute.
   Making a verified address primary revokes every personal access token and tells the address that was primary.
+- **Notifications** (`notifications.go`): which kinds of email reach a person, and where. Each kind is a category,
+  listed in code: `security` (sign-in codes, a new address, a changed password, an app let in: always sent, to the
+  primary address or the address it's about, never routed, so nobody in the account can quietly silence what would
+  warn its owner) and `invitations` (a workspace inviting the account, on until turned off). A person picks a default
+  address, any verified one (`notification_settings`, their primary until they do, and again if the chosen one is
+  removed), may send one workspace's notifications to another (`notification_routes`), and turns a category off by
+  channel (`notification_preferences`, email the only channel so far). Another service sends a person mail only through
+  `POST /messages` with its category, and the workspace it's about when there is one: identity finds the address (the
+  workspace's route, the default, the primary), or answers 204 and sends nothing when the person turned it off.
+- **Exporting an account** (`account.go`, `POST /users/me/exports`) answers one JSON document, made as it's asked for and
+  never kept: the profile and every address, the sessions and personal access tokens (never a token), notification
+  settings, the workspaces and invitations (from tenants), the apps let in (from apps), and the security log, the
+  export's own entry last. A session alone, signed in within the last 10 minutes.
+- **Deleting an account** (`DELETE /users/me?confirm=<primary address>`, a session signed in within the last 10
+  minutes) asks tenants first (`GET /users/me/deletion-checks` shows the same plan): a workspace whose only owner it is,
+  with others in it, refuses it (409, naming each); one where it's the only member is deleted with it; the rest it
+  leaves. Then apps revokes every grant, and identity deletes the person, their addresses, sessions, tokens, settings
+  and avatars, records `account.deleted` to the security log, which keeps it, and tells the address that was primary.
 - **Its operations**: sign up, send a code, sign in, see and end sessions, sign out, who you are and your profile, your
-  avatar, your password and your addresses, and make, list and revoke personal access tokens.
+  avatar, your password and your addresses, make, list and revoke personal access tokens, notification settings, and
+  exporting and deleting your account.
 
 Resetting a password, two-factor authentication and passkeys come next.

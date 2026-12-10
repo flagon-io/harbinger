@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"time"
 	"uuid"
 
 	"github.com/flagon-io/harbinger/internal/auth"
@@ -80,6 +81,90 @@ type Plan struct {
 // ErrFreeTaken is a move to Free refused: an owner has a Free workspace already.
 var ErrFreeTaken = errors.New("tenants: an owner has a Free workspace already")
 
+// The endpoints about one person across their workspaces, for identity when they delete their account or export it.
+const (
+	// ClosurePlansPath is what deleting a person's account would do to each workspace they're in: Person in;
+	// ClosurePlan out, 200. Nothing changes.
+	ClosurePlansPath = "/closure-plans"
+	// ClosuresPath takes a person out of every workspace, as ClosurePlan says, deleting those they're the only member
+	// of, and deletes the invitations to their account: Person in; 204, or 409 when a workspace stops it, before
+	// anything changes. Safe to repeat: what's done stays done, and the rest is done again.
+	ClosuresPath = "/closures"
+	// PersonExportsPath is what tenants holds of a person: Person in; PersonExport out, 200.
+	PersonExportsPath = "/person-exports"
+)
+
+// Person names a person.
+type Person struct {
+	User uuid.UUID `json:"user_id"`
+}
+
+// What deleting a person's account does to a workspace they're in.
+const (
+	// OutcomeBlocks: they're its only owner, and it has other members. It stops the deletion until they hand it on
+	// or delete it.
+	OutcomeBlocks = "blocks"
+	// OutcomeDeleted: they're its only member. It's deleted with the account.
+	OutcomeDeleted = "deleted"
+	// OutcomeLeft: someone else stays to own it. They leave it.
+	OutcomeLeft = "left"
+)
+
+// WorkspaceOutcome is one of a person's workspaces, and what deleting their account does to it.
+type WorkspaceOutcome struct {
+	Workspace uuid.UUID `json:"workspace_id"`
+	Slug      string    `json:"slug"`
+	Name      string    `json:"name"`
+	Role      string    `json:"role"`
+	Members   int64     `json:"members"`
+	Outcome   string    `json:"outcome"`
+}
+
+// ClosurePlan is what deleting a person's account does to each of their workspaces.
+type ClosurePlan struct {
+	Workspaces []WorkspaceOutcome `json:"workspaces"`
+}
+
+// Blocked reports whether a workspace stops the deletion.
+func (p ClosurePlan) Blocked() bool {
+	for _, w := range p.Workspaces {
+		if w.Outcome == OutcomeBlocks {
+			return true
+		}
+	}
+	return false
+}
+
+// ExportedMembership is a workspace a person belongs to, for their export.
+type ExportedMembership struct {
+	Workspace uuid.UUID `json:"workspace_id"`
+	Slug      string    `json:"slug"`
+	Name      string    `json:"name"`
+	Role      string    `json:"role"`
+	JoinedAt  time.Time `json:"joined_at"`
+}
+
+// ExportedInvitation is an invitation waiting for a person, for their export.
+type ExportedInvitation struct {
+	ID            uuid.UUID `json:"id"`
+	Workspace     uuid.UUID `json:"workspace_id"`
+	WorkspaceName string    `json:"workspace_name"`
+	Role          string    `json:"role"`
+	Email         *string   `json:"email"`
+	InvitedBy     uuid.UUID `json:"invited_by"`
+	CreatedAt     time.Time `json:"created_at"`
+	ExpiresAt     time.Time `json:"expires_at"`
+}
+
+// PersonExport is what tenants holds of a person: their memberships, and the invitations waiting for them.
+type PersonExport struct {
+	Memberships []ExportedMembership `json:"memberships"`
+	Invitations []ExportedInvitation `json:"invitations"`
+}
+
+// ErrClosureBlocked is a deletion a workspace stops: the plan says which.
+var ErrClosureBlocked = errors.New("tenants: a workspace stops the account's deletion")
+
 // Client calls the tenants service.
 type Client struct{ rpc *rpc.Client }
 
@@ -145,4 +230,45 @@ func (c *Client) MovePlan(ctx context.Context, m PlanMove) (Plan, error) {
 		return Plan{}, fmt.Errorf("tenants: plan: %d", status)
 	}
 	return p, nil
+}
+
+// ClosurePlan says what deleting user's account would do to each of their workspaces.
+func (c *Client) ClosurePlan(ctx context.Context, user uuid.UUID) (ClosurePlan, error) {
+	var p ClosurePlan
+	status, err := c.rpc.Post(ctx, ClosurePlansPath, Person{User: user}, &p)
+	switch {
+	case err != nil:
+		return ClosurePlan{}, err
+	case status != http.StatusOK:
+		return ClosurePlan{}, fmt.Errorf("tenants: closure plan: %d", status)
+	}
+	return p, nil
+}
+
+// Close takes user out of every workspace, as their plan says: ErrClosureBlocked, before anything changes, when a
+// workspace stops it (ClosurePlan says which).
+func (c *Client) Close(ctx context.Context, user uuid.UUID) error {
+	status, err := c.rpc.Post(ctx, ClosuresPath, Person{User: user}, nil)
+	switch {
+	case err != nil:
+		return err
+	case status == http.StatusConflict:
+		return ErrClosureBlocked
+	case status != http.StatusNoContent:
+		return fmt.Errorf("tenants: closing: %d", status)
+	}
+	return nil
+}
+
+// Export is what tenants holds of user.
+func (c *Client) Export(ctx context.Context, user uuid.UUID) (PersonExport, error) {
+	var e PersonExport
+	status, err := c.rpc.Post(ctx, PersonExportsPath, Person{User: user}, &e)
+	switch {
+	case err != nil:
+		return PersonExport{}, err
+	case status != http.StatusOK:
+		return PersonExport{}, fmt.Errorf("tenants: export: %d", status)
+	}
+	return e, nil
 }

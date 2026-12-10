@@ -1,4 +1,4 @@
-Another service's words, sent to the person's primary address, which that service never learns.
+Another service's words, sent where the person's notification settings say, an address that service never learns.
 
 -- 
 You got this email because it's about your Harbinger account.

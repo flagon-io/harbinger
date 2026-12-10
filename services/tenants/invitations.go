@@ -20,6 +20,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/mail"
 	"github.com/flagon-io/harbinger/internal/scope"
 	"github.com/flagon-io/harbinger/internal/securitylog"
+	"github.com/flagon-io/harbinger/services/identity/client"
 	"github.com/flagon-io/harbinger/services/tenants/internal/store"
 )
 
@@ -330,8 +331,10 @@ func (s *Service) onInvitation(ctx context.Context, m auth.Membership, id uuid.U
 	})
 }
 
-// send emails an invitation, to its address or its account's primary one, unless the address has had its fill today
-// (invitationsToAddress), which no answer reveals. It's sent once the invitation is kept, and a failure is logged: the
+// send emails an invitation, unless its address has had its fill today (invitationsToAddress), which no answer
+// reveals. One to an address goes to that address. One to an account goes through identity (client.Tell), as an
+// invitation: to the address its person gets notifications at, unless they've turned invitations off, and counted
+// against their primary address's limit. It's sent once the invitation is kept, and a failure is logged: the
 // invitation stands, to resend.
 func (s *Service) send(ctx context.Context, w store.TenantsWorkspace, inv store.TenantsInvitation) {
 	ids := []uuid.UUID{inv.InvitedBy}
@@ -340,29 +343,37 @@ func (s *Service) send(ctx context.Context, w store.TenantsWorkspace, inv store.
 	}
 	people, err := s.peopleByID(ctx, ids)
 	if err == nil {
-		to := ""
+		counted := ""
 		if inv.Email != nil {
-			to = *inv.Email
+			counted = *inv.Email
 		} else if p, ok := people[*inv.UserID]; ok {
-			to = p.Email
+			counted = p.Email
 		}
-		if to == "" {
+		if counted == "" {
 			return
 		}
 		// An address at a domain the workspace has verified is its own to write to: no limit on it. Anyone else's
 		// gets at most 5 a day.
-		if own, err := s.atVerifiedDomain(ctx, w.ID, to); err != nil {
+		if own, err := s.atVerifiedDomain(ctx, w.ID, counted); err != nil {
 			slog.ErrorContext(ctx, "finding an invitation's domain", "error", err.Error())
 			return
-		} else if !own && s.charge(ctx, invitationsToAddress, strings.ToLower(to)) != nil {
+		} else if !own && s.charge(ctx, invitationsToAddress, strings.ToLower(counted)) != nil {
 			return // past the address's limit: nothing more is sent today
 		}
 		inviter := ""
 		if name := people[inv.InvitedBy].Name; name != nil {
 			inviter = *name
 		}
-		err = s.mail.Send(ctx, invitationMessage(s.layout, InvitationEmail{To: to, InvitationID: inv.ID,
-			Workspace: w.Name, Role: auth.Role(inv.Role), Inviter: inviter, ExpiresAt: inv.ExpiresAt}))
+		e := InvitationEmail{InvitationID: inv.ID, Workspace: w.Name, Role: auth.Role(inv.Role), Inviter: inviter,
+			ExpiresAt: inv.ExpiresAt}
+		if inv.Email != nil {
+			e.To = *inv.Email
+			err = s.mail.Send(ctx, invitationMessage(s.layout, e))
+		} else {
+			m := invitationMessage(s.layout, e) // its To is identity's to fill
+			err = s.people.Tell(ctx, client.Message{User: *inv.UserID, Category: client.CategoryInvitations,
+				Subject: m.Subject, Text: m.Text, HTML: m.HTML})
+		}
 	}
 	if err != nil {
 		slog.ErrorContext(ctx, "sending an invitation", "error", err.Error())

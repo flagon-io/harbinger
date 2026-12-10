@@ -48,7 +48,8 @@ func TestClient(t *testing.T) {
 		}
 
 		before := a.inbox.count(ada)
-		m := identityclient.Message{User: uuid.MustParse(people[ada].User.ID), Subject: "An app was authorized",
+		m := identityclient.Message{User: uuid.MustParse(people[ada].User.ID),
+			Category: identityclient.CategorySecurity, Subject: "An app was authorized",
 			Text: "Acme Supply Assistant can now act as you."}
 		if err := c.Tell(t.Context(), m); err != nil || a.inbox.count(ada) != before+1 ||
 			a.inbox.last(t, ada).Subject != m.Subject {
@@ -57,9 +58,15 @@ func TestClient(t *testing.T) {
 		if a.inbox.count(bob) != 1 { // the sign-in code alone
 			t.Errorf("%s: bob got ada's message", name)
 		}
-		if err := c.Tell(t.Context(), identityclient.Message{User: uuid.NewV7(), Subject: "s", Text: "t"}); !errors.Is(err,
+		if err := c.Tell(t.Context(), identityclient.Message{User: uuid.NewV7(),
+			Category: identityclient.CategorySecurity, Subject: "s", Text: "t"}); !errors.Is(err,
 			identityclient.ErrNoPerson) {
 			t.Errorf("%s: telling no one: %v", name, err)
+		}
+		uncategorized := m
+		uncategorized.Category = "newsletters"
+		if err := c.Tell(t.Context(), uncategorized); err == nil || a.inbox.count(ada) != before+1 {
+			t.Errorf("%s: a category identity doesn't know: %v, want refused and nothing sent", name, err)
 		}
 	}
 	if _, err := identityclient.New(rpc.Remote(srv.URL, "")).Authenticate(t.Context(), people[ada].Token); err == nil ||
