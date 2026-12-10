@@ -86,6 +86,11 @@ func seedWorkspace(ctx context.Context, tx pgx.Tx, mode seed.Mode, w seed.Worksp
 		if err := seedDomain(ctx, q, w); err != nil {
 			return err
 		}
+		if w.Complimentary != "" {
+			if err := q.AddSeededComplimentary(ctx, new(string(w.Complimentary))); err != nil {
+				return err
+			}
+		}
 		for _, m := range members {
 			if err := q.AddMemberIfMissing(ctx, store.AddMemberIfMissingParams{UserID: m.user,
 				Role: string(m.role)}); err != nil {
@@ -107,6 +112,11 @@ func seedWorkspace(ctx context.Context, tx pgx.Tx, mode seed.Mode, w seed.Worksp
 	}
 	if err := seedDomain(ctx, q, w); err != nil {
 		return err
+	}
+	if w.Complimentary != "" {
+		if err := q.PutSeededComplimentary(ctx, new(string(w.Complimentary))); err != nil {
+			return err
+		}
 	}
 	if err := q.DeleteMembers(ctx, w.ID); err != nil {
 		return err

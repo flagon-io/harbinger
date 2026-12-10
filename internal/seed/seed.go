@@ -22,6 +22,7 @@ import (
 
 	"github.com/flagon-io/harbinger/internal/auth"
 	"github.com/flagon-io/harbinger/internal/config"
+	"github.com/flagon-io/harbinger/internal/entitlements"
 )
 
 // Account is one seeded person.
@@ -52,6 +53,9 @@ type Workspace struct {
 	// VerifiedDomain is a domain it has verified, or none. It's seeded verified, with no DNS asked, so it's on .test,
 	// where no record could ever be found: what a verified domain unlocks is tried without owning one.
 	VerifiedDomain string
+	// Complimentary is the operator's grant it has (billing's override), or none: what an install's operators give a
+	// workspace they don't bill, as Flagon gives Harbinger's own.
+	Complimentary entitlements.Grant
 }
 
 // Membership is a seeded person's place in a seeded workspace.
@@ -62,14 +66,15 @@ type Membership struct {
 
 // The seeded workspaces: two a business might run, so whatever is tried as their people is tried across tenants, and
 // Harbinger's own, which publishes Harbinger's apps (docs/engineering/marketplace.md). It's a workspace like any
-// other: nothing asks for its slug, and what sets it apart is what it holds, a verified domain.
+// other: nothing asks for its slug, and what sets it apart is what it holds, a verified domain and an operator's
+// grant, so it isn't billed.
 var (
 	Northwind = Workspace{ID: uuid.MustParse("019b0000-5eed-7000-8000-000000000101"), Name: "Northwind Supply",
 		Slug: "northwind-supply"}
 	Bluebird = Workspace{ID: uuid.MustParse("019b0000-5eed-7000-8000-000000000102"), Name: "Bluebird Services",
 		Slug: "bluebird-services"}
 	Harbinger = Workspace{ID: uuid.MustParse("019b0000-5eed-7000-8000-000000000103"), Name: "Harbinger",
-		Slug: "harbinger", VerifiedDomain: "harbinger.test"}
+		Slug: "harbinger", VerifiedDomain: "harbinger.test", Complimentary: entitlements.GrantUnlimited}
 )
 
 // Accounts are the seeded accounts, one for each situation worth signing in as while building. Add one when a

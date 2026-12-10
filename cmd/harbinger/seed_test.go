@@ -133,6 +133,22 @@ func TestSeedTheAccounts(t *testing.T) {
 			t.Errorf("%s's %s: verified %v, claimed %v (%v)", w.Slug, w.VerifiedDomain, verified, claimed, err)
 		}
 	}
+	// A workspace's operator grant is there, as billing's override would set it.
+	for _, a := range seed.Accounts {
+		for _, m := range a.Memberships {
+			if m.Workspace.Complimentary == "" {
+				continue
+			}
+			var grant *string
+			err := database.InTenant(t.Context(), pool, m.Workspace.ID, func(tx pgx.Tx) error {
+				return tx.QueryRow(t.Context(), `SELECT complimentary FROM tenants.workspaces WHERE id = $1`,
+					m.Workspace.ID).Scan(&grant)
+			})
+			if err != nil || grant == nil || *grant != string(m.Workspace.Complimentary) {
+				t.Errorf("%s's grant: %v (%v), want %s", m.Workspace.Slug, grant, err, m.Workspace.Complimentary)
+			}
+		}
+	}
 	if len(withDomains) == 0 {
 		t.Error("no seeded workspace has a verified domain: want Harbinger's, which publishes its apps")
 	}

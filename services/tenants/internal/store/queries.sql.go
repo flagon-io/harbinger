@@ -55,6 +55,17 @@ func (q *Queries) AddMemberIfMissing(ctx context.Context, arg AddMemberIfMissing
 	return err
 }
 
+const addSeededComplimentary = `-- name: AddSeededComplimentary :exec
+UPDATE tenants.workspaces SET complimentary = $1
+WHERE id = tenants.current_tenant() AND complimentary IS NULL
+`
+
+// A seeded workspace's operator grant, unless it has one already: in its own tenant (database.InTenant).
+func (q *Queries) AddSeededComplimentary(ctx context.Context, complimentary *string) error {
+	_, err := q.db.Exec(ctx, addSeededComplimentary, complimentary)
+	return err
+}
+
 const addSeededWorkspace = `-- name: AddSeededWorkspace :exec
 INSERT INTO tenants.workspaces (id, slug, name) VALUES ($1, $2, $3)
 ON CONFLICT (id) DO NOTHING
@@ -1114,6 +1125,16 @@ func (q *Queries) PersonMemberships(ctx context.Context, userID uuid.UUID) ([]Pe
 		return nil, err
 	}
 	return items, nil
+}
+
+const putSeededComplimentary = `-- name: PutSeededComplimentary :exec
+UPDATE tenants.workspaces SET complimentary = $1 WHERE id = tenants.current_tenant()
+`
+
+// A seeded workspace's operator grant, as written: in its own tenant (database.InTenant).
+func (q *Queries) PutSeededComplimentary(ctx context.Context, complimentary *string) error {
+	_, err := q.db.Exec(ctx, putSeededComplimentary, complimentary)
+	return err
 }
 
 const putSeededDomain = `-- name: PutSeededDomain :exec

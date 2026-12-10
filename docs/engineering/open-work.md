@@ -139,7 +139,7 @@ into each service's schema ([the security log moves](events.md#the-security-log-
 
 Build [the marketplace](marketplace.md#phasing): its additions to phase 2's installations (visibility, installing by
 link, members' requests, declining an upgrade), then listings, review and publisher verification by command, the
-catalog's search and its pages, then bundled apps, before the first of Harbinger's own.
+catalog's search and its pages, then first-party apps' registration from the binary, before the first of them.
 
 **Waits on:** [its owner decisions](marketplace.md#owner-decisions), and phase 2's installations for everything past
 listings.

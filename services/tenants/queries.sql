@@ -100,6 +100,15 @@ ON CONFLICT (id) DO UPDATE SET slug = excluded.slug, name = excluded.name;
 INSERT INTO tenants.domains (domain, token, verified_at) VALUES (@domain, @token, now())
 ON CONFLICT (tenant_id, domain) DO UPDATE SET verified_at = now() WHERE tenants.domains.verified_at IS NULL;
 
+-- name: PutSeededComplimentary :exec
+-- A seeded workspace's operator grant, as written: in its own tenant (database.InTenant).
+UPDATE tenants.workspaces SET complimentary = @complimentary WHERE id = tenants.current_tenant();
+
+-- name: AddSeededComplimentary :exec
+-- A seeded workspace's operator grant, unless it has one already: in its own tenant (database.InTenant).
+UPDATE tenants.workspaces SET complimentary = @complimentary
+WHERE id = tenants.current_tenant() AND complimentary IS NULL;
+
 -- name: AddMemberIfMissing :exec
 -- Into the transaction's workspace, unless they're in it already, whatever their role.
 INSERT INTO tenants.memberships (user_id, role) VALUES (@user_id, @role)

@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" class="hb-diagram" viewBox="0 0 640 690" width="640" height="690" aria-labelledby="marketplace-title marketplace-desc">
   <title id="marketplace-title">The marketplace</title>
-  <desc id="marketplace-desc">A publisher, which is a workspace, owns an app, whose versions are each a manifest saying what it asks for. The app's listing goes from draft to review to published, and is sent back to draft when changes are requested. Published listings are in the marketplace's catalog, with search, categories and publishers' pages. A person finds an app in the marketplace and installs it into a workspace they're an owner or admin of, after reviewing its scopes and their reasons, its events and what it requires; the installation records the version accepted and the scopes granted. The installation decides what the app may do in the API's process: Harbinger's apps are bundled, as services whose code is in this repository, and reach the core in process; a remote app runs on its publisher's servers, receives webhooks, and calls the API over HTTPS with installation tokens.</desc>
+  <desc id="marketplace-desc">A publisher, which is a workspace, owns an app, whose versions are each a manifest saying what it asks for. The app's listing goes from draft to review to published, and is sent back to draft when changes are requested. Published listings are in the marketplace's catalog, with search, categories and publishers' pages. A person finds an app in the marketplace and installs it into a workspace they're an owner or admin of, after reviewing its scopes and their reasons, its events and what it requires; the installation records the version accepted and the scopes granted. The installation decides what the app may do in the API's process: Harbinger's first-party apps are services whose code is in this repository, and reach the core in process; a third-party app runs on its publisher's servers, receives webhooks, and calls the API over HTTPS with installation tokens.</desc>
   <style>
     /* How a diagram (an SVG file under docs/, beside its page) is drawn. Each SVG carries a copy of this file in its own
        style element, so it draws alone, on GitHub or opened directly; this site drops that copy as it draws the SVG into
@@ -228,7 +228,7 @@
   <path class="head" d="M325 509L330 516L335 509Z" />
   <text class="note" x="525" y="448" text-anchor="end">decides what each app may do</text>
 
-  <!-- Bundled apps run in process; remote ones are reached over HTTPS. -->
+  <!-- First-party apps run in process; third-party ones are reached over HTTPS. -->
   <path class="edge inproc" d="M212 564H233" />
   <path class="head" d="M233 560L239 564L233 568Z" />
   <path class="edge" d="M420 548H463" />
@@ -286,14 +286,14 @@
   <text x="46" y="484.5"><tspan class="title">API</tspan><tspan class="mono" dx="10">cmd/harbinger</tspan><tspan class="note" dx="10">one Go process</tspan></text>
   <rect class="box" x="32" y="516" width="180" height="96" rx="10" />
   <text class="label" x="46" y="540">Harbinger's apps</text>
-  <text class="note" x="46" y="558">bundled, as services:</text>
+  <text class="note" x="46" y="558">first-party, as services:</text>
   <text class="mono note" x="46" y="576">services/&lt;name&gt;</text>
   <text class="note" x="46" y="594">code in this repository</text>
   <rect class="box" x="240" y="516" width="180" height="96" rx="10" />
   <text class="label" x="254" y="556">The core</text>
   <text class="note" x="254" y="574">the edge, clients, the bus</text>
   <rect class="box" x="470" y="516" width="154" height="96" rx="10" />
-  <text class="label" x="484" y="540">Remote app</text>
+  <text class="label" x="484" y="540">Third-party app</text>
   <text class="note" x="484" y="558">its publisher's servers:</text>
   <text class="note" x="484" y="576">webhooks in,</text>
   <text class="mono note" x="484" y="594">hbi_ tokens out</text>
