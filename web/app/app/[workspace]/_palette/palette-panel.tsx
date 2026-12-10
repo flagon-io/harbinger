@@ -1,38 +1,35 @@
 "use client";
 
-import {
-  AppWindowIcon,
-  CornerDownLeftIcon,
-  HistoryIcon,
-  type LucideIcon,
-  SearchXIcon,
-  SparklesIcon,
-  UsersRoundIcon,
-} from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { AppWindowIcon, HistoryIcon, type LucideIcon, SparklesIcon, UsersRoundIcon } from "lucide-react";
+import { type KeyboardEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import {
-  Command,
-  CommandGroup,
-  CommandInput,
-  CommandItem,
-  CommandList,
-  CommandShortcut,
-} from "@harbinger/ui/components/ui/command";
+  SearchCommand,
+  SearchEmpty,
+  SearchInput,
+  SearchItem,
+  SearchItemDescription,
+  SearchItemTitle,
+  SearchList,
+} from "@harbinger/ui/components/search-command";
+import { SearchRow } from "@harbinger/ui/components/search-dialog";
+import { CommandGroup } from "@harbinger/ui/components/ui/command";
 
 import {
   ASK_VALUE,
   type AskState,
   matchRecords,
   MAX_QUERY,
+  pageLine,
   type PaletteEntry,
   type PalettePage,
   type PaletteRecord,
   paletteView,
+  recordLine,
 } from "@/lib/palette";
 
 import { paletteApps, paletteTeams } from "./actions";
-import { PaletteRow, placeholder } from "./palette";
+import { label, placeholder } from "./palette";
 import { useRecents } from "./use-recents";
 
 // What's inside the command palette (palette.tsx), loaded the first time it's wanted: a combobox over a listbox, the
@@ -165,76 +162,101 @@ export function PalettePanel({
             : `. Ask AI isn't available: ${view.ask.state.reason}`
           : ".");
 
+  // ⌘ or Ctrl with Enter, or with a click, opens the row in a new tab and leaves the palette open, as a link would. cmdk
+  // chooses the selected row on Enter whatever's held, so this notes it first, and choose reads it.
+  const newTab = useRef(false);
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (e.key === "Enter") {
+      newTab.current = e.metaKey || e.ctrlKey;
+    }
+  };
+  const open = (href: string) => {
+    if (newTab.current) {
+      newTab.current = false;
+      window.open(href, "_blank", "noopener");
+      return;
+    }
+    onGo(href);
+  };
   const choose = (entry: PaletteEntry<LucideIcon>) =>
-    onGo(entry.kind === "page" ? pageHref(slug, entry.page) : entry.record.href);
+    open(entry.kind === "page" ? pageHref(slug, entry.page) : entry.record.href);
 
   return (
     // The selected row is cmdk's own: the first that can be chosen as the list changes, then wherever the arrows move it.
-    <Command
-      shouldFilter={false}
-      loop
-      vimBindings={false}
-      label="Search or ask"
-      className="min-h-0 flex-1 rounded-none! bg-transparent p-0"
-    >
-      <PaletteRow onClose={onClose}>
-        <CommandInput
+    <SearchCommand shouldFilter={false} loop vimBindings={false} label={label} onKeyDown={onKeyDown}>
+      <SearchRow onClose={onClose}>
+        <SearchInput
           ref={input}
           value={query}
           maxLength={MAX_QUERY}
           onValueChange={onQueryChange}
           placeholder={placeholder(ask)}
-          aria-label="Search or ask"
-          className="text-base sm:text-sm"
+          aria-label={label}
         />
-      </PaletteRow>
+      </SearchRow>
       <p role="status" className="sr-only">
         {said}
       </p>
-      <CommandList aria-busy={teams.pending} className="max-h-none min-h-0 flex-1 scroll-py-2 p-2">
+      <SearchList
+        aria-busy={teams.pending}
+        onClickCapture={(e) => {
+          newTab.current = e.metaKey || e.ctrlKey;
+        }}
+      >
         {view.groups.map((group) => (
           <CommandGroup key={group.id} heading={group.heading}>
             {group.entries.map((entry) => (
-              <Row key={entry.value} entry={entry} recent={group.id === "recents"} onSelect={() => choose(entry)} />
+              <Row
+                key={entry.value}
+                entry={entry}
+                recent={group.id === "recents"}
+                onSelect={() => choose(entry)}
+                onMiddleClick={() => {
+                  newTab.current = true;
+                  choose(entry);
+                }}
+              />
             ))}
           </CommandGroup>
         ))}
         {view.groups.length === 0 && text !== "" && (
-          <div className="flex flex-col items-center px-6 pt-6 pb-4 text-center">
-            <div className="mb-3 flex size-10 items-center justify-center rounded-full bg-muted">
-              <SearchXIcon aria-hidden className="size-5 text-muted-foreground" />
-            </div>
-            <p className="font-medium text-foreground">
-              No page, app or team matches <span className="break-all">“{text}”</span>
-            </p>
-            <p className="mt-1 max-w-sm text-sm text-muted-foreground">
-              {ask.available ? "Ask can help with it instead." : "Try a shorter or different word."}
-            </p>
-          </div>
+          <SearchEmpty
+            announce={false}
+            title={
+              <>
+                No page, app or team matches <span className="break-all">“{text}”</span>
+              </>
+            }
+          >
+            {ask.available ? "Ask can help with it instead." : "Try a shorter or different word."}
+          </SearchEmpty>
         )}
         {view.ask && (
           <CommandGroup heading="Ask">
-            <CommandItem
+            <SearchItem
+              icon={SparklesIcon}
+              hint={view.ask.state.available}
               value={ASK_VALUE}
               disabled={!view.ask.state.available}
-              onSelect={() => view.ask && onAsk(view.ask.text)}
-              className={rowClass}
+              onSelect={() => {
+                newTab.current = false; // Ask opens here, in its panel, whatever's held
+                if (view.ask) {
+                  onAsk(view.ask.text);
+                }
+              }}
             >
-              <IconTile icon={SparklesIcon} />
-              <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                <span className="font-medium wrap-anywhere text-foreground">
-                  Ask AI — <span className="break-all">“{view.ask.text}”</span>
-                </span>
-                <span className="text-xs text-muted-foreground">
-                  {view.ask.state.available ? "Opens Ask with this as a new conversation." : view.ask.state.reason}
-                </span>
+              {/* All of the question, however long, and all of why it can't be asked: wrapped, never cut off. */}
+              <span className="font-medium wrap-anywhere text-foreground">
+                Ask AI — <span className="break-all">“{view.ask.text}”</span>
               </span>
-              {view.ask.state.available && <ChooseHint />}
-            </CommandItem>
+              <span className="text-xs text-muted-foreground">
+                {view.ask.state.available ? "Opens Ask with this as a new conversation." : view.ask.state.reason}
+              </span>
+            </SearchItem>
           </CommandGroup>
         )}
-      </CommandList>
-    </Command>
+      </SearchList>
+    </SearchCommand>
   );
 }
 
@@ -243,40 +265,36 @@ function pageHref(slug: string, page: PalettePage): string {
   return page.path === "" ? `/${slug}` : `/${slug}/${page.path}`;
 }
 
-const rowClass = "items-start gap-3 px-2.5 py-2 max-sm:min-h-11";
-
 const recordIcons: Record<PaletteRecord["kind"], LucideIcon> = { app: AppWindowIcon, team: UsersRoundIcon };
-const recordKinds: Record<PaletteRecord["kind"], string> = { app: "App", team: "Team" };
 
-// A page (its icon, its name and where it sits) or a record (its kind's icon, its name and its kind).
-function Row({ entry, recent, onSelect }: { entry: PaletteEntry<LucideIcon>; recent: boolean; onSelect: () => void }) {
+// A page (its icon, its name, where it sits and what it's for) or a record (its kind's icon, its name and what it is).
+function Row({
+  entry,
+  recent,
+  onSelect,
+  onMiddleClick,
+}: {
+  entry: PaletteEntry<LucideIcon>;
+  recent: boolean;
+  onSelect: () => void;
+  onMiddleClick: () => void;
+}) {
   const icon = entry.kind === "page" ? (recent ? HistoryIcon : entry.page.icon) : recordIcons[entry.record.kind];
-  const label = entry.kind === "page" ? entry.page.label : entry.record.label;
-  const trail = entry.kind === "page" ? entry.page.trail.join(" / ") : recordKinds[entry.record.kind];
+  const title = entry.kind === "page" ? entry.page.label : entry.record.label;
+  const line = entry.kind === "page" ? pageLine(entry.page) : recordLine(entry.record);
   return (
-    <CommandItem value={entry.value} onSelect={onSelect} className={rowClass}>
-      <IconTile icon={icon} />
-      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <span className="truncate font-medium text-foreground">{label}</span>
-        {trail && <span className="truncate text-xs text-muted-foreground">{trail}</span>}
-      </span>
-      <ChooseHint />
-    </CommandItem>
-  );
-}
-
-function IconTile({ icon: Icon }: { icon: LucideIcon }) {
-  return (
-    <span className="flex size-8 shrink-0 items-center justify-center rounded-md border bg-background text-muted-foreground shadow-xs">
-      <Icon className="size-4" aria-hidden />
-    </span>
-  );
-}
-
-function ChooseHint() {
-  return (
-    <CommandShortcut aria-hidden className="self-center opacity-0 group-data-selected/command-item:opacity-100">
-      <CornerDownLeftIcon className="size-3.5" />
-    </CommandShortcut>
+    <SearchItem
+      icon={icon}
+      value={entry.value}
+      onSelect={onSelect}
+      onAuxClick={(e) => {
+        if (e.button === 1) {
+          onMiddleClick();
+        }
+      }}
+    >
+      <SearchItemTitle>{title}</SearchItemTitle>
+      {line && <SearchItemDescription>{line}</SearchItemDescription>}
+    </SearchItem>
   );
 }

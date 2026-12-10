@@ -4,7 +4,8 @@ import { SearchIcon } from "lucide-react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import { Button } from "@harbinger/ui/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@harbinger/ui/components/ui/dialog";
+import { SearchDialogContent, SearchFooter } from "@harbinger/ui/components/search-dialog";
+import { Dialog, DialogDescription, DialogTitle } from "@harbinger/ui/components/ui/dialog";
 import { Kbd, KbdGroup } from "@harbinger/ui/components/ui/kbd";
 import { cn } from "@harbinger/ui/lib/utils";
 
@@ -12,7 +13,7 @@ import { isApple } from "@/lib/platform";
 import type { Section } from "@/lib/sections";
 
 import type { SearchPanel as Panel } from "./search-panel";
-import { SearchFooter, SearchStandIn } from "./search-shell";
+import { SearchStandIn } from "./search-shell";
 
 // Search, in a dialog: the button in the header, or ⌘K on Apple's platforms and Ctrl K elsewhere, from anywhere.
 // Every page ships only this: the button, the shortcut and the dialog's frame. What's inside (search-panel.tsx: the
@@ -124,12 +125,7 @@ export function Search({ sections }: { sections: readonly Section[] }) {
       </Button>
       {/* A phone's is the whole screen; elsewhere a wide panel in the top third, its height fixed so it never jumps. */}
       <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent
-          data-docs-search=""
-          showCloseButton={false}
-          finalFocus={opener}
-          className="top-0 left-0 flex h-dvh max-w-none translate-0 flex-col gap-0 overflow-hidden rounded-none p-0 shadow-2xl sm:top-[12vh] sm:left-1/2 sm:h-[min(36rem,76vh)] sm:max-w-2xl sm:-translate-x-1/2 sm:rounded-xl"
-        >
+        <SearchDialogContent finalFocus={opener}>
           <DialogTitle className="sr-only">Search the docs</DialogTitle>
           <DialogDescription className="sr-only">
             Type to search every page, heading and API operation. Use the arrow keys to move through the results and
@@ -141,7 +137,7 @@ export function Search({ sections }: { sections: readonly Section[] }) {
             <SearchStandIn search={search} onSearchChange={setSearch} onClose={close} />
           )}
           <SearchFooter mod={mod} />
-        </DialogContent>
+        </SearchDialogContent>
       </Dialog>
     </>
   );
