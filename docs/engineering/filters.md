@@ -120,7 +120,7 @@ field, the owner's typed index table, `field_values`
 ([filtering and sorting custom values](objects-and-fields.md#filtering-and-sorting-custom-values)). Only fields marked
 `filterable` can be filtered or sorted there, and the types that table can't hold (`long_text`, `rich_text`,
 `address`, `geo_point`, `area`, `recurrence` and `file`) can't be marked so. Their operators run where those values
-are indexed, search's projection ([global search](../product/universal-capabilities.md#global-search)), through the
+are indexed, search's projection ([search](search.md#whats-indexed-and-from-what)), through the
 same `Checked` filter; a list given one is 422, saying to search instead. An app's own built-in field of one of those types (a visit's location) may be filterable in
 its list when the app declares the index that serves the operator, a GiST index for `within_distance`.
 
@@ -166,8 +166,7 @@ says `Accept-Query: application/json`.
   another filter, sort, `as_of` or `time_zone` is 422, since they're part of the result set's identity. `limit` stays 25
   by default, 100 at most. No total count by default; `count=true` asks for one, in the `Total-Count` header, capped
   at 10,000 (`10000+` beyond).
-- **Search is not a filter.** `q` is search, its own parameter, ranked and fuzzy ([global
-  search](../product/universal-capabilities.md#global-search)); a filter is exact, a yes or no. A list given both asks
+- **Search is not a filter.** `q` is search, its own parameter, ranked and fuzzy ([search](search.md#a-query)); a filter is exact, a yes or no. A list given both asks
   search for the ranked IDs and filters them.
 - **Errors.** A filter that can't run is 422, each problem keyed by its JSON Pointer in the body
   (`"filter/and/2/value": ["Use a currency the field allows."]`), in the one error shape.
@@ -244,7 +243,7 @@ access set ([the record level](permissions.md#the-record-level)). So:
 - **Counts and groups follow it.** A count, a board's column totals, or a group's size is over what the caller can
   see, since it's computed by the same query.
 - **Search uses the same check.** `Checked` compiles to search's projection too, where the same access is applied as
-  a condition on the projection's own columns ([permissions in search](../product/universal-capabilities.md#global-search)).
+  a condition on the projection's own columns ([permissions in search](search.md#filtered-by-permission)).
 
 ## Saved views
 
@@ -286,7 +285,7 @@ The same `Checked` filter, compiled or matched, in each place that selects recor
 | Where                 | How                                                                                                                                                                                                                                                                                                                                                                                                           |
 | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Lists and views       | Compiled to SQL in the owner, as above.                                                                                                                                                                                                                                                                                                                                                                       |
-| Search                | Compiled to the projection's query, beside the words and meaning ([global search](../product/universal-capabilities.md#global-search)).                                                                                                                                                                                                                                                                       |
+| Search                | Compiled to the projection's query, beside the words and meaning ([search](search.md#a-query)).                                                                                                                                                                                                                                                                                                               |
 | Workflows' conditions | `Match` against the run's document ([conditions and values](workflows.md#conditions-and-values)): fields by path (`trigger.record.stage`, `steps.<key>.output`), plus `changed`, `changed_to` and `changed_from`, which read a change's before and after and exist only where there is one. A list refuses them, and `Match` refuses `has` and paths through references, which need a read: a step does that. |
 | Segments              | A stored filter over contacts, run as a list; membership kept by a job when a segment must be counted over time.                                                                                                                                                                                                                                                                                              |
 | Reports               | First, an object's list operation answering aggregates over the filter; later, the reporting store's query.                                                                                                                                                                                                                                                                                                   |
