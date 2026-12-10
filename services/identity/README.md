@@ -41,11 +41,12 @@ knows the memberships. None of its tables is tenant-owned: a person exists befor
   sign-on.
 - **Single sign-on** (`sso.go`, `sso_requests`, `external_identities`): `POST /sso-sign-ins` starts a sign-in at a
   workspace's identity provider (PKCE, state, nonce, and a binding the browser keeps), `POST /sso-callbacks` finishes
-  it: tenants exchanges the code and checks the ID token, through its client; identity takes the address, proven and
-  at one of the workspace's verified domains, links the provider's identity to the account (making the account, on
-  the provider's word, when the workspace lets people at that domain join), and starts a session (`method` `sso`).
-  `POST /sso-discoveries` says whether an address's domain signs in through single sign-on, for the sign-in page to
-  offer it as it's typed. An owner spends a recovery code at `POST /sso-recovery-sessions`. The edge asks, through the
+  it: tenants exchanges the code and checks the ID token, or checks the SAML response, through its client; identity
+  takes the address, proven and at one of the workspace's verified domains, links the provider's identity to the
+  account (making the account, on the provider's word, when the workspace's directory sync provisioned the address or
+  the workspace lets people at that domain join), and starts a session (`method` `sso`). `POST /sso-discoveries` says
+  whether an address's domain signs in through single sign-on, for the sign-in page to offer it as it's typed. An
+  owner spends a recovery code at `POST /sso-recovery-sessions`. The edge asks, through the
   internal `/sign-ons` endpoint, whether a token's person has signed in through a workspace lately
   ([Single sign-on](../../docs/engineering/single-sign-on.md#single-sign-on)).
 - **Sessions are resources** a person manages: their current one (`/sessions/current`), every live one

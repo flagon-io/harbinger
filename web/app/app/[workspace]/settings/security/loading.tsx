@@ -7,10 +7,11 @@ import {
   SettingsLoading,
 } from "@/app/(account)/settings/_settings/settings-header";
 
-import { needsSection, providerSection, SsoHeader } from "./sso-header";
+import { directorySyncSection, needsSection, providerSection, SsoHeader } from "./sso-header";
 
 // Authentication security while it loads, as an owner sees a connection: the page's title and line, what single
-// sign-on needs, a row each, and the identity provider's facts in their words, with its actions.
+// sign-on needs, a row each, the identity provider's facts in their words, with its actions, and directory sync's
+// tokens.
 export default function Loading() {
   return (
     <SettingsLoading header={<SsoHeader />}>
@@ -27,7 +28,10 @@ export default function Loading() {
           </>
         }
       >
-        <FactsSkeleton terms={["Issuer URL", "Client ID", "Redirect URI", "Status"]} />
+        <FactsSkeleton terms={["Protocol", "Issuer URL", "Client ID", "Redirect URI", "Status"]} />
+      </SettingsSection>
+      <SettingsSection {...directorySyncSection} action={<ButtonSkeleton className="w-32" />}>
+        <ListSkeleton label="Directory sync tokens" rows={[[]]} />
       </SettingsSection>
     </SettingsLoading>
   );

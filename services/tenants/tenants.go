@@ -71,8 +71,9 @@ type Service struct {
 	secrets     *secretbox.Keys
 	oidc        *oidc
 	redirectURI string
-	// publicURL is the API's own, under which each connection's JWKS address is (WithPublicURL).
-	publicURL string
+	// publicURL is the API's own, under which each connection's JWKS address is (WithPublicURL), and each workspace's
+	// SCIM endpoint; samlURL is under where each workspace's SAML service provider is (WithSAMLURL).
+	publicURL, samlURL string
 }
 
 // New returns the service, querying through pool as the app role.
@@ -162,11 +163,15 @@ func (s *Service) Register(api huma.API) {
 			"entitlements, which every check asks."})
 	s.registerPlans(api, []string{"Plans"})
 	api.OpenAPI().Tags = append(api.OpenAPI().Tags, &huma.Tag{Name: "Single sign-on",
-		Description: "A workspace's connection to its identity provider, by OpenID Connect: people at its verified " +
-			"domains sign in through it, and its owners may require it of every member."})
+		Description: "A workspace's connection to its identity provider, by OpenID Connect or SAML 2.0: people at its " +
+			"verified domains sign in through it, and its owners may require it of every member."})
 	s.registerSSO(api, []string{"Single sign-on"})
 	s.registerSSOKeys(api, []string{"Single sign-on"})
 	s.registerJoining(api, []string{"Domains"})
+	api.OpenAPI().Tags = append(api.OpenAPI().Tags, &huma.Tag{Name: "Directory sync",
+		Description: "A workspace's identity provider provisioning and deprovisioning its members by SCIM 2.0, at the " +
+			"workspace's SCIM endpoint (/workspaces/{workspaceId}/scim/v2), with a token its owners make here."})
+	s.registerSCIMTokens(api, []string{"Directory sync"})
 	s.registerAccessTokens(api)
 }
 
@@ -234,7 +239,7 @@ var reserved = []string{
 	// The sites' pages and files: the signed-in product's, and the public site's.
 	"about", "account", "accounts", "admin", "auth", "billing", "blog", "dashboard", "help", "home", "login", "logout",
 	"new", "oauth", "settings", "sso", "callback", "sign-in", "sign-out", "sign-up", "signin", "signup", "support", "workspaces",
-	"invitations", "livez", "readyz", "healthz", "ingest", "brand", "icon", "icons", "apple-icon", "opengraph-image",
+	"saml", "invitations", "livez", "readyz", "healthz", "ingest", "brand", "icon", "icons", "apple-icon", "opengraph-image",
 	"terms", "privacy", "security", "legal", "cookies", "pricing", "contact", "careers", "press", "changelog", "cloud",
 	"open-source", "platform",
 }

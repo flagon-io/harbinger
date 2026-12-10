@@ -13,6 +13,7 @@ import { forwardedClient } from "./client-ip";
 import { ApiUnavailableError, settle, signedInUser, type Result } from "./result";
 import { withReturnTo } from "./return-to";
 import { SESSION_COOKIE, SESSION_REFUSED_PATH } from "./session";
+import type { Protocol } from "./sso";
 import type { Scope } from "./tokens";
 import { workspaceFound, workspaceFromList } from "./workspaces";
 
@@ -198,24 +199,40 @@ export type JoinableWorkspace = {
 /** How a connection proves itself at the provider's token endpoint: its client secret, or its own key. */
 export type ClientAuthentication = "client_secret" | "private_key_jwt";
 
-/** A workspace's identity provider's settings, as the API shows them: never the client secret, which is write-only. */
-export type SSOSettings = { issuer: string; client_id: string; client_authentication: ClientAuthentication };
+/** A SAML provider's settings: where it signs people in, the certificates it signs with (PEM), and when the first expires. */
+export type SAMLSettings = { sso_url: string; certificates: string; certificates_expire_at: string };
+
+/**
+ * A workspace's identity provider's settings, as the API shows them: the issuer (OpenID Connect's issuer URL, or SAML's
+ * entity ID), the client ID by OpenID Connect (null for SAML) and how it proves itself (client_secret for SAML), and
+ * SAML's own (absent for OpenID Connect). Never the client secret, which is write-only.
+ */
+export type SSOSettings = {
+  protocol: Protocol;
+  issuer: string;
+  client_id: string | null;
+  client_authentication: ClientAuthentication;
+  saml?: SAMLSettings;
+};
 
 /**
  * A workspace's single sign-on (GET /workspaces/{id}/sso-connection), as its owners and admins see it: the provider's
- * settings, the redirect URI to register there, when an owner last tested it and who (a user ID), whether it's
- * required, settings saved on a required connection waiting for a test (pending), the members who haven't signed in
- * through it yet (user IDs), and how many recovery codes the caller has left.
+ * settings, what to register there (OpenID Connect's redirect URI, SAML's entity ID and ACS URL, the workspace's
+ * own), when an owner last tested it and who (a user ID), whether it's required, settings saved on a required
+ * connection waiting for a test (pending), the members who haven't signed in through it yet (user IDs), and how many
+ * recovery codes the caller has left.
  */
 export type SSOConnection = SSOSettings & {
   id: string;
   redirect_uri: string;
   /** Where its public key is published, while it proves itself by its key: to register at the provider. */
   jwks_uri: string | null;
+  sp_entity_id: string;
+  acs_url: string;
   tested_at: string | null;
   tested_by: string | null;
   required: boolean;
-  pending: SSOSettings | null;
+  pending?: SSOSettings | null;
   members_not_signed_in: string[];
   recovery_codes_left: number;
   created_at: string;

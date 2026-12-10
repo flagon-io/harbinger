@@ -102,6 +102,12 @@ const (
 	SSOUnrequired             = "workspace.sso.unrequired"
 	SSORecoveryCodesGenerated = "workspace.sso.recovery_codes_generated"
 	SSORecoveryCodeUsed       = "workspace.sso.recovery_code_used"
+	// The directory sync actions: a token for it made or revoked by an owner, and someone its identity provider
+	// provisioned becoming a member, or deprovisioned out of the workspace, by the directory's word alone.
+	SCIMTokenCreated  = "workspace.scim.token_created"
+	SCIMTokenRevoked  = "workspace.scim.token_revoked"
+	SCIMMemberAdded   = "workspace.scim.member_added"
+	SCIMMemberRemoved = "workspace.scim.member_removed"
 	// The team actions are a workspace's teams changing: one made, renamed (its name or slug) or deleted, and who's
 	// in one, with what role.
 	TeamCreated           = "workspace.team.created"
@@ -219,6 +225,8 @@ var subjectPrefixes = map[string]string{
 	"client_id":               typeid.ClientID{}.Prefix(),
 	"client_secret_id":        typeid.ClientSecretID{}.Prefix(),
 	"connection_id":           typeid.SSOConnectionID{}.Prefix(),
+	"scim_token_id":           typeid.SCIMTokenID{}.Prefix(),
+	"scim_user_id":            typeid.SCIMUserID{}.Prefix(),
 	"domain_id":               typeid.DomainID{}.Prefix(),
 	"installation_id":         typeid.InstallationID{}.Prefix(),
 	"installation_request_id": typeid.InstallationRequestID{}.Prefix(),

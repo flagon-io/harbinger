@@ -753,8 +753,9 @@ func serve(ctx context.Context, getenv func(string) string, args []string, setDe
 		p.tenants.WithSecrets(secrets)
 		p.webhooks.WithSecrets(secrets)
 	}
-	// Each connection proving itself by its own key publishes its public half under the API's own URL.
-	p.tenants.WithRedirectURI(redirect).WithPublicURL(cfg.PublicURL)
+	// Each connection proving itself by its own key publishes its public half under the API's own URL, as each
+	// workspace's SCIM endpoint is; SAML's service providers are each workspace's under the app's /sso/saml.
+	p.tenants.WithRedirectURI(redirect).WithPublicURL(cfg.PublicURL).WithSAMLURL(cfg.Sites.AppURL("/sso/saml"))
 	p.apps.WithPublicURL(cfg.PublicURL, cfg.MCPPublicURL, cfg.Sites).WithLayout(layout)
 	p.tenants.WithMail(sender).WithLayout(layout).WithBilling(bill.On()).WithWorkspaceMode(cfg.WorkspaceMode)
 	p.identity.WithWorkspaceMode(cfg.WorkspaceMode)

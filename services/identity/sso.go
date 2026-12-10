@@ -13,6 +13,7 @@ import (
 	"net/url"
 	"strings"
 	"time"
+	"unicode/utf8"
 	"uuid"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -63,7 +64,8 @@ func (s *Service) registerSSO(api huma.API, tags []string) {
 		Summary:       "Start signing in through single sign-on",
 		Description: "Starts a sign-in through a workspace's single sign-on, found by the address being signed in " +
 			"(`email`, at one of the workspace's verified domains) or the workspace's slug (`workspace_slug`, its own " +
-			"sign-in link): answers the provider's address to send the browser to (`authorization_url`), and a " +
+			"sign-in link): answers the provider's address to send the browser to (`authorization_url`: its " +
+			"authorization endpoint for OpenID Connect, its single sign-on URL with an AuthnRequest for SAML), and a " +
 			"`binding` to keep in the browser, in a cookie only the app reads, and send back with the callback, so a " +
 			"sign-in completes only in the browser that started it. It works for 10 minutes, once. A workspace with " +
 			"no tested single sign-on is 404, whether or not it exists. An owner tests their workspace's " +
@@ -85,13 +87,16 @@ func (s *Service) registerSSO(api huma.API, tags []string) {
 		Middlewares:   noStore,
 		DefaultStatus: http.StatusCreated,
 		Summary:       "Finish signing in through single sign-on",
-		Description: "Finishes a sign-in with what the provider sent back (`code` and `state`) and the browser's " +
-			"`binding`. The provider's ID token must be signed by its keys, issued by the connection's issuer for its " +
-			"client, current, and carry this sign-in's nonce; the address in it proven by the provider, and at one " +
-			"of the workspace's verified domains. The person is the account already linked to the provider's " +
-			"identity, or the account the address is one of, which it links. An address with no account has one " +
-			"made, on the provider's word, and joins the workspace as a member, where its domain is open to joining " +
-			"there; anywhere else it's refused. " +
+		Description: "Finishes a sign-in with what the provider sent back (`state`, and OpenID Connect's `code` or " +
+			"the `saml_response` a SAML provider posted) and the browser's `binding`. OpenID Connect: the ID token " +
+			"must be signed by the provider's keys, issued by the connection's issuer for its client, current, and " +
+			"carry this sign-in's nonce, the address in it proven by the provider. SAML: the assertion must be signed " +
+			"itself by one of the connection's certificates, issued by its entity ID, in response to this sign-in's " +
+			"request, addressed and restricted to the workspace, current, and never seen before. Either way the " +
+			"address must be at one of the workspace's verified domains. The person is the account already linked to " +
+			"the provider's identity, or the account the address is one of, which it links. An address with no " +
+			"account has one made, on the provider's word, where the workspace's directory sync provisioned it, or " +
+			"its domain is open to joining there, and joins the workspace as a member; anywhere else it's refused. " +
 			"Answers a session's token, shown once, signed in through the workspace's single sign-on. For an owner's " +
 			"test, from the session that started it, it records the test, links them, and starts no session " +
 			"(`test` true, no `token`). Anything that fails is 422, saying which step and why.",
@@ -132,7 +137,7 @@ type ssoDiscoveryOutput struct {
 
 type ssoSignInOutput struct {
 	Body struct {
-		AuthorizationURL string    `json:"authorization_url" format:"uri" doc:"Where to send the browser: the provider's authorization endpoint, for this sign-in." example:"https://login.example.com/authorize?client_id=harbinger&response_type=code"`
+		AuthorizationURL string    `json:"authorization_url" format:"uri" doc:"Where to send the browser: the provider's authorization endpoint, or its SAML single sign-on URL, for this sign-in." example:"https://login.example.com/authorize?client_id=harbinger&response_type=code"`
 		Binding          string    `json:"binding" doc:"Keep it in the browser, in a cookie only the app reads, and send it back with the callback: a secret." example:"Zm9yIHRoZSBkb2NzLCBub3QgYSBiaW5kaW5nIGF0IGFsbA"`
 		ExpiresAt        time.Time `json:"expires_at" doc:"When the sign-in stops working, in UTC: 10 minutes from now." example:"2026-12-08T09:40:00Z"`
 	}
@@ -140,9 +145,10 @@ type ssoSignInOutput struct {
 
 type createSSOCallbackInput struct {
 	Body struct {
-		State   string `json:"state" minLength:"1" maxLength:"128" doc:"The state the provider sent back." example:"c3RhdGUgZm9yIHRoZSBkb2NzLCBub3QgYSByZWFsIG9uZQ"`
-		Code    string `json:"code" minLength:"1" maxLength:"2048" doc:"The authorization code the provider sent back." example:"provider-code"`
-		Binding string `json:"binding" minLength:"1" maxLength:"128" doc:"The binding POST /sso-sign-ins answered, from the browser's cookie." example:"Zm9yIHRoZSBkb2NzLCBub3QgYSBiaW5kaW5nIGF0IGFsbA"`
+		State        string `json:"state" minLength:"1" maxLength:"128" doc:"The state the provider sent back: OpenID Connect's state, or SAML's RelayState." example:"c3RhdGUgZm9yIHRoZSBkb2NzLCBub3QgYSByZWFsIG9uZQ"`
+		Code         string `json:"code,omitempty" required:"false" maxLength:"2048" doc:"OpenID Connect: the authorization code the provider sent back. Give this or saml_response." example:"provider-code"`
+		SAMLResponse string `json:"saml_response,omitempty" required:"false" maxLength:"262144" doc:"SAML: the SAMLResponse the provider posted, base64, as it came. Give this or code." example:"PHNhbWxwOlJlc3BvbnNlIC4uLj4="`
+		Binding      string `json:"binding" minLength:"1" maxLength:"128" doc:"The binding POST /sso-sign-ins answered, from the browser's cookie." example:"Zm9yIHRoZSBkb2NzLCBub3QgYSBiaW5kaW5nIGF0IGFsbA"`
 	}
 }
 
@@ -238,6 +244,8 @@ func (s *Service) createSSOSignIn(ctx context.Context, in *createSSOSignInInput)
 		return nil, huma.Error422UnprocessableEntity("The given data was invalid.", &huma.ErrorDetail{
 			Location: "body", Message: "give one of email, workspace_slug and test_workspace_id"})
 	}
+	state, nonce, verifier, binding := random(), random(), random(), random()
+	req.State = state
 	authz, err := s.workspaces.SSOAuthorization(ctx, req)
 	if errors.Is(err, tenantsclient.ErrNoSSO) {
 		return nil, errNoSSO
@@ -248,7 +256,11 @@ func (s *Service) createSSOSignIn(ctx context.Context, in *createSSOSignInInput)
 	if authz.Failure != nil {
 		return nil, errSSO(authz.Failure)
 	}
-	state, nonce, verifier, binding := random(), random(), random(), random()
+	if authz.Protocol == "saml" {
+		// SAML's response answers its request by the request's ID, kept where OpenID Connect keeps its nonce; it has
+		// no PKCE.
+		nonce, verifier = authz.RequestID, ""
+	}
 	expires := time.Now().Add(SSORequestLifetime)
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		q := store.New(tx)
@@ -261,6 +273,12 @@ func (s *Service) createSSOSignIn(ctx context.Context, in *createSSOSignInInput)
 	})
 	if err != nil {
 		return nil, err
+	}
+	out := &ssoSignInOutput{}
+	out.Body.Binding, out.Body.ExpiresAt = binding, expires.UTC()
+	if authz.Protocol == "saml" {
+		out.Body.AuthorizationURL = authz.RedirectURL
+		return out, nil
 	}
 	u, err := url.Parse(authz.AuthorizationEndpoint)
 	if err != nil {
@@ -275,8 +293,7 @@ func (s *Service) createSSOSignIn(ctx context.Context, in *createSSOSignInInput)
 		query.Set(k, v)
 	}
 	u.RawQuery = query.Encode()
-	out := &ssoSignInOutput{}
-	out.Body.AuthorizationURL, out.Body.Binding, out.Body.ExpiresAt = u.String(), binding, expires.UTC()
+	out.Body.AuthorizationURL = u.String()
 	return out, nil
 }
 
@@ -286,6 +303,10 @@ func (s *Service) createSSOCallback(ctx context.Context, in *createSSOCallbackIn
 	}
 	if err := s.admit(ctx, signInsByClient); err != nil {
 		return nil, err
+	}
+	if (in.Body.Code == "") == (in.Body.SAMLResponse == "") {
+		return nil, huma.Error422UnprocessableEntity("The given data was invalid.", &huma.ErrorDetail{
+			Location: "body", Message: "give one of code and saml_response"})
 	}
 	// Used up whatever happens next: a state answers once.
 	req, err := store.New(s.pool).TakeSSORequest(ctx, hash(in.Body.State))
@@ -306,7 +327,7 @@ func (s *Service) createSSOCallback(ctx context.Context, in *createSSOCallbackIn
 	}
 	proved, err := s.workspaces.SSOExchange(ctx, tenantsclient.SSOExchangeRequest{Workspace: typeid.WorkspaceID(req.WorkspaceID),
 		Connection: typeid.SSOConnectionID(req.ConnectionID), Version: req.SettingsVersion, Test: test, Code: in.Body.Code,
-		CodeVerifier: req.CodeVerifier, Nonce: req.Nonce, RedirectURI: s.redirectURI})
+		CodeVerifier: req.CodeVerifier, SAMLResponse: in.Body.SAMLResponse, Nonce: req.Nonce, RedirectURI: s.redirectURI})
 	if errors.Is(err, tenantsclient.ErrNoSSO) {
 		return nil, huma.Error422UnprocessableEntity("The workspace's single sign-on changed while you were " +
 			"signing in: start again.")
@@ -347,12 +368,27 @@ func (s *Service) createSSOCallback(ctx context.Context, in *createSSOCallbackIn
 	if err := s.link(ctx, user, req, proved); err != nil {
 		return nil, err
 	}
-	if created {
-		// Made on the provider's word, for this workspace: they join it, as anyone at the domain may.
-		s.logSSO(ctx, user, securitylog.SSOAccountCreated, req.WorkspaceID)
-		err := s.workspaces.JoinAtDomain(ctx, tenantsclient.DomainJoin{Workspace: typeid.WorkspaceID(req.WorkspaceID),
-			User: typeid.UserID(user)})
-		if err != nil && !errors.Is(err, tenantsclient.ErrNotJoinable) {
+	if created || (proved.Provisioned && !test) {
+		if created {
+			s.logSSO(ctx, user, securitylog.SSOAccountCreated, req.WorkspaceID)
+		}
+		if proved.Provisioned && !test {
+			// Provisioned by the workspace's directory sync, and linked to no account until now: this one is theirs,
+			// and a member. Gone from the directory meanwhile, they're signed in all the same, a member of nothing new.
+			err = s.workspaces.SSOProvisioned(ctx, tenantsclient.SSOProvision{
+				Workspace: typeid.WorkspaceID(req.WorkspaceID), User: typeid.UserID(user), Email: proved.Email})
+			if errors.Is(err, tenantsclient.ErrNoSSO) {
+				err = nil
+			}
+		} else {
+			// Made on the provider's word, for this workspace: they join it, as anyone at the domain may.
+			err = s.workspaces.JoinAtDomain(ctx, tenantsclient.DomainJoin{Workspace: typeid.WorkspaceID(req.WorkspaceID),
+				User: typeid.UserID(user)})
+			if errors.Is(err, tenantsclient.ErrNotJoinable) {
+				err = nil
+			}
+		}
+		if err != nil {
 			return nil, err
 		}
 	}
@@ -409,6 +445,11 @@ func (s *Service) ssoPerson(ctx context.Context, req store.TakeSSORequestRow, pr
 	case !proved.AtVerifiedDomain:
 		return user, false, "Single sign-on didn't work (domain): the address the provider signed in isn't at one " +
 			"of the workspace's verified domains.", nil
+	case user == uuid.Nil() && proved.Provisioned && req.TesterID == nil:
+		// The workspace's directory provisioned them, and its provider has just proven the address: their account
+		// is made on its word.
+		user, err = s.provisionAccount(ctx, proved)
+		return user, err == nil, "", err
 	case user == uuid.Nil() && (!proved.JoiningEnabled || req.TesterID != nil):
 		return user, false, "Single sign-on didn't work (account): there's no Harbinger account with the address " +
 			"the provider signed in. Sign up, or ask to be invited, first.", nil
@@ -434,6 +475,25 @@ func (s *Service) signUpOnProvidersWord(ctx context.Context, email string) (user
 		return uuid.Nil(), false, err
 	}
 	return user, true, nil
+}
+
+// provisionAccount makes the account for someone the workspace's directory sync provisioned, signing in through its
+// single sign-on for the first time: the address the provider proved is their primary, proven, and their name is the
+// one the directory gave, when it gave one.
+func (s *Service) provisionAccount(ctx context.Context, proved tenantsclient.SSOExchange) (uuid.UUID, error) {
+	var user uuid.UUID
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) (err error) {
+		q := store.New(tx)
+		if user, err = signUp(ctx, q, strings.ToLower(strings.TrimSpace(proved.Email))); err != nil {
+			return err
+		}
+		name := strings.TrimSpace(proved.Name)
+		if name == "" || utf8.RuneCountInString(name) > 100 {
+			return nil
+		}
+		return q.SetUserName(ctx, store.SetUserNameParams{ID: user, Name: &name})
+	})
+	return user, err
 }
 
 // link records that the provider's identity is user's, through this workspace's single sign-on.

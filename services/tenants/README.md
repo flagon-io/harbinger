@@ -34,15 +34,22 @@ tenant-owned: a workspace is the thing the others are owned by, and its ID is th
   (`/workspace-joins`), found through their own addresses' domains alone (`app.join_domains`); identity joins an
   account single sign-on made through the internal `/domain-joins` endpoint
   ([Joining](../../docs/engineering/single-sign-on.md#joining-at-a-verified-domain)).
-- **Each workspace's single sign-on** (`sso.go`, `oidc.go`, `ssokeys.go`, `sso_connections`, `sso_recovery_codes`):
-  its connection to an identity provider by OpenID Connect, which takes a verified domain, proving itself by a client
-  secret or by a key of its own (`private_key_jwt`, its public half at `/sso-connections/{id}/keys`), either sealed
-  with `internal/secretbox` (`ENCRYPTION_KEY`), re-sealed under a new key by the workspace's weekly job (`reseal.go`,
-  [Secrets at rest](../../docs/engineering/secrets.md)), and never answered; tested by an owner before it can be required
-  (`workspaces.sso_required`), and owners' recovery codes, kept as hashes. Identity proves the person through the
-  internal `/sso-authorizations` and `/sso-exchanges` endpoints: tenants fetches the provider's discovery document and
-  keys, exchanges the code with the secret or the key, which never leave it, and checks the ID token
+- **Each workspace's single sign-on** (`sso.go`, `oidc.go`, `saml.go`, `ssokeys.go`, `sso_connections`,
+  `sso_recovery_codes`, `sso_assertions`): its connection to an identity provider by OpenID Connect or SAML 2.0, which
+  takes a verified domain. By OpenID Connect it proves itself by a client secret or by a key of its own
+  (`private_key_jwt`, its public half at `/sso-connections/{id}/keys`), either sealed with `internal/secretbox`
+  (`ENCRYPTION_KEY`), re-sealed under a new key by the workspace's weekly job (`reseal.go`,
+  [Secrets at rest](../../docs/engineering/secrets.md)), and never answered. It's tested by an owner before it can be
+  required (`workspaces.sso_required`), and owners' recovery codes are kept as hashes. Identity proves the person
+  through the internal `/sso-authorizations` and `/sso-exchanges` endpoints: tenants fetches the provider's discovery
+  document and keys, exchanges the code with the secret or the key, which never leave it, and checks the ID token; or
+  checks a SAML response against the certificates its owners entered, taking each assertion once
   ([Single sign-on](../../docs/engineering/single-sign-on.md#single-sign-on)).
+- **Each workspace's directory sync** (`scim.go`, `scim_tokens`, `scim_users`): the SCIM 2.0 endpoint its identity
+  provider provisions and deprovisions members at, with the `hbd_` tokens its owners make, kept as hashes; a
+  provisioned person with an account is a member at once, one without at their first single sign-on, which identity
+  reports through the internal `/sso-provisions` endpoint
+  ([Directory sync](../../docs/engineering/single-sign-on.md#directory-sync)).
 - **Each workspace's own access tokens** (`access_tokens.go`, `workspace_access_tokens`): `hbw_` tokens its owners and
   admins make, acting as the workspace itself with no person, in it alone. The edge proves one through the internal
   `/authenticate` endpoint, by its hash, which the table's policy lets a transaction holding the token see, and nothing

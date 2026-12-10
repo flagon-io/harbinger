@@ -11,8 +11,8 @@ reviewed: 2026-12-10
 A workspace that proves it owns a domain can do more for the people at it: invite them freely, and, with single
 sign-on, have them sign in through the business's own identity provider. Both are free on every plan
 ([Pricing](../product/pricing.md)). Verified domains are built, and checked again every day; so are joining at one
-and single sign-on by OpenID Connect, as this page describes. What's left of it, SAML and directory sync, is
-[open work](open-work.md#saml-and-directory-sync).
+and single sign-on by OpenID Connect and SAML, with directory sync, as this page describes. What's left of it is
+[open work](open-work.md#single-sign-on).
 
 Both are the `tenants` service's ([`services/tenants`](../../services/tenants/README.md)), beside the workspace they
 belong to. Single sign-on also needs identity, which proves who a person is: [the sign-in](#signing-in) says which
@@ -133,9 +133,9 @@ the domain's other events. Turning it off removes nobody who joined.
 
 ## Single sign-on
 
-A workspace connects its identity provider by OpenID Connect; people at its verified domains sign in through it; and
-its owners may require it, having tested it first. SAML and directory sync (SCIM) come after, on the same model:
-[open work](open-work.md#saml-and-directory-sync).
+A workspace connects its identity provider by OpenID Connect or SAML 2.0; people at its verified domains sign in
+through it; and its owners may require it, having tested it first. Its provider may also provision and deprovision its
+members by SCIM 2.0 ([directory sync](#directory-sync)). All of it is free on every plan.
 
 ### The connection
 
@@ -143,15 +143,17 @@ One per workspace, tenants' (`tenants.sso_connections`, tenant-owned, row-level 
 `/workspaces/{workspaceId}/sso-connection`: its owners and admins see it, its owners change it. Saving one takes a
 verified domain.
 
-| Field                    | What                                                                                                                 |
-| ------------------------ | -------------------------------------------------------------------------------------------------------------------- |
-| `issuer`                 | The provider's issuer URL, `https` only. Its discovery document (`/.well-known/openid-configuration`) says the rest. |
-| `client_id`              | The client the provider registered for Harbinger.                                                                    |
-| `client_authentication`  | How the client proves itself at the token endpoint: `client_secret` (the default) or `private_key_jwt`.              |
-| `client_secret`          | Its secret, for `client_secret`, encrypted at rest ([below](#the-client-secret)); write-only, never answered.        |
-| `jwks_uri`               | For `private_key_jwt`, where its public key is published, to register at the provider ([below](#the-clients-key)).   |
-| `tested_at`, `tested_by` | When an owner last signed in through it successfully, with these settings. Changing any of them clears it.           |
-| `required`               | Whether members must sign in through it, kept on the workspace (`sso_required`), so every membership answer has it.  |
+| Field                    | What                                                                                                                    |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
+| `protocol`               | `oidc` or `saml`. Switching keeps nothing of the other's settings.                                                      |
+| `issuer`                 | OpenID Connect: the provider's issuer URL, `https` only; its discovery document says the rest. SAML: its entity ID.     |
+| `client_id`              | OpenID Connect: the client the provider registered for Harbinger. Null for SAML.                                        |
+| `client_authentication`  | OpenID Connect: how the client proves itself at the token endpoint, `client_secret` (the default) or `private_key_jwt`. |
+| `client_secret`          | Its secret, for `client_secret`, encrypted at rest ([below](#the-client-secret)); write-only, never answered.           |
+| `jwks_uri`               | For `private_key_jwt`, where its public key is published, to register at the provider ([below](#the-clients-key)).      |
+| `saml`                   | SAML: the provider's single sign-on URL (`https`), its signing certificates (PEM, up to three), when the first expires. |
+| `tested_at`, `tested_by` | When an owner last signed in through it successfully, with these settings. Changing any of them clears it.              |
+| `required`               | Whether members must sign in through it, kept on the workspace (`sso_required`), so every membership answer has it.     |
 
 The redirect URI is the install's own, one for every workspace (`<APP_PUBLIC_URL>/sso/callback`), shown on the page to
 register at the provider. The discovery document and the provider's keys are fetched through
@@ -222,13 +224,66 @@ Identity proves the person; tenants keeps the workspace's setting, and holds the
    - Otherwise the address must be one of an account's verified addresses: that account is linked
      (`identity.external_identities`: user, connection, issuer, subject; one account per subject).
    - **Accounts on the provider's word.** An address with no account gets one, its address verified by the provider's
-     word, only when the workspace lets people at that domain [join](#joining-at-a-verified-domain): tenants says so
-     with the exchange (`joining_enabled`, for the address's domain). The account is linked, `account.sso.created` is
-     in its log, and it joins the workspace as a member, as joining does. With joining off it's refused, as before:
-     a workspace that hasn't opened its domain decides who comes in by invitation. A test never makes one.
+     word, only when the workspace's [directory sync](#directory-sync) provisioned it, with the name the directory
+     sent, which tenants then makes a member; or when the workspace lets people at that domain
+     [join](#joining-at-a-verified-domain): tenants says so with the exchange (`joining_enabled`, for the address's
+     domain). The account is linked, `account.sso.created` is in its log, and it joins the workspace as a member, as
+     joining does. Otherwise it's refused, as before: a workspace that hasn't opened its domain decides who comes in
+     by invitation or by its directory. A test never makes one.
 5. **The session.** Identity starts a session as any sign-in does, recording how: `method` `sso`, and the workspace
    whose connection it came through (`identity.sessions`' `sign_in_workspace_id`). Its `auth.Principal` carries both, so
    the edge can ask.
+
+### SAML
+
+The same steps, by SAML 2.0's web browser profile, SP-initiated
+([`services/tenants/saml.go`](../../services/tenants/saml.go)):
+
+- **Each workspace is a service provider.** Its entity ID, and its assertion consumer service, is
+  `<APP_PUBLIC_URL>/sso/saml/<workspace ID>`, shown on the page to register at the provider, so an assertion made for
+  one workspace is never another's audience, nor addressed to it.
+- **The request** goes by the HTTP-Redirect binding, unsigned, its `RelayState` the sign-in's `state`. Its ID is kept
+  as the sign-in's nonce: the response must answer it, so a response the provider starts on its own isn't taken.
+- **The response** comes back by the HTTP-POST binding. That post is cross-site, so the browser sends no `Lax` cookie
+  with it: the app's ACS route answers a page that posts the same fields on to `/sso/saml/finish`, same-origin, where
+  the binding cookie arrives, and that finishes as `/sso/callback` does, with `saml_response` for `code`.
+- **Its checks**, tenants', after a maintained library has parsed it and verified its XML signatures against the
+  certificates the owners entered, never one the response carries:
+  - the assertion signed itself (a signature on the response alone isn't enough), by a certificate that hasn't expired;
+  - exactly one assertion, unencrypted;
+  - issued by the connection's entity ID; a success; `InResponseTo` this sign-in's request, in the response and its
+    subject confirmation;
+  - `Destination` and `Recipient` the workspace's ACS, its audience restriction the workspace's entity ID;
+  - current: `NotBefore`, `NotOnOrAfter` and `IssueInstant`, a minute's leeway;
+  - never seen before: each assertion's ID is kept until it expires (`tenants.sso_assertions`), and taken once.
+- **The address** comes from an email attribute, or a NameID in the `emailAddress` format. SAML has no
+  `email_verified`, so the address counts as the provider's word, which the verified-domain check bounds as it does
+  for OpenID Connect: only an address at one of the workspace's verified domains signs anyone in.
+
+### Directory sync
+
+A workspace's identity provider provisions and deprovisions its members by SCIM 2.0 (RFC 7643 and 7644), at
+`<API_PUBLIC_URL>/workspaces/<workspace ID>/scim/v2` ([`services/tenants/scim.go`](../../services/tenants/scim.go)),
+its Users resource served by a maintained library.
+
+- **Tokens.** Its owners make up to five directory sync tokens (`hbd_`, at `/workspaces/{workspaceId}/scim-tokens`,
+  with a recent sign-in), each shown once and kept only as a hash. A token works at its workspace's endpoint alone: any
+  other, or a revoked one, is 401.
+- **Users.** A provisioned person (`tenants.scim_users`) has a `userName` and an address, which must be at one of the
+  workspace's verified domains. While active, they're a member: at once if they have an account, else at their first
+  single sign-on, which makes their account. Deactivated or deleted, their membership goes, as removing a member does,
+  except the last owner's (409). Members added by hand are left alone.
+- **Groups** aren't served: teams wait on them ([what teams wait for](open-work.md#what-teams-wait-for)).
+
+### Conformance
+
+No conformance suite for either protocol runs in CI unattended, so the standards' requirements and the published
+attacks run as vectors: a test provider in Go ([`services/tenants/samltest`](../../services/tenants/samltest)) builds
+and signs responses as a provider does, and the tests check each refusal (signature wrapping, comment injection, a
+response-only signature, another key, an expired certificate, another workspace's audience, recipient or destination,
+another request, an expired or replayed assertion). The SCIM tests send RFC 7644's requests (create, filter by
+`userName`, PATCH with and without a path, PUT, DELETE), as providers send them. Both run against real Postgres, with
+two workspaces.
 
 ### Requiring it
 
@@ -264,7 +319,8 @@ New codes take a recent sign-in, and replace the old ones. Admins and members ha
 ### The security log
 
 `workspace.sso.connection_saved`, `.connection_tested`, `.connection_removed`, `.required`, `.unrequired`,
-`.recovery_codes_generated` and `.recovery_code_used`, in the workspace's log; a person's single sign-on sign-in
+`.recovery_codes_generated` and `.recovery_code_used`, and directory sync's `workspace.scim.token_created`,
+`.token_revoked`, `.member_added` and `.member_removed`, in the workspace's log; a person's single sign-on sign-in
 (`account.sso.signed_in`), its refusals (`.refused`) and an account it made (`.created`), in theirs.
 
 ### Decided
@@ -310,12 +366,15 @@ bot and rate-limit controls in front of every sign-in page, as it does for ours.
 
 A workspace with a verified domain may claim the accounts at it and govern them, after the managed-users pattern: the
 accounts are created and removed by its identity provider, sign in only through it, and the workspace's owners decide
-what else they may do, such as joining other workspaces.
+what else they may do, such as joining other workspaces. Directory sync already creates the accounts and moves the
+memberships; claiming the accounts themselves, so they sign in only through the provider and their owners govern the
+rest, is [open work](open-work.md#managed-accounts).
 
 ### Protocols, by maintained libraries
 
-OpenID Connect, SAML and SCIM go through maintained libraries, each checked against its conformance suite in CI; the
-checks above and the decisions about who may sign in stay ours. OpenID Certification is the goal.
+OpenID Connect, SAML and SCIM go through maintained libraries, each checked in CI against the standard's vectors
+([conformance](#conformance)); the checks above and the decisions about who may sign in stay ours. OpenID
+Certification is the goal.
 
 ### Passkeys and step-up
 

@@ -54,6 +54,9 @@ const (
 	CodePrefix = "hbc_"
 	// ClientSecretPrefix begins every registered app's client secret (hbk: Harbinger key): never a bearer.
 	ClientSecretPrefix = "hbk_"
+	// DirectoryTokenPrefix begins every directory sync token (hbd: Harbinger directory), which a workspace's identity
+	// provider sends to its SCIM endpoint alone: never a bearer at the API's edge.
+	DirectoryTokenPrefix = "hbd_"
 )
 
 // Bearers are the prefixes of the checksummed secrets sent as bearers, by their kinds: one with such a prefix that

@@ -312,7 +312,7 @@ func TestSingleSignOn(t *testing.T) {
 		t.Fatalf("saving: %d %s", rec.Code, rec.Body)
 	}
 	decodeJSON(t, rec, &conn)
-	if conn.Issuer != idp.issuer || conn.ClientID != idp.clientID || conn.RedirectURI != redirect ||
+	if conn.Issuer != idp.issuer || (conn.ClientID == nil || *conn.ClientID != idp.clientID) || conn.RedirectURI != redirect ||
 		conn.TestedAt != nil || conn.Required {
 		t.Fatalf("saved: %+v", conn)
 	}
@@ -631,7 +631,7 @@ func TestSingleSignOn(t *testing.T) {
 		t.Fatalf("saving again: %d %s", rec.Code, rec.Body)
 	}
 	decodeJSON(t, rec, &conn)
-	if conn.Pending == nil || conn.Pending.ClientID != "another-client" || conn.ClientID != idp.clientID ||
+	if conn.Pending == nil || conn.Pending.ClientID == nil || *conn.Pending.ClientID != "another-client" || (conn.ClientID == nil || *conn.ClientID != idp.clientID) ||
 		conn.TestedAt == nil || !conn.Required {
 		t.Errorf("saved on a required connection: %+v", conn)
 	}
