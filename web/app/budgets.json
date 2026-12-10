@@ -2,10 +2,12 @@
   "firstLoadJsGzipKb": {
     "/[workspace]": 275,
     "/[workspace]/[...missing]": 275,
+    "/[workspace]/domains": 290,
     "/[workspace]/members": 285,
     "/[workspace]/members/invitations": 290,
     "/[workspace]/settings": 295,
     "/[workspace]/settings/billing": 290,
+    "/[workspace]/sso": 285,
     "/_not-found": 190,
     "/invitations/[invitationId]": 285,
     "/login": 210,

@@ -95,6 +95,15 @@ export type Invitation = {
   expires_at: string;
 };
 
+/** A domain a workspace has added, and the DNS record that proves it: verified once the record was found. */
+export type Domain = {
+  id: string;
+  domain: string;
+  verified_at: string | null;
+  record: { type: "TXT"; name: string; value: string };
+  created_at: string;
+};
+
 /** An invitation as the person it's for sees it: to what, as what, from whom, until when. */
 export type MyInvitation = {
   id: string;

@@ -134,6 +134,10 @@ test("roles have what the API gives them: owners everything, admins people and t
   assert.equal(can("admin", "rename"), true);
   assert.equal(can("admin", "administer"), false);
   assert.equal(can("member", "manageMembers"), false);
+  assert.equal(can("owner", "manageDomains"), true);
+  assert.equal(can("admin", "seeDomains"), true);
+  assert.equal(can("admin", "manageDomains"), false);
+  assert.equal(can("member", "seeDomains"), false);
   assert.equal(can("constructor", "rename"), false);
 });
 

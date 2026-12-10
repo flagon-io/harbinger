@@ -1,0 +1,145 @@
+import { GlobeIcon } from "lucide-react";
+import type { Metadata } from "next";
+
+import { CopyButton } from "@harbinger/ui/components/copy-button";
+import { LocalTime } from "@harbinger/ui/components/local-time";
+import { SettingsSection } from "@harbinger/ui/components/settings-section";
+import { Badge } from "@harbinger/ui/components/ui/badge";
+import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@harbinger/ui/components/ui/empty";
+
+import { ListRow, Pager, SettingsList } from "@/app/(account)/settings/_settings/list-row";
+import { LoadError } from "@/app/(account)/settings/_settings/load-error";
+import { api, type Domain, toSignIn, workspaceBySlug } from "@/lib/api";
+import { hostWithinDomain, isVerified } from "@/lib/domains";
+import { signedOut } from "@/lib/result";
+import { cursorOf, listPath } from "@/lib/when";
+import { can } from "@/lib/workspaces";
+
+import { AddDomainDialog } from "./add-domain-dialog";
+import { DomainActions } from "./domain-actions";
+import { DomainsHeader, domainsSection } from "./domains-header";
+
+export const metadata: Metadata = { title: "Verified domains" };
+
+// The workspace's domains (GET /workspaces/{id}/domains), by name, for its owners and admins: each verified, or the
+// TXT record to publish before it can be. Owners add, verify and remove them; admins see them, since they invite
+// people at them. Anyone else is told who handles them. The layout has already turned away anyone not in the workspace.
+export default async function DomainsPage({ params, searchParams }: PageProps<"/[workspace]/domains">) {
+  const [{ workspace: slug }, { cursor }] = await Promise.all([params, searchParams]);
+  const workspace = await workspaceBySlug(slug);
+  if (!workspace.ok) {
+    return null;
+  }
+  const { id, name, role } = workspace.data;
+  if (!can(role, "seeDomains")) {
+    return (
+      <>
+        <DomainsHeader name={name} />
+        <Empty className="flex-none border">
+          <EmptyHeader>
+            <EmptyTitle>Only owners verify domains</EmptyTitle>
+            <EmptyDescription>To add one, ask an owner: they&apos;re listed under Members.</EmptyDescription>
+          </EmptyHeader>
+        </Empty>
+      </>
+    );
+  }
+  const manage = can(role, "manageDomains");
+  const res = await api<Domain[]>("GET", listPath(`/workspaces/${id}/domains`, cursor));
+  if (signedOut(res)) {
+    return toSignIn();
+  }
+  const page = typeof cursor === "string" ? cursor : undefined;
+  const next = res.ok ? cursorOf(res.next) : undefined;
+  return (
+    <>
+      <DomainsHeader name={name} />
+      {res.ok ? (
+        <SettingsSection {...domainsSection} action={manage && <AddDomainDialog workspaceId={id} />}>
+          {res.data.length === 0 && !page && !next ? (
+            <Empty className="border">
+              <EmptyHeader>
+                <EmptyTitle>No domains yet</EmptyTitle>
+                <EmptyDescription>
+                  {manage
+                    ? "Add the domain your team's addresses are at, then publish its record to verify it."
+                    : "Only owners add domains: ask one of them."}
+                </EmptyDescription>
+              </EmptyHeader>
+            </Empty>
+          ) : (
+            <SettingsList label="Domains">
+              {res.data.map((d) => (
+                <DomainRow key={d.id} workspaceId={id} domain={d} manage={manage} />
+              ))}
+            </SettingsList>
+          )}
+          <Pager base={`/${slug}/domains`} cursor={page} next={next} />
+        </SettingsSection>
+      ) : (
+        <LoadError title="The domains can't be loaded just now" requestId={res.requestId} />
+      )}
+    </>
+  );
+}
+
+function DomainRow({ workspaceId, domain: d, manage }: { workspaceId: string; domain: Domain; manage: boolean }) {
+  const titleId = `domain-${d.id}`;
+  const verified = isVerified(d);
+  return (
+    <ListRow
+      icon={<GlobeIcon />}
+      title={
+        <>
+          <span id={titleId} className="min-w-0 break-all">
+            {d.domain}
+          </span>
+          {verified ? (
+            <Badge>Verified</Badge>
+          ) : (
+            <Badge variant="outline" className="text-muted-foreground">
+              Unverified
+            </Badge>
+          )}
+        </>
+      }
+      description={
+        verified && d.verified_at ? (
+          <>
+            Verified <LocalTime value={d.verified_at} /> · keep its TXT record published
+          </>
+        ) : (
+          <>
+            Added <LocalTime value={d.created_at} />. Publish this TXT record at its DNS, then verify it:
+          </>
+        )
+      }
+      warning={!verified && <RecordFacts domain={d} />}
+      actions={manage && <DomainActions workspaceId={workspaceId} domain={d} titleId={titleId} />}
+    />
+  );
+}
+
+// The record to publish, each part with its copy button: the name as most DNS providers ask for it (within the
+// domain's zone), the whole name for those that want it, and the value.
+function RecordFacts({ domain: d }: { domain: Domain }) {
+  const facts = [
+    { term: "Type", value: d.record.type },
+    { term: "Name", value: hostWithinDomain(d.record.name, d.domain), copy: `Copy the name of ${d.domain}'s record` },
+    { term: "Or in full", value: d.record.name, copy: `Copy the full name of ${d.domain}'s record` },
+    { term: "Value", value: d.record.value, copy: `Copy the value of ${d.domain}'s record` },
+  ];
+  return (
+    <dl className="mt-2 grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-4 gap-y-1 text-sm">
+      {facts.map((f) => (
+        <div key={f.term} className="contents">
+          <dt className="text-muted-foreground">{f.term}</dt>
+          <dd className="flex min-w-0 items-center gap-1">
+            <code className="min-w-0 font-mono break-all">{f.value}</code>
+            {f.copy && <CopyButton value={f.value} label={f.copy} variant="ghost" size="icon-xs" />}
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
+}

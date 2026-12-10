@@ -21,6 +21,10 @@ tenant-owned: a workspace is the thing the others are owned by, and its ID is th
   through the internal `/plans` endpoint. Deleting a workspace tells billing first, through its client
   (`services/billing/client`), so nothing of it is billed again ([Billing and
   entitlements](../../docs/engineering/billing.md)).
+- **Its verified domains** (`domains.go`): owners add a domain, publish its TXT record and verify it, looked up through
+  a resolver (DNS, or a fake in tests). One workspace at a time verifies a domain (`claimed_domains`, global, kept in
+  step by a trigger), and addresses at a verified domain are invited without the 5-a-day limit on an address
+  ([Verified domains and single sign-on](../../docs/engineering/single-sign-on.md)).
 - **Who people are** it asks identity, through identity's client (`services/identity/client`), over HTTP: never its
   tables or its Go package.
 - **What changes** it records to the security log (`internal/securitylog`, through `log.go`), in each change's own

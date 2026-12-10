@@ -102,6 +102,33 @@ func (q *Queries) ChargeInvitationLimit(ctx context.Context, arg ChargeInvitatio
 	return full_at, err
 }
 
+const createDomain = `-- name: CreateDomain :one
+
+INSERT INTO tenants.domains (domain, token) VALUES ($1, $2)
+RETURNING id, tenant_id, domain, token, created_at, verified_at
+`
+
+type CreateDomainParams struct {
+	Domain string
+	Token  string
+}
+
+// Verified domains (domains.go).
+// Into the transaction's workspace, unverified, with the token its TXT record must hold.
+func (q *Queries) CreateDomain(ctx context.Context, arg CreateDomainParams) (TenantsDomain, error) {
+	row := q.db.QueryRow(ctx, createDomain, arg.Domain, arg.Token)
+	var i TenantsDomain
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.Domain,
+		&i.Token,
+		&i.CreatedAt,
+		&i.VerifiedAt,
+	)
+	return i, err
+}
+
 const createInvitation = `-- name: CreateInvitation :one
 INSERT INTO tenants.invitations (email, user_id, role, invited_by)
 VALUES ($1, $2, $3, $4)
@@ -193,6 +220,19 @@ func (q *Queries) CurrentWorkspace(ctx context.Context) (TenantsWorkspace, error
 	return i, err
 }
 
+const deleteDomain = `-- name: DeleteDomain :execrows
+DELETE FROM tenants.domains WHERE tenant_id = tenants.current_tenant() AND id = $1
+`
+
+// Gone from the transaction's workspace, and, if it was verified, free for another to verify.
+func (q *Queries) DeleteDomain(ctx context.Context, id uuid.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteDomain, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const deleteInvitation = `-- name: DeleteInvitation :execrows
 DELETE FROM tenants.invitations WHERE id = $1
 `
@@ -227,6 +267,91 @@ func (q *Queries) DeleteWorkspace(ctx context.Context) (int64, error) {
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const domain = `-- name: Domain :one
+SELECT id, tenant_id, domain, token, created_at, verified_at FROM tenants.domains WHERE tenant_id = tenants.current_tenant() AND id = $1
+FOR UPDATE
+`
+
+// One of the transaction's workspace's domains, locked until the transaction ends.
+func (q *Queries) Domain(ctx context.Context, id uuid.UUID) (TenantsDomain, error) {
+	row := q.db.QueryRow(ctx, domain, id)
+	var i TenantsDomain
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.Domain,
+		&i.Token,
+		&i.CreatedAt,
+		&i.VerifiedAt,
+	)
+	return i, err
+}
+
+const domainCount = `-- name: DomainCount :one
+SELECT count(*) FROM tenants.domains WHERE tenant_id = tenants.current_tenant()
+`
+
+// How many domains the transaction's workspace has, verified or not.
+func (q *Queries) DomainCount(ctx context.Context) (int64, error) {
+	row := q.db.QueryRow(ctx, domainCount)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const domainVerified = `-- name: DomainVerified :one
+SELECT EXISTS (SELECT 1 FROM tenants.domains
+               WHERE tenant_id = tenants.current_tenant() AND domain = $1 AND verified_at IS NOT NULL)
+`
+
+// Whether the transaction's workspace has verified this domain.
+func (q *Queries) DomainVerified(ctx context.Context, domain string) (bool, error) {
+	row := q.db.QueryRow(ctx, domainVerified, domain)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
+const domains = `-- name: Domains :many
+SELECT id, tenant_id, domain, token, created_at, verified_at FROM tenants.domains
+WHERE tenant_id = tenants.current_tenant() AND ($1::text IS NULL OR domain > $1::text)
+ORDER BY domain
+LIMIT $2
+`
+
+type DomainsParams struct {
+	After    *string
+	RowLimit int32
+}
+
+// The transaction's workspace's domains, by name, a page at a time: those after the cursor's (keyset pagination).
+func (q *Queries) Domains(ctx context.Context, arg DomainsParams) ([]TenantsDomain, error) {
+	rows, err := q.db.Query(ctx, domains, arg.After, arg.RowLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []TenantsDomain
+	for rows.Next() {
+		var i TenantsDomain
+		if err := rows.Scan(
+			&i.ID,
+			&i.TenantID,
+			&i.Domain,
+			&i.Token,
+			&i.CreatedAt,
+			&i.VerifiedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const forgetOldSlugs = `-- name: ForgetOldSlugs :exec
@@ -467,6 +592,16 @@ type LeaveWorkspacesExceptParams struct {
 // A person out of every workspace but those kept: run as that person (database.AsUser), whose memberships they are.
 func (q *Queries) LeaveWorkspacesExcept(ctx context.Context, arg LeaveWorkspacesExceptParams) error {
 	_, err := q.db.Exec(ctx, leaveWorkspacesExcept, arg.UserID, arg.Keep)
+	return err
+}
+
+const lockDomains = `-- name: LockDomains :exec
+SELECT pg_advisory_xact_lock(hashtextextended('tenants.domains:' || current_setting('app.tenant_id'), 0))
+`
+
+// Holds the transaction's workspace's domains until it ends: adding one counts them first, so two at once take turns.
+func (q *Queries) LockDomains(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, lockDomains)
 	return err
 }
 
@@ -935,6 +1070,27 @@ func (q *Queries) UpdateWorkspace(ctx context.Context, arg UpdateWorkspaceParams
 		&i.Plan,
 		&i.PlanStatus,
 		&i.Complimentary,
+	)
+	return i, err
+}
+
+const verifyDomain = `-- name: VerifyDomain :one
+UPDATE tenants.domains SET verified_at = now()
+WHERE tenant_id = tenants.current_tenant() AND id = $1
+RETURNING id, tenant_id, domain, token, created_at, verified_at
+`
+
+// Its record was found: verified, and so claimed from every other workspace (claimed_domains, by its trigger).
+func (q *Queries) VerifyDomain(ctx context.Context, id uuid.UUID) (TenantsDomain, error) {
+	row := q.db.QueryRow(ctx, verifyDomain, id)
+	var i TenantsDomain
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.Domain,
+		&i.Token,
+		&i.CreatedAt,
+		&i.VerifiedAt,
 	)
 	return i, err
 }

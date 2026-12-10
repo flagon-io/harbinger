@@ -253,3 +253,45 @@ DELETE FROM tenants.workspaces WHERE id = tenants.current_tenant();
 -- name: CurrentWorkspace :one
 -- The transaction's workspace.
 SELECT * FROM tenants.workspaces WHERE id = tenants.current_tenant();
+
+-- Verified domains (domains.go).
+
+-- name: CreateDomain :one
+-- Into the transaction's workspace, unverified, with the token its TXT record must hold.
+INSERT INTO tenants.domains (domain, token) VALUES (@domain, @token)
+RETURNING *;
+
+-- name: Domains :many
+-- The transaction's workspace's domains, by name, a page at a time: those after the cursor's (keyset pagination).
+SELECT * FROM tenants.domains
+WHERE tenant_id = tenants.current_tenant() AND (sqlc.narg(after)::text IS NULL OR domain > sqlc.narg(after)::text)
+ORDER BY domain
+LIMIT @row_limit;
+
+-- name: LockDomains :exec
+-- Holds the transaction's workspace's domains until it ends: adding one counts them first, so two at once take turns.
+SELECT pg_advisory_xact_lock(hashtextextended('tenants.domains:' || current_setting('app.tenant_id'), 0));
+
+-- name: DomainCount :one
+-- How many domains the transaction's workspace has, verified or not.
+SELECT count(*) FROM tenants.domains WHERE tenant_id = tenants.current_tenant();
+
+-- name: Domain :one
+-- One of the transaction's workspace's domains, locked until the transaction ends.
+SELECT * FROM tenants.domains WHERE tenant_id = tenants.current_tenant() AND id = @id
+FOR UPDATE;
+
+-- name: VerifyDomain :one
+-- Its record was found: verified, and so claimed from every other workspace (claimed_domains, by its trigger).
+UPDATE tenants.domains SET verified_at = now()
+WHERE tenant_id = tenants.current_tenant() AND id = @id
+RETURNING *;
+
+-- name: DeleteDomain :execrows
+-- Gone from the transaction's workspace, and, if it was verified, free for another to verify.
+DELETE FROM tenants.domains WHERE tenant_id = tenants.current_tenant() AND id = @id;
+
+-- name: DomainVerified :one
+-- Whether the transaction's workspace has verified this domain.
+SELECT EXISTS (SELECT 1 FROM tenants.domains
+               WHERE tenant_id = tenants.current_tenant() AND domain = @domain AND verified_at IS NOT NULL);

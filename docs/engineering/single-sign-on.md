@@ -1,0 +1,184 @@
+---
+title: Verified domains and single sign-on
+description: >-
+  How a workspace proves it owns a domain, what that unlocks, and the design for single sign-on by OpenID Connect
+  built on it: the flow, requiring it, testing before requiring, and recovery.
+kind: explanation
+owner: "@syntaqx"
+reviewed: 2026-12-09
+---
+
+A workspace that proves it owns a domain can do more for the people at it: invite them freely now, and, with single
+sign-on, have them sign in through the business's own identity provider. Both are free on every plan
+([Pricing](../product/pricing.md)). Verified domains are built; single sign-on is designed here, and waits on the
+decisions at the end of this page.
+
+Both are the `tenants` service's ([`services/tenants`](../../services/tenants/README.md)), beside the workspace they
+belong to. Single sign-on also needs identity, which proves who a person is: [the sign-in](#signing-in) says which
+service does what.
+
+## Verified domains
+
+An owner adds a domain, publishes the TXT record they're given at the domain's DNS, and verifies it. The domain is then
+the workspace's, until it's removed.
+
+- **Adding** (`POST /workspaces/{workspaceId}/domains`) keeps the domain as DNS compares it: lowercase ASCII, without a
+  trailing dot, an internationalized one in its `xn--` form. An IP address, a single label or a malformed name is 422.
+  A workspace has up to 100 domains. It answers with the record to publish:
+
+  | Type  | Name                            | Value                                         |
+  | ----- | ------------------------------- | --------------------------------------------- |
+  | `TXT` | `_harbinger-challenge.<domain>` | 32 random characters, this workspace's alone. |
+
+  Any number of workspaces may add the same domain, each with a value of its own, so publishing one workspace's value
+  proves nothing for another.
+
+- **Verifying** (`POST .../domains/{domainId}/verifications`) looks the record up, through a small resolver interface
+  (`tenants.Resolver`: DNS as the host resolves in production, a fake in tests), within 5 seconds, holding no
+  transaction open while it waits. The value found anywhere among the name's TXT records verifies it. Not there is 422,
+  saying DNS can take a while; DNS not answering is 503. A verified domain answers as it is.
+- **One workspace at a time.** A domain verified by one workspace can't be verified by another: 409, saying it's
+  verified elsewhere and has to be removed there first. The check is Postgres's, not the code's: `tenants.domains` is
+  each workspace's, under forced row-level security, and `tenants.claimed_domains` is global, one row per verified
+  domain, holding only the domain, never whose it is (as `tenants.held_slugs` holds only a slug). A trigger on
+  `domains` keeps the two in step, so no path can verify a domain without claiming it, or remove a verified one, or
+  delete its workspace, and leave it claimed. The 409 is only said once the caller's own record is found, so learning
+  that a domain is verified elsewhere takes control of its DNS.
+- **Removing** (`DELETE .../domains/{domainId}`) frees a verified domain for another workspace at once. Deleting the
+  workspace does too.
+
+**Who.** Owners add, verify and remove domains: who may sign in to the workspace will hang on them. Admins see them,
+since they invite people, and see which addresses aren't limited. Members don't. Every operation takes a session
+alone: no app changes who may sign in to a workspace, whatever it was granted.
+
+**What it unlocks.**
+
+| What                                                                             | Built                                                                                                                                                                                                 |
+| -------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Inviting addresses at it without the 5-a-day limit on an address                 | Yes. An address at exactly a verified domain (not one under it) gets every invitation the workspace sends; the workspace's own 50 a day still counts them ([invitations](workspaces.md#invitations)). |
+| Someone with a verified address at it joining without an invitation, as a member | No: [open work](open-work.md#joining-at-a-verified-domain).                                                                                                                                           |
+| Single sign-on, and requiring it                                                 | No: [designed below](#single-sign-on).                                                                                                                                                                |
+
+**The security log.** `workspace.domain.added`, `workspace.domain.verified` and `workspace.domain.removed`, in the
+workspace's log, each naming the domain's ID, never the domain.
+
+**The page** is the workspace's Verified domains (`/<slug>/domains`), in its sidebar's Security group: each domain
+with its Verified badge, or the record to publish, its name both as most DNS providers ask for it
+(`_harbinger-challenge`) and in full, each with a copy button; Add a domain, Verify and Remove for owners. Single
+sign-on (`/<slug>/sso`) says what it needs, and whether the workspace has a verified domain yet.
+
+**A domain stays verified** once it is: nothing checks its record again yet. A workspace that loses a domain keeps it
+verified until it removes it, and keeps it from the domain's new owner meanwhile. Checking again, and letting a
+workspace that proves a domain take it from one whose record is gone, are
+[open work](open-work.md#checking-verified-domains-again).
+
+## Single sign-on
+
+Designed, not built. A workspace connects its identity provider by OpenID Connect; people at its verified domains
+sign in through it; and its owners may require it, having tested it first. SAML and directory sync (SCIM) come after,
+on the same model: [open work](open-work.md#saml-and-directory-sync).
+
+### The connection
+
+One per workspace, tenants' (`tenants.sso_connections`, tenant-owned, row-level security forced), set by its owners:
+
+| Field                    | What                                                                                                                 |
+| ------------------------ | -------------------------------------------------------------------------------------------------------------------- |
+| `issuer`                 | The provider's issuer URL, `https` only. Its discovery document (`/.well-known/openid-configuration`) says the rest. |
+| `client_id`              | The client the provider registered for Harbinger.                                                                    |
+| `client_secret`          | Its secret, encrypted at rest ([below](#the-client-secret)); write-only in the API, never answered.                  |
+| `tested_at`, `tested_by` | When an owner last signed in through it successfully, with these settings. Changing any of them clears it.           |
+| `required`               | Whether members must sign in through it. Only a tested connection can be required.                                   |
+
+The redirect URI is the install's own, one for every workspace (`<APP_PUBLIC_URL>/sso/callback`), shown on the page to
+register at the provider. The discovery document and the provider's keys are fetched through
+[`internal/fetch`](../../internal/fetch/fetch.go), as every URL someone else gives the API is: `https` only, public
+addresses only, no redirects, size and time limits. The keys are cached by their `kid`, fetched again when an ID token
+names one not cached, at most once a minute.
+
+### The client secret
+
+The one secret here Harbinger must read back, to send to the provider, so it can't be hashed as tokens are. The
+codebase has no encryption at rest yet: that's the [decision](#decisions-it-waits-on) this design waits on. The
+proposal: a small `internal/secretbox` sealing each secret with AES-256-GCM under an install key (`ENCRYPTION_KEY`,
+required outside `APP_ENV=local`, checked at boot, never printed), the row's workspace and connection IDs as
+associated data so a sealed value can't be moved to another row, and a key ID beside each value so the key can be
+rotated by re-sealing. The plaintext lives only in the request that exchanges a code.
+
+Where a provider supports it, `private_key_jwt` (the client proves itself with a key Harbinger signs with, its public
+half at a JWKS URL) needs no stored secret at all; it's the better default once the key handling exists, and the
+secret stays for providers without it.
+
+### Signing in
+
+Identity proves the person; tenants keeps the workspace's setting, and holds the secret.
+
+1. **Where.** The sign-in page takes an address first. If its domain is verified by a workspace with a connection
+   (tenants answers identity, through its client, by the domain alone), it offers that workspace's single sign-on. A
+   workspace's own sign-in link (`/sso/<slug>`) starts it directly.
+2. **The request.** Identity starts the authorization code flow at the provider's authorization endpoint with PKCE
+   (`S256`), a `state` and a `nonce`, each 256 random bits, kept for 10 minutes and once only, `state` bound to the
+   browser by a cookie, so a callback can't be replayed or completed in another browser. Scope `openid email`.
+3. **The callback** (`/sso/callback`): identity checks `state`, then asks tenants, through its client, to exchange the
+   code (with the PKCE verifier) at the token endpoint, so the secret never leaves tenants. Tenants validates the ID
+   token and answers only what it proves: the issuer, the subject, the address and whether the provider verified it.
+   - its signature, by the provider's keys, with the algorithm its key says (never `none`, never a symmetric one);
+   - `iss` exactly the connection's issuer; `aud` holding the client ID, and `azp` it when present;
+   - `exp` in the future, `iat` recent, a minute's leeway; `nonce` the one sent.
+4. **The person.** Identity takes it from there:
+   - `email_verified` must be true, and the address's domain one of **that workspace's verified domains**. Anything
+     else is refused, so a provider can't speak for an address it doesn't own.
+   - A person already linked to this issuer and subject is that person, whatever their address now says.
+   - Otherwise the address must be one of an account's verified addresses: that account is linked
+     (`identity.external_identities`: user, connection, issuer, subject; one account per subject). An address with no
+     account is refused, for now: making accounts on the provider's word is [open work](open-work.md#joining-at-a-verified-domain).
+5. **The session.** Identity starts a session as any sign-in does, recording how: `method` `sso`, and the workspace
+   whose connection it came through (`identity.sessions` has a `method` already). Its `auth.Principal` carries both, so
+   the edge can ask.
+
+### Requiring it
+
+With `required` on, the edge asks, before a membership counts, for a session that came through the workspace's
+connection, within the last 24 hours. A member with any other session gets 403 in that workspace (they know it exists:
+it's their membership), with an error saying to sign in through the workspace's single sign-on and where; their other
+workspaces are as they were. A personal access token or an app's token reaches the workspace only while its person has
+such a session, so one made before the requirement, or by someone who never signed in through it, stops there.
+
+The requirement applies to every member, the domain's or not: a workspace that requires single sign-on wants nobody
+in without its provider's word. The page lists the members who haven't signed in through it yet before an owner
+turns it on, saying they'll lose access to the workspace until they do.
+
+### Test before requiring
+
+Saving a connection doesn't change who may sign in. **Test configuration** runs the whole flow for the owner, in the
+same browser, against the settings saved, and reports what failed (discovery, the exchange, a check on the ID token,
+the address's domain). Success records `tested_at` and links the owner. Only then can **Require single sign-on for
+all members** be checked, its consequence spelled out beside it: members who haven't signed in through it can't reach
+the workspace until they do. Leaving it unchecked lets members try it first. Changing the issuer, client ID or secret
+of a required connection takes a test of the new settings before they're saved, so a typo can't lock everyone out.
+
+### Recovery
+
+If the provider is down, or misconfigured after all, owners need a way in. Requiring single sign-on gives each owner
+ten recovery codes, shown once, kept only as hashes, each good once. An owner signed in by Harbinger's own means
+(password or emailed code) who enters one gets a session that satisfies the requirement for an hour, in that
+workspace only, enough to fix or turn off the connection. Using one is in the security log and emailed to every owner.
+New codes take a recent sign-in, and replace the old ones. Admins and members have none: an owner fixes it for them.
+
+### The security log
+
+`workspace.sso.connection_saved`, `.connection_tested`, `.connection_removed`, `.required`, `.unrequired`,
+`.recovery_codes_generated` and `.recovery_code_used`, in the workspace's log; a person's single sign-on sign-in, and
+its refusals, in theirs.
+
+### Decisions it waits on
+
+- **Encryption at rest.** No facility exists. Adopt `internal/secretbox` with an install key, as proposed, or another
+  (a key management service), before any secret is stored.
+- **Verifying ID tokens.** The standard library verifies RSA and ECDSA signatures; parsing the token and the provider's
+  keys is a few hundred lines of our own, or a dependency that earns its place. Either way, tests run the whole flow
+  against a fake provider in Go.
+- **POST through `internal/fetch`.** It fetches documents (GET); the code exchange is a POST to the token endpoint,
+  guarded the same way.
+- **Tokens under a requirement.** Whether a token needs its person's recent single sign-on session, as above, or an
+  explicit authorization of the token for the workspace.

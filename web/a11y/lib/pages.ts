@@ -131,6 +131,12 @@ export const productRoutes: Record<string, Say> = {
   "/[workspace]/settings/billing": visit(`/${workspace}/settings/billing`, "member"),
   "/[workspace]/members": visit(`/${workspace}/members`, "member"),
   "/[workspace]/members/invitations": visit(`/${workspace}/members/invitations`, "member"),
+  // For its owner, the member: none added yet, and with the dialog to add one open over it.
+  "/[workspace]/domains": [
+    { path: `/${workspace}/domains`, as: "member" },
+    { path: `/${workspace}/domains`, as: "member", state: "adding a domain", open: "Add a domain" },
+  ],
+  "/[workspace]/sso": visit(`/${workspace}/sso`, "member"),
   "/settings": visit("/settings", "member"),
   "/settings/appearance": visit("/settings/appearance", "member"),
   // And with a dialog open over it.

@@ -11,6 +11,19 @@ import (
 	"uuid"
 )
 
+type TenantsClaimedDomain struct {
+	Domain string
+}
+
+type TenantsDomain struct {
+	ID         uuid.UUID
+	TenantID   uuid.UUID
+	Domain     string
+	Token      string
+	CreatedAt  time.Time
+	VerifiedAt pgtype.Timestamptz
+}
+
 type TenantsHeldSlug struct {
 	Slug      string
 	HeldUntil time.Time

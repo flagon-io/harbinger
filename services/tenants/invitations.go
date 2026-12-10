@@ -58,7 +58,7 @@ func (s *Service) registerInvitations(api huma.API, tags []string) {
 			"per address or account: another is 422, so resend the one there is; an account that's a member is " +
 			"422 too. A workspace may send 50 invitations a day, resends included: past that, 429 with " +
 			"`Retry-After`. An address gets at most 5 a day from every workspace together; past that it's invited, " +
-			"answered the same, and not emailed. Send an `Idempotency-Key` to retry safely.",
+			"answered the same, and not emailed, unless it's at a domain the workspace has verified. Send an `Idempotency-Key` to retry safely.",
 	}), s.createInvitation)
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "create-workspace-invitation-send", Security: auth.User(scope.InvitationsWrite),
@@ -349,7 +349,12 @@ func (s *Service) send(ctx context.Context, w store.TenantsWorkspace, inv store.
 		if to == "" {
 			return
 		}
-		if s.charge(ctx, invitationsToAddress, strings.ToLower(to)) != nil {
+		// An address at a domain the workspace has verified is its own to write to: no limit on it. Anyone else's
+		// gets at most 5 a day.
+		if own, err := s.atVerifiedDomain(ctx, w.ID, to); err != nil {
+			slog.ErrorContext(ctx, "finding an invitation's domain", "error", err.Error())
+			return
+		} else if !own && s.charge(ctx, invitationsToAddress, strings.ToLower(to)) != nil {
 			return // past the address's limit: nothing more is sent today
 		}
 		inviter := ""
