@@ -8,6 +8,7 @@ import (
 	"uuid"
 
 	"github.com/flagon-io/harbinger/internal/auth"
+	"github.com/flagon-io/harbinger/internal/databasetest"
 	"github.com/flagon-io/harbinger/internal/seed"
 	"github.com/flagon-io/harbinger/internal/typeid"
 )
@@ -46,6 +47,11 @@ func TestSeedTheDemoCustomers(t *testing.T) {
 	}
 	accounts := []seed.Account{{ID: people["Owner"].ID, Memberships: []seed.Membership{
 		{Workspace: demo, Role: auth.RoleOwner}}}}
+	// Pipeline is installed from the registry: Harbinger's apps are published, as harbinger migrate does, rather than
+	// left to whichever test publishes first.
+	if err := a.p.apps.Publish(t.Context(), databasetest.Open(t, sources()...)); err != nil {
+		t.Fatalf("publishing Harbinger's apps: %v", err)
+	}
 	run := func(mode seed.Mode) {
 		t.Helper()
 		if err := seed.Run(t.Context(), "test", mode, accounts,
