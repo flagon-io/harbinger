@@ -116,6 +116,14 @@
   /* Ours: the mark in every header and lockup, the brand's green beside the name in the text's color: Acid's deep
      shade on bone (Acid itself is about 1.2:1 there), Acid on void. A graphic, so 3:1 on every surface it sits on. */
   --mark: oklch(0.508 0.134 128.45); /* #4e7300 */
+  /* Ours: code's colors (lib/syntax), on a code block's ground, the card: void for strings, a step down for the rest
+     of the text, the quiet text's grey for keys and flags, a quieter one for punctuation and comments, and the signal
+     for the keywords and a shell's command, nothing else. Each 4.5:1 on the card (globals.test.ts). */
+  --syntax-string: oklch(0.147 0.005 308.09); /* void #0b0a0c */
+  --syntax-text: oklch(0.33 0.012 70); /* #39342f */
+  --syntax-property: oklch(0.47 0.013 72); /* #5f5953 */
+  --syntax-quiet: oklch(0.55 0.012 72); /* #77716b */
+  --syntax-signal: oklch(0.508 0.134 128.45); /* #4e7300 */
 }
 
 [data-brand="flare"],
@@ -169,5 +177,10 @@
     --band-foreground: oklch(0.147 0.005 308.09);
     --mark: oklch(0.9285 0.2158 125.249); /* acid #c6ff3d */
     --cta-edge: oklch(0.508 0.134 128.45); /* Acid's deep shade #4e7300 */
+    --syntax-string: oklch(0.926 0.017 84.59); /* bone #ece6da */
+    --syntax-text: oklch(0.83 0.015 80); /* #ccc6bd */
+    --syntax-property: oklch(0.693 0.017 73.61); /* ash #a39b91 */
+    --syntax-quiet: oklch(0.615 0.015 74); /* #8a837a */
+    --syntax-signal: oklch(0.9285 0.2158 125.249); /* acid #c6ff3d */
   }
 }

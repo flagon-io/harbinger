@@ -102,6 +102,12 @@
   --color-warning: var(--warning);
   --color-warning-foreground: var(--warning-foreground);
   --color-mark: var(--mark);
+  /* Code's five roles (lib/syntax): text-syntax-<role>. */
+  --color-syntax-text: var(--syntax-text);
+  --color-syntax-string: var(--syntax-string);
+  --color-syntax-property: var(--syntax-property);
+  --color-syntax-quiet: var(--syntax-quiet);
+  --color-syntax-signal: var(--syntax-signal);
 
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
@@ -135,6 +141,13 @@
   }
   body {
     @apply bg-background text-foreground font-sans antialiased;
+  }
+  /* Code is set letter by letter: the mono face's ligatures would join "fi" in a file's name into one glyph. */
+  code,
+  kbd,
+  samp,
+  pre {
+    font-variant-ligatures: none;
   }
 }
 
@@ -394,27 +407,56 @@
   display: none;
 }
 
-/* Ours: code's colors, where its themes (github-light and github-dark, Shiki's, for the highlighter and the docs alike)
-   fall under 4.5:1 on our code's surfaces: on bone, github-light's orange (3.07:1), red (4.02:1), green (4.07:1) and
-   comments (4.24:1), each a shade deeper here; and github-dark's comments on a dark card, 3.72:1. Each token carries
-   its colors inline (--shiki-light, --shiki-dark), so a rule matches the color it's replacing in that attribute, written
-   either way the browser may serialize it, and an important declaration outranks the inline one. Only the variable
-   changes: which theme's color shows is left as it was. globals.test.ts checks every color both themes emit, after
-   these, on every surface code sits on. */
-:is([style*="--shiki-light:#e36209" i], [style*="--shiki-light: #e36209" i]) {
-  --shiki-light: #a84300 !important;
+/* Ours: a code block is the brand's instrument, not shadcn's rounded box tinted like a field. Square, as the module
+   is, on the card's ground (code's colors, lib/syntax, are checked against it); a header that's a plate of the muted
+   surface across its top, ruled off from the code, its title in small tracked capitals of the mono face after the
+   module's square in the mark's color, like a label on a panel; the code with even room above and below, since the header is its own band now (shadcn's tucks the code
+   up under it). The scrollbar is thin, the quiet text's color, and the signal's while you're in it. Plain CSS,
+   outside any layer, outranks the utilities. components/code.tsx puts the copy button and the tabs in the header.
+   shadcn override: code-block-frame */
+[data-slot="code-block"] {
+  border-radius: 0;
 }
-:is([style*="--shiki-light:#d73a49" i], [style*="--shiki-light: #d73a49" i]) {
-  --shiki-light: #c22c3d !important;
+[data-slot="code-block"][data-variant="default"] {
+  border-color: var(--border);
+  background-color: var(--card);
 }
-:is([style*="--shiki-light:#22863a" i], [style*="--shiki-light: #22863a" i]) {
-  --shiki-light: #1a7431 !important;
+[data-slot="code-block-header"] {
+  min-height: --spacing(10);
+  padding-block: 0;
+  padding-inline: --spacing(3) --spacing(1.5);
+  border-bottom: 1px solid var(--border);
+  background-color: var(--muted);
 }
-:is([style*="--shiki-light:#6a737d" i], [style*="--shiki-light: #6a737d" i]) {
-  --shiki-light: #5f6873 !important;
+[data-slot="code-block-title"] {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  line-height: 1rem;
+  font-weight: 500;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
 }
-:is([style*="--shiki-dark:#6a737d" i], [style*="--shiki-dark: #6a737d" i]) {
-  --shiki-dark: #959da5 !important;
+[data-slot="code-block"][data-variant="default"] [data-slot="code-block-title"] {
+  color: var(--muted-foreground);
+}
+[data-slot="code-block"][data-variant="default"] [data-slot="code-block-title"]::before {
+  content: "";
+  display: inline-block;
+  width: --spacing(1.5);
+  height: --spacing(1.5);
+  margin-inline-end: --spacing(2.5);
+  vertical-align: 0.1em;
+  background-color: var(--mark);
+}
+[data-slot="code-block-content"] {
+  padding-block: --spacing(3.5);
+  scrollbar-color: color-mix(in oklch, var(--muted-foreground) 55%, transparent) transparent;
+}
+[data-slot="code-block"][data-size="sm"] [data-slot="code-block-content"] {
+  padding-block: --spacing(2.5);
+}
+[data-slot="code-block-content"]:is(:hover, :focus-visible) {
+  scrollbar-color: var(--brand) transparent;
 }
 
 /* Ours: a trace's lines at full strength. shadcn's dims a step's description to 70% and a waiting step to 60%, which

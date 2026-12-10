@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { Document } from "./document.ts";
-import { curl, example, examplePath, groups, javascript, typeName } from "./operations.ts";
+import { curl, example, examplePath, groups, javascript, sampleWidth, typeName } from "./operations.ts";
 
 // A document shaped as the API's is: tags in order, a body by $ref, an array response and an error.
 const doc: Document = {
@@ -194,10 +194,33 @@ test("curl sends the body, and the token where the operation needs one", () => {
       `-d '{"name":"Acme Supply","slug":"acme"}'`,
     ].join(" \\\n  "),
   );
+  // A URL too long to sit beside the command gets its own line.
   assert.equal(
     curl(get, "https://api.useharbinger.com"),
-    'curl https://api.useharbinger.com/workspaces/019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9b \\\n  -H "Authorization: Bearer $HARBINGER_TOKEN"',
+    [
+      "curl",
+      "https://api.useharbinger.com/workspaces/019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9b",
+      '-H "Authorization: Bearer $HARBINGER_TOKEN"',
+    ].join(" \\\n  "),
   );
+});
+
+// A body too long for one line is spread a key a line, so a sample never runs off its block but for a URL, which
+// can't be broken; a quote in it is closed, quoted and reopened, so the shell sends it as written.
+test("a long body is spread over lines, in curl and in fetch, and a quote in it survives the shell", () => {
+  const [, create] = groups(doc)[1].operations;
+  const op = { ...create, bodyExample: { name: "Acme Supply's Northern Warehouse", slug: "acme-northern-warehouse" } };
+  const sh = curl(op, "https://api.useharbinger.com");
+  assert.ok(
+    sh.endsWith(
+      `-d '{\n    "name": "Acme Supply'\\''s Northern Warehouse",\n    "slug": "acme-northern-warehouse"\n  }'`,
+    ),
+  );
+  const js = javascript(op, "https://api.useharbinger.com");
+  assert.ok(js.includes('  body: JSON.stringify({\n    "name": "Acme Supply\'s Northern Warehouse",\n'), js);
+  for (const line of [...sh.split("\n"), ...js.split("\n")]) {
+    if (!line.includes("https://")) assert.ok(line.length <= sampleWidth, `${line.length}: ${line}`);
+  }
 });
 
 test("the same request with fetch", () => {
@@ -211,7 +234,10 @@ test("the same request with fetch", () => {
     [
       'const res = await fetch("https://api.useharbinger.com/workspaces", {',
       '  method: "POST",',
-      '  headers: { Authorization: `Bearer ${process.env.HARBINGER_TOKEN}`, "Content-Type": "application/json" },',
+      "  headers: {",
+      "    Authorization: `Bearer ${process.env.HARBINGER_TOKEN}`,",
+      '    "Content-Type": "application/json",',
+      "  },",
       '  body: JSON.stringify({"name":"Acme Supply","slug":"acme"}),',
       "});",
     ].join("\n"),

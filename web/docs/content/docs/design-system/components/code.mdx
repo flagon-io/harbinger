@@ -1,0 +1,101 @@
+---
+title: Code
+description: Code to read and copy, highlighted in the brand's own theme on the server, with its copy button and tabs in its header.
+kind: reference
+owner: "@syntaqx"
+reviewed: 2026-12-09
+---
+
+<ComponentPreview name="code/demo" />
+
+Ours. `Code` shows code someone will read or copy: a request to try, the JSON a call returns, a file to write. It's
+highlighted on the server, in the brand's theme, so the page arrives colored and the browser loads no highlighter.
+`CodeTabs` shows the same thing in several languages, a tab each. Both draw through `CodeView`, the frame every code
+block shares: these docs' own code blocks and the API reference's samples are all one.
+
+**Not for:** a single value to copy, such as an ID; that's inline `<code>` with a
+[CopyButton](/design-system/components/copy-button). A secret shown once is
+[NewSecret](/design-system/components/new-secret).
+
+```tsx
+import { Code, CodeTabs } from "@harbinger/ui/components/code"; // server components
+import { CodeLines, CodeView } from "@harbinger/ui/components/code-view"; // the frame, for a client component
+```
+
+```tsx
+<Code title="Response · 201" language="json" code={JSON.stringify(body, null, 2)} />
+
+<CodeTabs
+  title="Request"
+  samples={[
+    { label: "curl", language: "sh", code: curl },
+    { label: "JavaScript", language: "js", code: fetchCode },
+  ]}
+/>
+```
+
+## The frame
+
+- **The header** is a plate across the top: the module's square in the mark's color, then the title in small tracked
+  capitals of the mono face. The title says what the code is ("Request", "Response · 201"); without one, it's the
+  language's name.
+- **The copy button** sits at the header's end, never over the code. It copies the code that's showing, whole.
+- **The tabs** sit in the header, between the title and the copy button, underlined in the signal like the site's
+  section tabs.
+- **The code** scrolls sideways in its own box, never the page; its scrollbar is thin, and turns the signal's color
+  while you're in it. Write code to fit: the reference's samples break a long command with `\` and spread a long body
+  a key a line, so only a URL ever runs past the edge.
+
+## When to use what
+
+- **A copy button**: on anything someone will run or paste, which is nearly everything. Leave it off (`copy={false}`,
+  or `noCopy` on a fenced block) only where the page already has one for the same code, as a gallery preview does.
+- **Tabs**: for one thing said several ways, a request in curl and in JavaScript, never for different things. Different
+  things are separate blocks, each with its own title.
+- **A title**: whenever the language alone doesn't say what it is. A response says its status; a file, its path.
+
+## The theme
+
+Five roles, each a token the brand sets for light and dark, so the stylesheet colors code and nothing is written
+inline. The signal is used for one role only, the verbs; everything else is void and bone and the greys between.
+
+| Role       | Token               | Colors                                                          |
+| ---------- | ------------------- | --------------------------------------------------------------- |
+| `signal`   | `--syntax-signal`   | Keywords, `true`, `false` and `null`, and a shell's command     |
+| `string`   | `--syntax-string`   | Strings and numbers: what you send and change, at full strength |
+| `text`     | `--syntax-text`     | Everything else: names, tags, a shell's arguments               |
+| `property` | `--syntax-property` | Keys, flags, attributes, parameters and a shell's variables     |
+| `quiet`    | `--syntax-quiet`    | Punctuation, operators and comments                             |
+
+```sh
+# Every role in one command
+curl -X POST https://api.useharbinger.com/workspaces \
+  -H "Authorization: Bearer $HARBINGER_TOKEN" \
+  -d '{"name":"Acme Supply"}'
+```
+
+```json
+{
+  "id": "019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9b",
+  "verified": true,
+  "seats": 12
+}
+```
+
+The signal is the brand's own color (Acid on void, its deep shade on bone), and every role is at least 4.5:1 on a code
+block's ground in both themes: the design system's tests compute both from the tokens. A brand changes code's colors
+by setting the five tokens, never the theme (`lib/syntax`).
+
+## Accessibility
+
+- The copy button is named "Copy", and says "Copied" in a live region once it's done.
+- The tabs are a tab list: the arrow keys move between them.
+- Code that runs past its box is a region named for its title, and takes focus so the arrow keys can scroll it; code
+  that fits is no tab stop.
+- The theme's colors are never the only signal: code reads the same in one color.
+
+## House rules
+
+- Code is highlighted on the server through `Code`, `CodeTabs` or the docs' fenced blocks, never by shadcn's
+  `lib/highlighter`, which the apps' lint refuses.
+- Examples use the real address and `$HARBINGER_TOKEN` in place of a token, never a real one.

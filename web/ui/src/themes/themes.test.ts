@@ -31,10 +31,10 @@ const declared = (body: string) => new Set([...body.matchAll(/(--[\w-]+):/g)].ma
 
 // What the structure reads but doesn't set for the page (its measures in :root, its mapping in @theme): the brand's to
 // set. A rule may set a brand's variable for its own element (cta), which doesn't count. Tailwind's own (--tw-*,
-// --spacing), shadcn's sidebar width (set inline) and code's colors (set inline by the highlighter) aren't the brand's.
+// --spacing) and shadcn's sidebar width (set inline) aren't the brand's.
 const own = new Set([...declared(block(structure, ":root {")), ...declared(block(structure, "@theme inline {"))]);
 const required = [...new Set([...structure.matchAll(/var\((--[\w-]+)/g)].map((m) => m[1]))].filter(
-  (name) => !own.has(name) && !/^--(tw-|spacing|sidebar-width|shiki-)/.test(name),
+  (name) => !own.has(name) && !/^--(tw-|spacing|sidebar-width)/.test(name),
 );
 // The colors: every token a --color-* utility reads. Dark mode sets each again, as a dark part of a light page
 // (an element marked `dark`) inherits the light ones otherwise.

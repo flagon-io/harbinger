@@ -78,16 +78,6 @@ html {
       /* A long header, URL or path breaks where it must, rather than widening a phone's page. */
       overflow-wrap: anywhere;
     }
-    & pre:not(:where(.not-prose, .not-prose *)) {
-      overflow-x: auto;
-      border: 1px solid var(--border);
-      border-radius: var(--radius-xl);
-      background: var(--card);
-      padding: 1rem;
-      font-family: var(--font-mono);
-      font-size: 0.875rem;
-      line-height: 1.5rem;
-    }
     /* A table scrolls in a box of its own (components/scroll-region.tsx), so it keeps a table's role. */
     & table:not(:where(.not-prose, .not-prose *)) {
       border-collapse: collapse;
@@ -159,18 +149,6 @@ html {
 @utility not-prose {
   color: var(--foreground);
   line-height: 1.5;
-}
-
-@layer components {
-  /* Code highlighted at build (Shiki, both themes at once): each token carries its light and dark color, and the
-     theme picks one. */
-  .shiki,
-  .shiki span {
-    color: var(--shiki-light);
-    @variant dark {
-      color: var(--shiki-dark);
-    }
-  }
 }
 
 /* The search dialog (components/site/search.tsx). The page behind it is dimmed, never blurred: shadcn's overlay blurs

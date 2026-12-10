@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
-import { CodeSample } from "@/components/reference/code-sample";
+import { Code } from "@harbinger/ui/components/code";
+
 import { Inline } from "@/components/reference/inline";
 import { MethodBadge } from "@/components/reference/method-badge";
 import { ReferenceShell } from "@/components/reference/shell";
@@ -78,7 +79,7 @@ export default async function ReferenceOverview() {
                   </dd>
                 </div>
               </dl>
-              <CodeSample title="Start here" language="sh" code={`curl ${api}/`} />
+              <Code title="Start here" language="sh" code={`curl ${api}/`} />
             </div>
 
             <div className="mt-14 grid items-start gap-6 md:grid-cols-2">

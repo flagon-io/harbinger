@@ -271,6 +271,43 @@ const overrides: Override[] = [
     ],
   },
   {
+    id: "code-block-frame",
+    ours: "styles/globals.css",
+    canaries: [
+      {
+        file: "components/ui/code-block.tsx",
+        has: /group\/code-block relative [^"]*\brounded-lg\b/,
+        because: "a code block's corners are rounded",
+      },
+      {
+        file: "components/ui/code-block.tsx",
+        has: /border border-input text-foreground [^"]*dark:bg-input\/30/,
+        because: "a code block is edged and tinted like a field",
+      },
+      {
+        file: "components/ui/code-block.tsx",
+        has: /data-slot="code-block-header"[\s\S]*?"flex min-w-0 shrink-0 items-center gap-2 px-4 pt-4 /,
+        because: "the header is padding over the code, not a band of its own",
+      },
+      {
+        file: "components/ui/code-block.tsx",
+        has: /data-slot="code-block-title"[\s\S]*?truncate font-sans text-sm font-medium text-foreground/,
+        because: "the title is in the text's face, as a sentence",
+      },
+    ],
+  },
+  {
+    id: "brand-syntax",
+    ours: "components/code.tsx",
+    canaries: [
+      {
+        file: "lib/highlighter.tsx",
+        has: /themes: \{ light: "github-light", dark: "github-dark" \}/,
+        because: "the highlighter colors code with a generic editor theme",
+      },
+    ],
+  },
+  {
     id: "input-otp-nonce",
     ours: "components/input-otp.tsx",
     canaries: [

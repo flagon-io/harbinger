@@ -1,10 +1,13 @@
 import { posix, resolve } from "node:path";
 
+import { type RehypeCodeOptions, rehypeCodeDefaultOptions } from "fumadocs-core/mdx-plugins";
 import { loader, update } from "fumadocs-core/source";
 import { metaSchema, pageSchema } from "fumadocs-core/source/schema";
 import { applyMdxPreset } from "fumadocs-mdx/config";
 import { defineDocs } from "fumadocs-mdx/macro";
 import { z } from "zod";
+
+import { syntaxTheme, syntaxTransformer } from "@harbinger/ui/lib/syntax";
 
 import { kinds, ownerPattern } from "./freshness";
 import { rehypeHosts } from "./rehype-hosts";
@@ -21,6 +24,16 @@ const page = pageSchema.extend({
   reviewed: z.union([z.iso.date(), z.date()]).optional(),
 });
 
+// Code, highlighted as a page compiles, in the brand's theme, as the design system's components highlight it: each
+// token a span with its role's class (lib/syntax in web/ui), and the block saying its language, which the page's
+// code block (components/code-pre.tsx) shows in its header.
+const rehypeCodeOptions: RehypeCodeOptions = {
+  themes: { light: syntaxTheme },
+  defaultColor: "light",
+  icon: false,
+  transformers: [...(rehypeCodeDefaultOptions.transformers ?? []), syntaxTransformer],
+};
+
 // The site's own pages: the public sections, and the design system's, whose live examples (examples/) are imported and
 // shown as they compile (lib/remark-previews.ts). Here and in the team's docs, production's addresses in a page are
 // this environment's once it's served (lib/rehype-hosts.ts).
@@ -30,6 +43,7 @@ const site = defineDocs({
     schema: page,
     mdxOptions: () =>
       applyMdxPreset({
+        rehypeCodeOptions,
         remarkPlugins: [[remarkPreviews, { root: resolve(".") }]],
         rehypePlugins: [[rehypeHosts, { repo: resolve("../..") }]],
       })(),
@@ -46,6 +60,7 @@ const repo = defineDocs({
     schema: page,
     mdxOptions: () =>
       applyMdxPreset({
+        rehypeCodeOptions,
         // Ahead of Fumadocs' own, whose remarkImage would otherwise bundle each diagram as an image.
         remarkPlugins: (plugins) => [
           [remarkRepoDiagrams, { repo: resolve("../..") }],

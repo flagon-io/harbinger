@@ -8,6 +8,7 @@ import { test } from "node:test";
 
 import { markColors, pageColors } from "../lib/brand.ts";
 import { brands } from "../lib/brands.ts";
+import { syntaxRoles, syntaxTheme } from "../lib/syntax.ts";
 
 const css = readFileSync(new URL("./globals.css", import.meta.url), "utf8");
 
@@ -52,11 +53,6 @@ function oklch(value: string): Color {
     return c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055;
   };
   return { rgb: linear.map(encode) as RGB, alpha: m[4] === undefined ? 1 : Number(m[4]) / 100 };
-}
-
-function hex(value: string): Color {
-  const n = value.replace("#", "");
-  return { rgb: [0, 2, 4].map((i) => parseInt(n.slice(i, i + 2), 16) / 255) as RGB, alpha: 1 };
 }
 
 // A color drawn over an opaque one, as the browser blends them: in gamma-encoded sRGB.
@@ -454,44 +450,37 @@ test("the app icon's mark stands out from its tile", () => {
   assert.ok(ratio >= 3, `the mark on its tile is ${ratio.toFixed(2)}:1, under 3:1`);
 });
 
-// Code's colors: every foreground color the highlighter's themes emit (a token that brings its own background is
-// left to it), after globals.css's replacements, on every surface code sits on. The themes are the ones shadcn's
-// highlighter loads, read from it, so a theme it changes to is checked too; the docs' code uses the same two.
-const highlighter = readFileSync(new URL("../lib/highlighter.tsx", import.meta.url), "utf8");
-const codeThemes = /themes:\s*\{\s*light:\s*"([\w-]+)",\s*dark:\s*"([\w-]+)"\s*\}/.exec(highlighter);
-assert.ok(codeThemes, "highlighter.tsx names no light and dark theme");
+// Code's colors (lib/syntax): each role a token of the brand's, 4.5:1 on a code block's ground, the card, in both
+// themes of every brand. The signal is one role, and it's the brand's own color; the others are greys, so code says
+// the brand once, as everything else does.
+test("code's theme colors every role it names with a token of the brand's", () => {
+  const roles = new Set<string>(syntaxRoles);
+  const used = new Set(
+    [syntaxTheme.fg, ...(syntaxTheme.tokenColors ?? []).map((r) => r.settings.foreground)].map((c) => {
+      const m = /^var\(--syntax-([a-z]+)\)$/.exec(c ?? "");
+      assert.ok(m, `code's theme writes ${c}, not one of its roles`);
+      return m[1];
+    }),
+  );
+  assert.deepEqual([...used].sort(), [...roles].sort(), "the theme uses every role, and only those");
+  for (const role of roles) {
+    assert.match(css, new RegExp(`--color-syntax-${role}: var\\(--syntax-${role}\\);`), `text-syntax-${role}`);
+  }
+});
 
-const replacements = new Map<string, string>();
-for (const m of css.matchAll(
-  /\[style\*="--shiki-(light|dark):(#[0-9a-f]{6})" i\][^{]*\{\s*--shiki-\1:\s*(#[0-9a-f]{6}) !important;/gi,
-)) {
-  replacements.set(`${m[1]}:${m[2].toLowerCase()}`, m[3].toLowerCase());
-}
+for (const [name, theme] of Object.entries(everyTheme)) {
+  test(`${name}: code's colors are 4.5:1 on a code block's ground`, () => {
+    for (const role of syntaxRoles) {
+      const ratio = contrast(color(theme, `--syntax-${role}`).rgb, color(theme, "--card").rgb);
+      assert.ok(ratio >= 4.5, `${name}: --syntax-${role} on --card is ${ratio.toFixed(2)}:1, under 4.5:1`);
+    }
+  });
 
-for (const [name, codeTheme] of [
-  ["light", codeThemes[1]],
-  ["dark", codeThemes[2]],
-] as const) {
-  test(`${name}: code's colors (${codeTheme}) are 4.5:1 on every surface code sits on`, async () => {
-    const theme = themes[name];
-    const { default: shiki } = await import(`shiki/themes/${codeTheme}.mjs`);
-    const colors = new Set<string>([shiki.colors["editor.foreground"].toLowerCase()]);
-    for (const rule of shiki.tokenColors) {
-      if (rule.settings?.foreground && !rule.settings.background) colors.add(rule.settings.foreground.toLowerCase());
-    }
-    // A code block sits on the page or a card; in dark mode shadcn's fills it with input/30 too.
-    const bgs: [string, RGB][] = [];
-    for (const s of ["--background", "--card"]) {
-      const bg = color(theme, s).rgb;
-      bgs.push([s, bg]);
-      if (name === "dark") bgs.push([`input/30 on ${s}`, over(color(theme, "--input"), bg, 0.3)]);
-    }
-    for (const c of colors) {
-      const shown = replacements.get(`${name}:${c}`) ?? c;
-      for (const [label, bg] of bgs) {
-        const ratio = contrast(hex(shown).rgb, bg);
-        assert.ok(ratio >= 4.5, `${name}: ${c} as ${shown} on ${label} is ${ratio.toFixed(2)}:1, under 4.5:1`);
-      }
+  test(`${name}: code's signal is the brand's color, and its other roles are greys`, () => {
+    assert.equal(theme.get("--syntax-signal"), theme.get("--brand"));
+    for (const role of syntaxRoles.filter((r) => r !== "signal")) {
+      const chroma = Number(/oklch\(\s*[\d.]+\s+([\d.]+)/.exec(theme.get(`--syntax-${role}`) ?? "")?.[1]);
+      assert.ok(chroma < 0.03, `--syntax-${role} is a grey, not a second accent`);
     }
   });
 }
