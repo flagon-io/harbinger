@@ -63,7 +63,7 @@ type Settings struct {
 	OnDelete string   `json:"on_delete,omitzero"`
 	// Stages are a status's, in order; Transitions the moves allowed from each stage (none: any move); Initial the
 	// stage a record starts in when its create doesn't say.
-	Stages      []Stage             `json:"stages,omitzero"`
+	Stages      []StatusStage             `json:"stages,omitzero"`
 	Transitions map[string][]string `json:"transitions,omitzero"`
 	Initial     string              `json:"initial,omitzero"`
 	// Accept and MaxSize are a file's: the media types it takes and its largest size, in bytes.
@@ -85,8 +85,8 @@ type Option struct {
 	Archived bool   `json:"archived,omitzero"`
 }
 
-// Stage is one of a status's stages, in a category: not_started, in_progress, done or abandoned.
-type Stage struct {
+// StatusStage is one of a status's stages, in a category: not_started, in_progress, done or abandoned.
+type StatusStage struct {
 	Key      string `json:"key"`
 	Label    string `json:"label"`
 	Category string `json:"category"`
@@ -487,7 +487,7 @@ func CheckChange(before, after Field) error {
 		}
 	}
 	for _, st := range before.Settings.Stages {
-		if !slices.ContainsFunc(after.Settings.Stages, func(n Stage) bool { return n.Key == st.Key }) {
+		if !slices.ContainsFunc(after.Settings.Stages, func(n StatusStage) bool { return n.Key == st.Key }) {
 			ps.add("settings.stages", "can't drop a stage (%s): archive it instead", st.Key)
 		}
 	}
