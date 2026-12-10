@@ -1,6 +1,6 @@
 ---
 title: Sandboxes
-description:
+description: >-
   How a workspace gets a sandbox: a workspace of its own, copied from production's configuration and optionally its
   data, anonymized; changes promoted back as reviewed sets of definitions; kept apart by Postgres; billed to its
   production workspace.
