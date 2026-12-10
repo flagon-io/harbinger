@@ -53,9 +53,11 @@ export const dynamic = "force-dynamic";
 // suppressHydrationWarning: the theme's script sets <html>'s class again before React hydrates. The theme's
 // inline scripts carry this response's nonce (proxy.ts), or its Content-Security-Policy refuses them, and so do the
 // scripts and styles components write themselves (CSPProvider). Analytics start once the page is idle
-// (@harbinger/ui/lib/analytics-react), with the settings read here as the page is served.
+// (@harbinger/ui/lib/analytics-react), with the settings read here as the page is served: none when the request carries Global Privacy
+// Control.
 export default async function Layout({ children }: LayoutProps<"/">) {
-  const nonce = (await headers()).get(nonceHeader) ?? undefined;
+  const request = await headers();
+  const nonce = request.get(nonceHeader) ?? undefined;
   const jar = await cookies();
   const theme = chosenTheme(jar.get(themeCookieName)?.value);
   const brand = chosenBrand(jar.get(brandCookieName)?.value, process.env.APP_ENV);
@@ -71,7 +73,7 @@ export default async function Layout({ children }: LayoutProps<"/">) {
         <NavigationProgress />
         <ThemeProvider nonce={nonce} cookieDomain={cookieDomain(process.env)}>
           <CSPProvider nonce={nonce}>
-            <Analytics settings={browserAnalytics(process.env)} maskAllText={false} />
+            <Analytics settings={browserAnalytics(process.env, request)} />
             <ErrorEnvironment appEnv={process.env.APP_ENV}>
               <TooltipProvider>
                 {/* Coming soon, the page alone: no header, no sections, nothing to find the docs by. */}

@@ -34,7 +34,6 @@ export default async function WorkspaceFrame({ children, params }: LayoutProps<"
     <ResizableSidebarProvider
       defaultOpen={sidebarOpen(jar.get(SIDEBAR_COOKIE)?.value)}
       defaultWidth={parseSidebarWidth(jar.get(SIDEBAR_WIDTH_COOKIE)?.value)}
-      data-private
     >
       <WorkspaceSidebar
         resources={resources}

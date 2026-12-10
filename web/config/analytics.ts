@@ -62,10 +62,30 @@ export function analyticsSettings(env: Record<string, string | undefined>): Anal
 /** What the browser is handed to start with: the key and where links go, never the host (it sends to ingestPath). */
 export type BrowserAnalytics = { key: string; uiHost: string; environment: Environment };
 
-/** The browser's settings, or null when analytics are off. */
-export function browserAnalytics(env: Record<string, string | undefined>): BrowserAnalytics | null {
+/** A request's headers, as Next's headers() and a Request both give them. */
+type RequestHeaders = { get(name: string): string | null };
+
+/**
+ * Whether a request carries Global Privacy Control (Sec-GPC: 1), the visitor's browser saying they opt out: then
+ * nothing of theirs is measured, not by the page, not by the server, and not through ingestPath.
+ */
+export function globalPrivacyControl(headers: RequestHeaders): boolean {
+  return headers.get("sec-gpc")?.trim() === "1";
+}
+
+/**
+ * The browser's settings for one request, or null when analytics are off, or when the request carries Global Privacy
+ * Control: then PostHog never starts on the page at all.
+ */
+export function browserAnalytics(
+  env: Record<string, string | undefined>,
+  request: RequestHeaders,
+): BrowserAnalytics | null {
   const settings = analyticsSettings(env);
-  return settings && { key: settings.key, uiHost: settings.uiHost, environment: loadEnvironment(env) };
+  if (!settings || globalPrivacyControl(request)) {
+    return null;
+  }
+  return { key: settings.key, uiHost: settings.uiHost, environment: loadEnvironment(env) };
 }
 
 /**

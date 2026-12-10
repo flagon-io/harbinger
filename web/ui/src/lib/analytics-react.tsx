@@ -10,15 +10,15 @@ import { useNonce } from "@harbinger/ui/components/csp-provider";
 
 /**
  * The page's analytics, in the root layout, inside CSPProvider: starts PostHog once the page is idle, with the settings
- * the server read (browserAnalytics in @harbinger/config/analytics), or null when they're off, and counts each page as
- * its path changes. maskAllText masks every word in session replay, for someone signed in. Renders nothing.
+ * the server read (browserAnalytics in @harbinger/config/analytics), or null when they're off or the request carried
+ * Global Privacy Control, and counts each page as its path changes. Renders nothing.
  */
-export function Analytics({ settings, maskAllText }: { settings: BrowserAnalytics | null; maskAllText: boolean }) {
+export function Analytics({ settings }: { settings: BrowserAnalytics | null }) {
   const nonce = useNonce();
   const pathname = usePathname();
   useEffect(() => {
-    analytics.start(settings, { nonce, maskAllText });
-  }, [settings, nonce, maskAllText]);
+    analytics.start(settings, { nonce });
+  }, [settings, nonce]);
   useEffect(() => {
     analytics.trackPageview(pathname);
   }, [pathname]);

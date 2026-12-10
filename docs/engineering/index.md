@@ -21,7 +21,7 @@ every change follows are in [AGENTS.md](../../AGENTS.md); the rest is here:
 | [Billing and entitlements](billing.md)                   | Billing on or off, entitlements, the payment provider, and how an invoice is worked out.        |
 | [Operators and the console](operators.md)                | Who runs an install, the console they run it from, and what they may see and do.                |
 | [Accessibility checks](accessibility.md)                 | What checks each page's accessibility, running the checks, and allowing a known exception.      |
-| [Observability](observability.md)                        | What goes to PostHog (errors, analytics, replay), what never does, and how to turn it off.      |
+| [Observability](observability.md)                        | What goes to PostHog (errors, analytics), what never does, and how to turn it off.              |
 | [Landing changes](landing-changes.md)                    | How work gets to `main`: pull requests that pass on their own, merged as soon as they're ready. |
 | [Before real users](go-live.md)                          | What's left to do before Harbinger is ready for real people.                                    |
 | [Open work](open-work.md)                                | What's decided or found but not built yet, with enough on each to start it.                     |

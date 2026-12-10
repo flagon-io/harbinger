@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { defineConfig, devices } from "@playwright/test";
 
 import { closedPort } from "./lib/api.ts";
-import { docsProductionOrigin, origins, ports } from "./lib/servers.ts";
+import { docsProductionOrigin, measuredOrigins, origins, ports } from "./lib/servers.ts";
 
 // The accessibility checks, in Chromium, against the apps as they're deployed: production builds (`make build-web`
 // first), served by `next start` with their real Content-Security-Policy, and the API beside them, so signed-in pages
@@ -105,6 +105,16 @@ const webEnv = {
   SUPPORT_URL: "mailto:help@example.com",
 };
 
+// Production, with analytics on: a project's key that's no one's, and PostHog on a closed port (production takes only
+// an https one), so each app's /ingest passes events on to nowhere and nothing leaves the machine.
+const measuredEnv = {
+  ...webEnv,
+  APP_ENV: "production",
+  COMING_SOON: "false",
+  POSTHOG_KEY: "phc_a11y_never_reaches_posthog",
+  POSTHOG_HOST: "https://127.0.0.1:9",
+};
+
 export default defineConfig({
   testDir: "tests",
   fullyParallel: true,
@@ -139,6 +149,8 @@ export default defineConfig({
     { name: "progress", testMatch: /progress\.spec\.ts/, dependencies: ["sign-in"] },
     // Not accessibility, but checked against the same servers: each page's link card (cards.spec.ts).
     { name: "cards", testMatch: /cards\.spec\.ts/, dependencies: ["sign-in"] },
+    // Not accessibility either: what analytics store on the device, and Global Privacy Control (privacy.spec.ts).
+    { name: "privacy", testMatch: /privacy\.spec\.ts/, dependencies: ["sign-in"] },
   ].filter((p) => p.name === "sign-in" || !part || (part === "scan") === (p.name === "scan")),
   // Never a server this run didn't start: one already on a port is another run's, perhaps another checkout's, on its
   // own database, and gone when that run ends. Playwright stops at once, saying the port is in use, as freshdb does
@@ -169,18 +181,29 @@ export default defineConfig({
       stderr: "pipe" as const,
     })),
     // The docs once more, as production runs them, open: what production alone hides (the team's pages and their
-    // cards) is checked hidden there (cards.spec.ts).
+    // cards) is checked hidden there (cards.spec.ts). Analytics are on, sending nowhere (measuredEnv), for
+    // privacy.spec.ts, as they are on the site's and the app's second runs.
     {
       name: "docs (production)",
       command: `pnpm exec next start --port ${ports.docsProduction} --hostname 127.0.0.1`,
       cwd: join(repo, "web", "docs"),
-      // Production asks for a PostHog key, or "off": off here, so the suite sends nothing anywhere.
-      env: { ...webEnv, APP_ENV: "production", COMING_SOON: "false", POSTHOG_KEY: "off" },
+      env: measuredEnv,
       url: `${docsProductionOrigin}/livez`,
       timeout: 60_000,
       reuseExistingServer: false,
       stdout: "ignore",
       stderr: "pipe",
     },
+    ...(["www", "app"] as const).map((app) => ({
+      name: `${app} (production)`,
+      command: `pnpm exec next start --port ${app === "www" ? ports.wwwMeasured : ports.appMeasured} --hostname 127.0.0.1`,
+      cwd: join(repo, "web", app),
+      env: measuredEnv,
+      url: `${measuredOrigins[app]}/livez`,
+      timeout: 60_000,
+      reuseExistingServer: false,
+      stdout: "ignore" as const,
+      stderr: "pipe" as const,
+    })),
   ],
 });

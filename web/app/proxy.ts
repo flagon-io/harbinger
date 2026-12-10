@@ -16,7 +16,13 @@ import {
   siteUrl,
   userContentOrigins,
 } from "@harbinger/config";
-import { analyticsSettings, ingestHeaders, ingestTarget, trailingSlashRedirect } from "@harbinger/config/analytics";
+import {
+  analyticsSettings,
+  globalPrivacyControl,
+  ingestHeaders,
+  ingestTarget,
+  trailingSlashRedirect,
+} from "@harbinger/config/analytics";
 import { clientSource, internalToken, originLock, originRefusal } from "@harbinger/config/origin";
 
 import { apiOrigin } from "./lib/api-origin";
@@ -63,6 +69,8 @@ export default async function proxy(request: NextRequest) {
   const analytics = analyticsSettings(process.env);
   const ingest = analytics && ingestTarget(pathname, search, analytics);
   if (ingest) {
+    // Global Privacy Control: whatever the page sends goes nowhere, and the browser is told it's done.
+    if (globalPrivacyControl(request.headers)) return new NextResponse(null, { status: 204 });
     return NextResponse.rewrite(ingest, { request: { headers: ingestHeaders(request.headers, ingest) } });
   }
   const nonce = createNonce();

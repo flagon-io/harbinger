@@ -33,7 +33,7 @@ export type { Account };
 // switcher, never what's personal. The menu has who you are, your settings, the theme, the docs (where the install has
 // them), and signing out; it opens below the picture, its end to the picture's. The button is a finger's 44 pixels
 // wherever the sidebar is a sheet, as the button opening that sheet is. It tells analytics who you are, by your ID
-// alone, and forgets you as you sign out; what it shows of you is private (data-private), masked in session replay.
+// alone, and forgets you as you sign out.
 export function AccountButton({ account, docs }: { account: Account; docs: string | null }) {
   const [pending, start] = useTransition();
   return (
@@ -49,7 +49,7 @@ export function AccountButton({ account, docs }: { account: Account; docs: strin
         </span>
         <span className="sr-only">Your account</span>
       </DropdownMenuTrigger>
-      <DropdownMenuContent side="bottom" align="end" sideOffset={8} className="w-max max-w-80 min-w-64" data-private>
+      <DropdownMenuContent side="bottom" align="end" sideOffset={8} className="w-max max-w-80 min-w-64">
         <DropdownMenuGroup>
           <DropdownMenuLabel className="flex items-center gap-2.5 font-normal">
             <AccountAvatar account={account} />
@@ -109,7 +109,7 @@ export function AccountAvatar({
   large?: boolean;
 }) {
   return (
-    <Avatar className={className} data-private>
+    <Avatar className={className}>
       {account.avatar_url && <AvatarImage src={account.avatar_url} alt="" />}
       <AvatarFallback data-tile="tint" className={cn("font-medium", large ? "text-3xl" : "text-xs")}>
         {initials(account.name, account.email)}
@@ -121,7 +121,7 @@ export function AccountAvatar({
 // Your name over your email, each cut short rather than wrapped; just the email when you've given no name.
 export function AccountName({ account }: { account: Account }) {
   return (
-    <span className="grid min-w-0 flex-1 text-left text-sm/tight" data-private>
+    <span className="grid min-w-0 flex-1 text-left text-sm/tight">
       {account.name && <span className="truncate font-medium text-foreground">{account.name}</span>}
       <span className="truncate text-xs text-muted-foreground">{account.email}</span>
     </span>

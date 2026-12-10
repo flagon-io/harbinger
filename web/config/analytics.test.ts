@@ -4,6 +4,7 @@ import { test } from "node:test";
 import {
   analyticsSettings,
   browserAnalytics,
+  globalPrivacyControl,
   ingestHeaders,
   ingestTarget,
   sanitizeEvent,
@@ -27,7 +28,7 @@ test("test never sends anything, even with a key", () => {
     analyticsSettings({ APP_ENV: "test", POSTHOG_KEY: key, POSTHOG_HOST: "https://us.i.posthog.com" }),
     null,
   );
-  assert.equal(browserAnalytics({ APP_ENV: "test", POSTHOG_KEY: key }), null);
+  assert.equal(browserAnalytics({ APP_ENV: "test", POSTHOG_KEY: key }, new Headers()), null);
 });
 
 test("a key needs a host, except locally, and the host's assets and app hosts follow it", () => {
@@ -76,14 +77,24 @@ test("a wrong setting is named, and its value never printed", () => {
 
 test("the browser is given the key, the app's host and the environment, never where events go", () => {
   assert.deepEqual(
-    browserAnalytics({ APP_ENV: "staging", POSTHOG_KEY: key, POSTHOG_HOST: "https://us.i.posthog.com" }),
+    browserAnalytics({ APP_ENV: "staging", POSTHOG_KEY: key, POSTHOG_HOST: "https://us.i.posthog.com" }, new Headers()),
     {
       key,
       uiHost: "https://us.posthog.com",
       environment: "staging",
     },
   );
-  assert.equal(browserAnalytics({ APP_ENV: "staging", POSTHOG_KEY: "off" }), null);
+  assert.equal(browserAnalytics({ APP_ENV: "staging", POSTHOG_KEY: "off" }, new Headers()), null);
+});
+
+test("Global Privacy Control turns analytics off for the request that carries it", () => {
+  const env = { APP_ENV: "production", POSTHOG_KEY: key, POSTHOG_HOST: "https://eu.i.posthog.com" };
+  assert.equal(globalPrivacyControl(new Headers({ "Sec-GPC": "1" })), true);
+  assert.equal(globalPrivacyControl(new Headers({ "Sec-GPC": " 1 " })), true);
+  assert.equal(globalPrivacyControl(new Headers({ "Sec-GPC": "0" })), false);
+  assert.equal(globalPrivacyControl(new Headers()), false);
+  assert.equal(browserAnalytics(env, new Headers({ "Sec-GPC": "1" })), null, "the page never starts PostHog");
+  assert.notEqual(browserAnalytics(env, new Headers()), null);
 });
 
 test("ingest is rewritten to PostHog, its scripts to the assets host, and nothing else is", () => {
