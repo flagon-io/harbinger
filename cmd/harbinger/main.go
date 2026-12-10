@@ -84,6 +84,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/storage"
 	"github.com/flagon-io/harbinger/internal/sudogate"
 	"github.com/flagon-io/harbinger/internal/typeid"
+	"github.com/flagon-io/harbinger/services/agreements"
 	"github.com/flagon-io/harbinger/services/ai"
 	"github.com/flagon-io/harbinger/services/apps"
 	appsclient "github.com/flagon-io/harbinger/services/apps/client"
@@ -119,7 +120,9 @@ type platform struct {
 	// sales is the Sales app, a first-party app a workspace installs.
 	sales   *sales.Service
 	exports *exports.Service
-	limits  *ratelimit.Limiter
+	// agreements is the Agreements foundation app: service agreements and the visits they make.
+	agreements *agreements.Service
+	limits     *ratelimit.Limiter
 	// usage counts the edge's requests in each workspace, and records them to billing's ledger through its client.
 	usage *metering.Tally
 	// log serves the security log to those it belongs to, naming people through identity's client.
@@ -187,8 +190,8 @@ func newPlatformOn(ps pools, sender mail.Sender, pwned identity.PwnedPasswords, 
 		ai:       ai.New(ps.of("ai")),
 		contacts: contacts.New(ps.of("contacts")), customers: customers.New(ps.of("customers")),
 		sales:   sales.New(ps.of("sales")),
-		exports: exports.New(ps.of("exports")),
-		limits:  ratelimit.New(ps[""], ratelimit.Default), usage: metering.New(nil), log: securitylog.NewReader(ps[""]),
+		exports: exports.New(ps.of("exports")), agreements: agreements.New(ps.of("agreements")),
+		limits: ratelimit.New(ps[""], ratelimit.Default), usage: metering.New(nil), log: securitylog.NewReader(ps[""]),
 		keys:   keys,
 		remote: map[string]string{}}
 	p.parts = map[string]*rpc.Client{"tenants": rpc.InProcess("tenants", p.tenants.Internal(), keys),
@@ -248,7 +251,7 @@ var calls = map[string][]string{
 
 func (p platform) services() []service.Service {
 	return []service.Service{p.identity, p.tenants, p.webhooks, p.apps, p.billing, p.ai, p.contacts, p.customers,
-		p.sales, p.exports}
+		p.sales, p.exports, p.agreements}
 }
 
 // hosts is everything the API serves operations from: its services, and the platform's own (the security log's
