@@ -52,7 +52,7 @@ func TestDeletingAWorkspacePurgesItEverywhere(t *testing.T) {
 	run = append(run, func() { _ = a.p.tenants.EventLog().Run(ctx) })
 	for _, name := range purged(a.p.services()) {
 		pr := purge.New(a.p.pools.of(name), name, a.p.tenantsClient.Events(), tenantsclient.WorkspaceDeleted.Declared(),
-			a.p.tenantsClient.ConfirmPurge)
+			a.p.tenantsClient.ConfirmPurge).WithPacer(nil)
 		run = append(run, func() { _ = pr.Run(ctx) })
 	}
 	for _, fn := range run {

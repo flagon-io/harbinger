@@ -52,18 +52,26 @@ type Purger struct {
 	queue   *jobs.Queue
 	log     *slog.Logger
 	page    int
+	pacer   *jobs.Pacer
 }
 
 // New returns the purger of schema, a service's, through pool: following source (tenants' log) for deleted (its
 // workspace.deleted), and confirming each purge.
 func New(pool *pgxpool.Pool, schema string, source events.Source, deleted events.Declaration, confirm Confirm) *Purger {
 	return &Purger{pool: pool, schema: schema, source: source, deleted: deleted, confirm: confirm,
-		queue: jobs.NewQueue(schema), log: slog.Default(), page: Page}
+		queue: jobs.NewQueue(schema), log: slog.Default(), page: Page, pacer: jobs.NewPacer(pool)}
 }
 
 // WithPage returns the purger deleting n rows a transaction: for tests.
 func (p *Purger) WithPage(n int) *Purger {
 	p.page = n
+	return p
+}
+
+// WithPacer returns the purger waiting on pacer before each job (nil: never): for tests, whose one shared pool is
+// always busy enough that background work would wait.
+func (p *Purger) WithPacer(pacer *jobs.Pacer) *Purger {
+	p.pacer = pacer
 	return p
 }
 
@@ -82,7 +90,7 @@ func Components(schema string, has []migrate.Source) []migrate.Source {
 // Run follows workspace.deleted and runs the purges it enqueues, until ctx ends.
 func (p *Purger) Run(ctx context.Context) error {
 	f := events.NewFollower(p.pool, p.schema, p.Subscription())
-	r := jobs.NewRunner(p.queue, p.pool, jobs.NewPacer(p.pool), p.log)
+	r := jobs.NewRunner(p.queue, p.pool, p.pacer, p.log)
 	r.Register(p.Kind())
 	done := make(chan struct{})
 	go func() {
