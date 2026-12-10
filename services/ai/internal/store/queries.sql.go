@@ -296,6 +296,16 @@ func (q *Queries) DeleteConversation(ctx context.Context, arg DeleteConversation
 	return result.RowsAffected(), nil
 }
 
+const deletePolicy = `-- name: DeletePolicy :exec
+DELETE FROM ai.policies
+`
+
+// The tenant's policy gone: it has the default again, as an import's undo leaves a workspace that never set one.
+func (q *Queries) DeletePolicy(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, deletePolicy)
+	return err
+}
+
 const getPolicy = `-- name: GetPolicy :one
 SELECT tenant_id, assistant_enabled, updated_by, updated_at FROM ai.policies
 `

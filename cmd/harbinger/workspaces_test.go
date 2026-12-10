@@ -105,6 +105,7 @@ func newPlatformAPIOn(t *testing.T, pool *pgxpool.Pool, remote []string, mode co
 	p.identity.WithLayout(mail.PreviewLayout).WithWorkspaceMode(mode)
 	p.tenants.WithMail(box).WithLayout(mail.PreviewLayout).WithWorkspaceMode(mode)
 	p.apps.WithPublicURL(testAPIURL, "https://mcp.test", config.Sites{App: "https://app.test", Docs: "https://docs.test"}).WithLayout(mail.PreviewLayout)
+	p.exports.WithLayout(mail.PreviewLayout).WithTempDir(t.TempDir())
 	p, servers := splitOut(t, p, remote)
 	log := slog.New(slog.DiscardHandler)
 	edge := p.edge()

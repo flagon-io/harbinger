@@ -12,6 +12,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/auth"
 	"github.com/flagon-io/harbinger/internal/database"
 	"github.com/flagon-io/harbinger/internal/entitlements"
+	"github.com/flagon-io/harbinger/internal/export"
 	"github.com/flagon-io/harbinger/internal/typeid"
 	tenantsclient "github.com/flagon-io/harbinger/services/tenants/client"
 	"github.com/flagon-io/harbinger/services/tenants/internal/store"
@@ -40,6 +41,10 @@ func (s *Service) Internal() http.Handler {
 	mux.HandleFunc("POST "+tenantsclient.DomainJoinsPath, s.domainJoinsEndpoint)
 	mux.HandleFunc("POST "+tenantsclient.SSOProvisionsPath, s.ssoProvisionsEndpoint)
 	mux.HandleFunc("POST "+tenantsclient.SetupPath, s.setupEndpoint)
+	// Its part of a workspace's export, by the contract every part keeps (export.go).
+	kinds := s.withImports(s.exportKinds())
+	export.Mount(mux, kinds...)
+	export.MountImports(mux, s.pool, Name, kinds...)
 	return mux
 }
 
@@ -166,12 +171,13 @@ func (s *Service) workspaceNamesEndpoint(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	ctx := r.Context()
-	out := tenantsclient.WorkspaceNames{Names: make(map[typeid.WorkspaceID]string, len(in.IDs))}
+	out := tenantsclient.WorkspaceNames{Names: make(map[typeid.WorkspaceID]string, len(in.IDs)),
+		Slugs: make(map[typeid.WorkspaceID]string, len(in.IDs))}
 	for _, id := range in.IDs {
 		err := database.InTenant(ctx, s.pool, id.UUID(), func(tx pgx.Tx) error {
 			ws, err := store.New(tx).CurrentWorkspace(ctx)
 			if err == nil {
-				out.Names[id] = ws.Name
+				out.Names[id], out.Slugs[id] = ws.Name, ws.Slug
 			}
 			return err
 		})

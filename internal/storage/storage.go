@@ -149,6 +149,36 @@ func (b *Bucket) PresignPut(ctx context.Context, key, contentType string, size i
 	return Upload{URL: req.URL, Headers: headers, ExpiresAt: time.Now().Add(ttl).UTC().Truncate(time.Second)}, nil
 }
 
+// Put stores size bytes read from body at key, as contentType, the bucket staying private: what the API builds itself
+// (a workspace's export), never what a client sends, which goes straight to the bucket by PresignPut. body seeks, so
+// a retried request reads it again from its start.
+func (b *Bucket) Put(ctx context.Context, key, contentType string, body io.ReadSeeker, size int64) error {
+	if _, err := b.client.PutObject(ctx, &s3.PutObjectInput{Bucket: aws.String(b.name), Key: aws.String(key),
+		ContentType: aws.String(contentType), ContentLength: aws.Int64(size), Body: body}); err != nil {
+		return fmt.Errorf("putting an object: %w", err)
+	}
+	return nil
+}
+
+// Download is a presigned GET: a link that reads one object, and nothing else, until it expires.
+type Download struct {
+	URL       string
+	ExpiresAt time.Time
+}
+
+// PresignGet presigns reading the object at key, private as it stays, within ttl: a link for one person to download
+// it straight from the bucket, saved as filename. The signature covers the name, so the link can't be bent into
+// serving the object as anything else.
+func (b *Bucket) PresignGet(ctx context.Context, key, filename string, ttl time.Duration) (Download, error) {
+	req, err := b.presign.PresignGetObject(ctx, &s3.GetObjectInput{Bucket: aws.String(b.name), Key: aws.String(key),
+		ResponseContentDisposition: aws.String(`attachment; filename="` + filename + `"`)},
+		s3.WithPresignExpires(ttl))
+	if err != nil {
+		return Download{}, fmt.Errorf("presigning a get: %w", err)
+	}
+	return Download{URL: req.URL, ExpiresAt: time.Now().Add(ttl).UTC().Truncate(time.Second)}, nil
+}
+
 // Object is what the bucket holds at a key.
 type Object struct {
 	Size        int64
@@ -177,6 +207,21 @@ func (b *Bucket) Head(ctx context.Context, key string, n int) ([]byte, error) {
 	}
 	defer func() { _ = out.Body.Close() }()
 	return io.ReadAll(io.LimitReader(out.Body, int64(n)))
+}
+
+// Get copies the object at key into w, or answers ErrNoObject, and says how many bytes it copied: an object a client
+// uploaded (a workspace's import), read where the API works on it.
+func (b *Bucket) Get(ctx context.Context, key string, w io.Writer) (int64, error) {
+	out, err := b.client.GetObject(ctx, &s3.GetObjectInput{Bucket: aws.String(b.name), Key: aws.String(key)})
+	if err != nil {
+		return 0, notFound(err, "reading an object")
+	}
+	defer func() { _ = out.Body.Close() }()
+	n, err := io.Copy(w, out.Body)
+	if err != nil {
+		return n, fmt.Errorf("reading an object: %w", err)
+	}
+	return n, nil
 }
 
 // Delete removes the object at key; none there is no error.

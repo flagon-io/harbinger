@@ -1061,7 +1061,7 @@ Data Act asks.
   effects suppressed** while importing (no reminders, invoices or workflows fired by history coming in); and **cutover
   in cohorts** (an office, a territory, a set of customers at a time), so both systems run side by side until the last
   cohort moves. Field service's first patterns need them in wave 3.
-- **Status:** workspace export Planned ([what's still to build](pricing.md#whats-still-to-build)); import New.
+- **Status:** workspace export and its import, with a dry run, idempotent rows and undo, Built ([import and export](../engineering/import-and-export.md)); spreadsheet imports into objects and importers from other systems New.
 
 #### Connections and sync
 

@@ -68,6 +68,10 @@ const (
 	// InstallationsRead and InstallationsWrite are the apps installed on a workspace, and the requests for them.
 	InstallationsRead  = "installations:read"
 	InstallationsWrite = "installations:write"
+	// ExportsRead and ExportsWrite are a workspace's exports (services/exports): listing them and downloading their
+	// archives, and asking for one.
+	ExportsRead  = "exports:read"
+	ExportsWrite = "exports:write"
 )
 
 // tokens are the kinds that may hold what a person may hand a token: a session, which holds everything, and the
@@ -112,6 +116,10 @@ var catalog = []Scope{
 		"the apps it may install.", Level: LevelWorkspace, Kinds: tokens},
 	{Name: InstallationsWrite, Description: "Install, suspend and uninstall apps on a workspace and answer requests " +
 		"for them, if you own or administer it, or ask for an app to be installed.", Level: LevelWorkspace,
+		Kinds: tokens},
+	{Name: ExportsRead, Description: "List a workspace's exports and download their archives, everything it " +
+		"holds, if you own it.", Level: LevelWorkspace, Kinds: tokens},
+	{Name: ExportsWrite, Description: "Export everything a workspace holds, if you own it.", Level: LevelWorkspace,
 		Kinds: tokens},
 }
 

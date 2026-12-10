@@ -48,3 +48,13 @@ ORDER BY meter;
 -- name: DeleteUsage :execrows
 -- The transaction's workspace's ledger, gone with its workspace.
 DELETE FROM billing.usage_events WHERE tenant_id = current_setting('app.tenant_id')::uuid;
+
+-- name: ExportUsage :many
+-- The transaction's workspace's ledger, event by event, for its export (export.go): a page at a time, by its key.
+SELECT meter, key, quantity::text AS quantity, occurred_at, recorded_at
+FROM billing.usage_events
+WHERE tenant_id = current_setting('app.tenant_id')::uuid
+  AND (sqlc.narg(after_meter)::text IS NULL
+       OR (meter, key) > (sqlc.narg(after_meter)::text, sqlc.narg(after_key)::text))
+ORDER BY meter, key
+LIMIT @row_limit;

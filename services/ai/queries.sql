@@ -104,3 +104,7 @@ FOR UPDATE OF p;
 UPDATE ai.proposals SET status = @status, decided_at = now()
 WHERE id = @id AND status = 'pending'
 RETURNING *;
+
+-- name: DeletePolicy :exec
+-- The tenant's policy gone: it has the default again, as an import's undo leaves a workspace that never set one.
+DELETE FROM ai.policies;

@@ -14,6 +14,7 @@
     "/[workspace]/settings/apps/new": 300,
     "/[workspace]/settings/billing": 290,
     "/[workspace]/settings/domains": 295,
+    "/[workspace]/settings/export": 300,
     "/[workspace]/settings/installations": 290,
     "/[workspace]/settings/installed-apps": 290,
     "/[workspace]/settings/profile": 300,

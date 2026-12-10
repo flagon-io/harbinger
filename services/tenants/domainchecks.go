@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/flagon-io/harbinger/internal/database"
+	"github.com/flagon-io/harbinger/internal/export"
 	"github.com/flagon-io/harbinger/internal/jobs"
 	"github.com/flagon-io/harbinger/internal/mail"
 	"github.com/flagon-io/harbinger/internal/migrate"
@@ -59,9 +60,10 @@ const (
 // queue is the service's jobs, in its own schema.
 var queue = jobs.NewQueue(Name)
 
-// Components implements service.Components: its job queue's and its outbox's tables, in its schema.
+// Components implements service.Components: its job queue's, its outbox's and its import ledger's tables, in its
+// schema.
 func (s *Service) Components() []migrate.Source {
-	return []migrate.Source{jobs.Migrations(Name), outbox.Migrations(Name)}
+	return []migrate.Source{jobs.Migrations(Name), outbox.Migrations(Name), export.LedgerMigrations(Name)}
 }
 
 // Background implements service.Background: its job runner, paced to its database, checking verified domains again
