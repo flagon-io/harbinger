@@ -3,6 +3,8 @@ import {
   LayoutDashboardIcon,
   type LucideIcon,
   MailPlusIcon,
+  RouteIcon,
+  ScrollTextIcon,
   SettingsIcon,
   UsersIcon,
   UsersRoundIcon,
@@ -12,7 +14,7 @@ import { type NavGroup, type NavItem, workspacePages } from "@/lib/nav";
 
 // What every workspace's sidebar lists with no app installed: the core's, which every business has, in the
 // platform's own words: the workspace's own page and the way to add apps (the marketplace), then its people. An
-// installed app adds a group of its own, in its words, between the two. An entry with somewhere to go links there; one
+// installed app adds a group of its own, in its words, between the two: the Agreements app's is Service. An entry with somewhere to go links there; one
 // without isn't built yet, and is listed with Soon. Only what members work with is here: what configures the workspace
 // (its billing, security, apps, webhooks and log) is in its settings (lib/settings-nav.ts), the way in below these.
 // Every entry is the workspace's own, under its address: never a person's own settings, which aren't one workspace's
@@ -23,6 +25,15 @@ export const workspaceGroups: readonly NavGroup<LucideIcon>[] = [
     entries: [
       { id: "overview", label: "Overview", icon: LayoutDashboardIcon, to: { path: "" } },
       { id: "add-apps", label: "Add apps", icon: BlocksIcon, to: { path: "apps" } },
+    ],
+  },
+  // Service done again and again: the agreements that promise it, and the signed-in member's own day of visits.
+  {
+    id: "service",
+    label: "Service",
+    entries: [
+      { id: "agreements", label: "Agreements", icon: ScrollTextIcon, to: { path: "agreements" } },
+      { id: "my-day", label: "My day", icon: RouteIcon, to: { path: "my-day" } },
     ],
   },
   // Who's in the workspace: its members and how they join, then teams of them.

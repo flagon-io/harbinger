@@ -1,0 +1,172 @@
+import { PlusIcon } from "lucide-react";
+import type { Metadata } from "next";
+import Link from "next/link";
+
+import { SettingsSection } from "@harbinger/ui/components/settings-section";
+import { buttonVariants } from "@harbinger/ui/components/ui/button";
+import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "@harbinger/ui/components/ui/empty";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@harbinger/ui/components/ui/table";
+
+import { Pager } from "@/app/(account)/settings/_settings/list-row";
+import { LoadError } from "@/app/(account)/settings/_settings/load-error";
+import { SettingsHeader } from "@/app/(account)/settings/_settings/settings-header";
+import {
+  AGREEMENT_STATUSES,
+  type Agreement,
+  type AgreementStatus,
+  type Visit,
+  addressLine,
+  formatLocal,
+  formatPrice,
+  howOften,
+} from "@/lib/agreements";
+import { api, requestTime, toSignIn, workspaceBySlug } from "@/lib/api";
+import { signedOut } from "@/lib/result";
+import { cursorOf } from "@/lib/when";
+
+import { agreementsPath, query, visitsPath } from "../_agreements/data";
+import { AgreementStatusBadge } from "../_agreements/status-badge";
+import { agreementsIntro, allAgreementsSection } from "./agreements-sections";
+import { ListFilter } from "./list-filter";
+
+export const metadata: Metadata = { title: "Agreements" };
+
+const DAY = 24 * 60 * 60 * 1000;
+
+// The workspace's agreements (GET /workspaces/{id}/agreements), newest first, a page at a time, by status and by a
+// search of the customer, the service and the address: each with where, what, how often, its price, its next visit
+// and where it stands, linking to its page. Every member sees and adds them. The layout has already turned away
+// anyone who isn't in the workspace.
+export default async function AgreementsPage({ params, searchParams }: PageProps<"/[workspace]/agreements">) {
+  const [{ workspace: slug }, sp] = await Promise.all([params, searchParams]);
+  const workspace = await workspaceBySlug(slug);
+  if (!workspace.ok) {
+    return null;
+  }
+  const id = workspace.data.id;
+  const status = AGREEMENT_STATUSES.includes(sp.status as AgreementStatus) ? (sp.status as AgreementStatus) : undefined;
+  const q = typeof sp.q === "string" && sp.q.trim() !== "" ? sp.q.trim().slice(0, 200) : undefined;
+  const cursor = typeof sp.cursor === "string" && sp.cursor !== "" ? sp.cursor : undefined;
+  const now = await requestTime();
+  // Each agreement's next visit, from the visits planned in the next 62 days (the most one ask covers): the first of
+  // each agreement's still to be done.
+  const [res, upcoming] = await Promise.all([
+    api<Agreement[]>("GET", `${agreementsPath(id)}${query({ status, q, cursor, limit: 25 })}`),
+    api<Visit[]>(
+      "GET",
+      `${visitsPath(id)}${query({
+        from: new Date(now).toISOString(),
+        until: new Date(now + 62 * DAY).toISOString(),
+        status: "scheduled",
+        limit: 100,
+      })}`,
+    ),
+  ]);
+  if (signedOut(res)) {
+    return toSignIn();
+  }
+  const next = new Map<string, Visit>();
+  for (const v of upcoming.ok ? upcoming.data : []) {
+    if (!next.has(v.agreement_id)) next.set(v.agreement_id, v);
+  }
+  const base = `/${slug}/agreements`;
+  const filtered = Boolean(status || q);
+  return (
+    <>
+      <SettingsHeader title="Agreements">
+        <p>{agreementsIntro}</p>
+      </SettingsHeader>
+      {res.ok ? (
+        <SettingsSection
+          {...allAgreementsSection}
+          action={
+            <Link href={`${base}/new`} className={buttonVariants({ size: "sm" })}>
+              <PlusIcon aria-hidden data-icon="inline-start" />
+              New agreement
+            </Link>
+          }
+        >
+          <ListFilter base={base} status={status} q={q} />
+          {res.data.length === 0 && !cursor ? (
+            <Empty className="border">
+              <EmptyHeader>
+                <EmptyTitle>{filtered ? "No agreement matches" : "No agreements yet"}</EmptyTitle>
+                <EmptyDescription>
+                  {filtered
+                    ? "None has what you searched for, with that status. Try fewer letters, or another status."
+                    : "An agreement is service done again and again for a customer at a place: a visit every few weeks, every quarter, or through a season."}
+                </EmptyDescription>
+              </EmptyHeader>
+              {!filtered && (
+                <EmptyContent>
+                  <Link href={`${base}/new`} className={buttonVariants({ variant: "outline", size: "sm" })}>
+                    <PlusIcon aria-hidden data-icon="inline-start" />
+                    New agreement
+                  </Link>
+                </EmptyContent>
+              )}
+            </Empty>
+          ) : (
+            <div className="rounded-lg border">
+              <Table aria-label="Agreements">
+                <TableHeader>
+                  <TableRow>
+                    <TableHead scope="col">Customer</TableHead>
+                    <TableHead scope="col">Address</TableHead>
+                    <TableHead scope="col">Service</TableHead>
+                    <TableHead scope="col">How often</TableHead>
+                    <TableHead scope="col">Price</TableHead>
+                    <TableHead scope="col">Next visit</TableHead>
+                    <TableHead scope="col">Status</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {res.data.map((a) => {
+                    const visit = next.get(a.id);
+                    return (
+                      <TableRow key={a.id}>
+                        <TableCell className="font-medium whitespace-normal">
+                          <Link href={`${base}/${a.id}`} className="underline-offset-4 hover:underline">
+                            {a.customer.name}
+                          </Link>
+                        </TableCell>
+                        <TableCell className="max-w-56 whitespace-normal text-muted-foreground">
+                          {addressLine(a.address)}
+                        </TableCell>
+                        <TableCell className="whitespace-normal">{a.service.name}</TableCell>
+                        <TableCell className="max-w-56 whitespace-normal">{howOften(a.recurrence.rule)}</TableCell>
+                        <TableCell>{formatPrice(a.price)}</TableCell>
+                        <TableCell className="text-muted-foreground">
+                          {visit ? formatLocal(visit.scheduled.local) : a.status === "active" ? "None planned" : "—"}
+                        </TableCell>
+                        <TableCell>
+                          <AgreementStatusBadge status={a.status} />
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
+                </TableBody>
+              </Table>
+            </div>
+          )}
+          <Pager
+            base={`${base}${query({ status, q })}`}
+            cursor={cursor}
+            next={cursorOf(res.next)}
+            first="Newest"
+            more="Older"
+          />
+        </SettingsSection>
+      ) : (
+        <LoadError title="The agreements can't be loaded just now" requestId={res.requestId} />
+      )}
+    </>
+  );
+}
