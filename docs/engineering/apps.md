@@ -294,13 +294,19 @@ recognize each kind.
 | Prefix | Kind (`credential.Kind`) | What it is                                                 | Lifetime                        | Phase |
 | ------ | ------------------------ | ---------------------------------------------------------- | ------------------------------- | ----- |
 | `hbs_` | `session`                | A signed-in session (exists).                              | As today                        | —     |
-| `hbp_` | `personal_access_token`  | A person's token for a script (exists).                    | Up to 366 days                  | —     |
-| `hbw_` | `workspace_access_token` | A workspace's own token, acting as it, no person (exists). | Up to 366 days, always expires  | —     |
+| `hbp_` | `personal_access_token`  | A person's token for a script (exists).                    | Up to 366 days, or never¹       | —     |
+| `hbw_` | `workspace_access_token` | A workspace's own token, acting as it, no person (exists). | Up to 366 days, or never¹       | —     |
 | `hba_` | `oauth_access_token`     | An app's access token, acting as a person.                 | 1 hour                          | 1     |
 | `hbr_` | (not a bearer)           | A refresh token: only the token endpoint takes it.         | 30 days idle, rotated every use | 1     |
 | `hbc_` | (not a bearer)           | An authorization code: only the token endpoint takes it.   | 60 seconds, once                | 1     |
 | `hbk_` | (not a bearer)           | A confidential client's secret.                            | Until rotated                   | 2     |
 | `hbi_` | `installation_token`     | An installation's token, acting as the app itself.         | 1 hour, not refreshable         | 2     |
+
+¹ `expires_at` is required when one's made: a time at most 366 days ahead, or `null`, sent explicitly, for a token that
+never expires. Leaving it out is 422, so nobody gets a token that never expires by omission. The forms offer 7, 30, 60
+and 90 days and a year, then "No expiration" last, warning that a token that never expires is a risk; a personal
+token starts at 30 days, a workspace's at 90. One that never expires is marked "Never expires" wherever it's listed or
+shown, and the email saying it was made says so.
 
 A user-to-server token is an `hba_` with an installation attached, not a kind of its own: it acts as a person, within
 the installation's reach as well.

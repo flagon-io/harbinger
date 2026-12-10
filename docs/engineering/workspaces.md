@@ -196,8 +196,15 @@ anyone leaving, its maker included. A person's own tokens (`hbp_`, identity's) s
   never acts as them. Its scopes are workspace scopes a workspace access token may hold (`scope.Holds`): never a user
   scope, nor one whose operations name the person who did them, so `invitations:write` isn't one (an invitation says
   who sent it). Today: `members:read`, `members:write`, `invitations:read`.
-- **It always expires,** at most 366 days after it's made: nobody's account ends it, and nobody leaving does, so a
-  forgotten one ends on its own. Revoking ends it at once.
+- **It expires when its maker chooses,** at most 366 days after it's made, or never: `expires_at` is required, and
+  `null`, sent explicitly, is a token that works until it's revoked. Nobody's account ends one, and nobody leaving
+  does, so the form starts at 90 days, offers "No expiration" last, and warns against it; one that never expires is
+  marked "Never expires" wherever it's shown. Revoking ends any at once. A workspace policy capping how long its tokens
+  may live is [later work](open-work.md).
+- **Its owners are told.** Making or revoking one emails each of the workspace's owners, whoever did it among them:
+  who did it, the token's name, its scopes, its expiry ("Never" when it has none, with a warning), and a link to it.
+  Tenants sends it through identity's `POST /messages` (identity's client), as only identity knows their addresses.
+  The token is made or revoked whether or not the email goes.
 - **Where it reaches.** Its own workspace alone: any other is 404, as if it didn't exist. Only operations declaring
   `auth.Workspace(scopes...)` take it; everything a person does (`auth.User`) or only a session may
   (`auth.SessionOnly`) is 403. Where an operation checks a member's role, it acts as an admin, never as an owner, so

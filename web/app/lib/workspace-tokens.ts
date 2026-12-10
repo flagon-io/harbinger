@@ -1,8 +1,7 @@
 // A workspace's access tokens, as the API shows them (GET /workspaces/{id}/access-tokens), and how the app words them:
 // tokens that act as the workspace itself, never as any person. Kept free of Next.js so node --test runs it as it is.
 
-import { EXPIRATIONS, type Scope } from "./tokens.ts";
-import { DAY } from "./when.ts";
+import type { Scope } from "./tokens.ts";
 
 /** The credential a workspace access token is, as GET /scopes names it among a scope's credentials. */
 export const WORKSPACE_TOKEN_CREDENTIAL = "workspace_access_token";
@@ -15,8 +14,8 @@ export type WorkspaceAccessToken = {
   hint: string;
   scopes: string[];
   created_at: string;
-  /** always set: a workspace's token always expires */
-  expires_at: string;
+  /** null: it never expires, and works until it's revoked */
+  expires_at: string | null;
   last_used_at: string | null;
   /** who made it, for the record: the token never acts as them */
   created_by: string | null;
@@ -35,22 +34,11 @@ export function workspaceTokenScopes(scopes: readonly Scope[]): Scope[] {
 export const WORKSPACE_SCOPES_DESCRIPTION =
   "What this token may do in the workspace, as the workspace. Choose only what it needs.";
 
-/** How long a new workspace token works: a personal token's choices, but never none. The API allows 366 days. */
-export const WORKSPACE_TOKEN_EXPIRATIONS = EXPIRATIONS.filter(
-  (e): e is Extract<(typeof EXPIRATIONS)[number], { days: number }> => e.days !== null,
-);
-
-/** The choice a new workspace token starts with. */
-export const DEFAULT_WORKSPACE_TOKEN_EXPIRATION = "90";
-
 /**
- * When a workspace token made at `now` with the expiration chosen stops working, as the API takes it. A value that
- * isn't a choice, "never" among them, is undefined: refused, never guessed.
+ * The choice a new workspace token starts with, of a personal token's choices (EXPIRATIONS): longer than a personal
+ * token's, as a workspace's tokens run its integrations.
  */
-export function workspaceTokenExpiresAt(choice: string, now: number): string | undefined {
-  const expiration = WORKSPACE_TOKEN_EXPIRATIONS.find((e) => e.value === choice);
-  return expiration && new Date(now + expiration.days * DAY).toISOString();
-}
+export const DEFAULT_WORKSPACE_TOKEN_EXPIRATION = "90";
 
 /** The app's page of a workspace's tokens, at its slug: /acme/settings/access-tokens. */
 export function accessTokensHref(slug: string): string {

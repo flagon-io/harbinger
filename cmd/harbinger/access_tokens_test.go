@@ -211,8 +211,123 @@ func TestExpiredWorkspaceAccessTokensFail(t *testing.T) {
 		t.Errorf("expired: %d, want 401", rec.Code)
 	}
 	// Still listed, expired, for its owners to see.
-	if got := a.accessTokens(ps["Alice"].Token, acme); len(got) != 1 || !got[0].ExpiresAt.Before(time.Now()) {
+	if got := a.accessTokens(ps["Alice"].Token, acme); len(got) != 1 || got[0].ExpiresAt == nil ||
+		!got[0].ExpiresAt.Before(time.Now()) {
 		t.Errorf("Acme's tokens: %+v, want the expired one", got)
+	}
+}
+
+// A token made with expires_at null, explicitly, never expires: it works until it's revoked, and it's shown with no
+// expiry. Leaving expires_at out is 422 (TestMakingAWorkspaceAccessToken), so nobody gets one by omission.
+func TestWorkspaceAccessTokensThatNeverExpire(t *testing.T) {
+	t.Parallel()
+	a := newPlatformAPI(t)
+	acme := workspace("Acme")
+	ps := a.seedPeople(t, map[string][]seed.Membership{"Alice": {{Workspace: acme, Role: auth.RoleOwner}}})
+	path := "/workspaces/" + acme.ID.String() + "/access-tokens"
+	rec := a.do(ps["Alice"].Token, http.MethodPost, path, `{"name":"Forever","scopes":["members:read"],"expires_at":null}`)
+	var made madeToken
+	decodeJSON(t, rec, &made)
+	if rec.Code != http.StatusCreated || made.ExpiresAt != nil || !strings.Contains(rec.Body.String(), `"expires_at":null`) {
+		t.Fatalf("making one that never expires: %d %s", rec.Code, rec.Body)
+	}
+	// Years on, as far as the database can tell, it still works.
+	if err := database.InTenant(t.Context(), a.db, acme.ID, func(tx pgx.Tx) error {
+		_, err := tx.Exec(t.Context(), `UPDATE tenants.workspace_access_tokens
+			SET created_at = now() - interval '5 years' WHERE id = $1`, made.ID)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if got := members(t, a, made.Token, acme); len(got) != 1 {
+		t.Errorf("a token that never expires, five years on: %d members", len(got))
+	}
+	if got := a.accessTokens(ps["Alice"].Token, acme); len(got) != 1 || got[0].ExpiresAt != nil {
+		t.Errorf("Acme's tokens: %+v, want the one with no expiry", got)
+	}
+	if rec := a.do(ps["Alice"].Token, http.MethodDelete, path+"/"+made.ID, ""); rec.Code != http.StatusNoContent {
+		t.Fatalf("revoking it: %d", rec.Code)
+	}
+	if rec := a.do(made.Token, http.MethodGet, path[:len(path)-len("/access-tokens")]+"/members", ""); rec.Code != 401 {
+		t.Errorf("revoked: %d, want 401", rec.Code)
+	}
+}
+
+// Making or revoking a workspace's token emails each of its owners, whoever did it among them: who, the token's name,
+// scopes and expiry, and a link to it. Nobody else is told: not its admins, nor the owners of another workspace, even
+// one who's a member of this one.
+func TestWorkspaceAccessTokensTellTheOwners(t *testing.T) {
+	t.Parallel()
+	a := newPlatformAPI(t)
+	acme, globex := workspace("Acme"), workspace("Globex")
+	ps := a.seedPeople(t, map[string][]seed.Membership{
+		"Alice": {{Workspace: acme, Role: auth.RoleOwner}},
+		"Olive": {{Workspace: acme, Role: auth.RoleOwner}},
+		"Carol": {{Workspace: acme, Role: auth.RoleAdmin}},
+		"Bob":   {{Workspace: globex, Role: auth.RoleOwner}, {Workspace: acme, Role: auth.RoleMember}},
+	})
+	_, made := a.makeToken(ps["Alice"].Token, acme, "Nightly sync", "members:read")
+	for _, who := range []string{"Alice", "Olive"} {
+		got := a.inbox.to(ps[who].Email)
+		if len(got) != 1 {
+			t.Fatalf("%s: %d emails, want 1", who, len(got))
+		}
+		m := got[0]
+		for _, want := range []string{"A workspace access token was made in Acme", "Nightly sync", "members:read",
+			ps["Alice"].Email, made.ExpiresAt.UTC().Format("2 January 2006"),
+			"https://app.useharbinger.com/" + acme.Slug + "/settings/access-tokens/" + made.ID} {
+			if !strings.Contains(m.Subject+"\n"+m.Text, want) {
+				t.Errorf("%s's email doesn't say %q:\n%s\n%s", who, want, m.Subject, m.Text)
+			}
+		}
+		if strings.Contains(m.Text, made.Token) || strings.Contains(m.Text, made.Token[4:20]) {
+			t.Errorf("%s's email carries the token", who)
+		}
+	}
+	for _, who := range []string{"Carol", "Bob"} {
+		if got := a.inbox.to(ps[who].Email); len(got) != 0 {
+			t.Errorf("%s, not Acme's owner: %d emails, want none", who, len(got))
+		}
+	}
+
+	// Never expiring, the email says so, and warns. Revoked, by an admin, the owners are told again.
+	var forever madeToken
+	rec := a.do(ps["Carol"].Token, http.MethodPost, "/workspaces/"+acme.ID.String()+"/access-tokens",
+		`{"name":"Forever","scopes":["members:read"],"expires_at":null}`)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("Carol making one that never expires: %d %s", rec.Code, rec.Body)
+	}
+	decodeJSON(t, rec, &forever)
+	if got := a.inbox.to(ps["Olive"].Email); len(got) != 2 || !strings.Contains(got[1].Text, "Never") ||
+		!strings.Contains(got[1].Text, "never expires is a risk") || !strings.Contains(got[1].Text, ps["Carol"].Email) {
+		t.Errorf("Olive's emails of one that never expires: %+v", got)
+	}
+	path := "/workspaces/" + acme.ID.String() + "/access-tokens/" + forever.ID
+	for range 2 { // revoking again changes nothing, and tells nobody
+		if rec := a.do(ps["Carol"].Token, http.MethodDelete, path, ""); rec.Code != http.StatusNoContent {
+			t.Fatalf("Carol revoking it: %d", rec.Code)
+		}
+	}
+	for _, who := range []string{"Alice", "Olive"} {
+		got := a.inbox.to(ps[who].Email)
+		if len(got) != 3 || !strings.Contains(got[2].Subject, "A workspace access token was revoked in Acme") ||
+			!strings.Contains(got[2].Text, "Forever") {
+			t.Errorf("%s's emails after the revoking: %d, the last %+v", who, len(got), got[len(got)-1].Subject)
+		}
+	}
+	// Another workspace's token, revoked through Acme's path, is left alone, and nobody's told.
+	_, globexToken := a.makeToken(ps["Bob"].Token, globex, "Globex's", "members:read")
+	before := len(a.inbox.to(ps["Bob"].Email))
+	_ = a.do(ps["Alice"].Token, http.MethodDelete, "/workspaces/"+acme.ID.String()+"/access-tokens/"+globexToken.ID, "")
+	if got := len(a.inbox.to(ps["Bob"].Email)); got != before || before != 1 {
+		t.Errorf("Bob's emails: %d, then %d, want 1 (his own token's) and nothing more", before, got)
+	}
+	for _, who := range []string{"Carol", "Bob"} {
+		for _, m := range a.inbox.to(ps[who].Email) {
+			if strings.Contains(m.Subject, "Acme") {
+				t.Errorf("%s was told of Acme's token: %s", who, m.Subject)
+			}
+		}
 	}
 }
 
@@ -227,13 +342,13 @@ func TestMakingAWorkspaceAccessToken(t *testing.T) {
 	path := "/workspaces/" + acme.ID.String() + "/access-tokens"
 	soon := time.Now().Add(time.Hour).UTC().Format(time.RFC3339)
 	for name, body := range map[string]string{
-		"no expiry":         `{"name":"x","scopes":["members:read"]}`,
-		"past":              `{"name":"x","scopes":["members:read"],"expires_at":"2020-01-01T00:00:00Z"}`,
-		"over 366 days":     `{"name":"x","scopes":["members:read"],"expires_at":"` + time.Now().Add(367*24*time.Hour).UTC().Format(time.RFC3339) + `"}`,
-		"a user scope":      `{"name":"x","scopes":["user:read"],"expires_at":"` + soon + `"}`,
-		"invitations:write": `{"name":"x","scopes":["invitations:write"],"expires_at":"` + soon + `"}`,
-		"no scope":          `{"name":"x","scopes":[],"expires_at":"` + soon + `"}`,
-		"a blank name":      `{"name":"  ","scopes":["members:read"],"expires_at":"` + soon + `"}`,
+		"expires_at left out": `{"name":"x","scopes":["members:read"]}`,
+		"past":                `{"name":"x","scopes":["members:read"],"expires_at":"2020-01-01T00:00:00Z"}`,
+		"over 366 days":       `{"name":"x","scopes":["members:read"],"expires_at":"` + time.Now().Add(367*24*time.Hour).UTC().Format(time.RFC3339) + `"}`,
+		"a user scope":        `{"name":"x","scopes":["user:read"],"expires_at":"` + soon + `"}`,
+		"invitations:write":   `{"name":"x","scopes":["invitations:write"],"expires_at":"` + soon + `"}`,
+		"no scope":            `{"name":"x","scopes":[],"expires_at":"` + soon + `"}`,
+		"a blank name":        `{"name":"  ","scopes":["members:read"],"expires_at":"` + soon + `"}`,
 	} {
 		if rec := a.do(ps["Alice"].Token, http.MethodPost, path, body); rec.Code != http.StatusUnprocessableEntity {
 			t.Errorf("%s: %d %s, want 422", name, rec.Code, rec.Body)

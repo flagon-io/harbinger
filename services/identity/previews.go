@@ -25,6 +25,8 @@ func (s *Service) EmailPreviews() []mail.Preview {
 	l, expires := mail.PreviewLayout, sampleAt.Add(sampleExpires)
 	token := store.IdentityPersonalAccessToken{Name: sampleToken, Scopes: []string{scope.UserRead,
 		scope.WorkspacesRead}, CreatedAt: sampleAt, ExpiresAt: &expires}
+	never := token
+	never.ExpiresAt = nil
 	// Another service's message, composed as it would be, its To left for identity to fill.
 	relayed := l.Compose("", "A message from another service", mail.Email{
 		Blocks: []mail.Block{
@@ -60,6 +62,9 @@ func (s *Service) EmailPreviews() []mail.Preview {
 			Description: "Sent to the primary address when a personal access token is made. It never carries the token."},
 		{ID: "account-deleted", Name: "Account deleted", Message: accountDeletedMessage(l, sampleEmail, sampleAt),
 			Description: "Sent to the address that was primary once a person deletes their account (DELETE /users/me)."},
+		{ID: "personal-access-token-added-never-expires", Name: "Personal access token added, never expiring",
+			Message:     tokenMessage(l, sampleEmail, never),
+			Description: "The same, for a token made with no expiration: it warns that one that never expires is a risk."},
 		{ID: "relayed-message", Name: "Message from another service",
 			Message: relayedMessage(sampleEmail, identityclient.Message{Subject: relayed.Subject, Text: relayed.Text,
 				HTML: relayed.HTML}),

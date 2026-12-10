@@ -59,9 +59,13 @@ A script shouldn't sign in. Give it a token instead, made by someone signed in, 
 - **A workspace access token** (`hbw_`) acts as one workspace itself, not as any person, so it keeps working when
   whoever made it leaves. Its owners and admins make one with
   [`POST /workspaces/{workspaceId}/access-tokens`](/api/reference/workspace-access-tokens#create-workspace-access-token).
-  It reaches that workspace alone (any other is 404), holds only the workspace scopes a workspace token may, and
-  must expire, at most 366 days after it's made. What only a person may do, it can't: anything about "me", and
-  whatever needs someone signed in, is 403.
+  It reaches that workspace alone (any other is 404), and holds only the workspace scopes a workspace token may.
+  What only a person may do, it can't: anything about "me", and whatever needs someone signed in, is 403. Making or
+  revoking one emails each of the workspace's owners.
+
+Either needs `expires_at` when it's made: a time at most 366 days ahead, or `null`, sent explicitly, for a token that
+never expires. Leaving it out is 422. A token that never expires is a risk, since anyone who gets hold of it can use it
+until it's revoked: give every token an expiry unless you have a reason not to.
 
 Either is shown once, when it's made, and is sent the way a session's token is. A token that's expired or revoked is
 401, on any request.

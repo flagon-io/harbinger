@@ -254,7 +254,7 @@ type CreateAccessTokenParams struct {
 	TokenHint string
 	Scopes    []string
 	CreatedBy uuid.UUID
-	ExpiresAt time.Time
+	ExpiresAt pgtype.Timestamptz
 }
 
 // One of the transaction's workspace's access tokens, kept as its hash.
@@ -902,7 +902,7 @@ func (q *Queries) LeaveWorkspacesExcept(ctx context.Context, arg LeaveWorkspaces
 
 const liveAccessToken = `-- name: LiveAccessToken :one
 SELECT id, tenant_id, scopes FROM tenants.workspace_access_tokens
-WHERE token_hash = $1 AND revoked_at IS NULL AND expires_at > now()
+WHERE token_hash = $1 AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > now())
 `
 
 type LiveAccessTokenRow struct {
@@ -1401,19 +1401,31 @@ func (q *Queries) ResendInvitation(ctx context.Context, id uuid.UUID) (TenantsIn
 	return i, err
 }
 
-const revokeAccessToken = `-- name: RevokeAccessToken :execrows
+const revokeAccessToken = `-- name: RevokeAccessToken :one
 UPDATE tenants.workspace_access_tokens SET revoked_at = now()
 WHERE tenant_id = tenants.current_tenant() AND id = $1 AND revoked_at IS NULL
+RETURNING tenant_id, id, name, token_hash, token_hint, scopes, created_by, created_at, expires_at, last_used_at, revoked_at
 `
 
-// Revokes one of the transaction's workspace's access tokens: no row when it's revoked already, or isn't the
-// workspace's.
-func (q *Queries) RevokeAccessToken(ctx context.Context, id uuid.UUID) (int64, error) {
-	result, err := q.db.Exec(ctx, revokeAccessToken, id)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
+// Revokes one of the transaction's workspace's access tokens, returning it: no row when it's revoked already, or isn't
+// the workspace's.
+func (q *Queries) RevokeAccessToken(ctx context.Context, id uuid.UUID) (TenantsWorkspaceAccessToken, error) {
+	row := q.db.QueryRow(ctx, revokeAccessToken, id)
+	var i TenantsWorkspaceAccessToken
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.Name,
+		&i.TokenHash,
+		&i.TokenHint,
+		&i.Scopes,
+		&i.CreatedBy,
+		&i.CreatedAt,
+		&i.ExpiresAt,
+		&i.LastUsedAt,
+		&i.RevokedAt,
+	)
+	return i, err
 }
 
 const setComplimentary = `-- name: SetComplimentary :one
@@ -1854,7 +1866,7 @@ func (q *Queries) VerifyDomain(ctx context.Context, id uuid.UUID) (TenantsDomain
 
 const workingAccessTokenCount = `-- name: WorkingAccessTokenCount :one
 SELECT count(*) FROM tenants.workspace_access_tokens
-WHERE tenant_id = tenants.current_tenant() AND revoked_at IS NULL AND expires_at > now()
+WHERE tenant_id = tenants.current_tenant() AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > now())
 `
 
 // How many of the transaction's workspace's access tokens work: neither revoked nor expired.

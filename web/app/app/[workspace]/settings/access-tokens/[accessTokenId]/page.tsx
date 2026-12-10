@@ -6,7 +6,7 @@ import { FactList, SettingsSection } from "@harbinger/ui/components/settings-sec
 
 import { LoadError } from "@/app/(account)/settings/_settings/load-error";
 import { SettingsHeader } from "@/app/(account)/settings/_settings/settings-header";
-import { ExpiryWarning } from "@/app/(account)/settings/tokens/token-status";
+import { ExpiryWarning, NeverExpires } from "@/app/(account)/settings/tokens/token-status";
 import { api, requestTime, scopeCatalog, toSignIn, workspaceBySlug } from "@/lib/api";
 import { signedOut } from "@/lib/result";
 import { sentence, within } from "@/lib/when";
@@ -97,7 +97,7 @@ async function AccessToken({ params }: { params: Params }) {
             />
           }
         >
-          <ExpiryWarning expiresAt={t.expires_at} now={now} />
+          {t.expires_at && <ExpiryWarning expiresAt={t.expires_at} now={now} />}
           <FactList
             facts={[
               [
@@ -120,7 +120,14 @@ async function AccessToken({ params }: { params: Params }) {
                   )}
                 </span>,
               ],
-              ["Expires", <LocalTime key="expires" value={t.expires_at} withTime />],
+              [
+                "Expires",
+                t.expires_at ? (
+                  <LocalTime key="expires" value={t.expires_at} withTime />
+                ) : (
+                  <NeverExpires key="expires" />
+                ),
+              ],
             ]}
           />
         </SettingsSection>

@@ -1,16 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import type { Scope } from "./tokens.ts";
-import { DAY } from "./when.ts";
+import { EXPIRATIONS, expiresAt, type Scope } from "./tokens.ts";
 import {
   accessTokenHref,
   accessTokensHref,
   accessTokensPath,
   DEFAULT_WORKSPACE_TOKEN_EXPIRATION,
   madeBy,
-  WORKSPACE_TOKEN_EXPIRATIONS,
-  workspaceTokenExpiresAt,
   workspaceTokenScopes,
 } from "./workspace-tokens.ts";
 
@@ -40,18 +37,12 @@ test("a workspace token is offered only the scopes a workspace token may hold, i
   );
 });
 
-test("a workspace token always expires: no choice of none, and at most a year", () => {
-  assert.ok(WORKSPACE_TOKEN_EXPIRATIONS.length > 0);
-  assert.ok(WORKSPACE_TOKEN_EXPIRATIONS.every((e) => e.days > 0 && e.days <= 366));
-  assert.ok(WORKSPACE_TOKEN_EXPIRATIONS.some((e) => e.value === DEFAULT_WORKSPACE_TOKEN_EXPIRATION));
-  assert.equal(workspaceTokenExpiresAt("never", now), undefined);
-  assert.equal(workspaceTokenExpiresAt("", now), undefined);
-  assert.equal(workspaceTokenExpiresAt("1000", now), undefined);
-});
-
-test("a choice's expiry is reckoned from now", () => {
-  assert.equal(workspaceTokenExpiresAt("30", now), new Date(now + 30 * DAY).toISOString());
-  assert.equal(workspaceTokenExpiresAt("365", now), new Date(now + 365 * DAY).toISOString());
+test("a workspace token starts at 90 days, of a personal token's choices, none last and sent as null", () => {
+  assert.equal(DEFAULT_WORKSPACE_TOKEN_EXPIRATION, "90");
+  assert.ok(EXPIRATIONS.some((e) => e.value === DEFAULT_WORKSPACE_TOKEN_EXPIRATION));
+  assert.equal(EXPIRATIONS.at(-1)?.value, "never");
+  assert.equal(expiresAt("never", now), null);
+  assert.ok(EXPIRATIONS.every((e) => e.days === null || e.days <= 366));
 });
 
 test("a workspace's token pages are under its settings, and the API's under its ID", () => {

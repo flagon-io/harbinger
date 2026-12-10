@@ -53,7 +53,7 @@ func TestMakeUseRevokeAToken(t *testing.T) {
 	a := newAPI(t)
 	ada, bob := a.person("ada"), a.person("bob")
 
-	rec, made := a.makeToken(ada.Token, `{"name":" Deploy script ","scopes":["user:read"]}`, nil)
+	rec, made := a.makeToken(ada.Token, `{"name":" Deploy script ","scopes":["user:read"],"expires_at":null}`, nil)
 	if rec.Code != http.StatusCreated || !credential.Valid(credential.TokenPrefix, made.Token) ||
 		rec.Header().Get("Location") != "/personal-access-tokens/"+made.ID ||
 		rec.Header().Get("Cache-Control") != "no-store" {
@@ -129,15 +129,16 @@ func TestTokenFieldsAreChecked(t *testing.T) {
 	ada := a.person("ada")
 	soon := func(d time.Duration) string { return time.Now().Add(d).UTC().Format(time.RFC3339) }
 	for body, field := range map[string]string{
-		`{"name":"   ","scopes":["user:read"]}`:                                             "name",
-		`{"name":"","scopes":["user:read"]}`:                                                "name",
-		`{"name":"` + strings.Repeat("x", 101) + `","scopes":["user:read"]}`:                "name",
-		`{"name":"x","scopes":[]}`:                                                          "scopes",
-		`{"name":"x"}`:                                                                      "scopes",
-		`{"name":"x","scopes":["user:read","user:read"]}`:                                   "scopes",
-		`{"name":"x","scopes":["user:read","users:delete"]}`:                                "scopes.1",
-		`{"name":"x","scopes":["user:read"],"expires_at":"` + soon(-time.Minute) + `"}`:     "expires_at",
-		`{"name":"x","scopes":["user:read"],"expires_at":"` + soon(367*24*time.Hour) + `"}`: "expires_at",
+		`{"name":"   ","scopes":["user:read"],"expires_at":null}`:                              "name",
+		`{"name":"","scopes":["user:read"],"expires_at":null}`:                                 "name",
+		`{"name":"` + strings.Repeat("x", 101) + `","scopes":["user:read"],"expires_at":null}`: "name",
+		`{"name":"x","scopes":[],"expires_at":null}`:                                           "scopes",
+		`{"name":"x","scopes":["user:read"]}`:                                                  "expires_at",
+		`{"name":"x"}`:                                                                         "scopes",
+		`{"name":"x","scopes":["user:read","user:read"],"expires_at":null}`:                    "scopes",
+		`{"name":"x","scopes":["user:read","users:delete"],"expires_at":null}`:                 "scopes.1",
+		`{"name":"x","scopes":["user:read"],"expires_at":"` + soon(-time.Minute) + `"}`:        "expires_at",
+		`{"name":"x","scopes":["user:read"],"expires_at":"` + soon(367*24*time.Hour) + `"}`:    "expires_at",
 	} {
 		rec, _ := a.makeToken(ada.Token, body, nil)
 		var e struct{ Errors map[string][]string }
@@ -184,19 +185,19 @@ func TestTokensAreLimited(t *testing.T) {
 	var last madeToken
 	for i := range identity.TokensPerUser {
 		var rec *httptest.ResponseRecorder
-		if rec, last = a.makeToken(ada.Token, `{"name":"t`+strconv.Itoa(i)+`","scopes":["user:read"]}`, nil); rec.Code != http.StatusCreated {
+		if rec, last = a.makeToken(ada.Token, `{"name":"t`+strconv.Itoa(i)+`","scopes":["user:read"],"expires_at":null}`, nil); rec.Code != http.StatusCreated {
 			t.Fatalf("token %d: %d %s", i, rec.Code, rec.Body)
 		}
 	}
-	rec, _ := a.makeToken(ada.Token, `{"name":"one more","scopes":["user:read"]}`, nil)
+	rec, _ := a.makeToken(ada.Token, `{"name":"one more","scopes":["user:read"],"expires_at":null}`, nil)
 	if rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "Revoke one") {
 		t.Errorf("one past the limit: %d %s, want 422", rec.Code, rec.Body)
 	}
-	if rec, _ := a.makeToken(bob.Token, `{"name":"bob's","scopes":["user:read"]}`, nil); rec.Code != http.StatusCreated {
+	if rec, _ := a.makeToken(bob.Token, `{"name":"bob's","scopes":["user:read"],"expires_at":null}`, nil); rec.Code != http.StatusCreated {
 		t.Errorf("bob's first, with ada at her limit: %d", rec.Code)
 	}
 	a.do(ada.Token, http.MethodDelete, "/personal-access-tokens/"+last.ID, "")
-	if rec, _ := a.makeToken(ada.Token, `{"name":"after revoking","scopes":["user:read"]}`, nil); rec.Code != http.StatusCreated {
+	if rec, _ := a.makeToken(ada.Token, `{"name":"after revoking","scopes":["user:read"],"expires_at":null}`, nil); rec.Code != http.StatusCreated {
 		t.Errorf("after revoking one: %d %s, want 201", rec.Code, rec.Body)
 	}
 	if rec := a.do(ada.Token, http.MethodGet, "/personal-access-tokens?limit=101", ""); rec.Code != http.StatusUnprocessableEntity {
@@ -218,7 +219,7 @@ func TestMakingATokenAsksForARecentSignIn(t *testing.T) {
 		WHERE user_id = $1`, ada.User.ID); err != nil {
 		t.Fatal(err)
 	}
-	rec, _ := a.makeToken(ada.Token, `{"name":"x","scopes":["user:read"]}`, nil)
+	rec, _ := a.makeToken(ada.Token, `{"name":"x","scopes":["user:read"],"expires_at":null}`, nil)
 	if rec.Code != http.StatusUnauthorized || !strings.Contains(rec.Body.String(), "Confirm it's you to continue.") ||
 		rec.Header().Get("WWW-Authenticate") != `Bearer realm="harbinger", error="insufficient_user_authentication", `+
 			`error_description="Sign in again to continue.", max_age=600` {
@@ -232,7 +233,7 @@ func TestMakingATokenAsksForARecentSignIn(t *testing.T) {
 	}
 	a.askCode(ada.User.Email)
 	_, fresh := a.signIn(ada.User.Email, a.inbox.code(t, ada.User.Email))
-	if rec, _ := a.makeToken(fresh.Token, `{"name":"x","scopes":["user:read"]}`, nil); rec.Code != http.StatusCreated {
+	if rec, _ := a.makeToken(fresh.Token, `{"name":"x","scopes":["user:read"],"expires_at":null}`, nil); rec.Code != http.StatusCreated {
 		t.Errorf("by a new session: %d %s, want 201", rec.Code, rec.Body)
 	}
 }
@@ -243,7 +244,7 @@ func TestRetriedTokenNeverShowsTheSecretAgain(t *testing.T) {
 	a := newAPI(t)
 	ada := a.person("ada")
 	key := http.Header{"Idempotency-Key": {uuid.NewV4().String()}}
-	body := `{"name":"x","scopes":["user:read"]}`
+	body := `{"name":"x","scopes":["user:read"],"expires_at":null}`
 	first, made := a.makeToken(ada.Token, body, key)
 	retry := a.doWith(key, ada.Token, http.MethodPost, "/personal-access-tokens", body)
 	if first.Code != http.StatusCreated || retry.Code != http.StatusCreated ||

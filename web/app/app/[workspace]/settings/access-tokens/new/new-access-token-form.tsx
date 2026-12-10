@@ -15,8 +15,9 @@ import { Spinner } from "@harbinger/ui/components/ui/spinner";
 
 import { useStepUp } from "@/app/(account)/settings/_settings/step-up";
 import { ScopeFields } from "@/app/(account)/settings/tokens/new/scope-fields";
+import { NeverExpiresAlert } from "@/app/(account)/settings/tokens/token-status";
 import { errorFor, formMessage } from "@/lib/forms";
-import type { Scope } from "@/lib/tokens";
+import { EXPIRATIONS, expiresAt, type Scope } from "@/lib/tokens";
 import { useIdempotencyKey } from "@/lib/use-idempotency-key";
 import {
   accessTokenHref,
@@ -24,8 +25,6 @@ import {
   DEFAULT_WORKSPACE_TOKEN_EXPIRATION,
   type NewWorkspaceAccessToken,
   WORKSPACE_SCOPES_DESCRIPTION,
-  WORKSPACE_TOKEN_EXPIRATIONS,
-  workspaceTokenExpiresAt,
 } from "@/lib/workspace-tokens";
 
 import { type CreateAccessTokenResult, createAccessToken } from "../actions";
@@ -33,8 +32,8 @@ import { type CreateAccessTokenResult, createAccessToken } from "../actions";
 const subscribe = () => () => {};
 const dateOf = (iso: string) => new Date(iso).toLocaleDateString(undefined, { dateStyle: "medium" });
 
-// A new workspace token, as a personal token's form has it: a name, an expiration (always one: a workspace's token
-// never works forever), and its scopes, workspace scopes alone. Making one needs a recent sign-in: the API's answer
+// A new workspace token, as a personal token's form has it: a name, an expiration (none, last, warned against), and its
+// scopes, workspace scopes alone. Making one needs a recent sign-in: the API's answer
 // opens "Confirm access", and once you have, it's made with a fresh Idempotency-Key. The token is then shown here,
 // once, in place of the form; stored, it's back to the list.
 export function NewAccessTokenForm({
@@ -90,11 +89,11 @@ export function NewAccessTokenForm({
 
   const errors = failed?.errors;
   const message = failed && formMessage(failed, ["name", "scopes", "expires_at"]);
-  const items = WORKSPACE_TOKEN_EXPIRATIONS.map((e) => ({
+  const items = EXPIRATIONS.map((e) => ({
     value: e.value,
-    label: browser ? `${e.label} (${dateOf(workspaceTokenExpiresAt(e.value, now)!)})` : e.label,
+    label: e.days === null || !browser ? e.label : `${e.label} (${dateOf(expiresAt(e.value, now)!)})`,
   }));
-  const ends = workspaceTokenExpiresAt(expiration, now);
+  const ends = expiresAt(expiration, now);
 
   return (
     <form ref={form} onSubmit={submit} className="flex flex-col gap-6">
@@ -138,9 +137,11 @@ export function NewAccessTokenForm({
           id="access-token-expiration"
           label="Expiration"
           description={
-            browser && ends
-              ? `It stops working on ${dateOf(ends)}.`
-              : `It stops working ${WORKSPACE_TOKEN_EXPIRATIONS.find((e) => e.value === expiration)?.label ?? ""} from now.`
+            ends === null
+              ? "It works until it's revoked."
+              : browser && ends
+                ? `It stops working on ${dateOf(ends)}.`
+                : `It stops working ${EXPIRATIONS.find((e) => e.value === expiration)?.label ?? ""} from now.`
           }
           error={errorFor(errors, "expires_at")}
         >
@@ -159,6 +160,7 @@ export function NewAccessTokenForm({
             </Select>
           )}
         </FormField>
+        {ends === null && <NeverExpiresAlert />}
         <ScopeFields
           scopes={scopes}
           chosen={chosen}

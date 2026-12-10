@@ -426,12 +426,12 @@ SELECT pg_advisory_xact_lock(hashtextextended('tenants.access_tokens:' || tenant
 -- name: WorkingAccessTokenCount :one
 -- How many of the transaction's workspace's access tokens work: neither revoked nor expired.
 SELECT count(*) FROM tenants.workspace_access_tokens
-WHERE tenant_id = tenants.current_tenant() AND revoked_at IS NULL AND expires_at > now();
+WHERE tenant_id = tenants.current_tenant() AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > now());
 
 -- name: CreateAccessToken :one
 -- One of the transaction's workspace's access tokens, kept as its hash.
 INSERT INTO tenants.workspace_access_tokens (name, token_hash, token_hint, scopes, created_by, expires_at)
-VALUES (@name, @token_hash, @token_hint, @scopes, @created_by, @expires_at)
+VALUES (@name, @token_hash, @token_hint, @scopes, @created_by, sqlc.narg(expires_at))
 RETURNING *;
 
 -- name: AccessTokens :many
@@ -448,11 +448,12 @@ LIMIT @row_limit;
 SELECT * FROM tenants.workspace_access_tokens
 WHERE tenant_id = tenants.current_tenant() AND id = @id AND revoked_at IS NULL;
 
--- name: RevokeAccessToken :execrows
--- Revokes one of the transaction's workspace's access tokens: no row when it's revoked already, or isn't the
--- workspace's.
+-- name: RevokeAccessToken :one
+-- Revokes one of the transaction's workspace's access tokens, returning it: no row when it's revoked already, or isn't
+-- the workspace's.
 UPDATE tenants.workspace_access_tokens SET revoked_at = now()
-WHERE tenant_id = tenants.current_tenant() AND id = @id AND revoked_at IS NULL;
+WHERE tenant_id = tenants.current_tenant() AND id = @id AND revoked_at IS NULL
+RETURNING *;
 
 -- name: AccessTokenNames :many
 -- The names of the transaction's workspace's access tokens with these IDs, revoked ones included: for the security
@@ -469,7 +470,7 @@ SELECT set_config('app.token_hash', encode(sqlc.arg(token_hash)::bytea, 'hex'), 
 -- name: LiveAccessToken :one
 -- A token by its hash, while it works: neither revoked nor expired. Run holding it (HoldToken).
 SELECT id, tenant_id, scopes FROM tenants.workspace_access_tokens
-WHERE token_hash = @token_hash AND revoked_at IS NULL AND expires_at > now();
+WHERE token_hash = @token_hash AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > now());
 
 -- name: ActInTenant :exec
 -- The workspace the transaction acts in from here on: what a write to a tenant's row needs.

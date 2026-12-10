@@ -19,13 +19,14 @@ import { useIdempotencyKey } from "@/lib/use-idempotency-key";
 
 import { useStepUp } from "../../_settings/step-up";
 import { type CreateTokenResult, createToken } from "./actions";
+import { NeverExpiresAlert } from "../token-status";
 import { ScopeFields } from "./scope-fields";
 
 const subscribe = () => () => {};
 const dateOf = (iso: string) => new Date(iso).toLocaleDateString(undefined, { dateStyle: "medium" });
 
 // A new token: a name, an expiration (each choice showing the date it lands on, once the browser can say it in your
-// time zone), and its scopes. Making one needs a recent sign-in: the API's answer opens "Confirm access", and once
+// time zone; none, last, warned against), and its scopes. Making one needs a recent sign-in: the API's answer opens "Confirm access", and once
 // you have, it's made with a fresh Idempotency-Key. The token is then shown here, once, in place of the form; stored,
 // it's back to the list.
 export function NewTokenForm({ scopes }: { scopes: readonly Scope[] }) {
@@ -117,7 +118,7 @@ export function NewTokenForm({ scopes }: { scopes: readonly Scope[] }) {
           label="Expiration"
           description={
             ends === null
-              ? "It works until you revoke it. Setting an expiration is safer."
+              ? "It works until you revoke it."
               : browser && ends
                 ? `It stops working on ${dateOf(ends)}.`
                 : `It stops working ${EXPIRATIONS.find((e) => e.value === expiration)?.label ?? ""} from now.`
@@ -139,6 +140,7 @@ export function NewTokenForm({ scopes }: { scopes: readonly Scope[] }) {
             </Select>
           )}
         </FormField>
+        {ends === null && <NeverExpiresAlert />}
         <ScopeFields scopes={scopes} chosen={chosen} onChange={setChosen} error={errorFor(errors, "scopes")} />
       </FieldGroup>
       <div className="flex justify-end gap-2 border-t pt-6">

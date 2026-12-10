@@ -5,16 +5,13 @@ import { FieldGroup } from "@harbinger/ui/components/ui/field";
 import { Skeleton } from "@harbinger/ui/components/ui/skeleton";
 
 import { ScopeFieldsSkeleton } from "@/app/(account)/settings/tokens/new/new-token-form-skeleton";
-import {
-  DEFAULT_WORKSPACE_TOKEN_EXPIRATION,
-  WORKSPACE_SCOPES_DESCRIPTION,
-  WORKSPACE_TOKEN_EXPIRATIONS,
-} from "@/lib/workspace-tokens";
+import { EXPIRATIONS } from "@/lib/tokens";
+import { DEFAULT_WORKSPACE_TOKEN_EXPIRATION, WORKSPACE_SCOPES_DESCRIPTION } from "@/lib/workspace-tokens";
 
 // Beside the form, not in it, as a personal token's is: the form while the scopes load, drawn with its own fields and
 // words, its controls and the scopes' rows skeletons at their sizes. `areas` is how many scopes each area has.
 export function NewAccessTokenFormSkeleton({ areas }: { areas: readonly number[] }) {
-  const expiration = WORKSPACE_TOKEN_EXPIRATIONS.find((e) => e.value === DEFAULT_WORKSPACE_TOKEN_EXPIRATION)?.label;
+  const expiration = EXPIRATIONS.find((e) => e.value === DEFAULT_WORKSPACE_TOKEN_EXPIRATION)?.label;
   return (
     <div className="flex flex-col gap-6">
       <FieldGroup>

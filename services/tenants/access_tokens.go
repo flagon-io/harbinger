@@ -56,12 +56,14 @@ func (s *Service) registerAccessTokens(api huma.API) {
 			"workspace scopes a workspace access token can hold (`GET /scopes` lists them, each scope's " +
 			"`credentials` naming `workspace_access_token`), reaches this workspace alone, and works until " +
 			"`expires_at`, at most 366 days ahead, or until it's revoked, whoever leaves meanwhile, you included. " +
+			"`expires_at` is required: send null, explicitly, for a token that never expires, which is a risk " +
+			"best avoided. " +
 			"Where a member's role matters, it acts as an admin would, never as an owner. Only what needs no " +
 			"person takes it: anything about a person, or that only a session may do, is 403. The token is in " +
 			"`token`, shown this once: send it as `Authorization: Bearer <token>`. It starts hbw_ and ends in a " +
 			"checksum, so secret scanners know one when they see it. Owners and admins alone, from a session. At " +
 			"most 50 of a workspace's work at once (422 past that: revoke one first). Its making is in the " +
-			"workspace's security log. Send an `Idempotency-Key` to retry safely: a retry gets the first answer " +
+			"workspace's security log, and an email tells each of the workspace's owners. Send an `Idempotency-Key` to retry safely: a retry gets the first answer " +
 			"again, without `token`, which is never shown twice.",
 	}, idempotency.WithoutField("token"))), s.createAccessToken)
 	huma.Register(api, huma.Operation{
@@ -89,7 +91,8 @@ func (s *Service) registerAccessTokens(api huma.API) {
 		DefaultStatus: http.StatusNoContent,
 		Summary:       "Revoke a workspace access token",
 		Description: "Revokes one of the workspace's tokens: from the next request on, it's 401 wherever it's sent. " +
-			"Its revoking is in the workspace's security log. It's idempotent: one already revoked, or never " +
+			"Its revoking is in the workspace's security log, and an email tells each of the workspace's owners. " +
+			"It's idempotent: one already revoked, or never " +
 			"there, is 204 too, and another workspace's is left alone, the answer the same. Owners and admins " +
 			"alone, from a session.",
 	}, s.deleteAccessToken)
@@ -104,16 +107,16 @@ type WorkspaceAccessToken struct {
 	CreatedBy     string     `json:"created_by" format:"uuid" doc:"Who made it, a user ID: for the record alone, since it acts as the workspace, not as them." example:"019b0a4e-8f3c-7d2a-9b1e-4c5d6e7f8a9d"`
 	CreatedByName *string    `json:"created_by_name" nullable:"true" doc:"Their name, when they have one." example:"Grace Hopper"`
 	CreatedAt     time.Time  `json:"created_at" doc:"When it was made, in UTC." example:"2026-12-08T09:30:00Z"`
-	ExpiresAt     time.Time  `json:"expires_at" doc:"When it stops working, in UTC." example:"2027-03-08T09:30:00Z"`
+	ExpiresAt     *time.Time `json:"expires_at" nullable:"true" doc:"When it stops working, in UTC, or null: it never expires, and works until it's revoked." example:"2027-03-08T09:30:00Z"`
 	LastUsedAt    *time.Time `json:"last_used_at" nullable:"true" doc:"When it was last used, to the minute, in UTC, or null: never." example:"2026-12-08T10:45:00Z"`
 }
 
 type createAccessTokenInput struct {
 	httpapi.InWorkspace
 	Body struct {
-		Name      string    `json:"name" minLength:"1" maxLength:"100" doc:"What it's for, 1 to 100 characters, to tell it apart." example:"Nightly sync"`
-		Scopes    []string  `json:"scopes" nullable:"false" minItems:"1" maxItems:"50" uniqueItems:"true" doc:"What it may do: one or more scopes a workspace access token can hold (GET /scopes)." example:"[\"members:read\"]"`
-		ExpiresAt time.Time `json:"expires_at" doc:"When it stops working, in UTC: in the future, and at most 366 days ahead. Every workspace access token has one." example:"2027-03-08T09:30:00Z"`
+		Name      string     `json:"name" minLength:"1" maxLength:"100" doc:"What it's for, 1 to 100 characters, to tell it apart." example:"Nightly sync"`
+		Scopes    []string   `json:"scopes" nullable:"false" minItems:"1" maxItems:"50" uniqueItems:"true" doc:"What it may do: one or more scopes a workspace access token can hold (GET /scopes)." example:"[\"members:read\"]"`
+		ExpiresAt *time.Time `json:"expires_at" required:"true" nullable:"true" doc:"When it stops working, in UTC: in the future, and at most 366 days ahead. Required: null, sent explicitly, makes a token that never expires, a risk best avoided." example:"2027-03-08T09:30:00Z"`
 	}
 }
 
@@ -180,9 +183,9 @@ func (s *Service) createAccessToken(ctx context.Context, in *createAccessTokenIn
 		}
 	}
 	now := time.Now()
-	if e := in.Body.ExpiresAt; !e.After(now) {
+	if e := in.Body.ExpiresAt; e != nil && !e.After(now) {
 		problems = append(problems, &huma.ErrorDetail{Location: "body.expires_at", Message: "must be in the future"})
-	} else if e.After(now.Add(AccessTokenMaxExpiry)) {
+	} else if e != nil && e.After(now.Add(AccessTokenMaxExpiry)) {
 		problems = append(problems, &huma.ErrorDetail{Location: "body.expires_at",
 			Message: "must be at most 366 days ahead"})
 	}
@@ -195,6 +198,10 @@ func (s *Service) createAccessToken(ctx context.Context, in *createAccessTokenIn
 	}
 	scopes := slices.Clone(in.Body.Scopes)
 	slices.Sort(scopes)
+	var expires pgtype.Timestamptz
+	if e := in.Body.ExpiresAt; e != nil {
+		expires = pgtype.Timestamptz{Time: *e, Valid: true}
+	}
 	var t store.TenantsWorkspaceAccessToken
 	full := false
 	err = database.InTenant(ctx, s.pool, m.Workspace, func(tx pgx.Tx) error {
@@ -216,7 +223,7 @@ func (s *Service) createAccessToken(ctx context.Context, in *createAccessTokenIn
 			return errFullTokens // rolls the key's claim back with it: a retry, after revoking one, runs afresh
 		}
 		t, err = q.CreateAccessToken(ctx, store.CreateAccessTokenParams{Name: name, TokenHash: tokenHash(secret),
-			TokenHint: credential.Hint(secret), Scopes: scopes, CreatedBy: user, ExpiresAt: in.Body.ExpiresAt})
+			TokenHint: credential.Hint(secret), Scopes: scopes, CreatedBy: user, ExpiresAt: expires})
 		if err != nil {
 			return err
 		}
@@ -239,6 +246,7 @@ func (s *Service) createAccessToken(ctx context.Context, in *createAccessTokenIn
 	if err != nil {
 		return nil, err
 	}
+	s.tellOwnersOfToken(ctx, m.Workspace, user, t, false)
 	out := &createdAccessTokenOutput{CacheControl: "no-store",
 		Location: "/workspaces/" + m.Workspace.String() + "/access-tokens/" + t.ID.String()}
 	out.Body.WorkspaceAccessToken, out.Body.Token = tokens[0], secret
@@ -322,14 +330,22 @@ func (s *Service) deleteAccessToken(ctx context.Context, in *AccessTokenPath) (*
 	if err != nil {
 		return nil, nil //nolint:nilerr // not an ID: no token of the workspace's to revoke, so 204 all the same
 	}
-	return nil, database.InTenant(ctx, s.pool, m.Workspace, func(tx pgx.Tx) error {
-		n, err := store.New(tx).RevokeAccessToken(ctx, id)
-		if err != nil || n == 0 {
+	var t store.TenantsWorkspaceAccessToken
+	err = database.InTenant(ctx, s.pool, m.Workspace, func(tx pgx.Tx) (err error) {
+		if t, err = store.New(tx).RevokeAccessToken(ctx, id); err != nil {
 			return err
 		}
 		return record(ctx, tx, m.Workspace, securitylog.Event{Action: securitylog.WorkspaceTokenRevoked,
 			User: user, Subjects: map[string]uuid.UUID{"access_token_id": id}})
 	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil // revoked already, never there, or another workspace's: nothing happened, nobody's told
+	}
+	if err != nil {
+		return nil, err
+	}
+	s.tellOwnersOfToken(ctx, m.Workspace, user, t, true)
+	return nil, nil
 }
 
 // toAccessTokens is tokens as the API shows them, each with its maker's name from identity.
@@ -347,7 +363,7 @@ func (s *Service) toAccessTokens(ctx context.Context, rows ...store.TenantsWorks
 	for _, r := range rows {
 		t := WorkspaceAccessToken{ID: r.ID.String(), Name: r.Name, Hint: credential.WorkspaceTokenPrefix + "…" +
 			r.TokenHint, Scopes: r.Scopes, CreatedBy: r.CreatedBy.String(), CreatedByName: people[r.CreatedBy].Name,
-			CreatedAt: r.CreatedAt.UTC(), ExpiresAt: r.ExpiresAt.UTC(), LastUsedAt: utcOrNil(r.LastUsedAt)}
+			CreatedAt: r.CreatedAt.UTC(), ExpiresAt: utcOrNil(r.ExpiresAt), LastUsedAt: utcOrNil(r.LastUsedAt)}
 		out = append(out, t)
 	}
 	return out, nil

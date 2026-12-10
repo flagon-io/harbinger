@@ -59,10 +59,13 @@ Owners and admins make them in the workspace's settings, under **Developers**, t
 - **It reaches this workspace alone**, and only does what its scopes allow there: listing members, changing their
   roles or removing them, listing invitations. Where a role matters, it acts as an admin would, never as an owner.
   Anything about a person, or that only someone signed in may do, it can't do.
-- **It expires.** Choose when, up to a year ahead; revoke it sooner whenever you like, and it stops working at once.
+- **It expires when you choose,** 90 days unless you pick otherwise, and up to a year ahead. You can choose **No
+  expiration**, but a token that never expires is a risk: anyone who gets hold of it can use it until someone revokes
+  it. Such a token is marked **Never expires**. Revoke any token whenever you like, and it stops working at once.
 - **It's shown once**, when it's made. Keep it somewhere safe; if you lose it, revoke it and make another.
 
-Making and revoking a token are recorded in the workspace's security log. For a token that acts as you, across your
+Making and revoking a token are recorded in the workspace's security log, and each of the workspace's owners gets an
+email saying who did it, and the token's name, scopes and expiry. For a token that acts as you, across your
 workspaces, make a personal access token in your own settings instead.
 
 ## Renaming and changing the address

@@ -108,7 +108,7 @@ type TenantsWorkspaceAccessToken struct {
 	Scopes     []string
 	CreatedBy  uuid.UUID
 	CreatedAt  time.Time
-	ExpiresAt  time.Time
+	ExpiresAt  pgtype.Timestamptz
 	LastUsedAt pgtype.Timestamptz
 	RevokedAt  pgtype.Timestamptz
 }

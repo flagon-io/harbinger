@@ -12,6 +12,8 @@ import (
 var (
 	sampleInvitation = uuid.MustParse("019b0a4e-0000-7000-8000-0000000000b1")
 	sampleExpires    = time.Date(2026, time.March, 21, 9, 30, 0, 0, time.UTC)
+	sampleToken      = uuid.MustParse("019b0a4e-0000-7000-8000-0000000000b2")
+	sampleMade       = time.Date(2026, time.March, 14, 9, 30, 0, 0, time.UTC)
 )
 
 const (
@@ -31,6 +33,15 @@ func (s *Service) EmailPreviews() []mail.Preview {
 		return domainMessage(mail.PreviewLayout, DomainEmail{To: sampleInvitee, Workspace: sampleWorkspace,
 			Slug: "acme-supply", Domain: "acme.example", Until: until})
 	}
+	// An email about an access token goes through identity, which fills its To: the previews fill a sample.
+	token := func(expires *time.Time, revoked bool) mail.Message {
+		m := accessTokenMessage(mail.PreviewLayout, AccessTokenEmail{Workspace: sampleWorkspace,
+			Slug: "acme-supply", TokenID: sampleToken, Name: "Nightly sync", Scopes: []string{"members:read"},
+			ExpiresAt: expires, By: sampleInviter + " (alex@example.com)", At: sampleMade, Revoked: revoked})
+		m.To = "owner@example.com"
+		return m
+	}
+	expires := sampleMade.Add(90 * 24 * time.Hour)
 	return []mail.Preview{
 		{ID: "domain-failing", Name: "A verified domain's record is gone", Message: domain(sampleExpires),
 			Description: "Sent to a workspace's owners when a check first doesn't find a verified domain's record: " +
@@ -38,6 +49,15 @@ func (s *Service) EmailPreviews() []mail.Preview {
 		{ID: "domain-unverified", Name: "A domain is no longer verified", Message: domain(time.Time{}),
 			Description: "Sent to a workspace's owners when a verified domain stops being verified: its record gone " +
 				"for 72 hours, or another workspace proving the domain while it was gone."},
+		{ID: "access-token-made", Name: "Workspace access token made", Message: token(&expires, false),
+			Description: "Sent to each of a workspace's owners, whoever made it among them, when one of its access " +
+				"tokens is made (POST /workspaces/{workspaceId}/access-tokens)."},
+		{ID: "access-token-made-never-expires", Name: "Workspace access token made, never expiring",
+			Message:     token(nil, false),
+			Description: "The same, for a token made with no expiration: it warns that one that never expires is a risk."},
+		{ID: "access-token-revoked", Name: "Workspace access token revoked", Message: token(&expires, true),
+			Description: "Sent to each of a workspace's owners when one of its access tokens is revoked " +
+				"(DELETE /workspaces/{workspaceId}/access-tokens/{accessTokenId})."},
 		{ID: "invitation", Name: "Invitation", Message: invitation(sampleInviter, auth.RoleMember),
 			Description: "Sent to the person invited to a workspace, by address or by account, and again each time " +
 				"it's resent (POST /workspaces/{workspaceId}/invitations)."},
