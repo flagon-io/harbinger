@@ -116,50 +116,15 @@ single sign-on, an account made on the provider's word for someone without one.
 
 ### Webhook delivery on the job runner
 
-Webhook delivery polls its own table for deliveries due. Move it onto [the job runner](architecture.md#background-jobs):
-a delivery is a one-off job (`webhooks.deliver`, its payload the delivery's ID, keyed by it) in the webhooks service's
-own queue (`webhooks.jobs`), enqueued in the transaction that records the delivery. The runner's leases, backoff,
-pacing and draining replace the poller's, and a delivery out of attempts is kept failed for an operator to see.
+The webhooks service polls its own queue (`webhooks.queue`, with `FOR UPDATE SKIP LOCKED` and a lease) in a worker the
+API runs. Move it onto [the job runner](architecture.md#background-jobs): a delivery is a one-off job
+(`webhooks.deliver`, its payload the delivery's ID, keyed by it) in the webhooks service's own queue (`webhooks.jobs`),
+enqueued in the transaction that records the delivery, calling the worker's one seam,
+`deliver(ctx, workspace, deliveryID)`, which sends a delivery and settles or reschedules it. The runner's leases,
+backoff, pacing and draining replace the poller's, the queue table and its poller go, and a delivery out of attempts
+is kept failed for an operator to see.
 
-**Waits on:** webhook delivery's poller landing.
-
-### SAML and directory sync
-
-SAML 2.0 beside OpenID Connect as a connection's protocol, and SCIM 2.0 directory sync (provisioning and removing
-members from the provider), on [single sign-on's](single-sign-on.md#single-sign-on) model: tenants keeps the
-workspace's settings, identity proves the person, and only verified domains' addresses. Free on every plan.
-
-**Waits on:** single sign-on.
-
-### Events for a workspace's webhooks
-
-A workspace's webhooks deliver only `ping` today ([services/webhooks](../../services/webhooks/README.md)): the event
-type registry lists only what's actually sent. Each of the core's events joins it with its producer, declaring the
-scope a subscriber needs, once a change can record its event in its own transaction:
-
-| Event type                      | When                               | Scope a subscriber needs |
-| ------------------------------- | ---------------------------------- | ------------------------ |
-| `workspace.updated`             | Its name, slug or settings change. | `workspaces:read`        |
-| `workspace.member.added`        | Someone joins.                     | `members:read`           |
-| `workspace.member.role_changed` | A member's role changes.           | `members:read`           |
-| `workspace.member.removed`      | Someone leaves or is removed.      | `members:read`           |
-| `workspace.invitation.created`  | An invitation is sent.             | `invitations:read`       |
-| `workspace.invitation.accepted` | An invitation is accepted.         | `invitations:read`       |
-| `workspace.invitation.revoked`  | An invitation is withdrawn.        | `invitations:read`       |
-
-The webhooks service then reads each service's outbox through the bus, and enqueues a delivery for each active
-endpoint subscribed to the event's type, the way it enqueues a ping now.
-
-**Waits on:** the event spine.
-
-### Webhook delivery on `internal/jobs`
-
-The webhooks service polls its own queue (`webhooks.queue`, with `FOR UPDATE SKIP LOCKED` and a lease) in a worker
-the API runs. Once `internal/jobs` lands, delivery moves onto it: the job calls the worker's one seam,
-`deliver(ctx, workspace, deliveryID)`, which sends a delivery and settles or reschedules it, and the queue table and
-its poller go.
-
-**Waits on:** `internal/jobs`.
+**Waits on:** nothing.
 
 ### Webhook secrets encrypted at rest
 
