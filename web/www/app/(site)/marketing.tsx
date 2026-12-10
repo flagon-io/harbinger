@@ -2,7 +2,7 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
 
-import { ModuleCorners, Signal } from "@harbinger/ui/components/brand-graphics";
+import { ModuleCorners, Scythe, Signal } from "@harbinger/ui/components/brand-graphics";
 import { LoadingRegion, SkeletonText } from "@harbinger/ui/components/loading";
 import { Skeleton } from "@harbinger/ui/components/ui/skeleton";
 import { cn } from "@harbinger/ui/lib/utils";
@@ -28,14 +28,24 @@ export function MarketingPage({ children }: { children: React.ReactNode }) {
 
 // A page's opening, as a grid: the words on the left; on the right, the streak sweeping in from the screen's edge,
 // and under it what the page shows (a product's mock, a price). On a phone, the streak first, then the words, then the
-// rest. Framed (the home page), the brand's module in each corner and its signal behind the right side: the top's
-// padding clears the corners, and the words' column is narrower, so the signal has room.
+// rest. Framed (the home page), the brand's module in each corner and, in the streak's place, the scythe on the streak's
+// arc: from xl, rising from the signal behind the right side; at lg, alone in the streak's cell; narrower, a backdrop
+// across the opening's upper right, out of the flow and behind the headline, quiet enough for the words over it, so the
+// headline starts at the top. The top's padding clears the corners, and the words' column is narrower, so the signal
+// has room.
 const heroGrid =
   "mx-auto grid max-w-page gap-x-12 gap-y-10 px-4 pb-20 md:px-6 md:pb-28 lg:grid-rows-[auto_1fr] lg:gap-y-4";
 const heroPlain = "pt-6 md:pt-10 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]";
 const heroFramed = "pt-10 md:pt-14 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] lg:pt-20";
 const heroWords = "flex flex-col gap-7 lg:col-start-1 lg:row-span-2 lg:row-start-1 lg:self-end";
-const heroStreak = "ms-16 h-28 bleed-end sm:h-36 lg:col-start-2 lg:row-start-1 lg:-ms-10 lg:h-52 lg:self-end";
+const heroCell = "lg:col-start-2 lg:row-start-1 lg:-ms-10 lg:h-52 lg:self-end";
+const heroStreak = cn("ms-16 bleed-end h-28 sm:h-36", heroCell);
+// Below lg, the scythe's cell is a backdrop: placed against the opening (its section), not the grid, behind the words,
+// at a quarter of the mark's color (a little more on void), where the words over it keep well past AA.
+const heroScythe = cn(
+  "max-lg:absolute max-lg:top-6 max-lg:right-3 max-lg:-z-10 max-lg:w-md max-lg:opacity-25 sm:max-lg:w-160 md:max-lg:top-10 md:max-lg:right-6 lg:bleed-end dark:max-lg:opacity-30",
+  heroCell,
+);
 
 /**
  * A page's opening: its one heading, huge, the line under it, what to do next, and beside it what the page shows.
@@ -66,12 +76,19 @@ export function PageHero({
       {corners && <ModuleCorners />}
       <div className={cn(heroGrid, corners ? heroFramed : heroPlain)}>
         {corners && (
-          // In the streak's cell, behind everything: the streak goes up from the signal's middle.
+          // In the streak's cell, behind everything: the scythe rises from the signal's middle, on the streak's arc.
           <div className="relative -z-10 max-xl:hidden lg:col-start-2 lg:row-start-1 lg:-ms-10">
-            <Signal className="absolute bottom-0 left-0 w-108 -translate-x-1/2 translate-y-1/2" />
+            <Signal scythe className="absolute bottom-0 left-0 w-96 -translate-x-1/2 translate-y-1/2 2xl:w-108" />
           </div>
         )}
-        <Streak className={heroStreak} />
+        {corners ? (
+          // Narrower, where the signal has no room: the scythe alone, in the streak's cell at lg, a backdrop below it.
+          <div className={heroScythe}>
+            <Scythe className="w-full lg:h-full xl:hidden" />
+          </div>
+        ) : (
+          <Streak className={heroStreak} />
+        )}
         <div className={heroWords}>
           {eyebrow && <Eyebrow>{eyebrow}</Eyebrow>}
           <h1 className={display.hero}>{title}</h1>
@@ -100,7 +117,7 @@ export function PageHeroSkeleton({ framed = false }: { framed?: boolean }) {
   return (
     <LoadingRegion className="overflow-x-clip">
       <div className={cn(heroGrid, framed ? heroFramed : heroPlain)}>
-        <div className={heroStreak} />
+        <div className={framed ? heroScythe : heroStreak} />
         <div className={heroWords}>
           <div className={display.hero}>
             <SkeletonText className="w-full" />

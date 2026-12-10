@@ -1,6 +1,6 @@
 ---
 title: Brand graphics
-description: The module, the corners it frames a hero with, and the signal, in the mark's color.
+description: The module, the corners it frames a hero with, the signal and the scythe, in the mark's color.
 kind: reference
 owner: "@syntaqx"
 reviewed: 2026-12-09
@@ -15,7 +15,11 @@ Ours. The brand's graphics built from the module, a square as wide as the mark's
 - **`ModuleCorners`**: four modules framing their positioned parent, inset from its edges (10 pixels square, 12 in, on
   a phone; 18 square, 40 in, from `lg` up). The parent's padding keeps its content clear of them.
 - **`Signal`**: one module with four square rings spreading out from it, each thinner and fainter, the innermost in the
-  mark's color. Static, square, sized by `className`; its rings' widths are pixels at any size.
+  mark's color. Square, sized by `className`; its rings' widths are pixels at any size. With `scythe`, it raises the
+  scythe from its module: the mark's blade on a module-thick snath, laid on the streak's arc, which swings up once as
+  the page opens, catches the light, and dips as the page scrolls (all motion-safe; at rest with reduced motion).
+- **`Scythe`**: the scythe and its module alone, no rings, its box the scythe's at rest; for where the signal has no
+  room.
 
 Each draws in the mark's color, `--mark`: Acid on void, its deep shade on bone, where Acid itself is about 1.2:1, and
 each is hidden from assistive technology.
@@ -24,7 +28,7 @@ each is hidden from assistive technology.
 is the docs' [Brand](/brand/module) section.
 
 ```tsx
-import { Module, ModuleCorners, Signal } from "@harbinger/ui/components/brand-graphics";
+import { Module, ModuleCorners, Scythe, Signal } from "@harbinger/ui/components/brand-graphics";
 ```
 
 ## House rules
@@ -32,3 +36,6 @@ import { Module, ModuleCorners, Signal } from "@harbinger/ui/components/brand-gr
 - The corners are the frame alone: nothing written between them.
 - The signal is a background: behind the content, hidden where it would crowd a headline, never under text that has to
   be read.
+- The scythe is under text only as a backdrop, where there's no room beside the words (the home page's opening on a
+  phone or a tablet): out of the flow, so the headline starts where it would without it, and stepped back to a
+  quarter of the mark's color, so the words over it keep AA by a wide margin. Never in full color under text.
