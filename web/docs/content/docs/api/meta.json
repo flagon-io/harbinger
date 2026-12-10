@@ -1,1 +1,1 @@
-{ "title": "API", "root": true, "pages": ["index", "mcp", "webhooks", "[Reference](/api/reference)"] }
+{ "title": "API", "root": true, "pages": ["index", "mcp", "webhooks", "apps", "[Reference](/api/reference)"] }

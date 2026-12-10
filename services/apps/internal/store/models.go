@@ -31,6 +31,9 @@ type AppsApp struct {
 	CreatedAt        time.Time
 	UpdatedAt        time.Time
 	CurrentVersionID *uuid.UUID
+	Visibility       string
+	CreatedBy        *uuid.UUID
+	DeletedAt        *time.Time
 }
 
 type AppsAppVersion struct {
@@ -108,6 +111,57 @@ type AppsClient struct {
 	UpdatedAt               time.Time
 	MetadataAttemptedAt     *time.Time
 	MetadataImported        bool
+}
+
+type AppsClientSecret struct {
+	ID         uuid.UUID
+	ClientID   uuid.UUID
+	SecretHash []byte
+	SecretHint string
+	CreatedBy  uuid.UUID
+	CreatedAt  time.Time
+	LastUsedAt *time.Time
+	RevokedAt  *time.Time
+}
+
+type AppsIdempotencyKey struct {
+	TenantID    *uuid.UUID
+	Key         []byte
+	Fingerprint []byte
+	CreatedAt   time.Time
+	CompletedAt *time.Time
+	Status      *int16
+	Headers     []byte
+	Body        []byte
+}
+
+type AppsInstallation struct {
+	TenantID     uuid.UUID
+	ID           uuid.UUID
+	AppID        uuid.UUID
+	AppVersionID uuid.UUID
+	Scopes       []string
+	Events       []string
+	Status       string
+	InstalledBy  uuid.UUID
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
+	SuspendedAt  *time.Time
+}
+
+type AppsInstallationRequest struct {
+	TenantID       uuid.UUID
+	ID             uuid.UUID
+	Kind           string
+	AppID          uuid.UUID
+	AppVersionID   uuid.UUID
+	InstallationID *uuid.UUID
+	RequestedBy    *uuid.UUID
+	Status         string
+	DecidedBy      *uuid.UUID
+	DecidedAt      *time.Time
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
 }
 
 type AppsRedirectUri struct {

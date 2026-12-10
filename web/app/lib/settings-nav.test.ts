@@ -23,9 +23,9 @@ test("a workspace's settings are grouped, in order, as an organization's setting
     ["Access", ["Billing and plans"]],
     ["Automation", ["Webhooks"]],
     ["Security", ["Authentication security", "Verified domains", "Directory sync"]],
-    ["Third-party access", ["Apps", "Agents and MCP", "Access tokens"]],
+    ["Third-party access", ["Apps", "Installed apps", "Agents and MCP", "Access tokens"]],
     ["Archive", ["Security log"]],
-    ["Developer settings", ["OAuth apps"]],
+    ["Developer settings", ["Apps"]],
   ]);
 });
 
@@ -45,7 +45,9 @@ test("a workspace's settings are all under its settings' address, and its people
     "/acme/settings/security",
     "/acme/settings/domains",
     "/acme/settings/installations",
+    "/acme/settings/installed-apps",
     "/acme/settings/security-log",
+    "/acme/settings/apps",
   ]);
   const labels = groups.flatMap((g) => g.sections.map((s) => s.label));
   for (const people of ["Members", "Invitations", "Teams"]) {
@@ -72,6 +74,10 @@ test("a page under a setting, however deep, is that setting's in the sidebar", (
   assert.equal(current("/acme/settings/profile"), "General");
   assert.equal(current("/acme/settings/domains"), "Verified domains");
   assert.equal(current("/acme/settings/installations"), "Apps");
+  assert.equal(current("/acme/settings/installed-apps"), "Installed apps");
+  // A registered app and registering one are Developer settings' Apps.
+  assert.equal(current("/acme/settings/apps/new"), "Apps");
+  assert.equal(current("/acme/settings/apps/019b0a4e"), "Apps");
   // A list's new and its items, and an item's own pages, are the list's.
   assert.equal(current("/acme/settings/webhooks/new"), "Webhooks");
   assert.equal(current("/acme/settings/webhooks/019b0a4e"), "Webhooks");

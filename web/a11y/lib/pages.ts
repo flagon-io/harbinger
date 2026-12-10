@@ -131,6 +131,12 @@ export const productRoutes: Record<string, Say> = {
   "/[workspace]/settings/billing": visit(`/${workspace}/settings/billing`, "member"),
   // The apps members have let into it, for its owner, the member: none, as nothing seeds a grant.
   "/[workspace]/settings/installations": visit(`/${workspace}/settings/installations`, "member"),
+  // The apps installed on it, and what's waiting: none, as nothing seeds an installation.
+  "/[workspace]/settings/installed-apps": visit(`/${workspace}/settings/installed-apps`, "member"),
+  // The apps it has registered, for its owner, the member: none, and registering one.
+  "/[workspace]/settings/apps": visit(`/${workspace}/settings/apps`, "member"),
+  "/[workspace]/settings/apps/new": visit(`/${workspace}/settings/apps/new`, "member"),
+  "/[workspace]/settings/apps/[appId]": { skip: "nothing seeds a registered app, and registering one isn't a visit" },
   "/[workspace]/members": visit(`/${workspace}/members`, "member"),
   "/[workspace]/members/invitations": visit(`/${workspace}/members/invitations`, "member"),
   // For its owner, the member: none added yet, and with the dialog to add one open over it.
@@ -158,6 +164,11 @@ export const productRoutes: Record<string, Say> = {
   "/[workspace]/settings/webhooks/[webhookId]": {
     skip: "needs a webhook, which nothing seeds: adding one would send a ping out of the run to a real address",
   },
+  // An install link to no app the member can see: the page says so, in their account's frame.
+  "/apps/[appSlug]/install": visit("/apps/no-such-app/install", "member", {
+    state: "no such app",
+    heading: /^This app isn't here$/,
+  }),
   "/settings/account": visit("/settings/account", "member"),
   "/settings/profile": visit("/settings/profile", "member"),
   "/settings/appearance": visit("/settings/appearance", "member"),

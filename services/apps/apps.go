@@ -15,6 +15,7 @@ import (
 
 	"github.com/flagon-io/harbinger/internal/config"
 	"github.com/flagon-io/harbinger/internal/fetch"
+	"github.com/flagon-io/harbinger/internal/idempotency"
 	"github.com/flagon-io/harbinger/internal/mail"
 )
 
@@ -33,6 +34,7 @@ type Service struct {
 	sites     config.Sites
 	members   Members
 	teller    Teller
+	keys      *idempotency.Keys
 	// layout is where its emails link to (WithLayout): until it's set, composing one panics.
 	layout mail.Layout
 }
@@ -46,7 +48,7 @@ func (s *Service) WithLayout(l mail.Layout) *Service {
 // New returns the service, querying through pool as the app role, and fetching clients' metadata documents through
 // the guarded fetcher.
 func New(pool *pgxpool.Pool) *Service {
-	return &Service{pool: pool, fetch: fetch.New(MaxDocument, FetchTimeout)}
+	return &Service{pool: pool, fetch: fetch.New(MaxDocument, FetchTimeout), keys: idempotency.New(pool, Name)}
 }
 
 // WithFetcher returns the service fetching metadata documents through g instead: a test's fixtures.
@@ -71,4 +73,7 @@ func (s *Service) Migrations() fs.FS {
 func (s *Service) Register(api huma.API) {
 	s.registerConsent(api)
 	s.registerAuthorizedApps(api)
+	s.registerApps(api)
+	s.registerClientSecrets(api)
+	s.registerInstallations(api)
 }

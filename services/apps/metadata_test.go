@@ -55,6 +55,7 @@ func TestMetadata(t *testing.T) {
 		}
 	}
 	if !has(as, "code_challenge_methods_supported", "S256") || !has(as, "token_endpoint_auth_methods_supported", "none") ||
+		!has(as, "token_endpoint_auth_methods_supported", "client_secret_basic") ||
 		!has(as, "response_types_supported", "code") || !has(as, "grant_types_supported", "refresh_token") ||
 		!has(as, "scopes_supported", "workspaces:read") || as["registration_endpoint"] != nil {
 		t.Errorf("authorization server: %v", as)

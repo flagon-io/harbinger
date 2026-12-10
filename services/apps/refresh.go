@@ -184,10 +184,15 @@ func (s *Service) revokeToken(ctx context.Context, tx pgx.Tx, form url.Values) e
 		Subjects: subjects})
 }
 
-// ownedBy reports whether the client with this ID is the one form names: a client revokes only its own tokens.
+// ownedBy reports whether the client with this ID is the one form names, authenticated when it's confidential: a
+// client revokes only its own tokens.
 func ownedBy(ctx context.Context, q *store.Queries, client uuid.UUID, form url.Values) (bool, error) {
 	c, err := q.ClientByID(ctx, client)
-	return err == nil && c.ClientID == form.Get("client_id"), err
+	if err != nil || c.ClientID != form.Get("client_id") {
+		return false, err
+	}
+	oerr, err := clientAuthenticates(ctx, q, client, c.ClientType, form)
+	return oerr == nil && err == nil, err
 }
 
 // checkClient refuses a token request from a client other than the token's, or from one that must authenticate.
@@ -198,9 +203,29 @@ func checkClient(ctx context.Context, q *store.Queries, client uuid.UUID, form u
 		return nil, err
 	case c.ClientID != form.Get("client_id"):
 		return badRequest("invalid_grant", "The token is unknown, expired, revoked, or used."), nil
-	case c.ClientType != "public":
-		return &oauthError{status: http.StatusUnauthorized, Code: "invalid_client",
-			Description: "This client must authenticate, which this server doesn't take yet."}, nil
+	}
+	return clientAuthenticates(ctx, q, client, c.ClientType, form)
+}
+
+// clientAuthenticates refuses a confidential client that didn't prove itself with one of its live client secrets, and
+// a public client that sent a secret it hasn't got. A secret that checks out is noted as used.
+func clientAuthenticates(ctx context.Context, q *store.Queries, client uuid.UUID, clientType string,
+	form url.Values) (*oauthError, error) {
+	secret := form.Get("client_secret")
+	refused := &oauthError{status: http.StatusUnauthorized, Code: "invalid_client",
+		Description: "The client didn't authenticate: send its client_id and a live client secret with HTTP Basic."}
+	if clientType == "public" {
+		if secret != "" {
+			return refused, nil
+		}
+		return nil, nil
+	}
+	if !credential.Valid(credential.ClientSecretPrefix, secret) {
+		return refused, nil
+	}
+	ok, err := q.ClientSecretMatches(ctx, store.ClientSecretMatchesParams{ClientID: client, SecretHash: hash(secret)})
+	if err != nil || !ok {
+		return refused, err
 	}
 	return nil, nil
 }

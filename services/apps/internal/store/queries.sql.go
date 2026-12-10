@@ -79,6 +79,115 @@ func (q *Queries) AddRedirectURI(ctx context.Context, arg AddRedirectURIParams) 
 	return err
 }
 
+const appInstallations = `-- name: AppInstallations :many
+SELECT tenant_id, id, app_version_id, scopes, events FROM apps.installations ORDER BY tenant_id, id
+`
+
+type AppInstallationsRow struct {
+	TenantID     uuid.UUID
+	ID           uuid.UUID
+	AppVersionID uuid.UUID
+	Scopes       []string
+	Events       []string
+}
+
+// As the app (asApp): every installation of it, in whichever workspace.
+func (q *Queries) AppInstallations(ctx context.Context) ([]AppInstallationsRow, error) {
+	rows, err := q.db.Query(ctx, appInstallations)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []AppInstallationsRow
+	for rows.Next() {
+		var i AppInstallationsRow
+		if err := rows.Scan(
+			&i.TenantID,
+			&i.ID,
+			&i.AppVersionID,
+			&i.Scopes,
+			&i.Events,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const appVersion = `-- name: AppVersion :one
+SELECT id, app_id, version, manifest, manifest_version, manifest_sha256, state, created_at, published_at FROM apps.app_versions WHERE id = $1 AND app_id = $2
+`
+
+type AppVersionParams struct {
+	ID    uuid.UUID
+	AppID uuid.UUID
+}
+
+func (q *Queries) AppVersion(ctx context.Context, arg AppVersionParams) (AppsAppVersion, error) {
+	row := q.db.QueryRow(ctx, appVersion, arg.ID, arg.AppID)
+	var i AppsAppVersion
+	err := row.Scan(
+		&i.ID,
+		&i.AppID,
+		&i.Version,
+		&i.Manifest,
+		&i.ManifestVersion,
+		&i.ManifestSha256,
+		&i.State,
+		&i.CreatedAt,
+		&i.PublishedAt,
+	)
+	return i, err
+}
+
+const appVersions = `-- name: AppVersions :many
+SELECT id, app_id, version, manifest, manifest_version, manifest_sha256, state, created_at, published_at FROM apps.app_versions
+WHERE app_id = $1 AND ($2::uuid IS NULL OR id < $2::uuid)
+ORDER BY id DESC
+LIMIT $3
+`
+
+type AppVersionsParams struct {
+	AppID uuid.UUID
+	After *uuid.UUID
+	Lim   int32
+}
+
+// An app's versions, the newest first, a page at a time.
+func (q *Queries) AppVersions(ctx context.Context, arg AppVersionsParams) ([]AppsAppVersion, error) {
+	rows, err := q.db.Query(ctx, appVersions, arg.AppID, arg.After, arg.Lim)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []AppsAppVersion
+	for rows.Next() {
+		var i AppsAppVersion
+		if err := rows.Scan(
+			&i.ID,
+			&i.AppID,
+			&i.Version,
+			&i.Manifest,
+			&i.ManifestVersion,
+			&i.ManifestSha256,
+			&i.State,
+			&i.CreatedAt,
+			&i.PublishedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const authorizationWorkspaces = `-- name: AuthorizationWorkspaces :many
 SELECT tenant_id FROM apps.authorization_workspaces WHERE authorization_id = $1 ORDER BY tenant_id
 `
@@ -306,6 +415,28 @@ func (q *Queries) ClientByID(ctx context.Context, id uuid.UUID) (ClientByIDRow, 
 	return i, err
 }
 
+const clientSecretMatches = `-- name: ClientSecretMatches :one
+WITH used AS (
+  UPDATE apps.client_secrets SET last_used_at = now()
+  WHERE client_id = $1 AND secret_hash = $2 AND revoked_at IS NULL
+  RETURNING id
+)
+SELECT EXISTS (SELECT 1 FROM used)::boolean
+`
+
+type ClientSecretMatchesParams struct {
+	ClientID   uuid.UUID
+	SecretHash []byte
+}
+
+// Whether secret_hash is a live secret of the client: what the token endpoint checks, noting its use.
+func (q *Queries) ClientSecretMatches(ctx context.Context, arg ClientSecretMatchesParams) (bool, error) {
+	row := q.db.QueryRow(ctx, clientSecretMatches, arg.ClientID, arg.SecretHash)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const createAccessToken = `-- name: CreateAccessToken :exec
 INSERT INTO apps.access_tokens (token_hash, family_id, scopes) VALUES ($1, $2, $3)
 `
@@ -415,6 +546,94 @@ func (q *Queries) CreateAuthorizationRequest(ctx context.Context, arg CreateAuth
 	return i, err
 }
 
+const createClientSecret = `-- name: CreateClientSecret :one
+INSERT INTO apps.client_secrets (client_id, secret_hash, secret_hint, created_by)
+VALUES ($1, $2, $3, $4)
+RETURNING id, client_id, secret_hash, secret_hint, created_by, created_at, last_used_at, revoked_at
+`
+
+type CreateClientSecretParams struct {
+	ClientID   uuid.UUID
+	SecretHash []byte
+	SecretHint string
+	CreatedBy  uuid.UUID
+}
+
+func (q *Queries) CreateClientSecret(ctx context.Context, arg CreateClientSecretParams) (AppsClientSecret, error) {
+	row := q.db.QueryRow(ctx, createClientSecret,
+		arg.ClientID,
+		arg.SecretHash,
+		arg.SecretHint,
+		arg.CreatedBy,
+	)
+	var i AppsClientSecret
+	err := row.Scan(
+		&i.ID,
+		&i.ClientID,
+		&i.SecretHash,
+		&i.SecretHint,
+		&i.CreatedBy,
+		&i.CreatedAt,
+		&i.LastUsedAt,
+		&i.RevokedAt,
+	)
+	return i, err
+}
+
+const createDraft = `-- name: CreateDraft :one
+INSERT INTO apps.app_versions (app_id, version, manifest) VALUES ($1, $2, $3) RETURNING id, app_id, version, manifest, manifest_version, manifest_sha256, state, created_at, published_at
+`
+
+type CreateDraftParams struct {
+	AppID    uuid.UUID
+	Version  string
+	Manifest []byte
+}
+
+func (q *Queries) CreateDraft(ctx context.Context, arg CreateDraftParams) (AppsAppVersion, error) {
+	row := q.db.QueryRow(ctx, createDraft, arg.AppID, arg.Version, arg.Manifest)
+	var i AppsAppVersion
+	err := row.Scan(
+		&i.ID,
+		&i.AppID,
+		&i.Version,
+		&i.Manifest,
+		&i.ManifestVersion,
+		&i.ManifestSha256,
+		&i.State,
+		&i.CreatedAt,
+		&i.PublishedAt,
+	)
+	return i, err
+}
+
+const createInstallation = `-- name: CreateInstallation :one
+INSERT INTO apps.installations (app_id, app_version_id, scopes, events, installed_by)
+VALUES ($1, $2, $3, $4, $5)
+RETURNING id
+`
+
+type CreateInstallationParams struct {
+	AppID        uuid.UUID
+	AppVersionID uuid.UUID
+	Scopes       []string
+	Events       []string
+	InstalledBy  uuid.UUID
+}
+
+func (q *Queries) CreateInstallation(ctx context.Context, arg CreateInstallationParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, createInstallation,
+		arg.AppID,
+		arg.AppVersionID,
+		arg.Scopes,
+		arg.Events,
+		arg.InstalledBy,
+	)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const createRefreshToken = `-- name: CreateRefreshToken :exec
 INSERT INTO apps.refresh_tokens (token_hash, family_id, scopes) VALUES ($1, $2, $3)
 `
@@ -427,6 +646,54 @@ type CreateRefreshTokenParams struct {
 
 func (q *Queries) CreateRefreshToken(ctx context.Context, arg CreateRefreshTokenParams) error {
 	_, err := q.db.Exec(ctx, createRefreshToken, arg.TokenHash, arg.FamilyID, arg.Scopes)
+	return err
+}
+
+const createRegisteredApp = `-- name: CreateRegisteredApp :one
+
+INSERT INTO apps.apps (slug, name, owner_kind, owner_id, source, visibility, created_by)
+VALUES ($1, $2, $3, $4, 'registered', $5, $6)
+RETURNING id
+`
+
+type CreateRegisteredAppParams struct {
+	Slug       string
+	Name       string
+	OwnerKind  string
+	OwnerID    *uuid.UUID
+	Visibility string
+	CreatedBy  *uuid.UUID
+}
+
+// Registered apps (registered.go, secrets.go): a workspace's own apps, their versions and their client
+// secrets. None is tenant-owned: who may see and change one is its owner, checked in Go before any of these runs.
+func (q *Queries) CreateRegisteredApp(ctx context.Context, arg CreateRegisteredAppParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, createRegisteredApp,
+		arg.Slug,
+		arg.Name,
+		arg.OwnerKind,
+		arg.OwnerID,
+		arg.Visibility,
+		arg.CreatedBy,
+	)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
+const createRegisteredClient = `-- name: CreateRegisteredClient :exec
+INSERT INTO apps.clients (app_id, client_id, client_type, token_endpoint_auth_method)
+VALUES ($1, $2, 'confidential', 'client_secret_basic')
+`
+
+type CreateRegisteredClientParams struct {
+	AppID    uuid.UUID
+	ClientID string
+}
+
+// A registered app's one client: confidential, proving itself with a client secret.
+func (q *Queries) CreateRegisteredClient(ctx context.Context, arg CreateRegisteredClientParams) error {
+	_, err := q.db.Exec(ctx, createRegisteredClient, arg.AppID, arg.ClientID)
 	return err
 }
 
@@ -455,6 +722,32 @@ func (q *Queries) CreateTokenFamily(ctx context.Context, arg CreateTokenFamilyPa
 	return id, err
 }
 
+const decideInstallationRequest = `-- name: DecideInstallationRequest :exec
+UPDATE apps.installation_requests
+SET status = $1, decided_by = $2, decided_at = now(), updated_at = now()
+WHERE id = $3
+`
+
+type DecideInstallationRequestParams struct {
+	Status    string
+	DecidedBy *uuid.UUID
+	ID        uuid.UUID
+}
+
+func (q *Queries) DecideInstallationRequest(ctx context.Context, arg DecideInstallationRequestParams) error {
+	_, err := q.db.Exec(ctx, decideInstallationRequest, arg.Status, arg.DecidedBy, arg.ID)
+	return err
+}
+
+const deleteApp = `-- name: DeleteApp :exec
+UPDATE apps.apps SET status = 'deleted', deleted_at = now(), updated_at = now() WHERE id = $1
+`
+
+func (q *Queries) DeleteApp(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deleteApp, id)
+	return err
+}
+
 const deleteAuthorizationRequest = `-- name: DeleteAuthorizationRequest :exec
 DELETE FROM apps.authorization_requests WHERE id = $1
 `
@@ -475,6 +768,18 @@ type DeleteAuthorizationWorkspaceParams struct {
 
 func (q *Queries) DeleteAuthorizationWorkspace(ctx context.Context, arg DeleteAuthorizationWorkspaceParams) (int64, error) {
 	result, err := q.db.Exec(ctx, deleteAuthorizationWorkspace, arg.AuthorizationID, arg.TenantID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const deleteInstallation = `-- name: DeleteInstallation :execrows
+DELETE FROM apps.installations WHERE id = $1
+`
+
+func (q *Queries) DeleteInstallation(ctx context.Context, id uuid.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteInstallation, id)
 	if err != nil {
 		return 0, err
 	}
@@ -510,6 +815,16 @@ func (q *Queries) DeleteRedirectURIs(ctx context.Context, clientID uuid.UUID) er
 	return err
 }
 
+const dropPendingUpgrade = `-- name: DropPendingUpgrade :exec
+DELETE FROM apps.installation_requests
+WHERE installation_id = $1 AND kind = 'upgrade' AND status = 'pending'
+`
+
+func (q *Queries) DropPendingUpgrade(ctx context.Context, installationID *uuid.UUID) error {
+	_, err := q.db.Exec(ctx, dropPendingUpgrade, installationID)
+	return err
+}
+
 const expireAccessToken = `-- name: ExpireAccessToken :execrows
 UPDATE apps.access_tokens SET expires_at = now() WHERE id = $1 AND expires_at > now()
 `
@@ -536,12 +851,282 @@ func (q *Queries) ForgetMetadata(ctx context.Context, clientID string) error {
 	return err
 }
 
+const installableApp = `-- name: InstallableApp :one
+
+SELECT a.id, a.slug, a.name, a.owner_kind, a.owner_id, a.visibility, a.verified, v.id AS version_id, v.version,
+       v.manifest
+FROM apps.apps a
+JOIN apps.app_versions v ON v.id = a.current_version_id
+WHERE a.slug = $1 AND a.source = 'registered' AND a.status = 'active'
+`
+
+type InstallableAppRow struct {
+	ID         uuid.UUID
+	Slug       string
+	Name       string
+	OwnerKind  string
+	OwnerID    *uuid.UUID
+	Visibility string
+	Verified   bool
+	VersionID  uuid.UUID
+	Version    string
+	Manifest   []byte
+}
+
+// Installations (installations.go): in a workspace's tenant (database.InTenant), or as the app they're of (asApp).
+// An active registered app with a published version, by its slug.
+func (q *Queries) InstallableApp(ctx context.Context, slug string) (InstallableAppRow, error) {
+	row := q.db.QueryRow(ctx, installableApp, slug)
+	var i InstallableAppRow
+	err := row.Scan(
+		&i.ID,
+		&i.Slug,
+		&i.Name,
+		&i.OwnerKind,
+		&i.OwnerID,
+		&i.Visibility,
+		&i.Verified,
+		&i.VersionID,
+		&i.Version,
+		&i.Manifest,
+	)
+	return i, err
+}
+
+const installableAppByID = `-- name: InstallableAppByID :one
+SELECT a.id, a.slug, a.name, a.owner_kind, a.owner_id, a.visibility, a.verified, v.id AS version_id, v.version,
+       v.manifest
+FROM apps.apps a
+JOIN apps.app_versions v ON v.id = a.current_version_id
+WHERE a.id = $1 AND a.source = 'registered' AND a.status = 'active'
+`
+
+type InstallableAppByIDRow struct {
+	ID         uuid.UUID
+	Slug       string
+	Name       string
+	OwnerKind  string
+	OwnerID    *uuid.UUID
+	Visibility string
+	Verified   bool
+	VersionID  uuid.UUID
+	Version    string
+	Manifest   []byte
+}
+
+func (q *Queries) InstallableAppByID(ctx context.Context, id uuid.UUID) (InstallableAppByIDRow, error) {
+	row := q.db.QueryRow(ctx, installableAppByID, id)
+	var i InstallableAppByIDRow
+	err := row.Scan(
+		&i.ID,
+		&i.Slug,
+		&i.Name,
+		&i.OwnerKind,
+		&i.OwnerID,
+		&i.Visibility,
+		&i.Verified,
+		&i.VersionID,
+		&i.Version,
+		&i.Manifest,
+	)
+	return i, err
+}
+
+const installation = `-- name: Installation :one
+SELECT i.id, i.app_id, i.app_version_id, i.scopes, i.events, i.status, i.installed_by, i.created_at, i.updated_at,
+       i.suspended_at, a.slug, a.name, a.status AS app_status, a.verified, v.version, v.manifest
+FROM apps.installations i
+JOIN apps.apps a ON a.id = i.app_id
+JOIN apps.app_versions v ON v.id = i.app_version_id
+WHERE i.id = $1
+`
+
+type InstallationRow struct {
+	ID           uuid.UUID
+	AppID        uuid.UUID
+	AppVersionID uuid.UUID
+	Scopes       []string
+	Events       []string
+	Status       string
+	InstalledBy  uuid.UUID
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
+	SuspendedAt  *time.Time
+	Slug         string
+	Name         string
+	AppStatus    string
+	Verified     bool
+	Version      string
+	Manifest     []byte
+}
+
+func (q *Queries) Installation(ctx context.Context, id uuid.UUID) (InstallationRow, error) {
+	row := q.db.QueryRow(ctx, installation, id)
+	var i InstallationRow
+	err := row.Scan(
+		&i.ID,
+		&i.AppID,
+		&i.AppVersionID,
+		&i.Scopes,
+		&i.Events,
+		&i.Status,
+		&i.InstalledBy,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.SuspendedAt,
+		&i.Slug,
+		&i.Name,
+		&i.AppStatus,
+		&i.Verified,
+		&i.Version,
+		&i.Manifest,
+	)
+	return i, err
+}
+
+const installationRequest = `-- name: InstallationRequest :one
+SELECT r.id, r.kind, r.app_id, r.app_version_id, r.installation_id, r.requested_by, r.status, r.created_at,
+       r.updated_at, a.slug, a.name, a.verified, v.version, v.manifest, i.scopes AS installed_scopes
+FROM apps.installation_requests r
+JOIN apps.apps a ON a.id = r.app_id
+JOIN apps.app_versions v ON v.id = r.app_version_id
+LEFT JOIN apps.installations i ON i.tenant_id = r.tenant_id AND i.id = r.installation_id
+WHERE r.id = $1
+`
+
+type InstallationRequestRow struct {
+	ID              uuid.UUID
+	Kind            string
+	AppID           uuid.UUID
+	AppVersionID    uuid.UUID
+	InstallationID  *uuid.UUID
+	RequestedBy     *uuid.UUID
+	Status          string
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
+	Slug            string
+	Name            string
+	Verified        bool
+	Version         string
+	Manifest        []byte
+	InstalledScopes []string
+}
+
+func (q *Queries) InstallationRequest(ctx context.Context, id uuid.UUID) (InstallationRequestRow, error) {
+	row := q.db.QueryRow(ctx, installationRequest, id)
+	var i InstallationRequestRow
+	err := row.Scan(
+		&i.ID,
+		&i.Kind,
+		&i.AppID,
+		&i.AppVersionID,
+		&i.InstallationID,
+		&i.RequestedBy,
+		&i.Status,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.Slug,
+		&i.Name,
+		&i.Verified,
+		&i.Version,
+		&i.Manifest,
+		&i.InstalledScopes,
+	)
+	return i, err
+}
+
+const installations = `-- name: Installations :many
+SELECT i.id, i.app_id, i.app_version_id, i.scopes, i.events, i.status, i.installed_by, i.created_at, i.updated_at,
+       i.suspended_at, a.slug, a.name, a.status AS app_status, a.verified, v.version, v.manifest
+FROM apps.installations i
+JOIN apps.apps a ON a.id = i.app_id
+JOIN apps.app_versions v ON v.id = i.app_version_id
+WHERE ($1::uuid IS NULL OR i.id < $1::uuid)
+ORDER BY i.id DESC
+LIMIT $2
+`
+
+type InstallationsParams struct {
+	After *uuid.UUID
+	Lim   int32
+}
+
+type InstallationsRow struct {
+	ID           uuid.UUID
+	AppID        uuid.UUID
+	AppVersionID uuid.UUID
+	Scopes       []string
+	Events       []string
+	Status       string
+	InstalledBy  uuid.UUID
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
+	SuspendedAt  *time.Time
+	Slug         string
+	Name         string
+	AppStatus    string
+	Verified     bool
+	Version      string
+	Manifest     []byte
+}
+
+// The workspace's installations, the newest first, a page at a time, with their apps and the versions accepted.
+func (q *Queries) Installations(ctx context.Context, arg InstallationsParams) ([]InstallationsRow, error) {
+	rows, err := q.db.Query(ctx, installations, arg.After, arg.Lim)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []InstallationsRow
+	for rows.Next() {
+		var i InstallationsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.AppID,
+			&i.AppVersionID,
+			&i.Scopes,
+			&i.Events,
+			&i.Status,
+			&i.InstalledBy,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.SuspendedAt,
+			&i.Slug,
+			&i.Name,
+			&i.AppStatus,
+			&i.Verified,
+			&i.Version,
+			&i.Manifest,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const installed = `-- name: Installed :one
+SELECT EXISTS (SELECT 1 FROM apps.installations WHERE app_id = $1)::boolean
+`
+
+// Whether the app is installed on the workspace.
+func (q *Queries) Installed(ctx context.Context, appID uuid.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, installed, appID)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const liveAccessToken = `-- name: LiveAccessToken :one
 SELECT t.id, t.scopes, f.authorization_id, f.user_id, f.resource, c.app_id
 FROM apps.access_tokens t
 JOIN apps.token_families f ON f.id = t.family_id
 JOIN apps.clients c ON c.id = f.client_id
-WHERE t.token_hash = $1 AND t.expires_at > now() AND f.revoked_at IS NULL
+JOIN apps.apps a ON a.id = c.app_id
+WHERE t.token_hash = $1 AND t.expires_at > now() AND f.revoked_at IS NULL AND a.status = 'active'
 `
 
 type LiveAccessTokenRow struct {
@@ -553,7 +1138,8 @@ type LiveAccessTokenRow struct {
 	AppID           uuid.UUID
 }
 
-// A live access token by its hash, whoever's it is: unexpired, its family not revoked.
+// A live access token by its hash, whoever's it is: unexpired, its family not revoked, its app active (a suspended or
+// deleted app's tokens stop at once).
 func (q *Queries) LiveAccessToken(ctx context.Context, tokenHash []byte) (LiveAccessTokenRow, error) {
 	row := q.db.QueryRow(ctx, liveAccessToken, tokenHash)
 	var i LiveAccessTokenRow
@@ -621,6 +1207,39 @@ func (q *Queries) LiveAuthorizationByID(ctx context.Context, id uuid.UUID) (Apps
 	return i, err
 }
 
+const liveClientSecrets = `-- name: LiveClientSecrets :many
+SELECT id, client_id, secret_hash, secret_hint, created_by, created_at, last_used_at, revoked_at FROM apps.client_secrets WHERE client_id = $1 AND revoked_at IS NULL ORDER BY id DESC
+`
+
+func (q *Queries) LiveClientSecrets(ctx context.Context, clientID uuid.UUID) ([]AppsClientSecret, error) {
+	rows, err := q.db.Query(ctx, liveClientSecrets, clientID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []AppsClientSecret
+	for rows.Next() {
+		var i AppsClientSecret
+		if err := rows.Scan(
+			&i.ID,
+			&i.ClientID,
+			&i.SecretHash,
+			&i.SecretHint,
+			&i.CreatedBy,
+			&i.CreatedAt,
+			&i.LastUsedAt,
+			&i.RevokedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockAuthorizationByID = `-- name: LockAuthorizationByID :one
 SELECT id, user_id, client_id, app_version_id, scopes, workspace_mode, created_at, updated_at, last_used_at, revoked_at FROM apps.authorizations
 WHERE id = $1 AND user_id = current_setting('app.user_id')::uuid AND revoked_at IS NULL
@@ -670,6 +1289,17 @@ func (q *Queries) LockAuthorizationRequest(ctx context.Context, id uuid.UUID) (A
 	return i, err
 }
 
+const lockClient = `-- name: LockClient :one
+SELECT id FROM apps.clients WHERE id = $1 FOR UPDATE
+`
+
+func (q *Queries) LockClient(ctx context.Context, id uuid.UUID) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, lockClient, id)
+	var id_2 uuid.UUID
+	err := row.Scan(&id_2)
+	return id_2, err
+}
+
 const lockCode = `-- name: LockCode :one
 SELECT id, code_hash, authorization_id, user_id, client_id, redirect_uri, code_challenge, scopes, resource, created_at, expires_at, used_at, family_id FROM apps.authorization_codes WHERE code_hash = $1 FOR UPDATE
 `
@@ -692,6 +1322,74 @@ func (q *Queries) LockCode(ctx context.Context, codeHash []byte) (AppsAuthorizat
 		&i.ExpiresAt,
 		&i.UsedAt,
 		&i.FamilyID,
+	)
+	return i, err
+}
+
+const lockDraft = `-- name: LockDraft :one
+SELECT id, app_id, version, manifest, manifest_version, manifest_sha256, state, created_at, published_at FROM apps.app_versions WHERE app_id = $1 AND state = 'draft' FOR UPDATE
+`
+
+func (q *Queries) LockDraft(ctx context.Context, appID uuid.UUID) (AppsAppVersion, error) {
+	row := q.db.QueryRow(ctx, lockDraft, appID)
+	var i AppsAppVersion
+	err := row.Scan(
+		&i.ID,
+		&i.AppID,
+		&i.Version,
+		&i.Manifest,
+		&i.ManifestVersion,
+		&i.ManifestSha256,
+		&i.State,
+		&i.CreatedAt,
+		&i.PublishedAt,
+	)
+	return i, err
+}
+
+const lockInstallation = `-- name: LockInstallation :one
+SELECT tenant_id, id, app_id, app_version_id, scopes, events, status, installed_by, created_at, updated_at, suspended_at FROM apps.installations WHERE id = $1 FOR UPDATE
+`
+
+func (q *Queries) LockInstallation(ctx context.Context, id uuid.UUID) (AppsInstallation, error) {
+	row := q.db.QueryRow(ctx, lockInstallation, id)
+	var i AppsInstallation
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.AppID,
+		&i.AppVersionID,
+		&i.Scopes,
+		&i.Events,
+		&i.Status,
+		&i.InstalledBy,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.SuspendedAt,
+	)
+	return i, err
+}
+
+const lockInstallationRequest = `-- name: LockInstallationRequest :one
+SELECT tenant_id, id, kind, app_id, app_version_id, installation_id, requested_by, status, decided_by, decided_at, created_at, updated_at FROM apps.installation_requests WHERE id = $1 AND status = 'pending' FOR UPDATE
+`
+
+func (q *Queries) LockInstallationRequest(ctx context.Context, id uuid.UUID) (AppsInstallationRequest, error) {
+	row := q.db.QueryRow(ctx, lockInstallationRequest, id)
+	var i AppsInstallationRequest
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.Kind,
+		&i.AppID,
+		&i.AppVersionID,
+		&i.InstallationID,
+		&i.RequestedBy,
+		&i.Status,
+		&i.DecidedBy,
+		&i.DecidedAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
 	)
 	return i, err
 }
@@ -735,6 +1433,39 @@ func (q *Queries) LockRefreshToken(ctx context.Context, tokenHash []byte) (LockR
 		&i.RevokedAt,
 	)
 	return i, err
+}
+
+const lockRegisteredApp = `-- name: LockRegisteredApp :one
+SELECT id, current_version_id FROM apps.apps WHERE id = $1 AND status <> 'deleted' FOR UPDATE
+`
+
+type LockRegisteredAppRow struct {
+	ID               uuid.UUID
+	CurrentVersionID *uuid.UUID
+}
+
+// Held until the transaction ends: one change to an app at a time.
+func (q *Queries) LockRegisteredApp(ctx context.Context, id uuid.UUID) (LockRegisteredAppRow, error) {
+	row := q.db.QueryRow(ctx, lockRegisteredApp, id)
+	var i LockRegisteredAppRow
+	err := row.Scan(&i.ID, &i.CurrentVersionID)
+	return i, err
+}
+
+const makeCurrent = `-- name: MakeCurrent :exec
+UPDATE apps.apps SET current_version_id = $1, name = $2, updated_at = now() WHERE id = $3
+`
+
+type MakeCurrentParams struct {
+	VersionID *uuid.UUID
+	Name      string
+	ID        uuid.UUID
+}
+
+// A version published: the app's current one, its name the version's.
+func (q *Queries) MakeCurrent(ctx context.Context, arg MakeCurrentParams) error {
+	_, err := q.db.Exec(ctx, makeCurrent, arg.VersionID, arg.Name, arg.ID)
+	return err
 }
 
 const markMetadataAttempt = `-- name: MarkMetadataAttempt :exec
@@ -800,6 +1531,167 @@ func (q *Queries) NarrowRefreshTokens(ctx context.Context, arg NarrowRefreshToke
 	return err
 }
 
+const nextVersion = `-- name: NextVersion :one
+SELECT (coalesce(max(version::bigint), 0) + 1)::bigint
+FROM apps.app_versions WHERE app_id = $1 AND version ~ '^[0-9]{1,15}$'
+`
+
+// The number the app's next version takes: one past its highest.
+func (q *Queries) NextVersion(ctx context.Context, appID uuid.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, nextVersion, appID)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const ownerApps = `-- name: OwnerApps :many
+SELECT a.id, a.slug, a.name, a.owner_kind, a.owner_id, a.visibility, a.status, a.verified, a.current_version_id,
+       a.created_at, a.updated_at, c.id AS client_row_id, c.client_id
+FROM apps.apps a
+JOIN apps.clients c ON c.app_id = a.id
+WHERE a.owner_kind = $1 AND a.owner_id = $2 AND a.source = 'registered' AND a.status <> 'deleted'
+  AND ($3::uuid IS NULL OR a.id < $3::uuid)
+ORDER BY a.id DESC
+LIMIT $4
+`
+
+type OwnerAppsParams struct {
+	OwnerKind string
+	OwnerID   *uuid.UUID
+	After     *uuid.UUID
+	Lim       int32
+}
+
+type OwnerAppsRow struct {
+	ID               uuid.UUID
+	Slug             string
+	Name             string
+	OwnerKind        string
+	OwnerID          *uuid.UUID
+	Visibility       string
+	Status           string
+	Verified         bool
+	CurrentVersionID *uuid.UUID
+	CreatedAt        time.Time
+	UpdatedAt        time.Time
+	ClientRowID      uuid.UUID
+	ClientID         string
+}
+
+// An owner's registered apps, the newest first, a page at a time.
+func (q *Queries) OwnerApps(ctx context.Context, arg OwnerAppsParams) ([]OwnerAppsRow, error) {
+	rows, err := q.db.Query(ctx, ownerApps,
+		arg.OwnerKind,
+		arg.OwnerID,
+		arg.After,
+		arg.Lim,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []OwnerAppsRow
+	for rows.Next() {
+		var i OwnerAppsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Slug,
+			&i.Name,
+			&i.OwnerKind,
+			&i.OwnerID,
+			&i.Visibility,
+			&i.Status,
+			&i.Verified,
+			&i.CurrentVersionID,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.ClientRowID,
+			&i.ClientID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const pendingRequests = `-- name: PendingRequests :many
+SELECT r.id, r.kind, r.app_id, r.app_version_id, r.installation_id, r.requested_by, r.status, r.created_at,
+       r.updated_at, a.slug, a.name, a.verified, v.version, v.manifest, i.scopes AS installed_scopes
+FROM apps.installation_requests r
+JOIN apps.apps a ON a.id = r.app_id
+JOIN apps.app_versions v ON v.id = r.app_version_id
+LEFT JOIN apps.installations i ON i.tenant_id = r.tenant_id AND i.id = r.installation_id
+WHERE r.status = 'pending' AND a.status = 'active'
+  AND ($1::uuid IS NULL OR r.id < $1::uuid)
+ORDER BY r.id DESC
+LIMIT $2
+`
+
+type PendingRequestsParams struct {
+	After *uuid.UUID
+	Lim   int32
+}
+
+type PendingRequestsRow struct {
+	ID              uuid.UUID
+	Kind            string
+	AppID           uuid.UUID
+	AppVersionID    uuid.UUID
+	InstallationID  *uuid.UUID
+	RequestedBy     *uuid.UUID
+	Status          string
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
+	Slug            string
+	Name            string
+	Verified        bool
+	Version         string
+	Manifest        []byte
+	InstalledScopes []string
+}
+
+// The workspace's pending requests, the newest first, a page at a time, with their apps, the versions asked for and,
+// for an upgrade, what its installation holds now.
+func (q *Queries) PendingRequests(ctx context.Context, arg PendingRequestsParams) ([]PendingRequestsRow, error) {
+	rows, err := q.db.Query(ctx, pendingRequests, arg.After, arg.Lim)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PendingRequestsRow
+	for rows.Next() {
+		var i PendingRequestsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Kind,
+			&i.AppID,
+			&i.AppVersionID,
+			&i.InstallationID,
+			&i.RequestedBy,
+			&i.Status,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.Slug,
+			&i.Name,
+			&i.Verified,
+			&i.Version,
+			&i.Manifest,
+			&i.InstalledScopes,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const personGrants = `-- name: PersonGrants :many
 SELECT a.id, a.client_id, ap.name AS app_name, a.scopes, a.workspace_mode, a.created_at, a.updated_at,
        a.last_used_at, a.revoked_at,
@@ -856,6 +1748,95 @@ func (q *Queries) PersonGrants(ctx context.Context) ([]PersonGrantsRow, error) {
 		return nil, err
 	}
 	return items, nil
+}
+
+const publicApps = `-- name: PublicApps :many
+SELECT a.id, a.slug, a.name, a.owner_kind, a.owner_id, a.visibility, a.verified, v.id AS version_id, v.version,
+       v.manifest
+FROM apps.apps a
+JOIN apps.app_versions v ON v.id = a.current_version_id
+WHERE a.source = 'registered' AND a.status = 'active' AND a.visibility = 'public' AND v.manifest ? 'installation'
+  AND ($1::uuid IS NULL OR a.id < $1::uuid)
+ORDER BY a.id DESC
+LIMIT $2
+`
+
+type PublicAppsParams struct {
+	After *uuid.UUID
+	Lim   int32
+}
+
+type PublicAppsRow struct {
+	ID         uuid.UUID
+	Slug       string
+	Name       string
+	OwnerKind  string
+	OwnerID    *uuid.UUID
+	Visibility string
+	Verified   bool
+	VersionID  uuid.UUID
+	Version    string
+	Manifest   []byte
+}
+
+// The apps any workspace may install, the newest first, a page at a time.
+func (q *Queries) PublicApps(ctx context.Context, arg PublicAppsParams) ([]PublicAppsRow, error) {
+	rows, err := q.db.Query(ctx, publicApps, arg.After, arg.Lim)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PublicAppsRow
+	for rows.Next() {
+		var i PublicAppsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Slug,
+			&i.Name,
+			&i.OwnerKind,
+			&i.OwnerID,
+			&i.Visibility,
+			&i.Verified,
+			&i.VersionID,
+			&i.Version,
+			&i.Manifest,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const publishDraft = `-- name: PublishDraft :one
+UPDATE apps.app_versions SET state = 'published', published_at = now()
+WHERE id = $1 AND app_id = $2 AND state = 'draft'
+RETURNING id, app_id, version, manifest, manifest_version, manifest_sha256, state, created_at, published_at
+`
+
+type PublishDraftParams struct {
+	ID    uuid.UUID
+	AppID uuid.UUID
+}
+
+func (q *Queries) PublishDraft(ctx context.Context, arg PublishDraftParams) (AppsAppVersion, error) {
+	row := q.db.QueryRow(ctx, publishDraft, arg.ID, arg.AppID)
+	var i AppsAppVersion
+	err := row.Scan(
+		&i.ID,
+		&i.AppID,
+		&i.Version,
+		&i.Manifest,
+		&i.ManifestVersion,
+		&i.ManifestSha256,
+		&i.State,
+		&i.CreatedAt,
+		&i.PublishedAt,
+	)
+	return i, err
 }
 
 const putMetadataApp = `-- name: PutMetadataApp :one
@@ -959,6 +1940,52 @@ func (q *Queries) RedirectURIs(ctx context.Context, clientID uuid.UUID) ([]strin
 	return items, nil
 }
 
+const registeredApp = `-- name: RegisteredApp :one
+SELECT a.id, a.slug, a.name, a.owner_kind, a.owner_id, a.visibility, a.status, a.verified, a.current_version_id,
+       a.created_at, a.updated_at, c.id AS client_row_id, c.client_id
+FROM apps.apps a
+JOIN apps.clients c ON c.app_id = a.id
+WHERE a.id = $1 AND a.source = 'registered' AND a.status <> 'deleted'
+`
+
+type RegisteredAppRow struct {
+	ID               uuid.UUID
+	Slug             string
+	Name             string
+	OwnerKind        string
+	OwnerID          *uuid.UUID
+	Visibility       string
+	Status           string
+	Verified         bool
+	CurrentVersionID *uuid.UUID
+	CreatedAt        time.Time
+	UpdatedAt        time.Time
+	ClientRowID      uuid.UUID
+	ClientID         string
+}
+
+// A registered app that isn't deleted, with its client.
+func (q *Queries) RegisteredApp(ctx context.Context, id uuid.UUID) (RegisteredAppRow, error) {
+	row := q.db.QueryRow(ctx, registeredApp, id)
+	var i RegisteredAppRow
+	err := row.Scan(
+		&i.ID,
+		&i.Slug,
+		&i.Name,
+		&i.OwnerKind,
+		&i.OwnerID,
+		&i.Visibility,
+		&i.Status,
+		&i.Verified,
+		&i.CurrentVersionID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.ClientRowID,
+		&i.ClientID,
+	)
+	return i, err
+}
+
 const removeGrantWorkspace = `-- name: RemoveGrantWorkspace :many
 WITH removed AS (
   DELETE FROM apps.authorization_workspaces
@@ -1002,12 +2029,79 @@ func (q *Queries) RemoveGrantWorkspace(ctx context.Context, tenantID uuid.UUID) 
 	return items, nil
 }
 
+const requestInstall = `-- name: RequestInstall :one
+INSERT INTO apps.installation_requests (kind, app_id, app_version_id, requested_by)
+VALUES ('install', $1, $2, $3)
+ON CONFLICT (tenant_id, app_id) WHERE status = 'pending' AND kind = 'install'
+DO UPDATE SET updated_at = now()
+RETURNING id
+`
+
+type RequestInstallParams struct {
+	AppID        uuid.UUID
+	AppVersionID uuid.UUID
+	RequestedBy  *uuid.UUID
+}
+
+// A member's request for an app, or the one already pending, which asking again finds.
+func (q *Queries) RequestInstall(ctx context.Context, arg RequestInstallParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, requestInstall, arg.AppID, arg.AppVersionID, arg.RequestedBy)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
+const requestUpgrade = `-- name: RequestUpgrade :exec
+INSERT INTO apps.installation_requests (kind, app_id, app_version_id, installation_id)
+VALUES ('upgrade', $1, $2, $3)
+ON CONFLICT (tenant_id, installation_id) WHERE status = 'pending' AND kind = 'upgrade'
+DO UPDATE SET app_version_id = excluded.app_version_id, updated_at = now()
+`
+
+type RequestUpgradeParams struct {
+	AppID          uuid.UUID
+	AppVersionID   uuid.UUID
+	InstallationID *uuid.UUID
+}
+
+// In the installation's tenant, as its app: a newer version asking for more, replacing an older one's request.
+func (q *Queries) RequestUpgrade(ctx context.Context, arg RequestUpgradeParams) error {
+	_, err := q.db.Exec(ctx, requestUpgrade, arg.AppID, arg.AppVersionID, arg.InstallationID)
+	return err
+}
+
 const revokeAuthorization = `-- name: RevokeAuthorization :exec
 UPDATE apps.authorizations SET revoked_at = now(), updated_at = now() WHERE id = $1 AND revoked_at IS NULL
 `
 
 func (q *Queries) RevokeAuthorization(ctx context.Context, id uuid.UUID) error {
 	_, err := q.db.Exec(ctx, revokeAuthorization, id)
+	return err
+}
+
+const revokeClientSecret = `-- name: RevokeClientSecret :execrows
+UPDATE apps.client_secrets SET revoked_at = now() WHERE id = $1 AND client_id = $2 AND revoked_at IS NULL
+`
+
+type RevokeClientSecretParams struct {
+	ID       uuid.UUID
+	ClientID uuid.UUID
+}
+
+func (q *Queries) RevokeClientSecret(ctx context.Context, arg RevokeClientSecretParams) (int64, error) {
+	result, err := q.db.Exec(ctx, revokeClientSecret, arg.ID, arg.ClientID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const revokeClientSecrets = `-- name: RevokeClientSecrets :exec
+UPDATE apps.client_secrets SET revoked_at = now() WHERE client_id = $1 AND revoked_at IS NULL
+`
+
+func (q *Queries) RevokeClientSecrets(ctx context.Context, clientID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, revokeClientSecrets, clientID)
 	return err
 }
 
@@ -1058,6 +2152,22 @@ func (q *Queries) RevokeTokenFamily(ctx context.Context, id uuid.UUID) error {
 	return err
 }
 
+const setInstallationStatus = `-- name: SetInstallationStatus :exec
+UPDATE apps.installations
+SET status = $1::text, suspended_at = CASE WHEN $1::text = 'suspended' THEN now() END, updated_at = now()
+WHERE id = $2
+`
+
+type SetInstallationStatusParams struct {
+	Status string
+	ID     uuid.UUID
+}
+
+func (q *Queries) SetInstallationStatus(ctx context.Context, arg SetInstallationStatusParams) error {
+	_, err := q.db.Exec(ctx, setInstallationStatus, arg.Status, arg.ID)
+	return err
+}
+
 const setMembers = `-- name: SetMembers :exec
 SELECT set_config('app.member_ids', $1::text, true)
 `
@@ -1065,6 +2175,37 @@ SELECT set_config('app.member_ids', $1::text, true)
 // The transaction's workspace's members, as tenants named them, for the grants to every workspace that reach it.
 func (q *Queries) SetMembers(ctx context.Context, memberIds string) error {
 	_, err := q.db.Exec(ctx, setMembers, memberIds)
+	return err
+}
+
+const setVisibility = `-- name: SetVisibility :exec
+UPDATE apps.apps SET visibility = $1, updated_at = now() WHERE id = $2
+`
+
+type SetVisibilityParams struct {
+	Visibility string
+	ID         uuid.UUID
+}
+
+func (q *Queries) SetVisibility(ctx context.Context, arg SetVisibilityParams) error {
+	_, err := q.db.Exec(ctx, setVisibility, arg.Visibility, arg.ID)
+	return err
+}
+
+const settleInstallRequests = `-- name: SettleInstallRequests :exec
+UPDATE apps.installation_requests
+SET status = 'approved', decided_by = $1, decided_at = now(), updated_at = now()
+WHERE app_id = $2 AND kind = 'install' AND status = 'pending'
+`
+
+type SettleInstallRequestsParams struct {
+	DecidedBy *uuid.UUID
+	AppID     uuid.UUID
+}
+
+// An app installed: a member's pending request for it is answered.
+func (q *Queries) SettleInstallRequests(ctx context.Context, arg SettleInstallRequestsParams) error {
+	_, err := q.db.Exec(ctx, settleInstallRequests, arg.DecidedBy, arg.AppID)
 	return err
 }
 
@@ -1102,6 +2243,55 @@ func (q *Queries) UpdateAuthorization(ctx context.Context, arg UpdateAuthorizati
 	return err
 }
 
+const updateDraft = `-- name: UpdateDraft :one
+UPDATE apps.app_versions SET manifest = $1 WHERE id = $2 AND state = 'draft' RETURNING id, app_id, version, manifest, manifest_version, manifest_sha256, state, created_at, published_at
+`
+
+type UpdateDraftParams struct {
+	Manifest []byte
+	ID       uuid.UUID
+}
+
+func (q *Queries) UpdateDraft(ctx context.Context, arg UpdateDraftParams) (AppsAppVersion, error) {
+	row := q.db.QueryRow(ctx, updateDraft, arg.Manifest, arg.ID)
+	var i AppsAppVersion
+	err := row.Scan(
+		&i.ID,
+		&i.AppID,
+		&i.Version,
+		&i.Manifest,
+		&i.ManifestVersion,
+		&i.ManifestSha256,
+		&i.State,
+		&i.CreatedAt,
+		&i.PublishedAt,
+	)
+	return i, err
+}
+
+const upgradeInstallation = `-- name: UpgradeInstallation :exec
+UPDATE apps.installations
+SET app_version_id = $1, scopes = $2, events = $3, updated_at = now()
+WHERE id = $4
+`
+
+type UpgradeInstallationParams struct {
+	AppVersionID uuid.UUID
+	Scopes       []string
+	Events       []string
+	ID           uuid.UUID
+}
+
+func (q *Queries) UpgradeInstallation(ctx context.Context, arg UpgradeInstallationParams) error {
+	_, err := q.db.Exec(ctx, upgradeInstallation,
+		arg.AppVersionID,
+		arg.Scopes,
+		arg.Events,
+		arg.ID,
+	)
+	return err
+}
+
 const useCode = `-- name: UseCode :exec
 UPDATE apps.authorization_codes SET used_at = now(), family_id = $1 WHERE id = $2
 `
@@ -1123,6 +2313,43 @@ UPDATE apps.refresh_tokens SET used_at = now() WHERE id = $1
 func (q *Queries) UseRefreshToken(ctx context.Context, id uuid.UUID) error {
 	_, err := q.db.Exec(ctx, useRefreshToken, id)
 	return err
+}
+
+const workingVersions = `-- name: WorkingVersions :many
+SELECT v.id, v.app_id, v.version, v.manifest, v.manifest_version, v.manifest_sha256, v.state, v.created_at, v.published_at FROM apps.app_versions v
+WHERE v.app_id = ANY($1::uuid[])
+  AND (v.state = 'draft' OR v.id IN (SELECT a.current_version_id FROM apps.apps a WHERE a.id = ANY($1::uuid[])))
+`
+
+// What an owner sees of each of their apps: its draft, if it has one, and its current version.
+func (q *Queries) WorkingVersions(ctx context.Context, appIds []uuid.UUID) ([]AppsAppVersion, error) {
+	rows, err := q.db.Query(ctx, workingVersions, appIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []AppsAppVersion
+	for rows.Next() {
+		var i AppsAppVersion
+		if err := rows.Scan(
+			&i.ID,
+			&i.AppID,
+			&i.Version,
+			&i.Manifest,
+			&i.ManifestVersion,
+			&i.ManifestSha256,
+			&i.State,
+			&i.CreatedAt,
+			&i.PublishedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const workspaceAuthorizedApp = `-- name: WorkspaceAuthorizedApp :one

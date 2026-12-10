@@ -41,6 +41,7 @@ export function workspaceFound<W extends { slug: string }>(found: Result<W[]>, s
  */
 export const appTopLevel: ReadonlySet<string> = new Set([
   "apple-icon",
+  "apps",
   "brand",
   "home",
   "icon",

@@ -1,0 +1,67 @@
+---
+title: Build an app
+description: Register an app in your workspace, sign people in with it, and let other workspaces install it.
+kind: how-to
+owner: "@syntaqx"
+reviewed: 2026-12-09
+---
+
+An app is software of yours that works with Harbinger: it signs people in with OAuth and acts as them, and it can be
+installed on a workspace. Your workspace owns the apps you register, not you: whoever runs the workspace manages
+them, and they keep working when people come and go.
+
+## Register it
+
+Owners and admins of a workspace register its apps in **Workspace settings › Developers › Apps**, or with
+[`POST /workspaces/{workspaceId}/apps`](/api/reference/apps#create-workspace-app). An app has:
+
+- a **slug**, its name in addresses, which stays the app's for good;
+- a **name**, and links to its homepage, privacy policy and terms;
+- **redirect URIs**, exact, `https` except on your own computer (`http://127.0.0.1`, `http://localhost`), with no
+  wildcards: where people come back after signing in;
+- **OAuth scopes**, what it may do as a person, each with the reason shown when they approve it;
+- **installation scopes**, what it asks of a workspace that installs it, each with its reason;
+- a **webhook URL**, on a public host, for what an installed app hears;
+- a **visibility**: private apps install only on your own workspace, public ones on any.
+
+What you change goes into a draft, which nobody sees until you publish it as a new version
+([`PATCH /apps/{appId}/versions/{versionId}`](/api/reference/apps#update-app-version) with `state: published`). Visibility
+is the exception: it applies at once.
+
+## Sign people in
+
+Your app's OAuth client is confidential: its ID is the app's `client_id`, and it proves itself with a client secret.
+Make one in the app's page, or with [`POST /apps/{appId}/client-secrets`](/api/reference/apps#create-app-client-secret).
+It starts with `hbk_` and is shown once; keep it on your server, never in a browser or a mobile app. Two work at a
+time, so you can make a new one, deploy it, and revoke the old.
+
+Then run the authorization code flow with PKCE (S256), the same as any client:
+
+1. Send the person to `https://app.useharbinger.com/oauth/authorize` with `response_type=code`, your `client_id`, a
+   `redirect_uri` you registered, the `scope` you need (no more than your published version lists), `state`, and
+   `code_challenge` with `code_challenge_method=S256`.
+2. They approve your app, and the workspaces it may reach, and come back to your redirect URI with a `code`.
+3. Exchange the code at `https://api.useharbinger.com/oauth/token`, form-encoded, with your client ID and secret in an
+   `Authorization: Basic` header (each form-encoded first), never in the body:
+
+```sh
+curl https://api.useharbinger.com/oauth/token \
+  -u "$CLIENT_ID:$CLIENT_SECRET" \
+  -d grant_type=authorization_code -d code="$CODE" -d code_verifier="$VERIFIER" \
+  -d redirect_uri=https://app.example.com/callback
+```
+
+The answer has an access token for an hour and a refresh token, which you refresh with the same header. The server's
+metadata is at `https://api.useharbinger.com/.well-known/oauth-authorization-server`.
+
+## Let workspaces install it
+
+An app with installation scopes can be installed. Send an owner or admin of a workspace to
+`https://app.useharbinger.com/apps/<slug>/install`: they choose a workspace, see what your app asks of it and why, and
+install it. A member can ask for it instead, and their owners and admins approve or decline. Installed apps are listed
+in each workspace's **Apps**.
+
+A new version that asks a workspace for no more than it gave reaches it at once. One that asks for more waits, in
+each workspace, until an owner or admin accepts it; until then the workspace keeps the version it accepted.
+
+Installed apps can't call the API as themselves yet, or hear events at their webhook URL: both are on the way.

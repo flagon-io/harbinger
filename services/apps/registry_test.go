@@ -37,7 +37,7 @@ func newApp(t *testing.T, pool *pgxpool.Pool) (uuid.UUID, string) {
 	slug := "app-" + strings.ReplaceAll(uuid.NewV7().String()[24:], "-", "")
 	var id uuid.UUID
 	err := pool.QueryRow(t.Context(), `INSERT INTO apps.apps (slug, name, owner_kind, owner_id, source)
-		VALUES ($1, 'An app', 'user', $2, 'registered') RETURNING id`, slug, uuid.NewV7()).Scan(&id)
+		VALUES ($1, 'An app', 'workspace', $2, 'registered') RETURNING id`, slug, uuid.NewV7()).Scan(&id)
 	if err != nil {
 		t.Fatal(err)
 	}
