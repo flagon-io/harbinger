@@ -18,10 +18,10 @@
 // moved to its own database would lose.
 //
 // The table takes one of two shapes. A service whose writes are a tenant's (services/example's
-// migrations/00003_idempotency_keys.sql) keeps its keys as tenant-owned rows, with tenant_id and forced row-level
+// migrations/00001_baseline.sql) keeps its keys as tenant-owned rows, with tenant_id and forced row-level
 // security like every other, since its answers are that tenant's data; Keys reads and writes them in the request's
 // tenant (database.InTenant). One whose writes belong to no tenant yet, a sign-up or a new workspace (services/tenants'
-// migrations/00003_idempotency_keys.sql), keeps them without. Either way the primary key is idempotency_keys_pkey.
+// migrations/00001_baseline.sql), keeps them without. Either way the primary key is idempotency_keys_pkey.
 //
 // A key is scoped to its caller: their workspace and their user when there are any, else their client network
 // (auth.ClientNetwork), so one caller's keys can't collide with or probe another's. The table keeps only hashes of

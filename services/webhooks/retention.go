@@ -14,7 +14,7 @@ import (
 )
 
 // Each workspace's retention (docs/engineering/compliance.md#retention-and-legal-hold): a daily job,
-// webhooks.retention, made with its first webhook (a trigger, migrations/00005_retention.sql), which removes its
+// webhooks.retention, made with its first webhook (a trigger, migrations/00001_baseline.sql), which removes its
 // deliveries, and their attempts, once they're past their time (retention.WebhookDeliveries), unless a legal hold
 // keeps them: it asks tenants for the workspace's holds, through the client, before every batch, and removes nothing
 // when tenants can't say. With no webhook left, it has no deliveries either, and the job stops until one is made.

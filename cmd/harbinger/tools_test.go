@@ -74,6 +74,10 @@ func TestAppToolsWhereInstalled(t *testing.T) {
 	t.Parallel()
 	pool := databasetest.Open(t, sources()...)
 	p := newPlatform(pool, noMail{}, identity.PwnedPasswords{URL: "http://127.0.0.1:1"})
+	// Harbinger's apps are published, as harbinger migrate does, rather than left to whichever test publishes first.
+	if err := p.apps.Publish(t.Context(), pool); err != nil {
+		t.Fatalf("publishing Harbinger's apps: %v", err)
+	}
 	if err := seed.Run(t.Context(), config.EnvTest, seed.Reset, seed.Accounts, p.identity, p.tenants,
 		p.apps.Installs(seed.Installs)); err != nil {
 		t.Fatal(err)
