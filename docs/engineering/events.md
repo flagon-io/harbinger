@@ -515,80 +515,72 @@ Each with a test that fails without it, against real Postgres through the pooler
 
 ### Subscriptions
 
-A follower declares a **subscription** to a producer: the types it wants, its handler, and what to do with an event it
-can't handle.
+Built. A follower declares a **subscription** to a producer: the types and versions it handles, its handler, and what
+to do with an event it can't handle. A service that follows events is a `service.Consumer`, and the process runs its
+follower beside its other background work, on every machine.
 
 ```go
 package events
-
-type Position int64
-
-// Event is one event as a follower reads it: the envelope, data still raw.
-type Event struct {
-    ID             uuid.UUID
-    Type           string
-    Version        int
-    Source         string
-    Position       Position
-    Workspace      uuid.UUID // zero for none
-    Actor          Actor
-    Subject        string
-    SubjectVersion int64
-    Subjects       map[string]uuid.UUID
-    OccurredAt     time.Time
-    RequestID      string
-    Traceparent    string
-    Data           jsontext.Value
-}
-
-// Decode reads e's data as t's payload, refusing another type or version.
-func Decode[T any](t Type[T], e Event) (T, error)
 
 // Handler applies one event in tx, the subscription's transaction, already in e's workspace (app.tenant_id is set
 // to it, or unset for none). Whatever it writes commits with the cursor's advance, or not at all.
 type Handler func(ctx context.Context, tx pgx.Tx, e Event) error
 
 type Subscription struct {
-    Name       string     // the consumer's name for it: 'webhooks.deliveries'
-    Source     Source     // the producer's, from its client: tenantsclient.Events(c)
-    Types      []string   // what it wants; nothing else is read
+    Name       string        // the follower's name for it, unique in its service: 'webhooks.deliveries'
+    Source     Source        // the producer's log, from its client: tenantsclient.Events()
+    Types      []Declaration // the types and versions it handles; nothing else is read
     Handle     Handler
-    OnPoison   Poison     // Park (the default) or Halt
-    Partitions int        // 1 unless it needs more: see below
-    Start      StartAt    // where a new one starts: Head (the default), or a backfill
+    OnPoison   Poison        // Park (the default) or Halt
+    Partitions int           // 1 unless it needs more: see below
+    Start      Start         // where a new one starts: FromHead (the default), or Backfill(fn)
+    Rebuild    func(ctx context.Context, tx pgx.Tx) error // empties what it keeps, for a rebuild
 }
 
-// Run follows every subscription of a service until ctx ends, on whichever replica holds each one's lease.
-func Run(ctx context.Context, pool *pgxpool.Pool, schema string, subs ...Subscription)
+// NewFollower is a service's follower of subs, in its schema; Run follows them until ctx ends, each partition on
+// whichever replica holds its lease.
+func NewFollower(pool *pgxpool.Pool, schema string, subs ...Subscription) *Follower
+func (f *Follower) Run(ctx context.Context) error
+
+// Decode reads e's data as t's payload, refusing another type or version.
+func Decode[T any](t Type[T], e Event) (T, error)
 ```
 
-The consumer's side keeps, in its own schema:
+The follower's side keeps, in its own schema, made by `events.FollowerMigrations(schema)` among its components (a
+producer's own are `events.Migrations(schema)`; a service that does both has both):
 
 ```sql
 CREATE TABLE <schema>.event_subscriptions (
-  name         text NOT NULL,
-  partition    smallint NOT NULL DEFAULT 0,
-  position     bigint NOT NULL,             -- the last event applied
-  state        text NOT NULL DEFAULT 'running',  -- running, halted, rebuilding
+  name          text NOT NULL,
+  partition     smallint NOT NULL DEFAULT 0,
+  source        text NOT NULL,                     -- the producer it follows
+  position      bigint NOT NULL,                   -- the last event applied
+  state         text NOT NULL DEFAULT 'running',   -- starting (backfilling), running, halted
   halted_reason text,
-  leased_by    text,                        -- the machine holding it
-  leased_until timestamptz,
-  updated_at   timestamptz NOT NULL DEFAULT now(),
+  leased_by     text,                              -- the process holding it
+  leased_until  timestamptz,
+  updated_at    timestamptz NOT NULL DEFAULT now(),
   CONSTRAINT event_subscriptions_pkey PRIMARY KEY (name, partition)
 );
 
 CREATE TABLE <schema>.event_dead_letters (
-  tenant_id   uuid,
-  id          uuid NOT NULL DEFAULT uuidv7(),
+  tenant_id    uuid,
+  id           uuid NOT NULL DEFAULT uuidv7(),
   subscription text NOT NULL,
-  event       jsonb NOT NULL,               -- the envelope, as read
-  error       text NOT NULL,
-  attempts    integer NOT NULL,
-  parked_at   timestamptz NOT NULL DEFAULT now(),
-  resolved_at timestamptz,                  -- replayed or discarded, by an operator
+  partition    smallint NOT NULL,
+  event        jsonb NOT NULL,                     -- the envelope, as read
+  error        text NOT NULL,
+  attempts     integer NOT NULL,
+  parked_at    timestamptz NOT NULL DEFAULT now(),
+  resolved_at  timestamptz,                        -- replayed or discarded, by an operator
+  resolution   text,
+  resolved_by  text,
   CONSTRAINT event_dead_letters_pkey PRIMARY KEY (id)
 );
 ```
+
+A subscription's cursor names no workspace, so it has no policy; dead letters are each their event's workspace's,
+under the platform tables' policy, and parked as the worker.
 
 How one runs:
 
@@ -633,17 +625,32 @@ An event a handler keeps failing on stops nothing else for long:
 
 ### Starting, replay and backfill
 
-- **A new subscription** starts at the producer's head: it hears what happens from now. One that needs what came before
+- **A new subscription** (built) starts at the producer's head: it hears what happens from now. One that needs what came before
   backfills from the producer's **current state**, not its history: `Start: events.Backfill(fn)`. The runner reads the
   head, then calls `fn`, which pages through the producer's state through its client (`GET /tenants/memberships?after=`,
   an internal endpoint every producer of state offers), writing its rows under `subject_version`; then it follows from
   the head it read first. An event that arrives during the backfill is applied again, harmlessly older or newer by
   `subject_version`. So history needn't be kept forever for a follower added years later.
-- **Replay** is resetting a cursor, by an operator, in one transaction with whatever rebuilds the
+- **Replay** (next, with `harbinger events`) is resetting a cursor, by an operator, in one transaction with whatever rebuilds the
   read model: `harbinger events reset --consumer webhooks --subscription webhooks.deliveries --to start|head|<position>|<time>`.
   A cursor is never set forward by hand to skip something: that's what parking is for.
 - **A halted subscription** (behind the horizon, or `Halt`ed) applies nothing until
   it's reset. Behind the horizon, the reset is a rebuild: empty the read model, then backfill.
+
+### What a follower is guaranteed
+
+Each with a test against real Postgres through the pooler in transaction mode
+([`follow_test.go`](../../internal/events/follow_test.go) unless named), two workspaces in each:
+
+| Guarantee                                                                                                                                                       | Enforced by                                                                          |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| **Each event applied in its workspace,** in its own transaction's `app.tenant_id`, and a subject's events in order, across partitions splitting the workspaces. | `TestAFollowerAppliesEachWorkspacesEventsInOrder`                                    |
+| **Once in effect.** Two replicas share a subscription by its lease; when one stops, the other goes on from its cursor, each event committed once.               | `TestCompetingFollowersApplyEachEventOnce`                                           |
+| **Poison stops nothing else.** An event failing for good is parked in its workspace, which alone sees it, and the rest flow; `Halt` stops at it.                | `TestAPoisonEventIsParkedAndTheRestFlow`, `TestAHaltingSubscriptionStopsAtThePoison` |
+| **No version applied unknown.** A version the follower doesn't know halts it before that event; deployed knowing it, it resumes there.                          | `TestAnUnknownVersionHaltsUntilItsKnown`                                             |
+| **A backfill once, then from the head it read,** with what happened meanwhile applied too.                                                                      | `TestABackfillRunsOnceThenFollowsFromTheHeadItRead`                                  |
+| **Volatile following hears from the head,** in order.                                                                                                           | `TestFollowHearsFromTheHead`                                                         |
+| **Another process's relay heard as it commits,** through `LISTEN` on the direct connection, which comes back when it's killed.                                  | `TestAListenerWakesReadsOnAnotherProcesssRelay` (`listen_test.go`)                   |
 
 ### The transport
 
@@ -656,7 +663,8 @@ The runner reads through one interface, and a transport is anything that impleme
 type Source interface {
     // Read returns up to limit events of these types after from, waiting up to wait for one. ErrGone: from is behind
     // the horizon.
-    Read(ctx context.Context, from Position, f Filter, wait time.Duration) (Batch, error)
+    Read(ctx context.Context, from Position, f Filter, limit int, wait time.Duration) (Batch, error)
+    Name() string
 }
 
 type Filter struct {
@@ -667,13 +675,14 @@ type Filter struct {
 
 type Batch struct {
     Events  []Event
+    Through Position // where the follower goes on from: past the events it read, and any its filter passed over
     Head    Position // the newest position in the log: what lag is measured against
     Horizon Position
 }
 ```
 
-- **Today: pull, over the producer's client.** The feed is an internal endpoint of the producer,
-  `GET /<service>/events?after=&types=&partition=&limit=&wait=`, a long poll answering as soon as an event is there.
+- **Today: pull, over the producer's client** (built). The feed is an internal endpoint of the producer,
+  `POST /<service>/events` ([the feed](#the-feed)), a long poll answering as soon as an event is there.
   In one process the client hands it to the producer's handler, as every in-process call is; split, it goes over the
   private network, authenticated as every internal call is. The producer serves it from any replica: a read waits on
   its own process's relay, or on `LISTEN` where it has a direct connection, and otherwise looks again every second.
@@ -688,7 +697,7 @@ type Batch struct {
 - **Later, a broker, behind the same interface.** The relay publishes each batch to the broker instead of, or as well
   as, the log, and the broker's `Source` reads by its own sequence as the position. Producers' `Record`, followers'
   handlers and their cursors stay as they are ([the technology](#the-technology)).
-- **Volatile following.** A process that only needs to hear of changes, with nothing to keep (the edge's membership
+- **Volatile following** (built). A process that only needs to hear of changes, with nothing to keep (the edge's membership
   cache, below), follows from the head with no stored cursor: `events.Follow(ctx, source, filter, fn)`.
 
 ## Read models and replicas
@@ -769,8 +778,8 @@ holds today ([data](architecture.md#data)) holds for all of this:
 
 - **`DATABASE_DIRECT_URL`** (built) is the app role at the database's own host, used for `LISTEN` alone (and, for a
   service with a database of its own, its `<NAME>_DATABASE_DIRECT_URL` beside its `<NAME>_DATABASE_URL`). It's
-  optional while nothing listens, and required outside `APP_ENV=local` wherever a service runs from step 5, which
-  listens: a setting is required when the code that needs it ships. `harbinger serve` refuses to start if it names the
+  required outside `APP_ENV=local` wherever a service runs, as every process listens on it (`events.Listen`, one session
+  a database, on the channels of the logs it hosts there). `harbinger serve` refuses to start without it, or if it names the
   pooler's host (`database.HostKind`), so a `LISTEN` can't silently stop hearing behind a pooler. Locally it defaults
   to compose's Postgres. `harbinger database-hosts` and the `hosting` log line say which kind of host it names.
 - **When it drops,** nothing waits on it: the relay polls every 500 milliseconds and a waiting feed read looks again
@@ -794,6 +803,7 @@ so a service moved to its own database takes all of it, and nothing it writes in
 | `events`, `event_head`, `event_horizon`             | `internal/events`      | By the relay                      | 7 days                                           |
 | `event_subscriptions`, `event_dead_letters`         | `internal/events`      | With the events applied           | Cursors always; dead letters 30 days             |
 | `jobs`                                              | `internal/jobs`        | With the change, or on a schedule | As `internal/jobs` says                          |
+| `jobs` and `event_subscriptions` for the purge      | `internal/purge`       | When a workspace is deleted       | As `internal/jobs` says; cursors always          |
 | `idempotency_keys`                                  | `internal/idempotency` | With the write it guards (built)  | 24 hours                                         |
 | `security_user_events`, `security_workspace_events` | `internal/securitylog` | With the change                   | As the security log says                         |
 
@@ -860,19 +870,25 @@ and handlers unchanged.
 
 ## What changes where
 
-- **Webhooks becomes a follower.** It subscribes to every producer's public types (`Visibility: Public`), one
-  subscription per producer. For each event, in its workspace: the endpoints subscribed to its type, and the
-  installations holding its scope that subscribed to it (`webhooks.installations`), each get a delivery, unique by
-  endpoint and event ID, and a job to send it, in the subscription's transaction. Delivery, signing and retries are as
-  they are ([services/webhooks](../../services/webhooks/README.md)), with `deliver` run by `internal/jobs`. The
-  `webhooks.outbox` of [the apps design's data model](apps.md#the-data-model) goes: each service records its own
-  events. `GET /webhook-event-types` lists the registry's public types.
-- **Deleting a workspace** records `workspace.deleted` in tenants' deleting transaction. Every service holding a
-  workspace's data follows it, and a test fails a service whose migrations make a tenant-owned table without a handler
-  for it. The handler enqueues a purge job, which deletes the workspace's rows a page at a time, paced, its platform
-  tables' included, and records `<namespace>.workspace.purged`; tenants follows those and keeps which services have
-  confirmed each deletion (`tenants.workspace_purges`). The log's own copies of its events go with retention. An
-  alert fires on a deletion not confirmed by every such service within a day.
+- **Webhooks is a follower** (built). It subscribes to every producer's public types (`Visibility: Public`), one
+  subscription per producer (`webhooks.deliveries.<producer>`). For each event in a workspace, the active endpoints
+  subscribed to its type each get a delivery, unique by endpoint and event ID, and a job to send it, in the
+  subscription's transaction; an older version beside its type's newest is sent to no one. Delivery, signing and
+  retries are as they are ([services/webhooks](../../services/webhooks/README.md)), with `deliver` run by
+  `internal/jobs`, and `GET /webhook-event-types` lists the ping and the producers' public types. Installations, once
+  they receive events, are a second set of receivers in the same handler: those holding the type's scope that
+  subscribed to it (`webhooks.installations`).
+- **Deleting a workspace** (built) records `workspace.deleted` in tenants' deleting transaction, an owner's or an
+  account's closing, with a row in `tenants.workspace_purges` for every service with a schema. The platform purges each
+  service's schema as it migrates it, so no service can forget a table ([`internal/purge`](../../internal/purge/purge.go)):
+  in each, a subscription (`platform.workspace_purges`) enqueues a purge job, keyed by the workspace, which deletes
+  the workspace's rows from every table with a `tenant_id`, platform tables included, a page at a time, each page
+  its own transaction in the workspace, paced, a table another references after that one. It then confirms to
+  tenants through its client (`ConfirmPurge`), which fills `purged_at`. The log's own copies of its events go with
+  retention, and the security log outlives it. `TestDeletingAWorkspacePurgesItEverywhere` deletes one of two
+  workspaces with rows in several services and finds no row of it left in any service's tenant-owned table, and all
+  of the other's. An alert on a purge not confirmed within a day comes with the events' metrics
+  ([observability](#observability)); `UnconfirmedPurges` is its query.
 - **Deleting an account** stays a question asked before anything changes (whether a workspace stops it: tenants
   answers through its client, synchronously, as now), then identity's deleting transaction records `user.deleted`.
   Every service holding a person's data follows it: apps revokes their grants and removes them from its memberships
@@ -942,26 +958,28 @@ is held. Its error is logged; `pg_locks` shows a holder of its advisory lock.
 
 Every test against real Postgres through the compose pooler in transaction mode, as the rest of the suite runs, with
 two workspaces wherever there's a tenant. The outbox's crashes are real: a child test process killed mid-batch, its
-leases then run out ([what it guarantees](#what-it-guarantees)).
+leases then run out ([what it guarantees](#what-it-guarantees)). So are a follower's: a child process holding a
+subscription's lease, killed mid-batch. Every type of event conforms, declared, described, versioned and typed down to
+each field's JSON name (`TestEveryEventConforms`).
 
-| Test                              | Shows                                                                                                                                                                                                                            |
-| --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Rollback                          | A change rolled back leaves no outbox row and no event; a savepoint rolled back leaves none of its own.                                                                                                                          |
-| Crash before commit, after commit | Before: nothing. After, with the process killed before the fast path: the sweep delivers it, and the relay relays it.                                                                                                            |
-| Crash mid-delivery                | A handler killed after its call out: the message is delivered again after its lease, with the same idempotency key, and the receiver changes once.                                                                               |
-| Crash between apply and cursor    | Impossible by construction: a test kills the transaction at every statement and checks the consumer's rows and cursor always agree.                                                                                              |
-| Two replicas                      | Two processes on one database: every message delivered, every event applied, none twice at once; one relay at a time; leases taken over when one stops.                                                                          |
-| Ordering under contention         | Many transactions changing the same subjects concurrently: every follower sees each subject's events in `subject_version` order, and all followers the same order.                                                               |
-| No skipped event                  | A slow transaction committing after later ones: its event is relayed, never behind a cursor.                                                                                                                                     |
-| The pooler                        | The whole suite through the pooler in transaction mode, and a check that nothing these packages set reaches the next client.                                                                                                     |
-| The direct connection drops       | `LISTEN` killed: events still arrive, within the polling interval, and the listener comes back.                                                                                                                                  |
-| A split service                   | Producer and follower in two processes with two databases, the follower reading over the network: the same results as in one process.                                                                                            |
-| Replay from zero                  | A follower reset to the start of the log re-applies everything, and its read model is unchanged.                                                                                                                                 |
-| Behind the horizon                | A cursor older than a truncated partition gets gone, halts, and a rebuild with backfill restores it.                                                                                                                             |
-| A poison event                    | One event that always fails is parked after its tries and the rest flow; `Halt` stops at it; an unknown version halts and resumes after the follower learns it.                                                                  |
-| `NotAfter` and `Drop`             | A message past its time is abandoned untried; one dropped by the undoing transaction is never sent.                                                                                                                              |
-| Tenancy                           | A request in one workspace can't read or write another's outbox, events or dead letters; a follower writes each event only in its workspace; a policy naming `app.worker` outside the platform tables fails `harbinger migrate`. |
-| Load                              | A benchmark at 2,500 events a second across 1,000 workspaces for 10 minutes: relay lag under a second at p99, no follower falling behind.                                                                                        |
+| Test                              | Shows                                                                                                                                                                                                                            | Status                                                                                                                                |
+| --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| Rollback                          | A change rolled back leaves no outbox row and no event; a savepoint rolled back leaves none of its own.                                                                                                                          | Built: `TestRecordedEventsReachTheLogInTheirWorkspaces`, the outbox's                                                                 |
+| Crash before commit, after commit | Before: nothing. After, with the process killed before the fast path: the sweep delivers it, and the relay relays it.                                                                                                            | Built for the outbox (`TestAKilledProcessesMessagesAreDeliveredAgain`); the relay by `TestNoEventIsSkipped`                           |
+| Crash mid-delivery                | A handler killed after its call out: the message is delivered again after its lease, with the same idempotency key, and the receiver changes once.                                                                               | Built: `TestACrashedDeliveryIsDeliveredAgain`, `TestAKilledProcessesMessagesAreDeliveredAgain`                                        |
+| Crash between apply and cursor    | Impossible by construction: a test kills the transaction at every statement and checks the consumer's rows and cursor always agree.                                                                                              | Built for a process killed mid-batch (`TestAKilledFollowerLosesNothing`); every statement, next                                       |
+| Two replicas                      | Two processes on one database: every message delivered, every event applied, none twice at once; one relay at a time; leases taken over when one stops.                                                                          | Built: `TestCompetingFollowersApplyEachEventOnce`, `TestTwoRelaysNumberEveryEventOnce`                                                |
+| Ordering under contention         | Many transactions changing the same subjects concurrently: every follower sees each subject's events in `subject_version` order, and all followers the same order.                                                               | Built: `TestASubjectsEventsAreInCommitOrder`                                                                                          |
+| No skipped event                  | A slow transaction committing after later ones: its event is relayed, never behind a cursor.                                                                                                                                     | Built: `TestNoEventIsSkipped`                                                                                                         |
+| The pooler                        | The whole suite through the pooler in transaction mode, and a check that nothing these packages set reaches the next client.                                                                                                     | Built: the whole suite, `TestNothingATransactionSetsReachesTheNextClient`                                                             |
+| The direct connection drops       | `LISTEN` killed: events still arrive, within the polling interval, and the listener comes back.                                                                                                                                  | Built: `TestAListenerWakesReadsOnAnotherProcesssRelay`                                                                                |
+| A split service                   | Producer and follower in two processes with two databases, the follower reading over the network: the same results as in one process.                                                                                            | Built in one database (`TestTenantsRecordsWorkspaceAndMembershipEvents`, tenants apart); two, next                                    |
+| Replay from zero                  | A follower reset to the start of the log re-applies everything, and its read model is unchanged.                                                                                                                                 | Built from a position (`TestAReplayFromAPositionAppliesEverythingAfterIt`); from zero, with `harbinger events reset`                  |
+| Behind the horizon                | A cursor older than a truncated partition gets gone, halts, and a rebuild with backfill restores it.                                                                                                                             | The read's refusal built (`TestRetentionEmptiesPastDaysAndReadsBehindAreGone`); the rebuild, next                                     |
+| A poison event                    | One event that always fails is parked after its tries and the rest flow; `Halt` stops at it; an unknown version halts and resumes after the follower learns it.                                                                  | Built: `TestAPoisonEventIsParkedAndTheRestFlow`, `TestAHaltingSubscriptionStopsAtThePoison`, `TestAnUnknownVersionHaltsUntilItsKnown` |
+| `NotAfter` and `Drop`             | A message past its time is abandoned untried; one dropped by the undoing transaction is never sent.                                                                                                                              | Built: the outbox's                                                                                                                   |
+| Tenancy                           | A request in one workspace can't read or write another's outbox, events or dead letters; a follower writes each event only in its workspace; a policy naming `app.worker` outside the platform tables fails `harbinger migrate`. | Built: `TestEventsAreTheirWorkspaces`, `TestAPoisonEventIsParkedAndTheRestFlow`, the outbox's                                         |
+| Load                              | A benchmark at 2,500 events a second across 1,000 workspaces for 10 minutes: relay lag under a second at p99, no follower falling behind.                                                                                        | Next                                                                                                                                  |
 
 ## Delivery plan
 
@@ -975,12 +993,13 @@ Each is one pull request, with its tests.
 4. Built. `feat(events)`: `internal/events`' producer side: `Type`, `Record`, the event outbox, the relay, the ring-partitioned
    log, the horizon and truncation, the feed endpoint and `Source` over the client; the registry. tenants records its
    membership and workspace events.
-5. `feat(events)`: the consumer side: subscriptions, leases, the cursor's compare-and-set, partitions, parking and
-   halting, backfill, volatile following, and `harbinger events` (status, reset, dead letters); `LISTEN` on the direct
-   connection, making `DATABASE_DIRECT_URL` required outside local.
-6. `feat(webhooks)`: webhooks as a follower: public types in the registry, deliveries from events, delivery on
+5. Built. `feat(events)`: the consumer side: subscriptions, leases, the cursor's compare-and-set, partitions, parking and
+   halting, backfill, volatile following; `LISTEN` on the direct connection, making `DATABASE_DIRECT_URL` required
+   outside local. `harbinger events` (status, reset, dead letters) and the `events.stats` line follow
+   ([open work](open-work.md#the-event-spines-proof)).
+6. Built. `feat(webhooks)`: webhooks as a follower: public types in the registry, deliveries from events, delivery on
    `internal/jobs`; the apps design's data model corrected.
-7. `feat(tenants)`: `workspace.deleted` followed by every service, purge jobs, `workspace_purges` and its check.
+7. Built. `feat(tenants)`: `workspace.deleted` followed by every service, purge jobs, `workspace_purges` and its check.
 8. `feat(apps)`: the memberships copy, grants losing a workspace their person left, `user.deleted` followed.
 9. `feat(securitylog)`: the log in each service's schema, the copy and the merged read; then, a deploy later, dropping
    `securitylog`.

@@ -207,6 +207,13 @@ export const productRoutes: Record<string, Say> = {
   ],
   // The team the member makes as they sign in (auth.setup.ts): nothing seeds one.
   "/[workspace]/teams/[team]": visit(`/${workspace}/teams/[team]`, "member", { from: `/${workspace}/teams` }),
+  // And with the New item dialog open over it.
+  "/[workspace]/catalog": [
+    { path: `/${workspace}/catalog`, as: "member" },
+    { path: `/${workspace}/catalog`, as: "member", state: "adding an item", open: "New item" },
+  ],
+  // The item the member adds as they sign in (auth.setup.ts): nothing seeds one.
+  "/[workspace]/catalog/[item]": visit(`/${workspace}/catalog/[item]`, "member", { from: `/${workspace}/catalog` }),
   // For its owner, the member, whose invitation at sign-in (auth.setup.ts) is in it.
   "/[workspace]/settings/security-log": visit(`/${workspace}/settings/security-log`, "member"),
   // Its exports and imports, for its owner, the member: none yet, so the button to export and the archive chooser.

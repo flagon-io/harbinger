@@ -42,14 +42,27 @@ import (
 //go:embed migrations/*.sql
 var migrations embed.FS
 
-// Migrations is the events' tables, made in schema, a service's, before the service's own: its event outbox, its log,
-// its subjects' versions, and a follower's cursors and parked events.
+//go:embed follower_migrations/*.sql
+var followerMigrations embed.FS
+
+// Migrations is a producer's tables, made in schema, a service's, before the service's own: its event outbox, its
+// log, and its subjects' versions.
 func Migrations(schema string) migrate.Source {
 	sub, err := fs.Sub(migrations, "migrations")
 	if err != nil {
 		panic(err) // the directory is embedded above: it's there
 	}
 	return migrate.Source{Schema: schema, FS: sub, Component: "events"}
+}
+
+// FollowerMigrations is a follower's tables, made in schema, a service's, before the service's own: its
+// subscriptions' cursors and the events it parked.
+func FollowerMigrations(schema string) migrate.Source {
+	sub, err := fs.Sub(followerMigrations, "follower_migrations")
+	if err != nil {
+		panic(err) // the directory is embedded above: it's there
+	}
+	return migrate.Source{Schema: schema, FS: sub, Component: "event_subscriptions"}
 }
 
 // MaxData is the largest payload an event may carry, as JSON: IDs and the state a follower needs, never a document.

@@ -82,6 +82,17 @@ VALUES (@contact_id, @position, @number, sqlc.narg(label));
 -- For other services, through the client: the contacts of these IDs, trashed ones too, which they say are gone.
 SELECT id, kind, name, deleted_at FROM contacts.contacts WHERE id = ANY(@ids::uuid[]);
 
+-- name: SeedContact :execrows
+-- A seeded contact (internal/seed), as written: made when it's missing; with reset, put back over whatever was changed
+-- since, out of the trash. Otherwise nothing changes, and no row is affected.
+INSERT INTO contacts.contacts AS c (id, kind, name, title, create_digest)
+VALUES (@id, @kind, @name, sqlc.narg(title), @create_digest)
+ON CONFLICT (tenant_id, id) DO UPDATE
+SET kind = EXCLUDED.kind, name = EXCLUDED.name, title = EXCLUDED.title, organization_id = NULL, website = NULL,
+    owner_id = NULL, custom_fields = '{}', deleted_at = NULL, updated_by = NULL, version = c.version + 1,
+    updated_at = now(), change_xid = pg_current_xact_id()
+WHERE @reset::boolean;
+
 -- name: ExportContacts :many
 -- A page of the workspace's contacts for its export, organizations first, so an import makes each before the people
 -- in it: a page after the cursor's (kind, id).

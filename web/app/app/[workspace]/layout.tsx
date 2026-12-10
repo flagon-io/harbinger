@@ -18,6 +18,7 @@ import { AssistantPanel } from "./_assistant/assistant-panel";
 import { CommandsProvider } from "./_palette/commands";
 import { CommandPalette } from "./_palette/palette";
 import { AccessNav, BackToWorkspace } from "./settings/_settings/workspace-settings-sidebar";
+import { AccessNav, AccessNavSkeleton, BackToWorkspace } from "./settings/_settings/workspace-settings-sidebar";
 import { WorkspaceHeader, WorkspaceSidebar } from "./workspace-sidebar";
 import { WorkspaceSwitcher } from "./workspace-switcher";
 
@@ -48,6 +49,38 @@ export default async function WorkspaceFrame({ children, params }: LayoutProps<"
           header={
             <Suspense fallback={<SidebarRowSkeleton />}>
               <Switcher slug={slug} />
+    <ResizableSidebarProvider
+      defaultOpen={sidebarOpen(jar.get(SIDEBAR_COOKIE)?.value)}
+      defaultWidth={parseSidebarWidth(jar.get(SIDEBAR_WIDTH_COOKIE)?.value)}
+    >
+      <WorkspaceSidebar
+        resources={resources}
+        status={installStatus()}
+        header={
+          <Suspense fallback={<SidebarRowSkeleton />}>
+            <Switcher slug={slug} />
+          </Suspense>
+        }
+        settingsHeader={
+          <BackToWorkspace
+            name={
+              <Suspense fallback={<Skeleton className="h-3.5 w-28" />}>
+                <WorkspaceName slug={slug} />
+              </Suspense>
+            }
+          />
+        }
+        access={
+          <Suspense fallback={<AccessNavSkeleton />}>
+            <Access slug={slug} />
+          </Suspense>
+        }
+      />
+      <SidebarInset>
+        <WorkspaceHeader
+          workspace={
+            <Suspense fallback={<Skeleton className="h-4 w-32" />}>
+              <WorkspaceName slug={slug} />
             </Suspense>
           }
           settingsHeader={

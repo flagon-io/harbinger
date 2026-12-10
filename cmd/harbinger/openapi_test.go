@@ -36,8 +36,16 @@ func TestOpenAPIHouseRules(t *testing.T) {
 		server.Edge{}, services...)
 	doc := h.OpenAPI()
 	reg := doc.Components.Schemas
+	// Each top-level name is given out once (httpapi.Resources); server.New has refused a service's operation under
+	// another's.
+	if err := httpapi.Resources.Check(); err != nil {
+		t.Error(err)
+	}
 	for _, path := range slices.Sorted(maps.Keys(doc.Paths)) {
 		checkPath(t, path)
+		if _, ok := httpapi.Resources.Of(path); !ok && path != "/" {
+			t.Errorf("%s: under no name given out (httpapi.Resources)", path)
+		}
 		item := doc.Paths[path]
 		for _, op := range []*huma.Operation{item.Get, item.Put, item.Post, item.Delete, item.Patch} {
 			if op == nil || op.Hidden {
@@ -123,6 +131,9 @@ var postsWithoutKeys = map[string]bool{
 	"create-current-user-email-verification": true,
 	// TODO: accept keys here once identity's rework lands; it shares its claim with POST /sign-ups, which does.
 	"create-sign-in-code": true,
+	// A call to an app's tool is the app's to make idempotent, on its own servers: Harbinger keeps no answer of an
+	// app's, and passes the call on as asked, each written to the security log.
+	"create-tool-call": true,
 	// A retry keeps another request, for 10 minutes, harmless: only the one a decision names is used.
 	"create-authorization-request": true,
 	// Its answer carries a code, which a key would keep, to replay; and the first decision uses its request up, so a

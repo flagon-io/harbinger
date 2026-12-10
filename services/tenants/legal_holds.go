@@ -61,12 +61,14 @@ func (s *Service) registerLegalHolds(api huma.API) {
 		Description: "The workspace's legal holds, the newest first: in force and released, or `state` narrows it " +
 			"to one. Owners alone. A page at a time: `limit` of them (25 unless it says, 100 at most), and, when " +
 			"there are more, the next page's URL in `Link` (rel=\"next\").",
+		Extensions: httpapi.Tool(),
 	}, s.listLegalHolds)
 	huma.Register(api, huma.Operation{
 		OperationID: "get-workspace-legal-hold", Security: auth.User(scope.LegalHoldsRead),
 		Method: http.MethodGet, Path: "/workspaces/{workspaceId}/legal-holds/{legalHoldId}", Tags: tags,
 		Summary:     "Get a legal hold",
 		Description: "One of the workspace's legal holds, in force or released, by its ID. Owners alone.",
+		Extensions:  httpapi.Tool(),
 	}, s.getLegalHold)
 	huma.Register(api, httpapi.RecentSignIn(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "create-workspace-legal-hold-release", Security: auth.SessionOnly(),

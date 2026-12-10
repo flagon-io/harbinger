@@ -179,8 +179,9 @@ team is 404 by its own path or the caller's; a member without the role for a cha
 - **Delete** (owners): only from a session signed in within the last 10 minutes
   ([confirming it's you](architecture.md#requests)), and only with the slug typed out (`?confirm=<slug>`, 422
   otherwise). It deletes the workspace, its memberships, its invitations and its old slugs at once, and the slug is
-  free. Every other service's rows for it become unreachable that moment, since nobody is a member any more; each
-  service purges them when the outbox carries `workspace.deleted`. There's no grace period to restore it from, yet.
+  free. Every other service's rows for it become unreachable that moment, since nobody is a member any more. The same
+  transaction records `workspace.deleted`, and every service purges the workspace from its schema
+  ([events](events.md#what-changes-where)). There's no grace period to restore it from, yet.
 - **Transfer ownership** is two steps, each an ordinary role change: make another member an owner, then lower your own
   role or leave. The app does both from one dialog.
 - **Maximum token lifetime** (owners): how long a token may be made to work and still reach the workspace

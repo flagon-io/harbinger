@@ -38,6 +38,7 @@ func (s *Service) registerEmails(api huma.API) {
 			"waiting to be verified included (`verified_at` null): until it's verified, an address neither signs " +
 			"you in nor gets your mail. A page at a time: `limit` of them (25 unless it says, 100 at most), and, " +
 			"when there are more, the next page's URL in `Link` (rel=\"next\").",
+		Extensions: httpapi.NotTool("a person's own account settings, changed in Settings"),
 	}, s.listEmails)
 	huma.Register(api, httpapi.RecentSignIn(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "create-current-user-email", Security: auth.SessionOnly(),

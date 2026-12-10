@@ -279,7 +279,7 @@ func TestRetriedTokenNeverShowsTheSecretAgain(t *testing.T) {
 func TestListScopes(t *testing.T) {
 	t.Parallel()
 	a := newAPI(t)
-	rec := a.do("", http.MethodGet, "/scopes", "")
+	rec := a.do("", http.MethodGet, "/scopes?limit=100", "")
 	var list []identity.Scope
 	if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &list) != nil || len(list) < 3 ||
 		rec.Header().Get("Cache-Control") != "public, max-age=300" {
