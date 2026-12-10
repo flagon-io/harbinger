@@ -23,10 +23,10 @@ import { Badge } from "@harbinger/ui/components/ui/badge";
 
 import { GridFiller } from "./grid-filler";
 import { discordUrl } from "@/lib/marketing";
-import { areas, modulesIn, statusLabels, type AreaSlug, type ModuleStatus } from "@/lib/modules";
+import { areas, appsIn, statusLabels, type AreaSlug, type AppStatus } from "@/lib/apps";
 
-// The suite, drawn from lib/modules.ts: the areas as a grid (home), and every module under its area (the product
-// page). Areas first, modules a click away, so the breadth reads without a wall of names.
+// The suite, drawn from lib/apps.ts: the areas as a grid (home), and every app under its area (the product
+// page). Areas first, apps a click away, so the breadth reads without a wall of names.
 
 const icons: Record<AreaSlug, LucideIcon> = {
   sales: TrendingUpIcon,
@@ -41,8 +41,8 @@ const icons: Record<AreaSlug, LucideIcon> = {
   platform: BlocksIcon,
 };
 
-/** How far along a module is: honest, and small. */
-export function StatusBadge({ status }: { status: ModuleStatus }) {
+/** How far along an app is: honest, and small. */
+export function StatusBadge({ status }: { status: AppStatus }) {
   return (
     <Badge variant={status === "in-development" ? "secondary" : "outline"} className="font-normal">
       {status === "in-development" && <span aria-hidden className="size-1.5 rounded-full bg-brand" />}
@@ -51,7 +51,7 @@ export function StatusBadge({ status }: { status: ModuleStatus }) {
   );
 }
 
-/** Every area, each a card naming its modules and leading to them on the product page. */
+/** Every area, each a card naming its apps and leading to them on the product page. */
 export function AreaGrid() {
   return (
     <ul className="grid gap-px overflow-hidden rounded-xl border bg-border sm:grid-cols-2 xl:grid-cols-5">
@@ -69,7 +69,7 @@ export function AreaGrid() {
               </h3>
               <p className="text-pretty text-muted-foreground">{area.summary}</p>
               <p className="mt-auto pt-2 font-mono text-xs/relaxed text-muted-foreground">
-                {modulesIn(area.slug)
+                {appsIn(area.slug)
                   .map((m) => m.name)
                   .join(" · ")}
               </p>
@@ -84,13 +84,13 @@ export function AreaGrid() {
   );
 }
 
-/** What fills a module grid's short row: an invitation to say what's missing. */
+/** What fills an app grid's short row: an invitation to say what's missing. */
 function Suggestion() {
   return (
     <>
       <p className="font-medium text-foreground">Something missing?</p>
       <p>
-        Suggest a module in the{" "}
+        Suggest an app in the{" "}
         <NewTabLink href={discordUrl} className="underline underline-offset-4 hover:text-foreground">
           community Discord
         </NewTabLink>
@@ -100,13 +100,13 @@ function Suggestion() {
   );
 }
 
-/** Every module, under its area, with what it does and how far along it is. */
-export function ModuleCatalog() {
+/** Every app, under its area, with what it does and how far along it is. */
+export function AppCatalog() {
   return (
     <div className="flex flex-col gap-12">
       {areas.map((area) => {
         const Icon = icons[area.slug];
-        const modules = modulesIn(area.slug);
+        const apps = appsIn(area.slug);
         return (
           <section
             key={area.slug}
@@ -122,7 +122,7 @@ export function ModuleCatalog() {
               <p className="text-pretty text-muted-foreground">{area.summary}</p>
             </div>
             <ul className="grid gap-px overflow-hidden rounded-xl border bg-border md:grid-cols-2">
-              {modules.map((m) => (
+              {apps.map((m) => (
                 <li key={m.slug} className="flex flex-col gap-2 bg-background p-5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <h4 className="font-medium">{m.name}</h4>
@@ -131,7 +131,7 @@ export function ModuleCatalog() {
                   <p className="text-sm text-pretty text-muted-foreground">{m.summary}</p>
                 </li>
               ))}
-              <GridFiller count={modules.length} columns={{ md: 2 }}>
+              <GridFiller count={apps.length} columns={{ md: 2 }}>
                 <Suggestion />
               </GridFiller>
             </ul>

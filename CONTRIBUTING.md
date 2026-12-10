@@ -1,7 +1,7 @@
 # Contributing to Harbinger
 
 Thank you for helping. Harbinger is open source under the [MIT License](LICENSE), built by Flagon, Inc. in this
-repository, and every module and feature is here: what you change is what everyone runs, Harbinger Cloud included.
+repository, and every app and feature is here: what you change is what everyone runs, Harbinger Cloud included.
 
 ## Ways to help
 

@@ -56,7 +56,7 @@ test("an event says what happened, naming the member it was done to, or you in y
     "Made someone an owner",
   );
   assert.equal(describe(event("workspace.invitation.revoked"), { kind: "workspace" }), "Revoked an invitation");
-  assert.equal(describe(event("module.thing.done"), { kind: "workspace" }), "module.thing.done");
+  assert.equal(describe(event("crm.deal.won"), { kind: "workspace" }), "crm.deal.won");
 });
 
 test("who acted is named, or said to be an app, a gone account or the installation", () => {

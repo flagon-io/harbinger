@@ -9,7 +9,7 @@ import (
 )
 
 // permission is something a member may do in a workspace. Operations ask whether a membership has one (can), never
-// which role it is, so roles a workspace defines, and permissions a module registers, can come later without the
+// which role it is, so roles a workspace defines, and permissions an app registers, can come later without the
 // operations changing (docs/engineering/workspaces.md#roles).
 type permission string
 

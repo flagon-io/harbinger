@@ -15,7 +15,7 @@ import {
   Switchboard,
 } from "../marketing";
 import { AppLink } from "../app-link";
-import { ModuleCatalog } from "../modules";
+import { AppCatalog } from "../apps";
 import { publicPage } from "@harbinger/ui/lib/metadata";
 import { pages } from "@/lib/pages";
 
@@ -28,11 +28,11 @@ const core = [
   },
   {
     title: "People and permissions",
-    body: "Accounts, sessions, access tokens, and who in a workspace can do what. Decided once, in the core, and respected by every module.",
+    body: "Accounts, sessions, access tokens, and who in a workspace can do what. Decided once, in the core, and respected by every app.",
   },
   {
     title: "The API",
-    body: "Every module's operations are in the API, each documented with examples. The reference is generated from the running server, so it can't drift.",
+    body: "Every app's operations are in the API, each documented with examples. The reference is generated from the running server, so it can't drift.",
   },
   {
     title: "MCP and agents",
@@ -40,7 +40,7 @@ const core = [
   },
 ];
 
-// The suite: every module under its area (lib/modules.ts), then how they're switched on, how they work with the
+// The suite: every app under its area (lib/apps.ts), then how they're switched on, how they work with the
 // tools you have, and the core under them. The address stays /platform, which links already point at.
 export default function Product() {
   return (
@@ -48,7 +48,7 @@ export default function Product() {
       <PageHero
         eyebrow="Product"
         title="The whole business, one suite."
-        lede="Modules for every part of a business, built by us and switched on per workspace, on one core that makes them agree. Turn on what you need today. Extend it when you need more."
+        lede="Apps for every part of a business, built by us and switched on per workspace, on one core that makes them agree. Turn on what you need today. Extend it when you need more."
         aside={<Switchboard />}
       >
         <AppLink path="/signup" className={cta()}>
@@ -59,24 +59,24 @@ export default function Product() {
         </Link>
       </PageHero>
       <Section
-        id="modules"
-        eyebrow="Modules"
+        id="apps"
+        eyebrow="Apps"
         title="Everything we're building."
-        lede="Harbinger is early. Nothing here is finished, and each module says how far along it is. Industry modules for whatever your business does come later, built the same way."
+        lede="Harbinger is early. Nothing here is finished, and each app says how far along it is. Industry apps for whatever your business does come later, built the same way."
       >
-        <ModuleCatalog />
+        <AppCatalog />
       </Section>
       <Section
         id="switched-on"
         eyebrow="Switched on"
         title="Turn on what you need. Nothing else gets in the way."
-        lede="A module is one switch in a workspace's settings. Off, it's out of sight; on, it's there for everyone allowed to see it."
+        lede="An app is one switch in a workspace's settings. Off, it's out of sight; on, it's there for everyone allowed to see it."
       >
         <div className="grid gap-10 lg:grid-cols-2">
           <Checklist
             items={[
-              "Every module shares the same contacts, people and permissions, so switching one on doesn't mean setting things up again.",
-              "Modules talk to each other over the API, so a deal can become an order, and an order an invoice, without glue code.",
+              "Every app shares the same contacts, people and permissions, so switching one on doesn't mean setting things up again.",
+              "Apps talk to each other over the API, so a deal can become an order, and an order an invoice, without glue code.",
               "Keep the tools you already have beside them. Integrations keep both in step while you move over at your own pace.",
             ]}
           />
@@ -85,7 +85,7 @@ export default function Product() {
               "Need a field or a record type we didn't think of? Custom objects and fields, without code.",
               "Need it to do something on its own? Workflows, approvals and automation.",
               <>
-                Need more than that? Write your own module or app against the same API. The{" "}
+                Need more than that? Write your own app against the same API. The{" "}
                 <DocsLink path="/platform" className="font-medium text-foreground underline underline-offset-4">
                   docs
                 </DocsLink>{" "}
@@ -98,8 +98,8 @@ export default function Product() {
       <Section
         id="core"
         eyebrow="The core"
-        title="One foundation under every module."
-        lede="The parts every module needs, done once and done properly. The core knows no domain; each module brings its own words."
+        title="One foundation under every app."
+        lede="The parts every app needs, done once and done properly. The core knows no domain; each app brings its own words."
       >
         <Points items={core} columns={2} />
       </Section>
@@ -110,7 +110,7 @@ export default function Product() {
           { href: "/changelog", title: "Changelog", line: "What's arrived so far." },
         ]}
       />
-      <Closer title="Start with one module." body="Make a workspace on Cloud in a minute, and switch on what you need.">
+      <Closer title="Start with one app." body="Make a workspace on Cloud in a minute, and switch on what you need.">
         <AppLink path="/signup" className={cta()}>
           Get started on Cloud
         </AppLink>

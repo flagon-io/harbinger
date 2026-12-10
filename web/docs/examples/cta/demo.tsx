@@ -6,8 +6,8 @@ export default function CtaDemo() {
       <a href="#signup" className={cta()}>
         Get started free
       </a>
-      <a href="#modules" className={cta("secondary")}>
-        See the modules
+      <a href="#apps" className={cta("secondary")}>
+        See the apps
       </a>
     </div>
   );

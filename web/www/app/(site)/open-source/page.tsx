@@ -19,8 +19,8 @@ const repo = [
   },
   {
     label: "services/",
-    title: "Modules and services",
-    body: "Every module is a service here, with its own routes, schema and migrations. There's an example to copy.",
+    title: "Apps and services",
+    body: "Every app is a service here, with its own routes, schema and migrations. There's an example to copy.",
   },
   {
     label: "web/app/",
@@ -55,7 +55,7 @@ export default function OpenSource() {
       <PageHero
         eyebrow="Open source"
         title="Every line, in the open."
-        lede="The whole suite, every module and every feature, is open source under the MIT License. Read it, run it on your own servers, change it to fit your business. No edition with the good parts held back."
+        lede="The whole suite, every app and every feature, is open source under the MIT License. Read it, run it on your own servers, change it to fit your business. No edition with the good parts held back."
       >
         <a href={repoUrl} className={cta()}>
           View on GitHub
@@ -74,7 +74,7 @@ export default function OpenSource() {
           <Checklist
             items={[
               "The code Cloud runs is the code in the repository. There is no private, better version.",
-              "Self-hosting has every module and every feature, single sign-on and audit logs included. What Cloud adds is that we run it.",
+              "Self-hosting has every app and every feature, single sign-on and audit logs included. What Cloud adds is that we run it.",
               "There's no enterprise edition, no separately licensed code and nothing held back for Cloud: what we run is what you get.",
               <>
                 The name and the mark are trademarks, so a fork goes by its own name. The{" "}
@@ -149,7 +149,7 @@ export default function OpenSource() {
         id="funding"
         eyebrow="Who pays for it"
         title="Cloud funds the project."
-        lede="Harbinger is built by Flagon, Inc. Businesses that would rather not run it themselves pay for Harbinger Cloud, and that pays the people who build every module in the open. Everyone gets the same code."
+        lede="Harbinger is built by Flagon, Inc. Businesses that would rather not run it themselves pay for Harbinger Cloud, and that pays the people who build every app in the open. Everyone gets the same code."
       >
         <div>
           <Link href="/cloud" className={textLink}>

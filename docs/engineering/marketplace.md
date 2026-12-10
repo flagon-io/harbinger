@@ -13,7 +13,7 @@ manifests and [installable apps](apps.md#installable-apps) it builds on, and it 
 choices that could have gone another way are [decided](#decided), each with its alternative.
 
 The marketplace is where a workspace finds an app and installs it. Everything Harbinger does beyond its core arrives
-the same way: Harbinger's own apps (what the site calls modules today) are published by a workspace, described by a
+the same way: Harbinger's own apps are published by a workspace, described by a
 manifest, listed, and installed into a workspace, like anyone else's. What sets them apart is what they declare and
 where their code runs, never a check for who made them.
 
@@ -31,7 +31,7 @@ where their code runs, never a check for who made them.
 | **Catalog**         | Every published listing on an install: what search and categories browse.                                                                        |
 | **First-party app** | Harbinger's own: published by the Harbinger workspace, its code a service in the API's binary, from this repository.                             |
 | **Third-party app** | Anyone else's: its code runs on its publisher's servers, reached over HTTPS.                                                                     |
-| **Foundation app**  | A first-party app others require: what universal capabilities calls a building block.                                                            |
+| **Foundation app**  | A first-party app others require ([universal capabilities](../product/universal-capabilities.md#three-tiers)).                                   |
 
 ## The decisions, and why
 
@@ -236,8 +236,8 @@ policy. What a first-party app keeps in Harbinger is [below](#uninstalling-a-fir
 
 Harbinger's apps (a CRM, an ERP, and whatever else a business needs) are **first-party apps**: published by the
 Harbinger workspace, through the same manifest, listing and installation as anyone's, and labelled "by Harbinger".
-Everyone else's are **third-party apps**. **Foundation apps** are first-party apps others require, what
-[universal capabilities](../product/universal-capabilities.md#three-tiers) calls building blocks. What any app can do
+Everyone else's are **third-party apps**. **Foundation apps** are first-party apps others require
+([universal capabilities](../product/universal-capabilities.md#three-tiers)). What any app can do
 comes from what its manifest declares, and how it's reached comes from where its code runs. Which apps we make, and
 what's core rather than an app, is [Core and apps](../product/core-and-apps.md); this is how they're published and
 installed, and [what they may do that others can't](../product/core-and-apps.md#what-first-party-apps-may-do-that-others-cant)
@@ -276,7 +276,7 @@ The "special things" Harbinger's apps need are capabilities any app could declar
 - **Their own objects and data.** A first-party app brings a schema and migrations, under the same rules as every
   service: tenant-owned tables, row-level security, forward-only migrations. A third-party app keeps its data on its
   side, or in the core's custom objects through the API, and later adds objects through the manifest, as
-  [configured apps](../product/universal-capabilities.md#coded-and-configured-modules) will.
+  [configured apps](../product/universal-capabilities.md#coded-and-configured-apps) will.
 - **Requiring other apps.** A manifest's `requires` names the apps it builds on, foundation apps or the app an add-on
   extends, each with a version range. Installing it installs them, on the same review screen. Removing one another
   needs is refused, naming what needs it.
@@ -318,8 +318,8 @@ verification is a verified domain's, its bill is an entitlement's, and those are
 
 ### Installed is on
 
-A workspace switches an app on by installing it, which replaces the "which modules are on" setting
-[universal capabilities](../product/universal-capabilities.md#workspace-settings-and-modules) gave tenants. A new
+A workspace switches an app on by installing it, which is the "which apps are on" setting
+[universal capabilities](../product/universal-capabilities.md#workspace-settings-and-apps) gives tenants. A new
 workspace starts from the core with nothing installed, and the optional step after making one offers starting bundles
 of apps. The edge answers 404 for a first-party app's operations in a workspace without its installation, the way it
 answers for a workspace you aren't in: each operation knows its app, and apps' client answers whether the workspace has
@@ -436,40 +436,18 @@ Added to [apps.md's table](apps.md#the-security-log):
 
 An operator's action has no person as its actor, as complimentary grants don't: the log says the operator did it.
 
-## Naming: apps, not modules
+## Naming
 
-We retire "modules". What a business installs is an **app**, and Harbinger's own are **Harbinger's apps**, made by
-Harbinger, beside apps made by anyone else. One word for one thing: the marketplace, the sidebar, the API and the site
-all say app.
+What a business installs is an **app**, and Harbinger's own are **Harbinger's apps**, made by Harbinger, beside apps
+made by anyone else. One word for one thing: the marketplace, the sidebar, the API and the site all say app.
 
 **Which word where.** "App" everywhere a person reads it: the marketplace, buttons, the sidebar, the site, the API's
 paths (`/installations`, `/listings`, `/authorized-apps`). "Applications" stays only as the title of a person's
 Settings › Applications, where it's the long form beside Sessions and Tokens, the pattern people know from other
-settings pages. A building block is a **foundation app**: a first-party app others require.
+settings pages. A first-party app others require is a **foundation app**. What an app registers is namespaced by its
+key: `<app>.<resource>:<action>` for a scope, `<app>.<resource>.<action>` for an event.
 
-**User-facing words**, which change in one follow-up:
-
-| Where                                                                                    | Says now                                                                               | Becomes                                                                                           |
-| ---------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| www's home (`web/www/app/(site)/page.tsx`)                                               | "as modules you switch on", "See the modules", "Start with one module", "every module" | "as apps you switch on", "See the apps", "Start with one app", "every app"                        |
-| www's product page (`platform/page.tsx`), its catalog (`modules.tsx`, `lib/modules.ts`)  | The Modules eyebrow, "a module is one switch", "write your own module or app"          | Apps; "an app is one switch"; "write your own app"                                                |
-| www's mocks and marketing frame (`mocks.tsx`, `marketing.tsx`)                           | "Modules", "Your own module"                                                           | "Apps", "Your own app"                                                                            |
-| www's open source, cloud and about pages, the footer, page descriptions (`lib/pages.ts`) | "every module", "Modules and services", the footer's Modules                           | "every app", "Apps and services", Apps                                                            |
-| Pricing (`docs/product/pricing.md`, `pricing/page.tsx`)                                  | "every module"                                                                         | "every Harbinger app": a third party's paid app, later, isn't free                                |
-| The app's sidebar (`workspace-sidebar.tsx`, `nav.ts`) and the workspace's overview       | The Modules group, "No modules yet", "modules will add what a business works with"     | No group of its own: an item, Add apps, to the marketplace; each installed app adds its own group |
-| The public docs (`web/docs/content/docs/platform`, `get-started`)                        | "every module", "modules on top"                                                       | "every app", "apps on top"                                                                        |
-| AGENTS.md, README.md, CONTRIBUTING.md                                                    | "modules on top", "every module and feature"                                           | "apps on top", "every app and feature"                                                            |
-| Product docs (`positioning.md`, `index.md`, `universal-capabilities.md`)                 | Modules, coded and configured modules, the Modules tier                                | Apps, coded and configured apps, first-party apps; building blocks become foundation apps         |
-
-**Engineering words**, which change as their code is built, not before:
-
-| Term                                                                                                                                                                   | Becomes                                                                             | When                                                    |
-| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- | ------------------------------------------------------- |
-| "A module registers its scopes" (`<module>.<resource>:<action>`), in apps.md, events.md ("a module's key"), workspaces.md, `services/tenants/permissions.go`'s comment | "An app registers…" (`<app>.<resource>:<action>`)                                   | With the follow-up: they're words in docs and comments. |
-| `lib/modules.ts`'s `Module`, `ModuleStatus`, `modulesIn`, `ModuleCatalog`, `ModulesMock`, `ModulesEmpty`                                                               | `App`, `AppStatus`, `appsIn`, `AppCatalog`, `AppsMock`, the sidebar's Add apps item | With the follow-up, beside the copy they render.        |
-| The sidebar's `#modules` anchors and tests (`keyboard.spec.ts`, `current-page.test.ts`)                                                                                | `#apps`                                                                             | With the follow-up.                                     |
-
-**What doesn't change:** a Go module (`go.mod`) and "a module of the modular monolith" (`internal/service`), which
+**Where "module" stays:** a Go module (`go.mod`) and "a module of the modular monolith" (`internal/service`), which
 are Go's and architecture's words for a package; and the brand's **module**, the square the marks and corners are drawn
 from (`brandModule`, `ModuleCorners`, [the brand](../design/brand.md)), which names a shape, not a product.
 
@@ -503,15 +481,13 @@ Relative to [apps.md's phases](apps.md#what-ships-when):
 | 3. Extending the inside | As apps.md has it; registries are written by apps, first-party first.                                                                                                                                                            |
 | Later                   | Paid plans; a shared catalog feed for self-hosted installs; an operator console; configured apps (`manifest_version` 2).                                                                                                         |
 
-The rename of modules to apps is a follow-up of its own, before any of these: it's [open work](open-work.md#modules-become-apps).
-
 ## Decided
 
 Each with the alternative it was chosen over.
 
 | Decision                                                | Decided                                                                                                                                                                             | Otherwise                                                                                          |
 | ------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| Retire "modules" for "apps"?                            | **Yes**: one word, "app"; "Applications" only as Settings › Applications' title. A follow-up renames ([naming](#naming-apps-not-modules)).                                          | Modules stay a kind of app, and two words describe one thing.                                      |
+| What a business installs is called                      | **An app**: one word; "Applications" only as Settings › Applications' title ([naming](#naming)).                                                                                    | Modules stay a kind of app, and two words describe one thing.                                      |
 | Where the marketplace's pages live                      | **The app's host** (`app.useharbinger.com/marketplace`), readable signed out, since installing needs the session there. Add `marketplace` to the reserved slugs before it's served. | www, which then calls the API, and stops being a site that calls nothing.                          |
 | What it's called                                        | **Marketplace**, since it has room for paid plans; the sidebar's way in says Add apps.                                                                                              | Apps, or an app directory.                                                                         |
 | Who may list                                            | **Any workspace, for free listings**; verification for the badge, sensitive scopes, paid plans and logos on consent.                                                                | Verified publishers only: safer, and a wall for the first developers.                              |

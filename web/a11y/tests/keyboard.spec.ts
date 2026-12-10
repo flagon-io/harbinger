@@ -116,7 +116,7 @@ test.describe("signed out", () => {
     expect(seen.filter((f) => f.name.startsWith("Harbinger on")).length).toBe(1);
     expect((await keys.press("Tab"))?.name).toBe(on[1]);
     expect((await keys.press("Tab"))?.name).toBe(on[2]);
-    expect((await keys.press("Tab"))?.name).toBe("Modules");
+    expect((await keys.press("Tab"))?.name).toBe("Apps");
   });
 
   // Below lg the header keeps the logo, its one button and the menu: each a finger's 44 pixels, at least, each way.
@@ -440,8 +440,7 @@ test.describe("signed in", () => {
     for (const name of ["Overview", "Members", "Invitations", "Teams", "Settings"]) {
       await expect(nav.getByRole("link", { name, exact: true })).toBeVisible();
     }
-    await expect(nav.getByRole("heading", { name: "Modules" })).toBeVisible();
-    await expect(nav.getByText("No modules yet, coming soon")).toBeVisible();
+    await expect(nav.getByText("Add apps, coming soon")).toBeVisible();
 
     await visit(page, `${origins.app}/${workspace}/settings/profile`);
     const settings = page.getByRole("navigation", { name: "Workspace settings" });

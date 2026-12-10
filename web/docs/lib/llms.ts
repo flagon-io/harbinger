@@ -102,7 +102,7 @@ export function docsLlmsTxt(here: Here, sections: readonly Section[], pages: rea
     title: "Harbinger Docs",
     summary:
       "Harbinger is the platform a business runs on, whatever the business: a core every business needs (its " +
-      "people, who can do what, its data, and an API for all of it) with modules on top. It's open source under the " +
+      "people, who can do what, its data, and an API for all of it) with apps on top. It's open source under the " +
       "MIT License, and Harbinger Cloud runs it for you. These are its docs: how to use it, build on it, run it " +
       "yourself and reach it from your code.",
     details: [

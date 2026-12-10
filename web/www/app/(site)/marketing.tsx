@@ -309,7 +309,7 @@ async function DocsAnchor({
 export const textLink = "font-medium text-foreground underline underline-offset-4 hover:text-brand";
 
 /**
- * The suite's shape: a workspace's modules, some switched on, some off, one of your own, on the core and beside the
+ * The suite's shape: a workspace's apps, some switched on, some off, one of your own, on the core and beside the
  * tools you already have. Drawn, not interactive: a figure, with a caption saying what it shows.
  */
 export function Switchboard({ className }: { className?: string }) {
@@ -319,12 +319,12 @@ export function Switchboard({ className }: { className?: string }) {
     { name: "Inventory", on: false },
     { name: "Projects", on: true },
     { name: "Invoicing and payments", on: false },
-    { name: "Your own module", on: true, yours: true },
+    { name: "Your own app", on: true, yours: true },
   ];
   return (
     <figure className={cn("flex flex-col gap-3", className)}>
       <div className="flex flex-col gap-2 rounded-xl border bg-muted/40 p-3 text-sm sm:p-4">
-        <p className="px-1 pb-1 font-mono text-xs text-muted-foreground">workspace · modules</p>
+        <p className="px-1 pb-1 font-mono text-xs text-muted-foreground">workspace · apps</p>
         <ul className="flex flex-col gap-2">
           {rows.map((row) => (
             <li

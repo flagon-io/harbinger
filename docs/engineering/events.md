@@ -365,8 +365,8 @@ types. The composition (`cmd/harbinger`) registers every hosted service's types 
 start, and the process won't start with a type declared twice, a name outside its namespace, a public type without a
 scope, or a scope not in the catalog.
 
-- **Namespaces.** A module's types begin with its key (`crm.deal.won`); the core's with one of its own nouns
-  (`workspace`, `user`, `app`, `webhook`, `record`, `billing`), which no module may take as its key.
+- **Namespaces.** An app's types begin with its key (`crm.deal.won`); the core's with one of its own nouns
+  (`workspace`, `user`, `app`, `webhook`, `record`, `billing`), which no app may take as its key.
 - **Schemas** are JSON Schema, generated from the payload's Go type as the API's are, and a test fails a change that
   removes, renames or retypes a field of a published version.
 - **Visibility.** An `Internal` type is for services. A `Public` type is also what webhooks and installed apps can

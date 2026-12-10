@@ -1,8 +1,8 @@
 # Harbinger
 
-The platform a business runs on, whatever the business: a domain-agnostic core with modules on top (CRM, ERP, and
+The platform a business runs on, whatever the business: a domain-agnostic core with apps on top (CRM, ERP, and
 whatever else a business needs). The core knows no domain: a domain's words (deals, invoices, stock) live in its
-module, never in the platform. Owned by Flagon, Inc., and open source under the MIT
+app, never in the platform. Owned by Flagon, Inc., and open source under the MIT
 License ([LICENSE](LICENSE)). Staging is `useharbinger.dev`; production is `useharbinger.com`, showing coming soon until launch.
 
 This repository starts minimal and grows only as we need it. Add a piece when a change needs it, not before. How it's

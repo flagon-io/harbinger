@@ -1,10 +1,10 @@
 // A workspace's navigation: what its sidebar lists, and which item is the page you're on. The core lists only what
-// every workspace has; a module adds its own items, in its own words. Kept free of Next.js and React so node --test
+// every workspace has; an installed app adds its own items, in its own words. Kept free of Next.js and React so node --test
 // runs it as it is.
 
 /** One place in a workspace's sidebar. Icon is whatever the sidebar draws: a component, for the app's. */
 export type NavItem<Icon = unknown> = {
-  /** Unique among the items, and stable: what a module calls it, never shown. */
+  /** Unique among the items, and stable: what an app calls it, never shown. */
   id: string;
   /** What the sidebar, its tooltip and the breadcrumb say. */
   label: string;

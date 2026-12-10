@@ -30,11 +30,11 @@ registerHooks({
   },
 });
 
-const { ContactsMock, ModulesMock, IsolationDrawing } = await import("./mocks.tsx");
+const { ContactsMock, AppsMock, IsolationDrawing } = await import("./mocks.tsx");
 
 for (const [name, Mock] of [
   ["contacts", ContactsMock],
-  ["modules", ModulesMock],
+  ["apps", AppsMock],
 ] as const) {
   test(`the ${name} mock is a picture with a label, dark whatever the theme`, () => {
     const html = renderToStaticMarkup(createElement(Mock));
@@ -49,9 +49,9 @@ test("the contacts mock shows an agent's note in the agents' color, acting for s
   assert.match(html, />Acting for Priya Raman, with her permissions</);
 });
 
-test("the modules mock shows the suite's own modules, never one it doesn't have", () => {
-  const html = renderToStaticMarkup(createElement(ModulesMock));
-  for (const name of ["CRM", "Support desk", "Projects", "Invoicing and payments", "Inventory", "Your own module"]) {
+test("the apps mock shows the suite's own apps, never one it doesn't have", () => {
+  const html = renderToStaticMarkup(createElement(AppsMock));
+  for (const name of ["CRM", "Support desk", "Projects", "Invoicing and payments", "Inventory", "Your own app"]) {
     assert.ok(html.includes(`>${name}<`), name);
   }
 });

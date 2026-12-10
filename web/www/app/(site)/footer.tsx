@@ -53,7 +53,7 @@ const columns: { title: string; links: FooterLink[] }[] = [
   {
     title: "Product",
     links: [
-      { label: "Modules", href: "/platform" },
+      { label: "Apps", href: "/platform" },
       { label: "Cloud", href: "/cloud" },
       { label: "Pricing", href: "/pricing" },
       { label: "Changelog", href: "/changelog" },
