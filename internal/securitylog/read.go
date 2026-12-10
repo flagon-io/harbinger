@@ -100,15 +100,17 @@ func (r *Reader) Register(api huma.API) {
 			"changing role, its settings, its plan, apps granted it. Each says who acted, by name where they can " +
 			"be named, and the IDs of what it was done to. For its owners: anyone else in it is 403. " + filters,
 	}, r.listWorkspace)
+	r.registerOperators(api, filters)
 }
 
-// Actor is who did something: a person, an app acting for them, both, a workspace's own access token, or none of them
-// (the installation itself, from its command line, or the payment provider's word).
+// Actor is who did something: a person, an app acting for them, both, a workspace's own access token, an operator of
+// the install, or none of them (the installation itself, from its command line, or the payment provider's word).
 type Actor struct {
 	UserID                 *typeid.UserID                 `json:"user_id" nullable:"true" doc:"The person who acted, or null: no person."`
 	AppID                  *typeid.AppID                  `json:"app_id" nullable:"true" doc:"The app that acted, for the person or alone, or null: no app."`
 	WorkspaceAccessTokenID *typeid.WorkspaceAccessTokenID `json:"workspace_access_token_id" nullable:"true" doc:"The workspace access token that acted, as the workspace itself with no person, or null: none."`
-	Name                   *string                        `json:"name" nullable:"true" doc:"The person's name, or their primary address while they've given none; for a workspace access token, its name in the workspace's log. Null when there's no person or token to name, or their account is gone." example:"Ada Lovelace"`
+	OperatorID             *typeid.UserID                 `json:"operator_id" nullable:"true" doc:"The operator of the install who acted, as the install, never as a member, or null: none. Their name is in name; why they did it is in the install's own operator log, never here."`
+	Name                   *string                        `json:"name" nullable:"true" doc:"The person's or the operator's name, or their primary address while they've given none; for a workspace access token, its name in the workspace's log. Null when there's no one or no token to name, or their account is gone." example:"Ada Lovelace"`
 	AvatarURL              *string                        `json:"avatar_url" nullable:"true" format:"uri" doc:"The person's picture's URL, or null: none." example:"https://harbingerusercontent.com/avatars/avatar_01kc54x3swfmn9p7jcbnq7z2mv.webp"`
 }
 
@@ -185,6 +187,7 @@ type row struct {
 	Action    string
 	User, App *uuid.UUID
 	Token     *uuid.UUID
+	Operator  *uuid.UUID
 	Subjects  map[string]string
 	RequestID string
 	CreatedAt time.Time
@@ -247,8 +250,8 @@ func query(ctx context.Context, tx pgx.Tx, table string, f Filter, after *uuid.U
 	if !f.Until.IsZero() {
 		until = &f.Until
 	}
-	rows, err := tx.Query(ctx, `SELECT id, action, actor_user_id, actor_app_id, actor_workspace_access_token_id, subjects,
-		request_id, created_at
+	rows, err := tx.Query(ctx, `SELECT id, action, actor_user_id, actor_app_id, actor_workspace_access_token_id,
+		actor_operator_id, subjects, request_id, created_at
 		FROM `+table+`
 		WHERE ($1::text IS NULL OR action = $1 OR starts_with(action, $1 || '.'))
 		  AND ($2::timestamptz IS NULL OR created_at >= $2)
@@ -262,7 +265,7 @@ func query(ctx context.Context, tx pgx.Tx, table string, f Filter, after *uuid.U
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (row, error) {
 		var e row
 		var subjects []byte
-		if err := r.Scan(&e.ID, &e.Action, &e.User, &e.App, &e.Token, &subjects, &e.RequestID,
+		if err := r.Scan(&e.ID, &e.Action, &e.User, &e.App, &e.Token, &e.Operator, &subjects, &e.RequestID,
 			&e.CreatedAt); err != nil {
 			return e, err
 		}
@@ -273,12 +276,15 @@ func query(ctx context.Context, tx pgx.Tx, table string, f Filter, after *uuid.U
 // personSubjects are the subjects that are people, by their user IDs: named, as who acted is.
 var personSubjects = []string{"member_id"}
 
-// named finds the people a page names: who acted, and the members it was done to.
+// named finds the people a page names: who acted, a person or an operator, and the members it was done to.
 func (r *Reader) named(ctx context.Context, rows []row) (map[uuid.UUID]Person, error) {
 	var ids []uuid.UUID
 	for _, e := range rows {
 		if e.User != nil {
 			ids = append(ids, *e.User)
+		}
+		if e.Operator != nil {
+			ids = append(ids, *e.Operator)
 		}
 		for _, name := range personSubjects {
 			if id, err := uuid.Parse(e.Subjects[name]); err == nil {
@@ -334,7 +340,20 @@ func toBody(e row, people map[uuid.UUID]Person, tokens map[uuid.UUID]string) Eve
 			b.Actor.Name = &name
 		}
 	}
-	for key, value := range e.Subjects {
+	if e.Operator != nil {
+		b.Actor.OperatorID = (*typeid.UserID)(e.Operator)
+		if p, ok := people[*e.Operator]; ok {
+			b.Actor.Name, b.Actor.AvatarURL = displayName(p), p.AvatarURL
+		}
+	}
+	b.Subjects = subjectsOf(e.Subjects, people)
+	return b
+}
+
+// subjectsOf is an entry's subjects as the API shows them, by type, members named from people.
+func subjectsOf(stored map[string]string, people map[uuid.UUID]Person) []Subject {
+	out := []Subject{}
+	for key, value := range stored {
 		s := Subject{Type: strings.TrimSuffix(key, "_id"), ID: SubjectID(key, value)}
 		if s.ID == "" {
 			continue // never recorded (insert): nothing to name it by
@@ -346,10 +365,10 @@ func toBody(e row, people map[uuid.UUID]Person, tokens map[uuid.UUID]string) Eve
 				}
 			}
 		}
-		b.Subjects = append(b.Subjects, s)
+		out = append(out, s)
 	}
-	slices.SortFunc(b.Subjects, func(a, b Subject) int { return strings.Compare(a.Type, b.Type) })
-	return b
+	slices.SortFunc(out, func(a, b Subject) int { return strings.Compare(a.Type, b.Type) })
+	return out
 }
 
 // displayName is how a person is named: their name, or their address while they've given none.

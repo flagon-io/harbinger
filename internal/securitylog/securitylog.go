@@ -4,7 +4,7 @@
 //
 // A person's log is read and written as them (database.AsUser), a workspace's in its tenant (database.InTenant), each
 // under row-level security, and neither is ever changed: it's append-only. An entry holds who acted (a person, an app
-// acting as one, or a workspace's own access token, acting as the workspace), what they did,
+// acting as one, a workspace's own access token, acting as the workspace, or an operator of the install), what they did,
 // the IDs of what they did it to, the request's ID and a hash of the client's network: never an address, a token or
 // personal data.
 package securitylog
@@ -21,6 +21,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/flagon-io/harbinger/internal/auth"
+	"github.com/flagon-io/harbinger/internal/credential"
 	"github.com/flagon-io/harbinger/internal/database"
 	"github.com/flagon-io/harbinger/internal/migrate"
 	"github.com/flagon-io/harbinger/internal/server"
@@ -174,14 +175,23 @@ type Event struct {
 	// WorkspaceAccessToken is who acted when no person did: a workspace's own access token, acting as the workspace
 	// itself. Zero for none.
 	WorkspaceAccessToken uuid.UUID
-	Subjects             map[string]uuid.UUID
+	// Operator is who acted when an operator of the install did, by their operator session: their account, apart from
+	// User, since they act as the install, never as a member. Zero for none.
+	Operator uuid.UUID
+	Subjects map[string]uuid.UUID
 }
 
-// By returns e with who acted from p: the person, or, for a principal with no user, the workspace access token it is.
+// By returns e with who acted from p: the person, for a principal with no user the workspace access token it is, and
+// for an operator session the operator.
 func (e Event) By(p auth.Principal) Event {
-	e.User = p.User
-	if p.AsWorkspace() {
+	switch {
+	case p.Kind == credential.OperatorSession:
+		e.Operator = p.User
+	case p.AsWorkspace():
+		e.User = p.User
 		e.WorkspaceAccessToken = p.CredentialID
+	default:
+		e.User = p.User
 	}
 	return e
 }
@@ -201,27 +211,38 @@ func ForWorkspace(ctx context.Context, db database.Beginner, workspace uuid.UUID
 }
 
 func insert(ctx context.Context, tx pgx.Tx, table string, e Event) error {
-	subjects := map[string]string{}
-	for name, id := range e.Subjects {
-		if _, ok := subjectPrefixes[name]; !ok {
-			return fmt.Errorf("securitylog: subject %s has no ID prefix (subjectPrefixes)", name)
-		}
-		subjects[name] = id.String()
-	}
-	raw, err := json.Marshal(subjects)
+	raw, err := subjectsJSON(e.Subjects)
 	if err != nil {
 		return err
 	}
-	var network []byte
+	network := clientNetwork(ctx)
+	_, err = tx.Exec(ctx, `INSERT INTO `+table+` (action, actor_user_id, actor_app_id,
+		actor_workspace_access_token_id, actor_operator_id, subjects, request_id, client_network)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+		e.Action, nilIfZero(e.User), nilIfZero(e.App), nilIfZero(e.WorkspaceAccessToken), nilIfZero(e.Operator), raw,
+		server.RequestID(ctx), network)
+	return err
+}
+
+// subjectsJSON is subjects as an entry stores them, each by its name, refusing a name without an ID prefix.
+func subjectsJSON(in map[string]uuid.UUID) ([]byte, error) {
+	subjects := map[string]string{}
+	for name, id := range in {
+		if _, ok := subjectPrefixes[name]; !ok {
+			return nil, fmt.Errorf("securitylog: subject %s has no ID prefix (subjectPrefixes)", name)
+		}
+		subjects[name] = id.String()
+	}
+	return json.Marshal(subjects)
+}
+
+// clientNetwork is a hash of the request's client's network, or nil for none: never the address.
+func clientNetwork(ctx context.Context) []byte {
 	if addr, ok := auth.ClientIPFrom(ctx); ok {
 		sum := sha256.Sum256([]byte(auth.ClientNetwork(addr)))
-		network = sum[:]
+		return sum[:]
 	}
-	_, err = tx.Exec(ctx, `INSERT INTO `+table+` (action, actor_user_id, actor_app_id,
-		actor_workspace_access_token_id, subjects, request_id, client_network) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-		e.Action, nilIfZero(e.User), nilIfZero(e.App), nilIfZero(e.WorkspaceAccessToken), raw, server.RequestID(ctx),
-		network)
-	return err
+	return nil
 }
 
 // subjectPrefixes is the prefix of each subject's ID (package typeid), by the subject's name: how an entry names what
@@ -242,6 +263,7 @@ var subjectPrefixes = map[string]string{
 	"invitation_id":           typeid.InvitationID{}.Prefix(),
 	"member_id":               typeid.UserID{}.Prefix(),
 	"passkey_id":              typeid.PasskeyID{}.Prefix(),
+	"user_id":                 typeid.UserID{}.Prefix(),
 	"team_id":                 typeid.TeamID{}.Prefix(),
 	"token_family_id":         typeid.TokenFamilyID{}.Prefix(),
 	"webhook_id":              typeid.WebhookID{}.Prefix(),
