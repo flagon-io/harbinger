@@ -9,6 +9,7 @@ import { ComingSoon } from "@harbinger/ui/components/coming-soon";
 import { Analytics } from "@harbinger/ui/lib/analytics-react";
 import { CSPProvider } from "@harbinger/ui/components/csp-provider";
 import { ErrorEnvironment } from "@harbinger/ui/components/error-state";
+import { NavigationProgress } from "@harbinger/ui/components/navigation-progress";
 import { SkipLink } from "@harbinger/ui/components/skip-link";
 import { ThemeProvider } from "@harbinger/ui/components/theme-provider";
 import { TooltipProvider } from "@harbinger/ui/components/ui/tooltip";
@@ -67,6 +68,7 @@ export default async function Layout({ children }: LayoutProps<"/">) {
     >
       <body className="flex min-h-svh flex-col">
         <SkipLink />
+        <NavigationProgress />
         <ThemeProvider nonce={nonce} cookieDomain={cookieDomain(process.env)}>
           <CSPProvider nonce={nonce}>
             <Analytics settings={browserAnalytics(process.env)} maskAllText={false} />

@@ -8,6 +8,7 @@ import { browserAnalytics } from "@harbinger/config/analytics";
 import { Analytics } from "@harbinger/ui/lib/analytics-react";
 import { CSPProvider } from "@harbinger/ui/components/csp-provider";
 import { ErrorEnvironment } from "@harbinger/ui/components/error-state";
+import { NavigationProgress } from "@harbinger/ui/components/navigation-progress";
 import { SkipLink } from "@harbinger/ui/components/skip-link";
 import { ThemeProvider } from "@harbinger/ui/components/theme-provider";
 import { pageColors } from "@harbinger/ui/lib/brand";
@@ -58,6 +59,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
     >
       <body className="flex min-h-svh flex-col">
         <SkipLink />
+        <NavigationProgress />
         <ThemeProvider nonce={nonce} cookieDomain={cookieDomain(process.env)}>
           <CSPProvider nonce={nonce}>
             <Analytics settings={browserAnalytics(process.env)} maskAllText={jar.has(SESSION_COOKIE)} />

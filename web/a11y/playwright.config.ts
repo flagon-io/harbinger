@@ -132,6 +132,7 @@ export default defineConfig({
     { name: "scan", testMatch: /scan\.spec\.ts/, dependencies: ["sign-in"] },
     { name: "keyboard", testMatch: /keyboard\.spec\.ts/, dependencies: ["sign-in"] },
     { name: "navigation", testMatch: /navigation\.spec\.ts/ },
+    { name: "progress", testMatch: /progress\.spec\.ts/, dependencies: ["sign-in"] },
     // Not accessibility, but checked against the same servers: each page's link card (cards.spec.ts).
     { name: "cards", testMatch: /cards\.spec\.ts/, dependencies: ["sign-in"] },
   ].filter((p) => p.name === "sign-in" || !part || (part === "scan") === (p.name === "scan")),

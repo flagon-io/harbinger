@@ -64,6 +64,7 @@
     "alert",
     "toast",
     "progress",
+    "navigation-progress",
     "spinner",
     "skeleton",
     "empty",

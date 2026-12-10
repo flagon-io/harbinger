@@ -1,0 +1,58 @@
+---
+title: NavigationProgress
+description: The thin bar along the window's top while one page changes to another.
+kind: reference
+owner: "@syntaqx"
+reviewed: 2026-12-09
+---
+
+<ComponentPreview name="navigation-progress/demo" />
+
+Ours. A thin bar in the mark's color along the very top of the window while a page changes: it shows once a
+navigation has run for a moment, creeps toward the end without reaching it, then fills and fades as the new page
+arrives. Every page of the site, the app and the docs has it. Follow a link in the sidebar to see the real one.
+
+**Not for:** a task's progress inside a page, which is a [Progress](/design-system/components/progress); content on its
+way, which is a [Skeleton](/design-system/components/skeleton).
+
+```tsx
+import { NavigationProgress } from "@harbinger/ui/components/navigation-progress";
+```
+
+Every root layout renders it once, in `<body>`, and each app's `instrumentation-client.ts` re-exports the hook that
+tells it a navigation has started:
+
+```ts
+export { onRouterTransitionStart } from "@harbinger/ui/lib/navigation-progress";
+```
+
+## What shows it
+
+- **It starts** when the router starts a navigation to another page of the same app: a link followed, `router.push` or
+  `router.replace` (a `<Form>` submitted is one), back and forward.
+- **It doesn't** for a link to a part of the same page, a link to the page you're on, or anything the browser handles
+  itself: a link opened with a modifier key or a middle click, a download, a link to a new tab, another site.
+- **It waits** 120 milliseconds before showing, so a page that was prefetched, there at once, never flashes it.
+- **It ends** when the new page's address commits. A page with a `loading.tsx` commits with its skeleton showing,
+  so the bar ends there, and the skeleton says the rest is on its way.
+- **It never sticks.** A navigation that lands back on the page you were on ends it, and so does following a link to
+  the page you're on while another is loading; one that never says it's over is given up on after 30 seconds.
+
+A server action that redirects isn't a navigation the router starts, so it doesn't show the bar; its form's pending
+state says it's working.
+
+## Props
+
+None.
+
+## Accessibility
+
+- It's decoration: `aria-hidden`, with nothing to focus and no tab stop. Next.js's route announcer says when the page
+  has changed.
+- The mark's color is 3:1 on every surface, as a graphic needs, in both themes, and it sits above every dialog, sheet
+  and sidebar.
+- With reduced motion asked for, it doesn't creep or fade: it shows, then goes.
+
+## House rules
+
+- One in every root layout, and never anywhere else.
