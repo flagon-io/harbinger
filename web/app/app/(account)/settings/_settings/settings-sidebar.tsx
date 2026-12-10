@@ -47,6 +47,7 @@ import type { Workspace } from "@/lib/api";
 import { lastWorkspaceFrom, wayBack } from "@/lib/last-workspace";
 import type { ResourceLinks, StatusLevel } from "@/lib/resources";
 import { currentSection } from "@/lib/sections";
+import { linkPrefetch } from "@/lib/session";
 import { personalSettingsGroups } from "@/lib/settings-nav";
 
 const ROOT = "/settings";
@@ -135,7 +136,13 @@ export function BackToWorkspaces({ workspaces, last }: { workspaces: Workspace[]
         <SidebarMenuButton
           tooltip={back.label}
           className={`${row} text-muted-foreground`}
-          render={<Link href={back.href} onClick={() => isMobile && setOpenMobile(false)} />}
+          render={
+            <Link
+              href={back.href}
+              prefetch={linkPrefetch(back.href)}
+              onClick={() => isMobile && setOpenMobile(false)}
+            />
+          }
         >
           {back.make ? <PlusIcon /> : <ArrowLeftIcon />}
           <span className="truncate">{back.label}</span>

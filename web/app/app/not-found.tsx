@@ -50,7 +50,7 @@ export default async function AppNotFound() {
     <div className="flex min-h-svh flex-col">
       <header className="border-b">
         <HeaderRow>
-          <Link href="/" className={headerHome}>
+          <Link href="/" prefetch={false} className={headerHome}>
             <HeaderLogo />
           </Link>
           <nav aria-label="Your account" className="ms-auto flex items-center gap-1">
@@ -68,7 +68,7 @@ export default async function AppNotFound() {
       <NotFound
         description="It may have moved, or it isn't yours to see. Your workspaces are right where you left them."
         actions={
-          <Link href="/" className={buttonVariants()}>
+          <Link href="/" prefetch={false} className={buttonVariants()}>
             Go to your workspace
           </Link>
         }

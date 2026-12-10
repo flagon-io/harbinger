@@ -32,7 +32,7 @@ export async function AuthNotFound() {
               Go to the Harbinger site
             </a>
           ) : (
-            <Link href="/" className="underline-offset-4 hover:text-foreground hover:underline">
+            <Link href="/" prefetch={false} className="underline-offset-4 hover:text-foreground hover:underline">
               Go to the home page
             </Link>
           )}
@@ -42,7 +42,7 @@ export async function AuthNotFound() {
       <div className="flex flex-col gap-2">
         {signedIn ? (
           <>
-            <Link href="/" className={buttonVariants({ className: tapHeight })}>
+            <Link href="/" prefetch={false} className={buttonVariants({ className: tapHeight })}>
               Go to your workspace
             </Link>
             <Link href="/settings/workspaces" className={buttonVariants({ variant: "outline", className: tapHeight })}>

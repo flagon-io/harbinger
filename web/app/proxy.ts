@@ -31,7 +31,7 @@ import {
   signedInHint,
 } from "./lib/session";
 import { settingsLanding } from "./lib/settings-nav";
-import { movedFromSettings, workspaceAt, workspaceThere } from "./lib/workspaces";
+import { movedFromSettings, pageLoad, workspaceAt, workspaceThere } from "./lib/workspaces";
 
 // Every response carries the headers for this environment: noindex everywhere but production, and a
 // Content-Security-Policy with a nonce of its own, allowing people's pictures and their uploads from where they're kept
@@ -152,8 +152,8 @@ const NOT_FOUND_PATH = "/_not-found";
 
 /**
  * Whether a page at /<slug> is there to be loaded, decided before it streams: a page at a workspace's address draws its
- * frame at once and only then learns there's no workspace, by which time its 200 is sent. So a page load (not a
- * client-side navigation, whose status nobody sees) at an address that isn't a workspace of yours is "not-found": none
+ * frame at once and only then learns there's no workspace, by which time its 200 is sent. So a page load (pageLoad:
+ * never a client-side navigation or a prefetch, whose status nobody sees) at an address that isn't a workspace of yours is "not-found": none
  * could be there (workspaceAt), or the API, asked as the page would ask it, says you have none there. Signed out, it's
  * "sign-in", as the page would send them, whatever is there: being signed out says nothing of what exists. Null lets
  * the page answer, as it does for anything the API can't say (a refused session, an outage).
@@ -162,7 +162,7 @@ async function workspaceGate(
   request: NextRequest,
   session: string | undefined,
 ): Promise<"not-found" | "sign-in" | null> {
-  if ((request.method !== "GET" && request.method !== "HEAD") || request.headers.has("rsc")) {
+  if (!pageLoad(request.method, request.headers)) {
     return null;
   }
   const at = workspaceAt(request.nextUrl.pathname);

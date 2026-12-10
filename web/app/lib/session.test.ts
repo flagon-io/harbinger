@@ -10,6 +10,7 @@ import {
   fieldErrors,
   landing,
   landsHome,
+  linkPrefetch,
   refreshesSession,
   sessionCookie,
   signedInHint,
@@ -78,6 +79,39 @@ test("home is decided before it's drawn, signed in or not; nothing else is", () 
   assert.equal(landsHome({ method: "POST", pathname: "/" }), false);
   assert.equal(landsHome({ method: "GET", pathname: "/acme" }), false);
   assert.equal(landsHome({ method: "GET", pathname: "/new" }), false);
+});
+
+test("a link home is never prefetched; every other link is Next.js's to prefetch", () => {
+  assert.equal(linkPrefetch("/"), false);
+  for (const href of ["/acme", "/new", "/settings/workspaces", "/acme/settings/profile"]) {
+    assert.equal(linkPrefetch(href), undefined, href);
+  }
+});
+
+// Home is a redirect that asks the API twice (app/home/route.ts): a link to it prefetched as it comes into view, the
+// header's mark on every page, asked both on every page load for nothing. Every link home in the app's source says
+// it's never prefetched, and so does every link to where wayBack goes (a WayBack's href), which may be home.
+test("no link home in the app is prefetched", () => {
+  const app = join(import.meta.dirname, "..", "app");
+  const problems: string[] = [];
+  let wayBacks = 0;
+  for (const file of readdirSync(app, { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".tsx"))) {
+    const source = readFileSync(join(app, file), "utf8");
+    // The names a WayBack is kept under in this file (const back = wayBack(...)).
+    const backs = [...source.matchAll(/\b(?:const|let) (\w+) = wayBack\(/g)].map((m) => m[1]);
+    // Each <Link ...> as written: its attributes, arrow functions' => included, up to the tag's end.
+    for (const [tag] of source.matchAll(/<Link\b(?:=>|[^>])*>/g)) {
+      const home = /\bhref="\/"/.test(tag) && !/\bprefetch=\{false\}/.test(tag);
+      const back = backs.find((name) => tag.includes(`href={${name}.href}`));
+      wayBacks += back ? 1 : 0;
+      const wayBack = back !== undefined && !tag.includes(`prefetch={linkPrefetch(${back}.href)}`);
+      if (home || wayBack) {
+        problems.push(`${file.split(sep).join("/")}: ${tag}`);
+      }
+    }
+  }
+  assert.deepEqual(problems, []);
+  assert.ok(wayBacks > 0, "your settings' way back is a link this checks");
 });
 
 test("a name suggests a slug the API takes", () => {

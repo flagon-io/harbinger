@@ -95,6 +95,15 @@ export function signedInHint(request: {
  */
 export const HOME_PATH = "/home";
 
+/**
+ * A link's prefetch: never home's (/), which is only ever a redirect, decided by asking the API who you are and listing
+ * your workspaces (HOME_PATH). Prefetched, every page with a link home in view, a header's mark included, asked both
+ * for a page that's never drawn. Every other link is Next.js's to prefetch (undefined, its default).
+ */
+export function linkPrefetch(href: string): false | undefined {
+  return href === "/" ? false : undefined;
+}
+
 /** Whether the proxy hands a request to HOME_PATH: a page load of / (GET or HEAD), signed in or not. */
 export function landsHome(request: { method: string; pathname: string }): boolean {
   return request.pathname === "/" && (request.method === "GET" || request.method === "HEAD");

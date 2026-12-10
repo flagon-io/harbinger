@@ -10,6 +10,7 @@ import {
   canManage,
   movedFromSettings,
   movedPath,
+  pageLoad,
   roleLabel,
   rolesFor,
   workspaceAt,
@@ -32,6 +33,34 @@ test("an address is a workspace's when its first segment is a slug, and not the 
   for (const path of ["/No-Such-Page", "/ab", "/-acme", "/acme-", `/${"a".repeat(41)}`, "/%41cme"]) {
     assert.equal(workspaceAt(path), "none", path);
   }
+});
+
+test("only a page load is asked about, never the router's navigations and prefetches", () => {
+  const headers = (h: Record<string, string>) => new Headers(h);
+  // The browser loading the page, and a client that doesn't say what it loads.
+  assert.equal(pageLoad("GET", headers({ "sec-fetch-dest": "document", "sec-fetch-mode": "navigate" })), true);
+  assert.equal(pageLoad("HEAD", headers({ "sec-fetch-dest": "document" })), true);
+  assert.equal(pageLoad("GET", headers({})), true);
+  // Next.js's router: a prefetch of a link in view, and a client-side navigation, each a fetch(). The proxy never
+  // sees Next.js's own headers, so they decide nothing either way.
+  const router = { "sec-fetch-dest": "empty", "sec-fetch-mode": "cors" };
+  assert.equal(pageLoad("GET", headers({ ...router, "next-router-prefetch": "1" })), false);
+  assert.equal(pageLoad("GET", headers(router)), false);
+  assert.equal(pageLoad("GET", headers({ "sec-fetch-dest": "image" })), false);
+  // A form's post or a server action is never a page load.
+  assert.equal(pageLoad("POST", headers({ "sec-fetch-dest": "document" })), false);
+});
+
+// The proxy runs on every request, a prefetch's included: what it asks the API before answering, it asks once for
+// each. It's read rather than imported (it needs Next.js): its gate asks only on a page load, and never trusts a
+// header of Next.js's own, which Next.js takes off the request before the proxy sees it.
+test("the proxy asks the API about a workspace only on a page load", () => {
+  const proxy = readFileSync(join(import.meta.dirname, "..", "proxy.ts"), "utf8");
+  const gate = proxy.slice(proxy.indexOf("async function workspaceGate("));
+  const asks = gate.indexOf("await fetch(");
+  assert.ok(asks > 0, "the gate asks the API");
+  assert.match(gate.slice(0, asks), /if \(!pageLoad\(request\.method, request\.headers\)\) \{\s*return null;/);
+  assert.doesNotMatch(proxy, /headers\.(?:has|get)\("(?:rsc|next-router-[a-z-]+|next-url)"\)/i);
 });
 
 test("the API's answer says whether there's a workspace of yours at a slug, or that it can't say", () => {
