@@ -182,6 +182,7 @@ What registering and installing apps left for later, none blocking:
   Seed one for the check.
 
 **Waits on:** nothing.
+
 ### A workspace's maximum token lifetime
 
 A workspace setting, owners alone, capping how long a token may reach the workspace: its own access tokens (`hbw_`),
