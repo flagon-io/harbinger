@@ -236,7 +236,7 @@ func TestWorkspaceImport(t *testing.T) {
 	if got := rows(t, again, "tenants", "workspace"); len(got) != 1 || got[0]["max_token_lifetime_days"] != 90.0 {
 		t.Errorf("Initech's settings: %v", got)
 	}
-	if got := rows(t, again, "ai", "policies"); len(got) != 1 || got[0]["assistant_enabled"] != false {
+	if got := rows(t, again, "ai", "policies"); len(got) != 1 || got[0]["assistant_enabled"] != any(false) {
 		t.Errorf("Initech's AI policy: %v, want the assistant off", got)
 	}
 	if got := rows(t, again, "tenants", "team_members"); len(got) != 1 ||

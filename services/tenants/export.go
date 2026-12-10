@@ -187,7 +187,7 @@ func (s *Service) exportMembers(ctx context.Context, q *store.Queries, cursor st
 	if err != nil {
 		return nil, "", err
 	}
-	rows, err := q.ExportMembers(ctx, store.ExportMembersParams{After: after, RowLimit: int32(limit)})
+	rows, err := q.ExportMembers(ctx, store.ExportMembersParams{After: after, RowLimit: int32(limit)}) //nolint:gosec // a page's size, at most export.MaxPage
 	if err != nil {
 		return nil, "", err
 	}
@@ -214,7 +214,7 @@ func exportInvitations(ctx context.Context, q *store.Queries, cursor string, lim
 	if err != nil {
 		return nil, "", err
 	}
-	rows, err := q.ExportInvitations(ctx, store.ExportInvitationsParams{After: after, RowLimit: int32(limit)})
+	rows, err := q.ExportInvitations(ctx, store.ExportInvitationsParams{After: after, RowLimit: int32(limit)}) //nolint:gosec // a page's size, at most export.MaxPage
 	if err != nil {
 		return nil, "", err
 	}
@@ -238,7 +238,7 @@ func exportTeams(ctx context.Context, q *store.Queries, cursor string, limit int
 	if err != nil {
 		return nil, "", err
 	}
-	rows, err := q.ExportTeams(ctx, store.ExportTeamsParams{After: after, RowLimit: int32(limit)})
+	rows, err := q.ExportTeams(ctx, store.ExportTeamsParams{After: after, RowLimit: int32(limit)}) //nolint:gosec // a page's size, at most export.MaxPage
 	if err != nil {
 		return nil, "", err
 	}
@@ -258,7 +258,7 @@ type teamMemberKey struct {
 }
 
 func exportTeamMembers(ctx context.Context, q *store.Queries, cursor string, limit int) ([]any, string, error) {
-	params := store.ExportTeamMembersParams{RowLimit: int32(limit)}
+	params := store.ExportTeamMembersParams{RowLimit: int32(limit)} //nolint:gosec // a page's size, at most export.MaxPage
 	var key teamMemberKey
 	if ok, err := export.After(cursor, &key); err != nil {
 		return nil, "", err
@@ -285,7 +285,7 @@ func exportDomains(ctx context.Context, q *store.Queries, cursor string, limit i
 	if err != nil {
 		return nil, "", err
 	}
-	rows, err := q.ExportDomains(ctx, store.ExportDomainsParams{After: after, RowLimit: int32(limit)})
+	rows, err := q.ExportDomains(ctx, store.ExportDomainsParams{After: after, RowLimit: int32(limit)}) //nolint:gosec // a page's size, at most export.MaxPage
 	if err != nil {
 		return nil, "", err
 	}
@@ -303,7 +303,7 @@ func exportSSOConnections(ctx context.Context, q *store.Queries, cursor string, 
 	if err != nil {
 		return nil, "", err
 	}
-	rows, err := q.ExportSSOConnections(ctx, store.ExportSSOConnectionsParams{After: after, RowLimit: int32(limit)})
+	rows, err := q.ExportSSOConnections(ctx, store.ExportSSOConnectionsParams{After: after, RowLimit: int32(limit)}) //nolint:gosec // a page's size, at most export.MaxPage
 	if err != nil {
 		return nil, "", err
 	}
@@ -330,7 +330,7 @@ func exportAccessTokens(ctx context.Context, q *store.Queries, cursor string, li
 	if err != nil {
 		return nil, "", err
 	}
-	rows, err := q.ExportAccessTokens(ctx, store.ExportAccessTokensParams{After: after, RowLimit: int32(limit)})
+	rows, err := q.ExportAccessTokens(ctx, store.ExportAccessTokensParams{After: after, RowLimit: int32(limit)}) //nolint:gosec // a page's size, at most export.MaxPage
 	if err != nil {
 		return nil, "", err
 	}
@@ -350,7 +350,7 @@ func exportSCIMTokens(ctx context.Context, q *store.Queries, cursor string, limi
 	if err != nil {
 		return nil, "", err
 	}
-	rows, err := q.ExportSCIMTokens(ctx, store.ExportSCIMTokensParams{After: after, RowLimit: int32(limit)})
+	rows, err := q.ExportSCIMTokens(ctx, store.ExportSCIMTokensParams{After: after, RowLimit: int32(limit)}) //nolint:gosec // a page's size, at most export.MaxPage
 	if err != nil {
 		return nil, "", err
 	}

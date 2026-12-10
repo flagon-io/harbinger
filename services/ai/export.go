@@ -48,11 +48,11 @@ type ExportedPolicy struct {
 // exportKinds are the service's kinds.
 func (s *Service) exportKinds() []export.Kind {
 	return []export.Kind{{
-		KindInfo: export.KindInfo{Name: "policies", Description: "The workspace's AI policy: whether its members " +
+		Name: "policies", Description: "The workspace's AI policy: whether its members " +
 			"have the assistant. None while its owners never set one, and the assistant is on.",
-			Columns: []string{"assistant_enabled", "updated_by", "updated_at"},
-			Import: export.ImportInfo{Imported: true, Fresh: []string{"updated_by", "updated_at"},
-				Note: "Whether the assistant is on comes through, set by the owner who imports."}},
+		Columns: []string{"assistant_enabled", "updated_by", "updated_at"},
+		Import: export.ImportInfo{Imported: true, Fresh: []string{"updated_by", "updated_at"},
+			Note: "Whether the assistant is on comes through, set by the owner who imports."},
 		Read:     s.exportPolicy,
 		Importer: &export.Importer{Source: policySource, Apply: importPolicy, Revert: revertPolicy},
 	}}
@@ -89,7 +89,7 @@ type importedPolicy struct {
 func importPolicy(ctx context.Context, tx pgx.Tx, row export.Row) (export.Result, error) {
 	var in importedPolicy
 	if err := json.Unmarshal(row.Data, &in); err != nil || in.AssistantEnabled == nil {
-		return export.Result{Outcome: export.Invalid, Message: "It isn't an AI policy's row."}, nil
+		return export.Result{Outcome: export.Invalid, Message: "It isn't an AI policy's row."}, nil //nolint:nilerr // a row refused is its outcome, not the import's error
 	}
 	q := store.New(tx)
 	var before importedPolicy

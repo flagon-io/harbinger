@@ -61,15 +61,15 @@ func refused(why string) export.Result { return export.Result{Outcome: export.In
 func (s *Service) importWebhook(ctx context.Context, tx pgx.Tx, row export.Row) (export.Result, error) {
 	var in importedWebhook
 	if err := json.Unmarshal(row.Data, &in); err != nil {
-		return refused("It isn't a webhook's row."), nil
+		return refused("It isn't a webhook's row."), nil //nolint:nilerr // a row refused is its outcome, not the import's error
 	}
 	u, err := checkURL("url", in.URL)
 	if err != nil {
-		return refused("Its URL isn't one a webhook is sent to: an https URL on the public internet, on port 443."), nil
+		return refused("Its URL isn't one a webhook is sent to: an https URL on the public internet, on port 443."), nil //nolint:nilerr // a row refused is its outcome, not the import's error
 	}
 	types, err := checkEventTypes("event_types", in.EventTypes)
 	if err != nil {
-		return refused("It names an event type this installation doesn't send."), nil
+		return refused("It names an event type this installation doesn't send."), nil //nolint:nilerr // a row refused is its outcome, not the import's error
 	}
 	description := strings.TrimSpace(in.Description)
 	if utf8.RuneCountInString(description) > 200 {

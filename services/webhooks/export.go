@@ -123,7 +123,7 @@ func (s *Service) exportWebhooks(ctx context.Context, workspace uuid.UUID, curso
 	}
 	var rows []store.ExportEndpointsRow
 	if err := s.inWorkspace(ctx, workspace, func(q *store.Queries) (err error) {
-		rows, err = q.ExportEndpoints(ctx, store.ExportEndpointsParams{After: after, RowLimit: int32(limit)})
+		rows, err = q.ExportEndpoints(ctx, store.ExportEndpointsParams{After: after, RowLimit: int32(limit)}) //nolint:gosec // a page's size, at most export.MaxPage
 		return err
 	}); err != nil {
 		return nil, "", err
@@ -150,7 +150,7 @@ func (s *Service) exportDeliveries(ctx context.Context, workspace uuid.UUID, cur
 	}
 	var rows []store.ExportDeliveriesRow
 	if err := s.inWorkspace(ctx, workspace, func(q *store.Queries) (err error) {
-		rows, err = q.ExportDeliveries(ctx, store.ExportDeliveriesParams{After: after, RowLimit: int32(limit)})
+		rows, err = q.ExportDeliveries(ctx, store.ExportDeliveriesParams{After: after, RowLimit: int32(limit)}) //nolint:gosec // a page's size, at most export.MaxPage
 		return err
 	}); err != nil {
 		return nil, "", err
@@ -186,7 +186,7 @@ func payloadOf(payload string) jsontext.Value {
 
 func (s *Service) exportAttempts(ctx context.Context, workspace uuid.UUID, cursor string, limit int) ([]any, string,
 	error) {
-	params := store.ExportAttemptsParams{RowLimit: int32(limit)}
+	params := store.ExportAttemptsParams{RowLimit: int32(limit)} //nolint:gosec // a page's size, at most export.MaxPage
 	var key attemptKey
 	if ok, err := export.After(cursor, &key); err != nil {
 		return nil, "", err

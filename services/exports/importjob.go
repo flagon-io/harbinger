@@ -54,10 +54,10 @@ type importJob struct {
 	Import    uuid.UUID `json:"import_id"`
 }
 
-// errArchive is an archive the import can't take, saying why, as an owner reads it: the import fails at once.
-type errArchive struct{ why string }
+// archiveError is an archive the import can't take, saying why, as an owner reads it: the import fails at once.
+type archiveError struct{ why string }
 
-func (e errArchive) Error() string { return e.why }
+func (e archiveError) Error() string { return e.why }
 
 func (s *Service) checkImport(ctx context.Context, j jobs.Job) error {
 	return s.runPhase(ctx, j, phaseCheck, "checking", "checked")
@@ -86,7 +86,7 @@ func (s *Service) runPhase(ctx context.Context, j jobs.Job, phase, running, done
 		return nil // discarded, or finished already
 	}
 	err := s.phase(ctx, p, i, phase, done)
-	if a, ok := errors.AsType[errArchive](err); ok {
+	if a, ok := errors.AsType[archiveError](err); ok {
 		s.failImport(ctx, p, a.why)
 		return jobs.Fail(err)
 	}
@@ -134,14 +134,14 @@ func (s *Service) phase(ctx context.Context, p importJob, i store.ExportsImport,
 	}()
 	size, err := s.bucket.Get(ctx, i.ObjectKey, f)
 	if errors.Is(err, storage.ErrNoObject) {
-		return errArchive{"Its archive is gone: start another import."}
+		return archiveError{"Its archive is gone: start another import."}
 	}
 	if err != nil {
 		return err
 	}
 	z, err := zip.NewReader(f, size)
 	if err != nil {
-		return errArchive{"It isn't a zip archive: upload the archive an export made, as it was downloaded."}
+		return archiveError{"It isn't a zip archive: upload the archive an export made, as it was downloaded."}
 	}
 	m, err := readManifest(z)
 	if err != nil {
@@ -160,7 +160,7 @@ func (s *Service) phase(ctx context.Context, p importJob, i store.ExportsImport,
 		}
 		for n, e := range entries {
 			if err := q.AddImportKind(ctx, store.AddImportKindParams{ImportID: i.ID, Phase: phase,
-				Position: int32(n), Part: e.partName, Kind: e.kind.Name, Description: e.kind.Description, //nolint:gosec // a count of kinds
+				Position: int32(n), Part: e.partName, Kind: e.kind.Name, Description: e.kind.Description,
 				Imported: e.imported, Note: e.note, Rows: e.kind.Rows}); err != nil {
 				return err
 			}
@@ -190,15 +190,15 @@ func readManifest(z *zip.Reader) (export.Manifest, error) {
 	var m export.Manifest
 	f, err := z.Open(export.ManifestFile)
 	if err != nil {
-		return m, errArchive{"It isn't an export's archive: its manifest (manifest.json) is missing."}
+		return m, archiveError{"It isn't an export's archive: its manifest (manifest.json) is missing."}
 	}
 	err = json.UnmarshalRead(io.LimitReader(f, 16<<20), &m)
 	_ = f.Close()
 	if err != nil || m.Format != export.Format {
-		return m, errArchive{"It isn't an export's archive: its manifest isn't one."}
+		return m, archiveError{"It isn't an export's archive: its manifest isn't one."}
 	}
 	if m.Version < 1 || m.Version > export.Version {
-		return m, errArchive{fmt.Sprintf("Its format is version %d, which this installation doesn't read yet: "+
+		return m, archiveError{fmt.Sprintf("Its format is version %d, which this installation doesn't read yet: "+
 			"it reads up to version %d.", m.Version, export.Version)}
 	}
 	for _, part := range m.Parts {
@@ -212,7 +212,7 @@ func readManifest(z *zip.Reader) (export.Manifest, error) {
 }
 
 func checkFile(z *zip.Reader, k export.ManifestKind) error {
-	broken := errArchive{"Its " + k.JSON + " isn't the file its export made: download the export again."}
+	broken := archiveError{"Its " + k.JSON + " isn't the file its export made: download the export again."}
 	f, err := z.Open(k.JSON)
 	if err != nil {
 		return broken
@@ -301,7 +301,7 @@ func (s *Service) sendRows(ctx context.Context, p importJob, i store.ExportsImpo
 	position int32, e entry, start int64) error {
 	f, err := z.Open(e.kind.JSON)
 	if err != nil {
-		return errArchive{"Its " + e.kind.JSON + " is missing."}
+		return archiveError{"Its " + e.kind.JSON + " is missing."}
 	}
 	defer func() { _ = f.Close() }()
 	r := bufio.NewReaderSize(f, 64<<10)
@@ -338,7 +338,7 @@ func (s *Service) sendRows(ctx context.Context, p importJob, i store.ExportsImpo
 			continue
 		}
 		if !jsontext.Value(raw).IsValid() || jsontext.Value(raw).Kind() != '{' {
-			return errArchive{fmt.Sprintf("Line %d of its %s isn't a row.", read+1, e.kind.JSON)}
+			return archiveError{fmt.Sprintf("Line %d of its %s isn't a row.", read+1, e.kind.JSON)}
 		}
 		if len(rows) == importPage || (len(rows) > 0 && size+len(raw) > importPageBytes) {
 			if err := send(); err != nil {
@@ -358,7 +358,7 @@ func readLine(r *bufio.Reader) ([]byte, error) {
 		chunk, err := r.ReadSlice('\n')
 		buf.Write(chunk)
 		if buf.Len() > maxLine {
-			return nil, errArchive{"A row of it is longer than an import takes (4 MiB)."}
+			return nil, archiveError{"A row of it is longer than an import takes (4 MiB)."}
 		}
 		if errors.Is(err, bufio.ErrBufferFull) {
 			continue

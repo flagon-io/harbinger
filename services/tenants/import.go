@@ -99,7 +99,7 @@ type importedWorkspace struct {
 func importWorkspace(ctx context.Context, tx pgx.Tx, row export.Row) (export.Result, error) {
 	var in importedWorkspace
 	if err := json.Unmarshal(row.Data, &in); err != nil {
-		return refused("It isn't a workspace's row."), nil
+		return refused("It isn't a workspace's row."), nil //nolint:nilerr // a row refused is its outcome, not the import's error
 	}
 	if d := in.MaxTokenLifetimeDays; d != nil && (*d < 1 || *d > 366) {
 		return refused("Its longest token lifetime isn't 1 to 366 days."), nil
@@ -157,7 +157,7 @@ var teamSlug = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
 func importTeam(ctx context.Context, tx pgx.Tx, row export.Row) (export.Result, error) {
 	var in importedTeam
 	if err := json.Unmarshal(row.Data, &in); err != nil {
-		return refused("It isn't a team's row."), nil
+		return refused("It isn't a team's row."), nil //nolint:nilerr // a row refused is its outcome, not the import's error
 	}
 	if in.Description != nil && *in.Description == "" {
 		in.Description = nil
@@ -280,7 +280,7 @@ func teamMemberSource(row jsontext.Value) (string, error) {
 func importTeamMember(ctx context.Context, tx pgx.Tx, row export.Row) (export.Result, error) {
 	var in importedTeamMember
 	if err := json.Unmarshal(row.Data, &in); err != nil {
-		return refused("It isn't a team member's row."), nil
+		return refused("It isn't a team member's row."), nil //nolint:nilerr // a row refused is its outcome, not the import's error
 	}
 	if in.Role != "maintainer" && in.Role != "member" {
 		return refused("Their role isn't maintainer or member."), nil

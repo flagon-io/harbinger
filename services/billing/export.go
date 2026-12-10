@@ -84,7 +84,7 @@ func (s *Service) exportAccount(ctx context.Context, workspace uuid.UUID, cursor
 
 func (s *Service) exportUsage(ctx context.Context, workspace uuid.UUID, cursor string, limit int) ([]any, string,
 	error) {
-	params := store.ExportUsageParams{RowLimit: int32(limit)}
+	params := store.ExportUsageParams{RowLimit: int32(limit)} //nolint:gosec // a page's size, at most export.MaxPage
 	var key usageKey
 	if ok, err := export.After(cursor, &key); err != nil {
 		return nil, "", err

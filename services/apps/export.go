@@ -67,7 +67,7 @@ func (s *Service) exportKinds() []export.Kind {
 
 func (s *Service) exportInstallations(ctx context.Context, workspace uuid.UUID, cursor string, limit int) ([]any,
 	string, error) {
-	params := store.InstallationsParams{Lim: int32(limit)}
+	params := store.InstallationsParams{Lim: int32(limit)} //nolint:gosec // a page's size, at most export.MaxPage
 	var after uuid.UUID
 	if ok, err := export.After(cursor, &after); err != nil {
 		return nil, "", err
@@ -102,7 +102,7 @@ func (s *Service) exportInstallations(ctx context.Context, workspace uuid.UUID, 
 // workspace, is named in the query, as the API's list names it.
 func (s *Service) exportApps(ctx context.Context, workspace uuid.UUID, cursor string, limit int) ([]any, string,
 	error) {
-	params := store.OwnerAppsParams{OwnerKind: ownerWorkspace, OwnerID: &workspace, Lim: int32(limit)}
+	params := store.OwnerAppsParams{OwnerKind: ownerWorkspace, OwnerID: &workspace, Lim: int32(limit)} //nolint:gosec // a page's size, at most export.MaxPage
 	var after uuid.UUID
 	if ok, err := export.After(cursor, &after); err != nil {
 		return nil, "", err

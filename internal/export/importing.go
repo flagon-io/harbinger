@@ -253,8 +253,9 @@ func MountImports(mux *http.ServeMux, db database.Beginner, schema string, kinds
 			w.WriteHeader(http.StatusBadRequest)
 			return
 		}
-		if err := database.InTenant(r.Context(), db, in.Workspace.UUID(), func(tx pgx.Tx) error {
-			_, err := tx.Exec(r.Context(), `DELETE FROM `+schema+`.import_plans WHERE batch_id = $1`, in.Batch.UUID())
+		ctx := r.Context()
+		if err := database.InTenant(ctx, db, in.Workspace.UUID(), func(tx pgx.Tx) error {
+			_, err := tx.Exec(ctx, `DELETE FROM `+schema+`.import_plans WHERE batch_id = $1`, in.Batch.UUID())
 			return err
 		}); err != nil {
 			slog.ErrorContext(r.Context(), "discarding an import's plan", "error", err.Error())
@@ -302,7 +303,7 @@ func (l ledger) row(ctx context.Context, tx pgx.Tx, k Kind, in ImportRequest, ws
 	data jsontext.Value) (RowResult, error) {
 	source, err := k.Importer.Source(data)
 	if err != nil || source == "" || len(source) > 200 {
-		return RowResult{Outcome: Invalid, Message: "It has no ID this kind's rows are known by."}, nil
+		return RowResult{Outcome: Invalid, Message: "It has no ID this kind's rows are known by."}, nil //nolint:nilerr // a row refused is its outcome, not the import's error
 	}
 	if !in.DryRun {
 		// The same row sent again by the same import: its first answer.
@@ -342,7 +343,7 @@ func (l ledger) row(ctx context.Context, tx pgx.Tx, k Kind, in ImportRequest, ws
 		if rbErr := sp.Rollback(ctx); rbErr != nil && err == nil {
 			err = rbErr
 		}
-	} else if err = sp.Commit(ctx); err != nil {
+	} else if err := sp.Commit(ctx); err != nil {
 		return RowResult{}, err
 	}
 	if err != nil {

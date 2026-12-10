@@ -229,7 +229,7 @@ var formula = regexp.MustCompile(`^[=+\-@\t\r]`)
 
 // cells fills record with row's columns: a string as it is, null as nothing, and anything else (a number, a boolean,
 // an object or a list) as its JSON. A column the row doesn't have is empty.
-func cells(row jsontext.Value, columns []string, record []string) error {
+func cells(row jsontext.Value, columns, record []string) error {
 	var fields map[string]jsontext.Value
 	if err := json.Unmarshal(row, &fields); err != nil {
 		return err
