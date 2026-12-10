@@ -818,7 +818,7 @@ test.describe("signed in, in no workspace", () => {
     await expect(page.getByText("Northwind Supply invited you.")).toBeVisible();
     await expect(page.getByRole("link", { name: "See the invitation" })).toHaveAttribute(
       "href",
-      /^\/invitations\/[0-9a-f-]{36}$/,
+      /^\/invitations\/invite_[0-7][0-9a-hjkmnp-tv-z]{25}$/,
     );
 
     // Focus starts in the name; then the address, the plan, and the button, each showing it has focus.

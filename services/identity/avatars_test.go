@@ -113,7 +113,7 @@ func TestSetYourAvatar(t *testing.T) {
 		time.Until(up.UploadExpiresAt) < identity.AvatarUploadTTL-time.Minute {
 		t.Fatalf("starting an upload: %d %s", status, body)
 	}
-	if _, err := uuid.Parse(up.ID); err != nil {
+	if _, err := typeid.Parse[typeid.AvatarID](up.ID); err != nil {
 		t.Errorf("its ID: %q", up.ID)
 	}
 	if status, _, body := a.patchMe(ada.Token, `{"avatar_id":"`+up.ID+`"}`); status != http.StatusUnprocessableEntity ||
@@ -171,7 +171,7 @@ func TestAvatarsAreChecked(t *testing.T) {
 	a, _ := newAvatarAPI(t)
 	ada, bob := a.person("ada"), a.person("bob")
 	up := a.uploaded(ada.Token, png)
-	for _, id := range []string{up.ID, uuid.NewV7().String()} {
+	for _, id := range []string{up.ID, typeid.AvatarID(uuid.NewV7()).String()} {
 		if status, _, body := a.patchMe(bob.Token, `{"avatar_id":"`+id+`"}`); status != http.StatusNotFound {
 			t.Errorf("bob setting %s: %d %s, want 404", id, status, body)
 		}
