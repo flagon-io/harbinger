@@ -373,15 +373,22 @@ func TestEventsAreTheirWorkspaces(t *testing.T) {
 		}
 		return n
 	}
-	// Before the relay: the event outbox; after: the log.
-	for _, table := range []string{"event_outbox", "event_subject_versions"} {
-		_ = database.InTenant(ctx, pool, a, func(tx pgx.Tx) error {
-			if n := count(tx, table); n != 1 {
-				t.Errorf("workspace A sees %d of %s's rows, want its own one", n, table)
-			}
-			return nil
-		})
-	}
+	// Before the relay: the event outbox; after: the log. Another test's relay may move an event from one to the
+	// other meanwhile, in one transaction, so it's counted in either.
+	_ = database.InTenant(ctx, pool, a, func(tx pgx.Tx) error {
+		var n int
+		if err := tx.QueryRow(ctx, `SELECT (SELECT count(*) FROM events_test.event_outbox WHERE subject_id = $1) +
+			(SELECT count(*) FROM events_test.events WHERE subject_id = $1)`, team.UUID()).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		if n != 1 {
+			t.Errorf("workspace A sees %d of the events, outboxed or logged, want its own one", n)
+		}
+		if n := count(tx, "event_subject_versions"); n != 1 {
+			t.Errorf("workspace A sees %d subject versions, want its own one", n)
+		}
+		return nil
+	})
 	_ = database.AsWorker(ctx, pool, schema, func(tx pgx.Tx) error {
 		if n := count(tx, "event_outbox"); n != 2 {
 			t.Errorf("the worker sees %d outbox rows, want both", n)
