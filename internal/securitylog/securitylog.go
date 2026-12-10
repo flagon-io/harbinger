@@ -127,6 +127,10 @@ const (
 	// members: off, nothing of the workspace is sent to a model provider.
 	AssistantTurnedOn  = "workspace.assistant.turned_on"
 	AssistantTurnedOff = "workspace.assistant.turned_off"
+	// SetupPlanSaved is an owner or admin saving the workspace's setup plan from the form, and
+	// SetupPlanSavedWithAssistant one confirming the plan the assistant proposed.
+	SetupPlanSaved              = "workspace.setup_plan.saved"
+	SetupPlanSavedWithAssistant = "workspace.setup_plan.saved_with_assistant"
 
 	// SSOSignedIn is a person signing in through a workspace's single sign-on, and SSORefused one refused there once
 	// the provider named them (an address not at the workspace's verified domains, or not proven): in their own log.

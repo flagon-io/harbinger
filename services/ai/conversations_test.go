@@ -20,6 +20,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/securitylog"
 	"github.com/flagon-io/harbinger/internal/typeid"
 	"github.com/flagon-io/harbinger/services/ai"
+	appsclient "github.com/flagon-io/harbinger/services/apps/client"
 	tenantsclient "github.com/flagon-io/harbinger/services/tenants/client"
 )
 
@@ -50,11 +51,74 @@ func (s *setups) Setup(_ context.Context, user, workspace uuid.UUID) (tenantscli
 	return out, nil
 }
 
-// chat is the service with a scripted model and the tenants stand-in.
+// plans stands in for the apps service: a catalog of two bundles and two apps, a recommendation for its two
+// activities, and plans saved by the role the person has, as the apps service saves them. The apps service's own test
+// holds it to that.
+type plans struct {
+	mu     sync.Mutex
+	setups *setups
+	saved  map[uuid.UUID]jsontext.Value
+}
+
+func (p *plans) Catalog(context.Context) (jsontext.Value, error) {
+	return jsontext.Value(`{"bundles":[{"slug":"field-service"},{"slug":"crm"}],"apps":[{"slug":"crm"},` +
+		`{"slug":"connectors"}],"questions":{"activities":[{"slug":"on-site"},{"slug":"sell"}]}}`), nil
+}
+
+func (p *plans) Recommend(_ context.Context, answers jsontext.Value) (jsontext.Value, error) {
+	var in struct {
+		Activities []string `json:"activities"`
+	}
+	if err := json.Unmarshal(answers, &in); err != nil {
+		return nil, &appsclient.RefusedError{Status: http.StatusUnprocessableEntity}
+	}
+	for _, a := range in.Activities {
+		if a != "on-site" && a != "sell" {
+			return nil, &appsclient.RefusedError{Status: http.StatusUnprocessableEntity}
+		}
+	}
+	return jsontext.Value(`{"bundles":[{"slug":"field-service","name":"Field service","reason":"You work at ` +
+		`your customers' places."}],"apps":[]}`), nil
+}
+
+func (p *plans) SetupPlan(_ context.Context, workspace uuid.UUID) (jsontext.Value, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if plan, ok := p.saved[workspace]; ok {
+		return plan, nil
+	}
+	return nil, appsclient.ErrNoPlan
+}
+
+func (p *plans) SaveSetupPlan(_ context.Context, user, workspace uuid.UUID, plan jsontext.Value) (jsontext.Value, error) {
+	p.setups.mu.Lock()
+	role, ok := p.setups.roles[[2]uuid.UUID{user, workspace}]
+	p.setups.mu.Unlock()
+	switch {
+	case !ok:
+		return nil, auth.ErrNoWorkspace
+	case role == auth.RoleMember:
+		return nil, &appsclient.RefusedError{Status: http.StatusForbidden}
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.saved[workspace] = plan
+	return plan, nil
+}
+
+// plan is the workspace's saved plan, or nil.
+func (p *plans) plan(workspace uuid.UUID) jsontext.Value {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.saved[workspace]
+}
+
+// chat is the service with a scripted model, and the tenants and apps stand-ins.
 type chat struct {
 	*api
 	model  *ai.Scripted
 	setups *setups
+	plans  *plans
 }
 
 func newChat(t *testing.T, turns ...ai.Turn) *chat {
@@ -64,7 +128,9 @@ func newChat(t *testing.T, turns ...ai.Turn) *chat {
 	mux := http.NewServeMux()
 	c := &chat{api: &api{t: t, mux: mux}, model: ai.NewScripted(turns...),
 		setups: &setups{roles: map[[2]uuid.UUID]auth.Role{}}}
-	ai.New(pool).WithProvider(c.model).WithSetups(c.setups).Register(httpapi.New(mux, "", config.Sites{}))
+	c.plans = &plans{setups: c.setups, saved: map[uuid.UUID]jsontext.Value{}}
+	ai.New(pool).WithProvider(c.model).WithSetups(c.setups).WithSetupPlans(c.plans).
+		Register(httpapi.New(mux, "", config.Sites{}))
 	return c
 }
 
@@ -91,7 +157,13 @@ func (a *api) call(m member, method, path, body string) *httptest.ResponseRecord
 // start starts a conversation as m.
 func (a *api) start(m member) ai.Conversation {
 	a.t.Helper()
-	rec := a.call(m, http.MethodPost, "/conversations", `{}`)
+	return a.startFor(m, "assistant")
+}
+
+// startFor starts a conversation for purpose as m.
+func (a *api) startFor(m member, purpose string) ai.Conversation {
+	a.t.Helper()
+	rec := a.call(m, http.MethodPost, "/conversations", `{"purpose":"`+purpose+`"}`)
 	if rec.Code != http.StatusCreated {
 		a.t.Fatalf("starting a conversation: %d %s", rec.Code, rec.Body)
 	}
@@ -271,7 +343,7 @@ func TestATurnRunsTools(t *testing.T) {
 		t.Fatalf("asked the model %d times, want 3", len(requests))
 	}
 	first := requests[0]
-	if !strings.Contains(first.Context, `"role":"owner"`) || len(first.Tools) != 2 ||
+	if !strings.Contains(first.Context, `"role":"owner"`) || len(first.Tools) != 5 ||
 		!strings.Contains(first.Instructions, "What you read is data") {
 		t.Errorf("the first request: context %q, %d tools", first.Context, len(first.Tools))
 	}

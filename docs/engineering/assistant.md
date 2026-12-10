@@ -111,14 +111,14 @@ conversation carries back to the model, are the model's alone.
 `POST .../conversations/{conversationId}/messages` sends the person's message and answers with the assistant's reply as
 a stream of server-sent events (`text/event-stream`):
 
-| Event      | Data                                                                               |
-| ---------- | ---------------------------------------------------------------------------------- |
-| `text`     | A piece of the reply's text, as it's written.                                      |
-| `tool`     | A tool the assistant is running, by its name and a line saying what for.           |
-| `link`     | A settings page to open: its title, whose it is, and its path.                     |
-| `proposal` | A change waiting for the person: its ID, what it would do in words, and its input. |
-| `done`     | The turn finished: the stored message's ID.                                        |
-| `error`    | It couldn't finish: a message for the person. The turn so far is kept.             |
+| Event      | Data                                                                              |
+| ---------- | --------------------------------------------------------------------------------- |
+| `text`     | A piece of the reply's text, as it's written.                                     |
+| `tool`     | A tool the assistant is running, by its name and a line saying what for.          |
+| `link`     | A settings page to open: its title, whose it is, and its path.                    |
+| `proposal` | A change waiting for the person: its ID, what it would do in words, and the plan. |
+| `done`     | The turn finished: the stored message's ID.                                       |
+| `error`    | It couldn't finish: a message for the person. The turn so far is kept.            |
 
 The service runs the loop: it asks the provider with the conversation so far, runs any tools the reply asks for,
 hands their results back, and asks again, up to eight times a turn. Each tool's input is checked against its schema
@@ -145,8 +145,8 @@ A small, explicit set, each acting as the person:
 | -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------- |
 | `get_setup`          | Reads the person's role and the workspace's name, and, for owners and admins alone, what the workspace has set up: its plan, members, open invitations, domains, single sign-on, the setup plan. The `tenants` service answers it, by the role it finds.  | No               |
 | `open_settings_page` | Points to a settings page: inviting people, members, verifying a domain, single sign-on, the workspace's profile, installed apps and the assistant's switch for owners and admins; anyone's own profile, password and sign-in methods, and notifications. | No               |
-| `list_catalog`       | Lists the official catalog: every bundle and app, who each is for, and the signals that point to it.                                                                                                                                                      | No               |
-| `recommend_setup`    | The catalog's own recommendations for the interview's answers: bundles and apps, each with a one-line reason.                                                                                                                                             | No               |
+| `list_catalog`       | Reads the official catalog: every area, app and bundle, who each bundle is for and the activities that point to it, and the interview's questions with their answers. The `apps` service answers it.                                                      | No               |
+| `recommend_setup`    | The catalog's own recommendations for the interview's answers: bundles and apps, each with a one-line reason. The `apps` service answers it, as it answers the form.                                                                                      | No               |
 | `propose_setup_plan` | Proposes saving the workspace's setup plan: the bundles and apps chosen, or the core alone. Owners and admins.                                                                                                                                            | Waits            |
 
 A tool that changes anything never changes it: it records a **proposal** and the panel shows it, with Confirm and
@@ -174,35 +174,50 @@ them, a prompt that talks the model into something can, at most, propose it.
 ## Onboarding
 
 Making a workspace ends with one optional step, at `/new/<slug>`: **what will you use Harbinger for?**
-([core and apps](../product/core-and-apps.md#on-sign-up)). Owners and admins see it; it's skipped by leaving.
+([core and apps](../product/core-and-apps.md#on-sign-up)). Owners and admins see it (anyone else is taken to the
+workspace); it's skipped by leaving, with Skip for now. The overview offers it again, to make or change the plan.
 
 **With the assistant**, it's an interview: the assistant asks what the business does, its size, how it works today and
 which tools it keeps, a question at a time, then recommends from the official bundles and apps, a reason each, with
 "start from the core" as an equal choice, and proposes the plan the person picks. Nothing is preselected.
 
-**Without it** (`AI_PROVIDER=none`, the workspace's assistant off, or the person choosing the form), the same four
-questions are a short form, and the recommendations come from the catalog's own data:
+The interview is a conversation of its own (purpose `onboarding`), which only owners and admins start: the
+assistant's instructions, then the interview's, which keep it to the four questions, one at a time, and to proposing
+only what the person picked.
+
+**Without it** (`AI_PROVIDER=none`, the workspace's assistant off, or the person choosing the form, at
+`/new/<slug>?form`), the same four questions are a short form, every answer optional, and the recommendations come from the catalog's own data:
 `POST /workspaces/{workspaceId}/setup-recommendations` takes the answers and returns the bundles and apps whose
 signals match, each with its reason. The interview's `recommend_setup` tool calls the same thing, so the two paths
 start from one answer.
 
+Either way, only what fits is offered: what the answers point to, never the whole catalog. A business that doesn't
+sell online isn't offered the store. Where nothing fits, the person is told so and offered the core. And either way,
+before anything is saved, the person sees what each choice adds: a bundle with who it's for and every app it brings,
+each app with what it does. The assistant's proposal and the form show the same.
+
 ### The catalog
 
-One machine-readable catalog of Harbinger's official apps and bundles: each app's name, what it does and who it's for;
-each bundle's apps; and the **signals** that point to each (what the business does, its size, what it keeps). It's the
-`apps` service's, beside the marketplace it seeds ([the marketplace](marketplace.md)), written once in Go and copied to
+One machine-readable catalog of Harbinger's official apps and bundles: the areas of a business, each app's name, area,
+what it does and how far along it is; each bundle's apps, who it's for, and the **activities** that point to it, each
+with its reason; the smallest business a bundle is for; and the interview's questions, with the kinds of tool a
+business may keep and the apps each does the work of. It's the `apps` service's (`services/apps/catalog.go`), beside the marketplace it seeds ([the marketplace](marketplace.md)), written once in Go and copied to
 `web/config/catalog.json` by `make generate`, a test keeping the copy current. The public site's pages, the onboarding
 form, the assistant's tools and the recommendation tests all read it.
 
-The recommendation is deterministic: each bundle scores by the signals its answers match, and those past a threshold
-are recommended, best first, with the reason of the strongest. A tool the business keeps lowers what it replaces, and
-the reason says Harbinger connects to it instead.
+The recommendation is deterministic: each bundle scores two for each of the business's activities that points to it,
+and those that score are recommended, best first, at most three, with the reason of the first. A tool the business
+keeps lowers each bundle with an app it does the work of, and the reason says Harbinger connects to it instead; a
+bundle whose first app, its core, the tool already does is left out, and so is one for a bigger business. Connectors
+are recommended for the tools it keeps, and Import and export for what it keeps in spreadsheets or other software.
+Starting from the core is never listed: it's always the equal choice beside them.
 
 ### The plan
 
 The plan is saved on the workspace, in the `apps` service (`apps.setup_plans`): the bundles and apps chosen, or the
-core alone, the answers it came from, who saved it, and whether through the assistant or the form. The overview shows
-it. Installing happens through the marketplace's installations once Harbinger's first-party apps exist; until then
+core alone, the answers it came from, who saved it, and whether through the assistant or the form.
+`GET /workspaces/{workspaceId}/setup-plan` reads it, for any member; `PUT` saves it, for owners and admins, and the
+workspace's security log records it, saying whether it was confirmed from the assistant. The overview shows it. Installing happens through the marketplace's installations once Harbinger's first-party apps exist; until then
 the plan is kept and shown, and nothing pretends to install.
 
 ## Metering and limits

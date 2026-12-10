@@ -1,0 +1,613 @@
+{
+  "generated": "by go generate ./services/apps, from services/apps/catalog.go: change it there, never here",
+  "catalog": {
+    "areas": [
+      {
+        "slug": "sales",
+        "name": "Sales",
+        "summary": "From the first conversation to the signed deal."
+      },
+      {
+        "slug": "service",
+        "name": "Service",
+        "summary": "Help customers, and let them help themselves."
+      },
+      {
+        "slug": "marketing",
+        "name": "Marketing",
+        "summary": "Reach the right people, and know who answered."
+      },
+      {
+        "slug": "commerce",
+        "name": "Commerce and operations",
+        "summary": "What you sell, what you stock, what you're owed."
+      },
+      {
+        "slug": "work",
+        "name": "Work",
+        "summary": "Plans, tasks and the hours that go into them."
+      },
+      {
+        "slug": "people",
+        "name": "People",
+        "summary": "The team itself: who's here, who's new, who's away."
+      },
+      {
+        "slug": "finance",
+        "name": "Finance",
+        "summary": "Money in, money out, and where it went."
+      },
+      {
+        "slug": "insight",
+        "name": "Insight",
+        "summary": "Every app's numbers, in one place."
+      },
+      {
+        "slug": "integrations",
+        "name": "Integrations",
+        "summary": "Keep the tools you have, kept in step with Harbinger."
+      },
+      {
+        "slug": "platform",
+        "name": "Platform",
+        "summary": "Shape it to your business, and build on it."
+      }
+    ],
+    "apps": [
+      {
+        "slug": "crm",
+        "name": "CRM",
+        "area": "sales",
+        "summary": "Contacts, companies and every conversation with them.",
+        "status": "planned"
+      },
+      {
+        "slug": "pipeline",
+        "name": "Pipeline",
+        "area": "sales",
+        "summary": "Deals by stage, and what moves them along.",
+        "status": "planned"
+      },
+      {
+        "slug": "quotes",
+        "name": "Quotes",
+        "area": "sales",
+        "summary": "Priced, sent and signed, without a spreadsheet.",
+        "status": "planned"
+      },
+      {
+        "slug": "forecasting",
+        "name": "Forecasting",
+        "area": "sales",
+        "summary": "What's likely to close, and when.",
+        "status": "planned"
+      },
+      {
+        "slug": "support-desk",
+        "name": "Support desk",
+        "area": "service",
+        "summary": "Tickets and replies, tied to the customer.",
+        "status": "planned"
+      },
+      {
+        "slug": "knowledge-base",
+        "name": "Knowledge base",
+        "area": "service",
+        "summary": "Answers written once and found by anyone.",
+        "status": "planned"
+      },
+      {
+        "slug": "customer-portal",
+        "name": "Customer portal",
+        "area": "service",
+        "summary": "Where customers see their orders, tickets and invoices.",
+        "status": "planned"
+      },
+      {
+        "slug": "campaigns",
+        "name": "Campaigns",
+        "area": "marketing",
+        "summary": "Plan a push, run it, and see what it brought in.",
+        "status": "planned"
+      },
+      {
+        "slug": "email",
+        "name": "Email",
+        "area": "marketing",
+        "summary": "Newsletters and sequences, sent from your own records.",
+        "status": "planned"
+      },
+      {
+        "slug": "segments",
+        "name": "Segments",
+        "area": "marketing",
+        "summary": "Groups of contacts that keep themselves up to date.",
+        "status": "planned"
+      },
+      {
+        "slug": "forms",
+        "name": "Forms",
+        "area": "marketing",
+        "summary": "Sign-ups and requests that land as records, not emails.",
+        "status": "planned"
+      },
+      {
+        "slug": "catalog",
+        "name": "Catalog",
+        "area": "commerce",
+        "summary": "Products, services and their prices.",
+        "status": "planned"
+      },
+      {
+        "slug": "orders",
+        "name": "Orders",
+        "area": "commerce",
+        "summary": "Every order, from placed to delivered.",
+        "status": "planned"
+      },
+      {
+        "slug": "inventory",
+        "name": "Inventory",
+        "area": "commerce",
+        "summary": "What's on hand, where, and when to reorder.",
+        "status": "planned"
+      },
+      {
+        "slug": "purchasing",
+        "name": "Purchasing",
+        "area": "commerce",
+        "summary": "Suppliers, purchase orders and what's arriving.",
+        "status": "planned"
+      },
+      {
+        "slug": "invoicing",
+        "name": "Invoicing and payments",
+        "area": "commerce",
+        "summary": "Bill customers and take their payments.",
+        "status": "planned"
+      },
+      {
+        "slug": "projects",
+        "name": "Projects",
+        "area": "work",
+        "summary": "Plans with owners, milestones and a finish line.",
+        "status": "planned"
+      },
+      {
+        "slug": "tasks",
+        "name": "Tasks",
+        "area": "work",
+        "summary": "Who's doing what, and by when.",
+        "status": "planned"
+      },
+      {
+        "slug": "scheduling",
+        "name": "Scheduling",
+        "area": "work",
+        "summary": "Calendars, appointments and jobs, assigned.",
+        "status": "planned"
+      },
+      {
+        "slug": "time-tracking",
+        "name": "Time tracking",
+        "area": "work",
+        "summary": "Hours against the work they went into.",
+        "status": "planned"
+      },
+      {
+        "slug": "directory",
+        "name": "Directory",
+        "area": "people",
+        "summary": "Everyone in the business, and how to reach them.",
+        "status": "planned"
+      },
+      {
+        "slug": "onboarding",
+        "name": "Onboarding",
+        "area": "people",
+        "summary": "A new hire's first weeks, as a checklist.",
+        "status": "planned"
+      },
+      {
+        "slug": "time-off",
+        "name": "Time off",
+        "area": "people",
+        "summary": "Requests, approvals and who's out this week.",
+        "status": "planned"
+      },
+      {
+        "slug": "expenses",
+        "name": "Expenses",
+        "area": "finance",
+        "summary": "Receipts in, approved, reimbursed.",
+        "status": "planned"
+      },
+      {
+        "slug": "billing",
+        "name": "Billing",
+        "area": "finance",
+        "summary": "Subscriptions and recurring charges, on schedule.",
+        "status": "planned"
+      },
+      {
+        "slug": "financial-reporting",
+        "name": "Financial reporting",
+        "area": "finance",
+        "summary": "Revenue, costs and margins, as they happen.",
+        "status": "planned"
+      },
+      {
+        "slug": "dashboards",
+        "name": "Dashboards",
+        "area": "insight",
+        "summary": "The numbers you check every morning, on one screen.",
+        "status": "planned"
+      },
+      {
+        "slug": "reports",
+        "name": "Reports",
+        "area": "insight",
+        "summary": "Ask a question of your data, save the answer.",
+        "status": "planned"
+      },
+      {
+        "slug": "analytics",
+        "name": "Analytics",
+        "area": "insight",
+        "summary": "Trends across every app, over time.",
+        "status": "planned"
+      },
+      {
+        "slug": "connectors",
+        "name": "Connectors",
+        "area": "integrations",
+        "summary": "Link the CRM, accounting or support desk you already use.",
+        "status": "planned"
+      },
+      {
+        "slug": "sync",
+        "name": "Sync",
+        "area": "integrations",
+        "summary": "Records kept in step both ways, so nothing is typed twice.",
+        "status": "planned"
+      },
+      {
+        "slug": "webhooks",
+        "name": "Webhooks",
+        "area": "integrations",
+        "summary": "Every change announced to whatever's listening.",
+        "status": "in-development"
+      },
+      {
+        "slug": "import-export",
+        "name": "Import and export",
+        "area": "integrations",
+        "summary": "Bring your data in, and take it with you.",
+        "status": "planned"
+      },
+      {
+        "slug": "custom-objects",
+        "name": "Custom objects and fields",
+        "area": "platform",
+        "summary": "Track what's yours to track, the way you name it.",
+        "status": "planned"
+      },
+      {
+        "slug": "workflows",
+        "name": "Workflows and automation",
+        "area": "platform",
+        "summary": "When this happens, do that, without code.",
+        "status": "planned"
+      },
+      {
+        "slug": "approvals",
+        "name": "Approvals",
+        "area": "platform",
+        "summary": "The right person signs off before anything moves.",
+        "status": "planned"
+      },
+      {
+        "slug": "app-builder",
+        "name": "App builder",
+        "area": "platform",
+        "summary": "Screens of your own, on your own data.",
+        "status": "planned"
+      },
+      {
+        "slug": "apps",
+        "name": "Apps",
+        "area": "platform",
+        "summary": "Your own tools, connected with access of their own.",
+        "status": "in-development"
+      },
+      {
+        "slug": "api",
+        "name": "API",
+        "area": "platform",
+        "summary": "Everything Harbinger does, from your own code.",
+        "status": "in-development"
+      },
+      {
+        "slug": "agents",
+        "name": "MCP and agents",
+        "area": "platform",
+        "summary": "AI agents that work in Harbinger with your permissions, no more.",
+        "status": "in-development"
+      },
+      {
+        "slug": "marketplace",
+        "name": "Marketplace",
+        "area": "platform",
+        "summary": "Apps from others, installed in a click.",
+        "status": "planned"
+      }
+    ],
+    "bundles": [
+      {
+        "slug": "crm",
+        "name": "CRM",
+        "for": "Selling to customers, shaped to the business.",
+        "apps": [
+          "crm",
+          "pipeline",
+          "quotes",
+          "forecasting"
+        ],
+        "activities": {
+          "sell": "You sell and follow up on leads: contacts, deals and quotes in one place."
+        }
+      },
+      {
+        "slug": "marketing-and-sales",
+        "name": "Marketing and sales",
+        "for": "The CRM, with marketing that brings the leads.",
+        "apps": [
+          "crm",
+          "pipeline",
+          "campaigns",
+          "email",
+          "segments",
+          "forms"
+        ],
+        "activities": {
+          "market": "You reach people with campaigns and sign-ups, and they land as leads you follow up.",
+          "sell": "You sell, and your marketing can bring the leads straight to your deals."
+        }
+      },
+      {
+        "slug": "service-desk",
+        "name": "Service desk",
+        "for": "Answering customers, or a team's own requests.",
+        "apps": [
+          "support-desk",
+          "knowledge-base",
+          "customer-portal"
+        ],
+        "activities": {
+          "support": "You answer customers' questions: tickets, answers written once, and a portal of their own."
+        }
+      },
+      {
+        "slug": "field-service",
+        "name": "Field service",
+        "for": "Work done at the customer's place, recurring or not.",
+        "apps": [
+          "crm",
+          "scheduling",
+          "catalog",
+          "invoicing",
+          "inventory"
+        ],
+        "activities": {
+          "on-site": "You work at your customers' places: jobs scheduled, parts on hand, and invoices sent from the job."
+        }
+      },
+      {
+        "slug": "appointments",
+        "name": "Appointments",
+        "for": "A business people book time with.",
+        "apps": [
+          "crm",
+          "scheduling",
+          "catalog",
+          "invoicing"
+        ],
+        "activities": {
+          "bookings": "People book time with you: a calendar they book from, and payment for what they booked."
+        }
+      },
+      {
+        "slug": "services-and-projects",
+        "name": "Services and projects",
+        "for": "Selling time and delivering work.",
+        "apps": [
+          "crm",
+          "projects",
+          "time-tracking",
+          "invoicing"
+        ],
+        "activities": {
+          "projects": "You deliver projects for clients: plans, the hours that go into them, and invoices from those hours."
+        }
+      },
+      {
+        "slug": "operations",
+        "name": "Operations",
+        "for": "Buying, holding, selling and accounting for goods.",
+        "apps": [
+          "catalog",
+          "inventory",
+          "orders",
+          "purchasing",
+          "invoicing"
+        ],
+        "activities": {
+          "goods": "You buy, stock and sell goods: what's on hand, what's ordered, and what you're owed."
+        }
+      },
+      {
+        "slug": "shop",
+        "name": "Shop",
+        "for": "Selling online and in person.",
+        "apps": [
+          "catalog",
+          "inventory",
+          "orders",
+          "invoicing",
+          "customer-portal"
+        ],
+        "activities": {
+          "online": "You sell online or in a shop: one catalog, its stock, and every order."
+        }
+      },
+      {
+        "slug": "team",
+        "name": "Team",
+        "for": "Running the people side of any business.",
+        "apps": [
+          "directory",
+          "onboarding",
+          "time-off",
+          "expenses"
+        ],
+        "activities": {
+          "team": "You run a team: who's here, new hires' first weeks, time off and expenses."
+        },
+        "min_size": "small"
+      }
+    ],
+    "questions": {
+      "activities": [
+        {
+          "slug": "sell",
+          "label": "We sell, and follow up on leads"
+        },
+        {
+          "slug": "market",
+          "label": "We market: newsletters, campaigns, sign-ups"
+        },
+        {
+          "slug": "support",
+          "label": "We answer customers' questions and requests"
+        },
+        {
+          "slug": "on-site",
+          "label": "We do work at our customers' places"
+        },
+        {
+          "slug": "bookings",
+          "label": "People book time with us"
+        },
+        {
+          "slug": "projects",
+          "label": "We deliver projects for clients"
+        },
+        {
+          "slug": "goods",
+          "label": "We buy, stock and sell goods"
+        },
+        {
+          "slug": "online",
+          "label": "We sell online or in a shop"
+        },
+        {
+          "slug": "team",
+          "label": "We run a team: hiring, time off, expenses"
+        }
+      ],
+      "sizes": [
+        {
+          "slug": "solo",
+          "label": "Just me"
+        },
+        {
+          "slug": "small",
+          "label": "2 to 10 people"
+        },
+        {
+          "slug": "medium",
+          "label": "11 to 50 people"
+        },
+        {
+          "slug": "large",
+          "label": "51 to 200 people"
+        },
+        {
+          "slug": "larger",
+          "label": "More than 200 people"
+        }
+      ],
+      "today": [
+        {
+          "slug": "spreadsheets",
+          "label": "Spreadsheets and email"
+        },
+        {
+          "slug": "paper",
+          "label": "Paper, or from memory"
+        },
+        {
+          "slug": "other-software",
+          "label": "Other software"
+        },
+        {
+          "slug": "starting",
+          "label": "We're just starting"
+        }
+      ],
+      "keeps": [
+        {
+          "slug": "accounting",
+          "label": "accounting software",
+          "apps": [
+            "invoicing",
+            "billing",
+            "expenses",
+            "financial-reporting"
+          ]
+        },
+        {
+          "slug": "crm",
+          "label": "CRM",
+          "apps": [
+            "crm",
+            "pipeline",
+            "quotes",
+            "forecasting"
+          ]
+        },
+        {
+          "slug": "help-desk",
+          "label": "help desk",
+          "apps": [
+            "support-desk",
+            "knowledge-base"
+          ]
+        },
+        {
+          "slug": "email-marketing",
+          "label": "email marketing tool",
+          "apps": [
+            "campaigns",
+            "email",
+            "segments"
+          ]
+        },
+        {
+          "slug": "online-store",
+          "label": "online store",
+          "apps": [
+            "orders"
+          ]
+        },
+        {
+          "slug": "calendar",
+          "label": "booking calendar",
+          "apps": [
+            "scheduling"
+          ]
+        }
+      ]
+    }
+  }
+}

@@ -12,6 +12,7 @@ import type { SSOTestResult } from "./connection-checks";
 import { apiOrigin } from "./api-origin";
 import { forwardedClient } from "./client-ip";
 import type { AIPolicy } from "./assistant";
+import type { SetupPlan } from "./setup-plan";
 import { ApiUnavailableError, settle, signedInUser, type Result } from "./result";
 import { withReturnTo } from "./return-to";
 import { SESSION_COOKIE, SESSION_REFUSED_PATH } from "./session";
@@ -544,3 +545,6 @@ export const workspaceBySlug = cache(
 
 /** The workspace's AI policy: whether its members have the assistant (lib/assistant.ts). */
 export const aiPolicy = cache((workspaceId: string) => api<AIPolicy>("GET", `/workspaces/${workspaceId}/ai-policy`));
+
+/** The workspace's setup plan, or 404 before one's saved (lib/setup-plan.ts). */
+export const setupPlan = cache((workspaceId: string) => api<SetupPlan>("GET", `/workspaces/${workspaceId}/setup-plan`));

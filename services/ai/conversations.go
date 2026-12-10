@@ -1,6 +1,7 @@
 package ai
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"net/http"
@@ -33,7 +34,8 @@ func (s *Service) registerConversations(api huma.API, tags []string) {
 		Security: auth.SessionOnly(), DefaultStatus: http.StatusCreated,
 		Summary: "Start a conversation",
 		Description: "Starts a conversation with the assistant, the signed-in person's own: nobody else, the " +
-			"workspace's owners included, can read it. 403 when the workspace's owners turned the assistant off, " +
+			"workspace's owners included, can read it. Its purpose is `assistant`, or `onboarding` for the " +
+			"interview a new workspace starts with, which only its owners and admins start. 403 when the workspace's owners turned the assistant off, " +
 			"and 503 when the installation has no model provider. `Location` is its path. Send an " +
 			"`Idempotency-Key` to retry safely.",
 	}), s.createConversation)
@@ -67,7 +69,8 @@ func (s *Service) registerConversations(api huma.API, tags []string) {
 		Summary: "Send a message",
 		Description: "Sends the person's message and answers with the assistant's reply as it's written, a stream " +
 			"of server-sent events (`text/event-stream`): `text`, a piece of the reply; `tool`, a tool it's " +
-			"running; `link`, a settings page it points to; `done`, the reply finished, with the stored message's " +
+			"running; `link`, a settings page it points to; `proposal`, a change it proposes, for the person to confirm or " +
+			"decline (create-proposal-decision); `done`, the reply finished, with the stored message's " +
 			"ID; or `error`, it couldn't finish, with a message for the person. Everything is stored as it " +
 			"happens. Each message counts against two limits, " + strconv.Itoa(MessagesPerPerson) + " an hour for the " +
 			"person and " + strconv.Itoa(MessagesPerWorkspace) + " a day for the workspace: past either it's 429, with " +
@@ -95,7 +98,7 @@ const exampleStream = "event: tool\ndata: {\"name\":\"get_setup\",\"title\":\"Re
 // Conversation is one of a person's conversations with the assistant.
 type Conversation struct {
 	ID        typeid.ConversationID `json:"id" doc:"The conversation's ID."`
-	Purpose   string                `json:"purpose" enum:"assistant" doc:"What it's for: assistant, the panel and the overview's chat." example:"assistant"`
+	Purpose   string                `json:"purpose" enum:"assistant,onboarding" doc:"What it's for: assistant, the panel and the overview's chat; onboarding, the interview a new workspace starts with." example:"assistant"`
 	Title     string                `json:"title" doc:"Its title: the start of its first message, or empty before there is one." example:"How do I invite my team?"`
 	CreatedAt time.Time             `json:"created_at" doc:"When it started, in UTC." example:"2026-12-09T10:00:00Z"`
 	UpdatedAt time.Time             `json:"updated_at" doc:"When it was last used, in UTC." example:"2026-12-09T10:05:00Z"`
@@ -104,7 +107,7 @@ type Conversation struct {
 // ConversationMessages is a conversation with its messages.
 type ConversationMessages struct {
 	ID        typeid.ConversationID `json:"id" doc:"The conversation's ID."`
-	Purpose   string                `json:"purpose" enum:"assistant" doc:"What it's for." example:"assistant"`
+	Purpose   string                `json:"purpose" enum:"assistant,onboarding" doc:"What it's for." example:"assistant"`
 	Title     string                `json:"title" doc:"Its title." example:"How do I invite my team?"`
 	CreatedAt time.Time             `json:"created_at" doc:"When it started, in UTC." example:"2026-12-09T10:00:00Z"`
 	UpdatedAt time.Time             `json:"updated_at" doc:"When it was last used, in UTC." example:"2026-12-09T10:05:00Z"`
@@ -117,6 +120,7 @@ type ChatMessage struct {
 	Role      string           `json:"role" enum:"user,assistant" doc:"Who said it." example:"assistant"`
 	Text      string           `json:"text" doc:"What was said." example:"Start by inviting your team."`
 	Links     []Link           `json:"links" nullable:"false" doc:"The settings pages the reply points to."`
+	Proposals []Proposal       `json:"proposals" nullable:"false" doc:"The changes the reply proposed, each with whether the person has decided."`
 	CreatedAt time.Time        `json:"created_at" doc:"When it was said, in UTC." example:"2026-12-09T10:00:00Z"`
 }
 
@@ -128,7 +132,7 @@ func toConversation(c store.AiConversation) Conversation {
 type createConversationInput struct {
 	httpapi.InWorkspace
 	Body struct {
-		Purpose string `json:"purpose,omitempty" enum:"assistant" default:"assistant" doc:"What it's for: assistant, the panel and the overview's chat." example:"assistant"`
+		Purpose string `json:"purpose,omitempty" enum:"assistant,onboarding" default:"assistant" doc:"What it's for: assistant, the panel and the overview's chat; onboarding, the interview a new workspace starts with, for its owners and admins." example:"assistant"`
 	}
 }
 
@@ -189,10 +193,14 @@ func (s *Service) asking(ctx context.Context) (asker, error) {
 	return a, nil
 }
 
-func (s *Service) createConversation(ctx context.Context, _ *createConversationInput) (*conversationOutput, error) {
+func (s *Service) createConversation(ctx context.Context, in *createConversationInput) (*conversationOutput, error) {
 	a, err := s.asking(ctx)
 	if err != nil {
 		return nil, err
+	}
+	purpose := cmp.Or(in.Body.Purpose, purposeAssistant)
+	if purpose == purposeOnboarding && !a.manages() {
+		return nil, huma.Error403Forbidden("The onboarding interview is for the workspace's owners and admins.")
 	}
 	var c store.AiConversation
 	err = s.inTenant(ctx, func(tx pgx.Tx) (err error) {
@@ -200,7 +208,7 @@ func (s *Service) createConversation(ctx context.Context, _ *createConversationI
 			return err
 		}
 		c, err = store.New(tx).CreateConversation(ctx, store.CreateConversationParams{UserID: a.user,
-			Purpose: purposeAssistant})
+			Purpose: purpose})
 		return err
 	})
 	if err != nil {
@@ -209,8 +217,11 @@ func (s *Service) createConversation(ctx context.Context, _ *createConversationI
 	return &conversationOutput{Location: conversationLocation(a.workspace, c.ID), Body: toConversation(c)}, nil
 }
 
-// purposeAssistant is the panel's and the overview's conversations.
-const purposeAssistant = "assistant"
+// The conversations' purposes: the panel's and the overview's, and the onboarding interview.
+const (
+	purposeAssistant  = "assistant"
+	purposeOnboarding = "onboarding"
+)
 
 func (s *Service) listConversations(ctx context.Context, in *listConversationsInput) (*listConversationsOutput, error) {
 	user, ok := auth.UserFrom(ctx)
@@ -254,12 +265,17 @@ func (s *Service) getConversation(ctx context.Context, in *conversationInput) (*
 	a := asker{user: user, workspace: m.Workspace, role: m.Role}
 	var c store.AiConversation
 	var rows []store.AiMessage
+	var proposals []store.AiProposal
 	err := s.inTenant(ctx, func(tx pgx.Tx) (err error) {
 		q := store.New(tx)
 		if c, err = q.Conversation(ctx, store.ConversationParams{ID: in.ConversationID.UUID(), UserID: user}); err != nil {
 			return err
 		}
-		rows, err = q.Messages(ctx, store.MessagesParams{ConversationID: c.ID, UserID: user, RowLimit: maxShown})
+		if rows, err = q.Messages(ctx, store.MessagesParams{ConversationID: c.ID, UserID: user,
+			RowLimit: maxShown}); err != nil {
+			return err
+		}
+		proposals, err = q.Proposals(ctx, store.ProposalsParams{ConversationID: c.ID, UserID: user})
 		return err
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -270,7 +286,7 @@ func (s *Service) getConversation(ctx context.Context, in *conversationInput) (*
 	}
 	return &conversationMessagesOutput{Body: ConversationMessages{ID: typeid.ConversationID(c.ID),
 		Purpose: c.Purpose, Title: c.Title, CreatedAt: c.CreatedAt.UTC(), UpdatedAt: c.UpdatedAt.UTC(),
-		Messages: shown(rows, a)}}, nil
+		Messages: shown(rows, a, proposalsByCall(proposals))}}, nil
 }
 
 // maxShown is how many of a conversation's latest stored messages are read, to show it or to ask from.
@@ -279,7 +295,7 @@ const maxShown = 200
 // shown is a conversation's messages as the person sees them: what they asked, and each reply whole, its parts (the
 // text around the tools it ran) joined, with the links it gave. The tools' results, which the person's side of the
 // conversation carries back to the model, aren't shown.
-func shown(rows []store.AiMessage, a asker) []ChatMessage {
+func shown(rows []store.AiMessage, a asker, proposals map[string]Proposal) []ChatMessage {
 	out := []ChatMessage{}
 	for _, row := range rows {
 		m, err := fromRow(row)
@@ -287,12 +303,15 @@ func shown(rows []store.AiMessage, a asker) []ChatMessage {
 			continue
 		}
 		var text strings.Builder
-		var links []Link
+		links, proposed := []Link{}, []Proposal{}
 		for _, b := range m.Blocks {
 			text.WriteString(b.Text)
 			if b.ToolCall != nil {
 				if l := linkFor(*b.ToolCall, a); l != nil {
 					links = append(links, *l)
+				}
+				if p, ok := proposals[b.ToolCall.ID]; ok {
+					proposed = append(proposed, p)
 				}
 			}
 		}
@@ -302,13 +321,11 @@ func shown(rows []store.AiMessage, a asker) []ChatMessage {
 		if n := len(out); m.Role == RoleAssistant && n > 0 && out[n-1].Role == string(RoleAssistant) {
 			out[n-1].ID, out[n-1].Text = typeid.MessageID(row.ID), out[n-1].Text+text.String()
 			out[n-1].Links = append(out[n-1].Links, links...)
+			out[n-1].Proposals = append(out[n-1].Proposals, proposed...)
 			continue
 		}
-		if links == nil {
-			links = []Link{}
-		}
 		out = append(out, ChatMessage{ID: typeid.MessageID(row.ID), Role: string(m.Role), Text: text.String(),
-			Links: links, CreatedAt: row.CreatedAt.UTC()})
+			Links: links, Proposals: proposed, CreatedAt: row.CreatedAt.UTC()})
 	}
 	return out
 }

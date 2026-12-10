@@ -5,19 +5,35 @@
 /** A settings page the assistant points to: the workspace's, under its address, or the person's own. */
 export type AssistantLink = { title: string; scope: "workspace" | "account"; path: string };
 
-/** A message as the person sees it: what they asked, or the assistant's reply, with the links it gave. */
+/** A workspace's setup plan as a proposal carries it: the official catalog's bundles and apps, or the core alone. */
+export type ProposedPlan = { start: "bundles" | "core"; bundles: string[]; apps: string[] };
+
+/** A change the assistant proposed, for the person to confirm or decline. */
+export type Proposal = {
+  id: string;
+  kind: "setup_plan";
+  summary: string;
+  plan: ProposedPlan;
+  status: "pending" | "confirmed" | "declined";
+};
+
+/** A message as the person sees it: what they asked, or the assistant's reply, with the links and proposals it gave. */
 export type ChatMessage = {
   id: string;
   role: "user" | "assistant";
   text: string;
   links: AssistantLink[];
+  proposals: Proposal[];
   created_at: string;
 };
+
+/** What a conversation is for: the panel's and the overview's, or the onboarding interview. */
+export type Purpose = "assistant" | "onboarding";
 
 /** One of the person's conversations with the assistant. */
 export type Conversation = {
   id: string;
-  purpose: "assistant";
+  purpose: Purpose;
   title: string;
   created_at: string;
   updated_at: string;
@@ -49,10 +65,11 @@ export type StreamEvent =
   | { event: "text"; data: { text: string } }
   | { event: "tool"; data: { name: string; title: string } }
   | { event: "link"; data: AssistantLink }
+  | { event: "proposal"; data: Proposal }
   | { event: "done"; data: { message_id: string } }
   | { event: "error"; data: { message: string } };
 
-const eventNames = new Set(["conversation", "text", "tool", "link", "done", "error"]);
+const eventNames = new Set(["conversation", "text", "tool", "link", "proposal", "done", "error"]);
 
 /**
  * Reads whole events from what's arrived of a stream of server-sent events, and what's left over: an event is ended
@@ -104,6 +121,7 @@ export type ChatAction =
   | { type: "sent"; text: string; at: string }
   | { type: "event"; event: StreamEvent }
   | { type: "failed"; message: string }
+  | { type: "decided"; proposal: Proposal }
   | { type: "reset" };
 
 /** The id the reply's message has until the stream says its stored one. */
@@ -126,13 +144,28 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
         status: null,
         messages: [
           ...state.messages,
-          { id: `sent-${state.messages.length}`, role: "user", text: action.text, links: [], created_at: action.at },
+          {
+            id: `sent-${state.messages.length}`,
+            role: "user",
+            text: action.text,
+            links: [],
+            proposals: [],
+            created_at: action.at,
+          },
         ],
       };
     case "failed":
       return { ...withoutEmptyReply(state), pending: false, status: null, error: action.message };
     case "event":
       return onEvent(state, action.event);
+    case "decided":
+      return {
+        ...state,
+        messages: state.messages.map((m) => ({
+          ...m,
+          proposals: m.proposals.map((p) => (p.id === action.proposal.id ? action.proposal : p)),
+        })),
+      };
   }
 }
 
@@ -146,6 +179,8 @@ function onEvent(state: ChatState, e: StreamEvent): ChatState {
       return { ...state, status: e.data.title };
     case "link":
       return updateReply(state, (m) => ({ ...m, links: [...m.links, e.data] }));
+    case "proposal":
+      return updateReply(state, (m) => ({ ...m, proposals: [...m.proposals, e.data] }));
     case "done": {
       const next = updateReply(state, (m) => ({ ...m, id: e.data.message_id }));
       return { ...withoutEmptyReply(next), pending: false, status: null };
@@ -161,14 +196,21 @@ function updateReply(state: ChatState, fn: (m: ChatMessage) => ChatMessage): Cha
   if (last?.role === "assistant" && last.id === PENDING_REPLY) {
     return { ...state, messages: [...state.messages.slice(0, -1), fn(last)] };
   }
-  const reply: ChatMessage = { id: PENDING_REPLY, role: "assistant", text: "", links: [], created_at: "" };
+  const reply: ChatMessage = {
+    id: PENDING_REPLY,
+    role: "assistant",
+    text: "",
+    links: [],
+    proposals: [],
+    created_at: "",
+  };
   return { ...state, messages: [...state.messages, fn(reply)] };
 }
 
 /** The state without a reply that never said anything. */
 function withoutEmptyReply(state: ChatState): ChatState {
   const last = state.messages.at(-1);
-  if (last?.role === "assistant" && last.text === "" && last.links.length === 0) {
+  if (last?.role === "assistant" && last.text === "" && last.links.length === 0 && last.proposals.length === 0) {
     return { ...state, messages: state.messages.slice(0, -1) };
   }
   return state;

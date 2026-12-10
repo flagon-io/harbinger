@@ -8,6 +8,7 @@ import {
   linkHref,
   parseEvents,
   PENDING_REPLY,
+  type Proposal,
   sameOrigin,
   type StreamEvent,
 } from "./assistant.ts";
@@ -70,8 +71,26 @@ test("a reply is built as its stream comes, and finishes with its stored ID", ()
     role: "assistant",
     text: "Verify your domain.",
     links: [{ title: "Verified domains", scope: "workspace", path: "settings/domains" }],
+    proposals: [],
     created_at: "",
   });
+});
+
+test("a proposal is shown with the reply that made it, and its decision replaces it", () => {
+  const proposal: Proposal = {
+    id: "prop_1",
+    kind: "setup_plan",
+    summary: "Start with Field service.",
+    plan: { start: "bundles", bundles: ["field-service"], apps: [] },
+    status: "pending",
+  };
+  let s = chatReducer(emptyChat, { type: "sent", text: "Field service, please", at: "2026-12-10T10:00:00Z" });
+  s = chatReducer(s, { type: "event", event: { event: "proposal", data: proposal } });
+  s = chatReducer(s, { type: "event", event: { event: "done", data: { message_id: "msg_2" } } });
+  assert.equal(s.messages.length, 2, "a reply that only proposed is kept");
+  assert.deepEqual(s.messages[1]?.proposals, [proposal]);
+  s = chatReducer(s, { type: "decided", proposal: { ...proposal, status: "confirmed" } });
+  assert.equal(s.messages[1]?.proposals[0]?.status, "confirmed");
 });
 
 test("an error ends the reply, keeping the person's message, and drops a reply that said nothing", () => {
@@ -98,7 +117,7 @@ test("a conversation loads as it was, and resets to none", () => {
       title: "Hi",
       created_at: "",
       updated_at: "",
-      messages: [{ id: "msg_1", role: "user", text: "Hi", links: [], created_at: "" }],
+      messages: [{ id: "msg_1", role: "user", text: "Hi", links: [], proposals: [], created_at: "" }],
     },
   });
   assert.equal(loaded.conversationId, "conv_1");

@@ -33,8 +33,10 @@ func (s *Service) sendMessage(ctx context.Context, in *sendMessageInput) (*huma.
 		return nil, err
 	}
 	conversation := in.ConversationID.UUID()
+	var purpose string
 	err = s.inTenant(ctx, func(tx pgx.Tx) error {
-		_, err := store.New(tx).Conversation(ctx, store.ConversationParams{ID: conversation, UserID: a.user})
+		c, err := store.New(tx).Conversation(ctx, store.ConversationParams{ID: conversation, UserID: a.user})
+		purpose = c.Purpose
 		return err
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -60,7 +62,7 @@ func (s *Service) sendMessage(ctx context.Context, in *sendMessageInput) (*huma.
 		// come back: only the stream stops.
 		turnCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), turnTimeout)
 		defer cancel()
-		s.turn(turnCtx, a, conversation, out.send)
+		s.turn(turnCtx, a, conversation, purpose, out.send)
 	}}, nil
 }
 
@@ -102,7 +104,7 @@ type (
 
 // turn is the loop (docs/engineering/assistant.md#a-turn): ask the model with the conversation so far, store its
 // reply, run the tools it asks for and store their results, and ask again, until it answers or MaxSteps runs out.
-func (s *Service) turn(ctx context.Context, a asker, conversation uuid.UUID, send func(string, any)) {
+func (s *Service) turn(ctx context.Context, a asker, conversation uuid.UUID, purpose string, send func(string, any)) {
 	fail := func(msg string) { send("error", errorEvent{Message: msg}) }
 	for range MaxSteps {
 		history, err := s.history(ctx, a, conversation)
@@ -111,7 +113,7 @@ func (s *Service) turn(ctx context.Context, a asker, conversation uuid.UUID, sen
 			fail("Something went wrong on our side. Try again in a moment.")
 			return
 		}
-		reply, err := s.provider.Converse(ctx, Request{Instructions: instructions, Context: askerContext(a, time.Now()),
+		reply, err := s.provider.Converse(ctx, Request{Instructions: instructionsFor(purpose), Context: askerContext(a, time.Now()),
 			Messages: history, Tools: providerTools()}, func(text string) { send("text", textEvent{Text: text}) })
 		if err != nil {
 			if !errors.Is(err, ErrUnavailable) {
@@ -147,7 +149,7 @@ func (s *Service) turn(ctx context.Context, a asker, conversation uuid.UUID, sen
 		}
 		results := make([]Block, 0, len(calls))
 		for _, call := range calls {
-			results = append(results, Block{ToolResult: s.runTool(ctx, a, call, send)})
+			results = append(results, Block{ToolResult: s.runTool(ctx, a, conversation, call, send)})
 		}
 		if _, err := s.store(ctx, a, conversation, Message{Role: RoleUser, Blocks: results}, ""); err != nil {
 			slog.ErrorContext(ctx, "storing tools' results", "error", err.Error())
@@ -160,21 +162,22 @@ func (s *Service) turn(ctx context.Context, a asker, conversation uuid.UUID, sen
 
 // runTool runs one tool call as the person: its input checked against its schema first, and their role by the tool.
 // Whatever goes wrong goes back to the model as an error result, which it can tell the person about or try again.
-func (s *Service) runTool(ctx context.Context, a asker, call ToolCall, send func(string, any)) *ToolResult {
+func (s *Service) runTool(ctx context.Context, a asker, conversation uuid.UUID, tc ToolCall,
+	send func(string, any)) *ToolResult {
 	result := func(v any, isErr bool) *ToolResult {
 		raw, _ := json.Marshal(v)
-		return &ToolResult{CallID: call.ID, Content: string(raw), IsError: isErr}
+		return &ToolResult{CallID: tc.ID, Content: string(raw), IsError: isErr}
 	}
-	t, ok := findTool(call.Name)
+	t, ok := findTool(tc.Name)
 	if !ok {
-		return result(map[string]string{"error": "There's no tool called " + call.Name + "."}, true)
+		return result(map[string]string{"error": "There's no tool called " + tc.Name + "."}, true)
 	}
 	send("tool", toolEvent{Name: t.name, Title: t.title})
-	input, err := t.decode(call.Input)
+	input, err := t.decode(tc.Input)
 	if err != nil {
 		return result(map[string]string{"error": err.Error()}, true)
 	}
-	out, link, err := t.run(ctx, s, a, input)
+	out, show, err := t.run(ctx, s, call{asker: a, conversation: conversation, id: tc.ID}, input)
 	switch {
 	case errors.Is(err, errToolInput), errors.Is(err, errToolRole):
 		return result(map[string]string{"error": err.Error()}, true)
@@ -182,8 +185,11 @@ func (s *Service) runTool(ctx context.Context, a asker, call ToolCall, send func
 		slog.ErrorContext(ctx, "running the assistant's tool", "tool", t.name, "error", err.Error())
 		return result(map[string]string{"error": "It didn't work just now."}, true)
 	}
-	if link != nil {
-		send("link", link)
+	switch show := show.(type) {
+	case *Link:
+		send("link", show)
+	case *Proposal:
+		send("proposal", show)
 	}
 	return result(out, false)
 }
