@@ -43,6 +43,7 @@ var Official = Catalog{
 		{Slug: "employees", Tier: Foundation, Area: "people", Name: "Employees", Summary: "The people who work for the business: positions, managers and dates.", Status: Planned},
 		{Slug: "onboarding", Tier: Installable, Area: "people", Name: "Onboarding", Summary: "A new hire's first weeks, as a checklist.", Status: Planned},
 		{Slug: "time-off", Tier: Installable, Area: "people", Name: "Time off", Summary: "Requests, approvals and who's out this week.", Status: Planned},
+		{Slug: "recognition", Tier: Installable, Area: "people", Name: "Recognition", Summary: "Thanks for good work, points to spend, and milestones on the day.", Status: Planned},
 		{Slug: "expenses", Tier: Installable, Area: "finance", Name: "Expenses", Summary: "Receipts in, approved, reimbursed.", Status: Planned},
 		{Slug: "billing", Tier: Installable, Area: "finance", Name: "Billing", Summary: "Subscriptions and recurring charges, on schedule.", Status: Planned},
 		{Slug: "financial-reporting", Tier: Installable, Area: "finance", Name: "Financial reporting", Summary: "Revenue, costs and margins, as they happen.", Status: Planned},

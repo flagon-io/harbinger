@@ -271,6 +271,14 @@
         "tier": "app"
       },
       {
+        "slug": "recognition",
+        "name": "Recognition",
+        "area": "people",
+        "summary": "Thanks for good work, points to spend, and milestones on the day.",
+        "status": "planned",
+        "tier": "app"
+      },
+      {
         "slug": "expenses",
         "name": "Expenses",
         "area": "finance",
