@@ -80,12 +80,24 @@ func TestInvitingAtAVerifiedDomain(t *testing.T) {
 		t.Errorf("Acme, to a subdomain of its verified domain: %d emails of 7 sent", got)
 	}
 
-	// Its record gone, Globex proves the domain and takes it over: Acme's owner is told.
+	// Alice sends Acme's notifications to another of her addresses: word of its domain is security mail, which
+	// follows no route.
+	work := a.verifiedAddress(ps["Alice"], "alice-acme-work")
+	if rec := a.do(ps["Alice"].Token, http.MethodPut, "/users/me/notification-settings/workspaces/"+acme.ID.String(),
+		`{"email_id":"`+work.ID.String()+`"}`); rec.Code != http.StatusOK {
+		t.Fatalf("routing Acme's notifications: %d %s", rec.Code, rec.Body)
+	}
+	routed, primary := len(a.inbox.to(work.Email)), len(a.inbox.to(ps["Alice"].Email))
+
+	// Its record gone, Globex proves the domain and takes it over: Acme's owner is told, at her primary address.
 	delete(records, "_harbinger-challenge."+domain)
 	verify(ps["Bob"], globex)
-	sent := a.inbox.to(ps["Alice"].Email)
+	sent := a.inbox.to(ps["Alice"].Email)[primary:]
 	if len(sent) != 1 || !strings.Contains(sent[0].Subject, domain+" is no longer verified for Acme") ||
 		!strings.Contains(sent[0].Text, "/"+acme.Slug+"/settings/domains") {
 		t.Errorf("Acme's owner, told of losing it: %+v", sent)
+	}
+	if got := a.inbox.to(work.Email); len(got) != routed {
+		t.Errorf("Acme's owner's routed address got word of the domain: %+v", got[routed:])
 	}
 }

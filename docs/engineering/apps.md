@@ -354,6 +354,23 @@ calls to run consent are ordinary Huma operations, under every house rule:
 | `POST /authorization-requests`                                    | `auth.SessionOnly()` | Validates an authorization request and keeps it, and returns what consent shows.                   |
 | `POST /authorization-requests/{authorizationRequestId}/decisions` | `auth.SessionOnly()` | Approves (with the workspaces and scopes chosen) or denies, and returns where to send the browser. |
 
+Their shape follows from consent being the product's page, with the API deciding what's granted:
+
+- **Where to go, never a redirect.** Both answer `redirect_to` in their JSON, and the page sends the browser there
+  itself: the product's `form-action 'self'` blocks a form's redirect to the client's origin.
+- **The page reads the request; the API judges it.** The product refuses only a request it can't read (no
+  `client_id` or no `redirect_uri`, a parameter sent twice, one past the operation's `maxLength`, whose limits
+  `web/app/lib/authorize.ts` keeps the same), on the page, since there's no client to answer yet. Everything else goes
+  to the API as the client sent it.
+- **Scopes by name.** The request's answer names each scope asked for, with whether the grant holds it (`granted`).
+  The page describes each from the catalog (`GET /scopes`), with its level, so one catalog describes a scope on every
+  screen that shows one.
+- **What to show is the page's; what's granted is the API's.** The answer carries what decides the screen: `granted`
+  on each scope, the client's `verified` and `source`, and the grant's workspaces. The product picks the step (a new
+  grant, asking for more, or continuing) and skips the screen for a verified, registered client whose grant covers
+  the request (`web/app/lib/consent.ts`). A skipped screen still posts a decision, which the API checks and records
+  as it does any other: the page can leave out a screen, never a rule.
+
 Metadata (`/.well-known/oauth-authorization-server`), in phase 1:
 
 ```json

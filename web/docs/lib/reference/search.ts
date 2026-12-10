@@ -1,4 +1,4 @@
-import type { Group, Method } from "./operations.ts";
+import { type Group, type Method, methods } from "./operations.ts";
 
 export interface OperationResult {
   id: string;
@@ -13,17 +13,37 @@ export interface OperationResult {
   path?: string;
 }
 
+/**
+ * Whether a path is an operation's whole path: every segment the same, a parameter's ({workspaceId}) standing for any
+ * one, so /workspaces is POST /workspaces's path and never /workspaces/{workspaceId}'s.
+ */
+export function pathMatches(template: string, path: string): boolean {
+  const segments = (p: string) =>
+    p
+      .toLowerCase()
+      .replace(/(.)\/+$/, "$1")
+      .split("/");
+  const want = segments(template);
+  const got = segments(path);
+  return want.length === got.length && want.every((s, i) => s === got[i] || (/^\{[^}]+\}$/.test(s) && got[i] !== ""));
+}
+
 // The reference's part of the site's search: each group, and each operation, whose words hold every word of the
-// query, by its name, method and path, and what it does. Names that match come first.
+// query, by its name, method and path, and what it does. A method in the query is the operation's method, and a path
+// its whole path (pathMatches), never words found elsewhere: POST /workspaces finds the one operation. Names that
+// match come first.
 export function searchReference(groups: Group[], query: string, limit = 8): OperationResult[] {
-  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
-  if (words.length === 0) return [];
+  const all = query.toLowerCase().split(/\s+/).filter(Boolean);
+  if (all.length === 0) return [];
+  const method = all.find((w): w is Method => (methods as readonly string[]).includes(w));
+  const path = all.find((w) => w.startsWith("/"));
+  const words = all.filter((w) => w !== method && w !== path);
   const scored: { score: number; result: OperationResult }[] = [];
   const matches = (text: string) => words.every((w) => text.includes(w));
   for (const group of groups) {
     const url = `/api/reference/${group.slug}`;
     const groupName = group.name.toLowerCase();
-    if (matches(`${groupName} ${group.description ?? ""}`.toLowerCase())) {
+    if (!method && !path && matches(`${groupName} ${group.description ?? ""}`.toLowerCase())) {
       scored.push({
         score: matches(groupName) ? 2 : 0,
         result: {
@@ -37,6 +57,7 @@ export function searchReference(groups: Group[], query: string, limit = 8): Oper
       });
     }
     for (const op of group.operations) {
+      if ((method && op.method !== method) || (path && !pathMatches(op.path, path))) continue;
       const name = op.summary.toLowerCase();
       const text = `${name} ${op.method} ${op.path} ${op.id} ${groupName} ${op.description ?? ""}`.toLowerCase();
       if (!matches(text)) continue;

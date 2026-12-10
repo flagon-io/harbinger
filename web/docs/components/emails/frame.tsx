@@ -136,9 +136,11 @@ export function EmailFrameView({
   );
 }
 
+// One of a group's choices, the one pressed filled with the primary color, as the pricing estimator's presets are:
+// secondary beside outline is too close to tell apart in the dark theme.
 function Choice({ pressed, onClick, children }: { pressed: boolean; onClick: () => void; children: ReactNode }) {
   return (
-    <Button variant={pressed ? "secondary" : "outline"} size="sm" aria-pressed={pressed} onClick={onClick}>
+    <Button variant={pressed ? "default" : "outline"} size="sm" aria-pressed={pressed} onClick={onClick}>
       {children}
     </Button>
   );

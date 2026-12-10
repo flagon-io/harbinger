@@ -740,9 +740,9 @@ and handlers unchanged.
   must and no more. **Exporting an account** stays a synchronous gathering through each service's client while it's
   small; once one service's part can be large, it becomes a job in identity that gathers each part a page at a time,
   writes the file to the private bucket, and emails its link through the outbox, the link's expiry as its `NotAfter`.
-- **Verified domains are checked again** by a job in tenants, each domain on its own schedule, with jitter. A record
-  gone for a while records `workspace.domain.unverification_scheduled` and enqueues the owners' notice; still gone when
-  it falls due, `workspace.domain.unverified` ([checking again](single-sign-on.md#checking-again)).
+- **Verified domains are checked again** by a job in tenants, each domain on its own schedule, with jitter. The first
+  check that doesn't find a record records `workspace.domain.check_failed` and enqueues the owners' notice; still gone
+  72 hours and 4 checks later, `workspace.domain.unverified` ([checking again](single-sign-on.md#checking-again)).
 - **Email to a person** is an outbox side effect: the service enqueues `identity.message` in its change's transaction,
   and its handler calls identity's `POST /messages` with the message's ID as `Idempotency-Key`. Identity claims the key
   and enqueues `mail.send` in its own outbox in one transaction, answering 202; its handler sends through the mail

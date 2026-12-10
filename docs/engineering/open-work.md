@@ -419,39 +419,7 @@ the workspace's name from tenants' roster, after the departure commits.
 
 **Waits on:** nothing.
 
-### The dev-mode error in the root layout
-
-In `make dev`, Next.js reports an error from the root layout's metadata (`generateMetadata` and `connection()`). It
-doesn't appear in production builds. Find out whether it's our code or Next's dev server, and fix it or write down
-why it's harmless.
-
-### The consent API's notes
-
-The work that built the consent page (#52 to #55) left notes on the consent API's shape that weren't written down
-anywhere durable. Reread those pull requests' descriptions, and either change the API or record why it stays as it
-is.
-
-### The API reference matches operations loosely
-
-On the docs site's API reference, a link or search for one operation, such as `post /workspaces`, also matches
-others on the same path, such as `delete /workspaces/{workspaceId}`. Matching should take the method and the whole
-path into account.
-
 ## Design
-
-### Pages that scroll sideways on a phone
-
-At 375 px, these pages are wider than the screen:
-
-- `/brand/typography` is 536 px wide;
-- the carousel page in the design system is 396 px wide.
-
-Inline code wraps, so it isn't the cause. Look for the widest element on each page.
-
-### The email preview's theme toggle
-
-On the design system's Emails page, with the site in dark mode, the preview's Light and Dark buttons don't show which
-one is pressed. The toggle's pressed state needs a visible difference in both themes.
 
 ### The marketing site in the new brand
 

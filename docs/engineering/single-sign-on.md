@@ -104,6 +104,11 @@ Both thresholds, so neither a burst of checks nor one long gap unverifies a doma
 days, seen gone at least four times. Its owners have those three days to publish it again; verifying it again starts
 over.
 
+The owners' emails, the first missed check's and losing the domain (by checks or a takeover), are security mail: a
+verified domain decides who joins the workspace and signs in to it. Tenants sends them through identity
+(`POST /messages`, category `security`, naming the workspace), so they always go, to each owner's primary address,
+whatever they've turned off or routed elsewhere, as word of the workspace's access tokens and recovery codes does.
+
 ## Single sign-on
 
 A workspace connects its identity provider by OpenID Connect; people at its verified domains sign in through it; and
