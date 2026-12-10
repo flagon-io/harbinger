@@ -466,16 +466,6 @@ A large or regulated tenant can then have a database of its own, and tenants can
   made by its own migration: the claim must be in the write's transaction, and a service's writes are in its own
   schema, wherever it runs. Where the writes are a tenant's, so are the keys' rows, under row-level security
   (`services/example`); where they belong to no tenant yet (a sign-up, a new workspace), they have no `tenant_id`.
-- **Client IDs.** A client that works offline makes what it creates before the API hears of it, so it names the ID
-  itself: a POST that creates a workspace's record takes an optional `id`, a TypeID of the record's type over a
-  UUIDv7 the client made (any other is 422). The ID is unique in its workspace, never across them (the table's primary
-  key leads with `tenant_id`), so another workspace holding the same one is never a conflict, and never told. Sent
-  again, the same `id` is a retry, however long after: 200 with the record as it is, never a second one, and never
-  its secret again where it has one. An import creates through the same writes, keeping each row's ID where the
-  workspace hasn't one already ([import and export](import-and-export.md)). Teams and webhooks take one today.
-- **Versions.** A workspace's record has a `version`, 1 as it's made and one more with each change, in its responses
-  and its export, so a client that changed it offline can tell whether it's still the record it read. `If-Match` on
-  the version comes with the first resource more than one person changes at once.
 - **Lists.** Paginated by cursor ([`internal/httpapi/pagination.go`](../../internal/httpapi/pagination.go)): `limit` (25
   by default, 100 at most, past which is 422, never a silent clamp) and an opaque `cursor`, the body the bare array,
   and the next page's URL in `Link` (`rel="next"`), absent on the last. A cursor holds the last item's sort key, so
@@ -492,7 +482,10 @@ without going through every operation again.
 1. **The client may make the ID.** A create takes an optional `id`, a TypeID of the record's own type whose UUID is
    version 7; a wrong prefix or another version is 422. A create naming an ID that exists answers the record as it is
    (200, no change) when the body is the same, and 409 when it isn't. A record made offline keeps that ID for good, so
-   records that refer to it need nothing rewritten.
+   records that refer to it need nothing rewritten. An ID is unique in its workspace, never across them (the table's
+   primary key leads with `tenant_id`), so another workspace holding the same one is never a conflict, and never
+   told; a record with a secret never shows it again on the retry. An import creates through the same writes, keeping
+   each row's ID ([import and export](import-and-export.md)).
 2. **Every write takes an `Idempotency-Key`** ([retries](#requests)), not only creates.
 3. **Every record has a `version`**, an integer from 1 bumped by each change in its transaction, in every response
    and as its `ETag`. A write may send `If-Match` with it, and is 412 if the record has changed since. A `PATCH` is a
@@ -531,6 +524,10 @@ without going through every operation again.
 Each one an operation's document can show (an `id` on creates, `Idempotency-Key` on writes, `version` and `If-Match`
 on records, a changes feed per object) becomes a house rule in the test over the OpenAPI document
 ([operations](#requests)) with the first operation that needs it.
+
+Built so far: teams and webhooks take a client's `id` (1) and have a `version` (3), in their responses and in a
+workspace's export; `If-Match`, the version as `ETag`, changes feeds and batches come with the first record more than
+one person changes.
 
 ### Integration platforms
 

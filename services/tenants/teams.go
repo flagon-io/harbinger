@@ -57,7 +57,8 @@ func (s *Service) registerTeams(api huma.API, tags []string) {
 			"its address in the workspace, is made from its name unless one is given, and is unique in the " +
 			"workspace: 422 if another team has it. `Location` is its path. Send an `Idempotency-Key` to retry " +
 			"safely, or name its `id` (a UUIDv7's), as a client that works offline does: the same `id` again " +
-			"answers the team as it is, with 200, and a team made twice is never two.",
+			"answers the team as it is, with 200, when the body is the same too, and 409 when it isn't: a team made " +
+			"twice is never two.",
 	}), s.createTeam)
 	huma.Register(api, huma.Operation{
 		OperationID: "get-workspace-team", Security: auth.User(scope.TeamsRead),
@@ -165,7 +166,7 @@ type listTeamsOutput struct {
 type createTeamInput struct {
 	httpapi.InWorkspace
 	Body struct {
-		ID          *typeid.TeamID `json:"id,omitempty" required:"false" doc:"Its ID, made by the client (a UUIDv7's), for a client that creates while offline; a new one when not given. One the workspace's teams already have is a retry: the team is answered as it is, with 200." example:"team_01kc54x3swfmn9p7jcbnq7z2mv"`
+		ID          *typeid.TeamID `json:"id,omitempty" required:"false" doc:"Its ID, made by the client (a UUIDv7's), for a client that creates while offline; a new one when not given. One the workspace's teams already have is a retry: the team is answered as it is, with 200, when the body is the same, and 409 when it isn't." example:"team_01kc54x3swfmn9p7jcbnq7z2mv"`
 		Name        string         `json:"name" minLength:"1" maxLength:"100" doc:"Its name, 1 to 100 characters." example:"Design"`
 		Slug        string         `json:"slug,omitempty" required:"false" minLength:"1" maxLength:"100" pattern:"^[a-z0-9]+(-[a-z0-9]+)*$" patternDescription:"lowercase letters and digits, in words joined by single hyphens" doc:"Its address in the workspace, 1 to 100 characters; made from its name when not given." example:"design"`
 		Description string         `json:"description,omitempty" required:"false" maxLength:"500" doc:"What it's for, up to 500 characters." example:"Everyone who draws the product."`
@@ -342,10 +343,15 @@ func (s *Service) createTeam(ctx context.Context, in *createTeamInput) (*created
 	})
 	location := "/workspaces/" + typeid.WorkspaceID(m.Workspace).String() + "/teams/"
 	if isTeamIDTaken(err) {
-		// The client's retry of a create that was made: the team, as it is now.
+		// The client's retry of a create that was made: the team, as it is, when it's the team this would make.
 		out, err := s.getTeam(ctx, &TeamPath{InWorkspace: in.InWorkspace, TeamID: *in.Body.ID})
 		if err != nil {
 			return nil, err
+		}
+		if b := out.Body; b.Name != params.Name || b.Slug != params.Slug || !equalStrings(b.Description,
+			params.Description) {
+			return nil, huma.Error409Conflict("The workspace has a team with this ID, and it isn't the one this " +
+				"would make: change it with PATCH, or create this one with another ID.")
 		}
 		return &createdTeamOutput{Status: http.StatusOK, Location: location + in.Body.ID.String(), Body: out.Body}, nil
 	}

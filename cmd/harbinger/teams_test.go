@@ -290,7 +290,7 @@ func TestCreatingATeamTwiceWithAKeyMakesOne(t *testing.T) {
 }
 
 // A client that works offline names the team it creates: sent again, the same ID is the same team, answered as it is
-// with 200, never a second. The ID is the workspace's own: another workspace may make a team with it, unaware of the
+// with 200 when its body is the same too, and 409 when it isn't; never a second. The ID is the workspace's own: another workspace may make a team with it, unaware of the
 // first. An ID that isn't a UUIDv7's, or a team's, is refused. Each change is the team's next version.
 func TestCreatingATeamWithItsIDMakesOne(t *testing.T) {
 	t.Parallel()
@@ -306,8 +306,11 @@ func TestCreatingATeamWithItsIDMakesOne(t *testing.T) {
 	if made.ID != id || made.Version != 1 {
 		t.Fatalf("made: %+v, want %s at version 1", made, id)
 	}
-	rec := a.do(ps["Alice"].Token, http.MethodPost, "/workspaces/"+acme.ID.String()+"/teams",
-		`{"id":"`+id.String()+`","name":"Design, again"}`)
+	if rec := a.do(ps["Alice"].Token, http.MethodPost, "/workspaces/"+acme.ID.String()+"/teams",
+		`{"id":"`+id.String()+`","name":"Design, again"}`); rec.Code != http.StatusConflict {
+		t.Errorf("sent again, changed: %d %s, want 409", rec.Code, rec.Body)
+	}
+	rec := a.do(ps["Alice"].Token, http.MethodPost, "/workspaces/"+acme.ID.String()+"/teams", body)
 	var again tenants.Team
 	decodeJSON(t, rec, &again)
 	if rec.Code != http.StatusOK || again.ID != id || again.Name != "Design" ||

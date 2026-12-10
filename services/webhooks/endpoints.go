@@ -53,7 +53,8 @@ func (s *Service) registerEndpoints(api huma.API) {
 			"`whsec_` and the key in base64: check each delivery's `webhook-signature` with it. A workspace may " +
 			"have 20 webhooks. Send an `Idempotency-Key` to retry safely: a retry gets the first answer again, " +
 			"without `secret`, which is never shown twice. Or name its `id` (a UUIDv7's), as a client that works " +
-			"offline does: the same `id` again answers the webhook as it is, with 200 and without `secret`, and a " +
+			"offline does: the same `id` again answers the webhook as it is, with 200 and without `secret`, when " +
+			"the body is the same too, and 409 when it isn't: a " +
 			"webhook added twice is never two.",
 	}, idempotency.WithoutField("secret")), s.createEndpoint)
 	huma.Register(api, huma.Operation{
@@ -157,7 +158,7 @@ type listEndpointsOutput struct {
 type createEndpointInput struct {
 	httpapi.InWorkspace
 	Body struct {
-		ID          *typeid.WebhookID `json:"id,omitempty" required:"false" doc:"Its ID, made by the client (a UUIDv7's), for a client that adds while offline; a new one when not given. One the workspace's webhooks already have is a retry: the webhook is answered as it is, with 200 and without its secret." example:"webhook_01kc54x3swfmn9p7jcbnq7z2mv"`
+		ID          *typeid.WebhookID `json:"id,omitempty" required:"false" doc:"Its ID, made by the client (a UUIDv7's), for a client that adds while offline; a new one when not given. One the workspace's webhooks already have is a retry: the webhook is answered as it is, with 200 and without its secret, when the body is the same, and 409 when it isn't." example:"webhook_01kc54x3swfmn9p7jcbnq7z2mv"`
 		URL         string            `json:"url" minLength:"9" maxLength:"2048" doc:"Where to send its deliveries: an https URL on port 443, its host on the public internet." example:"https://hooks.example.com/harbinger"`
 		Description string            `json:"description,omitempty" required:"false" maxLength:"200" doc:"What it's for, up to 200 characters." example:"Order sync"`
 		Active      *bool             `json:"active,omitempty" required:"false" doc:"Whether it's sent anything: true unless it says." example:"true"`
@@ -344,6 +345,11 @@ func (s *Service) createEndpoint(ctx context.Context, in *createEndpointInput) (
 		if err != nil {
 			return nil, err
 		}
+		if e.Url != params.Url || e.Description != params.Description || e.Active != params.Active ||
+			!sameTypes(e.EventTypes, params.EventTypes) {
+			return nil, huma.Error409Conflict("The workspace has a webhook with this ID, and it isn't the one " +
+				"this would add: change it with PATCH, or add this one with another ID.")
+		}
 		out := &createdEndpointOutput{Status: http.StatusOK, Location: webhookPath(m.Workspace, e.ID),
 			CacheControl: "no-store"}
 		out.Body.Webhook = toWebhook(e, secrets)
@@ -388,6 +394,11 @@ func (s *Service) addEndpoint(ctx context.Context, tx pgx.Tx, q *store.Queries, 
 	}
 	return e, sec, secret, securitylog.ForWorkspace(ctx, tx, workspace, securitylog.Event{
 		Action: securitylog.WebhookCreated, User: actor, Subjects: map[string]uuid.UUID{"webhook_id": e.ID}})
+}
+
+// sameTypes says whether a and b name the same event types, in whatever order.
+func sameTypes(a, b []string) bool {
+	return slices.Equal(slices.Sorted(slices.Values(a)), slices.Sorted(slices.Values(b)))
 }
 
 // isEndpointIDTaken says whether err is a webhook added with an ID the workspace's webhooks already have.

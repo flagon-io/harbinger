@@ -122,7 +122,7 @@ workspace, then matches a natural key, before it creates anything: a team by its
 restored archive updates the objects it finds instead of duplicating them.
 
 An importer creates through the same writes the API's creates use, as a client that works offline does
-([client IDs](architecture.md#requests)): each row it creates keeps its ID from the archive, since an ID is unique only in
+([offline-ready writes](architecture.md#offline-ready-writes)): each row it creates keeps its ID from the archive, since an ID is unique only in
 its workspace, so links to it from outside still find it. An export holds each record's `version`, and an import
 makes it afresh: the workspace's records count their own changes.
 

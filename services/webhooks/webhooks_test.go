@@ -723,6 +723,10 @@ func TestCreateWithItsID(t *testing.T) {
 	if rec.Code != http.StatusOK || again.ID != id || again.Secret != "" || again.SecretHint != made.SecretHint {
 		t.Errorf("sent again: %d %s, want 200 and the webhook as it is, without its secret", rec.Code, rec.Body)
 	}
+	if rec := a.do(acme, auth.RoleAdmin, http.MethodPost, "/webhooks", `{"id":"`+id.String()+
+		`","url":"https://hooks.example.com/elsewhere","active":false}`); rec.Code != http.StatusConflict {
+		t.Errorf("sent again, changed: %d %s, want 409", rec.Code, rec.Body)
+	}
 	var list []webhooks.Webhook
 	decode(t, a.do(acme, auth.RoleAdmin, http.MethodGet, "/webhooks", ""), &list)
 	if len(list) != 1 {
