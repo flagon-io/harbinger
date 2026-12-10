@@ -234,6 +234,9 @@ var (
 	// (/workspaces/{workspaceId}/ai-policy) and its one setup plan (/workspaces/{workspaceId}/setup-plan), and the
 	// operators' console's own operations (/operator/people), which are its namespace, not a collection.
 	singletons = []string{"me", "current", "password", "sso-connection", "ai-policy", "setup-plan", "operator"}
+	// files are the path segments naming a file a GET answers with in a format of its own, by its format's extension,
+	// last in their paths: a jurisdiction's application records as CSV (/application-records/report.csv).
+	files = []string{"report.csv"}
 )
 
 // checkPath: plural kebab-case nouns, and placeholders in camelCase, the resource's name plus Id ({noteId}).
@@ -244,6 +247,10 @@ func checkPath(t *testing.T, path string) {
 	}
 	for seg := range strings.SplitSeq(strings.TrimPrefix(path, "/"), "/") {
 		switch {
+		case slices.Contains(files, seg):
+			if !strings.HasSuffix(path, "/"+seg) {
+				t.Errorf("%s: file %q is last in its path", path, seg)
+			}
 		case strings.HasPrefix(seg, "{"):
 			if !placeholder.MatchString(seg) {
 				t.Errorf("%s: placeholder %s isn't the resource's name plus Id, in camelCase ({noteId})", path, seg)
