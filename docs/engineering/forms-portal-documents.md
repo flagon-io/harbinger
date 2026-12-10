@@ -1,6 +1,6 @@
 ---
 title: Forms, the portal and documents
-description:
+description: >-
   How a workspace faces people outside it: public forms that make records through their owners' operations, the portal
   its customers sign in to once, documents made from templates, and Harbinger's own electronic signatures.
 kind: explanation
