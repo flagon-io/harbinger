@@ -228,6 +228,11 @@ func TestWorkspaceImport(t *testing.T) {
 	}
 	expect("tenants", "teams", 1, 0, 0, 0)
 	expect("tenants", "team_members", 1, 0, 0, 1)
+	// A team keeps its ID, as a client that names what it creates does: an ID is its workspace's own.
+	decodeJSON(t, a.do(alice, http.MethodGet, initechPath+"/teams", ""), &teams)
+	if len(teams) != 1 || teams[0].ID != design.ID {
+		t.Errorf("Initech's teams: %+v, want Acme's Design, by its ID", teams)
+	}
 	again := a.exportArchive(alice, initech)
 	for _, kind := range [][2]string{{"tenants", "teams"}, {"webhooks", "webhooks"}} {
 		was, now := rows(t, archive, kind[0], kind[1]), rows(t, again, kind[0], kind[1])

@@ -7,6 +7,8 @@ import (
 	"uuid"
 
 	"github.com/danielgtaylor/huma/v2"
+
+	"github.com/flagon-io/harbinger/internal/typeid"
 )
 
 // What every service's offline-ready writes share (docs/engineering/architecture.md#offline-ready-writes), until
@@ -14,7 +16,7 @@ import (
 
 // CheckClientID refuses an ID a client made for a create unless its UUID is version 7, naming field.
 func CheckClientID(u uuid.UUID, field string) error {
-	if u[6]>>4 != 7 {
+	if !typeid.IsV7(u) {
 		return Invalid(field, "must be a UUIDv7 TypeID")
 	}
 	return nil

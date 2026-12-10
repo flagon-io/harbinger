@@ -117,9 +117,14 @@ Each part keeps an **import ledger** in its own schema (`export.LedgerMigrations
 
 An import's progress (the kind and the row) is written in the same transaction as each page's results. A phase run
 again, because its machine stopped or a part failed, picks up at the page where it stopped. Anything it sends twice is
-answered from the ledger. Where a row has no record of its own, an importer matches a natural key before it creates
-anything: a team by its slug, a webhook by its URL. A restored archive updates the objects it finds instead of
-duplicating them.
+answered from the ledger. Where a row has no record of its own, an importer looks for the row's own ID in the
+workspace, then matches a natural key, before it creates anything: a team by its slug, a webhook by its URL. A
+restored archive updates the objects it finds instead of duplicating them.
+
+An importer creates through the same writes the API's creates use, as a client that works offline does
+([offline-ready writes](architecture.md#offline-ready-writes)): each row it creates keeps its ID from the archive, since an ID is unique only in
+its workspace, so links to it from outside still find it. An export holds each record's `version`, and an import
+makes it afresh: the workspace's records count their own changes.
 
 ### What comes through today
 
@@ -134,7 +139,11 @@ duplicating them.
 | `webhooks` | `deliveries`, `attempts`                                     | No       | A record of what the old workspace sent.                                                      |
 | `apps`     | `installations`, `registered_apps`                           | No       | An import never grants an app access, and an app's credentials are never exported.            |
 | `billing`  | `accounts`, `usage`                                          | No       | Billing belongs to the workspace that pays.                                                   |
+| `ai`       | `policies`                                                   | Yes      | Whether the assistant is on, set by the owner who imports.                                    |
 | `platform` | `security_log`                                               | No       | A workspace's own record. The import is recorded in the new workspace's log.                  |
+
+The assistant's conversations aren't in a workspace's export: each is private to the person who had it, and the
+workspace's owners never read them ([the assistant](assistant.md#conversations)).
 
 A new kind becomes importable by giving it an `Importer` (`Source`, `Apply`, `Revert`) and mounting it with
 `export.MountImports`. Apply answers a dry run by the same checks it applies, and writes nothing. It refuses a row with

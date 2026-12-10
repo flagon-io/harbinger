@@ -10,8 +10,10 @@ SELECT pg_advisory_xact_lock(hashtextextended('webhooks.endpoints:' || current_s
 SELECT count(*) FROM webhooks.endpoints;
 
 -- name: CreateEndpoint :one
-INSERT INTO webhooks.endpoints (url, description, active, event_types, created_by)
-VALUES (@url, @description, @active, @event_types, @created_by)
+-- With the ID given, or a new one: a client may name what it creates.
+INSERT INTO webhooks.endpoints (id, url, description, active, event_types, created_by, create_digest)
+VALUES (coalesce(sqlc.narg(id)::uuid, uuidv7()), @url, @description, @active, @event_types, @created_by,
+  @create_digest)
 RETURNING *;
 
 -- name: ListEndpoints :many
@@ -29,17 +31,22 @@ SELECT * FROM webhooks.endpoints WHERE id = @id;
 SELECT * FROM webhooks.endpoints WHERE url = @url ORDER BY id LIMIT 1;
 
 -- name: UpdateEndpoint :one
+-- Each change is the webhook's next version; given the version expected (If-Match), only a webhook still at it
+-- changes, and none comes back otherwise.
 UPDATE webhooks.endpoints
 SET url = coalesce(sqlc.narg(url), url),
     description = coalesce(sqlc.narg(description), description),
     active = coalesce(sqlc.narg(active), active),
     event_types = coalesce(sqlc.narg(event_types)::text[], event_types),
+    version = version + 1,
     updated_at = now()
-WHERE id = @id
+WHERE id = @id AND (sqlc.narg(expected)::integer IS NULL OR version = sqlc.narg(expected)::integer)
 RETURNING *;
 
 -- name: DeleteEndpoint :execrows
-DELETE FROM webhooks.endpoints WHERE id = @id;
+-- Given the version expected (If-Match), only a webhook still at it.
+DELETE FROM webhooks.endpoints WHERE id = @id
+  AND (sqlc.narg(expected)::integer IS NULL OR version = sqlc.narg(expected)::integer);
 
 -- name: CreateSecret :one
 -- A new signing secret, sealed, its ID given: it's sealed with the ID as associated data.
@@ -151,7 +158,7 @@ WHERE id = @id;
 -- a keyset its indexes keep, in the transaction's workspace. Never a secret, nor the headers each attempt sent.
 
 -- name: ExportEndpoints :many
-SELECT id, url, description, active, event_types, created_by, created_at, updated_at FROM webhooks.endpoints
+SELECT id, url, description, active, event_types, created_by, created_at, updated_at, version FROM webhooks.endpoints
 WHERE tenant_id = current_setting('app.tenant_id')::uuid
   AND (sqlc.narg(after)::uuid IS NULL OR id > sqlc.narg(after)::uuid)
 ORDER BY id

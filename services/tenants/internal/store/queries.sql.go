@@ -148,7 +148,7 @@ type AddMemberParams struct {
 	Role   string
 }
 
-// Into the transaction's workspace.
+// Into the transaction's workspace, with the ID given, or a new one: a client may name what it creates.
 func (q *Queries) AddMember(ctx context.Context, arg AddMemberParams) error {
 	_, err := q.db.Exec(ctx, addMember, arg.UserID, arg.Role)
 	return err
@@ -584,19 +584,28 @@ func (q *Queries) CreateSSOConnection(ctx context.Context, arg CreateSSOConnecti
 }
 
 const createTeam = `-- name: CreateTeam :one
-INSERT INTO tenants.teams (slug, name, description) VALUES ($1, $2, $3)
-RETURNING id, tenant_id, slug, name, description, created_at
+INSERT INTO tenants.teams (id, slug, name, description, create_digest)
+VALUES (coalesce($1::uuid, uuidv7()), $2, $3, $4, $5)
+RETURNING id, tenant_id, slug, name, description, created_at, version, create_digest
 `
 
 type CreateTeamParams struct {
-	Slug        string
-	Name        string
-	Description *string
+	ID           *uuid.UUID
+	Slug         string
+	Name         string
+	Description  *string
+	CreateDigest []byte
 }
 
-// Into the transaction's workspace.
+// Into the transaction's workspace, with the ID given, or a new one: a client may name what it creates.
 func (q *Queries) CreateTeam(ctx context.Context, arg CreateTeamParams) (TenantsTeam, error) {
-	row := q.db.QueryRow(ctx, createTeam, arg.Slug, arg.Name, arg.Description)
+	row := q.db.QueryRow(ctx, createTeam,
+		arg.ID,
+		arg.Slug,
+		arg.Name,
+		arg.Description,
+		arg.CreateDigest,
+	)
 	var i TenantsTeam
 	err := row.Scan(
 		&i.ID,
@@ -605,6 +614,8 @@ func (q *Queries) CreateTeam(ctx context.Context, arg CreateTeamParams) (Tenants
 		&i.Name,
 		&i.Description,
 		&i.CreatedAt,
+		&i.Version,
+		&i.CreateDigest,
 	)
 	return i, err
 }
@@ -832,11 +843,17 @@ func (q *Queries) DeleteSSOConnection(ctx context.Context) (int64, error) {
 
 const deleteTeam = `-- name: DeleteTeam :execrows
 DELETE FROM tenants.teams WHERE tenant_id = tenants.current_tenant() AND id = $1
+  AND ($2::integer IS NULL OR version = $2::integer)
 `
 
-// A team, and with it who was in it.
-func (q *Queries) DeleteTeam(ctx context.Context, id uuid.UUID) (int64, error) {
-	result, err := q.db.Exec(ctx, deleteTeam, id)
+type DeleteTeamParams struct {
+	ID       uuid.UUID
+	Expected *int32
+}
+
+// A team, and with it who was in it; given the version expected (If-Match), only a team still at it.
+func (q *Queries) DeleteTeam(ctx context.Context, arg DeleteTeamParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteTeam, arg.ID, arg.Expected)
 	if err != nil {
 		return 0, err
 	}
@@ -1416,7 +1433,7 @@ func (q *Queries) ExportTeamMembers(ctx context.Context, arg ExportTeamMembersPa
 }
 
 const exportTeams = `-- name: ExportTeams :many
-SELECT id, slug, name, description, created_at FROM tenants.teams
+SELECT id, slug, name, description, created_at, version FROM tenants.teams
 WHERE tenant_id = tenants.current_tenant() AND ($1::uuid IS NULL OR id > $1::uuid)
 ORDER BY id
 LIMIT $2
@@ -1433,6 +1450,7 @@ type ExportTeamsRow struct {
 	Name        string
 	Description *string
 	CreatedAt   time.Time
+	Version     int32
 }
 
 func (q *Queries) ExportTeams(ctx context.Context, arg ExportTeamsParams) ([]ExportTeamsRow, error) {
@@ -1450,6 +1468,7 @@ func (q *Queries) ExportTeams(ctx context.Context, arg ExportTeamsParams) ([]Exp
 			&i.Name,
 			&i.Description,
 			&i.CreatedAt,
+			&i.Version,
 		); err != nil {
 			return nil, err
 		}
@@ -3459,7 +3478,7 @@ func (q *Queries) TakeSSOAssertion(ctx context.Context, arg TakeSSOAssertionPara
 }
 
 const team = `-- name: Team :one
-SELECT t.id, t.slug, t.name, t.description, t.created_at,
+SELECT t.id, t.slug, t.name, t.description, t.created_at, t.version,
        (SELECT count(*) FROM tenants.team_members c
         WHERE c.tenant_id = t.tenant_id AND c.team_id = t.id)::bigint AS member_count,
        me.role AS caller_role
@@ -3479,6 +3498,7 @@ type TeamRow struct {
 	Name        string
 	Description *string
 	CreatedAt   time.Time
+	Version     int32
 	MemberCount int64
 	CallerRole  *string
 }
@@ -3493,10 +3513,24 @@ func (q *Queries) Team(ctx context.Context, arg TeamParams) (TeamRow, error) {
 		&i.Name,
 		&i.Description,
 		&i.CreatedAt,
+		&i.Version,
 		&i.MemberCount,
 		&i.CallerRole,
 	)
 	return i, err
+}
+
+const teamCreateDigest = `-- name: TeamCreateDigest :one
+SELECT create_digest FROM tenants.teams WHERE tenant_id = tenants.current_tenant() AND id = $1
+`
+
+// What a team of the transaction's workspace was made with, by its ID: to tell a create retried with its client-made
+// ID from another naming the same ID.
+func (q *Queries) TeamCreateDigest(ctx context.Context, id uuid.UUID) ([]byte, error) {
+	row := q.db.QueryRow(ctx, teamCreateDigest, id)
+	var create_digest []byte
+	err := row.Scan(&create_digest)
+	return create_digest, err
 }
 
 const teamMember = `-- name: TeamMember :one
@@ -3572,7 +3606,7 @@ func (q *Queries) TeamMembers(ctx context.Context, arg TeamMembersParams) ([]Tea
 }
 
 const teams = `-- name: Teams :many
-SELECT t.id, t.slug, t.name, t.description, t.created_at, lower(t.name)::text AS sort_name,
+SELECT t.id, t.slug, t.name, t.description, t.created_at, t.version, lower(t.name)::text AS sort_name,
        (SELECT count(*) FROM tenants.team_members c
         WHERE c.tenant_id = t.tenant_id AND c.team_id = t.id)::bigint AS member_count,
        me.role AS caller_role
@@ -3603,6 +3637,7 @@ type TeamsRow struct {
 	Name        string
 	Description *string
 	CreatedAt   time.Time
+	Version     int32
 	SortName    string
 	MemberCount int64
 	CallerRole  *string
@@ -3633,6 +3668,7 @@ func (q *Queries) Teams(ctx context.Context, arg TeamsParams) ([]TeamsRow, error
 			&i.Name,
 			&i.Description,
 			&i.CreatedAt,
+			&i.Version,
 			&i.SortName,
 			&i.MemberCount,
 			&i.CallerRole,
@@ -3892,9 +3928,11 @@ func (q *Queries) UpdateSSOConnection(ctx context.Context, arg UpdateSSOConnecti
 const updateTeam = `-- name: UpdateTeam :one
 UPDATE tenants.teams
 SET name = coalesce($1, name), slug = coalesce($2, slug),
-    description = CASE WHEN $3::boolean THEN $4 ELSE description END
+    description = CASE WHEN $3::boolean THEN $4 ELSE description END,
+    version = version + 1
 WHERE tenant_id = tenants.current_tenant() AND id = $5
-RETURNING id, tenant_id, slug, name, description, created_at
+  AND ($6::integer IS NULL OR version = $6::integer)
+RETURNING id, tenant_id, slug, name, description, created_at, version, create_digest
 `
 
 type UpdateTeamParams struct {
@@ -3903,10 +3941,12 @@ type UpdateTeamParams struct {
 	SetDescription bool
 	Description    *string
 	ID             uuid.UUID
+	Expected       *int32
 }
 
 // A team's new name, slug or description, each left as it is when not given; set_description says whether
-// description is given, null removing it.
+// description is given, null removing it. Each change is the team's next version; given the version expected (If-Match),
+// only a team still at it changes, and none comes back otherwise.
 func (q *Queries) UpdateTeam(ctx context.Context, arg UpdateTeamParams) (TenantsTeam, error) {
 	row := q.db.QueryRow(ctx, updateTeam,
 		arg.Name,
@@ -3914,6 +3954,7 @@ func (q *Queries) UpdateTeam(ctx context.Context, arg UpdateTeamParams) (Tenants
 		arg.SetDescription,
 		arg.Description,
 		arg.ID,
+		arg.Expected,
 	)
 	var i TenantsTeam
 	err := row.Scan(
@@ -3923,6 +3964,8 @@ func (q *Queries) UpdateTeam(ctx context.Context, arg UpdateTeamParams) (Tenants
 		&i.Name,
 		&i.Description,
 		&i.CreatedAt,
+		&i.Version,
+		&i.CreateDigest,
 	)
 	return i, err
 }

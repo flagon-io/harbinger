@@ -189,6 +189,10 @@ func Encode(prefix string, u uuid.UUID) string {
 	return b.String()
 }
 
+// IsV7 says whether id is a UUIDv7's, as every ID Harbinger makes is: an ID a client names for what it creates must
+// be one too, so its records keep the order they were made in.
+func IsV7[T ~[16]byte](id T) bool { return id[6]>>4 == 7 && id[8]>>6 == 2 }
+
 // Split reads any TypeID, of whatever type, into its prefix and UUID: the specification's parse.
 func Split(s string) (prefix string, u uuid.UUID, err error) {
 	suffix := s

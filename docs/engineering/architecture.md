@@ -482,7 +482,10 @@ without going through every operation again.
 1. **The client may make the ID.** A create takes an optional `id`, a TypeID of the record's own type whose UUID is
    version 7; a wrong prefix or another version is 422. A create naming an ID that exists answers the record as it is
    (200, no change) when the body is the same, and 409 when it isn't. A record made offline keeps that ID for good, so
-   records that refer to it need nothing rewritten.
+   records that refer to it need nothing rewritten. An ID is unique in its workspace, never across them (the table's
+   primary key leads with `tenant_id`), so another workspace holding the same one is never a conflict, and never
+   told; a record with a secret never shows it again on the retry. An import creates through the same writes, keeping
+   each row's ID ([import and export](import-and-export.md)).
 2. **Every write takes an `Idempotency-Key`** ([retries](#requests)), not only creates.
 3. **Every record has a `version`**, an integer from 1 bumped by each change in its transaction, in every response
    and as its `ETag`. A write may send `If-Match` with it, and is 412 if the record has changed since. A `PATCH` is a
@@ -521,6 +524,10 @@ without going through every operation again.
 Each one an operation's document can show (an `id` on creates, `Idempotency-Key` on writes, `version` and `If-Match`
 on records, a changes feed per object) becomes a house rule in the test over the OpenAPI document
 ([operations](#requests)) with the first operation that needs it.
+
+Built so far: contacts, customers and sales keep 1 to 4. Teams and webhooks keep 1 to 3: a client's `id`, and a
+`version` as their `ETag`, which `If-Match` checks; their deletes are still final, with no changes feed. Batches
+come with the phone app.
 
 ### Integration platforms
 

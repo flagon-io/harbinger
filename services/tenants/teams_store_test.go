@@ -89,7 +89,7 @@ func TestTeamsAreTheirWorkspaces(t *testing.T) {
 			pgx.ErrNoRows) {
 			t.Errorf("renaming Acme's team from Globex: %v, want no rows", err)
 		}
-		if n, err := q.DeleteTeam(t.Context(), design.ID); err != nil || n != 0 {
+		if n, err := q.DeleteTeam(t.Context(), store.DeleteTeamParams{ID: design.ID}); err != nil || n != 0 {
 			t.Errorf("deleting Acme's team from Globex: %d %v, want none", n, err)
 		}
 		return nil
