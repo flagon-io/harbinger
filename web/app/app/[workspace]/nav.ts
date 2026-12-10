@@ -44,7 +44,7 @@ export const workspaceGroups: readonly NavGroup<LucideIcon>[] = [
     id: "build",
     label: "Apps and API",
     entries: [
-      { id: "apps", label: "Apps", icon: AppWindowIcon },
+      { id: "apps", label: "Apps", icon: AppWindowIcon, to: { path: "apps" } },
       { id: "agents", label: "Agents and MCP", icon: BotIcon },
       { id: "webhooks", label: "Webhooks", icon: WebhookIcon },
     ],

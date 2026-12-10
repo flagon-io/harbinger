@@ -69,7 +69,11 @@ test("a loading state drawn from a client module covers only its own page", () =
 });
 
 // The facts a skeleton names (FactsSkeleton's terms) are the page's, in its order.
-for (const dir of ["(account)/settings/sessions/[sessionId]", "(account)/settings/tokens/[tokenId]"]) {
+for (const dir of [
+  "(account)/settings/applications/[authorizedAppId]",
+  "(account)/settings/sessions/[sessionId]",
+  "(account)/settings/tokens/[tokenId]",
+]) {
   test(`${dir}'s skeleton names the page's facts, in order`, () => {
     const terms = /terms=\{\[([^\]]+)\]\}/.exec(read(dir, "loading.tsx"))?.[1] ?? "";
     const named = [...terms.matchAll(/"([^"]+)"/g)].map((m) => m[1]);

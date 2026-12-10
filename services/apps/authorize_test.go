@@ -24,6 +24,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/mail"
 	"github.com/flagon-io/harbinger/internal/migrate"
 	"github.com/flagon-io/harbinger/internal/securitylog"
+	tenantsclient "github.com/flagon-io/harbinger/services/tenants/client"
 )
 
 const (
@@ -50,17 +51,27 @@ var testSites = config.Sites{App: "https://app.example.test", Docs: "https://doc
 
 func newConsent(t *testing.T) *consent {
 	t.Helper()
-	pool := databasetest.Open(t, migrate.Source{Schema: Name, FS: New(nil).Migrations()}, securitylog.Source())
-	mux := http.NewServeMux()
-	outsider, box, docs := uuid.NewV7(), &letters{}, newDocuments(t)
-	svc := New(pool).WithFetcher(docs).WithPublicURL(testAPI, testMCP, testSites).
-		WithPeople(directory{outsider: outsider}, box).WithLayout(mail.PreviewLayout)
-	svc.Register(httpapi.New(mux, testAPI, testSites))
-	svc.Routes(mux)
-	return &consent{t: t, pool: pool, mux: mux, svc: svc, outsider: outsider, docs: docs, letters: box}
+	outsider := uuid.NewV7()
+	c := newConsentWith(t, directory{outsider: outsider})
+	c.outsider = outsider
+	return c
 }
 
-// directory stands in for tenants: everyone belongs to every workspace but outsider.
+// newConsentWith is newConsent asking members, in tenants' place, who belongs where.
+func newConsentWith(t *testing.T, members Members) *consent {
+	t.Helper()
+	pool := databasetest.Open(t, migrate.Source{Schema: Name, FS: New(nil).Migrations()}, securitylog.Source())
+	mux := http.NewServeMux()
+	box, docs := &letters{}, newDocuments(t)
+	svc := New(pool).WithFetcher(docs).WithPublicURL(testAPI, testMCP, testSites).
+		WithPeople(members, box).WithLayout(mail.PreviewLayout)
+	svc.Register(httpapi.New(mux, testAPI, testSites))
+	svc.Routes(mux)
+	return &consent{t: t, pool: pool, mux: mux, svc: svc, docs: docs, letters: box}
+}
+
+// directory stands in for tenants: everyone belongs to every workspace but outsider, and no workspace lists its
+// members.
 type directory struct{ outsider uuid.UUID }
 
 func (d directory) Membership(_ context.Context, _, workspace uuid.UUID) (auth.Membership, error) {
@@ -68,6 +79,14 @@ func (d directory) Membership(_ context.Context, _, workspace uuid.UUID) (auth.M
 		return auth.Membership{}, auth.ErrNoWorkspace
 	}
 	return auth.Membership{Workspace: workspace, Role: auth.RoleMember}, nil
+}
+
+func (directory) Roster(context.Context, uuid.UUID) (tenantsclient.Roster, error) {
+	return tenantsclient.Roster{Name: "A workspace", Members: []uuid.UUID{}}, nil
+}
+
+func (directory) UserWorkspaces(context.Context, uuid.UUID) ([]uuid.UUID, error) {
+	return []uuid.UUID{}, nil
 }
 
 // letters stands in for identity's messages: the subjects each person was told, in order.
@@ -88,6 +107,15 @@ func (l *letters) Tell(_ context.Context, user uuid.UUID, m mail.Message) error 
 	}
 	l.sent[user] = append(l.sent[user], subject)
 	return nil
+}
+
+// People names each person by their ID: their address is it, at example.test.
+func (l *letters) People(_ context.Context, ids []uuid.UUID) (map[uuid.UUID]Person, error) {
+	out := map[uuid.UUID]Person{}
+	for _, id := range ids {
+		out[id] = Person{Email: id.String() + "@example.test"}
+	}
+	return out, nil
 }
 
 func (l *letters) to(user uuid.UUID) []string {

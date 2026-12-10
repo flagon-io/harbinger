@@ -129,6 +129,8 @@ export const productRoutes: Record<string, Say> = {
   "/[workspace]/settings": visit(`/${workspace}/settings`, "member"),
   // Its plan and its card, for its owner, the member: billing is on in this run.
   "/[workspace]/settings/billing": visit(`/${workspace}/settings/billing`, "member"),
+  // The apps members have let into it, for its owner, the member: none, as nothing seeds a grant.
+  "/[workspace]/apps": visit(`/${workspace}/apps`, "member"),
   "/[workspace]/members": visit(`/${workspace}/members`, "member"),
   "/[workspace]/members/invitations": visit(`/${workspace}/members/invitations`, "member"),
   // For its owner, the member: none added yet, and with the dialog to add one open over it.
@@ -148,6 +150,11 @@ export const productRoutes: Record<string, Say> = {
   "/[workspace]/security-log": visit(`/${workspace}/security-log`, "member"),
   "/settings": visit("/settings", "member"),
   "/settings/appearance": visit("/settings/appearance", "member"),
+  // The member's authorized apps: none, as nothing seeds a grant.
+  "/settings/applications": visit("/settings/applications", "member"),
+  "/settings/applications/[authorizedAppId]": {
+    skip: "an app's page needs a grant, which only consent makes, and consent needs a registered app nothing seeds yet",
+  },
   // And with a dialog open over it.
   "/settings/emails": [
     { path: "/settings/emails", as: "member" },

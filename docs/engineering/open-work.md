@@ -163,6 +163,15 @@ and location only as long as the audit history (90 days included, longer when a 
 
 **Waits on:** the audit log itself. The security log keeps only a hash of the client's network, and stays that way.
 
+### Telling a person who left a workspace of their apps
+
+[The security log's table](apps.md#the-security-log) says `oauth.authorization.workspace_removed` emails the person,
+whether an owner or admin removed the workspace from their grant or they left it. The first does; a departure
+(`POST /departures`) logs it and sends nothing. Email the person from the departure too, once per grant changed, with
+the workspace's name from tenants' roster, after the departure commits.
+
+**Waits on:** nothing.
+
 ### The dev-mode error in the root layout
 
 In `make dev`, Next.js reports an error from the root layout's metadata (`generateMetadata` and `connection()`). It

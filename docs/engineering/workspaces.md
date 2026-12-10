@@ -79,10 +79,10 @@ membership is gone:
 - every app token they granted that reaches the workspace is 404 there too, and keeps working in their other
   workspaces. A test proves both, with an app's token granted the workspace, before and after.
 
-Their grant rows stay in `apps` ([the data model](apps.md#the-data-model)), unreachable. Should the person join again
-later, a grant made before they left would reach the workspace again; until `apps` learns of removals (from the
-`workspace.member.removed` event, once there's an outbox), workspace settings' apps with access show such grants, and
-an owner or admin can remove them.
+Tenants tells `apps` of the departure through its client (`POST /departures`), which takes the workspace from every
+grant of theirs that picked it ([consent](apps.md#consent)), so joining again revives none. A grant to every workspace
+of theirs reaches it again if they rejoin, as they chose; the workspace's Apps page shows it, and an owner or admin can
+remove it.
 
 ## Invitations
 
@@ -289,6 +289,7 @@ something its members work with, not something they configure. So is its securit
 | Teams        | `/<slug>/teams`               | Any member     | Every team, by name, with a filter; making one, for owners and admins.                                                                                                             |
 | A team       | `/<slug>/teams/<team>`        | Any member     | Who's in it, with their role in it; adding, changing, removing and leaving; its name, address and description; deleting it, for owners and admins. Others are told who changes it. |
 | Security log | `/<slug>/security-log`        | Owners         | Who did what, newest first, filtered by action and days; exporting it as JSON or CSV. Others are told who can.                                                                     |
+| Apps         | `/<slug>/apps`                | Owners, admins | The apps reaching the workspace, a section each kind: those members authorized ([apps](apps.md#settings-and-admin-surfaces)), to remove from it. Others are told who to ask.       |
 
 `/<slug>/settings/members` and `/<slug>/settings/invitations` redirect to them, permanently, with anything under
 them and the query kept (`movedFromSettings`, in `web/app/lib/workspaces.ts`).
@@ -296,11 +297,10 @@ them and the query kept (`movedFromSettings`, in `web/app/lib/workspaces.ts`).
 Workspace settings are at `/<slug>/settings`, framed as [your settings](../../web/app/app/%28account%29/layout.tsx) are, with
 a sidebar of their own beside the page, in place of the workspace's. They hold only what configures the workspace:
 
-| Page             | Path                       | Who            | Shows                                                                                                                                                                        |
-| ---------------- | -------------------------- | -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| General          | `/<slug>/settings`         | Any member     | The name and slug (editable by those who may), and the danger zone.                                                                                                          |
-| Apps with access | `/<slug>/settings/apps`    | Owners, admins | Listed, Soon, until [apps](apps.md#settings-and-admin-surfaces) builds it.                                                                                                   |
-| Billing          | `/<slug>/settings/billing` | Any member     | Its plan and what it allows; for owners, its card, to add, replace or remove. Only where the install bills ([Billing](billing.md)): elsewhere it isn't listed, and is a 404. |
+| Page    | Path                       | Who        | Shows                                                                                                                                                                        |
+| ------- | -------------------------- | ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| General | `/<slug>/settings`         | Any member | The name and slug (editable by those who may), and the danger zone.                                                                                                          |
+| Billing | `/<slug>/settings/billing` | Any member | Its plan and what it allows; for owners, its card, to add, replace or remove. Only where the install bills ([Billing](billing.md)): elsewhere it isn't listed, and is a 404. |
 
 The danger zone holds transferring ownership, leaving, and deleting, which asks for the slug typed out and, if the
 session is older than 10 minutes, for the person to confirm it's them, the way personal access tokens do.

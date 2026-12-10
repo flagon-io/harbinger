@@ -180,3 +180,108 @@ WHERE t.token_hash = @token_hash;
 
 -- name: ExpireAccessToken :execrows
 UPDATE apps.access_tokens SET expires_at = now() WHERE id = @id AND expires_at > now();
+
+-- Authorized apps (docs/engineering/apps.md#settings-and-admin-surfaces): a person's grants as they see them, and the
+-- grants reaching a workspace as its owners and admins do.
+
+-- name: AuthorizedApps :many
+-- The person's live grants (database.AsUser), with their apps and the workspaces each reaches, a page at a time, in
+-- the order sort names: granted (newest first), last_used (most recently first, never used last) or name (A to Z).
+-- A page starts after the cursor's grant (keyset pagination), by the same key the list is sorted by.
+SELECT g.id, g.scopes, g.workspace_mode, g.created_at, g.last_used_at, c.client_id, a.id AS app_id, a.name,
+       a.verified, a.source, lower(a.name)::text AS sort_name,
+       coalesce(g.last_used_at, 'epoch'::timestamptz)::timestamptz AS sort_used,
+       ARRAY(SELECT w.tenant_id FROM apps.authorization_workspaces w WHERE w.authorization_id = g.id
+             ORDER BY w.tenant_id)::uuid[] AS workspaces
+FROM apps.authorizations g
+JOIN apps.clients c ON c.id = g.client_id
+JOIN apps.apps a ON a.id = c.app_id
+WHERE g.user_id = current_setting('app.user_id')::uuid AND g.revoked_at IS NULL
+  AND (sqlc.narg(after_id)::uuid IS NULL OR CASE sqlc.arg(sort)::text
+    WHEN 'name' THEN (lower(a.name), g.id) > (sqlc.narg(after_name)::text, sqlc.narg(after_id)::uuid)
+    WHEN 'last_used' THEN (coalesce(g.last_used_at, 'epoch'::timestamptz), g.id) <
+                          (sqlc.narg(after_used)::timestamptz, sqlc.narg(after_id)::uuid)
+    ELSE g.id < sqlc.narg(after_id)::uuid END)
+ORDER BY CASE WHEN sqlc.arg(sort)::text = 'name' THEN lower(a.name) END,
+         CASE WHEN sqlc.arg(sort)::text = 'last_used' THEN coalesce(g.last_used_at, 'epoch'::timestamptz) END DESC,
+         CASE WHEN sqlc.arg(sort)::text = 'name' THEN g.id END,
+         CASE WHEN sqlc.arg(sort)::text <> 'name' THEN g.id END DESC
+LIMIT @row_limit;
+
+-- name: AuthorizedApp :one
+-- One of the person's live grants (database.AsUser), as AuthorizedApps has it.
+SELECT g.id, g.scopes, g.workspace_mode, g.created_at, g.last_used_at, c.client_id, a.id AS app_id, a.name,
+       a.verified, a.source,
+       ARRAY(SELECT w.tenant_id FROM apps.authorization_workspaces w WHERE w.authorization_id = g.id
+             ORDER BY w.tenant_id)::uuid[] AS workspaces
+FROM apps.authorizations g
+JOIN apps.clients c ON c.id = g.client_id
+JOIN apps.apps a ON a.id = c.app_id
+WHERE g.id = @id AND g.user_id = current_setting('app.user_id')::uuid AND g.revoked_at IS NULL;
+
+-- name: LockAuthorizationByID :one
+-- One of the person's live grants (database.AsUser), held until the transaction ends.
+SELECT * FROM apps.authorizations
+WHERE id = @id AND user_id = current_setting('app.user_id')::uuid AND revoked_at IS NULL
+FOR UPDATE;
+
+-- name: NarrowAuthorization :exec
+UPDATE apps.authorizations SET scopes = @scopes, workspace_mode = @workspace_mode, updated_at = now() WHERE id = @id;
+
+-- name: RevokeAuthorization :exec
+UPDATE apps.authorizations SET revoked_at = now(), updated_at = now() WHERE id = @id AND revoked_at IS NULL;
+
+-- name: DeleteAuthorizationWorkspace :execrows
+DELETE FROM apps.authorization_workspaces WHERE authorization_id = @authorization_id AND tenant_id = @tenant_id;
+
+-- name: NarrowAccessTokens :exec
+-- The live tokens under a grant keep only the scopes it still holds: narrowing a grant narrows what was issued under
+-- it for good, so growing the grant again later never widens a token issued before.
+UPDATE apps.access_tokens t
+SET scopes = ARRAY(SELECT s FROM unnest(t.scopes) s WHERE s = ANY(@scopes::text[]) ORDER BY s)
+FROM apps.token_families f
+WHERE f.id = t.family_id AND f.authorization_id = @authorization_id AND t.expires_at > now()
+  AND NOT t.scopes <@ @scopes::text[];
+
+-- name: NarrowRefreshTokens :exec
+UPDATE apps.refresh_tokens t
+SET scopes = ARRAY(SELECT s FROM unnest(t.scopes) s WHERE s = ANY(@scopes::text[]) ORDER BY s)
+FROM apps.token_families f
+WHERE f.id = t.family_id AND f.authorization_id = @authorization_id AND t.used_at IS NULL
+  AND t.expires_at > now() AND NOT t.scopes <@ @scopes::text[];
+
+-- name: TouchAuthorization :exec
+-- A grant's last use, to the minute: written at most once a minute, however often its tokens are used.
+UPDATE apps.authorizations SET last_used_at = now()
+WHERE id = @id AND (last_used_at IS NULL OR last_used_at < now() - interval '1 minute');
+
+-- name: SetMembers :exec
+-- The transaction's workspace's members, as tenants named them, for the grants to every workspace that reach it.
+SELECT set_config('app.member_ids', @member_ids::text, true);
+
+-- name: WorkspaceAuthorizedApps :many
+-- The live grants reaching the transaction's workspace (database.InTenant, SetMembers first): by its row, or to every
+-- workspace of a member's. By app name, then app, then grant, so an app's grants are together, a page at a time.
+SELECT g.id, g.user_id, g.scopes, g.workspace_mode, g.created_at, g.last_used_at, c.client_id, a.id AS app_id,
+       a.name, a.verified, a.source, lower(a.name)::text AS sort_name
+FROM apps.authorizations g
+JOIN apps.clients c ON c.id = g.client_id
+JOIN apps.apps a ON a.id = c.app_id
+WHERE g.revoked_at IS NULL
+  AND (EXISTS (SELECT 1 FROM apps.authorization_workspaces w
+               WHERE w.authorization_id = g.id AND w.tenant_id = apps.current_tenant())
+       OR (g.workspace_mode = 'all' AND g.user_id = ANY (apps.current_members())))
+  AND (sqlc.narg(after_id)::uuid IS NULL
+       OR (lower(a.name), a.id, g.id) > (sqlc.narg(after_name)::text, sqlc.narg(after_app_id)::uuid,
+                                        sqlc.narg(after_id)::uuid))
+ORDER BY lower(a.name), a.id, g.id
+LIMIT @row_limit;
+
+-- name: WorkspaceAuthorizedApp :one
+-- One live grant reaching the transaction's workspace, as WorkspaceAuthorizedApps has it.
+SELECT g.id, g.user_id, g.client_id, g.workspace_mode
+FROM apps.authorizations g
+WHERE g.id = @id AND g.revoked_at IS NULL
+  AND (EXISTS (SELECT 1 FROM apps.authorization_workspaces w
+               WHERE w.authorization_id = g.id AND w.tenant_id = apps.current_tenant())
+       OR (g.workspace_mode = 'all' AND g.user_id = ANY (apps.current_members())));

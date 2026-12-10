@@ -43,6 +43,8 @@ func Source() migrate.Source {
 const (
 	AuthorizationCreated          = "oauth.authorization.created"
 	AuthorizationExpanded         = "oauth.authorization.expanded"
+	AuthorizationNarrowed         = "oauth.authorization.narrowed"
+	AuthorizationRevoked          = "oauth.authorization.revoked"
 	AuthorizationWorkspaceRemoved = "oauth.authorization.workspace_removed"
 	RefreshTokenReused            = "oauth.refresh_token.reused"
 	TokenRevoked                  = "oauth.token.revoked"
