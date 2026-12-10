@@ -109,7 +109,7 @@ function repeatState(rule: string | undefined): RepeatState {
   const r = parseRule(rule);
   if (r.kind === "custom") return { ...base, mode: "custom" };
   const common = { ...base, interval: String(r.interval), seasonal: r.months.length > 0, months: r.months };
-  if (r.kind === "weekly") return { ...common, mode: "weekly", weekdays: r.weekdays };
+  if (r.kind === "weekly") return { ...common, mode: "weekly", weekdays: r.weekdays.length > 0 ? r.weekdays : null };
   return r.on.by === "weekday"
     ? { ...common, mode: "monthly", monthlyBy: "weekday", nth: r.on.nth, weekday: r.on.weekday }
     : { ...common, mode: "monthly", monthlyBy: "day", day: String(r.on.day) };
