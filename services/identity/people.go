@@ -2,8 +2,11 @@ package identity
 
 import (
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"net/http"
+
+	"github.com/jackc/pgx/v5"
 
 	identityclient "github.com/flagon-io/harbinger/services/identity/client"
 	"github.com/flagon-io/harbinger/services/identity/internal/store"
@@ -60,4 +63,26 @@ func (s *Service) verifiedEmailsEndpoint(w http.ResponseWriter, r *http.Request)
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(emails)
+}
+
+// personByEmailEndpoint answers whose proven address this is, by its ID alone: an address waiting for its code is
+// nobody's, 404. The address is never logged or echoed.
+func (s *Service) personByEmailEndpoint(w http.ResponseWriter, r *http.Request) {
+	var in identityclient.PersonByEmailRequest
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&in); err != nil || in.Email == "" {
+		w.WriteHeader(http.StatusBadRequest)
+		return
+	}
+	id, err := store.New(s.pool).UserIDByEmail(r.Context(), in.Email) // identity.emails holds only proven addresses
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		w.WriteHeader(http.StatusNotFound)
+		return
+	case err != nil:
+		slog.ErrorContext(r.Context(), "finding whose address this is", "error", err.Error())
+		w.WriteHeader(http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(identityclient.PersonByEmail{ID: id})
 }

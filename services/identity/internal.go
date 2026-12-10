@@ -22,6 +22,7 @@ func (s *Service) Internal() http.Handler {
 	mux.HandleFunc("POST "+identityclient.MessagesPath, s.messagesEndpoint)
 	mux.HandleFunc("POST "+identityclient.PeoplePath, s.peopleEndpoint)
 	mux.HandleFunc("POST "+identityclient.VerifiedEmailsPath, s.verifiedEmailsEndpoint)
+	mux.HandleFunc("POST "+identityclient.PersonByEmailPath, s.personByEmailEndpoint)
 	return mux
 }
 

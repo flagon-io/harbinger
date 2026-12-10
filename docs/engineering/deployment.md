@@ -176,6 +176,31 @@ A seeded workspace's slug is fixed. If someone on staging has made a workspace w
 workspace stops there, saying which; the other workspace is never taken from its owner. Change the seeded slug. A
 seeded app's slug is fixed the same way, and an app registered on staging with one stops its seeding the same way.
 
+### Real owners
+
+The people working on Harbinger sign in to staging as themselves, with their own accounts, as owners of the seeded
+Harbinger workspace. `SEED_WORKSPACE_OWNERS` lists their addresses, comma-separated (`ada@example.com,grace@example.com`),
+set on staging's API app (never committed: they're personal data):
+
+```sh
+fly secrets set --app harbinger-staging-api SEED_WORKSPACE_OWNERS="ada@example.com,grace@example.com"
+```
+
+Every seeding, the release's and Seed staging's, missing and reset alike, then:
+
+- makes the account that has verified one of those addresses an owner of Harbinger's workspace, whatever role it had
+  there, and a reset keeps it one. The account itself is theirs: seeding never makes it, never sets its password, name,
+  sessions or second factors, never takes it out of a workspace and never deletes it.
+- invites an address no account has verified yet to be an owner, once, from Avery, the workspace's seeded owner. The
+  invitation isn't emailed, and isn't sent again or extended on later runs. Sign up with the address, then accept it
+  from the app's invitations, or wait for the next seeding (every deploy), which makes the new account an owner.
+
+Setting it redeploys the app, whose release seeds what's missing, so the owners are in once it's up. Logs count them
+(`owners`, `owners_invited`), never naming anyone. Taking an address out of the setting leaves its person where they
+are until the next reset, which takes them out of the workspace as it does everyone the seed doesn't name. The setting belongs where seeding runs: set in production, or with an entry that isn't one bare
+address, repeats one, or is a seeded account's, the API and the release refuse to start, the error naming the entry's
+position, never its value.
+
 ## The smoke tests
 
 [`scripts/smoke.sh`](../../scripts/smoke.sh) (`make smoke ENV=staging`) checks an environment over its public addresses:

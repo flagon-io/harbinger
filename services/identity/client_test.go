@@ -3,6 +3,7 @@ package identity_test
 import (
 	"errors"
 	"net/http"
+	"strings"
 	"testing"
 	"uuid"
 
@@ -44,6 +45,14 @@ func TestClient(t *testing.T) {
 		}
 		if _, err := c.Authenticate(t.Context(), "hbs_unknown"); !errors.Is(err, auth.ErrNoCredential) {
 			t.Errorf("%s: an unknown session: %v", name, err)
+		}
+		for email, s := range people {
+			if id, err := c.PersonByEmail(t.Context(), strings.ToUpper(email)); err != nil || id.String() != s.User.ID {
+				t.Errorf("%s: whose %s is: %v %v, want %s, however it's cased", name, email, id, err, s.User.ID)
+			}
+		}
+		if _, err := c.PersonByEmail(t.Context(), address("nobody")); !errors.Is(err, identityclient.ErrNoPerson) {
+			t.Errorf("%s: whose an address nobody has is: %v, want ErrNoPerson", name, err)
 		}
 
 		before := a.inbox.count(ada)

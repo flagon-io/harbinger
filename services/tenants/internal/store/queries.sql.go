@@ -170,6 +170,26 @@ func (q *Queries) AddMemberIfMissing(ctx context.Context, arg AddMemberIfMissing
 	return err
 }
 
+const addOwnerInvitationIfMissing = `-- name: AddOwnerInvitationIfMissing :execrows
+INSERT INTO tenants.invitations (email, role, invited_by) VALUES ($1, 'owner', $2)
+ON CONFLICT (tenant_id, lower(email)) DO NOTHING
+`
+
+type AddOwnerInvitationIfMissingParams struct {
+	Email     *string
+	InvitedBy uuid.UUID
+}
+
+// An invitation to an address to own the transaction's workspace, unless it has one already, which is left as it is:
+// never sent again, nor its seven days started over.
+func (q *Queries) AddOwnerInvitationIfMissing(ctx context.Context, arg AddOwnerInvitationIfMissingParams) (int64, error) {
+	result, err := q.db.Exec(ctx, addOwnerInvitationIfMissing, arg.Email, arg.InvitedBy)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const addSeededComplimentary = `-- name: AddSeededComplimentary :exec
 UPDATE tenants.workspaces SET complimentary = $1
 WHERE id = tenants.current_tenant() AND complimentary IS NULL
@@ -468,6 +488,16 @@ func (q *Queries) DeleteInvitation(ctx context.Context, id uuid.UUID) (int64, er
 	return result.RowsAffected(), nil
 }
 
+const deleteInvitationToAddress = `-- name: DeleteInvitationToAddress :exec
+DELETE FROM tenants.invitations WHERE tenant_id = tenants.current_tenant() AND lower(email) = lower($1)
+`
+
+// The transaction's workspace's invitation to an address, however it's cased: its person is in it.
+func (q *Queries) DeleteInvitationToAddress(ctx context.Context, email string) error {
+	_, err := q.db.Exec(ctx, deleteInvitationToAddress, email)
+	return err
+}
+
 const deleteInvitationsToUser = `-- name: DeleteInvitationsToUser :execrows
 DELETE FROM tenants.invitations WHERE user_id = $1::uuid
 `
@@ -483,12 +513,18 @@ func (q *Queries) DeleteInvitationsToUser(ctx context.Context, userID uuid.UUID)
 }
 
 const deleteMembers = `-- name: DeleteMembers :exec
-DELETE FROM tenants.memberships WHERE tenant_id = $1
+DELETE FROM tenants.memberships
+WHERE tenant_id = $1 AND NOT (user_id = ANY (coalesce($2::uuid[], '{}')))
 `
 
-// Everyone in a workspace, out of it: in its own tenant (database.InTenant).
-func (q *Queries) DeleteMembers(ctx context.Context, tenantID uuid.UUID) error {
-	_, err := q.db.Exec(ctx, deleteMembers, tenantID)
+type DeleteMembersParams struct {
+	TenantID uuid.UUID
+	Keep     []uuid.UUID
+}
+
+// Everyone in a workspace but those kept, out of it: in its own tenant (database.InTenant).
+func (q *Queries) DeleteMembers(ctx context.Context, arg DeleteMembersParams) error {
+	_, err := q.db.Exec(ctx, deleteMembers, arg.TenantID, arg.Keep)
 	return err
 }
 
@@ -1323,6 +1359,17 @@ func (q *Queries) PersonMemberships(ctx context.Context, userID uuid.UUID) ([]Pe
 		return nil, err
 	}
 	return items, nil
+}
+
+const putOwner = `-- name: PutOwner :exec
+INSERT INTO tenants.memberships (user_id, role) VALUES ($1, 'owner')
+ON CONFLICT (tenant_id, user_id) DO UPDATE SET role = 'owner'
+`
+
+// An owner of the transaction's workspace, whether they were in it, in another role, or not at all.
+func (q *Queries) PutOwner(ctx context.Context, userID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, putOwner, userID)
+	return err
 }
 
 const putSeededComplimentary = `-- name: PutSeededComplimentary :exec

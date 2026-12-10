@@ -189,3 +189,59 @@ func TestSeedTheAccounts(t *testing.T) {
 		}
 	}
 }
+
+// SEED_WORKSPACE_OWNERS with an entry that isn't an address stops seeding and the release before either connects to
+// anything, the error naming its position and never what it says.
+func TestSeedRefusesABadOwner(t *testing.T) {
+	t.Parallel()
+	read := false
+	env := map[string]string{"APP_ENV": "staging", "PORT": "8080", "PUBLIC_URL": "https://api.example.test",
+		"MCP_PUBLIC_URL":        "https://mcp.example.test",
+		"SEED_WORKSPACE_OWNERS": "ada@example.test,not-an-address-at-all"}
+	getenv := func(k string) string {
+		if strings.HasPrefix(k, "DATABASE") {
+			read = true
+		}
+		return env[k]
+	}
+	for name, err := range map[string]error{
+		"seed":    runSeed(t.Context(), getenv, []string{"--missing"}),
+		"release": release(t.Context(), getenv),
+	} {
+		if err == nil || !strings.Contains(err.Error(), "SEED_WORKSPACE_OWNERS's entry 2 ") ||
+			strings.Contains(err.Error(), "not-an-address-at-all") || strings.Contains(err.Error(), "ada@") {
+			t.Errorf("%s: %v, want the entry's position named, and no entry's value", name, err)
+		}
+	}
+	if read {
+		t.Error("read where the database is: want a refusal first")
+	}
+}
+
+// Set in production, which is never seeded, SEED_WORKSPACE_OWNERS stops the API and the release from starting, the
+// error never saying who it names.
+func TestOwnersRefusedInProduction(t *testing.T) {
+	t.Parallel()
+	read := false
+	env := map[string]string{"APP_ENV": "production", "PORT": "8080", "PUBLIC_URL": "https://api.example.test",
+		"MCP_PUBLIC_URL": "https://mcp.example.test", "COMING_SOON": "true",
+		"SEED_WORKSPACE_OWNERS": "ada@example.test"}
+	getenv := func(k string) string {
+		if strings.HasPrefix(k, "DATABASE") {
+			read = true
+		}
+		return env[k]
+	}
+	for name, err := range map[string]error{
+		"serve":   serve(t.Context(), getenv, nil, keepDefault),
+		"release": release(t.Context(), getenv),
+	} {
+		if err == nil || !strings.Contains(err.Error(), "SEED_WORKSPACE_OWNERS is set in production") ||
+			strings.Contains(err.Error(), "ada@") {
+			t.Errorf("%s: %v, want refused, naming the setting and not its value", name, err)
+		}
+	}
+	if read {
+		t.Error("read where the database is: want a refusal first")
+	}
+}
