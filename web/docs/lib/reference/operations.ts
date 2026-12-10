@@ -243,26 +243,52 @@ export function examplePath(op: Operation): string {
   );
 }
 
-// A curl command that makes the request, against the given API.
+// The widest a sample's line runs where it can be broken: a URL can't be, so one longer than this still scrolls
+// sideways in its block, but nothing else does.
+export const sampleWidth = 72;
+
+// A JSON body, on one line where it fits in `room`, or spread a key a line, each line after the first indented by
+// `indent`.
+function json(value: unknown, room: number, indent: string): string {
+  const flat = JSON.stringify(value);
+  return flat.length <= room ? flat : JSON.stringify(value, null, 2).replace(/\n/g, `\n${indent}`);
+}
+
+// A curl command that makes the request, against the given API: an option a line, the URL on a line of its own when
+// it won't fit beside the method, and a body spread a key a line when it won't fit on one.
 export function curl(op: Operation, api: string): string {
-  const lines = [`curl${op.method === "get" ? "" : ` -X ${op.method.toUpperCase()}`} ${api}${examplePath(op)}`];
+  const command = `curl${op.method === "get" ? "" : ` -X ${op.method.toUpperCase()}`}`;
+  const url = `${api}${examplePath(op)}`;
+  const lines = `${command} ${url}`.length <= sampleWidth ? [`${command} ${url}`] : [command, url];
   if (op.signedIn) lines.push(`-H "Authorization: Bearer $HARBINGER_TOKEN"`);
   if (op.bodyExample) {
     lines.push(`-H "Content-Type: application/json"`);
-    lines.push(`-d '${JSON.stringify(op.bodyExample)}'`);
+    // Inside single quotes, a quote ends the string: it's written '\'' (end, a quoted quote, start again).
+    const body = json(op.bodyExample, sampleWidth - "  -d ''".length, "  ").replace(/'/g, "'\\''");
+    lines.push(`-d '${body}'`);
   }
   return lines.join(" \\\n  ");
 }
 
-// The same request in JavaScript, with fetch, reading what comes back.
+// The same request in JavaScript, with fetch, reading what comes back: the headers and the body each spread a line
+// apiece when they won't fit on one.
 export function javascript(op: Operation, api: string): string {
   const options: string[] = [];
   if (op.method !== "get") options.push(`  method: "${op.method.toUpperCase()}",`);
   const headers: string[] = [];
   if (op.signedIn) headers.push("Authorization: `Bearer ${process.env.HARBINGER_TOKEN}`");
   if (op.bodyExample) headers.push('"Content-Type": "application/json"');
-  if (headers.length) options.push(`  headers: { ${headers.join(", ")} },`);
-  if (op.bodyExample) options.push(`  body: JSON.stringify(${JSON.stringify(op.bodyExample)}),`);
+  if (headers.length) {
+    const flat = `  headers: { ${headers.join(", ")} },`;
+    options.push(
+      flat.length <= sampleWidth ? flat : `  headers: {\n${headers.map((h) => `    ${h},`).join("\n")}\n  },`,
+    );
+  }
+  if (op.bodyExample) {
+    options.push(
+      `  body: JSON.stringify(${json(op.bodyExample, sampleWidth - "  body: JSON.stringify(),".length, "  ")}),`,
+    );
+  }
   const call = options.length
     ? `const res = await fetch("${api}${examplePath(op)}", {\n${options.join("\n")}\n});`
     : `const res = await fetch("${api}${examplePath(op)}");`;

@@ -19,6 +19,7 @@ interface Node {
   children?: Node[];
   value?: string;
   lang?: string;
+  meta?: string;
 }
 
 /** The element a page writes for a live example. */
@@ -57,7 +58,8 @@ export function remarkPreviews({ root }: { root: string }) {
           throw new Error(`${file.path}: <${previewElement} name="${name}"> has no ${examplesDir}/${name}.tsx`);
         }
         node.attributes = [...(node.attributes ?? []), { type: "mdxJsxAttribute", name: "source", value: source }];
-        node.children = [{ type: "code", lang: "tsx", value: source }];
+        // Without a copy button of its own: the preview has one, beside its tabs.
+        node.children = [{ type: "code", lang: "tsx", meta: "noCopy", value: source }];
         return;
       }
       node.children?.forEach(visit);

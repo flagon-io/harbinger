@@ -2,9 +2,10 @@ import { LockIcon, LockOpenIcon } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
+import { Code, CodeTabs } from "@harbinger/ui/components/code";
+
 import { curl, javascript, type Operation } from "@/lib/reference/operations";
 
-import { CodeSample, RequestSamples } from "./code-sample";
 import { Fields } from "./fields";
 import { Inline } from "./inline";
 import { MethodBadge } from "./method-badge";
@@ -95,14 +96,15 @@ export async function OperationSection({ op, api }: { op: Operation; api: string
       </div>
 
       <div className="flex min-w-0 flex-col gap-4">
-        <RequestSamples
+        <CodeTabs
+          title="Request"
           samples={[
             { label: "curl", language: "sh", code: curl(op, api) },
             { label: "JavaScript", language: "js", code: javascript(op, api) },
           ]}
         />
         {success?.example !== undefined && (
-          <CodeSample
+          <Code
             title={`Response · ${success.status}`}
             language="json"
             code={JSON.stringify(success.example, null, 2)}

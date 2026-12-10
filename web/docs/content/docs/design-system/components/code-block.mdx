@@ -10,11 +10,15 @@ reviewed: 2026-12-08
 
 A code block shows code someone will read or copy inside the product: a request to try, an app's configuration, the
 JSON a webhook sends. It has an optional header with a title and actions (a copy button), line numbers, and lines
-marked as added, removed or highlighted. It shows text as given; it doesn't highlight syntax itself.
+marked as added, removed or highlighted. It shows text as given; it doesn't highlight syntax itself. It wears the
+brand's frame: square, with its header a plate of tracked capitals over the code.
+
+Most code wants [Code](/design-system/components/code), which is built on it: highlighted in the brand's theme on the
+server, with the copy button and tabs in its header. These docs' own code blocks and the API reference's samples are
+Code's. Reach for the parts here for what Code doesn't do, such as line numbers or a change's marked lines.
 
 **Not for:** a secret shown once; that's [NewSecret](/design-system/components/new-secret). A single value to copy is
-inline `<code>` with a [CopyButton](/design-system/components/copy-button). These docs' own code blocks are the site's,
-highlighted as they compile.
+inline `<code>` with a [CopyButton](/design-system/components/copy-button).
 
 ```tsx
 import {
