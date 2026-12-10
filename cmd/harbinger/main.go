@@ -551,9 +551,11 @@ func command(cmd string) error {
 		return runReseal(ctx, os.Getenv, args, os.Stdout)
 	case "healthcheck":
 		return runHealthcheck(ctx, os.Getenv, args)
+	case "routing":
+		return runRouting(ctx, os.Getenv, args, os.Stdout)
 	default:
 		return fmt.Errorf("unknown command %q: serve, migrate, seed, release, emails, database-hosts, billing, complimentary, "+
-			"import-client-document, service-token-key, reseal or healthcheck", cmd)
+			"import-client-document, service-token-key, reseal, healthcheck or routing", cmd)
 	}
 }
 
