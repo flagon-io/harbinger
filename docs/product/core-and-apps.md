@@ -44,15 +44,18 @@ already pays ([Pricing](#pricing-and-positioning)).
 
 ### Three kinds of thing
 
-| Kind                 | What it is                                                                                                                                               | Who makes it | Where it runs                                                    |
-| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------ | ---------------------------------------------------------------- |
-| **The core**         | The platform: what every workspace has, always on, never installed or removed.                                                                           | Harbinger    | The API's process, the platform in `internal/` and core services |
-| **First-party apps** | Harbinger's own apps, published by the Harbinger workspace: an ordinary workspace Flagon owns, not billed. **Foundation apps** are those others require. | Harbinger    | The API's process, each a service with its own schema            |
-| **Third-party apps** | Anyone else's: a company's, a developer's, or one workspace's private app.                                                                               | Anyone else  | Their own servers, through the public API, events and extensions |
+| Kind                 | What it is                                                                                                                                                                     | Who makes it | Where it runs                                                    |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------ | ---------------------------------------------------------------- |
+| **The core**         | The platform: what every workspace has, always on, never installed or removed.                                                                                                 | Harbinger    | The API's process, the platform in `internal/` and core services |
+| **First-party apps** | Harbinger's own apps, published by the Harbinger workspace: an ordinary workspace Flagon owns, not billed. **Foundation apps** are those every workspace has, never installed. | Harbinger    | The API's process, each a service with its own schema            |
+| **Third-party apps** | Anyone else's: a company's, a developer's, or one workspace's private app.                                                                                                     | Anyone else  | Their own servers, through the public API, events and extensions |
 
 What universal-capabilities calls a **building block** is a **foundation app**, and a **module** is a **first-party
-app**. A foundation app is an app in every way (listed, installed, removable when nothing requires it); what sets it
-apart is that other apps require it.
+app**. A foundation app is never installed or removed: every workspace has every foundation app, and each stays out of
+sight until something uses it, an app that builds on it or a member who opens it, so a workspace that only buys and
+stores stock never sees leads. To the people using Harbinger it's simply how the product works; to us it's built as
+an app in every way (its own service and schema, a manifest, registries it writes to, a client others call it through),
+so it stays as separate from the core and from other apps as any app, and can be split out like one.
 
 ### What makes something core
 
@@ -86,13 +89,13 @@ each place, and payroll until we build it), and the narrow needs of one kind of 
 
 ### How apps depend on each other
 
-An app's manifest lists the apps it **requires**, each with a version range. Installing an app installs what it
-requires, on one install screen that lists every app it brings and what each asks for. The rules:
+An app's manifest lists the apps it **requires**, each with a version range. Installing an app installs the apps it
+requires (foundation apps are always there and never need installing), on one install screen that lists every app it brings and what each asks for. The rules:
 
 - **The core never depends on an app.** It imports none, holds no client of one, and learns of apps' records only from
   their events, as [it does now](universal-capabilities.md#how-a-module-gets-the-core).
-- **Dependencies point down, never in a cycle.** An app may require foundation apps, and an **add-on** may require the
-  app it extends (a storefront requires orders). Validation refuses a manifest that would close a loop.
+- **Dependencies point down, never in a cycle.** An app builds on foundation apps, which are always there, so an app's
+  **requires** names only what it needs to be useful; an **add-on** may require the app it extends (a storefront requires orders). Validation refuses a manifest that would close a loop.
 - **Peers don't call each other.** Sales and Help desk both show on a contact's timeline, link records by associations
   and react to each other's events through workflows, all through the core, with no dependency between them. What two
   apps need from each other is either the core's or a foundation app.
@@ -100,8 +103,11 @@ requires, on one install screen that lists every app it brings and what each ask
   the app offers more (Sales offers a quote's invoice when Invoicing is there). It reaches them only through their
   public operations and events, under scopes the install screen shows.
 - **An app can't be removed while another requires it.** The screen names what requires it.
-- **Removing an app turns it off and keeps its data**, readable through export, for the same window as the trash; then
-  it's purged. Installing it again in that window brings everything back.
+- **Removing an app turns it off and keeps its data** for a retention window (90 days by default, longer under a
+  workspace's retention policy or a legal hold), then purges it. Throughout the window its data can be exported whole,
+  in the same formats as any other export, without installing the app again: export reads what an app stored from the
+  schemas its objects registered, never from the app's own code, so an app that's gone, or a third party's that no
+  longer answers, still exports cleanly. Installing it again in the window brings everything back.
 
 First-party apps call foundation apps through their client packages, in process, as any service calls another
 ([how services talk](../engineering/architecture.md#how-services-talk-to-each-other)). Third-party apps call them
@@ -140,7 +146,7 @@ Two things here are easy to mistake for apps:
 
 ## First-party apps
 
-Each app below is Harbinger's own, and one of the businesses it serves. **Requires** lists the apps installed with it;
+Each app below is Harbinger's own, and one of the businesses it serves. **Requires** lists what it builds on: foundation apps, always there, and for an add-on the app it extends;
 **works with** the apps it offers more beside. Foundation apps first, then by business function. The wave is when it's
 built ([Sequencing](#sequencing)).
 
@@ -394,8 +400,8 @@ The owner settled each of these on 2026-12-09; the page above is written to them
 
 | Decision                                                                           | Decided                                                                                                                                                                                                                                                                                                                                        | What would change it                                                                                               |
 | ---------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| What building blocks are called now                                                | **Foundation apps**: first-party apps that others require, installed with them.                                                                                                                                                                                                                                                                | A name that tests better with people setting up a workspace.                                                       |
-| Are the people a business deals with core, or the Contacts app?                    | **An app**, a foundation app, in every bundle that needs it, so a workspace that only buys and stores stock never sees leads.                                                                                                                                                                                                                  | Nearly every workspace ends up installing it: then it's core in all but name, so make it core.                     |
+| What building blocks are called now                                                | **Foundation apps**: always available in every workspace, never installed, out of sight until used; built as apps underneath.                                                                                                                                                                                                                  | A name that tests better with people setting up a workspace.                                                       |
+| Are the people a business deals with core, or the Contacts app?                    | **A foundation app**: always there, out of sight until used, so a workspace that only buys and stores stock never sees leads.                                                                                                                                                                                                                  | Nearly every workspace ends up installing it: then it's core in all but name, so make it core.                     |
 | Are contacts and customers one thing?                                              | **No: two foundation apps.** A contact is anyone the business talks to (the Inbox, Campaigns, a lead); a customer is the commercial relationship that's billed, usually an organization, with its contacts. Apps that sell, bill or serve under terms require Customers; apps that only talk require Contacts. Suppliers are Purchasing's own. | Most workspaces using one never use the other: then fold them back together.                                       |
 | How do several people act for one customer?                                        | **Roles on the customer**: admin, billing, authorized user, read-only, and apps' own, held by its contacts, one contact on several customers if need be. The portal signs them in as the core's external accounts and the core's permissions enforce the roles.                                                                                | A customer needing its own hierarchy (divisions, sites, cost centres): then customers nest, still under one model. |
 | Can someone outside a customer act or pay for it?                                  | **Yes, as a role or a party.** Any contact may hold a role with an authority, dates and its document (power of attorney, guardian, manager); payer and places are parties of their own, each defaulting to the customer.                                                                                                                       | An arrangement that a role with an authority and dates can't express.                                              |
@@ -406,5 +412,5 @@ The owner settled each of these on 2026-12-09; the page above is written to them
 | Do first-party apps keep native pages?                                             | **Yes, the one lasting difference**: everyone's objects draw natively from their schemas; third parties' custom screens stay in sandboxed frames.                                                                                                                                                                                              | A framework that lets third-party screens run natively without trusting their code.                                |
 | Do we run third parties' code?                                                     | **Later**, in one sandboxed runtime shared with a business's own code, so it's built once; until then, third parties run on their own servers.                                                                                                                                                                                                 | Businesses asking that an app's data never leave Harbinger, or residency requiring it.                             |
 | What we leave to the marketplace                                                   | **What's local or someone else's**: particular other systems, tax filing and electronic invoicing by country, and payroll until our own; the core keeps what payroll needs (effective dating, immutable runs, rules as data, encrypted fields). We build the connector kinds, and one of each that every workspace needs.                      | A gap the marketplace doesn't fill, that many workspaces need.                                                     |
-| What removing an app does to its data                                              | **Turns it off and keeps it** for the trash's window, exportable, then purges it.                                                                                                                                                                                                                                                              | A business needing data gone at once: a purge on request, as erasure already is.                                   |
+| What removing an app does to its data                                              | **Turns it off and keeps it** for a retention window (90 days by default; longer under a retention policy or legal hold), exportable whole without the app, then purges it.                                                                                                                                                                    | A business needing data gone at once: a purge on request, as erasure already is.                                   |
 | Versions of first-party apps                                                       | **They track the platform**: one version, the binary's, forward-only migrations.                                                                                                                                                                                                                                                               | A first-party app changing in a way some workspaces must opt into.                                                 |
