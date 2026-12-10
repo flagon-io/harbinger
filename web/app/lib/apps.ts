@@ -64,17 +64,50 @@ export type InstallableApp = {
   name: string;
   description: string;
   homepage_url: string;
-  /** the workspace that owns it */
-  workspace_id: string;
-  /** that workspace's name: who's behind the app */
+  /** the workspace that owns it, or null for one of Harbinger's own */
+  workspace_id: string | null;
+  /** that workspace's name: who's behind the app; empty for one of Harbinger's own */
   workspace_name: string;
+  /** one of Harbinger's own apps, from its repository, which every install has */
+  by_harbinger: boolean;
+  kind: AppKind;
+  /** a foundation app: every workspace has it, and it's never installed or removed */
+  included: boolean;
+  /** for one of Harbinger's own, the official catalog's area */
+  area: string;
+  /** for one of Harbinger's own, how far along it is; empty for anyone else's */
+  progress: "" | "in-development" | "planned";
+  /** the apps it builds on: foundation apps, which every workspace has, and those it brings */
+  requires: RequiredApp[];
+  /** the version of the configuration it installs as data, or null for none */
+  configuration_version: number | null;
   visibility: Visibility;
   verified: boolean;
   version: AppVersionRef;
   scopes: InstallScope[];
   events: string[];
   webhook_url: string;
+  /** in a workspace's list (GET /workspaces/{id}/available-apps), its installation there, or null */
+  installation_id: string | null;
+  /** in a workspace's list, the names of its installed apps that build on it */
+  used_by: string[];
+  /** who it's for, what installing it adds, and its tags; null for an app with no listing */
+  listing: AppListing | null;
 };
+
+/** What a workspace reads before installing an app: its description is its purpose, in a line. */
+export type AppListing = {
+  audience: string;
+  objects: string[];
+  pages: string[];
+  tags: { activities: string[]; sizes: string[]; sells: string[] };
+};
+
+/** app; bundle: apps put together for a kind of business; or foundation: included in every workspace. */
+export type AppKind = "app" | "bundle" | "foundation";
+
+/** An app another builds on: a foundation app, which every workspace has, or one installed with it. */
+export type RequiredApp = { slug: string; name: string; foundation: boolean; scopes: InstallScope[] };
 
 /** The app an installation, or a request, is of. */
 export type InstalledApp = {
@@ -83,6 +116,8 @@ export type InstalledApp = {
   name: string;
   verified: boolean;
   status: "active" | "suspended" | "deleted";
+  by_harbinger: boolean;
+  kind: AppKind;
 };
 
 /** An app installed on a workspace. */
@@ -98,6 +133,12 @@ export type Installation = {
   created_at: string;
   updated_at: string;
   suspended_at: string | null;
+  /** chosen from Add apps, by the link its owner shares, the workspace's own app, or brought by another */
+  via: "marketplace" | "link" | "own_workspace" | "requirement";
+  /** the apps it builds on, by slug */
+  requires: string[];
+  /** the version of its configuration installed, or null for none */
+  configuration_version: number | null;
 };
 
 /** A request waiting for a workspace's owners or admins: a member's for an app, or a newer version's for more. */
@@ -260,4 +301,68 @@ export function memberName(
 ): string {
   const m = id === null ? undefined : members.find((member) => member.id === id);
   return m ? m.name || m.email : "Someone no longer in the workspace";
+}
+
+/** Where a workspace adds apps (its marketplace's first page), and where each app's install screen is. */
+export function addAppsBase(workspaceSlug: string, appSlug?: string): string {
+  const base = `/${workspaceSlug}/apps`;
+  return appSlug === undefined ? base : `${base}/${encodeURIComponent(appSlug)}`;
+}
+
+/** What a workspace's list holds, as Add apps shows it: bundles, apps, and those included in every workspace. */
+export type AvailableSections<A> = { bundles: A[]; apps: A[]; included: A[] };
+
+/** The list's apps in their sections, each keeping the API's order: one rule ranks everyone's. */
+export function availableSections<A extends Pick<InstallableApp, "kind">>(list: readonly A[]): AvailableSections<A> {
+  return {
+    bundles: list.filter((a) => a.kind === "bundle"),
+    apps: list.filter((a) => a.kind === "app"),
+    included: list.filter((a) => a.kind === "foundation"),
+  };
+}
+
+/** What installing an app comes to: the apps it brings, those of them installed already, and those every workspace has. */
+export type InstallPlan = { brings: RequiredApp[]; installed: RequiredApp[]; included: RequiredApp[] };
+
+/**
+ * What installing an app comes to in a workspace, from the workspace's list: each app it requires is included (a
+ * foundation app), installed already, or brought with it. Requirements are always Harbinger's own apps.
+ */
+export function installPlan(
+  app: Pick<InstallableApp, "requires">,
+  list: readonly Pick<InstallableApp, "slug" | "by_harbinger" | "installation_id">[],
+): InstallPlan {
+  const plan: InstallPlan = { brings: [], installed: [], included: [] };
+  for (const r of app.requires) {
+    if (r.foundation) {
+      plan.included.push(r);
+    } else if (list.some((a) => a.by_harbinger && a.slug === r.slug && a.installation_id !== null)) {
+      plan.installed.push(r);
+    } else {
+      plan.brings.push(r);
+    }
+  }
+  return plan;
+}
+
+/** Names in a sentence: "Pipeline", "Pipeline and Quotes", "Pipeline, Quotes and CRM". */
+export function listed(names: readonly string[]): string {
+  return names.length <= 1 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+}
+
+/** Which of the workspace's installed apps use a foundation app, in a line. */
+export function usedByLine(usedBy: readonly string[]): string {
+  return usedBy.length === 0 ? "No installed app uses it yet." : `Used by ${listed(usedBy)}.`;
+}
+
+/** What one of Harbinger's own apps' progress says on its badge, or null for none. */
+export function progressLabel(progress: InstallableApp["progress"]): string | null {
+  return progress === "planned" ? "Planned" : progress === "in-development" ? "In development" : null;
+}
+
+/** What a workspace has, for its overview: installed apps, and the foundation apps one of them uses. */
+export function inUse<A extends Pick<InstallableApp, "installation_id" | "included" | "used_by">>(
+  list: readonly A[],
+): A[] {
+  return list.filter((a) => a.installation_id !== null || (a.included && a.used_by.length > 0));
 }

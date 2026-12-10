@@ -81,7 +81,7 @@ export function ContactsMock() {
 }
 
 const switches: { slug: string; on: boolean }[] = [
-  { slug: "crm", on: true },
+  { slug: "pipeline", on: true },
   { slug: "support-desk", on: true },
   { slug: "projects", on: true },
   { slug: "invoicing", on: false },

@@ -243,6 +243,12 @@ type Workspaces interface {
 	Membership(ctx context.Context, user, workspace uuid.UUID) (Membership, error)
 }
 
+// Apps says whether a workspace has an app on: a foundation app, which every workspace has, or an installed one.
+// An app's operations ask it before they answer (httpapi.App); apps' client implements it.
+type Apps interface {
+	Installed(ctx context.Context, workspace uuid.UUID, app string) (bool, error)
+}
+
 // Membership is a user's place in a workspace.
 type Membership struct {
 	// Workspace is the workspace's ID, which is its tenant's: the rows it owns carry it as tenant_id.

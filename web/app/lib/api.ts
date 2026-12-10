@@ -10,6 +10,7 @@ import { clientSource, internalToken } from "@harbinger/config/origin";
 import { apiCallFields, logsApiCalls } from "./api-log";
 import type { SSOTestResult } from "./connection-checks";
 import { apiOrigin } from "./api-origin";
+import type { InstallableApp } from "./apps";
 import { forwardedClient } from "./client-ip";
 import type { AIPolicy } from "./assistant";
 import type { SetupPlan } from "./setup-plan";
@@ -18,6 +19,7 @@ import { withReturnTo } from "./return-to";
 import { SESSION_COOKIE, SESSION_REFUSED_PATH } from "./session";
 import type { Protocol } from "./sso";
 import type { Scope } from "./tokens";
+import { cursorOf } from "./when";
 import { workspaceFound, workspaceFromList } from "./workspaces";
 
 export type { Result };
@@ -548,3 +550,24 @@ export const aiPolicy = cache((workspaceId: string) => api<AIPolicy>("GET", `/wo
 
 /** The workspace's setup plan, or 404 before one's saved (lib/setup-plan.ts). */
 export const setupPlan = cache((workspaceId: string) => api<SetupPlan>("GET", `/workspaces/${workspaceId}/setup-plan`));
+
+/**
+ * Everything the workspace may add or has (GET /workspaces/{id}/available-apps), every page of it, in the API's order:
+ * Add apps, each app's install screen and the overview read it. The first page that fails is the answer.
+ */
+export const availableApps = cache(async (workspaceId: string): Promise<Result<InstallableApp[]>> => {
+  const all: InstallableApp[] = [];
+  const page = (cursor?: string) =>
+    `/workspaces/${workspaceId}/available-apps?limit=100${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`;
+  let path: string | undefined = page();
+  while (path) {
+    const res: Result<InstallableApp[]> = await api<InstallableApp[]>("GET", path);
+    if (!res.ok) {
+      return res;
+    }
+    all.push(...res.data);
+    const cursor = cursorOf(res.next);
+    path = cursor ? page(cursor) : undefined;
+  }
+  return { ok: true, status: 200, data: all };
+});

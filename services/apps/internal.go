@@ -32,7 +32,40 @@ func (s *Service) Internal() http.Handler {
 	mux.HandleFunc("POST "+appsclient.RecommendationsPath, s.recommendationsEndpoint)
 	mux.HandleFunc("POST "+appsclient.SetupPlanLookupsPath, s.setupPlanLookupsEndpoint)
 	mux.HandleFunc("POST "+appsclient.SetupPlansPath, s.setupPlansEndpoint)
+	mux.HandleFunc("POST "+appsclient.InstalledAppsPath, s.installedAppsEndpoint)
 	return mux
+}
+
+func (s *Service) installedAppsEndpoint(w http.ResponseWriter, r *http.Request) {
+	var in appsclient.InstalledAppsLookup
+	if err := json.UnmarshalRead(http.MaxBytesReader(w, r.Body, 4<<10), &in); err != nil || in.Workspace.IsZero() {
+		w.WriteHeader(http.StatusBadRequest)
+		return
+	}
+	apps, err := s.InstalledApps(r.Context(), in.Workspace.UUID())
+	if err != nil {
+		slog.ErrorContext(r.Context(), "listing a workspace's installed apps", "error", err.Error())
+		w.WriteHeader(http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.MarshalWrite(w, appsclient.InstalledAppsList{Apps: apps})
+}
+
+// InstalledApps is the apps workspace has on, by slug, sorted: every foundation app, and its active installations of
+// active apps. A suspended installation, or an app its owner deleted or the operator suspended, isn't on.
+func (s *Service) InstalledApps(ctx context.Context, workspace uuid.UUID) ([]string, error) {
+	var on []string
+	err := database.InTenant(ctx, s.pool, workspace, func(tx pgx.Tx) (err error) {
+		on, err = store.New(tx).InstalledApps(ctx)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	on = append(on, FoundationApps()...)
+	slices.Sort(on)
+	return slices.Compact(on), nil
 }
 
 func (s *Service) departuresEndpoint(w http.ResponseWriter, r *http.Request) {

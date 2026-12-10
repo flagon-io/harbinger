@@ -80,6 +80,13 @@ func TestSeedTheAccounts(t *testing.T) {
 			t.Fatalf("releasing: %v", err)
 		}
 	}
+	// The release publishes Harbinger's own apps, once however often it runs.
+	var published int
+	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM apps.apps
+		WHERE source = 'first_party' AND slug IN ('pipeline', 'contacts', 'crm-bundle')`).Scan(&published); err != nil ||
+		published != 3 {
+		t.Errorf("released Harbinger's apps: %d of 3 (%v)", published, err)
+	}
 	if err := runSeed(t.Context(), getenv, nil); err != nil {
 		t.Fatalf("seeding: %v", err)
 	}

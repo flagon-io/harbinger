@@ -3,7 +3,7 @@ title: Open work
 description: What's decided or found but not built yet, so anyone can pick it up from the repository on any machine.
 kind: reference
 owner: "@syntaqx"
-reviewed: 2026-12-09
+reviewed: 2026-12-10
 ---
 
 This page lists work that's been decided on or found, and isn't built yet: enough on each item to start it without
@@ -162,7 +162,28 @@ object.
 
 **Waits on:** nothing. Configuration as versioned data is decided with the first
 ([versioned configuration](objects-and-fields.md#configuration-is-versioned-data)), since it shapes how every
-definition is stored.
+definition is stored. Its seam is in place: a manifest's `configuration` is a version alone, which an installation
+records (`apps.installations.configuration_version`); the design says what a configuration holds and how a new
+version applies to each installation of the one before.
+
+### After installing apps
+
+Installing Harbinger's apps and bundles is [built](marketplace.md#built-so-far). What's next on it, each additive:
+
+- **Versions and `If-Match` on installations.** Installing and asking take an `Idempotency-Key`; an installation has
+  no `version` yet for a write's `If-Match`. It takes them with the rest of
+  [offline-ready writes](architecture.md#offline-ready-writes)' versions, once the platform's pattern lands.
+- **An app's offline sync scope**, a manifest section added to version 1, declaring what an offline client of the app
+  keeps. **Waits on:** the offline design.
+- **Listings from the developer surface.** A registered app's manifest may hold a `listing`, but `POST` and `PATCH`
+  of an app don't take one yet; the marketplace's listing fields come with it.
+- **Upgrade requests from a release** are made, but the workspaces' owners and admins aren't emailed of them, since
+  `harbinger migrate` has no mailer: they see them on the installed apps page.
+- **Uninstalled first-party data.** Kept, exported and deleted on the window
+  [the marketplace sets](marketplace.md#uninstalling-a-first-party-app), once first-party apps keep data.
+- **Each app's manifest in its own service**, `services/<name>/manifest.json`, as each first-party app becomes a
+  service; until then the registry builds them in `services/apps/firstparty.go`.
+- **The onboarding reads listings' tags** to match apps to a business, beside the catalog's bundles.
 
 ### What teams wait for
 

@@ -1,10 +1,12 @@
 package apps
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"net/http"
 	"slices"
+	"strings"
 	"time"
 	"uuid"
 
@@ -41,6 +43,16 @@ func (s *Service) registerInstallations(api huma.API) {
 			"slug, if you may see it: any public app, and a private one of a workspace you belong to; " +
 			"none otherwise. Without, every public app, the newest first. A page at a time, as every list.",
 	}, s.listInstallableApps)
+	huma.Register(api, huma.Operation{
+		OperationID: "list-available-apps", Method: http.MethodGet,
+		Path: "/workspaces/{workspaceId}/available-apps", Tags: tags, Security: auth.User(scope.InstallationsRead),
+		Summary: "List the apps a workspace may add",
+		Description: "Every app the workspace may install or has, as its Add apps page lists them: Harbinger's own " +
+			"apps, bundles and foundation apps, and anyone's public apps, by name, each ranked by the same rule. " +
+			"Each says whether it's installed there (`installation_id`) and which installed apps build on it " +
+			"(`used_by`). Foundation apps are `included`: every workspace has them, and they're never installed " +
+			"or removed. Every member may see it.",
+	}, s.listAvailableApps)
 	huma.Register(api, huma.Operation{
 		OperationID: "list-installations", Method: http.MethodGet, Path: "/workspaces/{workspaceId}/installations",
 		Tags: tags, Security: auth.User(scope.InstallationsRead),
@@ -116,43 +128,94 @@ type InstallScope struct {
 
 // InstallableApp is an app as someone deciding whether to install it sees it.
 type InstallableApp struct {
-	ID            typeid.AppID       `json:"id" doc:"The app's ID."`
-	Slug          string             `json:"slug" doc:"Its handle." example:"field-scheduler"`
-	Name          string             `json:"name" doc:"Its name: its owner's claim." example:"Field Scheduler"`
-	Description   string             `json:"description" doc:"What it does, as its owner says." example:"Plans visits from your open work."`
-	HomepageURL   string             `json:"homepage_url" doc:"Its homepage, or empty." example:"https://scheduler.example.com"`
-	WorkspaceID   typeid.WorkspaceID `json:"workspace_id" doc:"The workspace that owns it."`
-	WorkspaceName string             `json:"workspace_name" doc:"That workspace's name, as the install screen shows who's behind the app." example:"Acme Supply"`
-	Visibility    string             `json:"visibility" enum:"private,public" doc:"private: only on the workspace that owns it; public: on any workspace." example:"public"`
-	Verified      bool               `json:"verified" doc:"Whether we've verified who's behind it." example:"false"`
-	Version       AppVersionRef      `json:"version" doc:"Its current version: what installing it accepts."`
-	Scopes        []InstallScope     `json:"scopes" nullable:"false" doc:"What it asks of a workspace; empty when it asks nothing, and can't be installed."`
-	Events        []string           `json:"events" nullable:"false" doc:"The events it would receive." example:"[]"`
-	WebhookURL    string             `json:"webhook_url" doc:"Where its events would go, or empty." example:"https://scheduler.example.com/harbinger/webhooks"`
+	ID            typeid.AppID        `json:"id" doc:"The app's ID."`
+	Slug          string              `json:"slug" doc:"Its handle." example:"field-scheduler"`
+	Name          string              `json:"name" doc:"Its name: its owner's claim." example:"Field Scheduler"`
+	Description   string              `json:"description" doc:"What it does, as its owner says." example:"Plans visits from your open work."`
+	HomepageURL   string              `json:"homepage_url" doc:"Its homepage, or empty." example:"https://scheduler.example.com"`
+	WorkspaceID   *typeid.WorkspaceID `json:"workspace_id" doc:"The workspace that owns it, or null for one of Harbinger's own apps that the install owns."`
+	WorkspaceName string              `json:"workspace_name" doc:"That workspace's name, as the install screen shows who's behind the app, or empty for one the install owns." example:"Acme Supply"`
+	ByHarbinger   bool                `json:"by_harbinger" doc:"Whether it's one of Harbinger's own apps: in the binary, from Harbinger's repository, which every install has." example:"false"`
+	Kind          string              `json:"kind" enum:"app,bundle,foundation" doc:"app; bundle: apps put together for a kind of business, which installing installs; or foundation: included in every workspace, never installed or removed." example:"app"`
+	Included      bool                `json:"included" doc:"Whether every workspace has it: a foundation app, which is never installed or removed, and stays out of sight until an app that requires it is installed or a member opens it." example:"false"`
+	Area          string              `json:"area" doc:"For one of Harbinger's own apps, the area of a business it serves, by the official catalog's slug; otherwise empty." example:"sales"`
+	Progress      string              `json:"progress" enum:",in-development,planned" doc:"For one of Harbinger's own apps, how far along it is: in-development or planned, when installing it records the installation and what it will configure, and nothing more yet. Empty for anyone else's." example:""`
+	Requires      []RequiredApp       `json:"requires" nullable:"false" doc:"The apps it builds on, which install with it: foundation apps, which every workspace has, and those it brings."`
+	Configuration *int                `json:"configuration_version" doc:"The version of the configuration it installs as data, or null for none." example:"1"`
+	Visibility    string              `json:"visibility" enum:"private,public" doc:"private: only on the workspace that owns it; public: on any workspace." example:"public"`
+	Verified      bool                `json:"verified" doc:"Whether we've verified who's behind it." example:"false"`
+	Version       AppVersionRef       `json:"version" doc:"Its current version: what installing it accepts."`
+	Scopes        []InstallScope      `json:"scopes" nullable:"false" doc:"What it asks of a workspace; empty when it asks nothing, and can't be installed."`
+	Events        []string            `json:"events" nullable:"false" doc:"The events it would receive." example:"[]"`
+	WebhookURL    string              `json:"webhook_url" doc:"Where its events would go, or empty." example:"https://scheduler.example.com/harbinger/webhooks"`
+	// What a workspace's own list (GET /workspaces/{workspaceId}/available-apps) adds: whether it's installed there,
+	// and which of its installed apps build on it.
+	InstallationID *typeid.InstallationID `json:"installation_id" doc:"In a workspace's list, its installation there, or null: not installed, or included in every workspace. Null elsewhere."`
+	UsedBy         []string               `json:"used_by" nullable:"false" doc:"In a workspace's list, the names of its installed apps that build on this one; empty elsewhere." example:"[\"Pipeline\"]"`
+	Listing        *AppListing            `json:"listing" doc:"Who it's for, what installing it adds, and the tags that match it to a business; null for an app whose manifest has no listing. Its purpose, in a line, is its description."`
+}
+
+// AppListing is what a workspace reads before installing an app, and what the onboarding matches it to a business by.
+type AppListing struct {
+	Audience string      `json:"audience" doc:"Who it's for, in a sentence." example:"Businesses that sell through conversations: leads that become deals that close."`
+	Objects  []string    `json:"objects" nullable:"false" doc:"The kinds of record it keeps." example:"[\"Lead\",\"Deal\"]"`
+	Pages    []string    `json:"pages" nullable:"false" doc:"The pages its members get." example:"[\"Pipeline\"]"`
+	Tags     ListingTags `json:"tags" doc:"What points a business to it, by the official catalog's slugs: empty matches any."`
+}
+
+// ListingTags match an app to a business, by the official catalog's slugs.
+type ListingTags struct {
+	Activities []string `json:"activities" nullable:"false" doc:"What a business does that it fits." example:"[\"sell\"]"`
+	Sizes      []string `json:"sizes" nullable:"false" doc:"The sizes of business it fits." example:"[]"`
+	Sells      []string `json:"sells" nullable:"false" doc:"The ways of selling it fits." example:"[\"quotes\"]"`
+}
+
+// listingOf is a manifest's listing as the API says it, or nil.
+func listingOf(m *manifest.Manifest) *AppListing {
+	l := m.Listing
+	if l == nil {
+		return nil
+	}
+	list := func(s []string) []string { return append([]string{}, s...) }
+	return &AppListing{Audience: l.Audience, Objects: list(l.Adds.Objects), Pages: list(l.Adds.Pages),
+		Tags: ListingTags{Activities: list(l.Tags.Activities), Sizes: list(l.Tags.Sizes), Sells: list(l.Tags.Sells)}}
+}
+
+// RequiredApp is an app another builds on.
+type RequiredApp struct {
+	Slug       string         `json:"slug" doc:"Its slug." example:"pipeline"`
+	Name       string         `json:"name" doc:"Its name." example:"Pipeline"`
+	Foundation bool           `json:"foundation" doc:"Whether it's a foundation app, which every workspace has: nothing to install." example:"false"`
+	Scopes     []InstallScope `json:"scopes" nullable:"false" doc:"What it asks of the workspace, for one it brings."`
 }
 
 // InstalledApp is the app an installation is of.
 type InstalledApp struct {
-	ID       typeid.AppID `json:"id" doc:"The app's ID."`
-	Slug     string       `json:"slug" doc:"Its handle." example:"field-scheduler"`
-	Name     string       `json:"name" doc:"Its name." example:"Field Scheduler"`
-	Verified bool         `json:"verified" doc:"Whether we've verified who's behind it." example:"false"`
-	Status   string       `json:"status" enum:"active,suspended,deleted" doc:"active; suspended by the operator; or deleted by its owner: then it can't act anywhere, and only uninstalling it is left." example:"active"`
+	ID          typeid.AppID `json:"id" doc:"The app's ID."`
+	Slug        string       `json:"slug" doc:"Its handle." example:"field-scheduler"`
+	Name        string       `json:"name" doc:"Its name." example:"Field Scheduler"`
+	Verified    bool         `json:"verified" doc:"Whether we've verified who's behind it." example:"false"`
+	Status      string       `json:"status" enum:"active,suspended,deleted" doc:"active; suspended by the operator; or deleted by its owner: then it can't act anywhere, and only uninstalling it is left." example:"active"`
+	ByHarbinger bool         `json:"by_harbinger" doc:"Whether it's one of Harbinger's own apps." example:"false"`
+	Kind        string       `json:"kind" enum:"app,bundle,foundation" doc:"app, bundle or foundation." example:"app"`
 }
 
 // Installation is an app installed on a workspace.
 type Installation struct {
-	ID          typeid.InstallationID `json:"id" doc:"The installation's ID."`
-	App         InstalledApp          `json:"app" doc:"The app."`
-	Version     AppVersionRef         `json:"version" doc:"The version accepted."`
-	Scopes      []InstallScope        `json:"scopes" nullable:"false" doc:"What it may do in the workspace."`
-	Events      []string              `json:"events" nullable:"false" doc:"The events it receives." example:"[]"`
-	WebhookURL  string                `json:"webhook_url" doc:"Where its events go, or empty." example:"https://scheduler.example.com/harbinger/webhooks"`
-	Status      string                `json:"status" enum:"active,suspended" doc:"active, or suspended by an owner or admin." example:"active"`
-	InstalledBy typeid.UserID         `json:"installed_by" doc:"The member who installed it, by their user ID."`
-	CreatedAt   time.Time             `json:"created_at" doc:"When it was installed, in UTC." example:"2026-12-08T09:30:00Z"`
-	UpdatedAt   time.Time             `json:"updated_at" doc:"When it last changed, in UTC." example:"2026-12-08T09:45:00Z"`
-	SuspendedAt *time.Time            `json:"suspended_at" doc:"When it was suspended, in UTC, or null." example:"2026-12-08T10:00:00Z"`
+	ID            typeid.InstallationID `json:"id" doc:"The installation's ID."`
+	App           InstalledApp          `json:"app" doc:"The app."`
+	Version       AppVersionRef         `json:"version" doc:"The version accepted."`
+	Scopes        []InstallScope        `json:"scopes" nullable:"false" doc:"What it may do in the workspace."`
+	Events        []string              `json:"events" nullable:"false" doc:"The events it receives." example:"[]"`
+	WebhookURL    string                `json:"webhook_url" doc:"Where its events go, or empty." example:"https://scheduler.example.com/harbinger/webhooks"`
+	Status        string                `json:"status" enum:"active,suspended" doc:"active, or suspended by an owner or admin." example:"active"`
+	InstalledBy   typeid.UserID         `json:"installed_by" doc:"The member who installed it, by their user ID."`
+	CreatedAt     time.Time             `json:"created_at" doc:"When it was installed, in UTC." example:"2026-12-08T09:30:00Z"`
+	UpdatedAt     time.Time             `json:"updated_at" doc:"When it last changed, in UTC." example:"2026-12-08T09:45:00Z"`
+	SuspendedAt   *time.Time            `json:"suspended_at" doc:"When it was suspended, in UTC, or null." example:"2026-12-08T10:00:00Z"`
+	Via           string                `json:"via" enum:"marketplace,link,own_workspace,requirement" doc:"How it came: chosen from Add apps; by the install link its owner shares; the workspace's own app; or brought by another app that requires it." example:"marketplace"`
+	Requires      []string              `json:"requires" nullable:"false" doc:"The apps the version accepted builds on, by slug: foundation apps, and those installed with it." example:"[\"crm\"]"`
+	Configuration *int                  `json:"configuration_version" doc:"The version of its configuration installed, or null for none." example:"1"`
 }
 
 // InstallationRequest is a request waiting for an owner or admin.
@@ -198,6 +261,7 @@ type createInstallationInput struct {
 	Body struct {
 		AppID        typeid.AppID        `json:"app_id" doc:"The app to install."`
 		AppVersionID typeid.AppVersionID `json:"app_version_id" doc:"The version reviewed: the app's current one."`
+		Via          string              `json:"via,omitempty" enum:"marketplace,link" default:"link" doc:"Where it was chosen: marketplace, from the workspace's Add apps; link (the default), from the install link its owner shares. Harbinger's own apps are always marketplace, and the workspace's own app own_workspace." example:"marketplace"`
 	}
 }
 
@@ -238,6 +302,7 @@ type createRequestInput struct {
 	workspaceInput
 	Body struct {
 		AppID typeid.AppID `json:"app_id" doc:"The app to ask for."`
+		Via   string       `json:"via,omitempty" enum:"marketplace,link" default:"link" doc:"Where it was found: marketplace, from the workspace's Add apps; link (the default), from the install link its owner shares. Its installation keeps it once approved." example:"marketplace"`
 	}
 }
 
@@ -259,6 +324,8 @@ type requestBodyOutput struct {
 }
 
 var (
+	// errIncluded refuses installing a foundation app: every workspace has it already.
+	errIncluded       = invalid("body.app_id", "is included in every workspace: it's never installed or removed")
 	errNoInstallation = huma.Error404NotFound("There's no such installed app.")
 	errNoRequest      = huma.Error404NotFound("There's no such request waiting.")
 )
@@ -312,9 +379,19 @@ func (s *Service) installableByID(ctx context.Context, q *store.Queries, id uuid
 
 func toInstallable(a installable, owners map[uuid.UUID]string) InstallableApp {
 	out := InstallableApp{ID: typeid.AppID(a.ID), Slug: a.Slug, Name: a.Name, Description: a.m.Description,
-		HomepageURL: a.m.HomepageURL, WorkspaceID: typeid.WorkspaceID(a.workspace()), WorkspaceName: owners[a.workspace()],
+		HomepageURL: a.m.HomepageURL, WorkspaceName: owners[a.workspace()],
 		Visibility: a.Visibility, Verified: a.Verified, Version: AppVersionRef{ID: typeid.AppVersionID(a.VersionID),
-			Version: a.Version}, Scopes: []InstallScope{}, Events: []string{}}
+			Version: a.Version}, Scopes: []InstallScope{}, Events: []string{}, ByHarbinger: a.Source == sourceFirstParty,
+		Kind: string(KindApp), Requires: required(a.Slug, a.m), Configuration: configured(a.m), UsedBy: []string{},
+		Listing: listingOf(a.m)}
+	if a.OwnerID != nil {
+		id := typeid.WorkspaceID(*a.OwnerID)
+		out.WorkspaceID = &id
+	}
+	if kind, progress, area := firstPartyKind(a.Slug); out.ByHarbinger && kind != "" {
+		out.Kind, out.Progress, out.Area = string(kind), string(progress), area
+		out.Included = kind == KindFoundation
+	}
 	if in := a.m.Installation; in != nil {
 		out.Scopes, out.WebhookURL = installScopes(in.Scopes), in.WebhookURL
 		out.Events = append(out.Events, in.Events...)
@@ -398,7 +475,7 @@ func (s *Service) installables(ctx context.Context, link string, found ...instal
 	}
 	ids := make([]uuid.UUID, 0, len(found))
 	for _, a := range found {
-		if !slices.Contains(ids, a.workspace()) {
+		if a.OwnerID != nil && !slices.Contains(ids, a.workspace()) {
 			ids = append(ids, a.workspace())
 		}
 	}
@@ -466,7 +543,11 @@ func toInstallation(r store.InstallationRow) (Installation, error) {
 		Verified: r.Verified, Status: r.AppStatus}, Version: AppVersionRef{ID: typeid.AppVersionID(r.AppVersionID),
 		Version: r.Version}, Scopes: []InstallScope{}, Events: append([]string{}, r.Events...), Status: r.Status,
 		InstalledBy: typeid.UserID(r.InstalledBy), CreatedAt: r.CreatedAt.UTC(), UpdatedAt: r.UpdatedAt.UTC(),
-		SuspendedAt: utc(r.SuspendedAt)}
+		SuspendedAt: utc(r.SuspendedAt), Via: r.Via, Requires: requiredSlugs(m), Configuration: intOf(r.ConfigurationVersion)}
+	out.App.ByHarbinger, out.App.Kind = r.Source == sourceFirstParty, string(KindApp)
+	if kind, _, _ := firstPartyKind(r.Slug); out.App.ByHarbinger && kind != "" {
+		out.App.Kind = string(kind)
+	}
 	if in := m.Installation; in != nil {
 		out.WebhookURL = in.WebhookURL
 		for _, sc := range installScopes(in.Scopes) {
@@ -505,33 +586,34 @@ func (s *Service) createInstallation(ctx context.Context, in *createInstallation
 	if a.m.Installation == nil {
 		return nil, invalid("body.app_id", "asks nothing of a workspace: there's nothing to install")
 	}
+	if a.Source == sourceFirstParty && IsFoundation(a.Slug) {
+		return nil, errIncluded
+	}
 	if a.VersionID != in.Body.AppVersionID.UUID() {
 		return nil, huma.Error409Conflict("The app has a newer version than the one you reviewed. Review what it " +
 			"asks for again.")
 	}
-	scopes, events := asks(a.m)
 	var out Installation
+	var scopes []string
 	err = database.InTenant(ctx, s.pool, ws, func(tx pgx.Tx) error {
 		if err := idempotency.Claim(ctx, tx); err != nil {
 			return err
 		}
 		q := store.New(tx)
-		id, err := q.CreateInstallation(ctx, store.CreateInstallationParams{AppID: a.ID, AppVersionID: a.VersionID,
-			Scopes: scopes, Events: events, InstalledBy: p.User})
-		if isUnique(err) {
-			return huma.Error409Conflict("The app is installed on this workspace already.")
-		} else if err != nil {
+		made, brought, err := s.install(ctx, tx, p, ws, a, a.VersionID, a.m, via(a, ws, in.Body.Via), "body.app_id")
+		if err != nil {
 			return err
 		}
+		scopes = allScopes(made, brought)
 		if err := q.SettleInstallRequests(ctx, store.SettleInstallRequestsParams{AppID: a.ID,
 			DecidedBy: &p.User}); err != nil {
 			return err
 		}
-		if out, err = installation(ctx, q, id); err != nil {
+		if out, err = installation(ctx, q, made.id); err != nil {
 			return err
 		}
 		return securitylog.ForWorkspace(ctx, tx, ws, securitylog.Event{Action: securitylog.InstallationCreated,
-			User: p.User, Subjects: map[string]uuid.UUID{"installation_id": id, "app_id": a.ID,
+			User: p.User, Subjects: map[string]uuid.UUID{"installation_id": made.id, "app_id": a.ID,
 				"app_version_id": a.VersionID}})
 	})
 	if err != nil {
@@ -607,17 +689,24 @@ func (s *Service) deleteInstallation(ctx context.Context, in *installationInput)
 	id := in.InstallationID.UUID()
 	return nil, database.InTenant(ctx, s.pool, ws, func(tx pgx.Tx) error {
 		q := store.New(tx)
-		i, err := q.LockInstallation(ctx, id)
-		if errors.Is(err, pgx.ErrNoRows) {
+		if err := q.LockInstallations(ctx); err != nil {
+			return err
+		}
+		i, err := installation(ctx, q, id)
+		if errors.Is(err, errNoInstallation) {
 			return nil
 		} else if err != nil {
+			return err
+		}
+		if err := requiredBy(ctx, q, id, i.App.Slug); err != nil {
 			return err
 		}
 		if _, err := q.DeleteInstallation(ctx, id); err != nil {
 			return err
 		}
 		return securitylog.ForWorkspace(ctx, tx, ws, securitylog.Event{Action: securitylog.InstallationRemoved,
-			User: p.User, Subjects: map[string]uuid.UUID{"installation_id": id, "app_id": i.AppID}})
+			User: p.User, Subjects: map[string]uuid.UUID{"installation_id": id, "app_id": i.App.ID.UUID(),
+				"app_version_id": i.Version.ID.UUID()}})
 	})
 }
 
@@ -665,6 +754,10 @@ func toRequest(r store.InstallationRequestRow) (InstallationRequest, error) {
 		Slug: r.Slug, Name: r.Name, Verified: r.Verified, Status: "active"}, Version: AppVersionRef{
 		ID: typeid.AppVersionID(r.AppVersionID), Version: r.Version}, Scopes: []InstallScope{}, AddedScopes: []string{},
 		Status: r.Status, CreatedAt: r.CreatedAt.UTC()}
+	out.App.Kind = string(KindApp)
+	if kind, _, _ := firstPartyKind(r.Slug); kind != "" { // a first-party slug is held: no other app has it
+		out.App.ByHarbinger, out.App.Kind = true, string(kind)
+	}
 	if r.InstallationID != nil {
 		out.InstallationID = (*typeid.InstallationID)(r.InstallationID)
 	}
@@ -708,6 +801,9 @@ func (s *Service) createInstallationRequest(ctx context.Context, in *createReque
 	if a.m.Installation == nil {
 		return nil, invalid("body.app_id", "asks nothing of a workspace: there's nothing to install")
 	}
+	if a.Source == sourceFirstParty && IsFoundation(a.Slug) {
+		return nil, errIncluded
+	}
 	var out InstallationRequest
 	fresh := false
 	err = database.InTenant(ctx, s.pool, ws, func(tx pgx.Tx) error {
@@ -720,8 +816,12 @@ func (s *Service) createInstallationRequest(ctx context.Context, in *createReque
 		} else if installed {
 			return huma.Error409Conflict("The app is installed on this workspace already.")
 		}
+		how := viaLink
+		if a.Source == sourceFirstParty || in.Body.Via == viaMarketplace {
+			how = viaMarketplace
+		}
 		r, err := q.RequestInstall(ctx, store.RequestInstallParams{AppID: a.ID, AppVersionID: a.VersionID,
-			RequestedBy: &p.User})
+			RequestedBy: &p.User, Via: how})
 		if err != nil {
 			return err
 		}
@@ -756,6 +856,11 @@ func (s *Service) decideInstallationRequest(ctx context.Context, in *decideReque
 	installed := false
 	err = database.InTenant(ctx, s.pool, ws, func(tx pgx.Tx) error {
 		q := store.New(tx)
+		// The workspace's installations first, as installing and removing take them, then the request: one order,
+		// so an approval and an install of the same app never wait on each other.
+		if err := q.LockInstallations(ctx); err != nil {
+			return err
+		}
 		r, err := q.LockInstallationRequest(ctx, id)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return errNoRequest
@@ -769,7 +874,7 @@ func (s *Service) decideInstallationRequest(ctx context.Context, in *decideReque
 		e := securitylog.Event{Action: securitylog.InstallationRequestDeclined, User: p.User,
 			Subjects: map[string]uuid.UUID{"installation_request_id": id, "app_id": r.AppID}}
 		if approve {
-			if e, err = s.approveRequest(ctx, q, p, ws, r); err != nil {
+			if e, err = s.approveRequest(ctx, tx, p, ws, r); err != nil {
 				return err
 			}
 		}
@@ -794,8 +899,9 @@ func (s *Service) decideInstallationRequest(ctx context.Context, in *decideReque
 
 // approveRequest does what r asks, in its workspace's transaction: installs the app, or upgrades its installation to
 // the version asked for. It returns the security log entry saying so.
-func (s *Service) approveRequest(ctx context.Context, q *store.Queries, p auth.Principal, ws uuid.UUID,
+func (s *Service) approveRequest(ctx context.Context, tx pgx.Tx, p auth.Principal, ws uuid.UUID,
 	r store.AppsInstallationRequest) (securitylog.Event, error) {
+	q := store.New(tx)
 	v, err := q.AppVersion(ctx, store.AppVersionParams{ID: r.AppVersionID, AppID: r.AppID})
 	if err != nil {
 		return securitylog.Event{}, err
@@ -810,8 +916,17 @@ func (s *Service) approveRequest(ctx context.Context, q *store.Queries, p auth.P
 		if err != nil {
 			return securitylog.Event{}, err
 		}
+		// What the version asked for requires is installed with it, as installing it would (decideInstallationRequest
+		// holds the workspace's installations).
+		a, err := s.installableByID(ctx, q, r.AppID)
+		if err != nil {
+			return securitylog.Event{}, err
+		}
+		if _, err := s.bring(ctx, tx, p, ws, r.AppID, a.Name, a.Slug, m, "body.status"); err != nil {
+			return securitylog.Event{}, err
+		}
 		if err := q.UpgradeInstallation(ctx, store.UpgradeInstallationParams{ID: i.ID, AppVersionID: v.ID,
-			Scopes: scopes, Events: events}); err != nil {
+			Scopes: scopes, Events: events, ConfigurationVersion: configurationVersion(m)}); err != nil {
 			return securitylog.Event{}, err
 		}
 		return securitylog.Event{Action: securitylog.InstallationUpgraded, User: p.User,
@@ -825,23 +940,21 @@ func (s *Service) approveRequest(ctx context.Context, q *store.Queries, p auth.P
 	if !a.installableOn(ws) {
 		return securitylog.Event{}, errNoApp
 	}
-	id, err := q.CreateInstallation(ctx, store.CreateInstallationParams{AppID: r.AppID, AppVersionID: v.ID,
-		Scopes: scopes, Events: events, InstalledBy: p.User})
-	if isUnique(err) {
-		return securitylog.Event{}, huma.Error409Conflict("The app is installed on this workspace already.")
-	} else if err != nil {
+	made, _, err := s.install(ctx, tx, p, ws, a, v.ID, m, via(a, ws, r.Via), "body.status")
+	if err != nil {
 		return securitylog.Event{}, err
 	}
 	return securitylog.Event{Action: securitylog.InstallationCreated, User: p.User,
-		Subjects: map[string]uuid.UUID{"installation_id": id, "app_id": r.AppID, "app_version_id": v.ID,
+		Subjects: map[string]uuid.UUID{"installation_id": made.id, "app_id": r.AppID, "app_version_id": v.ID,
 			"installation_request_id": r.ID}}, nil
 }
 
 // reachInstallations brings a newly published version to every workspace the app is installed on, in tx, acting as
 // the app: an installation whose accepted version asked for at least as much takes it at once; one it asks more of
 // gets a request, for an owner or admin to accept, replacing any older version's. Each is written to its workspace's
-// security log. It returns the workspaces asked to accept more, for their owners and admins to be told once it
-// commits.
+// security log. Asking more is asking for a scope or an event the installation doesn't hold, or requiring an app the
+// workspace doesn't have, which accepting it installs. The same for every app, Harbinger's own included. It returns
+// the workspaces asked to accept more, for their owners and admins to be told once it commits.
 func (s *Service) reachInstallations(ctx context.Context, tx pgx.Tx, app, version uuid.UUID,
 	m *manifest.Manifest) ([]uuid.UUID, error) {
 	if _, err := tx.Exec(ctx, `SELECT set_config('app.app_id', $1, true)`, app.String()); err != nil {
@@ -860,6 +973,16 @@ func (s *Service) reachInstallations(ctx context.Context, tx pgx.Tx, app, versio
 			Subjects: map[string]uuid.UUID{"installation_id": i.ID, "app_id": app, "app_version_id": version}}
 		err := database.InTenant(ctx, tx, i.TenantID, func(tx pgx.Tx) error {
 			q := store.New(tx)
+			if err := q.LockInstallations(ctx); err != nil {
+				return err
+			}
+			if !more && len(m.Requires) > 0 {
+				have, err := q.InstalledApps(ctx)
+				if err != nil {
+					return err
+				}
+				more = missing(m, have)
+			}
 			installation := i.ID
 			if more {
 				e.Action = securitylog.InstallationUpgradeRequested
@@ -869,7 +992,7 @@ func (s *Service) reachInstallations(ctx context.Context, tx pgx.Tx, app, versio
 				}
 			} else {
 				if err := q.UpgradeInstallation(ctx, store.UpgradeInstallationParams{ID: i.ID, AppVersionID: version,
-					Scopes: scopes, Events: events}); err != nil {
+					Scopes: scopes, Events: events, ConfigurationVersion: configurationVersion(m)}); err != nil {
 					return err
 				}
 				if err := q.DropPendingUpgrade(ctx, &installation); err != nil {
@@ -887,4 +1010,134 @@ func (s *Service) reachInstallations(ctx context.Context, tx pgx.Tx, app, versio
 	}
 	_, err = tx.Exec(ctx, `SELECT set_config('app.app_id', '', true)`)
 	return asked, err
+}
+
+// intOf is n as an int, or nil.
+func intOf(n *int32) *int {
+	if n == nil {
+		return nil
+	}
+	v := int(*n)
+	return &v
+}
+
+// configured is the configuration version m installs, or nil.
+func configured(m *manifest.Manifest) *int {
+	if m.Configuration == nil {
+		return nil
+	}
+	v := m.Configuration.Version
+	return &v
+}
+
+// required is every app slug (its manifest m) builds on, as the install screen lists them, deepest first: what it
+// requires, and what those require, each with what it asks of the workspace. Requirements are the first-party
+// registry's, which is the only place an app may require from (manifest.Registries.App).
+func required(slug string, m *manifest.Manifest) []RequiredApp {
+	order, _ := requirementsOf(slug, func(s string) []string {
+		if s == slug {
+			return requiredSlugs(m)
+		}
+		return firstPartyRequires(s)
+	})
+	out := make([]RequiredApp, 0, len(order))
+	for _, r := range order {
+		a, ok := firstPartyApp(r)
+		if !ok {
+			continue
+		}
+		req := RequiredApp{Slug: r, Name: a.Manifest.Name, Foundation: a.Kind == KindFoundation,
+			Scopes: []InstallScope{}}
+		if !req.Foundation && a.Manifest.Installation != nil {
+			req.Scopes = installScopes(a.Manifest.Installation.Scopes)
+		}
+		out = append(out, req)
+	}
+	return out
+}
+
+type availableAppsInput struct {
+	workspaceInput
+	httpapi.Page
+}
+
+type availableAppsOutput struct {
+	Link string           `header:"Link" doc:"The next page, as <url>; rel=\"next\", when there is one."`
+	Body []InstallableApp `nullable:"false"`
+}
+
+// availableKey is where a page of a workspace's available apps starts after: an app's name, then its ID.
+type availableKey struct {
+	Name string    `json:"n"`
+	ID   uuid.UUID `json:"i"`
+}
+
+// availableLimit is how many apps a workspace's list reads, of each kind: every first-party app, and far more
+// installations and public apps than a workspace holds while the marketplace has no search of its own.
+const availableLimit = 1000
+
+func (s *Service) listAvailableApps(ctx context.Context, in *availableAppsInput) (*availableAppsOutput, error) {
+	ws, err := inWorkspace(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var installs []store.InstallationsRow
+	err = database.InTenant(ctx, s.pool, ws, func(tx pgx.Tx) (err error) {
+		installs, err = store.New(tx).Installations(ctx, store.InstallationsParams{Lim: availableLimit})
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	rows, err := store.New(s.pool).PublicApps(ctx, store.PublicAppsParams{Lim: availableLimit})
+	if err != nil {
+		return nil, err
+	}
+	found := make([]installable, 0, len(rows))
+	for _, r := range rows {
+		a, err := readInstallable(store.InstallableAppRow(r))
+		if err != nil {
+			return nil, err
+		}
+		found = append(found, a)
+	}
+	listed, err := s.installables(ctx, "", found...)
+	if err != nil {
+		return nil, err
+	}
+	out := listed.Body
+	for i := range out {
+		for _, in := range installs {
+			if in.AppID == out[i].ID.UUID() {
+				id := typeid.InstallationID(in.ID)
+				out[i].InstallationID = &id
+			}
+			m, err := manifest.Parse(in.Manifest)
+			if err != nil {
+				return nil, err
+			}
+			if slices.Contains(requiredSlugs(m), out[i].Slug) {
+				out[i].UsedBy = append(out[i].UsedBy, in.Name)
+			}
+		}
+		slices.Sort(out[i].UsedBy)
+	}
+	// One rule for every app, ours or anyone's: by name, then by ID.
+	order := func(a InstallableApp) availableKey { return availableKey{Name: a.Name, ID: a.ID.UUID()} }
+	compare := func(a, b availableKey) int {
+		return cmp.Or(strings.Compare(a.Name, b.Name), strings.Compare(a.ID.String(), b.ID.String()))
+	}
+	slices.SortFunc(out, func(a, b InstallableApp) int { return compare(order(a), order(b)) })
+	var after availableKey
+	if ok, err := in.After(ctx, &after); err != nil {
+		return nil, err
+	} else if ok {
+		out = slices.DeleteFunc(out, func(a InstallableApp) bool { return compare(order(a), after) <= 0 })
+	}
+	out = out[:min(len(out), int(in.Fetch()))]
+	out, link, err := httpapi.Paginate(ctx, in.Page, out, func(a InstallableApp) any { return order(a) })
+	if err != nil {
+		return nil, err
+	}
+	return &availableAppsOutput{Link: link, Body: out}, nil
 }

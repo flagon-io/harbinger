@@ -5,10 +5,11 @@ description:
   install's catalog holds.
 kind: explanation
 owner: "@syntaqx"
-reviewed: 2026-12-09
+reviewed: 2026-12-10
 ---
 
-This is a design: nothing here is built yet. It grows out of [Apps, authorization and MCP](apps.md), whose registry,
+Most of this is a design. What's built is [Harbinger's own apps' registry and Add apps](#built-so-far): a
+workspace installs and removes Harbinger's apps and bundles, with their requirements. It grows out of [Apps, authorization and MCP](apps.md), whose registry,
 manifests and [installable apps](apps.md#installable-apps) it builds on, and it changes none of their rules. The
 choices that could have gone another way are [decided](#decided), each with its alternative.
 
@@ -223,8 +224,7 @@ A new version of an app moves its installations to it on its own when it asks fo
 fewer, no new event, extension or origin. One that asks for more makes an `installation_request` of kind `upgrade`
 for each installation, which owners and admins see with only what's new. Until one of them accepts, the installation
 keeps the version and scopes it accepted, and its tokens hold only those. Declining keeps it there, and the app is
-told (`installation.upgrade_declined`), so it can work with what it has. Harbinger's own apps track the platform's version
-instead ([where their code runs](#where-their-code-runs)).
+told (`installation.upgrade_declined`), so it can work with what it has. Harbinger's own apps are no different.
 
 ### Uninstalling
 
@@ -237,7 +237,8 @@ policy. What a first-party app keeps in Harbinger is [below](#uninstalling-a-fir
 Harbinger's apps (a CRM, an ERP, and whatever else a business needs) are **first-party apps**: published by the
 Harbinger workspace, through the same manifest, listing and installation as anyone's, and labelled "by Harbinger".
 Everyone else's are **third-party apps**. **Foundation apps** are first-party apps others require
-([universal capabilities](../product/universal-capabilities.md#three-tiers)). What any app can do
+([universal capabilities](../product/universal-capabilities.md#three-tiers)): every workspace has every one of them,
+so they're never installed or removed. What any app can do
 comes from what its manifest declares, and how it's reached comes from where its code runs. Which apps we make, and
 what's core rather than an app, is [Core and apps](../product/core-and-apps.md); this is how they're published and
 installed, and [what they may do that others can't](../product/core-and-apps.md#what-first-party-apps-may-do-that-others-cant)
@@ -253,17 +254,17 @@ holds here too.
 | How it hears of events  | Subscribes on the bus, filtered by its installations.                                                                                         | Signed webhooks.                                                                                                          |
 | Its operations          | In the API, under its namespace. A workspace without it installed gets 404 from them, as from any workspace it can't reach.                   | Its own.                                                                                                                  |
 | Its UI                  | Pages drawn natively from its objects' schemas, and panels at the extension points its manifest names.                                        | Its objects drawn the same way; anything else in sandboxed frames ([hosted UI extensions](apps.md#hosted-ui-extensions)). |
-| Its versions            | The binary's: every workspace runs the version the release carries, migrated forward-only.                                                    | Each published, and one that asks for more waits for an owner or admin.                                                   |
+| Its versions            | Each app's own, published by the release that carries it; one that asks for more waits for an owner or admin, as anyone's does.               | Each published, and one that asks for more waits for an owner or admin.                                                   |
 | Its listing             | `services/<name>/listing.json`, reviewed in its pull request, published by the release that ships it.                                         | Written by its publisher, reviewed by the operator.                                                                       |
 
 In the registry, a first-party app's `source` is `first_party`, as the local OAuth client's is: it says the app
 reached the registry from the binary, as `metadata_document` and `registered` say how others did. It decides two
 things, both about where code and its review live, and nothing else. A first-party app's manifest and listing were
 reviewed in this repository's pull requests, so the release publishes them rather than queueing them for the operator.
-And its versions track the binary's, since the code that runs is the binary's: what a new version asks for beyond the
-last is reviewed in its pull request, named in the release's changelog, and written to each installing workspace's
-security log as it takes effect (`installation.upgraded`). Any binary's first-party apps are treated so, a fork's
-included, so it isn't a test of who made them.
+Its versions reach installations as anyone's do: one that asks for no more applies at once, written to each
+workspace's security log (`installation.upgraded`), and one that asks for more (a scope, an event, or an app the
+workspace doesn't have) waits for an owner or admin. Any binary's first-party apps are treated so, a fork's included,
+so it isn't a test of who made them.
 
 ### What first-party apps get, and how
 
@@ -320,8 +321,8 @@ verification is a verified domain's, its bill is an entitlement's, and those are
 
 A workspace switches an app on by installing it, which is the "which apps are on" setting
 [universal capabilities](../product/universal-capabilities.md#workspace-settings-and-apps) gives tenants. A new
-workspace starts from the core with nothing installed, and the optional step after making one offers starting bundles
-of apps. The edge answers 404 for a first-party app's operations in a workspace without its installation, the way it
+workspace starts from the core and the foundation apps, with nothing installed, and the optional step after making one
+offers starting bundles of apps; a plan installs nothing by itself. The edge answers 404 for a first-party app's operations in a workspace without its installation, the way it
 answers for a workspace you aren't in: each operation knows its app, and apps' client answers whether the workspace has
 it, from the principal's request.
 
@@ -334,6 +335,48 @@ whole, in the same formats as any export, without installing it again: export re
 registered, never from the app's code. The owners are emailed on the day it's uninstalled and a week before it's
 deleted, with the export offered. When the window ends its rows are deleted, in the workspace's tenant, by a platform
 job that doesn't need the app.
+
+### Built so far
+
+- **The registry.** `services/apps/firstparty.go` builds a manifest for each of the official catalog's apps and
+  bundles that isn't the core's, from the catalog (`services/apps/catalog.go`), adding what each asks of a workspace,
+  what it requires, its listing and its version. `harbinger migrate` publishes them (`apps.Publish`) as apps owned by
+  the install (`owner_kind = platform`, `source = first_party`), verified and public, after validating each against
+  the registries every manifest is validated against, and refusing requirements that loop. A manifest changed under
+  the same version is refused, so a change takes the next version. A slug the registry holds, or the catalog names,
+  can't be registered by anyone else.
+- **Kinds.** An entry is a foundation app, an app or a bundle. A bundle is an app whose requirements are the apps it
+  puts together; in the registry its slug ends in `-bundle` (the catalog's `crm` is `crm-bundle`), since apps and
+  bundles share one namespace there.
+- **Foundation apps.** Contacts, Customers, Catalog, Invoicing, Scheduling, Inventory, Time, Agreements, Employees and
+  Inbox are published like any app, but every workspace has them: installing one or asking for one is 422, no
+  installation is ever made of one, and the security log never records one installed. They stay out of sight until an
+  installed app uses them.
+- **Add apps**, at `/<workspace>/apps`, for every member: bundles, apps and the foundation apps, each Harbinger's
+  labelled "By Harbinger", anyone's public apps beside them, all in one order (by name), from
+  `GET /workspaces/{workspaceId}/available-apps`, which says of each whether it's installed (`installation_id`), which
+  installed apps use it (`used_by`), what it requires, and its listing.
+- **The install screen**, at `/<workspace>/apps/<slug>`: what it is and who it's for, the records it keeps and the
+  pages it adds, its configuration's version and how far along it is (none of Harbinger's apps does anything yet, and
+  the screen says so), the apps installed with it (each with what it may do), those installed already, those included
+  in every workspace (never as added), and what it may do, each scope with its reason. An owner or admin installs it
+  after confirming, or removes it; a member asks them. A foundation app's screen says which installed apps use it, with
+  nothing to install or remove.
+- **Requirements.** Any app's manifest may require Harbinger's own apps (`requires`, each with a range `>=N`), never a
+  bundle. Installing resolves them as a graph, deepest first, and installs those the workspace lacks in the same
+  transaction, each its own installation (`via = requirement`) and its own `installation.created` entry naming the app
+  it came for (`required_by_app_id`). A requirement that can't be met, an app this install can't install or one at a
+  version out of range, is 422, saying which. Removing an app another installed app requires is 409, naming them. One
+  install, approval or removal at a time a workspace, so nothing required is removed under an install that needs it.
+- **How it came.** An installation records where it was chosen (`via`: `marketplace` for Add apps and Harbinger's
+  apps, `link`, `own_workspace`, `requirement`) and the configuration version it installed (`configuration_version`).
+- **Installed is checked** through apps' client (`Installed`, `InstalledApps`): the foundation apps and the
+  workspace's active installations. Tenants' entitlements say them (`apps`), and an operation that declares its app
+  (`httpapi.App`) is 404 at the edge in a workspace without it.
+- **Listings.** A manifest's `listing` says who the app is for (`audience`), what installing it adds (`adds.objects`,
+  `adds.pages`) and the tags that match it to a business (`tags.activities`, `tags.sizes`, `tags.sells`, by the
+  official catalog's slugs, which the onboarding reads). Its purpose, in a line, is its `description`. What it may do
+  is its installation's scopes, and what it brings, its `requires`.
 
 ## The self-hosted catalog
 

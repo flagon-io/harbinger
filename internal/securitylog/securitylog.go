@@ -268,6 +268,7 @@ var subjectPrefixes = map[string]string{
 	"domain_id":               typeid.DomainID{}.Prefix(),
 	"installation_id":         typeid.InstallationID{}.Prefix(),
 	"installation_request_id": typeid.InstallationRequestID{}.Prefix(),
+	"required_by_app_id":      typeid.AppID{}.Prefix(),
 	"invitation_id":           typeid.InvitationID{}.Prefix(),
 	"member_id":               typeid.UserID{}.Prefix(),
 	"passkey_id":              typeid.PasskeyID{}.Prefix(),

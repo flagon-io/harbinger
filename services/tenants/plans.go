@@ -172,6 +172,7 @@ type EntitlementsBody struct {
 	PastAllowance entitlements.PastAllowance `json:"past_allowance" enum:"unlimited,pause,bill" doc:"What happens past an allowance: unlimited, neither paused nor billed; pause, until the month turns over; bill, at the printed rates within the spend cap." example:"pause"`
 	Limits        []LimitValue               `json:"limits" nullable:"false" doc:"Each limit."`
 	Allowances    []AllowanceValue           `json:"allowances" nullable:"false" doc:"Each meter's allowance."`
+	Apps          []string                   `json:"apps" nullable:"false" doc:"The apps it has on, by slug: every foundation app, which every workspace has, and its active installations. What an app's pages and operations ask, as apps' client answers. Harbinger's own apps cost nothing to have: this is never a plan's." example:"[\"contacts\",\"pipeline\"]"`
 }
 
 type entitlementsOutput struct{ Body EntitlementsBody }
@@ -198,7 +199,14 @@ func (s *Service) getEntitlements(ctx context.Context, _ *workspaceInput) (*enti
 		return nil, err
 	}
 	e := s.entitlementsOf(w)
-	body := EntitlementsBody{PastAllowance: e.PastAllowance, Limits: []LimitValue{}, Allowances: []AllowanceValue{}}
+	body := EntitlementsBody{PastAllowance: e.PastAllowance, Limits: []LimitValue{}, Allowances: []AllowanceValue{},
+		Apps: []string{}}
+	if s.apps == nil {
+		return nil, errors.New("tenants: no apps client to ask which apps are on (WithApps)")
+	}
+	if body.Apps, err = s.apps.InstalledApps(ctx, m.Workspace); err != nil {
+		return nil, err
+	}
 	for _, l := range entitlements.Catalog.Limits {
 		v := LimitValue{ID: l.ID}
 		if n, ok := e.Limit(l.ID); ok {

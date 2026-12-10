@@ -2,18 +2,25 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
+  addAppsBase,
   appBody,
   appErrors,
   appsBase,
   appState,
+  availableSections,
+  inUse,
   installationScopes,
   installChoices,
   installLink,
+  installPlan,
+  listed,
   managesApps,
   memberName,
   oauthScopes,
+  progressLabel,
   reasonField,
   scopeField,
+  usedByLine,
   visibilityLabel,
 } from "./apps.ts";
 import type { Scope } from "./tokens.ts";
@@ -173,4 +180,79 @@ test("who installed an app is named from the members, or said to be gone", () =>
   assert.equal(memberName(members, "u2"), "grace@example.com");
   assert.equal(memberName(members, "u3"), "Someone no longer in the workspace");
   assert.equal(memberName(members, null), "Someone no longer in the workspace");
+});
+
+test("Add apps is the workspace's, and each app's install screen is under it", () => {
+  assert.equal(addAppsBase("acme"), "/acme/apps");
+  assert.equal(addAppsBase("acme", "crm-bundle"), "/acme/apps/crm-bundle");
+});
+
+test("the list's apps fall into bundles, apps and those included, each in the API's order", () => {
+  const list = [
+    { slug: "contacts", kind: "foundation" as const },
+    { slug: "crm-bundle", kind: "bundle" as const },
+    { slug: "pipeline", kind: "app" as const },
+    { slug: "field-scheduler", kind: "app" as const },
+  ];
+  const s = availableSections(list);
+  assert.deepEqual(
+    s.apps.map((a) => a.slug),
+    ["pipeline", "field-scheduler"],
+  );
+  assert.deepEqual(
+    s.bundles.map((a) => a.slug),
+    ["crm-bundle"],
+  );
+  assert.deepEqual(
+    s.included.map((a) => a.slug),
+    ["contacts"],
+  );
+});
+
+test("installing lists foundation apps as included, never as brought, and what's installed already apart", () => {
+  const req = (slug: string, foundation = false) => ({ slug, name: slug, foundation, scopes: [] });
+  const app = { requires: [req("contacts", true), req("pipeline"), req("quotes")] };
+  const list = [
+    { slug: "pipeline", by_harbinger: true, installation_id: "inst_1" },
+    { slug: "quotes", by_harbinger: false, installation_id: "inst_2" },
+    { slug: "contacts", by_harbinger: true, installation_id: null },
+  ];
+  const plan = installPlan(app, list);
+  assert.deepEqual(
+    plan.included.map((r) => r.slug),
+    ["contacts"],
+  );
+  assert.deepEqual(
+    plan.installed.map((r) => r.slug),
+    ["pipeline"],
+  );
+  assert.deepEqual(
+    plan.brings.map((r) => r.slug),
+    ["quotes"],
+    "someone else's app of the same slug isn't Harbinger's",
+  );
+});
+
+test("names read as a sentence, and a foundation app says who uses it", () => {
+  assert.equal(listed([]), "");
+  assert.equal(listed(["Pipeline"]), "Pipeline");
+  assert.equal(listed(["Pipeline", "Quotes", "CRM"]), "Pipeline, Quotes and CRM");
+  assert.equal(usedByLine([]), "No installed app uses it yet.");
+  assert.equal(usedByLine(["Pipeline", "CRM"]), "Used by Pipeline and CRM.");
+  assert.equal(progressLabel("planned"), "Planned");
+  assert.equal(progressLabel("in-development"), "In development");
+  assert.equal(progressLabel(""), null);
+});
+
+test("the overview shows installed apps, and foundation apps only once something uses them", () => {
+  const list = [
+    { slug: "pipeline", installation_id: "inst_1", included: false, used_by: [] },
+    { slug: "contacts", installation_id: null, included: true, used_by: ["Pipeline"] },
+    { slug: "catalog", installation_id: null, included: true, used_by: [] },
+    { slug: "quotes", installation_id: null, included: false, used_by: [] },
+  ];
+  assert.deepEqual(
+    inUse(list).map((a) => a.slug),
+    ["pipeline", "contacts"],
+  );
 });

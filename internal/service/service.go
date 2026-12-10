@@ -12,6 +12,7 @@ import (
 	"net/http"
 
 	"github.com/danielgtaylor/huma/v2"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/flagon-io/harbinger/internal/migrate"
 )
@@ -32,6 +33,18 @@ type Service interface {
 // wherever its data goes: their migrations, applied before its own.
 type Components interface {
 	Components() []migrate.Source
+}
+
+// Publisher is a service with data of its own that the binary carries, rather than its migrations: Harbinger's own
+// apps' manifests, into the apps registry. `harbinger migrate` publishes it into the service's database, as its owner,
+// once its migrations are, so each release brings its own. Publishing again changes nothing.
+type Publisher interface {
+	Publish(ctx context.Context, db Beginner) error
+}
+
+// Beginner begins a transaction: a pool, or a connection.
+type Beginner interface {
+	Begin(ctx context.Context) (pgx.Tx, error)
 }
 
 // Background is a service with work of its own beside its requests: its job runner, over its own queue. Background

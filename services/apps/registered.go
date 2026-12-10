@@ -140,6 +140,7 @@ type App struct {
 	OAuthScopes        []ScopeReason      `json:"oauth_scopes" nullable:"false" doc:"What it may ask a person for, acting as them."`
 	InstallationScopes []ScopeReason      `json:"installation_scopes" nullable:"false" doc:"What it asks of a workspace it's installed on, acting as itself."`
 	WebhookURL         string             `json:"webhook_url" doc:"Where its installations' events go, or empty." example:"https://scheduler.example.com/harbinger/webhooks"`
+	Requires           []Requirement      `json:"requires" nullable:"false" doc:"The apps it builds on, installed with it: Harbinger's own, by slug."`
 	Draft              *AppVersionRef     `json:"draft" doc:"Its draft, when it has changes not yet published; otherwise null."`
 	CurrentVersion     *AppVersionRef     `json:"current_version" doc:"The version published last, what new grants and installations accept; null before the first."`
 	CreatedAt          time.Time          `json:"created_at" doc:"When it was registered, in UTC." example:"2026-12-08T09:30:00Z"`
@@ -156,6 +157,7 @@ type AppVersion struct {
 	OAuthScopes        []ScopeReason       `json:"oauth_scopes" nullable:"false" doc:"What it may ask a person for."`
 	InstallationScopes []ScopeReason       `json:"installation_scopes" nullable:"false" doc:"What it asks of a workspace."`
 	WebhookURL         string              `json:"webhook_url" doc:"Where events go, or empty." example:"https://scheduler.example.com/harbinger/webhooks"`
+	Requires           []Requirement       `json:"requires" nullable:"false" doc:"The apps it builds on."`
 	CreatedAt          time.Time           `json:"created_at" doc:"When it was drafted, in UTC." example:"2026-12-08T09:30:00Z"`
 	PublishedAt        *time.Time          `json:"published_at" doc:"When it was published, in UTC, or null for a draft." example:"2026-12-08T09:45:00Z"`
 }
@@ -169,6 +171,14 @@ type appFields struct {
 	OAuthScopes        []ScopeReason
 	InstallationScopes []ScopeReason
 	WebhookURL         string
+	Requires           []Requirement
+}
+
+// Requirement is an app another builds on, and the versions of it that do: the manifest's requires, as the API says
+// it. Any app may require Harbinger's own apps, by slug; installing it installs those the workspace doesn't have.
+type Requirement struct {
+	App     string `json:"app" minLength:"1" maxLength:"40" doc:"The app it builds on: one of Harbinger's own, by slug." example:"contacts"`
+	Version string `json:"version" minLength:"1" maxLength:"20" doc:"The versions of it that do, as >=N: N and every version after." example:">=1"`
 }
 
 type createAppBody struct {
@@ -180,13 +190,14 @@ type createAppBody struct {
 	OAuthScopes        []ScopeReason `json:"oauth_scopes,omitempty" maxItems:"50" doc:"What it may ask a person for, each with why: needed with redirect_uris."`
 	InstallationScopes []ScopeReason `json:"installation_scopes,omitempty" maxItems:"50" doc:"What it asks of a workspace it's installed on, each with why: workspace scopes alone."`
 	WebhookURL         string        `json:"webhook_url,omitempty" maxLength:"2048" doc:"Where its installations' events go: an https URL on a public host. Needs installation_scopes." example:"https://scheduler.example.com/harbinger/webhooks"`
+	Requires           []Requirement `json:"requires,omitempty" maxItems:"20" doc:"The apps it builds on, each once: Harbinger's own, by slug, with the versions that do. Installing it installs those a workspace doesn't have, and none can be removed while it's installed."`
 	Visibility         string        `json:"visibility,omitempty" enum:"private,public" default:"private" doc:"Where it may be installed: private (the default), only on the workspace that owns it; public, on any workspace." example:"private"`
 }
 
 func (b createAppBody) fields() appFields {
 	return appFields{Name: b.Name, Description: b.Description, HomepageURL: b.HomepageURL,
 		RedirectURIs: b.RedirectURIs, OAuthScopes: b.OAuthScopes, InstallationScopes: b.InstallationScopes,
-		WebhookURL: b.WebhookURL}
+		WebhookURL: b.WebhookURL, Requires: b.Requires}
 }
 
 type createWorkspaceAppInput struct {
@@ -223,6 +234,7 @@ type updateAppInput struct {
 		OAuthScopes        httpapi.Patch[[]ScopeReason] `json:"oauth_scopes" required:"false" maxItems:"50" doc:"What it may ask a person for, replacing what it asks; null or [] for nothing."`
 		InstallationScopes httpapi.Patch[[]ScopeReason] `json:"installation_scopes" required:"false" maxItems:"50" doc:"What it asks of a workspace, replacing what it asks; null or [] for nothing."`
 		WebhookURL         httpapi.Patch[string]        `json:"webhook_url" required:"false" maxLength:"2048" doc:"Where its installations' events go; null or empty for nowhere." example:"https://scheduler.example.com/harbinger/webhooks"`
+		Requires           httpapi.Patch[[]Requirement] `json:"requires" required:"false" maxItems:"20" doc:"The apps it builds on, replacing those it requires; null or [] for none."`
 		Visibility         httpapi.Patch[string]        `json:"visibility" required:"false" enum:"private,public" doc:"Where it may be installed, at once: private or public." example:"public"`
 	} `contentType:"application/merge-patch+json"`
 }
@@ -474,7 +486,8 @@ func (s *Service) views(ctx context.Context, apps []registered) ([]App, error) {
 	for _, a := range apps {
 		v := App{ID: typeid.AppID(a.ID), Slug: a.Slug, Name: a.Name, WorkspaceID: typeid.WorkspaceID(a.workspace()), Visibility: a.Visibility, Status: a.Status, Verified: a.Verified,
 			ClientID: a.ClientID, RedirectURIs: []string{}, OAuthScopes: []ScopeReason{},
-			InstallationScopes: []ScopeReason{}, CreatedAt: a.CreatedAt.UTC(), UpdatedAt: a.UpdatedAt.UTC()}
+			InstallationScopes: []ScopeReason{}, Requires: []Requirement{}, CreatedAt: a.CreatedAt.UTC(),
+			UpdatedAt: a.UpdatedAt.UTC()}
 		var working *store.AppsAppVersion
 		for i, ver := range versions {
 			if ver.AppID != a.ID {
@@ -497,6 +510,7 @@ func (s *Service) views(ctx context.Context, apps []registered) ([]App, error) {
 			}
 			v.Name, v.Description, v.HomepageURL, v.WebhookURL = f.Name, f.Description, f.HomepageURL, f.WebhookURL
 			v.RedirectURIs, v.OAuthScopes, v.InstallationScopes = f.RedirectURIs, f.OAuthScopes, f.InstallationScopes
+			v.Requires = f.Requires
 		}
 		out = append(out, v)
 	}
@@ -561,6 +575,10 @@ func (s *Service) updateApp(ctx context.Context, in *updateAppInput) (*appBodyOu
 		if b.InstallationScopes.Sent {
 			changed = changed || !slices.Equal(b.InstallationScopes.Value, f.InstallationScopes)
 			f.InstallationScopes = b.InstallationScopes.Value
+		}
+		if b.Requires.Sent {
+			changed = changed || !slices.Equal(b.Requires.Value, f.Requires)
+			f.Requires = b.Requires.Value
 		}
 		if !changed {
 			return nil
@@ -668,7 +686,7 @@ func toVersion(v store.AppsAppVersion) (AppVersion, error) {
 	}
 	return AppVersion{ID: typeid.AppVersionID(v.ID), Version: v.Version, State: v.State, Name: f.Name,
 		RedirectURIs: f.RedirectURIs, OAuthScopes: f.OAuthScopes, InstallationScopes: f.InstallationScopes,
-		WebhookURL: f.WebhookURL, CreatedAt: v.CreatedAt.UTC(), PublishedAt: published}, nil
+		WebhookURL: f.WebhookURL, Requires: f.Requires, CreatedAt: v.CreatedAt.UTC(), PublishedAt: published}, nil
 }
 
 func (s *Service) publishVersion(ctx context.Context, in *publishInput) (*versionOutput, error) {
@@ -748,7 +766,8 @@ func (s *Service) publishVersion(ctx context.Context, in *publishInput) (*versio
 var errNoVersion = huma.Error404NotFound("There's no such version of this app.")
 
 // draftManifest is the manifest an app's fields make, at version, and what's wrong with them, by the request's
-// fields: the manifest's own rules (internal/manifest), and the registry's for an app registered by its team.
+// fields: the manifest's own rules (internal/manifest), against the registries every app's is (registries), and the
+// registry's for an app registered by its team.
 func draftManifest(slug, version string, f appFields) (manifest.Manifest, []*huma.ErrorDetail) {
 	m := manifest.Manifest{ManifestVersion: manifest.Version, Slug: slug, Version: version,
 		Name: strings.TrimSpace(f.Name), Description: strings.TrimSpace(f.Description), HomepageURL: f.HomepageURL}
@@ -776,6 +795,12 @@ func draftManifest(slug, version string, f appFields) (manifest.Manifest, []*hum
 			add("body.installation_scopes", "must list at least one with webhook_url: events come from an installation")
 		}
 	}
+	for _, r := range f.Requires {
+		m.Requires = append(m.Requires, manifest.Requirement(r))
+	}
+	if len(f.Requires) > 0 && m.Installation == nil {
+		add("body.requires", "needs installation_scopes: what an app requires is installed with it")
+	}
 	if len(f.RedirectURIs) > MaxRedirectURIs {
 		add("body.redirect_uris", fmt.Sprintf("may list at most %d", MaxRedirectURIs))
 	}
@@ -788,7 +813,7 @@ func draftManifest(slug, version string, f appFields) (manifest.Manifest, []*hum
 	if f.WebhookURL != "" && !publicHost(f.WebhookURL) {
 		add("body.webhook_url", "must be on a public host, not an address or localhost")
 	}
-	if err := m.Validate(manifest.Default()); err != nil {
+	if err := m.Validate(registries()); err != nil {
 		if me, ok := errors.AsType[*manifest.Error](err); !ok {
 			add("body", err.Error())
 		} else {
@@ -828,7 +853,10 @@ func fieldsOf(raw []byte) (appFields, error) {
 		return appFields{}, err
 	}
 	f := appFields{Name: m.Name, Description: m.Description, HomepageURL: m.HomepageURL, RedirectURIs: []string{},
-		OAuthScopes: []ScopeReason{}, InstallationScopes: []ScopeReason{}}
+		OAuthScopes: []ScopeReason{}, InstallationScopes: []ScopeReason{}, Requires: []Requirement{}}
+	for _, r := range m.Requires {
+		f.Requires = append(f.Requires, Requirement(r))
+	}
 	if m.OAuth != nil {
 		f.RedirectURIs = append(f.RedirectURIs, m.OAuth.RedirectURIs...)
 		for _, sc := range m.OAuth.Scopes {
@@ -854,8 +882,19 @@ func checkSlug(slug string) []*huma.ErrorDetail {
 			Message: "must be 3 to 40 lowercase letters, digits and single hyphens"}}
 	case impersonates(slug):
 		return []*huma.ErrorDetail{{Location: "body.slug", Message: "mustn't say Harbinger: only our own apps do"}}
+	case held(slug):
+		return []*huma.ErrorDetail{{Location: "body.slug", Message: "is held for one of Harbinger's own apps"}}
 	}
 	return nil
+}
+
+// held reports whether slug is held for the first-party registry: an app's or a bundle's, the core's in the catalog
+// included, so no registered app takes one before Harbinger's ships.
+func held(slug string) bool {
+	if _, ok := firstPartyApp(slug); ok {
+		return true
+	}
+	return slices.ContainsFunc(Official.Apps, func(a CatalogApp) bool { return a.Slug == slug })
 }
 
 // impersonates reports whether a name or slug would pass for one of ours: consent and install screens name an app,

@@ -2,9 +2,9 @@
 // from registration through consent and installation (docs/engineering/apps.md#the-manifest).
 //
 // A manifest is JSON, versioned by manifest_version. Version 1 defines every section: oauth, installation, tools,
-// extensions and connect_origins. Phase 1 reads only the identity, the links and oauth, but every section is
-// validated, so a manifest written for a later phase needs no new version. A field version 1 doesn't define, a
-// section included, is refused, never ignored.
+// extensions, connect_origins, requires and configuration. Today the identity, the links, oauth, installation, requires
+// and configuration are read; every section is validated, so a manifest written for what comes later needs no new
+// version. A field version 1 doesn't define, a section included, is refused, never ignored.
 package manifest
 
 import (
@@ -45,6 +45,83 @@ type Manifest struct {
 	Tools            []Tool        `json:"tools,omitempty"`
 	Extensions       []Extension   `json:"extensions,omitempty"`
 	ConnectOrigins   []string      `json:"connect_origins,omitempty"`
+	// Requires are the apps it builds on, each installed with it: foundation apps, always there, or the app an add-on
+	// extends. A bundle's are the apps it puts together.
+	Requires []Requirement `json:"requires,omitempty"`
+	// Configuration is what it installs as data, versioned, rather than as code: fields, pipelines, views and the
+	// rest, as a configured app does. An installation records the version it installed.
+	Configuration *Configuration `json:"configuration,omitempty"`
+	// Listing is how Add apps and the onboarding present it, beside its description (its purpose, in a line): who
+	// it's for, what installing it adds, and the tags that match it to a business.
+	Listing *Listing `json:"listing,omitempty"`
+}
+
+// Listing is what a workspace reads before installing an app, and what matches it to a business. What it may do
+// there is its installation's scopes, and what it brings, its requires: the listing doesn't repeat them.
+type Listing struct {
+	// Audience is who it's for, in a sentence.
+	Audience string `json:"audience"`
+	Adds     Adds   `json:"adds"`
+	Tags     Tags   `json:"tags"`
+}
+
+// Adds is what installing an app adds to a workspace: the kinds of record it keeps (objects) and the pages its
+// members get.
+type Adds struct {
+	Objects []string `json:"objects,omitempty"`
+	Pages   []string `json:"pages,omitempty"`
+}
+
+// Tags match an app to a business, by the official catalog's slugs, which the onboarding asks about: what the
+// business does (activities), its size (sizes) and how it sells (sells). An empty list matches any.
+type Tags struct {
+	Activities []string `json:"activities,omitempty"`
+	Sizes      []string `json:"sizes,omitempty"`
+	Sells      []string `json:"sells,omitempty"`
+}
+
+// Requirement is an app another needs installed, and the versions of it that do.
+type Requirement struct {
+	App string `json:"app"`
+	// Version is the range of its versions that do, as >=N: N and every version after, by a version's leading number.
+	Version string `json:"version"`
+}
+
+// Configuration is what an app installs as data. Version counts its changes: a new one is a configuration to apply
+// to each installation of the version before. What it holds is the objects and fields design's
+// (docs/engineering/open-work.md#the-foundations-designs): until that lands, a configuration is its version alone,
+// and installing one records the version and applies nothing.
+type Configuration struct {
+	Version int `json:"version"`
+}
+
+// Satisfies reports whether version, a version as an app names it ("3", "3.1.0"), is in r's range.
+func (r Requirement) Satisfies(version string) bool {
+	least, ok := rangeFloor(r.Version)
+	n, okVersion := leadingNumber(version)
+	return ok && okVersion && n >= least
+}
+
+var rangePattern = regexp.MustCompile(`^>=([1-9]\d{0,8})$`)
+
+// rangeFloor is the least version a range takes: N of >=N.
+func rangeFloor(r string) (int, bool) {
+	m := rangePattern.FindStringSubmatch(r)
+	if m == nil {
+		return 0, false
+	}
+	n, err := strconv.Atoi(m[1])
+	return n, err == nil
+}
+
+// leadingNumber is a version's leading number: 3 of "3.1.0".
+func leadingNumber(version string) (int, bool) {
+	end := strings.IndexFunc(version, func(r rune) bool { return r < '0' || r > '9' })
+	if end < 0 {
+		end = len(version)
+	}
+	n, err := strconv.Atoi(version[:end])
+	return n, err == nil && end > 0
 }
 
 // OAuth is how the app's client asks a person for access, acting as them. Without Scopes it may ask for any scope an
@@ -94,6 +171,12 @@ type Registries struct {
 	Scope          func(name string) (scope.Scope, bool)
 	Event          func(name string) (needs string, ok bool)
 	ExtensionPoint func(name string) bool
+	// App is an app another may require, by its slug, with its current version: Harbinger's own apps, the same for
+	// every manifest (package apps' registries). Nil: none, and a manifest that requires one is refused.
+	App func(slug string) (version string, ok bool)
+	// Tag reports whether a listing's tag of a kind (activities, sizes or sells) is one the official catalog has.
+	// Nil: none, and a listing with a tag is refused.
+	Tag func(kind, slug string) bool
 }
 
 // Default is the platform's registries: the scope catalog, and no events or extension points, which phases 2 and 3
@@ -270,6 +353,33 @@ func (m *Manifest) Validate(r Registries) error {
 			v.add(fmt.Sprintf("connect_origins.%d", i), "is listed twice")
 		}
 	}
+	for i, req := range m.Requires {
+		field := fmt.Sprintf("requires.%d", i)
+		var version string
+		ok := false
+		if r.App != nil {
+			version, ok = r.App(req.App)
+		}
+		switch {
+		case req.App == m.Slug:
+			v.add(field+".app", "is this app: an app can't require itself")
+		case !ok:
+			v.add(field+".app", "isn't an app that can be required")
+		case slices.IndexFunc(m.Requires[:i], func(o Requirement) bool { return o.App == req.App }) >= 0:
+			v.add(field+".app", "is listed twice")
+		}
+		if _, okRange := rangeFloor(req.Version); !okRange {
+			v.add(field+".version", "must be a range such as >=1")
+		} else if ok && !req.Satisfies(version) {
+			v.add(field+".version", "takes no version there is: "+req.App+" is at "+version)
+		}
+	}
+	if c := m.Configuration; c != nil && c.Version < 1 {
+		v.add("configuration.version", "must be 1 or more")
+	}
+	if l := m.Listing; l != nil {
+		v.listing(l)
+	}
 	if len(v.fields) > 0 {
 		return &Error{Fields: v.fields}
 	}
@@ -282,6 +392,44 @@ type validator struct {
 }
 
 func (v *validator) add(field, msg string) { v.fields[field] = append(v.fields[field], msg) }
+
+// Most a listing says: names of what it adds, and tags.
+const (
+	maxListed  = 30
+	maxTagList = 20
+)
+
+// listing checks a listing: who it's for, in a sentence; what it adds, each named once; and tags the catalog has.
+func (v *validator) listing(l *Listing) {
+	v.text("listing.audience", l.Audience, 1, 200)
+	for field, names := range map[string][]string{"listing.adds.objects": l.Adds.Objects,
+		"listing.adds.pages": l.Adds.Pages} {
+		if len(names) > maxListed {
+			v.add(field, fmt.Sprintf("may list at most %d", maxListed))
+		}
+		for i, n := range names {
+			v.text(fmt.Sprintf("%s.%d", field, i), n, 1, 60)
+			if slices.Contains(names[:i], n) {
+				v.add(fmt.Sprintf("%s.%d", field, i), "is listed twice")
+			}
+		}
+	}
+	for kind, tags := range map[string][]string{"activities": l.Tags.Activities, "sizes": l.Tags.Sizes,
+		"sells": l.Tags.Sells} {
+		field := "listing.tags." + kind
+		if len(tags) > maxTagList {
+			v.add(field, fmt.Sprintf("may list at most %d", maxTagList))
+		}
+		for i, t := range tags {
+			switch {
+			case v.r.Tag == nil || !v.r.Tag(kind, t):
+				v.add(fmt.Sprintf("%s.%d", field, i), "isn't one of the catalog's "+kind)
+			case slices.Contains(tags[:i], t):
+				v.add(fmt.Sprintf("%s.%d", field, i), "is listed twice")
+			}
+		}
+	}
+}
 
 func (v *validator) text(field, s string, minLen, maxLen int) {
 	n := utf8.RuneCountInString(strings.TrimSpace(s))
