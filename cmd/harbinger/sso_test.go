@@ -443,25 +443,25 @@ func TestSingleSignOn(t *testing.T) {
 		{"another nonce", mia.Email, func(c map[string]any) (jose.SignatureAlgorithm, any) {
 			c["nonce"] = "not-this-sign-ins"
 			return "", nil
-		}, "(id_token)"},
+		}, "(request)"},
 		{"another audience", mia.Email, func(c map[string]any) (jose.SignatureAlgorithm, any) {
 			c["aud"] = "someone-else"
 			return "", nil
-		}, "(id_token)"},
+		}, "(audience)"},
 		{"another issuer", mia.Email, func(c map[string]any) (jose.SignatureAlgorithm, any) {
 			c["iss"] = "https://elsewhere.example"
 			return "", nil
-		}, "(id_token)"},
+		}, "(issuer)"},
 		{"expired", mia.Email, func(c map[string]any) (jose.SignatureAlgorithm, any) {
 			c["exp"] = time.Now().Add(-time.Hour).Unix()
 			return "", nil
-		}, "(id_token)"},
+		}, "(clock)"},
 		{"signed with the client secret", mia.Email, func(map[string]any) (jose.SignatureAlgorithm, any) {
 			return jose.HS256, []byte(idp.secret)
-		}, "(id_token)"},
+		}, "(signature)"},
 		{"signed by another key", mia.Email, func(map[string]any) (jose.SignatureAlgorithm, any) {
 			return jose.ES256, other
-		}, "(id_token)"},
+		}, "(signature)"},
 		{"the address unverified", mia.Email, func(c map[string]any) (jose.SignatureAlgorithm, any) {
 			c["email_verified"] = false
 			return "", nil

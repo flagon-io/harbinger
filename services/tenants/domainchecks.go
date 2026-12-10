@@ -89,6 +89,12 @@ func scheduleCheck(ctx context.Context, tx pgx.Tx, workspace, domain uuid.UUID) 
 // recordFound looks the domain's record up, within lookupTimeout: whether its TXT records hold the token. An error
 // is DNS not answering, which says nothing either way.
 func (s *Service) recordFound(ctx context.Context, domain, token string) (bool, error) {
+	found, _, err := s.lookUpRecord(ctx, domain, token)
+	return found, err
+}
+
+// lookUpRecord is recordFound, saying too how many TXT records are at the record's name: the value of none is kept.
+func (s *Service) lookUpRecord(ctx context.Context, domain, token string) (found bool, records int, err error) {
 	ctx, cancel := context.WithTimeout(ctx, lookupTimeout)
 	defer cancel()
 	var resolver Resolver = net.DefaultResolver
@@ -97,17 +103,17 @@ func (s *Service) recordFound(ctx context.Context, domain, token string) (bool, 
 	}
 	values, err := resolver.LookupTXT(ctx, ChallengePrefix+domain)
 	if dnsErr, ok := errors.AsType[*net.DNSError](err); ok && dnsErr.IsNotFound {
-		return false, nil // no such name, or no TXT at it
+		return false, 0, nil // no such name, or no TXT at it
 	}
 	if err != nil {
-		return false, err
+		return false, 0, err
 	}
 	for _, v := range values {
 		if subtle.ConstantTimeCompare([]byte(strings.TrimSpace(v)), []byte(token)) == 1 {
-			return true, nil
+			found = true
 		}
 	}
-	return false, nil
+	return found, len(values), nil
 }
 
 // checkDomain is a verified domain's check: found, any failing is over; not found, a failure is counted, and past

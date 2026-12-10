@@ -411,6 +411,26 @@ func (q *Queries) CreateInvitation(ctx context.Context, arg CreateInvitationPara
 	return i, err
 }
 
+const createSCIMTestCredential = `-- name: CreateSCIMTestCredential :one
+INSERT INTO tenants.scim_test_credentials (token_hash, created_by, expires_at)
+VALUES ($1, $2, $3)
+RETURNING id
+`
+
+type CreateSCIMTestCredentialParams struct {
+	TokenHash []byte
+	CreatedBy uuid.UUID
+	ExpiresAt time.Time
+}
+
+// A credential for a directory sync test: its hash, kept until it expires.
+func (q *Queries) CreateSCIMTestCredential(ctx context.Context, arg CreateSCIMTestCredentialParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, createSCIMTestCredential, arg.TokenHash, arg.CreatedBy, arg.ExpiresAt)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const createSCIMToken = `-- name: CreateSCIMToken :one
 
 INSERT INTO tenants.scim_tokens (name, token_hash, token_hint, created_by)
@@ -500,7 +520,7 @@ INSERT INTO tenants.sso_connections (id, protocol, issuer, client_id, client_aut
 VALUES ($1, $2, $3, $4, $5, $6, $7,
         $8, $9, $10,
         $11)
-RETURNING tenant_id, id, issuer, client_id, client_secret, pending_issuer, pending_client_id, pending_client_secret, tested_at, tested_by, created_at, updated_at, client_auth, pending_client_auth, signing_key, signing_public_key, signing_key_id, protocol, saml_sso_url, saml_certificates, pending_protocol, pending_saml_sso_url, pending_saml_certificates
+RETURNING tenant_id, id, issuer, client_id, client_secret, pending_issuer, pending_client_id, pending_client_secret, tested_at, tested_by, created_at, updated_at, client_auth, pending_client_auth, signing_key, signing_public_key, signing_key_id, protocol, saml_sso_url, saml_certificates, pending_protocol, pending_saml_sso_url, pending_saml_certificates, last_test
 `
 
 type CreateSSOConnectionParams struct {
@@ -558,6 +578,7 @@ func (q *Queries) CreateSSOConnection(ctx context.Context, arg CreateSSOConnecti
 		&i.PendingProtocol,
 		&i.PendingSamlSsoUrl,
 		&i.PendingSamlCertificates,
+		&i.LastTest,
 	)
 	return i, err
 }
@@ -660,6 +681,17 @@ func (q *Queries) DeleteDomain(ctx context.Context, id uuid.UUID) (int64, error)
 	return result.RowsAffected(), nil
 }
 
+const deleteExpiredSCIMTestCredentials = `-- name: DeleteExpiredSCIMTestCredentials :exec
+DELETE FROM tenants.scim_test_credentials
+WHERE tenant_id = current_setting('app.tenant_id')::uuid AND expires_at <= now()
+`
+
+// The transaction's workspace's test credentials past their minute: none is ever used again.
+func (q *Queries) DeleteExpiredSCIMTestCredentials(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, deleteExpiredSCIMTestCredentials)
+	return err
+}
+
 const deleteExpiredSSOAssertions = `-- name: DeleteExpiredSSOAssertions :exec
 DELETE FROM tenants.sso_assertions
 WHERE tenant_id = current_setting('app.tenant_id')::uuid
@@ -736,6 +768,15 @@ WHERE tenant_id = current_setting('app.tenant_id')::uuid
 // A person's recovery codes in the transaction's workspace, or everyone's with no person named.
 func (q *Queries) DeleteRecoveryCodes(ctx context.Context, userID *uuid.UUID) error {
 	_, err := q.db.Exec(ctx, deleteRecoveryCodes, userID)
+	return err
+}
+
+const deleteSCIMTestCredential = `-- name: DeleteSCIMTestCredential :exec
+DELETE FROM tenants.scim_test_credentials WHERE tenant_id = current_setting('app.tenant_id')::uuid AND id = $1
+`
+
+func (q *Queries) DeleteSCIMTestCredential(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deleteSCIMTestCredential, id)
 	return err
 }
 
@@ -823,6 +864,32 @@ FOR UPDATE
 // One of the transaction's workspace's domains, locked until the transaction ends.
 func (q *Queries) Domain(ctx context.Context, id uuid.UUID) (TenantsDomain, error) {
 	row := q.db.QueryRow(ctx, domain, id)
+	var i TenantsDomain
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.Domain,
+		&i.Token,
+		&i.CreatedAt,
+		&i.VerifiedAt,
+		&i.CheckedAt,
+		&i.FailedChecks,
+		&i.FailingSince,
+		&i.JoiningEnabled,
+	)
+	return i, err
+}
+
+const domainChecked = `-- name: DomainChecked :one
+UPDATE tenants.domains SET checked_at = now()
+WHERE tenant_id = tenants.current_tenant() AND id = $1
+RETURNING id, tenant_id, domain, token, created_at, verified_at, checked_at, failed_checks, failing_since, joining_enabled
+`
+
+// Someone checked its record now: when it was last looked for, and nothing else, whatever was found; a check that
+// found it ends any failing (DomainFound).
+func (q *Queries) DomainChecked(ctx context.Context, id uuid.UUID) (TenantsDomain, error) {
+	row := q.db.QueryRow(ctx, domainChecked, id)
 	var i TenantsDomain
 	err := row.Scan(
 		&i.ID,
@@ -1840,6 +1907,21 @@ func (q *Queries) PersonMemberships(ctx context.Context, userID uuid.UUID) ([]Pe
 	return items, nil
 }
 
+const pruneSCIMRequests = `-- name: PruneSCIMRequests :exec
+DELETE FROM tenants.scim_requests
+WHERE tenant_id = current_setting('app.tenant_id')::uuid
+  AND (received_at < now() - interval '30 days'
+       OR id < (SELECT r.id FROM tenants.scim_requests r
+                WHERE r.tenant_id = current_setting('app.tenant_id')::uuid
+                ORDER BY r.id DESC OFFSET 49 LIMIT 1))
+`
+
+// The transaction's workspace's requests past keeping: older than 30 days, or past its newest 50.
+func (q *Queries) PruneSCIMRequests(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, pruneSCIMRequests)
+	return err
+}
+
 const putOwner = `-- name: PutOwner :exec
 INSERT INTO tenants.memberships (user_id, role) VALUES ($1, 'owner')
 ON CONFLICT (tenant_id, user_id) DO UPDATE SET role = 'owner'
@@ -1893,6 +1975,33 @@ type PutSeededWorkspaceParams struct {
 // A seeded workspace, by its fixed ID, as written: in its own tenant (database.InTenant).
 func (q *Queries) PutSeededWorkspace(ctx context.Context, arg PutSeededWorkspaceParams) error {
 	_, err := q.db.Exec(ctx, putSeededWorkspace, arg.ID, arg.Slug, arg.Name)
+	return err
+}
+
+const recordSCIMRequest = `-- name: RecordSCIMRequest :exec
+INSERT INTO tenants.scim_requests (operation, resource_type, status, duration_ms, token_id, test)
+VALUES ($1, $2, $3, $4, $5, $6)
+`
+
+type RecordSCIMRequestParams struct {
+	Operation    string
+	ResourceType string
+	Status       int32
+	DurationMs   int32
+	TokenID      *uuid.UUID
+	Test         bool
+}
+
+// A request the workspace's SCIM endpoint answered, as recent activity keeps it: nothing the provider sent.
+func (q *Queries) RecordSCIMRequest(ctx context.Context, arg RecordSCIMRequestParams) error {
+	_, err := q.db.Exec(ctx, recordSCIMRequest,
+		arg.Operation,
+		arg.ResourceType,
+		arg.Status,
+		arg.DurationMs,
+		arg.TokenID,
+		arg.Test,
+	)
 	return err
 }
 
@@ -2042,6 +2151,51 @@ func (q *Queries) RevokeAccessToken(ctx context.Context, id uuid.UUID) (TenantsW
 	return i, err
 }
 
+const sCIMRequests = `-- name: SCIMRequests :many
+SELECT tenant_id, id, received_at, operation, resource_type, status, duration_ms, token_id, test FROM tenants.scim_requests
+WHERE tenant_id = current_setting('app.tenant_id')::uuid AND received_at >= now() - interval '30 days'
+  AND ($1::uuid IS NULL OR id < $1::uuid)
+ORDER BY id DESC
+LIMIT $2
+`
+
+type SCIMRequestsParams struct {
+	After    *uuid.UUID
+	RowLimit int32
+}
+
+// The transaction's workspace's recent requests (its last 50, from the last 30 days), the newest first, a page at a
+// time: those after the cursor's request (keyset pagination), LIMIT one past the page.
+func (q *Queries) SCIMRequests(ctx context.Context, arg SCIMRequestsParams) ([]TenantsScimRequest, error) {
+	rows, err := q.db.Query(ctx, sCIMRequests, arg.After, arg.RowLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []TenantsScimRequest
+	for rows.Next() {
+		var i TenantsScimRequest
+		if err := rows.Scan(
+			&i.TenantID,
+			&i.ID,
+			&i.ReceivedAt,
+			&i.Operation,
+			&i.ResourceType,
+			&i.Status,
+			&i.DurationMs,
+			&i.TokenID,
+			&i.Test,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const sCIMTokenCount = `-- name: SCIMTokenCount :one
 SELECT count(*) FROM tenants.scim_tokens WHERE tenant_id = current_setting('app.tenant_id')::uuid
 `
@@ -2188,7 +2342,7 @@ func (q *Queries) SCIMUsers(ctx context.Context) ([]TenantsScimUser, error) {
 
 const sSOConnection = `-- name: SSOConnection :one
 
-SELECT tenant_id, id, issuer, client_id, client_secret, pending_issuer, pending_client_id, pending_client_secret, tested_at, tested_by, created_at, updated_at, client_auth, pending_client_auth, signing_key, signing_public_key, signing_key_id, protocol, saml_sso_url, saml_certificates, pending_protocol, pending_saml_sso_url, pending_saml_certificates FROM tenants.sso_connections WHERE tenant_id = current_setting('app.tenant_id')::uuid
+SELECT tenant_id, id, issuer, client_id, client_secret, pending_issuer, pending_client_id, pending_client_secret, tested_at, tested_by, created_at, updated_at, client_auth, pending_client_auth, signing_key, signing_public_key, signing_key_id, protocol, saml_sso_url, saml_certificates, pending_protocol, pending_saml_sso_url, pending_saml_certificates, last_test FROM tenants.sso_connections WHERE tenant_id = current_setting('app.tenant_id')::uuid
 FOR UPDATE
 `
 
@@ -2221,6 +2375,7 @@ func (q *Queries) SSOConnection(ctx context.Context) (TenantsSsoConnection, erro
 		&i.PendingProtocol,
 		&i.PendingSamlSsoUrl,
 		&i.PendingSamlCertificates,
+		&i.LastTest,
 	)
 	return i, err
 }
@@ -2385,9 +2540,9 @@ UPDATE tenants.sso_connections
 SET pending_protocol = $1, pending_issuer = $2, pending_client_id = $3,
     pending_client_auth = $4, pending_client_secret = $5,
     pending_saml_sso_url = $6, pending_saml_certificates = $7,
-    updated_at = now()
+    last_test = NULL, updated_at = now()
 WHERE tenant_id = current_setting('app.tenant_id')::uuid
-RETURNING tenant_id, id, issuer, client_id, client_secret, pending_issuer, pending_client_id, pending_client_secret, tested_at, tested_by, created_at, updated_at, client_auth, pending_client_auth, signing_key, signing_public_key, signing_key_id, protocol, saml_sso_url, saml_certificates, pending_protocol, pending_saml_sso_url, pending_saml_certificates
+RETURNING tenant_id, id, issuer, client_id, client_secret, pending_issuer, pending_client_id, pending_client_secret, tested_at, tested_by, created_at, updated_at, client_auth, pending_client_auth, signing_key, signing_public_key, signing_key_id, protocol, saml_sso_url, saml_certificates, pending_protocol, pending_saml_sso_url, pending_saml_certificates, last_test
 `
 
 type SetPendingSSOSettingsParams struct {
@@ -2436,6 +2591,7 @@ func (q *Queries) SetPendingSSOSettings(ctx context.Context, arg SetPendingSSOSe
 		&i.PendingProtocol,
 		&i.PendingSamlSsoUrl,
 		&i.PendingSamlCertificates,
+		&i.LastTest,
 	)
 	return i, err
 }
@@ -2503,6 +2659,27 @@ func (q *Queries) SetRole(ctx context.Context, arg SetRoleParams) (SetRoleRow, e
 	var i SetRoleRow
 	err := row.Scan(&i.UserID, &i.Role, &i.CreatedAt)
 	return i, err
+}
+
+const setSSOLastTest = `-- name: SetSSOLastTest :execrows
+UPDATE tenants.sso_connections SET last_test = $1
+WHERE tenant_id = current_setting('app.tenant_id')::uuid AND id = $2 AND updated_at = $3
+`
+
+type SetSSOLastTestParams struct {
+	LastTest []byte
+	ID       uuid.UUID
+	Version  time.Time
+}
+
+// A test that failed, as it went step by step: kept on the settings it tested, which it leaves as they are (their
+// version too), and only while they're those.
+func (q *Queries) SetSSOLastTest(ctx context.Context, arg SetSSOLastTestParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setSSOLastTest, arg.LastTest, arg.ID, arg.Version)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const setSSOSigningKey = `-- name: SetSSOSigningKey :exec
@@ -2782,20 +2959,26 @@ SET protocol = CASE WHEN pending_issuer IS NULL THEN protocol ELSE coalesce(pend
     saml_certificates = CASE WHEN pending_issuer IS NULL THEN saml_certificates ELSE pending_saml_certificates END,
     pending_protocol = NULL, pending_issuer = NULL, pending_client_id = NULL, pending_client_secret = NULL,
     pending_client_auth = NULL, pending_saml_sso_url = NULL, pending_saml_certificates = NULL, tested_at = now(),
-    tested_by = $1, updated_at = now()
-WHERE tenant_id = current_setting('app.tenant_id')::uuid AND id = $2 AND updated_at = $3
-RETURNING tenant_id, id, issuer, client_id, client_secret, pending_issuer, pending_client_id, pending_client_secret, tested_at, tested_by, created_at, updated_at, client_auth, pending_client_auth, signing_key, signing_public_key, signing_key_id, protocol, saml_sso_url, saml_certificates, pending_protocol, pending_saml_sso_url, pending_saml_certificates
+    tested_by = $1, last_test = $2, updated_at = now()
+WHERE tenant_id = current_setting('app.tenant_id')::uuid AND id = $3 AND updated_at = $4
+RETURNING tenant_id, id, issuer, client_id, client_secret, pending_issuer, pending_client_id, pending_client_secret, tested_at, tested_by, created_at, updated_at, client_auth, pending_client_auth, signing_key, signing_public_key, signing_key_id, protocol, saml_sso_url, saml_certificates, pending_protocol, pending_saml_sso_url, pending_saml_certificates, last_test
 `
 
 type TestedSSOConnectionParams struct {
 	TestedBy *uuid.UUID
+	LastTest []byte
 	ID       uuid.UUID
 	Version  time.Time
 }
 
 // A test succeeded: its settings, the pending ones put in place if it tested those, are tested, by this owner.
 func (q *Queries) TestedSSOConnection(ctx context.Context, arg TestedSSOConnectionParams) (TenantsSsoConnection, error) {
-	row := q.db.QueryRow(ctx, testedSSOConnection, arg.TestedBy, arg.ID, arg.Version)
+	row := q.db.QueryRow(ctx, testedSSOConnection,
+		arg.TestedBy,
+		arg.LastTest,
+		arg.ID,
+		arg.Version,
+	)
 	var i TenantsSsoConnection
 	err := row.Scan(
 		&i.TenantID,
@@ -2821,6 +3004,7 @@ func (q *Queries) TestedSSOConnection(ctx context.Context, arg TestedSSOConnecti
 		&i.PendingProtocol,
 		&i.PendingSamlSsoUrl,
 		&i.PendingSamlCertificates,
+		&i.LastTest,
 	)
 	return i, err
 }
@@ -2948,9 +3132,9 @@ SET protocol = $1, issuer = $2, client_id = $3, client_auth = $4,
     client_secret = $5, saml_sso_url = $6,
     saml_certificates = $7, pending_protocol = NULL, pending_issuer = NULL,
     pending_client_id = NULL, pending_client_secret = NULL, pending_client_auth = NULL, pending_saml_sso_url = NULL,
-    pending_saml_certificates = NULL, tested_at = NULL, tested_by = NULL, updated_at = now()
+    pending_saml_certificates = NULL, tested_at = NULL, tested_by = NULL, last_test = NULL, updated_at = now()
 WHERE tenant_id = current_setting('app.tenant_id')::uuid
-RETURNING tenant_id, id, issuer, client_id, client_secret, pending_issuer, pending_client_id, pending_client_secret, tested_at, tested_by, created_at, updated_at, client_auth, pending_client_auth, signing_key, signing_public_key, signing_key_id, protocol, saml_sso_url, saml_certificates, pending_protocol, pending_saml_sso_url, pending_saml_certificates
+RETURNING tenant_id, id, issuer, client_id, client_secret, pending_issuer, pending_client_id, pending_client_secret, tested_at, tested_by, created_at, updated_at, client_auth, pending_client_auth, signing_key, signing_public_key, signing_key_id, protocol, saml_sso_url, saml_certificates, pending_protocol, pending_saml_sso_url, pending_saml_certificates, last_test
 `
 
 type UpdateSSOConnectionParams struct {
@@ -2999,6 +3183,7 @@ func (q *Queries) UpdateSSOConnection(ctx context.Context, arg UpdateSSOConnecti
 		&i.PendingProtocol,
 		&i.PendingSamlSsoUrl,
 		&i.PendingSamlCertificates,
+		&i.LastTest,
 	)
 	return i, err
 }
@@ -3088,6 +3273,19 @@ func (q *Queries) UseRecoveryCode(ctx context.Context, arg UseRecoveryCodeParams
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const useSCIMTestCredential = `-- name: UseSCIMTestCredential :one
+SELECT id FROM tenants.scim_test_credentials
+WHERE tenant_id = current_setting('app.tenant_id')::uuid AND token_hash = $1 AND expires_at > now()
+`
+
+// The transaction's workspace's test credential with this hash, if it hasn't expired: no row for none.
+func (q *Queries) UseSCIMTestCredential(ctx context.Context, tokenHash []byte) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, useSCIMTestCredential, tokenHash)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
 }
 
 const useSCIMToken = `-- name: UseSCIMToken :one

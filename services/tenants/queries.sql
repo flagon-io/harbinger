@@ -410,6 +410,13 @@ UPDATE tenants.domains SET checked_at = now(), failed_checks = 0, failing_since 
 WHERE tenant_id = tenants.current_tenant() AND id = @id
 RETURNING *;
 
+-- name: DomainChecked :one
+-- Someone checked its record now: when it was last looked for, and nothing else, whatever was found; a check that
+-- found it ends any failing (DomainFound).
+UPDATE tenants.domains SET checked_at = now()
+WHERE tenant_id = tenants.current_tenant() AND id = @id
+RETURNING *;
+
 -- name: DomainMissing :one
 -- A check didn't find its record: one more failure in a row, failing since the first.
 UPDATE tenants.domains SET checked_at = now(), failed_checks = failed_checks + 1,
@@ -608,7 +615,7 @@ SET protocol = @protocol, issuer = @issuer, client_id = @client_id, client_auth 
     client_secret = sqlc.narg(client_secret), saml_sso_url = sqlc.narg(saml_sso_url),
     saml_certificates = sqlc.narg(saml_certificates), pending_protocol = NULL, pending_issuer = NULL,
     pending_client_id = NULL, pending_client_secret = NULL, pending_client_auth = NULL, pending_saml_sso_url = NULL,
-    pending_saml_certificates = NULL, tested_at = NULL, tested_by = NULL, updated_at = now()
+    pending_saml_certificates = NULL, tested_at = NULL, tested_by = NULL, last_test = NULL, updated_at = now()
 WHERE tenant_id = current_setting('app.tenant_id')::uuid
 RETURNING *;
 
@@ -618,7 +625,7 @@ UPDATE tenants.sso_connections
 SET pending_protocol = @protocol, pending_issuer = @issuer, pending_client_id = sqlc.narg(client_id),
     pending_client_auth = sqlc.narg(client_auth), pending_client_secret = sqlc.narg(client_secret),
     pending_saml_sso_url = sqlc.narg(saml_sso_url), pending_saml_certificates = sqlc.narg(saml_certificates),
-    updated_at = now()
+    last_test = NULL, updated_at = now()
 WHERE tenant_id = current_setting('app.tenant_id')::uuid
 RETURNING *;
 
@@ -636,9 +643,15 @@ SET protocol = CASE WHEN pending_issuer IS NULL THEN protocol ELSE coalesce(pend
     saml_certificates = CASE WHEN pending_issuer IS NULL THEN saml_certificates ELSE pending_saml_certificates END,
     pending_protocol = NULL, pending_issuer = NULL, pending_client_id = NULL, pending_client_secret = NULL,
     pending_client_auth = NULL, pending_saml_sso_url = NULL, pending_saml_certificates = NULL, tested_at = now(),
-    tested_by = @tested_by, updated_at = now()
+    tested_by = @tested_by, last_test = @last_test, updated_at = now()
 WHERE tenant_id = current_setting('app.tenant_id')::uuid AND id = @id AND updated_at = @version
 RETURNING *;
+
+-- name: SetSSOLastTest :execrows
+-- A test that failed, as it went step by step: kept on the settings it tested, which it leaves as they are (their
+-- version too), and only while they're those.
+UPDATE tenants.sso_connections SET last_test = @last_test
+WHERE tenant_id = current_setting('app.tenant_id')::uuid AND id = @id AND updated_at = @version;
 
 -- name: RequireSSO :exec
 -- Whether the transaction's workspace requires single sign-on of its members.
@@ -815,3 +828,45 @@ FOR UPDATE;
 -- name: SCIMUserOf :one
 -- The person provisioned and linked to this account, if any.
 SELECT * FROM tenants.scim_users WHERE tenant_id = current_setting('app.tenant_id')::uuid AND user_id = @user_id;
+
+-- name: DeleteExpiredSCIMTestCredentials :exec
+-- The transaction's workspace's test credentials past their minute: none is ever used again.
+DELETE FROM tenants.scim_test_credentials
+WHERE tenant_id = current_setting('app.tenant_id')::uuid AND expires_at <= now();
+
+-- name: CreateSCIMTestCredential :one
+-- A credential for a directory sync test: its hash, kept until it expires.
+INSERT INTO tenants.scim_test_credentials (token_hash, created_by, expires_at)
+VALUES (@token_hash, @created_by, @expires_at)
+RETURNING id;
+
+-- name: UseSCIMTestCredential :one
+-- The transaction's workspace's test credential with this hash, if it hasn't expired: no row for none.
+SELECT id FROM tenants.scim_test_credentials
+WHERE tenant_id = current_setting('app.tenant_id')::uuid AND token_hash = @token_hash AND expires_at > now();
+
+-- name: DeleteSCIMTestCredential :exec
+DELETE FROM tenants.scim_test_credentials WHERE tenant_id = current_setting('app.tenant_id')::uuid AND id = @id;
+
+-- name: RecordSCIMRequest :exec
+-- A request the workspace's SCIM endpoint answered, as recent activity keeps it: nothing the provider sent.
+INSERT INTO tenants.scim_requests (operation, resource_type, status, duration_ms, token_id, test)
+VALUES (@operation, @resource_type, @status, @duration_ms, sqlc.narg(token_id), @test);
+
+-- name: PruneSCIMRequests :exec
+-- The transaction's workspace's requests past keeping: older than 30 days, or past its newest 50.
+DELETE FROM tenants.scim_requests
+WHERE tenant_id = current_setting('app.tenant_id')::uuid
+  AND (received_at < now() - interval '30 days'
+       OR id < (SELECT r.id FROM tenants.scim_requests r
+                WHERE r.tenant_id = current_setting('app.tenant_id')::uuid
+                ORDER BY r.id DESC OFFSET 49 LIMIT 1));
+
+-- name: SCIMRequests :many
+-- The transaction's workspace's recent requests (its last 50, from the last 30 days), the newest first, a page at a
+-- time: those after the cursor's request (keyset pagination), LIMIT one past the page.
+SELECT * FROM tenants.scim_requests
+WHERE tenant_id = current_setting('app.tenant_id')::uuid AND received_at >= now() - interval '30 days'
+  AND (sqlc.narg(after)::uuid IS NULL OR id < sqlc.narg(after)::uuid)
+ORDER BY id DESC
+LIMIT @row_limit;

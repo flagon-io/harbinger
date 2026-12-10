@@ -28,7 +28,7 @@ import { MembersOnly } from "../../../members-only";
 import { cursorOf, listPath } from "@/lib/when";
 import { can } from "@/lib/workspaces";
 
-import { Redeliver, RemoveWebhook, RotateSecret, SendPing } from "./webhook-actions";
+import { PingArea, PingOutcome, Redeliver, RemoveWebhook, RotateSecret, SendPing } from "./webhook-actions";
 import { deliveriesSection, removeSection, secretSection, settingsSection } from "./webhook-sections";
 import { WebhookSettings } from "./webhook-settings";
 
@@ -121,36 +121,39 @@ async function WebhookDetail({ params, searchParams }: PageProps<"/[workspace]/s
             ]}
           />
         </SettingsSection>
-        <SettingsSection
-          {...deliveriesSection}
-          action={w.active && <SendPing workspaceId={workspaceId} webhookId={w.id} />}
-        >
-          {!deliveries.ok ? (
-            <LoadError title="Its deliveries can't be loaded just now" requestId={deliveries.requestId} />
-          ) : deliveries.data.length === 0 && !page ? (
-            <Empty className="border">
-              <EmptyHeader>
-                <EmptyTitle>Nothing sent yet</EmptyTitle>
-                <EmptyDescription>
-                  {w.active
-                    ? "Send it a ping to check it receives deliveries."
-                    : "It's inactive: switch it on to send it anything."}
-                </EmptyDescription>
-              </EmptyHeader>
-            </Empty>
-          ) : (
-            <ul aria-label="Deliveries" className="flex flex-col rounded-lg border">
-              {deliveries.data.map((d) => (
-                <DeliveryRow key={d.id} delivery={d} workspaceId={workspaceId} active={w.active} />
-              ))}
-            </ul>
-          )}
-          <Pager
-            base={`/${slug}/settings/webhooks/${w.id}`}
-            cursor={page}
-            next={deliveries.ok ? cursorOf(deliveries.next) : undefined}
-          />
-        </SettingsSection>
+        <PingArea>
+          <SettingsSection
+            {...deliveriesSection}
+            action={w.active && <SendPing workspaceId={workspaceId} webhookId={w.id} />}
+          >
+            <PingOutcome />
+            {!deliveries.ok ? (
+              <LoadError title="Its deliveries can't be loaded just now" requestId={deliveries.requestId} />
+            ) : deliveries.data.length === 0 && !page ? (
+              <Empty className="border">
+                <EmptyHeader>
+                  <EmptyTitle>Nothing sent yet</EmptyTitle>
+                  <EmptyDescription>
+                    {w.active
+                      ? "Send it a ping to check it receives deliveries."
+                      : "It's inactive: switch it on to send it anything."}
+                  </EmptyDescription>
+                </EmptyHeader>
+              </Empty>
+            ) : (
+              <ul aria-label="Deliveries" className="flex flex-col rounded-lg border">
+                {deliveries.data.map((d) => (
+                  <DeliveryRow key={d.id} delivery={d} workspaceId={workspaceId} active={w.active} />
+                ))}
+              </ul>
+            )}
+            <Pager
+              base={`/${slug}/settings/webhooks/${w.id}`}
+              cursor={page}
+              next={deliveries.ok ? cursorOf(deliveries.next) : undefined}
+            />
+          </SettingsSection>
+        </PingArea>
         <SettingsSection
           {...removeSection}
           destructive

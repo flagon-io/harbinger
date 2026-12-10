@@ -17,6 +17,7 @@ import { can } from "@/lib/workspaces";
 
 import { MembersOnly } from "../../members-only";
 import { AddDomainDialog } from "./add-domain-dialog";
+import { CheckNow } from "./check-now";
 import { DomainActions } from "./domain-actions";
 import { DomainsHeader, domainsSection } from "./domains-header";
 import { JoiningSwitch } from "./joining-switch";
@@ -26,8 +27,8 @@ export const metadata: Metadata = { title: "Verified domains" };
 // The workspace's domains (GET /workspaces/{id}/domains), by name, for its owners and admins: each verified, or the
 // TXT record to publish before it can be. Owners add, verify and remove them, and open a verified one to joining
 // (anyone with a verified address at it joins without an invitation); admins see them, since they invite people at
-// them. Anyone else is told who handles them. For its members only (MembersOnly, inside the page, so its
-// loading.tsx stands in while that's asked).
+// them, and both check a verified one's record now. Anyone else is told who handles them. For its members only
+// (MembersOnly, inside the page, so its loading.tsx stands in while that's asked).
 export default function DomainsPage({ params, searchParams }: PageProps<"/[workspace]/settings/domains">) {
   const slug = params.then((p) => p.workspace);
   return (
@@ -152,6 +153,7 @@ function DomainRow({ workspaceId, domain: d, manage }: { workspaceId: string; do
                 <RecordFacts domain={d} />
               </>
             )}
+            <CheckNow workspaceId={workspaceId} domain={d} titleId={titleId} />
             <div className="mt-2">
               {manage ? (
                 <JoiningSwitch workspaceId={workspaceId} domain={d} />

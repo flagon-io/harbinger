@@ -1,7 +1,15 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { isSCIMTokenId, MAX_SCIM_TOKENS, scimBaseUrl, scimTokensPath } from "./directory-sync.ts";
+import {
+  isSCIMTokenId,
+  lastRequest,
+  MAX_SCIM_TOKENS,
+  scimBaseUrl,
+  scimRequestsPath,
+  scimTestsPath,
+  scimTokensPath,
+} from "./directory-sync.ts";
 
 const workspace = "workspace_01kc54x3swfmn9p7jcbnq7z2mw";
 
@@ -30,4 +38,16 @@ test("the SCIM endpoint is as the tokens say it, or the API's while there are no
   );
   assert.equal(scimBaseUrl([], "https://api.example.com", workspace), base);
   assert.equal(scimBaseUrl([], "https://api.example.com/", workspace), base);
+});
+
+test("its tests and its recent requests are the workspace's", () => {
+  assert.equal(scimTestsPath(workspace), `/workspaces/${workspace}/scim-tests`);
+  assert.equal(scimRequestsPath(workspace), `/workspaces/${workspace}/scim-requests`);
+  assert.equal(scimTestsPath("a/b"), "/workspaces/a%2Fb/scim-tests");
+});
+
+test("a token says when it last brought a request", () => {
+  const now = Date.parse("2026-12-08T10:00:00Z");
+  assert.equal(lastRequest(null, now), "No request received yet");
+  assert.match(lastRequest("2026-12-08T09:59:00Z", now), /^Last request received /);
 });

@@ -110,6 +110,15 @@ verified domain decides who joins the workspace and signs in to it. Tenants send
 (`POST /messages`, category `security`, naming the workspace), so they always go, to each owner's primary address,
 whatever they've turned off or routed elsewhere, as word of the workspace's access tokens and recovery codes does.
 
+### Check now
+
+Owners and admins can check a verified domain's record at once (**Check now**, `POST
+/workspaces/{workspaceId}/domains/{domainId}/checks`), as the daily check does, and are told what it found: the
+record (any failing is over); not the record, with how many other TXT records are at its name, never their values; or
+DNS not answering. A record not found counts nothing, so checking often never hurries a domain's unverifying: the
+daily checks alone do that. Ten checks an hour for each domain; a domain not yet verified is verified instead
+([every connection can be tested](architecture.md#every-connection-can-be-tested)).
+
 ### Joining at a verified domain
 
 Someone with a verified address at a workspace's verified domain, or a name under it, may join the workspace as a
@@ -274,6 +283,16 @@ its Users resource served by a maintained library.
   single sign-on, which makes their account. Deactivated or deleted, their membership goes, as removing a member does,
   except the last owner's (409). Members added by hand are left alone.
 - **Groups** aren't served: teams wait on them ([what teams wait for](open-work.md#what-teams-wait-for)).
+- **Testing it.** Owners and admins test directory sync (`POST /workspaces/{workspaceId}/scim-tests`): Harbinger calls
+  the workspace's endpoint over HTTP at its public address, as a provider does, for its service provider
+  configuration, its schemas and a page of users, then says whether anyone could be provisioned (a verified domain).
+  It uses a credential of its own, never a token of the workspace's: kept as a hash, for a minute, and refused
+  anything but reading (403). Ten tests an hour for each workspace.
+- **Recent activity.** The endpoint keeps each request it answered (`tenants.scim_requests`, at `GET
+/workspaces/{workspaceId}/scim-requests` for owners and admins): when, the operation (create, replace, patch,
+  deactivate, delete, list, get), the resource type, the status, and which token, or the test. Never a name, an
+  address or an attribute. The newest 50 from the last 30 days; each request lets go of what's past that. A request
+  refused for its token isn't any workspace's, and isn't kept. Each token shows when it last brought a request.
 
 ### Conformance
 
@@ -299,10 +318,21 @@ turns it on, saying they'll lose access to the workspace until they do.
 
 ### Test before requiring
 
-Saving a connection doesn't change who may sign in. **Test configuration** runs the whole flow for the owner, in the
-same browser and the session that started it, against the settings saved, and reports what failed (discovery, the
-exchange, a check on the ID token, the address's domain). Success records `tested_at` and links the owner, and starts
-no session. Only then can **Require single sign-on for all members** be checked, its consequence spelled out beside it:
+Saving a connection doesn't change who may sign in. **Test configuration** runs the whole flow for the owner, by
+OpenID Connect or SAML alike, in the same browser and the session that started it, against the settings saved, and
+never makes an account or starts a session. Its result is kept on the connection (`last_test`, for owners and admins)
+and shown on the security page check by check, each passed, failed or not reached
+([every connection can be tested](architecture.md#every-connection-can-be-tested)):
+
+| Protocol       | Checks, in order                                                                                                                                                                                   |
+| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| OpenID Connect | discovery, the code's exchange, the ID token's signature, issuer, audience, clock, request (its nonce), subject, the email claim, the address's domain, the account                                |
+| SAML           | a current certificate, the signature, issuer, status, destination (the ACS URL), request (`InResponseTo`), audience (the entity ID), clock, subject (`NameID`), email, replay, domain, the account |
+
+A failure says why in our words and what to fix, naming the value to register where one is wrong: the redirect URI or
+ACS URL, the entity ID, the certificate to enter. Nothing the provider sent is kept or echoed. A check is passed only
+when it was made: one never reached is "not checked". Success records `tested_at` and links the owner; a failure
+leaves `tested_at` as it was. New settings clear the last test. Only then can **Require single sign-on for all members** be checked, its consequence spelled out beside it:
 members who haven't signed in through it can't reach the workspace until they do. Leaving it unchecked lets members
 try it first. A new issuer, client ID, method or secret on a required connection is kept aside (`pending`) while sign-ins go
 on with the settings tested, and replaces them only when a test of it succeeds, so a typo can't lock everyone out. A

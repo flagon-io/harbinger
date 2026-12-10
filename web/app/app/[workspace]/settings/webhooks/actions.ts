@@ -65,14 +65,27 @@ export async function rotateSecret(workspaceId: string, id: string, key: string)
   return { ok: true, rotated: res.data };
 }
 
-/** Sends the webhook a ping now. */
-export async function pingWebhook(workspaceId: string, id: string, key: string): Promise<ActionResult> {
+export type PingResult = { ok: true; delivery: Delivery } | (ActionResult & { ok: false });
+
+/** Sends the webhook a ping now: its delivery, pending until its first try is in (pingDelivery). */
+export async function pingWebhook(workspaceId: string, id: string, key: string): Promise<PingResult> {
   const res = await api<Delivery>("POST", `${webhook(workspaceId, id)}/pings`, undefined, idempotencyHeader(key));
   if (!res.ok) {
     return failure(res);
   }
-  refresh();
-  return { ok: true };
+  return { ok: true, delivery: res.data };
+}
+
+/** A ping's delivery as it stands, asked again until its first try is in; then the deliveries are drawn again. */
+export async function pingDelivery(workspaceId: string, id: string, deliveryId: string): Promise<PingResult> {
+  const res = await api<Delivery>("GET", `${webhook(workspaceId, id)}/deliveries/${encodeURIComponent(deliveryId)}`);
+  if (!res.ok) {
+    return failure(res);
+  }
+  if (res.data.last_attempt) {
+    refresh();
+  }
+  return { ok: true, delivery: res.data };
 }
 
 /** Sends a delivery's event to the webhook again. */

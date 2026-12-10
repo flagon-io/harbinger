@@ -147,8 +147,10 @@ type SSOConnection struct {
 	ACSURL      string         `json:"acs_url" format:"uri" doc:"SAML's assertion consumer service URL to register at the provider, where it posts its response: this workspace's own, the same as its entity ID." example:"https://app.useharbinger.com/sso/saml/workspace_01kc54x3swfmn9p7jcbnq7z2mw"`
 	TestedAt    *time.Time     `json:"tested_at" nullable:"true" doc:"When an owner last signed in through it successfully with these settings, in UTC; null until one has, and again once they change." example:"2026-12-08T09:30:00Z"`
 	TestedBy    *typeid.UserID `json:"tested_by" nullable:"true" doc:"The owner who tested it, by user ID."`
-	Required    bool           `json:"required" doc:"Whether every member must sign in through it." example:"false"`
-	Pending     *SSOSettings   `json:"pending,omitempty" required:"false" doc:"Settings saved on a required connection, waiting for a test before they replace these; absent when there are none."`
+	// LastTest is the last test, passed or failed, step by step.
+	LastTest *SSOTestResult `json:"last_test" doc:"The last test of these settings (or of those pending), passed or failed, each check it made with what it found and, for one that failed, what to fix; null until one has run, and again once the settings change."`
+	Required bool           `json:"required" doc:"Whether every member must sign in through it." example:"false"`
+	Pending  *SSOSettings   `json:"pending,omitempty" required:"false" doc:"Settings saved on a required connection, waiting for a test before they replace these; absent when there are none."`
 	// MembersNotSignedIn are the members with no sign-in through it yet: those who'd lose access were it required.
 	MembersNotSignedIn []typeid.UserID `json:"members_not_signed_in" nullable:"false" doc:"The members, by user ID, who haven't signed in through it with this issuer yet: required, they can't reach the workspace until they do." example:"[\"user_01kc54x3swfmn9p7jcbnq7z2mv\"]"`
 	RecoveryCodesLeft  int             `json:"recovery_codes_left" doc:"How many unused recovery codes the caller has." example:"10"`
@@ -265,8 +267,9 @@ func (s *Service) toSSO(ctx context.Context, workspace uuid.UUID, row store.Tena
 		ClientID: current.shownClientID(), SAML: current.shownSAML(), ClientAuthentication: current.method,
 		RedirectURI: s.redirectURI,
 		SPEntityID:  s.samlEntityID(workspace), ACSURL: s.samlEntityID(workspace),
-		TestedAt: utc(row.TestedAt), Required: required, MembersNotSignedIn: []typeid.UserID{},
-		RecoveryCodesLeft: int(left), CreatedAt: row.CreatedAt.UTC(), UpdatedAt: row.UpdatedAt.UTC()}
+		TestedAt: utc(row.TestedAt), LastTest: shownTest(row.LastTest), Required: required,
+		MembersNotSignedIn: []typeid.UserID{},
+		RecoveryCodesLeft:  int(left), CreatedAt: row.CreatedAt.UTC(), UpdatedAt: row.UpdatedAt.UTC()}
 	if row.TestedBy != nil {
 		by := typeid.UserID(*row.TestedBy)
 		out.TestedBy = &by
@@ -789,11 +792,21 @@ func (c ssoSettings) shownSAML() *SAMLSettings {
 	return out
 }
 
-// saml is c as a SAML sign-in uses it.
-func (c ssoSettings) saml() (samlConfig, error) {
+// saml is c as a SAML sign-in uses it at now: one of its certificates must be current, since a signature by an
+// expired one isn't taken.
+func (c ssoSettings) saml(now time.Time) (samlConfig, error) {
 	certs, problem := parseCertificates(c.certificates)
 	if problem != "" {
-		return samlConfig{}, fail("discovery", "The provider's certificate "+problem+".")
+		return samlConfig{}, failFix(checkCertificate, "The certificate entered "+problem+".", "Enter the "+
+			"provider's signing certificate again, from its metadata.")
+	}
+	current := false
+	for _, cert := range certs {
+		current = current || (!now.Before(cert.NotBefore) && now.Before(cert.NotAfter))
+	}
+	if !current {
+		return samlConfig{}, failFix(checkCertificate, "The certificate entered has expired, or isn't valid yet: "+
+			"a signature by it isn't taken.", "Enter the provider's current signing certificate, from its metadata.")
 	}
 	return samlConfig{entityID: c.issuer, ssoURL: c.ssoURL, certs: certs}, nil
 }
@@ -887,8 +900,11 @@ func (s *Service) ssoAuthorizationEndpoint(w http.ResponseWriter, r *http.Reques
 		answer(w, out) // there's one to use: its provider isn't asked until someone starts signing in
 		return
 	}
+	var d diagnosis
 	if c.protocol == protocolSAML {
-		err = s.samlAuthorization(workspace, c, in.State, &out)
+		if err = s.samlAuthorization(workspace, c, in.State, &out); err == nil {
+			d.pass(checkCertificate)
+		}
 	} else {
 		out.ClientID = c.clientID
 		var doc provider
@@ -897,6 +913,12 @@ func (s *Service) ssoAuthorizationEndpoint(w http.ResponseWriter, r *http.Reques
 	}
 	if f, ok := errors.AsType[*ssoError](err); ok {
 		out.Failure = f.wire()
+		if test {
+			// The test ends before it reaches the provider: kept as it went, for the settings page to say.
+			if err := s.failedTest(ctx, workspace, row, row.UpdatedAt, in.Tester.UUID(), d.list(), f); err != nil {
+				slog.ErrorContext(ctx, "keeping a single sign-on test", "error", err.Error())
+			}
+		}
 	} else if err != nil {
 		internalError(w, r, "starting a sign-in at a provider", err)
 		return
@@ -914,7 +936,7 @@ func (s *Service) samlAuthorization(workspace uuid.UUID, c ssoSettings, state st
 	if s.samlURL == "" {
 		return errors.New("tenants: no SAML URL (WithSAMLURL)")
 	}
-	cfg, err := c.saml()
+	cfg, err := c.saml(s.oidc.now())
 	if err != nil {
 		return err
 	}
@@ -944,9 +966,20 @@ func (s *Service) ssoExchangeEndpoint(w http.ResponseWriter, r *http.Request) {
 		internalError(w, r, "reading a workspace's single sign-on", err)
 		return
 	}
-	out, err := s.exchange(ctx, in, row)
+	var d *diagnosis
+	if in.Test {
+		d = &diagnosis{}
+	}
+	out, err := s.exchange(ctx, in, row, d)
 	if f, ok := errors.AsType[*ssoError](err); ok {
-		answer(w, tenantsclient.SSOExchange{Failure: f.wire()})
+		if in.Test {
+			// Kept as it went, for the settings page to say, and answered to identity to say at once.
+			if err := s.failedTest(ctx, in.Workspace.UUID(), row, row.UpdatedAt, in.Tester.UUID(), d.list(),
+				f); err != nil {
+				slog.ErrorContext(ctx, "keeping a single sign-on test", "error", err.Error())
+			}
+		}
+		answer(w, tenantsclient.SSOExchange{Failure: f.wire(), Passed: d.list()})
 		return
 	}
 	if err != nil {
@@ -956,24 +989,27 @@ func (s *Service) ssoExchangeEndpoint(w http.ResponseWriter, r *http.Request) {
 	answer(w, out)
 }
 
-// exchange does the provider's side of a callback: the code for the ID token, and its checks.
-func (s *Service) exchange(ctx context.Context, in tenantsclient.SSOExchangeRequest, row store.TenantsSsoConnection) (
-	tenantsclient.SSOExchange, error) {
+// exchange does the provider's side of a callback: the code for the ID token, and its checks; d collects those passed,
+// for a test, which checks the address and its domain here too, so its diagnosis says which failed.
+func (s *Service) exchange(ctx context.Context, in tenantsclient.SSOExchangeRequest, row store.TenantsSsoConnection,
+	d *diagnosis) (tenantsclient.SSOExchange, error) {
 	c := settings(row, in.Test)
 	var out tenantsclient.SSOExchange
 	switch {
 	case c.protocol == protocolSAML && in.SAMLResponse != "":
-		cfg, err := c.saml()
+		cfg, err := c.saml(s.oidc.now())
 		if err != nil {
 			return out, err
 		}
-		proof, err := s.samlVerify(in.Workspace.UUID(), cfg, in.Nonce, in.SAMLResponse)
+		d.pass(checkCertificate)
+		proof, err := s.samlVerify(in.Workspace.UUID(), cfg, in.Nonce, in.SAMLResponse, d)
 		if err != nil {
 			return out, err
 		}
 		if err := s.takeAssertion(ctx, in.Workspace.UUID(), proof); err != nil {
 			return out, err
 		}
+		d.pass(checkReplay)
 		// SAML has no email_verified: the provider asserting an address is it vouching for it, and the address must
 		// be at one of the workspace's verified domains all the same, below and in identity.
 		out = tenantsclient.SSOExchange{Issuer: proof.issuer, Subject: proof.subject, Email: proof.email,
@@ -987,22 +1023,46 @@ func (s *Service) exchange(ctx context.Context, in tenantsclient.SSOExchangeRequ
 		if err != nil {
 			return out, err
 		}
+		d.pass(checkDiscovery)
 		raw, err := s.oidc.exchange(ctx, doc, c.clientID, cred, in.Code, in.CodeVerifier, in.RedirectURI)
 		if err != nil {
 			return out, err
 		}
-		claims, err := s.oidc.verify(ctx, doc, c.issuer, c.clientID, in.Nonce, raw)
+		d.pass(checkExchange)
+		claims, err := s.oidc.verify(ctx, doc, c.issuer, c.clientID, in.Nonce, raw, d)
 		if err != nil {
 			return out, err
 		}
 		out = tenantsclient.SSOExchange{Issuer: claims.Issuer, Subject: claims.Subject, Email: claims.Email,
 			EmailVerified: claims.verified()}
+		if in.Test {
+			switch {
+			case address(out.Email) == "":
+				return out, failFix(checkEmail, "The ID token carries no email address.", "Allow the email "+
+					"scope for this client at the provider.")
+			case !out.EmailVerified:
+				return out, failFix(checkEmail, "The provider didn't say it verified the address "+
+					"(email_verified).", "Have the provider verify the address, or send email_verified for "+
+					"addresses it has.")
+			}
+			d.pass(checkEmail)
+		}
 	default:
-		return out, fail("exchange", "The provider answered by another protocol than the connection's: start again.")
+		return out, failFix(checkExchange, "The provider answered by another protocol than the connection's.",
+			"Start the test again.")
 	}
 	at, err := s.atVerifiedDomain(ctx, in.Workspace.UUID(), out.Email)
 	if err != nil {
 		return out, err
+	}
+	if in.Test {
+		if !at {
+			return out, failFix(checkDomain, "The address the provider signed you in with isn't at one of the "+
+				"workspace's verified domains.", "Sign in at the provider with an address at a verified domain, or "+
+				"verify that address's domain first.")
+		}
+		d.pass(checkDomain)
+		out.Passed = d.list()
 	}
 	out.AtVerifiedDomain = at
 	if at {
@@ -1026,7 +1086,7 @@ func (s *Service) takeAssertion(ctx context.Context, workspace uuid.UUID, proof 
 		n, err := q.TakeSSOAssertion(ctx, store.TakeSSOAssertionParams{Issuer: proof.issuer,
 			AssertionID: proof.assertionID, ExpiresAt: proof.expires})
 		if err == nil && n == 0 {
-			err = fail("assertion", "This assertion was used already: start again.")
+			err = failFix(checkReplay, "This assertion was used already.", "Start the test again from Harbinger.")
 		}
 		return err
 	})
@@ -1038,10 +1098,28 @@ func (s *Service) ssoTestsEndpoint(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
+	failure := testFailure(in.Failure)
 	err := database.InTenant(ctx, s.pool, in.Workspace.UUID(), func(tx pgx.Tx) error {
 		q := store.New(tx)
+		current, err := q.SSOConnection(ctx)
+		if err != nil {
+			return err
+		}
+		if current.ID != in.Connection.UUID() || current.UpdatedAt.UnixMicro() != in.Version {
+			return pgx.ErrNoRows // changed since the test started
+		}
+		raw, err := keptTest(settings(current, true).protocol, current.PendingIssuer != nil, in.User.UUID(),
+			in.Passed, failure)
+		if err != nil {
+			return err
+		}
+		if failure != nil {
+			_, err := q.SetSSOLastTest(ctx, store.SetSSOLastTestParams{LastTest: raw, ID: current.ID,
+				Version: current.UpdatedAt})
+			return err
+		}
 		row, err := q.TestedSSOConnection(ctx, store.TestedSSOConnectionParams{TestedBy: (*uuid.UUID)(&in.User),
-			ID: in.Connection.UUID(), Version: time.UnixMicro(in.Version)})
+			LastTest: raw, ID: in.Connection.UUID(), Version: time.UnixMicro(in.Version)})
 		if err != nil {
 			return err
 		}

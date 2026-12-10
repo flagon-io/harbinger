@@ -4,11 +4,13 @@ import { refresh } from "next/cache";
 
 import { type ActionResult, failure } from "@/app/(account)/settings/_settings/action-result";
 import { api, type Domain } from "@/lib/api";
+import type { DomainCheck } from "@/lib/connection-checks";
 import { normalDomain } from "@/lib/domains";
 import { IDEMPOTENCY_FIELD, idempotencyHeader } from "@/lib/forms";
 
-// A workspace's domains' changes, for its owners: adding one, verifying it by its DNS record, and removing it. The list
-// is drawn again from the API once something changes.
+// A workspace's domains' changes, for its owners: adding one, verifying it by its DNS record, and removing it; and,
+// for its owners and admins, checking a verified one's record now. The list is drawn again from the API once
+// something changes.
 
 const domains = (workspaceId: string) => `/workspaces/${encodeURIComponent(workspaceId)}/domains`;
 
@@ -65,4 +67,16 @@ export async function removeDomain(workspaceId: string, domainId: string): Promi
   }
   refresh();
   return { ok: true };
+}
+
+export type CheckResult = { ok: true; check: DomainCheck } | (ActionResult & { ok: false });
+
+/** Looks a verified domain's record up now, as its daily check does, and answers what it found, explained. */
+export async function checkDomain(workspaceId: string, domainId: string): Promise<CheckResult> {
+  const res = await api<DomainCheck>("POST", `${domains(workspaceId)}/${encodeURIComponent(domainId)}/checks`);
+  if (!res.ok) {
+    return failure(res);
+  }
+  refresh();
+  return { ok: true, check: res.data };
 }

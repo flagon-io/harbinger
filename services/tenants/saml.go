@@ -186,55 +186,78 @@ func (s *Service) samlRedirect(workspace uuid.UUID, c samlConfig, relayState str
 // assertion itself signed (a signature on the response alone isn't enough); issued by the provider; a success, in
 // response to this request, addressed to this workspace (Destination, Recipient) and meant for it (Audience); current
 // (NotBefore, NotOnOrAfter, a minute's leeway); one assertion, unencrypted; and naming someone with an address. It
-// answers what that proves.
-func (s *Service) samlVerify(workspace uuid.UUID, c samlConfig, requestID, encoded string) (samlProof, error) {
+// answers what that proves, and d the checks it passed.
+func (s *Service) samlVerify(workspace uuid.UUID, c samlConfig, requestID, encoded string, d *diagnosis) (samlProof,
+	error) {
 	if len(encoded) > samlResponseMax {
-		return samlProof{}, fail("assertion", "The provider's response is too large.")
+		return samlProof{}, failFix(checkSignature, "The provider's response is too large.", "Send fewer "+
+			"attributes in the assertion.")
 	}
 	now := s.oidc.now()
 	sp := s.samlProvider(workspace, c, now)
 	resp, err := sp.ValidateEncodedResponse(encoded)
 	if err != nil {
-		return samlProof{}, samlFailure(err)
-	}
-	if resp.InResponseTo != requestID {
-		return samlProof{}, fail("assertion", "The response doesn't answer this sign-in's request: sign-ins the "+
-			"provider starts on its own aren't taken.")
-	}
-	if resp.Destination == "" {
-		return samlProof{}, fail("assertion", "The response doesn't say where it's for (Destination).")
+		f := samlFailure(err, sp.AssertionConsumerServiceURL)
+		samlReached(d, err, f)
+		return samlProof{}, f
 	}
 	if len(resp.Assertions) != 1 || len(resp.EncryptedAssertions) != 0 {
-		return samlProof{}, fail("assertion", "The response must hold exactly one assertion, unencrypted.")
+		return samlProof{}, failFix(checkSignature, "The response must hold exactly one assertion, unencrypted.",
+			"Turn off assertion encryption at the provider for this application.")
 	}
 	a := resp.Assertions[0]
 	if !assertionSigned(encoded, a.ID) {
-		return samlProof{}, fail("assertion", "The assertion isn't signed itself: set the provider to sign "+
-			"assertions, not only the response.")
+		return samlProof{}, failFix(checkSignature, "The assertion isn't signed itself.", "Set the provider to "+
+			"sign assertions, not only the response.")
 	}
+	// gosaml2 has verified every signature against the certificates, and checked the issuers and the status.
+	d.pass(checkSignature, checkIssuer, checkStatus)
+	if resp.Destination == "" {
+		return samlProof{}, failFix(checkDestination, "The response doesn't say where it's for (Destination).",
+			"Set the provider's ACS URL to "+sp.AssertionConsumerServiceURL+".")
+	}
+	d.pass(checkDestination)
 	sub := a.Subject
 	confirm := sub.SubjectConfirmation.SubjectConfirmationData // gosaml2 has checked both are there
 	switch {
+	case resp.InResponseTo != requestID:
+		return samlProof{}, failFix(checkRequest, "The response doesn't answer this sign-in's request: sign-ins "+
+			"the provider starts on its own aren't taken.", "Start the test from Harbinger, not from the provider.")
 	case confirm.InResponseTo != requestID:
-		return samlProof{}, fail("assertion", "The assertion doesn't answer this sign-in's request.")
-	case a.Conditions == nil || !audienceIs(a.Conditions.AudienceRestrictions, sp.AudienceURI):
-		return samlProof{}, fail("assertion", "The assertion isn't for this workspace: set the provider's audience "+
-			"(its SP entity ID) to "+sp.AudienceURI+".")
+		return samlProof{}, failFix(checkRequest, "The assertion doesn't answer this sign-in's request.",
+			"Start the test from Harbinger, not from the provider.")
+	}
+	d.pass(checkRequest)
+	if a.Conditions == nil || !audienceIs(a.Conditions.AudienceRestrictions, sp.AudienceURI) {
+		return samlProof{}, failFix(checkAudience, "The assertion isn't restricted to this workspace.", "Set the "+
+			"provider's audience (its SP entity ID) to "+sp.AudienceURI+".")
+	}
+	d.pass(checkAudience)
+	switch {
 	case !current(a.Conditions.NotBefore, a.Conditions.NotOnOrAfter, now):
-		return samlProof{}, fail("assertion", "The assertion isn't current: is the provider's clock right?")
+		return samlProof{}, failFix(checkClock, "The assertion isn't current: the provider's clock and "+
+			"Harbinger's are more than a minute apart.", "Set the provider's clock right (by NTP).")
 	case a.IssueInstant.IsZero() || a.IssueInstant.After(now.Add(tokenLeeway)) ||
 		a.IssueInstant.Before(now.Add(-tokenRecent)):
-		return samlProof{}, fail("assertion", "The assertion wasn't issued just now: is the provider's clock right?")
-	case a.ID == "" || len(a.ID) > 256:
-		return samlProof{}, fail("assertion", "The assertion has no ID.")
-	case sub.NameID == nil || strings.TrimSpace(sub.NameID.Value) == "" || len(sub.NameID.Value) > 255:
-		return samlProof{}, fail("assertion", "The assertion names no subject (NameID).")
+		return samlProof{}, failFix(checkClock, "The assertion wasn't issued just now: the provider's clock and "+
+			"Harbinger's are more than a minute apart.", "Set the provider's clock right (by NTP).")
 	}
+	d.pass(checkClock)
+	switch {
+	case a.ID == "" || len(a.ID) > 256:
+		return samlProof{}, failFix(checkSubject, "The assertion has no ID.", "Check the provider's settings for "+
+			"this application.")
+	case sub.NameID == nil || strings.TrimSpace(sub.NameID.Value) == "" || len(sub.NameID.Value) > 255:
+		return samlProof{}, failFix(checkSubject, "The assertion names no subject (NameID).", "Set the "+
+			"provider's NameID for this application.")
+	}
+	d.pass(checkSubject)
 	email := assertionEmail(a)
 	if email == "" {
-		return samlProof{}, fail("email", "The assertion carries no address: send it as the email attribute, or "+
-			"as the NameID in the emailAddress format.")
+		return samlProof{}, failFix(checkEmail, "The assertion carries no email address.", "Send the address as "+
+			"the email attribute, or as the NameID in the emailAddress format.")
 	}
+	d.pass(checkEmail)
 	expires := now.Add(tokenRecent)
 	for _, at := range []string{confirm.NotOnOrAfter, a.Conditions.NotOnOrAfter} {
 		if t, err := time.Parse(time.RFC3339, at); err == nil && t.Before(expires) {
@@ -245,39 +268,85 @@ func (s *Service) samlVerify(workspace uuid.UUID, c samlConfig, requestID, encod
 		assertionID: a.ID, expires: expires.Add(tokenLeeway)}, nil
 }
 
-// samlFailure says why gosaml2 refused a response, in words an owner testing it can act on: never what the response
-// said, which anyone can write.
-func samlFailure(err error) error {
+// samlReached marks passed the checks gosaml2 made before the one it refused a response on. It verifies the
+// signatures first, then the response's Destination, its issuer and its status, then each assertion's: so a refused
+// Destination leaves the issuer and the status unchecked, and a refusal past the status has passed both.
+func samlReached(d *diagnosis, err, failure error) {
+	f, ok := errors.AsType[*ssoError](failure)
+	if !ok {
+		return
+	}
+	if f.check == checkSignature {
+		return
+	}
+	d.pass(checkSignature)
+	invalid, ok := errors.AsType[saml2.ErrInvalidValue](err)
+	switch {
+	case f.check == checkIssuer:
+	case f.check == checkDestination && ok && invalid.Key == saml2.DestinationAttr:
+	case f.check == checkStatus:
+		d.pass(checkIssuer)
+	default:
+		d.pass(checkIssuer, checkStatus)
+	}
+}
+
+// samlFailure says why gosaml2 refused a response, as the check it failed, in words an owner testing it can act on:
+// never what the response said, which anyone can write. acs is the workspace's ACS URL, to register at the provider.
+func samlFailure(err error, acs string) error {
+	clock := "Set the provider's clock right (by NTP)."
 	if invalid, ok := errors.AsType[saml2.ErrInvalidValue](err); ok {
 		switch invalid.Key {
 		case saml2.DestinationAttr:
-			return fail("assertion", "The response is addressed elsewhere (Destination): set the provider's ACS URL "+
-				"to "+invalid.Expected+".")
+			return failFix(checkDestination, "The response is addressed elsewhere (Destination).", "Set the "+
+				"provider's ACS URL to "+acs+".")
 		case saml2.RecipientAttr:
-			return fail("assertion", "The assertion is for another recipient: set the provider's ACS URL to "+
-				invalid.Expected+".")
+			return failFix(checkDestination, "The assertion is for another recipient.", "Set the provider's ACS "+
+				"URL to "+acs+".")
 		case saml2.IssuerTag:
-			return fail("assertion", "The response was issued by another provider: check the entity ID.")
+			return failFix(checkIssuer, "The response was issued by another entity ID than the one entered.",
+				"Enter the provider's entity ID exactly as its metadata gives it.")
 		case saml2.StatusCodeTag:
-			return fail("provider", "The provider refused the sign-in.")
+			return failFix(checkStatus, "The provider refused the sign-in.", "Check that you're assigned to the "+
+				"application at the provider.")
 		case saml2.NotOnOrAfterAttr:
-			return fail("assertion", "The assertion has expired: is the server's clock right?")
+			return failFix(checkClock, "The assertion had expired when it arrived.", clock)
 		case saml2.SubjectConfirmationTag:
-			return fail("assertion", "The assertion isn't a bearer assertion.")
+			return failFix(checkSubject, "The assertion isn't a bearer assertion.", "Check the provider's settings "+
+				"for this application.")
 		}
-		return fail("assertion", "The response isn't one Harbinger takes ("+invalid.Key+").")
+		return failFix(checkSignature, "The response isn't one Harbinger takes ("+invalid.Key+").", "Check the "+
+			"provider's settings for this application: SAML 2.0, by the HTTP-POST binding.")
 	}
 	if missing, ok := errors.AsType[saml2.ErrMissingElement](err); ok {
-		return fail("assertion", "The response lacks its "+missing.Tag+".")
+		check := checkSignature
+		switch missing.Tag {
+		case saml2.IssuerTag:
+			check = checkIssuer
+		case saml2.StatusTag, saml2.StatusCodeTag:
+			check = checkStatus
+		case saml2.SubjectTag, saml2.SubjectConfirmationTag, saml2.SubjectConfirmationDataTag:
+			check = checkSubject
+		case saml2.ConditionsTag:
+			check = checkAudience
+		}
+		return failFix(check, "The response lacks its "+missing.Tag+".", "Check the provider's settings for this "+
+			"application.")
+	}
+	if errors.Is(err, saml2.ErrMissingAssertion) {
+		return failFix(checkSignature, "The response holds no assertion.", "Check the provider's settings for this "+
+			"application.")
 	}
 	if errors.Is(err, dsig.ErrMissingSignature) {
-		return fail("assertion", "The response isn't signed.")
+		return failFix(checkSignature, "The response isn't signed.", "Set the provider to sign assertions.")
 	}
 	if _, ok := errors.AsType[base64.CorruptInputError](err); ok {
-		return fail("assertion", "The response isn't base64.")
+		return failFix(checkSignature, "The response isn't base64.", "Check the provider's settings for this "+
+			"application: SAML 2.0, by the HTTP-POST binding.")
 	}
-	return fail("assertion", "The response's signature doesn't verify against the provider's certificate, or it "+
-		"isn't a SAML response.")
+	return failFix(checkSignature, "The response's signature doesn't verify against the certificate you entered, "+
+		"or it isn't a SAML response.", "Copy the provider's current signing certificate from its metadata: it may "+
+		"sign with another, or one that has expired.")
 }
 
 // assertionSigned reports whether the response's assertion, the one with this ID among the Response's own children,

@@ -22,7 +22,6 @@ import (
 	"github.com/go-jose/go-jose/v4/jwt"
 
 	"github.com/flagon-io/harbinger/internal/fetch"
-	tenantsclient "github.com/flagon-io/harbinger/services/tenants/client"
 )
 
 // The provider's side of single sign-on by OpenID Connect (docs/engineering/single-sign-on.md#signing-in): its
@@ -70,17 +69,6 @@ type provider struct {
 	TokenAuthAlgorithms   []string `json:"token_endpoint_auth_signing_alg_values_supported"`
 }
 
-// ssoError is a step of the sign-in failing, in words an owner testing it can act on.
-type ssoError struct{ step, message string }
-
-func (f *ssoError) Error() string { return "sso " + f.step + ": " + f.message }
-
-func (f *ssoError) wire() *tenantsclient.SSOFailure {
-	return &tenantsclient.SSOFailure{Step: f.step, Message: f.message}
-}
-
-func fail(step, message string) error { return &ssoError{step: step, message: message} }
-
 // oidc is the provider side, with what it keeps between sign-ins: discovery documents by issuer, keys by JWKS URL.
 type oidc struct {
 	fetch Fetcher
@@ -117,32 +105,32 @@ func (o *oidc) discover(ctx context.Context, issuer string) (provider, error) {
 	res, err := o.fetch.Get(ctx, strings.TrimSuffix(issuer, "/")+"/.well-known/openid-configuration")
 	switch {
 	case errors.Is(err, fetch.ErrRefused):
-		return provider{}, fail("discovery", "The issuer's address isn't one Harbinger may fetch: it must be https, "+
-			"on a public address, without redirects.")
+		return provider{}, failFix(checkDiscovery, "The issuer's address isn't one Harbinger may fetch.", "Enter an https "+
+			"issuer URL on a public address that answers without redirects.")
 	case err != nil:
-		return provider{}, fail("discovery", "The issuer's discovery document couldn't be fetched: the provider "+
-			"didn't answer in time, or its answer was too large.")
+		return provider{}, failFix(checkDiscovery, "The issuer's discovery document couldn't be fetched: the provider "+
+			"didn't answer in time, or its answer was too large.", "Check the issuer URL, and that the provider is up.")
 	case res.Status != http.StatusOK:
-		return provider{}, fail("discovery", "The issuer's discovery document wasn't there: "+
-			http.StatusText(res.Status)+". Check the issuer URL.")
+		return provider{}, failFix(checkDiscovery, "The issuer's discovery document wasn't there: "+
+			http.StatusText(res.Status)+".", "Check the issuer URL: its /.well-known/openid-configuration must answer.")
 	}
 	var doc provider
 	if err := json.Unmarshal(res.Body, &doc); err != nil {
-		return provider{}, fail("discovery", "The issuer's discovery document isn't JSON.")
+		return provider{}, failFix(checkDiscovery, "The issuer's discovery document isn't JSON.", "Check the issuer URL.")
 	}
 	if doc.Issuer != issuer {
-		return provider{}, fail("discovery", "The discovery document names another issuer: enter the issuer URL "+
+		return provider{}, failFix(checkDiscovery, "The discovery document names another issuer.", "Enter the issuer URL "+
 			"exactly as the provider gives it, trailing slash and all.")
 	}
 	for _, u := range []string{doc.AuthorizationEndpoint, doc.TokenEndpoint, doc.JWKSURI} {
 		if !httpsURL(u) {
-			return provider{}, fail("discovery", "The discovery document lacks an https authorization endpoint, "+
-				"token endpoint or key set.")
+			return provider{}, failFix(checkDiscovery, "The discovery document lacks an https authorization endpoint, "+
+				"token endpoint or key set.", "Check the provider's settings for this client.")
 		}
 	}
 	if len(doc.CodeChallengeMethods) > 0 && !slices.Contains(doc.CodeChallengeMethods, "S256") {
-		return provider{}, fail("discovery", "The provider doesn't support PKCE with S256, which Harbinger "+
-			"requires.")
+		return provider{}, failFix(checkDiscovery, "The provider doesn't support PKCE with S256, which Harbinger "+
+			"requires.", "Turn on PKCE (S256) for this client at the provider.")
 	}
 	o.mu.Lock()
 	o.docs[issuer] = cachedProvider{doc: doc, at: o.now()}
@@ -185,12 +173,12 @@ func (o *oidc) exchange(ctx context.Context, doc provider, clientID string, cred
 	switch {
 	case cred.method == privateKeyJWT:
 		if len(doc.TokenAuthMethods) > 0 && !slices.Contains(doc.TokenAuthMethods, privateKeyJWT) {
-			return "", fail("exchange", "The provider's discovery document doesn't list private_key_jwt among the "+
-				"ways a client may prove itself: use a client secret instead.")
+			return "", failFix(checkExchange, "The provider's discovery document doesn't list private_key_jwt among "+
+				"the ways a client may prove itself.", "Use a client secret instead.")
 		}
 		if len(doc.TokenAuthAlgorithms) > 0 && !slices.Contains(doc.TokenAuthAlgorithms, string(jose.RS256)) {
-			return "", fail("exchange", "The provider doesn't take client assertions signed with RS256, the "+
-				"algorithm Harbinger's key signs with: use a client secret instead.")
+			return "", failFix(checkExchange, "The provider doesn't take client assertions signed with RS256, the "+
+				"algorithm Harbinger's key signs with.", "Use a client secret instead.")
 		}
 		assertion, err := o.assertion(clientID, doc.TokenEndpoint, cred)
 		if err != nil {
@@ -210,7 +198,8 @@ func (o *oidc) exchange(ctx context.Context, doc provider, clientID string, cred
 	}
 	res, err := o.fetch.Post(ctx, doc.TokenEndpoint, header, []byte(form.Encode()))
 	if err != nil {
-		return "", fail("exchange", "The provider's token endpoint couldn't be reached.")
+		return "", failFix(checkExchange, "The provider's token endpoint couldn't be reached.", "Check that "+
+			"the provider is up, and try again.")
 	}
 	var answer struct {
 		IDToken string `json:"id_token"`
@@ -226,11 +215,12 @@ func (o *oidc) exchange(ctx context.Context, doc provider, clientID string, cred
 		if cred.method == privateKeyJWT {
 			check = "the client ID, and that the provider has the connection's public key (its JWKS URL)"
 		}
-		return "", fail("exchange", msg+": check "+check+", and that the redirect URI is registered with it.")
+		return "", failFix(checkExchange, msg+".", "Register the redirect URI "+redirectURI+" at the provider, "+
+			"and check "+check+".")
 	}
 	if answer.IDToken == "" {
-		return "", fail("exchange", "The provider's answer had no ID token: is the openid scope allowed for this "+
-			"client?")
+		return "", failFix(checkExchange, "The provider's answer had no ID token.", "Allow the openid scope for "+
+			"this client at the provider.")
 	}
 	return answer.IDToken, nil
 }
@@ -283,10 +273,12 @@ func (c idClaims) verified() bool {
 // verify checks the ID token: signed by one of the provider's keys, with the algorithm that key is for; issued by
 // exactly the issuer, for this client (aud, and azp where present); current (exp, iat, with a minute's leeway); and for
 // this sign-in (its nonce). It answers what it proves.
-func (o *oidc) verify(ctx context.Context, doc provider, issuer, clientID, nonce, raw string) (idClaims, error) {
+func (o *oidc) verify(ctx context.Context, doc provider, issuer, clientID, nonce, raw string, d *diagnosis) (
+	idClaims, error) {
 	tok, err := jwt.ParseSigned(raw, signingAlgorithms)
 	if err != nil || len(tok.Headers) != 1 {
-		return idClaims{}, fail("id_token", "The ID token isn't a signed JWT with an asymmetric algorithm.")
+		return idClaims{}, failFix(checkSignature, "The ID token isn't a signed JWT with an asymmetric "+
+			"algorithm.", "Have the provider sign ID tokens with RS256 or ES256, never a shared secret.")
 	}
 	h := tok.Headers[0]
 	key, err := o.key(ctx, doc.JWKSURI, h.KeyID)
@@ -294,33 +286,53 @@ func (o *oidc) verify(ctx context.Context, doc provider, issuer, clientID, nonce
 		return idClaims{}, err
 	}
 	if !keyFor(key, jose.SignatureAlgorithm(h.Algorithm)) {
-		return idClaims{}, fail("id_token", "The ID token's algorithm isn't the one its key is for.")
+		return idClaims{}, failFix(checkSignature, "The ID token's algorithm isn't the one its key is for.",
+			"Check the provider's signing keys.")
 	}
 	var c idClaims
 	if err := tok.Claims(key.Key, &c); err != nil {
-		return idClaims{}, fail("id_token", "The ID token's signature doesn't verify against the provider's keys.")
+		return idClaims{}, failFix(checkSignature, "The ID token's signature doesn't verify against the "+
+			"provider's published keys.", "Check the issuer URL: the token was signed by a key it doesn't publish.")
 	}
+	d.pass(checkSignature)
+	if c.Issuer != issuer {
+		return idClaims{}, failFix(checkIssuer, "The ID token was issued by another issuer.", "Enter the issuer "+
+			"URL exactly as the provider names itself in its tokens.")
+	}
+	d.pass(checkIssuer)
+	switch {
+	case !c.Audience.Contains(clientID):
+		return idClaims{}, failFix(checkAudience, "The ID token is for another client.", "Check the client ID: "+
+			"enter the one the provider registered for Harbinger.")
+	case c.AuthorizedBy != "" && c.AuthorizedBy != clientID:
+		return idClaims{}, failFix(checkAudience, "The ID token was authorized for another client (azp).",
+			"Check the client ID: enter the one the provider registered for Harbinger.")
+	case len(c.Audience) > 1 && c.AuthorizedBy == "":
+		return idClaims{}, failFix(checkAudience, "The ID token is for several clients and doesn't say which "+
+			"it's for (azp).", "Have the provider issue tokens for this client alone, or with its azp claim.")
+	}
+	d.pass(checkAudience)
 	now := o.now()
 	switch {
-	case c.Issuer != issuer:
-		return idClaims{}, fail("id_token", "The ID token was issued by another issuer.")
-	case !c.Audience.Contains(clientID):
-		return idClaims{}, fail("id_token", "The ID token is for another client.")
-	case c.AuthorizedBy != "" && c.AuthorizedBy != clientID:
-		return idClaims{}, fail("id_token", "The ID token was authorized for another client (azp).")
-	case len(c.Audience) > 1 && c.AuthorizedBy == "":
-		return idClaims{}, fail("id_token", "The ID token is for several clients and doesn't say which it's for "+
-			"(azp).")
 	case c.Expiry == nil || !now.Before(c.Expiry.Time().Add(tokenLeeway)):
-		return idClaims{}, fail("id_token", "The ID token has expired: is the server's clock right?")
+		return idClaims{}, failFix(checkClock, "The ID token had expired when it arrived.", "Check the "+
+			"provider's clock, and that its tokens live longer than a minute.")
 	case c.IssuedAt == nil || c.IssuedAt.Time().After(now.Add(tokenLeeway)) ||
 		c.IssuedAt.Time().Before(now.Add(-tokenRecent)):
-		return idClaims{}, fail("id_token", "The ID token wasn't issued just now: is the provider's clock right?")
-	case subtle.ConstantTimeCompare([]byte(c.Nonce), []byte(nonce)) != 1:
-		return idClaims{}, fail("id_token", "The ID token's nonce isn't this sign-in's.")
-	case c.Subject == "" || len(c.Subject) > 255:
-		return idClaims{}, fail("id_token", "The ID token names no subject.")
+		return idClaims{}, failFix(checkClock, "The ID token wasn't issued just now: the provider's clock and "+
+			"Harbinger's are more than a minute apart.", "Set the provider's clock right (by NTP).")
 	}
+	d.pass(checkClock)
+	if subtle.ConstantTimeCompare([]byte(c.Nonce), []byte(nonce)) != 1 {
+		return idClaims{}, failFix(checkRequest, "The ID token's nonce isn't this sign-in's.", "Start the test "+
+			"again from Harbinger, not from the provider.")
+	}
+	d.pass(checkRequest)
+	if c.Subject == "" || len(c.Subject) > 255 {
+		return idClaims{}, failFix(checkSubject, "The ID token names no subject.", "Check the provider's "+
+			"settings for this client.")
+	}
+	d.pass(checkSubject)
 	return c, nil
 }
 
@@ -353,23 +365,28 @@ func (o *oidc) key(ctx context.Context, jwksURI, kid string) (jose.JSONWebKey, e
 			return k, nil
 		}
 		if o.now().Sub(cached.at) < keysRefetch {
-			return jose.JSONWebKey{}, fail("id_token", "The ID token names a key the provider doesn't publish.")
+			return jose.JSONWebKey{}, failFix(checkSignature, "The ID token names a key the provider doesn't "+
+				"publish.", "Check the issuer URL, or test again in a minute if the provider has just rotated "+
+				"its keys.")
 		}
 	}
 	res, err := o.fetch.Get(ctx, jwksURI)
 	if err != nil || res.Status != http.StatusOK {
-		return jose.JSONWebKey{}, fail("id_token", "The provider's keys couldn't be fetched.")
+		return jose.JSONWebKey{}, failFix(checkSignature, "The provider's keys couldn't be fetched.",
+			"Check that the provider is up, and that its jwks_uri answers.")
 	}
 	var set jose.JSONWebKeySet
 	if err := json.Unmarshal(res.Body, &set); err != nil {
-		return jose.JSONWebKey{}, fail("id_token", "The provider's keys aren't a JSON Web Key Set.")
+		return jose.JSONWebKey{}, failFix(checkSignature, "The provider's keys aren't a JSON Web Key Set.",
+			"Check the provider's jwks_uri.")
 	}
 	o.mu.Lock()
 	o.keys[jwksURI] = &keySet{set: set, at: o.now()}
 	o.mu.Unlock()
 	k, ok := find(set, kid)
 	if !ok {
-		return jose.JSONWebKey{}, fail("id_token", "The ID token names a key the provider doesn't publish.")
+		return jose.JSONWebKey{}, failFix(checkSignature, "The ID token names a key the provider doesn't "+
+			"publish.", "Check the issuer URL.")
 	}
 	return k, nil
 }

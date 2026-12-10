@@ -4,6 +4,8 @@
 
 import { idPrefixes, isTypeId } from "@harbinger/config/typeid";
 
+import { within } from "./when.ts";
+
 /** One of a workspace's directory sync tokens: never the token itself, only its hint. */
 export type SCIMToken = {
   id: string;
@@ -30,6 +32,16 @@ export function scimTokensPath(workspaceId: string, id?: string): string {
   return id === undefined ? base : `${base}/${encodeURIComponent(id)}`;
 }
 
+/** The API's path of a workspace's directory sync tests. */
+export function scimTestsPath(workspaceId: string): string {
+  return `/workspaces/${encodeURIComponent(workspaceId)}/scim-tests`;
+}
+
+/** The API's path of a workspace's recent directory sync requests: its last 50, from the last 30 days. */
+export function scimRequestsPath(workspaceId: string): string {
+  return `/workspaces/${encodeURIComponent(workspaceId)}/scim-requests`;
+}
+
 /** Whether an ID can be a directory sync token's, before it's put in a path. */
 export function isSCIMTokenId(id: string): boolean {
   return isTypeId(idPrefixes.scimToken, id);
@@ -43,4 +55,9 @@ export function scimBaseUrl(tokens: readonly Pick<SCIMToken, "base_url">[], apiO
   return (
     tokens[0]?.base_url ?? `${apiOrigin.replace(/\/+$/, "")}/workspaces/${encodeURIComponent(workspaceId)}/scim/v2`
   );
+}
+
+/** When a token last brought a request, to the minute: "Last request received within the last hour", or none yet. */
+export function lastRequest(at: string | null, now: number): string {
+  return at ? `Last request received ${within(at, now)}` : "No request received yet";
 }

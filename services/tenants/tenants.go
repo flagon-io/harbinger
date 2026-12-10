@@ -74,6 +74,8 @@ type Service struct {
 	// publicURL is the API's own, under which each connection's JWKS address is (WithPublicURL), and each workspace's
 	// SCIM endpoint; samlURL is under where each workspace's SAML service provider is (WithSAMLURL).
 	publicURL, samlURL string
+	// probe sends directory sync tests' requests (WithSCIMProbe).
+	probe Doer
 }
 
 // New returns the service, querying through pool as the app role.
@@ -158,6 +160,7 @@ func (s *Service) Register(api huma.API) {
 		Description: "The domains a workspace proves it owns, by a DNS record: its owners invite people at them " +
 			"freely, and single sign-on is required of them."})
 	s.registerDomains(api, []string{"Domains"})
+	s.registerDomainChecks(api, []string{"Domains"})
 	api.OpenAPI().Tags = append(api.OpenAPI().Tags, &huma.Tag{Name: "Plans",
 		Description: "What a workspace may do, and how much: its plan, where the installation bills, and its " +
 			"entitlements, which every check asks."})
@@ -172,6 +175,7 @@ func (s *Service) Register(api huma.API) {
 		Description: "A workspace's identity provider provisioning and deprovisioning its members by SCIM 2.0, at the " +
 			"workspace's SCIM endpoint (/workspaces/{workspaceId}/scim/v2), with a token its owners make here."})
 	s.registerSCIMTokens(api, []string{"Directory sync"})
+	s.registerSCIMTests(api, []string{"Directory sync"})
 	s.registerAccessTokens(api)
 }
 
