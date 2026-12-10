@@ -1,5 +1,4 @@
 import {
-  BlocksIcon,
   BoxesIcon,
   Building2Icon,
   ContactRoundIcon,
@@ -24,27 +23,11 @@ import { type NavGroup, type NavItem, workspacePages } from "@/lib/nav";
 import { SALES_APP } from "@/lib/sales-app";
 
 // What every workspace's sidebar lists: the core's, which every business has, in the platform's own words: the
-// workspace's own page and the way to add apps (the marketplace), then its people. Apps add groups of their own, in
-// their words, between the two: the foundation apps every workspace has (Contacts and Customers, as Relationships),
-// then Sales (its pipeline's board, and its deals), where the workspace has installed it (groupApps). An entry with
-// somewhere to go links there; one without isn't built yet, and is listed with Soon. Only what members work with is
-// here: what configures the workspace
-// What every workspace's sidebar lists with no app installed: the core's, which every business has, in the
-// platform's own words: the workspace's own page, its objects (the kinds of records it keeps) and the way to add apps
-// (the marketplace), then its people. An
-// installed app adds a group of its own, in its words, between the two. An entry with somewhere to go links there; one
-// without isn't built yet, and is listed with Soon. Only what members work with is here: what configures the workspace
-// platform's own words: the workspace's own page and the marketplace, where its apps are found and added, then its
-// operations (what it does and sells, in its catalog), then its people. An installed app adds a group of its own, in
-// its words, before its people. An entry with somewhere to go links there; one without isn't built yet, and is listed
-// with Soon. Only what members work with is here: what configures the workspace
-// platform's own words: the workspace's own page and the way to add apps (the marketplace), then its people. An
-// installed app adds a group of its own, in its words, between the two: the Agreements app's is Service. An entry
-// with somewhere to go links there; one without isn't built yet, and is listed with Soon. Only what members work with is here: what configures the workspace
-// platform's own words: the workspace's own page and the way to add apps (the marketplace), then its operations (what
-// it does and sells, in its catalog, and when, on its schedule), then its people. An installed app adds a group of its own, in its words, before
-// it does and sells, in its catalog), then its people. An installed app adds a group of its own, in its words, before
-// its people. An entry with somewhere to go links there; one without isn't built yet, and is listed with Soon. Only what members work with is here: what configures the workspace
+// workspace's own page, its objects (the kinds of records it keeps) and the marketplace, where its apps are found and
+// added, then its people. Apps add groups of their own, in their words, between the two: the foundation apps every
+// workspace has (Service, Relationships and Operations), then each installed app's, listed only where the workspace
+// has it (its group's app). An entry with somewhere to go links there; one without isn't built yet, and is listed with
+// Soon. Only what members work with is here: what configures the workspace
 // (its billing, security, apps, webhooks and log) is in its settings (lib/settings-nav.ts), the way in below these.
 // Every entry is the workspace's own, under its address: never a person's own settings, which aren't one workspace's
 // (lib/nav's NavDestination has no way to say one), nor the docs, which the sidebar's resources link to.
@@ -54,7 +37,6 @@ export const workspaceGroups: readonly NavGroup<LucideIcon>[] = [
     entries: [
       { id: "overview", label: "Overview", icon: LayoutDashboardIcon, to: { path: "" } },
       { id: "objects", label: "Objects", icon: BoxesIcon, to: { path: "objects" } },
-      { id: "add-apps", label: "Add apps", icon: BlocksIcon, to: { path: "apps" } },
       { id: "marketplace", label: "Marketplace", icon: StoreIcon, to: { path: "apps" } },
     ],
   },
@@ -80,10 +62,12 @@ export const workspaceGroups: readonly NavGroup<LucideIcon>[] = [
   {
     id: "sales",
     label: "Sales",
+    app: SALES_APP,
     entries: [
       { id: "pipeline", label: "Pipeline", icon: KanbanIcon, to: { path: "sales" } },
       { id: "deals", label: "Deals", icon: HandshakeIcon, to: { path: "sales/deals" } },
     ],
+  },
   // What the business does and sells: its catalog of services and products, each with its price, and its schedule:
   // who and what it books, and when.
   {
@@ -104,11 +88,6 @@ export const workspaceGroups: readonly NavGroup<LucideIcon>[] = [
       { id: "jobs", label: "Jobs", icon: ClipboardListIcon, to: { path: "jobs" } },
       { id: "dispatch", label: "Dispatch", icon: CalendarRangeIcon, to: { path: "dispatch" } },
     ],
-  // What the business does and sells: its catalog of services and products, each with its price.
-  {
-    id: "operations",
-    label: "Operations",
-    entries: [{ id: "catalog", label: "Catalog", icon: PackageIcon, to: { path: "catalog" } }],
   },
   // Who's in the workspace: its members and how they join, then teams of them.
   {
@@ -127,10 +106,6 @@ export const workspaceGroups: readonly NavGroup<LucideIcon>[] = [
     ],
   },
 ];
-
-// The groups that are an app a workspace installs, by the app's slug: listed only where the workspace has it. The
-// foundation apps' groups (Relationships) are every workspace's, so aren't here.
-export const groupApps: Readonly<Record<string, string>> = { sales: SALES_APP };
 
 // The workspace's pages under its own address: what the header's breadcrumb names, and what can be the page you're on.
 export const workspaceNav: readonly NavItem<LucideIcon>[] = workspacePages(workspaceGroups);

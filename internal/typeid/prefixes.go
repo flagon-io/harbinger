@@ -69,7 +69,6 @@ type (
 	visit         struct{}
 	visitEvent    struct{}
 	compGrant     struct{}
-	item          struct{}
 	appRecord     struct{}
 	jurisdiction  struct{}
 	territory     struct{}
@@ -141,7 +140,6 @@ func (agreement) prefix() string     { return "agreement" }
 func (visit) prefix() string         { return "visit" }
 func (visitEvent) prefix() string    { return "visitevent" }
 func (compGrant) prefix() string     { return "compgrant" }
-func (item) prefix() string          { return "item" }
 func (appRecord) prefix() string     { return "apprecord" }
 func (jurisdiction) prefix() string  { return "jurisdiction" }
 
@@ -273,8 +271,6 @@ type (
 	VisitEventID = ID[visitEvent]
 	// ComplimentaryGrantID is an ID starting compgrant_.
 	ComplimentaryGrantID = ID[compGrant]
-	// ItemID is an ID starting item_.
-	ItemID = ID[item]
 	// ApplicationRecordID is an ID starting apprecord_.
 	ApplicationRecordID = ID[appRecord]
 	// JurisdictionID is an ID starting jurisdiction_.
@@ -358,7 +354,6 @@ var Types = []Type{
 	{"visit", "A visit made from a service agreement: one occurrence of its recurrence."},
 	{"visitevent", "Something recorded at a visit, appended and never edited: a start, a completion, a note."},
 	{"compgrant", "Capacity an install's operators granted a workspace without payment, standing, lapsed or ended."},
-	{"item", "An item in a workspace's catalog: a service it performs or a product it supplies."},
 	{"apprecord", "An application record: a regulated product applied at a place, kept as it was, never changed."},
 	{"jurisdiction", "One of a workspace's jurisdictions: what its application records must hold, and for how long."},
 }

@@ -88,7 +88,8 @@ func (s *Service) registerCalendar(api huma.API) {
 	}, s.listBusyTimes)
 	huma.Register(api, huma.Operation{
 		OperationID: "list-workspace-busy-time-changes", Security: auth.Workspace(scope.CalendarRead),
-		Method: http.MethodGet, Path: base + "/busy-times/changes", Tags: tags,
+		Extensions: httpapi.NotTool(httpapi.ChangesFeed),
+		Method:     http.MethodGet, Path: base + "/busy-times/changes", Tags: tags,
 		Summary: "List changes to busy times",
 		Description: "Every busy time that changed after `cursor`, ended ones as tombstones (`deleted_at` set), " +
 			"oldest change first, for an app keeping its own copy of members' availability, offline included: " +
@@ -105,7 +106,8 @@ func (s *Service) registerCalendar(api huma.API) {
 	}, s.listEntries)
 	huma.Register(api, huma.Operation{
 		OperationID: "list-workspace-calendar-entry-changes", Security: read,
-		Method: http.MethodGet, Path: base + "/calendar-entries/changes", Tags: tags,
+		Extensions: httpapi.NotTool(httpapi.ChangesFeed),
+		Method:     http.MethodGet, Path: base + "/calendar-entries/changes", Tags: tags,
 		Summary: "List changes to calendar entries",
 		Description: "Every calendar entry that changed after `cursor`, removed ones as tombstones, oldest change " +
 			"first: everyone's for owners and admins, the caller's own otherwise. Start without a cursor, then " +
@@ -113,13 +115,15 @@ func (s *Service) registerCalendar(api huma.API) {
 	}, s.entryChanges)
 	huma.Register(api, huma.Operation{
 		OperationID: "get-workspace-calendar-entry", Security: read,
-		Method: http.MethodGet, Path: base + "/calendar-entries/{calendarEntryId}", Tags: tags,
+		Extensions: httpapi.Tool(),
+		Method:     http.MethodGet, Path: base + "/calendar-entries/{calendarEntryId}", Tags: tags,
 		Summary:     "Get a calendar entry",
 		Description: "One entry: the member's own, or any for owners and admins. Removed ones are 404.",
 	}, s.getEntry)
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "put-workspace-calendar-entry", Security: write,
-		Method: http.MethodPut, Path: base + "/calendar-entries/{calendarEntryId}", Tags: tags,
+		Extensions: httpapi.Tool(),
+		Method:     http.MethodPut, Path: base + "/calendar-entries/{calendarEntryId}", Tags: tags,
 		Summary: "Put an entry on a member's calendar",
 		Description: "Puts an entry on a member's calendar by an ID the caller chose, or changes it: made with 201, " +
 			"changed with 200, and unchanged, sent again as it is, 200 with the same version. It's written to each " +
@@ -130,7 +134,8 @@ func (s *Service) registerCalendar(api huma.API) {
 	}), s.putEntry)
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "delete-workspace-calendar-entry", Security: write,
-		Method: http.MethodDelete, Path: base + "/calendar-entries/{calendarEntryId}", Tags: tags,
+		Extensions: httpapi.Tool(),
+		Method:     http.MethodDelete, Path: base + "/calendar-entries/{calendarEntryId}", Tags: tags,
 		DefaultStatus: http.StatusNoContent,
 		Summary:       "Take an entry off a member's calendar",
 		Description: "Takes it off every calendar it was written to, leaving a tombstone in the changes feed. " +

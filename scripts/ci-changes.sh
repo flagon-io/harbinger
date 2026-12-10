@@ -80,8 +80,6 @@ while IFS= read -r path || [ -n "$path" ]; do
     web/sudo/*)
       a11y=true sudo=true
       ;;
-    # The docs site, and the team's docs it renders.
-    web/docs/* | docs/*)
     # The docs site.
     web/docs/*)
       a11y=true docs=true

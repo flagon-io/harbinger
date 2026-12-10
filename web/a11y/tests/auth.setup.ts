@@ -83,11 +83,7 @@ setup("the member signs in, has things to show, and invites the invitee, who sig
   await page.getByRole("button", { name: "Make a customer" }).first().click();
   await page.waitForURL(/\/customers\/[a-z]+_[0-9a-z]{26}$/);
   const customer = new URL(page.url()).pathname.split("/").at(-1)!;
-  // Sales is the Pipeline app, which nothing seeds: the member installs it from Add apps, as an owner would.
-  await visit(page, `${origins.app}/${workspace}/apps/pipeline`);
-  await page.getByRole("button", { name: "Install Pipeline" }).click();
-  await page.getByRole("button", { name: "Install", exact: true }).click();
-  await expect(page.getByText("Pipeline installed")).toBeVisible();
+  // Sales is the Pipeline app, which the seed installs on the member's workspace (seed.Installs).
   await visit(page, `${origins.app}/${workspace}/sales`);
   await page.getByRole("button", { name: "Set up a pipeline" }).click();
   await page.waitForURL(/\/sales\?pipeline=/);
@@ -99,7 +95,7 @@ setup("the member signs in, has things to show, and invites the invitee, who sig
   await visit(page, `${origins.app}/${workspace}/catalog`);
   await page.getByRole("button", { name: "New item" }).click();
   const newItem = page.getByRole("dialog", { name: "New item" });
-  await newItem.getByLabel("Name").fill("Accessibility review");
+  await newItem.getByLabel("Name").fill("Accessibility audit");
   await newItem.getByLabel("Price", { exact: true }).fill("125");
   await newItem.getByRole("button", { name: "Add item" }).click();
   await page.waitForURL((url) => /^\/[^/]+\/catalog\/item_[0-9a-z]{26}$/.test(url.pathname));
@@ -140,14 +136,14 @@ setup("the member signs in, has things to show, and invites the invitee, who sig
     kind: "organization",
     name: "Accessibility Partners",
   });
-  const customer = await asMember<{ id: string }>("POST", `/workspaces/${workspaceId}/customers`, {
+  const placed = await asMember<{ id: string }>("POST", `/workspaces/${workspaceId}/customers`, {
     contact_id: contact.id,
   });
-  await asMember("POST", `/workspaces/${workspaceId}/customers/${customer.id}/places`, {
+  await asMember("POST", `/workspaces/${workspaceId}/customers/${placed.id}/places`, {
     label: "Main office",
     address: { country: "US", lines: ["1 Example Way"], locality: "Wilmington", region: "DE", postal_code: "19801" },
   });
-  // Jobs are the Field service app's, which the owner installs from its page under Add apps, as they would.
+  // Jobs are the Field service app's, which the owner installs from its page in the marketplace, as they would.
   await visit(page, `${origins.app}/${workspace}/apps/field-service`);
   await page.getByRole("button", { name: "Install Field service" }).click();
   await page

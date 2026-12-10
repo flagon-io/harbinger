@@ -20,9 +20,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/credential"
 	"github.com/flagon-io/harbinger/internal/database"
 	"github.com/flagon-io/harbinger/internal/databasetest"
-	"github.com/flagon-io/harbinger/internal/jobs"
 	"github.com/flagon-io/harbinger/internal/migrate"
-	"github.com/flagon-io/harbinger/internal/outbox"
 	"github.com/flagon-io/harbinger/internal/scope"
 	"github.com/flagon-io/harbinger/internal/securitylog"
 	"github.com/flagon-io/harbinger/internal/server"
@@ -56,9 +54,10 @@ type api struct {
 
 func newAPI(t *testing.T) *api {
 	t.Helper()
-	// Its job queue, its outbox, its own tables, and the workspace events it writes.
-	pool := databasetest.Open(t, jobs.Migrations(tenants.Name), outbox.Migrations(tenants.Name),
+	// Its components (job queue, outbox, import ledger, event log), its own tables, and the workspace events it writes.
+	sources := append(tenants.New(nil).Components(),
 		migrate.Source{Schema: tenants.Name, FS: tenants.New(nil).Migrations()}, securitylog.Source())
+	pool := databasetest.Open(t, sources...)
 	svc := tenants.New(pool)
 	log := slog.New(slog.DiscardHandler)
 	h := server.New(log, config.Config{Env: config.EnvTest}, server.Edge{Credentials: sessions{}, Workspaces: svc}, svc)

@@ -42,7 +42,7 @@ func (s *Service) WithLayout(l mail.Layout) *Service {
 func (s *Service) registerInvitations(api huma.API, tags []string) {
 	huma.Register(api, huma.Operation{
 		OperationID: "list-workspace-invitations", Security: auth.Workspace(scope.InvitationsRead),
-		Extensions: httpapi.Extensions(httpapi.AppPage("members/invitations"), httpapi.Briefing()),
+		Extensions: httpapi.Extensions(httpapi.AppPage("members/invitations"), httpapi.Briefing(), httpapi.Tool()),
 		Method:     http.MethodGet, Path: "/workspaces/{workspaceId}/invitations", Tags: tags,
 		Summary: "List a workspace's invitations",
 		Description: "The invitations waiting for an answer, newest first, expired ones included (`expires_at` " +
@@ -50,7 +50,6 @@ func (s *Service) registerInvitations(api huma.API, tags []string) {
 			"ones are gone. A page at a time: `limit` " +
 			"of them (25 unless it says, 100 at most), and, when there are more, the next page's URL in `Link` " +
 			"(rel=\"next\").",
-		Extensions: httpapi.Tool(),
 	}, s.listInvitations)
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "create-workspace-invitation", Security: auth.User(scope.InvitationsWrite),

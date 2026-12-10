@@ -89,6 +89,7 @@ func (s *Service) registerPlans(api huma.API) {
 	tags := []string{"Route plans"}
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "create-route-plan", Method: http.MethodPost, Path: plansPath, Tags: tags, Security: write,
+		Extensions:    httpapi.Tool(),
 		DefaultStatus: http.StatusCreated, Summary: "Plan a day's routes",
 		Description: "Plans one day: takes the day's visits not yet started (in `territory_id`, or all of them), " +
 			"orders them into a route for each technician (the territory's, or `technician_ids`) from the depot " +
@@ -101,19 +102,22 @@ func (s *Service) registerPlans(api huma.API) {
 	}), s.createPlan)
 	huma.Register(api, huma.Operation{
 		OperationID: "list-route-plans", Method: http.MethodGet, Path: plansPath, Tags: tags, Security: read,
-		Summary: "List route plans",
+		Extensions: httpapi.Tool(),
+		Summary:    "List route plans",
 		Description: "The workspace's route plans, newest first, narrowed to a day and a territory: the first is " +
 			"the day's current plan. Changes nothing.",
 	}, s.listPlans)
 	huma.Register(api, huma.Operation{
 		OperationID: "route-plan-changes", Method: http.MethodGet, Path: plansPath + "/changes", Tags: tags,
-		Security: read, Summary: "Route plans made since a cursor",
+		Extensions: httpapi.NotTool(httpapi.ChangesFeed),
+		Security:   read, Summary: "Route plans made since a cursor",
 		Description: "Every route plan made after the cursor, in the order they were made. Changes nothing. The " +
 			"Link header always names the next page; an empty page means caught up.",
 	}, s.planChanges)
 	huma.Register(api, huma.Operation{
 		OperationID: "get-route-plan", Method: http.MethodGet, Path: plansPath + "/{routePlanId}", Tags: tags,
-		Security: read, Summary: "Get a route plan",
+		Extensions: httpapi.Tool(),
+		Security:   read, Summary: "Get a route plan",
 		Description: "One of the workspace's route plans, with each technician's stops in order. Changes nothing.",
 	}, s.getPlan)
 }

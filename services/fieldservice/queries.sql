@@ -3,25 +3,25 @@
 
 -- name: CreateJob :one
 -- A caller may name the ID (made on a device offline); one already taken writes nothing, and no row comes back.
-INSERT INTO fieldservice.jobs (id, summary, notes, customer_id, customer_name, place_id, place_label, address,
+INSERT INTO fieldservice.work_jobs (id, summary, notes, customer_id, customer_name, place_id, place_label, address,
   create_digest, created_by, updated_by)
 VALUES (coalesce(sqlc.narg(id)::uuid, uuidv7()), @summary, @notes, @customer_id, @customer_name, @place_id,
   @place_label, @address, @create_digest, sqlc.narg(created_by), sqlc.narg(created_by))
-ON CONFLICT ON CONSTRAINT jobs_pkey DO NOTHING
+ON CONFLICT ON CONSTRAINT work_jobs_pkey DO NOTHING
 RETURNING *;
 
 -- name: JobDigest :one
-SELECT create_digest FROM fieldservice.jobs WHERE id = @id;
+SELECT create_digest FROM fieldservice.work_jobs WHERE id = @id;
 
 -- name: GetJob :one
-SELECT * FROM fieldservice.jobs WHERE id = @id AND deleted_at IS NULL;
+SELECT * FROM fieldservice.work_jobs WHERE id = @id AND deleted_at IS NULL;
 
 -- name: LockJob :one
 -- The job, its row locked for the write that follows.
-SELECT * FROM fieldservice.jobs WHERE id = @id AND deleted_at IS NULL FOR UPDATE;
+SELECT * FROM fieldservice.work_jobs WHERE id = @id AND deleted_at IS NULL FOR UPDATE;
 
 -- name: ListJobs :many
-SELECT * FROM fieldservice.jobs
+SELECT * FROM fieldservice.work_jobs
 WHERE deleted_at IS NULL
   AND (cardinality(@statuses::text[]) = 0 OR status = ANY(@statuses::text[]))
   AND (sqlc.narg(customer_id)::uuid IS NULL OR customer_id = sqlc.narg(customer_id))
@@ -35,7 +35,7 @@ ORDER BY created_at DESC, id DESC
 LIMIT @row_limit;
 
 -- name: UpdateJob :one
-UPDATE fieldservice.jobs
+UPDATE fieldservice.work_jobs
 SET summary = coalesce(sqlc.narg(summary), summary),
     notes = coalesce(sqlc.narg(notes), notes),
     customer_id = coalesce(sqlc.narg(customer_id), customer_id),
@@ -49,7 +49,7 @@ RETURNING *;
 
 -- name: SetJobVisit :one
 -- The job's technician, its visit's booking and its status, as scheduling or unscheduling it leaves them.
-UPDATE fieldservice.jobs
+UPDATE fieldservice.work_jobs
 SET resource_id = sqlc.narg(resource_id), booking_id = sqlc.narg(booking_id), status = @status,
     version = version + 1, change_xid = pg_current_xact_id(), updated_by = sqlc.narg(updated_by), updated_at = now()
 WHERE id = @id AND deleted_at IS NULL
@@ -57,11 +57,11 @@ RETURNING *;
 
 -- name: ReserveBooking :one
 -- The booking ID a job's visit will have, set before the booking is made, so making it again is safe.
-UPDATE fieldservice.jobs SET booking_id = @booking_id WHERE id = @id AND deleted_at IS NULL
+UPDATE fieldservice.work_jobs SET booking_id = @booking_id WHERE id = @id AND deleted_at IS NULL
 RETURNING *;
 
 -- name: SetJobStatus :one
-UPDATE fieldservice.jobs
+UPDATE fieldservice.work_jobs
 SET status = @status, version = version + 1, change_xid = pg_current_xact_id(), updated_by = sqlc.narg(updated_by),
     updated_at = now()
 WHERE id = @id AND deleted_at IS NULL
@@ -69,12 +69,12 @@ RETURNING *;
 
 -- name: TouchJob :exec
 -- A change to the job's lines: a new version, and a place in the feed.
-UPDATE fieldservice.jobs
+UPDATE fieldservice.work_jobs
 SET version = version + 1, change_xid = pg_current_xact_id(), updated_by = sqlc.narg(updated_by), updated_at = now()
 WHERE id = @id;
 
 -- name: DeleteJob :execrows
-UPDATE fieldservice.jobs
+UPDATE fieldservice.work_jobs
 SET deleted_at = now(), version = version + 1, change_xid = pg_current_xact_id(), updated_by = sqlc.narg(updated_by),
     updated_at = now()
 WHERE id = @id AND deleted_at IS NULL;
@@ -82,7 +82,7 @@ WHERE id = @id AND deleted_at IS NULL;
 -- name: JobChanges :many
 -- The changes feed: every job written since the cursor, tombstones too, in the order of the transactions that wrote
 -- them, and only those older than every transaction still running, so nothing can commit behind the cursor.
-SELECT * FROM fieldservice.jobs j
+SELECT * FROM fieldservice.work_jobs j
 WHERE j.change_xid < pg_snapshot_xmin(pg_current_snapshot())
   AND (sqlc.narg(after_xid)::xid8 IS NULL OR (j.change_xid, j.id) > (sqlc.narg(after_xid)::xid8, sqlc.narg(after_id)::uuid))
 ORDER BY j.change_xid, j.id
@@ -123,15 +123,15 @@ SELECT * FROM fieldservice.job_status_changes WHERE job_id = @job_id ORDER BY ch
 
 -- name: SeedJob :execrows
 -- A seeded job (internal/seed), made if it isn't there; with reset, put back as written, out of the trash.
-INSERT INTO fieldservice.jobs (id, summary, notes, status, customer_id, customer_name, place_id, place_label, address,
+INSERT INTO fieldservice.work_jobs (id, summary, notes, status, customer_id, customer_name, place_id, place_label, address,
   resource_id, booking_id)
 VALUES (@id, @summary, @notes, @status, @customer_id, @customer_name, @place_id, @place_label, @address,
   sqlc.narg(resource_id), sqlc.narg(booking_id))
-ON CONFLICT ON CONSTRAINT jobs_pkey DO UPDATE
+ON CONFLICT ON CONSTRAINT work_jobs_pkey DO UPDATE
 SET summary = excluded.summary, notes = excluded.notes, status = excluded.status, customer_id = excluded.customer_id,
     customer_name = excluded.customer_name, place_id = excluded.place_id, place_label = excluded.place_label,
     address = excluded.address, resource_id = excluded.resource_id, booking_id = excluded.booking_id,
-    deleted_at = NULL, version = fieldservice.jobs.version + 1, change_xid = pg_current_xact_id(), updated_at = now()
+    deleted_at = NULL, version = fieldservice.work_jobs.version + 1, change_xid = pg_current_xact_id(), updated_at = now()
 WHERE sqlc.arg(reset)::boolean;
 
 -- name: ClearLines :exec

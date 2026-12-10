@@ -33,8 +33,9 @@ const (
 func (s *Service) registerSync(api huma.API, tags []string) {
 	huma.Register(api, huma.Operation{
 		OperationID: "list-object-record-changes", Method: http.MethodGet, Path: changesPath, Tags: tags,
-		Security: auth.Workspace(scope.RecordsRead),
-		Summary:  "List changed records",
+		Extensions: httpapi.NotTool(httpapi.ChangesFeed),
+		Security:   auth.Workspace(scope.RecordsRead),
+		Summary:    "List changed records",
 		Description: "A custom object's records changed after `since`, in the order their changes became visible, " +
 			"each as it is now: what a client keeping a copy reads to catch up. A record in the trash comes as a " +
 			"tombstone, its `deleted_at` set. Each record's `change` is its place in the feed: keep the highest seen, " +
@@ -42,8 +43,9 @@ func (s *Service) registerSync(api huma.API, tags []string) {
 	}, s.listChanges)
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "create-record-batch", Method: http.MethodPost, Path: batchesPath, Tags: tags,
-		Security: auth.Workspace(scope.RecordsWrite),
-		Summary:  "Write records in a batch",
+		Extensions: httpapi.Tool(),
+		Security:   auth.Workspace(scope.RecordsWrite),
+		Summary:    "Write records in a batch",
 		Description: "Runs up to 100 writes in order, each as its own operation would (`create`, `update`, " +
 			"`delete` or `restore`), and answers with each one's result: its status, and its record or its error, " +
 			"fields named within the write. One failing leaves the others as they were; they commit together. " +

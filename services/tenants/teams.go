@@ -41,7 +41,7 @@ const (
 func (s *Service) registerTeams(api huma.API, tags []string) {
 	huma.Register(api, huma.Operation{
 		OperationID: "list-workspace-teams", Security: auth.User(scope.TeamsRead),
-		Extensions: httpapi.AppPage("teams"),
+		Extensions: httpapi.Extensions(httpapi.AppPage("teams"), httpapi.Tool()),
 		Method:     http.MethodGet, Path: "/workspaces/{workspaceId}/teams", Tags: tags,
 		Summary: "List a workspace's teams",
 		Description: "Every team in the workspace, by name, with how many are in each and the caller's role in it. " +
@@ -49,7 +49,6 @@ func (s *Service) registerTeams(api huma.API, tags []string) {
 			"`slug` to those with these slugs, comma-separated: the way to find a team by its address. A page at a " +
 			"time: `limit` of them (25 unless it says, 100 at most), and, when there are more, the next page's URL " +
 			"in `Link` (rel=\"next\").",
-		Extensions: httpapi.Tool(),
 	}, s.listTeams)
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "create-workspace-team", Security: auth.User(scope.TeamsWrite),

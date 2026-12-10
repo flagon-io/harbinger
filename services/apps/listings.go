@@ -157,8 +157,9 @@ func (s *Service) registerListings(api huma.API) {
 	}, s.listListingCategories)
 	huma.Register(api, huma.Operation{
 		OperationID: "list-listings", Method: http.MethodGet, Path: "/workspaces/{workspaceId}/listings", Tags: tags,
-		Security: auth.User(scope.InstallationsRead),
-		Summary:  "Search the marketplace",
+		Extensions: httpapi.Tool(),
+		Security:   auth.User(scope.InstallationsRead),
+		Summary:    "Search the marketplace",
 		Description: "The catalog's listings as the workspace sees them: Harbinger's own apps, bundles and " +
 			"foundation apps, and anyone's published listings, each saying whether it's installed there. `q` " +
 			"searches the name, summary and description, each word as a prefix; `category`, `publisher`, " +
@@ -167,7 +168,8 @@ func (s *Service) registerListings(api huma.API) {
 	}, s.listListings)
 	huma.Register(api, huma.Operation{
 		OperationID: "list-listing-revisions", Method: http.MethodGet,
-		Path: "/workspaces/{workspaceId}/apps/{appId}/listing-revisions", Tags: tags, Security: auth.User(scope.AppsRead),
+		Extensions: httpapi.Tool(),
+		Path:       "/workspaces/{workspaceId}/apps/{appId}/listing-revisions", Tags: tags, Security: auth.User(scope.AppsRead),
 		Summary: "List an app's listing revisions",
 		Description: "The revisions of the app's listing its workspace has submitted, the newest first, with the " +
 			"review's answer. For the owners and admins of the workspace that owns the app; anyone else, or " +
@@ -175,7 +177,8 @@ func (s *Service) registerListings(api huma.API) {
 	}, s.listListingRevisions)
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "create-listing-revision", Method: http.MethodPost,
-		Path: "/workspaces/{workspaceId}/apps/{appId}/listing-revisions", Tags: tags, Security: auth.User(scope.AppsWrite),
+		Extensions: httpapi.Tool(),
+		Path:       "/workspaces/{workspaceId}/apps/{appId}/listing-revisions", Tags: tags, Security: auth.User(scope.AppsWrite),
 		DefaultStatus: http.StatusCreated,
 		Summary:       "Submit an app's listing for review",
 		Description: "Submits a revision of the app's listing for the operator's review: once published, the " +

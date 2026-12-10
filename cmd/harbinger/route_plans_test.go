@@ -5,7 +5,6 @@ import (
 	"encoding/json/v2"
 	"fmt"
 	"net/http"
-	"net/http/httptest"
 	"testing"
 	"time"
 	"uuid"
@@ -93,15 +92,6 @@ func (a *routesAPI) visits() map[string]plannedVisit {
 		out[v.CustomerName] = v
 	}
 	return out
-}
-
-func decodeAs[T any](t *testing.T, rec *httptest.ResponseRecorder) T {
-	t.Helper()
-	var v T
-	if err := json.Unmarshal(rec.Body.Bytes(), &v); err != nil {
-		t.Fatalf("decode %d %s: %v", rec.Code, rec.Body, err)
-	}
-	return v
 }
 
 const planDepot = `{"longitude":-75.6,"latitude":39.74}`

@@ -75,6 +75,7 @@ var Resources = Registry{
 	{Root, "field-types", "objects", ""},
 	// Planned: docs/engineering/marketplace.md.
 	{Root, "categories", "apps", ""},
+	{Root, "listing-categories", "apps", ""},
 	{Root, "listings", "apps", ""},
 	{Root, "publishers", "apps", ""},
 	// Planned: docs/engineering/notifications.md.
@@ -126,6 +127,7 @@ var Resources = Registry{
 	{Workspace, "installations", "apps", ""},
 	{Workspace, "invitations", "tenants", ""},
 	{Workspace, "legal-holds", "tenants", ""},
+	{Workspace, "listings", "apps", ""},
 	{Workspace, "members", "tenants", ""},
 	{Workspace, "payment-method-setups", "billing", ""},
 	{Workspace, "payment-methods", "billing", ""},
@@ -221,6 +223,8 @@ var Resources = Registry{
 	{Workspace, "forms", "portal", ""},
 	// Planned: docs/engineering/marketplace.md.
 	{Workspace, "publisher", "apps", ""},
+	{Workspace, "tool-calls", "apps", ""},
+	{Workspace, "jobs", "fieldservice", "field-service"},
 }
 
 // spaces are the spaces other than the root, each tried before it.

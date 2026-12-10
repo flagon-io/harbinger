@@ -71,11 +71,11 @@ func (q *Queries) ClearLines(ctx context.Context, jobID uuid.UUID) error {
 
 const createJob = `-- name: CreateJob :one
 
-INSERT INTO fieldservice.jobs (id, summary, notes, customer_id, customer_name, place_id, place_label, address,
+INSERT INTO fieldservice.work_jobs (id, summary, notes, customer_id, customer_name, place_id, place_label, address,
   create_digest, created_by, updated_by)
 VALUES (coalesce($1::uuid, uuidv7()), $2, $3, $4, $5, $6,
   $7, $8, $9, $10, $10)
-ON CONFLICT ON CONSTRAINT jobs_pkey DO NOTHING
+ON CONFLICT ON CONSTRAINT work_jobs_pkey DO NOTHING
 RETURNING id, tenant_id, summary, notes, status, customer_id, customer_name, place_id, place_label, address, resource_id, booking_id, version, change_xid, deleted_at, create_digest, created_by, updated_by, created_at, updated_at
 `
 
@@ -135,7 +135,7 @@ func (q *Queries) CreateJob(ctx context.Context, arg CreateJobParams) (Fieldserv
 }
 
 const deleteJob = `-- name: DeleteJob :execrows
-UPDATE fieldservice.jobs
+UPDATE fieldservice.work_jobs
 SET deleted_at = now(), version = version + 1, change_xid = pg_current_xact_id(), updated_by = $1,
     updated_at = now()
 WHERE id = $2 AND deleted_at IS NULL
@@ -155,7 +155,7 @@ func (q *Queries) DeleteJob(ctx context.Context, arg DeleteJobParams) (int64, er
 }
 
 const getJob = `-- name: GetJob :one
-SELECT id, tenant_id, summary, notes, status, customer_id, customer_name, place_id, place_label, address, resource_id, booking_id, version, change_xid, deleted_at, create_digest, created_by, updated_by, created_at, updated_at FROM fieldservice.jobs WHERE id = $1 AND deleted_at IS NULL
+SELECT id, tenant_id, summary, notes, status, customer_id, customer_name, place_id, place_label, address, resource_id, booking_id, version, change_xid, deleted_at, create_digest, created_by, updated_by, created_at, updated_at FROM fieldservice.work_jobs WHERE id = $1 AND deleted_at IS NULL
 `
 
 func (q *Queries) GetJob(ctx context.Context, id uuid.UUID) (FieldserviceJob, error) {
@@ -187,7 +187,7 @@ func (q *Queries) GetJob(ctx context.Context, id uuid.UUID) (FieldserviceJob, er
 }
 
 const jobChanges = `-- name: JobChanges :many
-SELECT id, tenant_id, summary, notes, status, customer_id, customer_name, place_id, place_label, address, resource_id, booking_id, version, change_xid, deleted_at, create_digest, created_by, updated_by, created_at, updated_at FROM fieldservice.jobs j
+SELECT id, tenant_id, summary, notes, status, customer_id, customer_name, place_id, place_label, address, resource_id, booking_id, version, change_xid, deleted_at, create_digest, created_by, updated_by, created_at, updated_at FROM fieldservice.work_jobs j
 WHERE j.change_xid < pg_snapshot_xmin(pg_current_snapshot())
   AND ($1::xid8 IS NULL OR (j.change_xid, j.id) > ($1::xid8, $2::uuid))
 ORDER BY j.change_xid, j.id
@@ -244,7 +244,7 @@ func (q *Queries) JobChanges(ctx context.Context, arg JobChangesParams) ([]Field
 }
 
 const jobDigest = `-- name: JobDigest :one
-SELECT create_digest FROM fieldservice.jobs WHERE id = $1
+SELECT create_digest FROM fieldservice.work_jobs WHERE id = $1
 `
 
 func (q *Queries) JobDigest(ctx context.Context, id uuid.UUID) ([]byte, error) {
@@ -314,7 +314,7 @@ func (q *Queries) JobLines(ctx context.Context, jobIds []uuid.UUID) ([]JobLinesR
 }
 
 const listJobs = `-- name: ListJobs :many
-SELECT id, tenant_id, summary, notes, status, customer_id, customer_name, place_id, place_label, address, resource_id, booking_id, version, change_xid, deleted_at, create_digest, created_by, updated_by, created_at, updated_at FROM fieldservice.jobs
+SELECT id, tenant_id, summary, notes, status, customer_id, customer_name, place_id, place_label, address, resource_id, booking_id, version, change_xid, deleted_at, create_digest, created_by, updated_by, created_at, updated_at FROM fieldservice.work_jobs
 WHERE deleted_at IS NULL
   AND (cardinality($1::text[]) = 0 OR status = ANY($1::text[]))
   AND ($2::uuid IS NULL OR customer_id = $2)
@@ -390,7 +390,7 @@ func (q *Queries) ListJobs(ctx context.Context, arg ListJobsParams) ([]Fieldserv
 }
 
 const lockJob = `-- name: LockJob :one
-SELECT id, tenant_id, summary, notes, status, customer_id, customer_name, place_id, place_label, address, resource_id, booking_id, version, change_xid, deleted_at, create_digest, created_by, updated_by, created_at, updated_at FROM fieldservice.jobs WHERE id = $1 AND deleted_at IS NULL FOR UPDATE
+SELECT id, tenant_id, summary, notes, status, customer_id, customer_name, place_id, place_label, address, resource_id, booking_id, version, change_xid, deleted_at, create_digest, created_by, updated_by, created_at, updated_at FROM fieldservice.work_jobs WHERE id = $1 AND deleted_at IS NULL FOR UPDATE
 `
 
 // The job, its row locked for the write that follows.
@@ -464,7 +464,7 @@ func (q *Queries) RemoveLine(ctx context.Context, arg RemoveLineParams) (int64, 
 }
 
 const reserveBooking = `-- name: ReserveBooking :one
-UPDATE fieldservice.jobs SET booking_id = $1 WHERE id = $2 AND deleted_at IS NULL
+UPDATE fieldservice.work_jobs SET booking_id = $1 WHERE id = $2 AND deleted_at IS NULL
 RETURNING id, tenant_id, summary, notes, status, customer_id, customer_name, place_id, place_label, address, resource_id, booking_id, version, change_xid, deleted_at, create_digest, created_by, updated_by, created_at, updated_at
 `
 
@@ -503,15 +503,15 @@ func (q *Queries) ReserveBooking(ctx context.Context, arg ReserveBookingParams) 
 }
 
 const seedJob = `-- name: SeedJob :execrows
-INSERT INTO fieldservice.jobs (id, summary, notes, status, customer_id, customer_name, place_id, place_label, address,
+INSERT INTO fieldservice.work_jobs (id, summary, notes, status, customer_id, customer_name, place_id, place_label, address,
   resource_id, booking_id)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9,
   $10, $11)
-ON CONFLICT ON CONSTRAINT jobs_pkey DO UPDATE
+ON CONFLICT ON CONSTRAINT work_jobs_pkey DO UPDATE
 SET summary = excluded.summary, notes = excluded.notes, status = excluded.status, customer_id = excluded.customer_id,
     customer_name = excluded.customer_name, place_id = excluded.place_id, place_label = excluded.place_label,
     address = excluded.address, resource_id = excluded.resource_id, booking_id = excluded.booking_id,
-    deleted_at = NULL, version = fieldservice.jobs.version + 1, change_xid = pg_current_xact_id(), updated_at = now()
+    deleted_at = NULL, version = fieldservice.work_jobs.version + 1, change_xid = pg_current_xact_id(), updated_at = now()
 WHERE $12::boolean
 `
 
@@ -553,7 +553,7 @@ func (q *Queries) SeedJob(ctx context.Context, arg SeedJobParams) (int64, error)
 }
 
 const setJobStatus = `-- name: SetJobStatus :one
-UPDATE fieldservice.jobs
+UPDATE fieldservice.work_jobs
 SET status = $1, version = version + 1, change_xid = pg_current_xact_id(), updated_by = $2,
     updated_at = now()
 WHERE id = $3 AND deleted_at IS NULL
@@ -595,7 +595,7 @@ func (q *Queries) SetJobStatus(ctx context.Context, arg SetJobStatusParams) (Fie
 }
 
 const setJobVisit = `-- name: SetJobVisit :one
-UPDATE fieldservice.jobs
+UPDATE fieldservice.work_jobs
 SET resource_id = $1, booking_id = $2, status = $3,
     version = version + 1, change_xid = pg_current_xact_id(), updated_by = $4, updated_at = now()
 WHERE id = $5 AND deleted_at IS NULL
@@ -698,7 +698,7 @@ func (q *Queries) StatusChanges(ctx context.Context, jobID uuid.UUID) ([]Fieldse
 }
 
 const touchJob = `-- name: TouchJob :exec
-UPDATE fieldservice.jobs
+UPDATE fieldservice.work_jobs
 SET version = version + 1, change_xid = pg_current_xact_id(), updated_by = $1, updated_at = now()
 WHERE id = $2
 `
@@ -715,7 +715,7 @@ func (q *Queries) TouchJob(ctx context.Context, arg TouchJobParams) error {
 }
 
 const updateJob = `-- name: UpdateJob :one
-UPDATE fieldservice.jobs
+UPDATE fieldservice.work_jobs
 SET summary = coalesce($1, summary),
     notes = coalesce($2, notes),
     customer_id = coalesce($3, customer_id),

@@ -9,7 +9,7 @@
 -- server took it and, beside it, when the technician's device says it happened.
 
 -- +goose Up
-CREATE TABLE fieldservice.jobs (
+CREATE TABLE fieldservice.work_jobs (
   id uuid NOT NULL DEFAULT uuidv7(),
   tenant_id uuid NOT NULL DEFAULT current_setting('app.tenant_id')::uuid,
   summary text NOT NULL,
@@ -33,29 +33,29 @@ CREATE TABLE fieldservice.jobs (
   updated_by uuid,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
-  CONSTRAINT jobs_pkey PRIMARY KEY (tenant_id, id),
-  CONSTRAINT jobs_summary_check CHECK (char_length(summary) BETWEEN 1 AND 200),
-  CONSTRAINT jobs_notes_check CHECK (char_length(notes) <= 10000),
-  CONSTRAINT jobs_status_check CHECK (status IN ('new', 'scheduled', 'in_progress', 'done', 'cancelled')),
-  CONSTRAINT jobs_customer_name_check CHECK (char_length(customer_name) <= 300),
-  CONSTRAINT jobs_place_label_check CHECK (char_length(place_label) <= 200),
-  CONSTRAINT jobs_address_check CHECK (jsonb_typeof(address) = 'object'),
-  CONSTRAINT jobs_version_check CHECK (version >= 1)
+  CONSTRAINT work_jobs_pkey PRIMARY KEY (tenant_id, id),
+  CONSTRAINT work_jobs_summary_check CHECK (char_length(summary) BETWEEN 1 AND 200),
+  CONSTRAINT work_jobs_notes_check CHECK (char_length(notes) <= 10000),
+  CONSTRAINT work_jobs_status_check CHECK (status IN ('new', 'scheduled', 'in_progress', 'done', 'cancelled')),
+  CONSTRAINT work_jobs_customer_name_check CHECK (char_length(customer_name) <= 300),
+  CONSTRAINT work_jobs_place_label_check CHECK (char_length(place_label) <= 200),
+  CONSTRAINT work_jobs_address_check CHECK (jsonb_typeof(address) = 'object'),
+  CONSTRAINT work_jobs_version_check CHECK (version >= 1)
 );
 
-CREATE INDEX jobs_tenant_id_created_at_idx ON fieldservice.jobs (tenant_id, created_at DESC, id DESC)
+CREATE INDEX work_jobs_tenant_id_created_at_idx ON fieldservice.work_jobs (tenant_id, created_at DESC, id DESC)
   WHERE deleted_at IS NULL;
-CREATE INDEX jobs_tenant_id_status_idx ON fieldservice.jobs (tenant_id, status) WHERE deleted_at IS NULL;
-CREATE INDEX jobs_tenant_id_customer_id_idx ON fieldservice.jobs (tenant_id, customer_id) WHERE deleted_at IS NULL;
-CREATE INDEX jobs_tenant_id_resource_id_idx ON fieldservice.jobs (tenant_id, resource_id) WHERE deleted_at IS NULL;
-CREATE UNIQUE INDEX jobs_tenant_id_booking_id_idx ON fieldservice.jobs (tenant_id, booking_id)
+CREATE INDEX work_jobs_tenant_id_status_idx ON fieldservice.work_jobs (tenant_id, status) WHERE deleted_at IS NULL;
+CREATE INDEX work_jobs_tenant_id_customer_id_idx ON fieldservice.work_jobs (tenant_id, customer_id) WHERE deleted_at IS NULL;
+CREATE INDEX work_jobs_tenant_id_resource_id_idx ON fieldservice.work_jobs (tenant_id, resource_id) WHERE deleted_at IS NULL;
+CREATE UNIQUE INDEX work_jobs_tenant_id_booking_id_idx ON fieldservice.work_jobs (tenant_id, booking_id)
   WHERE booking_id IS NOT NULL;
-CREATE INDEX jobs_tenant_id_change_xid_idx ON fieldservice.jobs (tenant_id, change_xid, id);
+CREATE INDEX work_jobs_tenant_id_change_xid_idx ON fieldservice.work_jobs (tenant_id, change_xid, id);
 
-ALTER TABLE fieldservice.jobs ENABLE ROW LEVEL SECURITY;
-ALTER TABLE fieldservice.jobs FORCE ROW LEVEL SECURITY;
+ALTER TABLE fieldservice.work_jobs ENABLE ROW LEVEL SECURITY;
+ALTER TABLE fieldservice.work_jobs FORCE ROW LEVEL SECURITY;
 
-CREATE POLICY tenant_isolation ON fieldservice.jobs
+CREATE POLICY tenant_isolation ON fieldservice.work_jobs
   USING (tenant_id = current_setting('app.tenant_id')::uuid)
   WITH CHECK (tenant_id = current_setting('app.tenant_id')::uuid);
 
@@ -81,7 +81,7 @@ CREATE TABLE fieldservice.job_lines (
   duration bigint,
   created_at timestamptz NOT NULL DEFAULT now(),
   CONSTRAINT job_lines_pkey PRIMARY KEY (tenant_id, id),
-  CONSTRAINT job_lines_job_id_fkey FOREIGN KEY (tenant_id, job_id) REFERENCES fieldservice.jobs (tenant_id, id),
+  CONSTRAINT job_lines_job_id_fkey FOREIGN KEY (tenant_id, job_id) REFERENCES fieldservice.work_jobs (tenant_id, id),
   CONSTRAINT job_lines_quantity_check CHECK (quantity > 0),
   CONSTRAINT job_lines_unit_price_amount_check CHECK (unit_price_amount >= 0),
   CONSTRAINT job_lines_name_check CHECK (char_length(name) BETWEEN 1 AND 200)
@@ -108,7 +108,7 @@ CREATE TABLE fieldservice.job_status_changes (
   recorded_at timestamptz,
   changed_by uuid,
   CONSTRAINT job_status_changes_pkey PRIMARY KEY (tenant_id, id),
-  CONSTRAINT job_status_changes_job_id_fkey FOREIGN KEY (tenant_id, job_id) REFERENCES fieldservice.jobs (tenant_id, id)
+  CONSTRAINT job_status_changes_job_id_fkey FOREIGN KEY (tenant_id, job_id) REFERENCES fieldservice.work_jobs (tenant_id, id)
 );
 
 CREATE INDEX job_status_changes_tenant_id_job_id_idx ON fieldservice.job_status_changes (tenant_id, job_id, changed_at);
@@ -123,4 +123,4 @@ CREATE POLICY tenant_isolation ON fieldservice.job_status_changes
 -- +goose Down
 DROP TABLE fieldservice.job_status_changes;
 DROP TABLE fieldservice.job_lines;
-DROP TABLE fieldservice.jobs;
+DROP TABLE fieldservice.work_jobs;

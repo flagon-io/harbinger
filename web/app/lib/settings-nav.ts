@@ -73,15 +73,15 @@ export function workspaceSettingsGroups(slug: string, { billing }: { billing: bo
     },
     ...(billing ? [accessGroup(slug)] : []),
     // What the workspace tells other systems when something happens in it.
-    { title: "Automation", sections: [{ label: "Webhooks", icon: "webhooks", href: `${base}/webhooks` }] },
+    {
+      title: "Automation",
+      sections: [{ label: "Webhooks", icon: "webhooks", href: `${base}/webhooks`, who: "managers" }],
+    },
     // The other systems the workspace itself uses, connected: the contacts it imports. Members link their own
     // accounts (their calendars) in their settings, under Connected accounts.
     {
       title: "Integrations",
       sections: [{ label: "Integrations", icon: "integrations", href: `${base}/integrations` }],
-    {
-      title: "Automation",
-      sections: [{ label: "Webhooks", icon: "webhooks", href: `${base}/webhooks`, who: "managers" }],
     },
     // How its members sign in, the domains it has proven it owns, and its people kept in step with a directory.
     {

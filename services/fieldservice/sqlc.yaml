@@ -10,6 +10,9 @@ sql:
         out: internal/store
         sql_package: pgx/v5
         emit_pointers_for_null_types: true
+        # Its jobs are work_jobs, since every schema's own job queue (internal/jobs) is jobs; in Go they keep their name.
+        rename:
+          fieldservice_work_job: FieldserviceJob
         overrides:
           # Keys are native uuid columns, as Go's standard library type.
           - db_type: uuid

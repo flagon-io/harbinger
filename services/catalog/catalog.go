@@ -79,6 +79,7 @@ func (s *Service) Register(api huma.API) {
 	read, write := auth.Workspace(scope.CatalogItemsRead), auth.Workspace(scope.CatalogItemsWrite)
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "create-catalog-item", Method: http.MethodPost, Path: items, Tags: tags, Security: write,
+		Extensions:    httpapi.Tool(),
 		DefaultStatus: http.StatusCreated,
 		Summary:       "Add a catalog item",
 		Description: "Adds a service or a product to the workspace's catalog, with its price per unit: an exact " +
@@ -91,7 +92,8 @@ func (s *Service) Register(api huma.API) {
 	}), s.createItem)
 	huma.Register(api, huma.Operation{
 		OperationID: "list-catalog-items", Method: http.MethodGet, Path: items, Tags: tags, Security: read,
-		Summary: "List catalog items",
+		Extensions: httpapi.Tool(),
+		Summary:    "List catalog items",
 		Description: "The workspace's catalog, by name, a page at a time: `limit` of them (25 unless it says, 100 at " +
 			"most), and, when there are more, the next page's URL in `Link` (rel=\"next\"). `kind` keeps services " +
 			"or products, `active` those offered or not, and `q` those whose name has it, case aside: use `q` to " +
@@ -99,15 +101,17 @@ func (s *Service) Register(api huma.API) {
 	}, s.listItems)
 	huma.Register(api, huma.Operation{
 		OperationID: "get-catalog-item", Method: http.MethodGet, Path: items + "/{itemId}", Tags: tags,
-		Security: read,
-		Summary:  "Get a catalog item",
+		Extensions: httpapi.Tool(),
+		Security:   read,
+		Summary:    "Get a catalog item",
 		Description: "One of the workspace's catalog items, by its ID, with its price and the `version` to send in " +
 			"`If-Match` when changing it. Any other, another workspace's included, is 404. Reads only; changes nothing.",
 	}, s.getItem)
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "update-catalog-item", Method: http.MethodPatch, Path: items + "/{itemId}", Tags: tags,
-		Security: write,
-		Summary:  "Change a catalog item",
+		Extensions: httpapi.Tool(),
+		Security:   write,
+		Summary:    "Change a catalog item",
 		Description: "Changes only the fields sent, as a JSON merge patch: a field left out is left as it is. " +
 			"A new `unit_price` applies to what is priced from now on, never to what already used it. Set `active` to " +
 			"false to stop offering it: it stays on everything that used it, and a document that priced it keeps " +
@@ -116,7 +120,8 @@ func (s *Service) Register(api huma.API) {
 	}), s.updateItem)
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "delete-catalog-item", Method: http.MethodDelete, Path: items + "/{itemId}", Tags: tags,
-		Security: write, DefaultStatus: http.StatusNoContent,
+		Extensions: httpapi.Tool(),
+		Security:   write, DefaultStatus: http.StatusNoContent,
 		Summary: "Delete a catalog item",
 		Description: "Deletes an item: it leaves the catalog, and the changes feed reports it removed. What priced " +
 			"it keeps the price it had. It's idempotent: one already gone, or never there, is 204 too. Send " +
@@ -124,7 +129,8 @@ func (s *Service) Register(api huma.API) {
 	}), s.deleteItem)
 	huma.Register(api, huma.Operation{
 		OperationID: "list-catalog-item-changes", Method: http.MethodGet,
-		Path: items + "/changes", Tags: tags, Security: read,
+		Extensions: httpapi.NotTool(httpapi.ChangesFeed),
+		Path:       items + "/changes", Tags: tags, Security: read,
 		Summary: "List what changed in the catalog",
 		Description: "Every item made, changed or deleted since the cursor, in the order the changes happened, each " +
 			"once, as it is now: one deleted is its tombstone, with `deleted_at` set. For keeping a copy, as a device " +

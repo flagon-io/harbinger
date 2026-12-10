@@ -34,7 +34,6 @@ func newAPI(t *testing.T) *api {
 	s := scheduling.New(pool)
 	s.Register(httpapi.New(mux, "", config.Sites{}))
 	return &api{t: t, mux: mux, internal: s.Internal(), svc: s}
-	return &api{t: t, mux: mux, internal: s.Internal()}
 }
 
 func (a *api) serve(h http.Handler, tenant uuid.UUID, method, path, body string, headers ...string) *httptest.ResponseRecorder {

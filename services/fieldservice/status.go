@@ -30,7 +30,7 @@ var next = map[string][]string{
 func (s *Service) registerStatus(api huma.API) {
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "change-job-status", Method: http.MethodPost, Path: jobs + "/{jobId}/status-changes",
-		Extensions: httpapi.App(App),
+		Extensions: httpapi.Extensions(httpapi.App(App), httpapi.Tool()),
 		Tags:       tags, Security: auth.Workspace(scope.JobsWrite),
 		Summary: "Change a job's status",
 		Description: "Moves the job along: `in_progress` when the technician starts (from new or scheduled), `done` " +

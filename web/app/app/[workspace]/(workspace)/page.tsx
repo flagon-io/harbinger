@@ -94,31 +94,6 @@ function Column({
       <h2 id={`${id}-heading`} className="type-heading text-xl">
         {title}
       </h2>
-      {plan ? (
-        <>
-          <ul className="list-disc ps-5">
-            {planWords(plan).map((w) => (
-              <li key={w}>{w}</li>
-            ))}
-          </ul>
-          <p className="text-sm text-muted-foreground">
-            {plan.start === "core"
-              ? "The workspace starts from the core: apps can be added whenever it needs them."
-              : "A plan installs nothing by itself: add its apps from the marketplace when you're ready."}
-          </p>
-        </>
-      ) : (
-        <p className="text-muted-foreground">
-          Say what the business does, and Harbinger suggests which of its apps to start with.
-        </p>
-      )}
-      {manages && (
-        <div>
-          <Link href={`/new/${workspace.slug}`} className={buttonVariants({ variant: "outline", size: "sm" })}>
-            {plan ? "Change the plan" : "Make a setup plan"}
-          </Link>
-        </div>
-      )}
       {children}
       {action && <div className="mt-auto pt-1">{action}</div>}
     </section>

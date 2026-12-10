@@ -28,6 +28,7 @@ func (s *Service) registerResources(api huma.API) {
 	read, write := auth.Workspace(scope.ResourcesRead), auth.Workspace(scope.ResourcesWrite)
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "create-resource", Method: http.MethodPost, Path: resources, Tags: tags, Security: write,
+		Extensions:    httpapi.Tool(),
 		DefaultStatus: http.StatusCreated,
 		Summary:       "Add a resource",
 		Description: "Adds something the workspace books: a member who does the work (a technician: send their " +
@@ -39,22 +40,25 @@ func (s *Service) registerResources(api huma.API) {
 	}), s.createResource)
 	huma.Register(api, huma.Operation{
 		OperationID: "list-resources", Method: http.MethodGet, Path: resources, Tags: tags, Security: read,
-		Summary: "List resources",
+		Extensions: httpapi.Tool(),
+		Summary:    "List resources",
 		Description: "The workspace's resources by name, a page at a time, with each one's working calendar. `q` " +
 			"keeps those whose name has it, case aside (to find \"Sam\"), `user_id` the member's own, and `active` " +
 			"those that can be booked or not. Reads only; changes nothing.",
 	}, s.listResources)
 	huma.Register(api, huma.Operation{
 		OperationID: "get-resource", Method: http.MethodGet, Path: resources + "/{resourceId}", Tags: tags,
-		Security: read,
-		Summary:  "Get a resource",
+		Extensions: httpapi.Tool(),
+		Security:   read,
+		Summary:    "Get a resource",
 		Description: "One of the workspace's resources, with its working calendar and the `version` to send in " +
 			"`If-Match`. Any other, another workspace's included, is 404. Reads only; changes nothing.",
 	}, s.getResource)
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "update-resource", Method: http.MethodPatch, Path: resources + "/{resourceId}", Tags: tags,
-		Security: write,
-		Summary:  "Change a resource",
+		Extensions: httpapi.Tool(),
+		Security:   write,
+		Summary:    "Change a resource",
 		Description: "Changes only the fields sent, as a JSON merge patch. A `calendar` sent replaces the whole " +
 			"calendar (its zone, weekly hours and exceptions); bookings already made stay where they are, even " +
 			"outside the new hours. `active` false stops it being offered for new bookings; `user_id` null unlinks " +
@@ -63,7 +67,8 @@ func (s *Service) registerResources(api huma.API) {
 	}), s.updateResource)
 	huma.Register(api, s.keys.Accept(api, huma.Operation{
 		OperationID: "delete-resource", Method: http.MethodDelete, Path: resources + "/{resourceId}", Tags: tags,
-		Security: write, DefaultStatus: http.StatusNoContent,
+		Extensions: httpapi.Tool(),
+		Security:   write, DefaultStatus: http.StatusNoContent,
 		Summary: "Delete a resource",
 		Description: "Deletes a resource with no bookings still to come: one that has some is 409, so move or " +
 			"cancel them first, or set `active` false instead. Its past bookings stay. Idempotent: one already " +
@@ -71,8 +76,9 @@ func (s *Service) registerResources(api huma.API) {
 	}), s.deleteResource)
 	huma.Register(api, huma.Operation{
 		OperationID: "list-resource-changes", Method: http.MethodGet, Path: resources + "/changes", Tags: tags,
-		Security: read,
-		Summary:  "List what changed in the resources",
+		Extensions: httpapi.NotTool(httpapi.ChangesFeed),
+		Security:   read,
+		Summary:    "List what changed in the resources",
 		Description: "Every resource made, changed or deleted since the cursor, in the order the changes happened, " +
 			"each once, as it is now: one deleted is its tombstone, with `deleted_at` set. For keeping a copy, as a " +
 			"device offline does: start with no cursor, then follow `Link`, on every page: an empty page means " +
