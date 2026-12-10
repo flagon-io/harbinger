@@ -45,10 +45,10 @@ func LoadConnectors(getenv func(string) string, env Env) (Connectors, error) {
 		Microsoft:       OAuthApp{ClientID: getenv("MICROSOFT_OAUTH_CLIENT_ID"), ClientSecret: getenv("MICROSOFT_OAUTH_CLIENT_SECRET")},
 		MicrosoftTenant: getenv("MICROSOFT_OAUTH_TENANT"),
 	}
-	if err := pair("GOOGLE_OAUTH", c.Google); err != nil {
+	if err := pair("GOOGLE_OAUTH_CLIENT_ID", "GOOGLE_OAUTH_CLIENT_SECRET", c.Google); err != nil {
 		return Connectors{}, err
 	}
-	if err := pair("MICROSOFT_OAUTH", c.Microsoft); err != nil {
+	if err := pair("MICROSOFT_OAUTH_CLIENT_ID", "MICROSOFT_OAUTH_CLIENT_SECRET", c.Microsoft); err != nil {
 		return Connectors{}, err
 	}
 	switch getenv("CONNECTORS_TEST_PROVIDERS") {
@@ -74,13 +74,13 @@ func LoadConnectors(getenv func(string) string, env Env) (Connectors, error) {
 	return c, nil
 }
 
-func pair(prefix string, a OAuthApp) error {
+func pair(id, secret string, a OAuthApp) error {
 	switch {
 	case a.ClientID != "" && a.ClientSecret == "":
-		return errors.New(prefix + "_CLIENT_SECRET is not set: " + prefix + "_CLIENT_ID needs it, or unset both " +
+		return errors.New(secret + " is not set: " + id + " needs it, or unset both " +
 			"to leave the connectors off")
 	case a.ClientID == "" && a.ClientSecret != "":
-		return errors.New(prefix + "_CLIENT_ID is not set: " + prefix + "_CLIENT_SECRET needs it, or unset both " +
+		return errors.New(id + " is not set: " + secret + " needs it, or unset both " +
 			"to leave the connectors off")
 	}
 	return nil
