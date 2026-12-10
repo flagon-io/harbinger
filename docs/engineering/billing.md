@@ -213,15 +213,15 @@ invoice goes through, and never through a plan.
 
 Custom terms in usage-billed software come in a handful of shapes. Each is a rule over a price someone could check:
 
-| Pattern                       | What it is                                                                                               | Here                                                                            |
-| ----------------------------- | -------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
-| A percentage off              | Usage costs a fraction less, forever or for some months.                                                 | Yes: on platform meters only, never under cost.                                 |
-| A price lock (grandfathering) | Rates as they were on a date: a later rise doesn't apply.                                                | Yes: rises never apply, falls always do.                                        |
-| A bigger allowance            | More of each meter free each month.                                                                      | Yes: a multiple of the catalog's, for some months or always.                    |
-| Granted credits               | An amount the workspace's usage draws down, once or each month, that may expire.                         | Yes: a ledger, never a counter, metered usage only.                             |
-| A different platform fee      | The monthly minimum, and its credit, at another amount, or none.                                         | Yes.                                                                            |
-| A custom rate card            | Rates negotiated for one customer.                                                                       | No ([why](#decisions-for-the-owner)).                                           |
-| A contract, invoiced          | A commitment for a term, paid on invoice, its usage drawing it down at published rates, overage past it. | Later: Enterprise, as [Pricing](../product/pricing.md#enterprise) describes it. |
+| Pattern                          | What it is                                                                                               | Here                                                                            |
+| -------------------------------- | -------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| A percentage off                 | Usage costs a fraction less, forever or for some months.                                                 | Yes: on platform meters only, never under cost.                                 |
+| A price ceiling (grandfathering) | Rates as they were on a date: a later rise doesn't apply.                                                | Yes: rises never apply, falls always do.                                        |
+| A bigger allowance               | More of each meter free each month.                                                                      | Yes: a multiple of the catalog's, for some months or always.                    |
+| Granted credits                  | An amount the workspace's usage draws down, once or each month, that may expire.                         | Yes: a ledger, never a counter, metered usage only.                             |
+| A different platform fee         | The monthly minimum, and its credit, at another amount, or none.                                         | Yes.                                                                            |
+| A custom rate card               | Rates negotiated for one customer.                                                                       | No ([why](#the-founding-offer-and-the-rules-around-deals)).                     |
+| A contract, invoiced             | A commitment for a term, paid on invoice, its usage drawing it down at published rates, overage past it. | Later: Enterprise, as [Pricing](../product/pricing.md#enterprise) describes it. |
 
 ### Terms, templates and deals
 
@@ -232,7 +232,7 @@ customer:
 {
   "usage_discount_percent": "50",
   "usage_discount_months": 24,
-  "rate_lock": true,
+  "rate_ceiling": true,
   "allowance_multiple": "2",
   "allowance_months": 24,
   "minimum_usd": "25",
@@ -252,15 +252,15 @@ workspace does. A discount or allowance with months of its own ends sooner, and 
 - **Its versions** (`billing.deal_template_versions`, global) hold the terms, and never change once published: editing
   the terms publishes a new version, for new deals; a deal already made keeps the version it was made with.
 - **A deal** (`billing.deals`, tenant-owned, under row-level security) is one workspace's: the template's version, when
-  it starts and ends, the catalog version it locks where the terms lock rates, who applied it and why, the owner who
+  it starts and ends, the catalog version its ceiling is at where the terms set one, who applied it and why, the owner who
   accepted it and when, and when, why and by whom it ended early.
 
 A workspace has at most one deal in force. Deals don't stack: an offer combining two is a template of its own, so what
 a workspace pays never depends on the order two discounts were applied in. A complimentary grant wins over a deal:
 nothing is billed while one stands, and the deal waits, its months still counting.
 
-**A founding customer is a template**, `founding`, whose terms are the owner's choice
-([below](#decisions-for-the-owner)). Nothing in the code knows the word: a program, a partner's terms or an
+**A founding customer is a template**, `founding`, whose terms are
+[below](#the-founding-offer-and-the-rules-around-deals). Nothing in the code knows the word: a program, a partner's terms or an
 Enterprise contract is the same tables with other rows.
 
 ### Rating, in one order
@@ -269,8 +269,8 @@ Enterprise contract is the same tables with other rows.
 deal's terms, and works the month out, exact, in this order:
 
 1. **Allowance.** Each meter's allowance is the catalog's, times the deal's multiple while it lasts.
-2. **Rates.** Each meter's usage past its allowance, graduated at the period's catalog. With a rate lock, the meter is
-   rated at the locked version too, and the lower of the two is taken: a rise never reaches it, a fall always does.
+2. **Rates.** Each meter's usage past its allowance, graduated at the period's catalog. With a rate ceiling, the meter is
+   rated at the ceiling's version too, and the lower of the two is taken: a rise never reaches it, a fall always does.
 3. **Rounding**, to the cent once per meter, half up, as now.
 4. **Discount.** A platform meter's amount, less the deal's percentage, rounded once, and never below what the meter
    costs us at those volumes (the amount over its markup). Pass-through meters, AI and email, are never discounted:
@@ -284,7 +284,7 @@ deal's terms, and works the month out, exact, in this order:
 
 Each period records the catalog version and the deal's terms version it was rated by, so any invoice can be worked out
 again from what it says it used. `Bill`'s tests are worked examples, one or more for each step, with deals: a founding
-workspace's month, a discount meeting its cost floor, a lock across a rise and a fall, a credit expiring mid-period.
+workspace's month, a discount meeting its cost floor, a ceiling across a rise and a fall, a credit expiring mid-period.
 
 ### Reported to Stripe, idempotently
 
@@ -293,8 +293,8 @@ Our rating is the source of truth; the provider only ever bills what we tell it,
 - **Allowances** need nothing at the provider: we report only usage past the workspace's allowance, the deal's
   included, so a bigger allowance is a smaller report.
 - **Rates**: each catalog version is its own set of prices at the provider (a price never changes there either). A
-  workspace's subscription has the prices of the version it's rated at, meter by meter; a lock keeps a meter on its
-  locked version's price until a newer one is lower.
+  workspace's subscription has the prices of the version it's rated at, meter by meter; a ceiling keeps a meter on its
+  ceiling version's price until a newer one is lower.
 - **Discounts** are a negative line on the period's invoice, the amount `Bill` worked out, named for the deal
   ("Founding customer: 50% off platform usage"), added while the invoice is a draft, with an idempotency key from the
   deal and the period, and found by its metadata before it's added, so a retry or a second webhook never adds two.
@@ -315,12 +315,12 @@ The catalog becomes versioned: each version effective from a date, the old ones 
 already billed cite them.
 
 - **A rise** is announced to every paying workspace's owners at least 30 days before it applies, and reaches each from
-  its first period after the date. A deal with a rate lock never gets it.
-- **A fall** reaches every workspace from its next period, locked ones included: rates follow cost.
-- **A new meter** has nothing to lock, so it's at its rate for everyone; a lock covers the meters there were.
-- **A smaller allowance** is a rise, and a lock covers it too.
+  its first period after the date. A deal with a rate ceiling never gets it.
+- **A fall** reaches every workspace from its next period, those with a ceiling included: rates follow cost.
+- **A new meter** has no ceiling, so it's at its rate for everyone; a ceiling covers the meters there were.
+- **A smaller allowance** is a rise, and a ceiling covers it too.
 
-This is what grandfathering means here, and it's honoured by construction: the locked version is a row the deal
+This is what grandfathering means here, and it's honoured by construction: the ceiling's version is a row the deal
 points to, and `Bill` takes the lower of two rates.
 
 ### Offered, accepted and honoured
@@ -352,33 +352,28 @@ Templates and their versions, published by an admin, approved by a second where 
 is in the operator log, with the operator's reason, and in the workspace's security log. Deals over the install's
 threshold, and credits over it, need a second operator's approval.
 
-### Decisions for the owner
+### The founding offer, and the rules around deals
 
-Each with a recommendation; nothing above is built until they're made.
+1. **Founding customers never pay more than launch prices, for life, and get twice the allowance for 24 months.** The
+   `founding` template: a ceiling on each meter's rates at the catalog version in force when the deal starts, for as
+   long as the workspace exists, and each meter's allowance doubled for its first 24 months. The $25 minimum stays.
+   It's offered to the first 100 workspaces that start Pay as you go before a published date, and printed on the
+   pricing page.
 
-1. **The founding offer.** Three options, each a `founding` template:
+   It's a ceiling, never a fixed price: each meter is rated at the lower of the ceiling and the current rate, so a cut
+   always reaches a founding customer and a rise never does. That's why it can last for life: it costs us only if our
+   prices rise, and our costs per unit fall over time. What costs us real capacity, the doubled allowance, ends. When a
+   meter is retired for a new one, the ceiling carries to its successor at the price the catalog version mapping them
+   sets, never higher than the old meter's ceiling for the same usage.
 
-   | Option                     | Terms                                                                                                                     | What it costs us                                                                                                         |
-   | -------------------------- | ------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-   | **Locked for life**        | Rates locked at launch for as long as the workspace exists, and twice the allowance for 24 months. The $25 minimum stays. | Little, and bounded: the allowance is free capacity at cost for two years, and the lock costs only if our costs rise.    |
-   | **Half off for two years** | 50% off platform usage for 24 months, never under cost, then locked rates for life. The $25 minimum stays.                | Bounded: platform margin goes from 2.5× cost to 1.25× at the base tier, and to cost at the top tiers, for two years.     |
-   | **Half off for life**      | 50% off platform usage for as long as the workspace exists, never under cost.                                             | Unbounded: our biggest early customers pay cost or near it forever, at exactly the volumes where our margin is thinnest. |
-
-   **Recommended: locked for life**, with half off for two years if early customers need more of a reason. It rewards
-   trusting us early with the thing they'd fear most (a price rise) and room to grow, without making the published
-   rates a lie for the customers who'll be our largest. Whatever's chosen: offered to the first 100 workspaces that
-   start Pay as you go before a published date, and printed on the pricing page.
-
-2. **Programs are published, never private.** Founding, startup, non-profit, education and open-source terms each on the
-   pricing page, the same for everyone who qualifies; no customer gets terms for negotiating harder, as Pricing
-   promises. **Recommended: yes**, and so no custom rate card, ever: a customer who needs a fixed bill buys an
-   Enterprise commitment at the published rates.
-3. **Discounts never reach pass-through.** **Recommended: yes.** AI and email are resold at cost plus 40%; a discount
-   there sells below cost, and a customer can't tell the difference from a platform discount anyway.
-4. **A deal belongs to the workspace**, kept through a move to Free and a change of owner. **Recommended: yes**: it's
-   what the customer agreed to, and transfers are how businesses reorganize, not how they game an offer.
-5. **Owners accept a deal before it applies.** **Recommended: yes**, so the terms on record are the ones agreed. A
-   credit granted as an apology needs no acceptance.
+2. **Programs are published, never private.** Founding, startup, non-profit, education and open-source terms are each
+   on the pricing page, the same for everyone who qualifies; no customer gets terms for negotiating harder. So there's
+   no custom rate card, ever: a customer who needs a fixed bill buys an Enterprise commitment at the published rates.
+3. **Discounts never reach pass-through.** AI and email are resold at cost plus 40%; a discount there sells below cost.
+4. **A deal belongs to the workspace**, kept through a move to Free and a change of owner: transfers are how businesses
+   reorganize, not how they game an offer.
+5. **Owners accept a deal before it applies**, so the terms on record are the ones agreed. A credit granted as an
+   apology needs no acceptance.
 
 ## What's left
 

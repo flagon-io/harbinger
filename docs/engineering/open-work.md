@@ -41,10 +41,10 @@ job; the console's controls; the note on owners' Billing page; and the command's
 
 Build [deals](billing.md#deals): the terms type, templates and their versions, deals offered and accepted, the
 catalog's versions, `Bill` rating in its order with worked examples, discount lines and credit grants reported to the
-provider idempotently, reconciliation over them, and the "Your terms" card. The founding template's terms are the
-owner's choice ([decisions](billing.md#decisions-for-the-owner)).
+provider idempotently, reconciliation over them, and the "Your terms" card, with the founding template's terms
+([the founding offer](billing.md#the-founding-offer-and-the-rules-around-deals)).
 
-**Waits on:** the owner's decisions, complimentary capacity in the console, and the subscription and metering in
+**Waits on:** complimentary capacity in the console, and the subscription and metering in
 [Before real users](go-live.md#billing): there's nothing to discount until usage is billed.
 
 ### An optional step after making a workspace
