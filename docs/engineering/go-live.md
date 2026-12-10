@@ -66,6 +66,41 @@ without a user to serve.
    uncomment `STORAGE_PUBLIC_URL` in its fly.toml ([The avatars' bucket](deployment.md#4-the-avatars-bucket)). Until
    then, production's API can't store a picture.
 
+## Ready for scale and for splitting
+
+Harbinger runs as one process on one database today, and is built so that neither has to stay true. Before real
+users, with the core and the foundation apps in place, we prove it rather than assume it: the long tail (a great many
+small workspaces, a few large ones) costs little and stays fast, and any service can leave the process, and later the
+database, without a change to the others.
+
+**Why it waits:** most of what it measures doesn't exist yet. The proof is worth running once the core and the
+foundation apps carry real records, events and workflows; run earlier, it proves only the parts that are already
+small.
+
+**To do it**, each a check that runs again whenever it matters, not once:
+
+1. **Every service split, end to end.** `make test-split` already runs the platform's tests with each service in a
+   process of its own. Extend it to every service and foundation app, and run the browser checks (`make a11y`) and the
+   smoke test against the split API in CI.
+2. **Every service on its own database.** A service's tables move to a database of their own by configuration alone.
+   The platform tables services still share are [the remaining coupling](architecture.md#tenancy): give each service
+   its own copy, through events, then prove it by running each service on a separate database in CI.
+3. **The long tail, generated.** Seed a staging-sized database with 100,000 workspaces in a realistic spread (most
+   with a few members and records, a few with millions), then hold budgets under load: the edge's latency at the 99th
+   percentile, the event relay's lag, the job runner's throughput and fairness, search's latency, and the query plans
+   of every list operation, each led by `tenant_id` under row-level security.
+4. **No noisy neighbours.** One busy workspace can't slow the others: rate limits per workspace, fair shares on the
+   job runner and the event relay, automation concurrency from entitlements, and statement timeouts, each proved by a
+   test that runs one workspace hot beside idle ones.
+5. **Cells.** A workspace placed in a cell (a database of its own), routed there by the control plane, and moved
+   between cells without losing an event ([tenancy](architecture.md#tenancy)).
+6. **Failure, contained.** One service or its database down: the rest keep answering, outboxes hold what they owe and
+   catch up, and nothing is sent twice. Run it as a scheduled drill on staging.
+7. **Migrations at size.** Every migration against the generated database: lock timeouts set, backfills batched, and
+   nothing that holds a table for longer than its budget.
+8. **What the long tail costs.** The monthly cost of an idle Free workspace and of a typical one, measured, and kept
+   inside what the free allowance can carry.
+
 ## Billing
 
 Harbinger Cloud's plans ([Pricing](../product/pricing.md)) need billing before anyone can pay, and some of their
