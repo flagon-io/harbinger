@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 	"uuid"
 
 	"github.com/flagon-io/harbinger/internal/config"
@@ -229,27 +230,36 @@ func TestItemsOffline(t *testing.T) {
 		t.Errorf("GET a deleted item: %d", rec.Code)
 	}
 
-	// The feed: every change in order, the deleted item's last as a tombstone, a page at a time.
-	rec := a.do(tenant, http.MethodGet, "/catalog-items/changes?limit=1", "")
-	page := decode[[]catalog.ItemChange](t, rec)
-	if len(page) != 1 || page[0].DeletedAt != nil {
-		t.Fatalf("the first page: %+v", page)
+	// The feed: every change in order, the deleted item's last as a tombstone, a page at a time. A change shows once
+	// every transaction older than it has finished, and other tests' share the database, so it's read until it has
+	// both.
+	read := func() []catalog.ItemChange {
+		var all []catalog.ItemChange
+		next := "/catalog-items/changes?limit=1"
+		for range 10 {
+			rec := a.do(tenant, http.MethodGet, next, "")
+			page := decode[[]catalog.ItemChange](t, rec)
+			link := rec.Header().Get("Link")
+			if link == "" {
+				t.Fatal("a feed's page without a Link")
+			}
+			if len(page) == 0 {
+				break
+			}
+			if len(page) != 1 {
+				t.Fatalf("a page of one: %+v", page)
+			}
+			all = append(all, page...)
+			next = strings.TrimSuffix(strings.TrimPrefix(link, "<"), `>; rel="next"`)
+		}
+		return all
 	}
 	var all []catalog.ItemChange
-	link := rec.Header().Get("Link")
-	all = append(all, page...)
-	for range 10 {
-		next := strings.TrimSuffix(strings.TrimPrefix(link, "<"), `>; rel="next"`)
-		rec = a.do(tenant, http.MethodGet, next, "")
-		page = decode[[]catalog.ItemChange](t, rec)
-		link = rec.Header().Get("Link")
-		if link == "" {
-			t.Fatal("a feed's page without a Link")
-		}
-		if len(page) == 0 {
+	for range 50 {
+		if all = read(); len(all) == 2 && all[1].DeletedAt != nil {
 			break
 		}
-		all = append(all, page...)
+		time.Sleep(100 * time.Millisecond)
 	}
 	// Each record once, at its latest: the tune-up, then the thermostat's tombstone.
 	if len(all) != 2 || all[0].ID != other.ID || all[0].DeletedAt != nil ||
