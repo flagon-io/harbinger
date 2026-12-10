@@ -91,6 +91,10 @@ until the provider's account and keys exist.
 - Deleting a workspace deletes its customer at the provider, with its cards.
 - The operator's complimentary override, by command, in the security log.
 - The invoice arithmetic, max($25, usage) with the $25 as credit, tested against worked examples.
+- Our own count of usage, the source of truth: the usage ledger, each event with an identifier so a retry counts
+  once, recorded through billing's client, with API and MCP requests counted by the edge
+  ([the usage ledger](billing.md#the-usage-ledger)). Each workspace's owners see the month so far on its Billing page,
+  in either mode, and operators by `harbinger billing preview`: while billing is off, what it would cost.
 
 **To do it:**
 
@@ -99,8 +103,9 @@ until the provider's account and keys exist.
    ([setting it up](billing.md#setting-it-up-in-stripe)).
 2. Make each Pay as you go workspace's subscription as its card goes on file: the $25 fee, a $25 credit grant scoped to
    metered prices, and its metered prices. End it when the card is removed.
-3. Meter usage against the free allowance each month, our count the source of truth, and report it to the provider's
-   meters with an identifier on each report, so a retry never counts twice.
+3. Report each Pay as you go workspace's usage past its allowance, from the ledger, to the provider's meters, with an
+   identifier on each report, so a retry never counts twice. And record each other meter as what it measures is built:
+   notification email, records, storage, runs, audit history, envelopes and AI read zero until then.
 4. Enforce the Free ceiling: metered extras pause, and nothing is deleted. Reads, edits and export keep working. A
    pending workspace's allowance is none, so its metered extras pause from the start; its settings and billing, where
    the card is added, are never metered.

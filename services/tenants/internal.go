@@ -23,6 +23,7 @@ func (s *Service) Internal() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST "+tenantsclient.MembershipPath, s.membershipEndpoint)
 	mux.HandleFunc("POST "+tenantsclient.PlanPath, s.planEndpoint)
+	mux.HandleFunc("POST "+tenantsclient.StandingsPath, s.standingEndpoint)
 	mux.HandleFunc("POST "+tenantsclient.RosterPath, s.rosterEndpoint)
 	mux.HandleFunc("POST "+tenantsclient.UserWorkspacesPath, s.userWorkspacesEndpoint)
 	mux.HandleFunc("POST "+tenantsclient.ClosurePlansPath, s.closurePlansEndpoint)
@@ -172,6 +173,46 @@ func (s *Service) planEndpoint(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.MarshalWrite(w, tenantsclient.Plan{Plan: after.Plan, Status: after.PlanStatus})
+}
+
+// standingEndpoint says where a workspace stands for billing: billing's, to work out its month. Its plan as stored,
+// any operator's grant, and each limit's use, counted as the limit's check counts it (limitsUsed).
+func (s *Service) standingEndpoint(w http.ResponseWriter, r *http.Request) {
+	var in tenantsclient.StandingRequest
+	if err := json.UnmarshalRead(http.MaxBytesReader(w, r.Body, 4<<10), &in); err != nil ||
+		in.Workspace.IsZero() {
+		w.WriteHeader(http.StatusBadRequest)
+		return
+	}
+	ctx := r.Context()
+	var out tenantsclient.Standing
+	err := database.InTenant(ctx, s.pool, in.Workspace.UUID(), func(tx pgx.Tx) error {
+		q := store.New(tx)
+		ws, err := q.CurrentWorkspace(ctx)
+		if err != nil {
+			return err
+		}
+		n, err := q.Headcount(ctx)
+		if err != nil {
+			return err
+		}
+		out = tenantsclient.Standing{Plan: ws.Plan, Status: ws.PlanStatus, Used: limitsUsed(n)}
+		if ws.Complimentary != nil {
+			out.Complimentary = *ws.Complimentary
+		}
+		return nil
+	})
+	switch {
+	case errors.Is(err, pgx.ErrNoRows), errors.Is(err, auth.ErrNoWorkspace):
+		w.WriteHeader(http.StatusNotFound)
+		return
+	case err != nil:
+		slog.ErrorContext(ctx, "finding a workspace's standing", "error", err.Error())
+		w.WriteHeader(http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.MarshalWrite(w, out)
 }
 
 func (s *Service) membershipEndpoint(w http.ResponseWriter, r *http.Request) {

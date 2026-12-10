@@ -2,8 +2,9 @@
 // file, and the provider's word about it, by signed webhook events. It keeps no plan: tenants does, and is told, over
 // HTTP through its client, when a payment method goes on file (Pay as you go) or comes off (Free).
 //
-// It's inert until the installation configures a provider (BILLING_PROVIDER stripe): without one, every operation is
-// 404, and the installation has no plans at all (docs/engineering/billing.md).
+// The provider's side is inert until the installation configures one (BILLING_PROVIDER stripe): without one, its
+// operations are 404, and the installation has no plans at all (docs/engineering/billing.md). The usage ledger
+// (usage.go) and a workspace's month (month.go) work either way.
 package billing
 
 import (
@@ -89,8 +90,8 @@ func (s *Service) Migrations() fs.FS {
 // Register implements service.Service.
 func (s *Service) Register(api huma.API) {
 	api.OpenAPI().Tags = append(api.OpenAPI().Tags, &huma.Tag{Name: "Billing",
-		Description: "A workspace's payment method, kept by the payment provider, where the installation bills. " +
-			"Where it doesn't, each of these is 404."})
+		Description: "A workspace's payment method, kept by the payment provider, where the installation bills: " +
+			"where it doesn't, those operations are 404. And its month's usage and what it comes to, in either case."})
 	tags := []string{"Billing"}
 	noStore := httpapi.NoStore()
 	huma.Register(api, huma.Operation{
@@ -137,6 +138,7 @@ func (s *Service) Register(api huma.API) {
 			"on file, or a payment method no longer its customer's. Each is handled so that the same event twice " +
 			"leaves things as once.",
 	}, s.receiveEvent)
+	s.registerMonth(api, tags)
 }
 
 var (
@@ -527,15 +529,18 @@ func (s *Service) offFile(ctx context.Context, ev Event) error {
 
 // Forget is a deleted workspace's billing, gone with it: its customer deleted at the provider, every payment method
 // with it, so nothing of it is charged again, and its account deleted. tenants', through billing's client, before the
-// workspace's deletion commits. Under the account's lock, so no setup makes another customer meanwhile. Forgetting
-// one with no account, or twice, changes nothing more. Where the installation doesn't bill there's no provider to ask,
-// and nothing is done.
+// workspace's deletion commits. Under the account's lock, so no setup makes another customer meanwhile. Its usage
+// ledger goes too, billing or not. Forgetting one with no account, or twice, changes nothing more. Where the
+// installation doesn't bill there's no provider to ask.
 func (s *Service) Forget(ctx context.Context, workspace uuid.UUID) error {
-	if s.provider == nil {
-		return nil
-	}
 	return database.InTenant(ctx, s.pool, workspace, func(tx pgx.Tx) error {
 		q := store.New(tx)
+		if _, err := q.DeleteUsage(ctx); err != nil {
+			return err
+		}
+		if s.provider == nil {
+			return nil
+		}
 		if err := q.LockAccount(ctx); err != nil {
 			return err
 		}
@@ -559,6 +564,7 @@ func (s *Service) Forget(ctx context.Context, workspace uuid.UUID) error {
 func (s *Service) Internal() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST "+billingclient.ForgottenWorkspacesPath, s.forgetEndpoint)
+	mux.HandleFunc("POST "+billingclient.UsageEventsPath, s.usageEndpoint)
 	return mux
 }
 

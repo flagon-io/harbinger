@@ -29,3 +29,22 @@ WHERE tenant_id = current_setting('app.tenant_id')::uuid AND payment_method_id =
 -- The transaction's workspace's account, gone with its workspace, if it's still this customer's.
 DELETE FROM billing.accounts
 WHERE tenant_id = current_setting('app.tenant_id')::uuid AND customer_id = @customer_id;
+
+-- name: RecordUsage :execrows
+-- One event into the transaction's workspace's ledger: none when its meter has one by this identifier already, so a
+-- retry counts once.
+INSERT INTO billing.usage_events (meter, key, quantity, occurred_at)
+VALUES (@meter, @key, CAST(sqlc.arg(quantity)::text AS numeric), @occurred_at)
+ON CONFLICT (tenant_id, meter, key) DO NOTHING;
+
+-- name: UsageBetween :many
+-- The transaction's workspace's usage from one time until another, meter by meter, each an exact decimal.
+SELECT meter, sum(quantity)::text AS quantity
+FROM billing.usage_events
+WHERE tenant_id = current_setting('app.tenant_id')::uuid AND occurred_at >= @since AND occurred_at < @until
+GROUP BY meter
+ORDER BY meter;
+
+-- name: DeleteUsage :execrows
+-- The transaction's workspace's ledger, gone with its workspace.
+DELETE FROM billing.usage_events WHERE tenant_id = current_setting('app.tenant_id')::uuid;

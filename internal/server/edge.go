@@ -13,6 +13,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/auth"
 	"github.com/flagon-io/harbinger/internal/credential"
 	"github.com/flagon-io/harbinger/internal/httpapi"
+	"github.com/flagon-io/harbinger/internal/metering"
 	"github.com/flagon-io/harbinger/internal/ratelimit"
 	"github.com/flagon-io/harbinger/internal/servicetoken"
 	"github.com/flagon-io/harbinger/internal/tenancy"
@@ -54,7 +55,9 @@ import (
 //   - How much: every operation counts against Limits, the general rate limit, per user, whichever their credential
 //     (so making tokens buys no more), per workspace for a workspace's own tokens, all of them together, else per
 //     client network, and every answer says where the caller stands (RateLimit-Policy, RateLimit). Past it, 429 with
-//     Retry-After, before the operation runs.
+//     Retry-After, before the operation runs. And each request acting in a workspace by a token or an app, never a
+//     browser's session, counts once against the workspace's requests meter (Usage), recorded to billing's ledger in
+//     batches.
 //
 //   - Tool calls: the MCP server's tools/call is served through here too (dispatch), with no token: its principal,
 //     proved at /mcp, comes in a context key only the dispatcher sets, so no header can forge one. It reaches only
@@ -74,6 +77,9 @@ type Edge struct {
 	// into a workspace requiring it. Nil: none do.
 	SignOns auth.SignOns
 	Limits  *ratelimit.Limiter
+	// Usage counts each request acting in a workspace, by a token or an app, against its requests meter (meter). Nil:
+	// none is counted.
+	Usage *metering.Tally
 	// Remotes are the services that run in another process, by name: their operations are registered here, so the
 	// document is whole, and forwarded there.
 	Remotes map[string]Remote
@@ -166,10 +172,29 @@ func (e Edge) middleware(api huma.API) func(huma.Context, func(huma.Context)) {
 				_ = huma.WriteErr(api, hctx, status, msg)
 				return
 			}
+			e.meter(ctx, asserted)
 		}
 		next(huma.WithContext(hctx, ctx))
 	}
 }
+
+// meter counts a request acting in a workspace against its requests meter: one by a token or an app, the REST API's
+// or an MCP tool call's. The app's own requests, a person's session in a browser, aren't API usage, and aren't
+// counted; nor is a request a service's process takes from the API, which counted it already (asserted).
+func (e Edge) meter(ctx context.Context, asserted bool) {
+	if e.Usage == nil || asserted {
+		return
+	}
+	p, ok := auth.PrincipalFrom(ctx)
+	m, inWorkspace := auth.MembershipFrom(ctx)
+	if !ok || !inWorkspace || p.Kind == credential.Session {
+		return
+	}
+	e.Usage.Add(m.Workspace, RequestsMeter, 1)
+}
+
+// RequestsMeter is the catalog's meter the edge counts requests against (internal/entitlements).
+const RequestsMeter = "requests"
 
 // bearerToken reports whether secret has a token's prefix (credential.Bearers), whatever follows it.
 func bearerToken(secret string) bool {
