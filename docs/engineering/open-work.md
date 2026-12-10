@@ -51,16 +51,6 @@ Decide it, and change the sequence to match.
 
 **Waits on:** the owner's call.
 
-### Core and apps: the owner's calls
-
-[Core and apps](../product/core-and-apps.md#the-owners-decisions) is written to a recommendation on each of its
-decisions: foundation apps as the name for building blocks, Contacts as an app rather than core, a new workspace
-starting from the core with an optional bundle step, first-party apps free beyond usage, and the rest in its table.
-Confirm or change each, and change the page to match. The bundle step joins
-[the optional step after making a workspace](#an-optional-step-after-making-a-workspace) once both are built.
-
-**Waits on:** the owner's call.
-
 ## Platform
 
 What [Universal capabilities](../product/universal-capabilities.md) found the core needs before its first module.

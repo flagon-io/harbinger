@@ -345,11 +345,11 @@ Then first-party apps in waves, each proving something about the core before the
 Third-party apps install alongside the waves once installable apps ship (phase 2), and register their own namespaces
 and hosted UI extensions in phase 3.
 
-## The owner's decisions
+## Decided, and when to revisit
 
-Each has a recommendation; the page above is written to it.
+The owner settled each of these on 2026-12-09; the page above is written to them.
 
-| Decision                                                                           | Recommendation                                                                                                                                                                                         | What would change it                                                                           |
+| Decision                                                                           | Decided                                                                                                                                                                                                | What would change it                                                                           |
 | ---------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------- |
 | What building blocks are called now                                                | **Foundation apps**: first-party apps that others require, installed with them.                                                                                                                        | A name that tests better with people setting up a workspace.                                   |
 | Are the people a business deals with core, or the Contacts app?                    | **An app**, a foundation app, in every bundle that needs it, so a workspace that only buys and stores stock never sees leads.                                                                          | Nearly every workspace ends up installing it: then it's core in all but name, so make it core. |
