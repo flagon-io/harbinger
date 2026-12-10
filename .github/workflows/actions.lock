@@ -20,6 +20,9 @@ workflows:
     '.github/workflows/docs-freshness.yml':
         - 'actions/checkout@v7'
         - 'actions/setup-node@v7'
+    '.github/workflows/rules-review.yml':
+        - 'actions/checkout@v7'
+        - 'actions/setup-go@v7'
     '.github/workflows/routing.yml':
         - 'actions/checkout@v7'
         - 'actions/download-artifact@v8'

@@ -1,0 +1,309 @@
+{
+  "family": "contact",
+  "description": "Whether, when and how often a person may be contacted, on what consent, and how soon a revocation is honored. Every contact rule applies everywhere, combined strictest-wins, so one message is lawful wherever its recipient is.",
+  "owner": "@syntaqx",
+  "review_months": 3,
+  "rules": [
+    {
+      "id": "us.calling_hours",
+      "version": 1,
+      "jurisdiction": "US",
+      "everywhere": true,
+      "effective_from": "1992-12-20",
+      "scope": { "channels": ["sms", "voice", "voice_artificial"], "purposes": ["marketing"] },
+      "kind": "window",
+      "value": { "start": "08:00", "end": "21:00" },
+      "source": {
+        "citation": "47 CFR 64.1200(c)(1), (e)",
+        "title": "Telephone solicitations only between 8 a.m. and 9 p.m. at the called party's location, texts to wireless numbers included",
+        "url": "https://www.ecfr.gov/current/title-47/chapter-I/subchapter-B/part-64/subpart-L/section-64.1200",
+        "ecfr": { "title": 47, "part": "64", "section": "64.1200", "amended": "2026-11-25" }
+      },
+      "references": [
+        "https://www.syntaqx.com/docs/compliance/consumer-contact#calling-hours-and-do-not-call",
+        "https://www.syntaqx.com/books/commerce/email-sms-and-lifecycle#quiet-hours-and-state-texting-laws"
+      ],
+      "checked": "2026-12-10"
+    },
+    {
+      "id": "us-fl.calling_hours",
+      "version": 1,
+      "jurisdiction": "US-FL",
+      "everywhere": true,
+      "effective_from": "2021-07-01",
+      "scope": { "channels": ["sms", "voice", "voice_artificial"], "purposes": ["marketing"] },
+      "kind": "window",
+      "value": { "start": "08:00", "end": "20:00" },
+      "source": {
+        "citation": "Fla. Stat. 501.616(6)(a)",
+        "title": "No commercial telephone solicitation before 8 a.m. or after 8 p.m. in the called person's time zone",
+        "url": "https://www.flsenate.gov/Laws/Statutes/2025/501.616"
+      },
+      "references": [
+        "https://www.syntaqx.com/books/insurance/leads-and-consent#state-telemarketing-and-mini-tcpa-laws",
+        "https://www.syntaqx.com/docs/building-blocks/rules-as-data#what-belongs-in-data"
+      ],
+      "checked": "2026-12-10"
+    },
+    {
+      "id": "us-fl.attempts",
+      "version": 1,
+      "jurisdiction": "US-FL",
+      "everywhere": true,
+      "effective_from": "2021-07-01",
+      "scope": { "channels": ["sms", "voice", "voice_artificial"], "purposes": ["marketing"] },
+      "kind": "attempts",
+      "value": { "max": 3, "hours": 24 },
+      "source": {
+        "citation": "Fla. Stat. 501.616(6)(b)",
+        "title": "No more than 3 commercial telephone solicitations from any number to a person in 24 hours on the same subject",
+        "url": "https://www.flsenate.gov/Laws/Statutes/2025/501.616"
+      },
+      "references": [
+        "https://www.syntaqx.com/books/insurance/leads-and-consent#state-telemarketing-and-mini-tcpa-laws"
+      ],
+      "checked": "2026-12-10",
+      "note": "Counted across every marketing subject and every number of a workspace: the strictest reading."
+    },
+    {
+      "id": "us-md.calling_hours",
+      "version": 1,
+      "jurisdiction": "US-MD",
+      "everywhere": true,
+      "effective_from": "2024-01-01",
+      "scope": { "channels": ["sms", "voice", "voice_artificial"], "purposes": ["marketing"] },
+      "kind": "window",
+      "value": { "start": "08:00", "end": "20:00" },
+      "source": {
+        "citation": "Md. Code Ann., Com. Law 14-4503 (Stop the Spam Calls Act of 2023)",
+        "title": "No telephone solicitation, call, text message or voicemail, between 8 p.m. and 8 a.m.",
+        "url": "https://mgaleg.maryland.gov/mgawebsite/Laws/StatuteText?article=gcl&section=14-4503&enactments=false"
+      },
+      "references": [
+        "https://www.syntaqx.com/books/insurance/leads-and-consent#state-telemarketing-and-mini-tcpa-laws"
+      ],
+      "checked": "2026-12-10"
+    },
+    {
+      "id": "us-md.attempts",
+      "version": 1,
+      "jurisdiction": "US-MD",
+      "everywhere": true,
+      "effective_from": "2024-01-01",
+      "scope": { "channels": ["sms", "voice", "voice_artificial"], "purposes": ["marketing"] },
+      "kind": "attempts",
+      "value": { "max": 3, "hours": 24 },
+      "source": {
+        "citation": "Md. Code Ann., Com. Law 14-4503 (Stop the Spam Calls Act of 2023)",
+        "title": "No more than 3 telephone solicitations in 24 hours on the same subject, regardless of the telephone numbers used",
+        "url": "https://mgaleg.maryland.gov/mgawebsite/Laws/StatuteText?article=gcl&section=14-4503&enactments=false"
+      },
+      "references": [
+        "https://www.syntaqx.com/books/insurance/leads-and-consent#state-telemarketing-and-mini-tcpa-laws"
+      ],
+      "checked": "2026-12-10"
+    },
+    {
+      "id": "us-ok.calling_hours",
+      "version": 1,
+      "jurisdiction": "US-OK",
+      "everywhere": true,
+      "effective_from": "2022-11-01",
+      "scope": { "channels": ["sms", "voice", "voice_artificial"], "purposes": ["marketing"] },
+      "kind": "window",
+      "value": { "start": "08:00", "end": "20:00" },
+      "source": {
+        "citation": "Okla. Stat. tit. 15, 775C.1 et seq. (Telephone Solicitation Act of 2022, HB 3168)",
+        "title": "No automated commercial telephonic sales calls between 8 p.m. and 8 a.m.",
+        "url": "https://www.oklegislature.gov/BillInfo.aspx?Bill=HB3168&Session=2200"
+      },
+      "references": [
+        "https://www.syntaqx.com/books/hosting-and-cloud/telecom-duties#contact-law-the-platform-tracks",
+        "https://www.syntaqx.com/books/commerce/email-sms-and-lifecycle#quiet-hours-and-state-texting-laws"
+      ],
+      "checked": "2026-12-10"
+    },
+    {
+      "id": "us-ok.attempts",
+      "version": 1,
+      "jurisdiction": "US-OK",
+      "everywhere": true,
+      "effective_from": "2022-11-01",
+      "scope": { "channels": ["sms", "voice", "voice_artificial"], "purposes": ["marketing"] },
+      "kind": "attempts",
+      "value": { "max": 3, "hours": 24 },
+      "source": {
+        "citation": "Okla. Stat. tit. 15, 775C.1 et seq. (Telephone Solicitation Act of 2022, HB 3168)",
+        "title": "No more than 3 commercial telephonic sales calls to a person in 24 hours, even with consent",
+        "url": "https://www.oklegislature.gov/BillInfo.aspx?Bill=HB3168&Session=2200"
+      },
+      "references": ["https://www.syntaqx.com/books/hosting-and-cloud/telecom-duties#contact-law-the-platform-tracks"],
+      "checked": "2026-12-10"
+    },
+    {
+      "id": "us.consent.informational",
+      "version": 1,
+      "jurisdiction": "US",
+      "everywhere": true,
+      "effective_from": "1992-12-20",
+      "scope": { "channels": ["sms", "voice_artificial"], "purposes": ["informational"] },
+      "kind": "consent",
+      "value": { "level": "prior_express" },
+      "source": {
+        "citation": "47 U.S.C. 227(b)(1)(A)(iii); 47 CFR 64.1200(a)(1)",
+        "title": "Automated or artificial-voice calls and texts to a wireless number need the called party's prior express consent",
+        "url": "https://www.law.cornell.edu/uscode/text/47/227"
+      },
+      "references": ["https://www.syntaqx.com/docs/compliance/consumer-contact#tcpa-consent"],
+      "checked": "2026-12-10"
+    },
+    {
+      "id": "us.consent.marketing",
+      "version": 1,
+      "jurisdiction": "US",
+      "everywhere": true,
+      "effective_from": "2013-10-16",
+      "scope": { "channels": ["sms", "voice_artificial"], "purposes": ["marketing"] },
+      "kind": "consent",
+      "value": { "level": "prior_express_written" },
+      "source": {
+        "citation": "47 CFR 64.1200(a)(2), (a)(3), (f)(9)",
+        "title": "Telemarketing and advertising calls and texts by autodialer or artificial or prerecorded voice need prior express written consent",
+        "url": "https://www.ecfr.gov/current/title-47/chapter-I/subchapter-B/part-64/subpart-L/section-64.1200",
+        "ecfr": { "title": 47, "part": "64", "section": "64.1200", "amended": "2026-11-25" }
+      },
+      "references": [
+        "https://www.syntaqx.com/books/insurance/leads-and-consent#prior-express-written-consent",
+        "https://www.syntaqx.com/docs/compliance/consumer-contact#artificial-and-ai-voices"
+      ],
+      "checked": "2026-12-10",
+      "note": "An AI voice placing a call is an artificial voice (FCC 24-17, February 2024): voice_artificial."
+    },
+    {
+      "id": "harbinger.consent.names_seller",
+      "version": 1,
+      "jurisdiction": "*",
+      "everywhere": true,
+      "effective_from": "2026-12-09",
+      "scope": { "channels": ["sms", "voice_artificial"], "purposes": ["marketing"] },
+      "kind": "consent",
+      "value": { "level": "prior_express_written", "names_seller": true },
+      "source": {
+        "citation": "Harbinger's default: compliance by default",
+        "title": "Marketing texts, and calls by AI or a prerecorded voice, only with written consent, recorded, that names the brand sending them",
+        "url": "https://github.com/flagon-io/harbinger/blob/main/docs/product/universal-capabilities.md#on-by-default"
+      },
+      "references": ["https://www.syntaqx.com/books/hosting-and-cloud/telecom-duties#contact-law-the-platform-tracks"],
+      "checked": "2026-12-10",
+      "note": "Stricter than federal law: the FCC's one-to-one consent rule was vacated (Insurance Marketing Coalition v. FCC, 11th Cir. 2025) and its text removed on August 29, 2025."
+    },
+    {
+      "id": "eu.consent.electronic_marketing",
+      "version": 1,
+      "jurisdiction": "EU",
+      "everywhere": true,
+      "effective_from": "2003-10-31",
+      "scope": { "channels": ["email", "sms", "voice_artificial"], "purposes": ["marketing"] },
+      "kind": "consent",
+      "value": { "level": "prior_express" },
+      "source": {
+        "citation": "Directive 2002/58/EC, Article 13(1), (2)",
+        "title": "Marketing by automated calls, fax and electronic mail only with prior consent, or to a customer whose address was obtained in a sale, for similar products, with a free way to object",
+        "url": "https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:32002L0058"
+      },
+      "references": ["https://www.syntaqx.com/docs/compliance/consumer-contact#outside-the-us"],
+      "checked": "2026-12-10",
+      "note": "prior_express includes the existing-customer exception: an address given in a sale, with a free objection offered then and in every message. Applied everywhere, it makes marketing email need consent everywhere."
+    },
+    {
+      "id": "gb.consent.electronic_marketing",
+      "version": 1,
+      "jurisdiction": "GB",
+      "everywhere": true,
+      "effective_from": "2003-12-11",
+      "scope": { "channels": ["email", "sms"], "purposes": ["marketing"] },
+      "kind": "consent",
+      "value": { "level": "prior_express" },
+      "source": {
+        "citation": "The Privacy and Electronic Communications (EC Directive) Regulations 2003, regulation 22",
+        "title": "Electronic mail marketing to individuals only with consent, or the soft opt-in for existing customers",
+        "url": "https://www.legislation.gov.uk/uksi/2003/2426/regulation/22"
+      },
+      "references": ["https://www.syntaqx.com/docs/compliance/consumer-contact#outside-the-us"],
+      "checked": "2026-12-10"
+    },
+    {
+      "id": "us.revocation",
+      "version": 1,
+      "jurisdiction": "US",
+      "everywhere": true,
+      "effective_from": "2025-04-11",
+      "effective_until": "2026-11-25",
+      "scope": { "channels": ["sms", "voice", "voice_artificial"], "purposes": ["informational", "marketing"] },
+      "kind": "revocation",
+      "value": { "business_days": 10 },
+      "source": {
+        "citation": "47 CFR 64.1200(a)(10) (2024 TCPA Consent Order)",
+        "title": "Consent may be revoked by any reasonable means, honored within a reasonable time not exceeding ten business days",
+        "url": "https://www.ecfr.gov/current/title-47/chapter-I/subchapter-B/part-64/subpart-L/section-64.1200"
+      },
+      "references": ["https://www.syntaqx.com/docs/compliance/consumer-contact#revoking-consent"],
+      "checked": "2026-12-10",
+      "note": "The order's revoke-all provision was waived, then replaced by FCC 26-67 before it took effect: version 2."
+    },
+    {
+      "id": "us.revocation",
+      "version": 2,
+      "jurisdiction": "US",
+      "everywhere": true,
+      "effective_from": "2026-11-25",
+      "scope": { "channels": ["sms", "voice", "voice_artificial"], "purposes": ["informational", "marketing"] },
+      "kind": "revocation",
+      "value": { "business_days": 10, "marketing_revokes_all": true },
+      "source": {
+        "citation": "47 CFR 64.1200(a)(10), as amended by FCC 26-67",
+        "title": "A revocation in reply to a marketing message revokes all marketing; one in reply to an informational message may be scoped to its category; ten business days",
+        "url": "https://www.federalregister.gov/documents/2026/10/26/2026-21821/enhancing-the-ability-of-consumers-to-control-the-robocalls",
+        "ecfr": { "title": 47, "part": "64", "section": "64.1200", "amended": "2026-11-25" }
+      },
+      "references": ["https://www.syntaqx.com/docs/compliance/consumer-contact#revoking-consent"],
+      "checked": "2026-12-10"
+    },
+    {
+      "id": "us.revocation.email",
+      "version": 1,
+      "jurisdiction": "US",
+      "everywhere": true,
+      "effective_from": "2004-01-01",
+      "scope": { "channels": ["email"], "purposes": ["marketing"] },
+      "kind": "revocation",
+      "value": { "business_days": 10 },
+      "source": {
+        "citation": "15 U.S.C. 7704(a)(4)(A) (CAN-SPAM Act)",
+        "title": "A request not to receive commercial email is honored within 10 business days",
+        "url": "https://www.law.cornell.edu/uscode/text/15/7704"
+      },
+      "references": ["https://www.syntaqx.com/docs/compliance/consumer-contact#email-can-spam"],
+      "checked": "2026-12-10"
+    },
+    {
+      "id": "harbinger.revocation.immediate",
+      "version": 1,
+      "jurisdiction": "*",
+      "everywhere": true,
+      "effective_from": "2026-12-09",
+      "scope": {
+        "channels": ["email", "sms", "voice", "voice_artificial"],
+        "purposes": ["informational", "marketing"]
+      },
+      "kind": "revocation",
+      "value": { "business_days": 0, "marketing_revokes_all": true },
+      "source": {
+        "citation": "Harbinger's default: compliance by default",
+        "title": "STOP to a marketing message revokes all marketing, honored at once",
+        "url": "https://github.com/flagon-io/harbinger/blob/main/docs/product/universal-capabilities.md#on-by-default"
+      },
+      "checked": "2026-12-10"
+    }
+  ]
+}

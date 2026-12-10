@@ -1,0 +1,252 @@
+{
+  "family": "notice",
+  "description": "What a message, call, conversation or public page must carry. Every notice of every rule that applies is required. A message's notices apply everywhere; a public page's by the visitor's place, beside Harbinger's defaults, which apply everywhere.",
+  "owner": "@syntaqx",
+  "review_months": 3,
+  "rules": [
+    {
+      "id": "us.notice.commercial_email",
+      "version": 1,
+      "jurisdiction": "US",
+      "everywhere": true,
+      "effective_from": "2004-01-01",
+      "scope": { "surfaces": ["marketing_email"] },
+      "kind": "notice",
+      "value": { "notices": ["advertisement_disclosure", "postal_address", "unsubscribe_link"] },
+      "source": {
+        "citation": "15 U.S.C. 7704(a)(3), (a)(5)(A) (CAN-SPAM Act)",
+        "title": "Commercial email identifies itself as an advertisement, gives a working opt-out and the sender's valid physical postal address",
+        "url": "https://www.law.cornell.edu/uscode/text/15/7704"
+      },
+      "references": ["https://www.syntaqx.com/docs/compliance/consumer-contact#email-can-spam"],
+      "checked": "2026-12-10",
+      "note": "The advertisement disclosure isn't required where the recipient gave prior affirmative consent; it's kept, the strictest reading."
+    },
+    {
+      "id": "harbinger.notice.marketing_email",
+      "version": 1,
+      "jurisdiction": "*",
+      "everywhere": true,
+      "effective_from": "2026-12-09",
+      "scope": { "surfaces": ["marketing_email"] },
+      "kind": "notice",
+      "value": { "notices": ["list_unsubscribe_one_click", "postal_address", "unsubscribe_link"] },
+      "source": {
+        "citation": "RFC 8058; Harbinger's default: compliance by default",
+        "title": "Marketing email carries an unsubscribe link, a postal address and a one-click unsubscribe header",
+        "url": "https://www.rfc-editor.org/rfc/rfc8058"
+      },
+      "references": ["https://www.syntaqx.com/books/hosting-and-cloud/inbox-rules#how-the-mailbox-providers-do-it"],
+      "checked": "2026-12-10"
+    },
+    {
+      "id": "harbinger.notice.marketing_text",
+      "version": 1,
+      "jurisdiction": "*",
+      "everywhere": true,
+      "effective_from": "2026-12-09",
+      "scope": { "surfaces": ["marketing_text"] },
+      "kind": "notice",
+      "value": { "notices": ["opt_out_instructions", "sender_identification"] },
+      "source": {
+        "citation": "47 CFR 64.1200(a)(10), as amended by FCC 26-67; CTIA Messaging Principles and Best Practices",
+        "title": "A text names who sends it and how to opt out (STOP), the designated revocation method disclosed in every text",
+        "url": "https://www.federalregister.gov/documents/2026/10/26/2026-21821/enhancing-the-ability-of-consumers-to-control-the-robocalls"
+      },
+      "references": ["https://www.syntaqx.com/docs/compliance/consumer-contact#texting-the-carrier-layer"],
+      "checked": "2026-12-10"
+    },
+    {
+      "id": "us.notice.artificial_voice",
+      "version": 1,
+      "jurisdiction": "US",
+      "everywhere": true,
+      "effective_from": "1992-12-20",
+      "scope": { "surfaces": ["artificial_voice_call"] },
+      "kind": "notice",
+      "value": { "notices": ["callback_number", "sender_identification"] },
+      "source": {
+        "citation": "47 CFR 64.1200(b)(1), (b)(2)",
+        "title": "An artificial or prerecorded message identifies the business responsible at its start, and gives its telephone number",
+        "url": "https://www.ecfr.gov/current/title-47/chapter-I/subchapter-B/part-64/subpart-L/section-64.1200",
+        "ecfr": { "title": 47, "part": "64", "section": "64.1200", "amended": "2026-11-25" }
+      },
+      "references": ["https://www.syntaqx.com/docs/compliance/consumer-contact#calling-hours-and-do-not-call"],
+      "checked": "2026-12-10"
+    },
+    {
+      "id": "us.notice.artificial_voice_marketing",
+      "version": 1,
+      "jurisdiction": "US",
+      "everywhere": true,
+      "effective_from": "2013-10-16",
+      "scope": { "surfaces": ["artificial_voice_call"], "purposes": ["marketing"] },
+      "kind": "notice",
+      "value": { "notices": ["automated_opt_out"] },
+      "source": {
+        "citation": "47 CFR 64.1200(b)(3)",
+        "title": "A telemarketing call in an artificial or prerecorded voice offers an automated, interactive voice or key-press opt-out",
+        "url": "https://www.ecfr.gov/current/title-47/chapter-I/subchapter-B/part-64/subpart-L/section-64.1200",
+        "ecfr": { "title": 47, "part": "64", "section": "64.1200", "amended": "2026-11-25" }
+      },
+      "references": ["https://www.syntaqx.com/docs/compliance/consumer-contact#calling-hours-and-do-not-call"],
+      "checked": "2026-12-10"
+    },
+    {
+      "id": "harbinger.notice.recorded_call",
+      "version": 1,
+      "jurisdiction": "*",
+      "everywhere": true,
+      "effective_from": "2026-12-09",
+      "scope": { "surfaces": ["recorded_call"] },
+      "kind": "notice",
+      "value": { "notices": ["recording_announcement"] },
+      "source": {
+        "citation": "RCW 9.73.030(3); Cal. Penal Code 632; Harbinger's default: compliance by default",
+        "title": "Recording is announced at the start of every call and captured in the recording, which all-party-consent states accept",
+        "url": "https://app.leg.wa.gov/rcw/default.aspx?cite=9.73.030"
+      },
+      "references": ["https://www.syntaqx.com/docs/compliance/consumer-contact#recording-calls"],
+      "checked": "2026-12-10"
+    },
+    {
+      "id": "us-ca.notice.bot_disclosure",
+      "version": 1,
+      "jurisdiction": "US-CA",
+      "everywhere": true,
+      "effective_from": "2019-07-01",
+      "scope": { "surfaces": ["ai_interaction"] },
+      "kind": "notice",
+      "value": { "notices": ["ai_disclosure"] },
+      "source": {
+        "citation": "Cal. Bus. & Prof. Code 17941",
+        "title": "A bot communicating with a person in California to incentivize a sale discloses that it's a bot, clearly and conspicuously",
+        "url": "https://leginfo.legislature.ca.gov/faces/codes_displaySection.xhtml?lawCode=BPC&sectionNum=17941"
+      },
+      "references": [
+        "https://www.syntaqx.com/docs/compliance/consumer-contact#telling-people-they-re-talking-to-an-ai"
+      ],
+      "checked": "2026-12-10"
+    },
+    {
+      "id": "eu.notice.ai_interaction",
+      "version": 1,
+      "jurisdiction": "EU",
+      "everywhere": true,
+      "effective_from": "2026-08-02",
+      "scope": { "surfaces": ["ai_interaction"] },
+      "kind": "notice",
+      "value": { "notices": ["ai_disclosure"] },
+      "source": {
+        "citation": "Regulation (EU) 2024/1689 (AI Act), Article 50(1)",
+        "title": "An AI system meant to interact with people informs them that they are interacting with an AI system",
+        "url": "https://eur-lex.europa.eu/eli/reg/2024/1689/oj"
+      },
+      "checked": "2026-12-10"
+    },
+    {
+      "id": "harbinger.notice.public_page",
+      "version": 1,
+      "jurisdiction": "*",
+      "everywhere": true,
+      "effective_from": "2026-12-09",
+      "scope": { "surfaces": ["public_page"] },
+      "kind": "notice",
+      "value": { "notices": ["consent_before_tracking", "honor_gpc"] },
+      "source": {
+        "citation": "Harbinger's default: compliance by default",
+        "title": "Public pages honor Global Privacy Control, and load no third-party tags, session replay or pixels before consent",
+        "url": "https://github.com/flagon-io/harbinger/blob/main/docs/product/universal-capabilities.md#on-by-default"
+      },
+      "references": ["https://www.syntaqx.com/docs/telemetry/consent-and-privacy#consent-before-collection"],
+      "checked": "2026-12-10"
+    },
+    {
+      "id": "eu.notice.device_storage",
+      "version": 1,
+      "jurisdiction": "EU",
+      "everywhere": false,
+      "effective_from": "2011-05-25",
+      "scope": { "surfaces": ["public_page"] },
+      "kind": "notice",
+      "value": { "notices": ["consent_before_tracking"] },
+      "source": {
+        "citation": "Directive 2002/58/EC, Article 5(3), as amended by Directive 2009/136/EC",
+        "title": "Storing or reading information on a visitor's device only with consent, unless strictly necessary for the service they asked for",
+        "url": "https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:02002L0058-20091219"
+      },
+      "references": ["https://www.syntaqx.com/books/advertising/gdpr-and-eprivacy-for-ads#article-5-3-device-access"],
+      "checked": "2026-12-10"
+    },
+    {
+      "id": "gb.notice.device_storage",
+      "version": 1,
+      "jurisdiction": "GB",
+      "everywhere": false,
+      "effective_from": "2011-05-26",
+      "scope": { "surfaces": ["public_page"] },
+      "kind": "notice",
+      "value": { "notices": ["consent_before_tracking"] },
+      "source": {
+        "citation": "The Privacy and Electronic Communications (EC Directive) Regulations 2003, regulation 6",
+        "title": "Storage and access technologies only with consent, unless strictly necessary",
+        "url": "https://www.legislation.gov.uk/uksi/2003/2426/regulation/6"
+      },
+      "references": ["https://www.syntaqx.com/docs/telemetry/consent-and-privacy#two-rules-two-questions"],
+      "checked": "2026-12-10"
+    },
+    {
+      "id": "us-ca.notice.opt_out_preference_signal",
+      "version": 1,
+      "jurisdiction": "US-CA",
+      "everywhere": false,
+      "effective_from": "2023-03-29",
+      "scope": { "surfaces": ["public_page"] },
+      "kind": "notice",
+      "value": { "notices": ["honor_gpc"] },
+      "source": {
+        "citation": "Cal. Code Regs. tit. 11, 7025; Cal. Civ. Code 1798.135(e)",
+        "title": "An opt-out preference signal (Global Privacy Control) is a valid request to opt out of sale and sharing, for the browser and any profile tied to it",
+        "url": "https://cppa.ca.gov/regulations/pdf/ccpa_statute_eff_20260101.pdf"
+      },
+      "references": ["https://www.syntaqx.com/books/advertising/gpp-gpc-and-us-opt-outs#global-privacy-control"],
+      "checked": "2026-12-10"
+    },
+    {
+      "id": "us-ca.notice.do_not_sell_or_share",
+      "version": 1,
+      "jurisdiction": "US-CA",
+      "everywhere": false,
+      "effective_from": "2023-01-01",
+      "scope": { "surfaces": ["public_page"] },
+      "kind": "notice",
+      "value": { "notices": ["do_not_sell_or_share_link"] },
+      "source": {
+        "citation": "Cal. Civ. Code 1798.135(a)(1)",
+        "title": "A clear and conspicuous \"Do Not Sell or Share My Personal Information\" link, where personal information is sold or shared",
+        "url": "https://leginfo.legislature.ca.gov/faces/codes_displaySection.xhtml?lawCode=CIV&sectionNum=1798.135"
+      },
+      "references": [
+        "https://www.syntaqx.com/docs/telemetry/consent-and-privacy#california-opt-out-of-sale-and-sharing"
+      ],
+      "checked": "2026-12-10"
+    },
+    {
+      "id": "us-co.notice.universal_opt_out",
+      "version": 1,
+      "jurisdiction": "US-CO",
+      "everywhere": false,
+      "effective_from": "2024-07-01",
+      "scope": { "surfaces": ["public_page"] },
+      "kind": "notice",
+      "value": { "notices": ["honor_gpc"] },
+      "source": {
+        "citation": "Colo. Rev. Stat. 6-1-1306(1)(a)(IV)(B); 4 CCR 904-3, Rule 5",
+        "title": "A universal opt-out mechanism the Attorney General recognizes (Global Privacy Control) is honored as an opt-out of targeted advertising and sale",
+        "url": "https://coag.gov/resources/colorado-privacy-act/"
+      },
+      "references": ["https://www.syntaqx.com/books/advertising/us-state-privacy-law"],
+      "checked": "2026-12-10"
+    }
+  ]
+}

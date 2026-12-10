@@ -16,7 +16,7 @@ ACTIONLINT ?= MSYS_NO_PATHCONV=1 docker run --rm -v "$$(pwd -W 2>/dev/null || pw
 GOVULNCHECK ?= go run golang.org/x/vuln/cmd/govulncheck@v1.10.0
 
 .PHONY: help setup install up routing down dev dev-api dev-www dev-app dev-docs migrate seed seed-missing generate generate-check \
-	test test-go test-race test-split test-web test-scripts test-web-node test-web-types lint lint-go lint-web lint-actions vulncheck fmt build build-go build-web budgets theme-flash a11y self-host-check stale-docs actions-lock smoke
+	test test-go test-race test-split test-web test-scripts test-web-node test-web-types lint lint-go lint-web lint-actions vulncheck fmt build build-go build-web budgets theme-flash a11y self-host-check stale-docs rules-check actions-lock smoke
 
 ## help: list the targets
 help:
@@ -196,6 +196,11 @@ self-host-check:
 ## stale-docs: list the docs pages, the site's and docs/'s, past their review window (never fails; a weekly issue each)
 stale-docs:
 	node web/docs/scripts/stale-pages.mjs
+
+## rules-check: list the jurisdiction rules (internal/jurisdiction) past their review or due within 30 days, and the
+## watched sources amended since their rules were checked; fails on a rule past its review, as CI does
+rules-check:
+	go run ./internal/jurisdiction/rulesreview -soon 30 -sources
 
 ## smoke: smoke-test a deployed environment from outside, as each deploy does (make smoke ENV=staging)
 smoke:

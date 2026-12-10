@@ -1,0 +1,141 @@
+{
+  "family": "retention",
+  "description": "The least time a kind of record must be kept, by place, each counted from the event its rule names. The longest minimum wins; a record past every minimum is kept or deleted by its retention policy, and never deleted under a legal hold.",
+  "owner": "@syntaqx",
+  "review_months": 3,
+  "rules": [
+    {
+      "id": "us.retention.do_not_contact",
+      "version": 1,
+      "jurisdiction": "US",
+      "everywhere": false,
+      "effective_from": "1992-12-20",
+      "scope": { "records": ["contact_opt_out"] },
+      "kind": "minimum",
+      "value": { "years": 5, "from": "request" },
+      "source": {
+        "citation": "47 CFR 64.1200(d)(6)",
+        "title": "A do-not-call request is recorded and honored for 5 years from when it's made",
+        "url": "https://www.ecfr.gov/current/title-47/chapter-I/subchapter-B/part-64/subpart-L/section-64.1200",
+        "ecfr": { "title": 47, "part": "64", "section": "64.1200", "amended": "2026-11-25" }
+      },
+      "references": ["https://www.syntaqx.com/docs/compliance/consumer-contact#calling-hours-and-do-not-call"],
+      "checked": "2026-12-10"
+    },
+    {
+      "id": "us-va.retention.text_opt_out",
+      "version": 1,
+      "jurisdiction": "US-VA",
+      "everywhere": false,
+      "effective_from": "2025-07-01",
+      "scope": { "records": ["contact_opt_out"] },
+      "kind": "minimum",
+      "value": { "years": 10, "from": "request" },
+      "source": {
+        "citation": "Va. Code Ann. 59.1-510 et seq. (Telephone Privacy Protection Act), as amended by SB 1339 (2025)",
+        "title": "A reply of UNSUBSCRIBE or STOP to a text sent to a Virginia area code is honored for at least 10 years",
+        "url": "https://lis.virginia.gov/bill-details/20251/SB1339"
+      },
+      "references": [
+        "https://www.syntaqx.com/books/commerce/email-sms-and-lifecycle#quiet-hours-and-state-texting-laws"
+      ],
+      "checked": "2026-12-10"
+    },
+    {
+      "id": "harbinger.retention.consent_evidence",
+      "version": 1,
+      "jurisdiction": "*",
+      "everywhere": true,
+      "effective_from": "2026-12-09",
+      "scope": { "records": ["consent_evidence"] },
+      "kind": "minimum",
+      "value": { "years": 4, "from": "last_use" },
+      "source": {
+        "citation": "28 U.S.C. 1658(a); Harbinger's default: compliance by default",
+        "title": "Consent's evidence is kept four years past the last message sent on it: the limitation period for a claim under the TCPA",
+        "url": "https://www.law.cornell.edu/uscode/text/28/1658"
+      },
+      "references": ["https://www.syntaqx.com/docs/compliance/consumer-contact#checklist"],
+      "checked": "2026-12-10"
+    },
+    {
+      "id": "us.retention.payroll",
+      "version": 1,
+      "jurisdiction": "US",
+      "everywhere": false,
+      "effective_from": "2016-12-01",
+      "scope": { "records": ["payroll"] },
+      "kind": "minimum",
+      "value": { "years": 3, "from": "last_entry" },
+      "source": {
+        "citation": "29 CFR 516.5",
+        "title": "Payroll records, certificates, agreements, plans and notices preserved at least 3 years",
+        "url": "https://www.ecfr.gov/current/title-29/subtitle-B/chapter-V/subchapter-B/part-516/subpart-A/section-516.5",
+        "ecfr": { "title": 29, "part": "516", "section": "516.5", "amended": "2016-12-01" }
+      },
+      "references": [
+        "https://www.syntaqx.com/books/workforce/employee-records-and-privacy#retention-schedules-by-record"
+      ],
+      "checked": "2026-12-10",
+      "note": "In force before this date: effective_from is the earliest version the eCFR's versioner holds."
+    },
+    {
+      "id": "us.retention.time_records",
+      "version": 1,
+      "jurisdiction": "US",
+      "everywhere": false,
+      "effective_from": "2016-12-01",
+      "scope": { "records": ["time_records"] },
+      "kind": "minimum",
+      "value": { "years": 2, "from": "last_entry" },
+      "source": {
+        "citation": "29 CFR 516.6",
+        "title": "Time cards, wage rate tables and records of additions to and deductions from wages preserved at least 2 years",
+        "url": "https://www.ecfr.gov/current/title-29/subtitle-B/chapter-V/subchapter-B/part-516/subpart-A/section-516.6",
+        "ecfr": { "title": 29, "part": "516", "section": "516.6", "amended": "2016-12-01" }
+      },
+      "references": [
+        "https://www.syntaqx.com/books/workforce/employee-records-and-privacy#retention-schedules-by-record"
+      ],
+      "checked": "2026-12-10",
+      "note": "In force before this date: effective_from is the earliest version the eCFR's versioner holds."
+    },
+    {
+      "id": "us.retention.employment_tax",
+      "version": 1,
+      "jurisdiction": "US",
+      "everywhere": false,
+      "effective_from": "2016-12-30",
+      "scope": { "records": ["employment_tax"] },
+      "kind": "minimum",
+      "value": { "years": 4, "from": "due_or_paid" },
+      "source": {
+        "citation": "26 CFR 31.6001-1(e)(2)",
+        "title": "Employment tax records kept at least 4 years after the tax is due or paid, whichever is later",
+        "url": "https://www.ecfr.gov/current/title-26/chapter-I/subchapter-C/part-31/subpart-G/section-31.6001-1",
+        "ecfr": { "title": 26, "part": "31", "section": "31.6001-1", "amended": "2016-12-30" }
+      },
+      "references": ["https://www.syntaqx.com/docs/building-blocks/data-retention#retention-schedules-by-record-type"],
+      "checked": "2026-12-10",
+      "note": "In force before this date: effective_from is the earliest version the eCFR's versioner holds."
+    },
+    {
+      "id": "us.retention.tax_records",
+      "version": 1,
+      "jurisdiction": "US",
+      "everywhere": false,
+      "effective_from": "1986-10-22",
+      "scope": { "records": ["tax_records"] },
+      "kind": "minimum",
+      "value": { "years": 3, "from": "filing" },
+      "source": {
+        "citation": "26 U.S.C. 6501(a); 26 CFR 1.6001-1(e)",
+        "title": "Records supporting a return are kept as long as they may be material: at least the 3-year period of limitations on assessment, from the return's filing",
+        "url": "https://www.law.cornell.edu/uscode/text/26/6501"
+      },
+      "references": ["https://www.syntaqx.com/docs/building-blocks/data-retention#retention-schedules-by-record-type"],
+      "checked": "2026-12-10",
+      "note": "The period is 6 years for a substantial omission of income, and open-ended for a return never filed: a business that faces either keeps longer."
+    }
+  ]
+}
