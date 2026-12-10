@@ -51,8 +51,10 @@ type Log struct {
 	events   string
 	head     string
 	horizon  string
-	types    map[string]*Declaration
-	log      *slog.Logger
+	// emptyPartition is the schema's function that empties one of the ring's partitions (TRUNCATE).
+	emptyPartition string
+	types          map[string]*Declaration
+	log            *slog.Logger
 
 	wakeup chan struct{}
 	// moved is closed, and replaced, each time the relay moves events: what a waiting read waits on.
@@ -71,7 +73,7 @@ type Log struct {
 func NewLog(pool *pgxpool.Pool, schema string, types ...Declaration) *Log {
 	id := func(table string) string { return pgx.Identifier{schema, table}.Sanitize() }
 	l := &Log{pool: pool, schema: schema, outbox: id("event_outbox"), versions: id("event_subject_versions"),
-		events: id("events"), head: id("event_head"), horizon: id("event_horizon"), types: map[string]*Declaration{},
+		events: id("events"), head: id("event_head"), horizon: id("event_horizon"), emptyPartition: id("empty_event_partition"), types: map[string]*Declaration{},
 		log: slog.Default(), wakeup: make(chan struct{}, 1), moved: make(chan struct{}),
 		stopped: make(chan struct{})}
 	for _, t := range types {
@@ -280,7 +282,8 @@ func (l *Log) sweep(ctx context.Context, tx pgx.Tx, day int) error {
 		if newestDay >= oldest {
 			continue
 		}
-		if _, err := tx.Exec(ctx, `TRUNCATE `+part); err != nil {
+		// TRUNCATE, through the schema's function: the app role is granted nothing to empty a table with.
+		if _, err := tx.Exec(ctx, `SELECT `+l.emptyPartition+`($1)`, r); err != nil {
 			return fmt.Errorf("emptying %s past retention: %w", part, err)
 		}
 		horizon = max(horizon, newest)

@@ -10,7 +10,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/database"
 )
 
-// The seeded local client and its version (migrations/00002_local_client.sql), for grants to be to.
+// The seeded local client and its version (migrations/00001_baseline.sql), for grants to be to.
 var (
 	localClient  = uuid.MustParse("019b0a4e-0000-7000-8000-00000000a003")
 	localVersion = uuid.MustParse("019b0a4e-0000-7000-8000-00000000a002")

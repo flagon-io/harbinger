@@ -17,7 +17,7 @@ and why: [docs/engineering/connectors.md](../../docs/engineering/connectors.md).
 | Calendar notifications: channels, and the public endpoint   | [`notifications.go`](notifications.go)                                                                                       |
 | The providers: Google, Microsoft, and the test provider     | [`provider.go`](provider.go), [`google.go`](google.go), [`microsoft.go`](microsoft.go), [`testprovider.go`](testprovider.go) |
 | The fake provider both protocols are tested against         | [`fake`](fake/fake.go)                                                                                                       |
-| Tables, under forced row-level security                     | [`migrations`](migrations/20261210190400_connectors.sql)                                                                     |
+| Tables, under forced row-level security                     | [`migrations`](migrations/00001_baseline.sql)                                                                                |
 
 ## The API
 

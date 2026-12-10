@@ -90,10 +90,11 @@ ALTER TABLE event_outbox FORCE ROW LEVEL SECURITY;
 ALTER TABLE events ENABLE ROW LEVEL SECURITY;
 ALTER TABLE events FORCE ROW LEVEL SECURITY;
 
--- The partitions, each with its indexes, row-level security and the platform tables' policy; the app role may empty
--- them (TRUNCATE, by the relay's retention alone: internal/service's boundaries test), and nothing else.
+-- The partitions, each with its indexes, row-level security and the platform tables' policy. The relay's retention
+-- empties one with TRUNCATE through empty_event_partition, below: the app role is granted nothing (on Fly it's a
+-- Managed Postgres Writer, which no one may grant to).
 -- +goose StatementBegin
-DO $$
+DO $do$
 DECLARE
   rule text := format($rule$(CASE
     WHEN current_setting('app.worker', true) = %L THEN true
@@ -114,13 +115,29 @@ BEGIN
     EXECUTE format('ALTER TABLE %I.%I ENABLE ROW LEVEL SECURITY', current_schema(), part);
     EXECUTE format('ALTER TABLE %I.%I FORCE ROW LEVEL SECURITY', current_schema(), part);
     EXECUTE format('CREATE POLICY platform ON %I.%I USING %s WITH CHECK %s', current_schema(), part, rule, rule);
-    EXECUTE format('GRANT TRUNCATE ON %I.%I TO harbinger_app', current_schema(), part);
   END LOOP;
+  -- Runs as its owner, the migrations' role, so it may TRUNCATE; anyone may call it (a function's default), and it
+  -- refuses all but this schema's worker (database.AsWorker), and any partition but the ring's.
+  EXECUTE format($fn$
+    CREATE FUNCTION %1$I.empty_event_partition(ring integer) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog AS $body$
+    BEGIN
+      IF current_setting('app.worker', true) IS DISTINCT FROM %2$L THEN
+        RAISE EXCEPTION 'only the relay empties the log' USING ERRCODE = '42501';
+      END IF;
+      IF ring IS NULL OR ring < 0 OR ring > 31 THEN
+        RAISE EXCEPTION 'no partition %%s in the ring', ring USING ERRCODE = '22023';
+      END IF;
+      EXECUTE format('TRUNCATE %%I.%%I', %2$L, 'events_' || lpad(ring::text, 2, '0'));
+    END
+    $body$
+    $fn$, current_schema(), current_schema());
 END
-$$;
+$do$;
 -- +goose StatementEnd
 
 -- +goose Down
+DROP FUNCTION empty_event_partition(integer);
 DROP TABLE events;
 DROP TABLE event_outbox;
 DROP TABLE event_subject_versions;
