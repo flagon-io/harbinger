@@ -217,19 +217,25 @@ func (q *Queries) AddSeededComplimentary(ctx context.Context, complimentary *str
 }
 
 const addSeededWorkspace = `-- name: AddSeededWorkspace :exec
-INSERT INTO tenants.workspaces (id, slug, name) VALUES ($1, $2, $3)
+INSERT INTO tenants.workspaces (id, slug, name, sample_data) VALUES ($1, $2, $3, $4)
 ON CONFLICT (id) DO NOTHING
 `
 
 type AddSeededWorkspaceParams struct {
-	ID   uuid.UUID
-	Slug string
-	Name string
+	ID         uuid.UUID
+	Slug       string
+	Name       string
+	SampleData bool
 }
 
 // A seeded workspace, by its fixed ID, unless it's there already: in its own tenant (database.InTenant).
 func (q *Queries) AddSeededWorkspace(ctx context.Context, arg AddSeededWorkspaceParams) error {
-	_, err := q.db.Exec(ctx, addSeededWorkspace, arg.ID, arg.Slug, arg.Name)
+	_, err := q.db.Exec(ctx, addSeededWorkspace,
+		arg.ID,
+		arg.Slug,
+		arg.Name,
+		arg.SampleData,
+	)
 	return err
 }
 
@@ -638,7 +644,7 @@ func (q *Queries) CreateTeam(ctx context.Context, arg CreateTeamParams) (Tenants
 
 const createWorkspace = `-- name: CreateWorkspace :one
 INSERT INTO tenants.workspaces (id, slug, name, plan, plan_status) VALUES ($1, $2, $3, $4, $5)
-RETURNING id, slug, name, created_at, plan, plan_status, complimentary, sso_required, max_token_lifetime
+RETURNING id, slug, name, created_at, plan, plan_status, complimentary, sso_required, max_token_lifetime, sample_data
 `
 
 type CreateWorkspaceParams struct {
@@ -669,12 +675,13 @@ func (q *Queries) CreateWorkspace(ctx context.Context, arg CreateWorkspaceParams
 		&i.Complimentary,
 		&i.SsoRequired,
 		&i.MaxTokenLifetime,
+		&i.SampleData,
 	)
 	return i, err
 }
 
 const currentWorkspace = `-- name: CurrentWorkspace :one
-SELECT id, slug, name, created_at, plan, plan_status, complimentary, sso_required, max_token_lifetime FROM tenants.workspaces WHERE id = tenants.current_tenant()
+SELECT id, slug, name, created_at, plan, plan_status, complimentary, sso_required, max_token_lifetime, sample_data FROM tenants.workspaces WHERE id = tenants.current_tenant()
 `
 
 // The transaction's workspace.
@@ -691,6 +698,7 @@ func (q *Queries) CurrentWorkspace(ctx context.Context) (TenantsWorkspace, error
 		&i.Complimentary,
 		&i.SsoRequired,
 		&i.MaxTokenLifetime,
+		&i.SampleData,
 	)
 	return i, err
 }
@@ -2224,7 +2232,7 @@ func (q *Queries) MemberIDs(ctx context.Context) ([]uuid.UUID, error) {
 
 const memberWorkspace = `-- name: MemberWorkspace :one
 SELECT w.id, w.slug, w.name, w.created_at, m.role, w.plan, w.plan_status, w.complimentary, w.sso_required,
-       w.max_token_lifetime
+       w.max_token_lifetime, w.sample_data
 FROM tenants.workspaces w
 JOIN tenants.memberships m ON m.tenant_id = w.id
 WHERE w.id = $1 AND m.user_id = $2
@@ -2246,6 +2254,7 @@ type MemberWorkspaceRow struct {
 	Complimentary    *string
 	SsoRequired      bool
 	MaxTokenLifetime pgtype.Interval
+	SampleData       bool
 }
 
 // One workspace, by its ID, with the person's role in it: no row if there's no such workspace or they aren't in it.
@@ -2263,13 +2272,14 @@ func (q *Queries) MemberWorkspace(ctx context.Context, arg MemberWorkspaceParams
 		&i.Complimentary,
 		&i.SsoRequired,
 		&i.MaxTokenLifetime,
+		&i.SampleData,
 	)
 	return i, err
 }
 
 const memberWorkspaces = `-- name: MemberWorkspaces :many
 SELECT w.id, w.slug, w.name, w.created_at, m.role, lower(w.name)::text AS sort_name, w.plan, w.plan_status,
-       w.complimentary, w.sso_required, w.max_token_lifetime
+       w.complimentary, w.sso_required, w.max_token_lifetime, w.sample_data
 FROM tenants.workspaces w
 JOIN tenants.memberships m ON m.tenant_id = w.id
 WHERE m.user_id = $1
@@ -2305,6 +2315,7 @@ type MemberWorkspacesRow struct {
 	Complimentary    *string
 	SsoRequired      bool
 	MaxTokenLifetime pgtype.Interval
+	SampleData       bool
 }
 
 // The workspaces a person belongs to, with their role in each, by name: run as that person (database.AsUser). A page
@@ -2341,6 +2352,7 @@ func (q *Queries) MemberWorkspaces(ctx context.Context, arg MemberWorkspacesPara
 			&i.Complimentary,
 			&i.SsoRequired,
 			&i.MaxTokenLifetime,
+			&i.SampleData,
 		); err != nil {
 			return nil, err
 		}
@@ -2644,19 +2656,25 @@ func (q *Queries) PutSeededDomain(ctx context.Context, arg PutSeededDomainParams
 }
 
 const putSeededWorkspace = `-- name: PutSeededWorkspace :exec
-INSERT INTO tenants.workspaces (id, slug, name) VALUES ($1, $2, $3)
-ON CONFLICT (id) DO UPDATE SET slug = excluded.slug, name = excluded.name
+INSERT INTO tenants.workspaces (id, slug, name, sample_data) VALUES ($1, $2, $3, $4)
+ON CONFLICT (id) DO UPDATE SET slug = excluded.slug, name = excluded.name, sample_data = excluded.sample_data
 `
 
 type PutSeededWorkspaceParams struct {
-	ID   uuid.UUID
-	Slug string
-	Name string
+	ID         uuid.UUID
+	Slug       string
+	Name       string
+	SampleData bool
 }
 
 // A seeded workspace, by its fixed ID, as written: in its own tenant (database.InTenant).
 func (q *Queries) PutSeededWorkspace(ctx context.Context, arg PutSeededWorkspaceParams) error {
-	_, err := q.db.Exec(ctx, putSeededWorkspace, arg.ID, arg.Slug, arg.Name)
+	_, err := q.db.Exec(ctx, putSeededWorkspace,
+		arg.ID,
+		arg.Slug,
+		arg.Name,
+		arg.SampleData,
+	)
 	return err
 }
 
@@ -3170,7 +3188,7 @@ func (q *Queries) SSOSlugWorkspace(ctx context.Context, slug string) (uuid.UUID,
 const setComplimentary = `-- name: SetComplimentary :one
 UPDATE tenants.workspaces SET complimentary = $1
 WHERE id = tenants.current_tenant()
-RETURNING id, slug, name, created_at, plan, plan_status, complimentary, sso_required, max_token_lifetime
+RETURNING id, slug, name, created_at, plan, plan_status, complimentary, sso_required, max_token_lifetime, sample_data
 `
 
 // An operator's grant to the transaction's workspace, or none (null).
@@ -3187,6 +3205,7 @@ func (q *Queries) SetComplimentary(ctx context.Context, complimentary *string) (
 		&i.Complimentary,
 		&i.SsoRequired,
 		&i.MaxTokenLifetime,
+		&i.SampleData,
 	)
 	return i, err
 }
@@ -3310,7 +3329,7 @@ func (q *Queries) SetPendingSSOSettings(ctx context.Context, arg SetPendingSSOSe
 const setPlan = `-- name: SetPlan :one
 UPDATE tenants.workspaces SET plan = $1, plan_status = $2
 WHERE id = tenants.current_tenant()
-RETURNING id, slug, name, created_at, plan, plan_status, complimentary, sso_required, max_token_lifetime
+RETURNING id, slug, name, created_at, plan, plan_status, complimentary, sso_required, max_token_lifetime, sample_data
 `
 
 type SetPlanParams struct {
@@ -3332,6 +3351,7 @@ func (q *Queries) SetPlan(ctx context.Context, arg SetPlanParams) (TenantsWorksp
 		&i.Complimentary,
 		&i.SsoRequired,
 		&i.MaxTokenLifetime,
+		&i.SampleData,
 	)
 	return i, err
 }
@@ -4037,7 +4057,7 @@ func (q *Queries) UpdateTeam(ctx context.Context, arg UpdateTeamParams) (Tenants
 const updateWorkspace = `-- name: UpdateWorkspace :one
 UPDATE tenants.workspaces SET name = coalesce($1, name), slug = coalesce($2, slug)
 WHERE id = tenants.current_tenant()
-RETURNING id, slug, name, created_at, plan, plan_status, complimentary, sso_required, max_token_lifetime
+RETURNING id, slug, name, created_at, plan, plan_status, complimentary, sso_required, max_token_lifetime, sample_data
 `
 
 type UpdateWorkspaceParams struct {
@@ -4059,6 +4079,7 @@ func (q *Queries) UpdateWorkspace(ctx context.Context, arg UpdateWorkspaceParams
 		&i.Complimentary,
 		&i.SsoRequired,
 		&i.MaxTokenLifetime,
+		&i.SampleData,
 	)
 	return i, err
 }

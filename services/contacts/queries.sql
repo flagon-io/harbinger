@@ -5,7 +5,7 @@ INSERT INTO contacts.contacts (id, kind, name, title, organization_id, website, 
   updated_by)
 VALUES (@id, @kind, @name, sqlc.narg(title), sqlc.narg(organization_id), sqlc.narg(website), sqlc.narg(owner_id),
   @create_digest, sqlc.narg(created_by), sqlc.narg(created_by))
-ON CONFLICT (id) DO NOTHING
+ON CONFLICT (tenant_id, id) DO NOTHING
 RETURNING *;
 
 -- name: GetContact :one
@@ -81,3 +81,12 @@ VALUES (@contact_id, @position, @number, sqlc.narg(label));
 -- name: LookupContacts :many
 -- For other services, through the client: the contacts of these IDs, trashed ones too, which they say are gone.
 SELECT id, kind, name, deleted_at FROM contacts.contacts WHERE id = ANY(@ids::uuid[]);
+
+-- name: ExportContacts :many
+-- A page of the workspace's contacts for its export, organizations first, so an import makes each before the people
+-- in it: a page after the cursor's (kind, id).
+SELECT * FROM contacts.contacts
+WHERE deleted_at IS NULL
+  AND (sqlc.narg(after_kind)::text IS NULL OR (kind, id) > (sqlc.narg(after_kind)::text, sqlc.narg(after_id)::uuid))
+ORDER BY kind, id
+LIMIT @row_limit;
