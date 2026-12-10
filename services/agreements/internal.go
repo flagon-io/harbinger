@@ -50,7 +50,7 @@ func (s *Service) planningVisitsEndpoint(w http.ResponseWriter, r *http.Request)
 	}
 	out := agreementsclient.PlannableVisits{Visits: make([]agreementsclient.PlannableVisit, 0, len(rows))}
 	for _, v := range rows {
-		var a Address
+		var a AgreementAddress
 		_ = json.Unmarshal(v.Address, &a) // written by us, always an address
 		pv := agreementsclient.PlannableVisit{ID: typeid.VisitID(v.ID), AgreementID: typeid.AgreementID(v.AgreementID),
 			Local: v.ScheduledLocal.Format(recurrence.LocalLayout), Zone: v.Zone, At: v.ScheduledAt.UTC(),
