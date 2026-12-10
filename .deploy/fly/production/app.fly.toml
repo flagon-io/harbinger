@@ -39,10 +39,10 @@ kill_timeout = 15
   # is this line set to "false" (docs/engineering/deployment.md#launching).
   COMING_SOON = "true"
   # The origin lock (docs/engineering/deployment.md#the-edge): only requests through Cloudflare, which sends the
-  # environment's ORIGIN_SECRET (a secret) in ORIGIN_SECRET_HEADER, are served. report serves the rest too and logs
+  # environment's ORIGIN_SECRET (a secret) in ORIGIN_LOCK_HEADER, are served. report serves the rest too and logs
   # each with origin_lock; enforce refuses them, 403. The probes are let through either way.
   ORIGIN_LOCK = "enforce"
-  ORIGIN_SECRET_HEADER = "Harbinger-Origin-Secret"
+  ORIGIN_LOCK_HEADER = "Harbinger-Origin-Secret"
   # Where the client's address comes from, forwarded to the API with INTERNAL_TOKEN (a secret, the API's): the header
   # Cloudflare names the visitor in. The lock above refuses every request that didn't pass Cloudflare, and nothing but
   # Fly's proxy reaches a Machine, so every connection is trusted to set it.

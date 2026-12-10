@@ -23,7 +23,7 @@ until `ORIGIN_LOCK` is set, and the API and the app until `CLIENT_IP_HEADER` is 
 ## The settings
 
 Six settings say it: `CLIENT_IP_HEADER` and `TRUSTED_PROXIES` on the API and the app; `ORIGIN_LOCK`, `ORIGIN_SECRET`
-and `ORIGIN_SECRET_HEADER` on every process; and `INTERNAL_TOKEN` on the API, the app and the docs. The
+and `ORIGIN_LOCK_HEADER` on every process; and `INTERNAL_TOKEN` on the API, the app and the docs. The
 [settings reference](/get-started/self-hosting/settings) has each, with what it takes and what happens when it's
 wrong. Below is how they work together, and the setups they serve.
 
@@ -95,7 +95,7 @@ processes without passing nginx, turn the lock on: `proxy_set_header X-Origin-Se
 ```sh
 ORIGIN_LOCK=enforce                 # report first, while you check the logs
 ORIGIN_SECRET=<the secret>
-ORIGIN_SECRET_HEADER=X-Origin-Secret
+ORIGIN_LOCK_HEADER=X-Origin-Secret
 ```
 
 ## Behind a CDN
@@ -109,7 +109,7 @@ CLIENT_IP_HEADER=CF-Connecting-IP
 TRUSTED_PROXIES=0.0.0.0/0,::/0
 ORIGIN_LOCK=enforce
 ORIGIN_SECRET=<the secret>
-ORIGIN_SECRET_HEADER=X-Origin-Secret
+ORIGIN_LOCK_HEADER=X-Origin-Secret
 ```
 
 The CDN adds the secret to every request: with Cloudflare, a Transform Rule that sets the request header

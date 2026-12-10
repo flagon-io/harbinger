@@ -35,7 +35,7 @@ const (
 func lockedConfig(t *testing.T, mode config.OriginMode) config.Config {
 	t.Helper()
 	vars := map[string]string{"ORIGIN_LOCK": string(mode), "ORIGIN_SECRET": originSecret,
-		"ORIGIN_SECRET_HEADER": secretHeader, "CLIENT_IP_HEADER": "X-Real-IP", "TRUSTED_PROXIES": "0.0.0.0/0,::/0"}
+		"ORIGIN_LOCK_HEADER": secretHeader, "CLIENT_IP_HEADER": "X-Real-IP", "TRUSTED_PROXIES": "0.0.0.0/0,::/0"}
 	getenv := func(k string) string { return vars[k] }
 	origin, err := config.LoadOrigin(getenv, config.EnvProduction)
 	if err != nil {

@@ -35,7 +35,7 @@ x-api: &api
     SITE_PUBLIC_URL: ${SITE_PUBLIC_URL:?set SITE_PUBLIC_URL in .env, or none}
     DOCS_PUBLIC_URL: ${DOCS_PUBLIC_URL:?set DOCS_PUBLIC_URL in .env, or none}
     SUDO_PUBLIC_URL: ${SUDO_PUBLIC_URL:?set SUDO_PUBLIC_URL in .env, or none}
-    PASSKEY_RP_ID: ${PASSKEY_RP_ID:?set PASSKEY_RP_ID in .env}
+    WEBAUTHN_RP_ID: ${WEBAUTHN_RP_ID:?set WEBAUTHN_RP_ID in .env}
     SUDO_GATE: ${SUDO_GATE:?set SUDO_GATE in .env}
     SUDO_ALLOWED_NETWORKS: ${SUDO_ALLOWED_NETWORKS:-}
     SUDO_GATE_ISSUER: ${SUDO_GATE_ISSUER:-}
@@ -46,7 +46,7 @@ x-api: &api
     DATABASE_DIRECT_URL: postgres://harbinger_app:${HARBINGER_APP_PASSWORD}@postgres:5432/harbinger?sslmode=disable
     MAIL_FROM: ${MAIL_FROM:?set MAIL_FROM in .env}
     SMTP_URL: ${SMTP_URL:?set SMTP_URL in .env}
-    PWNED_PASSWORDS_URL: https://api.pwnedpasswords.com
+    BREACH_CHECK_URL: https://api.pwnedpasswords.com
     # The reverse proxy on this machine names each client in X-Forwarded-For. Its requests reach the API through
     # Docker's published port, which connects from the network's gateway: that address alone is trusted, so the
     # X-Forwarded-For entry believed is the one your proxy added, never one a client wrote. Never a whole range: a

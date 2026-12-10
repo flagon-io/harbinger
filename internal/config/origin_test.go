@@ -21,19 +21,19 @@ func TestLoadOriginFailsClosed(t *testing.T) {
 		{"production without ORIGIN_LOCK", EnvProduction, nil, "ORIGIN_LOCK"},
 		{"tests without ORIGIN_LOCK", EnvTest, nil, "ORIGIN_LOCK"},
 		{"an unknown mode", EnvStaging, map[string]string{"ORIGIN_LOCK": "on", "ORIGIN_SECRET": secret,
-			"ORIGIN_SECRET_HEADER": "X-Origin-Secret"}, "ORIGIN_LOCK"},
+			"ORIGIN_LOCK_HEADER": "X-Origin-Secret"}, "ORIGIN_LOCK"},
 		{"enforce without a secret", EnvStaging, map[string]string{"ORIGIN_LOCK": "enforce",
-			"ORIGIN_SECRET_HEADER": "X-Origin-Secret"}, "ORIGIN_SECRET"},
+			"ORIGIN_LOCK_HEADER": "X-Origin-Secret"}, "ORIGIN_SECRET"},
 		{"report without a secret", EnvStaging, map[string]string{"ORIGIN_LOCK": "report",
-			"ORIGIN_SECRET_HEADER": "X-Origin-Secret"}, "ORIGIN_SECRET"},
+			"ORIGIN_LOCK_HEADER": "X-Origin-Secret"}, "ORIGIN_SECRET"},
 		{"a secret under 32 characters", EnvStaging, map[string]string{"ORIGIN_LOCK": "enforce",
-			"ORIGIN_SECRET": secret[:31], "ORIGIN_SECRET_HEADER": "X-Origin-Secret"}, "ORIGIN_SECRET"},
+			"ORIGIN_SECRET": secret[:31], "ORIGIN_LOCK_HEADER": "X-Origin-Secret"}, "ORIGIN_SECRET"},
 		{"report, a secret too short too", EnvStaging, map[string]string{"ORIGIN_LOCK": "report",
-			"ORIGIN_SECRET": "s3cr3t-v4lue", "ORIGIN_SECRET_HEADER": "X-Origin-Secret"}, "ORIGIN_SECRET"},
+			"ORIGIN_SECRET": "s3cr3t-v4lue", "ORIGIN_LOCK_HEADER": "X-Origin-Secret"}, "ORIGIN_SECRET"},
 		{"enforce without the header", EnvStaging, map[string]string{"ORIGIN_LOCK": "enforce",
-			"ORIGIN_SECRET": secret}, "ORIGIN_SECRET_HEADER"},
+			"ORIGIN_SECRET": secret}, "ORIGIN_LOCK_HEADER"},
 		{"a header that isn't a name", EnvStaging, map[string]string{"ORIGIN_LOCK": "enforce",
-			"ORIGIN_SECRET": secret, "ORIGIN_SECRET_HEADER": "X Origin: Secret"}, "ORIGIN_SECRET_HEADER"},
+			"ORIGIN_SECRET": secret, "ORIGIN_LOCK_HEADER": "X Origin: Secret"}, "ORIGIN_LOCK_HEADER"},
 	} {
 		_, err := LoadOrigin(env(tc.vars), tc.env)
 		if err == nil || !strings.HasPrefix(err.Error(), tc.names+" ") {
@@ -49,7 +49,7 @@ func TestLoadOriginFailsClosed(t *testing.T) {
 func TestLoadOrigin(t *testing.T) {
 	t.Parallel()
 	locked := func(mode string) map[string]string {
-		return map[string]string{"ORIGIN_LOCK": mode, "ORIGIN_SECRET": secret, "ORIGIN_SECRET_HEADER": "x-origin-secret"}
+		return map[string]string{"ORIGIN_LOCK": mode, "ORIGIN_SECRET": secret, "ORIGIN_LOCK_HEADER": "x-origin-secret"}
 	}
 	for _, tc := range []struct {
 		name string

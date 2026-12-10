@@ -61,9 +61,9 @@ func TestServeFailsClosed(t *testing.T) {
 	env := map[string]string{"APP_ENV": "staging", "PORT": "8080", "PUBLIC_URL": "https://api.example.test",
 		"MCP_PUBLIC_URL": "https://mcp.example.test", "APP_PUBLIC_URL": "https://app.example.test",
 		"SITE_PUBLIC_URL": "none", "DOCS_PUBLIC_URL": "none", "SUDO_PUBLIC_URL": "none"}
-	for _, missing := range []string{"SERVICES", "CLIENT_IP_HEADER", "PASSKEY_RP_ID", "SUDO_GATE", "ORIGIN_LOCK",
+	for _, missing := range []string{"SERVICES", "CLIENT_IP_HEADER", "WEBAUTHN_RP_ID", "SUDO_GATE", "ORIGIN_LOCK",
 		"ENCRYPTION_KEY", "BILLING_PROVIDER", "AI_PROVIDER", "ROUTING_TRAVEL_URL", "MAIL_FROM", "RESEND_API_KEY",
-		"PWNED_PASSWORDS_URL", "POSTHOG_KEY", "DATABASE_DIRECT_URL", "DATABASE_URL"} {
+		"BREACH_CHECK_URL", "POSTHOG_KEY", "DATABASE_DIRECT_URL", "DATABASE_URL"} {
 		err := serve(t.Context(), func(k string) string { return env[k] }, nil, keepDefault)
 		if err == nil || !strings.Contains(err.Error(), missing) {
 			t.Errorf("serve without %s: %v, want it named", missing, err)
@@ -74,7 +74,7 @@ func TestServeFailsClosed(t *testing.T) {
 			env[missing] = "all"
 		case "CLIENT_IP_HEADER", "SUDO_GATE":
 			env[missing] = "none"
-		case "PASSKEY_RP_ID":
+		case "WEBAUTHN_RP_ID":
 			env[missing] = "example.test"
 		case "POSTHOG_KEY", "ORIGIN_LOCK":
 			env[missing] = "off"
@@ -85,7 +85,7 @@ func TestServeFailsClosed(t *testing.T) {
 		case "DATABASE_DIRECT_URL":
 			env[missing] = testDirectURL
 		}
-		if missing == "PWNED_PASSWORDS_URL" {
+		if missing == "BREACH_CHECK_URL" {
 			env[missing] = "https://pwned.example.test"
 		}
 		if missing == "MAIL_FROM" {
@@ -101,7 +101,7 @@ func TestServeChecksStorageWhenConfigured(t *testing.T) {
 	env := map[string]string{"APP_ENV": "staging", "PORT": "8080", "PUBLIC_URL": "https://api.example.test",
 		"MCP_PUBLIC_URL": "https://mcp.example.test", "APP_PUBLIC_URL": "https://app.example.test",
 		"SITE_PUBLIC_URL": "none", "DOCS_PUBLIC_URL": "none", "SUDO_PUBLIC_URL": "none",
-		"PASSKEY_RP_ID": "example.test", "SUDO_GATE": "none", "MAIL_FROM": "hello@example.test", "RESEND_API_KEY": "set", "PWNED_PASSWORDS_URL": "https://pwned.example.test",
+		"WEBAUTHN_RP_ID": "example.test", "SUDO_GATE": "none", "MAIL_FROM": "hello@example.test", "RESEND_API_KEY": "set", "BREACH_CHECK_URL": "https://pwned.example.test",
 		"POSTHOG_KEY": "off", "ORIGIN_LOCK": "off", "CLIENT_IP_HEADER": "none", "BILLING_PROVIDER": "none", "AI_PROVIDER": "none", "ROUTING_TRAVEL_URL": "none", "ENCRYPTION_KEY": testEncryptionKey,
 		"SERVICES": "all", "DATABASE_DIRECT_URL": testDirectURL}
 	if err := serve(t.Context(), func(k string) string { return env[k] }, nil, keepDefault); err == nil ||
@@ -122,11 +122,11 @@ func TestServeRefusesABadPwnedPasswordsURL(t *testing.T) {
 		env := map[string]string{"APP_ENV": "staging", "PORT": "8080", "PUBLIC_URL": "https://api.example.test",
 			"MCP_PUBLIC_URL": "https://mcp.example.test", "APP_PUBLIC_URL": "https://app.example.test",
 			"SITE_PUBLIC_URL": "none", "DOCS_PUBLIC_URL": "none", "SUDO_PUBLIC_URL": "none",
-			"PASSKEY_RP_ID": "example.test", "SUDO_GATE": "none", "MAIL_FROM": "hello@example.test", "RESEND_API_KEY": "set", "PWNED_PASSWORDS_URL": bad,
+			"WEBAUTHN_RP_ID": "example.test", "SUDO_GATE": "none", "MAIL_FROM": "hello@example.test", "RESEND_API_KEY": "set", "BREACH_CHECK_URL": bad,
 			"ORIGIN_LOCK": "off", "CLIENT_IP_HEADER": "none", "BILLING_PROVIDER": "none", "AI_PROVIDER": "none", "ROUTING_TRAVEL_URL": "none", "ENCRYPTION_KEY": testEncryptionKey, "SERVICES": "all"}
 		err := serve(t.Context(), func(k string) string { return env[k] }, nil, keepDefault)
-		if err == nil || !strings.Contains(err.Error(), "PWNED_PASSWORDS_URL") {
-			t.Errorf("serve with PWNED_PASSWORDS_URL %q: %v, want it named", bad, err)
+		if err == nil || !strings.Contains(err.Error(), "BREACH_CHECK_URL") {
+			t.Errorf("serve with BREACH_CHECK_URL %q: %v, want it named", bad, err)
 		}
 	}
 }

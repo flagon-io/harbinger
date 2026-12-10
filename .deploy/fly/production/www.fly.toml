@@ -25,10 +25,10 @@ kill_timeout = 15
   # is this line set to "false" (docs/engineering/deployment.md#launching).
   COMING_SOON = "true"
   # The origin lock (docs/engineering/deployment.md#the-edge): only requests through Cloudflare, which sends the
-  # environment's ORIGIN_SECRET (a secret) in ORIGIN_SECRET_HEADER, are served. report serves the rest too and logs
+  # environment's ORIGIN_SECRET (a secret) in ORIGIN_LOCK_HEADER, are served. report serves the rest too and logs
   # each with origin_lock; enforce refuses them, 403. The probes are let through either way.
   ORIGIN_LOCK = "enforce"
-  ORIGIN_SECRET_HEADER = "Harbinger-Origin-Secret"
+  ORIGIN_LOCK_HEADER = "Harbinger-Origin-Secret"
   # Where error tracking and analytics go: PostHog's US cloud, with the project's key in POSTHOG_KEY, a secret
   # (docs/engineering/observability.md).
   POSTHOG_HOST = "https://us.i.posthog.com"

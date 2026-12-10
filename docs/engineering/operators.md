@@ -160,14 +160,14 @@ Checked at boot, as every web app's are; anything missing or unknown stops it:
 | -------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
 | `APP_ENV`                                                      | As everywhere.                                                                                                    |
 | `API_ORIGIN`                                                   | The API, on the private network where there is one.                                                               |
-| `SUDO_PUBLIC_URL`                                              | Its own address, `https://sudo.<domain>`, under `PASSKEY_RP_ID`: the cookie's host. Never `none` here.            |
+| `SUDO_PUBLIC_URL`                                              | Its own address, `https://sudo.<domain>`, under `WEBAUTHN_RP_ID`: the cookie's host. Never `none` here.           |
 | `APP_PUBLIC_URL`                                               | The app, where someone without a key is sent to add one (its settings' Security).                                 |
 | `SUDO_GATE`                                                    | `none`, `networks` or `proxy` ([the gate](#the-gate)). Required outside local.                                    |
 | `SUDO_ALLOWED_NETWORKS`                                        | With `networks`: the networks allowed, as CIDRs. Required with it, and refused when any doesn't parse.            |
 | `SUDO_GATE_ISSUER`, `SUDO_GATE_AUDIENCE`, `SUDO_GATE_KEYS_URL` | With `proxy`: whose signed assertion to believe, for which application, and where its keys are.                   |
 | `SUDO_GATE_HEADER`                                             | With `proxy`: the header the proxy puts its assertion in. The console passes it on as `Harbinger-Gate-Assertion`. |
 | `CLIENT_IP_HEADER`, `TRUSTED_PROXIES`                          | Where the client's address comes from, as the app's: what `networks` checks, and what it forwards to the API.     |
-| `ORIGIN_LOCK`, `ORIGIN_SECRET`, `ORIGIN_SECRET_HEADER`         | The origin lock, as every web app's.                                                                              |
+| `ORIGIN_LOCK`, `ORIGIN_SECRET`, `ORIGIN_LOCK_HEADER`           | The origin lock, as every web app's.                                                                              |
 | `INTERNAL_TOKEN`                                               | The token its calls carry the operator's address to the API with, as the app's. A secret.                         |
 
 The API takes `SUDO_PUBLIC_URL` and `SUDO_GATE` too (`none` where the install runs no console), and checks the gate
@@ -198,7 +198,7 @@ the console's: 403, saying the console isn't open here, or 503 while the keys ca
 The console has its own sign-in, and its own session, apart from the product's:
 
 1. The operator signs in with a **passkey or a security key** (WebAuthn, user verification required), made for the
-   install's domain (`PASSKEY_RP_ID`, such as `useharbinger.com`) as the relying party, which the app and `sudo.` are
+   install's domain (`WEBAUTHN_RP_ID`, such as `useharbinger.com`) as the relying party, which the app and `sudo.` are
    both under: the key a person adds in the app's account settings is the one they sign in to the console with. A
    password, an emailed code or a one-time code from an app never signs in here: each can be phished, and the console
    is the most valuable thing to phish. An operator without a key is told to add one in their account settings.
