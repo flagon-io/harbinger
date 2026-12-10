@@ -30,20 +30,20 @@ func (s *Service) workspaceEvent(ctx context.Context, tx pgx.Tx, t events.Type[t
 
 func (s *Service) memberAdded(ctx context.Context, tx pgx.Tx, user uuid.UUID, role, via string) error {
 	_, err := tenantsclient.WorkspaceMemberAdded.Record(ctx, tx, s.events, typeid.UserID(user),
-		tenantsclient.MemberAdded{Member: tenantsclient.Member{User: typeid.UserID(user), Role: role}, Via: via})
+		tenantsclient.MemberAdded{User: typeid.UserID(user), Role: role, Via: via})
 	return err
 }
 
 func (s *Service) memberRoleChanged(ctx context.Context, tx pgx.Tx, user uuid.UUID, role, previous string) error {
 	_, err := tenantsclient.WorkspaceMemberRoleChanged.Record(ctx, tx, s.events, typeid.UserID(user),
-		tenantsclient.MemberRoleChanged{Member: tenantsclient.Member{User: typeid.UserID(user), Role: role},
+		tenantsclient.MemberRoleChanged{User: typeid.UserID(user), Role: role,
 			PreviousRole: previous})
 	return err
 }
 
 func (s *Service) memberRemoved(ctx context.Context, tx pgx.Tx, user uuid.UUID, role, reason string) error {
 	_, err := tenantsclient.WorkspaceMemberRemoved.Record(ctx, tx, s.events, typeid.UserID(user),
-		tenantsclient.MemberRemoved{Member: tenantsclient.Member{User: typeid.UserID(user), Role: role},
+		tenantsclient.MemberRemoved{User: typeid.UserID(user), Role: role,
 			Reason: reason})
 	return err
 }
