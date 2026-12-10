@@ -13,7 +13,7 @@ import {
 } from "lucide-react";
 
 import { type NavGroup, type NavItem, workspacePages } from "@/lib/nav";
-import { SALES_APP } from "@/lib/sales";
+import { SALES_APP } from "@/lib/sales-app";
 
 // What every workspace's sidebar lists: the core's, which every business has, in the platform's own words: the
 // workspace's own page and the way to add apps (the marketplace), then its people. Apps add groups of their own, in

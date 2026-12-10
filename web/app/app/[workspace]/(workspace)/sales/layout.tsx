@@ -4,7 +4,7 @@ import { Toaster } from "@harbinger/ui/components/ui/toast";
 
 import { availableApps, workspaceBySlug } from "@/lib/api";
 import { installedSlugs } from "@/lib/apps";
-import { SALES_APP } from "@/lib/sales";
+import { SALES_APP } from "@/lib/sales-app";
 
 // Sales: the pipeline's board, as wide as the page, so its stages sit side by side, and the deals' pages; with toasts
 // for what a change did, mounted here once. Sales is the Pipeline app, which a workspace installs: in one without it,

@@ -165,9 +165,6 @@ export function dealCount(n: number): string {
 
 const CATEGORY_LABEL: Record<StageCategory, string> = { open: "Open", won: "Won", lost: "Lost" };
 
-/** The app a workspace installs for Sales: its pages and its sidebar's group are there only when it has. */
-export const SALES_APP = "pipeline";
-
 /** Where a stage leaves a deal, in a word. */
 export function categoryLabel(category: string): string {
   return Object.hasOwn(CATEGORY_LABEL, category) ? CATEGORY_LABEL[category as StageCategory] : category;

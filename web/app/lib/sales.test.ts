@@ -3,7 +3,6 @@ import { test } from "node:test";
 
 import {
   DEFAULT_STAGES,
-  SALES_APP,
   type Deal,
   type Pipeline,
   amountInput,
@@ -17,6 +16,7 @@ import {
   stageLabel,
   totals,
 } from "./sales.ts";
+import { SALES_APP } from "./sales-app.ts";
 
 const pipeline: Pipeline = {
   id: "pipeline_1",
