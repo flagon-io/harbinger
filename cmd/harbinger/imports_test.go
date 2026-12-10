@@ -1,8 +1,10 @@
 package main
 
 import (
+	"archive/zip"
 	"bytes"
 	"encoding/json/v2"
+	"io"
 	"net/http"
 	"strconv"
 	"strings"
@@ -285,6 +287,49 @@ func TestWorkspaceImport(t *testing.T) {
 	}
 }
 
+// rezip is archive with the file named changed by change, every other file as it was: an archive changed after its
+// export, as a valid zip, whatever its files' compression.
+func rezip(t *testing.T, archive []byte, name string, change func([]byte) []byte) []byte {
+	t.Helper()
+	r, err := zip.NewReader(bytes.NewReader(archive), int64(len(archive)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	w := zip.NewWriter(&out)
+	changed := false
+	for _, f := range r.File {
+		rc, err := f.Open()
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, err := io.ReadAll(rc)
+		rc.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if f.Name == name {
+			after := change(b)
+			changed = !bytes.Equal(after, b)
+			b = after
+		}
+		fw, err := w.Create(f.Name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := fw.Write(b); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if !changed {
+		t.Fatalf("%s wasn't changed", name)
+	}
+	return out.Bytes()
+}
+
 // An archive that isn't one, or was changed after its export, fails its check, saying why, and writes nothing.
 func TestWorkspaceImportRefusesBrokenArchives(t *testing.T) {
 	t.Parallel()
@@ -297,7 +342,9 @@ func TestWorkspaceImportRefusesBrokenArchives(t *testing.T) {
 	alice := ps["Alice"].Token
 	a.newTeam(alice, acme, `{"name":"Design"}`)
 	archive := a.exportArchive(alice, acme)
-	tampered := bytes.Replace(archive, []byte(`"Design"`), []byte(`"Desigx"`), 1)
+	tampered := rezip(t, archive, "tenants/teams.jsonl", func(b []byte) []byte {
+		return bytes.Replace(b, []byte(`"Design"`), []byte(`"Desigx"`), 1)
+	})
 	for name, body := range map[string][]byte{"not a zip": []byte("hello"), "tampered": tampered} {
 		i := a.startImport(alice, initech, body)
 		i = a.importStep(alice, initech, i, "checks")
