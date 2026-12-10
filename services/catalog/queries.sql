@@ -6,10 +6,10 @@
 -- A caller may name the item's ID (made on a device offline); one already taken writes nothing, and no row comes
 -- back.
 INSERT INTO catalog.items (id, kind, name, description, unit_price_amount, unit_price_currency, unit, tax_behavior,
-  tax_code, duration, active, change_seq, created_by, updated_by)
+  tax_code, duration, active, created_by, updated_by)
 VALUES (coalesce(sqlc.narg(id)::uuid, uuidv7()), @kind, @name, @description,
   CAST(sqlc.arg(unit_price_amount)::text AS numeric), @unit_price_currency, @unit, @tax_behavior, @tax_code,
-  sqlc.narg(duration), @active, @change_seq, sqlc.narg(created_by), sqlc.narg(created_by))
+  sqlc.narg(duration), @active, sqlc.narg(created_by), sqlc.narg(created_by))
 ON CONFLICT ON CONSTRAINT items_pkey DO NOTHING
 RETURNING id, kind, name, description, unit_price_amount::text AS unit_price_amount,
   unit_price_currency::text AS unit_price_currency, unit, tax_behavior, tax_code, duration, active, version,
@@ -63,7 +63,7 @@ SET kind = coalesce(sqlc.narg(kind), kind),
     active = coalesce(sqlc.narg(active), active),
     updated_by = sqlc.narg(updated_by),
     version = version + 1,
-    change_seq = @change_seq,
+    change_xid = pg_current_xact_id(),
     updated_at = now()
 WHERE id = @id AND deleted_at IS NULL
 RETURNING id, kind, name, description, unit_price_amount::text AS unit_price_amount,
@@ -73,16 +73,18 @@ RETURNING id, kind, name, description, unit_price_amount::text AS unit_price_amo
 -- name: DeleteItem :execrows
 -- Leaves a tombstone: the row stays, deleted, for the changes feed to report.
 UPDATE catalog.items
-SET deleted_at = now(), version = version + 1, change_seq = @change_seq, updated_by = sqlc.narg(updated_by),
+SET deleted_at = now(), version = version + 1, change_xid = pg_current_xact_id(), updated_by = sqlc.narg(updated_by),
     updated_at = now()
 WHERE id = @id AND deleted_at IS NULL;
 
 -- name: ItemChanges :many
--- Every item changed after the cursor's change, deleted ones included, in the order the changes committed.
+-- Every item written since the cursor, deleted ones too, in the order of the transactions that wrote them, and only
+-- those older than every transaction still running, so nothing can commit behind the cursor.
 SELECT id, kind, name, description, unit_price_amount::text AS unit_price_amount,
   unit_price_currency::text AS unit_price_currency, unit, tax_behavior, tax_code, duration, active, version,
-  created_at, updated_at, change_seq, deleted_at
+  created_at, updated_at, change_xid, deleted_at
 FROM catalog.items
-WHERE change_seq > @after
-ORDER BY change_seq
+WHERE change_xid < pg_snapshot_xmin(pg_current_snapshot())
+  AND (sqlc.narg(after_xid)::xid8 IS NULL OR (change_xid, id) > (sqlc.narg(after_xid)::xid8, sqlc.narg(after_id)::uuid))
+ORDER BY change_xid, id
 LIMIT @row_limit;

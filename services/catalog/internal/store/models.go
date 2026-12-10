@@ -35,8 +35,8 @@ type CatalogItem struct {
 	TaxCode           string
 	Duration          *int64
 	Active            bool
-	Version           int64
-	ChangeSeq         int64
+	Version           int32
+	ChangeXid         pgtype.Uint64
 	DeletedAt         *time.Time
 	CreatedBy         *uuid.UUID
 	UpdatedBy         *uuid.UUID

@@ -4,13 +4,12 @@ What a workspace sells: the services it performs and the products it supplies, e
 foundation app, always present: jobs, quotes and invoices price their lines from it, and copy the price they used, so
 changing an item never changes what already priced it. Hosted by the API (`cmd/harbinger`).
 
-| What                                     | Where                                                                            |
-| ---------------------------------------- | -------------------------------------------------------------------------------- |
-| The service, its operations              | [`catalog.go`](catalog.go)                                                       |
-| Lookups for other services               | [`internal.go`](internal.go), called through [`client`](client/client.go)        |
-| Items, under forced row-level security   | [`migrations/00001_items.sql`](migrations/00001_items.sql)                       |
-| Idempotency keys                         | [`migrations/00002_idempotency_keys.sql`](migrations/00002_idempotency_keys.sql) |
-| The changes feed's counter (a component) | [`internal/changes`](../../internal/changes/changes.go)                          |
+| What                                   | Where                                                                            |
+| -------------------------------------- | -------------------------------------------------------------------------------- |
+| The service, its operations            | [`catalog.go`](catalog.go)                                                       |
+| Lookups for other services             | [`internal.go`](internal.go), called through [`client`](client/client.go)        |
+| Items, under forced row-level security | [`migrations/00001_items.sql`](migrations/00001_items.sql)                       |
+| Idempotency keys                       | [`migrations/00002_idempotency_keys.sql`](migrations/00002_idempotency_keys.sql) |
 
 ## The API
 
@@ -37,8 +36,8 @@ Every write is safe to make offline and to retry:
 - Every item has a `version`, one more with each change; `PATCH` and `DELETE` take `If-Match` with it, and a stale one
   is 412.
 - A delete is soft: the item leaves the catalog, the feed reports its tombstone (`deleted_at` set), and a delete repeated is 204.
-- The feed's cursor is the workspace's change counter for `catalog.item`, taken in the write's transaction, so it's
-  dense and in commit order.
+- The feed is ordered by the transaction that last wrote each item, and reads only those older than every one still
+  running, so nothing commits behind a cursor. An item's `ETag` is its version.
 
 ## For other services
 

@@ -25,7 +25,7 @@ type api struct {
 func newAPI(t *testing.T) *api {
 	t.Helper()
 	svc := catalog.New(nil)
-	pool := databasetest.Open(t, append(svc.Components(), migrate.Source{Schema: svc.Name(), FS: svc.Migrations()})...)
+	pool := databasetest.Open(t, migrate.Source{Schema: svc.Name(), FS: svc.Migrations()})
 	mux := http.NewServeMux()
 	catalog.New(pool).Register(httpapi.New(mux, "", config.Sites{}))
 	return &api{t: t, mux: mux}
@@ -198,6 +198,9 @@ func TestItemsOffline(t *testing.T) {
 	}
 
 	path := "/catalog-items/" + id.String()
+	if etag := a.do(tenant, http.MethodGet, path, "").Header().Get("ETag"); etag != `"1"` {
+		t.Errorf("the item's ETag: %q, want its version", etag)
+	}
 	if rec := a.do(tenant, http.MethodPatch, path, `{"name":"Smart thermostat"}`, "If-Match", `"1"`); rec.Code != http.StatusOK {
 		t.Fatalf("PATCH at the current version: %d %s", rec.Code, rec.Body)
 	}

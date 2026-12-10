@@ -6,7 +6,6 @@ import (
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
-	"maps"
 	"net/url"
 	"strconv"
 
@@ -85,33 +84,19 @@ func Paginate[T any](ctx context.Context, p Page, rows []T, key func(T) any) ([]
 		return rows, "", nil
 	}
 	rows = rows[:p.Limit]
-	link, err := NextLink(ctx, p, key(rows[len(rows)-1]))
+	info, _ := ctx.Value(requestKey{}).(requestInfo)
+	k, err := json.Marshal(key(rows[len(rows)-1]))
 	if err != nil {
 		return nil, "", err
 	}
-	return rows, link, nil
-}
-
-// NextLink is the Link header naming the page that starts after key, which the next page's After reads back. A list
-// has it from Paginate; a feed, which has no last page, calls it for every page, so an empty page still says where to
-// ask next time.
-func NextLink(ctx context.Context, p Page, key any) (string, error) {
-	info, _ := ctx.Value(requestKey{}).(requestInfo)
-	k, err := json.Marshal(key)
-	if err != nil {
-		return "", err
-	}
 	c, err := json.Marshal(cursor{Key: k, Operation: info.operation, Filters: info.filters})
 	if err != nil {
-		return "", err
+		return nil, "", err
 	}
-	q := maps.Clone(info.query)
-	if q == nil {
-		q = url.Values{}
-	}
+	q := info.query
 	q.Set("cursor", base64.RawURLEncoding.EncodeToString(c))
 	q.Set("limit", strconv.Itoa(p.Limit))
-	return "<" + info.publicURL + info.path + "?" + q.Encode() + `>; rel="next"`, nil
+	return rows, "<" + info.publicURL + info.path + "?" + q.Encode() + `>; rel="next"`, nil
 }
 
 type requestKey struct{}

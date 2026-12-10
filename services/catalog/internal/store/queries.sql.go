@@ -9,16 +9,17 @@ import (
 	"context"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgtype"
 	"uuid"
 )
 
 const createItem = `-- name: CreateItem :one
 
 INSERT INTO catalog.items (id, kind, name, description, unit_price_amount, unit_price_currency, unit, tax_behavior,
-  tax_code, duration, active, change_seq, created_by, updated_by)
+  tax_code, duration, active, created_by, updated_by)
 VALUES (coalesce($1::uuid, uuidv7()), $2, $3, $4,
   CAST($5::text AS numeric), $6, $7, $8, $9,
-  $10, $11, $12, $13, $13)
+  $10, $11, $12, $12)
 ON CONFLICT ON CONSTRAINT items_pkey DO NOTHING
 RETURNING id, kind, name, description, unit_price_amount::text AS unit_price_amount,
   unit_price_currency::text AS unit_price_currency, unit, tax_behavior, tax_code, duration, active, version,
@@ -37,7 +38,6 @@ type CreateItemParams struct {
 	TaxCode           string
 	Duration          *int64
 	Active            bool
-	ChangeSeq         int64
 	CreatedBy         *uuid.UUID
 }
 
@@ -53,7 +53,7 @@ type CreateItemRow struct {
 	TaxCode           string
 	Duration          *int64
 	Active            bool
-	Version           int64
+	Version           int32
 	CreatedAt         time.Time
 	UpdatedAt         time.Time
 }
@@ -76,7 +76,6 @@ func (q *Queries) CreateItem(ctx context.Context, arg CreateItemParams) (CreateI
 		arg.TaxCode,
 		arg.Duration,
 		arg.Active,
-		arg.ChangeSeq,
 		arg.CreatedBy,
 	)
 	var i CreateItemRow
@@ -101,20 +100,19 @@ func (q *Queries) CreateItem(ctx context.Context, arg CreateItemParams) (CreateI
 
 const deleteItem = `-- name: DeleteItem :execrows
 UPDATE catalog.items
-SET deleted_at = now(), version = version + 1, change_seq = $1, updated_by = $2,
+SET deleted_at = now(), version = version + 1, change_xid = pg_current_xact_id(), updated_by = $1,
     updated_at = now()
-WHERE id = $3 AND deleted_at IS NULL
+WHERE id = $2 AND deleted_at IS NULL
 `
 
 type DeleteItemParams struct {
-	ChangeSeq int64
 	UpdatedBy *uuid.UUID
 	ID        uuid.UUID
 }
 
 // Leaves a tombstone: the row stays, deleted, for the changes feed to report.
 func (q *Queries) DeleteItem(ctx context.Context, arg DeleteItemParams) (int64, error) {
-	result, err := q.db.Exec(ctx, deleteItem, arg.ChangeSeq, arg.UpdatedBy, arg.ID)
+	result, err := q.db.Exec(ctx, deleteItem, arg.UpdatedBy, arg.ID)
 	if err != nil {
 		return 0, err
 	}
@@ -140,7 +138,7 @@ type GetItemRow struct {
 	TaxCode           string
 	Duration          *int64
 	Active            bool
-	Version           int64
+	Version           int32
 	CreatedAt         time.Time
 	UpdatedAt         time.Time
 }
@@ -186,7 +184,7 @@ type GetItemsRow struct {
 	TaxCode           string
 	Duration          *int64
 	Active            bool
-	Version           int64
+	Version           int32
 	CreatedAt         time.Time
 	UpdatedAt         time.Time
 }
@@ -229,15 +227,17 @@ func (q *Queries) GetItems(ctx context.Context, ids []uuid.UUID) ([]GetItemsRow,
 const itemChanges = `-- name: ItemChanges :many
 SELECT id, kind, name, description, unit_price_amount::text AS unit_price_amount,
   unit_price_currency::text AS unit_price_currency, unit, tax_behavior, tax_code, duration, active, version,
-  created_at, updated_at, change_seq, deleted_at
+  created_at, updated_at, change_xid, deleted_at
 FROM catalog.items
-WHERE change_seq > $1
-ORDER BY change_seq
-LIMIT $2
+WHERE change_xid < pg_snapshot_xmin(pg_current_snapshot())
+  AND ($1::xid8 IS NULL OR (change_xid, id) > ($1::xid8, $2::uuid))
+ORDER BY change_xid, id
+LIMIT $3
 `
 
 type ItemChangesParams struct {
-	After    int64
+	AfterXid pgtype.Uint64
+	AfterID  *uuid.UUID
 	RowLimit int32
 }
 
@@ -253,16 +253,17 @@ type ItemChangesRow struct {
 	TaxCode           string
 	Duration          *int64
 	Active            bool
-	Version           int64
+	Version           int32
 	CreatedAt         time.Time
 	UpdatedAt         time.Time
-	ChangeSeq         int64
+	ChangeXid         pgtype.Uint64
 	DeletedAt         *time.Time
 }
 
-// Every item changed after the cursor's change, deleted ones included, in the order the changes committed.
+// Every item written since the cursor, deleted ones too, in the order of the transactions that wrote them, and only
+// those older than every transaction still running, so nothing can commit behind the cursor.
 func (q *Queries) ItemChanges(ctx context.Context, arg ItemChangesParams) ([]ItemChangesRow, error) {
-	rows, err := q.db.Query(ctx, itemChanges, arg.After, arg.RowLimit)
+	rows, err := q.db.Query(ctx, itemChanges, arg.AfterXid, arg.AfterID, arg.RowLimit)
 	if err != nil {
 		return nil, err
 	}
@@ -285,7 +286,7 @@ func (q *Queries) ItemChanges(ctx context.Context, arg ItemChangesParams) ([]Ite
 			&i.Version,
 			&i.CreatedAt,
 			&i.UpdatedAt,
-			&i.ChangeSeq,
+			&i.ChangeXid,
 			&i.DeletedAt,
 		); err != nil {
 			return nil, err
@@ -334,7 +335,7 @@ type ListItemsRow struct {
 	TaxCode           string
 	Duration          *int64
 	Active            bool
-	Version           int64
+	Version           int32
 	CreatedAt         time.Time
 	UpdatedAt         time.Time
 }
@@ -388,9 +389,9 @@ SELECT version FROM catalog.items WHERE id = $1 AND deleted_at IS NULL FOR UPDAT
 `
 
 // The item's version, its row locked for the write that follows.
-func (q *Queries) LockItem(ctx context.Context, id uuid.UUID) (int64, error) {
+func (q *Queries) LockItem(ctx context.Context, id uuid.UUID) (int32, error) {
 	row := q.db.QueryRow(ctx, lockItem, id)
-	var version int64
+	var version int32
 	err := row.Scan(&version)
 	return version, err
 }
@@ -409,9 +410,9 @@ SET kind = coalesce($1, kind),
     active = coalesce($11, active),
     updated_by = $12,
     version = version + 1,
-    change_seq = $13,
+    change_xid = pg_current_xact_id(),
     updated_at = now()
-WHERE id = $14 AND deleted_at IS NULL
+WHERE id = $13 AND deleted_at IS NULL
 RETURNING id, kind, name, description, unit_price_amount::text AS unit_price_amount,
   unit_price_currency::text AS unit_price_currency, unit, tax_behavior, tax_code, duration, active, version,
   created_at, updated_at
@@ -430,7 +431,6 @@ type UpdateItemParams struct {
 	Duration          *int64
 	Active            *bool
 	UpdatedBy         *uuid.UUID
-	ChangeSeq         int64
 	ID                uuid.UUID
 }
 
@@ -446,7 +446,7 @@ type UpdateItemRow struct {
 	TaxCode           string
 	Duration          *int64
 	Active            bool
-	Version           int64
+	Version           int32
 	CreatedAt         time.Time
 	UpdatedAt         time.Time
 }
@@ -467,7 +467,6 @@ func (q *Queries) UpdateItem(ctx context.Context, arg UpdateItemParams) (UpdateI
 		arg.Duration,
 		arg.Active,
 		arg.UpdatedBy,
-		arg.ChangeSeq,
 		arg.ID,
 	)
 	var i UpdateItemRow

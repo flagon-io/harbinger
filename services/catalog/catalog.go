@@ -7,7 +7,7 @@
 // the unit it's per, so a price finer than a cent is kept exactly and nothing holds a float. Each price carries its tax
 // behavior and each item its tax code, as time, place and money decides, though tax isn't computed yet.
 //
-// Its items can be worked on offline (internal/changes): a create takes the ID the caller made, every write an
+// Its items follow offline-ready writes (docs/engineering/architecture.md#offline-ready-writes): a create takes the ID the caller made, every write an
 // Idempotency-Key and If-Match, a delete leaves a tombstone, and GET .../catalog-items/changes is the feed of what
 // changed since a cursor.
 package catalog
@@ -24,14 +24,13 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/flagon-io/harbinger/internal/auth"
-	"github.com/flagon-io/harbinger/internal/changes"
 	"github.com/flagon-io/harbinger/internal/database"
 	"github.com/flagon-io/harbinger/internal/httpapi"
 	"github.com/flagon-io/harbinger/internal/idempotency"
-	"github.com/flagon-io/harbinger/internal/migrate"
 	"github.com/flagon-io/harbinger/internal/money"
 	"github.com/flagon-io/harbinger/internal/scope"
 	"github.com/flagon-io/harbinger/internal/tenancy"
@@ -68,9 +67,6 @@ func (s *Service) Migrations() fs.FS {
 	}
 	return sub
 }
-
-// Components implements service.Components: the change counters its feed reads.
-func (s *Service) Components() []migrate.Source { return []migrate.Source{changes.Migrations(Name)} }
 
 // items is where a workspace's catalog is.
 const items = "/workspaces/{" + httpapi.WorkspaceParam + "}/catalog-items"
@@ -148,7 +144,7 @@ type Item struct {
 	TaxCode     string        `json:"tax_code" doc:"What it is to a tax provider, from its catalog of codes." example:"general"`
 	Duration    *int64        `json:"duration" nullable:"true" doc:"How long a service usually takes, in whole seconds, or null." example:"5400"`
 	Active      bool          `json:"active" doc:"Whether it's offered: an inactive item stays on what used it, but isn't offered for anything new." example:"true"`
-	Version     int64         `json:"version" doc:"How many times it's been written: 1 when made, one more with each change. Send it in If-Match." example:"1"`
+	Version     int32         `json:"version" doc:"How many times it's been written: 1 when made, one more with each change. Send it in If-Match." example:"1"`
 	CreatedAt   time.Time     `json:"created_at" doc:"When it was added, in UTC." example:"2026-12-08T09:30:00Z"`
 	UpdatedAt   time.Time     `json:"updated_at" doc:"When it last changed, in UTC." example:"2026-12-08T09:30:00Z"`
 }
@@ -184,11 +180,13 @@ type createItemInput struct {
 // createItemOutput is a create's answer: 201 with the item made, or 200 with the item a create sent again made.
 type createItemOutput struct {
 	Status   int
+	ETag     string `header:"ETag" doc:"The item's version, quoted."`
 	Location string `header:"Location" doc:"The item's path."`
 	Body     Item
 }
 
 type itemOutput struct {
+	ETag     string `header:"ETag" doc:"The item's version, quoted: send it in If-Match to change it only if it hasn't changed since."`
 	Location string `header:"Location" doc:"The item's path."`
 	Body     Item
 }
@@ -214,13 +212,13 @@ type itemInput struct {
 type writeItemInput struct {
 	httpapi.InWorkspace
 	ItemID typeid.ItemID `path:"itemId" doc:"The item's ID."`
-	changes.Precondition
+	httpapi.Precondition
 }
 
 type updateItemInput struct {
 	httpapi.InWorkspace
 	ItemID typeid.ItemID `path:"itemId" doc:"The item's ID."`
-	changes.Precondition
+	httpapi.Precondition
 	Body struct {
 		Kind        httpapi.Patch[string] `json:"kind" required:"false" enum:"service,product" doc:"What it is." example:"service"`
 		Name        httpapi.Patch[string] `json:"name" required:"false" minLength:"1" maxLength:"200" doc:"Its name." example:"Furnace tune-up"`
@@ -324,9 +322,6 @@ func (s *Service) createItem(ctx context.Context, in *createItemInput) (*createI
 			return err
 		}
 		q := store.New(tx)
-		if params.ChangeSeq, err = changes.Take(ctx, tx, Name, ItemObject); err != nil {
-			return err
-		}
 		made, err := q.CreateItem(ctx, params)
 		if errors.Is(err, pgx.ErrNoRows) {
 			// The ID is taken: by this create sent before, which answers with the item as it is, changing
@@ -344,7 +339,9 @@ func (s *Service) createItem(ctx context.Context, in *createItemInput) (*createI
 	if err != nil {
 		return nil, err
 	}
-	return &createItemOutput{Status: status, Location: itemPath(tenant, row.ID), Body: toItem(row)}, nil
+	item := toItem(row)
+	return &createItemOutput{Status: status, ETag: httpapi.VersionTag(item.Version), Location: itemPath(tenant, row.ID),
+		Body: item}, nil
 }
 
 // sameItem reports whether the item row holds what the create p asks for: a create sent again.
@@ -430,7 +427,8 @@ func (s *Service) getItem(ctx context.Context, in *itemInput) (*itemOutput, erro
 	if err != nil {
 		return nil, err
 	}
-	return &itemOutput{Body: toItem(row)}, nil
+	item := toItem(row)
+	return &itemOutput{ETag: httpapi.VersionTag(item.Version), Body: item}, nil
 }
 
 func (s *Service) updateItem(ctx context.Context, in *updateItemInput) (*itemOutput, error) {
@@ -488,20 +486,20 @@ func (s *Service) updateItem(ctx context.Context, in *updateItemInput) (*itemOut
 		params.Active = &b.Active.Value
 	}
 	var row store.UpdateItemRow
-	err := s.write(ctx, in.ItemID.UUID(), in.Precondition, func(q *store.Queries, seq int64) (err error) {
-		params.ChangeSeq = seq
+	err := s.write(ctx, in.ItemID.UUID(), in.Precondition, func(q *store.Queries) (err error) {
 		row, err = q.UpdateItem(ctx, params)
 		return err
 	})
 	if err != nil {
 		return nil, err
 	}
-	return &itemOutput{Body: toItem(store.GetItemRow(row))}, nil
+	item := toItem(store.GetItemRow(row))
+	return &itemOutput{ETag: httpapi.VersionTag(item.Version), Body: item}, nil
 }
 
 func (s *Service) deleteItem(ctx context.Context, in *writeItemInput) (*struct{}, error) {
-	err := s.write(ctx, in.ItemID.UUID(), in.Precondition, func(q *store.Queries, seq int64) error {
-		_, err := q.DeleteItem(ctx, store.DeleteItemParams{ID: in.ItemID.UUID(), ChangeSeq: seq, UpdatedBy: who(ctx)})
+	err := s.write(ctx, in.ItemID.UUID(), in.Precondition, func(q *store.Queries) error {
+		_, err := q.DeleteItem(ctx, store.DeleteItemParams{ID: in.ItemID.UUID(), UpdatedBy: who(ctx)})
 		return err
 	})
 	if errors.Is(err, errNotFound) {
@@ -511,18 +509,18 @@ func (s *Service) deleteItem(ctx context.Context, in *writeItemInput) (*struct{}
 }
 
 // write runs fn on item in the tenant's transaction, with the request's Idempotency-Key claimed, the item's row locked
-// and its version checked against If-Match, and the change's number in the feed taken.
-func (s *Service) write(ctx context.Context, item uuid.UUID, pre changes.Precondition,
-	fn func(q *store.Queries, seq int64) error) error {
+// and its version checked against If-Match.
+func (s *Service) write(ctx context.Context, item uuid.UUID, pre httpapi.Precondition,
+	fn func(q *store.Queries) error) error {
+	want, check, err := pre.Expected()
+	if err != nil {
+		return err
+	}
 	return s.inTenant(ctx, func(tx pgx.Tx) error {
 		if err := idempotency.Claim(ctx, tx); err != nil {
 			return err
 		}
 		q := store.New(tx)
-		seq, err := changes.Take(ctx, tx, Name, ItemObject)
-		if err != nil {
-			return err
-		}
 		version, err := q.LockItem(ctx, item)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return errNotFound
@@ -530,21 +528,39 @@ func (s *Service) write(ctx context.Context, item uuid.UUID, pre changes.Precond
 		if err != nil {
 			return err
 		}
-		if err := pre.Check(version); err != nil {
-			return err
+		if check && version != want {
+			return httpapi.PreconditionFailed()
 		}
-		return fn(q, seq)
+		return fn(q)
 	})
 }
 
+// feedKey is where a reader is in the changes feed: the last row's writing transaction, and its ID.
+type feedKey struct {
+	Xid uint64    `json:"x"`
+	ID  uuid.UUID `json:"i"`
+}
+
 func (s *Service) itemChanges(ctx context.Context, in *itemChangesInput) (*itemChangesOutput, error) {
-	var after changes.FeedKey
-	if _, err := in.After(ctx, &after); err != nil {
+	var after feedKey
+	ok, err := in.After(ctx, &after)
+	if err != nil {
 		return nil, err
 	}
+	params := store.ItemChangesParams{RowLimit: in.Fetch()}
+	if ok {
+		params.AfterXid, params.AfterID = pgtype.Uint64{Uint64: after.Xid, Valid: true}, &after.ID
+	}
 	var rows []store.ItemChangesRow
-	err := s.run(ctx, func(q *store.Queries) (err error) {
-		rows, err = q.ItemChanges(ctx, store.ItemChangesParams{After: after.Seq, RowLimit: int32(in.Limit)}) //nolint:gosec // at most MaxLimit
+	var link string
+	err = s.run(ctx, func(q *store.Queries) error {
+		rows, err = q.ItemChanges(ctx, params)
+		if err != nil {
+			return err
+		}
+		rows, link, err = httpapi.Feed(ctx, in.Page, rows, func(r store.ItemChangesRow) any {
+			return feedKey{Xid: r.ChangeXid.Uint64, ID: r.ID}
+		})
 		return err
 	})
 	if err != nil {
@@ -557,11 +573,6 @@ func (s *Service) itemChanges(ctx context.Context, in *itemChangesInput) (*itemC
 			TaxBehavior: r.TaxBehavior, TaxCode: r.TaxCode, Duration: r.Duration, Active: r.Active,
 			Version: r.Version, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt})
 		out = append(out, ItemChange{Item: item, DeletedAt: r.DeletedAt})
-		after.Seq = r.ChangeSeq
-	}
-	link, err := httpapi.NextLink(ctx, in.Page, after)
-	if err != nil {
-		return nil, err
 	}
 	return &itemChangesOutput{Link: link, Body: out}, nil
 }

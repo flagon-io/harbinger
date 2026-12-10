@@ -131,15 +131,9 @@ its first use:
   app's typed columns, and `custom_fields` adds beside them. Any member may change the catalog until object
   permissions land.
 - **Restoring a deleted item** from the trash: a delete is soft, so it's a column cleared.
-- **The feed's order** is a per-object counter taken in the write's transaction, its row locked until commit, rather
-  than [offline-ready writes'](architecture.md#offline-ready-writes) transaction ID and `pg_snapshot_xmin`: just as
-  stable, but writes to one object in a workspace queue on the counter. The cursor is opaque, so moving to the
-  transaction ID, or the event log's position, changes nothing for callers. A tombstone carries the whole item with
-  `deleted_at` set, a superset of `{"id", "version", "deleted_at"}`.
+- **A tombstone carries the whole item** with `deleted_at` set, a superset of `{"id", "version", "deleted_at"}`.
 - **Tombstones are kept for good**: the 30-day window, and 410 for a cursor older than it, come with a job that purges
   them.
-- **`ETag` is the body's hash** on a GET, as every GET's is, while `If-Match` takes the version; the platform's ETag
-  becomes a record's version when records carry one everywhere.
 - **`Harbinger-Recorded-At`** isn't taken on the catalog's writes: it's kept beside a change in its history, which
   comes with [a record's life](records-life.md). Merging a replayed write field by field waits for the batch
   operation.
