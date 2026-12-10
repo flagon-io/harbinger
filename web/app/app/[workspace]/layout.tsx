@@ -14,7 +14,7 @@ import { installStatus, resourceLinks } from "@/lib/resource-links";
 import { singleWorkspace } from "@/lib/workspace-mode";
 
 import { AssistantPanel } from "./_assistant/assistant-panel";
-import { AccessNav, BackToWorkspace } from "./settings/_settings/workspace-settings-sidebar";
+import { AccessNav, AccessNavSkeleton, BackToWorkspace } from "./settings/_settings/workspace-settings-sidebar";
 import { WorkspaceHeader, WorkspaceSidebar } from "./workspace-sidebar";
 import { WorkspaceSwitcher } from "./workspace-switcher";
 
@@ -55,7 +55,7 @@ export default async function WorkspaceFrame({ children, params }: LayoutProps<"
           />
         }
         access={
-          <Suspense fallback={null}>
+          <Suspense fallback={<AccessNavSkeleton />}>
             <Access slug={slug} />
           </Suspense>
         }
