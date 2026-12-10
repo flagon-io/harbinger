@@ -1,5 +1,6 @@
 // What keeps a page from scrolling sideways on a phone, checked in the stylesheet itself: a long inline name or address
-// breaks, and a diagram stops shrinking at a width it can still be read at, then scrolls inside its own box.
+// breaks, and a diagram stops shrinking at a width it can still be read at, then scrolls inside its own box. And what
+// keeps the header still: the page doesn't bounce past its ends.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
@@ -12,6 +13,10 @@ function rule(selector: string): string {
   assert.notEqual(at, -1, `global.css has no rule for ${selector}`);
   return css.slice(at, css.indexOf("}", at));
 }
+
+test("the page doesn't bounce past its ends, so the sticky header never moves", () => {
+  assert.match(rule("html"), /overscroll-behavior-y: none;/);
+});
 
 test("inline code breaks rather than widening the page", () => {
   assert.match(rule("& :not(pre) > code:not(:where(.not-prose, .not-prose *))"), /overflow-wrap: anywhere;/);
