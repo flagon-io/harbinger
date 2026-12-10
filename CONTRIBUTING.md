@@ -73,7 +73,8 @@ accessibility checks are under `web/`. [AGENTS.md](AGENTS.md#layout) has the ful
   HTTP, through the callee's client package
   ([how services talk](docs/engineering/architecture.md#how-services-talk-to-each-other)).
 - **Migrations are forward-only** and safe beside the old code: a change that isn't backward-compatible is split into
-  expand and contract, a deploy apart ([data](docs/engineering/architecture.md#data)).
+  expand and contract, a deploy apart. A new one is named for the UTC time it was written, never the next number:
+  `make migration IN=services/<name> NAME=<what_it_does>` ([data](docs/engineering/architecture.md#data)).
 - **API responses** are bare JSON with snake_case fields, times in UTC (RFC 3339), TypeIDs (`user_01kc…`, a UUIDv7
   with its type's prefix) and `[]` for an empty list. Every error is `{"message": …, "errors": {field: [...]}}`, and
   paths are plural, kebab-case nouns ([requests](docs/engineering/architecture.md#requests)).

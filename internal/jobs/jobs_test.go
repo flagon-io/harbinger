@@ -101,22 +101,27 @@ func TestTwoRunnersNeverRunTheSameJob(t *testing.T) {
 	rs := []*jobs.Runner{runner(db, jobs.Kind{Name: k, Handler: handler, Concurrency: 8}),
 		runner(db, jobs.Kind{Name: k, Handler: handler, Concurrency: 8})}
 	for _, r := range rs {
+		r.Report = time.Hour // a report resets the counts: none while the test reads them
 		wg.Go(func() { _ = r.Run(ctx) })
 	}
+	// A run is counted once its outcome is recorded, after its handler returns: wait for every count, not every run.
+	// Counts are read before the runners stop, whose last report resets them.
+	counted := func() int64 {
+		return rs[0].Counts()[[2]string{k, jobs.Done}] + rs[1].Counts()[[2]string{k, jobs.Done}]
+	}
 	deadline := time.After(30 * time.Second)
-	for total.Load() < n {
+	for counted() < n {
 		select {
 		case <-deadline:
-			t.Fatalf("ran %d of %d", total.Load(), n)
+			t.Fatalf("ran %d of %d, counted %d", total.Load(), n, counted())
 		case <-time.After(20 * time.Millisecond):
 		}
 	}
-	time.Sleep(100 * time.Millisecond) // their outcomes recorded
-	counted := rs[0].Counts()[[2]string{k, jobs.Done}] + rs[1].Counts()[[2]string{k, jobs.Done}]
+	done := counted()
 	cancel()
 	wg.Wait()
-	if len(runs) != n || counted != n {
-		t.Errorf("ran %d distinct jobs, counted %d, want %d", len(runs), counted, n)
+	if len(runs) != n || done != n {
+		t.Errorf("ran %d distinct jobs, counted %d, want %d", len(runs), done, n)
 	}
 	for key, c := range runs {
 		if c != 1 {

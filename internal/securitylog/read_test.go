@@ -60,6 +60,19 @@ func TestEntriesNameTheTokenThatActed(t *testing.T) {
 	}
 }
 
+// An entry's details are shown as written, and an entry with none shows {}, never null.
+func TestEntriesShowTheirDetails(t *testing.T) {
+	t.Parallel()
+	b := toBody(row{ID: uuid.NewV7(), Action: InstallationUpgraded, Subjects: map[string]string{},
+		Details: map[string]any{"previous_version": "1", "version": "2"}}, nil, nil)
+	if b.Details["previous_version"] != "1" || b.Details["version"] != "2" {
+		t.Errorf("an upgrade's details: %v", b.Details)
+	}
+	if b := toBody(row{ID: uuid.NewV7(), Action: MemberRemoved}, nil, nil); b.Details == nil {
+		t.Error("an entry with no details: nil, want {}")
+	}
+}
+
 // A subject's ID is any type's, so its pattern is typeid's for any ID; and each subject's prefix is a registered one.
 func TestSubjectIDsAreTypeIDs(t *testing.T) {
 	t.Parallel()
