@@ -11,6 +11,8 @@ import { visit } from "../lib/streamed.ts";
 // reuses the session the API gave them: signing in for each would soon meet the API's limit on passwords tried for one
 // address. The member is the seeded owner of Northwind Supply, the invitee the seeded account new to Harbinger
 // (internal/seed), both seeded into the run's own database, made empty as it started (playwright.config.ts): nothing
+// is left from an earlier run, so the token, the team, the agreement and the invitation below are always made, never
+// looked for.
 // is left from an earlier run, so the token, the team, the records and the invitation below are always made, never
 // looked for.
 // is left from an earlier run, so the token, the team, the catalog item, the resource and its booking, the customer and
@@ -62,6 +64,15 @@ setup("the member signs in, has things to show, and invites the invitee, who sig
   await newTeam.getByRole("button", { name: "Create team" }).click();
   await page.waitForURL(`${origins.app}/${workspace}/teams/accessibility`);
 
+  // An agreement's page needs an agreement: made through the form, which starts it tomorrow, weekly, in the browser's
+  // zone, then goes on to its page.
+  await visit(page, `${origins.app}/${workspace}/agreements/new`);
+  await page.getByLabel("Customer name").fill("Accessibility Works");
+  await page.getByLabel("Address line 1").fill("1 Accessible Way");
+  await page.getByLabel("Service name").fill("Accessibility review");
+  await page.getByLabel("Amount").fill("45");
+  await page.getByRole("button", { name: "Add agreement" }).click();
+  await page.waitForURL(/\/agreements\/agreement_[0-9a-z]{26}$/);
   // A contact's, a customer's and a deal's pages need one each: an organization added through the form, made a
   // customer from its page, and a deal for it on the pipeline the member sets up once Sales is installed.
   await visit(page, `${origins.app}/${workspace}/contacts/new`);

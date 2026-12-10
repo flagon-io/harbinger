@@ -1,5 +1,11 @@
 {
   "firstLoadJsGzipKb": {
+    "/[workspace]": 280,
+    "/[workspace]/[...missing]": 280,
+    "/[workspace]/agreements": 290,
+    "/[workspace]/agreements/[agreementId]": 295,
+    "/[workspace]/agreements/[agreementId]/edit": 305,
+    "/[workspace]/agreements/new": 305,
     "/[workspace]": 285,
     "/[workspace]/[...missing]": 285,
     "/[workspace]/apps": 295,
@@ -14,6 +20,7 @@
     "/[workspace]/customers/new": 315,
     "/[workspace]/members": 290,
     "/[workspace]/members/invitations": 290,
+    "/[workspace]/my-day": 300,
     "/[workspace]/sales": 295,
     "/[workspace]/sales/deals": 295,
     "/[workspace]/sales/deals/[dealId]": 295,

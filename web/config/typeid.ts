@@ -7,6 +7,7 @@
 
 /** The prefix of each type of ID a web app reads from a URL or a page, as internal/typeid gives them out. */
 export const idPrefixes = {
+  agreement: "agreement",
   app: "app",
   authorization: "grant",
   authorizationRequest: "authreq",
@@ -32,6 +33,8 @@ export const idPrefixes = {
   session: "session",
   team: "team",
   user: "user",
+  visit: "visit",
+  visitEvent: "visitevent",
   webhook: "webhook",
   workspace: "workspace",
   workspaceAccessToken: "wat",
@@ -53,4 +56,54 @@ export function isTypeId(prefix: IdPrefix, id: string): boolean {
 /** Whether s is an ID of any type: what a log's route template replaces with {id}. */
 export function isAnyTypeId(s: string): boolean {
   return anyId.test(s);
+}
+
+/** Crockford's base32, lowercase, as a TypeID's suffix spells it. */
+const alphabet = "0123456789abcdefghjkmnpqrstvwxyz";
+
+/** A UUID's 16 bytes as a TypeID's suffix: 128 bits, big-endian, in 26 characters of 5 bits each, two leading zeros. */
+export function typeIdSuffix(bytes: Uint8Array): string {
+  if (bytes.length !== 16) {
+    throw new Error("a TypeID's suffix is made from 16 bytes");
+  }
+  let n = BigInt(0);
+  for (const b of bytes) {
+    n = (n << BigInt(8)) | BigInt(b);
+  }
+  let out = "";
+  for (let i = 0; i < 26; i++) {
+    out = alphabet[Number(n & BigInt(31))] + out;
+    n >>= BigInt(5);
+  }
+  return out;
+}
+
+/** A UUID's text form ("019b0a4e-8f3c-...") as a TypeID with this prefix. */
+export function typeIdFromUuid(prefix: IdPrefix, uuid: string): string {
+  const hex = uuid.replace(/-/g, "");
+  if (!/^[0-9a-f]{32}$/i.test(hex)) {
+    throw new Error("not a UUID");
+  }
+  const bytes = new Uint8Array(16);
+  for (let i = 0; i < 16; i++) {
+    bytes[i] = Number.parseInt(hex.slice(i * 2, i * 2 + 2), 16);
+  }
+  return `${prefix}_${typeIdSuffix(bytes)}`;
+}
+
+/**
+ * A new ID of this type, made by the client, as an offline app makes one for a record it creates (a UUIDv7: 48 bits of
+ * the time in milliseconds, then random bits, with the version and variant set): the API takes it as the record's,
+ * and the same ID sent again answers the record it made, never a second.
+ */
+export function newTypeId(prefix: IdPrefix, now: number = Date.now()): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  let time = now;
+  for (let i = 5; i >= 0; i--) {
+    bytes[i] = time % 256;
+    time = Math.floor(time / 256);
+  }
+  bytes[6] = (bytes[6] & 0x0f) | 0x70;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  return `${prefix}_${typeIdSuffix(bytes)}`;
 }

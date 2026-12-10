@@ -10,6 +10,8 @@ import {
   LayoutDashboardIcon,
   type LucideIcon,
   MailPlusIcon,
+  RouteIcon,
+  ScrollTextIcon,
   PackageIcon,
   SettingsIcon,
   UsersIcon,
@@ -26,6 +28,9 @@ import { SALES_APP } from "@/lib/sales-app";
 // somewhere to go links there; one without isn't built yet, and is listed with Soon. Only what members work with is
 // here: what configures the workspace
 // What every workspace's sidebar lists with no app installed: the core's, which every business has, in the
+// platform's own words: the workspace's own page and the way to add apps (the marketplace), then its people. An
+// installed app adds a group of its own, in its words, between the two: the Agreements app's is Service. An entry
+// with somewhere to go links there; one without isn't built yet, and is listed with Soon. Only what members work with is here: what configures the workspace
 // platform's own words: the workspace's own page and the way to add apps (the marketplace), then its operations (what
 // it does and sells, in its catalog, and when, on its schedule), then its people. An installed app adds a group of its own, in its words, before
 // it does and sells, in its catalog), then its people. An installed app adds a group of its own, in its words, before
@@ -39,6 +44,15 @@ export const workspaceGroups: readonly NavGroup<LucideIcon>[] = [
     entries: [
       { id: "overview", label: "Overview", icon: LayoutDashboardIcon, to: { path: "" } },
       { id: "add-apps", label: "Add apps", icon: BlocksIcon, to: { path: "apps" } },
+    ],
+  },
+  // Service done again and again: the agreements that promise it, and the signed-in member's own day of visits.
+  {
+    id: "service",
+    label: "Service",
+    entries: [
+      { id: "agreements", label: "Agreements", icon: ScrollTextIcon, to: { path: "agreements" } },
+      { id: "my-day", label: "My day", icon: RouteIcon, to: { path: "my-day" } },
     ],
   },
   // Everyone the business deals with: the people and organizations it talks to, and the customers it bills.

@@ -585,6 +585,8 @@ test.describe("signed in", () => {
     for (const name of [
       "Overview",
       "Add apps",
+      "Agreements",
+      "My day",
       "Contacts",
       "Customers",
       "Pipeline",

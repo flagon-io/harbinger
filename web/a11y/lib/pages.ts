@@ -188,6 +188,17 @@ export const productRoutes: Record<string, Say> = {
     { path: `/${workspace}/apps/quotes`, as: "member" },
     { path: `/${workspace}/apps/contacts`, as: "member", state: "included in every workspace" },
   ],
+  // The agreement the member makes as they sign in (auth.setup.ts), and its form: nothing seeds one. My day in a zone
+  // of its own (?tz=), as the browser would give it, so the page isn't sent on to ask for one while it's scanned.
+  "/[workspace]/agreements": visit(`/${workspace}/agreements`, "member"),
+  "/[workspace]/agreements/new": visit(`/${workspace}/agreements/new`, "member"),
+  "/[workspace]/agreements/[agreementId]": visit(`/${workspace}/agreements/[agreementId]`, "member", {
+    from: `/${workspace}/agreements`,
+  }),
+  "/[workspace]/agreements/[agreementId]/edit": visit(`/${workspace}/agreements/[agreementId]/edit`, "member", {
+    from: `/${workspace}/agreements`,
+  }),
+  "/[workspace]/my-day": visit(`/${workspace}/my-day?tz=UTC`, "member", { heading: /^My day$/ }),
   // The organization, its customer, the pipeline and the deal the member makes as they sign in (auth.setup.ts):
   // nothing seeds them.
   "/[workspace]/contacts": visit(`/${workspace}/contacts`, "member"),
