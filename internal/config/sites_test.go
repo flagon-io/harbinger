@@ -10,6 +10,7 @@ func cloudSites(name, value string) func(string) string {
 		"APP_PUBLIC_URL":  "https://app.useharbinger.com",
 		"SITE_PUBLIC_URL": "https://useharbinger.com",
 		"DOCS_PUBLIC_URL": "https://docs.useharbinger.com",
+		"SUDO_PUBLIC_URL": "https://sudo.useharbinger.com",
 	}
 	if name != "" {
 		env[name] = value
@@ -30,7 +31,7 @@ func TestSitesAreSettingsNeverDerived(t *testing.T) {
 	// Locally, `make dev`'s.
 	local, err := LoadSites(func(string) string { return "" }, EnvLocal)
 	if err != nil || local != (Sites{App: "http://localhost:3002", Site: "http://localhost:3000",
-		Docs: "http://localhost:3001"}) {
+		Docs: "http://localhost:3001", Sudo: "http://localhost:3003"}) {
 		t.Errorf("local: %+v, %v", local, err)
 	}
 	// A self-hosted install names its own: an app on any host, with a trailing slash and capitals.
@@ -43,7 +44,7 @@ func TestSitesAreSettingsNeverDerived(t *testing.T) {
 func TestSitesAreRequiredOutsideLocal(t *testing.T) {
 	t.Parallel()
 	for _, env := range []Env{EnvTest, EnvStaging, EnvProduction} {
-		for _, name := range []string{"APP_PUBLIC_URL", "SITE_PUBLIC_URL", "DOCS_PUBLIC_URL"} {
+		for _, name := range []string{"APP_PUBLIC_URL", "SITE_PUBLIC_URL", "DOCS_PUBLIC_URL", "SUDO_PUBLIC_URL"} {
 			_, err := LoadSites(cloudSites(name, ""), env)
 			if err == nil || !strings.HasPrefix(err.Error(), name+" is not set in "+string(env)+": it takes") {
 				t.Errorf("%s unset in %s: %v", name, env, err)

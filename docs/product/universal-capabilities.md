@@ -266,8 +266,9 @@ don't overwrite each other.
 People, sign-in, sessions and tokens are identity's; workspaces, memberships, invitations and roles are tenants'.
 
 - **Needed by:** all six.
-- **Status:** Built ([workspaces and their members](../engineering/workspaces.md)). Two-factor authentication and
-  passkeys Planned ([not built yet](../engineering/architecture.md#not-built-yet)).
+- **Status:** Built ([workspaces and their members](../engineering/workspaces.md)), passkeys and security keys
+  included, added in account settings. Two-factor authentication and signing in with a passkey Planned
+  ([not built yet](../engineering/architecture.md#not-built-yet)).
 
 #### Roles and permissions
 

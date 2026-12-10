@@ -26,6 +26,10 @@ kill_timeout = 15
   APP_PUBLIC_URL = "https://app.useharbinger.com"
   SITE_PUBLIC_URL = "https://useharbinger.com"
   DOCS_PUBLIC_URL = "https://docs.useharbinger.com"
+  SUDO_PUBLIC_URL = "https://sudo.useharbinger.com"
+  # Passkeys are made for the install's domain, which the app and the console are both under: a key added in the
+  # app's settings signs an operator in to the console. Never changed: keys made for one domain don't work for another.
+  PASSKEY_RP_ID = "useharbinger.com"
   # Closed until launch: www and the docs show the coming-soon page, the API answers its probes alone. Launching
   # is this line set to "false" (docs/engineering/deployment.md#launching).
   COMING_SOON = "true"

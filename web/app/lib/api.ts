@@ -27,6 +27,21 @@ export type { Result };
 /** One of someone's addresses: verified_at null while it waits for its code, when it neither signs in nor gets mail. */
 export type Email = { id: string; email: string; is_primary: boolean; verified_at: string | null };
 
+/**
+ * One of someone's passkeys or security keys: a passkey syncs between their devices, a security key lives on one.
+ * Never the key itself, which never leaves the device.
+ */
+export type Passkey = {
+  id: string;
+  name: string;
+  kind: "passkey" | "security_key";
+  created_at: string;
+  last_used_at: string | null;
+};
+
+/** A passkey being added: its ID, which adding it names, and what the browser's navigator.credentials.create() takes. */
+export type PasskeyRegistration = { id: string; expires_at: string; options: Record<string, unknown> };
+
 export type User = {
   id: string;
   email: string;

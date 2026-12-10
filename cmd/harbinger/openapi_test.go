@@ -92,6 +92,11 @@ var postsWithoutKeys = map[string]bool{
 	"create-sso-recovery-session": true,
 	// Its answer is the owner's recovery codes, which a key would keep; a retry makes new ones, replacing those.
 	"create-workspace-sso-connection-recovery-code": true,
+	// A registration's challenge is good once, for five minutes: a retry starts another, harmless, and only the one a
+	// key answers is used.
+	"create-passkey-registration": true,
+	// The registration it finishes is used up by the first try, so a retry is 422, and adds no second key.
+	"create-passkey": true,
 }
 
 // publicOperations are those anyone may call, declaring no Security, and why. Every other operation declares the

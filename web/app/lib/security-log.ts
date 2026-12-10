@@ -60,6 +60,8 @@ export const ACTION_SENTENCES: Readonly<Record<string, Words>> = {
     log.kind === "workspace" ? "Took this workspace from an app's access" : "Took a workspace from an app's access",
   "oauth.refresh_token.reused": () => "An app's retired token came back, so its access was revoked",
   "oauth.token.revoked": () => "Revoked an app's token",
+  "account.passkey.added": () => "Added a passkey",
+  "account.passkey.removed": () => "Removed a passkey",
   "account.exported": () => "Downloaded everything the account holds",
   "account.deleted": () => "Deleted the account",
   "account.sso.signed_in": () => "Signed in through single sign-on",

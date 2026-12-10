@@ -466,3 +466,50 @@ WHERE workspace_id = @workspace_id AND issuer = @issuer AND user_id = ANY (@user
 SELECT EXISTS (SELECT 1 FROM identity.sessions
                WHERE user_id = @user_id AND method = 'sso' AND sign_in_workspace_id = @workspace_id
                  AND created_at > @since AND expires_at > now() AND last_seen_at > @idle_since);
+
+-- name: CreatePasskeyCeremony :one
+-- A ceremony waiting for its authenticator's answer, for five minutes.
+INSERT INTO identity.passkey_ceremonies (purpose, user_id, session_data, expires_at)
+VALUES (@purpose, @user_id, @session_data, now() + interval '5 minutes')
+RETURNING id, expires_at;
+
+-- name: TakePasskeyCeremony :one
+-- A ceremony by its ID, for its purpose and person, used up: it answers once, and only before it expires.
+DELETE FROM identity.passkey_ceremonies
+WHERE id = @id AND purpose = @purpose AND user_id IS NOT DISTINCT FROM sqlc.narg('user_id')::uuid
+RETURNING session_data, (expires_at > now())::boolean AS live;
+
+-- name: DeleteExpiredPasskeyCeremonies :exec
+-- Ceremonies nobody finished, a hundred at a time.
+DELETE FROM identity.passkey_ceremonies
+WHERE id IN (SELECT id FROM identity.passkey_ceremonies WHERE expires_at <= now() ORDER BY expires_at LIMIT 100);
+
+-- name: CreatePasskey :one
+INSERT INTO identity.passkeys (user_id, credential_id, credential, name, backup_eligible)
+VALUES (@user_id, @credential_id, @credential, @name, @backup_eligible)
+ON CONFLICT ON CONSTRAINT passkeys_credential_id_key DO NOTHING
+RETURNING *;
+
+-- name: CountPasskeys :one
+SELECT count(*) FROM identity.passkeys WHERE user_id = @user_id;
+
+-- name: UserPasskeys :many
+-- A person's keys, the oldest first.
+SELECT * FROM identity.passkeys WHERE user_id = @user_id ORDER BY id;
+
+-- name: UserPasskey :one
+SELECT * FROM identity.passkeys WHERE id = @id AND user_id = @user_id;
+
+-- name: RenamePasskey :one
+UPDATE identity.passkeys SET name = @name WHERE id = @id AND user_id = @user_id RETURNING *;
+
+-- name: DeletePasskey :one
+DELETE FROM identity.passkeys WHERE id = @id AND user_id = @user_id RETURNING *;
+
+-- name: PasskeyByCredentialID :one
+-- A key by the ID its authenticator gives it, whoever's it is.
+SELECT * FROM identity.passkeys WHERE credential_id = @credential_id;
+
+-- name: UsePasskey :exec
+-- A key just used: its credential as it now stands (its counter moved on), and when.
+UPDATE identity.passkeys SET credential = @credential, last_used_at = now() WHERE id = @id;

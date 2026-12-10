@@ -16,6 +16,7 @@ const (
 	sampleCode    = "481729"
 	sampleToken   = "Acme Supply inventory sync"
 	sampleExpires = 90 * 24 * time.Hour
+	samplePasskey = "Work laptop"
 )
 
 var sampleAt = time.Date(2026, time.March, 14, 9, 30, 0, 0, time.UTC)
@@ -56,6 +57,12 @@ func (s *Service) EmailPreviews() []mail.Preview {
 			Description: "Sent when the account's password is changed."},
 		{ID: "password-set", Name: "Password set", Message: passwordChangedMessage(l, sampleEmail, sampleAt, false),
 			Description: "Sent when an account that signed in by code alone sets its first password."},
+		{ID: "passkey-added", Name: "Passkey added",
+			Message:     passkeyMessage(l, sampleEmail, samplePasskey, sampleAt, true),
+			Description: "Sent to the primary address when a passkey or a security key is added to the account."},
+		{ID: "passkey-removed", Name: "Passkey removed",
+			Message:     passkeyMessage(l, sampleEmail, samplePasskey, sampleAt, false),
+			Description: "Sent to the primary address when a passkey or a security key is removed from the account."},
 		{ID: "password-removed", Name: "Password removed", Message: passwordRemovedMessage(l, sampleEmail, sampleAt),
 			Description: "Sent when the account's password is removed, leaving sign-in by code."},
 		{ID: "personal-access-token-added", Name: "Personal access token added", Message: tokenMessage(l, sampleEmail, token),

@@ -130,6 +130,10 @@ const (
 	// SSOAccountCreated is an account made on a workspace's identity provider's word: an address at its verified
 	// domain open to joining, with no account, signing in through its single sign-on.
 	SSOAccountCreated = "account.sso.created"
+	// PasskeyAdded and PasskeyRemoved are a person adding a passkey or a security key to their account, or removing
+	// one.
+	PasskeyAdded   = "account.passkey.added"
+	PasskeyRemoved = "account.passkey.removed"
 	// AccountExported is a person downloading everything their account holds.
 	AccountExported = "account.exported"
 	// AccountDeleted is a person deleting their account. Their log outlives it, holding no personal data, and no one
@@ -232,6 +236,7 @@ var subjectPrefixes = map[string]string{
 	"installation_request_id": typeid.InstallationRequestID{}.Prefix(),
 	"invitation_id":           typeid.InvitationID{}.Prefix(),
 	"member_id":               typeid.UserID{}.Prefix(),
+	"passkey_id":              typeid.PasskeyID{}.Prefix(),
 	"team_id":                 typeid.TeamID{}.Prefix(),
 	"token_family_id":         typeid.TokenFamilyID{}.Prefix(),
 	"webhook_id":              typeid.WebhookID{}.Prefix(),

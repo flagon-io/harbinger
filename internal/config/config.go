@@ -195,6 +195,8 @@ var takes = map[string]string{
 	"CLIENT_IP_HEADER":      "none (the connection's own address), or the name of the header your proxy names the client in, such as X-Forwarded-For",
 	"ORIGIN_LOCK":           "enforce, report or off",
 	"BILLING_PROVIDER":      "none, for no plans and every workspace unlimited, or stripe",
+	"PASSKEY_RP_ID": "the domain passkeys are made for, which the app's host and the console's are at or under, " +
+		"such as example.com, or none, for an install whose app is at an IP address",
 	"ENCRYPTION_KEY": "the keys secrets are sealed with at rest, comma-separated name:base64, each 32 random " +
 		"bytes (openssl rand -base64 32), the first sealing and the rest only opening, such as k1:<base64>",
 }

@@ -157,7 +157,7 @@ Checked at boot, as every web app's are; anything missing or unknown stops it:
 | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
 | `APP_ENV`                                                      | As everywhere.                                                                                          |
 | `API_ORIGIN`                                                   | The API, on the private network where there is one.                                                     |
-| `SUDO_PUBLIC_URL`                                              | Its own address, `https://sudo.<domain>`: the passkey's relying party and the cookie's host.            |
+| `SUDO_PUBLIC_URL`                                              | Its own address, `https://sudo.<domain>`, under `PASSKEY_RP_ID`: the cookie's host.                     |
 | `SUDO_GATE`                                                    | `none`, `networks` or `proxy` ([the gate](#the-gate)). Required outside local.                          |
 | `SUDO_ALLOWED_NETWORKS`                                        | With `networks`: the addresses allowed, as CIDRs. Required with it, and refused when any doesn't parse. |
 | `SUDO_GATE_ISSUER`, `SUDO_GATE_AUDIENCE`, `SUDO_GATE_KEYS_URL` | With `proxy`: whose signed assertion to believe, for which application, and where its keys are.         |
@@ -184,10 +184,11 @@ they answer. Locally, unset is `none`.
 
 The console has its own sign-in, and its own session, apart from the product's:
 
-1. The operator signs in with a **passkey or a security key** (WebAuthn, user verification required), for this
-   install's `sudo.` host as the relying party. A password, an emailed code or a one-time code from an app never signs
-   in here: each can be phished, and the console is the most valuable thing to phish. So passkeys in identity come
-   first ([what's left](#delivery-plan)); an operator without one is told to add one in their account settings.
+1. The operator signs in with a **passkey or a security key** (WebAuthn, user verification required), made for the
+   install's domain (`PASSKEY_RP_ID`, such as `useharbinger.com`) as the relying party, which the app and `sudo.` are
+   both under: the key a person adds in the app's account settings is the one they sign in to the console with. A
+   password, an emailed code or a one-time code from an app never signs in here: each can be phished, and the console
+   is the most valuable thing to phish. An operator without a key is told to add one in their account settings.
 2. Identity issues an **operator session**, a credential kind of its own: it's the only credential an operator
    operation takes, and it's taken by nothing else. A personal access token, an app's token and the product's session
    are all refused by the console's operations, and the operator session is refused by every other operation.
