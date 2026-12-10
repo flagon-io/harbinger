@@ -1,5 +1,6 @@
 import {
   BlocksIcon,
+  CalendarClockIcon,
   LayoutDashboardIcon,
   type LucideIcon,
   MailPlusIcon,
@@ -13,7 +14,7 @@ import { type NavGroup, type NavItem, workspacePages } from "@/lib/nav";
 
 // What every workspace's sidebar lists with no app installed: the core's, which every business has, in the
 // platform's own words: the workspace's own page and the way to add apps (the marketplace), then its operations (what
-// it does and sells, in its catalog), then its people. An installed app adds a group of its own, in its words, before
+// it does and sells, in its catalog, and when, on its schedule), then its people. An installed app adds a group of its own, in its words, before
 // its people. An entry with somewhere to go links there; one without isn't built yet, and is listed with Soon. Only what members work with is here: what configures the workspace
 // (its billing, security, apps, webhooks and log) is in its settings (lib/settings-nav.ts), the way in below these.
 // Every entry is the workspace's own, under its address: never a person's own settings, which aren't one workspace's
@@ -26,11 +27,15 @@ export const workspaceGroups: readonly NavGroup<LucideIcon>[] = [
       { id: "add-apps", label: "Add apps", icon: BlocksIcon, to: { path: "apps" } },
     ],
   },
-  // What the business does and sells: its catalog of services and products, each with its price.
+  // What the business does and sells: its catalog of services and products, each with its price, and its schedule:
+  // who and what it books, and when.
   {
     id: "operations",
     label: "Operations",
-    entries: [{ id: "catalog", label: "Catalog", icon: PackageIcon, to: { path: "catalog" } }],
+    entries: [
+      { id: "catalog", label: "Catalog", icon: PackageIcon, to: { path: "catalog" } },
+      { id: "schedule", label: "Schedule", icon: CalendarClockIcon, to: { path: "schedule" } },
+    ],
   },
   // Who's in the workspace: its members and how they join, then teams of them.
   {
