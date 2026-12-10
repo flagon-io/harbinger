@@ -5,6 +5,7 @@
     "/[workspace]/domains": 290,
     "/[workspace]/members": 285,
     "/[workspace]/members/invitations": 290,
+    "/[workspace]/security-log": 280,
     "/[workspace]/settings": 295,
     "/[workspace]/settings/billing": 290,
     "/[workspace]/sso": 285,
@@ -26,6 +27,7 @@
     "/settings/tokens/[tokenId]": 285,
     "/settings/tokens/new": 305,
     "/settings/workspaces": 285,
-    "/signup": 210
+    "/signup": 210,
+    "C:/Program Files/Git/settings/security-log": 285
   }
 }
