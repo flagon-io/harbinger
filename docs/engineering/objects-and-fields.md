@@ -189,7 +189,7 @@ position do. A field an app adds to an object it doesn't own is keyed with the a
 | `required`        | A create must give it, and a change can't clear it. A record made before it was required isn't refused an unrelated change. |
 | `unique`          | No two records of the object share its value, trashed ones included (text, email, phone, number, decimal and url).          |
 | `filterable`      | Projected into the index table, so lists filter and sort by it.                                                             |
-| `restricted`      | Seen only by roles granted it: the permissions design decides who.                                                          |
+| `restricted`      | Seen only by roles granted it: [the field level](permissions.md#the-field-level) decides who.                               |
 | `sensitive`       | Never in events, logs, analytics or history: redacted wherever a value would be copied.                                     |
 | `effective_dated` | Its value is kept by period ([effective dating](#effective-dating)).                                                        |
 
@@ -588,7 +588,7 @@ A record's change carries every changed field, by path:
 
 `via` is what it came through (`api`, `import`, `sync`, `workflow`, `agent`), beside the envelope's actor. Sensitive
 fields are named without values. Restricted fields' values travel to the core's followers; public deliveries
-(webhooks, installed apps) leave out the changes their subscriber may not see, as the permissions design decides. A
+(webhooks, installed apps) leave out the changes their subscriber may not see, as [the field level](permissions.md#the-field-level) decides. A
 public record event needs the object's read scope.
 
 ## Proof
