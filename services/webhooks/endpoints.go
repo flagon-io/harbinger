@@ -2,7 +2,7 @@ package webhooks
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"net/http"
 	"net/netip"
@@ -574,6 +574,7 @@ func pingPayload(at time.Time, workspace, webhook uuid.UUID) string {
 	}{Type: Ping, Timestamp: at.UTC().Truncate(time.Second), Data: struct {
 		WebhookID   string `json:"webhook_id"`
 		WorkspaceID string `json:"workspace_id"`
-	}{WebhookID: typeid.WebhookID(webhook).String(), WorkspaceID: typeid.WorkspaceID(workspace).String()}})
+	}{WebhookID: typeid.WebhookID(webhook).String(), WorkspaceID: typeid.WorkspaceID(workspace).String()}},
+		json.Deterministic(true)) // signed as it's stored: the same ping, the same bytes
 	return string(body)
 }

@@ -6,7 +6,7 @@ import (
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/base64"
-	"encoding/json"
+	"encoding/json/v2"
 	"io"
 	"maps"
 	"net/http"
@@ -454,11 +454,11 @@ func TestPingDelivered(t *testing.T) {
 	}
 	r := got[0]
 	var body struct {
-		Type string
+		Type string `json:"type"`
 		Data struct {
 			WebhookID   string `json:"webhook_id"`
 			WorkspaceID string `json:"workspace_id"`
-		}
+		} `json:"data"`
 	}
 	_ = json.Unmarshal(r.body, &body)
 	ts, _ := strconv.ParseInt(r.header.Get("webhook-timestamp"), 10, 64)

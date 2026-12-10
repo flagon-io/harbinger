@@ -1,8 +1,8 @@
 package entitlements
 
 import (
-	"bytes"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 )
 
 //go:generate go run gen.go
@@ -14,16 +14,13 @@ const JSONPath = "web/config/pricing.json"
 // JSON is the web apps' copy of the catalog (JSONPath), written by go generate, which a test keeps in step with
 // Catalog.
 func JSON() []byte {
-	var buf bytes.Buffer
-	enc := json.NewEncoder(&buf)
-	enc.SetEscapeHTML(false)
-	enc.SetIndent("", "  ")
-	if err := enc.Encode(struct {
+	b, err := json.Marshal(struct {
 		Generated string `json:"generated"`
 		Catalog   any    `json:"catalog"`
 	}{"by go generate ./internal/entitlements, from internal/entitlements/catalog.go: change it there, never here",
-		Catalog}); err != nil {
+		Catalog}, json.Deterministic(true), jsontext.WithIndent("  "))
+	if err != nil {
 		panic(err) // plain data: it always encodes
 	}
-	return buf.Bytes()
+	return append(b, '\n')
 }

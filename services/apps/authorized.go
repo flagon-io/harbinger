@@ -182,8 +182,8 @@ var errNoAuthorizedApp = huma.Error404NotFound("There's no such authorized app."
 // authorizedKey is a page's place in a person's list: the last grant's sort key.
 type authorizedKey struct {
 	ID   uuid.UUID  `json:"i"`
-	Name *string    `json:"n,omitempty"`
-	Used *time.Time `json:"u,omitempty"`
+	Name *string    `json:"n,omitzero"`
+	Used *time.Time `json:"u,omitzero"`
 }
 
 func (s *Service) listAuthorizedApps(ctx context.Context, in *listAuthorizedAppsInput) (*authorizedAppsOutput,
@@ -616,12 +616,8 @@ func toAuthorizedApp(r store.AuthorizedAppRow) AuthorizedApp {
 			workspaces = append(workspaces, typeid.WorkspaceID(w))
 		}
 	}
-	scopes := r.Scopes
-	if scopes == nil {
-		scopes = []string{}
-	}
 	return AuthorizedApp{ID: typeid.AuthorizationID(r.ID), App: grantedApp(r.AppID, r.Name, r.ClientID, r.Verified, r.Source),
-		Scopes: scopes, WorkspaceMode: r.WorkspaceMode, Workspaces: workspaces, CreatedAt: r.CreatedAt.UTC(),
+		Scopes: r.Scopes, WorkspaceMode: r.WorkspaceMode, Workspaces: workspaces, CreatedAt: r.CreatedAt.UTC(),
 		LastUsedAt: utc(r.LastUsedAt)}
 }
 

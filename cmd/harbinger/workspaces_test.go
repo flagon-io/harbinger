@@ -2,7 +2,7 @@ package main
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/v2"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -139,7 +139,9 @@ func (a *platformAPI) seedPeople(t *testing.T, accounts map[string][]seed.Member
 	for _, acc := range list {
 		rec := a.from(newClient(), "", http.MethodPost, "/sessions",
 			`{"email":"`+acc.Email+`","password":"`+acc.Password+`"}`)
-		var s struct{ Token string }
+		var s struct {
+			Token string `json:"token"`
+		}
 		if rec.Code != http.StatusCreated || json.Unmarshal(rec.Body.Bytes(), &s) != nil {
 			t.Fatalf("signing in %s: %d %s", acc.Name, rec.Code, rec.Body)
 		}
@@ -208,7 +210,9 @@ func (a *platformAPI) seedAccount(t *testing.T, name, email string) person {
 func (a *platformAPI) signIn(t *testing.T, email string) string {
 	t.Helper()
 	rec := a.from(newClient(), "", http.MethodPost, "/sessions", `{"email":"`+email+`","password":"a-test-password-of-length"}`)
-	var s struct{ Token string }
+	var s struct {
+		Token string `json:"token"`
+	}
 	if rec.Code != http.StatusCreated || json.Unmarshal(rec.Body.Bytes(), &s) != nil {
 		t.Fatalf("signing in %s: %d %s", email, rec.Code, rec.Body)
 	}

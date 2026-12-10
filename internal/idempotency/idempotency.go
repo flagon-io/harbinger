@@ -36,7 +36,8 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"io"
 	"log/slog"
@@ -249,23 +250,57 @@ func (k *Keys) complete(ctx context.Context, c *claim, rec *recorder, o options)
 }
 
 // without is body with its top-level fields named in fields left out, or body as it is when it has none of them or
-// isn't a JSON object (an error's).
+// isn't a JSON object (an error's). The fields it keeps stay in their order, byte for byte, so a replay reads as the
+// first answer did.
 func without(body []byte, fields []string) []byte {
 	if len(fields) == 0 {
 		return body
 	}
-	var obj map[string]json.RawMessage
-	if err := json.Unmarshal(body, &obj); err != nil {
-		return body
-	}
-	for _, f := range fields {
-		delete(obj, f)
-	}
-	kept, err := json.Marshal(obj)
+	kept, err := withoutFields(body, fields)
 	if err != nil {
 		return body
 	}
 	return kept
+}
+
+func withoutFields(body []byte, fields []string) ([]byte, error) {
+	dec := jsontext.NewDecoder(bytes.NewReader(body))
+	if dec.PeekKind() != '{' {
+		return nil, errors.New("not an object")
+	}
+	var out bytes.Buffer
+	enc := jsontext.NewEncoder(&out)
+	tok, err := dec.ReadToken()
+	if err == nil {
+		err = enc.WriteToken(tok)
+	}
+	for err == nil && dec.PeekKind() != '}' {
+		var name jsontext.Token
+		var value jsontext.Value
+		if name, err = dec.ReadToken(); err != nil {
+			break
+		}
+		field := name.String() // before the next read, which voids name
+		if value, err = dec.ReadValue(); err != nil || slices.Contains(fields, field) {
+			continue
+		}
+		if err = enc.WriteToken(jsontext.String(field)); err == nil {
+			err = enc.WriteValue(value)
+		}
+	}
+	if err == nil {
+		if tok, err = dec.ReadToken(); err == nil {
+			err = enc.WriteToken(tok)
+		}
+	}
+	if err == nil {
+		if _, err = dec.ReadToken(); errors.Is(err, io.EOF) {
+			err = nil
+		} else if err == nil {
+			err = errors.New("more after the object")
+		}
+	}
+	return bytes.TrimSuffix(out.Bytes(), []byte("\n")), err
 }
 
 // tx runs fn in a transaction in the request's tenant, if it has one, where a tenant-owned table's rows are seen.

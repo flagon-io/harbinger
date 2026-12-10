@@ -376,7 +376,9 @@ func TestPeriodicJobs(t *testing.T) {
 	}
 	due(t, db, k)
 	r := runner(db, jobs.Kind{Name: k, Handler: func(_ context.Context, j jobs.Job) error {
-		var p struct{ ID string }
+		var p struct {
+			ID string `json:"id"`
+		}
 		if err := j.Decode(&p); err != nil || p.ID != j.Key || j.Every != day {
 			return fmt.Errorf("payload %+v (%w), every %v", p, err, j.Every)
 		}

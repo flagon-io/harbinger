@@ -3,7 +3,7 @@ package server
 import (
 	"bytes"
 	"context"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"io/fs"
 	"log/slog"
@@ -134,7 +134,9 @@ func TestUnmatchedRequests(t *testing.T) {
 	} {
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, httptest.NewRequest(c.method, c.path, nil))
-		var e struct{ Message string }
+		var e struct {
+			Message string `json:"message"`
+		}
 		if err := json.Unmarshal(rec.Body.Bytes(), &e); err != nil || e.Message == "" {
 			t.Errorf("%s %s: not the error shape: %q", c.method, c.path, rec.Body)
 		}
@@ -229,7 +231,10 @@ func TestAccessLogLevel(t *testing.T) {
 		get(h, path, nil)
 		var level string
 		for line := range bytes.Lines(buf.Bytes()) {
-			var entry struct{ Level, Msg string }
+			var entry struct {
+				Level string `json:"level"`
+				Msg   string `json:"msg"`
+			}
 			if err := json.Unmarshal(line, &entry); err == nil && entry.Msg == "request" {
 				level = entry.Level
 			}
@@ -319,7 +324,9 @@ func TestComingSoonServesTheProbesAlone(t *testing.T) {
 	}
 	for _, path := range []string{"/", "/fakes", "/openapi.json", "/docs", "/nothing"} {
 		rec := get(h, path, nil)
-		var body struct{ Message string }
+		var body struct {
+			Message string `json:"message"`
+		}
 		_ = json.Unmarshal(rec.Body.Bytes(), &body)
 		if rec.Code != http.StatusNotFound || body.Message != "Harbinger isn't open yet." {
 			t.Errorf("GET %s: %d %q, want 404 and the coming-soon message", path, rec.Code, body.Message)

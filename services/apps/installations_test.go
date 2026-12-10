@@ -4,7 +4,8 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/base64"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"maps"
 	"net/http"
 	"net/http/httptest"
@@ -49,7 +50,7 @@ func TestClientSecrets(t *testing.T) {
 		AND secret_hint <> $2`, sum[:], made.Secret).Scan(&stored); err != nil || stored != 1 {
 		t.Errorf("kept as its hash: %d, %v", stored, err)
 	}
-	var listed []json.RawMessage
+	var listed []jsontext.Value
 	d.do(alice, http.MethodGet, path, nil, &listed)
 	if len(listed) != 1 || bytes.Contains(listed[0], []byte(made.Secret)) || bytes.Contains(listed[0], []byte(`"secret"`)) {
 		t.Errorf("listed: %s", listed)

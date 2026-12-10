@@ -4,7 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -546,7 +546,7 @@ func recoveryHash(code string) []byte {
 // The internal endpoints, identity's, through tenants' client (services/tenants/client/sso.go).
 
 func decode(w http.ResponseWriter, r *http.Request, v any) bool {
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10)).Decode(v); err != nil {
+	if err := json.UnmarshalRead(http.MaxBytesReader(w, r.Body, 16<<10), v); err != nil {
 		w.WriteHeader(http.StatusBadRequest)
 		return false
 	}
@@ -555,7 +555,7 @@ func decode(w http.ResponseWriter, r *http.Request, v any) bool {
 
 func answer(w http.ResponseWriter, v any) {
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(v)
+	_ = json.MarshalWrite(w, v)
 }
 
 func internalError(w http.ResponseWriter, r *http.Request, what string, err error) {

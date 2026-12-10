@@ -1,9 +1,11 @@
 package servicetoken
 
 import (
+	"bytes"
 	"crypto/ed25519"
 	"crypto/rand"
 	"encoding/base64"
+	"encoding/json/v2"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
@@ -314,6 +316,21 @@ func TestReuse(t *testing.T) {
 	}
 	if verifies(v, first, "apps") {
 		t.Error("a remembered token was accepted for another service")
+	}
+}
+
+// An assertion's claims, the key a signed token is reused by, are the same bytes every time they're written.
+func TestClaimsMarshalStably(t *testing.T) {
+	t.Parallel()
+	a := member()
+	first, err := json.Marshal(toClaims(a), json.Deterministic(true))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range 100 {
+		if again, _ := json.Marshal(toClaims(a), json.Deterministic(true)); !bytes.Equal(again, first) {
+			t.Fatalf("claims changed: %s, then %s", first, again)
+		}
 	}
 }
 

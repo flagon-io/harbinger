@@ -3,7 +3,7 @@ package main
 import (
 	"crypto/sha256"
 	"encoding/base64"
-	"encoding/json"
+	"encoding/json/v2"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -27,7 +27,9 @@ func (a *platformAPI) appToken(session string, workspaces ...uuid.UUID) string {
 		"redirect_uri": redirect, "state": "xyz", "code_challenge_method": "S256",
 		"code_challenge": base64.RawURLEncoding.EncodeToString(sum[:])})
 	rec := a.do(session, http.MethodPost, "/authorization-requests", string(req))
-	var request struct{ ID string }
+	var request struct {
+		ID string `json:"id"`
+	}
 	if rec.Code != http.StatusCreated || json.Unmarshal(rec.Body.Bytes(), &request) != nil || request.ID == "" {
 		a.t.Fatalf("asking: %d %s", rec.Code, rec.Body)
 	}

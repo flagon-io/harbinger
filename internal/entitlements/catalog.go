@@ -8,7 +8,14 @@
 // entry here, with its allowance, rates and caps: never a new plan, and never a code path per plan.
 package entitlements
 
-import "encoding/json"
+import "encoding/json/jsontext"
+
+// Decimal is a decimal number, exact, as it is spelled ("0.05"): money and allowances never pass through a float.
+// JSON writes it as a number, digit for digit.
+type Decimal string
+
+// MarshalJSONTo writes d as a JSON number, unchanged; one that isn't a number is an error.
+func (d Decimal) MarshalJSONTo(enc *jsontext.Encoder) error { return enc.WriteValue(jsontext.Value(d)) }
 
 // PlanID names a plan: Free, or Pay as you go. Plans differ in capacity, never in features.
 type PlanID string
@@ -69,9 +76,9 @@ const (
 // Tier is one step of a meter's graduated rates. UpTo counts billable units past the allowance, in the meter's rate
 // unit (a million requests); nil on the last. Rate is US dollars a unit, as a decimal, exact.
 type Tier struct {
-	UpTo  *int64      `json:"upTo"`
-	Range string      `json:"range"`
-	Rate  json.Number `json:"rate"`
+	UpTo  *int64  `json:"upTo"`
+	Range string  `json:"range"`
+	Rate  Decimal `json:"rate"`
 }
 
 // Meter is something a workspace uses, counted each month: its allowance, and its rates past it.
@@ -83,9 +90,9 @@ type Meter struct {
 	Unit     string `json:"unit"`
 	UnitSize int64  `json:"unitSize"`
 	// Allowance is how much of the raw measure every workspace gets each month, on either plan, as a decimal.
-	Allowance json.Number `json:"free"`
-	Markup    Markup      `json:"markup"`
-	Tiers     []Tier      `json:"tiers"`
+	Allowance Decimal `json:"free"`
+	Markup    Markup  `json:"markup"`
+	Tiers     []Tier  `json:"tiers"`
 }
 
 // Catalog is Harbinger Cloud's pricing, the numbers pricing.md prints.
@@ -96,8 +103,8 @@ var Catalog = struct {
 	// Markups are what we charge over our own cost: platform usage at these multiples, stepping down at volume, and
 	// pass-through at cost plus this share.
 	Markups struct {
-		Platform    []json.Number `json:"platform"`
-		PassThrough json.Number   `json:"passThrough"`
+		Platform    []Decimal `json:"platform"`
+		PassThrough Decimal   `json:"passThrough"`
 	} `json:"markups"`
 }{
 	Plans: []Plan{
@@ -163,9 +170,9 @@ var Catalog = struct {
 			}},
 	},
 	Markups: struct {
-		Platform    []json.Number `json:"platform"`
-		PassThrough json.Number   `json:"passThrough"`
-	}{Platform: []json.Number{"2.5", "2", "1.6"}, PassThrough: "0.4"},
+		Platform    []Decimal `json:"platform"`
+		PassThrough Decimal   `json:"passThrough"`
+	}{Platform: []Decimal{"2.5", "2", "1.6"}, PassThrough: "0.4"},
 }
 
 // PlanByID is the catalog's plan with this ID.

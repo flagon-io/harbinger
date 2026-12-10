@@ -5,7 +5,7 @@ import (
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/base64"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"log/slog"
 	"mime"
@@ -76,7 +76,7 @@ func (s *Service) token(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(res) //nolint:gosec // the token response (RFC 6749, 5.1) is where a token is sent
+	_ = json.MarshalWrite(w, res)
 }
 
 func writeOAuthError(w http.ResponseWriter, oerr *oauthError) {
@@ -85,7 +85,7 @@ func writeOAuthError(w http.ResponseWriter, oerr *oauthError) {
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(oerr.status)
-	_ = json.NewEncoder(w).Encode(oerr)
+	_ = json.MarshalWrite(w, oerr)
 }
 
 func serverError() *oauthError {

@@ -3,7 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
-	"encoding/json"
+	"encoding/json/v2"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -63,7 +63,11 @@ func TestFirstTools(t *testing.T) {
 		"hba_workspaces": {"get-workspace", "list-workspaces"},
 	} {
 		var list struct {
-			Result struct{ Tools []struct{ Name string } }
+			Result struct {
+				Tools []struct {
+					Name string `json:"name"`
+				} `json:"tools"`
+			} `json:"result"`
 		}
 		_ = json.Unmarshal(mcpCall(h, token, "tools/list", nil).Body.Bytes(), &list)
 		var names []string
@@ -88,9 +92,11 @@ func TestFirstTools(t *testing.T) {
 		rec := mcpCall(h, "hba_basic", "tools/call", map[string]any{"name": tc.tool, "arguments": tc.args})
 		var res struct {
 			Result struct {
-				Content []struct{ Text string }
-				IsError bool
-			}
+				Content []struct {
+					Text string `json:"text"`
+				} `json:"content"`
+				IsError bool `json:"isError"`
+			} `json:"result"`
 		}
 		if json.Unmarshal(rec.Body.Bytes(), &res) != nil || res.Result.IsError != tc.isError ||
 			len(res.Result.Content) == 0 || !strings.Contains(res.Result.Content[0].Text, tc.want) {

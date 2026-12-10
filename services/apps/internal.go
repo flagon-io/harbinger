@@ -2,7 +2,7 @@ package apps
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -32,7 +32,7 @@ func (s *Service) Internal() http.Handler {
 
 func (s *Service) departuresEndpoint(w http.ResponseWriter, r *http.Request) {
 	var in appsclient.Departure
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&in); err != nil ||
+	if err := json.UnmarshalRead(http.MaxBytesReader(w, r.Body, 4<<10), &in); err != nil ||
 		in.User.IsZero() || in.Workspace.IsZero() {
 		w.WriteHeader(http.StatusBadRequest)
 		return
@@ -81,7 +81,7 @@ func (s *Service) depart(ctx context.Context, d appsclient.Departure) error {
 
 func (s *Service) authenticateEndpoint(w http.ResponseWriter, r *http.Request) {
 	var in appsclient.AuthenticateRequest
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&in); err != nil {
+	if err := json.UnmarshalRead(http.MaxBytesReader(w, r.Body, 4<<10), &in); err != nil {
 		w.WriteHeader(http.StatusBadRequest)
 		return
 	}
@@ -96,7 +96,7 @@ func (s *Service) authenticateEndpoint(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(appsclient.FromPrincipal(p))
+	_ = json.MarshalWrite(w, appsclient.FromPrincipal(p))
 }
 
 // authenticate proves an OAuth access token: live, its family and grant too. It acts with the scopes it was issued

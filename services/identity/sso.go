@@ -6,7 +6,7 @@ import (
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/base64"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -427,7 +427,7 @@ func (s *Service) createRecoverySession(ctx context.Context, in *createRecoveryS
 
 func (s *Service) signOnsEndpoint(w http.ResponseWriter, r *http.Request) {
 	var in identityclient.SignOnRequest
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&in); err != nil {
+	if err := json.UnmarshalRead(http.MaxBytesReader(w, r.Body, 4<<10), &in); err != nil {
 		w.WriteHeader(http.StatusBadRequest)
 		return
 	}
@@ -439,12 +439,12 @@ func (s *Service) signOnsEndpoint(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(identityclient.SignOn{SignedIn: signedIn})
+	_ = json.MarshalWrite(w, identityclient.SignOn{SignedIn: signedIn})
 }
 
 func (s *Service) ssoLinksEndpoint(w http.ResponseWriter, r *http.Request) {
 	var in identityclient.SSOLinksRequest
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&in); err != nil {
+	if err := json.UnmarshalRead(http.MaxBytesReader(w, r.Body, 1<<20), &in); err != nil {
 		w.WriteHeader(http.StatusBadRequest)
 		return
 	}
@@ -455,9 +455,6 @@ func (s *Service) ssoLinksEndpoint(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusInternalServerError)
 		return
 	}
-	if linked == nil {
-		linked = []uuid.UUID{}
-	}
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(identityclient.SSOLinks{Linked: typeid.IDs[typeid.UserID](linked)})
+	_ = json.MarshalWrite(w, identityclient.SSOLinks{Linked: typeid.IDs[typeid.UserID](linked)})
 }

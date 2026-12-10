@@ -10,7 +10,7 @@ import (
 	"bytes"
 	"context"
 	"embed"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"io"
 	"io/fs"
@@ -564,7 +564,7 @@ func (s *Service) Internal() http.Handler {
 
 func (s *Service) forgetEndpoint(w http.ResponseWriter, r *http.Request) {
 	var in billingclient.ForgottenWorkspace
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&in); err != nil ||
+	if err := json.UnmarshalRead(http.MaxBytesReader(w, r.Body, 4<<10), &in); err != nil ||
 		in.Workspace.IsZero() {
 		w.WriteHeader(http.StatusBadRequest)
 		return

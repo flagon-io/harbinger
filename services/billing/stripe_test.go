@@ -3,7 +3,7 @@ package billing_test
 import (
 	"bytes"
 	"context"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"io"
 	"net"
@@ -122,7 +122,7 @@ func attachedTo(t *testing.T, customer string) *billing.Stripe {
 			return nil
 		}
 		var pm map[string]any
-		if err := json.NewDecoder(r.Body).Decode(&pm); err != nil {
+		if err := json.UnmarshalRead(r.Body, &pm); err != nil {
 			return err
 		}
 		_ = r.Body.Close()

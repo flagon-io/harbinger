@@ -7,7 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
-	"encoding/json"
+	"encoding/json/v2"
 	"io"
 	"log/slog"
 	"maps"
@@ -198,8 +198,8 @@ func (a *api) askCode(email string) {
 }
 
 type session struct {
-	Token string
-	User  identity.User
+	Token string        `json:"token"`
+	User  identity.User `json:"user"`
 }
 
 func (a *api) signIn(email, code string) (*httptest.ResponseRecorder, session) {

@@ -2,7 +2,7 @@ package tenants
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/v2"
 	"uuid"
 
 	"github.com/flagon-io/harbinger/internal/jobs"

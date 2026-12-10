@@ -321,7 +321,7 @@ func (s *Service) listWorkspaces(ctx context.Context, in *listWorkspacesInput) (
 	if err != nil {
 		return nil, err
 	}
-	out := make([]Workspace, 0, len(rows)) // an empty list is [], never null
+	out := make([]Workspace, 0, len(rows))
 	for _, r := range rows {
 		out = append(out, Workspace{ID: typeid.WorkspaceID(r.ID), Slug: r.Slug, Name: r.Name, Role: auth.Role(r.Role),
 			CreatedAt: r.CreatedAt.UTC(), Plan: s.planOf(r.Plan, r.PlanStatus, r.Complimentary),

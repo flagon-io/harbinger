@@ -1,8 +1,8 @@
 package httpapi
 
 import (
-	"bytes"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"reflect"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -28,14 +28,15 @@ type Patch[T any] struct {
 // Set reports whether the field was sent with a value, not null.
 func (p Patch[T]) Set() bool { return p.Sent && !p.Null }
 
-// UnmarshalJSON implements json.Unmarshaler: called only for a field the body names.
-func (p *Patch[T]) UnmarshalJSON(b []byte) error {
+// UnmarshalJSONFrom implements json.UnmarshalerFrom: called only for a field the body names.
+func (p *Patch[T]) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
 	p.Sent = true
-	if bytes.Equal(bytes.TrimSpace(b), []byte("null")) {
+	if dec.PeekKind() == 'n' {
 		p.Null = true
-		return nil
+		_, err := dec.ReadToken()
+		return err
 	}
-	return json.Unmarshal(b, &p.Value)
+	return json.UnmarshalDecode(dec, &p.Value)
 }
 
 // Schema implements huma.SchemaProvider: the value's schema, nullable.

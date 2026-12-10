@@ -12,7 +12,8 @@ package httpapi
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/v2"
+	"io"
 	"log/slog"
 	"net/http"
 	"net/url"
@@ -194,6 +195,7 @@ func New(mux *http.ServeMux, publicURL string, sites config.Sites) huma.API {
 	// An Accept naming nothing the API can produce is 406, not JSON anyway. Saying nothing, or */*, still gets JSON
 	// (acceptAnything).
 	cfg.NoFormatFallback = true
+	cfg.Formats = map[string]huma.Format{"application/json": JSONFormat, "json": JSONFormat}
 	cfg.OnAddOperation = append(cfg.OnAddOperation, requireDocs, documentVersion, requireTool)
 	cfg.CreateHooks = nil // DefaultConfig's adds $schema to bodies and Link headers to responses: ours are bare
 	cfg.SchemasPath = ""
@@ -500,10 +502,23 @@ func init() {
 	}
 }
 
+// JSONFormat is how the API reads and writes JSON: encoding/json/v2 both ways. A nil list or map is [] or {}, and a
+// map's keys are written sorted, so the same response is the same bytes (its ETag). A request body's names match
+// exactly as written (snake_case, case and all), as Huma's validation does too (ValidateStrictCasing), and a name
+// given twice is refused.
+var JSONFormat = huma.Format{
+	Marshal:   func(w io.Writer, v any) error { return json.MarshalWrite(w, v, json.Deterministic(true)) },
+	Unmarshal: func(data []byte, v any) error { return json.Unmarshal(data, v) },
+}
+
+// Huma's validation matches a body's names to its fields regardless of case by default, as encoding/json v1 did;
+// v2 doesn't, so neither does the validation: a field in another case is unknown, never quietly dropped.
+func init() { huma.ValidateStrictCasing = true }
+
 // WriteError writes the error shape, for a response outside any operation (an unknown path, a method a path doesn't
 // take).
 func WriteError(w http.ResponseWriter, status int, message string) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(Error{Message: message})
+	_ = json.MarshalWrite(w, Error{Message: message})
 }

@@ -2,6 +2,7 @@ package entitlements_test
 
 import (
 	"bytes"
+	"encoding/json/v2"
 	"math/big"
 	"os"
 	"path/filepath"
@@ -18,6 +19,18 @@ func TestJSONIsCurrent(t *testing.T) {
 	}
 	if !bytes.Equal(bytes.ReplaceAll(got, []byte("\r\n"), []byte("\n")), entitlements.JSON()) {
 		t.Errorf("%s is out of date: run go generate ./internal/entitlements (make generate)", entitlements.JSONPath)
+	}
+}
+
+// A decimal is written as a JSON number, digit for digit, never through a float; one that isn't a number is an error.
+func TestDecimalJSON(t *testing.T) {
+	t.Parallel()
+	got, err := json.Marshal([]entitlements.Decimal{"0.05", "250000", "0.1000000000000000055"})
+	if want := `[0.05,250000,0.1000000000000000055]`; err != nil || string(got) != want {
+		t.Errorf("got %s, %v, want %s", got, err, want)
+	}
+	if _, err := json.Marshal(entitlements.Decimal("five")); err == nil {
+		t.Error("a decimal that isn't a number: written")
 	}
 }
 

@@ -3,7 +3,8 @@ package httpapi
 import (
 	"context"
 	"encoding/base64"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"net/url"
 	"strconv"
@@ -36,9 +37,9 @@ type Page struct {
 
 // cursor is what a cursor holds: the last item's sort key, the operation, and the request's other query parameters.
 type cursor struct {
-	Key       json.RawMessage `json:"k"`
-	Operation string          `json:"o"`
-	Filters   string          `json:"f,omitempty"`
+	Key       jsontext.Value `json:"k"`
+	Operation string         `json:"o"`
+	Filters   string         `json:"f,omitempty"`
 }
 
 // After reads the page's cursor into key, the sort key of the item the page starts after, and reports whether there

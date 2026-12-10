@@ -8,6 +8,7 @@ package database
 
 import (
 	"context"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"strings"
@@ -17,6 +18,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgconn/ctxwatch"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -75,6 +77,17 @@ const HealthCheckPeriod = 30 * time.Second
 // server doesn't answer the cancel in time.
 const CancelGrace = 500 * time.Millisecond
 
+// useJSONv2 has m read and write json and jsonb with encoding/json/v2, as the rest of the API does: a value passed
+// for a jsonb column, or scanned from one, encodes the same as it would in a response.
+func useJSONv2(m *pgtype.Map) {
+	marshal := func(v any) ([]byte, error) { return json.Marshal(v) }
+	unmarshal := func(data []byte, v any) error { return json.Unmarshal(data, v) }
+	m.RegisterType(&pgtype.Type{Name: "json", OID: pgtype.JSONOID,
+		Codec: &pgtype.JSONCodec{Marshal: marshal, Unmarshal: unmarshal}})
+	m.RegisterType(&pgtype.Type{Name: "jsonb", OID: pgtype.JSONBOID,
+		Codec: &pgtype.JSONBCodec{Marshal: marshal, Unmarshal: unmarshal}})
+}
+
 // Open connects to url as the app role and checks that it is one: a superuser or BYPASSRLS role would see every
 // tenant's rows, so Open refuses it. Its pool keeps no connection open while idle: it's for a command that does its
 // work and exits. A server uses OpenWarm.
@@ -100,6 +113,10 @@ func open(ctx context.Context, url string, warm bool) (*pgxpool.Pool, error) {
 	cfg.ConnConfig.DefaultQueryExecMode = ExecMode
 	cfg.ConnConfig.BuildContextWatcherHandler = func(conn *pgconn.PgConn) ctxwatch.Handler {
 		return &pgconn.CancelRequestContextWatcherHandler{Conn: conn, DeadlineDelay: CancelGrace}
+	}
+	cfg.AfterConnect = func(_ context.Context, conn *pgx.Conn) error {
+		useJSONv2(conn.TypeMap())
+		return nil
 	}
 	cfg.MaxConnLifetime = ConnLifetime
 	cfg.MaxConnLifetimeJitter = ConnLifetimeJitter

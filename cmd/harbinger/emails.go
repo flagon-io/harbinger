@@ -2,7 +2,8 @@ package main
 
 import (
 	"bytes"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"flag"
 	"fmt"
@@ -80,9 +81,6 @@ const generatedBy = "by make generate (harbinger emails), from each service's Em
 // email's text and HTML as sent.
 func galleryFiles(emails []galleryEmail) map[string][]byte {
 	files := map[string][]byte{}
-	if emails == nil {
-		emails = []galleryEmail{}
-	}
 	files[path.Join(galleryData, "index.json")] = jsonFile(struct {
 		Generated string         `json:"generated"`
 		Emails    []galleryEmail `json:"emails"`
@@ -95,14 +93,11 @@ func galleryFiles(emails []galleryEmail) map[string][]byte {
 }
 
 func jsonFile(v any) []byte {
-	var buf bytes.Buffer
-	enc := json.NewEncoder(&buf)
-	enc.SetEscapeHTML(false)
-	enc.SetIndent("", "  ")
-	if err := enc.Encode(v); err != nil {
+	b, err := json.Marshal(v, json.Deterministic(true), jsontext.WithIndent("  "))
+	if err != nil {
 		panic(err) // strings alone: they always encode
 	}
-	return buf.Bytes()
+	return append(b, '\n')
 }
 
 // galleryDirs is the gallery's folders under root, from root: its data folder, if it's there.

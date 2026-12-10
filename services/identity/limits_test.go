@@ -1,7 +1,7 @@
 package identity_test
 
 import (
-	"encoding/json"
+	"encoding/json/v2"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -18,7 +18,9 @@ import (
 // tooMany checks rec is the client limit's refusal: 429 in the API's error shape, with Retry-After.
 func tooMany(t *testing.T, what string, rec *httptest.ResponseRecorder) {
 	t.Helper()
-	var body struct{ Message string }
+	var body struct {
+		Message string `json:"message"`
+	}
 	_ = json.Unmarshal(rec.Body.Bytes(), &body)
 	wait, err := strconv.Atoi(rec.Header().Get("Retry-After"))
 	if rec.Code != http.StatusTooManyRequests || body.Message == "" || err != nil || wait < 1 ||

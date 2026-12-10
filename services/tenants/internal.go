@@ -1,7 +1,7 @@
 package tenants
 
 import (
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"log/slog"
 	"math"
@@ -41,7 +41,7 @@ func (s *Service) Internal() http.Handler {
 // reach it, for its owners and admins to see.
 func (s *Service) rosterEndpoint(w http.ResponseWriter, r *http.Request) {
 	var in tenantsclient.RosterRequest
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&in); err != nil ||
+	if err := json.UnmarshalRead(http.MaxBytesReader(w, r.Body, 4<<10), &in); err != nil ||
 		in.Workspace.IsZero() {
 		w.WriteHeader(http.StatusBadRequest)
 		return
@@ -71,14 +71,14 @@ func (s *Service) rosterEndpoint(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(out)
+	_ = json.MarshalWrite(w, out)
 }
 
 // userWorkspacesEndpoint lists the workspaces a person belongs to, by ID: apps', to keep the rest of a grant to every
 // workspace when one of them is taken from it.
 func (s *Service) userWorkspacesEndpoint(w http.ResponseWriter, r *http.Request) {
 	var in tenantsclient.UserWorkspacesRequest
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&in); err != nil ||
+	if err := json.UnmarshalRead(http.MaxBytesReader(w, r.Body, 4<<10), &in); err != nil ||
 		in.User.IsZero() {
 		w.WriteHeader(http.StatusBadRequest)
 		return
@@ -99,13 +99,13 @@ func (s *Service) userWorkspacesEndpoint(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(out)
+	_ = json.MarshalWrite(w, out)
 }
 
 // authenticateEndpoint proves a workspace access token for the edge. The token is never logged, whatever happens.
 func (s *Service) authenticateEndpoint(w http.ResponseWriter, r *http.Request) {
 	var in tenantsclient.AuthenticateRequest
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&in); err != nil {
+	if err := json.UnmarshalRead(http.MaxBytesReader(w, r.Body, 4<<10), &in); err != nil {
 		w.WriteHeader(http.StatusBadRequest)
 		return
 	}
@@ -120,14 +120,14 @@ func (s *Service) authenticateEndpoint(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(tenantsclient.Principal{Workspace: typeid.WorkspaceID(p.Workspace), CredentialID: typeid.WorkspaceAccessTokenID(p.CredentialID),
+	_ = json.MarshalWrite(w, tenantsclient.Principal{Workspace: typeid.WorkspaceID(p.Workspace), CredentialID: typeid.WorkspaceAccessTokenID(p.CredentialID),
 		Scopes: p.Scopes, Role: string(p.Role)})
 }
 
 // accessTokenNamesEndpoint names a workspace's access tokens, for the security log.
 func (s *Service) accessTokenNamesEndpoint(w http.ResponseWriter, r *http.Request) {
 	var in tenantsclient.AccessTokenNamesRequest
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&in); err != nil ||
+	if err := json.UnmarshalRead(http.MaxBytesReader(w, r.Body, 64<<10), &in); err != nil ||
 		in.Workspace.IsZero() || len(in.IDs) > 1000 {
 		w.WriteHeader(http.StatusBadRequest)
 		return
@@ -143,14 +143,14 @@ func (s *Service) accessTokenNamesEndpoint(w http.ResponseWriter, r *http.Reques
 	for id, name := range names {
 		out[typeid.WorkspaceAccessTokenID(id)] = name
 	}
-	_ = json.NewEncoder(w).Encode(tenantsclient.AccessTokenNames{Names: out})
+	_ = json.MarshalWrite(w, tenantsclient.AccessTokenNames{Names: out})
 }
 
 // planEndpoint moves a workspace's plan: billing's, when a payment method goes on file or comes off. Idempotent: the
 // same move twice leaves it where the first did.
 func (s *Service) planEndpoint(w http.ResponseWriter, r *http.Request) {
 	var in tenantsclient.PlanMove
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&in); err != nil ||
+	if err := json.UnmarshalRead(http.MaxBytesReader(w, r.Body, 4<<10), &in); err != nil ||
 		in.Workspace.IsZero() {
 		w.WriteHeader(http.StatusBadRequest)
 		return
@@ -170,12 +170,12 @@ func (s *Service) planEndpoint(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(tenantsclient.Plan{Plan: after.Plan, Status: after.PlanStatus})
+	_ = json.MarshalWrite(w, tenantsclient.Plan{Plan: after.Plan, Status: after.PlanStatus})
 }
 
 func (s *Service) membershipEndpoint(w http.ResponseWriter, r *http.Request) {
 	var in tenantsclient.MembershipRequest
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&in); err != nil {
+	if err := json.UnmarshalRead(http.MaxBytesReader(w, r.Body, 4<<10), &in); err != nil {
 		w.WriteHeader(http.StatusBadRequest)
 		return
 	}
@@ -190,6 +190,6 @@ func (s *Service) membershipEndpoint(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(tenantsclient.Membership{Workspace: typeid.WorkspaceID(m.Workspace), Role: string(m.Role),
+	_ = json.MarshalWrite(w, tenantsclient.Membership{Workspace: typeid.WorkspaceID(m.Workspace), Role: string(m.Role),
 		SSORequired: m.SSORequired, Slug: m.Slug})
 }

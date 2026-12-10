@@ -4,7 +4,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/typeid"
 
 	"context"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"net/http"

@@ -6,6 +6,8 @@ import (
 	"encoding/base64"
 	"strings"
 	"testing"
+	"time"
+	"uuid"
 )
 
 // Standard Webhooks' own test vector: a receiver using any of its libraries verifies what we sign.
@@ -44,6 +46,22 @@ func TestSignEachSecret(t *testing.T) {
 	}
 	if _, err := Sign([]string{"hbp_notasecret"}, "id", 1, nil); err == nil {
 		t.Error("not a whsec_ secret: signed")
+	}
+}
+
+// A ping's payload is signed as it's stored: the same ping is the same bytes every time, in its fields' order.
+func TestPingPayloadIsStable(t *testing.T) {
+	t.Parallel()
+	at := time.Date(2026, 12, 9, 9, 30, 0, 0, time.UTC)
+	workspace, webhook := uuid.NewV7(), uuid.NewV7()
+	first := pingPayload(at, workspace, webhook)
+	for range 100 {
+		if again := pingPayload(at, workspace, webhook); again != first {
+			t.Fatalf("ping payload changed: %s, then %s", first, again)
+		}
+	}
+	if want := `{"type":"ping","timestamp":"2026-12-09T09:30:00Z","data":{"webhook_id":"`; !strings.HasPrefix(first, want) {
+		t.Errorf("ping payload %s, want it to start %s", first, want)
 	}
 }
 

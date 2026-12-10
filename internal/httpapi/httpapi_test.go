@@ -2,7 +2,7 @@ package httpapi
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"net/http"
@@ -142,6 +142,10 @@ func TestErrorShape(t *testing.T) {
 		}},
 		{"an unknown field", `{"name":"a","parts":[],"secret":"hunter2"}`, http.StatusUnprocessableEntity,
 			map[string][]string{"secret": {"The secret isn't a field this request takes."}}},
+		{"a field named in another case", `{"Name":"a","parts":[]}`, http.StatusUnprocessableEntity,
+			map[string][]string{"Name": {"The Name isn't a field this request takes."},
+				"name": {"The name is required."}}},
+		{"a field named twice", `{"name":"a","name":"b","parts":[]}`, http.StatusBadRequest, nil},
 		{"not JSON", `{"name":`, http.StatusBadRequest, nil},
 		{"no body", ``, http.StatusBadRequest, nil},
 	}
@@ -159,6 +163,28 @@ func TestErrorShape(t *testing.T) {
 				t.Errorf("echoed the input: %s", rec.Body)
 			}
 		})
+	}
+}
+
+// An empty list is [], never null, whether the operation made it or left it nil: in a body, and as the body.
+func TestEmptyListsAreEmpty(t *testing.T) {
+	t.Parallel()
+	mux := http.NewServeMux()
+	api := New(mux, "", testSites)
+	huma.Register(api, op("get-widget", http.MethodGet, "/widget"),
+		func(context.Context, *struct{}) (*struct{ Body widget }, error) {
+			return &struct{ Body widget }{Body: widget{Name: "Sprocket"}}, nil
+		})
+	huma.Register(api, op("list-widgets", http.MethodGet, "/widgets"),
+		func(context.Context, *struct{}) (*struct{ Body []widget }, error) {
+			return &struct{ Body []widget }{}, nil
+		})
+	for path, want := range map[string]string{"/widget": `{"name":"Sprocket","parts":[]}`, "/widgets": `[]`} {
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		if got := strings.TrimSpace(rec.Body.String()); rec.Code != http.StatusOK || got != want {
+			t.Errorf("GET %s: %d %s, want %s", path, rec.Code, got, want)
+		}
 	}
 }
 
@@ -241,12 +267,14 @@ func TestOpenAPIDocument(t *testing.T) {
 	rec := httptest.NewRecorder()
 	testAPI("https://api.example.test").ServeHTTP(rec, httptest.NewRequest(http.MethodGet, OpenAPIPath+".json", nil))
 	var doc struct {
-		Servers    []struct{ URL string }
+		Servers []struct {
+			URL string `json:"url"`
+		} `json:"servers"`
 		Components struct {
 			Schemas map[string]struct {
-				Properties map[string]any
-			}
-		}
+				Properties map[string]any `json:"properties"`
+			} `json:"schemas"`
+		} `json:"components"`
 	}
 	if err := json.Unmarshal(rec.Body.Bytes(), &doc); err != nil || rec.Code != http.StatusOK {
 		t.Fatalf("%d: %v", rec.Code, err)
@@ -278,7 +306,9 @@ func TestOpenAPIDocumentNamesTheInstall(t *testing.T) {
 		testAPIIn("https://api.example.test", tc.sites).
 			ServeHTTP(rec, httptest.NewRequest(http.MethodGet, OpenAPIPath+".json", nil))
 		var doc struct {
-			Info struct{ Contact map[string]string }
+			Info struct {
+				Contact map[string]string `json:"contact"`
+			} `json:"info"`
 		}
 		if err := json.Unmarshal(rec.Body.Bytes(), &doc); err != nil || rec.Code != http.StatusOK {
 			t.Fatalf("%d: %v", rec.Code, err)

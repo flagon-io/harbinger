@@ -1,8 +1,8 @@
 package seed
 
 import (
-	"bytes"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 )
 
 //go:generate go run gen.go
@@ -26,15 +26,12 @@ func JSON(accounts []Account) []byte {
 		menu = append(menu, menuAccount{Name: a.Name, Kind: a.Kind, Holds: Holds(a), Email: a.Email,
 			Password: a.Password})
 	}
-	var buf bytes.Buffer
-	enc := json.NewEncoder(&buf)
-	enc.SetEscapeHTML(false)
-	enc.SetIndent("", "  ")
-	if err := enc.Encode(struct {
+	b, err := json.Marshal(struct {
 		Generated string        `json:"generated"`
 		Accounts  []menuAccount `json:"accounts"`
-	}{"by go generate ./internal/seed, from internal/seed/seed.go: change it there, never here", menu}); err != nil {
+	}{"by go generate ./internal/seed, from internal/seed/seed.go: change it there, never here", menu}, json.Deterministic(true), jsontext.WithIndent("  "))
+	if err != nil {
 		panic(err) // strings alone: they always encode
 	}
-	return buf.Bytes()
+	return append(b, '\n')
 }

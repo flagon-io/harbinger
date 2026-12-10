@@ -8,13 +8,14 @@
 package manifest
 
 import (
-	"bytes"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"net/url"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -70,11 +71,11 @@ type ScopeRequest struct {
 
 // Tool is a tool the app adds to the MCP server, exposed as <slug>.<name>.
 type Tool struct {
-	Name        string          `json:"name"`
-	Description string          `json:"description"`
-	URL         string          `json:"url"`
-	InputSchema json.RawMessage `json:"input_schema"`
-	Scopes      []string        `json:"scopes"`
+	Name        string         `json:"name"`
+	Description string         `json:"description"`
+	URL         string         `json:"url"`
+	InputSchema jsontext.Value `json:"input_schema"`
+	Scopes      []string       `json:"scopes"`
 }
 
 // Extension is UI the app puts at an extension point, from a hosted bundle or its own URL.
@@ -133,22 +134,31 @@ func Parse(data []byte) (*Manifest, error) {
 	if *head.ManifestVersion != Version {
 		return nil, refuse("manifest_version", "must be 1, the only version")
 	}
-	dec := json.NewDecoder(bytes.NewReader(data))
-	dec.DisallowUnknownFields()
 	var m Manifest
-	if err := dec.Decode(&m); err != nil {
-		if field, ok := strings.CutPrefix(err.Error(), "json: unknown field "); ok {
-			return nil, refuse(strings.Trim(field, `"`), "isn't in manifest_version 1")
-		}
-		if typeErr, ok := errors.AsType[*json.UnmarshalTypeError](err); ok {
-			return nil, refuse(typeErr.Field, "is the wrong type")
+	if err := json.Unmarshal(data, &m, json.RejectUnknownMembers(true)); err != nil {
+		if semErr, ok := errors.AsType[*json.SemanticError](err); ok {
+			if errors.Is(err, json.ErrUnknownName) {
+				return nil, refuse(semErr.JSONPointer.LastToken(), "isn't in manifest_version 1")
+			}
+			if field := fieldPath(semErr.JSONPointer); field != "" {
+				return nil, refuse(field, "is the wrong type")
+			}
 		}
 		return nil, refuse("manifest", "isn't a JSON object")
 	}
-	if dec.More() {
-		return nil, refuse("manifest", "has more after its object")
-	}
 	return &m, nil
+}
+
+// fieldPath is where a JSON Pointer leads, as a manifest's fields are named: its members joined with dots, its array
+// indexes left out ("/tools/0/name" is tools.name).
+func fieldPath(p jsontext.Pointer) string {
+	var names []string
+	for tok := range p.Tokens() {
+		if _, err := strconv.Atoi(tok); err != nil {
+			names = append(names, tok)
+		}
+	}
+	return strings.Join(names, ".")
 }
 
 var (
