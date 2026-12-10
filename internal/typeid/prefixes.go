@@ -55,6 +55,7 @@ type (
 	agreement     struct{}
 	visit         struct{}
 	visitEvent    struct{}
+	compGrant     struct{}
 )
 
 func (user) prefix() string          { return "user" }
@@ -106,6 +107,7 @@ func (legalHold) prefix() string     { return "hold" }
 func (agreement) prefix() string     { return "agreement" }
 func (visit) prefix() string         { return "visit" }
 func (visitEvent) prefix() string    { return "visitevent" }
+func (compGrant) prefix() string     { return "compgrant" }
 
 // The ID types, one for each kind.
 type (
@@ -207,6 +209,8 @@ type (
 	VisitID = ID[visit]
 	// VisitEventID is an ID starting visitevent_.
 	VisitEventID = ID[visitEvent]
+	// ComplimentaryGrantID is an ID starting compgrant_.
+	ComplimentaryGrantID = ID[compGrant]
 )
 
 // Type is a type of ID: its prefix, and what it identifies.
@@ -266,4 +270,5 @@ var Types = []Type{
 	{"agreement", "A service agreement: recurring work for a customer at a place, at a price."},
 	{"visit", "A visit made from a service agreement: one occurrence of its recurrence."},
 	{"visitevent", "Something recorded at a visit, appended and never edited: a start, a completion, a note."},
+	{"compgrant", "Capacity an install's operators granted a workspace without payment, standing, lapsed or ended."},
 }

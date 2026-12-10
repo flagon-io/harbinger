@@ -19,7 +19,8 @@ SELECT pg_advisory_xact_lock(hashtextextended('tenants.free:' || sqlc.arg(user_i
 SELECT w.slug
 FROM tenants.workspaces w
 JOIN tenants.memberships m ON m.tenant_id = w.id
-WHERE m.user_id = @user_id AND m.role = 'owner' AND w.plan = 'free' AND w.complimentary IS NULL
+WHERE m.user_id = @user_id AND m.role = 'owner' AND w.plan = 'free'
+  AND (w.complimentary IS NULL OR w.complimentary_ends_at <= now())
   AND w.id <> sqlc.arg(other_than)::uuid
 ORDER BY w.slug;
 
@@ -35,8 +36,10 @@ WHERE id = tenants.current_tenant()
 RETURNING *;
 
 -- name: SetComplimentary :one
--- An operator's grant to the transaction's workspace, or none (null).
-UPDATE tenants.workspaces SET complimentary = sqlc.narg(complimentary)
+-- The transaction's workspace's standing grant, as complimentary_grants has it: its kind and when it lapses, or none
+-- (null).
+UPDATE tenants.workspaces
+SET complimentary = sqlc.narg(complimentary), complimentary_ends_at = sqlc.narg(complimentary_ends_at)
 WHERE id = tenants.current_tenant()
 RETURNING *;
 
@@ -58,7 +61,7 @@ INSERT INTO tenants.memberships (user_id, role) VALUES (@user_id, @role);
 -- finds where it went. Given reach, only those of them: the workspaces an app's grant reaches (auth.Principal.Reach),
 -- so a page is never cut short by filtering after it.
 SELECT w.id, w.slug, w.name, w.created_at, m.role, lower(w.name)::text AS sort_name, w.plan, w.plan_status,
-       w.complimentary, w.sso_required, w.max_token_lifetime, w.sample_data
+       w.complimentary, w.complimentary_ends_at, w.sso_required, w.max_token_lifetime, w.sample_data
 FROM tenants.workspaces w
 JOIN tenants.memberships m ON m.tenant_id = w.id
 WHERE m.user_id = @user_id
@@ -74,7 +77,7 @@ LIMIT @row_limit;
 
 -- name: MemberWorkspace :one
 -- One workspace, by its ID, with the person's role in it: no row if there's no such workspace or they aren't in it.
-SELECT w.id, w.slug, w.name, w.created_at, m.role, w.plan, w.plan_status, w.complimentary, w.sso_required,
+SELECT w.id, w.slug, w.name, w.created_at, m.role, w.plan, w.plan_status, w.complimentary, w.complimentary_ends_at, w.sso_required,
        w.max_token_lifetime, w.sample_data
 FROM tenants.workspaces w
 JOIN tenants.memberships m ON m.tenant_id = w.id
@@ -100,15 +103,6 @@ ON CONFLICT (id) DO UPDATE SET slug = excluded.slug, name = excluded.name, sampl
 -- violation of claimed_domains_pkey.
 INSERT INTO tenants.domains (domain, token, verified_at) VALUES (@domain, @token, now())
 ON CONFLICT (tenant_id, domain) DO UPDATE SET verified_at = now() WHERE tenants.domains.verified_at IS NULL;
-
--- name: PutSeededComplimentary :exec
--- A seeded workspace's operator grant, as written: in its own tenant (database.InTenant).
-UPDATE tenants.workspaces SET complimentary = @complimentary WHERE id = tenants.current_tenant();
-
--- name: AddSeededComplimentary :exec
--- A seeded workspace's operator grant, unless it has one already: in its own tenant (database.InTenant).
-UPDATE tenants.workspaces SET complimentary = @complimentary
-WHERE id = tenants.current_tenant() AND complimentary IS NULL;
 
 -- name: AddMemberIfMissing :exec
 -- Into the transaction's workspace, unless they're in it already, whatever their role.
@@ -1021,3 +1015,44 @@ FROM tenants.workspaces w WHERE w.id = tenants.current_tenant();
 -- name: VerifiedDomains :many
 -- The transaction's workspace's domains, each with when it was verified, by name.
 SELECT domain, verified_at FROM tenants.domains WHERE tenant_id = tenants.current_tenant() ORDER BY domain;
+
+-- Complimentary grants (complimentary.go).
+
+-- name: EndOpenGrant :exec
+-- Ends the transaction's workspace's grant that hasn't ended: now, or when it lapsed if that's passed.
+UPDATE tenants.complimentary_grants SET ended_at = least(now(), coalesce(ends_at, now()))
+WHERE tenant_id = tenants.current_tenant() AND ended_at IS NULL;
+
+-- name: CreateGrant :one
+INSERT INTO tenants.complimentary_grants (kind, reason, granted_by, ends_at)
+VALUES (@kind, @reason, sqlc.narg(granted_by), sqlc.narg(ends_at))
+RETURNING *;
+
+-- name: Grants :many
+-- The transaction's workspace's grants, newest first, a page at a time: those before the cursor's (keyset
+-- pagination).
+SELECT * FROM tenants.complimentary_grants
+WHERE tenant_id = tenants.current_tenant() AND (sqlc.narg(after)::uuid IS NULL OR id < sqlc.narg(after)::uuid)
+ORDER BY id DESC
+LIMIT @row_limit;
+
+-- name: Grant :one
+-- One of the transaction's workspace's grants, held until the transaction ends.
+SELECT * FROM tenants.complimentary_grants WHERE tenant_id = tenants.current_tenant() AND id = @id FOR UPDATE;
+
+-- name: StandingGrant :one
+-- The transaction's workspace's standing grant: not ended, and not past its end.
+SELECT * FROM tenants.complimentary_grants
+WHERE tenant_id = tenants.current_tenant() AND ended_at IS NULL AND (ends_at IS NULL OR ends_at > now());
+
+-- name: SetGrantEnd :one
+-- When a grant that hasn't ended lapses, or null for never.
+UPDATE tenants.complimentary_grants SET ends_at = sqlc.narg(ends_at)
+WHERE tenant_id = tenants.current_tenant() AND id = @id AND ended_at IS NULL
+RETURNING *;
+
+-- name: EndGrant :one
+-- Ends a grant that hasn't ended, at @ended_at.
+UPDATE tenants.complimentary_grants SET ended_at = @ended_at
+WHERE tenant_id = tenants.current_tenant() AND id = @id AND ended_at IS NULL
+RETURNING *;

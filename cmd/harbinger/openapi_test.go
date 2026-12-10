@@ -115,6 +115,9 @@ var postsWithoutKeys = map[string]bool{
 	// Locking a locked account leaves it as it was, and the operator's confirmation it takes is good once: a retry
 	// asks for another.
 	"create-operator-person-lock": true,
+	// The operator's confirmation it takes is good once, so it's never replayed: a retry asks for another, and makes
+	// the grant again, ending the one before, which leaves the workspace as one grant would.
+	"create-operator-complimentary-grant": true,
 	// Its answer carries a session's token, which a key would keep, to replay; and a retried sign-in is harmless: it
 	// starts another session.
 	"create-session": true,

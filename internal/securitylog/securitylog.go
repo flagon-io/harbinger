@@ -73,10 +73,13 @@ const (
 	TokenLifetimeChanged = "workspace.token_lifetime_changed"
 	// PlanChanged is a workspace's plan moving, or where it stands: by an owner, or by the payment provider's word.
 	PlanChanged = "workspace.plan_changed"
-	// ComplimentaryGranted and ComplimentaryRemoved are an installation's operator granting a workspace capacity
-	// without payment, or taking it back: from the command line, so no person or app is the actor.
+	// ComplimentaryGranted, ComplimentaryChanged and ComplimentaryRemoved are an installation's operator granting a
+	// workspace capacity without payment, changing when it lapses, or taking it back: from the console, the operator as
+	// the actor, or from the command line, with none. ComplimentaryLapsed is a grant reaching its end.
 	ComplimentaryGranted = "workspace.complimentary_granted"
+	ComplimentaryChanged = "workspace.complimentary_changed"
 	ComplimentaryRemoved = "workspace.complimentary_removed"
+	ComplimentaryLapsed  = "workspace.complimentary_lapsed"
 	// PaymentMethodAdded and PaymentMethodRemoved are a workspace's payment method going on file, or coming off.
 	PaymentMethodAdded   = "workspace.payment_method.added"
 	PaymentMethodRemoved = "workspace.payment_method.removed"
@@ -326,6 +329,7 @@ var subjectPrefixes = map[string]string{
 	"authorization_id":        typeid.AuthorizationID{}.Prefix(),
 	"client_id":               typeid.ClientID{}.Prefix(),
 	"client_secret_id":        typeid.ClientSecretID{}.Prefix(),
+	"complimentary_grant_id":  typeid.ComplimentaryGrantID{}.Prefix(),
 	"connection_id":           typeid.SSOConnectionID{}.Prefix(),
 	"scim_token_id":           typeid.SCIMTokenID{}.Prefix(),
 	"scim_user_id":            typeid.SCIMUserID{}.Prefix(),

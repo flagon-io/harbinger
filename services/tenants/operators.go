@@ -187,7 +187,7 @@ func (s *Service) getOperatorWorkspace(ctx context.Context, in *workspaceInput) 
 		return nil, err
 	}
 	w := OperatorWorkspace{ID: in.WorkspaceID, Name: row.Name, Slug: row.Slug, CreatedAt: row.CreatedAt.UTC(),
-		Plan: s.planOf(row.Plan, row.PlanStatus, row.Complimentary), Members: row.Members,
+		Plan: s.planOf(row.Plan, row.PlanStatus, row.Complimentary, utc(row.ComplimentaryEndsAt)), Members: row.Members,
 		Owners:  make([]OperatorWorkspaceOwner, 0, len(owners)),
 		Domains: make([]OperatorWorkspaceDomain, 0, len(domains))}
 	for _, o := range owners {

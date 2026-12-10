@@ -38,6 +38,8 @@ type MonthPlan struct {
 	ID            entitlements.PlanID `json:"id" enum:"free,pay_as_you_go" doc:"The plan." example:"free"`
 	Status        entitlements.Status `json:"status" enum:"active,pending" doc:"Where it stands: pending is Pay as you go waiting for its payment method." example:"active"`
 	Complimentary entitlements.Grant  `json:"complimentary,omitempty" required:"false" enum:"pay_as_you_go,unlimited" doc:"Capacity the installation's operators granted it without payment: while it stands, nothing is billed. Absent when there's none." example:"unlimited"`
+	// ComplimentaryEndsAt is when the grant lapses; its reason is the operators' alone, and never here.
+	ComplimentaryEndsAt *time.Time `json:"complimentary_ends_at,omitempty" required:"false" doc:"When the operators' grant lapses, in UTC: the month is billed as its plan says from then. Absent when it has no end, or there's none." example:"2027-06-30T00:00:00Z"`
 }
 
 // MeterMonth is one meter's month.
@@ -123,6 +125,15 @@ var (
 	enforced = map[string]bool{"members": true}
 )
 
+// utcOrNil is t in UTC, or nil.
+func utcOrNil(t *time.Time) *time.Time {
+	if t == nil {
+		return nil
+	}
+	u := t.UTC()
+	return &u
+}
+
 // MonthOf is the month that at falls in: a calendar month, in UTC. A paying workspace's periods will start when its
 // card went on file; until the subscription is built, every workspace's month is the calendar's.
 func MonthOf(at time.Time) (start, end time.Time) {
@@ -138,7 +149,7 @@ func Rate(standing tenantsclient.Standing, usage entitlements.Usage, start, end,
 	Month, error) {
 	m := Month{Billing: "off", PeriodStart: start.UTC(), PeriodEnd: end.UTC(), AsOf: now.UTC(),
 		Plan: MonthPlan{ID: entitlements.PlanID(standing.Plan), Status: entitlements.Status(standing.Status),
-			Complimentary: entitlements.Grant(standing.Complimentary)},
+			Complimentary: entitlements.Grant(standing.Complimentary), ComplimentaryEndsAt: utcOrNil(standing.ComplimentaryEndsAt)},
 		Meters: []MeterMonth{}, Free: FreeMonth{Meters: []FreeMeter{}}}
 	if billing {
 		m.Billing = "on"

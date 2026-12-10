@@ -5,11 +5,10 @@ description: >-
   passkeys and confirming each action, what they may see and do, complimentary capacity, and the audit trail.
 kind: explanation
 owner: "@syntaqx"
-reviewed: 2026-12-09
+reviewed: 2026-12-10
 ---
 
-This is a design: of it, only the `harbinger complimentary` command is built ([the operator's
-override](billing.md#the-operators-override)). Every rule in [AGENTS.md](../../AGENTS.md) applies; this page says who
+This is a design, built in part: [the delivery plan](#delivery-plan) says which parts. Every rule in [AGENTS.md](../../AGENTS.md) applies; this page says who
 runs an install, what they may do to the workspaces and people on it, and how each of those is kept narrow, confirmed
 and on the record. Custom terms for a workspace, deals, are [billing's](billing.md#deals), set from the console
 described here.
@@ -342,56 +341,58 @@ and fails on a field the deny list names.
 
 ## Complimentary capacity
 
-What `harbinger complimentary` does today, made first-class: a workspace given capacity without a bill, for a reason,
-for as long as it's meant to last. For Flagon's own workspace on Cloud, a partner, a charity, someone testing an app
-for us; on a self-hosted install that bills, any workspace its operators choose not to charge. Where the install
-doesn't bill, there's nothing to grant: every workspace is unlimited already.
+A workspace given capacity without a bill, for a reason, for as long as it's meant to last: Flagon's own workspace on
+Cloud, a partner, a charity, someone testing an app for us; on a self-hosted install that bills, any workspace its
+operators choose not to charge. Where the install doesn't bill, there's nothing to grant: every workspace is unlimited
+already.
 
 ### A grant
 
-`tenants.complimentary_grants`, tenant-owned, under row-level security like every tenant table:
+`tenants.complimentary_grants`, tenant-owned, under row-level security like every tenant table (`compgrant_` IDs):
 
-| Column                               | What                                                                                          |
-| ------------------------------------ | --------------------------------------------------------------------------------------------- |
-| `tenant_id`, `id`                    | The workspace, and the grant (UUIDv7).                                                        |
-| `kind`                               | `pay_as_you_go`: Pay as you go's capacity with nothing billed. `unlimited`: no limits at all. |
-| `reason`                             | Why, required, for operators: "Flagon's own workspace", "partner, through June".              |
-| `starts_at`, `ends_at`               | When it starts (now, or later) and, optionally, when it lapses on its own.                    |
-| `granted_by`                         | The operator, or null from the command.                                                       |
-| `ended_at`, `ended_by`, `end_reason` | When and why it was ended early, if it was.                                                   |
+| Column                 | What                                                                                                   |
+| ---------------------- | ------------------------------------------------------------------------------------------------------ |
+| `tenant_id`, `id`      | The workspace, and the grant (UUIDv7).                                                                 |
+| `kind`                 | `pay_as_you_go`: Pay as you go's capacity with nothing billed. `unlimited`: no limits at all.          |
+| `reason`               | Why, required, up to 500 characters, for operators: "Flagon's own workspace", "partner, through June". |
+| `granted_by`           | The operator, or null from the command.                                                                |
+| `starts_at`, `ends_at` | When it started, and, optionally, when it lapses on its own.                                           |
+| `ended_at`             | When it stopped standing: ended by an operator, replaced, or lapsed. Null while it stands.             |
 
-A workspace has at most one grant in force at a time; granting another ends the current one in the same transaction.
-`tenants.workspaces.complimentary` stays, as the grant in force, written in the same transaction as the grant's row,
-so everything that reads it now keeps working (expand, then contract: it can go once every reader asks the grant).
+A workspace has at most one standing grant; granting another ends the one before in the same transaction, and every
+grant is kept. Who ended one and why is in [the operator log](#the-operator-log). `tenants.workspaces` keeps the
+standing grant's kind and end beside the plan (`complimentary`, `complimentary_ends_at`), written in the same
+transaction as the grant's row, so what a workspace is entitled to is read with the workspace.
 
-**It lapses by the clock, not by a job.** Entitlements count a grant only while `now()` is within its start and end,
-so a grant ends on time even when nothing runs at that moment. A job (`internal/jobs`, every few minutes) does what a
-lapse sets off: clears the column, writes `workspace.complimentary_lapsed`, checks the one-Free rule as a move to Free
-does (moving it to Pay as you go pending where an owner has another Free workspace, as taking a grant back does now),
-starts its subscription where a card is on file, and emails its owners. Fourteen days and three days before a grant
-with an end lapses, its owners are emailed, saying what happens next.
+**It lapses by the clock, not by a job.** Entitlements count a grant only until its end, so a grant ends on time even
+when nothing runs at that moment. A job on tenants' runner (`tenants.complimentary_lapse`, queued for the end) does
+what a lapse sets off: ends the grant, clears the workspace's columns, writes `workspace.complimentary_lapsed`, and
+checks the one-Free rule as a move to Free does, moving it to Pay as you go pending where an owner has another Free
+workspace, as taking a grant back does. It's keyed by the grant and its end, so a changed end queues its own; one that
+finds its grant ended, or its end moved later, does nothing, and running it twice ends the grant once.
 
-**With billing.** A grant starting on a Pay as you go workspace ends its period then, billed as removing the card is,
-and nothing more is billed while it stands; its usage is still metered, so operators see what it would have cost. When
-it ends, a workspace with a card starts a new period; one without moves as above.
+**With billing.** While a grant stands, billing's preview and standing carry it, with its end; nothing is billed, and
+usage is still metered, so operators see what it would have cost. Billing's standing carries the reason too, for
+operators; the owners' preview never does. Still to come, with the subscription: a grant starting on a Pay as you go
+workspace ending its period, a workspace with a card starting a new period when its grant ends, and emailing its owners
+fourteen and three days before a grant with an end lapses.
 
 ### In the console
 
-On a workspace's page, for the billing role: the grant in force, if any, and every grant before it. Granting asks for
-the kind, the reason, a start (now by default) and an optional end; ending asks for a reason. Each is confirmed with
-the operator's key. The page says what the workspace pays now and what it would pay without the grant, from its usage.
+On a workspace's page, for the billing role: the standing grant, if any, and every grant before it. Granting asks for
+the kind, the reason and an optional end; changing the end, or ending it now, asks for a reason. Each is confirmed
+with the operator's key.
 
 ### What the owners see
 
-On their Billing page, a plain note in place of the plan's price: "Complimentary: unlimited, from 12 January 2027
-until 30 June 2027. Nothing is billed while it lasts." or "with no end date". The operator's reason and name stay in
-the operator log: the reason is often about Flagon's own relationship with them, and the workspace's security log
-already says an operator did it. Members who aren't owners see the plan's capacity, as they do now.
+On their Billing page, a plain note under the plan: "Unlimited, complimentary from this install's operators, until 30
+June 2027. Nothing is billed while it lasts." or "with no end date". The operator's reason and name stay in the
+operator log: the reason is often about Flagon's own relationship with them, and the workspace's security log already
+says an operator did it. Members who aren't owners see the plan's capacity.
 
 ### Where billing is off
 
-The console shows each workspace as "Unlimited: this install doesn't bill", hides the grant controls, and refuses a
-grant, 422, since it would change nothing. Grants made while billing was on are shown, dormant, and apply again if it
+There's nothing to grant: the console's grant is 422. Grants made while billing was on are kept, and apply again if it
 comes back on, as a workspace's plan does.
 
 ### The command
@@ -403,7 +404,8 @@ takes the same terms:
 harbinger complimentary <workspace ID> pay-as-you-go|unlimited|none --reason "<why>" [--until 2027-06-30]
 ```
 
-`--reason` is required. Its grants have no operator; the security log says the installation did it, as now.
+`--reason` is required, and `--until` is a date, the grant lapsing at its start, in UTC. Its grants have no operator:
+the security log says the installation did it, and the operator log has it with no operator.
 
 ## The record
 
@@ -435,7 +437,7 @@ and the operator's display name, the action and the reason's kind, never the ope
 
 | Action                                                                                             | Written when                                                                                            | Log                           |
 | -------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- | ----------------------------- |
-| `workspace.complimentary_granted`, `_changed`, `_ended`, `_lapsed`                                 | A grant is made, its end changes, it's ended early, or it lapses.                                       | The workspace's               |
+| `workspace.complimentary_granted`, `_changed`, `_removed`, `_lapsed`                               | A grant is made, its end changes, it's ended early, or it lapses.                                       | The workspace's               |
 | `workspace.deal_applied`, `_accepted`, `_changed`, `_ended`, `_lapsed`; `workspace.credit_granted` | A deal is offered, accepted, changed, ended or lapses; a credit is granted ([deals](billing.md#deals)). | The workspace's               |
 | `workspace.spend_cap_changed`                                                                      | An operator changes it at an owner's request.                                                           | The workspace's               |
 | `workspace.suspended`, `.restored`                                                                 | An admin suspends or restores it.                                                                       | The workspace's; each owner's |
@@ -443,9 +445,6 @@ and the operator's display name, the action and the reason's kind, never the ope
 | `user.sessions_revoked`, `user.locked`, `user.unlocked`                                            | An operator ends sessions, locks or unlocks an account.                                                 | The person's                  |
 | `user.second_factor_reset.requested`, `.cancelled`, `.completed`                                   | The reset's steps.                                                                                      | The person's                  |
 | `operator.granted`, `operator.roles_changed`, `operator.revoked`                                   | Someone is made an operator, their roles change, or they stop being one.                                | The person's                  |
-
-`workspace.complimentary_granted` and `_removed`, written by the command now, become `_granted` and `_ended`; the log
-reads both names, so entries already written keep their meaning.
 
 **No personal data in the logs.** The service's log lines carry the route's template and the request's ID, as every
 line does; the operator log keeps IDs, never what was searched for or shown.
@@ -527,18 +526,16 @@ Postgres:
 ## Delivery plan
 
 Each a pull request, with its tests, in this order; the open-work items are
-[complimentary capacity in the console](open-work.md#complimentary-capacity-in-the-console), [the rest of the console](open-work.md#the-rest-of-the-operators-console),
-then [deals](open-work.md#deals).
+[the rest of the console](open-work.md#the-rest-of-the-operators-console), then [deals](open-work.md#deals).
 
 Built: passkeys and security keys for every account; `identity.operators`, `harbinger operators`, the operator
 session, confirmations and `auth.Operator`; the `operator` actor and the operator log; and `web/sudo` behind its gate,
 with tenants' workspace directory, finding people and workspaces, their pages, revoking sessions, and locking and
-unlocking accounts. Next:
+unlocking accounts; and complimentary grants, their lapse job, the console's controls, the owners' note, and the
+command's `--reason` and `--until`. Next:
 
-6. `feat(tenants)`: complimentary grants, their table, operations and lapse job, the console's controls, the owners'
-   note, and the command's `--reason` and `--until`.
-7. `feat(tenants)`: accesses, the owners' consent, and viewing a workspace.
-8. Then, each with its feature: approvals and `OPERATOR_APPROVALS`, the second-factor reset, suspending, deals and
+1. `feat(tenants)`: accesses, the owners' consent, and viewing a workspace.
+2. Then, each with its feature: approvals and `OPERATOR_APPROVALS`, the second-factor reset, suspending, deals and
    credits ([deals](billing.md#deals)), email delivery, domains, apps, and the install's health.
 
 ## Decided, and when to revisit

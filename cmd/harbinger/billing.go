@@ -21,6 +21,7 @@ import (
 	"github.com/flagon-io/harbinger/services/billing"
 	billingclient "github.com/flagon-io/harbinger/services/billing/client"
 	"github.com/flagon-io/harbinger/services/identity"
+	"github.com/flagon-io/harbinger/services/tenants"
 )
 
 // provider is the payment provider billing's set, nil where the installation doesn't bill.
@@ -39,18 +40,38 @@ var grants = map[string]entitlements.Grant{
 }
 
 // runComplimentary is an installation's operator granting a workspace capacity without payment, or taking it back:
-// harbinger complimentary <workspace ID> pay-as-you-go | unlimited | none. Never the workspace's own to set: it's
-// run on a Machine, with the environment's database, and recorded in the workspace's security log with no person as
-// the actor (docs/engineering/billing.md).
+// harbinger complimentary <workspace ID> pay-as-you-go | unlimited | none --reason "<why>" [--until 2027-06-30].
+// Never the workspace's own to set: it's run on a Machine, with the environment's database, kept as a grant with its
+// reason and end (docs/engineering/operators.md#complimentary-capacity), and recorded in the workspace's security log
+// with no person as the actor. --until is a date, the grant lapsing at its start, in UTC.
 func runComplimentary(ctx context.Context, getenv func(string) string, args []string, out io.Writer) error {
-	const usage = "usage: harbinger complimentary <workspace ID> pay-as-you-go | unlimited | none"
-	if len(args) != 2 {
+	const usage = `usage: harbinger complimentary <workspace ID> pay-as-you-go | unlimited | none --reason "<why>" ` +
+		`[--until 2027-06-30]`
+	if len(args) < 2 {
 		return errors.New(usage)
 	}
 	workspace, err := typeid.Parse[typeid.WorkspaceID](args[0])
 	g, ok := grants[args[1]]
 	if err != nil || !ok {
 		return errors.New(usage)
+	}
+	flags := flag.NewFlagSet("complimentary", flag.ContinueOnError)
+	flags.SetOutput(io.Discard)
+	reason := flags.String("reason", "", "why, kept in the grant")
+	until := flags.String("until", "", "the date it lapses, in UTC")
+	if err := flags.Parse(args[2:]); err != nil || flags.NArg() > 0 || strings.TrimSpace(*reason) == "" {
+		return errors.New(usage)
+	}
+	var end *time.Time
+	if *until != "" {
+		if g == entitlements.GrantNone {
+			return errors.New(usage)
+		}
+		t, err := time.Parse(time.DateOnly, *until)
+		if err != nil {
+			return errors.New(usage)
+		}
+		end = &t
 	}
 	env, err := config.LoadEnv(getenv)
 	if err != nil {
@@ -61,16 +82,29 @@ func runComplimentary(ctx context.Context, getenv func(string) string, args []st
 		return err
 	}
 	defer ps.close()
-	w, err := newPlatformOn(ps, nil, identity.PwnedPasswords{}, servicetoken.Ephemeral()).tenants.SetComplimentary(ctx, workspace.UUID(), g)
+	t := newPlatformOn(ps, nil, identity.PwnedPasswords{}, servicetoken.Ephemeral()).tenants
+	if g == entitlements.GrantNone {
+		ended, err := t.EndComplimentary(ctx, workspace.UUID(), *reason)
+		if err != nil {
+			return fmt.Errorf("no workspace %s, or it couldn't be changed: %w", workspace, err)
+		}
+		if !ended {
+			_, err = fmt.Fprintf(out, "%s: no standing grant\n", workspace)
+			return err
+		}
+		// Ending it can move the plan to Pay as you go pending, where an owner has Free already: its Billing page says.
+		_, err = fmt.Fprintf(out, "%s: complimentary none\n", workspace)
+		return err
+	}
+	made, err := t.GrantComplimentary(ctx, workspace.UUID(), tenants.Grant{Kind: g, Reason: *reason, Until: end})
 	if err != nil {
 		return fmt.Errorf("no workspace %s, or it couldn't be changed: %w", workspace, err)
 	}
-	grant := "none"
-	if w.Complimentary != nil {
-		grant = *w.Complimentary
+	lapses := "no end"
+	if made.EndsAt != nil {
+		lapses = "until " + made.EndsAt.Format(time.RFC3339)
 	}
-	// The plan too: taking a grant back can move it to Pay as you go pending, where an owner has Free already.
-	_, err = fmt.Fprintf(out, "%s (%s): complimentary %s, plan %s %s\n", w.Slug, w.ID, grant, w.Plan, w.PlanStatus)
+	_, err = fmt.Fprintf(out, "%s: complimentary %s, %s (%s)\n", workspace, made.Kind, lapses, made.ID)
 	return err
 }
 

@@ -225,7 +225,8 @@ func (s *Service) joinWorkspace(ctx context.Context, in *joinWorkspaceInput) (*w
 	}
 	return &workspaceOutput{Location: "/workspaces/" + typeid.WorkspaceID(w.ID).String(), Body: Workspace{
 		ID: typeid.WorkspaceID(w.ID), Slug: w.Slug, Name: w.Name, Role: auth.Role(role), CreatedAt: w.CreatedAt.UTC(),
-		SSORequired: w.SsoRequired, Plan: s.planOf(w.Plan, w.PlanStatus, w.Complimentary),
+		SSORequired: w.SsoRequired, Plan: s.planOf(w.Plan, w.PlanStatus, w.Complimentary,
+			utc(w.ComplimentaryEndsAt)),
 		MaxTokenLifetimeDays: lifetimeDaysOf(w.MaxTokenLifetime), SampleData: w.SampleData}}, nil
 }
 

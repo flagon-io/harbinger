@@ -205,17 +205,6 @@ func (q *Queries) AddRecoveryCodes(ctx context.Context, arg AddRecoveryCodesPara
 	return err
 }
 
-const addSeededComplimentary = `-- name: AddSeededComplimentary :exec
-UPDATE tenants.workspaces SET complimentary = $1
-WHERE id = tenants.current_tenant() AND complimentary IS NULL
-`
-
-// A seeded workspace's operator grant, unless it has one already: in its own tenant (database.InTenant).
-func (q *Queries) AddSeededComplimentary(ctx context.Context, complimentary *string) error {
-	_, err := q.db.Exec(ctx, addSeededComplimentary, complimentary)
-	return err
-}
-
 const addSeededWorkspace = `-- name: AddSeededWorkspace :exec
 INSERT INTO tenants.workspaces (id, slug, name, sample_data) VALUES ($1, $2, $3, $4)
 ON CONFLICT (id) DO NOTHING
@@ -377,6 +366,41 @@ func (q *Queries) CreateDomain(ctx context.Context, arg CreateDomainParams) (Ten
 		&i.FailedChecks,
 		&i.FailingSince,
 		&i.JoiningEnabled,
+	)
+	return i, err
+}
+
+const createGrant = `-- name: CreateGrant :one
+INSERT INTO tenants.complimentary_grants (kind, reason, granted_by, ends_at)
+VALUES ($1, $2, $3, $4)
+RETURNING id, tenant_id, kind, reason, granted_by, starts_at, ends_at, ended_at, created_at
+`
+
+type CreateGrantParams struct {
+	Kind      string
+	Reason    string
+	GrantedBy *uuid.UUID
+	EndsAt    pgtype.Timestamptz
+}
+
+func (q *Queries) CreateGrant(ctx context.Context, arg CreateGrantParams) (TenantsComplimentaryGrant, error) {
+	row := q.db.QueryRow(ctx, createGrant,
+		arg.Kind,
+		arg.Reason,
+		arg.GrantedBy,
+		arg.EndsAt,
+	)
+	var i TenantsComplimentaryGrant
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.Kind,
+		&i.Reason,
+		&i.GrantedBy,
+		&i.StartsAt,
+		&i.EndsAt,
+		&i.EndedAt,
+		&i.CreatedAt,
 	)
 	return i, err
 }
@@ -628,7 +652,7 @@ func (q *Queries) CreateTeam(ctx context.Context, arg CreateTeamParams) (Tenants
 
 const createWorkspace = `-- name: CreateWorkspace :one
 INSERT INTO tenants.workspaces (id, slug, name, plan, plan_status) VALUES ($1, $2, $3, $4, $5)
-RETURNING id, slug, name, created_at, plan, plan_status, complimentary, sso_required, max_token_lifetime, sample_data
+RETURNING id, slug, name, created_at, plan, plan_status, complimentary, sso_required, max_token_lifetime, complimentary_ends_at, sample_data
 `
 
 type CreateWorkspaceParams struct {
@@ -659,13 +683,14 @@ func (q *Queries) CreateWorkspace(ctx context.Context, arg CreateWorkspaceParams
 		&i.Complimentary,
 		&i.SsoRequired,
 		&i.MaxTokenLifetime,
+		&i.ComplimentaryEndsAt,
 		&i.SampleData,
 	)
 	return i, err
 }
 
 const currentWorkspace = `-- name: CurrentWorkspace :one
-SELECT id, slug, name, created_at, plan, plan_status, complimentary, sso_required, max_token_lifetime, sample_data FROM tenants.workspaces WHERE id = tenants.current_tenant()
+SELECT id, slug, name, created_at, plan, plan_status, complimentary, sso_required, max_token_lifetime, complimentary_ends_at, sample_data FROM tenants.workspaces WHERE id = tenants.current_tenant()
 `
 
 // The transaction's workspace.
@@ -682,6 +707,7 @@ func (q *Queries) CurrentWorkspace(ctx context.Context) (TenantsWorkspace, error
 		&i.Complimentary,
 		&i.SsoRequired,
 		&i.MaxTokenLifetime,
+		&i.ComplimentaryEndsAt,
 		&i.SampleData,
 	)
 	return i, err
@@ -1050,6 +1076,48 @@ func (q *Queries) Domains(ctx context.Context, arg DomainsParams) ([]TenantsDoma
 		return nil, err
 	}
 	return items, nil
+}
+
+const endGrant = `-- name: EndGrant :one
+UPDATE tenants.complimentary_grants SET ended_at = $1
+WHERE tenant_id = tenants.current_tenant() AND id = $2 AND ended_at IS NULL
+RETURNING id, tenant_id, kind, reason, granted_by, starts_at, ends_at, ended_at, created_at
+`
+
+type EndGrantParams struct {
+	EndedAt pgtype.Timestamptz
+	ID      uuid.UUID
+}
+
+// Ends a grant that hasn't ended, at @ended_at.
+func (q *Queries) EndGrant(ctx context.Context, arg EndGrantParams) (TenantsComplimentaryGrant, error) {
+	row := q.db.QueryRow(ctx, endGrant, arg.EndedAt, arg.ID)
+	var i TenantsComplimentaryGrant
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.Kind,
+		&i.Reason,
+		&i.GrantedBy,
+		&i.StartsAt,
+		&i.EndsAt,
+		&i.EndedAt,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const endOpenGrant = `-- name: EndOpenGrant :exec
+
+UPDATE tenants.complimentary_grants SET ended_at = least(now(), coalesce(ends_at, now()))
+WHERE tenant_id = tenants.current_tenant() AND ended_at IS NULL
+`
+
+// Complimentary grants (complimentary.go).
+// Ends the transaction's workspace's grant that hasn't ended: now, or when it lapsed if that's passed.
+func (q *Queries) EndOpenGrant(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, endOpenGrant)
+	return err
 }
 
 const exportAccessTokens = `-- name: ExportAccessTokens :many
@@ -1497,6 +1565,72 @@ DELETE FROM tenants.slug_redirects WHERE tenant_id = tenants.current_tenant()
 func (q *Queries) ForgetOldSlugs(ctx context.Context) error {
 	_, err := q.db.Exec(ctx, forgetOldSlugs)
 	return err
+}
+
+const grant = `-- name: Grant :one
+SELECT id, tenant_id, kind, reason, granted_by, starts_at, ends_at, ended_at, created_at FROM tenants.complimentary_grants WHERE tenant_id = tenants.current_tenant() AND id = $1 FOR UPDATE
+`
+
+// One of the transaction's workspace's grants, held until the transaction ends.
+func (q *Queries) Grant(ctx context.Context, id uuid.UUID) (TenantsComplimentaryGrant, error) {
+	row := q.db.QueryRow(ctx, grant, id)
+	var i TenantsComplimentaryGrant
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.Kind,
+		&i.Reason,
+		&i.GrantedBy,
+		&i.StartsAt,
+		&i.EndsAt,
+		&i.EndedAt,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const grants = `-- name: Grants :many
+SELECT id, tenant_id, kind, reason, granted_by, starts_at, ends_at, ended_at, created_at FROM tenants.complimentary_grants
+WHERE tenant_id = tenants.current_tenant() AND ($1::uuid IS NULL OR id < $1::uuid)
+ORDER BY id DESC
+LIMIT $2
+`
+
+type GrantsParams struct {
+	After    *uuid.UUID
+	RowLimit int32
+}
+
+// The transaction's workspace's grants, newest first, a page at a time: those before the cursor's (keyset
+// pagination).
+func (q *Queries) Grants(ctx context.Context, arg GrantsParams) ([]TenantsComplimentaryGrant, error) {
+	rows, err := q.db.Query(ctx, grants, arg.After, arg.RowLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []TenantsComplimentaryGrant
+	for rows.Next() {
+		var i TenantsComplimentaryGrant
+		if err := rows.Scan(
+			&i.ID,
+			&i.TenantID,
+			&i.Kind,
+			&i.Reason,
+			&i.GrantedBy,
+			&i.StartsAt,
+			&i.EndsAt,
+			&i.EndedAt,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const hasVerifiedDomain = `-- name: HasVerifiedDomain :one
@@ -2198,7 +2332,7 @@ func (q *Queries) MemberIDs(ctx context.Context) ([]uuid.UUID, error) {
 }
 
 const memberWorkspace = `-- name: MemberWorkspace :one
-SELECT w.id, w.slug, w.name, w.created_at, m.role, w.plan, w.plan_status, w.complimentary, w.sso_required,
+SELECT w.id, w.slug, w.name, w.created_at, m.role, w.plan, w.plan_status, w.complimentary, w.complimentary_ends_at, w.sso_required,
        w.max_token_lifetime, w.sample_data
 FROM tenants.workspaces w
 JOIN tenants.memberships m ON m.tenant_id = w.id
@@ -2211,17 +2345,18 @@ type MemberWorkspaceParams struct {
 }
 
 type MemberWorkspaceRow struct {
-	ID               uuid.UUID
-	Slug             string
-	Name             string
-	CreatedAt        time.Time
-	Role             string
-	Plan             string
-	PlanStatus       string
-	Complimentary    *string
-	SsoRequired      bool
-	MaxTokenLifetime pgtype.Interval
-	SampleData       bool
+	ID                  uuid.UUID
+	Slug                string
+	Name                string
+	CreatedAt           time.Time
+	Role                string
+	Plan                string
+	PlanStatus          string
+	Complimentary       *string
+	ComplimentaryEndsAt pgtype.Timestamptz
+	SsoRequired         bool
+	MaxTokenLifetime    pgtype.Interval
+	SampleData          bool
 }
 
 // One workspace, by its ID, with the person's role in it: no row if there's no such workspace or they aren't in it.
@@ -2237,6 +2372,7 @@ func (q *Queries) MemberWorkspace(ctx context.Context, arg MemberWorkspaceParams
 		&i.Plan,
 		&i.PlanStatus,
 		&i.Complimentary,
+		&i.ComplimentaryEndsAt,
 		&i.SsoRequired,
 		&i.MaxTokenLifetime,
 		&i.SampleData,
@@ -2246,7 +2382,7 @@ func (q *Queries) MemberWorkspace(ctx context.Context, arg MemberWorkspaceParams
 
 const memberWorkspaces = `-- name: MemberWorkspaces :many
 SELECT w.id, w.slug, w.name, w.created_at, m.role, lower(w.name)::text AS sort_name, w.plan, w.plan_status,
-       w.complimentary, w.sso_required, w.max_token_lifetime, w.sample_data
+       w.complimentary, w.complimentary_ends_at, w.sso_required, w.max_token_lifetime, w.sample_data
 FROM tenants.workspaces w
 JOIN tenants.memberships m ON m.tenant_id = w.id
 WHERE m.user_id = $1
@@ -2271,18 +2407,19 @@ type MemberWorkspacesParams struct {
 }
 
 type MemberWorkspacesRow struct {
-	ID               uuid.UUID
-	Slug             string
-	Name             string
-	CreatedAt        time.Time
-	Role             string
-	SortName         string
-	Plan             string
-	PlanStatus       string
-	Complimentary    *string
-	SsoRequired      bool
-	MaxTokenLifetime pgtype.Interval
-	SampleData       bool
+	ID                  uuid.UUID
+	Slug                string
+	Name                string
+	CreatedAt           time.Time
+	Role                string
+	SortName            string
+	Plan                string
+	PlanStatus          string
+	Complimentary       *string
+	ComplimentaryEndsAt pgtype.Timestamptz
+	SsoRequired         bool
+	MaxTokenLifetime    pgtype.Interval
+	SampleData          bool
 }
 
 // The workspaces a person belongs to, with their role in each, by name: run as that person (database.AsUser). A page
@@ -2317,6 +2454,7 @@ func (q *Queries) MemberWorkspaces(ctx context.Context, arg MemberWorkspacesPara
 			&i.Plan,
 			&i.PlanStatus,
 			&i.Complimentary,
+			&i.ComplimentaryEndsAt,
 			&i.SsoRequired,
 			&i.MaxTokenLifetime,
 			&i.SampleData,
@@ -2375,21 +2513,23 @@ func (q *Queries) Members(ctx context.Context, arg MembersParams) ([]MembersRow,
 }
 
 const operatorWorkspace = `-- name: OperatorWorkspace :one
-SELECT w.id, w.slug, w.name, w.created_at, w.plan, w.plan_status, w.complimentary, w.sso_required, w.max_token_lifetime, (SELECT count(*) FROM tenants.memberships m WHERE m.tenant_id = w.id)::bigint AS members
+SELECT w.id, w.slug, w.name, w.created_at, w.plan, w.plan_status, w.complimentary, w.sso_required, w.max_token_lifetime, w.complimentary_ends_at, w.sample_data, (SELECT count(*) FROM tenants.memberships m WHERE m.tenant_id = w.id)::bigint AS members
 FROM tenants.workspaces w WHERE w.id = tenants.current_tenant()
 `
 
 type OperatorWorkspaceRow struct {
-	ID               uuid.UUID
-	Slug             string
-	Name             string
-	CreatedAt        time.Time
-	Plan             string
-	PlanStatus       string
-	Complimentary    *string
-	SsoRequired      bool
-	MaxTokenLifetime pgtype.Interval
-	Members          int64
+	ID                  uuid.UUID
+	Slug                string
+	Name                string
+	CreatedAt           time.Time
+	Plan                string
+	PlanStatus          string
+	Complimentary       *string
+	SsoRequired         bool
+	MaxTokenLifetime    pgtype.Interval
+	ComplimentaryEndsAt pgtype.Timestamptz
+	SampleData          bool
+	Members             int64
 }
 
 // The transaction's workspace, as an operator sees it: with how many members it has.
@@ -2406,6 +2546,8 @@ func (q *Queries) OperatorWorkspace(ctx context.Context) (OperatorWorkspaceRow, 
 		&i.Complimentary,
 		&i.SsoRequired,
 		&i.MaxTokenLifetime,
+		&i.ComplimentaryEndsAt,
+		&i.SampleData,
 		&i.Members,
 	)
 	return i, err
@@ -2456,7 +2598,8 @@ const ownedFreeWorkspaces = `-- name: OwnedFreeWorkspaces :many
 SELECT w.slug
 FROM tenants.workspaces w
 JOIN tenants.memberships m ON m.tenant_id = w.id
-WHERE m.user_id = $1 AND m.role = 'owner' AND w.plan = 'free' AND w.complimentary IS NULL
+WHERE m.user_id = $1 AND m.role = 'owner' AND w.plan = 'free'
+  AND (w.complimentary IS NULL OR w.complimentary_ends_at <= now())
   AND w.id <> $2::uuid
 ORDER BY w.slug
 `
@@ -2628,16 +2771,6 @@ ON CONFLICT (tenant_id, user_id) DO UPDATE SET role = 'owner'
 // An owner of the transaction's workspace, whether they were in it, in another role, or not at all.
 func (q *Queries) PutOwner(ctx context.Context, userID uuid.UUID) error {
 	_, err := q.db.Exec(ctx, putOwner, userID)
-	return err
-}
-
-const putSeededComplimentary = `-- name: PutSeededComplimentary :exec
-UPDATE tenants.workspaces SET complimentary = $1 WHERE id = tenants.current_tenant()
-`
-
-// A seeded workspace's operator grant, as written: in its own tenant (database.InTenant).
-func (q *Queries) PutSeededComplimentary(ctx context.Context, complimentary *string) error {
-	_, err := q.db.Exec(ctx, putSeededComplimentary, complimentary)
 	return err
 }
 
@@ -3247,14 +3380,21 @@ func (q *Queries) SearchDirectory(ctx context.Context, arg SearchDirectoryParams
 }
 
 const setComplimentary = `-- name: SetComplimentary :one
-UPDATE tenants.workspaces SET complimentary = $1
+UPDATE tenants.workspaces
+SET complimentary = $1, complimentary_ends_at = $2
 WHERE id = tenants.current_tenant()
-RETURNING id, slug, name, created_at, plan, plan_status, complimentary, sso_required, max_token_lifetime, sample_data
+RETURNING id, slug, name, created_at, plan, plan_status, complimentary, sso_required, max_token_lifetime, complimentary_ends_at, sample_data
 `
 
-// An operator's grant to the transaction's workspace, or none (null).
-func (q *Queries) SetComplimentary(ctx context.Context, complimentary *string) (TenantsWorkspace, error) {
-	row := q.db.QueryRow(ctx, setComplimentary, complimentary)
+type SetComplimentaryParams struct {
+	Complimentary       *string
+	ComplimentaryEndsAt pgtype.Timestamptz
+}
+
+// The transaction's workspace's standing grant, as complimentary_grants has it: its kind and when it lapses, or none
+// (null).
+func (q *Queries) SetComplimentary(ctx context.Context, arg SetComplimentaryParams) (TenantsWorkspace, error) {
+	row := q.db.QueryRow(ctx, setComplimentary, arg.Complimentary, arg.ComplimentaryEndsAt)
 	var i TenantsWorkspace
 	err := row.Scan(
 		&i.ID,
@@ -3266,6 +3406,7 @@ func (q *Queries) SetComplimentary(ctx context.Context, complimentary *string) (
 		&i.Complimentary,
 		&i.SsoRequired,
 		&i.MaxTokenLifetime,
+		&i.ComplimentaryEndsAt,
 		&i.SampleData,
 	)
 	return i, err
@@ -3298,6 +3439,35 @@ func (q *Queries) SetDomainJoining(ctx context.Context, arg SetDomainJoiningPara
 		&i.FailedChecks,
 		&i.FailingSince,
 		&i.JoiningEnabled,
+	)
+	return i, err
+}
+
+const setGrantEnd = `-- name: SetGrantEnd :one
+UPDATE tenants.complimentary_grants SET ends_at = $1
+WHERE tenant_id = tenants.current_tenant() AND id = $2 AND ended_at IS NULL
+RETURNING id, tenant_id, kind, reason, granted_by, starts_at, ends_at, ended_at, created_at
+`
+
+type SetGrantEndParams struct {
+	EndsAt pgtype.Timestamptz
+	ID     uuid.UUID
+}
+
+// When a grant that hasn't ended lapses, or null for never.
+func (q *Queries) SetGrantEnd(ctx context.Context, arg SetGrantEndParams) (TenantsComplimentaryGrant, error) {
+	row := q.db.QueryRow(ctx, setGrantEnd, arg.EndsAt, arg.ID)
+	var i TenantsComplimentaryGrant
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.Kind,
+		&i.Reason,
+		&i.GrantedBy,
+		&i.StartsAt,
+		&i.EndsAt,
+		&i.EndedAt,
+		&i.CreatedAt,
 	)
 	return i, err
 }
@@ -3390,7 +3560,7 @@ func (q *Queries) SetPendingSSOSettings(ctx context.Context, arg SetPendingSSOSe
 const setPlan = `-- name: SetPlan :one
 UPDATE tenants.workspaces SET plan = $1, plan_status = $2
 WHERE id = tenants.current_tenant()
-RETURNING id, slug, name, created_at, plan, plan_status, complimentary, sso_required, max_token_lifetime, sample_data
+RETURNING id, slug, name, created_at, plan, plan_status, complimentary, sso_required, max_token_lifetime, complimentary_ends_at, sample_data
 `
 
 type SetPlanParams struct {
@@ -3412,6 +3582,7 @@ func (q *Queries) SetPlan(ctx context.Context, arg SetPlanParams) (TenantsWorksp
 		&i.Complimentary,
 		&i.SsoRequired,
 		&i.MaxTokenLifetime,
+		&i.ComplimentaryEndsAt,
 		&i.SampleData,
 	)
 	return i, err
@@ -3567,6 +3738,29 @@ func (q *Queries) Setup(ctx context.Context) (SetupRow, error) {
 		&i.Domains,
 		&i.VerifiedDomains,
 		&i.SsoConfigured,
+	)
+	return i, err
+}
+
+const standingGrant = `-- name: StandingGrant :one
+SELECT id, tenant_id, kind, reason, granted_by, starts_at, ends_at, ended_at, created_at FROM tenants.complimentary_grants
+WHERE tenant_id = tenants.current_tenant() AND ended_at IS NULL AND (ends_at IS NULL OR ends_at > now())
+`
+
+// The transaction's workspace's standing grant: not ended, and not past its end.
+func (q *Queries) StandingGrant(ctx context.Context) (TenantsComplimentaryGrant, error) {
+	row := q.db.QueryRow(ctx, standingGrant)
+	var i TenantsComplimentaryGrant
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.Kind,
+		&i.Reason,
+		&i.GrantedBy,
+		&i.StartsAt,
+		&i.EndsAt,
+		&i.EndedAt,
+		&i.CreatedAt,
 	)
 	return i, err
 }
@@ -4087,7 +4281,7 @@ func (q *Queries) UpdateTeam(ctx context.Context, arg UpdateTeamParams) (Tenants
 const updateWorkspace = `-- name: UpdateWorkspace :one
 UPDATE tenants.workspaces SET name = coalesce($1, name), slug = coalesce($2, slug)
 WHERE id = tenants.current_tenant()
-RETURNING id, slug, name, created_at, plan, plan_status, complimentary, sso_required, max_token_lifetime, sample_data
+RETURNING id, slug, name, created_at, plan, plan_status, complimentary, sso_required, max_token_lifetime, complimentary_ends_at, sample_data
 `
 
 type UpdateWorkspaceParams struct {
@@ -4109,6 +4303,7 @@ func (q *Queries) UpdateWorkspace(ctx context.Context, arg UpdateWorkspaceParams
 		&i.Complimentary,
 		&i.SsoRequired,
 		&i.MaxTokenLifetime,
+		&i.ComplimentaryEndsAt,
 		&i.SampleData,
 	)
 	return i, err

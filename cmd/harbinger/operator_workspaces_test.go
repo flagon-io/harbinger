@@ -39,13 +39,15 @@ func (c operatorTokens) Authenticate(ctx context.Context, secret string) (auth.P
 	return p, nil
 }
 
-// withOperators is a with its console's gate open and operatorTokens' operator sessions taken.
+// withOperators is a with its console's gate open, operatorTokens' operator sessions taken, and digestConfirmations'
+// confirmations.
 func (a *platformAPI) withOperators() {
 	edge := a.p.edge()
 	edge.Credentials = operatorTokens{withApps{identity: a.p.identityClient, apps: a.p.appsClient,
 		tenants: a.p.tenantsClient}}
 	edge.Limits = nil
 	edge.Gate = sudogate.New(config.Gate{Mode: config.GateNone}, nil)
+	edge.Confirmations = digestConfirmations{}
 	a.h = server.New(slog.New(slog.DiscardHandler), config.Config{Env: config.EnvTest}, edge, a.p.hosts()...)
 }
 

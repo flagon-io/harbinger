@@ -716,6 +716,7 @@ A prefix is short, lowercase and singular, one per type of resource, and given o
 | `ceremony`   | A passkey's registration or sign-in, waiting for the key's answer.                  |
 | `opsession`  | An operator's session in the console, never its token.                              |
 | `confirm`    | A challenge an operator's key answers to confirm one action.                        |
+| `compgrant`  | Capacity an install's operators granted a workspace without payment.                |
 | `note`       | A note, the reference service's.                                                    |
 | `contact`    | A contact: a person or an organization a business talks to.                         |
 | `customer`   | A customer: the account a business bills, held by a person or an organization.      |
