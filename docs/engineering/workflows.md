@@ -19,7 +19,7 @@ every person in an audience, are workflows on the same engine, drawn on a canvas
 
 ## The decisions
 
-1. **One service, `automation`,** owns workflows, their versions, runs, schedules and approvals. It's a service like any
+1. **One service, `automation`,** owns workflows, their versions, runs, schedules and [approvals](approvals.md). It's a service like any
    other: its own schema, its tables tenant-owned under forced row-level security, other services reached only through
    their clients.
 2. **Definitions are configuration data**: a draft people edit, and versions published from it, immutable, which runs
@@ -204,7 +204,7 @@ An app contributes triggers by registering its event types, nothing else:
 | `request`  | Calls a URL, through the guarded fetcher, with a credential from the workspace's vault.                                                        |
 | `message`  | Sends a message to an endpoint outside, through `messaging`, past the contact gate.                                                            |
 | `notify`   | Notifies members, teams or roles, through `notifications`.                                                                                     |
-| `approval` | Asks for approval and waits for the decision.                                                                                                  |
+| `approval` | Asks for [approval](approvals.md#the-approval-as-a-workflow-step) and waits for the decision.                                                  |
 | `ai`       | Classifies, extracts, summarizes or drafts, on `ai`.                                                                                           |
 | `wait`     | For a duration, until a time, or until an event, with a timeout.                                                                               |
 | `branch`   | If, else if, else; or a switch on a value.                                                                                                     |
@@ -473,7 +473,7 @@ permissions as a person.
 | Compliance's rules engine             | `messaging`'s gate answering sent, held or refused with its rule versions, and `message.sent` when a held one goes; the decision log for AI steps; privacy requests reaching `automation`.                                                                |
 | Billing                               | `Record` for runs; events for a workspace's ceiling reached, its new month and billing set up; `automations_at_once` through its client.                                                                                                                  |
 | Apps                                  | `manifest_version` 2: `triggers`, tools' `output_schema` and `timeout`, and workflows in a configured app's definitions; `POST .../app-events`.                                                                                                           |
-| Approvals and notifications           | The `approval` and `notify` steps: their designs are `automation`'s approvals and the `notifications` service.                                                                                                                                            |
+| Approvals and notifications           | The `approval` step, as [approvals](approvals.md#the-approval-as-a-workflow-step) designs it, and the `notify` step, on the `notifications` service.                                                                                                      |
 
 ## Observability
 

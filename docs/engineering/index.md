@@ -16,6 +16,7 @@ every change follows are in [AGENTS.md](../../AGENTS.md); the rest is here:
 | [Objects and fields](objects-and-fields.md)              | The design for the data model: objects, field types, custom fields, versioned configuration.    |
 | [A record's life](records-life.md)                       | The design for history, the timeline, comments, tasks, files and tags on any record.            |
 | [Workflows and automation](workflows.md)                 | The design for automation: triggers, conditions, steps, durable runs, and the builder.          |
+| [Approvals](approvals.md)                                | The design for sign-off: requests, policies, approvers, delegation, deadlines, the trail.       |
 | [Deployment](deployment.md)                              | The environments, shipping to them, the images, and rolling back.                               |
 | [Apps, authorization and MCP](apps.md)                   | How apps reach a person's workspaces, by OAuth and the MCP server, what grows from it, and why. |
 | [The marketplace](marketplace.md)                        | How apps are listed, found and installed, and how Harbinger's own apps are apps like any other. |
