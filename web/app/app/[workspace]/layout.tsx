@@ -8,12 +8,16 @@ import { parseSidebarWidth, SIDEBAR_WIDTH_COOKIE } from "@harbinger/ui/lib/sideb
 
 import { AccountButton, AccountButtonSkeleton } from "@/app/_shell/account-menu";
 import { accountOf } from "@/lib/account";
+import { askState } from "@/lib/palette";
 import { aiPolicy, currentUser, myWorkspaces, workspaceBySlug } from "@/lib/api";
 import { SIDEBAR_COOKIE, sidebarOpen } from "@/lib/nav";
 import { installStatus, resourceLinks } from "@/lib/resource-links";
 import { singleWorkspace } from "@/lib/workspace-mode";
 
 import { AssistantPanel } from "./_assistant/assistant-panel";
+import { CommandsProvider } from "./_palette/commands";
+import { CommandPalette } from "./_palette/palette";
+import { AccessNav, BackToWorkspace } from "./settings/_settings/workspace-settings-sidebar";
 import { AccessNav, AccessNavSkeleton, BackToWorkspace } from "./settings/_settings/workspace-settings-sidebar";
 import { WorkspaceHeader, WorkspaceSidebar } from "./workspace-sidebar";
 import { WorkspaceSwitcher } from "./workspace-switcher";
@@ -27,12 +31,24 @@ import { WorkspaceSwitcher } from "./workspace-switcher";
 // The frame is drawn at once, from the sidebar's cookies alone, never waiting on the address: the slug is handed down
 // as a promise, read only inside each part's Suspense boundary, and the sidebar reads it from the router. What needs
 // the API (the workspace, your workspaces, who you are) streams into it, each part behind a skeleton the size of what
-// replaces it, from the same calls, asked once a request (lib/api.ts).
+// replaces it, from the same calls, asked once a request (lib/api.ts). The command palette and the Ask panel share the
+// frame's state (CommandsProvider), so ⌘K opens the palette from any page, and the palette's Ask AI opens the panel.
 export default async function WorkspaceFrame({ children, params }: LayoutProps<"/[workspace]">) {
   const jar = await cookies();
   const slug = params.then((p) => p.workspace);
   const resources = resourceLinks(process.env);
   return (
+    <CommandsProvider>
+      <ResizableSidebarProvider
+        defaultOpen={sidebarOpen(jar.get(SIDEBAR_COOKIE)?.value)}
+        defaultWidth={parseSidebarWidth(jar.get(SIDEBAR_WIDTH_COOKIE)?.value)}
+      >
+        <WorkspaceSidebar
+          resources={resources}
+          status={installStatus()}
+          header={
+            <Suspense fallback={<SidebarRowSkeleton />}>
+              <Switcher slug={slug} />
     <ResizableSidebarProvider
       defaultOpen={sidebarOpen(jar.get(SIDEBAR_COOKIE)?.value)}
       defaultWidth={parseSidebarWidth(jar.get(SIDEBAR_WIDTH_COOKIE)?.value)}
@@ -67,20 +83,43 @@ export default async function WorkspaceFrame({ children, params }: LayoutProps<"
               <WorkspaceName slug={slug} />
             </Suspense>
           }
-          account={
-            <Suspense fallback={<AccountButtonSkeleton />}>
-              <Account docs={resources.docs} />
-            </Suspense>
+          settingsHeader={
+            <BackToWorkspace
+              name={
+                <Suspense fallback={<Skeleton className="h-3.5 w-28" />}>
+                  <WorkspaceName slug={slug} />
+                </Suspense>
+              }
+            />
           }
-          ask={
+          access={
             <Suspense fallback={null}>
-              <Ask slug={slug} />
+              <Access slug={slug} />
             </Suspense>
           }
         />
-        {children}
-      </SidebarInset>
-    </ResizableSidebarProvider>
+        <SidebarInset>
+          <WorkspaceHeader
+            workspace={
+              <Suspense fallback={<Skeleton className="h-4 w-32" />}>
+                <WorkspaceName slug={slug} />
+              </Suspense>
+            }
+            account={
+              <Suspense fallback={<AccountButtonSkeleton />}>
+                <Account docs={resources.docs} />
+              </Suspense>
+            }
+            commands={
+              <Suspense fallback={null}>
+                <Commands slug={slug} />
+              </Suspense>
+            }
+          />
+          {children}
+        </SidebarInset>
+      </ResizableSidebarProvider>
+    </CommandsProvider>
   );
 }
 
@@ -110,18 +149,33 @@ async function Access({ slug }: { slug: Promise<string> }) {
   return res.ok && (res.data.plan || res.data.role === "owner") ? <AccessNav /> : null;
 }
 
-// The header's Ask button and its panel, where the workspace's members have the assistant: an installation with a
-// model provider, and the workspace's owners not having turned it off. Nothing otherwise.
-async function Ask({ slug }: { slug: Promise<string> }) {
+// The header's Search, the command palette it opens, and the Ask button and its panel. The palette's pages are the
+// ones this person may open (by their role, and the workspace's plan); its Ask AI says why it can't ask where the
+// assistant isn't available. The panel is only where the workspace's members have the assistant: an installation with
+// a model provider, and the workspace's owners not having turned it off. Nothing for a workspace that can't be shown:
+// MembersOnly says why, where the page would be.
+async function Commands({ slug }: { slug: Promise<string> }) {
   const res = await workspaceBySlug(await slug);
   if (!res.ok) {
     return null;
   }
-  const policy = await aiPolicy(res.data.id);
-  if (!policy.ok || !policy.data.assistant_available) {
+  const [user, policy] = await Promise.all([currentUser(), aiPolicy(res.data.id)]);
+  if (!user) {
     return null;
   }
-  return <AssistantPanel slug={res.data.slug} workspaceId={res.data.id} role={res.data.role} />;
+  const ask = askState(policy.ok ? policy.data : null);
+  return (
+    <>
+      <CommandPalette
+        slug={res.data.slug}
+        workspaceId={res.data.id}
+        userId={user.id}
+        viewer={{ role: res.data.role, plan: Boolean(res.data.plan) }}
+        ask={ask}
+      />
+      {ask.available && <AssistantPanel slug={res.data.slug} workspaceId={res.data.id} role={res.data.role} />}
+    </>
+  );
 }
 
 // The header's end: your account menu.
