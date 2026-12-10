@@ -152,6 +152,9 @@ func (s *Service) exportKinds() []export.Kind {
 				"revoked_at"}, exportAccessTokens),
 		kind("scim_tokens", "A directory sync token: never the token.",
 			[]string{"id", "name", "hint", "created_by", "created_at", "last_used_at"}, exportSCIMTokens),
+		kind("legal_holds", "A legal hold, in force or released: what it keeps past its retention, and who placed "+
+			"and released it.", []string{"id", "name", "reason", "kinds", "in_force", "placed_by", "placed_at",
+			"released_by", "released_at"}, exportLegalHolds),
 	}
 }
 
@@ -361,5 +364,22 @@ func exportSCIMTokens(ctx context.Context, q *store.Queries, cursor string, limi
 			CreatedAt: r.CreatedAt.UTC(), LastUsedAt: utc(r.LastUsedAt)})
 	}
 	page, next := export.Rows(out, limit, func(t ExportedSCIMToken) any { return t.ID.UUID() })
+	return page, next, nil
+}
+
+func exportLegalHolds(ctx context.Context, q *store.Queries, cursor string, limit int) ([]any, string, error) {
+	after, err := afterID(cursor)
+	if err != nil {
+		return nil, "", err
+	}
+	rows, err := q.ExportLegalHolds(ctx, store.ExportLegalHoldsParams{After: after, RowLimit: int32(limit)}) //nolint:gosec // a page's size, at most export.MaxPage
+	if err != nil {
+		return nil, "", err
+	}
+	out := make([]LegalHold, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, toLegalHold(r))
+	}
+	page, next := export.Rows(out, limit, func(h LegalHold) any { return h.ID.UUID() })
 	return page, next, nil
 }

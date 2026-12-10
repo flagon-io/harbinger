@@ -478,6 +478,33 @@ the page follows its next link once a workspace has more than a page of them.
 
 **Waits on:** nothing; it's small.
 
+### Retention and legal hold past wave 0
+
+[Retention and legal hold](compliance.md#retention-and-legal-hold) cover the platform's kept data: the security log,
+webhook deliveries, the usage ledger and sessions. What comes next, each additive to the policies and the holds:
+
+- **Holds narrower than a kind**: one person's data, or a stretch of time. A sweep reads a hold as covering its whole
+  kind until it knows how to narrow it, so a narrower hold only ever keeps less.
+- **Holds in the app**: a page in a workspace's settings to place, list and release them. Today they're the API's.
+- **A hold placed during another service's batch.** The security log's batch and placing a hold take one lock, so a
+  hold keeps everything from the moment it's placed. Webhooks' and billing's sweeps ask for the holds before each
+  batch of 500 over HTTP, so a hold placed while one of their batches runs takes effect from their next batch. Closing
+  it takes a hold's placement waiting on every service's batch in flight (a lease each sweep takes and placing
+  awaits).
+- **Anonymizing** as a policy's action beside removing, for records whose existence must stay (wave 1, with
+  retention per object and privacy requests).
+- **A workspace keeping longer**: its own retention per kind, past the platform's, which is how audit history past 90
+  days is sold and metered ([Pricing](../product/pricing.md#platform-rates)).
+- **A workspace's place.** No workspace has one yet, so every jurisdiction's minimum applies to its usage events.
+  Once it has one, its minimums are its place's.
+- **The security log in each service's schema** ([the tables each service keeps](events.md#the-tables-each-service-keeps)):
+  its retention moves with it, each service sweeping its own copy with the same policy.
+- **Holds read by apps that write data**: an app with kept data asks for holds with `legal-holds:read`. Placing or
+  releasing one stays a person's, in a session.
+
+**Waits on:** retention per object and privacy requests (wave 1) for anonymizing and person holds; Pricing's meter
+for longer retention; the rest, nothing.
+
 ## Engineering
 
 ### Published images for self-hosting

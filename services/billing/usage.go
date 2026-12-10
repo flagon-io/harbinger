@@ -49,7 +49,7 @@ var Waiting = map[string]string{
 
 // Record records usage in workspace's ledger: quantity of meter, in its raw measure, at at, by the recorder's
 // identifier key. The same key again, in the same workspace and meter, is the same event: counted reports whether
-// this one counted, false for a repeat.
+// this one counted, false for a repeat. The workspace's retention job is made sure of after (retention.go).
 func (s *Service) Record(ctx context.Context, workspace uuid.UUID, meter, quantity, key string, at time.Time) (
 	counted bool, err error) {
 	if _, ok := entitlements.MeterByID(meter); !ok || workspace == uuid.Nil() || key == "" || len(key) > 200 ||
@@ -66,6 +66,9 @@ func (s *Service) Record(ctx context.Context, workspace uuid.UUID, meter, quanti
 		counted = n == 1
 		return err
 	})
+	if err == nil {
+		s.ensureRetention(ctx, workspace)
+	}
 	return counted, err
 }
 

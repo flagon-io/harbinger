@@ -57,7 +57,9 @@ func (s *Service) registerAccount(api huma.API) {
 		Description: "What deleting your account would do to each of your workspaces, and whether anything stops " +
 			"it (`ready`). A workspace you're the only owner of, with other members, stops it (`blocks`): make " +
 			"another member an owner, or delete the workspace, first. One you're the only member of is deleted " +
-			"with your account (`deleted`); you leave any other (`left`). Nothing changes. Only a session can ask.",
+			"with your account (`deleted`), unless it has a legal hold in force, which keeps it and stops the " +
+			"deletion too (`held`) until the hold is released; you leave any other (`left`). Nothing changes. Only " +
+			"a session can ask.",
 	}, s.checkDeletion)
 	huma.Register(api, httpapi.RecentSignIn(api, huma.Operation{
 		OperationID: "delete-current-user", Security: auth.SessionOnly(),
@@ -160,7 +162,7 @@ type DeletionWorkspace struct {
 	Name    string             `json:"name" doc:"Its name." example:"Acme Supply"`
 	Role    string             `json:"role" enum:"owner,admin,member" doc:"Your role in it." example:"owner"`
 	Members int64              `json:"members" doc:"How many members it has, you included." example:"3"`
-	Outcome string             `json:"outcome" enum:"blocks,deleted,left" doc:"What happens to it: blocks, you're its only owner and it has other members, so it stops the deletion until you make another member an owner or delete it; deleted, you're its only member, and it goes with your account; left, you leave it." example:"blocks"`
+	Outcome string             `json:"outcome" enum:"blocks,held,deleted,left" doc:"What happens to it: blocks, you're its only owner and it has other members, so it stops the deletion until you make another member an owner or delete it; held, you're its only member and it has a legal hold in force, so it stops the deletion until the hold is released; deleted, you're its only member, and it goes with your account; left, you leave it." example:"blocks"`
 }
 
 type deletionOutput struct{ Body AccountDeletion }
@@ -359,6 +361,10 @@ func (s *Service) deleteAccount(ctx context.Context, in *deleteAccountInput) (*s
 		if _, err := q.DeleteUser(ctx, user); err != nil {
 			return err
 		}
+		// Their log outlives them, unread, until it's past its time (retention.go).
+		if err := scheduleForgetLog(ctx, tx, user, time.Now()); err != nil {
+			return err
+		}
 		return securitylog.ForUser(ctx, tx, user, securitylog.Event{Action: securitylog.AccountDeleted, User: user})
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -381,17 +387,26 @@ func (s *Service) blocked(ctx context.Context, user uuid.UUID) error {
 		return err
 	}
 	var details []error
-	var names []string
+	var names, held []string
 	for _, w := range plan.Workspaces {
-		if w.Outcome == tenantsclient.OutcomeBlocks {
+		switch w.Outcome {
+		case tenantsclient.OutcomeBlocks:
 			names = append(names, w.Name)
 			details = append(details, &huma.ErrorDetail{Location: "workspaces." + w.Slug,
 				Message: "you're its only owner, and it has other members: make another member an owner, or " +
 					"delete it, first"})
+		case tenantsclient.OutcomeHeld:
+			held = append(held, w.Name)
+			details = append(details, &huma.ErrorDetail{Location: "workspaces." + w.Slug,
+				Message: "it has a legal hold in force, which keeps it: release the hold first"})
 		}
 	}
-	if len(names) == 0 { // it changed meanwhile: nothing stops it now
+	switch {
+	case len(names) == 0 && len(held) == 0: // it changed meanwhile: nothing stops it now
 		return huma.Error409Conflict("A workspace of yours changed while your account was being deleted. Try again.")
+	case len(names) == 0:
+		return huma.Error409Conflict(strings.Join(held, ", ")+" has a legal hold in force, which keeps it: "+
+			"release the hold before you delete your account.", details...)
 	}
 	return huma.Error409Conflict("You're the only owner of "+strings.Join(names, ", ")+", with other members in it. "+
 		"Make another member an owner, or delete it, before you delete your account.", details...)

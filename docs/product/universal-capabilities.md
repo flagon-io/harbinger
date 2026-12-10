@@ -1213,17 +1213,17 @@ model provider. Setup and help conversations are free on every plan, never meter
 
 ### Audit and compliance
 
-| Capability                                                                         | Status                                                                                                                                                  |
-| ---------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| The security log: access, grants, membership                                       | Built ([the security log](../engineering/apps.md#the-security-log))                                                                                     |
-| The record audit trail: every change, field by field                               | New ([history and versions](#history-and-versions))                                                                                                     |
-| Retention per object (delete or anonymize after a time), and legal hold            | New, waves 0–1 ([compliance by default](#the-capabilities-that-carry-it)); audit history past 90 days is metered ([Pricing](pricing.md#platform-rates)) |
-| Requests about a person's data: find, export, erase or anonymize, across every app | New, wave 1 ([privacy requests](#the-capabilities-that-carry-it))                                                                                       |
-| Purging a deleted workspace from every service                                     | Planned ([workspace settings](../engineering/workspaces.md#workspace-settings))                                                                         |
-| Data residency: a workspace's data in a region                                     | Planned as cells ([tenancy](../engineering/architecture.md#tenancy)); sold as Retention                                                                 |
-| Backups and point-in-time restore by plan                                          | Planned ([Billing](../engineering/go-live.md#billing))                                                                                                  |
-| Support access: just in time, approved by the customer, every read logged          | Planned ([viewing a workspace](../engineering/operators.md#viewing-a-workspace))                                                                        |
-| The security log streamed to a business's own security monitoring                  | New, wave 5                                                                                                                                             |
+| Capability                                                                         | Status                                                                                                                                                                                                                                                    |
+| ---------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The security log: access, grants, membership                                       | Built ([the security log](../engineering/apps.md#the-security-log))                                                                                                                                                                                       |
+| The record audit trail: every change, field by field                               | New ([history and versions](#history-and-versions))                                                                                                                                                                                                       |
+| Retention per object (delete or anonymize after a time), and legal hold            | Retention's policies and legal hold Built ([retention and legal hold](../engineering/compliance.md#retention-and-legal-hold)); retention per object and anonymizing, wave 1; audit history past 90 days is metered ([Pricing](pricing.md#platform-rates)) |
+| Requests about a person's data: find, export, erase or anonymize, across every app | New, wave 1 ([privacy requests](#the-capabilities-that-carry-it))                                                                                                                                                                                         |
+| Purging a deleted workspace from every service                                     | Planned ([workspace settings](../engineering/workspaces.md#workspace-settings))                                                                                                                                                                           |
+| Data residency: a workspace's data in a region                                     | Planned as cells ([tenancy](../engineering/architecture.md#tenancy)); sold as Retention                                                                                                                                                                   |
+| Backups and point-in-time restore by plan                                          | Planned ([Billing](../engineering/go-live.md#billing))                                                                                                                                                                                                    |
+| Support access: just in time, approved by the customer, every read logged          | Planned ([viewing a workspace](../engineering/operators.md#viewing-a-workspace))                                                                                                                                                                          |
+| The security log streamed to a business's own security monitoring                  | New, wave 5                                                                                                                                                                                                                                               |
 
 - **Needed by:** all six; operations and field service carry the most rules, and placement the most personal data: a
   large pool of people, each of whom may ask to be erased or be kept only so long.
@@ -1320,7 +1320,10 @@ scheduling.
 **Status:** the engine and the review process Built ([compliance's foundation](../engineering/compliance.md)), with
 contact, notice and retention rules seeded for the first jurisdictions. Updating rules without a release, business-day
 calendars and showing each rule's last-checked date in the product are
-[open work](../engineering/open-work.md#jurisdiction-rules-past-the-engine).
+[open work](../engineering/open-work.md#jurisdiction-rules-past-the-engine). Retention's policies and legal holds are Built
+([retention and legal hold](../engineering/compliance.md#retention-and-legal-hold)): the platform's kept data goes past
+its retention, never before a rule's minimum and never while a hold covers it; the rest is
+[open work](../engineering/open-work.md#retention-and-legal-hold-past-wave-0).
 
 #### Shared responsibility
 

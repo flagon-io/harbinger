@@ -182,6 +182,7 @@ func (s *Service) Register(api huma.API) {
 	s.registerSCIMTokens(api, []string{"Directory sync"})
 	s.registerSCIMTests(api, []string{"Directory sync"})
 	s.registerAccessTokens(api)
+	s.registerLegalHolds(api)
 }
 
 // Workspace is a workspace as the API shows it, with the caller's role in it.

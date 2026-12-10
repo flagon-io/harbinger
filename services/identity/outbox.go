@@ -4,9 +4,11 @@ import (
 	"context"
 	"crypto/sha256"
 	"errors"
+	"sync"
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/flagon-io/harbinger/internal/jobs"
 	"github.com/flagon-io/harbinger/internal/migrate"
 	"github.com/flagon-io/harbinger/internal/outbox"
 	identityclient "github.com/flagon-io/harbinger/services/identity/client"
@@ -20,11 +22,24 @@ import (
 // mailSend is the kind of message that sends another service's email to a person, its payload the email, addressed.
 const mailSend = "mail.send"
 
-// Components implements service.Components: its outbox's table, in its schema.
-func (s *Service) Components() []migrate.Source { return []migrate.Source{outbox.Migrations(Name)} }
+// Components implements service.Components: its outbox's table and its job queue's, in its schema.
+func (s *Service) Components() []migrate.Source {
+	return []migrate.Source{outbox.Migrations(Name), jobs.Migrations(Name)}
+}
 
-// Background implements service.Background: its outbox's sweep, delivering what the fast path didn't.
-func (s *Service) Background(ctx context.Context) error { return s.box.Run(ctx) }
+// Background implements service.Background: its outbox's sweep, delivering what the fast path didn't, beside its job
+// runner (retention.go).
+func (s *Service) Background(ctx context.Context) error {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	var wg sync.WaitGroup
+	var sweepErr error
+	wg.Go(func() { sweepErr = s.box.Run(ctx) })
+	err := s.runJobs(ctx)
+	cancel() // the runner stopped, so the sweep does too, rather than running on alone
+	wg.Wait()
+	return errors.Join(err, sweepErr)
+}
 
 // Outbox is the service's outbox: for tests, which wait for what it's delivering (Box.Wait).
 func (s *Service) Outbox() *outbox.Box { return s.box }

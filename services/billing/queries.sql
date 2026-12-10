@@ -58,3 +58,16 @@ WHERE tenant_id = current_setting('app.tenant_id')::uuid
        OR (meter, key) > (sqlc.narg(after_meter)::text, sqlc.narg(after_key)::text))
 ORDER BY meter, key
 LIMIT @row_limit;
+-- name: ExpireUsage :execrows
+-- Removes up to row_limit of the transaction's workspace's events that happened before cutoff, oldest first:
+-- retention's batch (retention.go), once it's asked for the workspace's legal holds.
+DELETE FROM billing.usage_events
+WHERE (tenant_id, meter, key) IN (
+  SELECT e.tenant_id, e.meter, e.key FROM billing.usage_events e
+  WHERE e.tenant_id = current_setting('app.tenant_id')::uuid AND e.occurred_at < @cutoff
+  ORDER BY e.occurred_at LIMIT @row_limit);
+
+-- name: HasUsage :one
+-- Whether the transaction's workspace has anything in its ledger: with nothing, its retention job stops until it
+-- records again.
+SELECT EXISTS (SELECT 1 FROM billing.usage_events WHERE tenant_id = current_setting('app.tenant_id')::uuid);

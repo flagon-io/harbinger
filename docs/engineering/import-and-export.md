@@ -129,6 +129,7 @@ duplicating them.
 | `tenants`  | `teams`, `team_members`                                      | Yes      | Matched by slug. Only people who are already members are put in teams; the rest are skipped.  |
 | `tenants`  | `members`, `invitations`                                     | No       | People join by invitation, never by an import.                                                |
 | `tenants`  | `domains`, `sso_connections`, `access_tokens`, `scim_tokens` | No       | Proof and secrets don't carry over: verify again, set up again, make new tokens.              |
+| `tenants`  | `legal_holds`                                                | No       | A hold keeps what its own workspace holds: an owner places one where it's needed.             |
 | `webhooks` | `webhooks`                                                   | Yes      | Switched off, each with a new signing secret: rotate it, give it to the receiver, turn it on. |
 | `webhooks` | `deliveries`, `attempts`                                     | No       | A record of what the old workspace sent.                                                      |
 | `apps`     | `installations`, `registered_apps`                           | No       | An import never grants an app access, and an app's credentials are never exported.            |

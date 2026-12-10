@@ -464,6 +464,48 @@ func TestPeriodicJobs(t *testing.T) {
 	}
 }
 
+// Ensuring a periodic job that's already there leaves it as it is: its turn and its payload stay.
+func TestEnsuringLeavesAJobAlone(t *testing.T) {
+	t.Parallel()
+	db := open(t)
+	k := kind("ensure")
+	day := 24 * time.Hour
+	if err := queue.Ensure(t.Context(), db, k, "a", map[string]string{"v": "first"}, day); err != nil {
+		t.Fatal(err)
+	}
+	first, ok := jobState(t, db, k, "a")
+	if !ok {
+		t.Fatal("ensured, but there's no job")
+	}
+	if want := jobs.Next("a", day, time.Now()); first.runAt.Sub(want).Abs() > time.Second {
+		t.Errorf("ensured for %v, want its turn %v", first.runAt, want)
+	}
+	due(t, db, k)
+	if err := queue.Ensure(t.Context(), db, k, "a", map[string]string{"v": "second"}, day); err != nil {
+		t.Fatal(err)
+	}
+	var payload string
+	r := runner(db, jobs.Kind{Name: k, Handler: func(_ context.Context, j jobs.Job) error {
+		var p struct {
+			V string `json:"v"`
+		}
+		if err := j.Decode(&p); err != nil {
+			return err
+		}
+		payload = p.V
+		return jobs.ErrStop
+	}})
+	if n, err := r.RunDue(t.Context(), 10); err != nil || n != 1 {
+		t.Fatalf("ran %d (%v), want 1: ensuring again made no second job, and kept it due", n, err)
+	}
+	if payload != "first" {
+		t.Errorf("payload %q, want the first: ensuring again changes nothing", payload)
+	}
+	if err := queue.Ensure(t.Context(), db, k, "", nil, day); err == nil {
+		t.Error("ensured a job with no key")
+	}
+}
+
 // Stopping, the runner waits for running jobs, then ends their contexts and hands them back due at once, their
 // attempts uncounted.
 func TestStoppingHandsJobsBack(t *testing.T) {
