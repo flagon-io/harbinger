@@ -10,9 +10,61 @@ import (
 	"uuid"
 )
 
+type AiConversation struct {
+	TenantID  uuid.UUID
+	ID        uuid.UUID
+	UserID    uuid.UUID
+	Purpose   string
+	Title     string
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+
+type AiIdempotencyKey struct {
+	TenantID    uuid.UUID
+	Key         []byte
+	Fingerprint []byte
+	CreatedAt   time.Time
+	CompletedAt *time.Time
+	Status      *int16
+	Headers     []byte
+	Body        []byte
+}
+
+type AiLimit struct {
+	TenantID uuid.UUID
+	Key      []byte
+	FullAt   time.Time
+}
+
+type AiMessage struct {
+	TenantID       uuid.UUID
+	ID             uuid.UUID
+	ConversationID uuid.UUID
+	Role           string
+	Blocks         []byte
+	Raw            []byte
+	CreatedAt      time.Time
+}
+
 type AiPolicy struct {
 	TenantID         uuid.UUID
 	AssistantEnabled bool
 	UpdatedBy        uuid.UUID
 	UpdatedAt        time.Time
+}
+
+type AiUsage struct {
+	TenantID         uuid.UUID
+	ID               uuid.UUID
+	UserID           uuid.UUID
+	ConversationID   *uuid.UUID
+	Model            string
+	InputTokens      int64
+	OutputTokens     int64
+	CacheReadTokens  int64
+	CacheWriteTokens int64
+	CostMicros       int64
+	Metered          bool
+	CreatedAt        time.Time
 }

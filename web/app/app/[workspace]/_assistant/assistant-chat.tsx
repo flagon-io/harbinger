@@ -1,0 +1,255 @@
+"use client";
+
+import { SendIcon, SquarePenIcon } from "lucide-react";
+import Link from "next/link";
+import { type KeyboardEvent, type Ref, useEffect, useId, useReducer, useRef, useState } from "react";
+
+import { Bubble, BubbleContent } from "@harbinger/ui/components/ui/bubble";
+import { Button, buttonVariants } from "@harbinger/ui/components/ui/button";
+import { Message, MessageContent } from "@harbinger/ui/components/ui/message";
+import { Spinner } from "@harbinger/ui/components/ui/spinner";
+import { Textarea } from "@harbinger/ui/components/ui/textarea";
+
+import {
+  type ChatMessage,
+  chatReducer,
+  emptyChat,
+  linkHref,
+  MAX_MESSAGE,
+  parseEvents,
+  PENDING_REPLY,
+} from "@/lib/assistant";
+
+import { latestConversation } from "./actions";
+
+/** What the person may ask first, by role: owners and admins set the workspace up, members their own account. */
+function suggestions(role: "owner" | "admin" | "member"): string[] {
+  return role === "member"
+    ? ["What should I set up first?", "How do I change my notifications?", "What can I do in this workspace?"]
+    : ["What should I set up first?", "How do I invite my team?", "How do I verify our domain?"];
+}
+
+/**
+ * The assistant's chat (docs/engineering/assistant.md#the-panel): the panel's, in a sheet, and the overview's, in the
+ * page, one component. It opens on the person's latest conversation; a new one starts with their next message.
+ *
+ * The conversation is a log (role="log"), so a screen reader announces each message as it's added; while a reply is
+ * being written the log is busy (aria-busy), so its text is read once it's finished, never word by word.
+ */
+export function AssistantChat({
+  slug,
+  workspaceId,
+  role,
+  inputRef,
+  className,
+}: {
+  slug: string;
+  workspaceId: string;
+  role: "owner" | "admin" | "member";
+  inputRef?: Ref<HTMLTextAreaElement>;
+  className?: string;
+}) {
+  const [state, dispatch] = useReducer(chatReducer, emptyChat);
+  const [draft, setDraft] = useState("");
+  const [loaded, setLoaded] = useState(false);
+  const end = useRef<HTMLDivElement>(null);
+  const label = useId();
+
+  useEffect(() => {
+    let current = true;
+    latestConversation(workspaceId).then(
+      (conversation) => {
+        if (current) {
+          dispatch({ type: "loaded", conversation });
+          setLoaded(true);
+        }
+      },
+      () => current && setLoaded(true),
+    );
+    return () => {
+      current = false;
+    };
+  }, [workspaceId]);
+
+  const last = state.messages.at(-1);
+  useEffect(() => {
+    end.current?.scrollIntoView({ block: "end" });
+  }, [state.messages.length, last?.text, state.status]);
+
+  async function send(text: string) {
+    const message = text.trim();
+    if (message === "" || state.pending) {
+      return;
+    }
+    setDraft("");
+    dispatch({ type: "sent", text: message, at: new Date().toISOString() });
+    let res: Response;
+    try {
+      res = await fetch(`/${encodeURIComponent(slug)}/assistant`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
+        body: JSON.stringify({ conversation_id: state.conversationId, text: message }),
+      });
+    } catch {
+      dispatch({ type: "failed", message: "We couldn't reach Harbinger just now. Try again in a moment." });
+      return;
+    }
+    if (!res.ok || !res.body) {
+      let why = "Something went wrong on our side. Try again in a moment.";
+      try {
+        why = ((await res.json()) as { message?: string }).message ?? why;
+      } catch {
+        // not JSON: the general message
+      }
+      dispatch({ type: "failed", message: why });
+      return;
+    }
+    const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+    let buffer = "";
+    let finished = false;
+    try {
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) {
+          break;
+        }
+        const read = parseEvents(buffer + value);
+        buffer = read.rest;
+        for (const event of read.events) {
+          finished ||= event.event === "done" || event.event === "error";
+          dispatch({ type: "event", event });
+        }
+      }
+    } catch {
+      // the connection dropped: what came is kept, and the reply is stored for next time
+    }
+    if (!finished) {
+      dispatch({ type: "failed", message: "The reply was cut off. Open Ask again to see the rest." });
+    }
+  }
+
+  function onKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
+    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+      e.preventDefault();
+      void send(draft);
+    }
+  }
+
+  return (
+    <div className={["flex min-h-0 flex-col gap-3", className].filter(Boolean).join(" ")}>
+      <div
+        role="log"
+        aria-labelledby={label}
+        aria-busy={state.pending}
+        className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto"
+      >
+        <h2 id={label} className="sr-only">
+          Conversation with Ask
+        </h2>
+        {loaded && state.messages.length === 0 && (
+          <div className="flex flex-col gap-3">
+            <p className="text-muted-foreground">
+              Ask helps you get set up, and answers questions about Harbinger. It&apos;s AI: it can&apos;t change
+              anything itself, and it can be wrong.
+            </p>
+            <ul className="flex flex-col items-start gap-2" aria-label="Suggestions">
+              {suggestions(role).map((s) => (
+                <li key={s}>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="h-auto text-left whitespace-normal"
+                    onClick={() => send(s)}
+                  >
+                    {s}
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        {state.messages.map((m) => (
+          <ChatLine key={m.id} slug={slug} message={m} />
+        ))}
+        {state.status && (
+          <p className="flex items-center gap-2 text-sm text-muted-foreground">
+            <Spinner aria-hidden="true" />
+            {state.status}
+          </p>
+        )}
+        {state.pending && !state.status && last?.id !== PENDING_REPLY && (
+          <p className="flex items-center gap-2 text-sm text-muted-foreground">
+            <Spinner aria-hidden="true" />
+            Thinking
+          </p>
+        )}
+        {state.error && <p className="text-sm text-destructive">{state.error}</p>}
+        <div ref={end} />
+      </div>
+      <form
+        className="flex flex-col gap-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void send(draft);
+        }}
+      >
+        <label htmlFor={`${label}-message`} className="sr-only">
+          Message Ask
+        </label>
+        <Textarea
+          id={`${label}-message`}
+          ref={inputRef}
+          value={draft}
+          maxLength={MAX_MESSAGE}
+          rows={2}
+          placeholder="Ask anything about getting set up"
+          onChange={(e) => setDraft(e.target.value)}
+          onKeyDown={onKeyDown}
+          className="max-h-40 resize-none"
+        />
+        <div className="flex items-center justify-between gap-2">
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            disabled={state.pending || state.messages.length === 0}
+            onClick={() => dispatch({ type: "reset" })}
+          >
+            <SquarePenIcon aria-hidden="true" />
+            New conversation
+          </Button>
+          <Button type="submit" size="sm" disabled={state.pending || draft.trim() === ""}>
+            <SendIcon aria-hidden="true" />
+            Send
+          </Button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
+/** One message: the person's at the end, the assistant's at the start, with the pages it pointed to. */
+function ChatLine({ slug, message }: { slug: string; message: ChatMessage }) {
+  const mine = message.role === "user";
+  return (
+    <Message align={mine ? "end" : "start"}>
+      <MessageContent>
+        <span className="sr-only">{mine ? "You said:" : "Ask said:"}</span>
+        <Bubble variant={mine ? "default" : "muted"} align={mine ? "end" : "start"}>
+          <BubbleContent className="whitespace-pre-wrap">{message.text}</BubbleContent>
+        </Bubble>
+        {message.links.length > 0 && (
+          <ul className="flex flex-wrap gap-2">
+            {message.links.map((l, i) => (
+              <li key={`${l.path}-${i}`}>
+                <Link href={linkHref(slug, l)} className={buttonVariants({ variant: "outline", size: "sm" })}>
+                  {l.title}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+      </MessageContent>
+    </Message>
+  );
+}

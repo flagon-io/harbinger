@@ -199,6 +199,7 @@ func (p platform) wire() {
 	p.sales.WithRecords(p.contactsClient, p.customersClient)
 	p.usage.RecordTo(usageRecorder{p.billingClient})
 	p.log.WithPeople(people{p.identityClient}).WithTokens(p.tenantsClient)
+	p.ai.WithSetups(p.tenantsClient)
 }
 
 // calls are the services each calls, through their clients, as wire hands them over: a process hosting one must
@@ -211,6 +212,7 @@ var calls = map[string][]string{
 	"billing":   {"tenants"},
 	"customers": {"contacts"},
 	"sales":     {"contacts", "customers"},
+	"ai":        {"tenants"},
 }
 
 func (p platform) services() []service.Service {
@@ -580,9 +582,11 @@ func command(cmd string) error {
 		return runReseal(ctx, os.Getenv, args, os.Stdout)
 	case "healthcheck":
 		return runHealthcheck(ctx, os.Getenv, args)
+	case "routing":
+		return runRouting(ctx, os.Getenv, args, os.Stdout)
 	default:
 		return fmt.Errorf("unknown command %q: serve, migrate, seed, release, emails, database-hosts, billing, complimentary, "+
-			"import-client-document, service-token-key, reseal or healthcheck", cmd)
+			"import-client-document, service-token-key, reseal, healthcheck or routing", cmd)
 	}
 }
 

@@ -1,0 +1,281 @@
+package ai
+
+import (
+	"context"
+	"encoding/json/v2"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"net/http"
+	"time"
+	"uuid"
+
+	"github.com/danielgtaylor/huma/v2"
+	"github.com/jackc/pgx/v5"
+
+	"github.com/flagon-io/harbinger/internal/typeid"
+	"github.com/flagon-io/harbinger/services/ai/internal/store"
+)
+
+// MaxSteps is how many times a turn asks the model: each step it may answer, or run tools and be asked again.
+const MaxSteps = 8
+
+// turnTimeout bounds a whole turn, every step's model call and tool included.
+const turnTimeout = 5 * time.Minute
+
+// sendMessage stores the person's message, then streams the reply. Everything that can refuse the message (who's
+// asking, the policy, the conversation being theirs, the limits) answers before the stream starts, as an ordinary
+// error; once it starts it's 200, and a failure is the stream's error event.
+func (s *Service) sendMessage(ctx context.Context, in *sendMessageInput) (*huma.StreamResponse, error) {
+	a, err := s.asking(ctx)
+	if err != nil {
+		return nil, err
+	}
+	conversation := in.ConversationID.UUID()
+	err = s.inTenant(ctx, func(tx pgx.Tx) error {
+		_, err := store.New(tx).Conversation(ctx, store.ConversationParams{ID: conversation, UserID: a.user})
+		return err
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, errNoConversation
+	}
+	if err != nil {
+		return nil, err
+	}
+	if err := s.admit(ctx, a); err != nil {
+		return nil, err
+	}
+	if _, err := s.store(ctx, a, conversation, Message{Role: RoleUser, Blocks: []Block{{Text: in.Body.Text}}},
+		titleFrom(in.Body.Text)); err != nil {
+		return nil, err
+	}
+	return &huma.StreamResponse{Body: func(hctx huma.Context) {
+		hctx.SetHeader("Content-Type", "text/event-stream; charset=utf-8")
+		hctx.SetHeader("Cache-Control", "no-store")
+		hctx.SetHeader("X-Accel-Buffering", "no")
+		hctx.SetStatus(http.StatusOK)
+		out := events{w: hctx.BodyWriter()}
+		// The turn runs to its end even if the person goes, so what it says is stored for them to read when they
+		// come back: only the stream stops.
+		turnCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), turnTimeout)
+		defer cancel()
+		s.turn(turnCtx, a, conversation, out.send)
+	}}, nil
+}
+
+// events writes server-sent events, each flushed as it's written.
+type events struct{ w io.Writer }
+
+func (e events) send(event string, data any) {
+	raw, err := json.Marshal(data)
+	if err != nil {
+		return
+	}
+	if _, err := fmt.Fprintf(e.w, "event: %s\ndata: %s\n\n", event, raw); err != nil {
+		return // the person went: the turn goes on, stored, without them
+	}
+	switch w := e.w.(type) {
+	case http.Flusher:
+		w.Flush()
+	case http.ResponseWriter:
+		_ = http.NewResponseController(w).Flush()
+	}
+}
+
+// The stream's events' data.
+type (
+	textEvent struct {
+		Text string `json:"text"`
+	}
+	toolEvent struct {
+		Name  string `json:"name"`
+		Title string `json:"title"`
+	}
+	doneEvent struct {
+		MessageID typeid.MessageID `json:"message_id"`
+	}
+	errorEvent struct {
+		Message string `json:"message"`
+	}
+)
+
+// turn is the loop (docs/engineering/assistant.md#a-turn): ask the model with the conversation so far, store its
+// reply, run the tools it asks for and store their results, and ask again, until it answers or MaxSteps runs out.
+func (s *Service) turn(ctx context.Context, a asker, conversation uuid.UUID, send func(string, any)) {
+	fail := func(msg string) { send("error", errorEvent{Message: msg}) }
+	for range MaxSteps {
+		history, err := s.history(ctx, a, conversation)
+		if err != nil {
+			slog.ErrorContext(ctx, "reading a conversation", "error", err.Error())
+			fail("Something went wrong on our side. Try again in a moment.")
+			return
+		}
+		reply, err := s.provider.Converse(ctx, Request{Instructions: instructions, Context: askerContext(a, time.Now()),
+			Messages: history, Tools: providerTools()}, func(text string) { send("text", textEvent{Text: text}) })
+		if err != nil {
+			if !errors.Is(err, ErrUnavailable) {
+				slog.ErrorContext(ctx, "asking the model", "error", err.Error())
+			}
+			fail("The assistant can't be reached just now. Try again in a moment.")
+			return
+		}
+		s.recordUsage(ctx, a, conversation, reply.Usage)
+		var stored uuid.UUID
+		if len(reply.Blocks) > 0 { // an empty reply (a refusal, say) is never asked from again
+			stored, err = s.store(ctx, a, conversation, Message{Role: RoleAssistant, Blocks: reply.Blocks,
+				Raw: reply.Raw}, "")
+		}
+		if err != nil {
+			slog.ErrorContext(ctx, "storing a reply", "error", err.Error())
+			fail("Something went wrong on our side. Try again in a moment.")
+			return
+		}
+		switch reply.Stop {
+		case StopTools:
+		case StopRefused:
+			fail("The assistant can't help with that. Try asking another way.")
+			return
+		case StopDone, StopLength:
+			send("done", doneEvent{MessageID: typeid.MessageID(stored)})
+			return
+		}
+		calls := reply.ToolCalls()
+		if len(calls) == 0 {
+			send("done", doneEvent{MessageID: typeid.MessageID(stored)})
+			return
+		}
+		results := make([]Block, 0, len(calls))
+		for _, call := range calls {
+			results = append(results, Block{ToolResult: s.runTool(ctx, a, call, send)})
+		}
+		if _, err := s.store(ctx, a, conversation, Message{Role: RoleUser, Blocks: results}, ""); err != nil {
+			slog.ErrorContext(ctx, "storing tools' results", "error", err.Error())
+			fail("Something went wrong on our side. Try again in a moment.")
+			return
+		}
+	}
+	fail("That took more steps than one reply may. Ask again to carry on.")
+}
+
+// runTool runs one tool call as the person: its input checked against its schema first, and their role by the tool.
+// Whatever goes wrong goes back to the model as an error result, which it can tell the person about or try again.
+func (s *Service) runTool(ctx context.Context, a asker, call ToolCall, send func(string, any)) *ToolResult {
+	result := func(v any, isErr bool) *ToolResult {
+		raw, _ := json.Marshal(v)
+		return &ToolResult{CallID: call.ID, Content: string(raw), IsError: isErr}
+	}
+	t, ok := findTool(call.Name)
+	if !ok {
+		return result(map[string]string{"error": "There's no tool called " + call.Name + "."}, true)
+	}
+	send("tool", toolEvent{Name: t.name, Title: t.title})
+	input, err := t.decode(call.Input)
+	if err != nil {
+		return result(map[string]string{"error": err.Error()}, true)
+	}
+	out, link, err := t.run(ctx, s, a, input)
+	switch {
+	case errors.Is(err, errToolInput), errors.Is(err, errToolRole):
+		return result(map[string]string{"error": err.Error()}, true)
+	case err != nil:
+		slog.ErrorContext(ctx, "running the assistant's tool", "tool", t.name, "error", err.Error())
+		return result(map[string]string{"error": "It didn't work just now."}, true)
+	}
+	if link != nil {
+		send("link", link)
+	}
+	return result(out, false)
+}
+
+// history is the conversation so far, for the model: its latest maxShown messages, starting at one of the person's
+// own (never a tool's result, whose call would be cut off), with the person's consecutive messages joined.
+func (s *Service) history(ctx context.Context, a asker, conversation uuid.UUID) ([]Message, error) {
+	var rows []store.AiMessage
+	err := s.inTenant(ctx, func(tx pgx.Tx) (err error) {
+		rows, err = store.New(tx).Messages(ctx, store.MessagesParams{ConversationID: conversation, UserID: a.user,
+			RowLimit: maxShown})
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	var out []Message
+	for _, row := range rows {
+		m, err := fromRow(row)
+		if err != nil {
+			return nil, err
+		}
+		if len(out) == 0 && (m.Role != RoleUser || !hasText(m)) {
+			continue
+		}
+		if n := len(out); n > 0 && m.Role == RoleUser && out[n-1].Role == RoleUser {
+			out[n-1].Blocks = append(out[n-1].Blocks, m.Blocks...)
+			continue
+		}
+		out = append(out, m)
+	}
+	return out, nil
+}
+
+func hasText(m Message) bool {
+	for _, b := range m.Blocks {
+		if b.Text != "" {
+			return true
+		}
+	}
+	return false
+}
+
+// store keeps a message in the conversation, and marks it used, titling it from the person's first message.
+func (s *Service) store(ctx context.Context, a asker, conversation uuid.UUID, m Message, title string) (uuid.UUID, error) {
+	blocks, err := json.Marshal(m.Blocks)
+	if err != nil {
+		return uuid.UUID{}, err
+	}
+	var raw []byte
+	if m.Raw != nil {
+		if raw, err = json.Marshal(m.Raw); err != nil {
+			return uuid.UUID{}, err
+		}
+	}
+	var row store.AiMessage
+	err = s.inTenant(ctx, func(tx pgx.Tx) (err error) {
+		q := store.New(tx)
+		if row, err = q.AddMessage(ctx, store.AddMessageParams{Role: string(m.Role), Blocks: blocks, Raw: raw,
+			ConversationID: conversation, UserID: a.user}); err != nil {
+			return err
+		}
+		return q.TouchConversation(ctx, store.TouchConversationParams{ID: conversation, UserID: a.user, Title: title})
+	})
+	return row.ID, err
+}
+
+// fromRow is a stored message, as the provider seam speaks it.
+func fromRow(row store.AiMessage) (Message, error) {
+	m := Message{Role: Role(row.Role)}
+	if err := json.Unmarshal(row.Blocks, &m.Blocks); err != nil {
+		return Message{}, err
+	}
+	if len(row.Raw) > 0 {
+		m.Raw = &Raw{}
+		if err := json.Unmarshal(row.Raw, m.Raw); err != nil {
+			return Message{}, err
+		}
+	}
+	return m, nil
+}
+
+// recordUsage keeps what a model call used. Setup and help aren't metered (docs/product/pricing.md): recorded, never
+// charged. A failure to record is logged, never the person's problem.
+func (s *Service) recordUsage(ctx context.Context, a asker, conversation uuid.UUID, u Usage) {
+	err := s.inTenant(ctx, func(tx pgx.Tx) error {
+		return store.New(tx).AddUsage(ctx, store.AddUsageParams{UserID: a.user, ConversationID: &conversation,
+			Model: u.Model, InputTokens: u.InputTokens, OutputTokens: u.OutputTokens,
+			CacheReadTokens: u.CacheReadTokens, CacheWriteTokens: u.CacheWriteTokens, CostMicros: u.CostMicros,
+			Metered: false})
+	})
+	if err != nil {
+		slog.ErrorContext(ctx, "recording the assistant's usage", "error", err.Error())
+	}
+}

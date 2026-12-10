@@ -99,7 +99,12 @@ members' conversations; there's nothing to administer in them.
 
 `POST /workspaces/{workspaceId}/conversations` starts one; `GET` lists the person's own, newest first, a page at a
 time; `GET .../conversations/{conversationId}` is one with its messages, and `DELETE` forgets it, its messages and
-proposals with it.
+proposals with it. What its replies used stays, as usage. Starting one, or sending to one, is 403 where the
+workspace's owners turned the assistant off, and 503 where the installation has no provider.
+
+A conversation's messages are shown as the person had them: what they asked, and each reply whole, its parts (the text
+around the tools it ran) joined, with the links it gave. The tools' results, which the person's side of the
+conversation carries back to the model, are the model's alone.
 
 ### A turn
 
@@ -110,7 +115,7 @@ a stream of server-sent events (`text/event-stream`):
 | ---------- | ---------------------------------------------------------------------------------- |
 | `text`     | A piece of the reply's text, as it's written.                                      |
 | `tool`     | A tool the assistant is running, by its name and a line saying what for.           |
-| `link`     | A settings page to open: its title and path, inside the app.                       |
+| `link`     | A settings page to open: its title, whose it is, and its path.                     |
 | `proposal` | A change waiting for the person: its ID, what it would do in words, and its input. |
 | `done`     | The turn finished: the stored message's ID.                                        |
 | `error`    | It couldn't finish: a message for the person. The turn so far is kept.             |
@@ -120,21 +125,29 @@ hands their results back, and asks again, up to eight times a turn. Each tool's 
 before it runs, and a failure goes back to the model as an error result. Everything is stored as it happens, so a
 dropped connection loses nothing but the rest of the stream.
 
-The web app, the API's backend for the browser, carries the stream through: a route handler of its own takes the
-browser's request with the session's cookie, calls the API with the session's token, and passes the events back as
-they come. The edge forwards a stream to a service in another process the same way, flushing each event.
+A link is the workspace's page (`scope: workspace`, its path after the workspace's slug, which the app puts in front)
+or the person's own (`scope: account`, from the root): the service knows a workspace by its ID, never its address.
+
+The turn runs to its end even if the person leaves mid-reply, so the reply is stored for them to read when they come
+back; only the stream stops. A turn has five minutes, all its steps together.
+
+The web app, the API's backend for the browser, carries the stream through: a route handler of its own
+(`/<slug>/assistant`) takes the browser's request with the session's cookie, starts a conversation first if there's
+none yet (and says which, as the stream's first event, `conversation`), calls the API with the session's token, and
+passes the events back as they come. Only the app's own pages may post there: another site's request is 403. The edge
+forwards a stream to a service in another process the same way, flushing each event.
 
 ### Tools
 
 A small, explicit set, each acting as the person:
 
-| Tool                 | Does                                                                                                                                                                                              | Changes anything |
-| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------- |
-| `get_setup`          | Reads the person's role and what's set up: for owners and admins the workspace's (members, invitations, domains, single sign-on, the setup plan); for anyone, their own (profile, notifications). | No               |
-| `open_settings_page` | Points to a settings page: inviting people, verifying a domain, single sign-on, two-factor, the profile, notifications, installed apps. Only pages the person's role opens.                       | No               |
-| `list_catalog`       | Lists the official catalog: every bundle and app, who each is for, and the signals that point to it.                                                                                              | No               |
-| `recommend_setup`    | The catalog's own recommendations for the interview's answers: bundles and apps, each with a one-line reason.                                                                                     | No               |
-| `propose_setup_plan` | Proposes saving the workspace's setup plan: the bundles and apps chosen, or the core alone. Owners and admins.                                                                                    | Waits            |
+| Tool                 | Does                                                                                                                                                                                                                                                      | Changes anything |
+| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------- |
+| `get_setup`          | Reads the person's role and the workspace's name, and, for owners and admins alone, what the workspace has set up: its plan, members, open invitations, domains, single sign-on, the setup plan. The `tenants` service answers it, by the role it finds.  | No               |
+| `open_settings_page` | Points to a settings page: inviting people, members, verifying a domain, single sign-on, the workspace's profile, installed apps and the assistant's switch for owners and admins; anyone's own profile, password and sign-in methods, and notifications. | No               |
+| `list_catalog`       | Lists the official catalog: every bundle and app, who each is for, and the signals that point to it.                                                                                                                                                      | No               |
+| `recommend_setup`    | The catalog's own recommendations for the interview's answers: bundles and apps, each with a one-line reason.                                                                                                                                             | No               |
+| `propose_setup_plan` | Proposes saving the workspace's setup plan: the bundles and apps chosen, or the core alone. Owners and admins.                                                                                                                                            | Waits            |
 
 A tool that changes anything never changes it: it records a **proposal** and the panel shows it, with Confirm and
 Decline. `POST .../proposals/{proposalId}/decisions` is the person's answer, from the panel, by their own session. A
@@ -212,6 +225,8 @@ from the same table.
 
 ## The panel
 
+Owners turn the assistant on or off on the workspace's General settings page, where everyone else sees which it is.
+
 The header's **Ask** button, on every workspace page, opens the panel: a dialog at the side of the page, its title
 "Ask", focus moving into its message box as it opens and back to the button as it closes. It's opened by the button
 from the keyboard like any other, and closed with Escape. The conversation is a log (`role="log"`), so a screen reader
@@ -219,7 +234,9 @@ announces each reply as it's finished, and the stream's partial text isn't read 
 gives is a link; each proposal is a card with its two buttons.
 
 The overview has the same chat in the page, for a workspace that's just been made: its first question is whatever
-the person asks. The panel and the overview are one component, `AssistantChat`; the panel is it in a sheet.
+the person asks, or one of the suggestions for their role. The panel and the overview are one component,
+`AssistantChat`; the panel is it in a sheet. Each opens on the person's latest conversation, and New conversation
+starts another with the next message.
 
 Where the assistant isn't available, there's no Ask button, and the overview shows the plan, or the way to make one,
 alone.

@@ -694,6 +694,8 @@ A prefix is short, lowercase and singular, one per type of resource, and given o
 | `custrole`   | A contact's role on a customer: billing, primary and the like.                 |
 | `pipeline`   | A sales pipeline: the stages its deals move through.                           |
 | `deal`       | A deal in a sales pipeline.                                                    |
+| `conv`       | A person's conversation with the assistant, in a workspace.                    |
+| `msg`        | One message in a conversation with the assistant.                              |
 
 A new type of resource adds its kind and alias in `prefixes.go` and its line in `typeid.Types`, and its line here.
 The web apps check an ID they take from a URL before asking for it
