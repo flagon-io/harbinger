@@ -26,6 +26,9 @@
 //	harbinger complimentary <workspace ID> pay-as-you-go | unlimited | none
 //	                       grant a workspace capacity without payment, or take it back: an operator's, never the
 //	                       workspace's own, recorded in its security log (docs/engineering/billing.md)
+//	harbinger operators grant <email> --role <role> --reason <why> [--until <date>] | revoke <email> --reason <why> | list
+//	                       make an account an operator of the install, change their roles, end it, or list them:
+//	                       the first is made here, beside the database (docs/engineering/operators.md)
 //	harbinger service-token-key <file>
 //	                       make a service token key pair: the signing key into file, never printed, and the public
 //	                       key on stdout (docs/engineering/deployment.md)
@@ -76,6 +79,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/service"
 	"github.com/flagon-io/harbinger/internal/servicetoken"
 	"github.com/flagon-io/harbinger/internal/storage"
+	"github.com/flagon-io/harbinger/internal/sudogate"
 	"github.com/flagon-io/harbinger/internal/typeid"
 	"github.com/flagon-io/harbinger/services/apps"
 	appsclient "github.com/flagon-io/harbinger/services/apps/client"
@@ -114,6 +118,9 @@ type platform struct {
 	identityClient *identityclient.Client
 	// billingClient is tenants' way to the billing service, the same way.
 	billingClient *billingclient.Client
+	// gate is the operators' console's gate, which the edge checks every operator operation against: none until
+	// serve loads the install's (SUDO_GATE), and with none, every operator operation is refused.
+	gate *sudogate.Gate
 }
 
 // pools are the databases the services query, as the app role: a service's own (<NAME>_DATABASE_URL), by its name,
@@ -226,7 +233,8 @@ func (p platform) edge() server.Edge {
 	}
 	return server.Edge{Credentials: credentials{identity: p.identityClient, apps: p.appsClient,
 		tenants: p.tenantsClient},
-		Workspaces: p.tenantsClient, SignOns: p.identityClient, Limits: p.limits, Usage: p.usage, Remotes: remotes}
+		Workspaces: p.tenantsClient, SignOns: p.identityClient, Limits: p.limits, Usage: p.usage, Remotes: remotes,
+		Gate: p.gate, Confirmations: p.identityClient}
 }
 
 // teller is apps' way to email a person, and to say who people are (apps.Teller): the identity client. Everything apps
@@ -532,6 +540,8 @@ func command(cmd string) error {
 		return runBilling(ctx, os.Getenv, os.Args[2:], os.Stdout)
 	case "complimentary":
 		return runComplimentary(ctx, os.Getenv, os.Args[2:], os.Stdout)
+	case "operators":
+		return runOperators(ctx, os.Getenv, os.Args[2:], os.Stdout)
 	case "service-token-key":
 		return serviceTokenKey(args, os.Stdout)
 	case "reseal":
@@ -682,6 +692,16 @@ func serve(ctx context.Context, getenv func(string) string, args []string, setDe
 	if err != nil {
 		return err
 	}
+	// The operators' console's gate, which the API checks again for every operator operation: required outside
+	// local, none included, and a proxy's keys fetched before anything is served, so it fails closed.
+	gateConfig, err := config.LoadGate(getenv, cfg.Env)
+	if err != nil {
+		return err
+	}
+	gate := sudogate.New(gateConfig, nil)
+	if err := gate.Ready(ctx); err != nil {
+		return err
+	}
 	// The origin lock: required outside local and test, as enforce, report or off.
 	if cfg.Origin, err = config.LoadOrigin(getenv, cfg.Env); err != nil {
 		return err
@@ -752,6 +772,7 @@ func serve(ctx context.Context, getenv func(string) string, args []string, setDe
 		}
 	}
 	p := newPlatformOn(ps, sender, pwned, keys).connect(in)
+	p.gate = gate
 	// Single sign-on's redirect URI, one for every workspace: the app's /sso/callback.
 	redirect := cfg.Sites.AppURL("/sso/callback")
 	p.identity.WithAvatars(avatars).WithLayout(layout).WithRedirectURI(redirect)

@@ -197,6 +197,14 @@ var takes = map[string]string{
 	"BILLING_PROVIDER":      "none, for no plans and every workspace unlimited, or stripe",
 	"PASSKEY_RP_ID": "the domain passkeys are made for, which the app's host and the console's are at or under, " +
 		"such as example.com, or none, for an install whose app is at an IP address",
+	"SUDO_GATE": "who may reach the operators' console and its operations: none, networks (SUDO_ALLOWED_NETWORKS) " +
+		"or proxy (an identity-aware proxy's signed assertion)",
+	"SUDO_ALLOWED_NETWORKS": "the networks allowed to reach the console, comma-separated CIDRs, such as " +
+		"203.0.113.0/24,2001:db8::/48",
+	"SUDO_GATE_ISSUER":   "the issuer of the proxy's assertions, such as https://proxy.example.com",
+	"SUDO_GATE_AUDIENCE": "the audience the proxy's assertions are for: the console's, as the proxy names it",
+	"SUDO_GATE_KEYS_URL": "where the keys signing the proxy's assertions are, a JSON Web Key Set, such as " +
+		"https://proxy.example.com/keys",
 	"ENCRYPTION_KEY": "the keys secrets are sealed with at rest, comma-separated name:base64, each 32 random " +
 		"bytes (openssl rand -base64 32), the first sealing and the rest only opening, such as k1:<base64>",
 }

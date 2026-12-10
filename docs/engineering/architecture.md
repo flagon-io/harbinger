@@ -636,6 +636,8 @@ A prefix is short, lowercase and singular, one per type of resource, and given o
 | `secevent`   | An entry in a person's or a workspace's security log.                       |
 | `passkey`    | One of a person's passkeys or security keys, never its public key.          |
 | `ceremony`   | A passkey's registration or sign-in, waiting for the key's answer.          |
+| `opsession`  | An operator's session in the console, never its token.                      |
+| `confirm`    | A challenge an operator's key answers to confirm one action.                |
 | `note`       | A note, the reference service's.                                            |
 
 A new type of resource adds its kind and alias in `prefixes.go` and its line in `typeid.Types`, and its line here.

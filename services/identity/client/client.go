@@ -41,6 +41,9 @@ const (
 	// address alone (the seed's real owners, internal/seed): PersonByEmailRequest in; PersonByEmail out, 200, or 404
 	// when no account has proven it.
 	PersonByEmailPath = "/person-by-email"
+	// ConfirmPath checks an operator's confirmation of an action (auth.Confirmations): ConfirmRequest in; 204 when
+	// it's good, and used up, or 401 when it isn't.
+	ConfirmPath = "/confirm"
 )
 
 // AuthenticateRequest is the secret to prove.
@@ -62,14 +65,20 @@ type Principal struct {
 	// CredentialCreatedAt and CredentialExpiresAt are a token's making and expiry, zero for none (auth.Principal).
 	CredentialCreatedAt time.Time `json:"credential_created_at,omitzero"`
 	CredentialExpiresAt time.Time `json:"credential_expires_at,omitzero"`
+	// OperatorRoles are an operator session's operator's roles.
+	OperatorRoles []string `json:"operator_roles,omitempty"`
 }
 
 // FromPrincipal is p on the wire.
 func FromPrincipal(p auth.Principal) Principal {
-	return Principal{User: typeid.UserID(p.User), Kind: string(p.Kind),
+	out := Principal{User: typeid.UserID(p.User), Kind: string(p.Kind),
 		CredentialID: credentialID(p.Kind, p.CredentialID), Scopes: p.Scopes,
 		SignedInAt: p.SignedInAt, SignInMethod: p.SignInMethod, SignInWorkspace: typeid.WorkspaceID(p.SignInWorkspace),
 		CredentialCreatedAt: p.CredentialCreatedAt, CredentialExpiresAt: p.CredentialExpiresAt}
+	for _, r := range p.OperatorRoles {
+		out.OperatorRoles = append(out.OperatorRoles, string(r))
+	}
+	return out
 }
 
 // Message is an email to a person, its words the sender's: its plain text, and the HTML beside it (mail.Layout.Compose
@@ -107,6 +116,33 @@ type Client struct{ rpc *rpc.Client }
 // IDENTITY_URL.
 func New(c *rpc.Client) *Client { return &Client{rpc: c} }
 
+// ConfirmRequest is an operator's confirmation, the operator session it's for, and the digest of the action it must
+// be over (auth.ConfirmationDigest).
+type ConfirmRequest struct {
+	Operator typeid.UserID            `json:"operator_id"`
+	Session  typeid.OperatorSessionID `json:"operator_session_id"`
+	Header   string                   `json:"confirmation"`
+	Digest   []byte                   `json:"digest"`
+}
+
+// Confirm implements auth.Confirmations.
+func (c *Client) Confirm(ctx context.Context, p auth.Principal, header string, digest []byte) error {
+	if p.Kind != credential.OperatorSession {
+		return auth.ErrUnconfirmed
+	}
+	status, err := c.rpc.Post(ctx, ConfirmPath, ConfirmRequest{Operator: typeid.UserID(p.User),
+		Session: typeid.OperatorSessionID(p.CredentialID), Header: header, Digest: digest}, nil)
+	switch {
+	case err != nil:
+		return err
+	case status == http.StatusUnauthorized:
+		return auth.ErrUnconfirmed
+	case status != http.StatusNoContent:
+		return fmt.Errorf("identity: confirming: %d", status)
+	}
+	return nil
+}
+
 // Authenticate implements auth.Credentials for sessions' tokens and personal access tokens.
 func (c *Client) Authenticate(ctx context.Context, secret string) (auth.Principal, error) {
 	var p Principal
@@ -123,16 +159,23 @@ func (c *Client) Authenticate(ctx context.Context, secret string) (auth.Principa
 	if err != nil {
 		return auth.Principal{}, fmt.Errorf("identity: authenticating: %w", err)
 	}
-	return auth.Principal{User: p.User.UUID(), Kind: credential.Kind(p.Kind), CredentialID: id,
+	out := auth.Principal{User: p.User.UUID(), Kind: credential.Kind(p.Kind), CredentialID: id,
 		Scopes: p.Scopes, SignedInAt: p.SignedInAt, SignInMethod: p.SignInMethod,
 		SignInWorkspace: p.SignInWorkspace.UUID(), CredentialCreatedAt: p.CredentialCreatedAt,
-		CredentialExpiresAt: p.CredentialExpiresAt}, nil
+		CredentialExpiresAt: p.CredentialExpiresAt}
+	for _, r := range p.OperatorRoles {
+		out.OperatorRoles = append(out.OperatorRoles, auth.OperatorRole(r))
+	}
+	return out, nil
 }
 
 // credentialID is a credential's ID as it travels: a session's or a personal access token's, as its kind says.
 func credentialID(kind credential.Kind, id uuid.UUID) string {
 	if kind == credential.PersonalAccessToken {
 		return typeid.PersonalAccessTokenID(id).String()
+	}
+	if kind == credential.OperatorSession {
+		return typeid.OperatorSessionID(id).String()
 	}
 	return typeid.SessionID(id).String()
 }
@@ -141,6 +184,10 @@ func credentialID(kind credential.Kind, id uuid.UUID) string {
 func parseCredentialID(kind credential.Kind, s string) (uuid.UUID, error) {
 	if kind == credential.PersonalAccessToken {
 		id, err := typeid.Parse[typeid.PersonalAccessTokenID](s)
+		return id.UUID(), err
+	}
+	if kind == credential.OperatorSession {
+		id, err := typeid.Parse[typeid.OperatorSessionID](s)
 		return id.UUID(), err
 	}
 	id, err := typeid.Parse[typeid.SessionID](s)

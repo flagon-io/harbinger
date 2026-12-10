@@ -513,3 +513,71 @@ SELECT * FROM identity.passkeys WHERE credential_id = @credential_id;
 -- name: UsePasskey :exec
 -- A key just used: its credential as it now stands (its counter moved on), and when.
 UPDATE identity.passkeys SET credential = @credential, last_used_at = now() WHERE id = @id;
+
+-- name: UserIDByPrimaryEmail :one
+-- The account whose primary address this is, however it's cased.
+SELECT user_id FROM identity.emails WHERE lower(email) = lower(@email) AND is_primary;
+
+-- name: GrantOperator :one
+-- Makes a person an operator, or changes what they are: their roles, why, who and until when.
+INSERT INTO identity.operators (user_id, roles, granted_by, reason, expires_at)
+VALUES (@user_id, @roles, @granted_by, @reason, @expires_at)
+ON CONFLICT (user_id) DO UPDATE
+SET roles = excluded.roles, granted_by = excluded.granted_by, reason = excluded.reason,
+    expires_at = excluded.expires_at
+RETURNING *;
+
+-- name: RevokeOperator :one
+DELETE FROM identity.operators WHERE user_id = @user_id RETURNING *;
+
+-- name: DeleteOperatorSessions :exec
+-- Ends every operator session of a person's.
+DELETE FROM identity.operator_sessions WHERE user_id = @user_id;
+
+-- name: Operators :many
+-- Every operator, with their primary address and name, whether or not their row has lapsed: the oldest first.
+SELECT o.*, e.email, u.name, (o.expires_at IS NULL OR o.expires_at > now())::boolean AS live
+FROM identity.operators o
+JOIN identity.users u ON u.id = o.user_id
+JOIN identity.emails e ON e.user_id = o.user_id AND e.is_primary
+ORDER BY o.created_at, o.user_id;
+
+-- name: LiveOperator :one
+-- A person's operator row while it stands: not past its end.
+SELECT * FROM identity.operators WHERE user_id = @user_id AND (expires_at IS NULL OR expires_at > now());
+
+-- name: CreateOperatorSession :one
+INSERT INTO identity.operator_sessions (token_hash, user_id, passkey_id, expires_at)
+VALUES (@token_hash, @user_id, @passkey_id, now() + make_interval(secs => @lifetime_seconds::float8))
+RETURNING *;
+
+-- name: LiveOperatorSession :one
+-- An operator session by its token's hash, while it lives (before its end, used within the idle limit), and its
+-- operator's roles, while they're one.
+SELECT s.*, o.roles
+FROM identity.operator_sessions s
+JOIN identity.operators o ON o.user_id = s.user_id AND (o.expires_at IS NULL OR o.expires_at > now())
+WHERE s.token_hash = @token_hash AND s.expires_at > now() AND s.last_seen_at > @idle_since;
+
+-- name: TouchOperatorSession :exec
+UPDATE identity.operator_sessions SET last_seen_at = now() WHERE id = @id;
+
+-- name: OperatorSession :one
+SELECT * FROM identity.operator_sessions WHERE id = @id AND user_id = @user_id;
+
+-- name: DeleteOperatorSession :exec
+DELETE FROM identity.operator_sessions WHERE id = @id AND user_id = @user_id;
+
+-- name: CreateOperatorConfirmation :one
+INSERT INTO identity.operator_confirmations (operator_session_id, digest, session_data, expires_at)
+VALUES (@operator_session_id, @digest, @session_data, now() + interval '2 minutes')
+RETURNING id, expires_at;
+
+-- name: TakeOperatorConfirmation :one
+-- A confirmation by its ID, for this operator session, used up: it answers once, and only before it expires.
+DELETE FROM identity.operator_confirmations WHERE id = @id AND operator_session_id = @operator_session_id
+RETURNING digest, session_data, (expires_at > now())::boolean AS live;
+
+-- name: DeleteExpiredOperatorConfirmations :exec
+DELETE FROM identity.operator_confirmations
+WHERE id IN (SELECT id FROM identity.operator_confirmations WHERE expires_at <= now() ORDER BY expires_at LIMIT 100);

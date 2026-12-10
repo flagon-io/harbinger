@@ -243,6 +243,63 @@ func (q *Queries) CreateAvatar(ctx context.Context, arg CreateAvatarParams) (Ide
 	return i, err
 }
 
+const createOperatorConfirmation = `-- name: CreateOperatorConfirmation :one
+INSERT INTO identity.operator_confirmations (operator_session_id, digest, session_data, expires_at)
+VALUES ($1, $2, $3, now() + interval '2 minutes')
+RETURNING id, expires_at
+`
+
+type CreateOperatorConfirmationParams struct {
+	OperatorSessionID uuid.UUID
+	Digest            []byte
+	SessionData       []byte
+}
+
+type CreateOperatorConfirmationRow struct {
+	ID        uuid.UUID
+	ExpiresAt time.Time
+}
+
+func (q *Queries) CreateOperatorConfirmation(ctx context.Context, arg CreateOperatorConfirmationParams) (CreateOperatorConfirmationRow, error) {
+	row := q.db.QueryRow(ctx, createOperatorConfirmation, arg.OperatorSessionID, arg.Digest, arg.SessionData)
+	var i CreateOperatorConfirmationRow
+	err := row.Scan(&i.ID, &i.ExpiresAt)
+	return i, err
+}
+
+const createOperatorSession = `-- name: CreateOperatorSession :one
+INSERT INTO identity.operator_sessions (token_hash, user_id, passkey_id, expires_at)
+VALUES ($1, $2, $3, now() + make_interval(secs => $4::float8))
+RETURNING id, token_hash, user_id, passkey_id, created_at, last_seen_at, expires_at
+`
+
+type CreateOperatorSessionParams struct {
+	TokenHash       []byte
+	UserID          uuid.UUID
+	PasskeyID       *uuid.UUID
+	LifetimeSeconds float64
+}
+
+func (q *Queries) CreateOperatorSession(ctx context.Context, arg CreateOperatorSessionParams) (IdentityOperatorSession, error) {
+	row := q.db.QueryRow(ctx, createOperatorSession,
+		arg.TokenHash,
+		arg.UserID,
+		arg.PasskeyID,
+		arg.LifetimeSeconds,
+	)
+	var i IdentityOperatorSession
+	err := row.Scan(
+		&i.ID,
+		&i.TokenHash,
+		&i.UserID,
+		&i.PasskeyID,
+		&i.CreatedAt,
+		&i.LastSeenAt,
+		&i.ExpiresAt,
+	)
+	return i, err
+}
+
 const createPasskey = `-- name: CreatePasskey :one
 INSERT INTO identity.passkeys (user_id, credential_id, credential, name, backup_eligible)
 VALUES ($1, $2, $3, $4, $5)
@@ -557,6 +614,16 @@ func (q *Queries) DeleteClientLimit(ctx context.Context, key []byte) error {
 	return err
 }
 
+const deleteExpiredOperatorConfirmations = `-- name: DeleteExpiredOperatorConfirmations :exec
+DELETE FROM identity.operator_confirmations
+WHERE id IN (SELECT id FROM identity.operator_confirmations WHERE expires_at <= now() ORDER BY expires_at LIMIT 100)
+`
+
+func (q *Queries) DeleteExpiredOperatorConfirmations(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, deleteExpiredOperatorConfirmations)
+	return err
+}
+
 const deleteExpiredPasskeyCeremonies = `-- name: DeleteExpiredPasskeyCeremonies :exec
 DELETE FROM identity.passkey_ceremonies
 WHERE id IN (SELECT id FROM identity.passkey_ceremonies WHERE expires_at <= now() ORDER BY expires_at LIMIT 100)
@@ -591,6 +658,30 @@ type DeleteNotificationRouteParams struct {
 // A workspace's notifications back to the person's default address.
 func (q *Queries) DeleteNotificationRoute(ctx context.Context, arg DeleteNotificationRouteParams) error {
 	_, err := q.db.Exec(ctx, deleteNotificationRoute, arg.UserID, arg.WorkspaceID)
+	return err
+}
+
+const deleteOperatorSession = `-- name: DeleteOperatorSession :exec
+DELETE FROM identity.operator_sessions WHERE id = $1 AND user_id = $2
+`
+
+type DeleteOperatorSessionParams struct {
+	ID     uuid.UUID
+	UserID uuid.UUID
+}
+
+func (q *Queries) DeleteOperatorSession(ctx context.Context, arg DeleteOperatorSessionParams) error {
+	_, err := q.db.Exec(ctx, deleteOperatorSession, arg.ID, arg.UserID)
+	return err
+}
+
+const deleteOperatorSessions = `-- name: DeleteOperatorSessions :exec
+DELETE FROM identity.operator_sessions WHERE user_id = $1
+`
+
+// Ends every operator session of a person's.
+func (q *Queries) DeleteOperatorSessions(ctx context.Context, userID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deleteOperatorSessions, userID)
 	return err
 }
 
@@ -871,6 +962,44 @@ func (q *Queries) ExternalIdentity(ctx context.Context, arg ExternalIdentityPara
 	return user_id, err
 }
 
+const grantOperator = `-- name: GrantOperator :one
+INSERT INTO identity.operators (user_id, roles, granted_by, reason, expires_at)
+VALUES ($1, $2, $3, $4, $5)
+ON CONFLICT (user_id) DO UPDATE
+SET roles = excluded.roles, granted_by = excluded.granted_by, reason = excluded.reason,
+    expires_at = excluded.expires_at
+RETURNING user_id, roles, granted_by, reason, created_at, expires_at
+`
+
+type GrantOperatorParams struct {
+	UserID    uuid.UUID
+	Roles     []string
+	GrantedBy *uuid.UUID
+	Reason    string
+	ExpiresAt *time.Time
+}
+
+// Makes a person an operator, or changes what they are: their roles, why, who and until when.
+func (q *Queries) GrantOperator(ctx context.Context, arg GrantOperatorParams) (IdentityOperator, error) {
+	row := q.db.QueryRow(ctx, grantOperator,
+		arg.UserID,
+		arg.Roles,
+		arg.GrantedBy,
+		arg.Reason,
+		arg.ExpiresAt,
+	)
+	var i IdentityOperator
+	err := row.Scan(
+		&i.UserID,
+		&i.Roles,
+		&i.GrantedBy,
+		&i.Reason,
+		&i.CreatedAt,
+		&i.ExpiresAt,
+	)
+	return i, err
+}
+
 const latestSignInCode = `-- name: LatestSignInCode :one
 SELECT id, email, code_hash, attempts, expires_at, created_at, password_hash, name FROM identity.sign_in_codes
 WHERE lower(email) = lower($1) AND expires_at > now()
@@ -922,6 +1051,66 @@ func (q *Queries) LinkExternalIdentity(ctx context.Context, arg LinkExternalIden
 	var user_id uuid.UUID
 	err := row.Scan(&user_id)
 	return user_id, err
+}
+
+const liveOperator = `-- name: LiveOperator :one
+SELECT user_id, roles, granted_by, reason, created_at, expires_at FROM identity.operators WHERE user_id = $1 AND (expires_at IS NULL OR expires_at > now())
+`
+
+// A person's operator row while it stands: not past its end.
+func (q *Queries) LiveOperator(ctx context.Context, userID uuid.UUID) (IdentityOperator, error) {
+	row := q.db.QueryRow(ctx, liveOperator, userID)
+	var i IdentityOperator
+	err := row.Scan(
+		&i.UserID,
+		&i.Roles,
+		&i.GrantedBy,
+		&i.Reason,
+		&i.CreatedAt,
+		&i.ExpiresAt,
+	)
+	return i, err
+}
+
+const liveOperatorSession = `-- name: LiveOperatorSession :one
+SELECT s.id, s.token_hash, s.user_id, s.passkey_id, s.created_at, s.last_seen_at, s.expires_at, o.roles
+FROM identity.operator_sessions s
+JOIN identity.operators o ON o.user_id = s.user_id AND (o.expires_at IS NULL OR o.expires_at > now())
+WHERE s.token_hash = $1 AND s.expires_at > now() AND s.last_seen_at > $2
+`
+
+type LiveOperatorSessionParams struct {
+	TokenHash []byte
+	IdleSince time.Time
+}
+
+type LiveOperatorSessionRow struct {
+	ID         uuid.UUID
+	TokenHash  []byte
+	UserID     uuid.UUID
+	PasskeyID  *uuid.UUID
+	CreatedAt  time.Time
+	LastSeenAt time.Time
+	ExpiresAt  time.Time
+	Roles      []string
+}
+
+// An operator session by its token's hash, while it lives (before its end, used within the idle limit), and its
+// operator's roles, while they're one.
+func (q *Queries) LiveOperatorSession(ctx context.Context, arg LiveOperatorSessionParams) (LiveOperatorSessionRow, error) {
+	row := q.db.QueryRow(ctx, liveOperatorSession, arg.TokenHash, arg.IdleSince)
+	var i LiveOperatorSessionRow
+	err := row.Scan(
+		&i.ID,
+		&i.TokenHash,
+		&i.UserID,
+		&i.PasskeyID,
+		&i.CreatedAt,
+		&i.LastSeenAt,
+		&i.ExpiresAt,
+		&i.Roles,
+	)
+	return i, err
 }
 
 const livePersonalAccessToken = `-- name: LivePersonalAccessToken :one
@@ -1201,6 +1390,81 @@ func (q *Queries) NotificationRoutes(ctx context.Context, userID uuid.UUID) ([]N
 	return items, nil
 }
 
+const operatorSession = `-- name: OperatorSession :one
+SELECT id, token_hash, user_id, passkey_id, created_at, last_seen_at, expires_at FROM identity.operator_sessions WHERE id = $1 AND user_id = $2
+`
+
+type OperatorSessionParams struct {
+	ID     uuid.UUID
+	UserID uuid.UUID
+}
+
+func (q *Queries) OperatorSession(ctx context.Context, arg OperatorSessionParams) (IdentityOperatorSession, error) {
+	row := q.db.QueryRow(ctx, operatorSession, arg.ID, arg.UserID)
+	var i IdentityOperatorSession
+	err := row.Scan(
+		&i.ID,
+		&i.TokenHash,
+		&i.UserID,
+		&i.PasskeyID,
+		&i.CreatedAt,
+		&i.LastSeenAt,
+		&i.ExpiresAt,
+	)
+	return i, err
+}
+
+const operators = `-- name: Operators :many
+SELECT o.user_id, o.roles, o.granted_by, o.reason, o.created_at, o.expires_at, e.email, u.name, (o.expires_at IS NULL OR o.expires_at > now())::boolean AS live
+FROM identity.operators o
+JOIN identity.users u ON u.id = o.user_id
+JOIN identity.emails e ON e.user_id = o.user_id AND e.is_primary
+ORDER BY o.created_at, o.user_id
+`
+
+type OperatorsRow struct {
+	UserID    uuid.UUID
+	Roles     []string
+	GrantedBy *uuid.UUID
+	Reason    string
+	CreatedAt time.Time
+	ExpiresAt *time.Time
+	Email     string
+	Name      *string
+	Live      bool
+}
+
+// Every operator, with their primary address and name, whether or not their row has lapsed: the oldest first.
+func (q *Queries) Operators(ctx context.Context) ([]OperatorsRow, error) {
+	rows, err := q.db.Query(ctx, operators)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []OperatorsRow
+	for rows.Next() {
+		var i OperatorsRow
+		if err := rows.Scan(
+			&i.UserID,
+			&i.Roles,
+			&i.GrantedBy,
+			&i.Reason,
+			&i.CreatedAt,
+			&i.ExpiresAt,
+			&i.Email,
+			&i.Name,
+			&i.Live,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const passkeyByCredentialID = `-- name: PasskeyByCredentialID :one
 SELECT id, user_id, credential_id, credential, name, backup_eligible, created_at, last_used_at FROM identity.passkeys WHERE credential_id = $1
 `
@@ -1374,6 +1638,24 @@ type RenewVerificationCodeParams struct {
 func (q *Queries) RenewVerificationCode(ctx context.Context, arg RenewVerificationCodeParams) error {
 	_, err := q.db.Exec(ctx, renewVerificationCode, arg.CodeHash, arg.CodeExpiresAt, arg.ID)
 	return err
+}
+
+const revokeOperator = `-- name: RevokeOperator :one
+DELETE FROM identity.operators WHERE user_id = $1 RETURNING user_id, roles, granted_by, reason, created_at, expires_at
+`
+
+func (q *Queries) RevokeOperator(ctx context.Context, userID uuid.UUID) (IdentityOperator, error) {
+	row := q.db.QueryRow(ctx, revokeOperator, userID)
+	var i IdentityOperator
+	err := row.Scan(
+		&i.UserID,
+		&i.Roles,
+		&i.GrantedBy,
+		&i.Reason,
+		&i.CreatedAt,
+		&i.ExpiresAt,
+	)
+	return i, err
 }
 
 const revokePersonalAccessToken = `-- name: RevokePersonalAccessToken :exec
@@ -1606,6 +1888,30 @@ func (q *Queries) SignedInThrough(ctx context.Context, arg SignedInThroughParams
 	return exists, err
 }
 
+const takeOperatorConfirmation = `-- name: TakeOperatorConfirmation :one
+DELETE FROM identity.operator_confirmations WHERE id = $1 AND operator_session_id = $2
+RETURNING digest, session_data, (expires_at > now())::boolean AS live
+`
+
+type TakeOperatorConfirmationParams struct {
+	ID                uuid.UUID
+	OperatorSessionID uuid.UUID
+}
+
+type TakeOperatorConfirmationRow struct {
+	Digest      []byte
+	SessionData []byte
+	Live        bool
+}
+
+// A confirmation by its ID, for this operator session, used up: it answers once, and only before it expires.
+func (q *Queries) TakeOperatorConfirmation(ctx context.Context, arg TakeOperatorConfirmationParams) (TakeOperatorConfirmationRow, error) {
+	row := q.db.QueryRow(ctx, takeOperatorConfirmation, arg.ID, arg.OperatorSessionID)
+	var i TakeOperatorConfirmationRow
+	err := row.Scan(&i.Digest, &i.SessionData, &i.Live)
+	return i, err
+}
+
 const takePasskeyCeremony = `-- name: TakePasskeyCeremony :one
 DELETE FROM identity.passkey_ceremonies
 WHERE id = $1 AND purpose = $2 AND user_id IS NOT DISTINCT FROM $3::uuid
@@ -1670,6 +1976,15 @@ func (q *Queries) TakeSSORequest(ctx context.Context, stateHash []byte) (TakeSSO
 		&i.Live,
 	)
 	return i, err
+}
+
+const touchOperatorSession = `-- name: TouchOperatorSession :exec
+UPDATE identity.operator_sessions SET last_seen_at = now() WHERE id = $1
+`
+
+func (q *Queries) TouchOperatorSession(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, touchOperatorSession, id)
+	return err
 }
 
 const touchSession = `-- name: TouchSession :exec
@@ -1892,6 +2207,18 @@ SELECT user_id FROM identity.emails WHERE lower(email) = lower($1)
 // Whose address this is, by any of their addresses.
 func (q *Queries) UserIDByEmail(ctx context.Context, email string) (uuid.UUID, error) {
 	row := q.db.QueryRow(ctx, userIDByEmail, email)
+	var user_id uuid.UUID
+	err := row.Scan(&user_id)
+	return user_id, err
+}
+
+const userIDByPrimaryEmail = `-- name: UserIDByPrimaryEmail :one
+SELECT user_id FROM identity.emails WHERE lower(email) = lower($1) AND is_primary
+`
+
+// The account whose primary address this is, however it's cased.
+func (q *Queries) UserIDByPrimaryEmail(ctx context.Context, email string) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, userIDByPrimaryEmail, email)
 	var user_id uuid.UUID
 	err := row.Scan(&user_id)
 	return user_id, err

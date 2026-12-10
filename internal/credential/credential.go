@@ -34,10 +34,13 @@ const (
 	// WorkspaceAccessToken is a workspace's own token, acting as the workspace itself, not as any person: within the
 	// scopes it was made with, in its workspace alone. It has no user, so it never does what only a person may.
 	WorkspaceAccessToken Kind = "workspace_access_token"
+	// OperatorSession is an install's operator signed in to its console, by a passkey alone
+	// (docs/engineering/operators.md): the only credential an operator operation takes, and taken by nothing else.
+	OperatorSession Kind = "operator_session"
 )
 
 // Kinds is every kind, in the order the API documents them.
-var Kinds = []Kind{Session, PersonalAccessToken, OAuthAccessToken, WorkspaceAccessToken}
+var Kinds = []Kind{Session, PersonalAccessToken, OAuthAccessToken, WorkspaceAccessToken, OperatorSession}
 
 // The prefixes of checksummed secrets, each saying what it is, so a secret scanner recognizes one that leaks and
 // whoever finds one knows what they have.

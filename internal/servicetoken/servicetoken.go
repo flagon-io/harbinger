@@ -125,7 +125,8 @@ func isZero(p auth.Principal) bool {
 	return p.User == uuid.Nil() && p.CredentialID == uuid.Nil() && len(p.Scopes) == 0 && p.SignedInAt.IsZero() &&
 		p.CredentialCreatedAt.IsZero() && p.CredentialExpiresAt.IsZero() && p.MaxTokenLifetime == 0 &&
 		p.SignInMethod == "" && p.SignInWorkspace == uuid.Nil() && p.App == uuid.Nil() && p.Authorization == uuid.Nil() && p.Resource == "" &&
-		!p.AllWorkspaces && len(p.Workspaces) == 0 && p.Workspace == uuid.Nil() && p.Role == ""
+		!p.AllWorkspaces && len(p.Workspaces) == 0 && p.Workspace == uuid.Nil() && p.Role == "" &&
+		len(p.OperatorRoles) == 0
 }
 
 // claims are a token's: the registered claims (the subject is the principal's user), and the rest of the assertion.
@@ -155,6 +156,8 @@ type claims struct {
 	ActsAsRole string `json:"acts_as_role,omitempty"`
 	// MaxTokenLifetime is its workspace's maximum token lifetime, in seconds.
 	MaxTokenLifetime int64 `json:"max_token_lifetime,omitzero"`
+	// An operator session's: the operator's roles on the install.
+	OperatorRoles []string `json:"operator_roles,omitempty"`
 	// The membership: the workspace, which is the tenant, and the role in it.
 	Workspace string `json:"workspace,omitempty"`
 	Role      string `json:"role,omitempty"`
@@ -184,6 +187,9 @@ func toClaims(a Assertion) claims {
 	c.MaxTokenLifetime = int64(p.MaxTokenLifetime / time.Second)
 	for _, w := range p.Workspaces {
 		c.Workspaces = append(c.Workspaces, w.String())
+	}
+	for _, r := range p.OperatorRoles {
+		c.OperatorRoles = append(c.OperatorRoles, string(r))
 	}
 	if a.ClientIP.IsValid() {
 		c.ClientIP = a.ClientIP.String()
@@ -225,6 +231,12 @@ func (c claims) assertion() (Assertion, error) {
 	p.MaxTokenLifetime = time.Duration(c.MaxTokenLifetime) * time.Second
 	a.Membership.Role = auth.Role(c.Role)
 	p.Role = auth.Role(c.ActsAsRole)
+	for _, r := range c.OperatorRoles {
+		if !slices.Contains(auth.OperatorRoles, auth.OperatorRole(r)) {
+			return Assertion{}, errors.New("servicetoken: an operator role that isn't one")
+		}
+		p.OperatorRoles = append(p.OperatorRoles, auth.OperatorRole(r))
+	}
 	if c.ClientIP != "" {
 		if a.ClientIP, err = netip.ParseAddr(c.ClientIP); err != nil {
 			return Assertion{}, errors.New("servicetoken: a client address that isn't one")
@@ -391,6 +403,7 @@ func (v *Verifier) Verify(token string, audiences ...string) (Assertion, error) 
 func (a Assertion) clone() Assertion {
 	a.Principal.Scopes = slices.Clone(a.Principal.Scopes)
 	a.Principal.Workspaces = slices.Clone(a.Principal.Workspaces)
+	a.Principal.OperatorRoles = slices.Clone(a.Principal.OperatorRoles)
 	return a
 }
 

@@ -84,6 +84,43 @@ type Principal struct {
 	// MaxTokenLifetime is its workspace's maximum token lifetime, zero for none, as its issuer (tenants, which keeps
 	// the setting) read it with the token: what the edge holds it to, as a person's membership carries it for theirs.
 	MaxTokenLifetime time.Duration
+
+	// What follows is an operator session's alone, zero for any other kind.
+
+	// OperatorRoles are the roles the operator has on this install (docs/engineering/operators.md#roles): what the
+	// operator operations they may call are, never anything in a workspace.
+	OperatorRoles []OperatorRole
+}
+
+// OperatorRole is what an install's operator may do: each a set of operator operations, which declare the roles that
+// may call them (Operator, security.go).
+type OperatorRole string
+
+// The operator roles. An admin may call every operator operation.
+const (
+	OperatorSupport OperatorRole = "support"
+	OperatorBilling OperatorRole = "billing"
+	OperatorAdmin   OperatorRole = "admin"
+)
+
+// OperatorRoles is every operator role, in the order the docs list them.
+var OperatorRoles = []OperatorRole{OperatorSupport, OperatorBilling, OperatorAdmin}
+
+// Operates reports whether the principal is an operator who may call an operation open to roles: by an operator
+// session, as an admin or with any one of them. With no roles named, any operator may.
+func (p Principal) Operates(roles ...OperatorRole) bool {
+	if p.Kind != credential.OperatorSession || p.User == uuid.Nil() || len(p.OperatorRoles) == 0 {
+		return false
+	}
+	if len(roles) == 0 || slices.Contains(p.OperatorRoles, OperatorAdmin) {
+		return true
+	}
+	for _, r := range roles {
+		if slices.Contains(p.OperatorRoles, r) {
+			return true
+		}
+	}
+	return false
 }
 
 // Resource is what an OAuth access token was issued for (RFC 8707): it's accepted there and nowhere else.
@@ -121,6 +158,12 @@ func (p Principal) Reach() ([]uuid.UUID, bool) {
 	case credential.WorkspaceAccessToken:
 		if p.AsWorkspace() {
 			return []uuid.UUID{p.Workspace}, false
+		}
+	case credential.OperatorSession:
+		// An operator reaches a workspace through an operator operation alone, which names it: the edge makes it the
+		// tenant by their roles, never a membership (internal/server's edge).
+		if len(p.OperatorRoles) > 0 {
+			return nil, true
 		}
 	}
 	return []uuid.UUID{}, false

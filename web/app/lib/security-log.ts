@@ -67,6 +67,10 @@ export const ACTION_SENTENCES: Readonly<Record<string, Words>> = {
   "account.sso.signed_in": () => "Signed in through single sign-on",
   "account.sso.refused": () => "Single sign-on refused a sign-in",
   "account.sso.created": () => "Made the account through single sign-on",
+  "operator.granted": (_, log) => (log.kind === "user" ? "Made you an operator of this install" : "Made an operator"),
+  "operator.roles_changed": (_, log) =>
+    log.kind === "user" ? "Changed what you may do as an operator" : "Changed an operator's roles",
+  "operator.revoked": (_, log) => (log.kind === "user" ? "Ended your being an operator" : "Ended an operator"),
   "workspace.access_token.created": () => "Made a workspace access token",
   "workspace.access_token.revoked": () => "Revoked a workspace access token",
   "app.registered": () => "Registered an app",

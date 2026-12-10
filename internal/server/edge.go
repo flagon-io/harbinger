@@ -1,15 +1,18 @@
 package server
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"strings"
 	"time"
 	"uuid"
 
 	"github.com/danielgtaylor/huma/v2"
+	"github.com/danielgtaylor/huma/v2/adapters/humago"
 
 	"github.com/flagon-io/harbinger/internal/auth"
 	"github.com/flagon-io/harbinger/internal/credential"
@@ -17,6 +20,7 @@ import (
 	"github.com/flagon-io/harbinger/internal/metering"
 	"github.com/flagon-io/harbinger/internal/ratelimit"
 	"github.com/flagon-io/harbinger/internal/servicetoken"
+	"github.com/flagon-io/harbinger/internal/sudogate"
 	"github.com/flagon-io/harbinger/internal/tenancy"
 	"github.com/flagon-io/harbinger/internal/typeid"
 )
@@ -58,6 +62,15 @@ import (
 //     (auth.Principal.WithinLifetime): 403 there, naming the policy. Elsewhere the token works as it did. A session
 //     isn't a token, and is never held to it.
 //
+//   - Operators: an operator operation (auth.Operator, under /operator/) takes an operator session alone, of an
+//     operator with one of its roles; any other credential is 401, as to someone without the console's, and an
+//     operator without the roles 403. An operator session is refused by every other operation (403 where it needs a
+//     caller; no one where it doesn't). Every operator operation, and signing in to the console, is behind the console's
+//     gate (Gate): outside it, 403 before anything else, and 503 while it can't tell. Every operator action, anything
+//     but a read, takes the operator's confirmation of exactly this request (Confirmations, auth.ConfirmationHeader):
+//     without one that's good, 401 asking for it. An operator acts in a workspace by an operation naming it: the edge
+//     makes it the tenant by their roles, never a membership, and the service's queries run in it as a member's do.
+//
 //   - How much: every operation counts against Limits, the general rate limit, per user, whichever their credential
 //     (so making tokens buys no more), per workspace for a workspace's own tokens, all of them together, else per
 //     client network, and every answer says where the caller stands (RateLimit-Policy, RateLimit). Past it, 429 with
@@ -86,6 +99,11 @@ type Edge struct {
 	// Usage counts each request acting in a workspace, by a token or an app, against its requests meter (meter). Nil:
 	// none is counted.
 	Usage *metering.Tally
+	// Gate is the operators' console's gate, which every operator operation and the console's sign-in are behind. Nil:
+	// they're all refused.
+	Gate *sudogate.Gate
+	// Confirmations checks an operator's confirmation of an action. Nil: every operator action is refused.
+	Confirmations auth.Confirmations
 	// Remotes are the services that run in another process, by name: their operations are registered here, so the
 	// document is whole, and forwarded there.
 	Remotes map[string]Remote
@@ -119,6 +137,14 @@ func (e Edge) middleware(api huma.API) func(huma.Context, func(huma.Context)) {
 				_ = huma.WriteErr(api, hctx, http.StatusUnauthorized,
 					"This token was issued for another resource: ask for one with this one's resource.")
 				return
+			case err == nil && p.Kind == credential.OperatorSession &&
+				!auth.Required(hctx.Operation().Security).Takes(credential.OperatorSession):
+				// An operator session is the console's alone: anywhere else, it proves no one.
+				if auth.Required(hctx.Operation().Security).Declared() {
+					_ = huma.WriteErr(api, hctx, http.StatusForbidden,
+						"An operator session works only in the operators' console.")
+					return
+				}
 			case err == nil:
 				ctx = auth.WithPrincipal(ctx, p)
 			case errors.Is(err, auth.ErrNoCredential) && bearerToken(secret):
@@ -150,9 +176,24 @@ func (e Edge) middleware(api huma.API) func(huma.Context, func(huma.Context)) {
 		if dispatched {
 			resourceMetadata = e.mcpMetadata
 		}
+		if httpapi.Gated(hctx.Operation()) && !asserted {
+			if status, msg := e.gate(ctx, hctx); status != 0 {
+				_ = huma.WriteErr(api, hctx, status, msg)
+				return
+			}
+		}
 		if status, msg := permit(ctx, hctx, resourceMetadata); status != 0 {
 			_ = huma.WriteErr(api, hctx, status, msg)
 			return
+		}
+		if httpapi.NeedsConfirmation(hctx.Operation()) && !asserted {
+			if status, msg := e.confirmed(ctx, hctx); status != 0 {
+				if status == http.StatusUnauthorized {
+					hctx.SetHeader("WWW-Authenticate", httpapi.OperatorConfirmationChallenge)
+				}
+				_ = huma.WriteErr(api, hctx, status, msg)
+				return
+			}
 		}
 		if inWorkspace(hctx.Operation()) {
 			var status int
@@ -238,6 +279,15 @@ func requireSecurity(_ *huma.OpenAPI, op *huma.Operation) {
 	if inWorkspace(op) && !req.Declared() {
 		panic("server: operation " + op.OperationID + " acts in a workspace: it needs Security: auth.User(...)")
 	}
+	operator := strings.HasPrefix(op.Path, httpapi.OperatorPath)
+	if operator && (len(req.Kinds) != 1 || !req.Takes(credential.OperatorSession)) {
+		panic("server: operation " + op.OperationID + " is under " + httpapi.OperatorPath + ": it needs Security: " +
+			"auth.Operator(...), and nothing else")
+	}
+	if req.Takes(credential.OperatorSession) && !operator && !strings.HasPrefix(op.Path, httpapi.OperatorSessionsPath) {
+		panic("server: operation " + op.OperationID + " takes an operator session outside " + httpapi.OperatorPath +
+			": put it there")
+	}
 	if !inWorkspace(op) && req.Takes(credential.WorkspaceAccessToken) {
 		panic("server: operation " + op.OperationID + " takes a workspace access token outside a workspace: it " +
 			"needs {workspaceId} in its path, or Security: auth.User(...)")
@@ -253,6 +303,16 @@ func permit(ctx context.Context, hctx huma.Context, resourceMetadata string) (in
 		return 0, ""
 	}
 	p, ok := auth.PrincipalFrom(ctx)
+	if req.Takes(credential.OperatorSession) {
+		switch {
+		case !ok || p.Kind != credential.OperatorSession:
+			return http.StatusUnauthorized, "Sign in to the operators' console to continue."
+		case len(req.Missing(p)) > 0:
+			return http.StatusForbidden, "Your operator roles don't include this: it's for " +
+				strings.Join(req.Missing(p), " or ") + "."
+		}
+		return 0, ""
+	}
 	if !ok {
 		return http.StatusUnauthorized, "Sign in to continue."
 	}
@@ -303,6 +363,11 @@ func (e Edge) inWorkspaceAs(ctx context.Context, workspace string) (context.Cont
 		return tenancy.WithTenant(auth.WithMembership(ctx, auth.Membership{Workspace: id, Role: p.Role,
 			MaxTokenLifetime: p.MaxTokenLifetime}), id), 0, ""
 	}
+	if p.Kind == credential.OperatorSession {
+		// An operator is no member: permit let them by their roles, and the workspace is the tenant for the
+		// operation's queries alone. One that doesn't exist is the operation's 404.
+		return tenancy.WithTenant(ctx, id), 0, ""
+	}
 	if p.User == uuid.Nil() { // no one InWorkspace should have let by: fail closed
 		return ctx, http.StatusNotFound, ""
 	}
@@ -352,6 +417,61 @@ func (e Edge) signedInThrough(ctx context.Context, p auth.Principal, workspace u
 		return false, nil
 	}
 	return e.SignOns.SignedInThrough(ctx, p.User, workspace, now.Add(-auth.SSOWindow))
+}
+
+// gate refuses a request outside the operators' console's gate: 403, or 503 while it can't tell.
+func (e Edge) gate(ctx context.Context, hctx huma.Context) (int, string) {
+	if e.Gate == nil {
+		return http.StatusForbidden, "The operators' console isn't reachable from here."
+	}
+	err := e.Gate.Admit(ctx, headerOf(hctx))
+	switch {
+	case errors.Is(err, sudogate.ErrUnavailable):
+		hctx.SetHeader("Retry-After", "5")
+		return http.StatusServiceUnavailable, "The console's gate can't check this right now. Try again in a moment."
+	case err != nil:
+		return http.StatusForbidden, "The operators' console isn't reachable from here."
+	}
+	return 0, ""
+}
+
+// confirmed refuses an operator's action without their confirmation of exactly this request: 401, or 503 while it
+// can't be told. The body is read here, for its digest, and handed on to the operation as it came.
+func (e Edge) confirmed(ctx context.Context, hctx huma.Context) (int, string) {
+	p, _ := auth.PrincipalFrom(ctx)
+	r, _ := humago.Unwrap(hctx)
+	body, err := io.ReadAll(io.LimitReader(r.Body, maxConfirmedBody+1))
+	if err != nil || len(body) > maxConfirmedBody {
+		return http.StatusRequestEntityTooLarge, "This action's body is too large."
+	}
+	r.Body = io.NopCloser(bytes.NewReader(body))
+	header := hctx.Header(auth.ConfirmationHeader)
+	digest, err := auth.ConfirmationDigest(hctx.Method(), hctx.URL().Path, body)
+	if err != nil {
+		return http.StatusBadRequest, "This action's body isn't JSON."
+	}
+	if header == "" || e.Confirmations == nil {
+		return http.StatusUnauthorized, "Confirm this with your key."
+	}
+	err = e.Confirmations.Confirm(ctx, p, header, digest)
+	switch {
+	case errors.Is(err, auth.ErrUnconfirmed):
+		return http.StatusUnauthorized, "Confirm this with your key: that confirmation isn't good for it."
+	case err != nil:
+		hctx.SetHeader("Retry-After", "1")
+		return http.StatusServiceUnavailable, "Confirmations can't be checked right now. Try again in a moment."
+	}
+	return 0, ""
+}
+
+// maxConfirmedBody is the most an operator action's body may be: its digest is taken whole.
+const maxConfirmedBody = 64 << 10
+
+// headerOf is the request's headers.
+func headerOf(hctx huma.Context) http.Header {
+	h := http.Header{}
+	hctx.EachHeader(func(name, value string) { h.Add(name, value) })
+	return h
 }
 
 // bearer returns the token in an Authorization header's Bearer scheme.

@@ -97,6 +97,13 @@ var postsWithoutKeys = map[string]bool{
 	"create-passkey-registration": true,
 	// The registration it finishes is used up by the first try, so a retry is 422, and adds no second key.
 	"create-passkey": true,
+	// A retry starts another sign-in challenge, which nobody answers.
+	"create-operator-sign-in-challenge": true,
+	// Its answer carries an operator session's token, which a key would keep, to replay; and the challenge it answers
+	// is used up by the first try.
+	"create-operator-session": true,
+	// A retry makes another challenge, good once for two minutes: only the one a key answers confirms anything.
+	"create-operator-confirmation": true,
 }
 
 // publicOperations are those anyone may call, declaring no Security, and why. Every other operation declares the
@@ -118,6 +125,9 @@ var publicOperations = map[string]bool{
 	"list-webhook-event-types": true,
 	// The payment provider's, proven by its signature over the event, not by a credential.
 	"create-billing-event": true,
+	// Signing in to the operators' console: a passkey proves who it is, and the console's gate stands in front.
+	"create-operator-sign-in-challenge": true,
+	"create-operator-session":           true,
 }
 
 // checkSecurity: every operation declares who may call it, or is public by name; each scheme it names is the
@@ -138,6 +148,10 @@ func checkSecurity(t *testing.T, doc *huma.OpenAPI, name string, op *huma.Operat
 		t.Errorf("%s: takes a token needing no scope: name the scopes it needs", name)
 	}
 	for kind, scopes := range req.Scopes {
+		if kind == credential.OperatorSession {
+			// An operator session's are roles, not scopes, which auth.Operator checks as the API starts.
+			continue
+		}
 		for _, s := range scopes {
 			if !scope.Holds(kind, s) {
 				t.Errorf("%s: needs %q of a %s, which isn't a scope it can hold (internal/scope)", name, s, kind)
@@ -152,8 +166,9 @@ var (
 	placeholder = regexp.MustCompile(`^\{[a-z][a-zA-Z0-9]*Id\}$`)
 	// singletons are the path segments that name one thing, not a collection: the caller's own (/users/me), the
 	// session a request carries (/sessions/current), a person's one password (/users/me/password), and a workspace's
-	// one single sign-on connection (/workspaces/{workspaceId}/sso-connection).
-	singletons = []string{"me", "current", "password", "sso-connection"}
+	// one single sign-on connection (/workspaces/{workspaceId}/sso-connection), and the operators' console's own
+	// operations (/operator/people), which are its namespace, not a collection.
+	singletons = []string{"me", "current", "password", "sso-connection", "operator"}
 )
 
 // checkPath: plural kebab-case nouns, and placeholders in camelCase, the resource's name plus Id ({noteId}).
@@ -309,4 +324,64 @@ func validate(t *testing.T, reg huma.Registry, what string, s *huma.Schema, ex a
 	for _, err := range res.Errors {
 		t.Errorf("%s: example isn't valid: %v", what, err)
 	}
+}
+
+// What an operator sees of a person is what support needs, never what proves who they are: no operator operation
+// answers with a field naming a password, a hash, a secret, a code, a key's private half or a token, but the sign-in
+// that gives an operator their own session's token (docs/engineering/operators.md).
+func TestOperatorsSeeNoSecrets(t *testing.T) {
+	t.Parallel()
+	h := server.New(slog.New(slog.DiscardHandler), config.Config{Env: config.EnvTest}, server.Edge{},
+		newPlatform(nil, nil, identity.PwnedPasswords{}).hosts()...)
+	doc := h.OpenAPI()
+	reg := doc.Components.Schemas
+	denied := []string{"password", "hash", "secret", "code", "private", "token", "session_data", "credential"}
+	for path, item := range doc.Paths {
+		if !strings.HasPrefix(path, "/operator/") && !strings.HasPrefix(path, "/operator-sessions") {
+			continue
+		}
+		for _, op := range []*huma.Operation{item.Get, item.Put, item.Post, item.Delete, item.Patch} {
+			if op == nil {
+				continue
+			}
+			for status, res := range op.Responses {
+				for _, mt := range res.Content {
+					for _, field := range fieldsOf(reg, mt.Schema, map[string]bool{}) {
+						if op.OperationID == "create-operator-session" && field == "token" {
+							continue // the operator's own session, shown once
+						}
+						for _, d := range denied {
+							if strings.Contains(field, d) {
+								t.Errorf("%s %s %s: answers with %q", op.Method, path, status, field)
+							}
+						}
+					}
+				}
+			}
+		}
+	}
+}
+
+// fieldsOf is every field name in s, its nested objects' and items' too.
+func fieldsOf(reg huma.Registry, s *huma.Schema, seen map[string]bool) []string {
+	if s == nil {
+		return nil
+	}
+	if s.Ref != "" {
+		if seen[s.Ref] {
+			return nil
+		}
+		seen[s.Ref] = true
+		s = reg.SchemaFromRef(s.Ref)
+	}
+	var names []string
+	for name, p := range s.Properties {
+		names = append(names, name)
+		names = append(names, fieldsOf(reg, p, seen)...)
+	}
+	names = append(names, fieldsOf(reg, s.Items, seen)...)
+	for _, sub := range append(append(s.OneOf, s.AnyOf...), s.AllOf...) {
+		names = append(names, fieldsOf(reg, sub, seen)...)
+	}
+	return names
 }

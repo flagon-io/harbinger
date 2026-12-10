@@ -21,11 +21,10 @@ it's listed under [Billing](go-live.md#billing) in Before real users.
 
 ### The operators' console
 
-Build [the design](operators.md) on the passkeys every account has: operators in identity
-(`identity.operators`, `harbinger operators`), their own session and per-action confirmations, `auth.Operator` with
-its roles, the `operator` actor and the operator log, and `web/sudo` at `sudo.<domain>`, behind its gate: finding
-people and workspaces, their pages, revoking sessions, locking accounts. Its delivery plan is
-[on the page](operators.md#delivery-plan), steps 2 to 5. Every test with two workspaces.
+Build the rest of [the design](operators.md) on the operators identity has (`harbinger operators`, their sessions,
+confirmations and `auth.Operator`, behind the gate the API checks): the `operator` actor and the operator log, and
+`web/sudo` at `sudo.<domain>`: finding people and workspaces, their pages, revoking sessions, locking accounts. Its
+delivery plan is [on the page](operators.md#delivery-plan), steps 3 to 5. Every test with two workspaces.
 
 **Waits on:** nothing; it comes before the two items below.
 

@@ -179,6 +179,9 @@ func (s *Service) Authenticate(ctx context.Context, token string) (auth.Principa
 	if strings.HasPrefix(token, credential.TokenPrefix) {
 		return s.authenticateToken(ctx, token)
 	}
+	if strings.HasPrefix(token, OperatorTokenPrefix) {
+		return s.authenticateOperator(ctx, token)
+	}
 	if !strings.HasPrefix(token, TokenPrefix) && !unprefixedToken(token) {
 		return auth.Principal{}, auth.ErrNoCredential
 	}
@@ -307,6 +310,7 @@ func (s *Service) Register(api huma.API) {
 	s.registerNotifications(api)
 	s.registerAccount(api)
 	s.registerPasskeys(api)
+	s.registerOperators(api)
 	api.OpenAPI().Tags = append(api.OpenAPI().Tags, &huma.Tag{Name: "Single sign-on",
 		Description: "A workspace's connection to its identity provider, by OpenID Connect: people at its verified " +
 			"domains sign in through it, and its owners may require it of every member."})
