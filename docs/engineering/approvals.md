@@ -30,7 +30,7 @@ answer, approve or reject, with a comment.
 3. **The owner of the change applies it.** An approved request never changes a record itself: the service that owns the
    record does, following `approval.decided` in its own transaction, or the action runs again as its requester with
    the approval attached. Permissions, validation and tenancy are checked at that moment, as always.
-4. **Policies are configuration data**, versioned like workflows ([versions](workflows.md#versions-and-definitions)),
+4. **Policies are configuration data**, definitions of kind `approval_policy` in `objects`' [configuration revisions](objects-and-fields.md#configuration-is-versioned-data), as workflows are,
    and a request keeps the version it started on.
 5. **Approvers are resolved when a step starts**: members, roles, teams, or a rule over the subject (its owner, the
    member in a field). Who they are is fixed for that step, so a role change mid-step changes nothing silently; a
@@ -115,7 +115,7 @@ request like any other, its requester the agent acting for its person.
   fallback.
 - **A recent second factor**, when the policy asks, before a decision counts, once step-up is built
   ([passkeys and step-up](open-work.md#passkeys-and-step-up)).
-- **Versioned** as workflows are: a draft, published versions, requests pinned to theirs.
+- **Versioned** as workflows are: a draft here, each published version a definition of kind `approval_policy` in a configuration revision, requests pinned to theirs.
 
 Who manages policies: `automation.approval_policies:write`, owners and admins by default. Publishing one is in the
 security log, since it decides what may go through.
@@ -222,7 +222,7 @@ Each tenant-owned, `tenant_id` leading its indexes, row-level security enabled a
 | Table                      | Holds                                                                                           |
 | -------------------------- | ----------------------------------------------------------------------------------------------- |
 | `approval_policies`        | Each policy, its draft and current version.                                                     |
-| `approval_policy_versions` | Published versions, never updated.                                                              |
+| `approval_policy_versions` | A copy of each published version, from `objects`, never updated.                                |
 | `approval_requests`        | The request: subject, source, digest, snapshot, requester, policy version, state, current step. |
 | `approval_assignments`     | Each step's resolved approvers, delegates included, and their decisions.                        |
 | `approval_events`          | The trail.                                                                                      |
@@ -248,15 +248,15 @@ never a workspace token or an installation's, so no bot approves anything. An ag
 
 ## What we need from the other designs
 
-| From               | What                                                                                                                                                                                                                       |
-| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Objects and fields | A status field's transitions declaring a policy; a record's pending transition, set by its owner; `record.approval_requested`; the owner following `approval.decided`.                                                     |
-| Permissions        | Roles and teams resolved to members; the [readable check](records-life.md#who-may-see-it), asked of the subject's owner for approvers and delegates; permissions declared as conflicting, for segregation of duties later. |
-| The event spine    | Public `approval.*` types; the owner's follower; actor kinds for agents and workflows.                                                                                                                                     |
-| The AI service     | The AI policy naming the tools that need approval, and calling them as actions that answer 202.                                                                                                                            |
-| Notifications      | The four types above, and the approvals category.                                                                                                                                                                          |
-| Tenants            | Business hours on the workspace, for deadlines; later, the organization's reporting lines for `manager` rules and escalation.                                                                                              |
-| Identity           | Step-up, for policies that ask for a recent second factor.                                                                                                                                                                 |
+| From               | What                                                                                                                                                                                                                                     |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Objects and fields | A status field's transitions declaring a policy; a record's pending transition, set by its owner; `record.approval_requested`; the owner following `approval.decided`. A definition kind, `approval_policy`, in configuration revisions. |
+| Permissions        | Roles and teams resolved to members; the [readable check](records-life.md#who-may-see-it), asked of the subject's owner for approvers and delegates; permissions declared as conflicting, for segregation of duties later.               |
+| The event spine    | Public `approval.*` types; the owner's follower; actor kinds for agents and workflows.                                                                                                                                                   |
+| The AI service     | The AI policy naming the tools that need approval, and calling them as actions that answer 202.                                                                                                                                          |
+| Notifications      | The four types above, and the approvals category.                                                                                                                                                                                        |
+| Tenants            | Business hours on the workspace, for deadlines; later, the organization's reporting lines for `manager` rules and escalation.                                                                                                            |
+| Identity           | Step-up, for policies that ask for a recent second factor.                                                                                                                                                                               |
 
 ## Proof
 
