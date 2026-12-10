@@ -371,6 +371,26 @@ test.describe("signed in", () => {
     }
   });
 
+  // Ask's panel, from the header: its message box takes focus as it opens, Tab stays inside, and Escape closes it and
+  // gives focus back to the button.
+  test("Ask's panel takes focus, keeps it, closes on Escape and gives it back", async ({ page }) => {
+    await visit(page, `${origins.app}/${workspace}`);
+    const keys = new Keyboard(page);
+    await keys.tabTo(named("Ask"));
+    await page.keyboard.press("Enter");
+    const panel = page.getByRole("dialog", { name: "Ask" });
+    await expect(panel).toBeVisible();
+    await expect.poll(async () => focused(page)).toMatchObject({ inDialog: true, name: "Message Ask" });
+    for (const key of ["Tab", "Tab", "Tab", "Tab", "Shift+Tab", "Shift+Tab", "Shift+Tab", "Shift+Tab"]) {
+      const f = await keys.press(key);
+      expect(f?.inDialog, `${key} kept focus in the panel`).toBe(true);
+    }
+    await expect(panel.getByRole("log", { name: "Conversation with Ask" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(panel).toBeHidden();
+    await expect.poll(async () => (await focused(page))?.name).toBe("Ask");
+  });
+
   // Each dialog's field takes focus by autoFocus, before the dialog notes where focus came from: each names its opener.
   for (const [path, opener] of [
     ["/settings/emails", "Add an address"],

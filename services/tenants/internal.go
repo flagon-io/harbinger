@@ -39,6 +39,7 @@ func (s *Service) Internal() http.Handler {
 	mux.HandleFunc("POST "+tenantsclient.SignUpChecksPath, s.signUpChecksEndpoint)
 	mux.HandleFunc("POST "+tenantsclient.DomainJoinsPath, s.domainJoinsEndpoint)
 	mux.HandleFunc("POST "+tenantsclient.SSOProvisionsPath, s.ssoProvisionsEndpoint)
+	mux.HandleFunc("POST "+tenantsclient.SetupPath, s.setupEndpoint)
 	return mux
 }
 

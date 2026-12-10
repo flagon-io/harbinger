@@ -8,11 +8,12 @@ import { parseSidebarWidth, SIDEBAR_WIDTH_COOKIE } from "@harbinger/ui/lib/sideb
 
 import { AccountButton, AccountButtonSkeleton } from "@/app/_shell/account-menu";
 import { accountOf } from "@/lib/account";
-import { currentUser, myWorkspaces, workspaceBySlug } from "@/lib/api";
+import { aiPolicy, currentUser, myWorkspaces, workspaceBySlug } from "@/lib/api";
 import { SIDEBAR_COOKIE, sidebarOpen } from "@/lib/nav";
 import { installStatus, resourceLinks } from "@/lib/resource-links";
 import { singleWorkspace } from "@/lib/workspace-mode";
 
+import { AssistantPanel } from "./_assistant/assistant-panel";
 import { AccessNav, BackToWorkspace } from "./settings/_settings/workspace-settings-sidebar";
 import { WorkspaceHeader, WorkspaceSidebar } from "./workspace-sidebar";
 import { WorkspaceSwitcher } from "./workspace-switcher";
@@ -71,6 +72,11 @@ export default async function WorkspaceFrame({ children, params }: LayoutProps<"
               <Account docs={resources.docs} />
             </Suspense>
           }
+          ask={
+            <Suspense fallback={null}>
+              <Ask slug={slug} />
+            </Suspense>
+          }
         />
         {children}
       </SidebarInset>
@@ -102,6 +108,20 @@ async function WorkspaceName({ slug }: { slug: Promise<string> }) {
 async function Access({ slug }: { slug: Promise<string> }) {
   const res = await workspaceBySlug(await slug);
   return res.ok && (res.data.plan || res.data.role === "owner") ? <AccessNav /> : null;
+}
+
+// The header's Ask button and its panel, where the workspace's members have the assistant: an installation with a
+// model provider, and the workspace's owners not having turned it off. Nothing otherwise.
+async function Ask({ slug }: { slug: Promise<string> }) {
+  const res = await workspaceBySlug(await slug);
+  if (!res.ok) {
+    return null;
+  }
+  const policy = await aiPolicy(res.data.id);
+  if (!policy.ok || !policy.data.assistant_available) {
+    return null;
+  }
+  return <AssistantPanel slug={res.data.slug} workspaceId={res.data.id} role={res.data.role} />;
 }
 
 // The header's end: your account menu.
