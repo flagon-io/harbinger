@@ -18,7 +18,9 @@ It's never hosted or deployed: the API doesn't wire it, and no environment has i
 ## Making a service from it
 
 1. Copy the directory to `services/<name>`, and rename the package, `Name`, the schema in the migrations, queries and
-   `schema.sql`, and the table.
+   `schema.sql`, and the table. Its migrations are new, so each is named for the UTC time it's written, never
+   numbered as this one's first ones are: make each with `make migration IN=services/<name> NAME=<what_it_does>` and
+   copy in what it needs (a test refuses a new numbered migration).
 2. Run `make generate`.
 3. Add it to the hosted services in [`cmd/harbinger/main.go`](../../cmd/harbinger/main.go). Its operations appear in
    the API's OpenAPI document, and the docs' reference, on their own.
@@ -73,8 +75,9 @@ Never `OFFSET`: rows added while someone pages would shift every page after, and
 A POST that creates takes an `Idempotency-Key` ([`internal/idempotency`](../../internal/idempotency/idempotency.go)),
 as `POST /workspaces/{workspaceId}/notes` does:
 
-1. Copy [`migrations/00003_idempotency_keys.sql`](migrations/00003_idempotency_keys.sql), renaming the schema: the
-   service's own `idempotency_keys` table. Where the writes belong to no tenant yet, drop `tenant_id` and the policy,
+1. Copy [`migrations/00003_idempotency_keys.sql`](migrations/00003_idempotency_keys.sql) into a new migration
+   (`make migration IN=services/<name> NAME=idempotency_keys`), renaming the schema: the service's own
+   `idempotency_keys` table. Where the writes belong to no tenant yet, drop `tenant_id` and the policy,
    as [`services/tenants`](../tenants/migrations/00003_idempotency_keys.sql)' does.
 2. Make the service's keys, `idempotency.New(pool, Name)`, and register the operation through `keys.Accept(api, op)`.
 3. In the transaction of the write, call `idempotency.Claim(ctx, tx)` before writing, and return its error.

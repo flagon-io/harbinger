@@ -32,7 +32,7 @@ var Official = Catalog{
 		{Slug: "catalog", Tier: Foundation, Area: "commerce", Name: "Catalog", Summary: "Products, services and their prices.", Status: Planned},
 		{Slug: "orders", Tier: Installable, Area: "commerce", Name: "Orders", Summary: "Every order, from placed to delivered.", Status: Planned},
 		{Slug: "inventory", Tier: Foundation, Area: "commerce", Name: "Inventory", Summary: "What's on hand, where, and when to reorder.", Status: Planned},
-		{Slug: "agreements", Tier: Foundation, Area: "commerce", Name: "Agreements", Summary: "Recurring commitments to customers: how often, at what price.", Status: Planned},
+		{Slug: "agreements", Tier: Foundation, Area: "commerce", Name: "Agreements", Summary: "Recurring commitments to customers: how often, at what price.", Status: Planned, Services: []string{"agreements"}},
 		{Slug: "purchasing", Tier: Installable, Area: "commerce", Name: "Purchasing", Summary: "Suppliers, purchase orders and what's arriving.", Status: Planned},
 		{Slug: "invoicing", Tier: Foundation, Area: "commerce", Name: "Invoicing", Summary: "Bill customers and take their payments.", Status: Planned},
 		{Slug: "projects", Tier: Installable, Area: "work", Name: "Projects", Summary: "Plans with owners, milestones and a finish line.", Status: Planned},

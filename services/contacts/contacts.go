@@ -39,6 +39,7 @@ import (
 
 	"github.com/flagon-io/harbinger/internal/auth"
 	"github.com/flagon-io/harbinger/internal/database"
+	"github.com/flagon-io/harbinger/internal/export"
 	"github.com/flagon-io/harbinger/internal/httpapi"
 	"github.com/flagon-io/harbinger/internal/idempotency"
 	"github.com/flagon-io/harbinger/internal/tenancy"
@@ -748,10 +749,14 @@ var (
 	errNotFound = huma.Error404NotFound("There's no such contact.")
 )
 
-// Internal is the service's internal handler, for other services through its client.
+// Internal is the service's internal handler, for other services through its client, and its part of a workspace's
+// export and import, by the contract every part keeps (internal/export).
 func (s *Service) Internal() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST "+contactsclient.LookupsPath, s.lookupEndpoint)
+	kinds := s.exportKinds()
+	export.Mount(mux, kinds...)
+	export.MountImports(mux, s.pool, Name, kinds...)
 	return mux
 }
 

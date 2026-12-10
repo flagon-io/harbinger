@@ -160,6 +160,7 @@ service.
 | Contacts  | `contacts`  | its route group, `(contacts)`  |
 | Customers | `customers` | its route group, `(customers)` |
 | Pipeline  | `sales`     | its route group, `(pipeline)`  |
+| Agreements | `agreements` | its route group, `(agreements)` |
 
 **Checked on every change.** [`cmd/harbinger`'s `TestOwnership`](../../cmd/harbinger/owners_test.go) fails when a
 service under `services/`, or one the API hosts, is no one's or claimed twice; when an app that's past planned names
@@ -428,6 +429,15 @@ A large or regulated tenant can then have a database of its own, and tenants can
   schema (by Huma's own validator), every list paginated, and every POST that creates taking an `Idempotency-Key`.
   The reference people read is
   the docs site's (`/api/reference`), rendered from the running API's document, so it's always what's deployed.
+- **Schema names.** Each schema in the document is named for the service that owns its Go type, then the type:
+  `customers.Customer`, `sales.Deal` ([`httpapi.SchemaName`](../../internal/httpapi/schemas.go)). A type is its
+  package's service (`services/<name>/` or below), a generic platform type over a service's type is that service's,
+  and a type with no name (an operation's `Body` struct, `customers.CreateCustomerInputBody`) is the service's that
+  registers the operation. So two services may each have a `Customer` and neither can take the other's name. The
+  platform's own types, under `internal/`, keep their name alone (`Error`, `Actor`): one name across every service,
+  which two platform packages may not share, or the API won't start. The assistant's tool schemas use the same names
+  (`httpapi.NewRegistry`), and the house-rules test refuses any other form, a prefix that isn't a service, and Huma's
+  numbered fallback (`CreateInputBody1`) for two unnamed types given one name.
 - **Authentication.** Two kinds of credential, each sent as `Authorization: Bearer <token>` and each a security
   scheme in the document: a session's token (`session`: `hbs_` and 256 random bits, what the app holds for a
   person signed in), a personal access token (`personal_access_token`: `hbp_` with a checksum, what a script holds), an
@@ -677,6 +687,12 @@ component's own migrations, applied in the service's schema before the service's
 
 Migrations are forward-only and run before the code that needs them, as Fly's release command. Each must work with the
 old code still running: a change that isn't backward-compatible is split into expand and contract, a deploy apart.
+A migration is named for the UTC time it was written, `YYYYMMDDHHMMSS_name.sql` (`make migration IN=services/<name>
+NAME=<what_it_does>`), so two branches written side by side never take the same version; the first migrations, numbered
+`00001` and up, keep their numbers, and every timestamp comes after them. A test refuses a new numbered migration and
+two of one version in a folder. Branches land in any order, so one written earlier may land after a later one is
+applied: `harbinger migrate` applies it all the same (goose's out-of-order mode), then checks every tenant-owned table's
+row-level security as always. Expand and contract keeps that safe: no migration may depend on one that hasn't landed.
 Migration sessions have a 5-second `lock_timeout`, so a migration stuck behind a long transaction fails fast instead of
 queueing every query behind it. The API's own connections bound each query to 5 seconds (`statement_timeout`) and a transaction left idle to 15 (`idle_in_transaction_session_timeout`), so nothing stuck holds a connection or its locks.
 Both are the app role's defaults, which reach every connection a pooler opens for it.
@@ -766,6 +782,9 @@ A prefix is short, lowercase and singular, one per type of resource, and given o
 | `export`     | A workspace's export: everything it holds, built as an archive to download.         |
 | `import`     | A workspace's import: an export's archive, checked, applied, and undone if need be. |
 | `hold`       | A workspace's legal hold: what it keeps past its retention.                         |
+| `agreement`  | A service agreement: recurring work for a customer at a place, at a price.          |
+| `visit`      | A visit a service agreement made: one occurrence of its recurrence.                 |
+| `visitevent` | Something recorded at a visit, appended and never edited.                           |
 
 A new type of resource adds its kind and alias in `prefixes.go` and its line in `typeid.Types`, and its line here.
 The web apps check an ID they take from a URL before asking for it
