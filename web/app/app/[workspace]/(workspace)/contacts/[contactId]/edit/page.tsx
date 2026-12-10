@@ -3,12 +3,12 @@ import { notFound } from "next/navigation";
 
 import { LoadError } from "@/app/(account)/settings/_settings/load-error";
 import { SettingsHeader } from "@/app/(account)/settings/_settings/settings-header";
-import { api, toSignIn, workspaceBySlug } from "@/lib/api";
+import { toSignIn, workspaceBySlug } from "@/lib/api";
 import type { Contact } from "@/lib/contacts";
 import { contactLine } from "@/lib/contacts";
 import { signedOut } from "@/lib/result";
 
-import { contactsById, membersOf, recordPath } from "../../../_crm/data";
+import { contactsById, membersOf, recordAt } from "../../../_crm/data";
 import { ContactForm } from "../../contact-form";
 
 export const metadata: Metadata = { title: "Edit contact" };
@@ -22,7 +22,7 @@ export default async function EditContactPage({ params }: PageProps<"/[workspace
   }
   const workspaceId = workspace.data.id;
   const [res, members] = await Promise.all([
-    api<Contact>("GET", recordPath(workspaceId, "contacts", contactId)),
+    recordAt<Contact>(workspaceId, "contacts", contactId),
     membersOf(workspaceId),
   ]);
   if (signedOut(res)) {

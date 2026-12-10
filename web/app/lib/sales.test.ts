@@ -6,6 +6,7 @@ import {
   type Deal,
   type Pipeline,
   amountInput,
+  salesInstalled,
   byStage,
   categoryLabel,
   dealCount,
@@ -24,6 +25,7 @@ const pipeline: Pipeline = {
   version: 1,
   created_at: "2026-12-10T09:00:00Z",
   updated_at: "2026-12-10T09:00:00Z",
+  deleted_at: null,
 };
 
 function deal(id: string, stage: string, value: Deal["value"], pipelineId = pipeline.id): Deal {
@@ -42,6 +44,7 @@ function deal(id: string, stage: string, value: Deal["value"], pipelineId = pipe
     version: 1,
     created_at: "2026-12-10T09:00:00Z",
     updated_at: "2026-12-10T09:00:00Z",
+    deleted_at: null,
     created_by: null,
     updated_by: null,
   };
@@ -134,4 +137,8 @@ test("a day reads the same everywhere; counts and categories read as words", () 
   assert.equal(dealCount(1200), "1,200 deals");
   assert.equal(categoryLabel("won"), "Won");
   assert.equal(categoryLabel("constructor"), "constructor");
+});
+
+test("every workspace has sales until installing apps is built", () => {
+  assert.equal(salesInstalled({ id: "workspace_01kc54x3swfmn9p7jcbnq7z2mv" }), true);
 });

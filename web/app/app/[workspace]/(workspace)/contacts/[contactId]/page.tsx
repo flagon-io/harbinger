@@ -20,7 +20,7 @@ import { type Contact, contactLine, formatPhone, kindLabel, siteName } from "@/l
 import { type Customer } from "@/lib/customers";
 import { signedOut } from "@/lib/result";
 
-import { contactsById, memberMap, recordPath } from "../../_crm/data";
+import { contactsById, memberMap, recordAt, recordPath } from "../../_crm/data";
 import { DeleteRecord } from "../../_crm/delete-record";
 import { ownerName } from "../../_crm/owner-select";
 import { RecordHeader } from "../../_crm/record-header";
@@ -35,7 +35,7 @@ const contactAt = cache(async (slug: string, contactId: string) => {
   if (!workspace.ok) {
     return { workspace, res: undefined };
   }
-  return { workspace, res: await api<Contact>("GET", recordPath(workspace.data.id, "contacts", contactId)) };
+  return { workspace, res: await recordAt<Contact>(workspace.data.id, "contacts", contactId) };
 });
 
 export async function generateMetadata({ params }: PageProps<"/[workspace]/contacts/[contactId]">): Promise<Metadata> {

@@ -71,9 +71,7 @@ export function PlaceDialog({
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
-    if (!place) {
-      stamp(data);
-    }
+    stamp(data);
     setPending(true);
     const res = await savePlace(workspaceId, customerId, place?.id, data);
     setPending(false);

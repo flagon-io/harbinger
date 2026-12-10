@@ -9,7 +9,7 @@ import { signedOut } from "@/lib/result";
 import type { Deal, Pipeline } from "@/lib/sales";
 
 import { contactChoice, customerChoice } from "../../../../_crm/choices";
-import { contactsById, customersById, membersOf, recordPath } from "../../../../_crm/data";
+import { contactsById, customersById, membersOf, recordAt, recordPath } from "../../../../_crm/data";
 import { DealForm } from "../../deal-form";
 
 export const metadata: Metadata = { title: "Edit deal" };
@@ -23,7 +23,7 @@ export default async function EditDealPage({ params }: PageProps<"/[workspace]/s
   }
   const workspaceId = workspace.data.id;
   const [res, pipelines, members] = await Promise.all([
-    api<Deal>("GET", recordPath(workspaceId, "deals", dealId)),
+    recordAt<Deal>(workspaceId, "deals", dealId),
     api<Pipeline[]>("GET", `${recordPath(workspaceId, "pipelines")}?limit=100`),
     membersOf(workspaceId),
   ]);

@@ -8,6 +8,8 @@ import { Spinner } from "@harbinger/ui/components/ui/spinner";
 import { Textarea } from "@harbinger/ui/components/ui/textarea";
 import { toast } from "@harbinger/ui/components/ui/toast";
 
+import { useIdempotencyKey } from "@/lib/use-idempotency-key";
+
 import { saveNotes } from "../../actions";
 
 // A deal's notes, changed where they're read: Edit turns them into a box to type in, Save keeps what's typed (an
@@ -24,6 +26,7 @@ export function NotesForm({
   /** the ID of the section's heading, which names the box */
   labelledBy: string;
 }) {
+  const [stamp, renew] = useIdempotencyKey();
   const [editing, setEditing] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string>();
@@ -49,9 +52,12 @@ export function NotesForm({
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setPending(true);
-    const res = await saveNotes(workspaceId, dealId, new FormData(event.currentTarget));
+    const data = new FormData(event.currentTarget);
+    stamp(data);
+    const res = await saveNotes(workspaceId, dealId, data);
     setPending(false);
     if (res.ok) {
+      renew();
       toast.add({ title: "Notes saved", type: "success" });
       close();
     } else {

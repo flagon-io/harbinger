@@ -19,7 +19,7 @@ import { type Customer, type CustomerRole, type Place, addressLine, currencyLabe
 import { signedOut } from "@/lib/result";
 import { type Deal, formatDay, formatMoney } from "@/lib/sales";
 
-import { contactsById, memberMap, recordPath } from "../../_crm/data";
+import { contactsById, memberMap, recordAt, recordPath } from "../../_crm/data";
 import { DeleteRecord } from "../../_crm/delete-record";
 import { ownerName } from "../../_crm/owner-select";
 import { RecordHeader } from "../../_crm/record-header";
@@ -36,7 +36,7 @@ const customerAt = cache(async (slug: string, customerId: string) => {
   if (!workspace.ok) {
     return { workspace, res: undefined };
   }
-  return { workspace, res: await api<Customer>("GET", recordPath(workspace.data.id, "customers", customerId)) };
+  return { workspace, res: await recordAt<Customer>(workspace.data.id, "customers", customerId) };
 });
 
 export async function generateMetadata({

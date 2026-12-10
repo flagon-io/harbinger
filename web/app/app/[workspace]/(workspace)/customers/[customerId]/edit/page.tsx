@@ -3,11 +3,11 @@ import { notFound } from "next/navigation";
 
 import { LoadError } from "@/app/(account)/settings/_settings/load-error";
 import { SettingsHeader } from "@/app/(account)/settings/_settings/settings-header";
-import { api, toSignIn, workspaceBySlug } from "@/lib/api";
+import { toSignIn, workspaceBySlug } from "@/lib/api";
 import { type Customer, currencies } from "@/lib/customers";
 import { signedOut } from "@/lib/result";
 
-import { contactsById, membersOf, recordPath } from "../../../_crm/data";
+import { contactsById, membersOf, recordAt } from "../../../_crm/data";
 import { CustomerForm } from "../../customer-form";
 
 export const metadata: Metadata = { title: "Edit customer" };
@@ -21,7 +21,7 @@ export default async function EditCustomerPage({ params }: PageProps<"/[workspac
   }
   const workspaceId = workspace.data.id;
   const [res, members] = await Promise.all([
-    api<Customer>("GET", recordPath(workspaceId, "customers", customerId)),
+    recordAt<Customer>(workspaceId, "customers", customerId),
     membersOf(workspaceId),
   ]);
   if (signedOut(res)) {

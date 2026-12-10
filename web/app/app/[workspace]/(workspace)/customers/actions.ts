@@ -6,9 +6,9 @@ import { redirect } from "next/navigation";
 import { type ActionResult, failure } from "@/app/(account)/settings/_settings/action-result";
 import { api } from "@/lib/api";
 import { type Customer, type CustomerRole, type Place, addressFrom, optional } from "@/lib/customers";
-import { IDEMPOTENCY_FIELD, idempotencyHeader } from "@/lib/forms";
+import { IDEMPOTENCY_FIELD } from "@/lib/forms";
 
-import { recordPath } from "../_crm/data";
+import { recordPath, writeKey } from "../_crm/data";
 
 // A workspace's customers' changes: making one, changing and deleting it, its places, and the contacts who act for it
 // in roles. Every member may; the page is drawn again from the API once something changes.
@@ -29,7 +29,7 @@ export async function createCustomer(slug: string, workspaceId: string, form: Fo
       ...(currency ? { currency } : {}),
       owner_id: optional(form.get("owner_id")),
     },
-    idempotencyHeader(form.get(IDEMPOTENCY_FIELD)),
+    writeKey(form.get(IDEMPOTENCY_FIELD)),
   );
   if (!res.ok) {
     return failure(res);
@@ -44,11 +44,16 @@ export async function updateCustomer(
   customerId: string,
   form: FormData,
 ): Promise<ActionResult> {
-  const res = await api<Customer>("PATCH", recordPath(workspaceId, "customers", customerId), {
-    name: String(form.get("name") ?? "").trim(),
-    currency: optional(form.get("currency")),
-    owner_id: optional(form.get("owner_id")),
-  });
+  const res = await api<Customer>(
+    "PATCH",
+    recordPath(workspaceId, "customers", customerId),
+    {
+      name: String(form.get("name") ?? "").trim(),
+      currency: optional(form.get("currency")),
+      owner_id: optional(form.get("owner_id")),
+    },
+    writeKey(form.get(IDEMPOTENCY_FIELD)),
+  );
   if (!res.ok) {
     return failure(res);
   }
@@ -57,7 +62,7 @@ export async function updateCustomer(
 
 /** Deletes a customer; back to the list. */
 export async function deleteCustomer(slug: string, workspaceId: string, customerId: string): Promise<ActionResult> {
-  const res = await api("DELETE", recordPath(workspaceId, "customers", customerId));
+  const res = await api("DELETE", recordPath(workspaceId, "customers", customerId), undefined, writeKey());
   if (!res.ok) {
     return failure(res);
   }
@@ -77,12 +82,17 @@ export async function savePlace(
     notes: optional(form.get("notes")),
   };
   const res = placeId
-    ? await api<Place>("PATCH", recordPath(workspaceId, "customers", customerId, "places", placeId), body)
+    ? await api<Place>(
+        "PATCH",
+        recordPath(workspaceId, "customers", customerId, "places", placeId),
+        body,
+        writeKey(form.get(IDEMPOTENCY_FIELD)),
+      )
     : await api<Place>(
         "POST",
         recordPath(workspaceId, "customers", customerId, "places"),
         body,
-        idempotencyHeader(form.get(IDEMPOTENCY_FIELD)),
+        writeKey(form.get(IDEMPOTENCY_FIELD)),
       );
   if (!res.ok) {
     return failure(res);
@@ -93,7 +103,12 @@ export async function savePlace(
 
 /** Takes a place off a customer. */
 export async function removePlace(workspaceId: string, customerId: string, placeId: string): Promise<ActionResult> {
-  const res = await api("DELETE", recordPath(workspaceId, "customers", customerId, "places", placeId));
+  const res = await api(
+    "DELETE",
+    recordPath(workspaceId, "customers", customerId, "places", placeId),
+    undefined,
+    writeKey(),
+  );
   if (!res.ok) {
     return failure(res);
   }
@@ -107,7 +122,7 @@ export async function addRole(workspaceId: string, customerId: string, form: For
     "POST",
     recordPath(workspaceId, "customers", customerId, "roles"),
     { contact_id: String(form.get("contact_id") ?? ""), role: String(form.get("role") ?? "") },
-    idempotencyHeader(form.get(IDEMPOTENCY_FIELD)),
+    writeKey(form.get(IDEMPOTENCY_FIELD)),
   );
   if (!res.ok) {
     return failure(res);
@@ -118,7 +133,12 @@ export async function addRole(workspaceId: string, customerId: string, form: For
 
 /** Takes a contact's role on a customer away. */
 export async function removeRole(workspaceId: string, customerId: string, roleId: string): Promise<ActionResult> {
-  const res = await api("DELETE", recordPath(workspaceId, "customers", customerId, "roles", roleId));
+  const res = await api(
+    "DELETE",
+    recordPath(workspaceId, "customers", customerId, "roles", roleId),
+    undefined,
+    writeKey(),
+  );
   if (!res.ok) {
     return failure(res);
   }

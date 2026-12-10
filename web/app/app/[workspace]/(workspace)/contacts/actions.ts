@@ -6,9 +6,9 @@ import { type ActionResult, failure } from "@/app/(account)/settings/_settings/a
 import { api } from "@/lib/api";
 import { type Contact, channelRows, isKind, normalizePhone, normalizeWebsite } from "@/lib/contacts";
 import type { Customer } from "@/lib/customers";
-import { IDEMPOTENCY_FIELD, idempotencyHeader } from "@/lib/forms";
+import { IDEMPOTENCY_FIELD } from "@/lib/forms";
 
-import { recordPath } from "../_crm/data";
+import { recordPath, writeKey } from "../_crm/data";
 
 // A workspace's contacts' changes: making one, changing it, deleting it, and making one a customer. Every member may;
 // the page is drawn again from the API once something changes.
@@ -46,7 +46,7 @@ export async function createContact(slug: string, workspaceId: string, form: For
     "POST",
     recordPath(workspaceId, "contacts"),
     { kind: isKind(kind) ? kind : kind || "person", ...contactBody(form, kind) },
-    idempotencyHeader(form.get(IDEMPOTENCY_FIELD)),
+    writeKey(form.get(IDEMPOTENCY_FIELD)),
   );
   if (!res.ok) {
     return failure(res);
@@ -65,6 +65,7 @@ export async function updateContact(
     "PATCH",
     recordPath(workspaceId, "contacts", contact.id),
     contactBody(form, contact.kind),
+    writeKey(form.get(IDEMPOTENCY_FIELD)),
   );
   if (!res.ok) {
     return failure(res);
@@ -74,7 +75,7 @@ export async function updateContact(
 
 /** Deletes a contact; back to the list. */
 export async function deleteContact(slug: string, workspaceId: string, contactId: string): Promise<ActionResult> {
-  const res = await api("DELETE", recordPath(workspaceId, "contacts", contactId));
+  const res = await api("DELETE", recordPath(workspaceId, "contacts", contactId), undefined, writeKey());
   if (!res.ok) {
     return failure(res);
   }
@@ -95,7 +96,7 @@ export async function makeCustomer(
     "POST",
     recordPath(workspaceId, "customers"),
     { contact_id: contactId },
-    idempotencyHeader(key),
+    writeKey(key),
   );
   if (!res.ok) {
     return failure(res);

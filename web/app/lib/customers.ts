@@ -17,6 +17,8 @@ export type Customer = {
   version: number;
   created_at: string;
   updated_at: string;
+  /** when it was deleted: null, except in a changes feed */
+  deleted_at: string | null;
   created_by: string | null;
   updated_by: string | null;
 };
@@ -42,6 +44,8 @@ export type Place = {
   version: number;
   created_at: string;
   updated_at: string;
+  /** when it was deleted: null, except in a changes feed */
+  deleted_at: string | null;
 };
 
 /** A contact acting for a customer, in one role. */

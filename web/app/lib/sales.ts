@@ -14,6 +14,8 @@ export type Pipeline = {
   version: number;
   created_at: string;
   updated_at: string;
+  /** when it was deleted: null, except in a changes feed */
+  deleted_at: string | null;
 };
 
 /** An amount in its currency's minor unit (cents), and its currency, always together. */
@@ -36,6 +38,8 @@ export type Deal = {
   version: number;
   created_at: string;
   updated_at: string;
+  /** when it was deleted: null, except in a changes feed */
+  deleted_at: string | null;
   created_by: string | null;
   updated_by: string | null;
 };
@@ -160,6 +164,14 @@ export function dealCount(n: number): string {
 }
 
 const CATEGORY_LABEL: Record<StageCategory, string> = { open: "Open", won: "Won", lost: "Lost" };
+
+/**
+ * Whether a workspace has Sales, an app it installs: its pages and its sidebar's group are there only when it has.
+ * Every workspace has it until installing apps is built, when this asks what the workspace has installed.
+ */
+export function salesInstalled(workspace: { id: string }): boolean {
+  return workspace.id !== "";
+}
 
 /** Where a stage leaves a deal, in a word. */
 export function categoryLabel(category: string): string {

@@ -15,7 +15,7 @@ import { api, toSignIn, workspaceBySlug } from "@/lib/api";
 import { signedOut } from "@/lib/result";
 import { type Deal, type Pipeline, categoryLabel, formatDay, formatMoney, stageLabel } from "@/lib/sales";
 
-import { contactsById, customersById, memberMap, recordPath } from "../../../_crm/data";
+import { contactsById, customersById, memberMap, recordAt, recordPath } from "../../../_crm/data";
 import { DeleteRecord } from "../../../_crm/delete-record";
 import { ownerName } from "../../../_crm/owner-select";
 import { RecordHeader } from "../../../_crm/record-header";
@@ -31,7 +31,7 @@ const dealAt = cache(async (slug: string, dealId: string) => {
   if (!workspace.ok) {
     return { workspace, res: undefined };
   }
-  return { workspace, res: await api<Deal>("GET", recordPath(workspace.data.id, "deals", dealId)) };
+  return { workspace, res: await recordAt<Deal>(workspace.data.id, "deals", dealId) };
 });
 
 export async function generateMetadata({ params }: PageProps<"/[workspace]/sales/deals/[dealId]">): Promise<Metadata> {

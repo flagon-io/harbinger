@@ -62,12 +62,12 @@ export function CustomerForm({
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
+    stamp(data);
     setPending(true);
     let res: ActionResult;
     if (customer) {
       res = await updateCustomer(slug, workspaceId, customer.id, data);
     } else {
-      stamp(data);
       res = await createCustomer(slug, workspaceId, data);
     }
     // On success the action goes on to the customer's page; only what went wrong comes back.

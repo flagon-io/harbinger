@@ -97,12 +97,12 @@ export function ContactForm({
       setResult(undefined);
       return;
     }
+    stamp(data);
     setPending(true);
     let res: ActionResult;
     if (contact) {
       res = await updateContact(slug, workspaceId, contact, data);
     } else {
-      stamp(data);
       res = await createContact(slug, workspaceId, data);
     }
     // On success the action goes on to the contact's page; only what went wrong comes back.

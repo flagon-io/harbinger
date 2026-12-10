@@ -91,12 +91,12 @@ export function DealForm({
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
+    stamp(data);
     setPending(true);
     let res: ActionResult;
     if (deal) {
       res = await updateDeal(slug, workspaceId, deal.id, data);
     } else {
-      stamp(data);
       res = await createDeal(slug, workspaceId, data);
     }
     // On success the action goes on to the deal's page; only what went wrong comes back.

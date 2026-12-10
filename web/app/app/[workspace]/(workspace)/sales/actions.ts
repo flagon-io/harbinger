@@ -6,10 +6,10 @@ import { redirect } from "next/navigation";
 import { type ActionResult, failure } from "@/app/(account)/settings/_settings/action-result";
 import { api } from "@/lib/api";
 import { optional } from "@/lib/customers";
-import { IDEMPOTENCY_FIELD, idempotencyHeader } from "@/lib/forms";
+import { IDEMPOTENCY_FIELD } from "@/lib/forms";
 import { DEFAULT_STAGES, type Deal, type Pipeline, parseAmount } from "@/lib/sales";
 
-import { recordPath } from "../_crm/data";
+import { recordPath, writeKey } from "../_crm/data";
 
 // A workspace's sales' changes: its first pipeline, and its deals made, changed, moved between stages and deleted.
 // Every member may; the page is drawn again from the API once something changes.
@@ -20,7 +20,7 @@ export async function setUpPipeline(slug: string, workspaceId: string, key: stri
     "POST",
     recordPath(workspaceId, "pipelines"),
     { name: "Sales", stages: DEFAULT_STAGES },
-    idempotencyHeader(key),
+    writeKey(key),
   );
   if (!res.ok) {
     return failure(res);
@@ -70,7 +70,7 @@ export async function createDeal(slug: string, workspaceId: string, form: FormDa
     "POST",
     recordPath(workspaceId, "deals"),
     built.body,
-    idempotencyHeader(form.get(IDEMPOTENCY_FIELD)),
+    writeKey(form.get(IDEMPOTENCY_FIELD)),
   );
   if (!res.ok) {
     return failure(res);
@@ -89,7 +89,12 @@ export async function updateDeal(
   if (!built.ok) {
     return built.error;
   }
-  const res = await api<Deal>("PATCH", recordPath(workspaceId, "deals", dealId), built.body);
+  const res = await api<Deal>(
+    "PATCH",
+    recordPath(workspaceId, "deals", dealId),
+    built.body,
+    writeKey(form.get(IDEMPOTENCY_FIELD)),
+  );
   if (!res.ok) {
     return failure(res);
   }
@@ -98,7 +103,7 @@ export async function updateDeal(
 
 /** Moves a deal to another stage of its pipeline: what a board's move does. */
 export async function moveDeal(workspaceId: string, dealId: string, stage: string): Promise<ActionResult> {
-  const res = await api<Deal>("PATCH", recordPath(workspaceId, "deals", dealId), { stage });
+  const res = await api<Deal>("PATCH", recordPath(workspaceId, "deals", dealId), { stage }, writeKey());
   if (!res.ok) {
     return failure(res);
   }
@@ -108,9 +113,12 @@ export async function moveDeal(workspaceId: string, dealId: string, stage: strin
 
 /** Saves a deal's notes, or clears them. */
 export async function saveNotes(workspaceId: string, dealId: string, form: FormData): Promise<ActionResult> {
-  const res = await api<Deal>("PATCH", recordPath(workspaceId, "deals", dealId), {
-    description: optional(form.get("description")),
-  });
+  const res = await api<Deal>(
+    "PATCH",
+    recordPath(workspaceId, "deals", dealId),
+    { description: optional(form.get("description")) },
+    writeKey(form.get(IDEMPOTENCY_FIELD)),
+  );
   if (!res.ok) {
     return failure(res);
   }
@@ -120,7 +128,7 @@ export async function saveNotes(workspaceId: string, dealId: string, form: FormD
 
 /** Deletes a deal; back to the list. */
 export async function deleteDeal(slug: string, workspaceId: string, dealId: string): Promise<ActionResult> {
-  const res = await api("DELETE", recordPath(workspaceId, "deals", dealId));
+  const res = await api("DELETE", recordPath(workspaceId, "deals", dealId), undefined, writeKey());
   if (!res.ok) {
     return failure(res);
   }
