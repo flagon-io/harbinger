@@ -155,8 +155,6 @@ export type BillingMonth = {
   period_end: string;
   as_of: string;
   plan: WorkspacePlan;
-  /** When the workspace's complimentary grant lapses: absent where it has none, or one with no end. */
-  complimentary_ends_at?: string;
   meters: MeterMonth[];
   free: { meters: FreeMeter[]; limits: LimitMonth[] };
   pay_as_you_go: {

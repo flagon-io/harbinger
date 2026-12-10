@@ -90,7 +90,7 @@ export const actionRoles: Record<ActionKind, readonly Role[]> = {
 };
 
 /** A complimentary grant's ID's prefix, as the API gives them out (grant_…). */
-const grantPrefix = "grant" satisfies IdPrefix;
+const grantPrefix = "compgrant" satisfies IdPrefix;
 
 /** Whether value is a day, 2027-06-30, that's on the calendar. */
 function isDay(value: string): boolean {

@@ -65,7 +65,7 @@ test("the confirmation names the action's body byte for byte as the action sends
 });
 
 const workspace = "workspace_01kc54x3swfmn9p7jcbnq7z2mv";
-const grant = "grant_01kc54x3swfmn9p7jcbnq7z2mv";
+const grant = "compgrant_01kc54x3swfmn9p7jcbnq7z2mv";
 const grants = `/operator/workspaces/${workspace}/complimentary-grants`;
 
 test("billing grants, changes and ends complimentary capacity, and reads workspaces; support can't grant", () => {

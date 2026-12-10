@@ -61,12 +61,7 @@ async function Billing({ slug, returned }: { slug: Promise<string>; returned: Pr
   }
   const limit = (id: string) => (limits.ok ? limits.data.limits.find((l) => l.id === id) : undefined);
   // A grant's kind and end are its owners' to see; members see the plan's capacity alone.
-  const granted = owner
-    ? complimentaryNote(
-        workspace.plan,
-        workspace.plan.complimentary_ends_at ?? (month?.ok ? month.data.complimentary_ends_at : undefined),
-      )
-    : null;
+  const granted = owner ? complimentaryNote(workspace.plan) : null;
   return (
     <>
       <BillingHeader />
