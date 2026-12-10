@@ -4,16 +4,16 @@ What a workspace books (its resources: a technician, a van, a room), when each i
 the open slots left. A foundation app, always present: Field service books its jobs' visits through it, and later
 appointments will. Hosted by the API (`cmd/harbinger`).
 
-| What                                      | Where                                                                |
-| ----------------------------------------- | -------------------------------------------------------------------- |
-| The service                               | [`scheduling.go`](scheduling.go)                                     |
-| Resources and their working calendars     | [`resources.go`](resources.go)                                       |
-| Bookings                                  | [`bookings.go`](bookings.go)                                         |
-| Open slots                                | [`slots.go`](slots.go)                                               |
-| Calls from other services                 | [`internal.go`](internal.go), through [`client`](client/client.go)   |
-| Tables, under forced row-level security   | [`migrations/00001_scheduling.sql`](migrations/00001_scheduling.sql) |
-| A local time and its zone                 | [`internal/localtime`](../../internal/localtime/localtime.go)        |
-| A working calendar and its open intervals | [`internal/calendar`](../../internal/calendar/calendar.go)           |
+| What                                      | Where                                                                                  |
+| ----------------------------------------- | -------------------------------------------------------------------------------------- |
+| The service                               | [`scheduling.go`](scheduling.go)                                                       |
+| Resources and their working calendars     | [`resources.go`](resources.go)                                                         |
+| Bookings                                  | [`bookings.go`](bookings.go)                                                           |
+| Open slots                                | [`slots.go`](slots.go)                                                                 |
+| Calls from other services                 | [`internal.go`](internal.go), through [`client`](client/client.go)                     |
+| Tables, under forced row-level security   | [`migrations/20261210190340_scheduling.sql`](migrations/20261210190340_scheduling.sql) |
+| A local time and its zone                 | [`internal/localtime`](../../internal/localtime/localtime.go)                          |
+| A working calendar and its open intervals | [`internal/calendar`](../../internal/calendar/calendar.go)                             |
 
 ## The API
 
