@@ -112,11 +112,29 @@ export type Domain = {
   /** Verified, but its record not found by the checks since then. */
   failing_since: string | null;
   record: { type: "TXT"; name: string; value: string };
+  /** Whether anyone with a verified address at it may join the workspace without an invitation: verified ones only. */
+  joining_enabled: boolean;
   created_at: string;
 };
 
+/**
+ * A workspace the caller may join without an invitation (GET /joinable-workspaces): one of their verified addresses is
+ * at its verified domain open to joining.
+ */
+export type JoinableWorkspace = {
+  id: string;
+  slug: string;
+  name: string;
+  domain: string;
+  unicode: string;
+  domain_id: string;
+};
+
+/** How a connection proves itself at the provider's token endpoint: its client secret, or its own key. */
+export type ClientAuthentication = "client_secret" | "private_key_jwt";
+
 /** A workspace's identity provider's settings, as the API shows them: never the client secret, which is write-only. */
-export type SSOSettings = { issuer: string; client_id: string };
+export type SSOSettings = { issuer: string; client_id: string; client_authentication: ClientAuthentication };
 
 /**
  * A workspace's single sign-on (GET /workspaces/{id}/sso-connection), as its owners and admins see it: the provider's
@@ -127,6 +145,8 @@ export type SSOSettings = { issuer: string; client_id: string };
 export type SSOConnection = SSOSettings & {
   id: string;
   redirect_uri: string;
+  /** Where its public key is published, while it proves itself by its key: to register at the provider. */
+  jwks_uri: string | null;
   tested_at: string | null;
   tested_by: string | null;
   required: boolean;
@@ -329,6 +349,12 @@ export async function myWorkspaces(): Promise<Workspace[]> {
  */
 export const myInvitations = cache(async (): Promise<MyInvitation[]> => {
   const res = await api<MyInvitation[]>("GET", "/invitations");
+  return res.ok ? res.data : [];
+});
+
+/** The workspaces the caller may join at their verified addresses' domains (GET /joinable-workspaces): none on a miss. */
+export const joinableWorkspaces = cache(async (): Promise<JoinableWorkspace[]> => {
+  const res = await api<JoinableWorkspace[]>("GET", "/joinable-workspaces");
   return res.ok ? res.data : [];
 });
 

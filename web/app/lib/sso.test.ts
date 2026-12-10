@@ -2,11 +2,13 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
+  addressDomain,
   afterCallback,
   afterFailure,
   bindingCookie,
   bindingValue,
   isSlug,
+  looksLikeAddress,
   noticeCookie,
   providerRefusal,
   readBinding,
@@ -15,6 +17,17 @@ import {
   ssoRedirectUri,
   ssoRefused,
 } from "./sso.ts";
+
+test("the sign-in page asks about single sign-on only for something shaped like an address", () => {
+  for (const ok of ["ada@example.com", " ada@mail.example.co.uk ", "a+b@xn--bcher-kva.example"]) {
+    assert.equal(looksLikeAddress(ok), true, ok);
+  }
+  for (const no of ["", "ada", "ada@", "ada@example", "@example.com", "ada@example.", "a da@example.com"]) {
+    assert.equal(looksLikeAddress(no), false, no);
+  }
+  assert.equal(addressDomain(" Ada@Example.COM "), "example.com");
+  assert.equal(addressDomain("ada"), "");
+});
 
 test("the binding cookie is the server's, sent back from the provider, to /sso alone, for the sign-in's 10 minutes", () => {
   assert.deepEqual(bindingCookie(), { httpOnly: true, secure: true, sameSite: "lax", path: "/sso", maxAge: 600 });

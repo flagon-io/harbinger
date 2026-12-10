@@ -64,6 +64,8 @@ var postsWithoutKeys = map[string]bool{
 	// Its answer carries a session's token, which a key would keep, to replay; and a retried sign-in is harmless: it
 	// starts another session.
 	"create-session": true,
+	// It makes nothing: it answers whether an address's domain has single sign-on, the same every time.
+	"create-sso-discovery": true,
 	// Verifying a verified address answers as verifying it did, so a retry is safe without a key.
 	"create-current-user-email-verification": true,
 	// TODO: accept keys here once identity's rework lands; it shares its claim with POST /sign-ups, which does.
@@ -102,7 +104,11 @@ var publicOperations = map[string]bool{
 	// Signing in through a workspace's single sign-on: the way in for those whose provider proves who they are.
 	"create-sso-sign-in":  true,
 	"create-sso-callback": true,
-	"list-scopes":         true, // what a token can hold, before anyone makes one
+	// Whether an address's domain signs in through single sign-on: asked as it's typed, before anyone's signed in.
+	"create-sso-discovery": true,
+	// A connection's public key, for its identity provider to fetch: a provider has no credential of ours.
+	"get-sso-connection-keys": true,
+	"list-scopes":             true, // what a token can hold, before anyone makes one
 	// What a webhook can be sent, before anyone adds one: the same for everyone.
 	"list-webhook-event-types": true,
 	// The payment provider's, proven by its signature over the event, not by a credential.

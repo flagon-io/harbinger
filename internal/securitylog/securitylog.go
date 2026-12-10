@@ -84,6 +84,12 @@ const (
 	// its record was gone. Neither has an actor: the platform did it.
 	DomainCheckFailed = "workspace.domain.check_failed"
 	DomainUnverified  = "workspace.domain.unverified"
+	// DomainJoiningEnabled and DomainJoiningDisabled are a workspace's owner letting people with a verified address at
+	// one of its verified domains join it without an invitation, or no longer. MemberJoined is someone doing so: in the
+	// workspace's log and theirs.
+	DomainJoiningEnabled  = "workspace.domain.joining_enabled"
+	DomainJoiningDisabled = "workspace.domain.joining_disabled"
+	MemberJoined          = "workspace.member.joined"
 	// The single sign-on actions are a workspace's connection to its identity provider: its settings saved (pending
 	// ones too, on a required connection), an owner's test of them succeeding, the connection removed, single sign-on
 	// required of every member or no longer, an owner's recovery codes made, and one of them used.
@@ -113,6 +119,9 @@ const (
 	// the provider named them (an address not at the workspace's verified domains, or not proven): in their own log.
 	SSOSignedIn = "account.sso.signed_in"
 	SSORefused  = "account.sso.refused"
+	// SSOAccountCreated is an account made on a workspace's identity provider's word: an address at its verified
+	// domain open to joining, with no account, signing in through its single sign-on.
+	SSOAccountCreated = "account.sso.created"
 	// AccountExported is a person downloading everything their account holds.
 	AccountExported = "account.exported"
 	// AccountDeleted is a person deleting their account. Their log outlives it, holding no personal data, and no one

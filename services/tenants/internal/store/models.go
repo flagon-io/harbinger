@@ -16,15 +16,16 @@ type TenantsClaimedDomain struct {
 }
 
 type TenantsDomain struct {
-	ID           uuid.UUID
-	TenantID     uuid.UUID
-	Domain       string
-	Token        string
-	CreatedAt    time.Time
-	VerifiedAt   pgtype.Timestamptz
-	CheckedAt    pgtype.Timestamptz
-	FailedChecks int32
-	FailingSince pgtype.Timestamptz
+	ID             uuid.UUID
+	TenantID       uuid.UUID
+	Domain         string
+	Token          string
+	CreatedAt      time.Time
+	VerifiedAt     pgtype.Timestamptz
+	CheckedAt      pgtype.Timestamptz
+	FailedChecks   int32
+	FailingSince   pgtype.Timestamptz
+	JoiningEnabled bool
 }
 
 type TenantsHeldSlug struct {
@@ -85,6 +86,11 @@ type TenantsSsoConnection struct {
 	TestedBy            *uuid.UUID
 	CreatedAt           time.Time
 	UpdatedAt           time.Time
+	ClientAuth          string
+	PendingClientAuth   *string
+	SigningKey          []byte
+	SigningPublicKey    []byte
+	SigningKeyID        *string
 }
 
 type TenantsSsoRecoveryCode struct {

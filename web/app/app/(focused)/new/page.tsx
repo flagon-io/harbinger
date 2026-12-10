@@ -3,7 +3,16 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 
 import { AuthSwitch } from "@/app/(auth)/_auth/auth-frame";
-import { currentUser, type MyInvitation, myInvitations, myWorkspaces, planChoices, toSignIn } from "@/lib/api";
+import {
+  currentUser,
+  type JoinableWorkspace,
+  joinableWorkspaces,
+  type MyInvitation,
+  myInvitations,
+  myWorkspaces,
+  planChoices,
+  toSignIn,
+} from "@/lib/api";
 import { chosenPlan } from "@/lib/plans";
 import { singleWorkspace } from "@/lib/workspace-mode";
 
@@ -16,7 +25,8 @@ export const metadata: Metadata = { title: "New workspace" };
 // ../layout.tsx). A short heading, then the form: the name, the address under it, the plan where the install bills its
 // workspaces (where it doesn't, there's no plan to choose, and nothing is said of one), and one button. Making your
 // first is the step after signing up, so it welcomes you. Under it, when someone has invited you, the way to that
-// invitation: what someone removed from their only workspace, or invited before they had one, most likely wants.
+// invitation: what someone removed from their only workspace, or invited before they had one, most likely wants; with
+// none, when a workspace is open to people at your verified address's domain, the way to join it.
 // Who's asking is read per request, behind loading.tsx, the page's own shape. Where the install runs a single workspace,
 // only its first person makes it: anyone in it already is taken to it, and anyone else who tries is told by the API.
 export default async function NewWorkspace({ searchParams }: PageProps<"/new">) {
@@ -24,9 +34,10 @@ export default async function NewWorkspace({ searchParams }: PageProps<"/new">) 
   if (!user) {
     return toSignIn("/new");
   }
-  const [workspaces, invitations, choices, asked] = await Promise.all([
+  const [workspaces, invitations, joinable, choices, asked] = await Promise.all([
     myWorkspaces(),
     myInvitations(),
+    joinableWorkspaces(),
     planChoices(),
     searchParams.then((p) => p.plan),
   ]);
@@ -40,10 +51,30 @@ export default async function NewWorkspace({ searchParams }: PageProps<"/new">) 
   return (
     <NewWorkspaceColumn
       first={workspaces.length === 0}
-      footer={invitations.length > 0 && <Invited invitations={invitations} single={single} />}
+      footer={
+        invitations.length > 0 ? (
+          <Invited invitations={invitations} single={single} />
+        ) : (
+          !single && joinable.length > 0 && <Joinable workspaces={joinable} />
+        )
+      }
     >
       <NewWorkspaceForm host={host} choices={choices} chosen={chosenPlan(choices, asked)} />
     </NewWorkspaceColumn>
+  );
+}
+
+// The workspaces you may join at your verified address's domain, in one line under the card: the way to them, on your
+// workspaces' page, where each is joined.
+function Joinable({ workspaces }: { workspaces: JoinableWorkspace[] }) {
+  const prompt =
+    workspaces.length === 1
+      ? `${workspaces[0].name} is open to people at ${workspaces[0].unicode}.`
+      : `${workspaces.length} workspaces are open to people at your domain.`;
+  return (
+    <AuthSwitch prompt={prompt} href="/settings/workspaces#joinable">
+      {workspaces.length === 1 ? "Join it" : "See them"}
+    </AuthSwitch>
   );
 }
 

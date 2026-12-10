@@ -215,23 +215,10 @@ drops it.
 
 [Single sign-on](single-sign-on.md#single-sign-on) by OpenID Connect is in place. What's left of it:
 
-- **Offered by the address.** The sign-in page links to single sign-on; it doesn't yet offer it as soon as the
-  address typed is at a workspace's verified domain with a connection.
-- **`private_key_jwt`**, for providers that take it, so no client secret is stored.
-- **Accounts on the provider's word**: an address with no account is refused for now
-  ([joining at a verified domain](#joining-at-a-verified-domain)).
 - **Re-sealing** what an old `ENCRYPTION_KEY` key sealed, so a rotated-out key can be dropped without owners saving
   their secrets again.
 
 **Waits on:** nothing.
-
-### Joining at a verified domain
-
-Someone with a verified address at a workspace's verified domain joins it without an invitation, as a member: the
-workspace's owners turn it on per domain, and it's offered on Your workspaces and after signing up. Later, with
-single sign-on, an account made on the provider's word for someone without one.
-
-**Waits on:** nothing but the owner's call on whether it's on by default.
 
 ### SAML and directory sync
 

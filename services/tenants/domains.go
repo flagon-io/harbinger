@@ -95,7 +95,9 @@ type Domain struct {
 	CheckedAt    *time.Time      `json:"checked_at" nullable:"true" doc:"When its record was last looked for, in UTC." example:"2026-12-09T03:12:00Z"`
 	FailingSince *time.Time      `json:"failing_since" nullable:"true" doc:"Verified, but its record not found by every check since then, in UTC: it stops being verified 72 hours after, if it's still gone. Null while checks find it." example:"2026-12-09T03:12:00Z"`
 	Record       DNSRecord       `json:"record" doc:"The DNS record that proves it: keep it published."`
-	CreatedAt    time.Time       `json:"created_at" doc:"When it was added, in UTC." example:"2026-12-08T09:30:00Z"`
+	// JoiningEnabled lets people with a verified address at it join the workspace without an invitation.
+	JoiningEnabled bool      `json:"joining_enabled" doc:"Whether anyone with a verified address at it, or under it, may join the workspace as a member without an invitation: off until an owner turns it on, and only while it's verified." example:"false"`
+	CreatedAt      time.Time `json:"created_at" doc:"When it was added, in UTC." example:"2026-12-08T09:30:00Z"`
 }
 
 // DNSRecord is the record a workspace publishes to prove a domain.
@@ -197,7 +199,8 @@ func utc(t pgtype.Timestamptz) *time.Time {
 func toDomain(r store.TenantsDomain) Domain {
 	return Domain{ID: typeid.DomainID(r.ID), Domain: r.Domain, Unicode: unicodeDomain(r.Domain), CreatedAt: r.CreatedAt.UTC(),
 		VerifiedAt: utc(r.VerifiedAt), CheckedAt: utc(r.CheckedAt), FailingSince: utc(r.FailingSince),
-		Record: DNSRecord{Type: "TXT", Name: ChallengePrefix + r.Domain, Value: r.Token}}
+		Record:         DNSRecord{Type: "TXT", Name: ChallengePrefix + r.Domain, Value: r.Token},
+		JoiningEnabled: r.JoiningEnabled && r.VerifiedAt.Valid}
 }
 
 func (s *Service) listDomains(ctx context.Context, in *listDomainsInput) (*listDomainsOutput, error) {

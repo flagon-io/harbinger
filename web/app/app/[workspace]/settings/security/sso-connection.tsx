@@ -96,7 +96,8 @@ export function SSOConnectionView({
             <p>
               Single sign-on is required, so the settings below stay in use until a test of the new ones works:{" "}
               <span className="font-mono break-all">{c.pending.issuer}</span>, client{" "}
-              <span className="font-mono break-all">{c.pending.client_id}</span>.
+              <span className="font-mono break-all">{c.pending.client_id}</span>
+              {c.pending.client_authentication === "private_key_jwt" ? ", by Harbinger's key" : ", by a client secret"}.
             </p>
           </AlertDescription>
         </Alert>
@@ -124,12 +125,29 @@ export function SSOConnectionView({
               </span>,
             ],
             [
+              "Client authentication",
+              <span key="auth">
+                {c.client_authentication === "private_key_jwt" ? "Harbinger's key" : "Client secret"}
+              </span>,
+            ],
+            [
               "Redirect URI",
               <span key="redirect" className="flex items-center gap-1">
                 <code className="min-w-0 font-mono break-all">{c.redirect_uri}</code>
                 <CopyButton value={c.redirect_uri} label="Copy the redirect URI" variant="ghost" size="icon-xs" />
               </span>,
             ],
+            ...(c.jwks_uri
+              ? ([
+                  [
+                    "Public key (JWKS) URL",
+                    <span key="jwks" className="flex items-center gap-1">
+                      <code className="min-w-0 font-mono break-all">{c.jwks_uri}</code>
+                      <CopyButton value={c.jwks_uri} label="Copy the public key's URL" variant="ghost" size="icon-xs" />
+                    </span>,
+                  ],
+                ] as const)
+              : []),
             ["Status", <TestStatus key="status" connection={c} testedBy={testedBy} />],
           ]}
         />

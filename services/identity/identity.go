@@ -77,6 +77,9 @@ const (
 	SignInsPerClient    = 30
 	CodesPerClient      = 10
 	ClientWindow        = 15 * time.Minute
+	// SSODiscoveriesPerClient is how many times one client network may ask whether an address's domain has single
+	// sign-on (POST /sso-discoveries), each ClientWindow: the sign-in page asks as an address is typed.
+	SSODiscoveriesPerClient = 120
 )
 
 //go:embed migrations/*.sql

@@ -18,6 +18,7 @@ import type { SeededAccount } from "@/lib/seeded-accounts";
 import { AuthFrame, AuthSwitch, ReturnToField, tapHeight } from "./auth-frame";
 import { CodeStep } from "./code-step";
 import { SocialButtons } from "./social";
+import { SSOOffer, useSSOOffer } from "./sso-offer";
 
 // The seeded-accounts menu is its own chunk, loaded only where there are seeded accounts: production, which never
 // offers them, never downloads its dropdown, and sign-in's first load stays inside its budget.
@@ -27,7 +28,8 @@ const SeededAccountMenu = dynamic(() => import("./seeded-account-menu").then((m)
 // their password. The address carries over between the two. Where there are seeded accounts (never production), the
 // email field offers them from a menu, which fills in the address and the password. returnTo, a path on the app already
 // checked, rides along to the action, which goes back there once signed in (and checks it again). Under the form, the
-// way to sign in through a workspace's single sign-on instead (/sso).
+// way to sign in through a workspace's single sign-on instead (/sso); and, as soon as the address typed is at a domain
+// whose workspace signs in that way, the way there over the password (SSOOffer).
 export function LoginForm({
   seeded,
   returnTo,
@@ -91,10 +93,12 @@ function PasswordForm({
   const [password, setPassword] = useState("");
   const form = useRef<HTMLFormElement>(null);
   useFocusFirstInvalid(form, state);
+  const offered = useSSOOffer(email);
   return (
     <form ref={form} action={signIn}>
       <ReturnToField returnTo={returnTo} />
       <FieldGroup>
+        {offered && <SSOOffer email={email} />}
         <FormField id="email" label="Email address" error={state.errors?.email}>
           {(control) => {
             const props = {

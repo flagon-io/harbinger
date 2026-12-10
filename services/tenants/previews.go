@@ -49,6 +49,12 @@ func (s *Service) EmailPreviews() []mail.Preview {
 		m.To = "owner@example.com"
 		return m
 	}
+	joining := func(enabled bool) mail.Message {
+		m := joiningMessage(mail.PreviewLayout, JoiningEmail{Workspace: sampleWorkspace, Slug: "acme-supply",
+			Domain: "acme.example", By: sampleInviter + " (alex@example.com)", At: sampleMade, Enabled: enabled})
+		m.To = "owner@example.com"
+		return m
+	}
 	expires := sampleMade.Add(90 * 24 * time.Hour)
 	return []mail.Preview{
 		{ID: "domain-failing", Name: "A verified domain's record is gone", Message: domain(sampleExpires),
@@ -57,6 +63,12 @@ func (s *Service) EmailPreviews() []mail.Preview {
 		{ID: "domain-unverified", Name: "A domain is no longer verified", Message: domain(time.Time{}),
 			Description: "Sent to a workspace's owners when a verified domain stops being verified: its record gone " +
 				"for 72 hours, or another workspace proving the domain while it was gone."},
+		{ID: "domain-joining-enabled", Name: "A domain opened to joining", Message: joining(true),
+			Description: "Sent to each of a workspace's owners when one of them lets anyone with a verified address " +
+				"at one of its verified domains join it without an invitation " +
+				"(PATCH /workspaces/{workspaceId}/domains/{domainId})."},
+		{ID: "domain-joining-disabled", Name: "A domain closed to joining", Message: joining(false),
+			Description: "Sent to each of a workspace's owners when one of them stops it."},
 		{ID: "access-token-made", Name: "Workspace access token made", Message: token(&expires, false),
 			Description: "Sent to each of a workspace's owners, whoever made it among them, when one of its access " +
 				"tokens is made (POST /workspaces/{workspaceId}/access-tokens)."},

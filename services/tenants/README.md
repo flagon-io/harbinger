@@ -29,12 +29,18 @@ tenant-owned: a workspace is the thing the others are owned by, and its ID is th
   its own queue, `tenants.jobs`), and stops being verified once its record has been gone for 72 hours and 4 checks. Addresses at a
   verified domain, or under it, are invited without the 5-a-day limit on an address
   ([Verified domains and single sign-on](../../docs/engineering/single-sign-on.md)).
-- **Each workspace's single sign-on** (`sso.go`, `oidc.go`, `sso_connections`, `sso_recovery_codes`): its connection
-  to an identity provider by OpenID Connect, which takes a verified domain, its client secret sealed with
-  `internal/secretbox` (`ENCRYPTION_KEY`) and never answered; tested by an owner before it can be required
+- **Joining at a verified domain** (`joining.go`): owners open a verified domain to joining, and people with a
+  verified address at it find the workspace (`/joinable-workspaces`) and join it as members without an invitation
+  (`/workspace-joins`), found through their own addresses' domains alone (`app.join_domains`); identity joins an
+  account single sign-on made through the internal `/domain-joins` endpoint
+  ([Joining](../../docs/engineering/single-sign-on.md#joining-at-a-verified-domain)).
+- **Each workspace's single sign-on** (`sso.go`, `oidc.go`, `ssokeys.go`, `sso_connections`, `sso_recovery_codes`):
+  its connection to an identity provider by OpenID Connect, which takes a verified domain, proving itself by a client
+  secret or by a key of its own (`private_key_jwt`, its public half at `/sso-connections/{id}/keys`), either sealed
+  with `internal/secretbox` (`ENCRYPTION_KEY`) and never answered; tested by an owner before it can be required
   (`workspaces.sso_required`), and owners' recovery codes, kept as hashes. Identity proves the person through the
   internal `/sso-authorizations` and `/sso-exchanges` endpoints: tenants fetches the provider's discovery document and
-  keys, exchanges the code with the secret, which never leaves it, and checks the ID token
+  keys, exchanges the code with the secret or the key, which never leave it, and checks the ID token
   ([Single sign-on](../../docs/engineering/single-sign-on.md#single-sign-on)).
 - **Each workspace's own access tokens** (`access_tokens.go`, `workspace_access_tokens`): `hbw_` tokens its owners and
   admins make, acting as the workspace itself with no person, in it alone. The edge proves one through the internal

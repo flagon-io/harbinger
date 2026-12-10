@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/ecdsa"
 	"crypto/ed25519"
+	"crypto/rand"
 	"crypto/rsa"
 	"crypto/subtle"
 	"encoding/base64"
@@ -66,6 +67,7 @@ type provider struct {
 	JWKSURI               string   `json:"jwks_uri"`
 	CodeChallengeMethods  []string `json:"code_challenge_methods_supported"`
 	TokenAuthMethods      []string `json:"token_endpoint_auth_methods_supported"`
+	TokenAuthAlgorithms   []string `json:"token_endpoint_auth_signing_alg_values_supported"`
 }
 
 // ssoError is a step of the sign-in failing, in words an owner testing it can act on.
@@ -154,21 +156,56 @@ func httpsURL(raw string) bool {
 	return err == nil && u.Scheme == "https" && u.Host != "" && u.User == nil && u.Fragment == ""
 }
 
+// credentials are how the client proves itself at the token endpoint: its secret, or a key of its own
+// (private_key_jwt), signing an assertion with it.
+type credentials struct {
+	method string
+	secret string
+	key    *rsa.PrivateKey
+	keyID  string
+}
+
+const (
+	// clientSecret and privateKeyJWT are a connection's ways of proving itself (client_auth).
+	clientSecret  = "client_secret"
+	privateKeyJWT = "private_key_jwt"
+	// assertionType is RFC 7523's client assertion type, and assertionLifetime how long one is good for.
+	assertionType     = "urn:ietf:params:oauth:client-assertion-type:jwt-bearer"
+	assertionLifetime = time.Minute
+)
+
 // exchange trades the code for the provider's ID token at its token endpoint, the client proving itself with its
-// secret (HTTP Basic, or in the form where the provider takes only that), and the PKCE verifier proving the code is
-// this sign-in's.
-func (o *oidc) exchange(ctx context.Context, doc provider, clientID, secret, code, verifier, redirectURI string) (
-	string, error) {
+// secret (HTTP Basic, or in the form where the provider takes only that) or its key (a client assertion it signs,
+// RFC 7523), and the PKCE verifier proving the code is this sign-in's.
+func (o *oidc) exchange(ctx context.Context, doc provider, clientID string, cred credentials, code, verifier,
+	redirectURI string) (string, error) {
 	form := url.Values{"grant_type": {"authorization_code"}, "code": {code}, "redirect_uri": {redirectURI},
 		"code_verifier": {verifier}}
 	header := http.Header{"Content-Type": {"application/x-www-form-urlencoded"}, "Accept": {"application/json"}}
-	if len(doc.TokenAuthMethods) > 0 && !slices.Contains(doc.TokenAuthMethods, "client_secret_basic") &&
-		slices.Contains(doc.TokenAuthMethods, "client_secret_post") {
+	switch {
+	case cred.method == privateKeyJWT:
+		if len(doc.TokenAuthMethods) > 0 && !slices.Contains(doc.TokenAuthMethods, privateKeyJWT) {
+			return "", fail("exchange", "The provider's discovery document doesn't list private_key_jwt among the "+
+				"ways a client may prove itself: use a client secret instead.")
+		}
+		if len(doc.TokenAuthAlgorithms) > 0 && !slices.Contains(doc.TokenAuthAlgorithms, string(jose.RS256)) {
+			return "", fail("exchange", "The provider doesn't take client assertions signed with RS256, the "+
+				"algorithm Harbinger's key signs with: use a client secret instead.")
+		}
+		assertion, err := o.assertion(clientID, doc.TokenEndpoint, cred)
+		if err != nil {
+			return "", err
+		}
 		form.Set("client_id", clientID)
-		form.Set("client_secret", secret)
-	} else {
+		form.Set("client_assertion_type", assertionType)
+		form.Set("client_assertion", assertion)
+	case len(doc.TokenAuthMethods) > 0 && !slices.Contains(doc.TokenAuthMethods, "client_secret_basic") &&
+		slices.Contains(doc.TokenAuthMethods, "client_secret_post"):
+		form.Set("client_id", clientID)
+		form.Set("client_secret", cred.secret)
+	default:
 		// RFC 6749 2.3.1: each form-encoded before they're joined.
-		pair := url.QueryEscape(clientID) + ":" + url.QueryEscape(secret)
+		pair := url.QueryEscape(clientID) + ":" + url.QueryEscape(cred.secret)
 		header.Set("Authorization", "Basic "+base64.StdEncoding.EncodeToString([]byte(pair)))
 	}
 	res, err := o.fetch.Post(ctx, doc.TokenEndpoint, header, []byte(form.Encode()))
@@ -185,14 +222,34 @@ func (o *oidc) exchange(ctx context.Context, doc provider, clientID, secret, cod
 		if code := oauthError(answer.Error); code != "" {
 			msg += " (" + code + ")"
 		}
-		return "", fail("exchange", msg+": check the client ID and secret, and that "+
-			"the redirect URI is registered with it.")
+		check := "the client ID and secret"
+		if cred.method == privateKeyJWT {
+			check = "the client ID, and that the provider has the connection's public key (its JWKS URL)"
+		}
+		return "", fail("exchange", msg+": check "+check+", and that the redirect URI is registered with it.")
 	}
 	if answer.IDToken == "" {
 		return "", fail("exchange", "The provider's answer had no ID token: is the openid scope allowed for this "+
 			"client?")
 	}
 	return answer.IDToken, nil
+}
+
+// assertion is the client's proof of itself by its key (RFC 7523, as OpenID Connect's private_key_jwt has it): a JWT
+// it issues about itself (iss and sub its client ID), for the token endpoint (aud), good once (jti) and for a minute.
+func (o *oidc) assertion(clientID, tokenEndpoint string, cred credentials) (string, error) {
+	signer, err := jose.NewSigner(jose.SigningKey{Algorithm: jose.RS256, Key: cred.key},
+		(&jose.SignerOptions{}).WithType("JWT").WithHeader("kid", cred.keyID))
+	if err != nil {
+		return "", err
+	}
+	now := o.now()
+	jti := make([]byte, 16)
+	_, _ = rand.Read(jti) // crypto/rand never fails: it crashes the program instead
+	return jwt.Signed(signer).Claims(jwt.Claims{Issuer: clientID, Subject: clientID,
+		Audience: jwt.Audience{tokenEndpoint}, ID: base64.RawURLEncoding.EncodeToString(jti),
+		IssuedAt: jwt.NewNumericDate(now), NotBefore: jwt.NewNumericDate(now),
+		Expiry: jwt.NewNumericDate(now.Add(assertionLifetime))}).Serialize()
 }
 
 // oauthError is an OAuth error code as the provider sent it, if it's one's shape (letters and underscores): what's
