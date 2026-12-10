@@ -59,6 +59,10 @@ kill_timeout = 15
   BILLING_PROVIDER = "none"
   # The assistant's models (docs/engineering/assistant.md): Anthropic's, with ANTHROPIC_API_KEY set as a secret.
   AI_PROVIDER = "anthropic"
+  # The routing engine (docs/engineering/routing.md): Valhalla's travel times and VROOM's solves, each its own app on
+  # Flycast alone, stopped when idle and started by the first request.
+  ROUTING_TRAVEL_URL = "http://harbinger-staging-routing.flycast"
+  ROUTING_SOLVER_URL = "http://harbinger-staging-routing-solver.flycast"
   # Resend sends it (RESEND_API_KEY, a secret), from a domain verified there.
   MAIL_FROM = "Harbinger <hey@useharbinger.dev>"
   # Every email's footer ends with who makes Harbinger.
