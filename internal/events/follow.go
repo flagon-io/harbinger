@@ -130,7 +130,7 @@ type Follower struct {
 	log    *slog.Logger
 }
 
-// NewFollower returns the follower of subs in schema, a service's, whose migrations included Migrations(schema).
+// NewFollower returns the follower of subs in schema, a service's, whose migrations include FollowerMigrations(schema).
 func NewFollower(pool *pgxpool.Pool, schema string, subs ...Subscription) *Follower {
 	id := func(table string) string { return pgx.Identifier{schema, table}.Sanitize() }
 	f := &Follower{pool: pool, schema: schema, subs: map[string]Subscription{}, cursor: id("event_subscriptions"),

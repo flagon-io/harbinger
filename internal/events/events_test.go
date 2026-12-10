@@ -49,7 +49,7 @@ var teamNoted = events.Type[noted]{Name: "test.team.noted", Version: 1, Subject:
 
 func open(t *testing.T) (*pgxpool.Pool, *events.Log) {
 	t.Helper()
-	pool := databasetest.Open(t, events.Migrations(schema))
+	pool := databasetest.Open(t, events.Migrations(schema), events.FollowerMigrations(schema))
 	return pool, newLog(pool)
 }
 

@@ -546,7 +546,8 @@ func (f *Follower) Run(ctx context.Context) error
 func Decode[T any](t Type[T], e Event) (T, error)
 ```
 
-The follower's side keeps, in its own schema (`internal/events/migrations`, with the producer's tables):
+The follower's side keeps, in its own schema, made by `events.FollowerMigrations(schema)` among its components (a
+producer's own are `events.Migrations(schema)`; a service that does both has both):
 
 ```sql
 CREATE TABLE <schema>.event_subscriptions (
