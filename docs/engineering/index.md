@@ -12,6 +12,7 @@ every change follows are in [AGENTS.md](../../AGENTS.md); the rest is here:
 | Page                                                     | What it covers                                                                                  |
 | -------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
 | [Architecture](architecture.md)                          | How it's built, and why: the services, how they talk, tenancy, requests, the web apps, data.    |
+| [Events and the outbox](events.md)                       | The design for side effects and events: the outbox, the log, followers, behind a pooler.        |
 | [Deployment](deployment.md)                              | The environments, shipping to them, the images, and rolling back.                               |
 | [Apps, authorization and MCP](apps.md)                   | How apps reach a person's workspaces, by OAuth and the MCP server, what grows from it, and why. |
 | [Workspaces and their members](workspaces.md)            | How a workspace works for a team: roles, invitations, members and settings.                     |

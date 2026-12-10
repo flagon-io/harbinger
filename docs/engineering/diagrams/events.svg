@@ -1,0 +1,299 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="hb-diagram" viewBox="0 0 640 624" width="640" height="624" aria-labelledby="events-title events-desc">
+  <title id="events-title">How a change's consequences travel</title>
+  <desc id="events-desc">In the tenants service, the producer, a change's transaction writes three rows that commit together: the change itself in members, a side effect in outbox, and an event in event_outbox. After the commit, the outbox dispatcher in the same process delivers the side effect, here identity's POST /messages through identity's client, and the sweep retries it if it fails. The relay, one replica at a time, moves committed events from event_outbox into the log, events, in dense positions, kept 7 days. The log is served as the feed, GET /tenants/events. A consumer, webhooks, reads it: its subscription long-polls after its cursor, under a lease, and applies each batch in one transaction that writes the handler's rows (deliveries, and a job to send each) and moves the cursor in event_subscriptions, together or not at all. A poison event is parked in the dead letters. The event's path is highlighted.</desc>
+  <style>
+    /* How a diagram (an SVG file under docs/, beside its page) is drawn. Each SVG carries a copy of this file in its own
+       style element, so it draws alone, on GitHub or opened directly; this site drops that copy as it draws the SVG into
+       the page (lib/remark-repo-diagrams.ts), as its Content-Security-Policy refuses a style element without the page's
+       nonce, and reads this file instead (app/global.css). lib/remark-repo-diagrams.test.ts keeps the copies identical.
+
+       Colors are the site's tokens where the page has them, so the drawing follows its theme toggle and the brand; alone,
+       the brand's own values, bone or void as the system asks. Each has one role:
+         foreground, muted-foreground  text, and the lines of anything that isn't one of the two paths below
+         background, card, muted       the canvas, a box, a group
+         border                        every outline
+         brand (acid)                  the primary path, a person's request through the product, and nothing else
+         agent (ice)                   anything an agent does
+       A line's dash says how it travels: solid over HTTPS, dashed on the private network, dotted within one process. */
+    .hb-diagram {
+      --dg-background: #ece6da;
+      --dg-card: #f6f2ea;
+      --dg-muted: #e3dccd;
+      --dg-foreground: #0b0a0c;
+      --dg-muted-foreground: #5c574f;
+      --dg-border: rgb(11 10 12 / 16%);
+      --dg-brand: #4e7300;
+      --dg-agent: #1f4e9a;
+    }
+    @media (prefers-color-scheme: dark) {
+      .hb-diagram:not(:where(.light *)) {
+        --dg-background: #0b0a0c;
+        --dg-card: #16141a;
+        --dg-muted: #1c1a20;
+        --dg-foreground: #ece6da;
+        --dg-muted-foreground: #a39d92;
+        --dg-border: rgb(236 230 218 / 16%);
+        --dg-brand: #c6ff3d;
+        --dg-agent: #a9d3f0;
+      }
+    }
+    :where(.dark) .hb-diagram {
+      --dg-background: #0b0a0c;
+      --dg-card: #16141a;
+      --dg-muted: #1c1a20;
+      --dg-foreground: #ece6da;
+      --dg-muted-foreground: #a39d92;
+      --dg-border: rgb(236 230 218 / 16%);
+      --dg-brand: #c6ff3d;
+      --dg-agent: #a9d3f0;
+    }
+    .hb-diagram {
+      --dg-c-background: var(--background, var(--dg-background));
+      --dg-c-card: var(--card, var(--dg-card));
+      --dg-c-muted: var(--muted, var(--dg-muted));
+      --dg-c-foreground: var(--foreground, var(--dg-foreground));
+      --dg-c-muted-foreground: var(--muted-foreground, var(--dg-muted-foreground));
+      --dg-c-border: var(--border, var(--dg-border));
+      --dg-c-brand: var(--brand, var(--dg-brand));
+      --dg-c-agent: var(--agent, var(--dg-agent));
+    }
+
+    /* Type: the design system's faces, never below 12px, so it still reads where the page stops shrinking it. */
+    .hb-diagram text {
+      fill: var(--dg-c-foreground);
+      font-family:
+        var(--face-sans, "Schibsted Grotesk"),
+        ui-sans-serif,
+        system-ui,
+        -apple-system,
+        "Segoe UI",
+        sans-serif;
+      font-size: 13px;
+    }
+    .hb-diagram .label {
+      font-weight: 600;
+    }
+    .hb-diagram .title {
+      font-size: 14px;
+      font-weight: 600;
+    }
+    .hb-diagram .note {
+      fill: var(--dg-c-muted-foreground);
+      font-size: 12px;
+    }
+    .hb-diagram .mono {
+      font-family: var(--face-mono, "Azeret Mono"), ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12px;
+    }
+    .hb-diagram .eyebrow {
+      fill: var(--dg-c-muted-foreground);
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+    }
+    .hb-diagram .ellipsis {
+      fill: var(--dg-c-muted-foreground);
+      font-size: 16px;
+    }
+
+    /* Surfaces, outermost first: the canvas (the page draws its own frame, so it's clear there), a region of the network
+       (dashed, as the private network is), a group such as one process, a band inside it, and a box. */
+    .hb-diagram .canvas {
+      fill: var(--dg-c-background);
+      stroke: var(--dg-c-border);
+    }
+    .hb-diagram .region {
+      fill: color-mix(in oklch, var(--dg-c-foreground) 2.5%, transparent);
+      stroke: color-mix(in oklch, var(--dg-c-foreground) 28%, transparent);
+      stroke-dasharray: 6 5;
+    }
+    .hb-diagram .group {
+      fill: color-mix(in oklch, var(--dg-c-muted) 70%, transparent);
+      stroke: var(--dg-c-border);
+    }
+    .hb-diagram .band {
+      fill: color-mix(in oklch, var(--dg-c-foreground) 3%, transparent);
+      stroke: var(--dg-c-border);
+    }
+    .hb-diagram .box {
+      fill: var(--dg-c-card);
+      stroke: color-mix(in oklch, var(--dg-c-foreground) 20%, transparent);
+    }
+    .hb-diagram .box.more {
+      fill: none;
+      stroke-dasharray: 3 3;
+    }
+    .hb-diagram .box.agent {
+      fill: color-mix(in oklch, var(--dg-c-agent) 9%, var(--dg-c-card));
+      stroke: var(--dg-c-agent);
+    }
+    .hb-diagram .db-top {
+      fill: var(--dg-c-muted);
+      stroke: color-mix(in oklch, var(--dg-c-foreground) 20%, transparent);
+    }
+
+    /* A pill on an outline: a host where a path crosses into the network, or a group's name. */
+    .hb-diagram .tag {
+      fill: var(--dg-c-card);
+      stroke: color-mix(in oklch, var(--dg-c-foreground) 24%, transparent);
+    }
+    .hb-diagram .tag.primary {
+      stroke: var(--dg-c-brand);
+    }
+    .hb-diagram .tag.agent {
+      stroke: var(--dg-c-agent);
+    }
+
+    /* Lines and their heads. */
+    .hb-diagram .edge {
+      fill: none;
+      stroke: var(--dg-c-muted-foreground);
+      stroke-width: 1.5;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+    .hb-diagram .edge.private {
+      stroke-dasharray: 6 4;
+      stroke-linecap: butt;
+    }
+    .hb-diagram .edge.inproc {
+      stroke-dasharray: 0 4.5;
+      stroke-width: 2;
+    }
+    .hb-diagram .edge.primary {
+      stroke: var(--dg-c-brand);
+      stroke-width: 2;
+    }
+    .hb-diagram .edge.agent {
+      stroke: var(--dg-c-agent);
+      stroke-width: 2;
+    }
+    .hb-diagram .head {
+      fill: var(--dg-c-muted-foreground);
+    }
+    .hb-diagram .head.primary,
+    .hb-diagram .swatch.primary {
+      fill: var(--dg-c-brand);
+    }
+    .hb-diagram .head.agent,
+    .hb-diagram .swatch.agent {
+      fill: var(--dg-c-agent);
+    }
+
+    /* Glyphs: a browser, an agent, drawn in line like the rest. */
+    .hb-diagram .glyph {
+      fill: none;
+      stroke: var(--dg-c-foreground);
+      stroke-width: 1.5;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+    .hb-diagram .glyph.agent {
+      fill: var(--dg-c-agent);
+      stroke: none;
+    }
+  </style>
+
+  <rect class="canvas" x="0.5" y="0.5" width="639" height="623" rx="12" />
+
+  <!-- The producer and the consumer, each one service. -->
+  <rect class="group" x="16" y="48" width="456" height="264" rx="14" />
+  <rect class="group" x="16" y="352" width="456" height="200" rx="14" />
+
+  <!-- The paths, under the boxes they join. -->
+  <path class="edge inproc" d="M220 161H242V96H257" />
+  <path class="head" d="M257 91L264 96L257 101Z" />
+
+  <path class="edge private" d="M456 96H489" />
+  <path class="head" d="M489 91L496 96L489 101Z" />
+  <text class="note" x="476" y="86" text-anchor="middle">client</text>
+
+  <path class="edge primary private" d="M220 201H242V168H257" />
+  <path class="head primary" d="M257 163L264 168L257 173Z" />
+
+  <path class="edge primary private" d="M360 192V209" />
+  <path class="head primary" d="M355 209L360 216L365 209Z" />
+
+  <path class="edge primary private" d="M360 264V295" />
+  <path class="head primary" d="M355 295L360 302L365 295Z" />
+
+  <path class="edge primary private" d="M360 322V369" />
+  <path class="head primary" d="M355 369L360 376L365 369Z" />
+  <text class="note" x="370" y="345">long poll, after its cursor</text>
+
+  <path class="edge primary inproc" d="M264 400H239" />
+  <path class="head primary" d="M239 395L232 400L239 405Z" />
+
+  <path class="edge inproc" d="M360 424V449" />
+  <path class="head" d="M355 449L360 456L365 449Z" />
+
+  <!-- The producer's name. -->
+  <rect class="tag" x="32" y="37" width="176" height="22" rx="11" />
+  <text x="46" y="52.5"><tspan class="title">tenants</tspan><tspan class="note" dx="8">the producer</tspan></text>
+
+  <!-- The change's transaction: three rows, one commit. -->
+  <rect class="box" x="32" y="72" width="200" height="152" rx="10" />
+  <text class="label" x="44" y="94">A change's transaction</text>
+  <rect class="band" x="44" y="106" width="176" height="30" rx="6" />
+  <text class="mono" x="56" y="125.5">members</text>
+  <text class="note" x="208" y="125.5" text-anchor="end">the change</text>
+  <rect class="band" x="44" y="146" width="176" height="30" rx="6" />
+  <text class="mono" x="56" y="165.5">outbox</text>
+  <text class="note" x="208" y="165.5" text-anchor="end">a side effect</text>
+  <rect class="band" x="44" y="186" width="176" height="30" rx="6" />
+  <text class="mono" x="56" y="205.5">event_outbox</text>
+  <text class="note" x="208" y="205.5" text-anchor="end">an event</text>
+
+  <!-- What moves them on. -->
+  <rect class="box" x="264" y="72" width="192" height="48" rx="10" />
+  <text class="label" x="280" y="92">Outbox dispatcher</text>
+  <text class="note" x="280" y="109">after commit · sweep retries</text>
+  <rect class="box" x="264" y="144" width="192" height="48" rx="10" />
+  <text class="label" x="280" y="164">Relay</text>
+  <text class="note" x="280" y="181">one replica · dense positions</text>
+  <rect class="box" x="264" y="216" width="192" height="48" rx="10" />
+  <text class="label" x="280" y="236">The log</text>
+  <text class="note" x="280" y="253">events · kept 7 days</text>
+
+  <!-- The side effect's receiver. -->
+  <rect class="box" x="496" y="72" width="128" height="48" rx="10" />
+  <text class="label" x="510" y="92">identity</text>
+  <text class="mono note" x="510" y="109">POST /messages</text>
+
+  <!-- The feed, where the event's path leaves the producer. -->
+  <rect class="tag primary" x="270" y="302" width="180" height="20" rx="10" />
+  <text class="mono" x="360" y="316" text-anchor="middle">GET /tenants/events</text>
+
+  <!-- The consumer's name. -->
+  <rect class="tag" x="32" y="341" width="176" height="22" rx="11" />
+  <text x="46" y="356.5"><tspan class="title">webhooks</tspan><tspan class="note" dx="8">a consumer</tspan></text>
+
+  <rect class="box" x="264" y="376" width="192" height="48" rx="10" />
+  <text class="label" x="280" y="396">Subscription</text>
+  <text class="note" x="280" y="413">its cursor, under a lease</text>
+
+  <rect class="box" x="32" y="376" width="200" height="152" rx="10" />
+  <text class="label" x="44" y="398">One transaction</text>
+  <rect class="band" x="44" y="410" width="176" height="30" rx="6" />
+  <text class="mono" x="56" y="429.5">deliveries</text>
+  <text class="note" x="208" y="429.5" text-anchor="end">the handler's</text>
+  <rect class="band" x="44" y="450" width="176" height="30" rx="6" />
+  <text class="mono" x="56" y="469.5">jobs</text>
+  <text class="note" x="208" y="469.5" text-anchor="end">one to send each</text>
+  <rect class="band" x="44" y="490" width="176" height="30" rx="6" />
+  <text class="mono" x="56" y="509.5">event_subscriptions</text>
+
+  <rect class="box" x="264" y="456" width="192" height="48" rx="10" />
+  <text class="label" x="280" y="476">Dead letters</text>
+  <text class="note" x="280" y="493">a poison event, parked</text>
+
+  <text class="note" x="32" y="574">The cursor moves with the handler's rows, or not at all.</text>
+
+  <!-- The key. -->
+  <path class="edge inproc" d="M36 596H60" />
+  <text class="note" x="68" y="600">In process</text>
+  <path class="edge private" d="M148 596H172" />
+  <text class="note" x="180" y="600">SQL, or the private network</text>
+  <circle class="swatch primary" cx="372" cy="596" r="4" />
+  <text class="note" x="382" y="600">An event's path</text>
+</svg>

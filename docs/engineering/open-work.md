@@ -63,7 +63,9 @@ Four designs, in this order, each following the page's
 
 1. **Objects and fields:** the `objects` registry, `internal/fields` and its types, custom fields on any object,
    references and the directory in `records`, numbering.
-2. **The event spine:** the envelope, `internal/outbox`, the relay and the bus, the event registry, change events.
+2. **The event spine:** designed in [Events and the outbox](events.md): the outbox, the event log and its relay,
+   followers and their cursors, the registry, and [its delivery plan](events.md#delivery-plan), waiting on
+   [its owner's calls](events.md#the-owners-calls). Change events come with objects and fields.
 3. **Permissions:** module permissions, custom roles and teams, and the object, record and field levels, the record
    level as a Postgres policy.
 4. **The filter language:** its JSON form, its operators by field type, and every list operation taking it.
@@ -89,11 +91,12 @@ more yet. What's left, each where it starts:
 
 ### Each service's own outbox
 
-[The apps design's data model](apps.md#the-data-model) has `webhooks.outbox`, but a service can't write in another's
-schema in its own transaction. Each service gets its own outbox, as each has its own idempotency keys, and webhooks
-becomes one consumer of the bus. Change the apps design when the event spine's design lands.
+Designed in [Events and the outbox](events.md#the-tables-each-service-keeps): each service records its side effects and
+events in its own schema, and webhooks follows every service's public events. When it's built, correct
+[the apps design's data model](apps.md#the-data-model), which still shows `webhooks.outbox`, and move the security log
+into each service's schema ([the security log moves](events.md#the-security-log-moves)).
 
-**Waits on:** the event spine's design.
+**Waits on:** the event spine's first pull requests ([delivery plan](events.md#delivery-plan)).
 
 ### Single sign-on
 

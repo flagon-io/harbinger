@@ -79,7 +79,8 @@ implements `service.Service`: its name, its migrations and its operations.
 Each service owns its routes (its top-level collections), its schema (named after it) and its migrations, embedded in
 its package and recorded in its own version table. Services never import each other, read each other's tables or share
 a schema. They talk only through each other's HTTP contracts ([how services talk](#how-services-talk-to-each-other)),
-and later through events. The platform in `internal/` never imports a service.
+and, once it's built, through events each records in its own schema and others follow
+([events and the outbox](events.md)). The platform in `internal/` never imports a service.
 [`internal/service`'s test](../../internal/service/boundaries_test.go) checks both on every change, so a boundary can't
 erode quietly.
 
@@ -118,7 +119,7 @@ a service does once, the way every service does it, and is never deployed.
 | ---------- | -------------------------------------------------------------------------------------------------------- | -------------------------------- |
 | `identity` | Who people are and how they sign in: their addresses, passwords, sessions, codes, tokens and avatars.    | Users, sessions, tokens, avatars |
 | `tenants`  | The control plane: workspaces (tenants), who belongs to each with what role, and each one's plan.        | Workspaces, plans                |
-| `webhooks` | Delivering events to the endpoints a tenant registers, from the outbox.                                  | Stub                             |
+| `webhooks` | Delivering events to the endpoints a tenant registers, as a follower of the services' events.            | Stub                             |
 | `apps`     | The registry of apps and their manifests, and the OAuth 2.1 authorization server ([apps](apps.md)).      | Manifests                        |
 | `billing`  | The payment provider's side of a workspace: its customer, its card, the webhook ([billing](billing.md)). | Cards; off unless configured     |
 | `example`  | Notes: the reference, never deployed.                                                                    | Complete, tested                 |
@@ -413,4 +414,4 @@ built for each answer, so files can move to a domain of their own by a change of
 ## Not built yet
 
 Added when a change needs them, not before: two-factor authentication and passkeys (identity), tenants' placement, the
-outbox and webhooks, OpenTelemetry tracing, and `If-Match` on writes (with the first resource more than one person changes).
+outbox and events ([designed](events.md)), OpenTelemetry tracing, and `If-Match` on writes (with the first resource more than one person changes).
