@@ -41,7 +41,7 @@ func (sd seeder) Seed(ctx context.Context, mode seed.Mode, _ []seed.Account) err
 			p := c.Place
 			if _, err := q.SeedPlace(ctx, store.SeedPlaceParams{ID: p.ID.UUID(), CustomerID: c.ID.UUID(),
 				Label: "Home", Country: p.Country, Lines: p.Lines, Locality: &p.Locality, Region: &p.Region,
-				PostalCode: &p.PostalCode, Longitude: &p.Point.Longitude, Latitude: &p.Point.Latitude,
+				PostalCode: &p.PostalCode, Longitude: new(sixDecimals(p.Point.Longitude)), Latitude: new(sixDecimals(p.Point.Latitude)),
 				CreateDigest: seed.Digest(p.ID), Reset: reset}); err != nil {
 				return fmt.Errorf("%s: %w", p.ID, err)
 			}

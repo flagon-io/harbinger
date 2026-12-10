@@ -17,7 +17,7 @@ tables.
   contact's unless given. It has a currency and an owner.
 - **Places** are where work happens for it, apart from where its bills go: a label, an address in the core's shape
   (the country leads, then lines and the administrative levels, [as designed](../../docs/engineering/open-work.md#crm-on-objects-and-fields)),
-  its point on the map (the core's geo_point: a GeoJSON Point, longitude first), and notes for whoever goes there.
+  its point on the map (the core's geo_point: named `latitude` and `longitude`, to six decimals), and notes for whoever goes there.
   Apps that work at a customer's places, routing among them, read them through the client.
 - **Roles** are contacts acting for it: `primary`, `admin`, `billing`, `authorized` and `read_only`. A contact may
   hold several, on several customers.
